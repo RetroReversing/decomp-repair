@@ -16,6 +16,7 @@ pub mod adjacent_array_store_order;
 pub mod adjacent_halfword_fields;
 pub mod aligned_relocation_names;
 pub mod argument_loop_split;
+pub mod argument_weight_scope;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
 pub mod arm_increment_temp;
@@ -698,6 +699,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| adjacent_halfword_fields::dispatch(name, args))
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| argument_loop_split::dispatch(name, args))
+        .or_else(|| argument_weight_scope::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
         .or_else(|| arm_increment_temp::dispatch(name, args))
