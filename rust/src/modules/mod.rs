@@ -265,6 +265,7 @@ pub mod measured_byte_global_branch;
 pub mod measured_byte_loop_key;
 pub mod measured_byte_search_loop;
 pub mod measured_case_float_sign;
+pub mod measured_conditional_call_stage;
 pub mod measured_conditional_flag_owner;
 pub mod measured_event_frame_capture;
 pub mod measured_frameless_padding;
@@ -797,6 +798,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_byte_loop_key::dispatch(name, args))
         .or_else(|| measured_byte_search_loop::dispatch(name, args))
         .or_else(|| measured_case_float_sign::dispatch(name, args))
+        .or_else(|| measured_conditional_call_stage::dispatch(name, args))
         .or_else(|| measured_conditional_flag_owner::dispatch(name, args))
         .or_else(|| measured_event_frame_capture::dispatch(name, args))
         .or_else(|| measured_frameless_padding::dispatch(name, args))
