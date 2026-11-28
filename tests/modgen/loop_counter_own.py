@@ -1,6 +1,6 @@
 """Generators for loop_counter_own (tests/module_diff.py): an integer local used as a loop counter and again in switch arms."""
 
-TYPES = ["s32", "u32", "int", "unsigned int", "s16", "u8", "f32"]
+TYPES = ["s32", "u32", "int", "unsigned int", "s16", "u8", "s32", "u32"]
 
 
 def after(rng, v):
@@ -16,8 +16,8 @@ def source(rng):
     v = rng.choice(["kt", "i", "j"])
     ty = rng.choice(TYPES)
     loop = rng.choice([f"for ({v} = 0; {v} < p->n; {v}++) {{}}", f"for ({v} = 1; {v} < 4; {v}++) {{ q[{v}] = 0; }}", f"for ({v} = 0; {v} < 3; {v}++) q[{v}] = 1;"])
-    pre = rng.choice(["", "", f"{v} = 5;", f"foo(&{v});", "goto out;"])
-    tail = rng.choice([after(rng, v), f"{v} = 3;", f"return {v};", ""])
+    pre = rng.choice(["", "", "", "", "", f"{v} = 5;", f"foo(&{v});", "goto out;"])
+    tail = rng.choice([after(rng, v), after(rng, v), after(rng, v), f"{v} = 3;", f"return {v};", ""])
     return f"void f(int b, int x) {{\n    {ty} {v};\n    {pre}\n    {loop}\n    {tail}\n}}\n"
 
 
