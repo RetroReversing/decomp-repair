@@ -10,6 +10,7 @@ pub mod arm_block_support;
 pub mod assignment_run_move;
 pub mod c_scan;
 pub mod call_evidence;
+pub mod callee_contracts;
 pub mod compose;
 pub mod csource;
 pub mod difflib;
@@ -73,6 +74,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
+        .or_else(|| callee_contracts::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
