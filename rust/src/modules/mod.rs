@@ -7,18 +7,22 @@ pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod arm_block_support;
+pub mod array_pointer_local_inline;
 pub mod assignment_run_move;
 pub mod c_scan;
 pub mod call_evidence;
+pub mod clamp_overshoot_subtract;
 pub mod compose;
 pub mod csource;
 pub mod difflib;
 pub mod eq_or_ne_switch;
 pub mod expression_recipes;
 pub mod float_local_safety;
+pub mod frame_array_block_copy;
 pub mod frame_tail_spill_unwrap;
 pub mod init_store_before_loads;
 pub mod integer_abi;
+pub mod inverted_clamp_store_arms;
 pub mod later_local_phases;
 pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
@@ -26,6 +30,7 @@ pub mod list_search_while;
 pub mod m2c_field_record_view;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
+pub mod member_immediate_signedness;
 pub mod mips;
 pub mod mips_addresses;
 pub mod mips_arguments;
@@ -51,8 +56,11 @@ pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod narrow_call_result_stage;
 pub mod operand_focus;
+pub mod param_in_place_update;
 pub mod permuter_focus_lines;
 pub mod shift_pair_sign_cast;
+pub mod stored_field_local_value;
+pub mod symbol_base_unwrap;
 pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod void_pointer_arithmetic;
@@ -63,17 +71,21 @@ pub mod word_pair_doubleword_store;
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| arm_block_support::dispatch(name, args))
+        .or_else(|| array_pointer_local_inline::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
+        .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
+        .or_else(|| frame_array_block_copy::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
+        .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
@@ -81,6 +93,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
+        .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
         .or_else(|| mips_addresses::dispatch(name, args))
         .or_else(|| mips_arguments::dispatch(name, args))
@@ -106,8 +119,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
+        .or_else(|| param_in_place_update::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
+        .or_else(|| stored_field_local_value::dispatch(name, args))
+        .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
