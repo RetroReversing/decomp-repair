@@ -440,6 +440,7 @@ pub mod scoped_global_reset;
 pub mod sdk_shape_repairs;
 pub mod self_mask_split;
 pub mod sentinel_local_inline;
+pub mod sequential_cursor_split;
 pub mod settile_clamp_locals;
 pub mod shared_constant_store_repairs;
 pub mod shared_decrement_in_place;
@@ -482,6 +483,7 @@ pub mod switch_default_join_skip;
 pub mod switch_if_chain;
 pub mod switch_range_repairs;
 pub mod switch_tables;
+pub mod switch_variable_split_repairs;
 pub mod symbol_base_unwrap;
 pub mod symbol_byte_index_same_size;
 pub mod symbol_field_array;
@@ -976,6 +978,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| sdk_shape_repairs::dispatch(name, args))
         .or_else(|| self_mask_split::dispatch(name, args))
         .or_else(|| sentinel_local_inline::dispatch(name, args))
+        .or_else(|| sequential_cursor_split::dispatch(name, args))
         .or_else(|| settile_clamp_locals::dispatch(name, args))
         .or_else(|| shared_constant_store_repairs::dispatch(name, args))
         .or_else(|| shared_decrement_in_place::dispatch(name, args))
@@ -1018,6 +1021,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| switch_if_chain::dispatch(name, args))
         .or_else(|| switch_range_repairs::dispatch(name, args))
         .or_else(|| switch_tables::dispatch(name, args))
+        .or_else(|| switch_variable_split_repairs::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_byte_index_same_size::dispatch(name, args))
         .or_else(|| symbol_field_array::dispatch(name, args))
