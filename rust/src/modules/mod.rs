@@ -345,6 +345,7 @@ pub mod stored_field_local_value;
 pub mod stored_pointer_read_repairs;
 pub mod structure_return_repairs;
 pub mod subscript_row_stage;
+pub mod switch_byte_mask;
 pub mod switch_constant_dispatch;
 pub mod switch_dead_exit_strip;
 pub mod switch_default_join_skip;
@@ -734,6 +735,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stored_pointer_read_repairs::dispatch(name, args))
         .or_else(|| structure_return_repairs::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
+        .or_else(|| switch_byte_mask::dispatch(name, args))
         .or_else(|| switch_constant_dispatch::dispatch(name, args))
         .or_else(|| switch_dead_exit_strip::dispatch(name, args))
         .or_else(|| switch_default_join_skip::dispatch(name, args))
