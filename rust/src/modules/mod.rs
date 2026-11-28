@@ -9,6 +9,7 @@ pub use helpers::{cs, escape, rx};
 pub mod accumulation_run_scope;
 pub mod address_global_pointer;
 pub mod address_local_scope_sink;
+pub mod add_helper_operand_swap;
 pub mod address_store_value_read;
 pub mod array_index_from_one;
 pub mod identical_tail_store_mode;
@@ -547,6 +548,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| accumulation_run_scope::dispatch(name, args))
         .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
+        .or_else(|| add_helper_operand_swap::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
         .or_else(|| array_index_from_one::dispatch(name, args))
         .or_else(|| identical_tail_store_mode::dispatch(name, args))
