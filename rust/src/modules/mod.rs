@@ -25,6 +25,7 @@ pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
 pub mod command_post_increment;
 pub mod compose;
+pub mod compound_or_goto_ladder;
 pub mod conversion_local_inline;
 pub mod counter_derived_loop_offset;
 pub mod counter_product_cast;
@@ -44,8 +45,10 @@ pub mod float_truncation_cast_drop;
 pub mod folded_zero_flag;
 pub mod frame_array_block_copy;
 pub mod frame_slot_read_back;
+pub mod frame_struct_unwrap;
 pub mod frame_tail_spill_unwrap;
 pub mod gbi_opcode_first;
+pub mod gbi_post_increment;
 pub mod global_argument_address_stage;
 pub mod global_read_record;
 pub mod goto_tail_order_repairs;
@@ -75,12 +78,14 @@ pub mod local_width_repairs;
 pub mod loop_carried_temp_copy;
 pub mod loop_repairs;
 pub mod m2c_field_record_view;
+pub mod m2c_integer_derefs;
 pub mod m2c_spelling;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
 pub mod macro_repairs;
 pub mod mask_reread_pointer_stage;
 pub mod member_immediate_signedness;
+pub mod minimum_result_copy;
 pub mod mips;
 pub mod mips_addresses;
 pub mod mips_arguments;
@@ -130,6 +135,7 @@ pub mod q_util;
 pub mod readback_store_barrier;
 pub mod record_store_swap;
 pub mod remask_volatile;
+pub mod repeated_block_scratch_reuse;
 pub mod returns_to_result_local;
 pub mod rmw_result_local;
 pub mod scaled_store_address_local;
@@ -147,6 +153,7 @@ pub mod symbol_base_unwrap;
 pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbols;
+pub mod table_slot_self_stage;
 pub mod temporary_repairs;
 pub mod unit_term_product;
 pub mod unsigned_constant_divide;
@@ -191,6 +198,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
+        .or_else(|| compound_or_goto_ladder::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| counter_derived_loop_offset::dispatch(name, args))
         .or_else(|| counter_product_cast::dispatch(name, args))
@@ -209,8 +217,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| folded_zero_flag::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
         .or_else(|| frame_slot_read_back::dispatch(name, args))
+        .or_else(|| frame_struct_unwrap::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| gbi_opcode_first::dispatch(name, args))
+        .or_else(|| gbi_post_increment::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
@@ -239,12 +249,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
+        .or_else(|| m2c_integer_derefs::dispatch(name, args))
         .or_else(|| m2c_spelling::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
+        .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
         .or_else(|| mips_addresses::dispatch(name, args))
         .or_else(|| mips_arguments::dispatch(name, args))
@@ -293,6 +305,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
+        .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
         .or_else(|| rmw_result_local::dispatch(name, args))
         .or_else(|| scaled_store_address_local::dispatch(name, args))
@@ -310,6 +323,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_field_array::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
+        .or_else(|| table_slot_self_stage::dispatch(name, args))
         .or_else(|| temporary_repairs::dispatch(name, args))
         .or_else(|| unit_term_product::dispatch(name, args))
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
