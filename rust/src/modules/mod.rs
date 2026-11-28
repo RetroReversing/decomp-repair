@@ -215,6 +215,7 @@ pub mod measured_packing_stage;
 pub mod measured_ring_global_capture;
 pub mod measured_conditional_flag_owner;
 pub mod loop_top_label_repairs;
+pub mod loop_top_test_scope;
 pub mod measured_saved_global;
 pub mod measured_saved_pointer_copy;
 pub mod measured_signed_offset_helper;
@@ -602,6 +603,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_ring_global_capture::dispatch(name, args))
         .or_else(|| measured_conditional_flag_owner::dispatch(name, args))
         .or_else(|| loop_top_label_repairs::dispatch(name, args))
+        .or_else(|| loop_top_test_scope::dispatch(name, args))
         .or_else(|| measured_saved_global::dispatch(name, args))
         .or_else(|| measured_saved_pointer_copy::dispatch(name, args))
         .or_else(|| measured_signed_offset_helper::dispatch(name, args))
