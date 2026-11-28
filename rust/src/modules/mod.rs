@@ -62,6 +62,7 @@ pub mod symbols;
 pub mod void_pointer_arithmetic;
 pub mod volatile_output_parameter_plain;
 pub mod word_pair_doubleword_store;
+pub mod zero_index_member;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
@@ -122,4 +123,5 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
+        .or_else(|| zero_index_member::dispatch(name, args))
 }
