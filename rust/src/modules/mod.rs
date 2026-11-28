@@ -60,6 +60,7 @@ pub mod void_pointer_arithmetic;
 pub mod wave3_i_util;
 pub mod word_byte_loop_carrier;
 pub mod word_pair_doubleword_store;
+pub mod zero_guard_local;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
@@ -117,4 +118,5 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| word_byte_loop_carrier::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
+        .or_else(|| zero_guard_local::dispatch(name, args))
 }
