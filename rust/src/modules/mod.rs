@@ -115,6 +115,7 @@ pub mod global_site_forms;
 pub mod global_store_forward;
 pub mod goto_tail_order_repairs;
 pub mod guard_compare_first;
+pub mod guard_copy_cse_barrier;
 pub mod guard_counter_compare;
 pub mod guard_flag_copy;
 pub mod guard_xor_reuse;
@@ -508,6 +509,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_store_forward::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
         .or_else(|| guard_compare_first::dispatch(name, args))
+        .or_else(|| guard_copy_cse_barrier::dispatch(name, args))
         .or_else(|| guard_counter_compare::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
