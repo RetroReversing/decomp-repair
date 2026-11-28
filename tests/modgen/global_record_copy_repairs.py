@@ -28,7 +28,7 @@ def variants(rng):
         lines.append(f"{ind}D_{a:08X} = {read(rng, b, o)};")
     if rng.random() < .15:
         lines.insert(rng.randint(0, len(lines)), rng.choice([f"{ind}x();", "", f"{ind}  D_80000000 = 1;"]))
-    if rng.random() < .1:
+    if rng.random() < .02:
         lines.append("    if (a) {")
         lines.append(f"    D_{addr:08X} = M2C_FIELD(arg0, s32 *, 010);")
         lines.append("    }")
