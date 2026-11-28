@@ -8,6 +8,7 @@ mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod aligned_relocation_names;
 pub mod arm_block_support;
+pub mod arm_value_sink;
 pub mod assignment_run_move;
 pub mod c_scan;
 pub mod call_evidence;
@@ -68,6 +69,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
+        .or_else(|| arm_value_sink::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
