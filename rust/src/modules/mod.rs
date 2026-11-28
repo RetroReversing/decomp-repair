@@ -29,6 +29,7 @@ pub mod conversion_local_inline;
 pub mod counter_derived_loop_offset;
 pub mod counter_product_cast;
 pub mod csource;
+pub mod cursor_offset_rebase;
 pub mod deferred_store_undo;
 pub mod difflib;
 pub mod discarded_result_void;
@@ -193,6 +194,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| counter_derived_loop_offset::dispatch(name, args))
         .or_else(|| counter_product_cast::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
+        .or_else(|| cursor_offset_rebase::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
