@@ -206,6 +206,7 @@ pub mod flag_local_negated_mask;
 pub mod flag_positive_and;
 pub mod flag_returns_repairs;
 pub mod flag_table_byte_read;
+pub mod float_chain_stage;
 pub mod float_clamp_reads;
 pub mod float_comparisons_shared_arm;
 pub mod float_constant_local_reuse;
@@ -222,6 +223,7 @@ pub mod float_sum_store_fence;
 pub mod float_triple_struct_copy;
 pub mod float_truncation_cast_drop;
 pub mod float_zero_local_repairs;
+pub mod float_zero_store_chain;
 pub mod focused_lifetime_repairs;
 pub mod folded_entry_fence;
 pub mod folded_zero_flag;
@@ -320,6 +322,7 @@ pub mod interpreter_arm_steps;
 pub mod inverted_clamp_store_arms;
 pub mod irregular_case_repairs;
 pub mod jal_sequence_order;
+pub mod join_copy_sink_repairs;
 pub mod join_skip_width_conflict;
 pub mod join_store_else_copy;
 pub mod join_store_split_repairs;
@@ -578,7 +581,9 @@ pub mod param_address_local_repairs;
 pub mod param_copy_halfword;
 pub mod param_in_place_update;
 pub mod param_result_carrier_fold;
+pub mod param_working_value;
 pub mod parameter_call_result;
+pub mod parameter_copy_drop_repairs;
 pub mod parameter_mask_drop_repairs;
 pub mod parameter_shape_repairs;
 pub mod pattern_repairs;
@@ -648,6 +653,7 @@ pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
 pub mod sdk_shape_repairs;
+pub mod search_loop_repairs;
 pub mod selected_argument_call_split;
 pub mod self_mask_split;
 pub mod sentinel_local_inline;
@@ -1026,6 +1032,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("flag_positive_and.") { flag_positive_and::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_returns_repairs.") { flag_returns_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_table_byte_read.") { flag_table_byte_read::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_chain_stage.") { float_chain_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_clamp_reads.") { float_clamp_reads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_comparisons_shared_arm.") { float_comparisons_shared_arm::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_constant_local_reuse.") { float_constant_local_reuse::dispatch(name, args) } else { None })
@@ -1042,6 +1049,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_triple_struct_copy.") { float_triple_struct_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_truncation_cast_drop.") { float_truncation_cast_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_zero_local_repairs.") { float_zero_local_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_zero_store_chain.") { float_zero_store_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("focused_lifetime_repairs.") { focused_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("folded_entry_fence.") { folded_entry_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("folded_zero_flag.") { folded_zero_flag::dispatch(name, args) } else { None })
@@ -1140,6 +1148,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("inverted_clamp_store_arms.") { inverted_clamp_store_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("irregular_case_repairs.") { irregular_case_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("jal_sequence_order.") { jal_sequence_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("join_copy_sink_repairs.") { join_copy_sink_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_skip_width_conflict.") { join_skip_width_conflict::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_store_else_copy.") { join_store_else_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_store_split_repairs.") { join_store_split_repairs::dispatch(name, args) } else { None })
@@ -1397,7 +1406,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("param_copy_halfword.") { param_copy_halfword::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_in_place_update.") { param_in_place_update::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_result_carrier_fold.") { param_result_carrier_fold::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("param_working_value.") { param_working_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("parameter_call_result.") { parameter_call_result::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("parameter_copy_drop_repairs.") { parameter_copy_drop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("parameter_mask_drop_repairs.") { parameter_mask_drop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("parameter_shape_repairs.") { parameter_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pattern_repairs.") { pattern_repairs::dispatch(name, args) } else { None })
@@ -1466,6 +1477,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("scoped_cursor_entry.") { scoped_cursor_entry::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scoped_global_reset.") { scoped_global_reset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sdk_shape_repairs.") { sdk_shape_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("search_loop_repairs.") { search_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("selected_argument_call_split.") { selected_argument_call_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("self_mask_split.") { self_mask_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sentinel_local_inline.") { sentinel_local_inline::dispatch(name, args) } else { None })

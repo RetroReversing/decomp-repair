@@ -8,15 +8,15 @@ use crate::pyre::Regex;
 use crate::scan::py_isspace;
 
 const FAMILY: &str = "compound_operand_split";
-const ID: &str = r"[A-Za-z_]\w*";
+pub const ID: &str = r"[A-Za-z_]\w*";
 const LIMIT: usize = 24;
 
-type Parts = (Vec<char>, char, Vec<char>);
+pub type Parts = (Vec<char>, char, Vec<char>);
 
 fn is_word(c: char) -> bool { c.is_alphanumeric() || c == '_' }
 fn operand_end(c: char) -> bool { is_word(c) || c == ')' || c == ']' }
 
-fn declared(text: &[char], types: &Regex) -> Vec<Vec<char>> {
+pub fn declared(text: &[char], types: &Regex) -> Vec<Vec<char>> {
     let id = [cs(ID)];
     let mut out: Vec<Vec<char>> = vec![];
     for hit in types.find_all(text) {
@@ -29,7 +29,7 @@ fn declared(text: &[char], types: &Regex) -> Vec<Vec<char>> {
     out
 }
 
-fn split(rhs: &[char]) -> Option<Parts> {
+pub fn split(rhs: &[char]) -> Option<Parts> {
     let (mut depth, mut found, mut prev): (i64, Vec<usize>, Option<char>) = (0, vec![], None);
     let at = |i: usize| rhs.get(i).copied();
     for (i, &c) in rhs.iter().enumerate() {
@@ -133,11 +133,11 @@ fn has_call(t: &[char]) -> bool { rx(&[&cs(ID), &cs(r"\s*\(")], 0).search(t, 0).
 fn word_operand(o: &[char], name: &[char]) -> bool {
     !o.is_empty() && !has_word(o, name) && !has_call(o) && rx(&[&cs(r"[=?]|&&|\|\||\+\+|--")], 0).search(o, 0).is_none()
 }
-fn simple(o: &[char], name: &[char]) -> bool {
+pub fn simple(o: &[char], name: &[char]) -> bool {
     !o.is_empty() && !has_word(o, name) && !has_call(o) && rx(&[&cs(r"[=<!&|?]|(?<!-)>|\+\+|--")], 0).search(o, 0).is_none()
 }
 
-fn paren(t: &[char]) -> Vec<char> {
+pub fn paren(t: &[char]) -> Vec<char> {
     if fullmatch(&[&cs(r"-?[\w.]+")], 0, t).is_some() { t.to_vec() } else { join(&[&cs("("), t, &cs(")")]) }
 }
 
