@@ -16,6 +16,7 @@ pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
 pub mod call_operand_load_inline;
+pub mod callee_contracts;
 pub mod case_head_empty_loop;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
@@ -30,9 +31,11 @@ pub mod expression_recipes;
 pub mod field_extract_signed_cast;
 pub mod float_literal_locals;
 pub mod float_local_safety;
+pub mod float_stack_call_reuse;
 pub mod frame_array_block_copy;
 pub mod frame_tail_spill_unwrap;
 pub mod global_argument_address_stage;
+pub mod guard_flag_copy;
 pub mod guard_xor_reuse;
 pub mod held_symbol_pointer;
 pub mod init_store_before_loads;
@@ -76,9 +79,12 @@ pub mod mips_templates;
 pub mod narrow_call_result_stage;
 pub mod negated_narrow_cast;
 pub mod operand_focus;
+pub mod or_arm_merge;
 pub mod or_arm_split;
+pub mod paired_store_chain;
 pub mod param_in_place_update;
 pub mod permuter_focus_lines;
+pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
 pub mod readback_store_barrier;
@@ -86,11 +92,13 @@ pub mod remask_volatile;
 pub mod scaled_store_address_local;
 pub mod shared_product_local;
 pub mod shift_pair_sign_cast;
+pub mod shifted_byte_temp_narrow;
 pub mod stored_field_local_value;
 pub mod symbol_base_unwrap;
 pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod unsigned_constant_divide;
+pub mod unsigned_rate_division_scope;
 pub mod void_pointer_arithmetic;
 pub mod volatile_stack_struct_drop;
 pub mod wave3_m_util;
@@ -113,6 +121,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| call_operand_load_inline::dispatch(name, args))
+        .or_else(|| callee_contracts::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
@@ -126,9 +135,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| float_literal_locals::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
+        .or_else(|| float_stack_call_reuse::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
+        .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
@@ -172,9 +183,12 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
+        .or_else(|| or_arm_merge::dispatch(name, args))
         .or_else(|| or_arm_split::dispatch(name, args))
+        .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_in_place_update::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
+        .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
@@ -182,11 +196,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| scaled_store_address_local::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
+        .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
+        .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
         .or_else(|| widen_scaled_local::dispatch(name, args))
