@@ -7,6 +7,7 @@ pub mod float_local_safety;
 pub mod fmt;
 pub mod later_local_phases;
 pub mod mips_hazards;
+pub mod mips_tail_dispatch;
 pub mod operand_focus;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
@@ -16,6 +17,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| mips_hazards::dispatch(name, args))
+        .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
 }
 

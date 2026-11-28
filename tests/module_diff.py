@@ -71,7 +71,8 @@ def main():
         if only not in name:
             continue
         mod, fn = name.split(".")
-        py = getattr(importlib.import_module("decomprepair." + mod), fn)
+        # A generator may carry `.python`: a wrapper that calls the real function (keyword-only arguments, bytes, dict results).
+        py = getattr(gen, "python", None) or getattr(importlib.import_module("decomprepair." + mod), fn)
         cases = [gen(rng) for _ in range(count)]
         lines = "".join(name + "".join("\t" + enc(a) for a in c) + "\n" for c in cases)
         got = subprocess.run([RUNNER], input=lines, capture_output=True, text=True, timeout=600)
