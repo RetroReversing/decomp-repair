@@ -80,6 +80,7 @@ pub mod constant_store_chain;
 pub mod constant_term_stage;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
+pub mod row_pointer_inline;
 pub mod rotated_cursor_inline;
 pub mod store_temp_inline;
 pub mod global_read_via_base;
@@ -616,6 +617,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_term_stage::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| copy_back_drop::dispatch(name, args))
+        .or_else(|| row_pointer_inline::dispatch(name, args))
         .or_else(|| rotated_cursor_inline::dispatch(name, args))
         .or_else(|| store_temp_inline::dispatch(name, args))
         .or_else(|| global_read_via_base::dispatch(name, args))
