@@ -21,6 +21,7 @@ pub mod block_held_pointer;
 pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
+pub mod call_index_temps_pointer;
 pub mod call_operand_eval_order;
 pub mod call_operand_load_inline;
 pub mod call_pair_order_load_sink;
@@ -33,10 +34,12 @@ pub mod command_post_increment;
 pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
+pub mod constant_compare_temp_reuse;
 pub mod conversion_local_inline;
 pub mod counter_derived_loop_offset;
 pub mod counter_product_cast;
 pub mod csource;
+pub mod cursor_offset_rebase;
 pub mod deferred_store_undo;
 pub mod difflib;
 pub mod discarded_result_void;
@@ -62,6 +65,7 @@ pub mod global_argument_address_stage;
 pub mod global_copy_forward;
 pub mod global_read_record;
 pub mod goto_tail_order_repairs;
+pub mod guard_counter_compare;
 pub mod guard_flag_copy;
 pub mod guard_xor_reuse;
 pub mod guarded_constant_ternary;
@@ -84,6 +88,7 @@ pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
 pub mod list_search_while;
+pub mod literal_mask_conjunction;
 pub mod load_pair_repairs;
 pub mod load_stage_before_store;
 pub mod load_sum_split;
@@ -136,6 +141,7 @@ pub mod narrow_chains;
 pub mod narrow_copy_reuse;
 pub mod narrow_sum_unsigned_constant;
 pub mod narrow_value_in_counter;
+pub mod narrow_value_shadows;
 pub mod negated_narrow_cast;
 pub mod operand_focus;
 pub mod or_arm_merge;
@@ -149,7 +155,9 @@ pub mod phantom_wide_drop;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
+pub mod product_split_sum;
 pub mod q_util;
+pub mod quotient_chain_stage;
 pub mod readback_store_barrier;
 pub mod record_store_swap;
 pub mod remask_volatile;
@@ -217,6 +225,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
+        .or_else(|| call_index_temps_pointer::dispatch(name, args))
         .or_else(|| call_operand_eval_order::dispatch(name, args))
         .or_else(|| call_operand_load_inline::dispatch(name, args))
         .or_else(|| call_pair_order_load_sink::dispatch(name, args))
@@ -229,10 +238,12 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| compound_operand_split::dispatch(name, args))
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
+        .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| counter_derived_loop_offset::dispatch(name, args))
         .or_else(|| counter_product_cast::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
+        .or_else(|| cursor_offset_rebase::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
@@ -257,6 +268,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_copy_forward::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
+        .or_else(|| guard_counter_compare::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
@@ -278,6 +290,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| lifetime_repairs::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
+        .or_else(|| literal_mask_conjunction::dispatch(name, args))
         .or_else(|| load_pair_repairs::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| load_sum_split::dispatch(name, args))
@@ -330,6 +343,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
         .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
+        .or_else(|| narrow_value_shadows::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| or_arm_merge::dispatch(name, args))
@@ -343,6 +357,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
+        .or_else(|| product_split_sum::dispatch(name, args))
+        .or_else(|| quotient_chain_stage::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
