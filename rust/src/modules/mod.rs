@@ -280,6 +280,7 @@ pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
 pub mod pointer_byte_offset;
+pub mod measured_guarded_zero;
 pub mod identical_arm_scope;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
@@ -666,6 +667,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| pointer_byte_offset::dispatch(name, args))
+        .or_else(|| measured_guarded_zero::dispatch(name, args))
         .or_else(|| identical_arm_scope::dispatch(name, args))
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
