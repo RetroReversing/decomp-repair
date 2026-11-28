@@ -10,14 +10,17 @@ pub mod address_global_pointer;
 pub mod aligned_relocation_names;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
+pub mod arm_store_sink;
 pub mod arm_value_sink;
 pub mod array_pointer_local_inline;
 pub mod asm_member_view;
 pub mod asm_symbol_read_width;
 pub mod assignment_run_move;
+pub mod block_held_pointer;
 pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
+pub mod call_operand_eval_order;
 pub mod call_operand_load_inline;
 pub mod call_pair_order_load_sink;
 pub mod call_result_repairs;
@@ -69,6 +72,7 @@ pub mod inline_float_vector_scale;
 pub mod integer_abi;
 pub mod integer_repair_support;
 pub mod inverted_clamp_store_arms;
+pub mod join_skip_width_conflict;
 pub mod jutil;
 pub mod large_switch_drafts;
 pub mod later_local_phases;
@@ -78,8 +82,10 @@ pub mod lifetime_repairs;
 pub mod list_search_while;
 pub mod load_pair_repairs;
 pub mod load_stage_before_store;
+pub mod load_sum_split;
 pub mod local_width_group;
 pub mod local_width_repairs;
+pub mod loop_address_argument_local;
 pub mod loop_address_hoist_repairs;
 pub mod loop_carried_temp_copy;
 pub mod loop_repairs;
@@ -113,6 +119,7 @@ pub mod mips_regions;
 pub mod mips_returns;
 pub mod mips_runtime;
 pub mod mips_search;
+pub mod mips_source_recovery;
 pub mod mips_stack;
 pub mod mips_status;
 pub mod mips_status_return_spacing;
@@ -191,14 +198,17 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
+        .or_else(|| arm_store_sink::dispatch(name, args))
         .or_else(|| arm_value_sink::dispatch(name, args))
         .or_else(|| array_pointer_local_inline::dispatch(name, args))
         .or_else(|| asm_member_view::dispatch(name, args))
         .or_else(|| asm_symbol_read_width::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
+        .or_else(|| block_held_pointer::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
+        .or_else(|| call_operand_eval_order::dispatch(name, args))
         .or_else(|| call_operand_load_inline::dispatch(name, args))
         .or_else(|| call_pair_order_load_sink::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
@@ -249,6 +259,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| integer_repair_support::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
+        .or_else(|| join_skip_width_conflict::dispatch(name, args))
         .or_else(|| large_switch_drafts::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
@@ -257,8 +268,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| list_search_while::dispatch(name, args))
         .or_else(|| load_pair_repairs::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
+        .or_else(|| load_sum_split::dispatch(name, args))
         .or_else(|| local_width_group::dispatch(name, args))
         .or_else(|| local_width_repairs::dispatch(name, args))
+        .or_else(|| loop_address_argument_local::dispatch(name, args))
         .or_else(|| loop_address_hoist_repairs::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
@@ -292,6 +305,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_returns::dispatch(name, args))
         .or_else(|| mips_runtime::dispatch(name, args))
         .or_else(|| mips_search::dispatch(name, args))
+        .or_else(|| mips_source_recovery::dispatch(name, args))
         .or_else(|| mips_stack::dispatch(name, args))
         .or_else(|| mips_status::dispatch(name, args))
         .or_else(|| mips_status_return_spacing::dispatch(name, args))
