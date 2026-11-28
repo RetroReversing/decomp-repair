@@ -14,3 +14,6 @@ build/
 _compiled*
 _objects/
 rust/target
+src/decomprepair/bin/*.dylib
+src/decomprepair/bin/*.so
+src/decomprepair/bin/*.dll

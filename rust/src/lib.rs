@@ -2,6 +2,7 @@
 //! are `&[char]`. `None` from a `checked` entry means "arguments the Python twin reads its own way": fall back.
 
 pub mod scan;
+pub mod scan_dispatch;
 
 pub mod pyre;
 pub mod ffi;

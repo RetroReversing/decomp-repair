@@ -1,9 +1,11 @@
 """Regenerate rust/src/modules/mod.rs from the files that define `pub fn dispatch` (run after merging branches:
 python tools/register_modules.py). The helpers every module shares live in rust/src/modules/helpers.rs."""
+import hashlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 folder = ROOT / "rust" / "src" / "modules"
+py_folder = ROOT / "src" / "decomprepair"
 files = sorted(p for p in folder.glob("*.rs") if p.stem not in ("mod", "fmt", "helpers"))
 names = [p.stem for p in files]  # every file is a module; only those with a `dispatch` answer moddiff's lines
 dispatching = [p.stem for p in files if "pub fn dispatch" in p.read_text()]
@@ -28,4 +30,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 out += [f'        .or_else(|| if name.starts_with("{n}.") {{ {n}::dispatch(name, args) }} else {{ None }})\n' for n in dispatching]
 out.append("}\n")
 (folder / "mod.rs").write_text("".join(out))
-print(len(names), "modules registered")
+
+# Write SHA-256 manifest of each ported Python module so _rust_core.py falls back to Python if a .py file is edited.
+manifest = py_folder / "bin" / "rust-modules.txt"
+manifest.parent.mkdir(parents=True, exist_ok=True)
+stamps = []
+for n in dispatching:
+    py_path = py_folder / f"{n}.py"
+    if py_path.is_file():
+        digest = hashlib.sha256(py_path.read_bytes()).hexdigest()
+        stamps.append(f"{n} {digest}\n")
+manifest.write_text("".join(stamps), encoding="ascii")
+print(len(names), "modules registered,", len(stamps), "stamped")

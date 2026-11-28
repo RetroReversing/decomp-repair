@@ -1,17 +1,20 @@
 """In-process bridge to the Rust `decomprepair_core` shared library (optional speed-up).
 
-When `libdecomprepair_core.{dylib,so}` / `decomprepair_core.dll` is built (beside this file or in
-`rust/target/release/`), `call(name, *args)` runs the Rust twin in-process over a simple C ABI
-(`decomprepair_dispatch` / `decomprepair_free`) and falls back to Python whenever Rust returns `ni`
-(NotImplemented) or panics. Set `DECOMP_RUST_CORE=0` to disable.
+When `libdecomprepair_core.{dylib,so}` / `decomprepair_core.dll` is built (in `bin/`, beside this file,
+or in `rust/target/release/`), `call(name, *args)` runs the Rust twin in-process over a simple C ABI
+(`decomprepair_dispatch` / `decomprepair_free`) using raw escaped UTF-8 and falls back to Python
+whenever Rust returns `ni` (NotImplemented), panics, or the `.py` source no longer matches its stamped
+SHA-256 in `bin/rust-modules.txt`. Set `DECOMP_RUST_CORE=0` to disable.
 """
 
 from __future__ import annotations
 
 import ctypes
 import functools
+import hashlib
 import inspect
 import os
+import re
 import sys
 from functools import lru_cache
 from pathlib import Path
@@ -44,6 +47,34 @@ SKIP_VARIANTS = frozenset({
     "zero_chain_repairs",
 })
 
+_RAW_ENC = str.maketrans({
+    "\\": "\\\\",
+    "\t": "\\T",
+    "\n": "\\N",
+    ",": "\\C",
+    "[": "\\L",
+    "]": "\\R",
+    "(": "\\P",
+    ")": "\\Q",
+    "=": "\\E",
+    "{": "\\B",
+    "}": "\\D",
+})
+_RAW_DEC_MAP = {
+    "\\": "\\",
+    "T": "\t",
+    "N": "\n",
+    "C": ",",
+    "L": "[",
+    "R": "]",
+    "P": "(",
+    "Q": ")",
+    "E": "=",
+    "B": "{",
+    "D": "}",
+}
+_RAW_DEC_RE = re.compile(r"\\(.)")
+
 
 def library_name() -> str:
     if sys.platform == "darwin":
@@ -56,10 +87,35 @@ def library_name() -> str:
 def _find_library() -> Path | None:
     name = library_name()
     here = Path(__file__).resolve().parent
-    for candidate in (here / name, here.parents[1] / "rust" / "target" / "release" / name):
+    for candidate in (here / "bin" / name, here / name, here.parents[1] / "rust" / "target" / "release" / name):
         if candidate.is_file():
             return candidate
     return None
+
+
+@lru_cache(maxsize=1)
+def _manifest(folder: Path | None = None) -> dict[str, str]:
+    here = folder or Path(__file__).resolve().parent
+    path = here / "bin" / "rust-modules.txt"
+    try:
+        lines = path.read_text(encoding="ascii").splitlines()
+    except OSError:
+        return {}
+    return dict(line.split(" ", 1) for line in lines if " " in line)
+
+
+def is_current(module_name: str, package: Path | None = None) -> bool:
+    """True when `module_name.py` matches the SHA-256 stamped in `bin/rust-modules.txt`."""
+    stamps = _manifest(package)
+    expected = stamps.get(module_name)
+    if not expected:
+        return False
+    folder = package or Path(__file__).resolve().parent
+    py_path = folder / f"{module_name}.py"
+    try:
+        return hashlib.sha256(py_path.read_bytes()).hexdigest() == expected
+    except OSError:
+        return False
 
 
 @lru_cache(maxsize=1)
@@ -75,31 +131,38 @@ def _lib():
         free = lib.decomprepair_free
     except (OSError, AttributeError):
         return None
-    dispatch.argtypes = [
+    argtypes = [
         ctypes.c_char_p,
         ctypes.c_size_t,
         ctypes.c_char_p,
         ctypes.c_size_t,
         ctypes.POINTER(ctypes.c_size_t),
     ]
+    dispatch.argtypes = argtypes
     dispatch.restype = ctypes.c_void_p
+    scan_dispatch = getattr(lib, "decomprepair_scan_dispatch", None)
+    if scan_dispatch is not None:
+        scan_dispatch.argtypes = argtypes
+        scan_dispatch.restype = ctypes.c_void_p
     free.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
     free.restype = None
-    return dispatch, free
+    return dispatch, scan_dispatch, free
 
 
 def available() -> bool:
     return _lib() is not None
 
 
-def _hexs(s: str) -> str:
-    return ".".join(f"{ord(c):x}" for c in s) or "-"
-
-
 def _unhexs(s: str) -> str:
     if s == "-":
         return ""
     return "".join(chr(int(h, 16)) for h in s.split("."))
+
+
+def _unescape_utf8(raw: str) -> str:
+    if "\\" not in raw:
+        return raw
+    return _RAW_DEC_RE.sub(lambda m: _RAW_DEC_MAP.get(m.group(1), "\\" + m.group(1)), raw)
 
 
 def _enc(a) -> str:
@@ -110,7 +173,7 @@ def _enc(a) -> str:
     if isinstance(a, int):
         return str(a)
     if isinstance(a, str):
-        return _hexs(a)
+        return "u:" + a.translate(_RAW_ENC)
     if isinstance(a, (bytes, bytearray)):
         return "[" + ",".join(str(x) for x in a) + "]"
     if isinstance(a, (list, tuple)):
@@ -141,6 +204,8 @@ def _split_items(inner: str) -> list[str]:
 def _dec(raw: str, top: bool = True):
     if raw == "none":
         return None
+    if raw.startswith("u:"):
+        return _unescape_utf8(raw[2:])
     if raw.startswith("s:"):
         return _unhexs(raw[2:])
     if raw.startswith("b:"):
@@ -156,19 +221,14 @@ def _dec(raw: str, top: bool = True):
     raise ValueError(f"unexpected rust response: {raw[:80]}")
 
 
-def call(name: str, *args):
-    """Call `name` in the Rust cdylib, or return `NotImplemented`."""
-    loaded = _lib()
-    if loaded is None:
-        return NotImplemented
-    dispatch, free = loaded
+def _call_fn(fn, free, name: str, args: tuple):
     try:
         payload = "\t".join(_enc(a) for a in args).encode("utf-8")
     except TypeError:
         return NotImplemented
     name_b = name.encode("utf-8")
     out_len = ctypes.c_size_t(0)
-    ptr = dispatch(name_b, len(name_b), payload, len(payload), ctypes.byref(out_len))
+    ptr = fn(name_b, len(name_b), payload, len(payload), ctypes.byref(out_len))
     if not ptr:
         return NotImplemented
     try:
@@ -180,9 +240,29 @@ def call(name: str, *args):
     return _dec(raw)
 
 
+def call(name: str, *args):
+    """Call `name` in the Rust cdylib, or return `NotImplemented`."""
+    loaded = _lib()
+    if loaded is None:
+        return NotImplemented
+    dispatch, _scan_dispatch, free = loaded
+    return _call_fn(dispatch, free, name, args)
+
+
+def scan_call(name: str, *args):
+    """Call a `_scan` kernel by `name` in the Rust cdylib, or return `NotImplemented`."""
+    loaded = _lib()
+    if loaded is None:
+        return NotImplemented
+    _dispatch, scan_dispatch, free = loaded
+    if scan_dispatch is None:
+        return NotImplemented
+    return _call_fn(scan_dispatch, free, name, args)
+
+
 def wrap_variants(module_name: str, func):
     """Return a wrapper around `func` that tries Rust `<module_name>.variants` first."""
-    if not available() or module_name in SKIP_VARIANTS:
+    if not available() or module_name in SKIP_VARIANTS or not is_current(module_name):
         return func
     sig = inspect.signature(func)
     params = list(sig.parameters.values())
