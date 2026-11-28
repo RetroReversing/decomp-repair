@@ -12,6 +12,7 @@ pub mod arm_block_support;
 pub mod arm_constant_pair;
 pub mod arm_value_sink;
 pub mod array_pointer_local_inline;
+pub mod asm_member_view;
 pub mod assignment_run_move;
 pub mod byte_field_macros;
 pub mod c_scan;
@@ -66,6 +67,7 @@ pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
 pub mod list_search_while;
+pub mod load_pair_repairs;
 pub mod load_stage_before_store;
 pub mod local_width_group;
 pub mod local_width_repairs;
@@ -76,6 +78,7 @@ pub mod m2c_spelling;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
 pub mod macro_repairs;
+pub mod mask_reread_pointer_stage;
 pub mod member_immediate_signedness;
 pub mod mips;
 pub mod mips_addresses;
@@ -85,6 +88,7 @@ pub mod mips_compare;
 pub mod mips_count;
 pub mod mips_debug_break;
 pub mod mips_fcsr;
+pub mod mips_handwritten;
 pub mod mips_hazards;
 pub mod mips_literals;
 pub mod mips_live_return_address;
@@ -102,6 +106,7 @@ pub mod mips_status;
 pub mod mips_status_return_spacing;
 pub mod mips_tail_dispatch;
 pub mod mips_templates;
+pub mod mmio_repairs;
 pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
@@ -115,6 +120,7 @@ pub mod packed_word_scheduling;
 pub mod paired_store_chain;
 pub mod param_in_place_update;
 pub mod permuter_focus_lines;
+pub mod phantom_wide_drop;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
@@ -122,6 +128,8 @@ pub mod q_util;
 pub mod readback_store_barrier;
 pub mod record_store_swap;
 pub mod remask_volatile;
+pub mod returns_to_result_local;
+pub mod rmw_result_local;
 pub mod scaled_store_address_local;
 pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
@@ -138,6 +146,7 @@ pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod temporary_repairs;
+pub mod unit_term_product;
 pub mod unsigned_constant_divide;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_mask_modulo;
@@ -167,6 +176,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| arm_constant_pair::dispatch(name, args))
         .or_else(|| arm_value_sink::dispatch(name, args))
         .or_else(|| array_pointer_local_inline::dispatch(name, args))
+        .or_else(|| asm_member_view::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
@@ -219,6 +229,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| lifetime_repairs::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
+        .or_else(|| load_pair_repairs::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| local_width_group::dispatch(name, args))
         .or_else(|| local_width_repairs::dispatch(name, args))
@@ -229,6 +240,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
+        .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
         .or_else(|| mips_addresses::dispatch(name, args))
@@ -238,6 +250,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_count::dispatch(name, args))
         .or_else(|| mips_debug_break::dispatch(name, args))
         .or_else(|| mips_fcsr::dispatch(name, args))
+        .or_else(|| mips_handwritten::dispatch(name, args))
         .or_else(|| mips_hazards::dispatch(name, args))
         .or_else(|| mips_literals::dispatch(name, args))
         .or_else(|| mips_live_return_address::dispatch(name, args))
@@ -255,6 +268,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_status_return_spacing::dispatch(name, args))
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| mips_templates::dispatch(name, args))
+        .or_else(|| mmio_repairs::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
@@ -268,12 +282,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_in_place_update::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
+        .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
+        .or_else(|| returns_to_result_local::dispatch(name, args))
+        .or_else(|| rmw_result_local::dispatch(name, args))
         .or_else(|| scaled_store_address_local::dispatch(name, args))
         .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
@@ -290,6 +307,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| temporary_repairs::dispatch(name, args))
+        .or_else(|| unit_term_product::dispatch(name, args))
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| unsigned_mask_modulo::dispatch(name, args))
