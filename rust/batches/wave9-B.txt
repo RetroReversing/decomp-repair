@@ -1,0 +1,9 @@
+byte_index_shift
+call_span_locals
+zero_exit_label_repairs
+target_stack_event_record
+loop_scaled_index_local
+loop_returns_joined_result
+varargs_signature_repairs
+default_nest_ladder
+word_temp_block_copy
