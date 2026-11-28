@@ -225,6 +225,7 @@ pub mod loop_address_hoist_repairs;
 pub mod loop_address_inline_repairs;
 pub mod loop_bound_pointer;
 pub mod loop_carried_temp_copy;
+pub mod loop_constant_holder;
 pub mod loop_entry_reload;
 pub mod loop_exit_value_block;
 pub mod loop_goto_form;
@@ -756,6 +757,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_address_inline_repairs::dispatch(name, args))
         .or_else(|| loop_bound_pointer::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
+        .or_else(|| loop_constant_holder::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_exit_value_block::dispatch(name, args))
         .or_else(|| loop_goto_form::dispatch(name, args))
