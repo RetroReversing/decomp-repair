@@ -798,6 +798,7 @@ pub mod volatile_member_pin;
 pub mod volatile_output_parameter_plain;
 pub mod volatile_read_inline_repairs;
 pub mod volatile_read_subset_unpin;
+pub mod volatile_slot_demotion_repairs;
 pub mod volatile_stack_struct_drop;
 pub mod walk_exit_global_reload;
 pub mod wave3_i_util;
@@ -1616,6 +1617,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("volatile_output_parameter_plain.") { volatile_output_parameter_plain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_read_inline_repairs.") { volatile_read_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_read_subset_unpin.") { volatile_read_subset_unpin::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("volatile_slot_demotion_repairs.") { volatile_slot_demotion_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_stack_struct_drop.") { volatile_stack_struct_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("walk_exit_global_reload.") { walk_exit_global_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("wide_constant_shift_split.") { wide_constant_shift_split::dispatch(name, args) } else { None })
