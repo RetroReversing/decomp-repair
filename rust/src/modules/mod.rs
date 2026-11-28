@@ -16,6 +16,7 @@ pub mod init_store_before_loads;
 pub mod later_local_phases;
 pub mod lifetime_donor_ranking;
 pub mod m2c_field_record_view;
+pub mod mips;
 pub mod mips_addresses;
 pub mod mips_arguments;
 pub mod mips_callback_flow;
@@ -53,6 +54,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
+        .or_else(|| mips::dispatch(name, args))
         .or_else(|| mips_addresses::dispatch(name, args))
         .or_else(|| mips_arguments::dispatch(name, args))
         .or_else(|| mips_callback_flow::dispatch(name, args))
