@@ -10,7 +10,10 @@ pub mod arm_block_support;
 pub mod assignment_run_move;
 pub mod c_scan;
 pub mod call_evidence;
+pub mod clamp_call_arms;
+pub mod command_post_increment;
 pub mod compose;
+pub mod counter_product_cast;
 pub mod csource;
 pub mod difflib;
 pub mod eq_or_ne_switch;
@@ -22,7 +25,10 @@ pub mod integer_abi;
 pub mod later_local_phases;
 pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
+pub mod lifetime_repairs;
 pub mod list_search_while;
+pub mod load_stage_before_store;
+pub mod local_width_repairs;
 pub mod m2c_field_record_view;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
@@ -51,7 +57,9 @@ pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod narrow_call_result_stage;
 pub mod operand_focus;
+pub mod or_arm_split;
 pub mod permuter_focus_lines;
+pub mod readback_store_barrier;
 pub mod shift_pair_sign_cast;
 pub mod symbol_high_half_read;
 pub mod symbols;
@@ -66,7 +74,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
+        .or_else(|| clamp_call_arms::dispatch(name, args))
+        .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
+        .or_else(|| counter_product_cast::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
@@ -77,7 +88,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
+        .or_else(|| lifetime_repairs::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
+        .or_else(|| load_stage_before_store::dispatch(name, args))
+        .or_else(|| local_width_repairs::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
@@ -106,7 +120,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
+        .or_else(|| or_arm_split::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
+        .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
