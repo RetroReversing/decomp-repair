@@ -181,6 +181,7 @@ pub mod macro_cast_argument_move;
 pub mod macro_repairs;
 pub mod mask_helper_return_width;
 pub mod mask_reread_pointer_stage;
+pub mod masked_constant_live_source;
 pub mod masked_flag_test_repairs;
 pub mod measured_be16_cursor;
 pub mod measured_byte_global_branch;
@@ -566,6 +567,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_helper_return_width::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
+        .or_else(|| masked_constant_live_source::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
         .or_else(|| measured_be16_cursor::dispatch(name, args))
         .or_else(|| measured_byte_global_branch::dispatch(name, args))
