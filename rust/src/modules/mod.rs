@@ -17,6 +17,7 @@ pub mod eq_or_ne_switch;
 pub mod expression_recipes;
 pub mod float_local_safety;
 pub mod frame_tail_spill_unwrap;
+pub mod global_read_record;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod integer_abi;
@@ -52,6 +53,7 @@ pub mod mips_status_return_spacing;
 pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod narrow_call_result_stage;
+pub mod narrow_value_in_counter;
 pub mod operand_focus;
 pub mod permuter_focus_lines;
 pub mod record_store_swap;
@@ -78,6 +80,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
+        .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
@@ -112,6 +115,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
+        .or_else(|| narrow_value_in_counter::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
