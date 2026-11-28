@@ -160,6 +160,7 @@ pub mod guard_copy_cse_barrier;
 pub mod guard_counter_compare;
 pub mod guard_flag_copy;
 pub mod guard_load_before_overwrite;
+pub mod guard_reread_getter;
 pub mod guard_return_copy_hoist;
 pub mod guard_xor_reuse;
 pub mod guard_zero_return_label;
@@ -167,6 +168,7 @@ pub mod guarded_call_result_copy;
 pub mod guarded_constant_ternary;
 pub mod guarded_do_for_repairs;
 pub mod guarded_offset_index;
+pub mod guarded_pointer_copy;
 pub mod halfword_byte_pair_split;
 pub mod halfword_countdown_shapes;
 pub mod halfword_pair_word_test;
@@ -698,6 +700,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guard_counter_compare::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_load_before_overwrite::dispatch(name, args))
+        .or_else(|| guard_reread_getter::dispatch(name, args))
         .or_else(|| guard_return_copy_hoist::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| guard_zero_return_label::dispatch(name, args))
@@ -705,6 +708,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
         .or_else(|| guarded_do_for_repairs::dispatch(name, args))
         .or_else(|| guarded_offset_index::dispatch(name, args))
+        .or_else(|| guarded_pointer_copy::dispatch(name, args))
         .or_else(|| halfword_byte_pair_split::dispatch(name, args))
         .or_else(|| halfword_countdown_shapes::dispatch(name, args))
         .or_else(|| halfword_pair_word_test::dispatch(name, args))
