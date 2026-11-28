@@ -50,9 +50,11 @@ pub mod mips_status;
 pub mod mips_status_return_spacing;
 pub mod mips_tail_dispatch;
 pub mod mips_templates;
+pub mod mmio_repairs;
 pub mod narrow_call_result_stage;
 pub mod operand_focus;
 pub mod permuter_focus_lines;
+pub mod phantom_wide_drop;
 pub mod shift_pair_sign_cast;
 pub mod symbol_high_half_read;
 pub mod symbols;
@@ -106,9 +108,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_status_return_spacing::dispatch(name, args))
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| mips_templates::dispatch(name, args))
+        .or_else(|| mmio_repairs::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
+        .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
