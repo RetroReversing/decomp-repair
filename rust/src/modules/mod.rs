@@ -642,6 +642,7 @@ pub mod rotated_cursor_inline;
 pub mod round_up_steps;
 pub mod row_pointer_inline;
 pub mod scalar_reload_volatile_repairs;
+pub mod scaled_byte_table;
 pub mod scaled_store_address_local;
 pub mod scheduling_repairs;
 pub mod scoped_byte_read_call;
@@ -1460,6 +1461,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("round_up_steps.") { round_up_steps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_pointer_inline.") { row_pointer_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_reload_volatile_repairs.") { scalar_reload_volatile_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scaled_byte_table.") { scaled_byte_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_store_address_local.") { scaled_store_address_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scheduling_repairs.") { scheduling_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scoped_byte_read_call.") { scoped_byte_read_call::dispatch(name, args) } else { None })
