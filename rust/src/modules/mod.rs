@@ -44,6 +44,7 @@ pub mod block_held_pointer;
 pub mod block_local_share;
 pub mod boot_variable_literal;
 pub mod branch_choice_ternary;
+pub mod branch_join_address_local;
 pub mod branch_slot_scope;
 pub mod busy_wait_repairs;
 pub mod byte_field_macros;
@@ -171,6 +172,8 @@ pub mod dispatch_byte_local;
 pub mod do_exit_into_loop;
 pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
+pub mod duplicate_return_node_repairs;
+pub mod early_return_guard_block;
 pub mod element_index_first;
 pub mod element_member_walk;
 pub mod element_update_repairs;
@@ -273,6 +276,7 @@ pub mod guarded_shared_case_recovery;
 pub mod halfword_byte_pair_split;
 pub mod halfword_countdown_shapes;
 pub mod halfword_pair_word_test;
+pub mod halfword_sign_local_hoist;
 pub mod halfword_sign_repairs;
 pub mod halfword_store_copy;
 pub mod halfword_store_scheduling;
@@ -286,6 +290,7 @@ pub mod helper_live_arguments;
 pub mod high_half_halfword;
 pub mod identical_arm_collapse_repairs;
 pub mod identical_arm_scope;
+pub mod identical_arm_split;
 pub mod identical_run_goto;
 pub mod identical_tail_store_mode;
 pub mod ido_indirect_event;
@@ -300,6 +305,7 @@ pub mod init_placement_repairs;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod inline_param_byte_copy;
+pub mod inode_cache_drafts;
 pub mod inplace_field_copy;
 pub mod integer_abi;
 pub mod integer_address_store_drafts;
@@ -326,6 +332,7 @@ pub mod layout_frontiers;
 pub mod leaf_frame_repairs;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
+pub mod likely_branch_cursor;
 pub mod list_search_while;
 pub mod list_walk_ladder_unwrap;
 pub mod literal_mask_conjunction;
@@ -665,6 +672,7 @@ pub mod signed_shift_operand;
 pub mod signed_switch;
 pub mod sink_float_constant_past_call;
 pub mod slot_helper_repairs;
+pub mod source_variable_reuse_repairs;
 pub mod square_in_place;
 pub mod stack_array_access_width;
 pub mod stack_array_extent;
@@ -698,6 +706,7 @@ pub mod stored_address_write;
 pub mod stored_field_local_value;
 pub mod stored_pointer_read_repairs;
 pub mod stored_return_value_repairs;
+pub mod stored_value_call_reread;
 pub mod stray_parameter_seed;
 pub mod stride_element_read;
 pub mod structure_return_repairs;
@@ -847,6 +856,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| block_local_share::dispatch(name, args))
         .or_else(|| boot_variable_literal::dispatch(name, args))
         .or_else(|| branch_choice_ternary::dispatch(name, args))
+        .or_else(|| branch_join_address_local::dispatch(name, args))
         .or_else(|| branch_slot_scope::dispatch(name, args))
         .or_else(|| busy_wait_repairs::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
@@ -973,6 +983,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| do_exit_into_loop::dispatch(name, args))
         .or_else(|| draft_scaffold_combo::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
+        .or_else(|| duplicate_return_node_repairs::dispatch(name, args))
+        .or_else(|| early_return_guard_block::dispatch(name, args))
         .or_else(|| element_index_first::dispatch(name, args))
         .or_else(|| element_member_walk::dispatch(name, args))
         .or_else(|| element_update_repairs::dispatch(name, args))
@@ -1075,6 +1087,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| halfword_byte_pair_split::dispatch(name, args))
         .or_else(|| halfword_countdown_shapes::dispatch(name, args))
         .or_else(|| halfword_pair_word_test::dispatch(name, args))
+        .or_else(|| halfword_sign_local_hoist::dispatch(name, args))
         .or_else(|| halfword_sign_repairs::dispatch(name, args))
         .or_else(|| halfword_store_copy::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
@@ -1088,6 +1101,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| high_half_halfword::dispatch(name, args))
         .or_else(|| identical_arm_collapse_repairs::dispatch(name, args))
         .or_else(|| identical_arm_scope::dispatch(name, args))
+        .or_else(|| identical_arm_split::dispatch(name, args))
         .or_else(|| identical_run_goto::dispatch(name, args))
         .or_else(|| identical_tail_store_mode::dispatch(name, args))
         .or_else(|| ido_indirect_event::dispatch(name, args))
@@ -1102,6 +1116,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| inline_param_byte_copy::dispatch(name, args))
+        .or_else(|| inode_cache_drafts::dispatch(name, args))
         .or_else(|| inplace_field_copy::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| integer_address_store_drafts::dispatch(name, args))
@@ -1127,6 +1142,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| leaf_frame_repairs::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| lifetime_repairs::dispatch(name, args))
+        .or_else(|| likely_branch_cursor::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
         .or_else(|| list_walk_ladder_unwrap::dispatch(name, args))
         .or_else(|| literal_mask_conjunction::dispatch(name, args))
@@ -1465,6 +1481,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| signed_switch::dispatch(name, args))
         .or_else(|| sink_float_constant_past_call::dispatch(name, args))
         .or_else(|| slot_helper_repairs::dispatch(name, args))
+        .or_else(|| source_variable_reuse_repairs::dispatch(name, args))
         .or_else(|| square_in_place::dispatch(name, args))
         .or_else(|| stack_array_access_width::dispatch(name, args))
         .or_else(|| stack_array_extent::dispatch(name, args))
@@ -1498,6 +1515,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| stored_pointer_read_repairs::dispatch(name, args))
         .or_else(|| stored_return_value_repairs::dispatch(name, args))
+        .or_else(|| stored_value_call_reread::dispatch(name, args))
         .or_else(|| stray_parameter_seed::dispatch(name, args))
         .or_else(|| stride_element_read::dispatch(name, args))
         .or_else(|| structure_return_repairs::dispatch(name, args))
