@@ -452,6 +452,7 @@ pub mod signed_postdec_counter;
 pub mod signed_switch;
 pub mod sink_float_constant_past_call;
 pub mod slot_helper_repairs;
+pub mod square_in_place;
 pub mod stack_array_access_width;
 pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
@@ -982,6 +983,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| signed_switch::dispatch(name, args))
         .or_else(|| sink_float_constant_past_call::dispatch(name, args))
         .or_else(|| slot_helper_repairs::dispatch(name, args))
+        .or_else(|| square_in_place::dispatch(name, args))
         .or_else(|| stack_array_access_width::dispatch(name, args))
         .or_else(|| stack_byte_init_repairs::dispatch(name, args))
         .or_else(|| stack_byte_loop_base::dispatch(name, args))
