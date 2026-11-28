@@ -534,6 +534,7 @@ pub mod word_global_narrow_read;
 pub mod word_pair_doubleword_store;
 pub mod wrap_reread_member;
 pub mod wrapper_boundary_shift;
+pub mod zero_chain_repairs;
 pub mod zero_conversion_scope;
 pub mod zero_guard_local;
 pub mod zero_index_member;
@@ -1063,6 +1064,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
         .or_else(|| wrap_reread_member::dispatch(name, args))
         .or_else(|| wrapper_boundary_shift::dispatch(name, args))
+        .or_else(|| zero_chain_repairs::dispatch(name, args))
         .or_else(|| zero_conversion_scope::dispatch(name, args))
         .or_else(|| zero_guard_local::dispatch(name, args))
         .or_else(|| zero_index_member::dispatch(name, args))
