@@ -48,20 +48,20 @@ fn squash(t: &[char]) -> Text {
     out
 }
 
-type Body = (Text, usize, usize, usize);
+pub type Body = (Text, usize, usize, usize);
 
 /// `_function(source, name)`: (clean, offset of the body's `{`, end of the function, start of the function).
-fn function(source: &[char], name: &[char]) -> Option<Body> {
+pub fn function(source: &[char], name: &[char]) -> Option<Body> {
     let span = find(source, name)?;
     let clean = blank(source);
     let head = pat(&[&cs(r"\b"), &escape(name), &cs(r"\s*\([^{};]*\)\s*\{")]).search(sl(&clean, span.0, span.1), 0)?;
     Some((clean, span.0 + head[1].unwrap() - 1, span.1, span.0))
 }
 
-type Decl = (Text, Vec<Text>, (usize, usize));
+pub type Decl = (Text, Vec<Text>, (usize, usize));
 
 /// `_declared(clean, opening, end)`.
-fn declared(clean: &[char], opening: usize, end: usize) -> Vec<Decl> {
+pub fn declared(clean: &[char], opening: usize, end: usize) -> Vec<Decl> {
     let decl = re(&format!(r"((?:{SCALAR})\b|{IDENT})[ \t]+([A-Za-z_*][^;{{}}]*);[ \t]*\n?"));
     let ident = re(&format!(r"^{IDENT}\Z"));
     let scalar = re(&format!(r"^{SCALAR}\Z"));
@@ -91,7 +91,7 @@ fn declared(clean: &[char], opening: usize, end: usize) -> Vec<Decl> {
 }
 
 /// `_mentions(clean, name, start, end)`.
-fn mentions(clean: &[char], name: &[char], start: usize, end: usize) -> Vec<usize> {
+pub fn mentions(clean: &[char], name: &[char], start: usize, end: usize) -> Vec<usize> {
     let part = sl(clean, start, end);
     let word = pat(&[&cs(r"(?<![\w.>])"), &escape(name), &cs(r"\b")]);
     let colon = re(r"\s*:(?!:)");
@@ -234,7 +234,7 @@ fn merged(source: &[char], name: &[char], chosen: &[Role]) -> Option<Text> {
     Some(apply(source, edits))
 }
 
-fn statements(clean: &[char], start: usize, end: usize) -> Vec<(usize, usize)> {
+pub fn statements(clean: &[char], start: usize, end: usize) -> Vec<(usize, usize)> {
     let mut spans = vec![];
     let mut position = start;
     while let Some(stop) = find_from(clean, ';', position, end) {
