@@ -9,6 +9,7 @@ pub mod frame_tail_spill_unwrap;
 pub mod fmt;
 pub mod m2c_field_record_view;
 pub mod permuter_focus_lines;
+pub mod symbols;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
@@ -18,6 +19,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
+        .or_else(|| symbols::dispatch(name, args))
 }
 
 use crate::pyre::Regex;
