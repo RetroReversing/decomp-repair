@@ -75,6 +75,7 @@ pub mod case_pointer_prefetch;
 pub mod case_split_repairs;
 pub mod cast_reads_narrow;
 pub mod chain_load_scope;
+pub mod channel_status_drafts;
 pub mod clamp_barrier_repairs;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
@@ -760,6 +761,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| case_split_repairs::dispatch(name, args))
         .or_else(|| cast_reads_narrow::dispatch(name, args))
         .or_else(|| chain_load_scope::dispatch(name, args))
+        .or_else(|| channel_status_drafts::dispatch(name, args))
         .or_else(|| clamp_barrier_repairs::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
