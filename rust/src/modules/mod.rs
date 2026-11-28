@@ -43,6 +43,7 @@ pub mod condition_value_reuse;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
 pub mod conversion_local_inline;
+pub mod counted_for_guarded_do;
 pub mod counter_derived_loop_offset;
 pub mod counter_product_cast;
 pub mod csource;
@@ -124,6 +125,7 @@ pub mod loop_address_argument_local;
 pub mod loop_address_hoist_repairs;
 pub mod loop_carried_temp_copy;
 pub mod loop_entry_reload;
+pub mod loop_exit_value_block;
 pub mod loop_index_inline_guard;
 pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
@@ -138,6 +140,8 @@ pub mod m2cfix;
 pub mod macro_cast_argument_move;
 pub mod macro_repairs;
 pub mod mask_reread_pointer_stage;
+pub mod masked_flag_test_repairs;
+pub mod measured_kmc_indexed_byte_table;
 pub mod measured_kmc_stack_pointer;
 pub mod member_immediate_signedness;
 pub mod minimum_result_copy;
@@ -174,6 +178,7 @@ pub mod narrow_chains;
 pub mod narrow_copy_reuse;
 pub mod narrow_sum_operand_cast;
 pub mod narrow_sum_unsigned_constant;
+pub mod narrow_table_byte_offset;
 pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
 pub mod near_repairs;
@@ -206,6 +211,7 @@ pub mod remask_volatile;
 pub mod repair_localisation;
 pub mod repair_preflight;
 pub mod repeated_block_scratch_reuse;
+pub mod repeated_run_scopes;
 pub mod result_weight_scope;
 pub mod returned_gfx_cursor;
 pub mod returns_to_result_local;
@@ -215,6 +221,7 @@ pub mod scaled_store_address_local;
 pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
+pub mod self_mask_split;
 pub mod settile_clamp_locals;
 pub mod shared_operand_remainders;
 pub mod shared_product_local;
@@ -222,6 +229,7 @@ pub mod shared_value_spellings;
 pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
+pub mod stack_array_access_width;
 pub mod stack_word_half_read;
 pub mod storage_scope_repairs;
 pub mod store_flag_compare_inline;
@@ -244,6 +252,7 @@ pub mod unsigned_constant_divide;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_mask_modulo;
 pub mod unsigned_rate_division_scope;
+pub mod unused_parameter_insert;
 pub mod value_repairs;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
@@ -303,6 +312,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
+        .or_else(|| counted_for_guarded_do::dispatch(name, args))
         .or_else(|| counter_derived_loop_offset::dispatch(name, args))
         .or_else(|| counter_product_cast::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
@@ -382,6 +392,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_address_hoist_repairs::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
+        .or_else(|| loop_exit_value_block::dispatch(name, args))
         .or_else(|| loop_index_inline_guard::dispatch(name, args))
         .or_else(|| loop_preheader_role_reuse::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
@@ -396,6 +407,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| macro_cast_argument_move::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
+        .or_else(|| masked_flag_test_repairs::dispatch(name, args))
+        .or_else(|| measured_kmc_indexed_byte_table::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
@@ -432,6 +445,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
         .or_else(|| narrow_sum_operand_cast::dispatch(name, args))
         .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
+        .or_else(|| narrow_table_byte_offset::dispatch(name, args))
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
         .or_else(|| narrow_value_shadows::dispatch(name, args))
         .or_else(|| near_repairs::dispatch(name, args))
@@ -463,6 +477,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| repair_localisation::dispatch(name, args))
         .or_else(|| repair_preflight::dispatch(name, args))
         .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
+        .or_else(|| repeated_run_scopes::dispatch(name, args))
         .or_else(|| result_weight_scope::dispatch(name, args))
         .or_else(|| returned_gfx_cursor::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
@@ -472,6 +487,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
         .or_else(|| scoped_global_reset::dispatch(name, args))
+        .or_else(|| self_mask_split::dispatch(name, args))
         .or_else(|| settile_clamp_locals::dispatch(name, args))
         .or_else(|| shared_operand_remainders::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
@@ -479,6 +495,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shift_store_interleave::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
+        .or_else(|| stack_array_access_width::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
@@ -501,6 +518,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| unsigned_mask_modulo::dispatch(name, args))
         .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
+        .or_else(|| unused_parameter_insert::dispatch(name, args))
         .or_else(|| value_repairs::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| void_pointer_drafts::dispatch(name, args))
