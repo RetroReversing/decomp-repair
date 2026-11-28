@@ -94,6 +94,7 @@ pub mod cursor_offset_rebase;
 pub mod dead_counter_cast_copy;
 pub mod dead_operand_accumulate;
 pub mod debris;
+pub mod debug_boundary_repairs;
 pub mod default_alias_label_reset;
 pub mod default_arm_goto;
 pub mod default_neighbour_case;
@@ -629,6 +630,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| dead_counter_cast_copy::dispatch(name, args))
         .or_else(|| dead_operand_accumulate::dispatch(name, args))
         .or_else(|| debris::dispatch(name, args))
+        .or_else(|| debug_boundary_repairs::dispatch(name, args))
         .or_else(|| default_alias_label_reset::dispatch(name, args))
         .or_else(|| default_arm_goto::dispatch(name, args))
         .or_else(|| default_neighbour_case::dispatch(name, args))
