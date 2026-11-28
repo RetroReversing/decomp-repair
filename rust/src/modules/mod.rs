@@ -320,6 +320,7 @@ pub mod measured_square_loads;
 pub mod measured_thread_addresses;
 pub mod measured_wide_division_stride;
 pub mod member_immediate_signedness;
+pub mod member_width_local;
 pub mod minimum_result_copy;
 pub mod mips;
 pub mod mips_addresses;
@@ -857,6 +858,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_thread_addresses::dispatch(name, args))
         .or_else(|| measured_wide_division_stride::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
+        .or_else(|| member_width_local::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
         .or_else(|| mips_addresses::dispatch(name, args))
