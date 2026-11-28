@@ -24,6 +24,7 @@ pub mod later_local_phases;
 pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
 pub mod list_search_while;
+pub mod local_width_group;
 pub mod m2c_field_record_view;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
@@ -85,6 +86,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| layout_frontiers::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
+        .or_else(|| local_width_group::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
