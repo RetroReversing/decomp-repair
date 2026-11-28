@@ -6,7 +6,10 @@
 pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
+pub mod aligned_relocation_names;
 pub mod arm_block_support;
+pub mod arm_constant_pair;
+pub mod arm_value_sink;
 pub mod array_pointer_local_inline;
 pub mod assignment_run_move;
 pub mod byte_field_macros;
@@ -31,6 +34,7 @@ pub mod frame_array_block_copy;
 pub mod frame_tail_spill_unwrap;
 pub mod global_argument_address_stage;
 pub mod guard_xor_reuse;
+pub mod held_symbol_pointer;
 pub mod init_store_before_loads;
 pub mod integer_abi;
 pub mod inverted_clamp_store_arms;
@@ -70,6 +74,7 @@ pub mod mips_status_return_spacing;
 pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod narrow_call_result_stage;
+pub mod negated_narrow_cast;
 pub mod operand_focus;
 pub mod or_arm_split;
 pub mod param_in_place_update;
@@ -78,6 +83,8 @@ pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
 pub mod readback_store_barrier;
 pub mod remask_volatile;
+pub mod scaled_store_address_local;
+pub mod shared_product_local;
 pub mod shift_pair_sign_cast;
 pub mod stored_field_local_value;
 pub mod symbol_base_unwrap;
@@ -90,12 +97,16 @@ pub mod wave3_m_util;
 pub mod widen_scaled_local;
 pub mod word_pair_doubleword_store;
 pub mod wrapper_boundary_shift;
+pub mod zero_conversion_scope;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
+        .or_else(|| arm_constant_pair::dispatch(name, args))
+        .or_else(|| arm_value_sink::dispatch(name, args))
         .or_else(|| array_pointer_local_inline::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
@@ -119,6 +130,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
+        .or_else(|| held_symbol_pointer::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
@@ -158,6 +170,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
+        .or_else(|| negated_narrow_cast::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| or_arm_split::dispatch(name, args))
         .or_else(|| param_in_place_update::dispatch(name, args))
@@ -166,6 +179,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
+        .or_else(|| scaled_store_address_local::dispatch(name, args))
+        .or_else(|| shared_product_local::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
@@ -177,4 +192,5 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| widen_scaled_local::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
         .or_else(|| wrapper_boundary_shift::dispatch(name, args))
+        .or_else(|| zero_conversion_scope::dispatch(name, args))
 }
