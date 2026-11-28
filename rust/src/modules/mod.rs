@@ -29,6 +29,7 @@ pub mod block_held_pointer;
 pub mod block_local_share;
 pub mod boot_variable_literal;
 pub mod branch_slot_scope;
+pub mod busy_wait_repairs;
 pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
@@ -568,6 +569,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| block_local_share::dispatch(name, args))
         .or_else(|| boot_variable_literal::dispatch(name, args))
         .or_else(|| branch_slot_scope::dispatch(name, args))
+        .or_else(|| busy_wait_repairs::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
