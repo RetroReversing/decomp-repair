@@ -58,6 +58,7 @@ pub mod case_split_repairs;
 pub mod chain_load_scope;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
+pub mod combined_store_repairs;
 pub mod comma_decrement_test;
 pub mod command_post_increment;
 pub mod compare_load_weight;
@@ -594,6 +595,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| chain_load_scope::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
+        .or_else(|| combined_store_repairs::dispatch(name, args))
         .or_else(|| comma_decrement_test::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compare_load_weight::dispatch(name, args))
