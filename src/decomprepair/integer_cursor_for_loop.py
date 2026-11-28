@@ -27,69 +27,45 @@ is not read from the compiler's source (hypothesis).
 
 `integer_cursor_for_loop` writes the cursors as the counter's multiples (`stepped_induction_index`), the guarded loop
 as a `for` (`counted_loop_shapes`) and the bound's expression in the test; `integer_cursor_for_loop_bound_local` keeps
-the bound local, for a target that holds the bound in a register of the source's own. Offered only when a cursor's
-start reads locals, parameters, addresses and literals that the loop does not write, so it is the same value on every
-pass. The exact judge decides.
+the bound local, for a target that holds the bound in a register of the source's own. Offered only when every start the
+rewrite repeats, whatever its step (one included), reads only literals, addresses, and locals or parameters that neither
+the loop nor a pointer can write, and the start runs again before each entry of the loop, so it is the same value on every
+pass. A global, a dereference or a call is refused. The exact judge decides.
 """
 import re
 
 from . import counted_loop_shapes, stepped_induction_index
-from .integer_repair_support import IDENT, NUMBER, edit, view
+from .integer_repair_support import IDENT, edit, view
+from .loop_invariance import CAST, WORD, declared, runs_each_time, stable
 from .pattern_repairs import close
 
 FAMILY = 'integer_cursor_for_loop'
 BOUND_LOCAL = 'integer_cursor_for_loop_bound_local'
 FAMILIES = (FAMILY, BOUND_LOCAL)
 _FOR = re.compile(rf'\bfor\s*\(\s*(?P<i>{IDENT}) = 0; (?P=i) < (?P<n>{IDENT});')
-_WORD = re.compile(rf'(?<![\w.>])(?P<amp>&\s*)?\b(?P<v>{IDENT})\b(?P<after>\s*[(\[.]|\s*->)?')
-_CAST = re.compile(r'\(\s*(?:(?:unsigned|signed|struct|const)\s+)*[A-Za-z_]\w*[\s*]*\)(?=\s*[\w(&])')
-
-
-def _declared(part, name):
-    """The type a local or parameter of the function is declared with, or None."""
-    head = part.clean[:part.opening]
-    params = head[head.rfind('(') + 1:head.rfind(')')]
-    body = part.clean[part.opening:part.end]
-    pattern = rf'(?:^|[;{{}},])\s*(?!return\b)(?P<type>[A-Za-z_][\w ]*?[\s*]+)\b{name}\b\s*(?=[;,=)]|$)'
-    hit = re.search(pattern, body, re.M) or re.search(pattern, params)
-    return ' '.join(hit['type'].split()) if hit else None
-
-
-def _written(text, name):
-    return re.search(rf'\b{name}\b\s*(?:=(?!=)|\+\+|--|(?:[-+*/|&^%]|<<|>>)=)|(?:\+\+|--)\s*{name}\b|(?<!&)&\s*{name}\b', text)
-
-
-def _stable(part, expression, between):
-    """Whether `expression` reads only locals, parameters, addresses and literals that `between` does not write."""
-    plain = _CAST.sub(' ', expression)
-    if re.search(r'(?:^|[-+*/%&|^~!<>=(?:,])\s*\*', plain.strip()):
-        return False  # a dereference: memory a call or a store in the loop may change
-    for word in _WORD.finditer(plain):
-        if re.fullmatch(NUMBER, word['v']):
-            continue
-        if word['after']:
-            return False
-        if not word['amp'] and (not _declared(part, word['v']) or _written(between, word['v'])):
-            return False
-    return True
 
 
 def _starts_stable(part):
-    """Whether every cursor `stepped_induction_index` would write at each use has a start safe to repeat."""
+    """Whether every start `stepped_induction_index`'s first child would repeat is the same value on every pass."""
     clean = part.clean
     for loop in stepped_induction_index._loops(part):
-        opening, end, _, _, strides = loop
+        opening, end, tail, run, strides = loop
         before = clean[part.opening + 1:opening]
-        chosen = False
-        for var, stride in strides.items():
-            starts = [a for a in stepped_induction_index._ASSIGN.finditer(before) if a['v'] == var]
-            if stride == 1 or not starts:
+        # `before` ends with the loop's `do`; its brace is `opening`
+        assigns = list(stepped_induction_index._ASSIGN.finditer(before))
+        for counter in [v for v, k in strides.items() if k == 1]:
+            zero = [a for a in assigns if a['v'] == counter]
+            if not zero or zero[-1]['init'].strip() not in ('0', '0U'):
                 continue
-            start = starts[-1]
-            if not _stable(part, start['init'].strip(), before[start.end():] + clean[opening:end]):
+            # the same choice, in the same order, as the child `variants` takes
+            chosen = [v for v in strides if v != counter
+                      and stepped_induction_index._plan(part, loop, counter, v, strides[v])]
+            if not chosen:
+                continue
+            if not stepped_induction_index._counter_proven(part, loop, counter):
                 return False
-            chosen = True
-        if chosen:
+            if not all(stepped_induction_index._start_proven(part, loop, var) for var in chosen):
+                return False
             return True
     return False
 
@@ -102,13 +78,15 @@ def _inline_bound(source, name):
     clean = part.clean
     for loop in _FOR.finditer(clean, part.opening, part.end):
         n = loop['n']
-        kind = _declared(part, n)
+        kind = declared(part, n)
         body = clean[part.opening + 1:part.end - 1]
         offset = part.opening + 1
         copies = list(re.finditer(rf'(?m)^[ \t]*{n} = {n};[ \t]*\n', body))
         sets = [s for s in re.finditer(rf'(?m)^[ \t]*{n} = (?P<value>[^;{{}}=]+);[ \t]*\n', body)
                 if s['value'].strip() != n]
         if not kind or len(sets) != 1 or offset + sets[0].end() > loop.start():
+            continue
+        if not runs_each_time(body[:loop.start() - offset], sets[0]):
             continue
         declaration = re.search(rf'(?m)^[ \t]*{re.escape(kind)}\s*\b{n}\s*;', body)
         known = [(s.start(), s.end()) for s in copies + sets] + ([declaration.span()] if declaration else [])
@@ -120,10 +98,10 @@ def _inline_bound(source, name):
         header_end = close(clean, opening, '(', ')')
         brace = clean.find('{', header_end) if header_end else -1
         loop_end = close(clean, brace, '{', '}') if brace >= 0 else None
-        if not loop_end or not _stable(part, value, clean[offset + sets[0].end():loop_end]):
+        if not loop_end or not stable(part, value, clean[offset + sets[0].end():loop_end]):
             continue
-        words = [w['v'] for w in _WORD.finditer(_CAST.sub(' ', value)) if not re.fullmatch(NUMBER, w['v'])]
-        text = f'({value})' if all(_declared(part, w) == kind for w in words) else f'({kind})({value})'
+        words = [w['v'] for w in WORD.finditer(CAST.sub(' ', value))]
+        text = f'({value})' if all(declared(part, w) == kind for w in words) else f'({kind})({value})'
         edits = [(offset + s.start(), offset + s.end(), '') for s in copies + sets]
         edits.append((loop.start('n'), loop.end('n'), text))
         return edit(source, edits)

@@ -46,6 +46,12 @@ CAST = re.compile(rf'\(\s*({TYPE})\s*\)')
 KEYWORD = {'if', 'else', 'for', 'while', 'do', 'return', 'break', 'continue', 'goto', 'switch', 'case', 'default',
            'sizeof', 'void', 'static', 'extern', 'register', 'const', 'volatile', 'struct', 'union', 'typedef'}
 DECLARATION = re.compile(rf'(?:(?:register|const)\s+)*(?P<type>{TYPE}|{IDENT})(?P<stars>[\s*]+)(?P<name>{IDENT})\s*(?P<rest>=[^;]*|\[[^;]*)?$')
+VOLATILE_SCALAR_DECL = re.compile(
+    rf'^(?P<pre>(?:(?:register|const)\s+)*)(?P<vol>volatile\s+)(?P<post>(?:(?:register|const)\s+)*(?:{TYPE})\s+{IDENT}\s*(?:=[^;\[]*)?)$'
+)
+SHADOW_SCALAR_DECL = re.compile(
+    rf'^(?:(?:register|const|volatile)\s+)*(?P<type>{TYPE})\s+(?P<name>{IDENT})$'
+)
 
 
 class Unsupported(Exception):
@@ -347,7 +353,107 @@ class Analysis:
 
 # ---------------------------------------------------------------- the rules
 
+def _canon_scalar_type(kind):
+    words = re.sub(r'\s+', ' ', kind.strip())
+    aliases = {
+        'unsigned char': 'u8', 'u8': 'u8',
+        'signed char': 's8', 's8': 's8',
+        'unsigned short': 'u16', 'u16': 'u16',
+        'signed short': 's16', 'short': 's16', 's16': 's16',
+        'unsigned int': 'u32', 'unsigned': 'u32', 'u32': 'u32',
+        'signed int': 's32', 'int': 's32', 's32': 's32',
+    }
+    return aliases.get(words, words)
+
+
+def _address_taken_in(clean_body, var):
+    for m in re.finditer(rf'&\s*{re.escape(var)}\b', clean_body):
+        before = clean_body[:m.start()].rstrip()
+        if before.endswith('&'):
+            continue
+        if re.search(r'(?:^|[^\w])return$', before) or not re.search(r'[\w)\]]$', before):
+            return True
+    return False
+
+
+def _unshadow_and_unqualify(source, name):
+    """Strip search-injected `volatile` on non-escaped scalar locals and drop uninitialized inner scalar shadow
+    declarations whose outer top-level local is dead after the inner block and holds compatible values."""
+    part = view(source, name)
+    if not part or re.search(r'\b(?:asm|__asm__|goto|setjmp|longjmp)\b|(?m:^\s*#)', part.body):
+        return source
+    try:
+        root, _ = _statement(part.clean, part.opening, part.end, None)
+    except Unsupported:
+        return source
+
+    clean = part.clean
+    outer_types = {}
+    for kid in root.kids:
+        if kid.kind != 'simple':
+            continue
+        stmt = clean[kid.start:kid.end - 1].strip()
+        m_sh = SHADOW_SCALAR_DECL.match(stmt)
+        if m_sh and m_sh['type'] not in KEYWORD and not _address_taken_in(part.body, m_sh['name']):
+            outer_types[m_sh['name']] = m_sh['type']
+
+    edits = []
+
+    def walk(node, in_loop=False):
+        if node.kind in ('for', 'while', 'do'):
+            in_loop = True
+        if node.kind == 'block':
+            for kid in node.kids:
+                if kid.kind == 'simple':
+                    raw_stmt = clean[kid.start:kid.end - 1]
+                    lead = kid.start + (len(raw_stmt) - len(raw_stmt.lstrip()))
+                    stripped = raw_stmt.strip()
+                    if node is not root and not in_loop:
+                        m_sh = SHADOW_SCALAR_DECL.match(stripped)
+                        if m_sh and m_sh['name'] in outer_types:
+                            var = m_sh['name']
+                            # Check outer `var` is never referenced in any statement that can run after `node` finishes.
+                            dead_after = True
+                            for anc in node.path():
+                                if anc.parent and anc.parent.kind == 'block':
+                                    for later in anc.parent.kids[anc.index + 1:]:
+                                        if re.search(rf'(?<![\w.>]){re.escape(var)}\b', clean[later.start:later.end]):
+                                            dead_after = False
+                                            break
+                                if not dead_after:
+                                    break
+                            if dead_after:
+                                block_text = clean[node.start:node.end]
+                                same_type = _canon_scalar_type(m_sh['type']) == _canon_scalar_type(outer_types[var])
+                                writes = list(re.finditer(rf'(?<![\w.>]){re.escape(var)}\s*(?P<op>[-+*/%&|^]?=(?!=))\s*(?P<rhs>[^;]+);', block_text))
+                                inc_dec = re.search(rf'(?<![\w.>]){re.escape(var)}\s*(?:\+\+|--)|(?:\+\+|--)\s*{re.escape(var)}\b', block_text)
+                                small_lits = (
+                                    not inc_dec
+                                    and all(w['op'] == '=' and re.fullmatch(r'\s*(?:0[xX][0-9a-fA-F]+|\d+)\s*', w['rhs'])
+                                            and int(w['rhs'].strip(), 0) <= 127 for w in writes)
+                                )
+                                if same_type or small_lits:
+                                    edits.append(_drop(source, kid.start, kid.end))
+                                    continue
+                    m_vol = VOLATILE_SCALAR_DECL.match(stripped)
+                    if m_vol:
+                        var_m = re.search(rf'\b({IDENT})\s*(?:=|$)', m_vol['post'])
+                        if var_m and not _address_taken_in(part.body, var_m[1]):
+                            v_start = lead + m_vol.start('vol')
+                            v_end = lead + m_vol.end('vol')
+                            edits.append((v_start, v_end, ''))
+                else:
+                    walk(kid, in_loop)
+            return
+        for kid in getattr(node, 'kids', ()):
+            walk(kid, in_loop)
+
+    walk(root, False)
+    return edit(source, edits) if edits else source
+
+
 def _strip_syntax(source, name):
+    source = _unshadow_and_unqualify(source, name)
     part = view(source, name)
     if not part:
         return source

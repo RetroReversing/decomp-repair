@@ -38,8 +38,10 @@ _CONTROL = re.compile(r'\b(?:break|continue|goto|case|default|asm|__asm__|volati
 _LABEL = re.compile(rf'(?<![\w:?])(?:{IDENT})\s*:(?!:)')
 _HEAD = re.compile(r'(?P<kw>if|while|for|switch)\s*\(')
 _SCOPE = re.compile(r'do\s*{[^{}]*}\s*while\s*\(\s*0\s*\)\s*;?$')
-_INITIALISED = re.compile(rf'(?:(?:unsigned|signed|const|volatile|static|register)\s+)*(?:{IDENT}\s+)+\**\s*{IDENT}\s*'
-                          rf'(?:\[[^\]]*\])?\s*(?:=[^;{{}}]*)?;$')
+_INITIALISED = re.compile(rf'(?:(?:unsigned|signed|const|volatile|static|register)\s+)*'
+                          rf'(?:(?:{IDENT}\s+)+|__typeof__\s*\([^;{{}}]*\)\s*)\**\s*{IDENT}\s*'
+                          rf'(?:\[[^\]]*\])?(?:\s*,\s*\**\s*{IDENT}(?:\s*\[[^\]]*\])?)*'
+                          rf'\s*(?:=[^;{{}}]*)?;$')
 
 
 def _python_match(clean, at, opening, closing):
@@ -135,6 +137,7 @@ _KEYWORDS = {'if', 'else', 'while', 'for', 'do', 'switch', 'return', 'goto', 'br
              'typedef', 'sizeof'}
 _DECLARATION = re.compile(rf'^(?:(?:{IDENT})\s+)+\**\s*{IDENT}(?:\s*\[[^\]]*\])*(?:\s*,\s*\**\s*{IDENT}(?:\s*\[[^\]]*\])*)*'
                           rf'(?:\s*=[^;{{}}]*)?\s*;$')
+_TYPEOF_DECLARATION = re.compile(rf'^__typeof__\s*\([^;{{}}]*\)\s*\**\s*(?P<name>{IDENT})\s*;$')
 
 
 def _declared(part):
@@ -156,6 +159,9 @@ def _declared(part):
             elif re.match(r'(?:struct|union)\s*(?:\w+\s*)?{$', text):
                 depth += 1
                 continue
+            elif typeof_decl := _TYPEOF_DECLARATION.match(text):
+                names.add(typeof_decl['name'])
+                continue
             elif not _DECLARATION.match(text):
                 break
             else:
@@ -170,6 +176,12 @@ def _declared(part):
             tail = re.search(rf'}}\s*(?P<n>{IDENT})\s*;', text)
             if tail:
                 names.add(tail['n'])
+    # Scoped table-base locals from other repairs use this unevaluated type
+    # expression. Count their references too: their assignment can affect
+    # register weight even when the local lives inside a statement block.
+    for match in re.finditer(rf'\b__typeof__\s*\(\s*{IDENT}\s*\+\s*0\s*\)\s*\**\s*(?P<name>{IDENT})\s*;',
+                             part.clean[part.opening + 1:part.end - 1]):
+        names.add(match['name'])
     return names
 
 
@@ -216,9 +228,23 @@ def units(source, name):
 
 def variants(source, name):
     result = []
-    for start, end, text, _, _ in units(source, name)[:LIMIT]:
+    part = view(source, name)
+    if not part:
+        return result
+    # A second level can improve allocation even when the first is a tie.
+    # Limit this paired candidate to the plain table-base assignments made by
+    # the scoped-base repair; both wrappers enclose a real statement.
+    typeof_names = {m['name'] for m in re.finditer(
+        rf'\b__typeof__\s*\(\s*{IDENT}\s*\+\s*0\s*\)\s*\**\s*(?P<name>{IDENT})\s*;',
+        part.clean[part.opening + 1:part.end - 1])}
+    for start, end, text, _, kind in units(source, name):
         wrapped = 'do { ' + text.strip() + ' } while (0);'
         result.append((FAMILY, edit(source, [(start, end, wrapped)])))
+        assignment = re.fullmatch(rf'\s*(?P<name>{IDENT})\s*=\s*{IDENT}\s*;\s*', text)
+        if kind == 2 and assignment and assignment['name'] in typeof_names and len(result) < LIMIT:
+            result.append((FAMILY, edit(source, [(start, end, 'do { ' + wrapped + ' } while (0);')])))
+        if len(result) >= LIMIT:
+            break
     return result
 
 

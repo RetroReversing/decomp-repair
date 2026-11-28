@@ -21,8 +21,15 @@ draft saw). The symbol is read as m2c read it, so no data is needed. One result 
 (GCC 2.8.1, `-O2`) asset loader of 212 instructions that picks one of four names; why the original is a string copy
 (rather than a record) is not decided by the bytes.
 
+Three bytes are a block too: an N64 menu's `u8 colour[3]` initialiser is three `lb` and three `sb` off one base. Into a
+three-byte array they are assigned as a struct of bytes (a `memcpy` from a word-typed label would load a halfword).
+
 symbol_stack_block_copy
     One child with every run of the function rewritten (the runs share the array, so they go together).
+
+m2c spells a slot it saw only written, inside a wider access, `unkspNN` (`unksp2E` for the last byte of a 15-byte
+string copy); those are the same copy's tail. An SN-N64 GCC 2.8.1 text banner of 242 instructions copies four strings,
+two of them with such a tail: without it their `lb`/`sb` stayed out of the block move.
 
 A function that copies two constant tables into two buffers of their own (an N64 sound loader, SN GCC 2.8.1: two
 tables of four address and size pairs, each eight words read back through a pointer) has two bases; each becomes its
@@ -30,6 +37,7 @@ own array.
 """
 import re
 
+from .csource import find
 from .integer_repair_support import edit, view
 
 FAMILY = 'symbol_stack_block_copy'
@@ -40,11 +48,11 @@ _NUMBER = r'(?:0[xX][0-9A-Fa-f]+|\d+)'
 _SIZES = {'s8': 1, 'u8': 1, 's16': 2, 'u16': 2, 's32': 4, 'u32': 4, 'f32': 4, 'M2C_UNK': 4, 'M2C_UNK8': 1,
           'M2C_UNK16': 2, 'M2C_UNK32': 4, 'char': 1, 'short': 2, 'int': 4}
 _TYPE = '|'.join(sorted(_SIZES, key=len, reverse=True))
-_COPY = re.compile(rf'(?m)^(?P<indent>[ \t]*)sp(?P<slot>[0-9A-F]+)(?:\[(?P<index>\d+)\])?\s*=\s*(?:\([^()\n]*\)\s*)?'
+_COPY = re.compile(rf'(?m)^(?P<indent>[ \t]*)(?:unk)?sp(?P<slot>[0-9A-F]+)(?:\[(?P<index>\d+)\])?\s*=\s*(?:\([^()\n]*\)\s*)?'
                    rf'M2C_FIELD\(&(?P<symbol>{_IDENT}),\s*(?P<type>{_TYPE})\s*\*,\s*(?P<off>{_NUMBER})\);[ \t]*\n')
-_DECL = re.compile(rf'(?m)^[ \t]*(?P<type>{_TYPE})[ \t]+sp(?P<slot>[0-9A-F]+)(?:\[(?P<count>{_NUMBER})\])?;'
+_DECL = re.compile(rf'(?m)^[ \t]*(?P<type>{_TYPE})[ \t]+(?P<name>(?:unk)?sp)(?P<slot>[0-9A-F]+)(?:\[(?P<count>{_NUMBER})\])?;'
                    r'(?:[ \t]*/\*[^\n]*\*/)?[ \t]*\n')
-_ANY_SLOT = re.compile(r'(?m)^[ \t]*(?:struct[ \t]+)?\w+[ \t*]+sp([0-9A-F]+)\b[^;\n(]*;')
+_ANY_SLOT = re.compile(r'(?m)^[ \t]*(?:struct[ \t]+)?\w+[ \t*]+(?:unk)?sp([0-9A-F]+)\b[^;\n(]*;')
 
 
 def _runs(copies, declared):
@@ -67,7 +75,7 @@ def _runs(copies, declared):
                 break
             run.append(copy)
             size += width
-        if len(run) > 1 and size > 4:
+        if len(run) > 1 and (size > 4 or size == 3 and len(run) == 3):
             runs.append((base, size, run))
             k += len(run)
         else:
@@ -77,14 +85,14 @@ def _runs(copies, declared):
 
 def _buffer(source, clean, low, high, declared, base, longest, runs):
     """The edits that make the stack buffer at `base` one array filled by block copies, or None."""
-    if base not in declared or base % 4:
+    if base not in declared or base % 4 or declared[base]['name'] != 'sp':
         return None
     inside = sorted(slot for slot in declared if base <= slot < base + longest)
     copies = [copy for _, _, run in runs for copy in run]
     # every one of those locals is only copied to by these runs; the first may also be passed on as the buffer
     uses = []
     for slot in inside:
-        local = f'sp{slot:X}'
+        local = declared[slot]['name'] + declared[slot]['slot']
         for use in re.finditer(rf'(?<![\w.>])(?P<amp>&\s*)?{local}\b', clean[low:high]):
             at = low + use.start()
             if declared[slot].start() <= at < declared[slot].end() or any(c.start() <= at < c.end() for c in copies):
@@ -109,6 +117,20 @@ def _buffer(source, clean, low, high, declared, base, longest, runs):
     return edits + uses
 
 
+def _triple(source, head, runs):
+    """Three bytes into a three-byte array: a struct of bytes assigned, which GCC moves a byte at a time."""
+    if not head or head['count'] is None or int(head['count'], 0) != 3 or _SIZES[head['type']] != 1:
+        return None
+    local = f'sp{head["slot"]}'
+    record = '__repair_bytes3'
+    edits = []
+    for _, _, run in runs:
+        first = run[0]
+        edits.append((first.start(), run[-1].end(),
+                      f'{first["indent"]}*({record} *) {local} = *({record} *) &{first["symbol"]};\n'))
+    return edits
+
+
 def variants(source, name):
     part = view(source, name)
     if not part or 'M2C_FIELD(&' not in source:
@@ -128,11 +150,19 @@ def variants(source, name):
         longest = max(size for _, size, _ in own)
         if number + 1 < len(bases) and base + longest > bases[number + 1]:
             return []
-        found = _buffer(source, clean, low, high, declared, base, longest, own)
+        if longest == 3:
+            found = _triple(source, declared.get(base), own)
+        else:
+            found = _buffer(source, clean, low, high, declared, base, longest, own)
         if found is None:
             return []
         edits += found
-    return [(FAMILY, edit(source, edits))]
+    child = edit(source, edits)
+    typedef = 'typedef struct { signed char b[3]; } __repair_bytes3;\n'
+    if '__repair_bytes3 *)' in child and typedef not in child:
+        at = child.rfind('\n', 0, find(child, name)[0]) + 1
+        child = child[:at] + typedef + child[at:]
+    return [(FAMILY, child)]
 
 
 REPAIR = {'families': FAMILIES, 'variants': variants, 'needs': ('source', 'name'), 'archs': ('mips',)}

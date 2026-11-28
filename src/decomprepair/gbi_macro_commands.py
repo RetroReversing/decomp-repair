@@ -66,6 +66,7 @@ DECLARATION = re.compile(rf'(?:{IDENT}\s+)+\**\s*{IDENT}\s*;\Z')
 DERIVED = re.compile(rf'(?P<y>{IDENT})\s*=\s*(?P<x>{IDENT})\s*\+\s*(?P<k>{NUMBER})\s*;\Z')
 CALL = re.compile(rf'\b(?!(?:if|while|for|switch|return|sizeof|M2C_FIELD)\b)(?!__repair)(?P<f>{IDENT})\s*\(')
 CONTROL = re.compile(r'\b(?:goto|return|case|default|break|continue)\b|^\s*\w+\s*:(?!:)', re.M)
+LEAVES = re.compile(r'\b(?:goto|return|case|default|break|continue)\b')
 CAST = re.compile(r'^\(\s*(?:(?:unsigned|signed)\s+)?(?:s32|u32|int|long|unsigned|s16|u16|short)\s*\)\s*')
 
 
@@ -559,6 +560,8 @@ def _plan(clean, spans, cursor, size, records, start):
 
     for index, (a, b) in enumerate(spans):
         text = clean[a:b]
+        if LEAVES.search(text):
+            last = None  # a `break`, `return` or `case` ends the path: the next arm's read starts a run of its own
         if hit := read.match(text):
             run, old = owner(hit['x'])
             if run is not None:
@@ -832,12 +835,30 @@ def _arm_stores(source, name, records):
     return edit(source, edits) if edits else source
 
 
+# the labels in front of a statement (`case 1:`, `default:`, a goto label): `_statements` keeps them with it
+LABELS = re.compile(rf'(?:(?:case\b(?:\((?:[^()]|\([^()]*\))*\)|[^:;?()])*|{IDENT}\s*):(?!:)\s*)+')
+
+
+def _changes_cursor(text, cursor):
+    """True when the statement steps the cursor global, writes it or takes its address: a local copy in its place would
+    take the change, or give its own address. What the cursor points at (`*c = `, `c[1]++`, `&c->w0`) is not the cursor."""
+    c = re.escape(cursor)
+    itself, bare = rf'(?:\(\s*{c}\s*\)|(?<![\w.>]){c}\b)', r'(?!\s*(?:\[|\.|->))'
+    if re.search(rf'{itself}\s*(?:\+\+|--)|(?:\+\+|--)\s*{itself}{bare}|(?<!&)&(?!&)\s*{itself}{bare}', text):
+        return True
+    return any(not text[:m.start()].rstrip().endswith('*')
+               for m in re.finditer(rf'(?<![\w.>]){c}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)', text))
+
+
 def _explicit_reads(source, name, cursor, kind='void'):
     """Each place m2c used the cursor global itself as a run's base (`M2C_FIELD(gCursor, s32 *, 8) = ...`,
     `temp_v1 = gCursor + 8;`) read into a local first (`_cur1 = gCursor;`), as m2c writes it elsewhere: the run
     finder starts a run at a read of the cursor into a local. A read stays valid until the cursor is written or a
-    brace (a branch) or a call comes between; the next use reads it again. The local has the global's own type and the
-    global is read at the same place, so the program is the same."""
+    brace (a branch), a label or a call comes between; the next use reads it again. A read goes after the labels of its
+    statement, since above them a jump to the label would pass it by. The local has the global's own type and the global
+    is read at the same place, so the program is the same. The source is left alone where it would not be: the global
+    stepped, written other than by the statement's own `cursor = ` or `+=`, or its address taken, and a braceless `else`
+    that uses it (no read fits between the `if` and the `else`)."""
     part = view(source, name)
     if not part:
         return source
@@ -851,6 +872,11 @@ def _explicit_reads(source, name, cursor, kind='void'):
         if previous is not None and re.search(r'[{}]', clean[previous:a]):
             current = None
         previous = b
+        if labels := LABELS.match(text):
+            current = None  # a jump to the label has not passed the earlier read
+            a, text = a + labels.end(), text[labels.end():]
+        elif re.match(r'case\b', text):
+            return source  # a label this cannot find the end of: nowhere safe to put a read
         if write.match(text):
             if mention.search(text[text.index('=') + 1:]):
                 return source  # `cursor = cursor + 8`: m2c's own advance, not this shape
@@ -861,6 +887,8 @@ def _explicit_reads(source, name, cursor, kind='void'):
             continue
         if not mention.search(text):
             continue
+        if _changes_cursor(text, cursor) or re.match(r'else\b', text):
+            return source
         if re.fullmatch(rf'{IDENT}\s*=\s*{re.escape(cursor)}\s*;', text):
             current = None  # m2c's own read into a local: the run finder starts there already
             continue
@@ -868,7 +896,12 @@ def _explicit_reads(source, name, cursor, kind='void'):
             current = next(n for n in (f'_cur{k}' for k in range(1, 1000)) if n not in clean and n not in decls)
             decls.append(current)
             line = clean.rfind('\n', 0, a) + 1
-            edits.append((a, a, f'{current} = {cursor};\n{re.match(r"[ \t]*", clean[line:a])[0]}'))
+            indent = re.match(r"[ \t]*", clean[line:a])[0]
+            if labels:  # `;` ends the label's statement, so the run finder sees the read as one of its own
+                indent += '    '
+                edits.append((a - len(labels[0]) + len(labels[0].rstrip()), a, f';\n{indent}{current} = {cursor};\n{indent}'))
+            else:
+                edits.append((a, a, f'{current} = {cursor};\n{indent}'))
         edits += [(a + m.start(), a + m.end(), current) for m in mention.finditer(text)]
     if not decls:
         return source
