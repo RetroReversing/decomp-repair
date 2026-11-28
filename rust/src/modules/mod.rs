@@ -277,6 +277,7 @@ pub mod measured_ido_byte_cursor;
 pub mod measured_ido_callback_offset;
 pub mod measured_ido_index_update;
 pub mod measured_indexed_clear;
+pub mod measured_indexed_mode_tail;
 pub mod measured_interpolation_calls;
 pub mod measured_kmc_boolean_loop_flag;
 pub mod measured_kmc_byte_and_message;
@@ -810,6 +811,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_ido_callback_offset::dispatch(name, args))
         .or_else(|| measured_ido_index_update::dispatch(name, args))
         .or_else(|| measured_indexed_clear::dispatch(name, args))
+        .or_else(|| measured_indexed_mode_tail::dispatch(name, args))
         .or_else(|| measured_interpolation_calls::dispatch(name, args))
         .or_else(|| measured_kmc_boolean_loop_flag::dispatch(name, args))
         .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
