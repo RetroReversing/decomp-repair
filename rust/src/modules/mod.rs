@@ -160,6 +160,7 @@ pub mod volatile_output_parameter_plain;
 pub mod volatile_stack_struct_drop;
 pub mod wave3_i_util;
 pub mod wave3_m_util;
+pub mod wide_constant_shift_split;
 pub mod widen_scaled_local;
 pub mod word_byte_loop_carrier;
 pub mod word_pair_doubleword_store;
@@ -321,6 +322,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| void_pointer_drafts::dispatch(name, args))
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
+        .or_else(|| wide_constant_shift_split::dispatch(name, args))
         .or_else(|| widen_scaled_local::dispatch(name, args))
         .or_else(|| word_byte_loop_carrier::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
