@@ -15,6 +15,7 @@ pub mod aligned_relocation_names;
 pub mod argument_loop_split;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
+pub mod arm_increment_temp;
 pub mod arm_index_offsets;
 pub mod arm_store_sink;
 pub mod arm_value_sink;
@@ -66,10 +67,12 @@ pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
 pub mod constant_initializer_staging;
 pub mod constant_local_narrow;
+pub mod constant_store_chain;
 pub mod constant_term_stage;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
 pub mod copyback_float_negation;
+pub mod countdown_guard_repairs;
 pub mod counted_for_guarded_do;
 pub mod counter_append_scope_repairs;
 pub mod counter_derived_loop_offset;
@@ -88,6 +91,7 @@ pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
 pub mod element_member_walk;
 pub mod else_if_arm_swap;
+pub mod entry_base_init_repairs;
 pub mod entry_web_split;
 pub mod eq_or_ne_switch;
 pub mod equality_operand_swap;
@@ -170,6 +174,7 @@ pub mod join_store_split_repairs;
 pub mod jutil;
 pub mod labeled_store_scope;
 pub mod large_switch_drafts;
+pub mod later_local_operations;
 pub mod later_local_phases;
 pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
@@ -207,12 +212,14 @@ pub mod m2cfix;
 pub mod macro_cast_argument_move;
 pub mod macro_repairs;
 pub mod mask_helper_return_width;
+pub mod mask_local_twice_set;
 pub mod mask_reread_pointer_stage;
 pub mod masked_compare_signed_cast;
 pub mod masked_constant_live_source;
 pub mod masked_flag_test_repairs;
 pub mod measured_be16_cursor;
 pub mod measured_branch_byte_stores;
+pub mod measured_branch_halfword_store;
 pub mod measured_byte_clamp;
 pub mod measured_byte_clear_base;
 pub mod measured_byte_global_branch;
@@ -223,15 +230,6 @@ pub mod measured_guarded_zero;
 pub mod measured_halfword_switch;
 pub mod measured_ido_byte_cursor;
 pub mod measured_ido_callback_offset;
-pub mod entry_base_init_repairs;
-pub mod target_indexed_base_reread;
-pub mod later_local_operations;
-pub mod mask_local_twice_set;
-pub mod arm_increment_temp;
-pub mod staged_store_inline;
-pub mod countdown_guard_repairs;
-pub mod constant_store_chain;
-pub mod measured_branch_halfword_store;
 pub mod measured_kmc_boolean_loop_flag;
 pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_byte_cursor_return;
@@ -386,6 +384,7 @@ pub mod slot_helper_repairs;
 pub mod stack_array_access_width;
 pub mod stack_byte_loop_base;
 pub mod stack_word_half_read;
+pub mod staged_store_inline;
 pub mod step_into_both_arms;
 pub mod storage_scope_repairs;
 pub mod store_across_step;
@@ -412,6 +411,7 @@ pub mod tail_call_arm_repairs;
 pub mod tail_statement_into_arms;
 pub mod target_byte_index_scale;
 pub mod target_constant_repairs;
+pub mod target_indexed_base_reread;
 pub mod target_pointer_record_index;
 pub mod target_sum_before_flag;
 pub mod temp_operand_stage;
@@ -465,6 +465,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| argument_loop_split::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
+        .or_else(|| arm_increment_temp::dispatch(name, args))
         .or_else(|| arm_index_offsets::dispatch(name, args))
         .or_else(|| arm_store_sink::dispatch(name, args))
         .or_else(|| arm_value_sink::dispatch(name, args))
@@ -516,10 +517,12 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| constant_initializer_staging::dispatch(name, args))
         .or_else(|| constant_local_narrow::dispatch(name, args))
+        .or_else(|| constant_store_chain::dispatch(name, args))
         .or_else(|| constant_term_stage::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| copy_back_drop::dispatch(name, args))
         .or_else(|| copyback_float_negation::dispatch(name, args))
+        .or_else(|| countdown_guard_repairs::dispatch(name, args))
         .or_else(|| counted_for_guarded_do::dispatch(name, args))
         .or_else(|| counter_append_scope_repairs::dispatch(name, args))
         .or_else(|| counter_derived_loop_offset::dispatch(name, args))
@@ -537,6 +540,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
         .or_else(|| element_member_walk::dispatch(name, args))
         .or_else(|| else_if_arm_swap::dispatch(name, args))
+        .or_else(|| entry_base_init_repairs::dispatch(name, args))
         .or_else(|| entry_web_split::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| equality_operand_swap::dispatch(name, args))
@@ -618,6 +622,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| join_store_split_repairs::dispatch(name, args))
         .or_else(|| labeled_store_scope::dispatch(name, args))
         .or_else(|| large_switch_drafts::dispatch(name, args))
+        .or_else(|| later_local_operations::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
@@ -655,12 +660,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| macro_cast_argument_move::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_helper_return_width::dispatch(name, args))
+        .or_else(|| mask_local_twice_set::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| masked_compare_signed_cast::dispatch(name, args))
         .or_else(|| masked_constant_live_source::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
         .or_else(|| measured_be16_cursor::dispatch(name, args))
         .or_else(|| measured_branch_byte_stores::dispatch(name, args))
+        .or_else(|| measured_branch_halfword_store::dispatch(name, args))
         .or_else(|| measured_byte_clamp::dispatch(name, args))
         .or_else(|| measured_byte_clear_base::dispatch(name, args))
         .or_else(|| measured_byte_global_branch::dispatch(name, args))
@@ -671,15 +678,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_halfword_switch::dispatch(name, args))
         .or_else(|| measured_ido_byte_cursor::dispatch(name, args))
         .or_else(|| measured_ido_callback_offset::dispatch(name, args))
-        .or_else(|| entry_base_init_repairs::dispatch(name, args))
-        .or_else(|| target_indexed_base_reread::dispatch(name, args))
-        .or_else(|| later_local_operations::dispatch(name, args))
-        .or_else(|| mask_local_twice_set::dispatch(name, args))
-        .or_else(|| arm_increment_temp::dispatch(name, args))
-        .or_else(|| staged_store_inline::dispatch(name, args))
-        .or_else(|| countdown_guard_repairs::dispatch(name, args))
-        .or_else(|| constant_store_chain::dispatch(name, args))
-        .or_else(|| measured_branch_halfword_store::dispatch(name, args))
         .or_else(|| measured_kmc_boolean_loop_flag::dispatch(name, args))
         .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
         .or_else(|| measured_kmc_byte_cursor_return::dispatch(name, args))
@@ -833,6 +831,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stack_array_access_width::dispatch(name, args))
         .or_else(|| stack_byte_loop_base::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
+        .or_else(|| staged_store_inline::dispatch(name, args))
         .or_else(|| step_into_both_arms::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
         .or_else(|| store_across_step::dispatch(name, args))
@@ -859,6 +858,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| tail_statement_into_arms::dispatch(name, args))
         .or_else(|| target_byte_index_scale::dispatch(name, args))
         .or_else(|| target_constant_repairs::dispatch(name, args))
+        .or_else(|| target_indexed_base_reread::dispatch(name, args))
         .or_else(|| target_pointer_record_index::dispatch(name, args))
         .or_else(|| target_sum_before_flag::dispatch(name, args))
         .or_else(|| temp_operand_stage::dispatch(name, args))
