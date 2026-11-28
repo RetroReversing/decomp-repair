@@ -456,6 +456,7 @@ pub mod stack_array_access_width;
 pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
 pub mod stack_word_half_read;
+pub mod staged_float_negation;
 pub mod staged_store_inline;
 pub mod step_into_both_arms;
 pub mod storage_scope_repairs;
@@ -985,6 +986,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stack_byte_init_repairs::dispatch(name, args))
         .or_else(|| stack_byte_loop_base::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
+        .or_else(|| staged_float_negation::dispatch(name, args))
         .or_else(|| staged_store_inline::dispatch(name, args))
         .or_else(|| step_into_both_arms::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
