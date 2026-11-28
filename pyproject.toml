@@ -51,3 +51,4 @@ known-first-party = ["decomprepair"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]  # src holds modules named *_test.py, which are not tests
+addopts = "--ignore=tests/modgen"  # These files generate cases for module_diff, not pytest tests.
