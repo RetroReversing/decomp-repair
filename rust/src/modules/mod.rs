@@ -57,6 +57,7 @@ pub mod narrow_call_result_stage;
 pub mod negated_narrow_cast;
 pub mod operand_focus;
 pub mod permuter_focus_lines;
+pub mod scaled_store_address_local;
 pub mod shared_product_local;
 pub mod shift_pair_sign_cast;
 pub mod symbol_high_half_read;
@@ -119,6 +120,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| negated_narrow_cast::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
+        .or_else(|| scaled_store_address_local::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
