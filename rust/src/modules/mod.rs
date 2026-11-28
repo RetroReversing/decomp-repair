@@ -289,6 +289,7 @@ pub mod loop_address_inline_repairs;
 pub mod loop_bound_pointer;
 pub mod loop_bound_record_read;
 pub mod loop_carried_temp_copy;
+pub mod loop_condition_invariant_set;
 pub mod loop_constant_holder;
 pub mod loop_counter_own;
 pub mod loop_entry_reload;
@@ -969,6 +970,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_bound_pointer::dispatch(name, args))
         .or_else(|| loop_bound_record_read::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
+        .or_else(|| loop_condition_invariant_set::dispatch(name, args))
         .or_else(|| loop_constant_holder::dispatch(name, args))
         .or_else(|| loop_counter_own::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
