@@ -280,6 +280,7 @@ pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
 pub mod pointer_byte_offset;
+pub mod cursor_join_word_arms;
 pub mod masked_loop_copy;
 pub mod default_arm_goto;
 pub mod wide_return_prototype;
@@ -673,6 +674,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| pointer_byte_offset::dispatch(name, args))
+        .or_else(|| cursor_join_word_arms::dispatch(name, args))
         .or_else(|| masked_loop_copy::dispatch(name, args))
         .or_else(|| default_arm_goto::dispatch(name, args))
         .or_else(|| wide_return_prototype::dispatch(name, args))
