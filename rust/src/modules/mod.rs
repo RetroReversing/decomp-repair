@@ -533,6 +533,7 @@ pub mod wide_return_prototype;
 pub mod widen_scaled_local;
 pub mod widened_field_read_repairs;
 pub mod width_promotion_repairs;
+pub mod word_block_copy_repairs;
 pub mod word_byte_loop_carrier;
 pub mod word_global_narrow_read;
 pub mod word_pair_doubleword_store;
@@ -1066,6 +1067,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| widen_scaled_local::dispatch(name, args))
         .or_else(|| widened_field_read_repairs::dispatch(name, args))
         .or_else(|| width_promotion_repairs::dispatch(name, args))
+        .or_else(|| word_block_copy_repairs::dispatch(name, args))
         .or_else(|| word_byte_loop_carrier::dispatch(name, args))
         .or_else(|| word_global_narrow_read::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
