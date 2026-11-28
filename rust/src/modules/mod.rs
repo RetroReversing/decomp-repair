@@ -2,6 +2,7 @@
 //! answers what the Python function answers (tests/module_diff.py compares them); `None` means "arguments the Python
 //! reads in its own way (negative slices...)": the caller keeps the Python.
 // One line per ported module: `pub mod NAME;` here and `NAME` in `dispatch` below (keep both lists sorted).
+pub mod compose;
 pub mod difflib;
 pub mod eq_or_ne_switch;
 pub mod float_local_safety;
@@ -15,6 +16,7 @@ pub mod symbols;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     float_local_safety::dispatch(name, args)
+        .or_else(|| compose::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
