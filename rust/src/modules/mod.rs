@@ -73,6 +73,7 @@ pub mod difflib;
 pub mod discarded_result_void;
 pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
+pub mod else_chain_compare_zero;
 pub mod eq_or_ne_switch;
 pub mod equality_operand_swap;
 pub mod exit_arm_first;
@@ -256,6 +257,7 @@ pub mod narrow_chains;
 pub mod narrow_copy_reuse;
 pub mod narrow_negate_multiply;
 pub mod narrow_quotient_local;
+pub mod narrow_shift_mask;
 pub mod narrow_shift_repairs;
 pub mod narrow_step_test;
 pub mod narrow_sum_operand_cast;
@@ -464,6 +466,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| draft_scaffold_combo::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
+        .or_else(|| else_chain_compare_zero::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| equality_operand_swap::dispatch(name, args))
         .or_else(|| exit_arm_first::dispatch(name, args))
@@ -646,6 +649,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
         .or_else(|| narrow_negate_multiply::dispatch(name, args))
         .or_else(|| narrow_quotient_local::dispatch(name, args))
+        .or_else(|| narrow_shift_mask::dispatch(name, args))
         .or_else(|| narrow_shift_repairs::dispatch(name, args))
         .or_else(|| narrow_step_test::dispatch(name, args))
         .or_else(|| narrow_sum_operand_cast::dispatch(name, args))
