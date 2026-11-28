@@ -402,6 +402,7 @@ pub mod m2cfix;
 pub mod macro_address_repairs;
 pub mod macro_cast_argument_move;
 pub mod macro_repairs;
+pub mod macro_scope_weight;
 pub mod mask_helper_return_width;
 pub mod mask_local_twice_set;
 pub mod mask_reread_pointer_stage;
@@ -607,6 +608,7 @@ pub mod product_negation_move;
 pub mod product_split_sum;
 pub mod product_temporary_repairs;
 pub mod ps1_gte;
+pub mod published_field_reread;
 pub mod q_util;
 pub mod quotient_chain_stage;
 pub mod raw_address_repairs;
@@ -671,6 +673,7 @@ pub mod shared_product_repairs;
 pub mod shared_return_goto_inline;
 pub mod shared_return_hoist;
 pub mod shared_return_tail;
+pub mod shared_shift_zero_use;
 pub mod shared_sum_local;
 pub mod shared_value_spellings;
 pub mod shift_pair_return_cast;
@@ -1227,6 +1230,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("macro_address_repairs.") { macro_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("macro_cast_argument_move.") { macro_cast_argument_move::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("macro_repairs.") { macro_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("macro_scope_weight.") { macro_scope_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_helper_return_width.") { mask_helper_return_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_local_twice_set.") { mask_local_twice_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_reread_pointer_stage.") { mask_reread_pointer_stage::dispatch(name, args) } else { None })
@@ -1432,6 +1436,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("product_split_sum.") { product_split_sum::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_temporary_repairs.") { product_temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ps1_gte.") { ps1_gte::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("published_field_reread.") { published_field_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("quotient_chain_stage.") { quotient_chain_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("raw_address_repairs.") { raw_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("readback_store_barrier.") { readback_store_barrier::dispatch(name, args) } else { None })
@@ -1495,6 +1500,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_return_goto_inline.") { shared_return_goto_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_hoist.") { shared_return_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_tail.") { shared_return_tail::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_shift_zero_use.") { shared_shift_zero_use::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_sum_local.") { shared_sum_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_value_spellings.") { shared_value_spellings::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shift_pair_return_cast.") { shift_pair_return_cast::dispatch(name, args) } else { None })
