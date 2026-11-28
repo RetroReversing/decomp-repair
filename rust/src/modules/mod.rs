@@ -69,6 +69,7 @@ pub mod case_head_empty_loop;
 pub mod case_label_copies;
 pub mod case_pointer_prefetch;
 pub mod case_split_repairs;
+pub mod cast_reads_narrow;
 pub mod chain_load_scope;
 pub mod clamp_barrier_repairs;
 pub mod clamp_call_arms;
@@ -152,6 +153,7 @@ pub mod flag_positive_and;
 pub mod flag_returns_repairs;
 pub mod flag_table_byte_read;
 pub mod float_clamp_reads;
+pub mod float_comparisons_shared_arm;
 pub mod float_constant_local_reuse;
 pub mod float_cube_square_stage;
 pub mod float_literal_chain;
@@ -314,6 +316,7 @@ pub mod masked_compare_unsigned;
 pub mod masked_constant_live_source;
 pub mod masked_flag_test_repairs;
 pub mod masked_loop_copy;
+pub mod matched_callee_staged_args;
 pub mod measured_be16_cursor;
 pub mod measured_branch_byte_stores;
 pub mod measured_branch_halfword_store;
@@ -495,6 +498,7 @@ pub mod record_row_member;
 pub mod record_slot_repairs;
 pub mod record_slot_stores;
 pub mod record_store_swap;
+pub mod register_carrier_repairs;
 pub mod register_repairs;
 pub mod relay_copy_fold;
 pub mod reloaded_global_repairs;
@@ -527,6 +531,7 @@ pub mod scoped_global_reset;
 pub mod sdk_shape_repairs;
 pub mod self_mask_split;
 pub mod sentinel_local_inline;
+pub mod sentinel_local_repairs;
 pub mod sequential_cursor_split;
 pub mod settile_clamp_locals;
 pub mod shared_address_split;
@@ -597,10 +602,12 @@ pub mod symbol_run_array;
 pub mod symbols;
 pub mod table_base_stage;
 pub mod table_slot_self_stage;
+pub mod table_sum_subscript;
 pub mod tail_call_arm_repairs;
 pub mod tail_statement_into_arms;
 pub mod target_byte_index_scale;
 pub mod target_constant_repairs;
+pub mod target_guarded_switch_cases;
 pub mod target_indexed_base_reread;
 pub mod target_pointer_record_index;
 pub mod target_sum_before_flag;
@@ -622,6 +629,7 @@ pub mod unsigned_constant_divide;
 pub mod unsigned_counter_float_cast;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_float_arg_unify;
+pub mod unsigned_float_bias;
 pub mod unsigned_mask_modulo;
 pub mod unsigned_minus_one;
 pub mod unsigned_rate_division_scope;
@@ -637,6 +645,7 @@ pub mod volatile_cast_unpin;
 pub mod volatile_global_plain_repairs;
 pub mod volatile_member_pin;
 pub mod volatile_output_parameter_plain;
+pub mod volatile_read_inline_repairs;
 pub mod volatile_stack_struct_drop;
 pub mod wave3_i_util;
 pub mod wave3_m_util;
@@ -728,6 +737,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| case_label_copies::dispatch(name, args))
         .or_else(|| case_pointer_prefetch::dispatch(name, args))
         .or_else(|| case_split_repairs::dispatch(name, args))
+        .or_else(|| cast_reads_narrow::dispatch(name, args))
         .or_else(|| chain_load_scope::dispatch(name, args))
         .or_else(|| clamp_barrier_repairs::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
@@ -810,6 +820,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| flag_returns_repairs::dispatch(name, args))
         .or_else(|| flag_table_byte_read::dispatch(name, args))
         .or_else(|| float_clamp_reads::dispatch(name, args))
+        .or_else(|| float_comparisons_shared_arm::dispatch(name, args))
         .or_else(|| float_constant_local_reuse::dispatch(name, args))
         .or_else(|| float_cube_square_stage::dispatch(name, args))
         .or_else(|| float_literal_chain::dispatch(name, args))
@@ -971,6 +982,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| masked_constant_live_source::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
         .or_else(|| masked_loop_copy::dispatch(name, args))
+        .or_else(|| matched_callee_staged_args::dispatch(name, args))
         .or_else(|| measured_be16_cursor::dispatch(name, args))
         .or_else(|| measured_branch_byte_stores::dispatch(name, args))
         .or_else(|| measured_branch_halfword_store::dispatch(name, args))
@@ -1151,6 +1163,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| record_slot_repairs::dispatch(name, args))
         .or_else(|| record_slot_stores::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
+        .or_else(|| register_carrier_repairs::dispatch(name, args))
         .or_else(|| register_repairs::dispatch(name, args))
         .or_else(|| relay_copy_fold::dispatch(name, args))
         .or_else(|| reloaded_global_repairs::dispatch(name, args))
@@ -1183,6 +1196,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| sdk_shape_repairs::dispatch(name, args))
         .or_else(|| self_mask_split::dispatch(name, args))
         .or_else(|| sentinel_local_inline::dispatch(name, args))
+        .or_else(|| sentinel_local_repairs::dispatch(name, args))
         .or_else(|| sequential_cursor_split::dispatch(name, args))
         .or_else(|| settile_clamp_locals::dispatch(name, args))
         .or_else(|| shared_address_split::dispatch(name, args))
@@ -1253,10 +1267,12 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| table_base_stage::dispatch(name, args))
         .or_else(|| table_slot_self_stage::dispatch(name, args))
+        .or_else(|| table_sum_subscript::dispatch(name, args))
         .or_else(|| tail_call_arm_repairs::dispatch(name, args))
         .or_else(|| tail_statement_into_arms::dispatch(name, args))
         .or_else(|| target_byte_index_scale::dispatch(name, args))
         .or_else(|| target_constant_repairs::dispatch(name, args))
+        .or_else(|| target_guarded_switch_cases::dispatch(name, args))
         .or_else(|| target_indexed_base_reread::dispatch(name, args))
         .or_else(|| target_pointer_record_index::dispatch(name, args))
         .or_else(|| target_sum_before_flag::dispatch(name, args))
@@ -1278,6 +1294,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| unsigned_counter_float_cast::dispatch(name, args))
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| unsigned_float_arg_unify::dispatch(name, args))
+        .or_else(|| unsigned_float_bias::dispatch(name, args))
         .or_else(|| unsigned_mask_modulo::dispatch(name, args))
         .or_else(|| unsigned_minus_one::dispatch(name, args))
         .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
@@ -1293,6 +1310,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| volatile_global_plain_repairs::dispatch(name, args))
         .or_else(|| volatile_member_pin::dispatch(name, args))
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
+        .or_else(|| volatile_read_inline_repairs::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
         .or_else(|| wide_constant_shift_split::dispatch(name, args))
         .or_else(|| wide_return_prototype::dispatch(name, args))
