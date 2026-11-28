@@ -74,12 +74,14 @@ pub mod cast_reads_narrow;
 pub mod chain_load_scope;
 pub mod clamp_barrier_repairs;
 pub mod clamp_call_arms;
+pub mod clamp_chain_expression;
 pub mod clamp_overshoot_subtract;
 pub mod clamp_result_operand_reuse;
 pub mod combined_store_repairs;
 pub mod comma_decrement_test;
 pub mod comma_temporary_repairs;
 pub mod command_post_increment;
+pub mod compare_bias_fold;
 pub mod compare_load_weight;
 pub mod compare_operand_stage;
 pub mod compose;
@@ -129,6 +131,7 @@ pub mod derived_pointer_fold_repairs;
 pub mod difflib;
 pub mod direct_relocated_call_base;
 pub mod discarded_result_void;
+pub mod dispatch_byte_local;
 pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
 pub mod element_index_first;
@@ -176,6 +179,7 @@ pub mod folded_zero_flag;
 pub mod for_step_order;
 pub mod formatted_stack_draft;
 pub mod frame_array_block_copy;
+pub mod frame_fence_strip;
 pub mod frame_slot_read_back;
 pub mod frame_struct_unwrap;
 pub mod frame_tail_spill_unwrap;
@@ -282,6 +286,7 @@ pub mod local_width_repairs;
 pub mod loop_address_argument_local;
 pub mod loop_address_hoist_repairs;
 pub mod loop_address_inline_repairs;
+pub mod loop_argument_inline;
 pub mod loop_bound_pointer;
 pub mod loop_bound_record_read;
 pub mod loop_carried_temp_copy;
@@ -355,6 +360,7 @@ pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_byte_cursor_return;
 pub mod measured_kmc_byte_index_local;
 pub mod measured_kmc_call_counter;
+pub mod measured_kmc_call_stores;
 pub mod measured_kmc_command;
 pub mod measured_kmc_event_field_order;
 pub mod measured_kmc_event_timestamp;
@@ -502,6 +508,7 @@ pub mod quotient_chain_stage;
 pub mod raw_address_repairs;
 pub mod readback_store_barrier;
 pub mod reassigned_local_inline;
+pub mod rebase_identity_strip;
 pub mod record_row_member;
 pub mod record_slot_repairs;
 pub mod record_slot_stores;
@@ -521,6 +528,7 @@ pub mod repeated_run_scopes;
 pub mod result_debris_repairs;
 pub mod result_local_narrow_return;
 pub mod result_local_reuse;
+pub mod result_register_named_local;
 pub mod result_weight_scope;
 pub mod returned_gfx_cursor;
 pub mod returns_to_result_local;
@@ -597,6 +605,7 @@ pub mod switch_constant_dispatch;
 pub mod switch_dead_exit_strip;
 pub mod switch_default_if_repairs;
 pub mod switch_default_join_skip;
+pub mod switch_default_tail_repairs;
 pub mod switch_empty_case;
 pub mod switch_if_chain;
 pub mod switch_range_repairs;
@@ -751,12 +760,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| chain_load_scope::dispatch(name, args))
         .or_else(|| clamp_barrier_repairs::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
+        .or_else(|| clamp_chain_expression::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
         .or_else(|| clamp_result_operand_reuse::dispatch(name, args))
         .or_else(|| combined_store_repairs::dispatch(name, args))
         .or_else(|| comma_decrement_test::dispatch(name, args))
         .or_else(|| comma_temporary_repairs::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
+        .or_else(|| compare_bias_fold::dispatch(name, args))
         .or_else(|| compare_load_weight::dispatch(name, args))
         .or_else(|| compare_operand_stage::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
@@ -805,6 +816,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| derived_pointer_fold_repairs::dispatch(name, args))
         .or_else(|| direct_relocated_call_base::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
+        .or_else(|| dispatch_byte_local::dispatch(name, args))
         .or_else(|| draft_scaffold_combo::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
         .or_else(|| element_index_first::dispatch(name, args))
@@ -852,6 +864,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| for_step_order::dispatch(name, args))
         .or_else(|| formatted_stack_draft::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
+        .or_else(|| frame_fence_strip::dispatch(name, args))
         .or_else(|| frame_slot_read_back::dispatch(name, args))
         .or_else(|| frame_struct_unwrap::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
@@ -957,6 +970,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_address_argument_local::dispatch(name, args))
         .or_else(|| loop_address_hoist_repairs::dispatch(name, args))
         .or_else(|| loop_address_inline_repairs::dispatch(name, args))
+        .or_else(|| loop_argument_inline::dispatch(name, args))
         .or_else(|| loop_bound_pointer::dispatch(name, args))
         .or_else(|| loop_bound_record_read::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
@@ -1030,6 +1044,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_byte_cursor_return::dispatch(name, args))
         .or_else(|| measured_kmc_byte_index_local::dispatch(name, args))
         .or_else(|| measured_kmc_call_counter::dispatch(name, args))
+        .or_else(|| measured_kmc_call_stores::dispatch(name, args))
         .or_else(|| measured_kmc_command::dispatch(name, args))
         .or_else(|| measured_kmc_event_field_order::dispatch(name, args))
         .or_else(|| measured_kmc_event_timestamp::dispatch(name, args))
@@ -1176,6 +1191,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| raw_address_repairs::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| reassigned_local_inline::dispatch(name, args))
+        .or_else(|| rebase_identity_strip::dispatch(name, args))
         .or_else(|| record_row_member::dispatch(name, args))
         .or_else(|| record_slot_repairs::dispatch(name, args))
         .or_else(|| record_slot_stores::dispatch(name, args))
@@ -1195,6 +1211,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| result_debris_repairs::dispatch(name, args))
         .or_else(|| result_local_narrow_return::dispatch(name, args))
         .or_else(|| result_local_reuse::dispatch(name, args))
+        .or_else(|| result_register_named_local::dispatch(name, args))
         .or_else(|| result_weight_scope::dispatch(name, args))
         .or_else(|| returned_gfx_cursor::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
@@ -1271,6 +1288,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| switch_dead_exit_strip::dispatch(name, args))
         .or_else(|| switch_default_if_repairs::dispatch(name, args))
         .or_else(|| switch_default_join_skip::dispatch(name, args))
+        .or_else(|| switch_default_tail_repairs::dispatch(name, args))
         .or_else(|| switch_empty_case::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
         .or_else(|| switch_range_repairs::dispatch(name, args))
