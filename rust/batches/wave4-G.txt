@@ -1,0 +1,5 @@
+opaque_symbol_base
+reassigned_local_inline
+large_switch_drafts
+volatile_member_pin
+frame_struct_unwrap
