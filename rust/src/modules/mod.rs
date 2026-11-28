@@ -45,6 +45,7 @@ pub mod float_truncation_cast_drop;
 pub mod folded_zero_flag;
 pub mod frame_array_block_copy;
 pub mod frame_slot_read_back;
+pub mod frame_struct_unwrap;
 pub mod frame_tail_spill_unwrap;
 pub mod gbi_opcode_first;
 pub mod gbi_post_increment;
@@ -212,6 +213,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| folded_zero_flag::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
         .or_else(|| frame_slot_read_back::dispatch(name, args))
+        .or_else(|| frame_struct_unwrap::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| gbi_opcode_first::dispatch(name, args))
         .or_else(|| gbi_post_increment::dispatch(name, args))
