@@ -406,6 +406,7 @@ pub mod raw_address_repairs;
 pub mod readback_store_barrier;
 pub mod reassigned_local_inline;
 pub mod record_row_member;
+pub mod record_slot_repairs;
 pub mod record_slot_stores;
 pub mod record_store_swap;
 pub mod relay_copy_fold;
@@ -935,6 +936,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| reassigned_local_inline::dispatch(name, args))
         .or_else(|| record_row_member::dispatch(name, args))
+        .or_else(|| record_slot_repairs::dispatch(name, args))
         .or_else(|| record_slot_stores::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| relay_copy_fold::dispatch(name, args))
