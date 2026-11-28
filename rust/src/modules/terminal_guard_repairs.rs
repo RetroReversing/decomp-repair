@@ -85,7 +85,7 @@ fn allowed(part: &View, source: &[char], header: &[char], name: &[char]) -> bool
     true
 }
 
-fn declarations(part: &View, start: usize, end: usize) -> bool {
+pub fn declarations(part: &View, start: usize, end: usize) -> bool {
     if locals_for(part).iter().any(|d| start <= d.start && d.start < end) {
         return true;
     }
