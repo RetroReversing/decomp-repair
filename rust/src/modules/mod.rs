@@ -312,6 +312,7 @@ pub mod measured_packing_stage;
 pub mod measured_parameter_clock_load;
 pub mod measured_record_byte_offset;
 pub mod measured_record_pointer_update;
+pub mod measured_reset_loops;
 pub mod measured_ring_global_capture;
 pub mod measured_saved_global;
 pub mod measured_saved_pointer_copy;
@@ -848,6 +849,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_parameter_clock_load::dispatch(name, args))
         .or_else(|| measured_record_byte_offset::dispatch(name, args))
         .or_else(|| measured_record_pointer_update::dispatch(name, args))
+        .or_else(|| measured_reset_loops::dispatch(name, args))
         .or_else(|| measured_ring_global_capture::dispatch(name, args))
         .or_else(|| measured_saved_global::dispatch(name, args))
         .or_else(|| measured_saved_pointer_copy::dispatch(name, args))
