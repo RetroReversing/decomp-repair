@@ -140,6 +140,7 @@ pub mod macro_cast_argument_move;
 pub mod macro_repairs;
 pub mod mask_reread_pointer_stage;
 pub mod measured_kmc_halfword_flag_table;
+pub mod measured_kmc_pointer_table_guard;
 pub mod measured_kmc_stack_pointer;
 pub mod member_immediate_signedness;
 pub mod minimum_result_copy;
@@ -401,6 +402,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| measured_kmc_halfword_flag_table::dispatch(name, args))
+        .or_else(|| measured_kmc_pointer_table_guard::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
