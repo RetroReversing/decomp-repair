@@ -99,3 +99,46 @@ pub fn cat(parts: &[&[char]]) -> Text {
 pub fn delete(re: &Regex, t: &[char]) -> Text {
     super::csource::sub(re, t, &[])
 }
+
+/// Python's slice end for a possibly negative index into a text of `len`: `t.rfind(x, 0, hi)` treats a negative `hi` from the end.
+pub fn norm_end(hi: isize, len: usize) -> usize {
+    if hi < 0 { (hi + len as isize).max(0) as usize } else { (hi as usize).min(len) }
+}
+
+/// `t.rfind(sub, 0, hi)` with Python's negative-index rule for `hi` (-1 when absent).
+pub fn rfind_sub(t: &[char], sub: &[char], hi: isize) -> isize {
+    let hi = norm_end(hi, t.len());
+    if sub.len() > hi { return -1; }
+    let mut i = hi - sub.len();
+    loop {
+        if &t[i..i + sub.len()] == sub { return i as isize; }
+        if i == 0 { return -1; }
+        i -= 1;
+    }
+}
+
+/// `t.rfind(ch, 0, hi)` with Python's negative-index rule for `hi`.
+pub fn rfind_ch_neg(t: &[char], ch: char, hi: isize) -> isize {
+    rfind_ch(t, ch, 0, norm_end(hi, t.len()))
+}
+
+/// `int(text, 0)` of `0[xX][0-9a-fA-F]+ | \d+` as a saturated u128 (a value above 2**127 is only ever compared to small limits).
+/// `None`: Python raises (`int('010', 0)`, a non-ASCII digit, which this twin does not read).
+pub fn int0(t: &[char]) -> Option<u128> {
+    let s: String = t.iter().collect();
+    if let Some(h) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        let mut v: u128 = 0;
+        for c in h.chars() {
+            let d = c.to_digit(16)?;
+            v = v.saturating_mul(16).saturating_add(d as u128);
+        }
+        return Some(v);
+    }
+    if !s.chars().all(|c| c.is_ascii_digit()) { return None; }
+    if s.len() > 1 && s.starts_with('0') && s.chars().any(|c| c != '0') { return None; }
+    let mut v: u128 = 0;
+    for c in s.chars() {
+        v = v.saturating_mul(10).saturating_add(c.to_digit(10).unwrap() as u128);
+    }
+    Some(v)
+}
