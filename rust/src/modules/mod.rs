@@ -147,6 +147,7 @@ pub mod stack_word_half_read;
 pub mod stored_field_local_value;
 pub mod subscript_row_stage;
 pub mod switch_if_chain;
+pub mod switch_tables;
 pub mod symbol_base_unwrap;
 pub mod symbol_field_array;
 pub mod symbol_high_half_read;
@@ -315,6 +316,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
+        .or_else(|| switch_tables::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_field_array::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
