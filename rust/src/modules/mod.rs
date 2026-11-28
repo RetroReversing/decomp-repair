@@ -147,6 +147,7 @@ pub mod symbol_base_unwrap;
 pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbols;
+pub mod table_slot_self_stage;
 pub mod temporary_repairs;
 pub mod unit_term_product;
 pub mod unsigned_constant_divide;
@@ -310,6 +311,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_field_array::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
+        .or_else(|| table_slot_self_stage::dispatch(name, args))
         .or_else(|| temporary_repairs::dispatch(name, args))
         .or_else(|| unit_term_product::dispatch(name, args))
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
