@@ -32,8 +32,12 @@ for m in mods:
 done = {os.path.basename(f)[:-3] for f in glob.glob("../../rust/src/modules/*.rs")} & mods
 stay = {"permuter_clone", "propose", "repair_tokens", "__main__", "__init__", "native_build", "_native_guard", "permuter", "permuter_gen",
         "permuter_capture", "permuter_dependencies", "permuter_formatting", "permuter_initialization", "permuter_local"}
+assigned = set()  # modules already in a batch file: an agent has them
+for f in (ROOT / "rust" / "batches").glob("*.txt"):
+    if not f.name.startswith(wave + "-"):
+        assigned |= set(f.read_text().split())
 avail = done | stay
-ready = sorted((m for m in mods if m not in avail and deps[m] <= avail), key=lambda m: size[m])
+ready = sorted((m for m in mods if m not in avail and m not in assigned and deps[m] <= avail), key=lambda m: size[m])
 pool = [m for m in ready if m not in hubs and size[m] <= max_lines]
 big = [m for m in ready if size[m] > max_lines and m not in hubs]
 out = ROOT / "rust" / "batches"

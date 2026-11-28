@@ -1,0 +1,9 @@
+callee_name_repairs
+measured_kmc_varbyte_accumulator
+flag_table_byte_read
+stored_pointer_read_repairs
+float_literal_local_stage
+measured_ring_global_capture
+volatile_global_plain_repairs
+global_read_store_copy
+local_widening_repairs
