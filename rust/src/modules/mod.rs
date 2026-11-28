@@ -8,6 +8,7 @@ pub mod fmt;
 pub mod later_local_phases;
 pub mod mips_hazards;
 pub mod mips_literals;
+pub mod mips_pointer_lifetime;
 pub mod mips_tail_dispatch;
 pub mod operand_focus;
 
@@ -19,6 +20,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| mips_hazards::dispatch(name, args))
         .or_else(|| mips_literals::dispatch(name, args))
+        .or_else(|| mips_pointer_lifetime::dispatch(name, args))
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
 }
