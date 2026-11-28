@@ -14,6 +14,7 @@ pub mod address_store_value_read;
 pub mod array_index_from_one;
 pub mod identical_tail_store_mode;
 pub mod loop_counter_own;
+pub mod measured_region_search;
 pub mod postincrement_after_test;
 pub mod shared_return_hoist;
 pub mod store_run_post_increment;
@@ -553,6 +554,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| array_index_from_one::dispatch(name, args))
         .or_else(|| identical_tail_store_mode::dispatch(name, args))
         .or_else(|| loop_counter_own::dispatch(name, args))
+        .or_else(|| measured_region_search::dispatch(name, args))
         .or_else(|| postincrement_after_test::dispatch(name, args))
         .or_else(|| shared_return_hoist::dispatch(name, args))
         .or_else(|| store_run_post_increment::dispatch(name, args))
