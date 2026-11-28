@@ -158,6 +158,7 @@ pub mod literal_mask_conjunction;
 pub mod load_pair_repairs;
 pub mod load_stage_before_store;
 pub mod load_sum_split;
+pub mod loaded_search_fold;
 pub mod local_load_widths;
 pub mod local_width_group;
 pub mod local_width_repairs;
@@ -548,6 +549,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| load_pair_repairs::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| load_sum_split::dispatch(name, args))
+        .or_else(|| loaded_search_fold::dispatch(name, args))
         .or_else(|| local_load_widths::dispatch(name, args))
         .or_else(|| local_width_group::dispatch(name, args))
         .or_else(|| local_width_repairs::dispatch(name, args))
