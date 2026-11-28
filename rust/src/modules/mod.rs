@@ -321,6 +321,7 @@ pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
 pub mod sdk_shape_repairs;
 pub mod self_mask_split;
+pub mod sentinel_local_inline;
 pub mod settile_clamp_locals;
 pub mod shared_operand_remainders;
 pub mod shared_product_local;
@@ -711,6 +712,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| scoped_global_reset::dispatch(name, args))
         .or_else(|| sdk_shape_repairs::dispatch(name, args))
         .or_else(|| self_mask_split::dispatch(name, args))
+        .or_else(|| sentinel_local_inline::dispatch(name, args))
         .or_else(|| settile_clamp_locals::dispatch(name, args))
         .or_else(|| shared_operand_remainders::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
