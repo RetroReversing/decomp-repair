@@ -288,6 +288,7 @@ pub mod measured_kmc_byte_index_local;
 pub mod measured_kmc_call_counter;
 pub mod measured_kmc_command;
 pub mod measured_kmc_event_field_order;
+pub mod measured_kmc_event_timestamp;
 pub mod measured_kmc_field_pointer;
 pub mod measured_kmc_flag_update;
 pub mod measured_kmc_halfword_flag_table;
@@ -823,6 +824,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_call_counter::dispatch(name, args))
         .or_else(|| measured_kmc_command::dispatch(name, args))
         .or_else(|| measured_kmc_event_field_order::dispatch(name, args))
+        .or_else(|| measured_kmc_event_timestamp::dispatch(name, args))
         .or_else(|| measured_kmc_field_pointer::dispatch(name, args))
         .or_else(|| measured_kmc_flag_update::dispatch(name, args))
         .or_else(|| measured_kmc_halfword_flag_table::dispatch(name, args))
