@@ -42,6 +42,7 @@ pub mod byte_field_macros;
 pub mod byte_read_casts;
 pub mod byte_sign_test;
 pub mod c_scan;
+pub mod call_arg_postinc_statement;
 pub mod call_argument_result_local;
 pub mod call_arity;
 pub mod call_evidence;
@@ -145,6 +146,7 @@ pub mod entry_web_split;
 pub mod eq_or_ne_switch;
 pub mod equality_operand_swap;
 pub mod exit_arm_first;
+pub mod exit_run_outline;
 pub mod expression_locals;
 pub mod expression_recipes;
 pub mod expression_repairs;
@@ -258,6 +260,7 @@ pub mod joined_call_arm_split;
 pub mod jutil;
 pub mod labeled_store_scope;
 pub mod large_switch_drafts;
+pub mod last_byte_mask_repairs;
 pub mod later_local_operations;
 pub mod later_local_phases;
 pub mod later_test_sum_stage;
@@ -274,6 +277,7 @@ pub mod load_pair_repairs;
 pub mod load_scale_fold;
 pub mod load_stage_before_store;
 pub mod load_sum_split;
+pub mod loaded_byte_repairs;
 pub mod loaded_pointee_width;
 pub mod loaded_search_fold;
 pub mod local_element_read_sign;
@@ -472,6 +476,7 @@ pub mod operand_focus;
 pub mod operand_order_repairs;
 pub mod or_arm_merge;
 pub mod or_arm_split;
+pub mod or_compound_steps;
 pub mod or_constant_stage_repairs;
 pub mod packed_word_scheduling;
 pub mod paired_store_chain;
@@ -578,6 +583,7 @@ pub mod staged_narrow_clamp;
 pub mod staged_narrow_store_repairs;
 pub mod staged_store_inline;
 pub mod step_into_both_arms;
+pub mod step_into_definition;
 pub mod storage_scope_repairs;
 pub mod store_across_step;
 pub mod store_barrier_read_hoist;
@@ -722,6 +728,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| byte_read_casts::dispatch(name, args))
         .or_else(|| byte_sign_test::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
+        .or_else(|| call_arg_postinc_statement::dispatch(name, args))
         .or_else(|| call_argument_result_local::dispatch(name, args))
         .or_else(|| call_arity::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
@@ -824,6 +831,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| equality_operand_swap::dispatch(name, args))
         .or_else(|| exit_arm_first::dispatch(name, args))
+        .or_else(|| exit_run_outline::dispatch(name, args))
         .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| expression_repairs::dispatch(name, args))
@@ -936,6 +944,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| joined_call_arm_split::dispatch(name, args))
         .or_else(|| labeled_store_scope::dispatch(name, args))
         .or_else(|| large_switch_drafts::dispatch(name, args))
+        .or_else(|| last_byte_mask_repairs::dispatch(name, args))
         .or_else(|| later_local_operations::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| later_test_sum_stage::dispatch(name, args))
@@ -952,6 +961,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| load_scale_fold::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| load_sum_split::dispatch(name, args))
+        .or_else(|| loaded_byte_repairs::dispatch(name, args))
         .or_else(|| loaded_pointee_width::dispatch(name, args))
         .or_else(|| loaded_search_fold::dispatch(name, args))
         .or_else(|| local_element_read_sign::dispatch(name, args))
@@ -1150,6 +1160,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| operand_order_repairs::dispatch(name, args))
         .or_else(|| or_arm_merge::dispatch(name, args))
         .or_else(|| or_arm_split::dispatch(name, args))
+        .or_else(|| or_compound_steps::dispatch(name, args))
         .or_else(|| or_constant_stage_repairs::dispatch(name, args))
         .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
@@ -1255,6 +1266,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| staged_narrow_store_repairs::dispatch(name, args))
         .or_else(|| staged_store_inline::dispatch(name, args))
         .or_else(|| step_into_both_arms::dispatch(name, args))
+        .or_else(|| step_into_definition::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
         .or_else(|| store_across_step::dispatch(name, args))
         .or_else(|| store_barrier_read_hoist::dispatch(name, args))
