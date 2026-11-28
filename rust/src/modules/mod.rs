@@ -7,6 +7,7 @@ pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod abs_idiom;
+pub mod narrow_test_share_repairs;
 pub mod statement_weight_scope;
 pub mod u64_pair_libcall;
 pub mod held_mask_constant;
@@ -691,6 +692,7 @@ pub mod zero_index_member;
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| abs_idiom::dispatch(name, args))
+        .or_else(|| narrow_test_share_repairs::dispatch(name, args))
         .or_else(|| statement_weight_scope::dispatch(name, args))
         .or_else(|| u64_pair_libcall::dispatch(name, args))
         .or_else(|| held_mask_constant::dispatch(name, args))
