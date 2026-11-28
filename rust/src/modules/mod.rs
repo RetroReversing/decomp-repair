@@ -17,6 +17,7 @@ pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
 pub mod call_operand_load_inline;
+pub mod call_result_repairs;
 pub mod callee_contracts;
 pub mod case_head_empty_loop;
 pub mod clamp_call_arms;
@@ -31,6 +32,7 @@ pub mod deferred_store_undo;
 pub mod difflib;
 pub mod discarded_result_void;
 pub mod eq_or_ne_switch;
+pub mod expression_locals;
 pub mod expression_recipes;
 pub mod field_extract_signed_cast;
 pub mod float_literal_locals;
@@ -65,6 +67,7 @@ pub mod load_stage_before_store;
 pub mod local_width_group;
 pub mod local_width_repairs;
 pub mod loop_carried_temp_copy;
+pub mod loop_repairs;
 pub mod m2c_field_record_view;
 pub mod m2c_spelling;
 pub mod m2c_undeclared_drafts;
@@ -129,9 +132,11 @@ pub mod symbol_base_unwrap;
 pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbols;
+pub mod temporary_repairs;
 pub mod unsigned_constant_divide;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_rate_division_scope;
+pub mod value_repairs;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
 pub mod volatile_output_parameter_plain;
@@ -158,6 +163,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| call_operand_load_inline::dispatch(name, args))
+        .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| callee_contracts::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
@@ -171,6 +177,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| deferred_store_undo::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
+        .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| float_literal_locals::dispatch(name, args))
@@ -204,6 +211,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| local_width_group::dispatch(name, args))
         .or_else(|| local_width_repairs::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
+        .or_else(|| loop_repairs::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_spelling::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
@@ -267,9 +275,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_field_array::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
+        .or_else(|| temporary_repairs::dispatch(name, args))
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
+        .or_else(|| value_repairs::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| void_pointer_drafts::dispatch(name, args))
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
