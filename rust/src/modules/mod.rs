@@ -458,6 +458,7 @@ pub mod stack_array_access_width;
 pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
 pub mod stack_word_half_read;
+pub mod staged_narrow_store_repairs;
 pub mod staged_store_inline;
 pub mod step_into_both_arms;
 pub mod storage_scope_repairs;
@@ -540,6 +541,7 @@ pub mod zero_index_member;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| staged_narrow_store_repairs::dispatch(name, args))
         .or_else(|| call_arity::dispatch(name, args))
         .or_else(|| shared_address_split::dispatch(name, args))
         .or_else(|| accumulation_run_scope::dispatch(name, args))
