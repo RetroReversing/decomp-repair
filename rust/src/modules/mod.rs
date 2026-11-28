@@ -14,6 +14,7 @@ pub mod arm_value_sink;
 pub mod array_pointer_local_inline;
 pub mod asm_member_view;
 pub mod assignment_run_move;
+pub mod branch_slot_scope;
 pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
@@ -180,6 +181,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| array_pointer_local_inline::dispatch(name, args))
         .or_else(|| asm_member_view::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
+        .or_else(|| branch_slot_scope::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
