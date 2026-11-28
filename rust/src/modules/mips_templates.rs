@@ -149,7 +149,7 @@ impl<'a> P<'a> {
     }
 }
 
-fn parse_json(t: &[char]) -> Option<Json> {
+pub fn parse_json(t: &[char]) -> Option<Json> {
     let mut p = P { t, i: 0 };
     let v = p.value(0)?;
     p.ws();
