@@ -48,6 +48,7 @@ pub mod frame_tail_spill_unwrap;
 pub mod gbi_block_cursor;
 pub mod gbi_opcode_first;
 pub mod global_argument_address_stage;
+pub mod global_offset_records;
 pub mod global_pointer_record;
 pub mod global_read_record;
 pub mod goto_tail_order_repairs;
@@ -215,6 +216,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| gbi_block_cursor::dispatch(name, args))
         .or_else(|| gbi_opcode_first::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
+        .or_else(|| global_offset_records::dispatch(name, args))
         .or_else(|| global_pointer_record::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
