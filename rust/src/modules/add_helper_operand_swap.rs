@@ -29,13 +29,13 @@ fn arguments(clean: &[char], open_paren: usize) -> Option<Vec<(usize, usize)>> {
     Some(spans)
 }
 
-/// `variants(source, name, header='')`.
-pub fn variants(source: &[char], _name: &[char], _header: &[char]) -> Vec<(Text, Text)> {
-    let clean = blank(source);
+/// `_helpers(clean)`: `(name, type of arg 0, type of arg 1, start, end)` of each inline add helper, in the order the names
+/// first appear (a later definition of one name replaces its entry in place).
+pub fn helpers(clean: &[char]) -> Vec<(Text, Text, Text, usize, usize)> {
     let helper_re = re(r"(?:inline\s+static|static\s+inline|inline)\s+[\w\s*]+?\b([A-Za-z_]\w*)\s*\(\s*([\w\s*]+?)\s*([A-Za-z_]\w*)\s*,\s*([\w\s*]+?)\s*([A-Za-z_]\w*)\s*\)\s*\{\s*return\s+([A-Za-z_]\w*)\s*\+\s*([A-Za-z_]\w*)\s*;\s*\}");
     let mut helpers: Vec<(Text, Text, Text, usize, usize)> = vec![];
-    for m in finditer(&helper_re, &clean, 0, clean.len()) {
-        let g = |n: usize| grp(&clean, &m, n).unwrap().to_vec();
+    for m in finditer(&helper_re, clean, 0, clean.len()) {
+        let g = |n: usize| grp(clean, &m, n).unwrap().to_vec();
         let (l, r, a0, a1) = (g(6), g(7), g(3), g(5));
         let same = (l == a0 || l == a1) && (r == a0 || r == a1) && (a0 == l || a0 == r) && (a1 == l || a1 == r);
         if same {
@@ -46,6 +46,13 @@ pub fn variants(source: &[char], _name: &[char], _header: &[char]) -> Vec<(Text,
             }
         }
     }
+    helpers
+}
+
+/// `variants(source, name, header='')`.
+pub fn variants(source: &[char], _name: &[char], _header: &[char]) -> Vec<(Text, Text)> {
+    let clean = blank(source);
+    let helpers = helpers(&clean);
     if helpers.is_empty() { return vec![]; }
     let mut out: Vec<Text> = vec![];
     for (helper, t0, t1, hstart, hend) in &helpers {
