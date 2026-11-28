@@ -58,6 +58,7 @@ pub mod narrow_call_result_stage;
 pub mod operand_focus;
 pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
+pub mod returns_to_result_local;
 pub mod rmw_result_local;
 pub mod shift_pair_sign_cast;
 pub mod symbol_high_half_read;
@@ -121,6 +122,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| phantom_wide_drop::dispatch(name, args))
+        .or_else(|| returns_to_result_local::dispatch(name, args))
         .or_else(|| rmw_result_local::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
