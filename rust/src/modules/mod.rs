@@ -142,6 +142,7 @@ pub mod mask_reread_pointer_stage;
 pub mod measured_kmc_list_count;
 pub mod measured_kmc_masked_rank_counter;
 pub mod measured_kmc_stack_pointer;
+pub mod measured_saved_global;
 pub mod member_immediate_signedness;
 pub mod minimum_result_copy;
 pub mod mips;
@@ -404,6 +405,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_list_count::dispatch(name, args))
         .or_else(|| measured_kmc_masked_rank_counter::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
+        .or_else(|| measured_saved_global::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
