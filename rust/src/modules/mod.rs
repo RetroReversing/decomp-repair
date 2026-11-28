@@ -10,6 +10,7 @@ pub mod abs_idiom;
 pub mod accumulation_run_scope;
 pub mod add_helper_operand_swap;
 pub mod address_global_pointer;
+pub mod address_param_copy_repairs;
 pub mod address_local_scope_sink;
 pub mod address_store_value_read;
 pub mod adjacent_array_store_order;
@@ -687,6 +688,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| accumulation_run_scope::dispatch(name, args))
         .or_else(|| add_helper_operand_swap::dispatch(name, args))
         .or_else(|| address_global_pointer::dispatch(name, args))
+        .or_else(|| address_param_copy_repairs::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
         .or_else(|| adjacent_array_store_order::dispatch(name, args))
