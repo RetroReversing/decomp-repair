@@ -57,7 +57,7 @@ fn added(clean: &[char], at: usize) -> bool {
 }
 
 /// `_opening(clean, closing)`.
-fn opening(clean: &[char], closing: usize) -> Option<usize> {
+pub fn opening(clean: &[char], closing: usize) -> Option<usize> {
     let mut depth = 0i64;
     for at in (0..=closing).rev() {
         depth += (clean[at] == ')') as i64 - (clean[at] == '(') as i64;
