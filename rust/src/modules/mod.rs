@@ -280,6 +280,7 @@ pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
 pub mod pointer_byte_offset;
+pub mod call_result_one_local;
 pub mod measured_ido_index_update;
 pub mod pointer_index_int_form;
 pub mod guarded_call_result_copy;
@@ -669,6 +670,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| pointer_byte_offset::dispatch(name, args))
+        .or_else(|| call_result_one_local::dispatch(name, args))
         .or_else(|| measured_ido_index_update::dispatch(name, args))
         .or_else(|| pointer_index_int_form::dispatch(name, args))
         .or_else(|| guarded_call_result_copy::dispatch(name, args))
