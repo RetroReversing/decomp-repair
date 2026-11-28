@@ -109,6 +109,7 @@ pub mod element_member_walk;
 pub mod else_chain_compare_zero;
 pub mod else_if_arm_swap;
 pub mod entry_base_init_repairs;
+pub mod entry_default_constant_returns;
 pub mod entry_web_split;
 pub mod eq_or_ne_switch;
 pub mod equality_operand_swap;
@@ -646,6 +647,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| else_chain_compare_zero::dispatch(name, args))
         .or_else(|| else_if_arm_swap::dispatch(name, args))
         .or_else(|| entry_base_init_repairs::dispatch(name, args))
+        .or_else(|| entry_default_constant_returns::dispatch(name, args))
         .or_else(|| entry_web_split::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| equality_operand_swap::dispatch(name, args))
