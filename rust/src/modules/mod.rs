@@ -58,6 +58,7 @@ pub mod q_util;
 pub mod shift_pair_sign_cast;
 pub mod symbol_high_half_read;
 pub mod symbols;
+pub mod unsigned_double_bias_fold;
 pub mod void_pointer_arithmetic;
 pub mod word_pair_doubleword_store;
 
@@ -115,6 +116,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
+        .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
 }
