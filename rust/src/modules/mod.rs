@@ -8,6 +8,7 @@ mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod arm_block_support;
 pub mod assignment_run_move;
+pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
 pub mod compose;
@@ -71,6 +72,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
+        .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
