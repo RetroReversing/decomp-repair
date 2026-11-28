@@ -56,6 +56,8 @@ def fmt(v, top=True):
         return "[" + ",".join(fmt(x, False) for x in v) + "]"
     if isinstance(v, tuple):
         return "(" + ",".join(fmt(x, False) for x in v) + ")"
+    if isinstance(v, dict):  # a mapping is a list of [key, value] pairs, in insertion order
+        return "[" + ",".join("[" + fmt(k, False) + "," + fmt(x, False) + "]" for k, x in v.items()) + "]"
     if isinstance(v, (set, frozenset)):
         return fmt(sorted(v), top)
     raise TypeError(v)
@@ -67,15 +69,18 @@ def main():
     rng = random.Random(3)
     bad = 0
     functions = {}
+    wrappers = {}  # a generator file may give `WRAPPERS = {"module.function": callable}` for a keyword-only signature
     import modgen
     for info in pkgutil.iter_modules(modgen.__path__):
         if info.name not in ("common",):
-            functions.update(importlib.import_module("modgen." + info.name).FUNCTIONS)
+            gm = importlib.import_module("modgen." + info.name)
+            functions.update(gm.FUNCTIONS)
+            wrappers.update(getattr(gm, "WRAPPERS", {}))
     for name, gen in sorted(functions.items()):
         if only not in name:
             continue
         mod, fn = name.split(".")
-        py = getattr(importlib.import_module("decomprepair." + mod), fn)
+        py = wrappers.get(name) or getattr(importlib.import_module("decomprepair." + mod), fn)
         cases = [gen(rng) for _ in range(count)]
         lines = "".join(name + "".join("\t" + enc(a) for a in c) + "\n" for c in cases)
         got = subprocess.run([RUNNER], input=lines, capture_output=True, text=True, timeout=600)
