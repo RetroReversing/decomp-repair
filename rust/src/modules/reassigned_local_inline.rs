@@ -14,7 +14,7 @@ fn is_type(t: &[char]) -> bool {
 }
 
 /// `_python_match(clean, open_at)`: the index where the `(`/`{` depth returns to 0, or -1.
-fn pmatch(clean: &[char], open_at: usize) -> isize {
+pub fn pmatch(clean: &[char], open_at: usize) -> isize {
     let mut depth = 0i64;
     for i in open_at..clean.len() {
         if clean[i] == '(' || clean[i] == '{' { depth += 1; }
