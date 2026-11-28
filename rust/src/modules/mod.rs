@@ -181,6 +181,7 @@ pub mod narrow_sum_operand_cast;
 pub mod narrow_sum_unsigned_constant;
 pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
+pub mod narrowed_call_argument_repairs;
 pub mod near_repairs;
 pub mod negated_narrow_cast;
 pub mod offset_cursor_indexed_loop;
@@ -447,6 +448,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
         .or_else(|| narrow_value_shadows::dispatch(name, args))
+        .or_else(|| narrowed_call_argument_repairs::dispatch(name, args))
         .or_else(|| near_repairs::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
         .or_else(|| offset_cursor_indexed_loop::dispatch(name, args))
