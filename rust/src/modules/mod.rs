@@ -312,6 +312,7 @@ pub mod returns_to_result_local;
 pub mod rmw_result_local;
 pub mod rmw_user_local_steps;
 pub mod round_up_steps;
+pub mod scalar_reload_volatile_repairs;
 pub mod scaled_store_address_local;
 pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
@@ -697,6 +698,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| rmw_result_local::dispatch(name, args))
         .or_else(|| rmw_user_local_steps::dispatch(name, args))
         .or_else(|| round_up_steps::dispatch(name, args))
+        .or_else(|| scalar_reload_volatile_repairs::dispatch(name, args))
         .or_else(|| scaled_store_address_local::dispatch(name, args))
         .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
