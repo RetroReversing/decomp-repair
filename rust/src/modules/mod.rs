@@ -184,6 +184,7 @@ pub mod gbi_block_cursor;
 pub mod gbi_opcode_first;
 pub mod gbi_post_increment;
 pub mod global_argument_address_stage;
+pub mod global_base_before_index;
 pub mod global_copy_forward;
 pub mod global_identity_repairs;
 pub mod global_offset_records;
@@ -862,6 +863,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| gbi_opcode_first::dispatch(name, args))
         .or_else(|| gbi_post_increment::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
+        .or_else(|| global_base_before_index::dispatch(name, args))
         .or_else(|| global_copy_forward::dispatch(name, args))
         .or_else(|| global_identity_repairs::dispatch(name, args))
         .or_else(|| global_offset_records::dispatch(name, args))
