@@ -74,6 +74,7 @@ pub mod call_result_repairs;
 pub mod call_run_weight_scope;
 pub mod call_site_prototype_repairs;
 pub mod call_statement_expression;
+pub mod call_tail_store_label;
 pub mod call_temp_load_reuse;
 pub mod call_test_argument_stage;
 pub mod callback_call_through_field;
@@ -83,6 +84,7 @@ pub mod callee_name_repairs;
 pub mod callee_narrow_return;
 pub mod callee_prototype_repairs;
 pub mod caller_save_slot_drop;
+pub mod captured_repairs;
 pub mod case_head_empty_loop;
 pub mod case_label_copies;
 pub mod case_local_narrow;
@@ -104,6 +106,7 @@ pub mod comma_temporary_repairs;
 pub mod command_post_increment;
 pub mod compare_bias_fold;
 pub mod compare_load_weight;
+pub mod compare_narrow_move;
 pub mod compare_operand_stage;
 pub mod compose;
 pub mod compound_operand_split;
@@ -151,6 +154,7 @@ pub mod default_arm_goto;
 pub mod default_neighbour_case;
 pub mod deferred_store_repairs;
 pub mod deferred_store_undo;
+pub mod deref_compound_store;
 pub mod derived_pointer_fold_repairs;
 pub mod difflib;
 pub mod direct_relocated_call_base;
@@ -292,6 +296,7 @@ pub mod integer_sum_repairs;
 pub mod interpreter_arm_steps;
 pub mod inverted_clamp_store_arms;
 pub mod irregular_case_repairs;
+pub mod jal_sequence_order;
 pub mod join_skip_width_conflict;
 pub mod join_store_else_copy;
 pub mod join_store_split_repairs;
@@ -311,6 +316,7 @@ pub mod lifetime_repairs;
 pub mod list_search_while;
 pub mod list_walk_ladder_unwrap;
 pub mod literal_mask_conjunction;
+pub mod live_return_address_repairs;
 pub mod load_above_global_store;
 pub mod load_add_in_place;
 pub mod load_pair_repairs;
@@ -334,6 +340,7 @@ pub mod loop_argument_inline;
 pub mod loop_bound_pointer;
 pub mod loop_bound_record_read;
 pub mod loop_carried_temp_copy;
+pub mod loop_condition_invariant_set;
 pub mod loop_condition_literal_local;
 pub mod loop_constant_holder;
 pub mod loop_counter_own;
@@ -371,6 +378,7 @@ pub mod masked_compare_unsigned;
 pub mod masked_constant_live_source;
 pub mod masked_flag_test_repairs;
 pub mod masked_loop_copy;
+pub mod masked_reads_narrow;
 pub mod matched_callee_staged_args;
 pub mod measured_be16_cursor;
 pub mod measured_branch_byte_stores;
@@ -611,6 +619,7 @@ pub mod settile_clamp_locals;
 pub mod shared_address_split;
 pub mod shared_constant_store_repairs;
 pub mod shared_decrement_in_place;
+pub mod shared_float_equality_ladder;
 pub mod shared_global_round;
 pub mod shared_operand_remainders;
 pub mod shared_product_local;
@@ -832,6 +841,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_run_weight_scope::dispatch(name, args))
         .or_else(|| call_site_prototype_repairs::dispatch(name, args))
         .or_else(|| call_statement_expression::dispatch(name, args))
+        .or_else(|| call_tail_store_label::dispatch(name, args))
         .or_else(|| call_temp_load_reuse::dispatch(name, args))
         .or_else(|| call_test_argument_stage::dispatch(name, args))
         .or_else(|| callback_call_through_field::dispatch(name, args))
@@ -841,6 +851,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| callee_narrow_return::dispatch(name, args))
         .or_else(|| callee_prototype_repairs::dispatch(name, args))
         .or_else(|| caller_save_slot_drop::dispatch(name, args))
+        .or_else(|| captured_repairs::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| case_label_copies::dispatch(name, args))
         .or_else(|| case_local_narrow::dispatch(name, args))
@@ -862,6 +873,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compare_bias_fold::dispatch(name, args))
         .or_else(|| compare_load_weight::dispatch(name, args))
+        .or_else(|| compare_narrow_move::dispatch(name, args))
         .or_else(|| compare_operand_stage::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| compound_operand_split::dispatch(name, args))
@@ -909,6 +921,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| default_neighbour_case::dispatch(name, args))
         .or_else(|| deferred_store_repairs::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
+        .or_else(|| deref_compound_store::dispatch(name, args))
         .or_else(|| derived_pointer_fold_repairs::dispatch(name, args))
         .or_else(|| direct_relocated_call_base::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
@@ -1049,6 +1062,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| interpreter_arm_steps::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
         .or_else(|| irregular_case_repairs::dispatch(name, args))
+        .or_else(|| jal_sequence_order::dispatch(name, args))
         .or_else(|| join_skip_width_conflict::dispatch(name, args))
         .or_else(|| join_store_else_copy::dispatch(name, args))
         .or_else(|| join_store_split_repairs::dispatch(name, args))
@@ -1067,6 +1081,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| list_search_while::dispatch(name, args))
         .or_else(|| list_walk_ladder_unwrap::dispatch(name, args))
         .or_else(|| literal_mask_conjunction::dispatch(name, args))
+        .or_else(|| live_return_address_repairs::dispatch(name, args))
         .or_else(|| load_above_global_store::dispatch(name, args))
         .or_else(|| load_add_in_place::dispatch(name, args))
         .or_else(|| load_pair_repairs::dispatch(name, args))
@@ -1090,6 +1105,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_bound_pointer::dispatch(name, args))
         .or_else(|| loop_bound_record_read::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
+        .or_else(|| loop_condition_invariant_set::dispatch(name, args))
         .or_else(|| loop_condition_literal_local::dispatch(name, args))
         .or_else(|| loop_constant_holder::dispatch(name, args))
         .or_else(|| loop_counter_own::dispatch(name, args))
@@ -1127,6 +1143,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| masked_constant_live_source::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
         .or_else(|| masked_loop_copy::dispatch(name, args))
+        .or_else(|| masked_reads_narrow::dispatch(name, args))
         .or_else(|| matched_callee_staged_args::dispatch(name, args))
         .or_else(|| measured_be16_cursor::dispatch(name, args))
         .or_else(|| measured_branch_byte_stores::dispatch(name, args))
@@ -1366,6 +1383,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shared_address_split::dispatch(name, args))
         .or_else(|| shared_constant_store_repairs::dispatch(name, args))
         .or_else(|| shared_decrement_in_place::dispatch(name, args))
+        .or_else(|| shared_float_equality_ladder::dispatch(name, args))
         .or_else(|| shared_global_round::dispatch(name, args))
         .or_else(|| shared_operand_remainders::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
