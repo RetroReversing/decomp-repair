@@ -26,6 +26,7 @@ pub mod asm_member_view;
 pub mod asm_symbol_read_width;
 pub mod assignment_guard_sink;
 pub mod assignment_run_move;
+pub mod bitfield_member_clear;
 pub mod block_held_pointer;
 pub mod block_local_share;
 pub mod boot_variable_literal;
@@ -170,6 +171,7 @@ pub mod guard_compare_first;
 pub mod guard_copy_cse_barrier;
 pub mod guard_copy_hoist;
 pub mod guard_counter_compare;
+pub mod guard_counter_init_hoist;
 pub mod guard_flag_copy;
 pub mod guard_load_before_overwrite;
 pub mod guard_reread_getter;
@@ -178,6 +180,7 @@ pub mod guard_xor_reuse;
 pub mod guard_zero_return_label;
 pub mod guarded_call_result_copy;
 pub mod guarded_constant_ternary;
+pub mod guarded_copy_merge;
 pub mod guarded_do_for_repairs;
 pub mod guarded_offset_index;
 pub mod guarded_pointer_copy;
@@ -202,6 +205,7 @@ pub mod index_shift_spelling;
 pub mod indexed_record_paired_reads;
 pub mod indexed_record_stores;
 pub mod indexed_store_width;
+pub mod init_placement_repairs;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod inline_param_byte_copy;
@@ -250,6 +254,8 @@ pub mod loop_exit_value_block;
 pub mod loop_goto_form;
 pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
+pub mod loop_literal_local;
+pub mod loop_liveness;
 pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
 pub mod loop_shape_repairs;
@@ -290,6 +296,7 @@ pub mod measured_conditional_flag_owner;
 pub mod measured_control_flow;
 pub mod measured_event_frame_capture;
 pub mod measured_frameless_padding;
+pub mod measured_global_rebase;
 pub mod measured_guarded_flag_value;
 pub mod measured_guarded_index;
 pub mod measured_guarded_zero;
@@ -388,6 +395,7 @@ pub mod narrow_sign_clamp_shift_test;
 pub mod narrow_step_test;
 pub mod narrow_sum_operand_cast;
 pub mod narrow_sum_unsigned_constant;
+pub mod narrow_table_addend;
 pub mod narrow_table_byte_offset;
 pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
@@ -572,6 +580,7 @@ pub mod width_promotion_repairs;
 pub mod word_byte_loop_carrier;
 pub mod word_global_narrow_read;
 pub mod word_pair_doubleword_store;
+pub mod word_symbol_byte_offset;
 pub mod wrap_reread_member;
 pub mod wrapped_counter_repairs;
 pub mod wrapper_boundary_shift;
@@ -603,6 +612,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| asm_symbol_read_width::dispatch(name, args))
         .or_else(|| assignment_guard_sink::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
+        .or_else(|| bitfield_member_clear::dispatch(name, args))
         .or_else(|| block_held_pointer::dispatch(name, args))
         .or_else(|| block_local_share::dispatch(name, args))
         .or_else(|| boot_variable_literal::dispatch(name, args))
@@ -746,6 +756,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guard_copy_cse_barrier::dispatch(name, args))
         .or_else(|| guard_copy_hoist::dispatch(name, args))
         .or_else(|| guard_counter_compare::dispatch(name, args))
+        .or_else(|| guard_counter_init_hoist::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_load_before_overwrite::dispatch(name, args))
         .or_else(|| guard_reread_getter::dispatch(name, args))
@@ -754,6 +765,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guard_zero_return_label::dispatch(name, args))
         .or_else(|| guarded_call_result_copy::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
+        .or_else(|| guarded_copy_merge::dispatch(name, args))
         .or_else(|| guarded_do_for_repairs::dispatch(name, args))
         .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| guarded_pointer_copy::dispatch(name, args))
@@ -778,6 +790,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| indexed_record_paired_reads::dispatch(name, args))
         .or_else(|| indexed_record_stores::dispatch(name, args))
         .or_else(|| indexed_store_width::dispatch(name, args))
+        .or_else(|| init_placement_repairs::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| inline_param_byte_copy::dispatch(name, args))
@@ -825,6 +838,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_goto_form::dispatch(name, args))
         .or_else(|| loop_index_cast_strip::dispatch(name, args))
         .or_else(|| loop_index_inline_guard::dispatch(name, args))
+        .or_else(|| loop_literal_local::dispatch(name, args))
+        .or_else(|| loop_liveness::dispatch(name, args))
         .or_else(|| loop_preheader_role_reuse::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
         .or_else(|| loop_shape_repairs::dispatch(name, args))
@@ -865,6 +880,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_control_flow::dispatch(name, args))
         .or_else(|| measured_event_frame_capture::dispatch(name, args))
         .or_else(|| measured_frameless_padding::dispatch(name, args))
+        .or_else(|| measured_global_rebase::dispatch(name, args))
         .or_else(|| measured_guarded_flag_value::dispatch(name, args))
         .or_else(|| measured_guarded_index::dispatch(name, args))
         .or_else(|| measured_guarded_zero::dispatch(name, args))
@@ -963,6 +979,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_step_test::dispatch(name, args))
         .or_else(|| narrow_sum_operand_cast::dispatch(name, args))
         .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
+        .or_else(|| narrow_table_addend::dispatch(name, args))
         .or_else(|| narrow_table_byte_offset::dispatch(name, args))
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
         .or_else(|| narrow_value_shadows::dispatch(name, args))
@@ -1142,6 +1159,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| word_byte_loop_carrier::dispatch(name, args))
         .or_else(|| word_global_narrow_read::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
+        .or_else(|| word_symbol_byte_offset::dispatch(name, args))
         .or_else(|| wrap_reread_member::dispatch(name, args))
         .or_else(|| wrapped_counter_repairs::dispatch(name, args))
         .or_else(|| wrapper_boundary_shift::dispatch(name, args))
