@@ -522,6 +522,7 @@ pub mod repair_localisation;
 pub mod repair_preflight;
 pub mod repair_source_view;
 pub mod repeated_block_scratch_reuse;
+pub mod repeated_element_pointer;
 pub mod repeated_run_scopes;
 pub mod result_debris_repairs;
 pub mod result_local_narrow_return;
@@ -1202,6 +1203,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| repair_preflight::dispatch(name, args))
         .or_else(|| repair_source_view::dispatch(name, args))
         .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
+        .or_else(|| repeated_element_pointer::dispatch(name, args))
         .or_else(|| repeated_run_scopes::dispatch(name, args))
         .or_else(|| result_debris_repairs::dispatch(name, args))
         .or_else(|| result_local_narrow_return::dispatch(name, args))
