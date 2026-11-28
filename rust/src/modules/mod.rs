@@ -230,6 +230,7 @@ pub mod loop_exit_value_block;
 pub mod loop_goto_form;
 pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
+pub mod loop_liveness;
 pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
 pub mod loop_shape_repairs;
@@ -760,6 +761,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_goto_form::dispatch(name, args))
         .or_else(|| loop_index_cast_strip::dispatch(name, args))
         .or_else(|| loop_index_inline_guard::dispatch(name, args))
+        .or_else(|| loop_liveness::dispatch(name, args))
         .or_else(|| loop_preheader_role_reuse::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
         .or_else(|| loop_shape_repairs::dispatch(name, args))
