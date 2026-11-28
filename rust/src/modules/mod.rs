@@ -30,6 +30,7 @@ pub mod asm_symbol_read_width;
 pub mod assignment_guard_sink;
 pub mod assignment_run_move;
 pub mod assignment_use_repairs;
+pub mod assign_after_use_swap;
 pub mod bitfield_member_clear;
 pub mod block_held_pointer;
 pub mod block_local_share;
@@ -707,6 +708,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| assignment_guard_sink::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| assignment_use_repairs::dispatch(name, args))
+        .or_else(|| assign_after_use_swap::dispatch(name, args))
         .or_else(|| bitfield_member_clear::dispatch(name, args))
         .or_else(|| block_held_pointer::dispatch(name, args))
         .or_else(|| block_local_share::dispatch(name, args))
