@@ -65,12 +65,14 @@ pub mod cursor_offset_rebase;
 pub mod dead_counter_cast_copy;
 pub mod dead_operand_accumulate;
 pub mod debris;
+pub mod default_neighbour_case;
 pub mod deferred_store_undo;
 pub mod difflib;
 pub mod discarded_result_void;
 pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
 pub mod eq_or_ne_switch;
+pub mod exit_arm_first;
 pub mod expression_locals;
 pub mod expression_recipes;
 pub mod expression_repairs;
@@ -194,6 +196,7 @@ pub mod measured_kmc_list_count;
 pub mod measured_kmc_masked_rank_counter;
 pub mod measured_kmc_packed_bits;
 pub mod measured_kmc_pointer_table_guard;
+pub mod measured_kmc_second_call_argument;
 pub mod measured_kmc_split_table_index;
 pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
@@ -231,6 +234,7 @@ pub mod mips_status_return_spacing;
 pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod mmio_repairs;
+pub mod mutable_parameter_local;
 pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
@@ -284,6 +288,7 @@ pub mod repair_preflight;
 pub mod repair_source_view;
 pub mod repeated_block_scratch_reuse;
 pub mod repeated_run_scopes;
+pub mod result_local_reuse;
 pub mod result_weight_scope;
 pub mod returned_gfx_cursor;
 pub mod returns_to_result_local;
@@ -294,6 +299,7 @@ pub mod scaled_store_address_local;
 pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
+pub mod sdk_shape_repairs;
 pub mod self_mask_split;
 pub mod settile_clamp_locals;
 pub mod shared_operand_remainders;
@@ -310,6 +316,7 @@ pub mod stack_array_access_width;
 pub mod stack_word_half_read;
 pub mod step_into_both_arms;
 pub mod storage_scope_repairs;
+pub mod store_across_step;
 pub mod store_flag_compare_inline;
 pub mod store_reload_volatile;
 pub mod stored_address_write;
@@ -327,6 +334,7 @@ pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod table_slot_self_stage;
 pub mod target_sum_before_flag;
+pub mod temp_operand_stage;
 pub mod temporary_repairs;
 pub mod ternary_call_arms;
 pub mod ternary_min_max_orientation;
@@ -344,6 +352,7 @@ pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
 pub mod volatile_access_pin;
 pub mod volatile_array_plain_repairs;
+pub mod volatile_cast_unpin;
 pub mod volatile_global_plain_repairs;
 pub mod volatile_member_pin;
 pub mod volatile_output_parameter_plain;
@@ -425,11 +434,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| dead_counter_cast_copy::dispatch(name, args))
         .or_else(|| dead_operand_accumulate::dispatch(name, args))
         .or_else(|| debris::dispatch(name, args))
+        .or_else(|| default_neighbour_case::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| draft_scaffold_combo::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
+        .or_else(|| exit_arm_first::dispatch(name, args))
         .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| expression_repairs::dispatch(name, args))
@@ -552,6 +563,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_masked_rank_counter::dispatch(name, args))
         .or_else(|| measured_kmc_packed_bits::dispatch(name, args))
         .or_else(|| measured_kmc_pointer_table_guard::dispatch(name, args))
+        .or_else(|| measured_kmc_second_call_argument::dispatch(name, args))
         .or_else(|| measured_kmc_split_table_index::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
@@ -589,6 +601,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| mmio_repairs::dispatch(name, args))
+        .or_else(|| mutable_parameter_local::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
@@ -641,6 +654,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| repair_source_view::dispatch(name, args))
         .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
         .or_else(|| repeated_run_scopes::dispatch(name, args))
+        .or_else(|| result_local_reuse::dispatch(name, args))
         .or_else(|| result_weight_scope::dispatch(name, args))
         .or_else(|| returned_gfx_cursor::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
@@ -651,6 +665,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
         .or_else(|| scoped_global_reset::dispatch(name, args))
+        .or_else(|| sdk_shape_repairs::dispatch(name, args))
         .or_else(|| self_mask_split::dispatch(name, args))
         .or_else(|| settile_clamp_locals::dispatch(name, args))
         .or_else(|| shared_operand_remainders::dispatch(name, args))
@@ -667,6 +682,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| step_into_both_arms::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
+        .or_else(|| store_across_step::dispatch(name, args))
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
         .or_else(|| store_reload_volatile::dispatch(name, args))
         .or_else(|| stored_address_write::dispatch(name, args))
@@ -684,6 +700,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| table_slot_self_stage::dispatch(name, args))
         .or_else(|| target_sum_before_flag::dispatch(name, args))
+        .or_else(|| temp_operand_stage::dispatch(name, args))
         .or_else(|| temporary_repairs::dispatch(name, args))
         .or_else(|| ternary_call_arms::dispatch(name, args))
         .or_else(|| ternary_min_max_orientation::dispatch(name, args))
@@ -701,6 +718,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| void_pointer_drafts::dispatch(name, args))
         .or_else(|| volatile_access_pin::dispatch(name, args))
         .or_else(|| volatile_array_plain_repairs::dispatch(name, args))
+        .or_else(|| volatile_cast_unpin::dispatch(name, args))
         .or_else(|| volatile_global_plain_repairs::dispatch(name, args))
         .or_else(|| volatile_member_pin::dispatch(name, args))
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
