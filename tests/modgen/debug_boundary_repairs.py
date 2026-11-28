@@ -31,8 +31,8 @@ def variants(rng):
     flags = [rng.choice(FLAGS) for _ in range(rng.choice([0, 1, 1, 2, 3]))]
     name = "func_80001234" if rng.random() < .95 else "missing"
     header = rng.choice(["", "", "#define FOO 1\n", "# line 4\n", "#define K(x) x\n"])
-    offset = rng.choice([0, 0, 0, 0, 0, 0, 1, 2, 5, 0, 0, -1])
-    limit = rng.choice([None, 12, 12, 3, 1, 12, 12, 100, 12, 0])
+    offset = rng.choice([0] * 20 + [1, 2, 5, -1])
+    limit = rng.choice([None, 12, 12, 3, 1, 12, 12, 100, 12] + [12] * 10 + [0])
     return [src(rng), name, flags, header, offset, limit]
 
 
