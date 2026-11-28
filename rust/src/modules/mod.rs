@@ -64,6 +64,7 @@ pub mod float_literal_chain;
 pub mod float_literal_locals;
 pub mod float_local_safety;
 pub mod float_stack_call_reuse;
+pub mod float_triple_struct_copy;
 pub mod float_truncation_cast_drop;
 pub mod folded_zero_flag;
 pub mod frame_array_block_copy;
@@ -78,10 +79,12 @@ pub mod global_read_record;
 pub mod global_site_forms;
 pub mod global_store_forward;
 pub mod goto_tail_order_repairs;
+pub mod guard_compare_first;
 pub mod guard_counter_compare;
 pub mod guard_flag_copy;
 pub mod guard_xor_reuse;
 pub mod guarded_constant_ternary;
+pub mod guarded_offset_index;
 pub mod halfword_countdown_shapes;
 pub mod halfword_store_scheduling;
 pub mod hardware_operation_repairs;
@@ -118,6 +121,7 @@ pub mod loop_entry_reload;
 pub mod loop_index_inline_guard;
 pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
+pub mod loop_storage_shapes;
 pub mod loop_table_slot_pointers;
 pub mod loop_vector_shapes;
 pub mod m2c_field_record_view;
@@ -166,6 +170,7 @@ pub mod narrow_sum_operand_cast;
 pub mod narrow_sum_unsigned_constant;
 pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
+pub mod near_repairs;
 pub mod negated_narrow_cast;
 pub mod opaque_symbol_base;
 pub mod operand_focus;
@@ -184,11 +189,13 @@ pub mod product_split_sum;
 pub mod q_util;
 pub mod quotient_chain_stage;
 pub mod readback_store_barrier;
+pub mod reassigned_local_inline;
 pub mod record_store_swap;
 pub mod remask_volatile;
 pub mod repair_localisation;
 pub mod repair_preflight;
 pub mod repeated_block_scratch_reuse;
+pub mod returned_gfx_cursor;
 pub mod returns_to_result_local;
 pub mod rmw_result_local;
 pub mod rmw_user_local_steps;
@@ -199,6 +206,7 @@ pub mod scoped_global_reset;
 pub mod settile_clamp_locals;
 pub mod shared_operand_remainders;
 pub mod shared_product_local;
+pub mod shared_value_spellings;
 pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
@@ -299,6 +307,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| float_literal_locals::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| float_stack_call_reuse::dispatch(name, args))
+        .or_else(|| float_triple_struct_copy::dispatch(name, args))
         .or_else(|| float_truncation_cast_drop::dispatch(name, args))
         .or_else(|| folded_zero_flag::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
@@ -313,10 +322,12 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_site_forms::dispatch(name, args))
         .or_else(|| global_store_forward::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
+        .or_else(|| guard_compare_first::dispatch(name, args))
         .or_else(|| guard_counter_compare::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
+        .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| halfword_countdown_shapes::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| hardware_operation_repairs::dispatch(name, args))
@@ -352,6 +363,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_index_inline_guard::dispatch(name, args))
         .or_else(|| loop_preheader_role_reuse::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
+        .or_else(|| loop_storage_shapes::dispatch(name, args))
         .or_else(|| loop_table_slot_pointers::dispatch(name, args))
         .or_else(|| loop_vector_shapes::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
@@ -400,6 +412,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
         .or_else(|| narrow_value_shadows::dispatch(name, args))
+        .or_else(|| near_repairs::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
         .or_else(|| opaque_symbol_base::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
@@ -417,11 +430,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| product_split_sum::dispatch(name, args))
         .or_else(|| quotient_chain_stage::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
+        .or_else(|| reassigned_local_inline::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
         .or_else(|| repair_localisation::dispatch(name, args))
         .or_else(|| repair_preflight::dispatch(name, args))
         .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
+        .or_else(|| returned_gfx_cursor::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
         .or_else(|| rmw_result_local::dispatch(name, args))
         .or_else(|| rmw_user_local_steps::dispatch(name, args))
@@ -432,6 +447,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| settile_clamp_locals::dispatch(name, args))
         .or_else(|| shared_operand_remainders::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
+        .or_else(|| shared_value_spellings::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shift_store_interleave::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
