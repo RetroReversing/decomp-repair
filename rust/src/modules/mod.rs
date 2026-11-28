@@ -13,11 +13,13 @@ pub mod arm_constant_pair;
 pub mod arm_value_sink;
 pub mod array_pointer_local_inline;
 pub mod asm_member_view;
+pub mod asm_symbol_read_width;
 pub mod assignment_run_move;
 pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
 pub mod call_operand_load_inline;
+pub mod call_pair_order_load_sink;
 pub mod call_result_repairs;
 pub mod callee_contracts;
 pub mod case_head_empty_loop;
@@ -25,6 +27,7 @@ pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
 pub mod command_post_increment;
 pub mod compose;
+pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod conversion_local_inline;
 pub mod counter_derived_loop_offset;
@@ -37,6 +40,7 @@ pub mod eq_or_ne_switch;
 pub mod expression_locals;
 pub mod expression_recipes;
 pub mod field_extract_signed_cast;
+pub mod float_clamp_reads;
 pub mod float_literal_chain;
 pub mod float_literal_locals;
 pub mod float_local_safety;
@@ -66,6 +70,7 @@ pub mod integer_abi;
 pub mod integer_repair_support;
 pub mod inverted_clamp_store_arms;
 pub mod jutil;
+pub mod large_switch_drafts;
 pub mod later_local_phases;
 pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
@@ -75,6 +80,7 @@ pub mod load_pair_repairs;
 pub mod load_stage_before_store;
 pub mod local_width_group;
 pub mod local_width_repairs;
+pub mod loop_address_hoist_repairs;
 pub mod loop_carried_temp_copy;
 pub mod loop_repairs;
 pub mod m2c_field_record_view;
@@ -142,6 +148,7 @@ pub mod scaled_store_address_local;
 pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
+pub mod shared_operand_remainders;
 pub mod shared_product_local;
 pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
@@ -155,6 +162,7 @@ pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod table_slot_self_stage;
 pub mod temporary_repairs;
+pub mod ternary_call_arms;
 pub mod unit_term_product;
 pub mod unsigned_constant_divide;
 pub mod unsigned_double_bias_fold;
@@ -186,11 +194,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| arm_value_sink::dispatch(name, args))
         .or_else(|| array_pointer_local_inline::dispatch(name, args))
         .or_else(|| asm_member_view::dispatch(name, args))
+        .or_else(|| asm_symbol_read_width::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| call_operand_load_inline::dispatch(name, args))
+        .or_else(|| call_pair_order_load_sink::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| callee_contracts::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
@@ -198,6 +208,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
+        .or_else(|| compound_operand_split::dispatch(name, args))
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| counter_derived_loop_offset::dispatch(name, args))
@@ -209,6 +220,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
+        .or_else(|| float_clamp_reads::dispatch(name, args))
         .or_else(|| float_literal_chain::dispatch(name, args))
         .or_else(|| float_literal_locals::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
@@ -237,6 +249,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| integer_repair_support::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
+        .or_else(|| large_switch_drafts::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
@@ -246,6 +259,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| local_width_group::dispatch(name, args))
         .or_else(|| local_width_repairs::dispatch(name, args))
+        .or_else(|| loop_address_hoist_repairs::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
@@ -312,6 +326,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
         .or_else(|| scoped_global_reset::dispatch(name, args))
+        .or_else(|| shared_operand_remainders::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shift_store_interleave::dispatch(name, args))
@@ -325,6 +340,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| table_slot_self_stage::dispatch(name, args))
         .or_else(|| temporary_repairs::dispatch(name, args))
+        .or_else(|| ternary_call_arms::dispatch(name, args))
         .or_else(|| unit_term_product::dispatch(name, args))
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
