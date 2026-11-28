@@ -25,19 +25,26 @@ pub mod compose;
 pub mod conversion_local_inline;
 pub mod counter_product_cast;
 pub mod csource;
+pub mod deferred_store_undo;
 pub mod difflib;
+pub mod discarded_result_void;
 pub mod eq_or_ne_switch;
 pub mod expression_recipes;
 pub mod field_extract_signed_cast;
 pub mod float_literal_locals;
 pub mod float_local_safety;
 pub mod float_stack_call_reuse;
+pub mod float_truncation_cast_drop;
+pub mod folded_zero_flag;
 pub mod frame_array_block_copy;
+pub mod frame_slot_read_back;
 pub mod frame_tail_spill_unwrap;
 pub mod global_argument_address_stage;
 pub mod guard_flag_copy;
 pub mod guard_xor_reuse;
+pub mod halfword_store_scheduling;
 pub mod held_symbol_pointer;
+pub mod helper_live_arguments;
 pub mod init_store_before_loads;
 pub mod integer_abi;
 pub mod inverted_clamp_store_arms;
@@ -67,6 +74,7 @@ pub mod mips_local_storage;
 pub mod mips_materializations;
 pub mod mips_parameters;
 pub mod mips_pointer_lifetime;
+pub mod mips_references;
 pub mod mips_regions;
 pub mod mips_returns;
 pub mod mips_runtime;
@@ -94,6 +102,7 @@ pub mod shared_product_local;
 pub mod shift_pair_sign_cast;
 pub mod shifted_byte_temp_narrow;
 pub mod stored_field_local_value;
+pub mod subscript_row_stage;
 pub mod symbol_base_unwrap;
 pub mod symbol_high_half_read;
 pub mod symbols;
@@ -130,18 +139,25 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| counter_product_cast::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
+        .or_else(|| deferred_store_undo::dispatch(name, args))
+        .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| float_literal_locals::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| float_stack_call_reuse::dispatch(name, args))
+        .or_else(|| float_truncation_cast_drop::dispatch(name, args))
+        .or_else(|| folded_zero_flag::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
+        .or_else(|| frame_slot_read_back::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
+        .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
+        .or_else(|| helper_live_arguments::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
@@ -171,6 +187,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_materializations::dispatch(name, args))
         .or_else(|| mips_parameters::dispatch(name, args))
         .or_else(|| mips_pointer_lifetime::dispatch(name, args))
+        .or_else(|| mips_references::dispatch(name, args))
         .or_else(|| mips_regions::dispatch(name, args))
         .or_else(|| mips_returns::dispatch(name, args))
         .or_else(|| mips_runtime::dispatch(name, args))
@@ -198,6 +215,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
+        .or_else(|| subscript_row_stage::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
