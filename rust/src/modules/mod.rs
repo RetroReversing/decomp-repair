@@ -301,6 +301,7 @@ pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
 pub mod measured_kmc_varbyte_initialization;
 pub mod measured_list_head_insert;
+pub mod measured_loop_delta_snapshot;
 pub mod measured_loop_search_target;
 pub mod measured_magnitude_conversion;
 pub mod measured_masked_halfword_read;
@@ -833,6 +834,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_initialization::dispatch(name, args))
         .or_else(|| measured_list_head_insert::dispatch(name, args))
+        .or_else(|| measured_loop_delta_snapshot::dispatch(name, args))
         .or_else(|| measured_loop_search_target::dispatch(name, args))
         .or_else(|| measured_magnitude_conversion::dispatch(name, args))
         .or_else(|| measured_masked_halfword_read::dispatch(name, args))
