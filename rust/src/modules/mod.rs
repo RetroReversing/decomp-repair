@@ -122,6 +122,7 @@ pub mod flag_positive_and;
 pub mod flag_returns_repairs;
 pub mod flag_table_byte_read;
 pub mod float_clamp_reads;
+pub mod float_comparisons_shared_arm;
 pub mod float_constant_local_reuse;
 pub mod float_cube_square_stage;
 pub mod float_literal_chain;
@@ -657,6 +658,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| flag_returns_repairs::dispatch(name, args))
         .or_else(|| flag_table_byte_read::dispatch(name, args))
         .or_else(|| float_clamp_reads::dispatch(name, args))
+        .or_else(|| float_comparisons_shared_arm::dispatch(name, args))
         .or_else(|| float_constant_local_reuse::dispatch(name, args))
         .or_else(|| float_cube_square_stage::dispatch(name, args))
         .or_else(|| float_literal_chain::dispatch(name, args))
