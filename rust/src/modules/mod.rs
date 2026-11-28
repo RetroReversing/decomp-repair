@@ -471,6 +471,7 @@ pub mod or_arm_merge;
 pub mod or_arm_split;
 pub mod or_constant_stage_repairs;
 pub mod packed_word_scheduling;
+pub mod pair_pointer_struct;
 pub mod paired_store_chain;
 pub mod param_address_local_repairs;
 pub mod param_copy_halfword;
@@ -1146,6 +1147,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| or_arm_split::dispatch(name, args))
         .or_else(|| or_constant_stage_repairs::dispatch(name, args))
         .or_else(|| packed_word_scheduling::dispatch(name, args))
+        .or_else(|| pair_pointer_struct::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_address_local_repairs::dispatch(name, args))
         .or_else(|| param_copy_halfword::dispatch(name, args))
