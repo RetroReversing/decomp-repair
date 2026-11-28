@@ -127,6 +127,7 @@ pub mod phantom_wide_drop;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
+pub mod product_negation_move;
 pub mod ps1_gte;
 pub mod q_util;
 pub mod readback_store_barrier;
@@ -295,6 +296,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
+        .or_else(|| product_negation_move::dispatch(name, args))
         .or_else(|| ps1_gte::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
