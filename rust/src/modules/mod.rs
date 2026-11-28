@@ -292,6 +292,7 @@ pub mod held_symbol_store_pointer;
 pub mod helper_call_expand;
 pub mod helper_live_arguments;
 pub mod high_half_halfword;
+pub mod hoisted_constant_loop_scope;
 pub mod identical_arm_collapse_repairs;
 pub mod identical_arm_scope;
 pub mod identical_arm_split;
@@ -414,6 +415,7 @@ pub mod masked_loop_copy;
 pub mod masked_reads_narrow;
 pub mod matched_callee_staged_args;
 pub mod matched_prototype_repairs;
+pub mod matrix_index_locals;
 pub mod measured_be16_cursor;
 pub mod measured_branch_byte_stores;
 pub mod measured_branch_halfword_store;
@@ -1119,6 +1121,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("helper_call_expand.") { helper_call_expand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("helper_live_arguments.") { helper_live_arguments::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("high_half_halfword.") { high_half_halfword::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("hoisted_constant_loop_scope.") { hoisted_constant_loop_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("identical_arm_collapse_repairs.") { identical_arm_collapse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("identical_arm_scope.") { identical_arm_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("identical_arm_split.") { identical_arm_split::dispatch(name, args) } else { None })
@@ -1240,6 +1243,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("masked_reads_narrow.") { masked_reads_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("matched_callee_staged_args.") { matched_callee_staged_args::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("matched_prototype_repairs.") { matched_prototype_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("matrix_index_locals.") { matrix_index_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_be16_cursor.") { measured_be16_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_branch_byte_stores.") { measured_branch_byte_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_branch_halfword_store.") { measured_branch_halfword_store::dispatch(name, args) } else { None })
