@@ -15,6 +15,7 @@ pub mod address_param_copy_repairs;
 pub mod address_store_value_read;
 pub mod address_taken_snapshot_split;
 pub mod adjacent_array_store_order;
+pub mod adjacent_cast_store_swap;
 pub mod adjacent_halfword_fields;
 pub mod aligned_relocation_names;
 pub mod argument_loop_split;
@@ -129,6 +130,7 @@ pub mod constant_local_restore;
 pub mod constant_pointer_repairs;
 pub mod constant_store_chain;
 pub mod constant_store_early_local;
+pub mod constant_term_regroup;
 pub mod constant_term_stage;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
@@ -154,6 +156,7 @@ pub mod default_arm_goto;
 pub mod default_neighbour_case;
 pub mod deferred_store_repairs;
 pub mod deferred_store_undo;
+pub mod delay_slot_duplicate_repairs;
 pub mod deref_compound_store;
 pub mod derived_pointer_fold_repairs;
 pub mod difflib;
@@ -216,6 +219,7 @@ pub mod for_step_order;
 pub mod formatted_stack_draft;
 pub mod frame_array_block_copy;
 pub mod frame_fence_strip;
+pub mod frame_slot_alias_split;
 pub mod frame_slot_read_back;
 pub mod frame_struct_unwrap;
 pub mod frame_tail_spill_unwrap;
@@ -257,6 +261,7 @@ pub mod guarded_loop_repairs;
 pub mod guarded_offset_index;
 pub mod guarded_pointer_copy;
 pub mod guarded_retry_loop;
+pub mod guarded_shared_case_recovery;
 pub mod halfword_byte_pair_split;
 pub mod halfword_countdown_shapes;
 pub mod halfword_pair_word_test;
@@ -555,6 +560,7 @@ pub mod pointer_byte_offset;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_index_int_form;
+pub mod pointer_scale_repairs;
 pub mod pointer_walk_index;
 pub mod post_loop_copy;
 pub mod postinc_copy_merge;
@@ -625,6 +631,7 @@ pub mod shared_operand_remainders;
 pub mod shared_product_local;
 pub mod shared_return_goto_inline;
 pub mod shared_return_hoist;
+pub mod shared_return_tail;
 pub mod shared_sum_local;
 pub mod shared_value_spellings;
 pub mod shift_pair_return_cast;
@@ -682,6 +689,7 @@ pub mod switch_default_join_skip;
 pub mod switch_default_tail_repairs;
 pub mod switch_empty_case;
 pub mod switch_if_chain;
+pub mod switch_offset_table;
 pub mod switch_range_repairs;
 pub mod switch_range_trim;
 pub mod switch_tables;
@@ -697,6 +705,7 @@ pub mod table_base_stage;
 pub mod table_slot_self_stage;
 pub mod table_sum_subscript;
 pub mod tail_call_arm_repairs;
+pub mod tail_run_into_arms;
 pub mod tail_statement_into_arms;
 pub mod target_byte_index_scale;
 pub mod target_constant_repairs;
@@ -782,6 +791,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| address_store_value_read::dispatch(name, args))
         .or_else(|| address_taken_snapshot_split::dispatch(name, args))
         .or_else(|| adjacent_array_store_order::dispatch(name, args))
+        .or_else(|| adjacent_cast_store_swap::dispatch(name, args))
         .or_else(|| adjacent_halfword_fields::dispatch(name, args))
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| argument_loop_split::dispatch(name, args))
@@ -896,6 +906,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_pointer_repairs::dispatch(name, args))
         .or_else(|| constant_store_chain::dispatch(name, args))
         .or_else(|| constant_store_early_local::dispatch(name, args))
+        .or_else(|| constant_term_regroup::dispatch(name, args))
         .or_else(|| constant_term_stage::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| copy_back_drop::dispatch(name, args))
@@ -921,6 +932,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| default_neighbour_case::dispatch(name, args))
         .or_else(|| deferred_store_repairs::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
+        .or_else(|| delay_slot_duplicate_repairs::dispatch(name, args))
         .or_else(|| deref_compound_store::dispatch(name, args))
         .or_else(|| derived_pointer_fold_repairs::dispatch(name, args))
         .or_else(|| direct_relocated_call_base::dispatch(name, args))
@@ -982,6 +994,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| formatted_stack_draft::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
         .or_else(|| frame_fence_strip::dispatch(name, args))
+        .or_else(|| frame_slot_alias_split::dispatch(name, args))
         .or_else(|| frame_slot_read_back::dispatch(name, args))
         .or_else(|| frame_struct_unwrap::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
@@ -1023,6 +1036,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| guarded_pointer_copy::dispatch(name, args))
         .or_else(|| guarded_retry_loop::dispatch(name, args))
+        .or_else(|| guarded_shared_case_recovery::dispatch(name, args))
         .or_else(|| halfword_byte_pair_split::dispatch(name, args))
         .or_else(|| halfword_countdown_shapes::dispatch(name, args))
         .or_else(|| halfword_pair_word_test::dispatch(name, args))
@@ -1320,6 +1334,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_index_int_form::dispatch(name, args))
+        .or_else(|| pointer_scale_repairs::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| post_loop_copy::dispatch(name, args))
         .or_else(|| postinc_copy_merge::dispatch(name, args))
@@ -1389,6 +1404,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shared_product_local::dispatch(name, args))
         .or_else(|| shared_return_goto_inline::dispatch(name, args))
         .or_else(|| shared_return_hoist::dispatch(name, args))
+        .or_else(|| shared_return_tail::dispatch(name, args))
         .or_else(|| shared_sum_local::dispatch(name, args))
         .or_else(|| shared_value_spellings::dispatch(name, args))
         .or_else(|| shift_pair_return_cast::dispatch(name, args))
@@ -1446,6 +1462,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| switch_default_tail_repairs::dispatch(name, args))
         .or_else(|| switch_empty_case::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
+        .or_else(|| switch_offset_table::dispatch(name, args))
         .or_else(|| switch_range_repairs::dispatch(name, args))
         .or_else(|| switch_range_trim::dispatch(name, args))
         .or_else(|| switch_tables::dispatch(name, args))
@@ -1461,6 +1478,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| table_slot_self_stage::dispatch(name, args))
         .or_else(|| table_sum_subscript::dispatch(name, args))
         .or_else(|| tail_call_arm_repairs::dispatch(name, args))
+        .or_else(|| tail_run_into_arms::dispatch(name, args))
         .or_else(|| tail_statement_into_arms::dispatch(name, args))
         .or_else(|| target_byte_index_scale::dispatch(name, args))
         .or_else(|| target_constant_repairs::dispatch(name, args))
