@@ -41,6 +41,7 @@ pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod condition_value_reuse;
+pub mod consecutive_postincrement;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
 pub mod conversion_local_inline;
@@ -309,6 +310,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compound_operand_split::dispatch(name, args))
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
         .or_else(|| condition_value_reuse::dispatch(name, args))
+        .or_else(|| consecutive_postincrement::dispatch(name, args))
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
