@@ -48,6 +48,7 @@ pub mod command_post_increment;
 pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
+pub mod compound_pair_swap;
 pub mod condition_value_reuse;
 pub mod conditional_ternary_repairs;
 pub mod conjunct_reguard;
@@ -174,6 +175,7 @@ pub mod loop_repairs;
 pub mod loop_storage_shapes;
 pub mod loop_table_slot_pointers;
 pub mod loop_vector_shapes;
+pub mod lost_store_restore;
 pub mod m2c_field_record_view;
 pub mod m2c_integer_derefs;
 pub mod m2c_spelling;
@@ -333,6 +335,7 @@ pub mod shifted_byte_temp_narrow;
 pub mod signed_postdec_counter;
 pub mod sink_float_constant_past_call;
 pub mod stack_array_access_width;
+pub mod stack_byte_loop_base;
 pub mod stack_word_half_read;
 pub mod step_into_both_arms;
 pub mod storage_scope_repairs;
@@ -354,6 +357,7 @@ pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod table_slot_self_stage;
+pub mod target_byte_index_scale;
 pub mod target_constant_repairs;
 pub mod target_sum_before_flag;
 pub mod temp_operand_stage;
@@ -440,6 +444,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| compound_operand_split::dispatch(name, args))
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
+        .or_else(|| compound_pair_swap::dispatch(name, args))
         .or_else(|| condition_value_reuse::dispatch(name, args))
         .or_else(|| conditional_ternary_repairs::dispatch(name, args))
         .or_else(|| conjunct_reguard::dispatch(name, args))
@@ -564,6 +569,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_storage_shapes::dispatch(name, args))
         .or_else(|| loop_table_slot_pointers::dispatch(name, args))
         .or_else(|| loop_vector_shapes::dispatch(name, args))
+        .or_else(|| lost_store_restore::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_integer_derefs::dispatch(name, args))
         .or_else(|| m2c_spelling::dispatch(name, args))
@@ -722,6 +728,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| signed_postdec_counter::dispatch(name, args))
         .or_else(|| sink_float_constant_past_call::dispatch(name, args))
         .or_else(|| stack_array_access_width::dispatch(name, args))
+        .or_else(|| stack_byte_loop_base::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| step_into_both_arms::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
@@ -743,6 +750,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| table_slot_self_stage::dispatch(name, args))
+        .or_else(|| target_byte_index_scale::dispatch(name, args))
         .or_else(|| target_constant_repairs::dispatch(name, args))
         .or_else(|| target_sum_before_flag::dispatch(name, args))
         .or_else(|| temp_operand_stage::dispatch(name, args))
