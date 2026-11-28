@@ -11,6 +11,7 @@ pub mod address_local_scope_sink;
 pub mod aligned_relocation_names;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
+pub mod arm_index_offsets;
 pub mod arm_store_sink;
 pub mod arm_value_sink;
 pub mod array_pointer_local_inline;
@@ -26,6 +27,7 @@ pub mod call_operand_eval_order;
 pub mod call_operand_load_inline;
 pub mod call_pair_order_load_sink;
 pub mod call_result_repairs;
+pub mod call_test_argument_stage;
 pub mod callee_contracts;
 pub mod case_head_empty_loop;
 pub mod clamp_call_arms;
@@ -35,6 +37,7 @@ pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod constant_compare_temp_reuse;
+pub mod constant_guard_flag;
 pub mod conversion_local_inline;
 pub mod counter_derived_loop_offset;
 pub mod counter_product_cast;
@@ -43,6 +46,7 @@ pub mod cursor_offset_rebase;
 pub mod deferred_store_undo;
 pub mod difflib;
 pub mod discarded_result_void;
+pub mod dup_arm_or_merge;
 pub mod eq_or_ne_switch;
 pub mod expression_locals;
 pub mod expression_recipes;
@@ -73,7 +77,9 @@ pub mod halfword_countdown_shapes;
 pub mod halfword_store_scheduling;
 pub mod hardware_operation_repairs;
 pub mod held_symbol_pointer;
+pub mod held_symbol_store_pointer;
 pub mod helper_live_arguments;
+pub mod identical_run_goto;
 pub mod indexed_record_stores;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
@@ -97,6 +103,7 @@ pub mod local_width_repairs;
 pub mod loop_address_argument_local;
 pub mod loop_address_hoist_repairs;
 pub mod loop_carried_temp_copy;
+pub mod loop_entry_reload;
 pub mod loop_repairs;
 pub mod m2c_field_record_view;
 pub mod m2c_integer_derefs;
@@ -161,6 +168,7 @@ pub mod quotient_chain_stage;
 pub mod readback_store_barrier;
 pub mod record_store_swap;
 pub mod remask_volatile;
+pub mod repair_preflight;
 pub mod repeated_block_scratch_reuse;
 pub mod returns_to_result_local;
 pub mod rmw_result_local;
@@ -215,6 +223,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
+        .or_else(|| arm_index_offsets::dispatch(name, args))
         .or_else(|| arm_store_sink::dispatch(name, args))
         .or_else(|| arm_value_sink::dispatch(name, args))
         .or_else(|| array_pointer_local_inline::dispatch(name, args))
@@ -230,6 +239,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_operand_load_inline::dispatch(name, args))
         .or_else(|| call_pair_order_load_sink::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
+        .or_else(|| call_test_argument_stage::dispatch(name, args))
         .or_else(|| callee_contracts::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
@@ -239,6 +249,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compound_operand_split::dispatch(name, args))
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
+        .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| counter_derived_loop_offset::dispatch(name, args))
         .or_else(|| counter_product_cast::dispatch(name, args))
@@ -246,6 +257,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| cursor_offset_rebase::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
+        .or_else(|| dup_arm_or_merge::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
@@ -276,7 +288,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| hardware_operation_repairs::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
+        .or_else(|| held_symbol_store_pointer::dispatch(name, args))
         .or_else(|| helper_live_arguments::dispatch(name, args))
+        .or_else(|| identical_run_goto::dispatch(name, args))
         .or_else(|| indexed_record_stores::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
@@ -299,6 +313,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_address_argument_local::dispatch(name, args))
         .or_else(|| loop_address_hoist_repairs::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
+        .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_integer_derefs::dispatch(name, args))
@@ -362,6 +377,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
+        .or_else(|| repair_preflight::dispatch(name, args))
         .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
         .or_else(|| rmw_result_local::dispatch(name, args))
