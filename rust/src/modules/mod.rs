@@ -18,15 +18,6 @@ pub mod aligned_relocation_names;
 pub mod argument_loop_split;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
-pub mod high_half_halfword;
-pub mod parameter_call_result;
-pub mod assignment_use_repairs;
-pub mod narrow_return_compare;
-pub mod stack_extent_repairs;
-pub mod comma_temporary_repairs;
-pub mod computed_compare_flip;
-pub mod measured_callback_repairs;
-pub mod postinc_copy_split;
 pub mod arm_increment_temp;
 pub mod arm_index_offsets;
 pub mod arm_store_sink;
@@ -38,6 +29,7 @@ pub mod asm_member_view;
 pub mod asm_symbol_read_width;
 pub mod assignment_guard_sink;
 pub mod assignment_run_move;
+pub mod assignment_use_repairs;
 pub mod bitfield_member_clear;
 pub mod block_held_pointer;
 pub mod block_local_share;
@@ -86,6 +78,7 @@ pub mod clamp_overshoot_subtract;
 pub mod clamp_result_operand_reuse;
 pub mod combined_store_repairs;
 pub mod comma_decrement_test;
+pub mod comma_temporary_repairs;
 pub mod command_post_increment;
 pub mod compare_load_weight;
 pub mod compare_operand_stage;
@@ -93,6 +86,7 @@ pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod compound_pair_swap;
+pub mod computed_compare_flip;
 pub mod condition_table_anchor;
 pub mod condition_value_reuse;
 pub mod conditional_ternary_repairs;
@@ -230,6 +224,7 @@ pub mod held_symbol_pointer;
 pub mod held_symbol_store_pointer;
 pub mod helper_call_expand;
 pub mod helper_live_arguments;
+pub mod high_half_halfword;
 pub mod identical_arm_collapse_repairs;
 pub mod identical_arm_scope;
 pub mod identical_run_goto;
@@ -335,6 +330,7 @@ pub mod measured_byte_fallback_return;
 pub mod measured_byte_global_branch;
 pub mod measured_byte_loop_key;
 pub mod measured_byte_search_loop;
+pub mod measured_callback_repairs;
 pub mod measured_case_float_sign;
 pub mod measured_command_word_schedule;
 pub mod measured_conditional_call_stage;
@@ -444,6 +440,7 @@ pub mod narrow_negate_multiply;
 pub mod narrow_param_mask_cast;
 pub mod narrow_parameter_wide_copy;
 pub mod narrow_quotient_local;
+pub mod narrow_return_compare;
 pub mod narrow_shift_mask;
 pub mod narrow_shift_repairs;
 pub mod narrow_sign_clamp_shift_test;
@@ -479,6 +476,7 @@ pub mod param_address_local_repairs;
 pub mod param_copy_halfword;
 pub mod param_in_place_update;
 pub mod param_result_carrier_fold;
+pub mod parameter_call_result;
 pub mod parameter_mask_drop_repairs;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
@@ -492,6 +490,7 @@ pub mod pointer_index_int_form;
 pub mod pointer_walk_index;
 pub mod post_loop_copy;
 pub mod postinc_copy_merge;
+pub mod postinc_copy_split;
 pub mod postincrement_after_test;
 pub mod private_record_padding;
 pub mod product_negation_move;
@@ -569,6 +568,7 @@ pub mod stack_array_access_width;
 pub mod stack_buffers_one_matrix;
 pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
+pub mod stack_extent_repairs;
 pub mod stack_word_half_read;
 pub mod staged_float_negation;
 pub mod staged_narrow_clamp;
@@ -695,15 +695,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| argument_loop_split::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
-        .or_else(|| high_half_halfword::dispatch(name, args))
-        .or_else(|| parameter_call_result::dispatch(name, args))
-        .or_else(|| assignment_use_repairs::dispatch(name, args))
-        .or_else(|| narrow_return_compare::dispatch(name, args))
-        .or_else(|| stack_extent_repairs::dispatch(name, args))
-        .or_else(|| comma_temporary_repairs::dispatch(name, args))
-        .or_else(|| computed_compare_flip::dispatch(name, args))
-        .or_else(|| measured_callback_repairs::dispatch(name, args))
-        .or_else(|| postinc_copy_split::dispatch(name, args))
         .or_else(|| arm_increment_temp::dispatch(name, args))
         .or_else(|| arm_index_offsets::dispatch(name, args))
         .or_else(|| arm_store_sink::dispatch(name, args))
@@ -715,6 +706,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| asm_symbol_read_width::dispatch(name, args))
         .or_else(|| assignment_guard_sink::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
+        .or_else(|| assignment_use_repairs::dispatch(name, args))
         .or_else(|| bitfield_member_clear::dispatch(name, args))
         .or_else(|| block_held_pointer::dispatch(name, args))
         .or_else(|| block_local_share::dispatch(name, args))
@@ -763,6 +755,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| clamp_result_operand_reuse::dispatch(name, args))
         .or_else(|| combined_store_repairs::dispatch(name, args))
         .or_else(|| comma_decrement_test::dispatch(name, args))
+        .or_else(|| comma_temporary_repairs::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compare_load_weight::dispatch(name, args))
         .or_else(|| compare_operand_stage::dispatch(name, args))
@@ -770,6 +763,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compound_operand_split::dispatch(name, args))
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
         .or_else(|| compound_pair_swap::dispatch(name, args))
+        .or_else(|| computed_compare_flip::dispatch(name, args))
         .or_else(|| condition_table_anchor::dispatch(name, args))
         .or_else(|| condition_value_reuse::dispatch(name, args))
         .or_else(|| conditional_ternary_repairs::dispatch(name, args))
@@ -906,6 +900,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| held_symbol_store_pointer::dispatch(name, args))
         .or_else(|| helper_call_expand::dispatch(name, args))
         .or_else(|| helper_live_arguments::dispatch(name, args))
+        .or_else(|| high_half_halfword::dispatch(name, args))
         .or_else(|| identical_arm_collapse_repairs::dispatch(name, args))
         .or_else(|| identical_arm_scope::dispatch(name, args))
         .or_else(|| identical_run_goto::dispatch(name, args))
@@ -1010,6 +1005,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_byte_global_branch::dispatch(name, args))
         .or_else(|| measured_byte_loop_key::dispatch(name, args))
         .or_else(|| measured_byte_search_loop::dispatch(name, args))
+        .or_else(|| measured_callback_repairs::dispatch(name, args))
         .or_else(|| measured_case_float_sign::dispatch(name, args))
         .or_else(|| measured_command_word_schedule::dispatch(name, args))
         .or_else(|| measured_conditional_call_stage::dispatch(name, args))
@@ -1119,6 +1115,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_param_mask_cast::dispatch(name, args))
         .or_else(|| narrow_parameter_wide_copy::dispatch(name, args))
         .or_else(|| narrow_quotient_local::dispatch(name, args))
+        .or_else(|| narrow_return_compare::dispatch(name, args))
         .or_else(|| narrow_shift_mask::dispatch(name, args))
         .or_else(|| narrow_shift_repairs::dispatch(name, args))
         .or_else(|| narrow_sign_clamp_shift_test::dispatch(name, args))
@@ -1154,6 +1151,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| param_copy_halfword::dispatch(name, args))
         .or_else(|| param_in_place_update::dispatch(name, args))
         .or_else(|| param_result_carrier_fold::dispatch(name, args))
+        .or_else(|| parameter_call_result::dispatch(name, args))
         .or_else(|| parameter_mask_drop_repairs::dispatch(name, args))
         .or_else(|| pattern_repairs::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
@@ -1167,6 +1165,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| post_loop_copy::dispatch(name, args))
         .or_else(|| postinc_copy_merge::dispatch(name, args))
+        .or_else(|| postinc_copy_split::dispatch(name, args))
         .or_else(|| postincrement_after_test::dispatch(name, args))
         .or_else(|| private_record_padding::dispatch(name, args))
         .or_else(|| product_negation_move::dispatch(name, args))
@@ -1243,6 +1242,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stack_buffers_one_matrix::dispatch(name, args))
         .or_else(|| stack_byte_init_repairs::dispatch(name, args))
         .or_else(|| stack_byte_loop_base::dispatch(name, args))
+        .or_else(|| stack_extent_repairs::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| staged_float_negation::dispatch(name, args))
         .or_else(|| staged_narrow_clamp::dispatch(name, args))
