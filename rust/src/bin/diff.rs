@@ -77,9 +77,28 @@ fn main() {
             "arm_end" => oi(arm_end(&t, int(f[2]))),
             "and_cuts" => format!("[{}]", and_cuts(&t).iter().map(|d| d.to_string()).collect::<Vec<_>>().join(",")),
             "depth_text" => depth_text(&t, int(f[2]), int(f[3])).map_or("ni".into(), |v| s(&v)),
+            "left_boundary" => oi(left_boundary(&t, int(f[2]), int(f[3]))),
+            "right_boundary" => oi(right_boundary(&t, int(f[2]), int(f[3]))),
+            "blocks_two_deep" => list(blocks_two_deep(&t, int(f[2]), int(f[3])), span),
+            "macro_arguments" => macro_arguments(&t, int(f[2])).map_or("ni".into(), |(e, v)| {
+                format!("({},[{}])", e.map_or("none".into(), |e| e.to_string()), v.iter().map(span).collect::<Vec<_>>().join(","))
+            }),
+            "brace_pairs_strict" => match brace_pairs_strict(&t, int(f[2]), int(f[3])) {
+                None => "ni".into(), Some(None) => "none".into(), Some(Some(v)) => list(Some(v), span_kv),
+            },
+            "block_pairs" => list(block_pairs(&t, int(f[2]), int(f[3])), span),
+            "open_stack" => list(open_stack(&t, int(f[2]), int(f[3])), |d| d.to_string()),
+            "top_plus_index" => format!("i:{}", top_plus_index(&t)),
+            "line_starts_at_depth_one" => list(Some(line_starts_at_depth_one(&t)), |d| d.to_string()),
+            "statements_brace_reset" => list(statements_brace_reset(&t, int(f[2]), int(f[3])), span),
+            "split_spaced_operator" => oi(split_spaced_operator(&t, &text(f[2]))),
+            "call_argument_count" => match call_argument_count(&t, int(f[2])) {
+                None => "ni".into(), Some(None) => "none".into(), Some(Some((a, b))) => format!("({a},{b})"),
+            },
             other => panic!("unknown kernel {other}"),
         };
         writeln!(out, "{r}").unwrap();
     }
 }
+fn span_kv(p: &(usize, usize)) -> String { format!("({},{})", p.0, p.1) }
 fn span_i(p: &(usize, i64)) -> String { format!("({},{})", p.0, p.1) }

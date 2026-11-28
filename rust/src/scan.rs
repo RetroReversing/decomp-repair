@@ -705,6 +705,206 @@ pub fn depth_text(t: &[char], start: isize, end: isize) -> Option<Vec<char>> {
     }).collect())
 }
 
+fn boundary_char(c: char) -> bool { matches!(c, ',' | ';' | '{' | '}' | '?' | ':') }
+
+/// Just after the `(` opening the group around `at`, or after the nearest `,;{}?:`, `&&`, `||` or plain `=` before it
+/// (looking back from `at - 1` to `lo`); `lo` if none.
+pub fn left_boundary(t: &[char], at: isize, lo: isize) -> Option<usize> {
+    if lo < 1 || at > t.len() as isize - 1 || at < 1 { return None; }
+    let (mut d, mut j) = (0i64, at - 1);
+    while j >= lo {
+        let c = t[j as usize];
+        if c == ')' { d += 1 }
+        else if c == '(' { if d == 0 { return Some(j as usize + 1); } d -= 1; }
+        else if d == 0 {
+            let p = t[j as usize - 1];
+            if boundary_char(c) || ((c == '&' || c == '|') && p == c) { return Some(j as usize + 1); }
+            if c == '=' && !matches!(p, '=' | '!' | '<' | '>') && t[j as usize + 1] != '=' { return Some(j as usize + 1); }
+        }
+        j -= 1;
+    }
+    Some(lo as usize)
+}
+
+/// The `)` closing the group around `at`, or the nearest `,;{}?:`, `&&`, `||` or plain `=` after it; `hi` if none.
+pub fn right_boundary(t: &[char], at: isize, hi: isize) -> Option<usize> {
+    let n = t.len();
+    if at < 1 || hi > n as isize { return None; }
+    let mut d = 0i64;
+    for j in at..hi.max(at) {
+        let j = j as usize;
+        let c = t[j];
+        if c == '(' { d += 1 }
+        else if c == ')' { if d == 0 { return Some(j); } d -= 1; }
+        else if d == 0 {
+            if boundary_char(c) || ((c == '&' || c == '|') && j + 1 < n && t[j + 1] == c) { return Some(j); }
+            if c == '=' && (j + 1 >= n || t[j + 1] != '=') && !matches!(t[j - 1], '=' | '!' | '<' | '>') { return Some(j); }
+        }
+    }
+    Some(hi as usize)
+}
+
+/// Brace blocks whose `}` closes at depth 2, sorted. A `}` with no opener is left to the twin.
+pub fn blocks_two_deep(t: &[char], opening: isize, end: isize) -> Option<Vec<Span>> {
+    if opening < 0 || end > t.len() as isize { return None; }
+    let (mut d, mut starts, mut out) = (0i64, vec![], vec![]);
+    for pos in opening..end.max(opening) {
+        let pos = pos as usize;
+        match t[pos] {
+            '{' => { d += 1; starts.push(pos); }
+            '}' => {
+                let start = starts.pop()?;
+                if d == 2 { out.push((start, pos + 1)); }
+                d -= 1;
+            }
+            _ => {}
+        }
+    }
+    out.sort();
+    Some(out)
+}
+
+/// (offset past the `)`, the two argument spans) of a macro call whose arguments begin at `start`; `(None, [])` when
+/// there are not exactly two or it never closes.
+pub fn macro_arguments(t: &[char], start: isize) -> Option<(Option<usize>, Vec<Span>)> {
+    if start < 0 { return None; }
+    let (mut first, mut d, mut parts) = (start as usize, 0i64, vec![]);
+    for pos in start as usize..t.len() {
+        match t[pos] {
+            '(' => d += 1,
+            ')' => {
+                if d == 0 {
+                    parts.push((first, pos));
+                    return Some(if parts.len() == 2 { (Some(pos + 1), parts) } else { (None, vec![]) });
+                }
+                d -= 1;
+            }
+            ',' if d == 0 => { parts.push((first, pos)); first = pos + 1; }
+            _ => {}
+        }
+    }
+    Some((None, vec![]))
+}
+
+/// (`{`, its `}`) in the order they close, for the braces of t[lo..hi]; outer None: twin, inner None: they do not pair.
+pub fn brace_pairs_strict(t: &[char], lo: isize, hi: isize) -> Option<Option<Vec<Span>>> {
+    if lo < 0 || hi > t.len() as isize { return None; }
+    let (mut stack, mut found) = (vec![], vec![]);
+    for at in lo..hi.max(lo) {
+        match t[at as usize] {
+            '{' => stack.push(at as usize),
+            '}' => match stack.pop() { Some(o) => found.push((o, at as usize)), None => return Some(None) },
+            _ => {}
+        }
+    }
+    Some(if stack.is_empty() { Some(found) } else { None })
+}
+
+/// (`{`, `}`) of every pair in t[start..end], in the order they close (a stray `}` is ignored).
+pub fn block_pairs(t: &[char], start: isize, end: isize) -> Option<Vec<Span>> {
+    if start < 0 || end > t.len() as isize { return None; }
+    let (mut stack, mut found) = (vec![], vec![]);
+    for i in start..end.max(start) {
+        match t[i as usize] {
+            '{' => stack.push(i as usize),
+            '}' => if let Some(o) = stack.pop() { found.push((o, i as usize)); },
+            _ => {}
+        }
+    }
+    Some(found)
+}
+
+/// Offsets of the `{` still open at `at`, counted from `start` (a stray `}` is ignored).
+pub fn open_stack(t: &[char], start: isize, at: isize) -> Option<Vec<usize>> {
+    if start < 0 || at > t.len() as isize { return None; }
+    let mut stack = vec![];
+    for i in start..at.max(start) {
+        match t[i as usize] {
+            '{' => stack.push(i as usize),
+            '}' => { stack.pop(); }
+            _ => {}
+        }
+    }
+    Some(stack)
+}
+
+/// Offset of the first `+` outside parentheses that is not part of `++`, else -1.
+pub fn top_plus_index(t: &[char]) -> isize {
+    let (n, mut d) = (t.len(), 0i64);
+    for i in 0..n {
+        let c = t[i];
+        if c == '(' { d += 1 } else if c == ')' { d -= 1 }
+        if d == 0 && c == '+' {
+            let prev = if i == 0 { t[n - 1] } else { t[i - 1] };
+            if prev != '+' && (i + 1 >= n || t[i + 1] != '+') { return i as isize; }
+        }
+    }
+    -1
+}
+
+/// Offsets that begin a line (or the text) while the brace depth is 1 and are not themselves a brace, ascending.
+pub fn line_starts_at_depth_one(t: &[char]) -> Vec<usize> {
+    let (mut d, mut out) = (0i64, vec![]);
+    for i in 0..t.len() {
+        match t[i] {
+            '{' => d += 1,
+            '}' => d -= 1,
+            _ => if d == 1 && (i == 0 || t[i - 1] == '\n') { out.push(i); },
+        }
+    }
+    out
+}
+
+/// `;`-ended statements of t[start..end] (start past leading space); a brace ends a run.
+pub fn statements_brace_reset(t: &[char], start: isize, end: isize) -> Option<Vec<Span>> {
+    if start < 0 || end > t.len() as isize { return None; }
+    let (mut begin, mut out) = (start as usize, vec![]);
+    for i in start..end.max(start) {
+        let i = i as usize;
+        match t[i] {
+            '{' | '}' => begin = i + 1,
+            ';' => {
+                let mut lead = begin;
+                while lead < i + 1 && py_isspace(t[lead]) { lead += 1; }
+                out.push((lead, i + 1));
+                begin = i + 1;
+            }
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
+/// Offset of the first `op` outside parentheses with a space on each side, else -1. A match at offset 0 or at the very
+/// end is left to the plain scan.
+pub fn split_spaced_operator(t: &[char], op: &[char]) -> Option<isize> {
+    let (n, mut d) = (t.len(), 0i64);
+    for i in 0..n {
+        let c = t[i];
+        if c == '(' { d += 1 }
+        else if c == ')' { d -= 1 }
+        else if d == 0 && t[i..].starts_with(op) {
+            if i == 0 || i + op.len() >= n { return None; }
+            if t[i - 1] == ' ' && t[i + op.len()] == ' ' { return Some(i as isize); }
+        }
+    }
+    Some(-1)
+}
+
+/// (argument count of the call whose `(` is at or after `start`, offset after its `)`); inner None if unbalanced.
+pub fn call_argument_count(t: &[char], start: isize) -> Option<Option<(usize, usize)>> {
+    if start < 0 { return None; }
+    let (mut count, mut d, mut saw) = (0usize, 0i64, false);
+    for i in start as usize..t.len() {
+        let c = t[i];
+        if c == '(' { d += 1; if d == 1 { continue; } }
+        else if c == ')' { d -= 1; if d == 0 { return Some(Some((if saw { count + 1 } else { 0 }, i + 1))); } }
+        else if c == ',' && d == 1 { count += 1; }
+        if d >= 1 && !py_isspace(c) { saw = true; }
+    }
+    Some(None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

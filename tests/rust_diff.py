@@ -39,6 +39,8 @@ def fmt(v):
         return "[" + ",".join(str(int(x)) if isinstance(x, (int, bool)) else fmt(x) for x in v) + "]"
     if isinstance(v, tuple):
         return "(" + ",".join(fmt(x) if not isinstance(x, int) else str(x) for x in v) + ")"
+    if isinstance(v, set):
+        return fmt(sorted(v))
     if isinstance(v, dict):
         return "[" + ",".join(f"({k},{x})" for k, x in v.items()) + "]"
     raise TypeError(v)
@@ -76,6 +78,10 @@ def gen(rng, name):
         "statement_end_nonpositive": [lo, hi], "index_end": [pos()], "top_plus": [lo, hi], "split_args_paren": [lo, hi],
         "argument_spans_all": [lo, hi], "sum_operands": [lo, hi], "first_top": [lo, hi, rng.choice(",; =")],
         "top_level_equal": [], "arm_end": [pos()], "and_cuts": [], "depth_text": [lo, hi],
+        "left_boundary": [rng.randint(0, n), rng.randint(0, n)], "right_boundary": [rng.randint(0, n), rng.randint(0, n + 1)],
+        "blocks_two_deep": [lo, hi], "macro_arguments": [pos()], "brace_pairs_strict": [lo, hi], "block_pairs": [lo, hi],
+        "open_stack": [lo, hi], "top_plus_index": [], "line_starts_at_depth_one": [], "statements_brace_reset": [lo, hi],
+        "split_spaced_operator": [rng.choice(["&&", "+", " + ", "=", ""])], "call_argument_count": [pos()],
         "paren_depth_table": [lo, hi], "conjuncts": [lo, hi], "statement_start_before": [rng.randint(0, n + 1), rng.randint(-2, n)],
     }[name]
     return text, spec
