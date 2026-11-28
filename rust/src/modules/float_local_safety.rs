@@ -26,3 +26,14 @@ pub fn unshadowed(clean: &[char], opening: isize, end: isize, names: &[Vec<char>
     }
     Some(true)
 }
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "float_local_safety.unshadowed" => {
+            let names: Vec<Vec<char>> = a[3..].iter().map(|n| text(n)).collect();
+            Some(unshadowed(&text(a[0]), int(a[1]), int(a[2]), &names).map_or("ni".into(), b))
+        }
+        _ => None,
+    }
+}

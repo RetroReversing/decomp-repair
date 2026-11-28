@@ -1,8 +1,12 @@
 """Differential test of the Rust module twins (rust/src/modules/) against the Python modules, on random C-like text.
 Run: cargo build --release in rust/, then  python tests/module_diff.py [cases-per-function] [function-substring]
-Each function has a generator below; add one with every module that is ported. `ni` from Rust (leave it to the Python)
-is accepted only where the Python reads the arguments in its own way, and is counted."""
+
+Each ported module has a generator file tests/modgen/<module>.py with `FUNCTIONS = {"module.function": generator}`; a generator
+takes a `random.Random` and returns the argument list (ints, bools, str, lists of those; encodings in rust/src/modules/fmt.rs).
+The Python answer is encoded in the same spellings and compared with the Rust line. `ni` from Rust (keep the Python) is
+accepted and counted: it must be rare, and only for arguments the Python reads in its own way."""
 import importlib
+import pkgutil
 import random
 import subprocess
 import sys
@@ -10,47 +14,46 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
 RUNNER = ROOT / "rust" / "target" / "release" / "moddiff"
-
-NAMES = ["x", "y", "i", "val", "f32", "p"]
-TYPES = ["int", "f32", "f64", "u8", "const int", "unsigned int", "struct S", "void"]
-STMTS = ["{n} = 1;", "{t} {n};", "{t} *{n};", "{t} {n} = 0;", "f32 {n};", "a.{n} = 2;", "p->{n} = {m};", "{t} {m}, {n};",
-         "{t} {m}, *{n} = 0;", "{n} * {m};", "  f32   {n} ;", "foo({n});", "if ({n}) {{ {t} {m}; }}", "{n}[0] = 1;", "x = {n}.y;",
-         "return {n};", "for (;;) {{ f32 {n}; }}", "{t} {m}[4], {n};", "// {t} {n};"]
 
 
 def hexs(s):
     return ".".join(f"{ord(c):x}" for c in s) or "-"
 
 
-def body(rng):
-    lines = []
-    for _ in range(rng.randint(0, 6)):
-        lines.append(rng.choice(STMTS).format(n=rng.choice(NAMES), m=rng.choice(NAMES), t=rng.choice(TYPES)))
-    sep = rng.choice(["\n", "\n  ", " ", ";\n"])
-    return sep.join(lines)
-
-
-def gen_unshadowed(rng):
-    text = "void fn() {" + rng.choice(["\n", ""]) + body(rng) + rng.choice(["\n", ""]) + "}"
-    opening = text.index("{")
-    end = len(text) - 1 if rng.random() < .9 else rng.randint(0, len(text))
-    names = rng.sample(NAMES, rng.randint(0, 3)) + ([""] if rng.random() < .05 else [])
-    return [text, opening, end, *names]
-
-
-FUNCTIONS = {"float_local_safety.unshadowed": gen_unshadowed}
-
-
 def enc(a):
-    return str(a) if isinstance(a, int) else hexs(a)
+    if a is None:
+        return "none"
+    if isinstance(a, bool):
+        return "1" if a else "0"
+    if isinstance(a, int):
+        return str(a)
+    if isinstance(a, str):
+        return hexs(a)
+    if isinstance(a, (list, tuple)):
+        return "[" + ",".join(enc(x) for x in a) + "]"
+    raise TypeError(a)
 
 
-def fmt(v):
+def fmt(v, top=True):
+    """The answer in fmt.rs's spellings: ints are `i:N` at top level and bare inside lists and tuples."""
     if v is NotImplemented:
         return "ni"
+    if v is None:
+        return "none"
     if isinstance(v, bool):
         return f"b:{int(v)}"
+    if isinstance(v, int):
+        return f"i:{v}" if top else str(v)
+    if isinstance(v, str):
+        return "s:" + hexs(v)
+    if isinstance(v, list):
+        return "[" + ",".join(fmt(x, False) for x in v) + "]"
+    if isinstance(v, tuple):
+        return "(" + ",".join(fmt(x, False) for x in v) + ")"
+    if isinstance(v, (set, frozenset)):
+        return fmt(sorted(v), top)
     raise TypeError(v)
 
 
@@ -59,25 +62,32 @@ def main():
     only = sys.argv[2] if len(sys.argv) > 2 else ""
     rng = random.Random(3)
     bad = 0
-    for name, gen in FUNCTIONS.items():
+    functions = {}
+    import modgen
+    for info in pkgutil.iter_modules(modgen.__path__):
+        if info.name not in ("common",):
+            functions.update(importlib.import_module("modgen." + info.name).FUNCTIONS)
+    for name, gen in sorted(functions.items()):
         if only not in name:
             continue
         mod, fn = name.split(".")
         py = getattr(importlib.import_module("decomprepair." + mod), fn)
         cases = [gen(rng) for _ in range(count)]
         lines = "".join(name + "".join("\t" + enc(a) for a in c) + "\n" for c in cases)
-        got = subprocess.run([RUNNER], input=lines, capture_output=True, text=True, timeout=300)
+        got = subprocess.run([RUNNER], input=lines, capture_output=True, text=True, timeout=600)
         if got.returncode:
             print(name, "runner failed:", got.stderr[-300:])
             bad += 1
             continue
-        answers = got.stdout.split("\n")
         wrong = left = 0
-        for c, a in zip(cases, answers):
+        for c, a in zip(cases, got.stdout.split("\n")):
             if a == "ni":
                 left += 1
                 continue
-            want = fmt(py(*c))
+            try:
+                want = fmt(py(*c))
+            except Exception as exc:  # the Python raises: the Rust must have handed over ("ni"), which it did not
+                want = "raises " + type(exc).__name__
             if want != a:
                 wrong += 1
                 if wrong <= 3:
