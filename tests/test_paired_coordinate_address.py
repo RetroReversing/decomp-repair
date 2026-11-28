@@ -48,3 +48,14 @@ def test_declines_effects_volatile_and_ambiguous_types():
     child = variants(commented, 'f', HEADER, FLAGS)[0][1]
     assert '/* pos(ME.index)->x */ *__repair_coord_x + x' in child
     assert not variants(SOURCE.replace('draw(pos', 'draw(effect(), pos'), 'f', HEADER, FLAGS)
+
+
+def test_can_rewrite_a_second_draw_with_fresh_names():
+    source = SOURCE.replace('    draw(pos(ME.index)->x + x, pos(ME.index)->y + y, strings[0]);',
+                            '    draw(pos(ME.index)->x + x, pos(ME.index)->y + y, strings[0]);\n'
+                            '    draw(pos(ME.index)->x + x, pos(ME.index)->y + y, strings[0]);')
+    first = variants(source, 'f', HEADER, FLAGS)[0][1]
+    second = variants(first, 'f', HEADER, FLAGS)
+    assert len(second) == 1
+    assert '__repair_coord_offset_2' in second[0][1]
+    assert 'pos(ME.index)->x + x' not in second[0][1]

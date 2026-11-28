@@ -65,12 +65,17 @@ def variants(source, name, header='', flags=None):
            (('u8', (8, False)), ('u16', (16, False)), ('u32', (32, False)), ('s32', (32, True)))):
         return []
     part = view(source, name)
-    if not part or any(re.search(rf'\b{n}\b', context) for n in FRESH):
+    if not part:
         return []
+    suffix = 1
+    while any(re.search(rf'\b{n}{"_" + str(suffix) if suffix > 1 else ""}\b', context) for n in FRESH):
+        suffix += 1
+    names = [n + ('_' + str(suffix) if suffix > 1 else '') for n in FRESH]
+    offset, base, px, py = names
     macros = _definitions(context)
     if {'u8', 'u16', 'u32', 's32'} & qualified_types(context):
         return []
-    if {'u8', 'u16', 'u32', 's32', *FRESH} & macros.keys():
+    if {'u8', 'u16', 'u32', 's32', *names} & macros.keys():
         return []
     helper = re.compile(rf'\bstatic\s+inline\s+(?P<type>{IDENT})\s*\*\s*(?P<fn>{IDENT})\s*\(\s*s32\s+(?P<arg>{IDENT})\s*\)\s*\{{\s*return\s*&\s*\(\s*\(\s*(?P=type)\s*\*\s*\)\s*(?P<table>{IDENT})\s*\)\s*\[\s*(?P=arg)\s*\]\s*;\s*\}}')
     result = []
@@ -128,13 +133,13 @@ def variants(source, name, header='', flags=None):
                 continue
             original = source[start:semi]
             call_args = original[original.find('(') + 1:original.rfind(')')]
-            replaced = edit(call_args, [(hits[0].start(), hits[0].end(), '*__repair_coord_x'),
-                                        (hits[1].start(), hits[1].end(), '__repair_coord_y[1]')])
+            replaced = edit(call_args, [(hits[0].start(), hits[0].end(), f'*{px}'),
+                                        (hits[1].start(), hits[1].end(), f'{py}[1]')])
             call_text = original[:original.find('(') + 1] + replaced + original[original.rfind(')'):]
-            code = (f'{{ u32 __repair_coord_offset, __repair_coord_base; u16 *__repair_coord_x, *__repair_coord_y; '
-                    f'__repair_coord_offset = (u32){index} * 4; __repair_coord_base = (u32){table}; '
-                    f'do {{ __repair_coord_x = (u16 *)(__repair_coord_offset + __repair_coord_base); }} while (0); '
-                    f'__repair_coord_y = (u16 *)(__repair_coord_base + __repair_coord_offset); {call_text} }}')
+            code = (f'{{ u32 {offset}, {base}; u16 *{px}, *{py}; '
+                    f'{offset} = (u32){index} * 4; {base} = (u32){table}; '
+                    f'do {{ {px} = (u16 *)({offset} + {base}); }} while (0); '
+                    f'{py} = (u16 *)({base} + {offset}); {call_text} }}')
             result.append((FAMILY, edit(source, [(start, semi, code)])))
             if len(result) >= LIMIT:
                 return result
