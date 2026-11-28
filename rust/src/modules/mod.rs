@@ -67,6 +67,7 @@ pub mod float_local_safety;
 pub mod float_stack_call_reuse;
 pub mod float_triple_struct_copy;
 pub mod float_truncation_cast_drop;
+pub mod focused_lifetime_repairs;
 pub mod folded_zero_flag;
 pub mod frame_array_block_copy;
 pub mod frame_slot_read_back;
@@ -333,6 +334,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| float_stack_call_reuse::dispatch(name, args))
         .or_else(|| float_triple_struct_copy::dispatch(name, args))
         .or_else(|| float_truncation_cast_drop::dispatch(name, args))
+        .or_else(|| focused_lifetime_repairs::dispatch(name, args))
         .or_else(|| folded_zero_flag::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
         .or_else(|| frame_slot_read_back::dispatch(name, args))
