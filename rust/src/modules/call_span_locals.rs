@@ -133,7 +133,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         }
         let ind = indent_re.search(slice(source, 0, start), 0).unwrap();
         let before_src = slice(source, 0, start);
-        let indent: Text = before_src[ind[0].unwrap()..].to_vec();
+        let indent: Text = before_src[ind[0].unwrap()..ind[1].unwrap()].to_vec();
         let one = &prs[..1];
         let choices: Vec<&[Pair]> = if prs.len() > 1 { vec![&prs[..], one] } else { vec![&prs[..]] };
         for chosen in choices {
