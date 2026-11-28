@@ -134,6 +134,7 @@ pub mod record_store_swap;
 pub mod remask_volatile;
 pub mod returns_to_result_local;
 pub mod rmw_result_local;
+pub mod rmw_user_local_steps;
 pub mod scaled_store_address_local;
 pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
@@ -300,6 +301,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| remask_volatile::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
         .or_else(|| rmw_result_local::dispatch(name, args))
+        .or_else(|| rmw_user_local_steps::dispatch(name, args))
         .or_else(|| scaled_store_address_local::dispatch(name, args))
         .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
