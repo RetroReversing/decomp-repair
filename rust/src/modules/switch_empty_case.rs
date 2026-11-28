@@ -26,7 +26,7 @@ fn close(clean: &[char], mut i: usize, opening: char, closing: char) -> Option<u
     None
 }
 
-fn switches(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize, Text)> {
+pub fn switches(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize, Text)> {
     let mut found = vec![];
     for hit in finditer(&re(r"(?<![\w])switch\s*\("), clean, opening, end) {
         let Some(paren) = close(clean, hit[1].unwrap() - 1, '(', ')') else { continue };

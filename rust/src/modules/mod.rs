@@ -7,6 +7,7 @@ pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod abs_idiom;
+pub mod guarded_empty_switch_case;
 pub mod result_field_reread;
 pub mod evidence_repairs;
 pub mod accumulation_run_scope;
@@ -686,6 +687,7 @@ pub mod zero_index_member;
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| abs_idiom::dispatch(name, args))
+        .or_else(|| guarded_empty_switch_case::dispatch(name, args))
         .or_else(|| result_field_reread::dispatch(name, args))
         .or_else(|| evidence_repairs::dispatch(name, args))
         .or_else(|| accumulation_run_scope::dispatch(name, args))
