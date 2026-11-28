@@ -84,6 +84,7 @@ pub mod float_local_safety;
 pub mod float_stack_call_reuse;
 pub mod float_triple_struct_copy;
 pub mod float_truncation_cast_drop;
+pub mod focused_lifetime_repairs;
 pub mod folded_zero_flag;
 pub mod frame_array_block_copy;
 pub mod frame_slot_read_back;
@@ -109,6 +110,7 @@ pub mod guarded_constant_ternary;
 pub mod guarded_offset_index;
 pub mod halfword_byte_pair_split;
 pub mod halfword_countdown_shapes;
+pub mod halfword_pair_word_test;
 pub mod halfword_sign_repairs;
 pub mod halfword_store_scheduling;
 pub mod hardware_operation_repairs;
@@ -122,6 +124,7 @@ pub mod indexed_record_stores;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod integer_abi;
+pub mod integer_address_store_drafts;
 pub mod integer_first_call_address;
 pub mod integer_repair_support;
 pub mod interpreter_arm_steps;
@@ -168,6 +171,7 @@ pub mod mask_reread_pointer_stage;
 pub mod masked_flag_test_repairs;
 pub mod measured_byte_global_branch;
 pub mod measured_frameless_padding;
+pub mod measured_guarded_flag_value;
 pub mod measured_guarded_index;
 pub mod measured_halfword_switch;
 pub mod measured_ido_byte_cursor;
@@ -176,11 +180,13 @@ pub mod measured_kmc_byte_cursor_return;
 pub mod measured_kmc_call_counter;
 pub mod measured_kmc_event_field_order;
 pub mod measured_kmc_field_pointer;
+pub mod measured_kmc_halfword_flag_table;
 pub mod measured_kmc_indexed_byte_table;
 pub mod measured_kmc_indirect_byte_table;
 pub mod measured_kmc_list_count;
 pub mod measured_kmc_masked_rank_counter;
 pub mod measured_kmc_packed_bits;
+pub mod measured_kmc_pointer_table_guard;
 pub mod measured_kmc_split_table_index;
 pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
@@ -222,6 +228,7 @@ pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
 pub mod narrow_negate_multiply;
+pub mod narrow_quotient_local;
 pub mod narrow_shift_repairs;
 pub mod narrow_step_test;
 pub mod narrow_sum_operand_cast;
@@ -233,6 +240,7 @@ pub mod narrowed_only_local;
 pub mod near_repairs;
 pub mod negated_narrow_cast;
 pub mod neighbour_store_spelling;
+pub mod offset_base_local_repairs;
 pub mod offset_cursor_indexed_loop;
 pub mod once_flag_volatile;
 pub mod opaque_symbol_base;
@@ -260,6 +268,7 @@ pub mod reassigned_local_inline;
 pub mod record_row_member;
 pub mod record_slot_stores;
 pub mod record_store_swap;
+pub mod relay_copy_fold;
 pub mod reloaded_global_repairs;
 pub mod remask_volatile;
 pub mod repair_localisation;
@@ -425,6 +434,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| float_stack_call_reuse::dispatch(name, args))
         .or_else(|| float_triple_struct_copy::dispatch(name, args))
         .or_else(|| float_truncation_cast_drop::dispatch(name, args))
+        .or_else(|| focused_lifetime_repairs::dispatch(name, args))
         .or_else(|| folded_zero_flag::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
         .or_else(|| frame_slot_read_back::dispatch(name, args))
@@ -450,6 +460,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| halfword_byte_pair_split::dispatch(name, args))
         .or_else(|| halfword_countdown_shapes::dispatch(name, args))
+        .or_else(|| halfword_pair_word_test::dispatch(name, args))
         .or_else(|| halfword_sign_repairs::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| hardware_operation_repairs::dispatch(name, args))
@@ -463,6 +474,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
+        .or_else(|| integer_address_store_drafts::dispatch(name, args))
         .or_else(|| integer_first_call_address::dispatch(name, args))
         .or_else(|| integer_repair_support::dispatch(name, args))
         .or_else(|| interpreter_arm_steps::dispatch(name, args))
@@ -508,6 +520,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
         .or_else(|| measured_byte_global_branch::dispatch(name, args))
         .or_else(|| measured_frameless_padding::dispatch(name, args))
+        .or_else(|| measured_guarded_flag_value::dispatch(name, args))
         .or_else(|| measured_guarded_index::dispatch(name, args))
         .or_else(|| measured_halfword_switch::dispatch(name, args))
         .or_else(|| measured_ido_byte_cursor::dispatch(name, args))
@@ -516,11 +529,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_call_counter::dispatch(name, args))
         .or_else(|| measured_kmc_event_field_order::dispatch(name, args))
         .or_else(|| measured_kmc_field_pointer::dispatch(name, args))
+        .or_else(|| measured_kmc_halfword_flag_table::dispatch(name, args))
         .or_else(|| measured_kmc_indexed_byte_table::dispatch(name, args))
         .or_else(|| measured_kmc_indirect_byte_table::dispatch(name, args))
         .or_else(|| measured_kmc_list_count::dispatch(name, args))
         .or_else(|| measured_kmc_masked_rank_counter::dispatch(name, args))
         .or_else(|| measured_kmc_packed_bits::dispatch(name, args))
+        .or_else(|| measured_kmc_pointer_table_guard::dispatch(name, args))
         .or_else(|| measured_kmc_split_table_index::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
@@ -562,6 +577,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
         .or_else(|| narrow_negate_multiply::dispatch(name, args))
+        .or_else(|| narrow_quotient_local::dispatch(name, args))
         .or_else(|| narrow_shift_repairs::dispatch(name, args))
         .or_else(|| narrow_step_test::dispatch(name, args))
         .or_else(|| narrow_sum_operand_cast::dispatch(name, args))
@@ -573,6 +589,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| near_repairs::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
         .or_else(|| neighbour_store_spelling::dispatch(name, args))
+        .or_else(|| offset_base_local_repairs::dispatch(name, args))
         .or_else(|| offset_cursor_indexed_loop::dispatch(name, args))
         .or_else(|| once_flag_volatile::dispatch(name, args))
         .or_else(|| opaque_symbol_base::dispatch(name, args))
@@ -599,6 +616,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| record_row_member::dispatch(name, args))
         .or_else(|| record_slot_stores::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
+        .or_else(|| relay_copy_fold::dispatch(name, args))
         .or_else(|| reloaded_global_repairs::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
         .or_else(|| repair_localisation::dispatch(name, args))
