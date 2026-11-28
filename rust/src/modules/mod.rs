@@ -7,6 +7,7 @@ pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod arm_block_support;
+pub mod asm_member_view;
 pub mod assignment_run_move;
 pub mod c_scan;
 pub mod call_evidence;
@@ -69,6 +70,7 @@ pub mod word_pair_doubleword_store;
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| arm_block_support::dispatch(name, args))
+        .or_else(|| asm_member_view::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
