@@ -168,6 +168,7 @@ pub mod loop_address_hoist_repairs;
 pub mod loop_carried_temp_copy;
 pub mod loop_entry_reload;
 pub mod loop_exit_value_block;
+pub mod loop_goto_form;
 pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
 pub mod loop_preheader_role_reuse;
@@ -558,6 +559,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_exit_value_block::dispatch(name, args))
+        .or_else(|| loop_goto_form::dispatch(name, args))
         .or_else(|| loop_index_cast_strip::dispatch(name, args))
         .or_else(|| loop_index_inline_guard::dispatch(name, args))
         .or_else(|| loop_preheader_role_reuse::dispatch(name, args))
