@@ -31,6 +31,7 @@ pub mod block_held_pointer;
 pub mod block_local_share;
 pub mod boot_variable_literal;
 pub mod branch_slot_scope;
+pub mod busy_wait_repairs;
 pub mod byte_field_macros;
 pub mod byte_read_casts;
 pub mod c_scan;
@@ -80,12 +81,14 @@ pub mod condition_value_reuse;
 pub mod conditional_ternary_repairs;
 pub mod conjunct_reguard;
 pub mod consecutive_postincrement;
+pub mod const_arm_conditional_set;
 pub mod constant_between_division;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
 pub mod constant_initializer_staging;
 pub mod constant_local_narrow;
 pub mod constant_store_chain;
+pub mod constant_store_early_local;
 pub mod constant_term_stage;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
@@ -129,6 +132,7 @@ pub mod expression_recipes;
 pub mod expression_repairs;
 pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
+pub mod field_load_hoist_repairs;
 pub mod field_offsets;
 pub mod flag_default_else;
 pub mod flag_local_negated_mask;
@@ -151,6 +155,7 @@ pub mod float_truncation_cast_drop;
 pub mod focused_lifetime_repairs;
 pub mod folded_entry_fence;
 pub mod folded_zero_flag;
+pub mod for_step_order;
 pub mod formatted_stack_draft;
 pub mod frame_array_block_copy;
 pub mod frame_slot_read_back;
@@ -295,6 +300,7 @@ pub mod measured_byte_global_branch;
 pub mod measured_byte_loop_key;
 pub mod measured_byte_search_loop;
 pub mod measured_case_float_sign;
+pub mod measured_conditional_call_stage;
 pub mod measured_conditional_flag_owner;
 pub mod measured_control_flow;
 pub mod measured_event_frame_capture;
@@ -332,10 +338,12 @@ pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
 pub mod measured_kmc_varbyte_initialization;
 pub mod measured_list_head_insert;
+pub mod measured_lookup_owner;
 pub mod measured_loop_search_target;
 pub mod measured_magnitude_conversion;
 pub mod measured_masked_halfword_read;
 pub mod measured_matrix_products;
+pub mod measured_null_iteration_store;
 pub mod measured_packing_stage;
 pub mod measured_parameter_clock_load;
 pub mod measured_record_byte_offset;
@@ -499,6 +507,7 @@ pub mod sink_float_constant_past_call;
 pub mod slot_helper_repairs;
 pub mod square_in_place;
 pub mod stack_array_access_width;
+pub mod stack_buffers_one_matrix;
 pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
 pub mod stack_word_half_read;
@@ -581,6 +590,7 @@ pub mod wave3_i_util;
 pub mod wave3_m_util;
 pub mod wave5_l_util;
 pub mod wave6m_util;
+pub mod wave7_i_util;
 pub mod wide_constant_shift_split;
 pub mod wide_return_prototype;
 pub mod widen_scaled_local;
@@ -626,6 +636,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| block_local_share::dispatch(name, args))
         .or_else(|| boot_variable_literal::dispatch(name, args))
         .or_else(|| branch_slot_scope::dispatch(name, args))
+        .or_else(|| busy_wait_repairs::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| byte_read_casts::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
@@ -675,12 +686,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| conditional_ternary_repairs::dispatch(name, args))
         .or_else(|| conjunct_reguard::dispatch(name, args))
         .or_else(|| consecutive_postincrement::dispatch(name, args))
+        .or_else(|| const_arm_conditional_set::dispatch(name, args))
         .or_else(|| constant_between_division::dispatch(name, args))
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| constant_initializer_staging::dispatch(name, args))
         .or_else(|| constant_local_narrow::dispatch(name, args))
         .or_else(|| constant_store_chain::dispatch(name, args))
+        .or_else(|| constant_store_early_local::dispatch(name, args))
         .or_else(|| constant_term_stage::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| copy_back_drop::dispatch(name, args))
@@ -723,6 +736,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| expression_repairs::dispatch(name, args))
         .or_else(|| field_extract_scale_split::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
+        .or_else(|| field_load_hoist_repairs::dispatch(name, args))
         .or_else(|| field_offsets::dispatch(name, args))
         .or_else(|| flag_default_else::dispatch(name, args))
         .or_else(|| flag_local_negated_mask::dispatch(name, args))
@@ -745,6 +759,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| focused_lifetime_repairs::dispatch(name, args))
         .or_else(|| folded_entry_fence::dispatch(name, args))
         .or_else(|| folded_zero_flag::dispatch(name, args))
+        .or_else(|| for_step_order::dispatch(name, args))
         .or_else(|| formatted_stack_draft::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
         .or_else(|| frame_slot_read_back::dispatch(name, args))
@@ -888,6 +903,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_byte_loop_key::dispatch(name, args))
         .or_else(|| measured_byte_search_loop::dispatch(name, args))
         .or_else(|| measured_case_float_sign::dispatch(name, args))
+        .or_else(|| measured_conditional_call_stage::dispatch(name, args))
         .or_else(|| measured_conditional_flag_owner::dispatch(name, args))
         .or_else(|| measured_control_flow::dispatch(name, args))
         .or_else(|| measured_event_frame_capture::dispatch(name, args))
@@ -925,10 +941,12 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_initialization::dispatch(name, args))
         .or_else(|| measured_list_head_insert::dispatch(name, args))
+        .or_else(|| measured_lookup_owner::dispatch(name, args))
         .or_else(|| measured_loop_search_target::dispatch(name, args))
         .or_else(|| measured_magnitude_conversion::dispatch(name, args))
         .or_else(|| measured_masked_halfword_read::dispatch(name, args))
         .or_else(|| measured_matrix_products::dispatch(name, args))
+        .or_else(|| measured_null_iteration_store::dispatch(name, args))
         .or_else(|| measured_packing_stage::dispatch(name, args))
         .or_else(|| measured_parameter_clock_load::dispatch(name, args))
         .or_else(|| measured_record_byte_offset::dispatch(name, args))
@@ -1091,6 +1109,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| slot_helper_repairs::dispatch(name, args))
         .or_else(|| square_in_place::dispatch(name, args))
         .or_else(|| stack_array_access_width::dispatch(name, args))
+        .or_else(|| stack_buffers_one_matrix::dispatch(name, args))
         .or_else(|| stack_byte_init_repairs::dispatch(name, args))
         .or_else(|| stack_byte_loop_base::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
