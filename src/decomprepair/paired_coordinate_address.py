@@ -97,7 +97,9 @@ def variants(source, name, header='', flags=None):
         shadow = rf'\b{IDENT}(?:\s+\**\s*|\s*\*+\s*)(?:{re.escape(table)}|{re.escape(fn)}|u16|u32)\s*(?=[;=,\[)]|$)'
         typeof_shadow = rf'\b(?:__typeof__|typeof)\s*\([^;{{}}]*\)\s*\**\s*(?:{re.escape(table)}|{re.escape(fn)}|u16|u32)\s*(?=[;=,\[])'
         multi = rf'\b{IDENT}\s+[^;{{}}()]*,\s*\**\s*(?:{re.escape(table)}|{re.escape(fn)}|u16|u32)\s*(?:[;=,\[])'
-        if re.search(shadow, active) or re.search(typeof_shadow, active) or re.search(multi, active):
+        pointer_shadow = rf'\(\s*\*+\s*(?:{re.escape(table)}|{re.escape(fn)}|u16|u32)\s*\)'
+        if (re.search(shadow, active) or re.search(typeof_shadow, active)
+                or re.search(multi, active) or re.search(pointer_shadow, active)):
             continue
         access = re.compile(rf'\b{re.escape(fn)}\s*\(\s*(?P<index>{IDENT}\s*\.\s*{IDENT})\s*\)\s*->\s*(?P<field>{re.escape(x)}|{re.escape(y)})\b')
         for call in re.finditer(rf'(?m)^[ \t]*(?P<name>{IDENT})\s*\(', clean[part.opening + 1:part.end]):

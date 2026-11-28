@@ -39,6 +39,8 @@ def test_declines_effects_volatile_and_ambiguous_types():
     assert not variants(SOURCE, 'f', HEADER + '\nextern volatile u16 *strings[];', FLAGS)
     assert not variants(SOURCE.replace('    draw(', '    u16 *coords;\n    draw('), 'f', HEADER, FLAGS)
     assert not variants(SOURCE.replace('    draw(', '    u16 other, *coords;\n    draw('), 'f', HEADER, FLAGS)
+    assert not variants(SOURCE.replace('    draw(', '    XY *(*pos)(s32);\n    draw('), 'f', HEADER, FLAGS)
+    assert not variants(SOURCE.replace('    draw(', '    u16 (*coords)[2];\n    draw('), 'f', HEADER, FLAGS)
     assert not variants(SOURCE, 'f', HEADER + '\n#define index other', FLAGS)
     assert not variants(SOURCE, 'f', HEADER + '\n#define arg1 evil', FLAGS)
     assert not variants(SOURCE.replace('#define OBJ objects', '#define OBJ objects\n#undef OBJ'), 'f', HEADER, FLAGS)
