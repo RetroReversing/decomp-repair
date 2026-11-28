@@ -13,6 +13,7 @@ pub mod address_global_pointer;
 pub mod address_local_scope_sink;
 pub mod address_store_value_read;
 pub mod adjacent_array_store_order;
+pub mod adjacent_cast_store_swap;
 pub mod adjacent_halfword_fields;
 pub mod aligned_relocation_names;
 pub mod argument_loop_split;
@@ -101,6 +102,7 @@ pub mod constant_initializer_staging;
 pub mod constant_local_narrow;
 pub mod constant_store_chain;
 pub mod constant_store_early_local;
+pub mod constant_term_regroup;
 pub mod constant_term_stage;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
@@ -125,6 +127,7 @@ pub mod default_alias_label_reset;
 pub mod default_arm_goto;
 pub mod default_neighbour_case;
 pub mod deferred_store_undo;
+pub mod delay_slot_duplicate_repairs;
 pub mod derived_pointer_fold_repairs;
 pub mod difflib;
 pub mod direct_relocated_call_base;
@@ -176,6 +179,7 @@ pub mod folded_zero_flag;
 pub mod for_step_order;
 pub mod formatted_stack_draft;
 pub mod frame_array_block_copy;
+pub mod frame_slot_alias_split;
 pub mod frame_slot_read_back;
 pub mod frame_struct_unwrap;
 pub mod frame_tail_spill_unwrap;
@@ -488,6 +492,7 @@ pub mod pointer_byte_offset;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_index_int_form;
+pub mod pointer_scale_repairs;
 pub mod pointer_walk_index;
 pub mod post_loop_copy;
 pub mod postinc_copy_merge;
@@ -694,6 +699,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
         .or_else(|| adjacent_array_store_order::dispatch(name, args))
+        .or_else(|| adjacent_cast_store_swap::dispatch(name, args))
         .or_else(|| adjacent_halfword_fields::dispatch(name, args))
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| argument_loop_split::dispatch(name, args))
@@ -782,6 +788,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_local_narrow::dispatch(name, args))
         .or_else(|| constant_store_chain::dispatch(name, args))
         .or_else(|| constant_store_early_local::dispatch(name, args))
+        .or_else(|| constant_term_regroup::dispatch(name, args))
         .or_else(|| constant_term_stage::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| copy_back_drop::dispatch(name, args))
@@ -806,6 +813,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| default_arm_goto::dispatch(name, args))
         .or_else(|| default_neighbour_case::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
+        .or_else(|| delay_slot_duplicate_repairs::dispatch(name, args))
         .or_else(|| derived_pointer_fold_repairs::dispatch(name, args))
         .or_else(|| direct_relocated_call_base::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
@@ -856,6 +864,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| for_step_order::dispatch(name, args))
         .or_else(|| formatted_stack_draft::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
+        .or_else(|| frame_slot_alias_split::dispatch(name, args))
         .or_else(|| frame_slot_read_back::dispatch(name, args))
         .or_else(|| frame_struct_unwrap::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
@@ -1167,6 +1176,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_index_int_form::dispatch(name, args))
+        .or_else(|| pointer_scale_repairs::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| post_loop_copy::dispatch(name, args))
         .or_else(|| postinc_copy_merge::dispatch(name, args))
