@@ -960,6 +960,7 @@ pub mod wrapped_call_float_sum_local;
 pub mod wrapped_counter_repairs;
 pub mod wrapper_boundary_shift;
 pub mod shifted_factor_product;
+pub mod const_read_repairs;
 pub mod zero_chain_repairs;
 pub mod zero_conversion_scope;
 pub mod zero_exit_label_repairs;
@@ -972,6 +973,7 @@ pub mod zero_index_member;
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| if name.starts_with("shifted_factor_product.") { shifted_factor_product::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("const_read_repairs.") { const_read_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("abs_idiom.") { abs_idiom::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulate_separate_dest.") { accumulate_separate_dest::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulation_run_scope.") { accumulation_run_scope::dispatch(name, args) } else { None })

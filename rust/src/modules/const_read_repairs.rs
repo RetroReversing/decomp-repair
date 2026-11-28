@@ -1,0 +1,118 @@
+//! const_read_repairs.py: read-only pointers written `const`, so the compiler may move their loads into the prologue.
+//! Complete for every argument. The typed kernel's `close_every` and the Python loop give one answer.
+use super::csource::{blank, find};
+use super::pattern_repairs::{close, group, re, re_m, rstrip, slice, slice_from};
+use super::wave3_m_util::find_ch;
+use super::{cs, escape};
+
+type Text = Vec<char>;
+
+const FAMILY: &str = "const_read";
+
+fn txt(t: &[char]) -> String { t.iter().collect() }
+
+const SAVE_P: &str = r"^(?:\s*/\*.*?\*/)?\s*(?:sw|sd|swc1|sdc1)\s+\$\w+\s*,\s*-?(?:0x[0-9a-fA-F]+|\d+)\(\$sp\)";
+const LOAD_P: &str = r"^(?:\s*/\*.*?\*/)?\s*(?:lw|ld|lh|lhu|lb|lbu|lwc1|ldc1)\s+\$\w+\s*,\s*-?(?:0x[0-9a-fA-F]+|\d+)\(\$a[0-3]\)";
+const FIELD_P: &str = r"M2C_FIELD\(\s*(\w+)\s*,\s*((?!const\b)[\w ]+?\*)\s*,";
+const PARAM_P: &str = r"^\s*((?!const\b)[A-Za-z_][\w ]*?)\s*\*\s*(\w+)\s*$";
+
+/// `early_load(asm)`: the target loads through an argument register before its last register save.
+pub fn early_load(asm: &[char]) -> bool {
+    let stop = re_m(r"^(?:\s*/\*.*?\*/)?\s*(?:jal|jalr|jr|j|b\w*)\s").search(asm, 0);
+    let asm = match stop { Some(s) => &asm[..s[0].unwrap()], None => asm };
+    let saves: Vec<usize> = re_m(SAVE_P).find_all(asm).iter().map(|m| m[0].unwrap()).collect();
+    let Some(&last) = saves.last() else { return false };
+    re_m(LOAD_P).find_all(asm).iter().any(|m| m[0].unwrap() < last)
+}
+
+/// `_written(body, var)`.
+fn written(body: &[char], var: &[char]) -> bool {
+    let v = txt(&escape(var));
+    let s = |p: String| re(&p).search(body, 0).is_some();
+    if s(format!(r"M2C_FIELD\(\s*{v}\s*,[^;]*?\)\s*(?:[-+*/|&^]|<<|>>)?=(?!=)")) { return true; }
+    if s(format!(r"(?:\*\s*\(?\s*{v}\b[^;=]*|\b{v}\s*\[[^\]]*\]\s*)(?:[-+*/|&^]|<<|>>)?=(?!=)")) { return true; }
+    let chain = r"(?:\s*->\s*\w+|\s*\.\s*\w+|\s*\[[^\]]*\])+";
+    if s(format!(r"(?<![\w.>]){v}{chain}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)")) { return true; }
+    if s(format!(r"(?:\+\+|--)\s*{v}{chain}|(?<![\w.>]){v}{chain}\s*(?:\+\+|--)")) || s(format!(r"&\s*\(?\s*{v}\b")) { return true; }
+    if s(format!(r"(?:\+\+|--)\s*{v}\b|\b{v}\s*(?:\+\+|--)|\b{v}\s*[-+]?=(?!=)")) { return true; }
+    let calls = super::csource::sub(&re(r"M2C_FIELD\("), body, &cs("("));
+    re(&format!(r"\w\s*\([^;()]*?(?<![\w.]){v}(?![\w\[])\s*[,)]")).search(&calls, 0).is_some()
+}
+
+/// `_reads(body)`: M2C_FIELD reads made const (those that are not the target of an assignment).
+fn reads(body: &[char]) -> Text {
+    let assign = re(r"\s*(?:[-+*/|&^]|<<|>>)?=(?!=)");
+    let (mut out, mut last, mut any): (Text, usize, bool) = (vec![], 0, false);
+    for m in re(FIELD_P).find_all(body) {
+        let (mut depth, mut i) = (0i64, m[0].unwrap() + "M2C_FIELD".len());
+        while i < body.len() {
+            depth += (body[i] == '(') as i64;
+            depth -= (body[i] == ')') as i64;
+            if depth == 0 { break; }
+            i += 1;
+        }
+        if assign.match_at(slice_from(body, i + 1), 0).is_some() { continue; }
+        any = true;
+        let (s2, e2) = (m[4].unwrap(), m[5].unwrap());
+        out.extend_from_slice(&body[last..s2]);
+        out.extend(cs("const "));
+        out.extend_from_slice(&body[s2..e2]);
+        last = e2;
+    }
+    if any { out.extend_from_slice(&body[last..]); out } else { body.to_vec() }
+}
+
+/// `variants(source, name, asm='')`: the const-qualified proposals as texts (the family is always `const_read`).
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let Some(span) = find(source, name) else { return vec![] };
+    let clean = blank(source);
+    let (Some(paren), Some(opening)) = (find_ch(&clean, '(', span.0, span.1), find_ch(&clean, '{', span.0, span.1)) else { return vec![] };
+    let Some(end) = close(&clean, opening, '{', '}') else { return vec![] };
+    let Some(shut) = close(&clean, paren, '(', ')') else { return vec![] };
+    if shut > opening { return vec![]; }
+    let shut = shut - 1;
+    let (params, body) = (slice(source, paren + 1, shut), slice(source, opening, end));
+    let pieces: Vec<&[char]> = params.split(|&c| c == ',').collect();
+    let mut made: Vec<Text> = pieces.iter().map(|p| p.to_vec()).collect();
+    let pre = re(PARAM_P);
+    for (k, piece) in pieces.iter().enumerate() {
+        if let Some(hit) = pre.match_at(piece, 0) {
+            if !written(body, group(piece, &hit, 2)) {
+                let at = hit[2].unwrap();
+                let mut t = piece[..at].to_vec();
+                t.extend(cs("const "));
+                t.extend_from_slice(&piece[at..]);
+                made[k] = t;
+            }
+        }
+    }
+    let same = made.iter().zip(&pieces).all(|(a, b)| a.as_slice() == *b);
+    let new_params: Option<Text> = if same { None } else { Some(made.join(&',')) };
+    let rb = reads(body);
+    let new_body = if rb.as_slice() != body { Some(rb) } else { None };
+    let build = |p: &Option<Text>, b: &Option<Text>| -> Text {
+        let mut t = source[..paren + 1].to_vec();
+        t.extend_from_slice(p.as_deref().unwrap_or(params));
+        t.extend_from_slice(&source[shut..opening]);
+        t.extend_from_slice(b.as_deref().unwrap_or(body));
+        t.extend_from_slice(&source[end..]);
+        t
+    };
+    let mut found: Vec<Text> = vec![];
+    for (p, b) in [(&new_params, &new_body), (&None, &new_body), (&new_params, &None)] {
+        if p.is_none() && b.is_none() { continue; }
+        let text = build(p, b);
+        if text.as_slice() != source && !found.contains(&text) { found.push(text); }
+    }
+    let _ = rstrip;
+    found.into_iter().map(|t| (cs(FAMILY), t)).collect()
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "const_read_repairs.early_load" => Some(b(early_load(&text(a[0])))),
+        "const_read_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        _ => None,
+    }
+}
