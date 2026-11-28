@@ -6,6 +6,7 @@
 pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
+pub mod c_scan;
 pub mod call_evidence;
 pub mod compose;
 pub mod csource;
@@ -45,6 +46,7 @@ pub mod symbols;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
