@@ -91,6 +91,7 @@ pub mod counter_product_cast;
 pub mod csource;
 pub mod cursor_join_word_arms;
 pub mod cursor_offset_rebase;
+pub mod cursor_read_after_store;
 pub mod dead_counter_cast_copy;
 pub mod dead_operand_accumulate;
 pub mod debris;
@@ -625,6 +626,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| csource::dispatch(name, args))
         .or_else(|| cursor_join_word_arms::dispatch(name, args))
         .or_else(|| cursor_offset_rebase::dispatch(name, args))
+        .or_else(|| cursor_read_after_store::dispatch(name, args))
         .or_else(|| dead_counter_cast_copy::dispatch(name, args))
         .or_else(|| dead_operand_accumulate::dispatch(name, args))
         .or_else(|| debris::dispatch(name, args))
