@@ -57,6 +57,7 @@ pub mod operand_focus;
 pub mod permuter_focus_lines;
 pub mod scoped_byte_read_call;
 pub mod shift_pair_sign_cast;
+pub mod switch_if_chain;
 pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod unsigned_mask_modulo;
@@ -120,6 +121,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
+        .or_else(|| switch_if_chain::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| unsigned_mask_modulo::dispatch(name, args))
