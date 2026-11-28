@@ -12,7 +12,7 @@ pub fn proto_re() -> Regex {
     rx(&[&cs(&format!(r"(?:^|(?<=[;}}]))\s*(?:extern\s+|static\s+)?(?:{TYPE}\s+|\*\s*)+({IDENT})\s*\(([^(){{}};]*)\)\s*;"))], MULTILINE)
 }
 
-fn unknown_text(text: &[char]) -> bool {
+pub fn unknown_text(text: &[char]) -> bool {
     rx(&[&cs(r"^\s*#")], MULTILINE).search(text, 0).is_some() || cs_unknown(text)
 }
 fn cs_unknown(text: &[char]) -> bool {
@@ -44,7 +44,7 @@ fn plain_params(params: &[char]) -> bool {
     params == cs("void").as_slice() || params.split(|&c| c == ',').all(type_start)
 }
 
-type Protos = Vec<(S, Vec<Option<usize>>)>;
+pub type Protos = Vec<(S, Vec<Option<usize>>)>;
 
 fn add(p: &mut Protos, name: &[char], v: Option<usize>) {
     match p.iter_mut().find(|e| e.0 == name) {
@@ -54,7 +54,7 @@ fn add(p: &mut Protos, name: &[char], v: Option<usize>) {
 }
 
 /// `_prototypes(text)`: name -> the set of argument counts its prototypes show (`None`: not a fixed arity).
-fn prototypes(text: &[char]) -> Protos {
+pub fn prototypes(text: &[char]) -> Protos {
     let mut out: Protos = vec![];
     for m in proto_re().find_all(text) {
         let name = grp(text, &m, 1).unwrap();
@@ -184,4 +184,13 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "repair_preflight.drop_argument_allowed" => Some(b(drop_argument_allowed(&text(a[0]), &text(a[1]), &text(a[2]), &opt(3)))),
         _ => None,
     }
+}
+
+/// `_header(header)`: `(cleaned text, unknown, complete, prototypes)`; the prototypes are empty unless `complete and not unknown`.
+pub fn header_info(header: &[char]) -> (S, bool, bool, Protos) {
+    let text = clean(header);
+    let unknown = unknown_text(&text);
+    let complete = strip(&text).is_empty() || matches!(text.iter().rev().find(|c| !crate::scan::py_isspace(**c)), Some(';' | '}'));
+    let declared = if complete && !unknown { prototypes(&text) } else { vec![] };
+    (text, unknown, complete, declared)
 }
