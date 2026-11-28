@@ -845,19 +845,44 @@ impl Regex {
         if pos > t.len() {
             return None;
         }
+        self.search_from(t, pos, false)
+    }
+
+    /// `search`, `must_advance`: a match that is empty at `pos` does not count (what follows an empty match).
+    pub fn search_from(&self, t: &[char], pos: usize, must_advance: bool) -> Option<Vec<Option<usize>>> {
+        if pos > t.len() {
+            return None;
+        }
         for start in pos..=t.len() {
-            if let Some(c) = self.match_at(t, start) {
+            if let Some(c) = self.match_at_ne(t, start, must_advance && start == pos) {
                 return Some(c);
             }
         }
         None
     }
 
+    /// `finditer`: every non-overlapping match, as Python walks them (an empty match is followed by a search that
+    /// must advance).
+    pub fn find_all(&self, t: &[char]) -> Vec<Vec<Option<usize>>> {
+        let (mut out, mut pos, mut adv) = (vec![], 0usize, false);
+        while let Some(c) = self.search_from(t, pos, adv) {
+            let (s, e) = (c[0].unwrap(), c[1].unwrap());
+            adv = e == s;
+            pos = e;
+            out.push(c);
+        }
+        out
+    }
+
     /// `match` at `pos`.
     pub fn match_at(&self, t: &[char], pos: usize) -> Option<Vec<Option<usize>>> {
+        self.match_at_ne(t, pos, false)
+    }
+
+    fn match_at_ne(&self, t: &[char], pos: usize, no_empty: bool) -> Option<Vec<Option<usize>>> {
         let mut caps = vec![None; 2 * (self.groups + 1)];
         let mut regs = vec![usize::MAX; self.regs];
-        if self.run(t, 0, pos, &mut caps, &mut regs, false).is_some() {
+        if self.run(t, 0, pos, &mut caps, &mut regs, false, no_empty).is_some() {
             Some(caps)
         } else {
             None
@@ -865,7 +890,7 @@ impl Regex {
     }
 
     /// Runs the program from `pc` at `pos` until `Match` (a sub-run stops at its own `Match`). Returns the end position.
-    fn run(&self, t: &[char], pc0: usize, pos0: usize, caps: &mut Vec<Option<usize>>, regs: &mut Vec<usize>, sub: bool) -> Option<usize> {
+    fn run(&self, t: &[char], pc0: usize, pos0: usize, caps: &mut Vec<Option<usize>>, regs: &mut Vec<usize>, sub: bool, no_empty: bool) -> Option<usize> {
         let mut stack: Vec<Frame> = vec![];
         let (mut pc, mut pos) = (pc0, pos0);
         let n = t.len();
@@ -904,7 +929,10 @@ impl Regex {
         }
         loop {
             match &self.prog[pc] {
-                Inst::Match => return Some(pos),
+                Inst::Match => {
+                    if no_empty && !sub && pos == pos0 { fail!(); }
+                    return Some(pos);
+                }
                 Inst::Char(_) | Inst::CharI(_) | Inst::Any | Inst::AnyNl | Inst::Class(_) => {
                     if self.one(&self.prog[pc], t, pos) {
                         pos += 1;
@@ -963,7 +991,7 @@ impl Regex {
                     let mut inner_caps = caps.clone();
                     let mut inner_regs = regs.clone();
                     let ok = match at {
-                        Some(p) => match self.run(t, pc + 1, p, &mut inner_caps, &mut inner_regs, true) {
+                        Some(p) => match self.run(t, pc + 1, p, &mut inner_caps, &mut inner_regs, true, false) {
                             Some(e) => *ahead || e == pos,
                             None => false,
                         },
@@ -986,7 +1014,7 @@ impl Regex {
                 Inst::Atomic { end } => {
                     let end = *end;
                     let mut inner_caps = caps.clone();
-                    match self.run(t, pc + 1, pos, &mut inner_caps, regs, true) {
+                    match self.run(t, pc + 1, pos, &mut inner_caps, regs, true, false) {
                         Some(e) => {
                             for (slot, v) in inner_caps.iter().enumerate() {
                                 if caps[slot] != *v {
