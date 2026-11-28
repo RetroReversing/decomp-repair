@@ -966,6 +966,7 @@ pub mod else_arm_copy_split;
 pub mod arm_variable_share;
 pub mod loop_float_literal_inline;
 pub mod union_overhang_trim;
+pub mod loop_params_entry_copy;
 pub mod zero_chain_repairs;
 pub mod zero_conversion_scope;
 pub mod zero_exit_label_repairs;
@@ -984,6 +985,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_variable_share.") { arm_variable_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_float_literal_inline.") { loop_float_literal_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("union_overhang_trim.") { union_overhang_trim::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_params_entry_copy.") { loop_params_entry_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("abs_idiom.") { abs_idiom::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulate_separate_dest.") { accumulate_separate_dest::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulation_run_scope.") { accumulation_run_scope::dispatch(name, args) } else { None })
