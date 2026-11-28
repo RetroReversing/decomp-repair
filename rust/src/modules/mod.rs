@@ -28,6 +28,7 @@ pub mod load_pair_repairs;
 pub mod m2c_field_record_view;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
+pub mod mask_reread_pointer_stage;
 pub mod mips;
 pub mod mips_addresses;
 pub mod mips_arguments;
@@ -90,6 +91,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
+        .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
         .or_else(|| mips_addresses::dispatch(name, args))
         .or_else(|| mips_arguments::dispatch(name, args))
