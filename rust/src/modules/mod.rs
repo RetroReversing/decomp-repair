@@ -585,6 +585,7 @@ pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod permuter_macro_effects;
 pub mod phantom_wide_drop;
+pub mod phase_storage_split_repairs;
 pub mod pointer_byte_difference;
 pub mod pointer_byte_offset;
 pub mod pointer_cast_repairs;
@@ -1404,6 +1405,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("permuter_focus_lines.") { permuter_focus_lines::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("permuter_macro_effects.") { permuter_macro_effects::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phantom_wide_drop.") { phantom_wide_drop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("phase_storage_split_repairs.") { phase_storage_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_byte_difference.") { pointer_byte_difference::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_byte_offset.") { pointer_byte_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_cast_repairs.") { pointer_cast_repairs::dispatch(name, args) } else { None })
