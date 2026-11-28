@@ -416,6 +416,7 @@ pub mod record_slot_stores;
 pub mod record_store_swap;
 pub mod relay_copy_fold;
 pub mod reloaded_global_repairs;
+pub mod relocated_byte_table;
 pub mod remask_volatile;
 pub mod renamed_callee_refresh;
 pub mod repair_localisation;
@@ -953,6 +954,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| relay_copy_fold::dispatch(name, args))
         .or_else(|| reloaded_global_repairs::dispatch(name, args))
+        .or_else(|| relocated_byte_table::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
         .or_else(|| renamed_callee_refresh::dispatch(name, args))
         .or_else(|| repair_localisation::dispatch(name, args))
