@@ -19,6 +19,7 @@ pub mod eq_or_ne_switch;
 pub mod expression_recipes;
 pub mod float_local_safety;
 pub mod float_truncation_cast_drop;
+pub mod folded_zero_flag;
 pub mod frame_slot_read_back;
 pub mod frame_tail_spill_unwrap;
 pub mod halfword_store_scheduling;
@@ -82,6 +83,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| float_truncation_cast_drop::dispatch(name, args))
+        .or_else(|| folded_zero_flag::dispatch(name, args))
         .or_else(|| frame_slot_read_back::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
