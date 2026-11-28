@@ -4,11 +4,12 @@
 // One line per ported module: `pub mod NAME;` here and `NAME` in `dispatch` below (keep both lists sorted).
 pub mod float_local_safety;
 pub mod fmt;
+pub mod mips_compare;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
-    float_local_safety::dispatch(name, args)
+    float_local_safety::dispatch(name, args).or_else(|| mips_compare::dispatch(name, args))
 }
 
 use crate::pyre::Regex;

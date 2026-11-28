@@ -52,6 +52,8 @@ def fmt(v, top=True):
         return "[" + ",".join(fmt(x, False) for x in v) + "]"
     if isinstance(v, tuple):
         return "(" + ",".join(fmt(x, False) for x in v) + ")"
+    if isinstance(v, dict):  # a record answer: its values in insertion order, as a tuple
+        return fmt(tuple(v.values()), top)
     if isinstance(v, (set, frozenset)):
         return fmt(sorted(v), top)
     raise TypeError(v)
