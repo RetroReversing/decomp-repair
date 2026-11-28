@@ -387,6 +387,7 @@ pub mod param_in_place_update;
 pub mod parameter_mask_drop_repairs;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
+pub mod permuter_macro_effects;
 pub mod phantom_wide_drop;
 pub mod pointer_byte_difference;
 pub mod pointer_byte_offset;
@@ -917,6 +918,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| parameter_mask_drop_repairs::dispatch(name, args))
         .or_else(|| pattern_repairs::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
+        .or_else(|| permuter_macro_effects::dispatch(name, args))
         .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| pointer_byte_difference::dispatch(name, args))
         .or_else(|| pointer_byte_offset::dispatch(name, args))
