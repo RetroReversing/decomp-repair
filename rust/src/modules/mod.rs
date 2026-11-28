@@ -175,6 +175,7 @@ pub mod halfword_pair_word_test;
 pub mod halfword_sign_repairs;
 pub mod halfword_store_copy;
 pub mod halfword_store_scheduling;
+pub mod halved_halfword_one_word;
 pub mod hardware_operation_repairs;
 pub mod held_symbol_pointer;
 pub mod held_symbol_store_pointer;
@@ -713,6 +714,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| halfword_sign_repairs::dispatch(name, args))
         .or_else(|| halfword_store_copy::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
+        .or_else(|| halved_halfword_one_word::dispatch(name, args))
         .or_else(|| hardware_operation_repairs::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
         .or_else(|| held_symbol_store_pointer::dispatch(name, args))
