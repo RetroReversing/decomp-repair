@@ -26,6 +26,7 @@ pub mod mips_count;
 pub mod mips_fcsr;
 pub mod mips_hazards;
 pub mod mips_literals;
+pub mod mips_live_return_address;
 pub mod mips_local_storage;
 pub mod mips_materializations;
 pub mod mips_parameters;
@@ -68,6 +69,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_fcsr::dispatch(name, args))
         .or_else(|| mips_hazards::dispatch(name, args))
         .or_else(|| mips_literals::dispatch(name, args))
+        .or_else(|| mips_live_return_address::dispatch(name, args))
         .or_else(|| mips_local_storage::dispatch(name, args))
         .or_else(|| mips_materializations::dispatch(name, args))
         .or_else(|| mips_parameters::dispatch(name, args))
