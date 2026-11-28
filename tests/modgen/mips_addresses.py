@@ -10,6 +10,12 @@ def sequence(rng):
     for _ in range(rng.randint(1, 14)):
         r = lambda: rng.choice([0, 2, 3, 4, 8, 9, 10, 29])
         k = rng.randrange(12)
+        if k < 6 and rng.random() < .7:  # a lui and a use of its register
+            reg = rng.choice([2, 3, 4, 8, 9])
+            ws.append(itype(15, 0, reg, rng.choice([0x8000, 0x8010, 0xa400, 0xffff, rng.getrandbits(16)])))
+            use = rng.choice([9, 13, 35, 43, 33, 49, 40])
+            ws.append(itype(use, reg, rng.choice([reg, 2, 4, 0]), rng.choice([0x10, 0x8000, 0xfff0, 0, 4])))
+            continue
         if k < 3:
             ws.append(itype(15, 0, r(), rng.choice([0x8000, 0x8010, 0xa400, 0x1, 0xffff, rng.getrandbits(16)])))
         elif k < 5:
@@ -47,13 +53,13 @@ def listing(rng):
         if rng.random() < .1:
             pc += rng.choice([4, 8, -8, 12])
         word = f"{w & 0xffffffff:08X}" if rng.random() < .8 else f"{w & 0xffffffff:08x}"
-        lines.append(rng.choice([f"/* {i * 4:X} {pc:08X} {word} */", f"/* {i * 4:X}  {pc:X}\t{word}  */", f"/* {i} {pc:X} {word[:7]} */", f"/*{i:X} {pc:08X} {word}*/"]) + rng.choice(["", "  nop", " lui $at, 0x8000"]))
+        lines.append(rng.choice([f"/* {i * 4:X} {pc:08X} {word} */"] * 6 + [f"/* {i * 4:X}  {pc:X}\t{word}  */", f"/* {i} {pc:X} {word[:7]} */", f"/*{i:X} {pc:08X} {word}*/"]) + rng.choice(["", "  nop", " lui $at, 0x8000"]))
         pc += 4
     return "\n".join(lines)
 
 
 def addresses(rng):
-    return [rng.choice([None, "", "no listing here", listing(rng), listing(rng), listing(rng)])]
+    return [rng.choice([None, "", "no listing here"] + [listing(rng)] * 20)]
 
 
 def aligned(rng):
