@@ -16,7 +16,7 @@ fn st(t: &[char]) -> String {
 }
 
 /// `_statements(clean, a, b)`.
-fn statements(clean: &[char], a: usize, b: usize) -> Vec<(usize, usize)> {
+pub fn statements(clean: &[char], a: usize, b: usize) -> Vec<(usize, usize)> {
     let else_re = re(r"\s*else\b");
     let while_re = re(r"\s*while\b");
     let (mut result, mut pos) = (vec![], a);
@@ -52,7 +52,7 @@ fn statements(clean: &[char], a: usize, b: usize) -> Vec<(usize, usize)> {
     result
 }
 
-fn blocks(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
+pub fn blocks(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
     let mut v = vec![(opening + 1, end - 1)];
     let region = &clean[opening + 1..end - 1];
     for brace in re(r"\{").find_all(region) {

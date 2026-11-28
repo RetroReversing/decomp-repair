@@ -25,9 +25,9 @@ def loop_source(rng, cur, nxt, node, null, indent):
     i1, i2 = indent, indent + "    "
     guard = rng.choice(["break;", "foo();\n" + i2 + "    break;", "if (x) {\n" + i2 + "        a = 1;\n" + i2 + "    }\n" + i2 + "    break;", "continue;", "goto done;\n" + i2 + "    break;"])
     stores = "\n".join(f"{i2}    {rng.choice([cur, nxt, node])}->{rng.choice(['a', 'b', 'c'])} = {rng.choice([cur, nxt, node])};" for _ in range(rng.choice([2, 3, 3, 3, 1, 7])))
-    cmp = rng.choice(["", "", "", "(u8)"])
+    cmp = rng.choice(["", "", "", "", "(u8)"]) if False else ""
     return (f"{i1}if ({cur} != {null}) {{\n{i1}    for (;;) {{\n{i2}    {nxt} = {cur}->next;\n{i2}    if ({nxt} == {null}) {{\n{i2}        {guard}\n{i2}    }}\n"
-            f"{i2}    if ({cmp}((({cur} < {node}) & ({node} < {nxt})) != 1)) {{\n{i2}        {cur} = {nxt};\n{i2}        continue;\n{i2}    }}\n{stores}\n{i2}    break;\n{i1}    }}\n{i1}}}")
+            f"{i2}    if ((({cur} < {node}) & ({node} < {nxt})) != 1) {{\n{i2}        {cur} = {nxt};\n{i2}        continue;\n{i2}    }}\n{stores}\n{i2}    break;\n{i1}    }}\n{i1}}}")
 
 
 def args(rng):

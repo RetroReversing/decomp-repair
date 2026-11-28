@@ -966,10 +966,37 @@ pub mod zero_guard_local;
 pub mod zero_guard_while;
 pub mod zero_index_member;
 
+pub mod product_operand_reuse_repairs;
+
+pub mod measured_cursor_loop_tail;
+
+pub mod lockstep_pointer_fold;
+
+pub mod arm_byte_copy_split;
+
+pub mod subtable_base_offset;
+
+pub mod join_copy_arm_anchor;
+
+pub mod compared_load_inline_repairs;
+
+pub mod loop_exit_cse_forms;
+
+pub mod call_argument_in_place;
+
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| if name.starts_with("call_argument_in_place.") { call_argument_in_place::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_exit_cse_forms.") { loop_exit_cse_forms::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compared_load_inline_repairs.") { compared_load_inline_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("join_copy_arm_anchor.") { join_copy_arm_anchor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("subtable_base_offset.") { subtable_base_offset::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_byte_copy_split.") { arm_byte_copy_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("lockstep_pointer_fold.") { lockstep_pointer_fold::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_cursor_loop_tail.") { measured_cursor_loop_tail::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("product_operand_reuse_repairs.") { product_operand_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("abs_idiom.") { abs_idiom::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulate_separate_dest.") { accumulate_separate_dest::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulation_run_scope.") { accumulation_run_scope::dispatch(name, args) } else { None })
