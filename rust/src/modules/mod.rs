@@ -20,6 +20,7 @@ pub mod call_evidence;
 pub mod call_operand_load_inline;
 pub mod call_result_repairs;
 pub mod callee_contracts;
+pub mod caller_save_slot_drop;
 pub mod case_head_empty_loop;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
@@ -185,6 +186,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_operand_load_inline::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| callee_contracts::dispatch(name, args))
+        .or_else(|| caller_save_slot_drop::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
