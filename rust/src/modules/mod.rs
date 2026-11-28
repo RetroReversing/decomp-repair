@@ -6,6 +6,7 @@
 pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
+pub mod arm_block_support;
 pub mod assignment_run_move;
 pub mod c_scan;
 pub mod call_evidence;
@@ -25,6 +26,7 @@ pub mod list_search_while;
 pub mod m2c_field_record_view;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
+pub mod mips;
 pub mod mips_addresses;
 pub mod mips_arguments;
 pub mod mips_callback_flow;
@@ -33,10 +35,14 @@ pub mod mips_count;
 pub mod mips_fcsr;
 pub mod mips_hazards;
 pub mod mips_literals;
+pub mod mips_live_return_address;
 pub mod mips_local_storage;
+pub mod mips_materializations;
 pub mod mips_parameters;
 pub mod mips_pointer_lifetime;
 pub mod mips_regions;
+pub mod mips_returns;
+pub mod mips_runtime;
 pub mod mips_search;
 pub mod mips_stack;
 pub mod mips_status;
@@ -56,6 +62,7 @@ pub mod word_pair_doubleword_store;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
@@ -74,6 +81,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
+        .or_else(|| mips::dispatch(name, args))
         .or_else(|| mips_addresses::dispatch(name, args))
         .or_else(|| mips_arguments::dispatch(name, args))
         .or_else(|| mips_callback_flow::dispatch(name, args))
@@ -82,10 +90,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_fcsr::dispatch(name, args))
         .or_else(|| mips_hazards::dispatch(name, args))
         .or_else(|| mips_literals::dispatch(name, args))
+        .or_else(|| mips_live_return_address::dispatch(name, args))
         .or_else(|| mips_local_storage::dispatch(name, args))
+        .or_else(|| mips_materializations::dispatch(name, args))
         .or_else(|| mips_parameters::dispatch(name, args))
         .or_else(|| mips_pointer_lifetime::dispatch(name, args))
         .or_else(|| mips_regions::dispatch(name, args))
+        .or_else(|| mips_returns::dispatch(name, args))
+        .or_else(|| mips_runtime::dispatch(name, args))
         .or_else(|| mips_search::dispatch(name, args))
         .or_else(|| mips_stack::dispatch(name, args))
         .or_else(|| mips_status::dispatch(name, args))
