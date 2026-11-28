@@ -26,6 +26,7 @@ pub mod asm_symbol_read_width;
 pub mod assignment_guard_sink;
 pub mod assignment_run_move;
 pub mod block_held_pointer;
+pub mod block_local_share;
 pub mod boot_variable_literal;
 pub mod branch_slot_scope;
 pub mod byte_field_macros;
@@ -90,6 +91,7 @@ pub mod default_arm_goto;
 pub mod default_neighbour_case;
 pub mod deferred_store_undo;
 pub mod difflib;
+pub mod direct_relocated_call_base;
 pub mod discarded_result_void;
 pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
@@ -229,6 +231,8 @@ pub mod measured_branch_halfword_store;
 pub mod measured_byte_clamp;
 pub mod measured_byte_clear_base;
 pub mod measured_byte_global_branch;
+pub mod measured_byte_loop_key;
+pub mod measured_case_float_sign;
 pub mod measured_frameless_padding;
 pub mod measured_guarded_flag_value;
 pub mod measured_guarded_index;
@@ -262,6 +266,7 @@ pub mod measured_loop_search_target;
 pub mod measured_masked_halfword_read;
 pub mod measured_matrix_products;
 pub mod measured_packing_stage;
+pub mod measured_record_pointer_update;
 pub mod measured_ring_global_capture;
 pub mod measured_saved_global;
 pub mod measured_saved_pointer_copy;
@@ -276,6 +281,7 @@ pub mod mips_callback_flow;
 pub mod mips_compare;
 pub mod mips_count;
 pub mod mips_debug_break;
+pub mod mips_entry_loops;
 pub mod mips_fcsr;
 pub mod mips_handwritten;
 pub mod mips_hazards;
@@ -316,6 +322,7 @@ pub mod narrowed_call_argument_repairs;
 pub mod narrowed_only_local;
 pub mod near_repairs;
 pub mod negated_narrow_cast;
+pub mod negative_offset_base;
 pub mod neighbour_store_spelling;
 pub mod offset_base_local_repairs;
 pub mod offset_cursor_indexed_loop;
@@ -386,7 +393,9 @@ pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
 pub mod shifted_byte_lifetime;
 pub mod shifted_byte_temp_narrow;
+pub mod short_counter_loop_repairs;
 pub mod signed_postdec_counter;
+pub mod signed_switch;
 pub mod sink_float_constant_past_call;
 pub mod slot_helper_repairs;
 pub mod stack_array_access_width;
@@ -485,6 +494,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| assignment_guard_sink::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| block_held_pointer::dispatch(name, args))
+        .or_else(|| block_local_share::dispatch(name, args))
         .or_else(|| boot_variable_literal::dispatch(name, args))
         .or_else(|| branch_slot_scope::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
@@ -548,6 +558,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| default_arm_goto::dispatch(name, args))
         .or_else(|| default_neighbour_case::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
+        .or_else(|| direct_relocated_call_base::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| draft_scaffold_combo::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
@@ -686,6 +697,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_byte_clamp::dispatch(name, args))
         .or_else(|| measured_byte_clear_base::dispatch(name, args))
         .or_else(|| measured_byte_global_branch::dispatch(name, args))
+        .or_else(|| measured_byte_loop_key::dispatch(name, args))
+        .or_else(|| measured_case_float_sign::dispatch(name, args))
         .or_else(|| measured_frameless_padding::dispatch(name, args))
         .or_else(|| measured_guarded_flag_value::dispatch(name, args))
         .or_else(|| measured_guarded_index::dispatch(name, args))
@@ -719,6 +732,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_masked_halfword_read::dispatch(name, args))
         .or_else(|| measured_matrix_products::dispatch(name, args))
         .or_else(|| measured_packing_stage::dispatch(name, args))
+        .or_else(|| measured_record_pointer_update::dispatch(name, args))
         .or_else(|| measured_ring_global_capture::dispatch(name, args))
         .or_else(|| measured_saved_global::dispatch(name, args))
         .or_else(|| measured_saved_pointer_copy::dispatch(name, args))
@@ -733,6 +747,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_compare::dispatch(name, args))
         .or_else(|| mips_count::dispatch(name, args))
         .or_else(|| mips_debug_break::dispatch(name, args))
+        .or_else(|| mips_entry_loops::dispatch(name, args))
         .or_else(|| mips_fcsr::dispatch(name, args))
         .or_else(|| mips_handwritten::dispatch(name, args))
         .or_else(|| mips_hazards::dispatch(name, args))
@@ -773,6 +788,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrowed_only_local::dispatch(name, args))
         .or_else(|| near_repairs::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
+        .or_else(|| negative_offset_base::dispatch(name, args))
         .or_else(|| neighbour_store_spelling::dispatch(name, args))
         .or_else(|| offset_base_local_repairs::dispatch(name, args))
         .or_else(|| offset_cursor_indexed_loop::dispatch(name, args))
@@ -842,7 +858,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shift_store_interleave::dispatch(name, args))
         .or_else(|| shifted_byte_lifetime::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
+        .or_else(|| short_counter_loop_repairs::dispatch(name, args))
         .or_else(|| signed_postdec_counter::dispatch(name, args))
+        .or_else(|| signed_switch::dispatch(name, args))
         .or_else(|| sink_float_constant_past_call::dispatch(name, args))
         .or_else(|| slot_helper_repairs::dispatch(name, args))
         .or_else(|| stack_array_access_width::dispatch(name, args))
