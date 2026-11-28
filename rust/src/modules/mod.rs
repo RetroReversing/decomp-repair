@@ -72,6 +72,7 @@ pub mod conditional_ternary_repairs;
 pub mod conjunct_reguard;
 pub mod consecutive_postincrement;
 pub mod constant_between_division;
+pub mod constant_bound_local;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
 pub mod constant_initializer_staging;
@@ -604,6 +605,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| conjunct_reguard::dispatch(name, args))
         .or_else(|| consecutive_postincrement::dispatch(name, args))
         .or_else(|| constant_between_division::dispatch(name, args))
+        .or_else(|| constant_bound_local::dispatch(name, args))
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| constant_initializer_staging::dispatch(name, args))
