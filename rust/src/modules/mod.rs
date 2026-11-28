@@ -292,6 +292,7 @@ pub mod product_temporary_repairs;
 pub mod ps1_gte;
 pub mod q_util;
 pub mod quotient_chain_stage;
+pub mod raw_address_repairs;
 pub mod readback_store_barrier;
 pub mod reassigned_local_inline;
 pub mod record_row_member;
@@ -677,6 +678,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| product_temporary_repairs::dispatch(name, args))
         .or_else(|| ps1_gte::dispatch(name, args))
         .or_else(|| quotient_chain_stage::dispatch(name, args))
+        .or_else(|| raw_address_repairs::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| reassigned_local_inline::dispatch(name, args))
         .or_else(|| record_row_member::dispatch(name, args))
