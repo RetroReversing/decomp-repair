@@ -57,6 +57,7 @@ pub mod or_arm_merge;
 pub mod permuter_focus_lines;
 pub mod pointer_cast_repairs;
 pub mod shift_pair_sign_cast;
+pub mod shifted_byte_temp_narrow;
 pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod unsigned_rate_division_scope;
@@ -117,6 +118,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
+        .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
