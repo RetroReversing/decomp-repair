@@ -3,13 +3,13 @@ from . import jcommon
 
 
 def cursor_case(rng):
-    off = rng.choice(["0xC", "0xc", "12", "0x0C", "0x00c", "16", "0x10", "0", "0x0", "07", "1" * 3, "0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"])
+    off = rng.choice(["0xC", "0xc", "12", "0x0C", "0x00c", "16", "0x10", "0xC", "0xc", "12", "0x0C", "0x00c", "16", "0x10", "0", "0x0", "07", "1" * 3, "0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"])
     lbl = rng.choice(["scan", "again", "L1"])
     cur = rng.choice(["cursor", "p"])
-    src = (f"void f(char *base) {{\n    u16 **{cur};\n    char *item;\n    {rng.choice(['', 'x = 1;', '{', '}', 'if (a) '])}"
+    src = (f"void f(char *base) {{\n    u16 **{cur};\n    char *item;\n    {rng.choice(['', '', '', 'x = 1;\n    ', 'if (a) ', ';', '/* c */'])}"
            f"{cur} = (u16 **) (base + {off});\n{lbl}:\n    item = (char *) (*{cur});\n    if (accept(item)) return;\n"
            f"    {cur} += 3;\n    {rng.choice(['goto', 'goto', 'goto', 'break;'])} {lbl};\n}}")
-    src = jcommon.mutate(rng, src, [("scan", ["xx"]), ("(*cursor)", ["(*other)", "( * cursor )"])], .1)
+    src = jcommon.mutate(rng, src, [("scan", ["xx"]), ("(*cursor)", ["(*other)", "( * cursor )"])], .05, .05)
     try:
         n = int(off, 0)
     except ValueError:
