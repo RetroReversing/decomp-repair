@@ -85,6 +85,7 @@ pub mod callee_prototype_repairs;
 pub mod caller_save_slot_drop;
 pub mod case_head_empty_loop;
 pub mod case_label_copies;
+pub mod case_local_narrow;
 pub mod case_pointer_prefetch;
 pub mod case_split_repairs;
 pub mod cast_reads_narrow;
@@ -98,6 +99,7 @@ pub mod clamp_result_operand_reuse;
 pub mod clamp_then_chain;
 pub mod combined_store_repairs;
 pub mod comma_decrement_test;
+pub mod comma_flag_condition_repairs;
 pub mod comma_temporary_repairs;
 pub mod command_post_increment;
 pub mod compare_bias_fold;
@@ -147,12 +149,14 @@ pub mod debug_boundary_repairs;
 pub mod default_alias_label_reset;
 pub mod default_arm_goto;
 pub mod default_neighbour_case;
+pub mod deferred_store_repairs;
 pub mod deferred_store_undo;
 pub mod derived_pointer_fold_repairs;
 pub mod difflib;
 pub mod direct_relocated_call_base;
 pub mod discarded_result_void;
 pub mod dispatch_byte_local;
+pub mod do_exit_into_loop;
 pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
 pub mod element_index_first;
@@ -176,8 +180,10 @@ pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_load_hoist_repairs;
 pub mod field_offsets;
+pub mod field_read_condition_local;
 pub mod field_width_repairs;
 pub mod fixed_blend_staging;
+pub mod fixed_code_stack;
 pub mod flag_default_else;
 pub mod flag_local_negated_mask;
 pub mod flag_positive_and;
@@ -192,6 +198,7 @@ pub mod float_literal_local_stage;
 pub mod float_literal_locals;
 pub mod float_local_safety;
 pub mod float_negation_branch_order;
+pub mod float_record_copy_repairs;
 pub mod float_square_load_inline;
 pub mod float_stack_call_reuse;
 pub mod float_sum_store_fence;
@@ -347,6 +354,7 @@ pub mod loop_top_label_repairs;
 pub mod loop_top_test_scope;
 pub mod loop_vector_shapes;
 pub mod lost_store_restore;
+pub mod m2c_cursor_chain;
 pub mod m2c_field_record_view;
 pub mod m2c_integer_derefs;
 pub mod m2c_spelling;
@@ -521,6 +529,7 @@ pub mod or_arm_split;
 pub mod or_compound_steps;
 pub mod or_constant_stage_repairs;
 pub mod packed_word_scheduling;
+pub mod pair_pointer_struct;
 pub mod paired_store_chain;
 pub mod param_address_local_repairs;
 pub mod param_copy_halfword;
@@ -834,6 +843,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| caller_save_slot_drop::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| case_label_copies::dispatch(name, args))
+        .or_else(|| case_local_narrow::dispatch(name, args))
         .or_else(|| case_pointer_prefetch::dispatch(name, args))
         .or_else(|| case_split_repairs::dispatch(name, args))
         .or_else(|| cast_reads_narrow::dispatch(name, args))
@@ -847,6 +857,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| clamp_then_chain::dispatch(name, args))
         .or_else(|| combined_store_repairs::dispatch(name, args))
         .or_else(|| comma_decrement_test::dispatch(name, args))
+        .or_else(|| comma_flag_condition_repairs::dispatch(name, args))
         .or_else(|| comma_temporary_repairs::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compare_bias_fold::dispatch(name, args))
@@ -896,11 +907,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| default_alias_label_reset::dispatch(name, args))
         .or_else(|| default_arm_goto::dispatch(name, args))
         .or_else(|| default_neighbour_case::dispatch(name, args))
+        .or_else(|| deferred_store_repairs::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
         .or_else(|| derived_pointer_fold_repairs::dispatch(name, args))
         .or_else(|| direct_relocated_call_base::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| dispatch_byte_local::dispatch(name, args))
+        .or_else(|| do_exit_into_loop::dispatch(name, args))
         .or_else(|| draft_scaffold_combo::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
         .or_else(|| element_index_first::dispatch(name, args))
@@ -924,8 +937,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| field_load_hoist_repairs::dispatch(name, args))
         .or_else(|| field_offsets::dispatch(name, args))
+        .or_else(|| field_read_condition_local::dispatch(name, args))
         .or_else(|| field_width_repairs::dispatch(name, args))
         .or_else(|| fixed_blend_staging::dispatch(name, args))
+        .or_else(|| fixed_code_stack::dispatch(name, args))
         .or_else(|| flag_default_else::dispatch(name, args))
         .or_else(|| flag_local_negated_mask::dispatch(name, args))
         .or_else(|| flag_positive_and::dispatch(name, args))
@@ -940,6 +955,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| float_literal_locals::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| float_negation_branch_order::dispatch(name, args))
+        .or_else(|| float_record_copy_repairs::dispatch(name, args))
         .or_else(|| float_square_load_inline::dispatch(name, args))
         .or_else(|| float_stack_call_reuse::dispatch(name, args))
         .or_else(|| float_sum_store_fence::dispatch(name, args))
@@ -1094,6 +1110,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_top_test_scope::dispatch(name, args))
         .or_else(|| loop_vector_shapes::dispatch(name, args))
         .or_else(|| lost_store_restore::dispatch(name, args))
+        .or_else(|| m2c_cursor_chain::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_integer_derefs::dispatch(name, args))
         .or_else(|| m2c_spelling::dispatch(name, args))
@@ -1268,6 +1285,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| or_compound_steps::dispatch(name, args))
         .or_else(|| or_constant_stage_repairs::dispatch(name, args))
         .or_else(|| packed_word_scheduling::dispatch(name, args))
+        .or_else(|| pair_pointer_struct::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_address_local_repairs::dispatch(name, args))
         .or_else(|| param_copy_halfword::dispatch(name, args))
