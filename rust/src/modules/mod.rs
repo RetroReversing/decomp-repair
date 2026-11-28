@@ -48,6 +48,7 @@ pub mod command_post_increment;
 pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
+pub mod local_record_read_first;
 pub mod condition_value_reuse;
 pub mod conditional_ternary_repairs;
 pub mod consecutive_postincrement;
@@ -435,6 +436,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| compound_operand_split::dispatch(name, args))
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
+        .or_else(|| local_record_read_first::dispatch(name, args))
         .or_else(|| condition_value_reuse::dispatch(name, args))
         .or_else(|| conditional_ternary_repairs::dispatch(name, args))
         .or_else(|| consecutive_postincrement::dispatch(name, args))
