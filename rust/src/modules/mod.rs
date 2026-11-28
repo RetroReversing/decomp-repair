@@ -127,6 +127,7 @@ pub mod default_alias_label_reset;
 pub mod default_arm_goto;
 pub mod default_neighbour_case;
 pub mod deferred_store_undo;
+pub mod deref_compound_store;
 pub mod derived_pointer_fold_repairs;
 pub mod difflib;
 pub mod direct_relocated_call_base;
@@ -810,6 +811,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| default_arm_goto::dispatch(name, args))
         .or_else(|| default_neighbour_case::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
+        .or_else(|| deref_compound_store::dispatch(name, args))
         .or_else(|| derived_pointer_fold_repairs::dispatch(name, args))
         .or_else(|| direct_relocated_call_base::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
