@@ -60,6 +60,7 @@ pub mod indexed_record_stores;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod integer_abi;
+pub mod integer_repair_support;
 pub mod inverted_clamp_store_arms;
 pub mod jutil;
 pub mod later_local_phases;
@@ -119,6 +120,7 @@ pub mod or_arm_split;
 pub mod packed_word_scheduling;
 pub mod paired_store_chain;
 pub mod param_in_place_update;
+pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
 pub mod pointer_cast_repairs;
@@ -223,6 +225,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
+        .or_else(|| integer_repair_support::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
@@ -281,6 +284,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_in_place_update::dispatch(name, args))
+        .or_else(|| pattern_repairs::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
