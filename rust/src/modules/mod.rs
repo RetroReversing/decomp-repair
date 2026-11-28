@@ -262,6 +262,7 @@ pub mod guard_counter_compare;
 pub mod guard_counter_init_hoist;
 pub mod guard_flag_copy;
 pub mod guard_load_before_overwrite;
+pub mod guard_load_split;
 pub mod guard_reread_getter;
 pub mod guard_return_copy_hoist;
 pub mod guard_xor_reuse;
@@ -332,6 +333,7 @@ pub mod large_switch_drafts;
 pub mod last_byte_mask_repairs;
 pub mod last_use_double_in_place;
 pub mod last_use_shift_in_place;
+pub mod late_load_store_hoist;
 pub mod later_local_operations;
 pub mod later_local_phases;
 pub mod later_test_sum_stage;
@@ -644,6 +646,7 @@ pub mod rmw_store_past_step;
 pub mod rmw_user_local_steps;
 pub mod rotated_cursor_inline;
 pub mod round_up_steps;
+pub mod row_loop_param_copies;
 pub mod row_pointer_inline;
 pub mod scalar_reload_volatile_repairs;
 pub mod scaled_store_address_local;
@@ -691,6 +694,7 @@ pub mod stack_buffers_one_matrix;
 pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
 pub mod stack_extent_repairs;
+pub mod stack_object_size_repairs;
 pub mod stack_record_repairs;
 pub mod stack_word_half_read;
 pub mod staged_float_negation;
@@ -721,6 +725,7 @@ pub mod stored_return_value_repairs;
 pub mod stored_value_call_reread;
 pub mod stray_parameter_seed;
 pub mod stride_element_read;
+pub mod struct_retype_raw_offsets;
 pub mod structure_return_repairs;
 pub mod subscript_row_stage;
 pub mod switch_byte_mask;
@@ -1086,6 +1091,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guard_counter_init_hoist.") { guard_counter_init_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_flag_copy.") { guard_flag_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_load_before_overwrite.") { guard_load_before_overwrite::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guard_load_split.") { guard_load_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_reread_getter.") { guard_reread_getter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_return_copy_hoist.") { guard_return_copy_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_xor_reuse.") { guard_xor_reuse::dispatch(name, args) } else { None })
@@ -1155,6 +1161,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("last_byte_mask_repairs.") { last_byte_mask_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("last_use_double_in_place.") { last_use_double_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("last_use_shift_in_place.") { last_use_shift_in_place::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("late_load_store_hoist.") { late_load_store_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_local_operations.") { later_local_operations::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_local_phases.") { later_local_phases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_test_sum_stage.") { later_test_sum_stage::dispatch(name, args) } else { None })
@@ -1466,6 +1473,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("rmw_user_local_steps.") { rmw_user_local_steps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rotated_cursor_inline.") { rotated_cursor_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("round_up_steps.") { round_up_steps::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("row_loop_param_copies.") { row_loop_param_copies::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_pointer_inline.") { row_pointer_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_reload_volatile_repairs.") { scalar_reload_volatile_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_store_address_local.") { scaled_store_address_local::dispatch(name, args) } else { None })
@@ -1513,6 +1521,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stack_byte_init_repairs.") { stack_byte_init_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_byte_loop_base.") { stack_byte_loop_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_extent_repairs.") { stack_extent_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_object_size_repairs.") { stack_object_size_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_record_repairs.") { stack_record_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_word_half_read.") { stack_word_half_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_float_negation.") { staged_float_negation::dispatch(name, args) } else { None })
@@ -1543,6 +1552,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stored_value_call_reread.") { stored_value_call_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stray_parameter_seed.") { stray_parameter_seed::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stride_element_read.") { stride_element_read::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("struct_retype_raw_offsets.") { struct_retype_raw_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("structure_return_repairs.") { structure_return_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("subscript_row_stage.") { subscript_row_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_byte_mask.") { switch_byte_mask::dispatch(name, args) } else { None })
