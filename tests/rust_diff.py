@@ -10,9 +10,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+import re  # noqa: E402
+
 from decomprepair import _scan  # noqa: E402
 
-ALPHABET = list("(){}[];,&& \t\n=abx0") + ["é", "→", "\x1c", "　"]
+# c_scan's regexes, copied here: importing c_scan would also hand every kernel its Python twin, and the test wants the
+# kernels' own "use the twin" verdicts.
+_LOOP = re.compile(r'(?:\b(?:for|while)\s*\(.*\)|\bdo)\s*$', re.S)
+_scan.header_opens_loop = lambda header, word: bool(_LOOP.search(header)) or (
+    word == 'break' and bool(re.search(r'\bswitch\s*\(.*\)$', header, re.S)))
+
+ALPHABET = list("(){}[];,&& \t\n=abx0+-*|") + ["else", "while", "els", "for(", "do", "switch (", "break", "continue", "for (;;)", "while(x)"] + ["é", "→", "\x1c", "　"]
 RUNNER = ROOT / "rust" / "target" / "release" / "diff"
 
 
@@ -38,7 +46,7 @@ def fmt(v):
     if isinstance(v, list):
         return "[" + ",".join(str(int(x)) if isinstance(x, (int, bool)) else fmt(x) for x in v) + "]"
     if isinstance(v, tuple):
-        return "(" + ",".join(fmt(x) if not isinstance(x, int) else str(x) for x in v) + ")"
+        return "(" + ",".join(str(x) if isinstance(x, int) else fmt(x) for x in v) + ")"
     if isinstance(v, set):
         return fmt(sorted(v))
     if isinstance(v, dict):
@@ -82,6 +90,14 @@ def gen(rng, name):
         "blocks_two_deep": [lo, hi], "macro_arguments": [pos()], "brace_pairs_strict": [lo, hi], "block_pairs": [lo, hi],
         "open_stack": [lo, hi], "top_plus_index": [], "line_starts_at_depth_one": [], "statements_brace_reset": [lo, hi],
         "split_spaced_operator": [rng.choice(["&&", "+", " + ", "=", ""])], "call_argument_count": [pos()],
+        "statements_record_init": [lo, hi], "statements_scheduling": [lo, hi], "statements_skip_join": [lo, hi],
+        "statements_counter_split": [lo, hi], "statements_pair_share": [lo, hi], "statements_arm_roles": [lo, hi],
+        "top_statement_starts": [lo, hi], "split_operator": [rng.choice(["&&", "&", "+", ",", "=", "|", "x"])],
+        "parameter_texts": [rng.randint(0, n), hi], "block_chains": [lo, hi], "open_stack_strict": [lo, hi],
+        "bracket_chains": [lo, hi], "operator_cuts": [rng.choice(["+-*&|", "+", "&|", "*", "-"])],
+        "statement_start_in_block": [rng.randint(-2, n), rng.randint(0, n + 1)],
+        "top_offsets": [rng.choice(",;x &"), rng.randint(1, 3)], "top_pieces": [rng.choice(",;x &"), rng.randint(1, 3)],
+        "c_own_loop_statements": [lo, hi, rng.choice(["break", "continue", "x", "for", "{", "a;"])],
         "paren_depth_table": [lo, hi], "conjuncts": [lo, hi], "statement_start_before": [rng.randint(0, n + 1), rng.randint(-2, n)],
     }[name]
     return text, spec

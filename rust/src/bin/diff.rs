@@ -95,6 +95,28 @@ fn main() {
             "call_argument_count" => match call_argument_count(&t, int(f[2])) {
                 None => "ni".into(), Some(None) => "none".into(), Some(Some((a, b))) => format!("({a},{b})"),
             },
+            "statements_record_init" => list(statements_record_init(&t, int(f[2]), int(f[3])), span),
+            "statements_scheduling" => list(statements_scheduling(&t, int(f[2]), int(f[3])), span),
+            "statements_skip_join" => list(statements_skip_join(&t, int(f[2]), int(f[3])), span),
+            "statements_counter_split" => list(statements_counter_split(&t, int(f[2]), int(f[3])), span),
+            "statements_pair_share" => list(statements_pair_share(&t, int(f[2]), int(f[3])), span),
+            "statements_arm_roles" => match statements_arm_roles(&t, int(f[2]), int(f[3])) {
+                None => "ni".into(), Some(None) => "none".into(),
+                Some(Some(v)) => format!("[{}]", v.iter().map(|x| x.as_ref().map_or("none".into(), span)).collect::<Vec<_>>().join(",")),
+            },
+            "top_statement_starts" => list(top_statement_starts(&t, int(f[2]), int(f[3])), |d| d.to_string()),
+            "split_operator" => list(split_operator(&t, &text(f[2])), |p| s(p)),
+            "parameter_texts" => list(parameter_texts(&t, int(f[2]), int(f[3])), |p| s(p)),
+            "block_chains" => list(block_chains(&t, int(f[2]), int(f[3])), |(o, c, st)| {
+                format!("({o},{c},({}))", st.iter().map(|d| d.to_string()).collect::<Vec<_>>().join(","))
+            }),
+            "open_stack_strict" => list(open_stack_strict(&t, int(f[2]), int(f[3])), |d| d.to_string()),
+            "bracket_chains" => list(bracket_chains(&t, int(f[2]), int(f[3])), span),
+            "operator_cuts" => format!("[{}]", operator_cuts(&t, &text(f[2])).iter().map(|(i, c)| format!("({i},{})", s(&[*c]))).collect::<Vec<_>>().join(",")),
+            "statement_start_in_block" => oi(statement_start_in_block(&t, int(f[2]), int(f[3]))),
+            "top_offsets" => list(top_offsets(&t, &text(f[2]), int(f[3]) as i64), |d| d.to_string()),
+            "top_pieces" => list(top_pieces(&t, &text(f[2]), int(f[3]) as i64), |p| s(p)),
+            "c_own_loop_statements" => list(c_own_loop_statements(&t, int(f[2]), int(f[3]), &text(f[4])), |d| d.to_string()),
             other => panic!("unknown kernel {other}"),
         };
         writeln!(out, "{r}").unwrap();

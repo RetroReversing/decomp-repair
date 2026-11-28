@@ -905,6 +905,412 @@ pub fn call_argument_count(t: &[char], start: isize) -> Option<Option<(usize, us
     Some(None)
 }
 
+/// `str.isalnum` for one character (Rust's `is_alphanumeric` differs only on rare marks).
+pub fn py_isalnum(c: char) -> bool { c.is_alphanumeric() }
+
+fn word_char(c: char) -> bool { py_isalnum(c) || c == '_' }
+
+/// `re.match(r'\s*(?:else|while)\b', text[pos:end])` (only `else` when not `allow_while`).
+fn continues(t: &[char], pos: usize, end: usize, allow_while: bool) -> bool {
+    let mut p = pos;
+    while p < end && py_isspace(t[p]) { p += 1; }
+    if p + 4 <= end && t[p..].starts_with(&['e', 'l', 's', 'e']) {
+        let e = p + 4;
+        return e >= end || !word_char(t[e]);
+    }
+    if allow_while && p + 5 <= end && t[p..].starts_with(&['w', 'h', 'i', 'l', 'e']) {
+        let e = p + 5;
+        return e >= end || !word_char(t[e]);
+    }
+    false
+}
+
+/// record_init_shapes: each top-level statement; a braced block is one statement unless `else`/`while` follows.
+pub fn statements_record_init(t: &[char], start: isize, end: isize) -> Option<Vec<Span>> {
+    if start < 0 || end > t.len() as isize { return None; }
+    let (mut begin, mut depth, mut parens, mut out) = (-1isize, 0i64, 0i64, vec![]);
+    for pos in start..end.max(start) {
+        let ch = t[pos as usize];
+        if begin < 0 && !py_isspace(ch) { begin = pos; }
+        match ch {
+            '(' => parens += 1,
+            ')' => parens -= 1,
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 && !continues(t, pos as usize + 1, end as usize, true) {
+                    out.push((begin as usize, pos as usize + 1));
+                    begin = -1;
+                }
+            }
+            ';' if depth == 0 && parens == 0 => { out.push((begin as usize, pos as usize + 1)); begin = -1; }
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
+/// scheduling_scope: each top-level statement in t[start..closing], all brackets counted together.
+pub fn statements_scheduling(t: &[char], start: isize, closing: isize) -> Option<Vec<Span>> {
+    if start < 0 || closing > t.len() as isize { return None; }
+    let (mut begin, mut d, mut out) = (-1isize, 0i64, vec![]);
+    for i in start..closing.max(start) {
+        let c = t[i as usize];
+        if begin < 0 && !py_isspace(c) { begin = i; }
+        match c {
+            '(' | '{' | '[' => d += 1,
+            ')' | ']' => d -= 1,
+            '}' => {
+                d -= 1;
+                if d == 0 && begin >= 0 && !continues(t, i as usize + 1, closing as usize, true) {
+                    out.push((begin as usize, i as usize + 1));
+                    begin = -1;
+                }
+            }
+            ';' if d == 0 && begin >= 0 => { out.push((begin as usize, i as usize + 1)); begin = -1; }
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
+/// skip_join_loop_wrapper: each top-level statement; only `(` `{` against `)` `}` count.
+pub fn statements_skip_join(t: &[char], start: isize, end: isize) -> Option<Vec<Span>> {
+    if start < 0 || end > t.len() as isize { return None; }
+    let (mut begin, mut d, mut out) = (-1isize, 0i64, vec![]);
+    for i in start..end.max(start) {
+        let ch = t[i as usize];
+        if begin < 0 && !py_isspace(ch) { begin = i; }
+        match ch {
+            '(' | '{' => d += 1,
+            ')' | '}' => {
+                d -= 1;
+                if d == 0 && ch == '}' && !continues(t, i as usize + 1, end as usize, true) {
+                    out.push((begin as usize, i as usize + 1));
+                    begin = -1;
+                }
+            }
+            ';' if d == 0 && begin >= 0 => { out.push((begin as usize, i as usize + 1)); begin = -1; }
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
+/// loop_counter_value_split: each top-level statement, each starting where the last ended (spaces kept).
+pub fn statements_counter_split(t: &[char], start: isize, end: isize) -> Option<Vec<Span>> {
+    if start < 0 || end > t.len() as isize { return None; }
+    let (mut at, mut d, mut out) = (start as usize, 0i64, vec![]);
+    for i in start..end.max(start) {
+        let c = t[i as usize];
+        let i = i as usize;
+        match c {
+            '(' | '{' | '[' => d += 1,
+            ')' | '}' | ']' => {
+                d -= 1;
+                if d == 0 && c == '}' && !continues(t, i + 1, end as usize, true) { out.push((at, i + 1)); at = i + 1; }
+            }
+            ';' if d == 0 => { out.push((at, i + 1)); at = i + 1; }
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
+/// call_pair_address_share: each simple statement ending in `;` at parenthesis depth 0, at any brace nesting.
+pub fn statements_pair_share(t: &[char], lo: isize, hi: isize) -> Option<Vec<Span>> {
+    if lo < 0 || hi > t.len() as isize { return None; }
+    let (mut start, mut d, mut out) = (-1isize, 0i64, vec![]);
+    for i in lo..hi.max(lo) {
+        let c = t[i as usize];
+        if c == '(' { d += 1 }
+        else if c == ')' { d -= 1 }
+        else if d == 0 && (c == '{' || c == '}') { start = -1; }
+        else if d == 0 && c == ';' {
+            if start >= 0 { out.push((start as usize, i as usize + 1)); }
+            start = -1;
+        } else if start < 0 && !py_isspace(c) && d == 0 { start = i; }
+    }
+    Some(out)
+}
+
+/// float_arm_roles: the arm's top-level statements, `None` in a nested block's place; outer None: twin, inner None: unbalanced.
+pub fn statements_arm_roles(t: &[char], start: isize, end: isize) -> Option<Option<Vec<Option<Span>>>> {
+    if start < 0 || end > t.len() as isize { return None; }
+    let (mut at, mut d, mut result) = (-1isize, 0i64, vec![]);
+    for pos in start..end.max(start) {
+        let c = t[pos as usize];
+        if at < 0 && !py_isspace(c) && d == 0 && c != '{' && c != '}' { at = pos; }
+        match c {
+            '(' | '{' | '[' => d += 1,
+            ')' | '}' | ']' => { d -= 1; if c == '}' && d == 0 { result.push(None); at = -1; } }
+            ';' if d == 0 && at >= 0 => { result.push(Some((at as usize, pos as usize + 1))); at = -1; }
+            _ => {}
+        }
+    }
+    Some(if at < 0 && d == 0 { Some(result) } else { None })
+}
+
+/// arm_result_constant_sink: start offsets of the statements at the top level of t[start..stop].
+pub fn top_statement_starts(t: &[char], start: isize, stop: isize) -> Option<Vec<usize>> {
+    if start < 0 || stop > t.len() as isize { return None; }
+    let (mut d, mut fresh, mut starts) = (0i64, true, vec![]);
+    for at in start..stop.max(start) {
+        let c = t[at as usize];
+        if fresh && !py_isspace(c) { if d == 0 { starts.push(at as usize); } fresh = false; }
+        match c {
+            '(' | '{' | '[' => d += 1,
+            ')' | ']' | '}' => { d -= 1; if c == '}' && d == 0 { fresh = true; } }
+            ';' if d == 0 => fresh = true,
+            _ => {}
+        }
+    }
+    Some(starts)
+}
+
+fn strip(v: &[char]) -> Vec<char> {
+    let a = v.iter().position(|&c| !py_isspace(c)).unwrap_or(v.len());
+    let b = v.iter().rposition(|&c| !py_isspace(c)).map_or(a, |p| p + 1);
+    v[a..b].to_vec()
+}
+
+/// `e` cut at each top-level binary `op` (not inside parentheses or brackets; a one-character `op` is not part of a
+/// doubled one or `op=`), each part stripped.
+pub fn split_operator(e: &[char], op: &[char]) -> Option<Vec<Vec<char>>> {
+    if op.is_empty() { return None; }
+    let (n, ol) = (e.len(), op.len());
+    let (mut i, mut start, mut d, mut parts) = (0usize, 0usize, 0i64, vec![]);
+    while i < n {
+        let c = e[i];
+        if c == '(' || c == '[' { d += 1 }
+        else if c == ')' || c == ']' { d -= 1 }
+        else if d == 0 && e[i..].starts_with(op) {
+            let before = if i > 0 { Some(e[i - 1]) } else { None };
+            let after = e.get(i + ol).copied();
+            if ol == 1 && (before == Some(op[0]) || after == Some(op[0]) || after == Some('=')) { i += 1; continue; }
+            parts.push(e[start..i].to_vec());
+            start = i + ol;
+            i = start;
+            continue;
+        }
+        i += 1;
+    }
+    parts.push(e[start.min(n)..].to_vec());
+    Some(parts.iter().map(|p| strip(p)).collect())
+}
+
+/// The stripped text of each top-level parameter of the list opened at `opening` (read up to `stop`).
+pub fn parameter_texts(t: &[char], opening: isize, stop: isize) -> Option<Vec<Vec<char>>> {
+    if opening < 0 || stop > t.len() as isize { return None; }
+    let (mut begin, mut d, mut found) = ((opening + 1) as usize, 0i64, vec![]);
+    for index in opening..stop.max(opening) {
+        let index = index as usize;
+        let c = t[index];
+        if c == '(' { d += 1 } else if c == ')' { d -= 1 }
+        if (c == ',' && d == 1) || (c == ')' && d == 0) {
+            found.push(if begin < index { strip(&t[begin..index]) } else { vec![] });
+            begin = index + 1;
+            if d == 0 { break; }
+        }
+    }
+    Some(found)
+}
+
+/// (open, close, enclosing opens) of every `{ }` block in t[start..end], in the order they close.
+pub fn block_chains(t: &[char], start: isize, end: isize) -> Option<Vec<(usize, usize, Vec<usize>)>> {
+    if start < 0 || end > t.len() as isize { return None; }
+    let (mut stack, mut found) = (vec![], vec![]);
+    for i in start..end.max(start) {
+        match t[i as usize] {
+            '{' => stack.push(i as usize),
+            '}' => if let Some(o) = stack.pop() { found.push((o, i as usize, stack.clone())); },
+            _ => {}
+        }
+    }
+    Some(found)
+}
+
+/// open_stack, but a stray `}` is left to the twin.
+pub fn open_stack_strict(t: &[char], start: isize, at: isize) -> Option<Vec<usize>> {
+    if start < 0 || at > t.len() as isize { return None; }
+    let mut stack = vec![];
+    for i in start..at.max(start) {
+        match t[i as usize] {
+            '{' => stack.push(i as usize),
+            '}' => { stack.pop()?; }
+            _ => {}
+        }
+    }
+    Some(stack)
+}
+
+fn has_single_bar(span: &[char]) -> bool {
+    // '|' in span.replace('||', ''): replace non-overlapping pairs left to right
+    let mut i = 0;
+    while i < span.len() {
+        if span[i] == '|' {
+            if i + 1 < span.len() && span[i + 1] == '|' { i += 2; continue; }
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// or_chain_order_repairs: (begin, end) of each maximal expression between delimiters that holds a single `|`.
+pub fn bracket_chains(t: &[char], start: isize, end: isize) -> Option<Vec<Span>> {
+    if start < 0 || end > t.len() as isize { return None; }
+    let (mut begin, mut stack, mut found) = (start as usize, vec![], vec![]);
+    for i in start..end.max(start) {
+        let i = i as usize;
+        let ch = t[i];
+        if ch == '(' || ch == '[' { stack.push(begin); begin = i + 1; }
+        else if ch == ')' || ch == ']' {
+            if let Some(old) = stack.pop() {
+                if begin <= i && has_single_bar(&t[begin..i]) { found.push((begin, i)); }
+                begin = old;
+            }
+        } else if matches!(ch, ';' | '{' | '}' | '=' | ',') && stack.is_empty() {
+            if begin <= i && has_single_bar(&t[begin..i]) { found.push((begin, i)); }
+            begin = i + 1;
+        }
+    }
+    Some(found)
+}
+
+/// allocation_lever_repairs: (offset, operator) of each top-level commutative operator (not `&&`, `||`, `++`, `+=`, a
+/// dereference or pointer cast `*`, or `op=`).
+pub fn operator_cuts(t: &[char], operators: &[char]) -> Vec<(usize, char)> {
+    let (n, mut d, mut cuts) = (t.len(), 0i64, vec![]);
+    for i in 0..n {
+        let ch = t[i];
+        if ch == '(' || ch == '[' { d += 1 } else if ch == ')' || ch == ']' { d -= 1 }
+        if d == 0 && operators.contains(&ch) {
+            let (has_before, has_after) = (i > 0, i + 1 < n);
+            let before = if has_before { t[i - 1] } else { '\0' };
+            let after = if has_after { t[i + 1] } else { '\0' };
+            if (ch == '&' || ch == '|') && ((has_after && after == ch) || (has_before && before == ch)) { continue; }
+            if ch == '*' {
+                let mut j = i as isize - 1;
+                while j >= 0 && py_isspace(t[j as usize]) { j -= 1; }
+                let ok = j >= 0 && (word_char(t[j as usize]) || t[j as usize] == ')' || t[j as usize] == ']');
+                if !ok { continue; }
+            }
+            if (ch == '+' || ch == '-') && (!has_after || after == '+' || after == '=' || (has_before && before == ch)) { continue; }
+            if has_after && after == '=' { continue; }
+            cuts.push((i, ch));
+        }
+    }
+    cuts
+}
+
+/// late_aggregate_scope: where the statement holding `first` begins inside the block opened at `block`; -1 if its braces
+/// do not balance.
+pub fn statement_start_in_block(t: &[char], block: isize, first: isize) -> Option<isize> {
+    if block + 1 < 0 || first > t.len() as isize { return None; }
+    let (mut brace, mut paren, mut start) = (0i64, 0i64, block + 1);
+    for position in block + 1..first.max(block + 1) {
+        match t[position as usize] {
+            '(' | '[' => paren += 1,
+            ')' | ']' => paren -= 1,
+            '{' => brace += 1,
+            '}' => { brace -= 1; if brace == 0 && paren == 0 { start = position + 1; } }
+            ';' if brace == 0 && paren == 0 => start = position + 1,
+            _ => {}
+        }
+    }
+    Some(if brace != 0 { -1 } else { start })
+}
+
+fn level_depth(c: char, level: i64, d: &mut i64) -> bool {
+    if c == '(' || (level >= 2 && c == '[') || (level >= 3 && c == '{') { *d += 1; true }
+    else if c == ')' || (level >= 2 && c == ']') || (level >= 3 && c == '}') { *d -= 1; true }
+    else { false }
+}
+
+/// Offsets of each `separator` character at bracket depth 0 (`level`: 1 parentheses, 2 also `[ ]`, 3 also `{ }`).
+pub fn top_offsets(t: &[char], sep: &[char], level: i64) -> Option<Vec<usize>> {
+    if sep.len() != 1 { return None; }
+    let (mut d, mut found) = (0i64, vec![]);
+    for (i, &c) in t.iter().enumerate() {
+        if level_depth(c, level, &mut d) { continue; }
+        if c == sep[0] && d == 0 { found.push(i); }
+    }
+    Some(found)
+}
+
+/// `text` cut at each `separator` character at bracket depth 0, the pieces as they are.
+pub fn top_pieces(t: &[char], sep: &[char], level: i64) -> Option<Vec<Vec<char>>> {
+    if sep.len() != 1 { return None; }
+    let (mut d, mut start, mut pieces) = (0i64, 0usize, vec![]);
+    for (i, &c) in t.iter().enumerate() {
+        if level_depth(c, level, &mut d) { continue; }
+        if c == sep[0] && d == 0 { pieces.push(t[start..i].to_vec()); start = i + 1; }
+    }
+    pieces.push(t[start..].to_vec());
+    Some(pieces)
+}
+
+fn keyword_call(h: &[char], p: usize, kw: &str, last: usize) -> bool {
+    // `\bKW\s*\(` at p, with the `)` at `last` after the `(`
+    let k: Vec<char> = kw.chars().collect();
+    if p > 0 && word_char(h[p - 1]) { return false; }
+    if !h[p..].starts_with(&k) { return false; }
+    let mut q = p + k.len();
+    while q < h.len() && py_isspace(h[q]) { q += 1; }
+    q < h.len() && h[q] == '(' && q < last
+}
+
+/// c_scan._header_opens_loop: `(?:\b(?:for|while)\s*\(.*\)|\bdo)\s*$` (DOTALL) matches `header`, or, for `word` `break`,
+/// `\bswitch\s*\(.*\)$` does. Written by hand: the core takes no regex crate.
+pub fn header_opens_loop(h: &[char], word: &[char]) -> bool {
+    let mut end = h.len();
+    while end > 0 && py_isspace(h[end - 1]) { end -= 1; }
+    if end > 0 && h[end - 1] == ')' {
+        let last = end - 1;
+        if (0..last).any(|p| keyword_call(h, p, "for", last) || keyword_call(h, p, "while", last)) { return true; }
+    }
+    if end >= 2 && h[end - 2] == 'd' && h[end - 1] == 'o' && (end == 2 || !word_char(h[end - 3])) { return true; }
+    if word == ['b', 'r', 'e', 'a', 'k'] {
+        let n = h.len();
+        let last = if n >= 1 && h[n - 1] == ')' { Some(n - 1) } else if n >= 2 && h[n - 1] == '\n' && h[n - 2] == ')' { Some(n - 2) } else { None };
+        if let Some(last) = last {
+            if (0..last).any(|p| keyword_call(h, p, "switch", last)) { return true; }
+        }
+    }
+    false
+}
+
+/// c_scan.own_loop_statements: offsets of `word` in clean[lo..hi] that belong to the loop whose body is that range.
+pub fn c_own_loop_statements(t: &[char], lo: isize, hi: isize, word: &[char]) -> Option<Vec<usize>> {
+    let n = t.len();
+    if lo < 0 || hi > n as isize || word.is_empty() { return None; }
+    let (mut boundary, mut paren, mut loops_open) = (lo - 1, 0i64, 0i64);
+    let (mut stack, mut out) = (vec![], vec![]);
+    for i in lo..hi.max(lo) {
+        let c = t[i as usize];
+        let iu = i as usize;
+        if c == '(' { paren += 1; }
+        else if c == ')' { paren -= 1; }
+        else if c == '{' && paren == 0 {
+            let header = strip(&t[(boundary + 1) as usize..iu]);
+            let opens = header_opens_loop(&header, word);
+            stack.push(opens);
+            if opens { loops_open += 1; }
+            boundary = i;
+        } else if c == '}' && paren == 0 {
+            if let Some(o) = stack.pop() { if o { loops_open -= 1; } }
+            boundary = i;
+        } else if c == ';' && paren == 0 { boundary = i; }
+        else if c == word[0] && t[iu..].starts_with(word) {
+            if iu > 0 && word_char(t[iu - 1]) { continue; }
+            if iu + word.len() < n && word_char(t[iu + word.len()]) { continue; }
+            if loops_open == 0 { out.push(iu); }
+        }
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
