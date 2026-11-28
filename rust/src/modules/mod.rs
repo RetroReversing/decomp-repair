@@ -223,6 +223,15 @@ pub mod measured_guarded_zero;
 pub mod measured_halfword_switch;
 pub mod measured_ido_byte_cursor;
 pub mod measured_ido_callback_offset;
+pub mod entry_base_init_repairs;
+pub mod target_indexed_base_reread;
+pub mod later_local_operations;
+pub mod mask_local_twice_set;
+pub mod arm_increment_temp;
+pub mod staged_store_inline;
+pub mod countdown_guard_repairs;
+pub mod constant_store_chain;
+pub mod measured_branch_halfword_store;
 pub mod measured_kmc_boolean_loop_flag;
 pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_byte_cursor_return;
@@ -662,6 +671,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_halfword_switch::dispatch(name, args))
         .or_else(|| measured_ido_byte_cursor::dispatch(name, args))
         .or_else(|| measured_ido_callback_offset::dispatch(name, args))
+        .or_else(|| entry_base_init_repairs::dispatch(name, args))
+        .or_else(|| target_indexed_base_reread::dispatch(name, args))
+        .or_else(|| later_local_operations::dispatch(name, args))
+        .or_else(|| mask_local_twice_set::dispatch(name, args))
+        .or_else(|| arm_increment_temp::dispatch(name, args))
+        .or_else(|| staged_store_inline::dispatch(name, args))
+        .or_else(|| countdown_guard_repairs::dispatch(name, args))
+        .or_else(|| constant_store_chain::dispatch(name, args))
+        .or_else(|| measured_branch_halfword_store::dispatch(name, args))
         .or_else(|| measured_kmc_boolean_loop_flag::dispatch(name, args))
         .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
         .or_else(|| measured_kmc_byte_cursor_return::dispatch(name, args))
