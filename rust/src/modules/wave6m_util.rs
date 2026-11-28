@@ -56,3 +56,33 @@ pub fn encode_variants(v: Option<Vec<(String, Text)>>) -> String {
         None => "ni".into(),
     }
 }
+
+/// `text.replace(from, to)` (all occurrences; `from` non-empty).
+pub fn replace_all(text: &[char], from: &[char], to: &[char]) -> Text {
+    let mut out = vec![];
+    let mut i = 0;
+    while i < text.len() {
+        if !from.is_empty() && text[i..].starts_with(from) {
+            out.extend_from_slice(to);
+            i += from.len();
+        } else {
+            out.push(text[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// `text.find(needle, start, end)`: the first match lying wholly in `text[start:end]`.
+pub fn find_in(text: &[char], needle: &[char], start: usize, end: usize) -> Option<usize> {
+    let end = end.min(text.len());
+    if needle.len() > end.saturating_sub(start) {
+        return None;
+    }
+    (start..=end - needle.len()).find(|&i| text[i..].starts_with(needle))
+}
+
+/// Concatenate pieces.
+pub fn cat(parts: &[&[char]]) -> Text {
+    parts.iter().flat_map(|p| p.iter().copied()).collect()
+}
