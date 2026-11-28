@@ -732,6 +732,15 @@ pub mod parameter_mask_drop_repairs;
 pub mod parameter_shape_repairs;
 pub mod parameter_test_scope;
 pub mod pattern_repairs;
+pub mod measured_loop_count_pointer;
+pub mod measured_word_drafts;
+pub mod guarded_assignment_head_hoist;
+pub mod float_bit_argument_repairs;
+pub mod unknown_symbol_offset_repairs;
+pub mod out_call_into_argument;
+pub mod else_if_chain_switch;
+pub mod flag_word_bitfield_repairs;
+pub mod scaled_offset_local;
 pub mod permuter_focus_lines;
 pub mod permuter_macro_effects;
 pub mod phantom_param_read;
@@ -1776,6 +1785,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("parameter_shape_repairs.") { parameter_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("parameter_test_scope.") { parameter_test_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pattern_repairs.") { pattern_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_loop_count_pointer.") { measured_loop_count_pointer::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_word_drafts.") { measured_word_drafts::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guarded_assignment_head_hoist.") { guarded_assignment_head_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_bit_argument_repairs.") { float_bit_argument_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("unknown_symbol_offset_repairs.") { unknown_symbol_offset_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("out_call_into_argument.") { out_call_into_argument::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("else_if_chain_switch.") { else_if_chain_switch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("flag_word_bitfield_repairs.") { flag_word_bitfield_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scaled_offset_local.") { scaled_offset_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("permuter_focus_lines.") { permuter_focus_lines::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("permuter_macro_effects.") { permuter_macro_effects::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phantom_param_read.") { phantom_param_read::dispatch(name, args) } else { None })
