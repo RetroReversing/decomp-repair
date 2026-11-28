@@ -178,6 +178,15 @@ pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
 pub mod near_repairs;
 pub mod negated_narrow_cast;
+pub mod adjacent_halfword_fields;
+pub mod measured_kmc_byte_and_message;
+pub mod dead_operand_accumulate;
+pub mod volatile_array_plain_repairs;
+pub mod stored_address_write;
+pub mod unsigned_minus_one;
+pub mod once_flag_volatile;
+pub mod halfword_sign_repairs;
+pub mod labeled_store_scope;
 pub mod offset_cursor_indexed_loop;
 pub mod opaque_symbol_base;
 pub mod operand_focus;
@@ -436,6 +445,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_value_shadows::dispatch(name, args))
         .or_else(|| near_repairs::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
+        .or_else(|| adjacent_halfword_fields::dispatch(name, args))
+        .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
+        .or_else(|| dead_operand_accumulate::dispatch(name, args))
+        .or_else(|| volatile_array_plain_repairs::dispatch(name, args))
+        .or_else(|| stored_address_write::dispatch(name, args))
+        .or_else(|| unsigned_minus_one::dispatch(name, args))
+        .or_else(|| once_flag_volatile::dispatch(name, args))
+        .or_else(|| halfword_sign_repairs::dispatch(name, args))
+        .or_else(|| labeled_store_scope::dispatch(name, args))
         .or_else(|| offset_cursor_indexed_loop::dispatch(name, args))
         .or_else(|| opaque_symbol_base::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
