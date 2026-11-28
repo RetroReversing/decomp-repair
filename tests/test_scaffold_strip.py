@@ -185,3 +185,53 @@ def test_unfence_opens_every_fence_without_its_own_break_and_plain_strips_too():
     plain = s.plain(arms, 'f')
     assert 'while (0)' not in plain and 'else' not in plain and 'g = 1;' in plain
     assert s.plain('int g;\nvoid f(void) {\n    g = 1;\n}\n', 'f') is None
+
+
+def test_strips_volatile_scalar_locals_and_dead_inner_shadows():
+    polluted = """int check(int);
+int decide(int mode, int x)
+{
+    unsigned char r2;
+    unsigned char f4;
+    f4 = 0;
+    if (mode == 0)
+    {
+        volatile char f4;
+        if (x > 0)
+        {
+            f4 = 1;
+        }
+        if (f4)
+        {
+            return 2;
+        }
+        return 1;
+    }
+    else if (mode == 1)
+    {
+        unsigned char r2;
+        r2 = check(x);
+        if (r2)
+        {
+            return 3;
+        }
+    }
+    return 0;
+}
+"""
+    cleaned = s.plain(polluted, 'decide')
+    assert cleaned is not None
+    assert 'volatile' not in cleaned
+    assert cleaned.count('unsigned char r2;') == 1
+    assert cleaned.count('f4;') == 1
+
+    # Preserves inner shadow when outer variable is read after the inner block or when truncation could matter.
+    live_after = polluted.replace('    return 0;\n', '    return f4;\n')
+    cleaned_live = s.plain(live_after, 'decide')
+    assert cleaned_live is not None
+    assert 'volatile' not in cleaned_live
+    assert 'char f4;' in cleaned_live  # outer `f4` is read after the block, so inner `f4` stays separate
+
+    # Preserves volatile pointer dereferences and volatile arrays (frame fillers).
+    mmio = 'void poll(void) {\n    volatile unsigned char pad[8];\n    *(volatile int *)0x80000000 = 1;\n}\n'
+    assert s.plain(mmio, 'poll') is None

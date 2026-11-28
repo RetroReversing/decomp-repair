@@ -143,6 +143,61 @@ def _returns_value(node):
     return any(_returns_value(child) for _, child in node.children())
 
 
+def _has_volatile_qual(node):
+    if 'volatile' in getattr(node, 'quals', ()):
+        return True
+    return any(_has_volatile_qual(child) for _, child in node.children())
+
+
+def _decl_volatiles_and_shadows(fn):
+    volatiles = set()
+    uninit_shadows = {}
+    params = set()
+    args = getattr(getattr(fn.decl, 'type', None), 'args', None)
+    for param in getattr(args, 'params', None) or ():
+        if getattr(param, 'name', None):
+            params.add(param.name)
+
+    def walk(node, enclosing, is_body_root=False):
+        kind = type(node).__name__
+        if kind == 'Compound':
+            local_names = set()
+            for item in node.block_items or ():
+                if type(item).__name__ == 'Decl' and getattr(item, 'name', None):
+                    if _has_volatile_qual(item):
+                        volatiles.add(item.name)
+                    if not is_body_root and item.name in enclosing and getattr(item, 'init', None) is None:
+                        uninit_shadows[item.name] = uninit_shadows.get(item.name, 0) + 1
+                    local_names.add(item.name)
+                else:
+                    walk(item, enclosing | local_names, False)
+            return
+        for _, child in node.children():
+            walk(child, enclosing, False)
+
+    if getattr(fn, 'body', None) is not None:
+        walk(fn.body, params, True)
+    return volatiles, uninit_shadows
+
+
+def protect_local_decls(original, failure):
+    """Reject newly injected `volatile` local qualifiers and uninitialized inner declarations shadowing outer names."""
+    @wraps(original)
+    def call(fn, ast, indices, region, random):
+        old_volatiles, old_shadows = _decl_volatiles_and_shadows(fn)
+        result = original(fn, ast, indices, region, random)
+        for node in ast.ext:
+            if type(node).__name__ != 'FuncDef' or node.decl.name != fn.decl.name:
+                continue
+            new_volatiles, new_shadows = _decl_volatiles_and_shadows(node)
+            if new_volatiles - old_volatiles:
+                raise failure()
+            if any(count > old_shadows.get(name, 0) for name, count in new_shadows.items()):
+                raise failure()
+        return result
+    return call
+
+
 def supported_methods(methods):
     """Do not manufacture self reads or arithmetic cancellations to shape allocation."""
     # Native perm_add_self_assignment also inserts x++; x--;. Signed overflow,
@@ -744,8 +799,10 @@ def main() -> int:
                 if method.__name__ == "perm_inline":
                     return private_inline(method)
                 return method
-            candidate.randomizer.methods = [(wrap(guarded(method)), weight)
-                                             for method, weight in supported_methods(candidate.randomizer.methods)]
+            candidate.randomizer.methods = [
+                (wrap(protect_local_decls(guarded(method), RejectedRewrite)), weight)
+                for method, weight in supported_methods(candidate.randomizer.methods)
+            ]
         configure(cand)
         for _ in range(count * TRIES_PER_VARIANT):
             if len(seen) > count:
