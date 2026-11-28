@@ -60,6 +60,7 @@ pub mod branch_choice_ternary;
 pub mod branch_float_call_inline;
 pub mod branch_join_address_local;
 pub mod branch_slot_scope;
+pub mod buffer_address_repairs;
 pub mod buffer_read_for_param_compare;
 pub mod busy_wait_repairs;
 pub mod byte_field_macros;
@@ -1024,6 +1025,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("branch_float_call_inline.") { branch_float_call_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_join_address_local.") { branch_join_address_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_slot_scope.") { branch_slot_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("buffer_address_repairs.") { buffer_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("buffer_read_for_param_compare.") { buffer_read_for_param_compare::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("busy_wait_repairs.") { busy_wait_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_field_macros.") { byte_field_macros::dispatch(name, args) } else { None })
