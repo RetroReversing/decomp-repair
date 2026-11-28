@@ -1,0 +1,174 @@
+//! neighbour_globals_record.py: scalar globals the target reaches from one another's address, declared as members of one
+//! record. `variants(source, name, header, asm)` answers every case; `None` (`ni`) only where Python raises
+//! (`int(offset, 0)` of a decimal with a leading zero, or a number beyond 128 bits).
+use super::csource::splitlines;
+use super::integer_repair_support::{edit, view, View};
+use super::pattern_repairs::{finditer, group, re, re_m, slice, span, Edit};
+use super::wave3_m_util::int0;
+use super::cs;
+use std::collections::BTreeSet;
+
+type Text = Vec<char>;
+type Caps = Vec<Option<usize>>;
+
+const FAMILY: &str = "neighbour_globals_record";
+const LIMIT: usize = 4;
+
+fn size_of(kind: &str) -> Option<i128> {
+    Some(match kind {
+        "s8" | "u8" | "char" | "signed char" | "unsigned char" => 1,
+        "s16" | "u16" | "short" | "unsigned short" => 2,
+        "s32" | "u32" | "int" | "unsigned int" | "unsigned" | "f32" | "float" => 4,
+        _ => return None,
+    })
+}
+
+fn join_ws(t: &[char]) -> String {
+    t.iter().collect::<String>().split(|c: char| crate::scan::py_isspace(c)).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// `int(text, 0)` for an optionally negative `0x..`/decimal literal; `None`: Python raises or the value is huge.
+fn signed(t: &[char]) -> Option<i128> {
+    let (neg, rest) = if t.first() == Some(&'-') { (true, &t[1..]) } else { (false, t) };
+    let v = match int0(rest) { Ok(Some(v)) if v <= i128::MAX as u128 => v as i128, _ => return None };
+    Some(if neg { -v } else { v })
+}
+
+/// `_links(asm)`: the `(address, address)` pairs the assembly reaches one from the other.
+fn links(asm: &[char]) -> Option<BTreeSet<(i128, i128)>> {
+    let base_re = re(r"\baddiu\s+(\$\w+),\s*\1,\s*%lo\(D_([0-9A-Fa-f]{8})\)");
+    let access_re = re(r"\b(?:l[bh]u?|lw|lwc1|s[bhw]|swc1)\s+\$\w+,\s*(-?(?:0[xX][0-9a-fA-F]+|\d+))\((\$\w+)\)");
+    let writes_re = re(r"^\s*(?:/\*.*?\*/)?\s*(?!s[bhwd]\b|swc1\b|sdc1\b|b|j|nop)[a-z][\w.]*\s+(\$\w+)\b");
+    let mut held: Vec<(Text, i128)> = vec![];
+    let mut found = BTreeSet::new();
+    for line in splitlines(asm) {
+        if let Some(b) = base_re.search(line, 0) {
+            let reg = group(line, &b, 1).to_vec();
+            let addr = i128::from_str_radix(&group(line, &b, 2).iter().collect::<String>(), 16).unwrap();
+            if let Some(e) = held.iter_mut().find(|e| e.0 == reg) { e.1 = addr; } else { held.push((reg, addr)); }
+            continue;
+        }
+        if let Some(a) = access_re.search(line, 0) {
+            let reg = group(line, &a, 2);
+            if let Some(h) = held.iter().find(|e| e.0 == reg) {
+                let offset = signed(group(line, &a, 1))?;
+                if offset != 0 { found.insert((h.1, h.1 + offset)); }
+            }
+        }
+        if let Some(w) = writes_re.match_at(line, 0) {
+            let reg = group(line, &w, 1);
+            held.retain(|e| e.0 != reg);
+        }
+    }
+    Some(found)
+}
+
+fn groups_of(links: &BTreeSet<(i128, i128)>, known: &[(i128, Caps)]) -> Vec<BTreeSet<i128>> {
+    let mut groups: Vec<BTreeSet<i128>> = vec![];
+    for pair in links {
+        if !(known.iter().any(|k| k.0 == pair.0) && known.iter().any(|k| k.0 == pair.1)) { continue }
+        let mut joined: BTreeSet<i128> = [pair.0, pair.1].into_iter().collect();
+        let hit: Vec<BTreeSet<i128>> = groups.iter().filter(|g| g.iter().any(|x| joined.contains(x))).cloned().collect();
+        for g in hit {
+            joined.extend(g.iter().copied());
+            let at = groups.iter().position(|x| *x == g).unwrap();
+            groups.remove(at);
+        }
+        groups.push(joined);
+    }
+    groups.sort_by_key(|g| *g.iter().next().unwrap());
+    groups
+}
+
+/// `_members(group, known)`: the record's body, `None` when a member's size runs into the next one.
+fn members(group: &BTreeSet<i128>, hits: &dyn Fn(i128) -> (String, Text), ) -> Option<String> {
+    let base = *group.iter().next().unwrap();
+    let (mut lines, mut at) = (vec![], 0i128);
+    for &address in group {
+        let kind = hits(address).0;
+        let size = size_of(&kind).unwrap();
+        let offset = address - base;
+        if offset < at || offset % size != 0 { return None }
+        if offset > at { lines.push(format!("    u8 pad{at:X}[0x{:X}];", offset - at)); }
+        lines.push(format!("    {kind} unk{offset:X};"));
+        at = offset + size;
+    }
+    Some(lines.join("\n"))
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Option<Vec<(Text, Text)>> {
+    let Some(part) = view(source, name) else { return Some(vec![]) };
+    if asm.is_empty() { return Some(vec![]) }
+    let clean = &part.clean;
+    let extern_re = re_m(r"^[ \t]*extern[ \t]+((?:(?:un)?signed[ \t]+)?[A-Za-z_]\w*)[ \t]+(D_([0-9A-Fa-f]{8}))[ \t]*;[ \t]*\n?");
+    let mut known: Vec<(i128, Caps)> = vec![];
+    for hit in finditer(&extern_re, clean, 0, part.opening) {
+        let glob: String = group(clean, &hit, 2).iter().collect();
+        if size_of(&join_ws(group(clean, &hit, 1))).is_none() || re(&format!(r"\b{glob}\b")).search(header, 0).is_some() { continue }
+        if finditer(&re_m(&format!(r"^[ \t]*extern\b[^;\n]*\b{glob}\b")), clean, 0, clean.len()).len() != 1 { continue }
+        if re(&format!(r"\b(?:[su](?:8|16|32)|f32|int|char|short)\s+\**\s*{glob}\b")).search(slice(clean, part.opening, part.end), 0).is_some() { continue }
+        let address = i128::from_str_radix(&group(clean, &hit, 3).iter().collect::<String>(), 16).unwrap();
+        if let Some(e) = known.iter_mut().find(|e| e.0 == address) { e.1 = hit; } else { known.push((address, hit)); }
+    }
+    // (a use in another function of the same source would be left naming a member the record replaced)
+    known = known.into_iter().filter(|(_, hit)| {
+        let (s, e) = span(hit, 0);
+        let mut outside = clean[..s].to_vec();
+        outside.extend_from_slice(slice(clean, e, part.opening));
+        outside.extend_from_slice(slice(clean, part.end, clean.len()));
+        re(&format!(r"\b{}\b", group(clean, hit, 2).iter().collect::<String>())).search(&outside, 0).is_none()
+    }).collect();
+    let found = links(asm)?;
+    let groups: Vec<BTreeSet<i128>> = groups_of(&found, &known).into_iter().take(LIMIT).collect();
+    let mut chosen: Vec<Vec<Edit>> = vec![];
+    for g in &groups {
+        if let Some(edits) = group_edits(source, &part, g, &known) { if !edits.is_empty() { chosen.push(edits); } }
+    }
+    let mut out: Vec<(Text, Text)> = chosen.iter().map(|e| (cs(FAMILY), edit(source, e))).collect();
+    if chosen.len() > 1 {
+        let all: Vec<Edit> = chosen.iter().flatten().cloned().collect();
+        out.push((cs(FAMILY), edit(source, &all)));
+    }
+    Some(out)
+}
+
+fn group_edits(source: &[char], part: &View, group_: &BTreeSet<i128>, known: &[(i128, Caps)]) -> Option<Vec<Edit>> {
+    let clean = &part.clean;
+    let find = |a: i128| known.iter().find(|k| k.0 == a).map(|k| &k.1).unwrap();
+    let lowest = *group_.iter().next().unwrap();
+    let base: String = group(clean, find(lowest), 2).iter().collect();
+    let body = members(group_, &|a| (join_ws(group(clean, find(a), 1)), group(clean, find(a), 2).to_vec()))?;
+    let record = format!("Record_{base}");
+    if re(&format!(r"\b{record}\b")).search(source, 0).is_some() { return None }
+    let first = group_.iter().min_by_key(|a| span(find(**a), 0).0).unwrap();
+    let mut edits: Vec<Edit> = vec![];
+    for &address in group_ {
+        let hit = find(address);
+        let text = if address == *first { cs(&format!("typedef struct {{\n{body}\n}} {record};\nextern {record} {base};\n")) } else { vec![] };
+        let (hs, he) = span(hit, 0);
+        edits.push((hs, he, text));
+        let member = cs(&format!("{base}.unk{:X}", address - lowest));
+        let name: String = group(clean, hit, 2).iter().collect();
+        let region = &clean[..part.end.min(clean.len())];
+        for u in finditer(&re(&format!(r"(?<![\w.>]){name}\b")), region, 0, region.len()) {
+            let (us, ue) = span(&u, 0);
+            if us > part.opening { edits.push((us, ue, member.clone())); }
+        }
+    }
+    Some(edits)
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "neighbour_globals_record.variants" => {
+            let header = a.get(2).map_or(vec![], |x| text(x));
+            let asm = a.get(3).map_or(vec![], |x| text(x));
+            Some(match variants(&text(a[0]), &text(a[1]), &header, &asm) {
+                Some(v) => list(&v, |(f, t)| tuple(&[s(f), s(t)])),
+                None => "ni".into(),
+            })
+        }
+        _ => None,
+    }
+}
