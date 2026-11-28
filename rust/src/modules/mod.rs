@@ -48,6 +48,8 @@ pub mod command_post_increment;
 pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
+pub mod element_member_walk;
+pub mod param_address_local_repairs;
 pub mod narrow_copy_source_swap;
 pub mod local_record_read_first;
 pub mod condition_value_reuse;
@@ -437,6 +439,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| compound_operand_split::dispatch(name, args))
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
+        .or_else(|| element_member_walk::dispatch(name, args))
+        .or_else(|| param_address_local_repairs::dispatch(name, args))
         .or_else(|| narrow_copy_source_swap::dispatch(name, args))
         .or_else(|| local_record_read_first::dispatch(name, args))
         .or_else(|| condition_value_reuse::dispatch(name, args))
