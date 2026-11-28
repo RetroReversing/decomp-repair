@@ -334,6 +334,7 @@ pub mod step_into_both_arms;
 pub mod storage_scope_repairs;
 pub mod store_across_step;
 pub mod store_flag_compare_inline;
+pub mod store_operand_temps;
 pub mod store_reload_volatile;
 pub mod stored_address_write;
 pub mod stored_field_local_value;
@@ -718,6 +719,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| storage_scope_repairs::dispatch(name, args))
         .or_else(|| store_across_step::dispatch(name, args))
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
+        .or_else(|| store_operand_temps::dispatch(name, args))
         .or_else(|| store_reload_volatile::dispatch(name, args))
         .or_else(|| stored_address_write::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
