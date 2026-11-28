@@ -80,6 +80,7 @@ pub mod constant_store_chain;
 pub mod constant_term_stage;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
+pub mod measured_command_word_schedule;
 pub mod float_zero_local_repairs;
 pub mod copy_back_repairs;
 pub mod post_loop_copy;
@@ -620,6 +621,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_term_stage::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| copy_back_drop::dispatch(name, args))
+        .or_else(|| measured_command_word_schedule::dispatch(name, args))
         .or_else(|| float_zero_local_repairs::dispatch(name, args))
         .or_else(|| copy_back_repairs::dispatch(name, args))
         .or_else(|| post_loop_copy::dispatch(name, args))
