@@ -210,6 +210,7 @@ pub mod float_clamp_reads;
 pub mod float_comparisons_shared_arm;
 pub mod float_constant_local_reuse;
 pub mod float_cube_square_stage;
+pub mod float_field_multiply_stage;
 pub mod float_literal_chain;
 pub mod float_literal_local_stage;
 pub mod float_literal_locals;
@@ -1030,6 +1031,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_comparisons_shared_arm.") { float_comparisons_shared_arm::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_constant_local_reuse.") { float_constant_local_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_cube_square_stage.") { float_cube_square_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_field_multiply_stage.") { float_field_multiply_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_literal_chain.") { float_literal_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_literal_local_stage.") { float_literal_local_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_literal_locals.") { float_literal_locals::dispatch(name, args) } else { None })
