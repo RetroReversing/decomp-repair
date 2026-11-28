@@ -212,6 +212,7 @@ pub mod guarded_copy_merge;
 pub mod guarded_do_for_repairs;
 pub mod guarded_offset_index;
 pub mod guarded_pointer_copy;
+pub mod guarded_shared_case_recovery;
 pub mod halfword_byte_pair_split;
 pub mod halfword_countdown_shapes;
 pub mod halfword_pair_word_test;
@@ -891,6 +892,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guarded_do_for_repairs::dispatch(name, args))
         .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| guarded_pointer_copy::dispatch(name, args))
+        .or_else(|| guarded_shared_case_recovery::dispatch(name, args))
         .or_else(|| halfword_byte_pair_split::dispatch(name, args))
         .or_else(|| halfword_countdown_shapes::dispatch(name, args))
         .or_else(|| halfword_pair_word_test::dispatch(name, args))
