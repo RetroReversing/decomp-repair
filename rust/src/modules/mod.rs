@@ -259,6 +259,7 @@ pub mod joined_call_arm_split;
 pub mod jutil;
 pub mod labeled_store_scope;
 pub mod large_switch_drafts;
+pub mod last_use_shift_in_place;
 pub mod later_local_operations;
 pub mod later_local_phases;
 pub mod later_test_sum_stage;
@@ -940,6 +941,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| joined_call_arm_split::dispatch(name, args))
         .or_else(|| labeled_store_scope::dispatch(name, args))
         .or_else(|| large_switch_drafts::dispatch(name, args))
+        .or_else(|| last_use_shift_in_place::dispatch(name, args))
         .or_else(|| later_local_operations::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| later_test_sum_stage::dispatch(name, args))
