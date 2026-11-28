@@ -20,12 +20,12 @@ fn called(body: &[char]) -> BTreeMap<Text, usize> {
     counts
 }
 
-fn defined(source: &[char]) -> BTreeSet<Text> {
+pub fn defined(source: &[char]) -> BTreeSet<Text> {
     re_m(&format!(r"^[^\n;]*?\b({IDENT})[ \t]*\([^;{{}}]*\)[ \t\n]*\{{"))
         .find_all(source).iter().map(|m| group(source, m, 1).to_vec()).collect()
 }
 
-fn pairs(source: &[char], body: &[char], asm: &[char], name: &[char]) -> Vec<(Text, Text)> {
+pub fn pairs(source: &[char], body: &[char], asm: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut targets: BTreeMap<Text, usize> = BTreeMap::new();
     for hit in re(r"\bjal[ \t]+([A-Za-z_?][\w$.?]*)").find_all(asm) {
         let g = group(asm, &hit, 1);
