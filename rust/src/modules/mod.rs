@@ -309,6 +309,7 @@ pub mod init_placement_repairs;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod inline_param_byte_copy;
+pub mod inline_reused_float_expression;
 pub mod inode_cache_drafts;
 pub mod inplace_field_copy;
 pub mod integer_abi;
@@ -1129,6 +1130,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("init_store_before_loads.") { init_store_before_loads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_float_vector_scale.") { inline_float_vector_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_param_byte_copy.") { inline_param_byte_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("inline_reused_float_expression.") { inline_reused_float_expression::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inode_cache_drafts.") { inode_cache_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inplace_field_copy.") { inplace_field_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_abi.") { integer_abi::dispatch(name, args) } else { None })
