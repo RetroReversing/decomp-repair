@@ -648,6 +648,7 @@ pub mod unsigned_rate_division_scope;
 pub mod unsigned_shift_repairs;
 pub mod unsigned_switch_repairs;
 pub mod unused_parameter_insert;
+pub mod value_range_repairs;
 pub mod value_repairs;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
@@ -1325,6 +1326,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| unsigned_shift_repairs::dispatch(name, args))
         .or_else(|| unsigned_switch_repairs::dispatch(name, args))
         .or_else(|| unused_parameter_insert::dispatch(name, args))
+        .or_else(|| value_range_repairs::dispatch(name, args))
         .or_else(|| value_repairs::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| void_pointer_drafts::dispatch(name, args))
