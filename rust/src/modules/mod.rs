@@ -195,6 +195,7 @@ pub mod global_read_via_base;
 pub mod global_record_copy_repairs;
 pub mod global_site_forms;
 pub mod global_store_forward;
+pub mod global_store_repairs;
 pub mod goto_loop_repairs;
 pub mod goto_tail_order_repairs;
 pub mod guard_compare_first;
@@ -877,6 +878,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_record_copy_repairs::dispatch(name, args))
         .or_else(|| global_site_forms::dispatch(name, args))
         .or_else(|| global_store_forward::dispatch(name, args))
+        .or_else(|| global_store_repairs::dispatch(name, args))
         .or_else(|| goto_loop_repairs::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
         .or_else(|| guard_compare_first::dispatch(name, args))
