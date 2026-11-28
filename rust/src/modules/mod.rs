@@ -13,6 +13,7 @@ pub mod address_global_pointer;
 pub mod address_local_scope_sink;
 pub mod address_store_value_read;
 pub mod adjacent_array_store_order;
+pub mod inode_cache_drafts;
 pub mod identical_arm_split;
 pub mod adjacent_halfword_fields;
 pub mod aligned_relocation_names;
@@ -691,6 +692,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
         .or_else(|| adjacent_array_store_order::dispatch(name, args))
+        .or_else(|| inode_cache_drafts::dispatch(name, args))
         .or_else(|| identical_arm_split::dispatch(name, args))
         .or_else(|| adjacent_halfword_fields::dispatch(name, args))
         .or_else(|| aligned_relocation_names::dispatch(name, args))
