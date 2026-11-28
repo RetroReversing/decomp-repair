@@ -169,6 +169,7 @@ pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
 pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
+pub mod loop_shape_repairs;
 pub mod loop_storage_shapes;
 pub mod loop_table_slot_pointers;
 pub mod loop_vector_shapes;
@@ -554,6 +555,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_index_inline_guard::dispatch(name, args))
         .or_else(|| loop_preheader_role_reuse::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
+        .or_else(|| loop_shape_repairs::dispatch(name, args))
         .or_else(|| loop_storage_shapes::dispatch(name, args))
         .or_else(|| loop_table_slot_pointers::dispatch(name, args))
         .or_else(|| loop_vector_shapes::dispatch(name, args))
