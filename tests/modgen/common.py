@@ -13,3 +13,11 @@ def c_text(rng, tokens=12):
         out.append(rng.choice(C_WORDS) if rng.random() < .6 else rng.choice(C_POOL))
         out.append(rng.choice([" ", "", "\n", "  "]))
     return "".join(out)
+
+
+def mutate(rng, src, edits, rounds=(0, 0, 1, 1, 2)):
+    """`src` with a few of the (old, new) string replacements applied (each once), so a repair's templates fire most of the time."""
+    for _ in range(rng.choice(rounds)):
+        old, new = rng.choice(edits)
+        src = src.replace(old, new, 1)
+    return src
