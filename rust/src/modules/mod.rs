@@ -518,6 +518,7 @@ pub mod volatile_cast_unpin;
 pub mod volatile_global_plain_repairs;
 pub mod volatile_member_pin;
 pub mod volatile_output_parameter_plain;
+pub mod volatile_read_inline_repairs;
 pub mod volatile_stack_struct_drop;
 pub mod wave3_i_util;
 pub mod wave3_m_util;
@@ -1050,6 +1051,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| volatile_global_plain_repairs::dispatch(name, args))
         .or_else(|| volatile_member_pin::dispatch(name, args))
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
+        .or_else(|| volatile_read_inline_repairs::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
         .or_else(|| wide_constant_shift_split::dispatch(name, args))
         .or_else(|| wide_return_prototype::dispatch(name, args))
