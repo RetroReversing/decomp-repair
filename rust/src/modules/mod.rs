@@ -17,6 +17,7 @@ pub mod difflib;
 pub mod eq_or_ne_switch;
 pub mod expression_recipes;
 pub mod float_local_safety;
+pub mod frame_slot_read_back;
 pub mod frame_tail_spill_unwrap;
 pub mod halfword_store_scheduling;
 pub mod helper_live_arguments;
@@ -77,6 +78,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
+        .or_else(|| frame_slot_read_back::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| helper_live_arguments::dispatch(name, args))
