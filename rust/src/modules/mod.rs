@@ -7,6 +7,15 @@ pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod abs_idiom;
+pub mod stack_record_repairs;
+pub mod narrow_test_share_repairs;
+pub mod statement_weight_scope;
+pub mod u64_pair_libcall;
+pub mod held_mask_constant;
+pub mod guarded_retry_loop;
+pub mod guarded_empty_switch_case;
+pub mod result_field_reread;
+pub mod evidence_repairs;
 pub mod accumulation_run_scope;
 pub mod add_helper_operand_swap;
 pub mod address_global_pointer;
@@ -747,6 +756,15 @@ pub mod zero_index_member;
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| abs_idiom::dispatch(name, args))
+        .or_else(|| stack_record_repairs::dispatch(name, args))
+        .or_else(|| narrow_test_share_repairs::dispatch(name, args))
+        .or_else(|| statement_weight_scope::dispatch(name, args))
+        .or_else(|| u64_pair_libcall::dispatch(name, args))
+        .or_else(|| held_mask_constant::dispatch(name, args))
+        .or_else(|| guarded_retry_loop::dispatch(name, args))
+        .or_else(|| guarded_empty_switch_case::dispatch(name, args))
+        .or_else(|| result_field_reread::dispatch(name, args))
+        .or_else(|| evidence_repairs::dispatch(name, args))
         .or_else(|| accumulation_run_scope::dispatch(name, args))
         .or_else(|| add_helper_operand_swap::dispatch(name, args))
         .or_else(|| address_global_pointer::dispatch(name, args))
