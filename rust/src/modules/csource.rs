@@ -80,12 +80,12 @@ pub fn splitlines(t: &[char]) -> Vec<&[char]> {
     }).collect()
 }
 
-fn starts_at(t: &[char], at: usize, p: &str) -> bool {
+pub fn starts_at(t: &[char], at: usize, p: &str) -> bool {
     let p = cs(p);
     t.len() >= at + p.len() && t[at..at + p.len()] == p[..]
 }
 
-fn grp<'a>(t: &'a [char], c: &[Option<usize>], n: usize) -> Option<&'a [char]> {
+pub fn grp<'a>(t: &'a [char], c: &[Option<usize>], n: usize) -> Option<&'a [char]> {
     match (c[2 * n], c[2 * n + 1]) {
         (Some(a), Some(b)) => Some(&t[a..b]),
         _ => None,
@@ -93,7 +93,7 @@ fn grp<'a>(t: &'a [char], c: &[Option<usize>], n: usize) -> Option<&'a [char]> {
 }
 
 /// `re.sub(pattern, repl, text)` for a pattern that never matches empty.
-fn sub(re: &Regex, t: &[char], repl: &[char]) -> Vec<char> {
+pub fn sub(re: &Regex, t: &[char], repl: &[char]) -> Vec<char> {
     let mut out = vec![];
     let mut at = 0;
     for m in re.find_all(t) {
@@ -323,7 +323,7 @@ fn marker_rx() -> &'static Regex {
     RE.get_or_init(|| rx(&[&cs(r"//\s*(?:FUNCTION|STUB|TEMPLATE|SYNTHETIC|LIBRARY|GLOBAL|VTABLE|STRING|LINE):")], 0))
 }
 
-fn ends_with(t: &[char], p: &str) -> bool {
+pub fn ends_with(t: &[char], p: &str) -> bool {
     let p = cs(p);
     t.len() >= p.len() && t[t.len() - p.len()..] == p[..]
 }
@@ -487,7 +487,7 @@ pub fn both(a: Tri, b: Tri) -> Tri {
 }
 pub fn negated(a: Tri) -> Tri { a.map(|x| !x) }
 
-fn decimal_value(c: char) -> u32 {
+pub fn decimal_value(c: char) -> u32 {
     if c.is_ascii() { return c as u32 - '0' as u32; }
     let cp = c as u32;
     for &(lo, hi) in crate::unicode_tables::DECIMAL.iter() {
@@ -684,4 +684,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "csource.surely_compiled" => match surely_compiled(&text(a[0]), int(a[1]), &set(a[2])) { Some(v) => b(v), None => "ni".into() },
         _ => return None,
     })
+}
+
+/// `re.sub(pattern, f, text)` with a function replacement: `f(text, captures)` gives each match's replacement.
+pub fn sub_with(re: &Regex, t: &[char], mut f: impl FnMut(&[char], &[Option<usize>]) -> Vec<char>) -> Vec<char> {
+    let mut out = vec![];
+    let mut at = 0;
+    for m in re.find_all(t) {
+        let (a, b) = (m[0].unwrap(), m[1].unwrap());
+        out.extend_from_slice(&t[at..a]);
+        out.extend(f(t, &m));
+        at = b;
+    }
+    out.extend_from_slice(&t[at..]);
+    out
+}
+
+/// Python slice `t[a:b]` for non-negative `a`, `b` (clipped; empty when `a >= b`).
+pub fn sl(t: &[char], a: usize, b: usize) -> &[char] {
+    let (a, b) = (a.min(t.len()), b.min(t.len()));
+    if a >= b { &t[0..0] } else { &t[a..b] }
 }
