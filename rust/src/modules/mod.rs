@@ -363,6 +363,7 @@ pub mod temp_operand_stage;
 pub mod temporary_repairs;
 pub mod ternary_call_arms;
 pub mod ternary_min_max_orientation;
+pub mod ternary_result_branches;
 pub mod unit_term_product;
 pub mod unknown32_float_repairs;
 pub mod unsigned_constant_divide;
@@ -755,6 +756,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| temporary_repairs::dispatch(name, args))
         .or_else(|| ternary_call_arms::dispatch(name, args))
         .or_else(|| ternary_min_max_orientation::dispatch(name, args))
+        .or_else(|| ternary_result_branches::dispatch(name, args))
         .or_else(|| unit_term_product::dispatch(name, args))
         .or_else(|| unknown32_float_repairs::dispatch(name, args))
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
