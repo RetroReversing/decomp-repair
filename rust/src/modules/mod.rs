@@ -10,6 +10,15 @@ pub mod abs_idiom;
 pub mod accumulation_run_scope;
 pub mod add_helper_operand_swap;
 pub mod address_global_pointer;
+pub mod measured_kmc_byte_stride;
+pub mod switch_tail_arm_order;
+pub mod volatile_compare_sides;
+pub mod call_site_prototype_repairs;
+pub mod volatile_read_subset_unpin;
+pub mod walk_exit_global_reload;
+pub mod byte_offset_on_pointer;
+pub mod field_width_repairs;
+pub mod address_param_copy_repairs;
 pub mod address_local_scope_sink;
 pub mod address_store_value_read;
 pub mod adjacent_array_store_order;
@@ -687,6 +696,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| accumulation_run_scope::dispatch(name, args))
         .or_else(|| add_helper_operand_swap::dispatch(name, args))
         .or_else(|| address_global_pointer::dispatch(name, args))
+        .or_else(|| measured_kmc_byte_stride::dispatch(name, args))
+        .or_else(|| switch_tail_arm_order::dispatch(name, args))
+        .or_else(|| volatile_compare_sides::dispatch(name, args))
+        .or_else(|| call_site_prototype_repairs::dispatch(name, args))
+        .or_else(|| volatile_read_subset_unpin::dispatch(name, args))
+        .or_else(|| walk_exit_global_reload::dispatch(name, args))
+        .or_else(|| byte_offset_on_pointer::dispatch(name, args))
+        .or_else(|| field_width_repairs::dispatch(name, args))
+        .or_else(|| address_param_copy_repairs::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
         .or_else(|| adjacent_array_store_order::dispatch(name, args))
