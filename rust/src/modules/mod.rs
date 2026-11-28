@@ -7,6 +7,7 @@ pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod abs_idiom;
+pub mod asm_symbol_access_type;
 pub mod member_store_hoist;
 pub mod division_in_place;
 pub mod preheader_order_repairs;
@@ -835,6 +836,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("preheader_order_repairs.") { preheader_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("division_in_place.") { division_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_store_hoist.") { member_store_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("asm_symbol_access_type.") { asm_symbol_access_type::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("abs_idiom.") { abs_idiom::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulation_run_scope.") { accumulation_run_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("add_helper_operand_swap.") { add_helper_operand_swap::dispatch(name, args) } else { None })
