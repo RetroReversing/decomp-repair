@@ -62,8 +62,8 @@ fn runs(body_start: usize, end: usize, clean: &[char]) -> Option<Vec<Vec<Caps>>>
     Some(out)
 }
 
-/// `_declarations(clean, opening, end, run)`: the declaration of each destination, `None` when a record would break a use.
-fn declarations(clean: &[char], opening: usize, end: usize, run: &[Caps]) -> Option<Vec<Caps>> {
+/// `_declarations(clean, opening, end, run, same)`: the declaration of each destination, `None` when a record would break a use.
+fn declarations(clean: &[char], opening: usize, end: usize, run: &[Caps], same: &[Vec<Caps>]) -> Option<Vec<Caps>> {
     let mut found = vec![];
     for (position, c) in run.iter().enumerate() {
         let dest = e(grp(clean, c, 2).unwrap());
@@ -73,10 +73,13 @@ fn declarations(clean: &[char], opening: usize, end: usize, run: &[Caps]) -> Opt
             return None;
         }
         let (ds, de) = span(&declared[0], 0);
-        let (cs_, ce) = span(c, 0);
         for u in re(&format!(r"\b{dest}\b")).find_all(slice(clean, opening, end)) {
             let at = opening + u[0].unwrap();
-            if (ds <= at && at < de) || (cs_ <= at && at < ce) {
+            let in_copy = std::iter::once(run).chain(same.iter().map(|r| r.as_slice())).any(|other| {
+                let (os, oe) = span(&other[position], 0);
+                os <= at && at < oe
+            });
+            if (ds <= at && at < de) || in_copy {
                 continue;
             }
             if position != 0 || re(r"(?<!&)&\s*$").search(slice(clean, opening, at), 0).is_none() {
@@ -97,22 +100,44 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let (Some(opening), Some(end)) = (opening, end) else { return Some(vec![]) };
     let mut edits: Vec<Edit> = vec![];
     let mut sizes: Vec<usize> = vec![];
+    let mut groups: Vec<(Text, Vec<Vec<Caps>>)> = vec![];
     for run in runs(opening, end, &clean)? {
-        let Some(declared) = declarations(&clean, opening, end, &run) else { continue };
-        let first = &run[0];
-        let size = 4 * run.len();
+        let dest = grp(&clean, &run[0], 2).unwrap().to_vec();
+        match groups.iter_mut().find(|(d, _)| *d == dest) {
+            Some((_, rs)) => rs.push(run),
+            None => groups.push((dest, vec![run])),
+        }
+    }
+    let mut claimed: Vec<Text> = vec![];
+    for (dest_t, group_runs) in groups {
+        let words: Vec<Text> = group_runs[0].iter().map(|c| grp(&clean, c, 2).unwrap().to_vec()).collect();
+        if group_runs[1..].iter().any(|r| r.iter().map(|c| grp(&clean, c, 2).unwrap().to_vec()).collect::<Vec<_>>() != words)
+            || words.iter().any(|w| claimed.contains(w))
+        {
+            continue;
+        }
+        let Some(declared) = declarations(&clean, opening, end, &group_runs[0], &group_runs[1..]) else { continue };
+        for w in &words {
+            if !claimed.contains(w) {
+                claimed.push(w.clone());
+            }
+        }
+        let size = 4 * words.len();
         if !sizes.contains(&size) {
             sizes.push(size);
         }
         let record = format!("__repair_bytes{size}");
-        let base = grp(&clean, first, 3).unwrap();
-        let offset = num(grp(&clean, first, 4).unwrap())?;
-        let base_s: String = base.iter().collect();
-        let pointer = if offset != 0 { format!("((char *) {base_s} + 0x{offset:X})") } else { base_s };
-        let dest: String = grp(&clean, first, 2).unwrap().iter().collect();
-        let indent: String = grp(&clean, first, 1).unwrap().iter().collect();
-        let line = format!("{indent}{dest} = *({record} *) {pointer};\n");
-        edits.push((first[0].unwrap(), run.last().unwrap()[1].unwrap(), cs(&line)));
+        let dest: String = dest_t.iter().collect();
+        for run in &group_runs {
+            let first = &run[0];
+            let base = grp(&clean, first, 3).unwrap();
+            let offset = num(grp(&clean, first, 4).unwrap())?;
+            let base_s: String = base.iter().collect();
+            let pointer = if offset != 0 { format!("((char *) {base_s} + 0x{offset:X})") } else { base_s };
+            let indent: String = grp(&clean, first, 1).unwrap().iter().collect();
+            let line = format!("{indent}{dest} = *({record} *) {pointer};\n");
+            edits.push((first[0].unwrap(), run.last().unwrap()[1].unwrap(), cs(&line)));
+        }
         let (hs, he) = span(&declared[0], 0);
         let head = slice(source, hs, he);
         let lead: String = head.iter().take_while(|&&c| c == ' ' || c == '\t').collect();

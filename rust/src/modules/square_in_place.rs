@@ -32,6 +32,32 @@ fn jumps_back(clean: &[char], lo: usize, hi: usize, position: usize) -> bool {
     })
 }
 
+fn shifted(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Text, Text)> {
+    let shifted_re = re_m(r"^([ \t]*)([A-Za-z_]\w*)[ \t]*=[ \t]*(\([ \t]*u32[ \t]*\)[ \t]*)?\([ \t]*\2[ \t]*\*[ \t]*\2[ \t]*\)[ \t]*>>[ \t]*(0[xX][0-9a-fA-F]+|[0-9]+)[ \t]*;[ \t]*$");
+    let region = slice(clean, lo, hi);
+    let mut edits: Vec<(usize, usize, Text)> = vec![];
+    for found in finditer(&shifted_re, clean, lo, hi) {
+        let indent: String = grp(clean, &found, 1).unwrap().iter().collect();
+        let var: String = grp(clean, &found, 2).unwrap().iter().collect();
+        let cast = grp(clean, &found, 3);
+        let shift: String = grp(clean, &found, 4).unwrap().iter().collect();
+        let Some(decl) = re_m(&format!(r"^[ \t]*(s32|u32|int|long)\s+{var}\s*;")).search(region, 0) else { continue };
+        let dtype: String = grp(region, &decl, 1).unwrap().iter().collect();
+        let tail = if dtype == "u32" || cast.is_none() {
+            format!("{var} >>= {shift};")
+        } else {
+            format!("{var} = (u32) {var} >> {shift};")
+        };
+        edits.push((found[0].unwrap(), found[1].unwrap(), cs(&format!("{indent}{var} *= {var};\n{indent}{tail}"))));
+    }
+    let mut groups: Vec<Vec<(usize, usize, Text)>> = vec![];
+    if edits.len() > 1 {
+        groups.push(edits.clone());
+    }
+    groups.extend(edits.into_iter().map(|one| vec![one]));
+    groups.into_iter().take(LIMIT).map(|g| (cs(FAMILY), edit(source, &g))).collect()
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
@@ -42,7 +68,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     }
     let square = re(r"\(\s*([A-Za-z_]\w*)\s*\*\s*\1\s*\)");
     let line_re = re_m(r"^([ \t]*)((?:if[ \t]*\()?[^{}\n]*(?:;|\{))[ \t]*$");
-    let mut out = vec![];
+    let mut out = shifted(source, clean, lo, hi);
     for line in finditer(&line_re, clean, lo, hi) {
         let (ls, le) = (line[0].unwrap(), line[1].unwrap());
         let (ts, te) = (line[4].unwrap(), line[5].unwrap());
@@ -102,7 +128,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 }
             }
             out.push((cs(FAMILY), edit(source, &edits)));
-            if out.len() == LIMIT {
+            if out.len() >= LIMIT {
+                out.truncate(LIMIT);
                 return out;
             }
         }

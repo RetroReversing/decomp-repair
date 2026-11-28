@@ -123,8 +123,20 @@ pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char
         let actual: Vec<&[char]> = split_args(def_params).iter().map(|&(a, b)| slice(def_params, a, b)).collect();
         if !(1 <= actual.len() && actual.len() == declared.len() && declared.len() <= 8) { continue }
         if sites.iter().any(|&(a, b)| split_args(slice(clean, a, b)).len() != actual.len()) { continue }
-        let old: Vec<Option<Scalar>> = declared.iter().map(|p| scalar(&ty, p, &context, false)).collect();
-        let new: Vec<Option<Scalar>> = actual.iter().map(|p| scalar(&ty, p, &context, true)).collect();
+        let mut old: Vec<Option<Scalar>> = declared.iter().map(|p| scalar(&ty, p, &context, false)).collect();
+        let mut new: Vec<Option<Scalar>> = actual.iter().map(|p| scalar(&ty, p, &context, true)).collect();
+        let ptr_pat = cs(&format!(r"\s*(void\s*\*)\s*({IDENT})?\s*"));
+        for i in 0..declared.len() {
+            if old[i].is_none() && new[i].is_none() {
+                let (a, b) = (fullmatch(&[&ptr_pat], 0, declared[i]), fullmatch(&[&ptr_pat], 0, actual[i]));
+                if let (Some(a), Some(b)) = (a, b) {
+                    if let Some(bname) = grp(actual[i], &b, 2) {
+                        old[i] = Some(Scalar { ty: span(&a, 1), name: grp(declared[i], &a, 2).map(|n| n.to_vec()), spelling: "void *" });
+                        new[i] = Some(Scalar { ty: span(&b, 1), name: Some(bname.to_vec()), spelling: "void *" });
+                    }
+                }
+            }
+        }
         if old.iter().any(|o| o.is_none()) || new.iter().any(|o| o.is_none()) { continue }
         let (old, new): (Vec<Scalar>, Vec<Scalar>) = (old.into_iter().map(|o| o.unwrap()).collect(), new.into_iter().map(|o| o.unwrap()).collect());
         if old.iter().any(|p| p.name.as_deref() == Some(callee)) { continue }

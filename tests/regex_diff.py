@@ -60,14 +60,14 @@ class Gen:
             if op is C.LITERAL:
                 out.append(self.swap(chr(av)))
             elif op is C.NOT_LITERAL:
-                out.append(self.pick(lambda c: c != chr(av)))
+                out.append(self.pick(lambda c, av=av: c != chr(av)))
             elif op is C.ANY:
                 out.append(self.pick(lambda c: c != "\n" or self.flags & re.S))
             elif op is C.IN:
-                out.append(self.pick(lambda c: self.in_items(av, c)) if self.rng.random() < .5 or any(o is C.NEGATE for o, _ in av)
+                out.append(self.pick(lambda c, av=av: self.in_items(av, c)) if self.rng.random() < .5 or any(o is C.NEGATE for o, _ in av)
                            else self.from_set(av))
             elif op is C.CATEGORY:
-                out.append(self.pick(lambda c: self.cat(av, c)))
+                out.append(self.pick(lambda c, av=av: self.cat(av, c)))
             elif op is C.BRANCH:
                 out.append(self.run(self.rng.choice(av[1])))
             elif op is C.SUBPATTERN:

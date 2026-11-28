@@ -53,11 +53,27 @@ fn assigned(body: &[char], local: &str, copy: (usize, usize)) -> bool {
     false
 }
 
+/// `_jumps_back`.
+fn jumps_back(body: &[char]) -> bool {
+    let goto_re = re(&format!(r"\bgoto\b\s*({IDENT})?"));
+    for hit in finditer(&goto_re, body, 0, body.len()) {
+        let Some(ls) = hit[2] else { return true };
+        let le = hit[3].unwrap();
+        if ls == le { return true; }
+        let label = g(&body[ls..le]);
+        let after = &body[hit[1].unwrap()..];
+        if re(&format!(r"(?:[;{{}}]|^)\s*{label}\s*:(?!:)")).search(after, 0).is_none() {
+            return true;
+        }
+    }
+    false
+}
+
 fn singles(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let body = part.body();
     if re_m(r"\b(?:asm|__asm__|setjmp|longjmp)\b|^\s*#").search(body, 0).is_some() { return vec![]; }
-    let jumps = re(r"\bgoto\b").search(body, 0).is_some();
+    let jumps = jumps_back(body);
     let params = parameters(&part);
     if params.is_empty() { return vec![]; }
     let base = part.opening + 1;

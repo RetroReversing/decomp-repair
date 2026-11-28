@@ -109,10 +109,49 @@ fn split_pair(asm: &[char]) -> Option<bool> {
     Some(seen.iter().any(|(_, rows)| rows.iter().any(|(a, ra)| rows.iter().any(|(b, rb)| *b == a + 4 && rb != ra))))
 }
 
+fn symbol_atoms(text: &[char]) -> Option<Vec<(usize, usize, Text, i128, i128)>> {
+    let re = rx(&[&cs(&format!(r"(?:\A|(?<=[;{{}}]))\s*(D_[0-9A-F]{{8}})\s*=\s*({NUM})\s*;"))], 0);
+    let mut out = vec![];
+    for m in re.find_all(text) {
+        let sym = grp(text, &m, 1).to_vec();
+        let hex_str: String = sym[2..].iter().collect();
+        let addr = i128::from_str_radix(&hex_str, 16).ok()?;
+        let cst = int0(grp(text, &m, 2))?;
+        out.push((m[2].unwrap(), m[1].unwrap(), sym, addr, cst));
+    }
+    Some(out)
+}
+
+fn split_symbols(asm: &[char], first: &[char], second: &[char]) -> bool {
+    let re = rx(&[&cs(r"\bsw\s+\$(\w+)\s*,\s*%lo\(\s*(D_[0-9A-F]{8})\s*\)")], 0);
+    let mut low: HashSet<Text> = HashSet::new();
+    let mut high: HashSet<Text> = HashSet::new();
+    for m in re.find_all(asm) {
+        let reg = grp(asm, &m, 1).to_vec();
+        let sym = grp(asm, &m, 2);
+        if sym == first {
+            low.insert(reg);
+        } else if sym == second {
+            high.insert(reg);
+        }
+    }
+    let zero_a = cs("zero");
+    let zero_b = cs("0");
+    !low.is_empty()
+        && !high.is_empty()
+        && !low.contains(&zero_a)
+        && !low.contains(&zero_b)
+        && !high.contains(&zero_a)
+        && !high.contains(&zero_b)
+        && low.is_disjoint(&high)
+}
+
 fn store(base: &[char], offset: i128, constant: i128) -> Text {
     let value = if constant == 0 { "0".to_string() } else { format!("0x{constant:08X}{constant:08X}") };
     let b: String = base.iter().collect();
-    if offset != 0 {
+    if base.first() == Some(&'&') {
+        cs(&format!("*(s64 *) {b} = {value};"))
+    } else if offset != 0 {
         cs(&format!("M2C_FIELD({b}, s64 *, {offset}) = {value};"))
     } else {
         cs(&format!("*(s64 *){b} = {value};"))
@@ -126,13 +165,9 @@ fn slice(s: &[char], a: usize, b: usize) -> &[char] {
 }
 
 pub fn variants(source: &[char], asm: Option<&[char]>) -> Option<Vec<(Text, Text)>> {
-    if let Some(asm) = asm {
-        if !asm.is_empty() && !split_pair(asm)? {
-            return Some(vec![]);
-        }
-    }
     let text = mask(source);
-    let atoms = atoms(&text)?;
+    let has_asm = asm.is_some_and(|a| !a.is_empty());
+    let atoms = if !has_asm || split_pair(asm.unwrap())? { atoms(&text)? } else { vec![] };
     let mut sites: Vec<(usize, usize, Text)> = vec![];
     for first in &atoms {
         let (start, end, _, base, offset, constant) = first;
@@ -147,6 +182,26 @@ pub fn variants(source: &[char], asm: Option<&[char]>) -> Option<Vec<(Text, Text
                 continue;
             }
             sites.push((*start, second.1, store(base, *offset, *constant)));
+        }
+    }
+    if has_asm {
+        let symbols = symbol_atoms(&text)?;
+        let asm_t = asm.unwrap();
+        for w in symbols.windows(2) {
+            let (start, end, ref low, address, constant) = w[0];
+            let (after, stop, ref high, next_address, other) = w[1];
+            if address % 8 != 0
+                || next_address != address + 4
+                || constant != other
+                || !(0..=0x7FFFFFFF).contains(&constant)
+                || !text[end..after].iter().all(|&c| py_isspace(c))
+                || !split_symbols(asm_t, low, high)
+            {
+                continue;
+            }
+            let mut amp = vec!['&'];
+            amp.extend_from_slice(low);
+            sites.push((start, stop, store(&amp, 0, constant)));
         }
     }
     if sites.is_empty() {
@@ -166,7 +221,7 @@ pub fn variants(source: &[char], asm: Option<&[char]>) -> Option<Vec<(Text, Text
     };
     let mut kids: Vec<Text> = sites.iter().map(|s| apply(&[s])).collect();
     if sites.len() > 1 {
-        kids.push(apply(&sites.iter().collect::<Vec<_>>()));
+        kids.insert(0, apply(&sites.iter().collect::<Vec<_>>()));
     }
     let mut seen: HashSet<Text> = HashSet::new();
     let mut out = vec![];

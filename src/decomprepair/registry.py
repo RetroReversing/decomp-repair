@@ -43,7 +43,7 @@ import sys
 from dataclasses import dataclass
 from functools import lru_cache
 
-from . import rules
+from . import _rust_core, rules
 
 CONTEXT = ('source', 'name', 'header', 'arch', 'asm', 'flags', 'words', 'callees', 'tables')
 OPTIONAL = ('words', 'callees', 'tables')  # context a caller may not have yet: left out, the parameter's default is used
@@ -79,10 +79,13 @@ class Repair:
 
 
 def _make(module_name, declared):
+    variants = declared.get('variants')
+    if callable(variants):
+        variants = _rust_core.wrap_variants(module_name, variants)
     return Repair(
         module=module_name,
         families=tuple(declared.get('families', ())),
-        variants=declared.get('variants'),
+        variants=variants,
         needs=tuple(declared.get('needs', ('source', 'name'))),
         order=declared.get('order', DEFAULT_ORDER),
         lanes=tuple(declared.get('lanes', LANES)),

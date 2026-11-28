@@ -82,6 +82,89 @@ fn record(name: &str, fields: &[(i128, Text, i128)]) -> Text {
     cs(&format!("typedef struct {{ {} }} {};\n", lines.join(" "), name))
 }
 
+fn signless_width(k: &str) -> Option<i128> {
+    Some(match k {
+        "s8" | "u8" => 1,
+        "s16" | "u16" => 2,
+        "s32" | "u32" => 4,
+        _ => return None,
+    })
+}
+
+fn merged(clean: &[char], items: &[(usize, usize, i128, Text)]) -> Option<(Vec<(i128, Text)>, BTreeMap<usize, Text>)> {
+    let mut kinds: BTreeMap<i128, Vec<Text>> = BTreeMap::new();
+    for (_, _, offset, kind) in items {
+        kinds.entry(*offset).or_default().push(strip(kind).to_vec());
+    }
+    let mut mixed: BTreeSet<i128> = BTreeSet::new();
+    for (o, ks) in &kinds {
+        let distinct: BTreeSet<&Text> = ks.iter().collect();
+        let widths: BTreeSet<Option<i128>> = ks.iter().map(|k| signless_width(&t(k))).collect();
+        if distinct.len() > 1 && !widths.contains(&None) && widths.len() == 1 {
+            mixed.insert(*o);
+        }
+    }
+    if mixed.is_empty() {
+        return None;
+    }
+    let mut reads: BTreeMap<i128, Vec<Text>> = BTreeMap::new();
+    let mut stored: BTreeSet<usize> = BTreeSet::new();
+    let rmw = re(r"(?:[-+*/%|&^]|<<|>>)=");
+    for (hs, he, offset, kind) in items {
+        if !mixed.contains(offset) {
+            continue;
+        }
+        let after = super::pattern_repairs::lstrip(&clean[*he..]);
+        let before = super::pattern_repairs::rstrip(&clean[..*hs]);
+        let after_inc = after.starts_with(&['+', '+']) || after.starts_with(&['-', '-']);
+        let before_bad = (before.ends_with(&['+', '+']) || before.ends_with(&['-', '-']) || before.ends_with(&['&']))
+            && !before.ends_with(&['&', '&']);
+        if after_inc || before_bad || rmw.match_at(after, 0).is_some() {
+            return None;
+        }
+        if after.first() == Some(&'=') && after.get(1) != Some(&'=') {
+            stored.insert(*hs);
+        } else {
+            reads.entry(*offset).or_default().push(strip(kind).to_vec());
+        }
+    }
+    let mut chosen: BTreeMap<i128, Text> = BTreeMap::new();
+    for &o in &mixed {
+        let pool = reads.get(&o).filter(|r| !r.is_empty()).unwrap_or(&kinds[&o]);
+        let mut uniq: Vec<&Text> = vec![];
+        for k in pool {
+            if !uniq.contains(&k) {
+                uniq.push(k);
+            }
+        }
+        let best = uniq
+            .into_iter()
+            .fold(None::<(&Text, usize)>, |acc, k| {
+                let c = pool.iter().filter(|x| *x == k).count();
+                match acc {
+                    Some((_, best_c)) if c <= best_c => acc,
+                    _ => Some((k, c)),
+                }
+            })
+            .unwrap()
+            .0
+            .clone();
+        chosen.insert(o, best);
+    }
+    let mut casts: BTreeMap<usize, Text> = BTreeMap::new();
+    for (hs, _, offset, kind) in items {
+        let ks = strip(kind).to_vec();
+        if mixed.contains(offset) && !stored.contains(hs) && ks != chosen[offset] {
+            casts.insert(*hs, ks);
+        }
+    }
+    let unified: Vec<(i128, Text)> = items
+        .iter()
+        .map(|(_, _, o, k)| (*o, chosen.get(o).cloned().unwrap_or_else(|| k.clone())))
+        .collect();
+    Some((unified, casts))
+}
+
 /// `variants(source, name)`; `None`: Python would raise (see the module doc).
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(part) = view(source, name) else { return Some(vec![]) };
@@ -97,34 +180,61 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     outside.extend_from_slice(&part.clean[part.end..]);
     let touches_global = re(r"(?<![\w.>])(?:D_[0-9A-Fa-f]{6,8}|g[A-Z]\w*)\b").search(body, 0).is_some();
     let pointers: BTreeSet<Text> = re(&format!(r"typedef[^;{{}}]*\(\s*\*\s*({IDENT})\s*\)\s*\(")).find_all(source).iter().map(|m| group(source, m, 1).to_vec()).collect();
-    let mut found: Vec<(Text, Text, Vec<(i128, Text, i128)>, Vec<Edit>)> = vec![];
+    type Entry = (Text, Text, Vec<(i128, Text, i128)>, Vec<Edit>);
+    let mut found: Vec<Entry> = vec![];
+    let mut signless: Vec<Entry> = vec![];
     for (base, items) in &per {
         let offs: BTreeSet<i128> = items.iter().map(|i| i.2).collect();
         let be = t(&escape(base));
         if offs.len() < 2 || re(&format!(r"&\s*{be}\b")).search(body, 0).is_some() { continue }
         let stores = re(&format!(r"M2C_FIELD\(\s*{be}\s*,[^;=]*?\)\s*(?:[-+*/|&^]|<<|>>)?=(?!=)")).search(body, 0).is_some();
         if !(touches_global && stores) { continue }
-        let accesses: Vec<(i128, Text)> = items.iter().map(|i| (i.2, i.3.clone())).collect();
-        let Some((lay, raw)) = layout(&accesses, &pointers) else { continue };
         let rec = cs(&format!("PtrRec_{}", t(base)));
         if re(&format!(r"\b{}\b", t(&rec))).search(&outside, 0).is_some() { continue }
-        let spans: Vec<Edit> = items.iter().filter(|i| !raw.contains(&i.2))
-            .map(|i| (i.0, i.1, cs(&format!("(({} *) {})->f{:X}", t(&rec), t(base), i.2)))).collect();
-        found.push((base.clone(), rec, lay, spans));
+        let accesses: Vec<(i128, Text)> = items.iter().map(|i| (i.2, i.3.clone())).collect();
+        if let Some((lay, raw)) = layout(&accesses, &pointers) {
+            let spans: Vec<Edit> = items.iter().filter(|i| !raw.contains(&i.2))
+                .map(|i| (i.0, i.1, cs(&format!("(({} *) {})->f{:X}", t(&rec), t(base), i.2)))).collect();
+            found.push((base.clone(), rec.clone(), lay, spans));
+        }
+        if let Some((m_acc, casts)) = merged(&part.clean, items) {
+            if let Some((lay, raw)) = layout(&m_acc, &pointers) {
+                let mut spans: Vec<Edit> = vec![];
+                for i in items {
+                    if raw.contains(&i.2) { continue; }
+                    let mem = format!("(({} *) {})->f{:X}", t(&rec), t(base), i.2);
+                    let text = match casts.get(&i.0) {
+                        Some(cast) => format!("(({}) {mem})", t(cast)),
+                        None => mem,
+                    };
+                    spans.push((i.0, i.1, cs(&text)));
+                }
+                signless.push((base.clone(), rec, lay, spans));
+            }
+        }
     }
     let sp = find(source, name)?;
     let start = source[..sp.0].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
-    let mut children = vec![];
-    for (_, rec, lay, spans) in found.iter().take(LIMIT) {
-        let mut edits = spans.clone();
-        edits.push((start, start, record(&t(rec), lay)));
-        children.push((FAMILY.to_string(), edit(source, &edits)));
-    }
-    if found.len() > 1 {
-        let mut edits: Vec<Edit> = found.iter().flat_map(|f| f.3.iter().cloned()).collect();
-        let all: Text = found.iter().flat_map(|f| record(&t(&f.1), &f.2)).collect();
+    let make_child = |entries: &[&Entry]| -> (String, Text) {
+        let mut edits: Vec<Edit> = entries.iter().flat_map(|e| e.3.iter().cloned()).collect();
+        let all: Text = entries.iter().flat_map(|e| record(&t(&e.1), &e.2)).collect();
         edits.push((start, start, all));
-        children.push((FAMILY.to_string(), edit(source, &edits)));
+        (FAMILY.to_string(), edit(source, &edits))
+    };
+    let mut children: Vec<(String, Text)> = found.iter().take(LIMIT).map(|e| make_child(&[e])).collect();
+    if found.len() > 1 {
+        let refs: Vec<&Entry> = found.iter().collect();
+        children.push(make_child(&refs));
+    }
+    if !signless.is_empty() {
+        children.extend(signless.iter().take(LIMIT).map(|e| make_child(&[e])));
+        let mut combined: BTreeMap<Text, &Entry> = BTreeMap::new();
+        for e in &found { combined.insert(e.0.clone(), e); }
+        for e in &signless { combined.insert(e.0.clone(), e); }
+        if combined.len() > 1 {
+            let refs: Vec<&Entry> = combined.into_values().collect();
+            children.push(make_child(&refs));
+        }
     }
     Some(children)
 }

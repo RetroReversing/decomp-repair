@@ -81,6 +81,103 @@ fn find_from(t: &[char], ch: char, from: usize) -> Option<usize> {
     t.get(from..)?.iter().position(|&c| c == ch).map(|i| from + i)
 }
 
+fn unsigned_ty(kind: &[char]) -> Text {
+    let k: String = kind.iter().collect();
+    cs(match k.as_str() {
+        "s8" => "u8",
+        "s16" => "u16",
+        "signed char" => "unsigned char",
+        _ => "unsigned short",
+    })
+}
+
+fn width_bits(kind: &[char]) -> u32 {
+    let k: String = kind.iter().collect();
+    match k.as_str() {
+        "u8" | "s8" | "unsigned char" | "signed char" => 8,
+        _ => 16,
+    }
+}
+
+fn unsigned_variants(source: &[char], s0: usize, s1: usize, asm: &[char]) -> Option<Vec<(Text, Text)>> {
+    let pos = rx(&[&cs(r"\b(?:addiu|li|ori)\s+\$\w+\s*,\s*(?:\$(?:zero|0)\s*,\s*)?(0x[0-9a-fA-F]+|\d+)\b")], 0);
+    let mut built: Vec<u64> = vec![];
+    for m in pos.find_all(asm) {
+        let v = int0(grp(asm, &m, 1))?;
+        if (0x80..0x100).contains(&v) || (0x8000..0x10000).contains(&v) {
+            if !built.contains(&v) {
+                built.push(v);
+            }
+        }
+    }
+    if built.is_empty() {
+        return Some(vec![]);
+    }
+    let clean = blank(source);
+    let body = &clean[s0..s1.min(clean.len())];
+    let mut assigned: Vec<(Text, u64)> = vec![];
+    let asg = rx(&[&cs(r"(?:->|\.)\s*("), &cs(IDENT), &cs(r")(?:\s*\[[^\][]*\])?[\s)]*=\s*(0x[0-9a-fA-F]+|\d+)\s*;")], 0);
+    for m in asg.find_all(body) {
+        let v = int0(grp(body, &m, 2))?;
+        if built.contains(&v) {
+            let name = grp(body, &m, 1).to_vec();
+            match assigned.iter_mut().find(|(n, _)| *n == name) {
+                Some(e) => e.1 = v,
+                None => assigned.push((name, v)),
+            }
+        }
+    }
+    let pat = rx(&[&cs(r"(?<![\w])(s8|s16|signed\s+char|short)[ \t]+("), &cs(IDENT), &cs(r")(?:\[\w+\])?\s*;")], 0);
+    let mut edits: Vec<(Text, Vec<(usize, usize, Text)>)> = vec![];
+    for (start, end) in struct_bodies(&clean) {
+        for m in finditer(&pat, &clean, start, end) {
+            let kind = squeeze(grp(&clean, &m, 1));
+            let mname = grp(&clean, &m, 2).to_vec();
+            if let Some((_, val)) = assigned.iter().find(|(n, _)| *n == mname) {
+                if (*val >> (width_bits(&kind) - 1)) == 1 {
+                    let e = (m[2].unwrap(), m[3].unwrap(), unsigned_ty(&kind));
+                    match edits.iter_mut().find(|(n, _)| *n == mname) {
+                        Some((_, list)) => list.push(e),
+                        None => edits.push((mname, vec![e])),
+                    }
+                }
+            }
+        }
+    }
+    if edits.is_empty() {
+        return Some(vec![]);
+    }
+    let apply = |members: &[&Text]| -> Text {
+        let mut chosen: Vec<(usize, usize, Text)> = vec![];
+        for member in members {
+            chosen.extend(edits.iter().find(|(n, _)| n == *member).unwrap().1.iter().cloned());
+        }
+        chosen.sort();
+        let mut text = source.to_vec();
+        for (a, b, new) in chosen.into_iter().rev() {
+            let mut t2 = text[..a].to_vec();
+            t2.extend(new);
+            t2.extend_from_slice(&text[b..]);
+            text = t2;
+        }
+        text
+    };
+    let all_members: Vec<&Text> = edits.iter().map(|(n, _)| n).collect();
+    let mut texts = vec![apply(&all_members)];
+    if edits.len() > 1 {
+        for m in all_members.iter().take(5) {
+            texts.push(apply(&[*m]));
+        }
+    }
+    let mut uniq: Vec<Text> = vec![];
+    for t in texts {
+        if !uniq.contains(&t) {
+            uniq.push(t);
+        }
+    }
+    Some(uniq.into_iter().map(|t| (cs("member_immediate_signedness"), t)).collect())
+}
+
 /// `variants(source, name, asm)`: `[(family, source)]`; `None` where Python raises in `int(.., 0)`.
 pub fn variants(source: &[char], name: &[char], asm: Option<&[char]>) -> Option<Vec<(Text, Text)>> {
     let Some((s0, s1)) = find(source, name) else { return Some(vec![]) };
@@ -88,6 +185,12 @@ pub fn variants(source: &[char], name: &[char], asm: Option<&[char]>) -> Option<
         Some(a) if !a.is_empty() => a,
         _ => return Some(vec![]),
     };
+    let mut out = signed_variants(source, s0, s1, asm)?;
+    out.extend(unsigned_variants(source, s0, s1, asm)?);
+    Some(out)
+}
+
+fn signed_variants(source: &[char], s0: usize, s1: usize, asm: &[char]) -> Option<Vec<(Text, Text)>> {
     let neg = rx(&[&cs(r"\b(?:addiu|li)\s+\$\w+\s*,\s*(?:\$(?:zero|0)\s*,\s*)?-(0x[0-9a-fA-F]+|\d+)\b")], 0);
     let mut wanted: Vec<u64> = vec![];
     for m in neg.find_all(asm) {
@@ -100,7 +203,7 @@ pub fn variants(source: &[char], name: &[char], asm: Option<&[char]>) -> Option<
     let body = &clean[s0..s1.min(clean.len())];
     let mut assigned: Vec<Text> = vec![];
     let asg = rx(
-        &[&cs(r"(?:->|\.)\s*("), &cs(IDENT), &cs(r")(?:\s*\[[^\][]*\])?\s*=\s*-\s*(0x[0-9a-fA-F]+|\d+)\s*;")],
+        &[&cs(r"(?:->|\.)\s*("), &cs(IDENT), &cs(r")(?:\s*\[[^\][]*\])?[\s)]*=\s*-\s*(0x[0-9a-fA-F]+|\d+)\s*;")],
         0,
     );
     for m in asg.find_all(body) {

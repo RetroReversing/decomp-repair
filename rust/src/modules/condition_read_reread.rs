@@ -87,24 +87,75 @@ fn path(clean: &[char], start: usize, use_: usize) -> Text {
     pieces
 }
 
-fn quiet(path: &[char], names: &BTreeSet<Text>, reads: &BTreeSet<Text>) -> bool {
-    if call_rx().search(path, 0).is_some() {
-        return false;
+fn field_rx() -> crate::pyre::Regex {
+    re(&format!(r"\bM2C_FIELD\(\s*({IDENT})\s*,\s*([A-Za-z_]\w*)\s*(\*+)\s*,\s*(0[xX][0-9a-fA-F]+|\d+)\s*\)"))
+}
+
+fn field_full(t: &[char]) -> Option<Vec<Option<usize>>> {
+    let f = re(&format!(r"\bM2C_FIELD\(\s*({IDENT})\s*,\s*([A-Za-z_]\w*)\s*(\*+)\s*,\s*(0[xX][0-9a-fA-F]+|\d+)\s*\)\Z"));
+    f.match_at(t, 0)
+}
+
+fn sub_field(t: &[char]) -> Text {
+    super::csource::sub(&field_rx(), t, &cs("field"))
+}
+
+fn field_bytes(t: &[char], m: &[Option<usize>]) -> Result<Option<(Text, i128, i128)>, ()> {
+    let base = t[m[2].unwrap()..m[3].unwrap()].to_vec();
+    let ty = st(&t[m[4].unwrap()..m[5].unwrap()]);
+    let stars = m[7].unwrap() - m[6].unwrap();
+    let size: Option<i128> = if stars > 1 {
+        Some(4)
+    } else {
+        match ty.as_str() {
+            "u8" | "s8" | "char" => Some(1),
+            "u16" | "s16" | "short" => Some(2),
+            "u32" | "s32" | "int" | "f32" => Some(4),
+            _ => None,
+        }
+    };
+    let first = int0(&t[m[8].unwrap()..m[9].unwrap()]).ok_or(())?;
+    Ok(size.map(|sz| (base, first, first + sz)))
+}
+
+fn elsewhere(before: &[char], read: &[char]) -> Result<bool, ()> {
+    let Some(rf) = field_full(read) else { return Ok(false) };
+    let stores = field_rx().find_all(before);
+    let Some(last) = stores.last() else { return Ok(false) };
+    if !strip(&before[last[1].unwrap()..]).is_empty() {
+        return Ok(false);
+    }
+    let lead = rstrip(&before[..last[0].unwrap()]);
+    if lead.last().is_some_and(|c| !matches!(c, ';' | '{' | '}')) {
+        return Ok(false);
+    }
+    let (here, there) = (field_bytes(read, &rf)?, field_bytes(before, last)?);
+    let (Some(here), Some(there)) = (here, there) else { return Ok(false) };
+    Ok(here.0 == there.0 && (there.2 <= here.1 || here.2 <= there.1))
+}
+
+fn quiet(path: &[char], names: &BTreeSet<Text>, reads: &BTreeSet<Text>, read: &[char]) -> Result<bool, ()> {
+    if call_rx().search(&sub_field(path), 0).is_some() {
+        return Ok(false);
     }
     let plain = re(&format!(r"(?:^|[;{{}}:)]|\belse\b)\s*(?:(?:{IDENT})\s+)?({IDENT})\s*$"));
     for hit in assign_rx().find_all(path) {
         let (a, b) = (hit[0].unwrap(), hit[1].unwrap());
-        if st(&path[a..b]) == "++" || st(&path[a..b]) == "--" {
-            return false;
+        let op = st(&path[a..b]);
+        if op == "++" || op == "--" {
+            return Ok(false);
+        }
+        if op == "=" && elsewhere(rstrip(&path[..a]), read)? {
+            continue;
         }
         let before = &path[..a];
-        let Some(t) = plain.search(before, 0) else { return false };
+        let Some(t) = plain.search(before, 0) else { return Ok(false) };
         let target = before[t[2].unwrap()..t[3].unwrap()].to_vec();
         if !names.contains(&target) || reads.contains(&target) {
-            return false;
+            return Ok(false);
         }
     }
-    true
+    Ok(true)
 }
 
 struct Web {
@@ -114,7 +165,7 @@ struct Web {
     uses: Vec<(usize, usize)>,
 }
 
-fn webs(part: &View) -> Vec<Web> {
+fn webs(part: &View) -> Option<Vec<Web>> {
     let clean = &part.clean;
     let declared = locals_for(part);
     let names: BTreeSet<Text> = declared.iter().map(|d| d.name(part).to_vec()).collect();
@@ -134,8 +185,11 @@ fn webs(part: &View) -> Vec<Web> {
             let (rs, re_) = (hit[2 * gr].unwrap(), hit[2 * gr + 1].unwrap());
             let read = strip(&part.source[rs..re_]).to_vec();
             let masked = strip(&clean[rs..re_]).to_vec();
-            if !(masked.first() == Some(&'*') || (masked.len() >= 2 && masked[0] == '(' && masked[1] == '*') || contains(&masked, "->"))
-                || call_rx().search(&masked, 0).is_some()
+            if !(masked.first() == Some(&'*')
+                || (masked.len() >= 2 && masked[0] == '(' && masked[1] == '*')
+                || contains(&masked, "->")
+                || field_full(&masked).is_some())
+                || call_rx().search(&sub_field(&masked), 0).is_some()
                 || assign_rx().search(&masked, 0).is_some()
                 || re(&format!(r"\b{n}\b")).search(&masked, 0).is_some()
             {
@@ -151,13 +205,20 @@ fn webs(part: &View) -> Vec<Web> {
                 continue;
             }
             let reads: BTreeSet<Text> = re(IDENT).find_all(&masked).iter().map(|m| masked[m[0].unwrap()..m[1].unwrap()].to_vec()).collect();
-            if !uses.iter().all(|&(s, _)| quiet(&path(clean, hit[1].unwrap(), s), &names, &reads)) {
+            let mut all_quiet = true;
+            for &(s, _) in &uses {
+                if !quiet(&path(clean, hit[1].unwrap(), s), &names, &reads, &masked).ok()? {
+                    all_quiet = false;
+                    break;
+                }
+            }
+            if !all_quiet {
                 continue;
             }
             found.push(Web { decl: decl.clone(), set: (hit[0].unwrap(), hit[1].unwrap()), read, uses });
         }
     }
-    found
+    Some(found)
 }
 
 /// `int(text, 0)` of `0x..` or decimal digits; `None` = ValueError.
@@ -217,7 +278,7 @@ fn rewrite(part: &View, chosen: &[&Web]) -> Option<Text> {
 
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let Some(part) = view(source, name) else { return Some(vec![]) };
-    let mut all = webs(&part);
+    let mut all = webs(&part)?;
     all.truncate(LIMIT);
     let mut chosen: Vec<Vec<&Web>> = vec![];
     if all.len() > 1 {

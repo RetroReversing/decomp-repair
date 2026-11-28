@@ -38,7 +38,11 @@ pub fn immediates(asm: &[char]) -> Option<Vec<i128>> {
 fn set_pointer(pointers: &mut Vec<(Text, i128)>, ty: &[char], stars: usize, name: &[char], overwrite: bool) {
     let mut pointee = s(ty);
     for _ in 1..stars { pointee.push_str(" *"); }
-    let Some(size) = size_of(&pointee) else { return };
+    let size = match size_of(&pointee) {
+        Some(sz) => sz,
+        None if overwrite && pointee.ends_with('*') => 4,
+        None => return,
+    };
     if let Some(e) = pointers.iter_mut().find(|e| e.0 == name) {
         if overwrite { e.1 = size; }
     } else {
@@ -63,6 +67,12 @@ pub fn edits(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(usize,
     let end = match close(&clean, opening, '{', '}') { Some(e) if e != 0 => e, _ => return Some(vec![]) };
     let body = &clean[opening..end];
     let found = immediates(asm)?;
+    let step_asm = re_m(r"\b(?:addiu|daddiu|addi)\s+(\$\w+)\s*,\s*\1\s*,\s*(-?(?:0x[0-9a-fA-F]+|\d+))\s*$");
+    let mut stepped: Vec<i128> = vec![];
+    for m in finditer(&step_asm, asm, 0, asm.len()) {
+        let v = int0(grp(asm, &m, 2).unwrap())?;
+        if !stepped.contains(&v) { stepped.push(v); }
+    }
     let mut pointers: Vec<(Text, i128)> = vec![];
     let decl = re_m(&format!(r"^[ \t]*(?:const\s+)?({IDENT})\s*(\*+)\s*({IDENT})\s*;"));
     for m in finditer(&decl, body, 0, body.len()) {
@@ -90,7 +100,7 @@ pub fn edits(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(usize,
         let step = re(&format!(r"\b{ls}\s*([-+])=\s*(0x[0-9a-fA-F]+|\d+)\s*;"));
         for m in finditer(&step, body, 0, body.len()) {
             let n = int0(grp(body, &m, 2).unwrap())?;
-            if n % size != 0 || n == 0 || !found.contains(&n) || found.contains(&(n * size)) { continue; }
+            if n % size != 0 || n == 0 || !found.contains(&n) || stepped.contains(&(n * size)) || (found.contains(&(n * size)) && !stepped.contains(&n)) { continue; }
             let (a, b) = span(&m, 2);
             result.push((opening + a, opening + b, cs(&(n / size).to_string())));
         }

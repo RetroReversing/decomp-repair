@@ -258,21 +258,54 @@ fn index_edits(source: &[char], name: &[char], widths: &BTreeMap<Text, Text>) ->
     let mut found = BTreeMap::new();
     let read = rx(&[&cs(&format!(r"\*\s*\(\s*(?:{INTEGER}|M2C_UNK8?)\s*\*\s*\)\s*(?=\()"))], 0);
     for (sym, kind) in widths {
-        let decl = rx(&[&cs(r"\bextern\s+(?P<t>char|s8|u8)\s+"), &escape(sym), &cs(r"\s*\[\s*\]\s*;")], 0).search(&clean, 0);
-        let Some(decl) = decl else { continue };
+        let esc = escape(sym);
+        let decl = rx(&[&cs(r"\bextern\s+(?P<t>char|s8|u8)\s+"), &esc, &cs(r"\s*\[\s*\]\s*;")], 0).search(&clean, 0);
+        let unknown = if decl.is_some() {
+            None
+        } else {
+            rx(&[&cs(r"\bextern\s+(?P<t>M2C_UNK8?|M2C_UNK32|s32)\s+(?P<name>"), &esc, &cs(r")\s*;")], 0).search(&clean, 0)
+        };
+        if decl.is_none() && unknown.is_none() { continue; }
+        let addr_re = rx(&[&cs(r"(?:\(\s*(?:u8|s8|char)\s*\*\s*\)\s*)?&\s*"), &esc, &cs(r"\b")], 0);
         let mut edits: Vec<Edit> = vec![];
         for hit in finditer(&read, &clean, span.0, span.1) {
             let he = hit[1].unwrap();
             let Some(end) = closing(&clean, he) else { continue };
-            if let Some(at) = index_of(sl(&clean, he + 1, end.wrapping_sub(1)), sym) {
-                let index = &source[he + 1 + at.0..he + 1 + at.1];
+            let body = sl(&clean, he + 1, end.wrapping_sub(1));
+            let offset_src = sl(source, he + 1, end.wrapping_sub(1));
+            let plain: Text = if unknown.is_some() {
+                let Some(taken) = addr_re.search(body, 0) else { continue };
+                let (ts, te) = (taken[0].unwrap(), taken[1].unwrap());
+                let width = te - ts;
+                let mut padded: Text = vec![' '; width.saturating_sub(sym.len())];
+                padded.extend_from_slice(sym);
+                join(&[&body[..ts], &padded, &body[te..]])
+            } else {
+                body.to_vec()
+            };
+            if let Some(at) = index_of(&plain, sym) {
+                let index = &offset_src[at.0..at.1];
                 edits.push((hit[0].unwrap(), end, join(&[sym, &cs("["), index, &cs("]")])));
             }
         }
         if !edits.is_empty() {
-            let (a, b) = span_g(&decl, 1);
-            if &clean[a..b] != kind.as_slice() { edits.push((a, b, kind.clone())); }
-            found.insert(sym.clone(), edits);
+            if let Some(unk) = unknown {
+                let use_re = rx(&[&cs(r"(?<![\w.>])"), &esc, &cs(r"(?!\w)")], 0);
+                let unk_name_start = span_g(&unk, 2).0;
+                let window = &clean[span.0..span.1];
+                let ok = use_re.find_all(window).iter().all(|m| {
+                    let pos = span.0 + m[0].unwrap();
+                    pos == unk_name_start || edits.iter().any(|&(a, b, _)| a <= pos && pos < b)
+                });
+                if ok {
+                    edits.push((span_g(&unk, 1).0, unk[1].unwrap(), join(&[kind, &cs(" "), sym, &cs("[];")])));
+                    found.insert(sym.clone(), edits);
+                }
+            } else if let Some(decl) = decl {
+                let (a, b) = span_g(&decl, 1);
+                if &clean[a..b] != kind.as_slice() { edits.push((a, b, kind.clone())); }
+                found.insert(sym.clone(), edits);
+            }
         }
     }
     found

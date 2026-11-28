@@ -19,6 +19,21 @@ fn starts(t: &[char], any: &[&str]) -> bool {
     any.iter().any(|p| { let p = cs(p); t.len() >= p.len() && t[..p.len()] == p[..] })
 }
 
+fn header_write(before: &[char], after: &[char], limit: u128) -> Result<bool, ()> {
+    let alone = ends(before, &["(", ";", ","]);
+    if alone {
+        if let Some(st) = re(&format!(r"\s*=\s*({NUMBER})\s*[;,]")).match_at(after, 0) {
+            let k = grp(after, &st, 1).unwrap();
+            return Ok(int0(k)?.map_or(false, |v| v <= limit));
+        }
+    }
+    if ends(before, &["++", "--"]) {
+        return Ok(ends(rstrip_ws(&before[..before.len() - 2]), &["(", ";", ","])
+            && starts(strip_start(after), &[";", ",", ")"]));
+    }
+    Ok(alone && re(&format!(r"\s*(?:\+\+|--|[-+]=\s*{NUMBER})\s*[;,)]")).match_at(after, 0).is_some())
+}
+
 /// `_uses(clean, var, start, end, decl)`: `Ok(Some((kind, reads)))`, `Ok(None)` for Python's None, `Err` for a ValueError.
 fn uses(clean: &[char], var: &str, start: usize, end: usize, decl: (usize, usize)) -> Result<Option<(&'static str, Vec<(usize, usize)>)>, ()> {
     let mut kinds: Vec<&'static str> = vec![];
@@ -31,8 +46,8 @@ fn uses(clean: &[char], var: &str, start: usize, end: usize, decl: (usize, usize
             let kind = match int0(mask)? { Some(0xFF) => Some("u8"), Some(0xFFFF) => Some("u16"), _ => None };
             let before = rstrip_ws(slice(clean, start, hs));
             let after = strip_start(slice(clean, he, end));
-            let plain = ends(before, &["(", ",", "{", ";"]) || plain_eq.search(before, 0).is_some();
-            if !plain || !starts(after, &[")", ",", ";"]) { return Ok(None); }
+            let plain = ends(before, &["(", ",", "{", ";", "["]) || plain_eq.search(before, 0).is_some();
+            if !plain || !starts(after, &[")", ",", ";", "]"]) { return Ok(None); }
             kind
         } else if grp(clean, &hit, 2).unwrap() == cs("u8").as_slice() { Some("u8") } else { Some("u16") };
         let Some(kind) = kind else { return Ok(None) };
@@ -42,6 +57,17 @@ fn uses(clean: &[char], var: &str, start: usize, end: usize, decl: (usize, usize
     if kinds.len() != 1 { return Ok(None); }
     let kind = kinds[0];
     let limit: u128 = if kind == "u8" { 0xFF } else { 0xFFFF };
+    let mut headers: Vec<(usize, usize)> = vec![];
+    for lp in finditer(&re(r"(?<![\w.>])for\s*\("), clean, 0, end) {
+        let (ls, le) = span(&lp, 0);
+        if ls >= start {
+            if let Some(after_paren) = close(clean, le - 1, '(', ')') {
+                if after_paren > 0 {
+                    headers.push((le, after_paren - 1));
+                }
+            }
+        }
+    }
     let mut writes = 0;
     let stepped_re = re(&format!(r"\s*(?:\+\+|--|[-+]=\s*{NUMBER}\s*(?=[;,)]))"));
     let stored_re = re(&format!(r"\s*=\s*({NUMBER})\s*;"));
@@ -51,6 +77,13 @@ fn uses(clean: &[char], var: &str, start: usize, end: usize, decl: (usize, usize
         if at < start || (decl.0 <= at && at < decl.1) || reads.iter().any(|&(a, b)| a <= at && at < b) { continue; }
         let before = rstrip_ws(slice(clean, start, at));
         let after = slice(clean, hend, end);
+        if headers.iter().any(|&(a, b)| a <= at && at < b) {
+            if header_write(before, after, limit)? {
+                writes += 1;
+                continue;
+            }
+            return Ok(None);
+        }
         let stepped = stepped_re.match_at(after, 0);
         let prefixed = ends(before, &["++", "--"]);
         let stored = stored_re.match_at(after, 0);

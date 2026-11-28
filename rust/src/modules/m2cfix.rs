@@ -468,6 +468,9 @@ pub fn refine_draft(draft: &[char], name: &[char], asm: &[char],
             body = replace_first(&body, &cs("\0DECL\0"), &new_decl);
         }
     }
+    for (_, child) in super::byte_cursor_retype::variants(&body, name).ok_or(Ni)? {
+        body = child;
+    }
     body = sub_with(lazy!(r"\bM2C_UNK(8|16|32)?\b", 0), &body, |t, m| match grp(t, m, 1) {
         Some(g) if g == cs("8").as_slice() => cs("s8"),
         Some(g) if g == cs("16").as_slice() => cs("s16"),

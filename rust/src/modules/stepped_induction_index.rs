@@ -111,13 +111,10 @@ fn plan(part: &View, lp: &Loop, counter: &[char], var: &[char], stride: u128) ->
     let stepped_at = lp.run[0].start;
     let head = slice(inside, 0, stepped_at);
     let v = g(var);
-    let mutated = |text: &[char], w: &str| re(&format!(r"\b{w}\b\s*(?:=(?!=)|\+\+|--|[-+*/|&^]=)")).search(text, 0).is_some();
-    let init_names: std::collections::BTreeSet<Text> = re(IDENT).find_all(&init).iter().map(|m| group(&init, m, 0).to_vec()).collect();
     let mut head_cond = head.to_vec();
     head_cond.extend(&lp.cond);
     if word_in(slice(before, start.end, before.len()), var)
         || re(&format!(r"\b{v}\b\s*(?:=(?!=)|\+\+|--|[-+*/|&^]=)|&\s*{v}\b")).search(head, 0).is_some()
-        || init_names.iter().any(|w| mutated(inside, &g(w)))
         || !word_in(&head_cond, var) {
         return None;
     }
@@ -135,6 +132,26 @@ fn plan(part: &View, lp: &Loop, counter: &[char], var: &[char], stride: u128) ->
     Some((start, cs(&text)))
 }
 
+fn counter_proven(part: &View, lp: &Loop, counter: &[char]) -> bool {
+    let before = slice(&part.clean, part.opening + 1, lp.opening);
+    let Some(zero) = assigns(before, counter).pop() else { return false };
+    let inside = slice(&part.clean, lp.opening + 1, lp.end - 1);
+    let mut check = before[zero.end..].to_vec();
+    check.extend_from_slice(slice(inside, 0, lp.run[0].start));
+    check.extend_from_slice(&lp.cond);
+    super::loop_invariance::runs_each_time(before, (zero.start, zero.end))
+        && !super::loop_invariance::written(&check, counter)
+}
+
+fn start_proven(part: &View, lp: &Loop, var: &[char]) -> bool {
+    let before = slice(&part.clean, part.opening + 1, lp.opening);
+    let Some(start) = assigns(before, var).pop() else { return false };
+    let mut between = before[start.end..].to_vec();
+    between.extend_from_slice(slice(&part.clean, lp.opening, lp.tail_end));
+    super::loop_invariance::runs_each_time(before, (start.start, start.end))
+        && super::loop_invariance::stable(part, strip(&start.init), &between)
+}
+
 /// `variants(source, name)`; `None`: Python raises on a step literal (see the module comment).
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let Some(part) = view(source, name) else { return Some(vec![]) };
@@ -143,11 +160,15 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         let Ok(lp) = lp else { return None };
         for (counter, _) in lp.strides.iter().filter(|(_, k)| *k == 1) {
             let zero = assigns(slice(&part.clean, part.opening + 1, lp.opening), counter);
-            match zero.last() { Some(z) if matches!(g(strip(&z.init)).as_str(), "0" | "0U") => {} _ => continue }
+            match zero.last() { Some(z) if matches!(g(strip(&z.init)).as_str(), "0" | "0U") && counter_proven(&part, &lp, counter) => {} _ => continue }
             let mut plans: Vec<(Text, (Start, Text))> = vec![];
             for (var, stride) in &lp.strides {
                 if var == counter { continue; }
-                if let Some(p) = plan(&part, &lp, counter, var, *stride) { plans.push((var.clone(), p)); }
+                if let Some(p) = plan(&part, &lp, counter, var, *stride) {
+                    if start_proven(&part, &lp, var) {
+                        plans.push((var.clone(), p));
+                    }
+                }
             }
             if plans.is_empty() { continue; }
             let mut choices: Vec<Vec<usize>> = vec![(0..plans.len()).collect()];

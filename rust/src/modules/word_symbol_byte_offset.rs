@@ -58,7 +58,8 @@ fn sum_site(clean: &[char], mut start: usize, mut stop: usize, low: usize) -> Op
         return Some(-1);
     }
     let region = slice(clean, low, at);
-    let star = re(r"(?:^|[=(,;{}+\-/&|^<>!?:]|\breturn)\s*(\*)\s*$").search(region, 0);
+    let after_cast = r"\(\s*(?:s8|u8|s16|u16|s32|u32|s64|u64|f32|f64|int|char|short|long|M2C_UNK)\s*\**\s*\)";
+    let star = re(&format!(r"(?:^|[=(,;{{}}+\-/&|^<>!?:]|\breturn|{after_cast})\s*(\*)\s*$")).search(region, 0);
     Some(star.map_or(-1, |m| (low + m[2].unwrap()) as i64))
 }
 

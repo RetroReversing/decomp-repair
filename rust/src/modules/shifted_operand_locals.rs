@@ -76,7 +76,7 @@ fn operands(text: &[char], integers: &HashMap<Text, Text>) -> Vec<Operand> {
     let cast_re = re(r"\(\s*(?P<type>u32|s32|unsigned\s+int|unsigned|int)\s*\)\s*(?=\()");
     let shift_re = re(r"\s*>>\s*(?P<amount>0[xX][0-9a-fA-F]+|[0-9]+)\s*(?=\))");
     let type_only = cs(&type_pat());
-    let arithmetic = cs(r"(?:[A-Za-z_]\w*|0[xX][0-9a-fA-F]+|[0-9]+|<<|>>|[-+*&|^()~\s])+");
+    let arithmetic = cs(r"(?:\w|<<|>>|[-+*&|^()~\s])+");
     let mut out = vec![];
     let mut taken = 0;
     for opening in re(r"\(").find_all(text).iter().map(|m| m[0].unwrap()) {

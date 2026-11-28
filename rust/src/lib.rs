@@ -4,6 +4,7 @@
 pub mod scan;
 
 pub mod pyre;
+pub mod ffi;
 pub mod modules;
 pub mod unicode;
 pub mod unicode_tables;

@@ -11,6 +11,7 @@ type Text = Vec<char>;
 
 const FAMILY_FOLD: &str = "fill_extent_locals";
 const FAMILY_HOIST: &str = "global_read_above_fill";
+const FAMILY_SCALAR: &str = "fill_extent_scalar";
 const LIMIT: usize = 8;
 
 fn size_of(t: &[char]) -> Option<usize> {
@@ -153,6 +154,119 @@ fn hoists(source: &[char], part: &View) -> Vec<Text> {
     out
 }
 
+/// `_scalar_fills(part)`.
+fn scalar_fills(part: &View) -> Option<Vec<(Text, Vec<Edit>)>> {
+    let clean = &part.clean;
+    let sr = scalar_re();
+    let (s_type, s_stars, s_name, s_off) = (sr.names["type"], sr.names["stars"], sr.names["name"], sr.names["offset"]);
+    let mut scalars: Vec<(Text, Vec<Option<usize>>)> = vec![];
+    for m in finditer(&sr, clean, part.opening, part.end) {
+        if group(clean, &m, s_stars).contains(&'*') {
+            continue;
+        }
+        let n = group(clean, &m, s_name).to_vec();
+        match scalars.iter_mut().find(|(k, _)| *k == n) {
+            Some(slot) => slot.1 = m,
+            None => scalars.push((n, m)),
+        }
+    }
+    let fr = fill_re();
+    let (f_dest, f_len) = (fr.names["dest"], fr.names["length"]);
+    let mut filled: Vec<(Text, usize)> = vec![];
+    for call in finditer(&fr, clean, part.opening, part.end) {
+        let dest = group(clean, &call, f_dest);
+        let size = scalars.iter().find(|(k, _)| k == dest).and_then(|(_, sc)| size_of(group(clean, sc, s_type)));
+        let length_text = group(clean, &call, f_len);
+        let mut end = length_text.len();
+        while end > 0 && "uUlL".contains(length_text[end - 1]) {
+            end -= 1;
+        }
+        let length = int0(&length_text[..end])?;
+        if let Some(sz) = size {
+            if (sz as i128) < length && length <= 0x1000 && length % (sz as i128) == 0 && group(clean, &call, 0).contains(&'&') {
+                let len_u = length as usize;
+                match filled.iter_mut().find(|(k, _)| k == dest) {
+                    Some(slot) => slot.1 = slot.1.max(len_u),
+                    None => filled.push((dest.to_vec(), len_u)),
+                }
+            }
+        }
+    }
+    let mut found: Vec<(Text, Vec<Edit>)> = vec![];
+    for (name, length) in &filled {
+        let head = &scalars.iter().find(|(k, _)| k == name).unwrap().1;
+        let base = py_int(group(clean, head, s_off), 16)? as usize;
+        let head_ty = group(clean, head, s_type);
+        let size = size_of(head_ty).unwrap();
+        let mut members: Vec<(usize, Text, Vec<Option<usize>>)> = vec![];
+        for (other, sc) in &scalars {
+            let offset = py_int(group(clean, sc, s_off), 16)? as usize;
+            if base < offset && offset < base + *length {
+                members.push((offset - base, other.clone(), sc.clone()));
+            }
+        }
+        if members.iter().any(|(at, other, sc)| {
+            filled.iter().any(|(fnm, _)| fnm == other)
+                || size_of(group(clean, sc, s_type)) != Some(size)
+                || at % size != 0
+        }) {
+            continue;
+        }
+        let (hs, he) = span(head, 0);
+        let lead: String = clean[hs..he].iter().take_while(|&&c| c == ' ' || c == '\t').collect();
+        let head_tys: String = head_ty.iter().collect();
+        let name_s: String = name.iter().collect();
+        let mut edits: Vec<Edit> = vec![(hs, he, cs(&format!("{lead}{head_tys} {name_s}[{}];\n", length / size)))];
+        for (_, _, sc) in &members {
+            let (ms, me) = span(sc, 0);
+            edits.push((ms, me, vec![]));
+        }
+        let decl_count = 1 + members.len();
+        let mut whole = true;
+        let mut all_slots = vec![(0usize, name.clone(), head.clone())];
+        all_slots.extend(members);
+        for (at, other, sc) in &all_slots {
+            let mut element = format!("{name_s}[{}]", at / size);
+            let kind = group(clean, sc, s_type);
+            if kind != head_ty {
+                let kind_s: String = kind.iter().collect();
+                element = format!("(*({kind_s} *)&{element})");
+            }
+            let other_esc: String = escape(other).iter().collect();
+            let uses = re(&format!(r"(?<![\w.>])(?P<address>&\s*)?\b{other_esc}\b(?P<next>\s*[\[.(])?"));
+            for u in finditer(&uses, clean, part.opening, part.end) {
+                let (us, ue) = span(&u, 0);
+                if edits[..decl_count].iter().any(|&(a, b, _)| a <= us && us < b) {
+                    continue;
+                }
+                if u[4].is_some_and(|nx| nx < u[5].unwrap()) {
+                    whole = false;
+                    break;
+                }
+                let mut start = us;
+                let mut address = u[2].is_some_and(|ad| ad < u[3].unwrap());
+                if address && !matches!(rstrip(&clean[..start]).last(), Some('(' | ',' | '=' | '?' | ':' | ';' | '{')) {
+                    start = u[3].unwrap();
+                    address = false;
+                }
+                let rep = if address {
+                    if *at != 0 { format!("&{name_s}[{}]", at / size) } else { name_s.clone() }
+                } else {
+                    element.clone()
+                };
+                edits.push((start, ue, cs(&rep)));
+            }
+            if !whole {
+                break;
+            }
+        }
+        if whole {
+            found.push((name.clone(), edits));
+        }
+    }
+    Some(found)
+}
+
 /// `variants(source, name)`; `None` keeps the Python (a `ValueError` there).
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(part) = view(source, name) else { return Some(vec![]) };
@@ -164,6 +278,14 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         out.push((FAMILY_FOLD.into(), edit(source, &all)));
         if found.len() > 1 {
             for (_, e) in &found { out.push((FAMILY_FOLD.into(), edit(source, e))); }
+        }
+    }
+    let scalars = scalar_fills(&part)?;
+    if !scalars.is_empty() {
+        let all: Vec<Edit> = scalars.iter().flat_map(|(_, e)| e.iter().cloned()).collect();
+        out.push((FAMILY_SCALAR.into(), edit(source, &all)));
+        if scalars.len() > 1 {
+            for (_, e) in &scalars { out.push((FAMILY_SCALAR.into(), edit(source, e))); }
         }
     }
     for child in hoists(source, &part) { out.push((FAMILY_HOIST.into(), child)); }

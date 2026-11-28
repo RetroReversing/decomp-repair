@@ -78,7 +78,7 @@ fn runs(clean: &[char], copies: &[M], declared: &BTreeMap<i128, M>) -> R<Vec<Run
             run.push(copy.clone());
             size += width;
         }
-        if run.len() > 1 && size > 4 {
+        if run.len() > 1 && (size > 4 || (size == 3 && run.len() == 3)) {
             k += run.len();
             out.push((base, size, run));
         } else {
@@ -90,7 +90,7 @@ fn runs(clean: &[char], copies: &[M], declared: &BTreeMap<i128, M>) -> R<Vec<Run
 
 #[allow(clippy::too_many_arguments)]
 fn buffer(source: &[char], clean: &[char], low: usize, high: usize, declared: &BTreeMap<i128, M>, base: i128, longest: i128, runs: &[&Run]) -> R<Option<Vec<Edit>>> {
-    if !declared.contains_key(&base) || base % 4 != 0 {
+    if !declared.contains_key(&base) || base % 4 != 0 || declared[&base].g(clean, 2) != Some(&['s', 'p'][..]) {
         return Ok(None);
     }
     let inside: Vec<i128> = declared.keys().copied().filter(|&s| base <= s && s < base + longest).collect();
@@ -98,7 +98,9 @@ fn buffer(source: &[char], clean: &[char], low: usize, high: usize, declared: &B
     let mut uses: Vec<Edit> = vec![];
     let region = slice(clean, low, high);
     for &slot in &inside {
-        let local = format!("sp{slot:X}");
+        let mut local_chars = declared[&slot].g(clean, 2).unwrap().to_vec();
+        local_chars.extend_from_slice(declared[&slot].g(clean, 3).unwrap());
+        let local: String = local_chars.iter().collect();
         let pat = re(&format!(r"(?<![\w.>])(?P<amp>&\s*)?{}\b", local));
         for u in ms(region, &pat, 0, region.len()) {
             let at = low + u.s;
@@ -114,7 +116,7 @@ fn buffer(source: &[char], clean: &[char], low: usize, high: usize, declared: &B
             uses.push((at, low + u.e, cs(&local)));
         }
     }
-    let any_slot = re_m(r"^[ \t]*(?:struct[ \t]+)?\w+[ \t*]+sp([0-9A-F]+)\b[^;\n(]*;");
+    let any_slot = re_m(r"^[ \t]*(?:struct[ \t]+)?\w+[ \t*]+(?:unk)?sp([0-9A-F]+)\b[^;\n(]*;");
     let mut later: Vec<i128> = vec![];
     for h in any_slot.find_all(region) {
         later.push(hex(&region[h[2].unwrap()..h[3].unwrap()]).ok_or(())?);
@@ -147,6 +149,25 @@ fn buffer(source: &[char], clean: &[char], low: usize, high: usize, declared: &B
     Ok(Some(edits))
 }
 
+fn triple(clean: &[char], head: Option<&M>, runs: &[&Run]) -> R<Option<Vec<Edit>>> {
+    let Some(head) = head else { return Ok(None) };
+    let Some(count) = head.g(clean, 4) else { return Ok(None) };
+    if int0(count)? != Some(3) || size_of(head.g(clean, 1).unwrap()) != 1 {
+        return Ok(None);
+    }
+    let slot: String = head.g(clean, 3).unwrap().iter().collect();
+    let local = format!("sp{slot}");
+    let record = "__repair_bytes3";
+    let mut edits = vec![];
+    for (_, _, run) in runs.iter().map(|r| (&r.0, &r.1, &r.2)) {
+        let first = &run[0];
+        let indent: String = first.g(clean, 1).unwrap().iter().collect();
+        let sym: String = first.g(clean, 4).unwrap().iter().collect();
+        edits.push((first.s, run.last().unwrap().e, cs(&format!("{indent}*({record} *) {local} = *({record} *) &{sym};\n"))));
+    }
+    Ok(Some(edits))
+}
+
 /// `variants(source, name)`; `None`: Python raises here, keep it.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let _ = (escape, SIZES_LEN);
@@ -157,13 +178,13 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     }
     let (clean, low, high) = (&part.clean, part.opening, part.end);
     let ty = type_alt();
-    let decl = re_m(&format!(r"^[ \t]*(?P<type>{ty})[ \t]+sp(?P<slot>[0-9A-F]+)(?:\[(?P<count>{NUMBER})\])?;(?:[ \t]*/\*[^\n]*\*/)?[ \t]*\n"));
+    let decl = re_m(&format!(r"^[ \t]*(?P<type>{ty})[ \t]+(?P<name>(?:unk)?sp)(?P<slot>[0-9A-F]+)(?:\[(?P<count>{NUMBER})\])?;(?:[ \t]*/\*[^\n]*\*/)?[ \t]*\n"));
     let copy = re_m(&format!(
-        r"^(?P<indent>[ \t]*)sp(?P<slot>[0-9A-F]+)(?:\[(?P<index>\d+)\])?\s*=\s*(?:\([^()\n]*\)\s*)?M2C_FIELD\(&(?P<symbol>{IDENT}),\s*(?P<type>{ty})\s*\*,\s*(?P<off>{NUMBER})\);[ \t]*\n"
+        r"^(?P<indent>[ \t]*)(?:unk)?sp(?P<slot>[0-9A-F]+)(?:\[(?P<index>\d+)\])?\s*=\s*(?:\([^()\n]*\)\s*)?M2C_FIELD\(&(?P<symbol>{IDENT}),\s*(?P<type>{ty})\s*\*,\s*(?P<off>{NUMBER})\);[ \t]*\n"
     ));
     let mut declared: BTreeMap<i128, M> = BTreeMap::new();
     for h in ms(clean, &decl, low, high) {
-        declared.insert(hex(h.g(clean, 2).unwrap())?, h);
+        declared.insert(hex(h.g(clean, 3).unwrap())?, h);
     }
     let copies = ms(clean, &copy, low, high);
     let found = runs(clean, &copies, &declared).ok()?;
@@ -180,12 +201,27 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         if number + 1 < bases.len() && base + longest > bases[number + 1] {
             return Some(vec![]);
         }
-        match buffer(source, clean, low, high, &declared, base, longest, &own).ok()? {
+        let step = if longest == 3 {
+            triple(clean, declared.get(&base), &own).ok()?
+        } else {
+            buffer(source, clean, low, high, &declared, base, longest, &own).ok()?
+        };
+        match step {
             None => return Some(vec![]),
             Some(e) => edits.extend(e),
         }
     }
-    Some(vec![(cs(FAMILY), edit(source, &edits))])
+    let mut child = edit(source, &edits);
+    let typedef = "typedef struct { signed char b[3]; } __repair_bytes3;\n";
+    if super::pattern_repairs::contains(&child, "__repair_bytes3 *)") && !super::pattern_repairs::contains(&child, typedef) {
+        let f_start = super::csource::find(&child, name).unwrap().0;
+        let at = child[..f_start].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+        let mut next = child[..at].to_vec();
+        next.extend(cs(typedef));
+        next.extend_from_slice(&child[at..]);
+        child = next;
+    }
+    Some(vec![(cs(FAMILY), child)])
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {

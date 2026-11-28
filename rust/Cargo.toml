@@ -8,3 +8,4 @@ license = "AGPL-3.0-only"
 # is added once crates.io is reachable.
 [lib]
 name = "decomprepair_core"
+crate-type = ["rlib", "cdylib"]

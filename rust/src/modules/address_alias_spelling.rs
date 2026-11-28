@@ -79,8 +79,96 @@ fn runs(count: usize) -> Vec<(usize, usize)> {
     r
 }
 
-/// `variants(source, name, header='', asm='')`.
-pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+fn plain_uses(clean: &[char], part: &View, symbol: &[char]) -> Vec<(usize, usize)> {
+    let pat = re(&format!(r"\b{}\b(?![ \t]*\[)", escape(symbol).iter().collect::<String>()));
+    let region = slice(clean, part.opening, part.end);
+    let sizeof_tail = re(r"\bsizeof[ \t]*\(?$");
+    let mut uses = vec![];
+    for hit in finditer(&pat, region, 0, region.len()) {
+        let (hs, he) = span(&hit, 0);
+        let start = part.opening + hs;
+        let before = rstrip(slice(clean, part.opening, start));
+        if before.last() == Some(&'.')
+            || (before.len() >= 2 && before[before.len() - 2..] == ['-', '>'])
+            || sizeof_tail.search(before, 0).is_some()
+        {
+            continue;
+        }
+        uses.push((start, part.opening + he));
+    }
+    uses
+}
+
+fn choices(count: usize) -> Vec<Vec<usize>> {
+    let mut picks: Vec<Vec<usize>> = (0..count).map(|i| vec![i]).collect();
+    for skip in 0..count {
+        picks.push((0..count).filter(|&i| i != skip).collect());
+    }
+    for (i, j) in runs(count) {
+        picks.push((i..=j).collect());
+    }
+    let mut uniq: Vec<Vec<usize>> = vec![];
+    for p in picks {
+        if !p.is_empty() && p.len() < count && !uniq.contains(&p) {
+            uniq.push(p);
+        }
+    }
+    uniq
+}
+
+fn second_names(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let head = slice(clean, 0, part.opening);
+    let array_ext = re_m(&format!(
+        r"^[ \t]*extern[ \t]+(?P<type>(?:(?:const|volatile|unsigned|signed|struct|union)[ \t]+)*{IDENT}[ \t]*\**)[ \t]*(?P<name>D_[0-9A-Fa-f]{{8}})[ \t]*(?P<array>\[[^\]\n]*\])?[ \t]*;"
+    ));
+    let mut per_symbol: Vec<Vec<(Text, Text)>> = vec![];
+    for hit in finditer(&array_ext, head, 0, head.len()) {
+        let symbol = group(head, &hit, 2).to_vec();
+        let sym_s: String = symbol.iter().collect();
+        let has_array = hit[6].is_some_and(|a| a < hit[7].unwrap());
+        let alias = format!("data_{}", &sym_s[2..]);
+        if re(&format!(r"\b{alias}\b")).search(clean, 0).is_some() {
+            continue;
+        }
+        if !asm.is_empty() && re(&format!(r"\baddiu\b[^\n]*%lo\({sym_s}\)")).find_all(asm).len() < 2 {
+            continue;
+        }
+        let uses = if has_array { plain_uses(clean, &part, &symbol) } else { address_uses(clean, &part, &symbol) };
+        if uses.len() < 2 {
+            continue;
+        }
+        let ty_s: String = rstrip(lstrip(group(head, &hit, 1))).iter().collect();
+        let declared = cs(&format!("extern {ty_s} {alias}{};\n", if has_array { "[]" } else { "" }));
+        let name_start = hit[4].unwrap();
+        let line = clean[..name_start].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+        let rep = cs(&if has_array { alias.clone() } else { format!("&{alias}") });
+        let mut children = vec![];
+        for pick in choices(uses.len()) {
+            let mut edits: Vec<Edit> = vec![(line, line, declared.clone())];
+            for i in pick {
+                edits.push((uses[i].0, uses[i].1, rep.clone()));
+            }
+            children.push((cs("address_second_name"), edit(source, &edits)));
+        }
+        per_symbol.push(children);
+    }
+    let max_len = per_symbol.iter().map(|c| c.len()).max().unwrap_or(0);
+    let mut result = vec![];
+    for k in 0..max_len {
+        for ch in &per_symbol {
+            if k < ch.len() {
+                result.push(ch[k].clone());
+            }
+        }
+    }
+    result.truncate(LIMIT);
+    result
+}
+
+/// `_offset_variants(source, name, header='', asm='')`.
+fn offset_variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let body = slice(clean, part.opening, part.end);
@@ -154,6 +242,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     }
     result.truncate(LIMIT);
     result
+}
+
+/// `variants(source, name, header='', asm='')`.
+pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+    let mut out = offset_variants(source, name, header, asm);
+    out.extend(second_names(source, name, asm));
+    out
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {

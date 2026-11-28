@@ -11,6 +11,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 
 const FAMILY: &str = "returned_gfx_cursor";
+const SHARED: &str = "shared_gfx_cursor";
 const IDENT: &str = r"[A-Za-z_]\w*";
 const NUMBER: &str = r"(?:0x[0-9A-Fa-f]+|\d+)";
 const WORDS: &str = "typedef struct { unsigned int w0; unsigned int w1; } RepairGfxWords;\n";
@@ -224,6 +225,15 @@ fn flatten(source: &[char], sp: (usize, usize), cursor: &[char]) -> Option<Vec<c
             edits.push((f[0].unwrap(), f[1].unwrap(), cs(&t)));
         }
     }
+    for f in re(&format!(r"(?<=[(,])(\s*)({names})[ \t]*\+[ \t]*({NUMBER})(?=\s*[,)])")).find_all(body) {
+        let base = grp(body, &f, 2).unwrap();
+        if base != cursor {
+            if let Some(u) = uses.iter_mut().find(|(n, _)| n.as_slice() == base) { u.1 += 1; }
+            let add = n0(grp(body, &f, 3).unwrap());
+            let t = format!("{} + {}", sx(cursor), off_of(base) + add);
+            edits.push((f[4].unwrap(), f[1].unwrap(), cs(&t)));
+        }
+    }
     for (name, count) in &uses {
         if rx(&[&cs(r"\b"), &escape(name), &cs(r"\b")], 0).find_all(body).len() != *count { return None; }
     }
@@ -267,7 +277,16 @@ fn in_address_order(text: &[char], cursor: &[char]) -> Vec<char> {
     all.join(&'\n')
 }
 
-fn rewrite(source: &[char], clean: &[char], sp: (usize, usize), cursor: &[char]) -> Option<Vec<char>> {
+fn handoffs(body: &[char], cursor: &[char], size: i128) -> Vec<Caps> {
+    let pat = rx(&[&cs(r"(?<=[(,])\s*("), &escape(cursor), &cs(&format!(r"[ \t]*\+[ \t]*({NUMBER}))(?=\s*[,)])"))], 0);
+    let call_before = re(&format!(r"\b(?!if\b|while\b|switch\b|for\b|sizeof\b|M2C_FIELD\b){IDENT}\s*\([^;{{}}]*$"));
+    pat.find_all(body)
+        .into_iter()
+        .filter(|m| n0(grp(body, m, 2).unwrap()) == size && call_before.search(&body[..m[0].unwrap()], 0).is_some())
+        .collect()
+}
+
+fn rewrite(source: &[char], clean: &[char], sp: (usize, usize), cursor: &[char], shared: bool) -> Option<Vec<char>> {
     let opening = find_open(clean, sp)?;
     let (body, mut text) = (&clean[opening..sp.1], source[opening..sp.1].to_vec());
     let st = stores(body, cursor)?;
@@ -279,15 +298,26 @@ fn rewrite(source: &[char], clean: &[char], sp: (usize, usize), cursor: &[char])
     if order.windows(2).any(|w| w[0].1 > w[1].0) { return None; }
     let ret = rx(&[&cs(r"\breturn[ \t]+"), cursor, &cs(&format!(r"[ \t]*\+[ \t]*({NUMBER})[ \t]*;"))], 0);
     let returns = ret.find_all(body);
-    if returns.len() != re(r"\breturn\b").find_all(body).len() || returns.is_empty() { return None; }
-    for f in &returns {
-        if n0(grp(body, f, 1).unwrap()) != 8 * count || f[0].unwrap() < order.last().unwrap().1 { return None; }
+    let ho = if returns.is_empty() { handoffs(body, cursor, 8 * count) } else { vec![] };
+    if !returns.is_empty() {
+        if returns.len() != re(r"\breturn\b").find_all(body).len() { return None; }
+        for f in &returns {
+            if n0(grp(body, f, 1).unwrap()) != 8 * count || f[0].unwrap() < order.last().unwrap().1 { return None; }
+        }
+    } else if ho.len() != 1 || ho[0][0].unwrap() < order.last().unwrap().1 || !top(body, ho[0][0].unwrap()) {
+        return None;
+    }
+    if shared && (count < 2 || re(r"\b_g\b").search(body, 0).is_some()) {
+        return None;
     }
     let stray = rx(&[&cs(r",[ \t]*"), cursor, &cs(r"(?=\)[ \t]*;)")], 0).find_all(body);
     if stray.iter().any(|f| f[0].unwrap() < order[0].1) { return None; }
     let used = rx(&[&cs(r"\b"), cursor, &cs(r"\b")], 0).find_all(body).len();
-    if used != 2 * count as usize + returns.len() + stray.len() { return None; }
+    if used != 2 * count as usize + returns.len() + ho.len() + stray.len() { return None; }
     let mut edits: Vec<(usize, usize, Vec<char>)> = returns.iter().map(|f| (f[0].unwrap(), f[1].unwrap(), join(&[&cs("return "), cursor, &cs(";")]))).collect();
+    for f in &ho {
+        edits.push((f[2].unwrap(), f[3].unwrap(), cursor.to_vec()));
+    }
     let mut dropped: Vec<(Vec<char>, usize)> = vec![];
     let callee_re = re(&format!(r"({IDENT})\s*$"));
     for f in &stray {
@@ -304,9 +334,14 @@ fn rewrite(source: &[char], clean: &[char], sp: (usize, usize), cursor: &[char])
         if let Some(d) = dropped.iter_mut().find(|(n, _)| *n == cname) { d.1 = commas + 1; } else { dropped.push((cname, commas + 1)); }
         edits.push((f[0].unwrap(), f[1].unwrap(), vec![]));
     }
+    let mut commands: Vec<(usize, usize, Vec<char>, Vec<char>)> = vec![];
     for k in 0..count as usize {
         let (first, second) = (order[2 * k], order[2 * k + 1]);
-        if !pure(sl(body, first.1, second.0), cursor) { return None; }
+        if !pure(sl(body, first.1, second.0), cursor)
+            || (shared && k > 0 && !pure(sl(body, order[2 * k - 1].1, first.0), cursor))
+        {
+            return None;
+        }
         let indent: Vec<char> = text[first.0..].iter().take_while(|&&c| c == ' ' || c == '\t').copied().collect();
         let inner = join(&[&indent, &cs("    ")]);
         let mid_src = sl(&text, first.1, second.0);
@@ -316,10 +351,46 @@ fn rewrite(source: &[char], clean: &[char], sp: (usize, usize), cursor: &[char])
             if !l.is_empty() { middle = join(&[&middle, &cs("\n"), &inner, l]); }
         }
         let c = sx(cursor);
-        let block = join(&[&indent, &cs("{\n"), &inner, &cs(&format!("RepairGfxWords *_g = (RepairGfxWords *){c};\n")), &inner,
-            &cs(&format!("{c} = (void *)((char *){c} + 8);\n")), &inner, &cs("_g->w0 = "), sl(&text, first.2, first.3), &cs(";"), &middle, &cs("\n"), &inner,
-            &cs("_g->w1 = (unsigned int)("), sl(&text, second.2, second.3), &cs(");\n"), &indent, &cs("}")]);
-        edits.push((first.0, second.1, block));
+        let take = if shared { "_g = " } else { "RepairGfxWords *_g = " };
+        let lines = join(&[
+            &inner,
+            &cs(&format!("{take}(RepairGfxWords *){c};\n")),
+            &inner,
+            &cs(&format!("{c} = (void *)((char *){c} + 8);\n")),
+            &inner,
+            &cs("_g->w0 = "),
+            sl(&text, first.2, first.3),
+            &cs(";"),
+            &middle,
+            &cs("\n"),
+            &inner,
+            &cs("_g->w1 = (unsigned int)("),
+            sl(&text, second.2, second.3),
+            &cs(");\n"),
+        ]);
+        commands.push((first.0, second.1, indent, lines));
+    }
+    if shared {
+        let indent = &commands[0].2;
+        let mut parts = join(&[indent, &cs("{\n"), indent, &cs("    RepairGfxWords *_g;\n")]);
+        for (k, (start, _, _, lines)) in commands.iter().enumerate() {
+            if k > 0 {
+                let between = sl(&text, commands[k - 1].1, *start);
+                for l in between.split(|&c| c == '\n') {
+                    let l = strip(l);
+                    if !l.is_empty() {
+                        parts = join(&[&parts, indent, &cs("    "), l, &cs("\n")]);
+                    }
+                }
+            }
+            parts.extend_from_slice(lines);
+        }
+        parts = join(&[&parts, indent, &cs("}")]);
+        edits.push((commands[0].0, commands.last().unwrap().1, parts));
+    } else {
+        for (start, end, indent, lines) in commands {
+            edits.push((start, end, join(&[&indent, &cs("{\n"), &lines, &indent, &cs("}")])));
+        }
     }
     edits.sort();
     for (a, b, n) in edits.iter().rev() { text = join(&[&text[..(*a).min(text.len())], n, &text[(*b).min(text.len())..]]); }
@@ -346,14 +417,16 @@ fn children(source: &[char], name: &[char]) -> Option<Vec<(Vec<char>, Vec<char>)
     let mut result = vec![];
     for p in param.find_all(head) {
         let pname = grp(head, &p, 1).unwrap().to_vec();
-        let mut rewritten = rewrite(source, &clean, sp, &pname);
-        if rewritten.is_none() {
-            if let Some(flat) = flatten(source, sp, &pname) {
-                let fsp = find(&flat, name)?;
-                rewritten = rewrite(&flat, &blank(&flat), fsp, &pname);
+        for (fam, shared) in [(FAMILY, false), (SHARED, true)] {
+            let mut rewritten = rewrite(source, &clean, sp, &pname, shared);
+            if rewritten.is_none() {
+                if let Some(flat) = flatten(source, sp, &pname) {
+                    let fsp = find(&flat, name)?;
+                    rewritten = rewrite(&flat, &blank(&flat), fsp, &pname, shared);
+                }
             }
+            if let Some(rw) = rewritten { result.push((cs(fam), rw)); }
         }
-        if let Some(rw) = rewritten { result.push((cs(FAMILY), rw)); }
     }
     Some(result)
 }

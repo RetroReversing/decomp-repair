@@ -30,6 +30,41 @@ fn operands(condition: &[char]) -> Vec<(usize, usize)> {
     spans
 }
 
+fn guarded_group(condition: &[char]) -> Option<(usize, usize, Vec<(usize, usize)>)> {
+    let stripped = super::pattern_repairs::rstrip(condition);
+    if stripped.last() != Some(&')') {
+        return None;
+    }
+    let (mut depth, mut at, mut opened, mut guard) = (0i32, 0usize, None, None);
+    while at < stripped.len() {
+        let c = stripped[at];
+        if depth == 0 && (condition[at..].starts_with(&['|', '|']) || c == '?' || c == ',') {
+            return None;
+        }
+        if depth == 0 && condition[at..].starts_with(&['&', '&']) {
+            guard = Some(at);
+            opened = None;
+            at += 2;
+            continue;
+        }
+        if c == '(' && depth == 0 {
+            if let Some(g) = guard {
+                if strip(&stripped[g + 2..at]).is_empty() {
+                    opened = Some(at);
+                }
+            }
+        }
+        depth += (c == '(' || c == '[') as i32 - (c == ')' || c == ']') as i32;
+        if depth == 0 && c == ')' && opened.is_some() && at != stripped.len() - 1 {
+            opened = None;
+        }
+        at += 1;
+    }
+    let (guard, opened) = (guard?, opened?);
+    let spans = operands(&stripped[opened + 1..stripped.len() - 1]);
+    if spans.is_empty() { None } else { Some((guard, opened + 1, spans)) }
+}
+
 type Site = (usize, usize, Text);
 
 fn sites(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<Site> {
@@ -62,20 +97,40 @@ fn sites(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<Site> {
         if kept.search(&clean[..tail], opening).is_some() {
             continue;
         }
-        let spans = operands(&clean[me..end]);
-        if spans.is_empty() {
+        let condition = &clean[me..end];
+        let spans = operands(condition);
+        let body = &source[opening..tail + 1];
+        if !spans.is_empty() {
+            let mut arms: Vec<Text> = vec![];
+            for (a, b) in spans {
+                let mut t = cs("if (");
+                t.extend_from_slice(strip(&source[me + a..me + b]));
+                t.extend(cs(") "));
+                t.extend_from_slice(body);
+                arms.push(t);
+            }
+            out.push((ms, tail + 1, arms.join(&cs(" else ")[..])));
             continue;
         }
-        let body = &source[opening..tail + 1];
+        let Some((guard, base, spans)) = guarded_group(condition) else { continue };
+        let after = super::pattern_repairs::lstrip(&clean[(tail + 1).min(hi.min(clean.len()))..hi.min(clean.len())]);
+        if after.starts_with(&['e', 'l', 's', 'e']) {
+            continue;
+        }
         let mut arms: Vec<Text> = vec![];
         for (a, b) in spans {
             let mut t = cs("if (");
-            t.extend_from_slice(strip(&source[me + a..me + b]));
+            t.extend_from_slice(strip(&source[me + base + a..me + base + b]));
             t.extend(cs(") "));
             t.extend_from_slice(body);
             arms.push(t);
         }
-        out.push((ms, tail + 1, arms.join(&cs(" else ")[..])));
+        let mut rep = cs("if (");
+        rep.extend_from_slice(strip(&source[me..me + guard]));
+        rep.extend(cs(") { "));
+        rep.extend(arms.join(&cs(" else ")[..]));
+        rep.extend(cs(" }"));
+        out.push((ms, tail + 1, rep));
     }
     out
 }
