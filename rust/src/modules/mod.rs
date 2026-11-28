@@ -17,6 +17,7 @@ pub mod eq_or_ne_switch;
 pub mod expression_recipes;
 pub mod float_local_safety;
 pub mod frame_tail_spill_unwrap;
+pub mod hardware_operation_repairs;
 pub mod init_store_before_loads;
 pub mod integer_abi;
 pub mod later_local_phases;
@@ -50,12 +51,14 @@ pub mod mips_status_return_spacing;
 pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod narrow_call_result_stage;
+pub mod narrow_sum_unsigned_constant;
 pub mod operand_focus;
 pub mod permuter_focus_lines;
 pub mod shift_pair_sign_cast;
 pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod void_pointer_arithmetic;
+pub mod volatile_output_parameter_plain;
 pub mod word_pair_doubleword_store;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
@@ -72,6 +75,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
+        .or_else(|| hardware_operation_repairs::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
@@ -105,11 +109,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
+        .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
+        .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
 }
