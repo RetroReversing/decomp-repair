@@ -719,6 +719,7 @@ pub mod stray_parameter_seed;
 pub mod stride_element_read;
 pub mod structure_return_repairs;
 pub mod subscript_row_stage;
+pub mod sum_before_store_run;
 pub mod switch_byte_mask;
 pub mod switch_constant_dispatch;
 pub mod switch_dead_exit_strip;
@@ -1538,6 +1539,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stride_element_read.") { stride_element_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("structure_return_repairs.") { structure_return_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("subscript_row_stage.") { subscript_row_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("sum_before_store_run.") { sum_before_store_run::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_byte_mask.") { switch_byte_mask::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_constant_dispatch.") { switch_constant_dispatch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_dead_exit_strip.") { switch_dead_exit_strip::dispatch(name, args) } else { None })
