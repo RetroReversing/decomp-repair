@@ -33,6 +33,7 @@ pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
 pub mod call_first_compare;
+pub mod call_index_split_repairs;
 pub mod call_index_temps_pointer;
 pub mod call_operand_eval_order;
 pub mod call_operand_load_inline;
@@ -110,6 +111,7 @@ pub mod expression_repairs;
 pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_offsets;
+pub mod flag_default_else;
 pub mod flag_local_negated_mask;
 pub mod flag_positive_and;
 pub mod flag_returns_repairs;
@@ -128,6 +130,7 @@ pub mod float_truncation_cast_drop;
 pub mod focused_lifetime_repairs;
 pub mod folded_entry_fence;
 pub mod folded_zero_flag;
+pub mod formatted_stack_draft;
 pub mod frame_array_block_copy;
 pub mod frame_slot_read_back;
 pub mod frame_struct_unwrap;
@@ -165,7 +168,9 @@ pub mod helper_live_arguments;
 pub mod identical_arm_collapse_repairs;
 pub mod identical_arm_scope;
 pub mod identical_run_goto;
+pub mod immediate_scratch_inline;
 pub mod increment_expression_repairs;
+pub mod index_2d_flatten;
 pub mod indexed_record_paired_reads;
 pub mod indexed_record_stores;
 pub mod indexed_store_width;
@@ -226,6 +231,7 @@ pub mod mask_helper_return_width;
 pub mod mask_local_twice_set;
 pub mod mask_reread_pointer_stage;
 pub mod masked_compare_signed_cast;
+pub mod masked_compare_unsigned;
 pub mod masked_constant_live_source;
 pub mod masked_flag_test_repairs;
 pub mod masked_loop_copy;
@@ -311,12 +317,14 @@ pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod mmio_repairs;
 pub mod mutable_parameter_local;
+pub mod named_sum_difference;
 pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
 pub mod narrow_copy_source_swap;
 pub mod narrow_negate_multiply;
 pub mod narrow_param_mask_cast;
+pub mod narrow_parameter_wide_copy;
 pub mod narrow_quotient_local;
 pub mod narrow_shift_mask;
 pub mod narrow_shift_repairs;
@@ -377,6 +385,7 @@ pub mod repair_preflight;
 pub mod repair_source_view;
 pub mod repeated_block_scratch_reuse;
 pub mod repeated_run_scopes;
+pub mod result_debris_repairs;
 pub mod result_local_reuse;
 pub mod result_weight_scope;
 pub mod returned_gfx_cursor;
@@ -510,6 +519,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| call_first_compare::dispatch(name, args))
+        .or_else(|| call_index_split_repairs::dispatch(name, args))
         .or_else(|| call_index_temps_pointer::dispatch(name, args))
         .or_else(|| call_operand_eval_order::dispatch(name, args))
         .or_else(|| call_operand_load_inline::dispatch(name, args))
@@ -586,6 +596,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| field_extract_scale_split::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| field_offsets::dispatch(name, args))
+        .or_else(|| flag_default_else::dispatch(name, args))
         .or_else(|| flag_local_negated_mask::dispatch(name, args))
         .or_else(|| flag_positive_and::dispatch(name, args))
         .or_else(|| flag_returns_repairs::dispatch(name, args))
@@ -604,6 +615,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| focused_lifetime_repairs::dispatch(name, args))
         .or_else(|| folded_entry_fence::dispatch(name, args))
         .or_else(|| folded_zero_flag::dispatch(name, args))
+        .or_else(|| formatted_stack_draft::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
         .or_else(|| frame_slot_read_back::dispatch(name, args))
         .or_else(|| frame_struct_unwrap::dispatch(name, args))
@@ -641,7 +653,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| identical_arm_collapse_repairs::dispatch(name, args))
         .or_else(|| identical_arm_scope::dispatch(name, args))
         .or_else(|| identical_run_goto::dispatch(name, args))
+        .or_else(|| immediate_scratch_inline::dispatch(name, args))
         .or_else(|| increment_expression_repairs::dispatch(name, args))
+        .or_else(|| index_2d_flatten::dispatch(name, args))
         .or_else(|| indexed_record_paired_reads::dispatch(name, args))
         .or_else(|| indexed_record_stores::dispatch(name, args))
         .or_else(|| indexed_store_width::dispatch(name, args))
@@ -701,6 +715,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mask_local_twice_set::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| masked_compare_signed_cast::dispatch(name, args))
+        .or_else(|| masked_compare_unsigned::dispatch(name, args))
         .or_else(|| masked_constant_live_source::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
         .or_else(|| masked_loop_copy::dispatch(name, args))
@@ -786,12 +801,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| mmio_repairs::dispatch(name, args))
         .or_else(|| mutable_parameter_local::dispatch(name, args))
+        .or_else(|| named_sum_difference::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
         .or_else(|| narrow_copy_source_swap::dispatch(name, args))
         .or_else(|| narrow_negate_multiply::dispatch(name, args))
         .or_else(|| narrow_param_mask_cast::dispatch(name, args))
+        .or_else(|| narrow_parameter_wide_copy::dispatch(name, args))
         .or_else(|| narrow_quotient_local::dispatch(name, args))
         .or_else(|| narrow_shift_mask::dispatch(name, args))
         .or_else(|| narrow_shift_repairs::dispatch(name, args))
@@ -851,6 +868,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| repair_source_view::dispatch(name, args))
         .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
         .or_else(|| repeated_run_scopes::dispatch(name, args))
+        .or_else(|| result_debris_repairs::dispatch(name, args))
         .or_else(|| result_local_reuse::dispatch(name, args))
         .or_else(|| result_weight_scope::dispatch(name, args))
         .or_else(|| returned_gfx_cursor::dispatch(name, args))
