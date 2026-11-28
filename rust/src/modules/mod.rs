@@ -43,6 +43,7 @@ pub mod condition_value_reuse;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
 pub mod conversion_local_inline;
+pub mod copyback_float_negation;
 pub mod counter_derived_loop_offset;
 pub mod counter_product_cast;
 pub mod csource;
@@ -306,6 +307,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
+        .or_else(|| copyback_float_negation::dispatch(name, args))
         .or_else(|| counter_derived_loop_offset::dispatch(name, args))
         .or_else(|| counter_product_cast::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
