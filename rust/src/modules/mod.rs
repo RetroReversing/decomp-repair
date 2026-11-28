@@ -49,6 +49,7 @@ pub mod csource;
 pub mod cursor_offset_rebase;
 pub mod dead_counter_cast_copy;
 pub mod debris;
+pub mod default_neighbour_case;
 pub mod deferred_store_undo;
 pub mod difflib;
 pub mod discarded_result_void;
@@ -314,6 +315,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| cursor_offset_rebase::dispatch(name, args))
         .or_else(|| dead_counter_cast_copy::dispatch(name, args))
         .or_else(|| debris::dispatch(name, args))
+        .or_else(|| default_neighbour_case::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
