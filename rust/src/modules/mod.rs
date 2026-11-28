@@ -174,6 +174,7 @@ pub mod halfword_store_scheduling;
 pub mod hardware_operation_repairs;
 pub mod held_symbol_pointer;
 pub mod held_symbol_store_pointer;
+pub mod helper_call_expand;
 pub mod helper_live_arguments;
 pub mod identical_arm_collapse_repairs;
 pub mod identical_arm_scope;
@@ -707,6 +708,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| hardware_operation_repairs::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
         .or_else(|| held_symbol_store_pointer::dispatch(name, args))
+        .or_else(|| helper_call_expand::dispatch(name, args))
         .or_else(|| helper_live_arguments::dispatch(name, args))
         .or_else(|| identical_arm_collapse_repairs::dispatch(name, args))
         .or_else(|| identical_arm_scope::dispatch(name, args))
