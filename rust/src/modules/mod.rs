@@ -471,6 +471,7 @@ pub mod operand_order_repairs;
 pub mod or_arm_merge;
 pub mod or_arm_split;
 pub mod or_constant_stage_repairs;
+pub mod outer_cursor_entry_copy_repairs;
 pub mod packed_word_scheduling;
 pub mod paired_store_chain;
 pub mod param_address_local_repairs;
@@ -1150,6 +1151,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| or_arm_merge::dispatch(name, args))
         .or_else(|| or_arm_split::dispatch(name, args))
         .or_else(|| or_constant_stage_repairs::dispatch(name, args))
+        .or_else(|| outer_cursor_entry_copy_repairs::dispatch(name, args))
         .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_address_local_repairs::dispatch(name, args))
