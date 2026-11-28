@@ -8,6 +8,7 @@ mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod abs_idiom;
 pub mod accumulation_run_scope;
+pub mod add_helper_operand_swap;
 pub mod address_global_pointer;
 pub mod address_local_scope_sink;
 pub mod address_store_value_read;
@@ -22,6 +23,7 @@ pub mod arm_index_offsets;
 pub mod arm_store_sink;
 pub mod arm_value_sink;
 pub mod array_address_rebase;
+pub mod array_index_from_one;
 pub mod array_pointer_local_inline;
 pub mod asm_member_view;
 pub mod asm_symbol_read_width;
@@ -217,6 +219,7 @@ pub mod helper_live_arguments;
 pub mod identical_arm_collapse_repairs;
 pub mod identical_arm_scope;
 pub mod identical_run_goto;
+pub mod identical_tail_store_mode;
 pub mod ido_indirect_event;
 pub mod immediate_scratch_inline;
 pub mod increment_expression_repairs;
@@ -273,6 +276,7 @@ pub mod loop_bound_pointer;
 pub mod loop_bound_record_read;
 pub mod loop_carried_temp_copy;
 pub mod loop_constant_holder;
+pub mod loop_counter_own;
 pub mod loop_entry_reload;
 pub mod loop_exit_value_block;
 pub mod loop_goto_form;
@@ -320,6 +324,7 @@ pub mod measured_conditional_call_stage;
 pub mod measured_conditional_flag_owner;
 pub mod measured_control_flow;
 pub mod measured_event_frame_capture;
+pub mod measured_flag_reload;
 pub mod measured_frameless_padding;
 pub mod measured_global_rebase;
 pub mod measured_guarded_flag_value;
@@ -365,6 +370,7 @@ pub mod measured_packing_stage;
 pub mod measured_parameter_clock_load;
 pub mod measured_record_byte_offset;
 pub mod measured_record_pointer_update;
+pub mod measured_region_search;
 pub mod measured_reset_loops;
 pub mod measured_ring_global_capture;
 pub mod measured_saved_global;
@@ -463,6 +469,7 @@ pub mod pointer_index_carrier;
 pub mod pointer_index_int_form;
 pub mod pointer_walk_index;
 pub mod postinc_copy_merge;
+pub mod postincrement_after_test;
 pub mod private_record_padding;
 pub mod product_negation_move;
 pub mod product_split_sum;
@@ -514,6 +521,7 @@ pub mod shared_global_round;
 pub mod shared_operand_remainders;
 pub mod shared_product_local;
 pub mod shared_return_goto_inline;
+pub mod shared_return_hoist;
 pub mod shared_sum_local;
 pub mod shared_value_spellings;
 pub mod shift_pair_return_cast;
@@ -544,6 +552,7 @@ pub mod store_barrier_read_hoist;
 pub mod store_flag_compare_inline;
 pub mod store_operand_temps;
 pub mod store_reload_volatile;
+pub mod store_run_post_increment;
 pub mod store_value_first_repairs;
 pub mod stored_address_write;
 pub mod stored_field_local_value;
@@ -640,6 +649,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| abs_idiom::dispatch(name, args))
         .or_else(|| accumulation_run_scope::dispatch(name, args))
+        .or_else(|| add_helper_operand_swap::dispatch(name, args))
         .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
@@ -654,6 +664,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| arm_store_sink::dispatch(name, args))
         .or_else(|| arm_value_sink::dispatch(name, args))
         .or_else(|| array_address_rebase::dispatch(name, args))
+        .or_else(|| array_index_from_one::dispatch(name, args))
         .or_else(|| array_pointer_local_inline::dispatch(name, args))
         .or_else(|| asm_member_view::dispatch(name, args))
         .or_else(|| asm_symbol_read_width::dispatch(name, args))
@@ -848,6 +859,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| identical_arm_collapse_repairs::dispatch(name, args))
         .or_else(|| identical_arm_scope::dispatch(name, args))
         .or_else(|| identical_run_goto::dispatch(name, args))
+        .or_else(|| identical_tail_store_mode::dispatch(name, args))
         .or_else(|| ido_indirect_event::dispatch(name, args))
         .or_else(|| immediate_scratch_inline::dispatch(name, args))
         .or_else(|| increment_expression_repairs::dispatch(name, args))
@@ -903,6 +915,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_bound_record_read::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_constant_holder::dispatch(name, args))
+        .or_else(|| loop_counter_own::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_exit_value_block::dispatch(name, args))
         .or_else(|| loop_goto_form::dispatch(name, args))
@@ -950,6 +963,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_conditional_flag_owner::dispatch(name, args))
         .or_else(|| measured_control_flow::dispatch(name, args))
         .or_else(|| measured_event_frame_capture::dispatch(name, args))
+        .or_else(|| measured_flag_reload::dispatch(name, args))
         .or_else(|| measured_frameless_padding::dispatch(name, args))
         .or_else(|| measured_global_rebase::dispatch(name, args))
         .or_else(|| measured_guarded_flag_value::dispatch(name, args))
@@ -995,6 +1009,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_parameter_clock_load::dispatch(name, args))
         .or_else(|| measured_record_byte_offset::dispatch(name, args))
         .or_else(|| measured_record_pointer_update::dispatch(name, args))
+        .or_else(|| measured_region_search::dispatch(name, args))
         .or_else(|| measured_reset_loops::dispatch(name, args))
         .or_else(|| measured_ring_global_capture::dispatch(name, args))
         .or_else(|| measured_saved_global::dispatch(name, args))
@@ -1093,6 +1108,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_index_int_form::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| postinc_copy_merge::dispatch(name, args))
+        .or_else(|| postincrement_after_test::dispatch(name, args))
         .or_else(|| private_record_padding::dispatch(name, args))
         .or_else(|| product_negation_move::dispatch(name, args))
         .or_else(|| product_split_sum::dispatch(name, args))
@@ -1143,6 +1159,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shared_operand_remainders::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
         .or_else(|| shared_return_goto_inline::dispatch(name, args))
+        .or_else(|| shared_return_hoist::dispatch(name, args))
         .or_else(|| shared_sum_local::dispatch(name, args))
         .or_else(|| shared_value_spellings::dispatch(name, args))
         .or_else(|| shift_pair_return_cast::dispatch(name, args))
@@ -1173,6 +1190,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
         .or_else(|| store_operand_temps::dispatch(name, args))
         .or_else(|| store_reload_volatile::dispatch(name, args))
+        .or_else(|| store_run_post_increment::dispatch(name, args))
         .or_else(|| store_value_first_repairs::dispatch(name, args))
         .or_else(|| stored_address_write::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
