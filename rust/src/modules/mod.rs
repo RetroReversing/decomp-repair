@@ -146,6 +146,7 @@ pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
 pub mod stored_field_local_value;
 pub mod subscript_row_stage;
+pub mod switch_constant_dispatch;
 pub mod switch_if_chain;
 pub mod symbol_base_unwrap;
 pub mod symbol_field_array;
@@ -314,6 +315,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
+        .or_else(|| switch_constant_dispatch::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_field_array::dispatch(name, args))
