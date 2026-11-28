@@ -455,6 +455,7 @@ pub mod signed_switch;
 pub mod sink_float_constant_past_call;
 pub mod slot_helper_repairs;
 pub mod stack_array_access_width;
+pub mod stack_buffers_one_matrix;
 pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
 pub mod stack_word_half_read;
@@ -987,6 +988,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| sink_float_constant_past_call::dispatch(name, args))
         .or_else(|| slot_helper_repairs::dispatch(name, args))
         .or_else(|| stack_array_access_width::dispatch(name, args))
+        .or_else(|| stack_buffers_one_matrix::dispatch(name, args))
         .or_else(|| stack_byte_init_repairs::dispatch(name, args))
         .or_else(|| stack_byte_loop_base::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
