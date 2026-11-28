@@ -14,3 +14,14 @@ no recursion per character). `tools/harvest_patterns.py` collects the 4,544 lite
 `tests/regex_diff.py` (with `cargo build --release` in rust/) compares the engine with Python's `re` on each, on texts
 generated from the pattern's own parse tree and mutated, comparing every group's span: 0 mismatches, 0 refused.
 Approximations: `\d` and case folding outside ASCII. A pattern the engine refuses (`Err`) keeps Python's `re`.
+
+## Modules: progress and plan
+
+Wave 1 (merged): 32 leaf modules, via per-agent clones (`rust/PORTING_MODULES.md` is the procedure), re-checked after the merge
+(`tests/module_diff.py 3000` and `tests/module_diff_stateful.py 3000`). After a merge run `python tools/register_modules.py`.
+`permuter_clone` stays Python (it deep-copies live Python objects).
+
+The dependency graph has cycles and a few hubs everything imports: `integer_repair_support` (1,280 importers), `pattern_repairs` (851),
+`csource` (823), `mips` (135), `local_flow` (79), `c_scan`, `line_scan`, `arm_block_support`, `m2cfix`. Port the hubs first, then
+the modules above them. Wave 2a: csource/c_scan/integer_abi/m2cfix; mips/mips_returns/mips_runtime/arm_block_support/...; the other
+modules whose dependencies are already done. Wave 2b: pattern_repairs and its dependencies, integer_repair_support, local_flow, line_scan.
