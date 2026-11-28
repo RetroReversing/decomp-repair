@@ -513,6 +513,7 @@ pub mod record_slot_stores;
 pub mod record_store_swap;
 pub mod register_carrier_repairs;
 pub mod register_repairs;
+pub mod register_reuse_repairs;
 pub mod relay_copy_fold;
 pub mod reloaded_global_repairs;
 pub mod relocated_byte_table;
@@ -1194,6 +1195,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| register_carrier_repairs::dispatch(name, args))
         .or_else(|| register_repairs::dispatch(name, args))
+        .or_else(|| register_reuse_repairs::dispatch(name, args))
         .or_else(|| relay_copy_fold::dispatch(name, args))
         .or_else(|| reloaded_global_repairs::dispatch(name, args))
         .or_else(|| relocated_byte_table::dispatch(name, args))
