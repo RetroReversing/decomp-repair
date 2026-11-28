@@ -235,7 +235,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         if re(r"\b(?:goto|case|default|for|while|do|break|continue)\b|(?<!:):(?!:)").search(arm, 0).is_some() {
             continue;
         }
-        let value = group(clean, &tail, 1).to_vec();
+        let value = group(slice(clean, end, clean.len()), &tail, 1).to_vec();
         let mut returned = value.clone();
         let scope = (part.opening..old_start).rev().find(|&i| clean[i] == '{').map_or(0, |i| i + 1);
         let init = re(&format!(r"\b{INTEGER}\s+({IDENT})\s*=\s*{}\s*;", esc(&value)));
