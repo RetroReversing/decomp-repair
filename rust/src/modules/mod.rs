@@ -46,6 +46,7 @@ pub mod compound_or_goto_ladder;
 pub mod condition_value_reuse;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
+pub mod constant_initializer_staging;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
 pub mod counted_for_guarded_do;
@@ -63,19 +64,11 @@ pub mod dup_arm_or_merge;
 pub mod eq_or_ne_switch;
 pub mod expression_locals;
 pub mod expression_recipes;
-pub mod width_promotion_repairs;
-pub mod measured_kmc_byte_cursor_return;
-pub mod measured_kmc_field_pointer;
-pub mod measured_kmc_event_field_order;
-pub mod flag_positive_and;
-pub mod constant_initializer_staging;
-pub mod measured_packing_stage;
-pub mod irregular_case_repairs;
-pub mod measured_halfword_switch;
 pub mod expression_repairs;
 pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_offsets;
+pub mod flag_positive_and;
 pub mod float_clamp_reads;
 pub mod float_literal_chain;
 pub mod float_literal_local_stage;
@@ -122,6 +115,7 @@ pub mod integer_abi;
 pub mod integer_repair_support;
 pub mod interpreter_arm_steps;
 pub mod inverted_clamp_store_arms;
+pub mod irregular_case_repairs;
 pub mod join_skip_width_conflict;
 pub mod join_store_split_repairs;
 pub mod jutil;
@@ -160,11 +154,16 @@ pub mod macro_repairs;
 pub mod mask_reread_pointer_stage;
 pub mod masked_flag_test_repairs;
 pub mod measured_guarded_index;
+pub mod measured_halfword_switch;
 pub mod measured_kmc_byte_and_message;
+pub mod measured_kmc_byte_cursor_return;
 pub mod measured_kmc_call_counter;
+pub mod measured_kmc_event_field_order;
+pub mod measured_kmc_field_pointer;
 pub mod measured_kmc_indexed_byte_table;
 pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
+pub mod measured_packing_stage;
 pub mod member_immediate_signedness;
 pub mod minimum_result_copy;
 pub mod mips;
@@ -300,6 +299,7 @@ pub mod wave3_m_util;
 pub mod wave5_l_util;
 pub mod wide_constant_shift_split;
 pub mod widen_scaled_local;
+pub mod width_promotion_repairs;
 pub mod word_byte_loop_carrier;
 pub mod word_pair_doubleword_store;
 pub mod wrap_reread_member;
@@ -352,6 +352,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| condition_value_reuse::dispatch(name, args))
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
+        .or_else(|| constant_initializer_staging::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| copy_back_drop::dispatch(name, args))
         .or_else(|| counted_for_guarded_do::dispatch(name, args))
@@ -368,19 +369,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
-        .or_else(|| width_promotion_repairs::dispatch(name, args))
-        .or_else(|| measured_kmc_byte_cursor_return::dispatch(name, args))
-        .or_else(|| measured_kmc_field_pointer::dispatch(name, args))
-        .or_else(|| measured_kmc_event_field_order::dispatch(name, args))
-        .or_else(|| flag_positive_and::dispatch(name, args))
-        .or_else(|| constant_initializer_staging::dispatch(name, args))
-        .or_else(|| measured_packing_stage::dispatch(name, args))
-        .or_else(|| irregular_case_repairs::dispatch(name, args))
-        .or_else(|| measured_halfword_switch::dispatch(name, args))
         .or_else(|| expression_repairs::dispatch(name, args))
         .or_else(|| field_extract_scale_split::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| field_offsets::dispatch(name, args))
+        .or_else(|| flag_positive_and::dispatch(name, args))
         .or_else(|| float_clamp_reads::dispatch(name, args))
         .or_else(|| float_literal_chain::dispatch(name, args))
         .or_else(|| float_literal_local_stage::dispatch(name, args))
@@ -427,6 +420,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| integer_repair_support::dispatch(name, args))
         .or_else(|| interpreter_arm_steps::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
+        .or_else(|| irregular_case_repairs::dispatch(name, args))
         .or_else(|| join_skip_width_conflict::dispatch(name, args))
         .or_else(|| join_store_split_repairs::dispatch(name, args))
         .or_else(|| labeled_store_scope::dispatch(name, args))
@@ -464,11 +458,16 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
         .or_else(|| measured_guarded_index::dispatch(name, args))
+        .or_else(|| measured_halfword_switch::dispatch(name, args))
         .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
+        .or_else(|| measured_kmc_byte_cursor_return::dispatch(name, args))
         .or_else(|| measured_kmc_call_counter::dispatch(name, args))
+        .or_else(|| measured_kmc_event_field_order::dispatch(name, args))
+        .or_else(|| measured_kmc_field_pointer::dispatch(name, args))
         .or_else(|| measured_kmc_indexed_byte_table::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
+        .or_else(|| measured_packing_stage::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
@@ -600,6 +599,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
         .or_else(|| wide_constant_shift_split::dispatch(name, args))
         .or_else(|| widen_scaled_local::dispatch(name, args))
+        .or_else(|| width_promotion_repairs::dispatch(name, args))
         .or_else(|| word_byte_loop_carrier::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
         .or_else(|| wrap_reread_member::dispatch(name, args))
