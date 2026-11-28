@@ -87,6 +87,7 @@ pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod compound_pair_swap;
 pub mod computed_compare_flip;
+pub mod condition_bit_inline;
 pub mod condition_table_anchor;
 pub mod condition_value_reuse;
 pub mod conditional_ternary_repairs;
@@ -186,6 +187,7 @@ pub mod global_argument_address_stage;
 pub mod global_copy_forward;
 pub mod global_identity_repairs;
 pub mod global_offset_records;
+pub mod global_offset_symbol;
 pub mod global_pointer_record;
 pub mod global_read_record;
 pub mod global_read_store_copy;
@@ -768,6 +770,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
         .or_else(|| compound_pair_swap::dispatch(name, args))
         .or_else(|| computed_compare_flip::dispatch(name, args))
+        .or_else(|| condition_bit_inline::dispatch(name, args))
         .or_else(|| condition_table_anchor::dispatch(name, args))
         .or_else(|| condition_value_reuse::dispatch(name, args))
         .or_else(|| conditional_ternary_repairs::dispatch(name, args))
@@ -866,6 +869,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_copy_forward::dispatch(name, args))
         .or_else(|| global_identity_repairs::dispatch(name, args))
         .or_else(|| global_offset_records::dispatch(name, args))
+        .or_else(|| global_offset_symbol::dispatch(name, args))
         .or_else(|| global_pointer_record::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| global_read_store_copy::dispatch(name, args))
