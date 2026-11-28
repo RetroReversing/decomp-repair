@@ -32,6 +32,15 @@ pub mod asm_symbol_read_width;
 pub mod assignment_guard_sink;
 pub mod assignment_run_move;
 pub mod assignment_use_repairs;
+pub mod local_pointer_web_split;
+pub mod constant_local_restore;
+pub mod byte_update_copy;
+pub mod negated_guard_unnest;
+pub mod loop_condition_literal_local;
+pub mod call_argument_carrier;
+pub mod call_result_carrier_reuse;
+pub mod address_taken_snapshot_split;
+pub mod assign_after_use_swap;
 pub mod bitfield_member_clear;
 pub mod block_held_pointer;
 pub mod block_local_share;
@@ -727,6 +736,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| assignment_guard_sink::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| assignment_use_repairs::dispatch(name, args))
+        .or_else(|| local_pointer_web_split::dispatch(name, args))
+        .or_else(|| constant_local_restore::dispatch(name, args))
+        .or_else(|| byte_update_copy::dispatch(name, args))
+        .or_else(|| negated_guard_unnest::dispatch(name, args))
+        .or_else(|| loop_condition_literal_local::dispatch(name, args))
+        .or_else(|| call_argument_carrier::dispatch(name, args))
+        .or_else(|| call_result_carrier_reuse::dispatch(name, args))
+        .or_else(|| address_taken_snapshot_split::dispatch(name, args))
+        .or_else(|| assign_after_use_swap::dispatch(name, args))
         .or_else(|| bitfield_member_clear::dispatch(name, args))
         .or_else(|| block_held_pointer::dispatch(name, args))
         .or_else(|| block_local_share::dispatch(name, args))
