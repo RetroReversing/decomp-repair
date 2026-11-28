@@ -34,6 +34,8 @@ def body(rng, void):
         else:
             stmts.append("    " + common.c_text(rng, 4))
     last = rng.choice(["    bar(1);", "    bar(a, b);", "    if (x) bar();", "    return bar(1);", "    x = 3;", "    while (z) {}", "", "    sizeof(x);", "    if (x) {\n        g();\n    }"])
+    if rng.random() < .35:
+        last = tail_conjunction(rng).rstrip("\n")
     return decls + "\n".join(stmts) + "\n" + last + rng.choice(["\n", "\n\n  ", ""])
 
 
