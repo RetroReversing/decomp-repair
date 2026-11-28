@@ -45,6 +45,7 @@ pub mod case_head_empty_loop;
 pub mod chain_load_scope;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
+pub mod comma_decrement_test;
 pub mod command_post_increment;
 pub mod compose;
 pub mod compound_operand_split;
@@ -438,6 +439,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| chain_load_scope::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
+        .or_else(|| comma_decrement_test::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| compound_operand_split::dispatch(name, args))
