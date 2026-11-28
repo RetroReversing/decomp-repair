@@ -10,16 +10,8 @@ pub mod abs_idiom;
 pub mod accumulation_run_scope;
 pub mod add_helper_operand_swap;
 pub mod address_global_pointer;
-pub mod measured_kmc_byte_stride;
-pub mod switch_tail_arm_order;
-pub mod volatile_compare_sides;
-pub mod call_site_prototype_repairs;
-pub mod volatile_read_subset_unpin;
-pub mod walk_exit_global_reload;
-pub mod byte_offset_on_pointer;
-pub mod field_width_repairs;
-pub mod address_param_copy_repairs;
 pub mod address_local_scope_sink;
+pub mod address_param_copy_repairs;
 pub mod address_store_value_read;
 pub mod adjacent_array_store_order;
 pub mod adjacent_halfword_fields;
@@ -46,6 +38,7 @@ pub mod boot_variable_literal;
 pub mod branch_slot_scope;
 pub mod busy_wait_repairs;
 pub mod byte_field_macros;
+pub mod byte_offset_on_pointer;
 pub mod byte_read_casts;
 pub mod byte_sign_test;
 pub mod c_scan;
@@ -66,6 +59,7 @@ pub mod call_result_arm_local;
 pub mod call_result_one_local;
 pub mod call_result_repairs;
 pub mod call_run_weight_scope;
+pub mod call_site_prototype_repairs;
 pub mod call_temp_load_reuse;
 pub mod call_test_argument_stage;
 pub mod callback_call_through_field;
@@ -159,6 +153,7 @@ pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_load_hoist_repairs;
 pub mod field_offsets;
+pub mod field_width_repairs;
 pub mod flag_default_else;
 pub mod flag_local_negated_mask;
 pub mod flag_positive_and;
@@ -363,6 +358,7 @@ pub mod measured_kmc_boolean_loop_flag;
 pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_byte_cursor_return;
 pub mod measured_kmc_byte_index_local;
+pub mod measured_kmc_byte_stride;
 pub mod measured_kmc_call_counter;
 pub mod measured_kmc_command;
 pub mod measured_kmc_event_field_order;
@@ -611,6 +607,7 @@ pub mod switch_if_chain;
 pub mod switch_range_repairs;
 pub mod switch_range_trim;
 pub mod switch_tables;
+pub mod switch_tail_arm_order;
 pub mod switch_variable_split_repairs;
 pub mod symbol_base_unwrap;
 pub mod symbol_byte_index_same_size;
@@ -660,11 +657,14 @@ pub mod void_pointer_drafts;
 pub mod volatile_access_pin;
 pub mod volatile_array_plain_repairs;
 pub mod volatile_cast_unpin;
+pub mod volatile_compare_sides;
 pub mod volatile_global_plain_repairs;
 pub mod volatile_member_pin;
 pub mod volatile_output_parameter_plain;
 pub mod volatile_read_inline_repairs;
+pub mod volatile_read_subset_unpin;
 pub mod volatile_stack_struct_drop;
+pub mod walk_exit_global_reload;
 pub mod wave3_i_util;
 pub mod wave3_m_util;
 pub mod wave5_l_util;
@@ -696,16 +696,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| accumulation_run_scope::dispatch(name, args))
         .or_else(|| add_helper_operand_swap::dispatch(name, args))
         .or_else(|| address_global_pointer::dispatch(name, args))
-        .or_else(|| measured_kmc_byte_stride::dispatch(name, args))
-        .or_else(|| switch_tail_arm_order::dispatch(name, args))
-        .or_else(|| volatile_compare_sides::dispatch(name, args))
-        .or_else(|| call_site_prototype_repairs::dispatch(name, args))
-        .or_else(|| volatile_read_subset_unpin::dispatch(name, args))
-        .or_else(|| walk_exit_global_reload::dispatch(name, args))
-        .or_else(|| byte_offset_on_pointer::dispatch(name, args))
-        .or_else(|| field_width_repairs::dispatch(name, args))
-        .or_else(|| address_param_copy_repairs::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
+        .or_else(|| address_param_copy_repairs::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
         .or_else(|| adjacent_array_store_order::dispatch(name, args))
         .or_else(|| adjacent_halfword_fields::dispatch(name, args))
@@ -732,6 +724,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| branch_slot_scope::dispatch(name, args))
         .or_else(|| busy_wait_repairs::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
+        .or_else(|| byte_offset_on_pointer::dispatch(name, args))
         .or_else(|| byte_read_casts::dispatch(name, args))
         .or_else(|| byte_sign_test::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
@@ -752,6 +745,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_result_one_local::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| call_run_weight_scope::dispatch(name, args))
+        .or_else(|| call_site_prototype_repairs::dispatch(name, args))
         .or_else(|| call_temp_load_reuse::dispatch(name, args))
         .or_else(|| call_test_argument_stage::dispatch(name, args))
         .or_else(|| callback_call_through_field::dispatch(name, args))
@@ -844,6 +838,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| field_load_hoist_repairs::dispatch(name, args))
         .or_else(|| field_offsets::dispatch(name, args))
+        .or_else(|| field_width_repairs::dispatch(name, args))
         .or_else(|| flag_default_else::dispatch(name, args))
         .or_else(|| flag_local_negated_mask::dispatch(name, args))
         .or_else(|| flag_positive_and::dispatch(name, args))
@@ -1047,6 +1042,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
         .or_else(|| measured_kmc_byte_cursor_return::dispatch(name, args))
         .or_else(|| measured_kmc_byte_index_local::dispatch(name, args))
+        .or_else(|| measured_kmc_byte_stride::dispatch(name, args))
         .or_else(|| measured_kmc_call_counter::dispatch(name, args))
         .or_else(|| measured_kmc_command::dispatch(name, args))
         .or_else(|| measured_kmc_event_field_order::dispatch(name, args))
@@ -1294,6 +1290,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| switch_range_repairs::dispatch(name, args))
         .or_else(|| switch_range_trim::dispatch(name, args))
         .or_else(|| switch_tables::dispatch(name, args))
+        .or_else(|| switch_tail_arm_order::dispatch(name, args))
         .or_else(|| switch_variable_split_repairs::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_byte_index_same_size::dispatch(name, args))
@@ -1343,11 +1340,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| volatile_access_pin::dispatch(name, args))
         .or_else(|| volatile_array_plain_repairs::dispatch(name, args))
         .or_else(|| volatile_cast_unpin::dispatch(name, args))
+        .or_else(|| volatile_compare_sides::dispatch(name, args))
         .or_else(|| volatile_global_plain_repairs::dispatch(name, args))
         .or_else(|| volatile_member_pin::dispatch(name, args))
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
         .or_else(|| volatile_read_inline_repairs::dispatch(name, args))
+        .or_else(|| volatile_read_subset_unpin::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
+        .or_else(|| walk_exit_global_reload::dispatch(name, args))
         .or_else(|| wide_constant_shift_split::dispatch(name, args))
         .or_else(|| wide_return_prototype::dispatch(name, args))
         .or_else(|| widen_scaled_local::dispatch(name, args))
