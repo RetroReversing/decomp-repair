@@ -12,7 +12,7 @@ def source(rng, base, offset, field, guard_field, n):
     body = f"    if (arg != 0) {{\n        x = {hits[0]};\n"
     body += f"        if (M2C_FIELD({hits[0]}, u16 *, {guard_field}) & 1) {{\n            goto L;\n        }}\n    }}\n"
     body += f"    L: {hits[min(1, n - 1)]} = 1;\n"
-    for h in hits[2:]:
+    for h in hits[3:]:
         body += f"    y = {h};\n"
     if rng.random() < .06:
         body = body.replace("goto L;", "goto L;\n goto L;")
@@ -32,7 +32,7 @@ def variants(rng):
     base = rng.choice(["base", "gBase"])
     offset = rng.choice(["0x20", "32", "0x20", "0X20", "032"] if rng.random() < .1 else ["0x20", "32"])
     field = rng.choice(["0x4", "4", "0x4", "8"])
-    guard_field = field if rng.random() < .85 else rng.choice(["0x4", "4", "8", "04"])
+    guard_field = field if rng.random() < .85 else rng.choice(["0x4", "4", "8", "0x04", "04"])
     n = 4 if rng.random() < .9 else rng.choice([3, 5])
     src = source(rng, base, offset, field, guard_field, n)
     target = [t.format(sym=sym, f=field) for t in LOAD + ["nop"] + LOAD + TSTORE]
