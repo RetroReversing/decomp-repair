@@ -1,0 +1,9 @@
+loop_liveness
+narrow_table_addend
+guard_counter_init_hoist
+loop_literal_local
+init_placement_repairs
+word_symbol_byte_offset
+measured_global_rebase
+bitfield_member_clear
+guarded_copy_merge

@@ -1,0 +1,9 @@
+copy_sink_to_clobber
+switch_variable_split_repairs
+sequential_cursor_split
+store_barrier_read_hoist
+load_scale_fold
+call_argument_result_local
+clamp_result_operand_reuse
+narrow_sign_clamp_shift_test
+abs_idiom

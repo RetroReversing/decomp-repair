@@ -1,0 +1,9 @@
+guard_copy_hoist
+symbol_run_array
+loop_bound_record_read
+case_label_copies
+wrapped_counter_repairs
+call_pointer_argument_precompute
+element_index_first
+loaded_pointee_width
+param_result_carrier_fold
