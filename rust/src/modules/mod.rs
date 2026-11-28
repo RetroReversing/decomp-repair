@@ -10,13 +10,17 @@ pub mod arm_block_support;
 pub mod assignment_run_move;
 pub mod c_scan;
 pub mod call_evidence;
+pub mod call_operand_load_inline;
+pub mod case_head_empty_loop;
 pub mod compose;
 pub mod csource;
 pub mod difflib;
 pub mod eq_or_ne_switch;
 pub mod expression_recipes;
+pub mod field_extract_signed_cast;
 pub mod float_local_safety;
 pub mod frame_tail_spill_unwrap;
+pub mod guard_xor_reuse;
 pub mod init_store_before_loads;
 pub mod integer_abi;
 pub mod later_local_phases;
@@ -52,11 +56,16 @@ pub mod mips_templates;
 pub mod narrow_call_result_stage;
 pub mod operand_focus;
 pub mod permuter_focus_lines;
+pub mod pointer_walk_index;
 pub mod shift_pair_sign_cast;
 pub mod symbol_high_half_read;
 pub mod symbols;
+pub mod unsigned_constant_divide;
 pub mod void_pointer_arithmetic;
+pub mod volatile_stack_struct_drop;
+pub mod wave3_m_util;
 pub mod word_pair_doubleword_store;
+pub mod wrapper_boundary_shift;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
@@ -66,12 +75,16 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
+        .or_else(|| call_operand_load_inline::dispatch(name, args))
+        .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
+        .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
+        .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
@@ -107,9 +120,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
+        .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
+        .or_else(|| unsigned_constant_divide::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
+        .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
+        .or_else(|| wrapper_boundary_shift::dispatch(name, args))
 }
