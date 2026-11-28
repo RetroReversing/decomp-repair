@@ -8,6 +8,7 @@ mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod address_global_pointer;
 pub mod address_local_scope_sink;
+pub mod address_store_value_read;
 pub mod aligned_relocation_names;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
@@ -274,6 +275,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
+        .or_else(|| address_store_value_read::dispatch(name, args))
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
