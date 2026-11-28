@@ -126,6 +126,7 @@ pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
 pub mod q_util;
 pub mod readback_store_barrier;
+pub mod record_row_member;
 pub mod record_store_swap;
 pub mod remask_volatile;
 pub mod result_weight_scope;
@@ -288,6 +289,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
+        .or_else(|| record_row_member::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
         .or_else(|| result_weight_scope::dispatch(name, args))
