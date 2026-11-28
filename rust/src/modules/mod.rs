@@ -4,6 +4,7 @@
 // One line per ported module: `pub mod NAME;` here and `NAME` in `dispatch` below (keep both lists sorted).
 pub mod difflib;
 pub mod float_local_safety;
+pub mod frame_tail_spill_unwrap;
 pub mod fmt;
 pub mod m2c_field_record_view;
 pub mod permuter_focus_lines;
@@ -12,6 +13,7 @@ pub mod permuter_focus_lines;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     float_local_safety::dispatch(name, args)
+        .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
 }
