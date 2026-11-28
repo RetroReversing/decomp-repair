@@ -86,6 +86,7 @@ pub mod call_index_split_repairs;
 pub mod call_index_staging_repairs;
 pub mod call_index_temps_pointer;
 pub mod call_into_each_arm;
+pub mod call_lifetime_repairs;
 pub mod call_operand_eval_order;
 pub mod call_operand_load_inline;
 pub mod call_pair_address_share;
@@ -1057,6 +1058,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_index_staging_repairs.") { call_index_staging_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_index_temps_pointer.") { call_index_temps_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_into_each_arm.") { call_into_each_arm::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_lifetime_repairs.") { call_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_operand_eval_order.") { call_operand_eval_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_operand_load_inline.") { call_operand_load_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_pair_address_share.") { call_pair_address_share::dispatch(name, args) } else { None })
