@@ -82,6 +82,8 @@ pub mod difflib;
 pub mod discarded_result_void;
 pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
+pub mod element_member_walk;
+pub mod entry_web_split;
 pub mod eq_or_ne_switch;
 pub mod equality_operand_swap;
 pub mod exit_arm_first;
@@ -126,6 +128,7 @@ pub mod goto_tail_order_repairs;
 pub mod guard_compare_first;
 pub mod guard_counter_compare;
 pub mod guard_flag_copy;
+pub mod guard_load_before_overwrite;
 pub mod guard_xor_reuse;
 pub mod guarded_constant_ternary;
 pub mod guarded_offset_index;
@@ -169,6 +172,7 @@ pub mod load_pair_repairs;
 pub mod load_stage_before_store;
 pub mod load_sum_split;
 pub mod local_load_widths;
+pub mod local_record_read_first;
 pub mod local_width_group;
 pub mod local_width_repairs;
 pub mod loop_address_argument_local;
@@ -268,6 +272,7 @@ pub mod mutable_parameter_local;
 pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
+pub mod narrow_copy_source_swap;
 pub mod narrow_negate_multiply;
 pub mod narrow_param_mask_cast;
 pub mod narrow_quotient_local;
@@ -293,11 +298,13 @@ pub mod or_arm_merge;
 pub mod or_arm_split;
 pub mod packed_word_scheduling;
 pub mod paired_store_chain;
+pub mod param_address_local_repairs;
 pub mod param_in_place_update;
 pub mod parameter_mask_drop_repairs;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
+pub mod pointer_byte_difference;
 pub mod pointer_byte_offset;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
@@ -319,6 +326,7 @@ pub mod record_store_swap;
 pub mod relay_copy_fold;
 pub mod reloaded_global_repairs;
 pub mod remask_volatile;
+pub mod renamed_callee_refresh;
 pub mod repair_localisation;
 pub mod repair_preflight;
 pub mod repair_source_view;
@@ -349,6 +357,7 @@ pub mod shifted_byte_lifetime;
 pub mod shifted_byte_temp_narrow;
 pub mod signed_postdec_counter;
 pub mod sink_float_constant_past_call;
+pub mod slot_helper_repairs;
 pub mod stack_array_access_width;
 pub mod stack_byte_loop_base;
 pub mod stack_word_half_read;
@@ -495,6 +504,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| draft_scaffold_combo::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
+        .or_else(|| element_member_walk::dispatch(name, args))
+        .or_else(|| entry_web_split::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| equality_operand_swap::dispatch(name, args))
         .or_else(|| exit_arm_first::dispatch(name, args))
@@ -539,6 +550,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guard_compare_first::dispatch(name, args))
         .or_else(|| guard_counter_compare::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
+        .or_else(|| guard_load_before_overwrite::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
         .or_else(|| guarded_offset_index::dispatch(name, args))
@@ -581,6 +593,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| load_sum_split::dispatch(name, args))
         .or_else(|| local_load_widths::dispatch(name, args))
+        .or_else(|| local_record_read_first::dispatch(name, args))
         .or_else(|| local_width_group::dispatch(name, args))
         .or_else(|| local_width_repairs::dispatch(name, args))
         .or_else(|| loop_address_argument_local::dispatch(name, args))
@@ -680,6 +693,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
+        .or_else(|| narrow_copy_source_swap::dispatch(name, args))
         .or_else(|| narrow_negate_multiply::dispatch(name, args))
         .or_else(|| narrow_param_mask_cast::dispatch(name, args))
         .or_else(|| narrow_quotient_local::dispatch(name, args))
@@ -705,11 +719,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| or_arm_split::dispatch(name, args))
         .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
+        .or_else(|| param_address_local_repairs::dispatch(name, args))
         .or_else(|| param_in_place_update::dispatch(name, args))
         .or_else(|| parameter_mask_drop_repairs::dispatch(name, args))
         .or_else(|| pattern_repairs::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| phantom_wide_drop::dispatch(name, args))
+        .or_else(|| pointer_byte_difference::dispatch(name, args))
         .or_else(|| pointer_byte_offset::dispatch(name, args))
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
@@ -730,6 +746,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| relay_copy_fold::dispatch(name, args))
         .or_else(|| reloaded_global_repairs::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
+        .or_else(|| renamed_callee_refresh::dispatch(name, args))
         .or_else(|| repair_localisation::dispatch(name, args))
         .or_else(|| repair_preflight::dispatch(name, args))
         .or_else(|| repair_source_view::dispatch(name, args))
@@ -760,6 +777,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
         .or_else(|| signed_postdec_counter::dispatch(name, args))
         .or_else(|| sink_float_constant_past_call::dispatch(name, args))
+        .or_else(|| slot_helper_repairs::dispatch(name, args))
         .or_else(|| stack_array_access_width::dispatch(name, args))
         .or_else(|| stack_byte_loop_base::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
