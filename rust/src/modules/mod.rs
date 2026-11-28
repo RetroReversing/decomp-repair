@@ -48,6 +48,8 @@ pub mod command_post_increment;
 pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
+pub mod slot_helper_repairs;
+pub mod renamed_callee_refresh;
 pub mod guard_load_before_overwrite;
 pub mod pointer_byte_difference;
 pub mod element_member_walk;
@@ -441,6 +443,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| compound_operand_split::dispatch(name, args))
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
+        .or_else(|| slot_helper_repairs::dispatch(name, args))
+        .or_else(|| renamed_callee_refresh::dispatch(name, args))
         .or_else(|| guard_load_before_overwrite::dispatch(name, args))
         .or_else(|| pointer_byte_difference::dispatch(name, args))
         .or_else(|| element_member_walk::dispatch(name, args))
