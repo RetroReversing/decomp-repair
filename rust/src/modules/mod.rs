@@ -104,6 +104,7 @@ pub mod clamp_overshoot_subtract;
 pub mod clamp_result_operand_reuse;
 pub mod clamp_then_chain;
 pub mod clamp_zero_idiom;
+pub mod collapsed_guard_inplace_step;
 pub mod combined_store_repairs;
 pub mod comma_decrement_test;
 pub mod comma_flag_condition_repairs;
@@ -479,6 +480,7 @@ pub mod measured_packing_stage;
 pub mod measured_parameter_clock_load;
 pub mod measured_record_byte_offset;
 pub mod measured_record_pointer_update;
+pub mod measured_record_ramp;
 pub mod measured_region_search;
 pub mod measured_reset_loops;
 pub mod measured_ring_global_capture;
@@ -927,6 +929,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("clamp_result_operand_reuse.") { clamp_result_operand_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_then_chain.") { clamp_then_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_zero_idiom.") { clamp_zero_idiom::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("collapsed_guard_inplace_step.") { collapsed_guard_inplace_step::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("combined_store_repairs.") { combined_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("comma_decrement_test.") { comma_decrement_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("comma_flag_condition_repairs.") { comma_flag_condition_repairs::dispatch(name, args) } else { None })
@@ -1300,6 +1303,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_parameter_clock_load.") { measured_parameter_clock_load::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_byte_offset.") { measured_record_byte_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_pointer_update.") { measured_record_pointer_update::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_record_ramp.") { measured_record_ramp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_region_search.") { measured_region_search::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_reset_loops.") { measured_reset_loops::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_ring_global_capture.") { measured_ring_global_capture::dispatch(name, args) } else { None })
