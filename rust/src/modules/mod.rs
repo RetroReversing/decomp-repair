@@ -18,6 +18,7 @@ pub mod aligned_relocation_names;
 pub mod argument_loop_split;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
+pub mod arm_global_store_pointer;
 pub mod arm_increment_temp;
 pub mod arm_index_offsets;
 pub mod arm_store_sink;
@@ -57,6 +58,7 @@ pub mod call_result_arm_local;
 pub mod call_result_one_local;
 pub mod call_result_repairs;
 pub mod call_run_weight_scope;
+pub mod call_statement_expression;
 pub mod call_temp_load_reuse;
 pub mod call_test_argument_stage;
 pub mod callback_call_through_field;
@@ -76,6 +78,7 @@ pub mod clamp_barrier_repairs;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
 pub mod clamp_result_operand_reuse;
+pub mod clamp_then_chain;
 pub mod combined_store_repairs;
 pub mod comma_decrement_test;
 pub mod comma_temporary_repairs;
@@ -184,6 +187,7 @@ pub mod gbi_block_cursor;
 pub mod gbi_opcode_first;
 pub mod gbi_post_increment;
 pub mod global_argument_address_stage;
+pub mod global_byte_run_struct;
 pub mod global_copy_forward;
 pub mod global_identity_repairs;
 pub mod global_offset_records;
@@ -246,6 +250,7 @@ pub mod integer_abi;
 pub mod integer_address_store_drafts;
 pub mod integer_first_call_address;
 pub mod integer_repair_support;
+pub mod integer_sum_repairs;
 pub mod interpreter_arm_steps;
 pub mod inverted_clamp_store_arms;
 pub mod irregular_case_repairs;
@@ -461,6 +466,7 @@ pub mod negative_offset_base;
 pub mod neighbour_store_spelling;
 pub mod nested_guard_repairs;
 pub mod nested_row_pointer_local;
+pub mod nonvoid_no_return;
 pub mod observed_repairs;
 pub mod offset_base_local_repairs;
 pub mod offset_cursor_indexed_loop;
@@ -479,6 +485,7 @@ pub mod param_in_place_update;
 pub mod param_result_carrier_fold;
 pub mod parameter_call_result;
 pub mod parameter_mask_drop_repairs;
+pub mod parameter_shape_repairs;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod permuter_macro_effects;
@@ -697,6 +704,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| argument_loop_split::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
+        .or_else(|| arm_global_store_pointer::dispatch(name, args))
         .or_else(|| arm_increment_temp::dispatch(name, args))
         .or_else(|| arm_index_offsets::dispatch(name, args))
         .or_else(|| arm_store_sink::dispatch(name, args))
@@ -736,6 +744,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_result_one_local::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| call_run_weight_scope::dispatch(name, args))
+        .or_else(|| call_statement_expression::dispatch(name, args))
         .or_else(|| call_temp_load_reuse::dispatch(name, args))
         .or_else(|| call_test_argument_stage::dispatch(name, args))
         .or_else(|| callback_call_through_field::dispatch(name, args))
@@ -755,6 +764,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
         .or_else(|| clamp_result_operand_reuse::dispatch(name, args))
+        .or_else(|| clamp_then_chain::dispatch(name, args))
         .or_else(|| combined_store_repairs::dispatch(name, args))
         .or_else(|| comma_decrement_test::dispatch(name, args))
         .or_else(|| comma_temporary_repairs::dispatch(name, args))
@@ -862,6 +872,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| gbi_opcode_first::dispatch(name, args))
         .or_else(|| gbi_post_increment::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
+        .or_else(|| global_byte_run_struct::dispatch(name, args))
         .or_else(|| global_copy_forward::dispatch(name, args))
         .or_else(|| global_identity_repairs::dispatch(name, args))
         .or_else(|| global_offset_records::dispatch(name, args))
@@ -924,6 +935,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| integer_address_store_drafts::dispatch(name, args))
         .or_else(|| integer_first_call_address::dispatch(name, args))
         .or_else(|| integer_repair_support::dispatch(name, args))
+        .or_else(|| integer_sum_repairs::dispatch(name, args))
         .or_else(|| interpreter_arm_steps::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
         .or_else(|| irregular_case_repairs::dispatch(name, args))
@@ -1138,6 +1150,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| neighbour_store_spelling::dispatch(name, args))
         .or_else(|| nested_guard_repairs::dispatch(name, args))
         .or_else(|| nested_row_pointer_local::dispatch(name, args))
+        .or_else(|| nonvoid_no_return::dispatch(name, args))
         .or_else(|| observed_repairs::dispatch(name, args))
         .or_else(|| offset_base_local_repairs::dispatch(name, args))
         .or_else(|| offset_cursor_indexed_loop::dispatch(name, args))
@@ -1156,6 +1169,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| param_result_carrier_fold::dispatch(name, args))
         .or_else(|| parameter_call_result::dispatch(name, args))
         .or_else(|| parameter_mask_drop_repairs::dispatch(name, args))
+        .or_else(|| parameter_shape_repairs::dispatch(name, args))
         .or_else(|| pattern_repairs::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| permuter_macro_effects::dispatch(name, args))
