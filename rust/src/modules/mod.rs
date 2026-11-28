@@ -241,6 +241,7 @@ pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod table_slot_self_stage;
+pub mod temp_operand_stage;
 pub mod temporary_repairs;
 pub mod ternary_call_arms;
 pub mod ternary_min_max_orientation;
@@ -504,6 +505,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| table_slot_self_stage::dispatch(name, args))
+        .or_else(|| temp_operand_stage::dispatch(name, args))
         .or_else(|| temporary_repairs::dispatch(name, args))
         .or_else(|| ternary_call_arms::dispatch(name, args))
         .or_else(|| ternary_min_max_orientation::dispatch(name, args))
