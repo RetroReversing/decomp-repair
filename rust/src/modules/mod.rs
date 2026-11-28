@@ -387,6 +387,7 @@ pub mod wrap_reread_member;
 pub mod wrapper_boundary_shift;
 pub mod zero_conversion_scope;
 pub mod zero_guard_local;
+pub mod float_square_load_inline;
 pub mod global_identity_repairs;
 pub mod term_split_local;
 pub mod local_widening_repairs;
@@ -771,6 +772,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| wrapper_boundary_shift::dispatch(name, args))
         .or_else(|| zero_conversion_scope::dispatch(name, args))
         .or_else(|| zero_guard_local::dispatch(name, args))
+        .or_else(|| float_square_load_inline::dispatch(name, args))
         .or_else(|| global_identity_repairs::dispatch(name, args))
         .or_else(|| term_split_local::dispatch(name, args))
         .or_else(|| local_widening_repairs::dispatch(name, args))
