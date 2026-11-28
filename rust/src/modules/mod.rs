@@ -184,6 +184,7 @@ pub mod mask_helper_return_width;
 pub mod mask_reread_pointer_stage;
 pub mod masked_flag_test_repairs;
 pub mod measured_be16_cursor;
+pub mod measured_byte_fallback_return;
 pub mod measured_byte_global_branch;
 pub mod measured_frameless_padding;
 pub mod measured_guarded_flag_value;
@@ -572,6 +573,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
         .or_else(|| measured_be16_cursor::dispatch(name, args))
+        .or_else(|| measured_byte_fallback_return::dispatch(name, args))
         .or_else(|| measured_byte_global_branch::dispatch(name, args))
         .or_else(|| measured_frameless_padding::dispatch(name, args))
         .or_else(|| measured_guarded_flag_value::dispatch(name, args))
