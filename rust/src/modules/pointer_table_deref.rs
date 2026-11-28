@@ -10,7 +10,7 @@ type Text = Vec<char>;
 const LIMIT: usize = 8;
 
 /// `int(text, 0)` for `-?(0x...|digits)`; `None` where Python raises (leading zeros) or the value is huge.
-fn int0(t: &[char]) -> Option<i128> {
+pub(super) fn int0(t: &[char]) -> Option<i128> {
     let (neg, t) = if t.first() == Some(&'-') { (true, &t[1..]) } else { (false, t) };
     let v = if t.len() > 2 && t[0] == '0' && (t[1] == 'x' || t[1] == 'X') {
         i128::from_str_radix(&t[2..].iter().collect::<String>(), 16).ok()?

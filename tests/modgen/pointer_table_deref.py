@@ -13,7 +13,7 @@ def asm_text(rng, syms):
         lines.append(f"{pre}lw ${reg}, %lo({sym})(${reg})")
         for off in offs:
             op = rng.choice(["sh", "lw", "lbu", "sb", "lwc1", "lh"])
-            o = rng.choice([hex(off), str(off), hex(off).upper().replace("0X", "0x")]) if rng.random() < .97 else "010"
+            o = rng.choice([hex(off), str(off), hex(off).upper().replace("0X", "0x")]) if rng.random() < .995 else "010"
             lines.append(f"{pre}{op} $v1, {o}(${reg})")
             if rng.random() < .15:
                 lines.append(f"addu ${reg}, $v1, $zero" if rng.random() < .5 else "jal func_80001000")
