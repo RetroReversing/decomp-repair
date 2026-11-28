@@ -1,0 +1,9 @@
+readonly_global_arg
+recomputed_offset_for_loop
+named_symbol_block_copy
+call_arg_result_hoist
+mirror_local_drop
+loop_role_rename
+call_lifetime_repairs
+join_clamp_sum_repairs
+call_result_halfword_local
