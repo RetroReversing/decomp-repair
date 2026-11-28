@@ -1,5 +1,8 @@
-cursor_offset_rebase
-halfword_byte_pair_split
-gbi_block_cursor
-block_held_pointer
-settile_clamp_locals
+storage_scope_repairs
+volatile_access_pin
+narrow_sum_operand_cast
+join_store_split_repairs
+global_site_forms
+loop_index_inline_guard
+switch_default_join_skip
+loop_table_slot_pointers

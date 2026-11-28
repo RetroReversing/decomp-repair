@@ -1,6 +1,8 @@
 minimum_result_copy
-constant_guard_flag
-constant_compare_temp_reuse
-ternary_min_max_orientation
-ternary_call_arms
-rmw_user_local_steps
+compound_or_goto_ladder
+table_slot_self_stage
+initializer_clusters
+gbi_post_increment
+frame_struct_unwrap
+m2c_integer_derefs
+repeated_block_scratch_reuse

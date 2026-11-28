@@ -1,5 +1,8 @@
 local_load_widths
-call_operand_eval_order
-macro_cast_argument_move
-gbi_post_increment
-call_test_argument_stage
+halfword_byte_pair_split
+ps1_gte
+ternary_min_max_orientation
+offset_cursor_indexed_loop
+stack_word_half_read
+product_negation_move
+switch_tables

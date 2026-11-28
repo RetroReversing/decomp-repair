@@ -1,5 +1,8 @@
 near_repairs
-record_row_member
-join_skip_width_conflict
-global_store_forward
-interpreter_arm_steps
+reassigned_local_inline
+float_triple_struct_copy
+shared_value_spellings
+guard_compare_first
+loop_storage_shapes
+guarded_offset_index
+returned_gfx_cursor

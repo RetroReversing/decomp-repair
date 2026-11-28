@@ -1,5 +1,8 @@
-opaque_symbol_base
-reassigned_local_inline
-large_switch_drafts
-volatile_member_pin
-frame_struct_unwrap
+cursor_offset_rebase
+quotient_chain_stage
+constant_compare_temp_reuse
+guard_counter_compare
+call_index_temps_pointer
+literal_mask_conjunction
+product_split_sum
+narrow_value_shadows
