@@ -534,6 +534,8 @@ pub mod table_base_stage;
 pub mod ternary_clamp_split;
 pub mod shared_sum_local;
 pub mod unsigned_shift_repairs;
+pub mod signed_shift_operand;
+pub mod load_above_global_store;
 pub mod word_pair_doubleword_store;
 pub mod wrap_reread_member;
 pub mod wrapper_boundary_shift;
@@ -549,6 +551,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
+        .or_else(|| load_above_global_store::dispatch(name, args))
+        .or_else(|| signed_shift_operand::dispatch(name, args))
         .or_else(|| unsigned_shift_repairs::dispatch(name, args))
         .or_else(|| shared_sum_local::dispatch(name, args))
         .or_else(|| ternary_clamp_split::dispatch(name, args))
