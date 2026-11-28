@@ -326,6 +326,7 @@ pub mod masked_compare_unsigned;
 pub mod masked_constant_live_source;
 pub mod masked_flag_test_repairs;
 pub mod masked_loop_copy;
+pub mod masked_reads_narrow;
 pub mod matched_callee_staged_args;
 pub mod measured_be16_cursor;
 pub mod measured_branch_byte_stores;
@@ -1008,6 +1009,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| masked_constant_live_source::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
         .or_else(|| masked_loop_copy::dispatch(name, args))
+        .or_else(|| masked_reads_narrow::dispatch(name, args))
         .or_else(|| matched_callee_staged_args::dispatch(name, args))
         .or_else(|| measured_be16_cursor::dispatch(name, args))
         .or_else(|| measured_branch_byte_stores::dispatch(name, args))
