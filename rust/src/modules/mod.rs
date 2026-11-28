@@ -7,20 +7,24 @@ pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod assignment_run_move;
+pub mod c_scan;
 pub mod call_evidence;
 pub mod compose;
+pub mod csource;
 pub mod difflib;
 pub mod eq_or_ne_switch;
 pub mod expression_recipes;
 pub mod float_local_safety;
 pub mod frame_tail_spill_unwrap;
 pub mod init_store_before_loads;
+pub mod integer_abi;
 pub mod later_local_phases;
 pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
 pub mod list_search_while;
 pub mod m2c_field_record_view;
 pub mod m2c_undeclared_drafts;
+pub mod m2cfix;
 pub mod mips_addresses;
 pub mod mips_arguments;
 pub mod mips_callback_flow;
@@ -53,19 +57,23 @@ pub mod word_pair_doubleword_store;
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| assignment_run_move::dispatch(name, args))
+        .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
+        .or_else(|| csource::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
+        .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
+        .or_else(|| m2cfix::dispatch(name, args))
         .or_else(|| mips_addresses::dispatch(name, args))
         .or_else(|| mips_arguments::dispatch(name, args))
         .or_else(|| mips_callback_flow::dispatch(name, args))
