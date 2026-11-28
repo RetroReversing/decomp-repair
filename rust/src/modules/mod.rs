@@ -77,6 +77,7 @@ pub mod constant_guard_flag;
 pub mod constant_initializer_staging;
 pub mod constant_local_narrow;
 pub mod constant_store_chain;
+pub mod constant_store_early_local;
 pub mod constant_term_stage;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
@@ -615,6 +616,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_initializer_staging::dispatch(name, args))
         .or_else(|| constant_local_narrow::dispatch(name, args))
         .or_else(|| constant_store_chain::dispatch(name, args))
+        .or_else(|| constant_store_early_local::dispatch(name, args))
         .or_else(|| constant_term_stage::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| copy_back_drop::dispatch(name, args))
