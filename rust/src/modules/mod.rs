@@ -128,6 +128,7 @@ pub mod q_util;
 pub mod readback_store_barrier;
 pub mod record_store_swap;
 pub mod remask_volatile;
+pub mod repair_localisation;
 pub mod returns_to_result_local;
 pub mod rmw_result_local;
 pub mod scaled_store_address_local;
@@ -289,6 +290,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
+        .or_else(|| repair_localisation::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
         .or_else(|| rmw_result_local::dispatch(name, args))
         .or_else(|| scaled_store_address_local::dispatch(name, args))
