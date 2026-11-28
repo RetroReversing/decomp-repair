@@ -304,6 +304,15 @@ pub mod word_byte_loop_carrier;
 pub mod word_pair_doubleword_store;
 pub mod wrap_reread_member;
 pub mod wrapper_boundary_shift;
+pub mod narrow_negate_multiply;
+pub mod measured_saved_pointer_copy;
+pub mod store_reload_volatile;
+pub mod shift_pair_return_cast;
+pub mod measured_kmc_packed_bits;
+pub mod identical_arm_collapse_repairs;
+pub mod boot_variable_literal;
+pub mod global_read_store_copy;
+pub mod target_sum_before_flag;
 pub mod zero_conversion_scope;
 pub mod zero_guard_local;
 pub mod zero_index_member;
@@ -321,6 +330,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| arm_constant_pair::dispatch(name, args))
         .or_else(|| arm_index_offsets::dispatch(name, args))
         .or_else(|| arm_store_sink::dispatch(name, args))
+        .or_else(|| target_sum_before_flag::dispatch(name, args))
+        .or_else(|| global_read_store_copy::dispatch(name, args))
+        .or_else(|| boot_variable_literal::dispatch(name, args))
+        .or_else(|| identical_arm_collapse_repairs::dispatch(name, args))
+        .or_else(|| measured_kmc_packed_bits::dispatch(name, args))
+        .or_else(|| shift_pair_return_cast::dispatch(name, args))
+        .or_else(|| store_reload_volatile::dispatch(name, args))
+        .or_else(|| measured_saved_pointer_copy::dispatch(name, args))
+        .or_else(|| narrow_negate_multiply::dispatch(name, args))
         .or_else(|| arm_value_sink::dispatch(name, args))
         .or_else(|| array_pointer_local_inline::dispatch(name, args))
         .or_else(|| asm_member_view::dispatch(name, args))
