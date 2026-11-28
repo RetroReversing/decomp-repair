@@ -31,6 +31,10 @@ def enc(a):
         return str(a)
     if isinstance(a, str):
         return hexs(a)
+    if isinstance(a, (bytes, bytearray)):
+        return "[" + ",".join(str(x) for x in a) + "]"
+    if isinstance(a, dict):  # a mapping travels as a list of [key, value] pairs, in insertion order
+        return "[" + ",".join("[" + enc(k) + "," + enc(v) + "]" for k, v in a.items()) + "]"
     if isinstance(a, (list, tuple)):
         return "[" + ",".join(enc(x) for x in a) + "]"
     raise TypeError(a)

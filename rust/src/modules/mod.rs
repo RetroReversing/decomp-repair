@@ -4,11 +4,27 @@
 // One line per ported module: `pub mod NAME;` here and `NAME` in `dispatch` below (keep both lists sorted).
 pub mod float_local_safety;
 pub mod fmt;
+pub mod mips_addresses;
+pub mod mips_arguments;
+pub mod mips_parameters;
+pub mod mips_regions;
+pub mod mips_search;
+pub mod mips_templates;
+pub mod shift_pair_sign_cast;
+pub mod symbol_high_half_read;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     float_local_safety::dispatch(name, args)
+        .or_else(|| symbol_high_half_read::dispatch(name, args))
+        .or_else(|| shift_pair_sign_cast::dispatch(name, args))
+        .or_else(|| mips_arguments::dispatch(name, args))
+        .or_else(|| mips_templates::dispatch(name, args))
+        .or_else(|| mips_parameters::dispatch(name, args))
+        .or_else(|| mips_regions::dispatch(name, args))
+        .or_else(|| mips_search::dispatch(name, args))
+        .or_else(|| mips_addresses::dispatch(name, args))
 }
 
 use crate::pyre::Regex;
