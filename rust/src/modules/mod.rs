@@ -6,6 +6,7 @@
 pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
+pub mod address_global_pointer;
 pub mod aligned_relocation_names;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
@@ -23,6 +24,7 @@ pub mod clamp_overshoot_subtract;
 pub mod command_post_increment;
 pub mod compose;
 pub mod conversion_local_inline;
+pub mod counter_derived_loop_offset;
 pub mod counter_product_cast;
 pub mod csource;
 pub mod deferred_store_undo;
@@ -42,6 +44,7 @@ pub mod frame_tail_spill_unwrap;
 pub mod global_argument_address_stage;
 pub mod guard_flag_copy;
 pub mod guard_xor_reuse;
+pub mod guarded_constant_ternary;
 pub mod halfword_store_scheduling;
 pub mod held_symbol_pointer;
 pub mod helper_live_arguments;
@@ -54,6 +57,7 @@ pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
 pub mod list_search_while;
 pub mod load_stage_before_store;
+pub mod local_width_group;
 pub mod local_width_repairs;
 pub mod m2c_field_record_view;
 pub mod m2c_undeclared_drafts;
@@ -85,16 +89,20 @@ pub mod mips_status_return_spacing;
 pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod narrow_call_result_stage;
+pub mod narrow_chains;
+pub mod narrow_copy_reuse;
 pub mod negated_narrow_cast;
 pub mod operand_focus;
 pub mod or_arm_merge;
 pub mod or_arm_split;
+pub mod packed_word_scheduling;
 pub mod paired_store_chain;
 pub mod param_in_place_update;
 pub mod permuter_focus_lines;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
+pub mod q_util;
 pub mod readback_store_barrier;
 pub mod remask_volatile;
 pub mod scaled_store_address_local;
@@ -107,6 +115,7 @@ pub mod symbol_base_unwrap;
 pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod unsigned_constant_divide;
+pub mod unsigned_double_bias_fold;
 pub mod unsigned_rate_division_scope;
 pub mod void_pointer_arithmetic;
 pub mod volatile_stack_struct_drop;
@@ -120,6 +129,7 @@ pub mod zero_conversion_scope;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
@@ -137,6 +147,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
+        .or_else(|| counter_derived_loop_offset::dispatch(name, args))
         .or_else(|| counter_product_cast::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
@@ -155,6 +166,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_argument_address_stage::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
+        .or_else(|| guarded_constant_ternary::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
         .or_else(|| helper_live_arguments::dispatch(name, args))
@@ -167,6 +179,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| lifetime_repairs::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
+        .or_else(|| local_width_group::dispatch(name, args))
         .or_else(|| local_width_repairs::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
@@ -198,10 +211,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
+        .or_else(|| narrow_chains::dispatch(name, args))
+        .or_else(|| narrow_copy_reuse::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| or_arm_merge::dispatch(name, args))
         .or_else(|| or_arm_split::dispatch(name, args))
+        .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_in_place_update::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
@@ -220,6 +236,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
+        .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
