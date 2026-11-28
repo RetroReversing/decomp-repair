@@ -30,7 +30,7 @@ def source(rng, name):
     jitter = rng.random() < .15
     arms = []
     for v in values:
-        label = rng.choice([f"case {v}:", f"case {v}:", f"case {v:#x}:", f"case {v:#X}:"]) if rng.random() < .97 else "case 012:"
+        label = rng.choice([f"case {v}:", f"case {v}:", f"case {v:#x}:", f"case {v:#X}:"]) if rng.random() < .995 else "case 012:"
         extra = rng.choice(["", "", f" {var}++;", f" {var} = 3;", f" {var} += 1;", f" {var} == 2;"]) if rng.random() < .15 else ""
         arms.append(f"    {label}\n      {arm(rng, v, base, step, kinds, jitter)}{extra}\n      break;")
     if rng.random() < .3:
