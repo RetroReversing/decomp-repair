@@ -190,6 +190,7 @@ pub mod measured_guarded_index;
 pub mod measured_halfword_switch;
 pub mod measured_ido_byte_cursor;
 pub mod measured_ido_callback_offset;
+pub mod result_local_narrow_return;
 pub mod unsigned_float_arg_unify;
 pub mod measured_magnitude_conversion;
 pub mod ido_indirect_event;
@@ -582,6 +583,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_halfword_switch::dispatch(name, args))
         .or_else(|| measured_ido_byte_cursor::dispatch(name, args))
         .or_else(|| measured_ido_callback_offset::dispatch(name, args))
+        .or_else(|| result_local_narrow_return::dispatch(name, args))
         .or_else(|| unsigned_float_arg_unify::dispatch(name, args))
         .or_else(|| measured_magnitude_conversion::dispatch(name, args))
         .or_else(|| ido_indirect_event::dispatch(name, args))
