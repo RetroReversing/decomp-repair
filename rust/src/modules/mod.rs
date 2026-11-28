@@ -230,6 +230,7 @@ pub mod high_half_halfword;
 pub mod identical_arm_collapse_repairs;
 pub mod identical_arm_scope;
 pub mod identical_run_goto;
+pub mod identical_statement_comove;
 pub mod identical_tail_store_mode;
 pub mod ido_indirect_event;
 pub mod immediate_scratch_inline;
@@ -909,6 +910,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| identical_arm_collapse_repairs::dispatch(name, args))
         .or_else(|| identical_arm_scope::dispatch(name, args))
         .or_else(|| identical_run_goto::dispatch(name, args))
+        .or_else(|| identical_statement_comove::dispatch(name, args))
         .or_else(|| identical_tail_store_mode::dispatch(name, args))
         .or_else(|| ido_indirect_event::dispatch(name, args))
         .or_else(|| immediate_scratch_inline::dispatch(name, args))
