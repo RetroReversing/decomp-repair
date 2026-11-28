@@ -323,6 +323,7 @@ pub mod sdk_shape_repairs;
 pub mod self_mask_split;
 pub mod sentinel_local_inline;
 pub mod settile_clamp_locals;
+pub mod shared_constant_store_repairs;
 pub mod shared_operand_remainders;
 pub mod shared_product_local;
 pub mod shared_return_goto_inline;
@@ -715,6 +716,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| self_mask_split::dispatch(name, args))
         .or_else(|| sentinel_local_inline::dispatch(name, args))
         .or_else(|| settile_clamp_locals::dispatch(name, args))
+        .or_else(|| shared_constant_store_repairs::dispatch(name, args))
         .or_else(|| shared_operand_remainders::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
         .or_else(|| shared_return_goto_inline::dispatch(name, args))
