@@ -1,0 +1,146 @@
+//! arm_constant_run_shift.py: move a group of constant assignments to the other end of its run in every peer arm.
+use super::csource::strip;
+use super::integer_repair_support::{view, IDENT};
+use super::pattern_repairs::{finditer, group, re, re_m};
+use super::{cs, escape};
+use crate::scan::py_isspace;
+use std::collections::{BTreeMap, BTreeSet};
+
+type Text = Vec<char>;
+const FAMILY: &str = "arm_constant_run_shift";
+const LIMIT: usize = 96;
+const LITERAL: &str = r"-?\s*(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d*)?(?:[eE][-+]?\d+)?)[uUlLfF]*";
+
+fn esc(t: &[char]) -> String {
+    escape(t).into_iter().collect()
+}
+
+fn plain_local(body: &[char], local: &[char]) -> bool {
+    let el = esc(local);
+    let decl_re = re_m(&format!(
+        r"(?:^|[;{{}}])[ \t]*((?:(?!return\b|goto\b|else\b){IDENT}[ \t]+)+)\**[ \t]*(?:{IDENT}[ \t]*,[ \t]*)*{el}[ \t]*(?:[;,]|=)"
+    ));
+    let Some(declared) = decl_re.search(body, 0) else { return false };
+    let quals = group(body, &declared, 1);
+    for w in quals.split(|&c| py_isspace(c)).filter(|w| !w.is_empty()) {
+        if *w == cs("volatile") || *w == cs("static") || *w == cs("extern") {
+            return false;
+        }
+    }
+    re(&format!(r"&\s*\(?\s*{el}\b")).search(body, 0).is_none()
+}
+
+type RunItem = (Text, usize, usize);
+
+fn runs_of(clean: &[char], opening: usize, end: usize) -> Vec<Vec<RunItem>> {
+    let body = &clean[opening..end];
+    let assign_re = re(&format!(r"(?<=[;{{}}])\s*\b({IDENT})\s*=\s*{LITERAL}\s*;"));
+    let mut known: BTreeMap<Text, bool> = BTreeMap::new();
+    let mut runs: Vec<Vec<RunItem>> = Vec::new();
+    let mut run: Vec<RunItem> = Vec::new();
+    for m in finditer(&assign_re, clean, opening, end) {
+        let local = group(clean, &m, 1).to_vec();
+        let is_plain = *known.entry(local.clone()).or_insert_with(|| plain_local(body, &local));
+        let start = m[2].unwrap();
+        let joined = !run.is_empty() && strip(&clean[run.last().unwrap().2..start]).is_empty();
+        if !joined || !is_plain || run.iter().any(|item| item.0 == local) {
+            runs.push(std::mem::take(&mut run));
+        }
+        if is_plain {
+            run.push((local, start, m[1].unwrap()));
+        }
+    }
+    runs.push(run);
+    runs.into_iter().filter(|found| found.len() >= 2).collect()
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let runs = runs_of(&part.clean, part.opening, part.end);
+    let mut result: Vec<(String, Text)> = Vec::new();
+    let mut seen: Vec<Text> = vec![source.to_vec()];
+    let mut shapes: BTreeSet<Vec<Text>> = BTreeSet::new();
+    let mut sorted_runs = runs.clone();
+    sorted_runs.sort_by(|a, b| b.len().cmp(&a.len()));
+    for reference in sorted_runs {
+        let names: Vec<Text> = reference.iter().map(|item| item.0.clone()).collect();
+        let name_set: BTreeSet<Text> = names.iter().cloned().collect();
+        let peers: Vec<&Vec<RunItem>> = runs
+            .iter()
+            .filter(|run| {
+                if 3 * run.len() < 2 * names.len() {
+                    return false;
+                }
+                let run_names: Vec<Text> = run.iter().map(|item| item.0.clone()).collect();
+                let run_set: BTreeSet<Text> = run_names.iter().cloned().collect();
+                if !run_set.is_subset(&name_set) {
+                    return false;
+                }
+                let expected: Vec<Text> = names.iter().filter(|n| run_set.contains(*n)).cloned().collect();
+                run_names == expected
+            })
+            .collect();
+        if peers.len() < 2 || shapes.contains(&names) {
+            continue;
+        }
+        shapes.insert(names.clone());
+        for size in 1..names.len() {
+            for first in 0..=(names.len() - size) {
+                let group_set: BTreeSet<Text> = names[first..first + size].iter().cloned().collect();
+                for last in [true, false] {
+                    let mut edits: Vec<(usize, usize, Text)> = Vec::new();
+                    for run in &peers {
+                        let held: Vec<&RunItem> = run.iter().filter(|item| group_set.contains(&item.0)).collect();
+                        if 2 * held.len() <= size || held.len() == run.len() {
+                            continue;
+                        }
+                        let others: Vec<&RunItem> = run.iter().filter(|item| !group_set.contains(&item.0)).collect();
+                        let order: Vec<&RunItem> = if last {
+                            others.into_iter().chain(held).collect()
+                        } else {
+                            held.into_iter().chain(others).collect()
+                        };
+                        for (old, new) in run.iter().zip(order.iter()) {
+                            if old != *new {
+                                edits.push((old.1, old.2, source[new.1..new.2].to_vec()));
+                            }
+                        }
+                    }
+                    let touched = peers
+                        .iter()
+                        .filter(|run| edits.iter().any(|e| run[0].1 <= e.0 && e.0 < run.last().unwrap().2))
+                        .count();
+                    if touched < 2 {
+                        continue;
+                    }
+                    edits.sort_by(|a, b| b.cmp(a));
+                    let mut text = source.to_vec();
+                    for (begin, end, replacement) in edits {
+                        let mut next = text[..begin.min(text.len())].to_vec();
+                        next.extend_from_slice(&replacement);
+                        next.extend_from_slice(&text[end.min(text.len())..]);
+                        text = next;
+                    }
+                    if !seen.contains(&text) {
+                        seen.push(text.clone());
+                        result.push((FAMILY.to_string(), text));
+                        if result.len() >= LIMIT {
+                            return result;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    result
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "arm_constant_run_shift.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| {
+            tuple(&[s(&cs(f)), s(t)])
+        })),
+        _ => None,
+    }
+}
