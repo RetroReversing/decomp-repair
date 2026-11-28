@@ -248,6 +248,7 @@ pub mod mips_status_return_spacing;
 pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod mmio_repairs;
+pub mod multiply_shift_add;
 pub mod mutable_parameter_local;
 pub mod narrow_call_result_stage;
 pub mod narrow_chains;
@@ -635,6 +636,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| mmio_repairs::dispatch(name, args))
+        .or_else(|| multiply_shift_add::dispatch(name, args))
         .or_else(|| mutable_parameter_local::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| narrow_chains::dispatch(name, args))
