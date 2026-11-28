@@ -20,6 +20,8 @@ pub mod arm_block_support;
 pub mod arm_constant_pair;
 pub mod arm_increment_temp;
 pub mod arm_index_offsets;
+pub mod arm_result_into_addend;
+pub mod arm_role_local_merge;
 pub mod arm_store_sink;
 pub mod arm_value_sink;
 pub mod array_address_rebase;
@@ -210,6 +212,7 @@ pub mod guarded_call_result_copy;
 pub mod guarded_constant_ternary;
 pub mod guarded_copy_merge;
 pub mod guarded_do_for_repairs;
+pub mod guarded_loop_repairs;
 pub mod guarded_offset_index;
 pub mod guarded_pointer_copy;
 pub mod halfword_byte_pair_split;
@@ -697,6 +700,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| arm_constant_pair::dispatch(name, args))
         .or_else(|| arm_increment_temp::dispatch(name, args))
         .or_else(|| arm_index_offsets::dispatch(name, args))
+        .or_else(|| arm_result_into_addend::dispatch(name, args))
+        .or_else(|| arm_role_local_merge::dispatch(name, args))
         .or_else(|| arm_store_sink::dispatch(name, args))
         .or_else(|| arm_value_sink::dispatch(name, args))
         .or_else(|| array_address_rebase::dispatch(name, args))
@@ -886,6 +891,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
         .or_else(|| guarded_copy_merge::dispatch(name, args))
         .or_else(|| guarded_do_for_repairs::dispatch(name, args))
+        .or_else(|| guarded_loop_repairs::dispatch(name, args))
         .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| guarded_pointer_copy::dispatch(name, args))
         .or_else(|| halfword_byte_pair_split::dispatch(name, args))
