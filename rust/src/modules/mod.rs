@@ -30,6 +30,10 @@ pub mod asm_symbol_read_width;
 pub mod assignment_guard_sink;
 pub mod assignment_run_move;
 pub mod assignment_use_repairs;
+pub mod local_pointer_web_split;
+pub mod constant_local_restore;
+pub mod byte_update_copy;
+pub mod negated_guard_unnest;
 pub mod loop_condition_literal_local;
 pub mod call_argument_carrier;
 pub mod call_result_carrier_reuse;
@@ -712,6 +716,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| assignment_guard_sink::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| assignment_use_repairs::dispatch(name, args))
+        .or_else(|| local_pointer_web_split::dispatch(name, args))
+        .or_else(|| constant_local_restore::dispatch(name, args))
+        .or_else(|| byte_update_copy::dispatch(name, args))
+        .or_else(|| negated_guard_unnest::dispatch(name, args))
         .or_else(|| loop_condition_literal_local::dispatch(name, args))
         .or_else(|| call_argument_carrier::dispatch(name, args))
         .or_else(|| call_result_carrier_reuse::dispatch(name, args))
