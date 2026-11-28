@@ -488,6 +488,7 @@ pub mod tail_call_arm_repairs;
 pub mod tail_statement_into_arms;
 pub mod target_byte_index_scale;
 pub mod target_constant_repairs;
+pub mod target_guarded_switch_cases;
 pub mod target_indexed_base_reread;
 pub mod target_pointer_record_index;
 pub mod target_sum_before_flag;
@@ -1022,6 +1023,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| tail_statement_into_arms::dispatch(name, args))
         .or_else(|| target_byte_index_scale::dispatch(name, args))
         .or_else(|| target_constant_repairs::dispatch(name, args))
+        .or_else(|| target_guarded_switch_cases::dispatch(name, args))
         .or_else(|| target_indexed_base_reread::dispatch(name, args))
         .or_else(|| target_pointer_record_index::dispatch(name, args))
         .or_else(|| target_sum_before_flag::dispatch(name, args))

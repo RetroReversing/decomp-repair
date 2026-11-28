@@ -23,7 +23,7 @@ fn size_of(ctype: &[char], default: i128) -> i128 {
 
 /// `int(text, 0)` for text a pattern matched as `0[xX][0-9a-fA-F]+|\d+`: `Err` where Python raises (decimal with a leading
 /// zero) or the value exceeds this port's integers.
-fn int0(text: &[char]) -> Result<i128, ()> {
+pub fn int0(text: &[char]) -> Result<i128, ()> {
     let (digits, base): (&[char], u32) = if text.len() >= 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X') { (&text[2..], 16) } else { (text, 10) };
     if base == 10 && digits.len() > 1 && digits[0] == '0' && digits.iter().any(|&c| c != '0') { return Err(()); }
     let mut v: i128 = 0;
