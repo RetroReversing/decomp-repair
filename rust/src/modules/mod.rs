@@ -334,6 +334,7 @@ pub mod shifted_byte_temp_narrow;
 pub mod signed_postdec_counter;
 pub mod sink_float_constant_past_call;
 pub mod stack_array_access_width;
+pub mod stack_byte_init_repairs;
 pub mod stack_word_half_read;
 pub mod step_into_both_arms;
 pub mod storage_scope_repairs;
@@ -725,6 +726,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| signed_postdec_counter::dispatch(name, args))
         .or_else(|| sink_float_constant_past_call::dispatch(name, args))
         .or_else(|| stack_array_access_width::dispatch(name, args))
+        .or_else(|| stack_byte_init_repairs::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| step_into_both_arms::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
