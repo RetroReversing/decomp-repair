@@ -80,6 +80,15 @@ pub mod call_arity;
 pub mod call_conversion_stage;
 pub mod call_evidence;
 pub mod call_first_compare;
+pub mod call_global_pointer_arg;
+pub mod arm_label_share_repairs;
+pub mod call_arg_register_locals;
+pub mod record_store_run_order;
+pub mod far_record_members;
+pub mod float_pun_depun;
+pub mod compare_tree_switch_repairs;
+pub mod absent_call_drop;
+pub mod arm_argument_copy_join;
 pub mod call_global_stage;
 pub mod call_index_split_repairs;
 pub mod call_index_staging_repairs;
@@ -1044,6 +1053,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_conversion_stage.") { call_conversion_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_evidence.") { call_evidence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_first_compare.") { call_first_compare::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_global_pointer_arg.") { call_global_pointer_arg::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_label_share_repairs.") { arm_label_share_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_arg_register_locals.") { call_arg_register_locals::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("record_store_run_order.") { record_store_run_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_pun_depun.") { float_pun_depun::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compare_tree_switch_repairs.") { compare_tree_switch_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("absent_call_drop.") { absent_call_drop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_argument_copy_join.") { arm_argument_copy_join::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_global_stage.") { call_global_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_index_split_repairs.") { call_index_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_index_staging_repairs.") { call_index_staging_repairs::dispatch(name, args) } else { None })
