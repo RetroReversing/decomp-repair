@@ -1095,6 +1095,15 @@ pub mod wrap_reread_member;
 pub mod wrapped_call_float_sum_local;
 pub mod wrapped_counter_repairs;
 pub mod wrapper_boundary_shift;
+pub mod shifted_factor_product;
+pub mod const_read_repairs;
+pub mod float_prototype_repairs;
+pub mod else_arm_copy_split;
+pub mod arm_variable_share;
+pub mod loop_float_literal_inline;
+pub mod union_overhang_trim;
+pub mod loop_params_entry_copy;
+pub mod target_store_sequence;
 pub mod zero_chain_repairs;
 pub mod zero_conversion_scope;
 pub mod zero_exit_label_repairs;
@@ -1106,6 +1115,15 @@ pub mod zero_index_member;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| if name.starts_with("shifted_factor_product.") { shifted_factor_product::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("const_read_repairs.") { const_read_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_prototype_repairs.") { float_prototype_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("else_arm_copy_split.") { else_arm_copy_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_variable_share.") { arm_variable_share::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_float_literal_inline.") { loop_float_literal_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("union_overhang_trim.") { union_overhang_trim::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_params_entry_copy.") { loop_params_entry_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_store_sequence.") { target_store_sequence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("abs_idiom.") { abs_idiom::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("absent_call_drop.") { absent_call_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulate_separate_dest.") { accumulate_separate_dest::dispatch(name, args) } else { None })
