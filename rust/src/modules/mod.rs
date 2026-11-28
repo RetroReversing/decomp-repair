@@ -330,6 +330,7 @@ pub mod measured_byte_fallback_return;
 pub mod measured_byte_global_branch;
 pub mod measured_byte_loop_key;
 pub mod measured_byte_search_loop;
+pub mod measured_call_stride;
 pub mod measured_callback_repairs;
 pub mod measured_case_float_sign;
 pub mod measured_command_word_schedule;
@@ -1005,6 +1006,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_byte_global_branch::dispatch(name, args))
         .or_else(|| measured_byte_loop_key::dispatch(name, args))
         .or_else(|| measured_byte_search_loop::dispatch(name, args))
+        .or_else(|| measured_call_stride::dispatch(name, args))
         .or_else(|| measured_callback_repairs::dispatch(name, args))
         .or_else(|| measured_case_float_sign::dispatch(name, args))
         .or_else(|| measured_command_word_schedule::dispatch(name, args))
