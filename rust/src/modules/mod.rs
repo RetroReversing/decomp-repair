@@ -54,6 +54,7 @@ pub mod guard_compare_first;
 pub mod guard_flag_copy;
 pub mod guard_xor_reuse;
 pub mod guarded_constant_ternary;
+pub mod guarded_offset_index;
 pub mod halfword_store_scheduling;
 pub mod hardware_operation_repairs;
 pub mod held_symbol_pointer;
@@ -222,6 +223,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
+        .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| hardware_operation_repairs::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
