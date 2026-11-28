@@ -13,6 +13,7 @@ pub mod address_global_pointer;
 pub mod address_local_scope_sink;
 pub mod address_store_value_read;
 pub mod adjacent_array_store_order;
+pub mod early_return_guard_block;
 pub mod likely_branch_cursor;
 pub mod stored_value_call_reread;
 pub mod branch_join_address_local;
@@ -698,6 +699,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
         .or_else(|| adjacent_array_store_order::dispatch(name, args))
+        .or_else(|| early_return_guard_block::dispatch(name, args))
         .or_else(|| likely_branch_cursor::dispatch(name, args))
         .or_else(|| stored_value_call_reread::dispatch(name, args))
         .or_else(|| branch_join_address_local::dispatch(name, args))
