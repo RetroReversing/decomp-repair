@@ -49,6 +49,7 @@ pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod condition_value_reuse;
+pub mod conditional_ternary_repairs;
 pub mod consecutive_postincrement;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
@@ -73,6 +74,7 @@ pub mod discarded_result_void;
 pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
 pub mod eq_or_ne_switch;
+pub mod equality_operand_swap;
 pub mod exit_arm_first;
 pub mod expression_locals;
 pub mod expression_recipes;
@@ -85,6 +87,7 @@ pub mod flag_returns_repairs;
 pub mod flag_table_byte_read;
 pub mod float_clamp_reads;
 pub mod float_constant_local_reuse;
+pub mod float_cube_square_stage;
 pub mod float_literal_chain;
 pub mod float_literal_local_stage;
 pub mod float_literal_locals;
@@ -186,6 +189,7 @@ pub mod measured_guarded_flag_value;
 pub mod measured_guarded_index;
 pub mod measured_halfword_switch;
 pub mod measured_ido_byte_cursor;
+pub mod measured_ido_callback_offset;
 pub mod measured_kmc_boolean_loop_flag;
 pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_byte_cursor_return;
@@ -196,6 +200,7 @@ pub mod measured_kmc_flag_update;
 pub mod measured_kmc_halfword_flag_table;
 pub mod measured_kmc_indexed_byte_table;
 pub mod measured_kmc_indirect_byte_table;
+pub mod measured_kmc_inferred_table_widths;
 pub mod measured_kmc_list_count;
 pub mod measured_kmc_masked_rank_counter;
 pub mod measured_kmc_packed_bits;
@@ -205,10 +210,12 @@ pub mod measured_kmc_split_table_index;
 pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
 pub mod measured_kmc_varbyte_initialization;
+pub mod measured_masked_halfword_read;
 pub mod measured_packing_stage;
 pub mod measured_ring_global_capture;
 pub mod measured_saved_global;
 pub mod measured_saved_pointer_copy;
+pub mod measured_signed_offset_helper;
 pub mod member_immediate_signedness;
 pub mod minimum_result_copy;
 pub mod mips;
@@ -272,6 +279,7 @@ pub mod parameter_mask_drop_repairs;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
+pub mod pointer_byte_offset;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
@@ -330,6 +338,7 @@ pub mod store_reload_volatile;
 pub mod stored_address_write;
 pub mod stored_field_local_value;
 pub mod stored_pointer_read_repairs;
+pub mod structure_return_repairs;
 pub mod subscript_row_stage;
 pub mod switch_constant_dispatch;
 pub mod switch_dead_exit_strip;
@@ -427,6 +436,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compound_operand_split::dispatch(name, args))
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
         .or_else(|| condition_value_reuse::dispatch(name, args))
+        .or_else(|| conditional_ternary_repairs::dispatch(name, args))
         .or_else(|| consecutive_postincrement::dispatch(name, args))
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
@@ -450,6 +460,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| draft_scaffold_combo::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
+        .or_else(|| equality_operand_swap::dispatch(name, args))
         .or_else(|| exit_arm_first::dispatch(name, args))
         .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
@@ -462,6 +473,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| flag_table_byte_read::dispatch(name, args))
         .or_else(|| float_clamp_reads::dispatch(name, args))
         .or_else(|| float_constant_local_reuse::dispatch(name, args))
+        .or_else(|| float_cube_square_stage::dispatch(name, args))
         .or_else(|| float_literal_chain::dispatch(name, args))
         .or_else(|| float_literal_local_stage::dispatch(name, args))
         .or_else(|| float_literal_locals::dispatch(name, args))
@@ -562,6 +574,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_guarded_index::dispatch(name, args))
         .or_else(|| measured_halfword_switch::dispatch(name, args))
         .or_else(|| measured_ido_byte_cursor::dispatch(name, args))
+        .or_else(|| measured_ido_callback_offset::dispatch(name, args))
         .or_else(|| measured_kmc_boolean_loop_flag::dispatch(name, args))
         .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
         .or_else(|| measured_kmc_byte_cursor_return::dispatch(name, args))
@@ -572,6 +585,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_halfword_flag_table::dispatch(name, args))
         .or_else(|| measured_kmc_indexed_byte_table::dispatch(name, args))
         .or_else(|| measured_kmc_indirect_byte_table::dispatch(name, args))
+        .or_else(|| measured_kmc_inferred_table_widths::dispatch(name, args))
         .or_else(|| measured_kmc_list_count::dispatch(name, args))
         .or_else(|| measured_kmc_masked_rank_counter::dispatch(name, args))
         .or_else(|| measured_kmc_packed_bits::dispatch(name, args))
@@ -581,10 +595,12 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_initialization::dispatch(name, args))
+        .or_else(|| measured_masked_halfword_read::dispatch(name, args))
         .or_else(|| measured_packing_stage::dispatch(name, args))
         .or_else(|| measured_ring_global_capture::dispatch(name, args))
         .or_else(|| measured_saved_global::dispatch(name, args))
         .or_else(|| measured_saved_pointer_copy::dispatch(name, args))
+        .or_else(|| measured_signed_offset_helper::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
@@ -648,6 +664,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pattern_repairs::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| phantom_wide_drop::dispatch(name, args))
+        .or_else(|| pointer_byte_offset::dispatch(name, args))
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
@@ -705,6 +722,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stored_address_write::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| stored_pointer_read_repairs::dispatch(name, args))
+        .or_else(|| structure_return_repairs::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
         .or_else(|| switch_constant_dispatch::dispatch(name, args))
         .or_else(|| switch_dead_exit_strip::dispatch(name, args))
