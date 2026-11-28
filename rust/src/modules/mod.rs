@@ -88,6 +88,7 @@ pub mod conjunct_reguard;
 pub mod consecutive_postincrement;
 pub mod const_arm_conditional_set;
 pub mod constant_between_division;
+pub mod constant_bound_local;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
 pub mod constant_initializer_staging;
@@ -112,6 +113,7 @@ pub mod cursor_read_after_store;
 pub mod dead_counter_cast_copy;
 pub mod dead_operand_accumulate;
 pub mod debris;
+pub mod debug_boundary_repairs;
 pub mod default_alias_label_reset;
 pub mod default_arm_goto;
 pub mod default_neighbour_case;
@@ -178,8 +180,10 @@ pub mod global_offset_records;
 pub mod global_pointer_record;
 pub mod global_read_record;
 pub mod global_read_store_copy;
+pub mod global_record_copy_repairs;
 pub mod global_site_forms;
 pub mod global_store_forward;
+pub mod goto_loop_repairs;
 pub mod goto_tail_order_repairs;
 pub mod guard_compare_first;
 pub mod guard_copy_cse_barrier;
@@ -204,6 +208,7 @@ pub mod halfword_pair_word_test;
 pub mod halfword_sign_repairs;
 pub mod halfword_store_copy;
 pub mod halfword_store_scheduling;
+pub mod halved_halfword_one_word;
 pub mod hardware_operation_repairs;
 pub mod held_symbol_pointer;
 pub mod held_symbol_store_pointer;
@@ -333,6 +338,7 @@ pub mod measured_kmc_byte_index_local;
 pub mod measured_kmc_call_counter;
 pub mod measured_kmc_command;
 pub mod measured_kmc_event_field_order;
+pub mod measured_kmc_event_timestamp;
 pub mod measured_kmc_field_pointer;
 pub mod measured_kmc_flag_update;
 pub mod measured_kmc_halfword_flag_table;
@@ -488,6 +494,7 @@ pub mod result_weight_scope;
 pub mod returned_gfx_cursor;
 pub mod returns_to_result_local;
 pub mod rmw_result_local;
+pub mod rmw_store_past_step;
 pub mod rmw_user_local_steps;
 pub mod round_up_steps;
 pub mod scalar_reload_volatile_repairs;
@@ -527,6 +534,7 @@ pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
 pub mod stack_word_half_read;
 pub mod staged_float_negation;
+pub mod staged_narrow_clamp;
 pub mod staged_narrow_store_repairs;
 pub mod staged_store_inline;
 pub mod step_into_both_arms;
@@ -614,6 +622,7 @@ pub mod wide_return_prototype;
 pub mod widen_scaled_local;
 pub mod widened_field_read_repairs;
 pub mod width_promotion_repairs;
+pub mod word_block_copy_repairs;
 pub mod word_byte_loop_carrier;
 pub mod word_global_narrow_read;
 pub mod word_pair_doubleword_store;
@@ -711,6 +720,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| consecutive_postincrement::dispatch(name, args))
         .or_else(|| const_arm_conditional_set::dispatch(name, args))
         .or_else(|| constant_between_division::dispatch(name, args))
+        .or_else(|| constant_bound_local::dispatch(name, args))
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| constant_initializer_staging::dispatch(name, args))
@@ -735,6 +745,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| dead_counter_cast_copy::dispatch(name, args))
         .or_else(|| dead_operand_accumulate::dispatch(name, args))
         .or_else(|| debris::dispatch(name, args))
+        .or_else(|| debug_boundary_repairs::dispatch(name, args))
         .or_else(|| default_alias_label_reset::dispatch(name, args))
         .or_else(|| default_arm_goto::dispatch(name, args))
         .or_else(|| default_neighbour_case::dispatch(name, args))
@@ -800,8 +811,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_pointer_record::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| global_read_store_copy::dispatch(name, args))
+        .or_else(|| global_record_copy_repairs::dispatch(name, args))
         .or_else(|| global_site_forms::dispatch(name, args))
         .or_else(|| global_store_forward::dispatch(name, args))
+        .or_else(|| goto_loop_repairs::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
         .or_else(|| guard_compare_first::dispatch(name, args))
         .or_else(|| guard_copy_cse_barrier::dispatch(name, args))
@@ -826,6 +839,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| halfword_sign_repairs::dispatch(name, args))
         .or_else(|| halfword_store_copy::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
+        .or_else(|| halved_halfword_one_word::dispatch(name, args))
         .or_else(|| hardware_operation_repairs::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
         .or_else(|| held_symbol_store_pointer::dispatch(name, args))
@@ -954,6 +968,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_call_counter::dispatch(name, args))
         .or_else(|| measured_kmc_command::dispatch(name, args))
         .or_else(|| measured_kmc_event_field_order::dispatch(name, args))
+        .or_else(|| measured_kmc_event_timestamp::dispatch(name, args))
         .or_else(|| measured_kmc_field_pointer::dispatch(name, args))
         .or_else(|| measured_kmc_flag_update::dispatch(name, args))
         .or_else(|| measured_kmc_halfword_flag_table::dispatch(name, args))
@@ -1108,6 +1123,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| returned_gfx_cursor::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
         .or_else(|| rmw_result_local::dispatch(name, args))
+        .or_else(|| rmw_store_past_step::dispatch(name, args))
         .or_else(|| rmw_user_local_steps::dispatch(name, args))
         .or_else(|| round_up_steps::dispatch(name, args))
         .or_else(|| scalar_reload_volatile_repairs::dispatch(name, args))
@@ -1147,6 +1163,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stack_byte_loop_base::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| staged_float_negation::dispatch(name, args))
+        .or_else(|| staged_narrow_clamp::dispatch(name, args))
         .or_else(|| staged_narrow_store_repairs::dispatch(name, args))
         .or_else(|| staged_store_inline::dispatch(name, args))
         .or_else(|| step_into_both_arms::dispatch(name, args))
@@ -1229,6 +1246,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| widen_scaled_local::dispatch(name, args))
         .or_else(|| widened_field_read_repairs::dispatch(name, args))
         .or_else(|| width_promotion_repairs::dispatch(name, args))
+        .or_else(|| word_block_copy_repairs::dispatch(name, args))
         .or_else(|| word_byte_loop_carrier::dispatch(name, args))
         .or_else(|| word_global_narrow_read::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
