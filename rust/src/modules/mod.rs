@@ -73,6 +73,7 @@ pub mod byte_test_index_split;
 pub mod byte_update_copy;
 pub mod c_scan;
 pub mod call_arg_postinc_statement;
+pub mod call_arg_result_hoist;
 pub mod call_argument_carrier;
 pub mod call_argument_result_local;
 pub mod call_argument_width;
@@ -1040,6 +1041,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_update_copy.") { byte_update_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("c_scan.") { c_scan::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_arg_postinc_statement.") { call_arg_postinc_statement::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_arg_result_hoist.") { call_arg_result_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_argument_carrier.") { call_argument_carrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_argument_result_local.") { call_argument_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_argument_width.") { call_argument_width::dispatch(name, args) } else { None })
