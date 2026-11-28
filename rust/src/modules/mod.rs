@@ -20,6 +20,7 @@ pub mod c_scan;
 pub mod call_evidence;
 pub mod call_operand_load_inline;
 pub mod call_result_repairs;
+pub mod call_test_argument_stage;
 pub mod callee_contracts;
 pub mod case_head_empty_loop;
 pub mod clamp_call_arms;
@@ -189,6 +190,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| call_operand_load_inline::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
+        .or_else(|| call_test_argument_stage::dispatch(name, args))
         .or_else(|| callee_contracts::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
