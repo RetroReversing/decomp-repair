@@ -609,6 +609,7 @@ pub mod symbol_byte_index_same_size;
 pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbol_run_array;
+pub mod symbol_run_pointer;
 pub mod symbols;
 pub mod table_base_stage;
 pub mod table_slot_self_stage;
@@ -1286,6 +1287,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_field_array::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbol_run_array::dispatch(name, args))
+        .or_else(|| symbol_run_pointer::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| table_base_stage::dispatch(name, args))
         .or_else(|| table_slot_self_stage::dispatch(name, args))
