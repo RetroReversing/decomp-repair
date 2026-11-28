@@ -152,6 +152,7 @@ pub mod global_offset_records;
 pub mod global_pointer_record;
 pub mod global_read_record;
 pub mod global_read_store_copy;
+pub mod global_record_copy_repairs;
 pub mod global_site_forms;
 pub mod global_store_forward;
 pub mod goto_tail_order_repairs;
@@ -684,6 +685,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_pointer_record::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| global_read_store_copy::dispatch(name, args))
+        .or_else(|| global_record_copy_repairs::dispatch(name, args))
         .or_else(|| global_site_forms::dispatch(name, args))
         .or_else(|| global_store_forward::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
