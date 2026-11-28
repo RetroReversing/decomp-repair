@@ -160,6 +160,7 @@ pub mod guard_xor_reuse;
 pub mod guard_zero_return_label;
 pub mod guarded_call_result_copy;
 pub mod guarded_constant_ternary;
+pub mod guarded_do_for_repairs;
 pub mod guarded_offset_index;
 pub mod halfword_byte_pair_split;
 pub mod halfword_countdown_shapes;
@@ -173,6 +174,7 @@ pub mod helper_live_arguments;
 pub mod identical_arm_collapse_repairs;
 pub mod identical_arm_scope;
 pub mod identical_run_goto;
+pub mod ido_indirect_event;
 pub mod immediate_scratch_inline;
 pub mod increment_expression_repairs;
 pub mod index_2d_flatten;
@@ -213,6 +215,7 @@ pub mod local_width_group;
 pub mod local_width_repairs;
 pub mod loop_address_argument_local;
 pub mod loop_address_hoist_repairs;
+pub mod loop_address_inline_repairs;
 pub mod loop_carried_temp_copy;
 pub mod loop_entry_reload;
 pub mod loop_exit_value_block;
@@ -270,6 +273,7 @@ pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_byte_cursor_return;
 pub mod measured_kmc_byte_index_local;
 pub mod measured_kmc_call_counter;
+pub mod measured_kmc_command;
 pub mod measured_kmc_event_field_order;
 pub mod measured_kmc_field_pointer;
 pub mod measured_kmc_flag_update;
@@ -286,7 +290,9 @@ pub mod measured_kmc_split_table_index;
 pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
 pub mod measured_kmc_varbyte_initialization;
+pub mod measured_list_head_insert;
 pub mod measured_loop_search_target;
+pub mod measured_magnitude_conversion;
 pub mod measured_masked_halfword_read;
 pub mod measured_matrix_products;
 pub mod measured_packing_stage;
@@ -299,6 +305,7 @@ pub mod measured_signed_offset_helper;
 pub mod measured_slot_flip_copy;
 pub mod measured_square_loads;
 pub mod measured_thread_addresses;
+pub mod measured_wide_division_stride;
 pub mod member_immediate_signedness;
 pub mod minimum_result_copy;
 pub mod mips;
@@ -400,6 +407,7 @@ pub mod repair_source_view;
 pub mod repeated_block_scratch_reuse;
 pub mod repeated_run_scopes;
 pub mod result_debris_repairs;
+pub mod result_local_narrow_return;
 pub mod result_local_reuse;
 pub mod result_weight_scope;
 pub mod returned_gfx_cursor;
@@ -475,6 +483,7 @@ pub mod unknown32_float_repairs;
 pub mod unsigned_constant_divide;
 pub mod unsigned_counter_float_cast;
 pub mod unsigned_double_bias_fold;
+pub mod unsigned_float_arg_unify;
 pub mod unsigned_mask_modulo;
 pub mod unsigned_minus_one;
 pub mod unsigned_rate_division_scope;
@@ -493,6 +502,7 @@ pub mod volatile_stack_struct_drop;
 pub mod wave3_i_util;
 pub mod wave3_m_util;
 pub mod wave5_l_util;
+pub mod wave6m_util;
 pub mod wide_constant_shift_split;
 pub mod wide_return_prototype;
 pub mod widen_scaled_local;
@@ -663,6 +673,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guard_zero_return_label::dispatch(name, args))
         .or_else(|| guarded_call_result_copy::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
+        .or_else(|| guarded_do_for_repairs::dispatch(name, args))
         .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| halfword_byte_pair_split::dispatch(name, args))
         .or_else(|| halfword_countdown_shapes::dispatch(name, args))
@@ -676,6 +687,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| identical_arm_collapse_repairs::dispatch(name, args))
         .or_else(|| identical_arm_scope::dispatch(name, args))
         .or_else(|| identical_run_goto::dispatch(name, args))
+        .or_else(|| ido_indirect_event::dispatch(name, args))
         .or_else(|| immediate_scratch_inline::dispatch(name, args))
         .or_else(|| increment_expression_repairs::dispatch(name, args))
         .or_else(|| index_2d_flatten::dispatch(name, args))
@@ -715,6 +727,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| local_width_repairs::dispatch(name, args))
         .or_else(|| loop_address_argument_local::dispatch(name, args))
         .or_else(|| loop_address_hoist_repairs::dispatch(name, args))
+        .or_else(|| loop_address_inline_repairs::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_exit_value_block::dispatch(name, args))
@@ -772,6 +785,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_byte_cursor_return::dispatch(name, args))
         .or_else(|| measured_kmc_byte_index_local::dispatch(name, args))
         .or_else(|| measured_kmc_call_counter::dispatch(name, args))
+        .or_else(|| measured_kmc_command::dispatch(name, args))
         .or_else(|| measured_kmc_event_field_order::dispatch(name, args))
         .or_else(|| measured_kmc_field_pointer::dispatch(name, args))
         .or_else(|| measured_kmc_flag_update::dispatch(name, args))
@@ -788,7 +802,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_initialization::dispatch(name, args))
+        .or_else(|| measured_list_head_insert::dispatch(name, args))
         .or_else(|| measured_loop_search_target::dispatch(name, args))
+        .or_else(|| measured_magnitude_conversion::dispatch(name, args))
         .or_else(|| measured_masked_halfword_read::dispatch(name, args))
         .or_else(|| measured_matrix_products::dispatch(name, args))
         .or_else(|| measured_packing_stage::dispatch(name, args))
@@ -801,6 +817,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_slot_flip_copy::dispatch(name, args))
         .or_else(|| measured_square_loads::dispatch(name, args))
         .or_else(|| measured_thread_addresses::dispatch(name, args))
+        .or_else(|| measured_wide_division_stride::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
@@ -901,6 +918,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
         .or_else(|| repeated_run_scopes::dispatch(name, args))
         .or_else(|| result_debris_repairs::dispatch(name, args))
+        .or_else(|| result_local_narrow_return::dispatch(name, args))
         .or_else(|| result_local_reuse::dispatch(name, args))
         .or_else(|| result_weight_scope::dispatch(name, args))
         .or_else(|| returned_gfx_cursor::dispatch(name, args))
@@ -976,6 +994,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
         .or_else(|| unsigned_counter_float_cast::dispatch(name, args))
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
+        .or_else(|| unsigned_float_arg_unify::dispatch(name, args))
         .or_else(|| unsigned_mask_modulo::dispatch(name, args))
         .or_else(|| unsigned_minus_one::dispatch(name, args))
         .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
