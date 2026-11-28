@@ -7,15 +7,6 @@ pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod abs_idiom;
-pub mod stack_record_repairs;
-pub mod narrow_test_share_repairs;
-pub mod statement_weight_scope;
-pub mod u64_pair_libcall;
-pub mod held_mask_constant;
-pub mod guarded_retry_loop;
-pub mod guarded_empty_switch_case;
-pub mod result_field_reread;
-pub mod evidence_repairs;
 pub mod accumulation_run_scope;
 pub mod add_helper_operand_swap;
 pub mod address_global_pointer;
@@ -175,6 +166,7 @@ pub mod entry_default_constant_returns;
 pub mod entry_web_split;
 pub mod eq_or_ne_switch;
 pub mod equality_operand_swap;
+pub mod evidence_repairs;
 pub mod exit_arm_first;
 pub mod exit_run_outline;
 pub mod expression_locals;
@@ -249,9 +241,11 @@ pub mod guarded_constant_ternary;
 pub mod guarded_copy_merge;
 pub mod guarded_cursor_do_loop;
 pub mod guarded_do_for_repairs;
+pub mod guarded_empty_switch_case;
 pub mod guarded_loop_repairs;
 pub mod guarded_offset_index;
 pub mod guarded_pointer_copy;
+pub mod guarded_retry_loop;
 pub mod halfword_byte_pair_split;
 pub mod halfword_countdown_shapes;
 pub mod halfword_pair_word_test;
@@ -260,6 +254,7 @@ pub mod halfword_store_copy;
 pub mod halfword_store_scheduling;
 pub mod halved_halfword_one_word;
 pub mod hardware_operation_repairs;
+pub mod held_mask_constant;
 pub mod held_symbol_pointer;
 pub mod held_symbol_store_pointer;
 pub mod helper_call_expand;
@@ -499,6 +494,7 @@ pub mod narrow_sum_operand_cast;
 pub mod narrow_sum_unsigned_constant;
 pub mod narrow_table_addend;
 pub mod narrow_table_byte_offset;
+pub mod narrow_test_share_repairs;
 pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
 pub mod narrow_wrap_loop_assign;
@@ -577,6 +573,7 @@ pub mod repeated_block_scratch_reuse;
 pub mod repeated_element_pointer;
 pub mod repeated_run_scopes;
 pub mod result_debris_repairs;
+pub mod result_field_reread;
 pub mod result_local_narrow_return;
 pub mod result_local_reuse;
 pub mod result_register_named_local;
@@ -630,11 +627,13 @@ pub mod stack_buffers_one_matrix;
 pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
 pub mod stack_extent_repairs;
+pub mod stack_record_repairs;
 pub mod stack_word_half_read;
 pub mod staged_float_negation;
 pub mod staged_narrow_clamp;
 pub mod staged_narrow_store_repairs;
 pub mod staged_store_inline;
+pub mod statement_weight_scope;
 pub mod step_into_both_arms;
 pub mod step_into_definition;
 pub mod storage_scope_repairs;
@@ -698,6 +697,7 @@ pub mod ternary_min_max_orientation;
 pub mod ternary_result_branches;
 pub mod tested_load_else_copy;
 pub mod tested_pointer_argument;
+pub mod u64_pair_libcall;
 pub mod unaligned_word_memcpy;
 pub mod uncached_read_repairs;
 pub mod unit_term_product;
@@ -756,15 +756,6 @@ pub mod zero_index_member;
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| abs_idiom::dispatch(name, args))
-        .or_else(|| stack_record_repairs::dispatch(name, args))
-        .or_else(|| narrow_test_share_repairs::dispatch(name, args))
-        .or_else(|| statement_weight_scope::dispatch(name, args))
-        .or_else(|| u64_pair_libcall::dispatch(name, args))
-        .or_else(|| held_mask_constant::dispatch(name, args))
-        .or_else(|| guarded_retry_loop::dispatch(name, args))
-        .or_else(|| guarded_empty_switch_case::dispatch(name, args))
-        .or_else(|| result_field_reread::dispatch(name, args))
-        .or_else(|| evidence_repairs::dispatch(name, args))
         .or_else(|| accumulation_run_scope::dispatch(name, args))
         .or_else(|| add_helper_operand_swap::dispatch(name, args))
         .or_else(|| address_global_pointer::dispatch(name, args))
@@ -923,6 +914,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| entry_web_split::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| equality_operand_swap::dispatch(name, args))
+        .or_else(|| evidence_repairs::dispatch(name, args))
         .or_else(|| exit_arm_first::dispatch(name, args))
         .or_else(|| exit_run_outline::dispatch(name, args))
         .or_else(|| expression_locals::dispatch(name, args))
@@ -997,9 +989,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guarded_copy_merge::dispatch(name, args))
         .or_else(|| guarded_cursor_do_loop::dispatch(name, args))
         .or_else(|| guarded_do_for_repairs::dispatch(name, args))
+        .or_else(|| guarded_empty_switch_case::dispatch(name, args))
         .or_else(|| guarded_loop_repairs::dispatch(name, args))
         .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| guarded_pointer_copy::dispatch(name, args))
+        .or_else(|| guarded_retry_loop::dispatch(name, args))
         .or_else(|| halfword_byte_pair_split::dispatch(name, args))
         .or_else(|| halfword_countdown_shapes::dispatch(name, args))
         .or_else(|| halfword_pair_word_test::dispatch(name, args))
@@ -1008,6 +1002,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| halved_halfword_one_word::dispatch(name, args))
         .or_else(|| hardware_operation_repairs::dispatch(name, args))
+        .or_else(|| held_mask_constant::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
         .or_else(|| held_symbol_store_pointer::dispatch(name, args))
         .or_else(|| helper_call_expand::dispatch(name, args))
@@ -1246,6 +1241,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
         .or_else(|| narrow_table_addend::dispatch(name, args))
         .or_else(|| narrow_table_byte_offset::dispatch(name, args))
+        .or_else(|| narrow_test_share_repairs::dispatch(name, args))
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
         .or_else(|| narrow_value_shadows::dispatch(name, args))
         .or_else(|| narrow_wrap_loop_assign::dispatch(name, args))
@@ -1323,6 +1319,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| repeated_element_pointer::dispatch(name, args))
         .or_else(|| repeated_run_scopes::dispatch(name, args))
         .or_else(|| result_debris_repairs::dispatch(name, args))
+        .or_else(|| result_field_reread::dispatch(name, args))
         .or_else(|| result_local_narrow_return::dispatch(name, args))
         .or_else(|| result_local_reuse::dispatch(name, args))
         .or_else(|| result_register_named_local::dispatch(name, args))
@@ -1376,11 +1373,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stack_byte_init_repairs::dispatch(name, args))
         .or_else(|| stack_byte_loop_base::dispatch(name, args))
         .or_else(|| stack_extent_repairs::dispatch(name, args))
+        .or_else(|| stack_record_repairs::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| staged_float_negation::dispatch(name, args))
         .or_else(|| staged_narrow_clamp::dispatch(name, args))
         .or_else(|| staged_narrow_store_repairs::dispatch(name, args))
         .or_else(|| staged_store_inline::dispatch(name, args))
+        .or_else(|| statement_weight_scope::dispatch(name, args))
         .or_else(|| step_into_both_arms::dispatch(name, args))
         .or_else(|| step_into_definition::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
@@ -1444,6 +1443,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| ternary_result_branches::dispatch(name, args))
         .or_else(|| tested_load_else_copy::dispatch(name, args))
         .or_else(|| tested_pointer_argument::dispatch(name, args))
+        .or_else(|| u64_pair_libcall::dispatch(name, args))
         .or_else(|| unaligned_word_memcpy::dispatch(name, args))
         .or_else(|| uncached_read_repairs::dispatch(name, args))
         .or_else(|| unit_term_product::dispatch(name, args))
