@@ -34,6 +34,7 @@ pub mod arm_global_store_pointer;
 pub mod arm_increment_temp;
 pub mod arm_index_offsets;
 pub mod arm_pointer_update_inline;
+pub mod rmw_compound_temp;
 pub mod goto_join_result_return;
 pub mod loop_head_base_set;
 pub mod returned_register_local;
@@ -1006,6 +1007,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_increment_temp.") { arm_increment_temp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_index_offsets.") { arm_index_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_pointer_update_inline.") { arm_pointer_update_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("rmw_compound_temp.") { rmw_compound_temp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_join_result_return.") { goto_join_result_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_head_base_set.") { loop_head_base_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returned_register_local.") { returned_register_local::dispatch(name, args) } else { None })
