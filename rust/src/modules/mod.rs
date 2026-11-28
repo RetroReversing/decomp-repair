@@ -25,6 +25,7 @@ pub mod asm_member_view;
 pub mod asm_symbol_read_width;
 pub mod assignment_guard_sink;
 pub mod assignment_run_move;
+pub mod bitfield_member_clear;
 pub mod block_held_pointer;
 pub mod block_local_share;
 pub mod boot_variable_literal;
@@ -164,6 +165,7 @@ pub mod guard_xor_reuse;
 pub mod guard_zero_return_label;
 pub mod guarded_call_result_copy;
 pub mod guarded_constant_ternary;
+pub mod guarded_copy_merge;
 pub mod guarded_do_for_repairs;
 pub mod guarded_offset_index;
 pub mod halfword_byte_pair_split;
@@ -187,6 +189,7 @@ pub mod index_shift_spelling;
 pub mod indexed_record_paired_reads;
 pub mod indexed_record_stores;
 pub mod indexed_store_width;
+pub mod init_placement_repairs;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod inline_param_byte_copy;
@@ -271,6 +274,7 @@ pub mod measured_case_float_sign;
 pub mod measured_conditional_flag_owner;
 pub mod measured_event_frame_capture;
 pub mod measured_frameless_padding;
+pub mod measured_global_rebase;
 pub mod measured_guarded_flag_value;
 pub mod measured_guarded_index;
 pub mod measured_guarded_zero;
@@ -532,6 +536,7 @@ pub mod width_promotion_repairs;
 pub mod word_byte_loop_carrier;
 pub mod word_global_narrow_read;
 pub mod word_pair_doubleword_store;
+pub mod word_symbol_byte_offset;
 pub mod wrap_reread_member;
 pub mod wrapper_boundary_shift;
 pub mod zero_conversion_scope;
@@ -561,6 +566,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| asm_symbol_read_width::dispatch(name, args))
         .or_else(|| assignment_guard_sink::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
+        .or_else(|| bitfield_member_clear::dispatch(name, args))
         .or_else(|| block_held_pointer::dispatch(name, args))
         .or_else(|| block_local_share::dispatch(name, args))
         .or_else(|| boot_variable_literal::dispatch(name, args))
@@ -699,6 +705,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guard_zero_return_label::dispatch(name, args))
         .or_else(|| guarded_call_result_copy::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
+        .or_else(|| guarded_copy_merge::dispatch(name, args))
         .or_else(|| guarded_do_for_repairs::dispatch(name, args))
         .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| halfword_byte_pair_split::dispatch(name, args))
@@ -722,6 +729,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| indexed_record_paired_reads::dispatch(name, args))
         .or_else(|| indexed_record_stores::dispatch(name, args))
         .or_else(|| indexed_store_width::dispatch(name, args))
+        .or_else(|| init_placement_repairs::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| inline_param_byte_copy::dispatch(name, args))
@@ -805,6 +813,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_conditional_flag_owner::dispatch(name, args))
         .or_else(|| measured_event_frame_capture::dispatch(name, args))
         .or_else(|| measured_frameless_padding::dispatch(name, args))
+        .or_else(|| measured_global_rebase::dispatch(name, args))
         .or_else(|| measured_guarded_flag_value::dispatch(name, args))
         .or_else(|| measured_guarded_index::dispatch(name, args))
         .or_else(|| measured_guarded_zero::dispatch(name, args))
@@ -1061,6 +1070,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| word_byte_loop_carrier::dispatch(name, args))
         .or_else(|| word_global_narrow_read::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
+        .or_else(|| word_symbol_byte_offset::dispatch(name, args))
         .or_else(|| wrap_reread_member::dispatch(name, args))
         .or_else(|| wrapper_boundary_shift::dispatch(name, args))
         .or_else(|| zero_conversion_scope::dispatch(name, args))
