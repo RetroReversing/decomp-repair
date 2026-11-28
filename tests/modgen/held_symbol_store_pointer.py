@@ -55,15 +55,45 @@ def source(rng, name, asm_text):
     return "void %s(void) {\n  %s\n}\n" % (name, body)
 
 
+def aligned(rng, name):
+    """An asm holding a symbol and a source with the two stores the asm has, so the repair fires."""
+    sym = rng.choice(SYMS)
+    offs = rng.sample([4, 8, 0x10, 0x16, -4, -8, 0x0A], rng.randint(1, 2))
+    lines = [f"lui $v0, %hi({sym})", f"addiu $v0, $v1, %lo({sym})", f"sb $zero, 0($v0)"]
+    for o in offs:
+        lines.append(f"{rng.choice(['sh', 'sw', 'sb'])} $v1, {rng.choice([hex(o), str(o)])}($v0)")
+    stmts = []
+    for _ in range(rng.randint(1, 3)):
+        o = rng.choice(offs + ([8] if rng.random() < .2 else []))
+        v = rng.choice(["0", "0x10", "x", "-1", "- y"])
+        sign, size = ("-", -o) if o < 0 else ("+", o)
+        form = rng.random()
+        if form < .5:
+            second = f"*(s16 *)(&{sym} {sign} {rng.choice([hex(size), str(size), hex(size).upper().replace('0X', '0x')])}) = {rng.choice(['0x10', 'z', '3'])};"
+        elif sym[:2] in ("D_", "lb") and sym[-8:].isalnum() and sym != "gTab":
+            base = int(sym[-8:], 16)
+            second = f"{rng.choice(['D_', 'lbl_'])}{base + o:08X} = {rng.choice(['0x10', 'z', '-3'])};"
+        else:
+            second = f"*(u8 *)(&{sym} {sign} {size}) = 1;"
+        stmts.append(rng.choice(["x = 1;", "if (a) {", "}", "{", ";"]) if rng.random() < .3 else "")
+        stmts.append(f"{sym} = {v};{rng.choice([' ', chr(10) + '  '])}{second}")
+    body = "\n  ".join(s for s in stmts if s)
+    if rng.random() < .1:
+        body += " p = 1; held = 2; held_ptr = 3;"
+    return "void %s(void) {\n  %s\n}\n" % (name, body), "\n".join(lines)
+
+
 def variants(rng):
     name = rng.choice(NAMES)
+    if rng.random() < .75:
+        src, a = aligned(rng, name)
+        if rng.random() < .1:
+            src = src.replace("x = 1;", "p = 1;")
+        return [src, name, a]
     a = asm(rng)
-    # symbols the asm holds in use first, so the pattern fires often
     src = source(rng, name if rng.random() < .95 else "other", a)
-    if rng.random() < .3:
-        src = src.replace("x = 1;", "p = 1;")
-    r = rng.random()
     args = [src, name]
+    r = rng.random()
     if r < .93:
         args.append(a)
     elif r < .97:
