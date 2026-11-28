@@ -250,6 +250,7 @@ pub mod later_local_operations;
 pub mod later_local_phases;
 pub mod later_test_sum_stage;
 pub mod layout_frontiers;
+pub mod leaf_frame_repairs;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
 pub mod list_search_while;
@@ -335,6 +336,7 @@ pub mod measured_ido_byte_cursor;
 pub mod measured_ido_callback_offset;
 pub mod measured_ido_index_update;
 pub mod measured_indexed_clear;
+pub mod measured_indexed_mode_tail;
 pub mod measured_interpolation_calls;
 pub mod measured_kmc_boolean_loop_flag;
 pub mod measured_kmc_byte_and_message;
@@ -361,6 +363,7 @@ pub mod measured_kmc_varbyte_accumulator;
 pub mod measured_kmc_varbyte_initialization;
 pub mod measured_list_head_insert;
 pub mod measured_lookup_owner;
+pub mod measured_loop_delta_snapshot;
 pub mod measured_loop_search_target;
 pub mod measured_magnitude_conversion;
 pub mod measured_masked_halfword_read;
@@ -383,6 +386,7 @@ pub mod measured_thread_addresses;
 pub mod measured_wide_division_stride;
 pub mod measured_zero_record_pairs;
 pub mod member_immediate_signedness;
+pub mod member_width_local;
 pub mod minimum_result_copy;
 pub mod mips;
 pub mod mips_addresses;
@@ -456,11 +460,13 @@ pub mod or_constant_stage_repairs;
 pub mod packed_word_scheduling;
 pub mod paired_store_chain;
 pub mod param_address_local_repairs;
+pub mod param_copy_halfword;
 pub mod param_in_place_update;
 pub mod param_result_carrier_fold;
 pub mod parameter_mask_drop_repairs;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
+pub mod permuter_macro_effects;
 pub mod phantom_wide_drop;
 pub mod pointer_byte_difference;
 pub mod pointer_byte_offset;
@@ -484,6 +490,7 @@ pub mod record_row_member;
 pub mod record_slot_repairs;
 pub mod record_slot_stores;
 pub mod record_store_swap;
+pub mod register_repairs;
 pub mod relay_copy_fold;
 pub mod reloaded_global_repairs;
 pub mod relocated_byte_table;
@@ -506,6 +513,7 @@ pub mod rmw_user_local_steps;
 pub mod round_up_steps;
 pub mod scalar_reload_volatile_repairs;
 pub mod scaled_store_address_local;
+pub mod scheduling_repairs;
 pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
@@ -639,6 +647,7 @@ pub mod word_symbol_byte_offset;
 pub mod wrap_reread_member;
 pub mod wrapped_counter_repairs;
 pub mod wrapper_boundary_shift;
+pub mod zero_chain_repairs;
 pub mod zero_conversion_scope;
 pub mod zero_guard_local;
 pub mod zero_index_member;
@@ -889,6 +898,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| later_test_sum_stage::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
+        .or_else(|| leaf_frame_repairs::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| lifetime_repairs::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
@@ -974,6 +984,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_ido_callback_offset::dispatch(name, args))
         .or_else(|| measured_ido_index_update::dispatch(name, args))
         .or_else(|| measured_indexed_clear::dispatch(name, args))
+        .or_else(|| measured_indexed_mode_tail::dispatch(name, args))
         .or_else(|| measured_interpolation_calls::dispatch(name, args))
         .or_else(|| measured_kmc_boolean_loop_flag::dispatch(name, args))
         .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
@@ -1000,6 +1011,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_varbyte_initialization::dispatch(name, args))
         .or_else(|| measured_list_head_insert::dispatch(name, args))
         .or_else(|| measured_lookup_owner::dispatch(name, args))
+        .or_else(|| measured_loop_delta_snapshot::dispatch(name, args))
         .or_else(|| measured_loop_search_target::dispatch(name, args))
         .or_else(|| measured_magnitude_conversion::dispatch(name, args))
         .or_else(|| measured_masked_halfword_read::dispatch(name, args))
@@ -1022,6 +1034,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_wide_division_stride::dispatch(name, args))
         .or_else(|| measured_zero_record_pairs::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
+        .or_else(|| member_width_local::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
         .or_else(|| mips_addresses::dispatch(name, args))
@@ -1095,11 +1108,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_address_local_repairs::dispatch(name, args))
+        .or_else(|| param_copy_halfword::dispatch(name, args))
         .or_else(|| param_in_place_update::dispatch(name, args))
         .or_else(|| param_result_carrier_fold::dispatch(name, args))
         .or_else(|| parameter_mask_drop_repairs::dispatch(name, args))
         .or_else(|| pattern_repairs::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
+        .or_else(|| permuter_macro_effects::dispatch(name, args))
         .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| pointer_byte_difference::dispatch(name, args))
         .or_else(|| pointer_byte_offset::dispatch(name, args))
@@ -1122,6 +1137,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| record_slot_repairs::dispatch(name, args))
         .or_else(|| record_slot_stores::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
+        .or_else(|| register_repairs::dispatch(name, args))
         .or_else(|| relay_copy_fold::dispatch(name, args))
         .or_else(|| reloaded_global_repairs::dispatch(name, args))
         .or_else(|| relocated_byte_table::dispatch(name, args))
@@ -1144,6 +1160,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| round_up_steps::dispatch(name, args))
         .or_else(|| scalar_reload_volatile_repairs::dispatch(name, args))
         .or_else(|| scaled_store_address_local::dispatch(name, args))
+        .or_else(|| scheduling_repairs::dispatch(name, args))
         .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
         .or_else(|| scoped_global_reset::dispatch(name, args))
@@ -1272,6 +1289,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| wrap_reread_member::dispatch(name, args))
         .or_else(|| wrapped_counter_repairs::dispatch(name, args))
         .or_else(|| wrapper_boundary_shift::dispatch(name, args))
+        .or_else(|| zero_chain_repairs::dispatch(name, args))
         .or_else(|| zero_conversion_scope::dispatch(name, args))
         .or_else(|| zero_guard_local::dispatch(name, args))
         .or_else(|| zero_index_member::dispatch(name, args))
