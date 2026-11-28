@@ -602,6 +602,7 @@ pub mod product_negation_move;
 pub mod product_split_sum;
 pub mod product_temporary_repairs;
 pub mod ps1_gte;
+pub mod pure_inline_literal;
 pub mod q_util;
 pub mod quotient_chain_stage;
 pub mod raw_address_repairs;
@@ -698,6 +699,7 @@ pub mod stale_symbol_pointer;
 pub mod statement_weight_scope;
 pub mod step_into_both_arms;
 pub mod step_into_definition;
+pub mod stepped_cursor_index;
 pub mod storage_scope_repairs;
 pub mod store_across_step;
 pub mod store_address_repairs;
@@ -1422,6 +1424,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("product_split_sum.") { product_split_sum::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_temporary_repairs.") { product_temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ps1_gte.") { ps1_gte::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("pure_inline_literal.") { pure_inline_literal::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("quotient_chain_stage.") { quotient_chain_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("raw_address_repairs.") { raw_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("readback_store_barrier.") { readback_store_barrier::dispatch(name, args) } else { None })
@@ -1517,6 +1520,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("statement_weight_scope.") { statement_weight_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("step_into_both_arms.") { step_into_both_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("step_into_definition.") { step_into_definition::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stepped_cursor_index.") { stepped_cursor_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("storage_scope_repairs.") { storage_scope_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_across_step.") { store_across_step::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_address_repairs.") { store_address_repairs::dispatch(name, args) } else { None })
