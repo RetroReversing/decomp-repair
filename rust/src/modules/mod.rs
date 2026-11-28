@@ -10,6 +10,7 @@ pub mod address_global_pointer;
 pub mod aligned_relocation_names;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
+pub mod arm_store_sink;
 pub mod arm_value_sink;
 pub mod array_pointer_local_inline;
 pub mod asm_member_view;
@@ -178,6 +179,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
+        .or_else(|| arm_store_sink::dispatch(name, args))
         .or_else(|| arm_value_sink::dispatch(name, args))
         .or_else(|| array_pointer_local_inline::dispatch(name, args))
         .or_else(|| asm_member_view::dispatch(name, args))
