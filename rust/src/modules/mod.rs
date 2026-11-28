@@ -134,6 +134,7 @@ pub mod identical_run_goto;
 pub mod increment_expression_repairs;
 pub mod indexed_record_paired_reads;
 pub mod indexed_record_stores;
+pub mod indexed_store_width;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod integer_abi;
@@ -523,6 +524,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| increment_expression_repairs::dispatch(name, args))
         .or_else(|| indexed_record_paired_reads::dispatch(name, args))
         .or_else(|| indexed_record_stores::dispatch(name, args))
+        .or_else(|| indexed_store_width::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
