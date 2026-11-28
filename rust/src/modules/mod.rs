@@ -322,6 +322,7 @@ pub mod masked_byte_pair_repairs;
 pub mod masked_compare_signed_cast;
 pub mod masked_compare_unsigned;
 pub mod masked_constant_live_source;
+pub mod masked_countdown_for;
 pub mod masked_flag_test_repairs;
 pub mod masked_loop_copy;
 pub mod matched_callee_staged_args;
@@ -1005,6 +1006,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| masked_compare_signed_cast::dispatch(name, args))
         .or_else(|| masked_compare_unsigned::dispatch(name, args))
         .or_else(|| masked_constant_live_source::dispatch(name, args))
+        .or_else(|| masked_countdown_for::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
         .or_else(|| masked_loop_copy::dispatch(name, args))
         .or_else(|| matched_callee_staged_args::dispatch(name, args))
