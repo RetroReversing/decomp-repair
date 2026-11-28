@@ -4,6 +4,7 @@
 // One line per ported module: `pub mod NAME;` here and `NAME` in `dispatch` below (keep both lists sorted).
 pub mod float_local_safety;
 pub mod fmt;
+pub mod init_store_before_loads;
 pub mod mips_compare;
 pub mod mips_count;
 pub mod mips_fcsr;
@@ -20,6 +21,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_status_return_spacing::dispatch(name, args))
         .or_else(|| mips_count::dispatch(name, args))
         .or_else(|| mips_fcsr::dispatch(name, args))
+        .or_else(|| init_store_before_loads::dispatch(name, args))
 }
 
 use crate::pyre::Regex;
