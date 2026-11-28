@@ -6,6 +6,7 @@ pub mod call_evidence;
 pub mod float_local_safety;
 pub mod fmt;
 pub mod later_local_phases;
+pub mod lifetime_donor_ranking;
 pub mod mips_hazards;
 pub mod mips_literals;
 pub mod mips_pointer_lifetime;
@@ -18,6 +19,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     call_evidence::dispatch(name, args)
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
+        .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| mips_hazards::dispatch(name, args))
         .or_else(|| mips_literals::dispatch(name, args))
         .or_else(|| mips_pointer_lifetime::dispatch(name, args))
