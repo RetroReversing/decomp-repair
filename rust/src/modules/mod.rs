@@ -7,6 +7,7 @@ pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod address_global_pointer;
+pub mod address_local_scope_sink;
 pub mod aligned_relocation_names;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
@@ -42,6 +43,7 @@ pub mod discarded_result_void;
 pub mod eq_or_ne_switch;
 pub mod expression_locals;
 pub mod expression_recipes;
+pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod float_clamp_reads;
 pub mod float_literal_chain;
@@ -57,11 +59,13 @@ pub mod frame_tail_spill_unwrap;
 pub mod gbi_opcode_first;
 pub mod gbi_post_increment;
 pub mod global_argument_address_stage;
+pub mod global_copy_forward;
 pub mod global_read_record;
 pub mod goto_tail_order_repairs;
 pub mod guard_flag_copy;
 pub mod guard_xor_reuse;
 pub mod guarded_constant_ternary;
+pub mod halfword_countdown_shapes;
 pub mod halfword_store_scheduling;
 pub mod hardware_operation_repairs;
 pub mod held_symbol_pointer;
@@ -94,6 +98,7 @@ pub mod m2c_integer_derefs;
 pub mod m2c_spelling;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
+pub mod macro_cast_argument_move;
 pub mod macro_repairs;
 pub mod mask_reread_pointer_stage;
 pub mod member_immediate_signedness;
@@ -151,6 +156,7 @@ pub mod remask_volatile;
 pub mod repeated_block_scratch_reuse;
 pub mod returns_to_result_local;
 pub mod rmw_result_local;
+pub mod rmw_user_local_steps;
 pub mod scaled_store_address_local;
 pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
@@ -162,6 +168,7 @@ pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
 pub mod stored_field_local_value;
 pub mod subscript_row_stage;
+pub mod switch_constant_dispatch;
 pub mod switch_if_chain;
 pub mod symbol_base_unwrap;
 pub mod symbol_field_array;
@@ -178,6 +185,7 @@ pub mod unsigned_rate_division_scope;
 pub mod value_repairs;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
+pub mod volatile_member_pin;
 pub mod volatile_output_parameter_plain;
 pub mod volatile_stack_struct_drop;
 pub mod wave3_i_util;
@@ -195,6 +203,7 @@ pub mod zero_index_member;
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| address_global_pointer::dispatch(name, args))
+        .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
@@ -229,6 +238,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
+        .or_else(|| field_extract_scale_split::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| float_clamp_reads::dispatch(name, args))
         .or_else(|| float_literal_chain::dispatch(name, args))
@@ -244,11 +254,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| gbi_opcode_first::dispatch(name, args))
         .or_else(|| gbi_post_increment::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
+        .or_else(|| global_copy_forward::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
+        .or_else(|| halfword_countdown_shapes::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| hardware_operation_repairs::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
@@ -280,6 +292,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| m2c_spelling::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
+        .or_else(|| macro_cast_argument_move::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
@@ -336,6 +349,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
         .or_else(|| rmw_result_local::dispatch(name, args))
+        .or_else(|| rmw_user_local_steps::dispatch(name, args))
         .or_else(|| scaled_store_address_local::dispatch(name, args))
         .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
@@ -347,6 +361,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
+        .or_else(|| switch_constant_dispatch::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_field_array::dispatch(name, args))
@@ -363,6 +378,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| value_repairs::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| void_pointer_drafts::dispatch(name, args))
+        .or_else(|| volatile_member_pin::dispatch(name, args))
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
         .or_else(|| widen_scaled_local::dispatch(name, args))
