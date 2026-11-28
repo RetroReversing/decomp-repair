@@ -61,6 +61,7 @@ pub mod debris;
 pub mod deferred_store_undo;
 pub mod difflib;
 pub mod discarded_result_void;
+pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
 pub mod eq_or_ne_switch;
 pub mod expression_locals;
@@ -71,6 +72,7 @@ pub mod field_extract_signed_cast;
 pub mod field_offsets;
 pub mod flag_positive_and;
 pub mod float_clamp_reads;
+pub mod float_constant_local_reuse;
 pub mod float_literal_chain;
 pub mod float_literal_local_stage;
 pub mod float_literal_locals;
@@ -115,6 +117,7 @@ pub mod indexed_record_stores;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod integer_abi;
+pub mod integer_first_call_address;
 pub mod integer_repair_support;
 pub mod interpreter_arm_steps;
 pub mod inverted_clamp_store_arms;
@@ -154,10 +157,13 @@ pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
 pub mod macro_cast_argument_move;
 pub mod macro_repairs;
+pub mod mask_helper_return_width;
 pub mod mask_reread_pointer_stage;
 pub mod masked_flag_test_repairs;
+pub mod measured_frameless_padding;
 pub mod measured_guarded_index;
 pub mod measured_halfword_switch;
+pub mod measured_ido_byte_cursor;
 pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_byte_cursor_return;
 pub mod measured_kmc_call_counter;
@@ -167,6 +173,7 @@ pub mod measured_kmc_indexed_byte_table;
 pub mod measured_kmc_packed_bits;
 pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
+pub mod measured_kmc_varbyte_initialization;
 pub mod measured_packing_stage;
 pub mod measured_saved_pointer_copy;
 pub mod member_immediate_signedness;
@@ -251,6 +258,7 @@ pub mod returned_gfx_cursor;
 pub mod returns_to_result_local;
 pub mod rmw_result_local;
 pub mod rmw_user_local_steps;
+pub mod round_up_steps;
 pub mod scaled_store_address_local;
 pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
@@ -264,6 +272,7 @@ pub mod shift_pair_return_cast;
 pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
+pub mod signed_postdec_counter;
 pub mod stack_array_access_width;
 pub mod stack_word_half_read;
 pub mod step_into_both_arms;
@@ -316,15 +325,6 @@ pub mod wrapper_boundary_shift;
 pub mod zero_conversion_scope;
 pub mod zero_guard_local;
 pub mod zero_index_member;
-pub mod mask_helper_return_width;
-pub mod measured_frameless_padding;
-pub mod integer_first_call_address;
-pub mod float_constant_local_reuse;
-pub mod measured_kmc_varbyte_initialization;
-pub mod draft_scaffold_combo;
-pub mod measured_ido_byte_cursor;
-pub mod signed_postdec_counter;
-pub mod round_up_steps;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
@@ -384,6 +384,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| debris::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
+        .or_else(|| draft_scaffold_combo::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_locals::dispatch(name, args))
@@ -394,6 +395,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| field_offsets::dispatch(name, args))
         .or_else(|| flag_positive_and::dispatch(name, args))
         .or_else(|| float_clamp_reads::dispatch(name, args))
+        .or_else(|| float_constant_local_reuse::dispatch(name, args))
         .or_else(|| float_literal_chain::dispatch(name, args))
         .or_else(|| float_literal_local_stage::dispatch(name, args))
         .or_else(|| float_literal_locals::dispatch(name, args))
@@ -438,6 +440,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
+        .or_else(|| integer_first_call_address::dispatch(name, args))
         .or_else(|| integer_repair_support::dispatch(name, args))
         .or_else(|| interpreter_arm_steps::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
@@ -476,10 +479,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| m2cfix::dispatch(name, args))
         .or_else(|| macro_cast_argument_move::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
+        .or_else(|| mask_helper_return_width::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
+        .or_else(|| measured_frameless_padding::dispatch(name, args))
         .or_else(|| measured_guarded_index::dispatch(name, args))
         .or_else(|| measured_halfword_switch::dispatch(name, args))
+        .or_else(|| measured_ido_byte_cursor::dispatch(name, args))
         .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
         .or_else(|| measured_kmc_byte_cursor_return::dispatch(name, args))
         .or_else(|| measured_kmc_call_counter::dispatch(name, args))
@@ -489,6 +495,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_packed_bits::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
+        .or_else(|| measured_kmc_varbyte_initialization::dispatch(name, args))
         .or_else(|| measured_packing_stage::dispatch(name, args))
         .or_else(|| measured_saved_pointer_copy::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
@@ -572,6 +579,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| returns_to_result_local::dispatch(name, args))
         .or_else(|| rmw_result_local::dispatch(name, args))
         .or_else(|| rmw_user_local_steps::dispatch(name, args))
+        .or_else(|| round_up_steps::dispatch(name, args))
         .or_else(|| scaled_store_address_local::dispatch(name, args))
         .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
@@ -585,6 +593,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shift_store_interleave::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
+        .or_else(|| signed_postdec_counter::dispatch(name, args))
         .or_else(|| stack_array_access_width::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| step_into_both_arms::dispatch(name, args))
@@ -634,13 +643,4 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| zero_conversion_scope::dispatch(name, args))
         .or_else(|| zero_guard_local::dispatch(name, args))
         .or_else(|| zero_index_member::dispatch(name, args))
-        .or_else(|| mask_helper_return_width::dispatch(name, args))
-        .or_else(|| measured_frameless_padding::dispatch(name, args))
-        .or_else(|| integer_first_call_address::dispatch(name, args))
-        .or_else(|| float_constant_local_reuse::dispatch(name, args))
-        .or_else(|| measured_kmc_varbyte_initialization::dispatch(name, args))
-        .or_else(|| draft_scaffold_combo::dispatch(name, args))
-        .or_else(|| measured_ido_byte_cursor::dispatch(name, args))
-        .or_else(|| signed_postdec_counter::dispatch(name, args))
-        .or_else(|| round_up_steps::dispatch(name, args))
 }
