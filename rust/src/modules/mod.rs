@@ -6,6 +6,7 @@
 pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
+pub mod address_global_pointer;
 pub mod arm_block_support;
 pub mod assignment_run_move;
 pub mod c_scan;
@@ -64,6 +65,7 @@ pub mod word_pair_doubleword_store;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
