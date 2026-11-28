@@ -658,6 +658,7 @@ pub mod shared_address_split;
 pub mod shared_constant_store_repairs;
 pub mod shared_decrement_in_place;
 pub mod shared_float_equality_ladder;
+pub mod shared_float_store_branch;
 pub mod shared_global_round;
 pub mod shared_operand_remainders;
 pub mod shared_product_local;
@@ -1476,6 +1477,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_constant_store_repairs.") { shared_constant_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_decrement_in_place.") { shared_decrement_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_float_equality_ladder.") { shared_float_equality_ladder::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_float_store_branch.") { shared_float_store_branch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_global_round.") { shared_global_round::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_operand_remainders.") { shared_operand_remainders::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_product_local.") { shared_product_local::dispatch(name, args) } else { None })
