@@ -2,7 +2,7 @@
 
 
 def offset_expr(rng, temp):
-    return rng.choice([f"{temp}", f"{temp}", "arg2 * 0x10", "(arg2 * 0x10)", "arg2 << 4", "arg2 * 6", "0x20", "0x21", "arg2->k * 8", "x + 4", "(arg2 << 3)", "i * 4", "010", "a->b << 1"])
+    return rng.choice([f"{temp}", f"{temp}", "arg2 * 0x10", "(arg2 * 0x10)", "arg2 << 4", "arg2 * 6", "0x20", "0x21", "arg2->k * 8", "x + 4", "(arg2 << 3)", "i * 4", "a->b << 1", "i * 4"])
 
 
 def args(rng):
@@ -22,8 +22,10 @@ def args(rng):
         o = offset_expr(rng, temps[0])
         body.append(rng.choice([f"v = *(&{s} + {o});", f"f(&{s} + {o});", f"g(a, &{s} + 0x10);", f"v = &{s} + 0x20;", f"v = *(&{s} + {o}) + *(&{s} + {o});", f"*(&{s} + {o}) = 1;", f"h((&{s} + {o}), 2);", f"x = (&{s} + {temps[0]});"]))
     src = "\n".join(decls) + "\nvoid f(s32 arg2)\n{\n    " + "\n    ".join(body) + "\n}\n"
-    if rng.random() < .1:
+    if rng.random() < .02:
         src = src.replace("\n    ", " ")
+    if rng.random() < .02:
+        src = src.replace("0x10", "010", 1)
     if rng.random() < .05:
         src = src.replace("void f", "void g")
     return [src, rng.choice(["f"] * 12 + ["g"])]
