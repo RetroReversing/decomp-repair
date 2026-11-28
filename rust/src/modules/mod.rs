@@ -190,6 +190,7 @@ pub mod measured_guarded_index;
 pub mod measured_halfword_switch;
 pub mod measured_ido_byte_cursor;
 pub mod measured_ido_callback_offset;
+pub mod staged_store_inline;
 pub mod countdown_guard_repairs;
 pub mod constant_store_chain;
 pub mod measured_branch_halfword_store;
@@ -578,6 +579,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_halfword_switch::dispatch(name, args))
         .or_else(|| measured_ido_byte_cursor::dispatch(name, args))
         .or_else(|| measured_ido_callback_offset::dispatch(name, args))
+        .or_else(|| staged_store_inline::dispatch(name, args))
         .or_else(|| countdown_guard_repairs::dispatch(name, args))
         .or_else(|| constant_store_chain::dispatch(name, args))
         .or_else(|| measured_branch_halfword_store::dispatch(name, args))
