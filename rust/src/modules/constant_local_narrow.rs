@@ -9,7 +9,7 @@ const RANGES: [(&str, i128, i128); 4] = [("s16", -0x8000, 0x7FFF), ("u16", 0, 0x
 
 /// `int(text.replace(' ', ''), 0)` for the text `LITERAL` captured. `None`: Python raises (`0777`, a tab inside the
 /// number) or the text has a non-ASCII digit or does not fit an `i128`: all left to Python.
-fn literal_value(t: &[char]) -> Option<i128> {
+pub fn literal_value(t: &[char]) -> Option<i128> {
     let t: Vec<char> = t.iter().copied().filter(|&c| c != ' ').collect();
     if t.iter().any(|c| !c.is_ascii() || c.is_ascii_whitespace() || *c == '\x0b') {
         return None;
