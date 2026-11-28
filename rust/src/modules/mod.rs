@@ -81,6 +81,7 @@ pub mod constant_term_stage;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
 pub mod copy_sink_after_call_repairs;
+pub mod copy_sink_to_clobber;
 pub mod copyback_float_negation;
 pub mod countdown_guard_repairs;
 pub mod counted_for_guarded_do;
@@ -613,6 +614,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| copy_back_drop::dispatch(name, args))
         .or_else(|| copy_sink_after_call_repairs::dispatch(name, args))
+        .or_else(|| copy_sink_to_clobber::dispatch(name, args))
         .or_else(|| copyback_float_negation::dispatch(name, args))
         .or_else(|| countdown_guard_repairs::dispatch(name, args))
         .or_else(|| counted_for_guarded_do::dispatch(name, args))
