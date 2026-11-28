@@ -54,6 +54,11 @@ def source(rng, name):
         a = f"  if (flag) {{\n  if ({c1}) {{\n{staged_inner(rng, '    ', other, arm)}\n  }} else {{ {arm} }}\n  }} else {{ {other} }}\n"
         b = f"  if ({cond(rng)}) {{\n{staged_inner(rng, '    ', other, None, goto='block_end')}\n  }}\n  {arm}\nblock_end:\n  x >>= 1;\n"
         body = a + b
+    if rng.random() < .35:
+        arm2 = rng.choice(ARMS[:4])
+        body += f"  if ({cond(rng)}) {{\n{staged_inner(rng, '    ', arm2, rng.choice(ARMS[:4]))}\n  }} else {{\n    {arm2}\n  }}\n"
+        if rng.random() < .5:
+            body += f"  if ({cond(rng)}) {{\n{staged_inner(rng, '    ', arm2, None, goto='block_end')}\n  }}\n  {arm2}\nblock_end:\n  x >>= 1;\n"
     if rng.random() < .25:
         body = body.replace("\n  x = 1;", "\n  x = 1; temp_v1 = 0;", 1)
     if rng.random() < .15:
