@@ -4,8 +4,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 folder = ROOT / "rust" / "src" / "modules"
-names = sorted(p.stem for p in folder.glob("*.rs")
-               if p.stem not in ("mod", "fmt", "helpers") and "pub fn dispatch" in p.read_text())
+files = sorted(p for p in folder.glob("*.rs") if p.stem not in ("mod", "fmt", "helpers"))
+names = [p.stem for p in files]  # every file is a module; only those with a `dispatch` answer moddiff's lines
+dispatching = [p.stem for p in files if "pub fn dispatch" in p.read_text()]
 out = ['''//! Rust twins of the library's repair modules, one file per module, named as the Python module is. Each public function
 //! answers what the Python function answers (tests/module_diff.py compares them); `None` means "arguments the Python
 //! reads in its own way (negative slices...)": the caller keeps the Python.
@@ -22,7 +23,7 @@ out.append('''
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
 ''')
-out += [f"        .or_else(|| {n}::dispatch(name, args))\n" for n in names]
+out += [f"        .or_else(|| {n}::dispatch(name, args))\n" for n in dispatching]
 out.append("}\n")
 (folder / "mod.rs").write_text("".join(out))
 print(len(names), "modules registered")

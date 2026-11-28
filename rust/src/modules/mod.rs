@@ -7,12 +7,18 @@ pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod call_evidence;
+pub mod compose;
+pub mod difflib;
+pub mod eq_or_ne_switch;
 pub mod float_local_safety;
+pub mod frame_tail_spill_unwrap;
 pub mod init_store_before_loads;
 pub mod later_local_phases;
 pub mod lifetime_donor_ranking;
+pub mod m2c_field_record_view;
 pub mod mips_addresses;
 pub mod mips_arguments;
+pub mod mips_callback_flow;
 pub mod mips_compare;
 pub mod mips_count;
 pub mod mips_fcsr;
@@ -23,25 +29,33 @@ pub mod mips_parameters;
 pub mod mips_pointer_lifetime;
 pub mod mips_regions;
 pub mod mips_search;
+pub mod mips_stack;
 pub mod mips_status;
 pub mod mips_status_return_spacing;
 pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod operand_focus;
+pub mod permuter_focus_lines;
 pub mod shift_pair_sign_cast;
 pub mod symbol_high_half_read;
+pub mod symbols;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| call_evidence::dispatch(name, args))
+        .or_else(|| compose::dispatch(name, args))
+        .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
+        .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
+        .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| mips_addresses::dispatch(name, args))
         .or_else(|| mips_arguments::dispatch(name, args))
+        .or_else(|| mips_callback_flow::dispatch(name, args))
         .or_else(|| mips_compare::dispatch(name, args))
         .or_else(|| mips_count::dispatch(name, args))
         .or_else(|| mips_fcsr::dispatch(name, args))
@@ -52,11 +66,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_pointer_lifetime::dispatch(name, args))
         .or_else(|| mips_regions::dispatch(name, args))
         .or_else(|| mips_search::dispatch(name, args))
+        .or_else(|| mips_stack::dispatch(name, args))
         .or_else(|| mips_status::dispatch(name, args))
         .or_else(|| mips_status_return_spacing::dispatch(name, args))
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
+        .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
+        .or_else(|| symbols::dispatch(name, args))
 }
