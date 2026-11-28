@@ -52,22 +52,7 @@ enum Node {
     Cond { group: usize, yes: Box<Node>, no: Box<Node> },
 }
 
-fn is_word(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-fn is_space(c: char) -> bool {
-    c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
-}
-fn is_digit(c: char) -> bool {
-    c.is_ascii_digit() || (!c.is_ascii() && c.is_numeric() && c.to_digit(10).is_some())
-}
-fn lower(c: char) -> char {
-    let mut l = c.to_lowercase();
-    match (l.next(), l.next()) {
-        (Some(x), None) => x,
-        _ => c,
-    }
-}
+use crate::unicode::{isdecimal as is_digit, isspace as is_space, isword as is_word, lower};
 
 // ---------------------------------------------------------------------------------------------------- parser
 

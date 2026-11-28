@@ -1,6 +1,6 @@
 /// Python's `str.isspace` for one character: Rust's White_Space plus the separators \x1c-\x1f.
 pub fn py_isspace(c: char) -> bool {
-    c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
+    crate::unicode::isspace(c)
 }
 
 pub type Span = (usize, usize);
@@ -906,7 +906,7 @@ pub fn call_argument_count(t: &[char], start: isize) -> Option<Option<(usize, us
 }
 
 /// `str.isalnum` for one character (Rust's `is_alphanumeric` differs only on rare marks).
-pub fn py_isalnum(c: char) -> bool { c.is_alphanumeric() }
+pub fn py_isalnum(c: char) -> bool { crate::unicode::isalnum(c) }
 
 fn word_char(c: char) -> bool { py_isalnum(c) || c == '_' }
 
