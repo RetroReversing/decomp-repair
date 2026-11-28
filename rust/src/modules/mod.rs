@@ -660,6 +660,7 @@ pub mod shared_decrement_in_place;
 pub mod shared_float_equality_ladder;
 pub mod shared_global_round;
 pub mod shared_operand_remainders;
+pub mod shared_operand_stage;
 pub mod shared_product_local;
 pub mod shared_product_repairs;
 pub mod shared_return_goto_inline;
@@ -1478,6 +1479,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_float_equality_ladder.") { shared_float_equality_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_global_round.") { shared_global_round::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_operand_remainders.") { shared_operand_remainders::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_operand_stage.") { shared_operand_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_product_local.") { shared_product_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_product_repairs.") { shared_product_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_goto_inline.") { shared_return_goto_inline::dispatch(name, args) } else { None })
