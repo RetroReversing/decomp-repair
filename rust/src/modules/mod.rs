@@ -127,6 +127,7 @@ pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
 pub mod q_util;
 pub mod readback_store_barrier;
+pub mod reassigned_local_inline;
 pub mod record_store_swap;
 pub mod remask_volatile;
 pub mod returns_to_result_local;
@@ -289,6 +290,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
+        .or_else(|| reassigned_local_inline::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
