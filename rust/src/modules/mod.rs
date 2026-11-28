@@ -35,6 +35,7 @@ pub mod call_evidence;
 pub mod call_first_compare;
 pub mod call_index_split_repairs;
 pub mod call_index_temps_pointer;
+pub mod call_into_each_arm;
 pub mod call_operand_eval_order;
 pub mod call_operand_load_inline;
 pub mod call_pair_order_load_sink;
@@ -97,6 +98,7 @@ pub mod default_alias_label_reset;
 pub mod default_arm_goto;
 pub mod default_neighbour_case;
 pub mod deferred_store_undo;
+pub mod derived_pointer_fold_repairs;
 pub mod difflib;
 pub mod direct_relocated_call_base;
 pub mod discarded_result_void;
@@ -131,6 +133,7 @@ pub mod float_local_safety;
 pub mod float_negation_branch_order;
 pub mod float_square_load_inline;
 pub mod float_stack_call_reuse;
+pub mod float_sum_store_fence;
 pub mod float_triple_struct_copy;
 pub mod float_truncation_cast_drop;
 pub mod focused_lifetime_repairs;
@@ -198,6 +201,7 @@ pub mod inverted_clamp_store_arms;
 pub mod irregular_case_repairs;
 pub mod join_skip_width_conflict;
 pub mod join_store_split_repairs;
+pub mod joined_call_arm_split;
 pub mod jutil;
 pub mod labeled_store_scope;
 pub mod large_switch_drafts;
@@ -266,6 +270,7 @@ pub mod measured_byte_loop_key;
 pub mod measured_byte_search_loop;
 pub mod measured_case_float_sign;
 pub mod measured_conditional_flag_owner;
+pub mod measured_control_flow;
 pub mod measured_event_frame_capture;
 pub mod measured_frameless_padding;
 pub mod measured_guarded_flag_value;
@@ -316,6 +321,7 @@ pub mod measured_slot_flip_copy;
 pub mod measured_square_loads;
 pub mod measured_thread_addresses;
 pub mod measured_wide_division_stride;
+pub mod measured_zero_record_pairs;
 pub mod member_immediate_signedness;
 pub mod minimum_result_copy;
 pub mod mips;
@@ -406,6 +412,7 @@ pub mod raw_address_repairs;
 pub mod readback_store_barrier;
 pub mod reassigned_local_inline;
 pub mod record_row_member;
+pub mod record_slot_repairs;
 pub mod record_slot_stores;
 pub mod record_store_swap;
 pub mod relay_copy_fold;
@@ -466,11 +473,13 @@ pub mod store_reload_volatile;
 pub mod stored_address_write;
 pub mod stored_field_local_value;
 pub mod stored_pointer_read_repairs;
+pub mod stride_element_read;
 pub mod structure_return_repairs;
 pub mod subscript_row_stage;
 pub mod switch_byte_mask;
 pub mod switch_constant_dispatch;
 pub mod switch_dead_exit_strip;
+pub mod switch_default_if_repairs;
 pub mod switch_default_join_skip;
 pub mod switch_if_chain;
 pub mod switch_range_repairs;
@@ -567,6 +576,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_first_compare::dispatch(name, args))
         .or_else(|| call_index_split_repairs::dispatch(name, args))
         .or_else(|| call_index_temps_pointer::dispatch(name, args))
+        .or_else(|| call_into_each_arm::dispatch(name, args))
         .or_else(|| call_operand_eval_order::dispatch(name, args))
         .or_else(|| call_operand_load_inline::dispatch(name, args))
         .or_else(|| call_pair_order_load_sink::dispatch(name, args))
@@ -629,6 +639,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| default_arm_goto::dispatch(name, args))
         .or_else(|| default_neighbour_case::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
+        .or_else(|| derived_pointer_fold_repairs::dispatch(name, args))
         .or_else(|| direct_relocated_call_base::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| draft_scaffold_combo::dispatch(name, args))
@@ -662,6 +673,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| float_negation_branch_order::dispatch(name, args))
         .or_else(|| float_square_load_inline::dispatch(name, args))
         .or_else(|| float_stack_call_reuse::dispatch(name, args))
+        .or_else(|| float_sum_store_fence::dispatch(name, args))
         .or_else(|| float_triple_struct_copy::dispatch(name, args))
         .or_else(|| float_truncation_cast_drop::dispatch(name, args))
         .or_else(|| focused_lifetime_repairs::dispatch(name, args))
@@ -729,6 +741,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| irregular_case_repairs::dispatch(name, args))
         .or_else(|| join_skip_width_conflict::dispatch(name, args))
         .or_else(|| join_store_split_repairs::dispatch(name, args))
+        .or_else(|| joined_call_arm_split::dispatch(name, args))
         .or_else(|| labeled_store_scope::dispatch(name, args))
         .or_else(|| large_switch_drafts::dispatch(name, args))
         .or_else(|| later_local_operations::dispatch(name, args))
@@ -796,6 +809,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_byte_search_loop::dispatch(name, args))
         .or_else(|| measured_case_float_sign::dispatch(name, args))
         .or_else(|| measured_conditional_flag_owner::dispatch(name, args))
+        .or_else(|| measured_control_flow::dispatch(name, args))
         .or_else(|| measured_event_frame_capture::dispatch(name, args))
         .or_else(|| measured_frameless_padding::dispatch(name, args))
         .or_else(|| measured_guarded_flag_value::dispatch(name, args))
@@ -846,6 +860,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_square_loads::dispatch(name, args))
         .or_else(|| measured_thread_addresses::dispatch(name, args))
         .or_else(|| measured_wide_division_stride::dispatch(name, args))
+        .or_else(|| measured_zero_record_pairs::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
@@ -935,6 +950,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| reassigned_local_inline::dispatch(name, args))
         .or_else(|| record_row_member::dispatch(name, args))
+        .or_else(|| record_slot_repairs::dispatch(name, args))
         .or_else(|| record_slot_stores::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| relay_copy_fold::dispatch(name, args))
@@ -995,11 +1011,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stored_address_write::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| stored_pointer_read_repairs::dispatch(name, args))
+        .or_else(|| stride_element_read::dispatch(name, args))
         .or_else(|| structure_return_repairs::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
         .or_else(|| switch_byte_mask::dispatch(name, args))
         .or_else(|| switch_constant_dispatch::dispatch(name, args))
         .or_else(|| switch_dead_exit_strip::dispatch(name, args))
+        .or_else(|| switch_default_if_repairs::dispatch(name, args))
         .or_else(|| switch_default_join_skip::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
         .or_else(|| switch_range_repairs::dispatch(name, args))
