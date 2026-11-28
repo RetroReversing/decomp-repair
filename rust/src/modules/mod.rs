@@ -672,6 +672,7 @@ pub mod parameter_mask_drop_repairs;
 pub mod parameter_shape_repairs;
 pub mod parameter_test_scope;
 pub mod pattern_repairs;
+pub mod measured_loop_count_pointer;
 pub mod measured_word_drafts;
 pub mod guarded_assignment_head_hoist;
 pub mod float_bit_argument_repairs;
@@ -1642,6 +1643,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("parameter_shape_repairs.") { parameter_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("parameter_test_scope.") { parameter_test_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pattern_repairs.") { pattern_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_loop_count_pointer.") { measured_loop_count_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_word_drafts.") { measured_word_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_assignment_head_hoist.") { guarded_assignment_head_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_bit_argument_repairs.") { float_bit_argument_repairs::dispatch(name, args) } else { None })
