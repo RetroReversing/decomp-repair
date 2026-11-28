@@ -23,7 +23,9 @@ out.append('''
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
 ''')
-out += [f"        .or_else(|| {n}::dispatch(name, args))\n" for n in dispatching]
+# a module answers only the names it owns (`module.function`): a dispatch that decodes arguments before it checks the
+# name (six did) must never see another module's call
+out += [f'        .or_else(|| if name.starts_with("{n}.") {{ {n}::dispatch(name, args) }} else {{ None }})\n' for n in dispatching]
 out.append("}\n")
 (folder / "mod.rs").write_text("".join(out))
 print(len(names), "modules registered")
