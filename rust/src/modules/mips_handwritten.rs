@@ -1,0 +1,80 @@
+//! mips_handwritten.py: instruction patterns no MIPS compiler makes for C, read as proof of hand-written assembly.
+use super::cs;
+use super::mips::{fields, mips_branch, mips_uses, SPECIAL};
+
+const SP: i64 = 29;
+const SAVED: u64 = 0xFF << 16 | 1 << 30;
+
+fn name(r: u32) -> String {
+    if (16..=23).contains(&r) { format!("s{}", r - 16) } else if r == 30 { "s8".into() } else { format!("r{r}") }
+}
+
+fn lowest(mask: u64) -> u32 { mask.trailing_zeros() }
+
+fn hand_registers(words: &[i64]) -> Option<String> {
+    let mut first: Option<u32> = None;
+    for &w in words {
+        let (op, _rs, _rt, _rd, funct) = fields(w);
+        if op == 0x03 || (op == SPECIAL && funct == 0x09) { return None; }
+        let uses = mips_uses(w, "")?;
+        let written = uses.1 & !((1u64 << 0) | (1 << 29) | (1 << 31));
+        if written & 0b1100 != 0 { return None; }
+        if first.is_none() && written != 0 { first = Some(lowest(written)); }
+    }
+    let f = first?;
+    if (8..14).contains(&f) || f == 24 || f == 25 {
+        let n = if f < 16 { f - 8 } else { f - 16 };
+        return Some(format!("a leaf function that starts in $t{n} and never writes $v0/$v1: compilers take $v0/$v1 and the argument registers first (IDO $t6), so this is hand-written assembly"));
+    }
+    None
+}
+
+/// Why these instruction words (a function from its entry) can't be compiled C, or None.
+/// `None` is also the answer when an instruction's registers are unknown (as in Python).
+pub fn reason(words: &[i64]) -> Option<String> {
+    for &w in words {
+        let (op, rs, rt, rd, funct) = fields(w);
+        if op == 0x08 || op == 0x18 {
+            let n = if op == 0x08 { "addi" } else { "daddi" };
+            return Some(format!("uses {n} (integer arithmetic that traps on overflow): C's + and - don't trap, and its compilers emit addiu/addu instead"));
+        }
+        if op == SPECIAL && rd != 0 {
+            let n = match funct { 0x20 => Some("add"), 0x22 => Some("sub"), 0x2C => Some("dadd"), 0x2E => Some("dsub"), _ => None };
+            if let Some(n) = n {
+                return Some(format!("uses {n} (integer arithmetic that traps on overflow): C's + and - don't trap, and its compilers emit addu/subu instead"));
+            }
+        }
+        if op == SPECIAL && rs == rt && rt == rd && rd != 0 {
+            let n = match funct { 0x26 => Some("xor"), 0x23 => Some("subu"), 0x2F => Some("dsubu"), 0x22 => Some("sub"), _ => None };
+            if let Some(n) = n {
+                return Some(format!("clears a register with {n} of itself: compilers load zero from $zero, so this is hand-written assembly"));
+            }
+        }
+    }
+    let mut saved: u64 = 0;
+    for &w in words {
+        let (op, rs, rt, _rd, _f) = fields(w);
+        let uses = mips_uses(w, "")?;
+        if (op == 0x2B || op == 0x3F || op == 0x1F) && rs == SP && (16..=23).contains(&rt) || (op == 0x2B || op == 0x3F || op == 0x1F) && rs == SP && rt == 30 {
+            saved |= 1 << rt;
+        }
+        let written = uses.1 & SAVED;
+        if written & !saved != 0 {
+            let n = name(lowest(written & !saved));
+            return Some(format!("writes {n} before saving it: compiled code keeps callee-saved registers for its caller and saves one before its first write"));
+        }
+        if mips_branch(w) { break; }
+    }
+    hand_registers(words)
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "mips_handwritten.reason" => {
+            let words: Vec<i64> = items(a[0]).iter().map(|x| x.parse().unwrap()).collect();
+            Some(opt(reason(&words), |r| s(&cs(&r))))
+        }
+        _ => None,
+    }
+}

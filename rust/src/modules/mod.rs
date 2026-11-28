@@ -34,6 +34,7 @@ pub mod mips_callback_flow;
 pub mod mips_compare;
 pub mod mips_count;
 pub mod mips_fcsr;
+pub mod mips_handwritten;
 pub mod mips_hazards;
 pub mod mips_literals;
 pub mod mips_live_return_address;
@@ -94,6 +95,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_compare::dispatch(name, args))
         .or_else(|| mips_count::dispatch(name, args))
         .or_else(|| mips_fcsr::dispatch(name, args))
+        .or_else(|| mips_handwritten::dispatch(name, args))
         .or_else(|| mips_hazards::dispatch(name, args))
         .or_else(|| mips_literals::dispatch(name, args))
         .or_else(|| mips_live_return_address::dispatch(name, args))
