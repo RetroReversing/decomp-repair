@@ -11,7 +11,7 @@ const IDENT: &str = r"[A-Za-z_]\w*";
 
 /// `_python_close`: the index of the bracket that brings the depth back to zero, counted from `at` (`at` itself when it
 /// is no bracket).
-fn py_close(clean: &[char], at: usize, left: char, right: char) -> Option<usize> {
+pub fn py_close(clean: &[char], at: usize, left: char, right: char) -> Option<usize> {
     let mut depth = 0i64;
     for i in at..clean.len() {
         depth += (clean[i] == left) as i64 - (clean[i] == right) as i64;
@@ -22,7 +22,7 @@ fn py_close(clean: &[char], at: usize, left: char, right: char) -> Option<usize>
     None
 }
 
-fn loops(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize)> {
+pub fn loops(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize)> {
     let mut out = vec![];
     let brace = re(r"\s*\{");
     for l in finditer(&re(r"\b(?:for|while)\s*\(|\bdo\s*\{"), clean, lo, hi) {
@@ -39,7 +39,7 @@ fn loops(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize)> {
     out
 }
 
-fn first_mention_is_assignment(text: &[char], var: &str) -> bool {
+pub fn first_mention_is_assignment(text: &[char], var: &str) -> bool {
     let Some(m) = re(&format!(r"\b{var}\b")).search(text, 0) else { return false };
     re(&format!(r"{var}\s*=[^=]")).match_at(slice_from(text, m[0].unwrap()), 0).is_some()
 }
