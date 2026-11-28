@@ -61,6 +61,7 @@ pub mod expression_repairs;
 pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_offsets;
+pub mod flag_table_byte_read;
 pub mod float_clamp_reads;
 pub mod float_literal_chain;
 pub mod float_literal_locals;
@@ -188,6 +189,7 @@ pub mod or_arm_split;
 pub mod packed_word_scheduling;
 pub mod paired_store_chain;
 pub mod param_in_place_update;
+pub mod parameter_mask_drop_repairs;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
@@ -322,6 +324,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| field_extract_scale_split::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| field_offsets::dispatch(name, args))
+        .or_else(|| flag_table_byte_read::dispatch(name, args))
         .or_else(|| float_clamp_reads::dispatch(name, args))
         .or_else(|| float_literal_chain::dispatch(name, args))
         .or_else(|| float_literal_locals::dispatch(name, args))
@@ -448,6 +451,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_in_place_update::dispatch(name, args))
+        .or_else(|| parameter_mask_drop_repairs::dispatch(name, args))
         .or_else(|| pattern_repairs::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| phantom_wide_drop::dispatch(name, args))
