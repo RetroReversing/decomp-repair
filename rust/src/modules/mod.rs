@@ -187,6 +187,7 @@ pub mod packed_word_scheduling;
 pub mod paired_store_chain;
 pub mod param_in_place_update;
 pub mod shared_return_goto_inline;
+pub mod measured_kmc_boolean_loop_flag;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
@@ -437,6 +438,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_value_shadows::dispatch(name, args))
         .or_else(|| near_repairs::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
+        .or_else(|| measured_kmc_boolean_loop_flag::dispatch(name, args))
         .or_else(|| shared_return_goto_inline::dispatch(name, args))
         .or_else(|| offset_cursor_indexed_loop::dispatch(name, args))
         .or_else(|| opaque_symbol_base::dispatch(name, args))
