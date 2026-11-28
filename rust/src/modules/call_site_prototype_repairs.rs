@@ -25,7 +25,7 @@ fn full(p: &str, t: &[char]) -> Option<Vec<Option<usize>>> {
 }
 
 /// `split_args(text)`: top-level comma split, each part stripped, a blank last part dropped.
-fn split_args(text: &[char]) -> Vec<Text> {
+pub fn split_args(text: &[char]) -> Vec<Text> {
     let (mut out, mut depth, mut cur): (Vec<Text>, i32, Text) = (vec![], 0, vec![]);
     for &ch in text {
         depth += (ch == '(' || ch == '[') as i32 - (ch == ')' || ch == ']') as i32;
