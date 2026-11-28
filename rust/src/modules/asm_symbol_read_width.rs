@@ -45,7 +45,7 @@ fn identity_helpers(source: &[char]) -> Vec<Text> {
 }
 
 /// A `(` ... `)` span from `start`: `_closing`.
-fn closing(text: &[char], start: usize) -> Option<usize> {
+pub fn closing(text: &[char], start: usize) -> Option<usize> {
     let mut depth = 0i64;
     for i in start..text.len() {
         depth += (text[i] == '(') as i64 - (text[i] == ')') as i64;
@@ -187,7 +187,7 @@ fn register_widths(asm: &[char], table_mode: bool) -> BTreeMap<Text, Text> {
 }
 
 /// `_without_nested_reads`; `Err`: Python raises.
-fn without_nested_reads(text: &[char]) -> Result<Text, ()> {
+pub fn without_nested_reads(text: &[char]) -> Result<Text, ()> {
     let re = rx(&[&cs(r"\*\s*\(\s*\(?\s*\w+\s*\*+\s*\)|\bM2C_FIELD\s*(?=\()")], 0);
     let cast = rx(&[&cs(r"\(\s*\w+\s*\*+\s*\)")], 0);
     let ws_open = rx(&[&cs(r"\s*\(")], 0);
@@ -314,7 +314,7 @@ fn deref_edits(source: &[char], name: &[char], widths: &BTreeMap<Text, Text>) ->
     found
 }
 
-fn apply(source: &[char], edits: &[Edit]) -> Text {
+pub fn apply(source: &[char], edits: &[Edit]) -> Text {
     let mut e = edits.to_vec();
     e.sort_by(|a, b| b.cmp(a));
     let mut s = source.to_vec();
