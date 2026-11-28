@@ -7,6 +7,7 @@ pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod address_global_pointer;
+pub mod address_local_scope_sink;
 pub mod aligned_relocation_names;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
@@ -48,6 +49,7 @@ pub mod frame_slot_read_back;
 pub mod frame_tail_spill_unwrap;
 pub mod gbi_opcode_first;
 pub mod global_argument_address_stage;
+pub mod global_copy_forward;
 pub mod global_read_record;
 pub mod goto_tail_order_repairs;
 pub mod guard_flag_copy;
@@ -172,6 +174,7 @@ pub mod zero_index_member;
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| address_global_pointer::dispatch(name, args))
+        .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
@@ -212,6 +215,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| gbi_opcode_first::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
+        .or_else(|| global_copy_forward::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
