@@ -20,6 +20,7 @@ pub mod arm_block_support;
 pub mod arm_constant_pair;
 pub mod arm_increment_temp;
 pub mod arm_index_offsets;
+pub mod arm_pointer_update_inline;
 pub mod arm_store_sink;
 pub mod arm_value_sink;
 pub mod array_address_rebase;
@@ -34,6 +35,7 @@ pub mod bitfield_member_clear;
 pub mod block_held_pointer;
 pub mod block_local_share;
 pub mod boot_variable_literal;
+pub mod branch_choice_ternary;
 pub mod branch_slot_scope;
 pub mod busy_wait_repairs;
 pub mod byte_field_macros;
@@ -42,6 +44,7 @@ pub mod byte_sign_test;
 pub mod c_scan;
 pub mod call_argument_result_local;
 pub mod call_arity;
+pub mod call_conversion_stage;
 pub mod call_evidence;
 pub mod call_first_compare;
 pub mod call_index_split_repairs;
@@ -580,6 +583,7 @@ pub mod storage_scope_repairs;
 pub mod store_across_step;
 pub mod store_barrier_read_hoist;
 pub mod store_flag_compare_inline;
+pub mod store_guard_scope;
 pub mod store_operand_temps;
 pub mod store_reload_volatile;
 pub mod store_run_post_increment;
@@ -698,6 +702,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| arm_constant_pair::dispatch(name, args))
         .or_else(|| arm_increment_temp::dispatch(name, args))
         .or_else(|| arm_index_offsets::dispatch(name, args))
+        .or_else(|| arm_pointer_update_inline::dispatch(name, args))
         .or_else(|| arm_store_sink::dispatch(name, args))
         .or_else(|| arm_value_sink::dispatch(name, args))
         .or_else(|| array_address_rebase::dispatch(name, args))
@@ -712,6 +717,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| block_held_pointer::dispatch(name, args))
         .or_else(|| block_local_share::dispatch(name, args))
         .or_else(|| boot_variable_literal::dispatch(name, args))
+        .or_else(|| branch_choice_ternary::dispatch(name, args))
         .or_else(|| branch_slot_scope::dispatch(name, args))
         .or_else(|| busy_wait_repairs::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
@@ -720,6 +726,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_argument_result_local::dispatch(name, args))
         .or_else(|| call_arity::dispatch(name, args))
+        .or_else(|| call_conversion_stage::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| call_first_compare::dispatch(name, args))
         .or_else(|| call_index_split_repairs::dispatch(name, args))
@@ -1255,6 +1262,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| store_across_step::dispatch(name, args))
         .or_else(|| store_barrier_read_hoist::dispatch(name, args))
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
+        .or_else(|| store_guard_scope::dispatch(name, args))
         .or_else(|| store_operand_temps::dispatch(name, args))
         .or_else(|| store_reload_volatile::dispatch(name, args))
         .or_else(|| store_run_post_increment::dispatch(name, args))
