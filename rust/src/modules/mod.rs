@@ -12,6 +12,8 @@ pub mod assignment_run_move;
 pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
+pub mod call_operand_load_inline;
+pub mod case_head_empty_loop;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
 pub mod command_post_increment;
@@ -22,11 +24,13 @@ pub mod csource;
 pub mod difflib;
 pub mod eq_or_ne_switch;
 pub mod expression_recipes;
+pub mod field_extract_signed_cast;
 pub mod float_literal_locals;
 pub mod float_local_safety;
 pub mod frame_array_block_copy;
 pub mod frame_tail_spill_unwrap;
 pub mod global_argument_address_stage;
+pub mod guard_xor_reuse;
 pub mod init_store_before_loads;
 pub mod integer_abi;
 pub mod inverted_clamp_store_arms;
@@ -71,6 +75,7 @@ pub mod or_arm_split;
 pub mod param_in_place_update;
 pub mod permuter_focus_lines;
 pub mod pointer_index_carrier;
+pub mod pointer_walk_index;
 pub mod readback_store_barrier;
 pub mod remask_volatile;
 pub mod shift_pair_sign_cast;
@@ -78,9 +83,13 @@ pub mod stored_field_local_value;
 pub mod symbol_base_unwrap;
 pub mod symbol_high_half_read;
 pub mod symbols;
+pub mod unsigned_constant_divide;
 pub mod void_pointer_arithmetic;
+pub mod volatile_stack_struct_drop;
+pub mod wave3_m_util;
 pub mod widen_scaled_local;
 pub mod word_pair_doubleword_store;
+pub mod wrapper_boundary_shift;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
@@ -92,6 +101,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
+        .or_else(|| call_operand_load_inline::dispatch(name, args))
+        .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
@@ -101,11 +112,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| csource::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
+        .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| float_literal_locals::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
+        .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
@@ -150,6 +163,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| param_in_place_update::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
+        .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
@@ -157,7 +171,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
+        .or_else(|| unsigned_constant_divide::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
+        .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
         .or_else(|| widen_scaled_local::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
+        .or_else(|| wrapper_boundary_shift::dispatch(name, args))
 }
