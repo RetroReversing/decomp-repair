@@ -30,13 +30,16 @@ pub mod branch_slot_scope;
 pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
+pub mod call_first_compare;
 pub mod call_index_temps_pointer;
 pub mod call_operand_eval_order;
 pub mod call_operand_load_inline;
 pub mod call_pair_order_load_sink;
 pub mod call_result_argument_reuse;
 pub mod call_result_repairs;
+pub mod call_temp_load_reuse;
 pub mod call_test_argument_stage;
+pub mod callback_call_through_field;
 pub mod callee_contracts;
 pub mod callee_layout;
 pub mod callee_name_repairs;
@@ -95,6 +98,7 @@ pub mod expression_repairs;
 pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_offsets;
+pub mod flag_local_negated_mask;
 pub mod flag_positive_and;
 pub mod flag_returns_repairs;
 pub mod flag_table_byte_read;
@@ -153,6 +157,7 @@ pub mod indexed_record_stores;
 pub mod indexed_store_width;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
+pub mod inline_param_byte_copy;
 pub mod integer_abi;
 pub mod integer_address_store_drafts;
 pub mod integer_first_call_address;
@@ -184,6 +189,7 @@ pub mod loop_address_hoist_repairs;
 pub mod loop_carried_temp_copy;
 pub mod loop_entry_reload;
 pub mod loop_exit_value_block;
+pub mod loop_goto_form;
 pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
 pub mod loop_preheader_role_reuse;
@@ -203,8 +209,10 @@ pub mod macro_repairs;
 pub mod mask_helper_return_width;
 pub mod mask_reread_pointer_stage;
 pub mod masked_compare_signed_cast;
+pub mod masked_constant_live_source;
 pub mod masked_flag_test_repairs;
 pub mod measured_be16_cursor;
+pub mod measured_branch_byte_stores;
 pub mod measured_byte_clamp;
 pub mod measured_byte_clear_base;
 pub mod measured_byte_global_branch;
@@ -392,6 +400,7 @@ pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod table_slot_self_stage;
 pub mod tail_call_arm_repairs;
+pub mod tail_statement_into_arms;
 pub mod target_byte_index_scale;
 pub mod target_constant_repairs;
 pub mod target_pointer_record_index;
@@ -462,13 +471,16 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
+        .or_else(|| call_first_compare::dispatch(name, args))
         .or_else(|| call_index_temps_pointer::dispatch(name, args))
         .or_else(|| call_operand_eval_order::dispatch(name, args))
         .or_else(|| call_operand_load_inline::dispatch(name, args))
         .or_else(|| call_pair_order_load_sink::dispatch(name, args))
         .or_else(|| call_result_argument_reuse::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
+        .or_else(|| call_temp_load_reuse::dispatch(name, args))
         .or_else(|| call_test_argument_stage::dispatch(name, args))
+        .or_else(|| callback_call_through_field::dispatch(name, args))
         .or_else(|| callee_contracts::dispatch(name, args))
         .or_else(|| callee_layout::dispatch(name, args))
         .or_else(|| callee_name_repairs::dispatch(name, args))
@@ -526,6 +538,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| field_extract_scale_split::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| field_offsets::dispatch(name, args))
+        .or_else(|| flag_local_negated_mask::dispatch(name, args))
         .or_else(|| flag_positive_and::dispatch(name, args))
         .or_else(|| flag_returns_repairs::dispatch(name, args))
         .or_else(|| flag_table_byte_read::dispatch(name, args))
@@ -584,6 +597,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| indexed_store_width::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
+        .or_else(|| inline_param_byte_copy::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| integer_address_store_drafts::dispatch(name, args))
         .or_else(|| integer_first_call_address::dispatch(name, args))
@@ -614,6 +628,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_exit_value_block::dispatch(name, args))
+        .or_else(|| loop_goto_form::dispatch(name, args))
         .or_else(|| loop_index_cast_strip::dispatch(name, args))
         .or_else(|| loop_index_inline_guard::dispatch(name, args))
         .or_else(|| loop_preheader_role_reuse::dispatch(name, args))
@@ -633,8 +648,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mask_helper_return_width::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| masked_compare_signed_cast::dispatch(name, args))
+        .or_else(|| masked_constant_live_source::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
         .or_else(|| measured_be16_cursor::dispatch(name, args))
+        .or_else(|| measured_branch_byte_stores::dispatch(name, args))
         .or_else(|| measured_byte_clamp::dispatch(name, args))
         .or_else(|| measured_byte_clear_base::dispatch(name, args))
         .or_else(|| measured_byte_global_branch::dispatch(name, args))
@@ -821,6 +838,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| table_slot_self_stage::dispatch(name, args))
         .or_else(|| tail_call_arm_repairs::dispatch(name, args))
+        .or_else(|| tail_statement_into_arms::dispatch(name, args))
         .or_else(|| target_byte_index_scale::dispatch(name, args))
         .or_else(|| target_constant_repairs::dispatch(name, args))
         .or_else(|| target_pointer_record_index::dispatch(name, args))
