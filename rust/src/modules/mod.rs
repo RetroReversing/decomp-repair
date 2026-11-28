@@ -8,6 +8,7 @@ mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod address_global_pointer;
 pub mod address_local_scope_sink;
+pub mod adjacent_halfword_fields;
 pub mod aligned_relocation_names;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
@@ -49,6 +50,7 @@ pub mod counter_product_cast;
 pub mod csource;
 pub mod cursor_offset_rebase;
 pub mod dead_counter_cast_copy;
+pub mod dead_operand_accumulate;
 pub mod debris;
 pub mod deferred_store_undo;
 pub mod difflib;
@@ -92,6 +94,7 @@ pub mod guarded_constant_ternary;
 pub mod guarded_offset_index;
 pub mod halfword_byte_pair_split;
 pub mod halfword_countdown_shapes;
+pub mod halfword_sign_repairs;
 pub mod halfword_store_scheduling;
 pub mod hardware_operation_repairs;
 pub mod held_symbol_pointer;
@@ -108,6 +111,7 @@ pub mod inverted_clamp_store_arms;
 pub mod join_skip_width_conflict;
 pub mod join_store_split_repairs;
 pub mod jutil;
+pub mod labeled_store_scope;
 pub mod large_switch_drafts;
 pub mod later_local_phases;
 pub mod layout_frontiers;
@@ -141,6 +145,7 @@ pub mod macro_cast_argument_move;
 pub mod macro_repairs;
 pub mod mask_reread_pointer_stage;
 pub mod masked_flag_test_repairs;
+pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_indexed_byte_table;
 pub mod measured_kmc_stack_pointer;
 pub mod member_immediate_signedness;
@@ -183,16 +188,8 @@ pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
 pub mod near_repairs;
 pub mod negated_narrow_cast;
-pub mod adjacent_halfword_fields;
-pub mod measured_kmc_byte_and_message;
-pub mod dead_operand_accumulate;
-pub mod volatile_array_plain_repairs;
-pub mod stored_address_write;
-pub mod unsigned_minus_one;
-pub mod once_flag_volatile;
-pub mod halfword_sign_repairs;
-pub mod labeled_store_scope;
 pub mod offset_cursor_indexed_loop;
+pub mod once_flag_volatile;
 pub mod opaque_symbol_base;
 pub mod operand_focus;
 pub mod or_arm_merge;
@@ -242,6 +239,7 @@ pub mod stack_array_access_width;
 pub mod stack_word_half_read;
 pub mod storage_scope_repairs;
 pub mod store_flag_compare_inline;
+pub mod stored_address_write;
 pub mod stored_field_local_value;
 pub mod subscript_row_stage;
 pub mod switch_constant_dispatch;
@@ -260,12 +258,14 @@ pub mod unit_term_product;
 pub mod unsigned_constant_divide;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_mask_modulo;
+pub mod unsigned_minus_one;
 pub mod unsigned_rate_division_scope;
 pub mod unused_parameter_insert;
 pub mod value_repairs;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
 pub mod volatile_access_pin;
+pub mod volatile_array_plain_repairs;
 pub mod volatile_member_pin;
 pub mod volatile_output_parameter_plain;
 pub mod volatile_stack_struct_drop;
@@ -286,6 +286,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
         .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
+        .or_else(|| adjacent_halfword_fields::dispatch(name, args))
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
@@ -327,6 +328,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| csource::dispatch(name, args))
         .or_else(|| cursor_offset_rebase::dispatch(name, args))
         .or_else(|| dead_counter_cast_copy::dispatch(name, args))
+        .or_else(|| dead_operand_accumulate::dispatch(name, args))
         .or_else(|| debris::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
@@ -369,6 +371,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| halfword_byte_pair_split::dispatch(name, args))
         .or_else(|| halfword_countdown_shapes::dispatch(name, args))
+        .or_else(|| halfword_sign_repairs::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| hardware_operation_repairs::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
@@ -384,6 +387,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
         .or_else(|| join_skip_width_conflict::dispatch(name, args))
         .or_else(|| join_store_split_repairs::dispatch(name, args))
+        .or_else(|| labeled_store_scope::dispatch(name, args))
         .or_else(|| large_switch_drafts::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
@@ -417,6 +421,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
+        .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
         .or_else(|| measured_kmc_indexed_byte_table::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
@@ -459,16 +464,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_value_shadows::dispatch(name, args))
         .or_else(|| near_repairs::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
-        .or_else(|| adjacent_halfword_fields::dispatch(name, args))
-        .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
-        .or_else(|| dead_operand_accumulate::dispatch(name, args))
-        .or_else(|| volatile_array_plain_repairs::dispatch(name, args))
-        .or_else(|| stored_address_write::dispatch(name, args))
-        .or_else(|| unsigned_minus_one::dispatch(name, args))
-        .or_else(|| once_flag_volatile::dispatch(name, args))
-        .or_else(|| halfword_sign_repairs::dispatch(name, args))
-        .or_else(|| labeled_store_scope::dispatch(name, args))
         .or_else(|| offset_cursor_indexed_loop::dispatch(name, args))
+        .or_else(|| once_flag_volatile::dispatch(name, args))
         .or_else(|| opaque_symbol_base::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| or_arm_merge::dispatch(name, args))
@@ -517,6 +514,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
+        .or_else(|| stored_address_write::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
         .or_else(|| switch_constant_dispatch::dispatch(name, args))
@@ -535,12 +533,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| unsigned_mask_modulo::dispatch(name, args))
+        .or_else(|| unsigned_minus_one::dispatch(name, args))
         .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
         .or_else(|| unused_parameter_insert::dispatch(name, args))
         .or_else(|| value_repairs::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| void_pointer_drafts::dispatch(name, args))
         .or_else(|| volatile_access_pin::dispatch(name, args))
+        .or_else(|| volatile_array_plain_repairs::dispatch(name, args))
         .or_else(|| volatile_member_pin::dispatch(name, args))
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
