@@ -251,6 +251,7 @@ pub mod unsigned_constant_divide;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_mask_modulo;
 pub mod unsigned_rate_division_scope;
+pub mod unsigned_switch_repairs;
 pub mod value_repairs;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
@@ -515,6 +516,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| unsigned_mask_modulo::dispatch(name, args))
         .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
+        .or_else(|| unsigned_switch_repairs::dispatch(name, args))
         .or_else(|| value_repairs::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| void_pointer_drafts::dispatch(name, args))
