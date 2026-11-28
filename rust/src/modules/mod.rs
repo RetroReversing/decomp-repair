@@ -364,6 +364,7 @@ pub mod narrow_shift_repairs;
 pub mod narrow_step_test;
 pub mod narrow_sum_operand_cast;
 pub mod narrow_sum_unsigned_constant;
+pub mod narrow_table_addend;
 pub mod narrow_table_byte_offset;
 pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
@@ -895,6 +896,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_step_test::dispatch(name, args))
         .or_else(|| narrow_sum_operand_cast::dispatch(name, args))
         .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
+        .or_else(|| narrow_table_addend::dispatch(name, args))
         .or_else(|| narrow_table_byte_offset::dispatch(name, args))
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
         .or_else(|| narrow_value_shadows::dispatch(name, args))
