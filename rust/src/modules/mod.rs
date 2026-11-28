@@ -19,6 +19,7 @@ pub mod asm_member_view;
 pub mod asm_symbol_read_width;
 pub mod assignment_run_move;
 pub mod block_held_pointer;
+pub mod branch_slot_scope;
 pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
@@ -30,12 +31,14 @@ pub mod call_result_repairs;
 pub mod call_test_argument_stage;
 pub mod callee_contracts;
 pub mod case_head_empty_loop;
+pub mod chain_load_scope;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
 pub mod command_post_increment;
 pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
+pub mod condition_value_reuse;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
 pub mod conversion_local_inline;
@@ -43,6 +46,8 @@ pub mod counter_derived_loop_offset;
 pub mod counter_product_cast;
 pub mod csource;
 pub mod cursor_offset_rebase;
+pub mod dead_counter_cast_copy;
+pub mod debris;
 pub mod deferred_store_undo;
 pub mod difflib;
 pub mod discarded_result_void;
@@ -50,6 +55,7 @@ pub mod dup_arm_or_merge;
 pub mod eq_or_ne_switch;
 pub mod expression_locals;
 pub mod expression_recipes;
+pub mod expression_repairs;
 pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod float_clamp_reads;
@@ -86,6 +92,7 @@ pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod integer_abi;
 pub mod integer_repair_support;
+pub mod interpreter_arm_steps;
 pub mod inverted_clamp_store_arms;
 pub mod join_skip_width_conflict;
 pub mod join_store_split_repairs;
@@ -155,6 +162,7 @@ pub mod narrow_sum_unsigned_constant;
 pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
 pub mod negated_narrow_cast;
+pub mod opaque_symbol_base;
 pub mod operand_focus;
 pub mod or_arm_merge;
 pub mod or_arm_split;
@@ -239,6 +247,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| asm_symbol_read_width::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| block_held_pointer::dispatch(name, args))
+        .or_else(|| branch_slot_scope::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
@@ -250,12 +259,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_test_argument_stage::dispatch(name, args))
         .or_else(|| callee_contracts::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
+        .or_else(|| chain_load_scope::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| compound_operand_split::dispatch(name, args))
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
+        .or_else(|| condition_value_reuse::dispatch(name, args))
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
@@ -263,12 +274,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| counter_product_cast::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
         .or_else(|| cursor_offset_rebase::dispatch(name, args))
+        .or_else(|| dead_counter_cast_copy::dispatch(name, args))
+        .or_else(|| debris::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
+        .or_else(|| expression_repairs::dispatch(name, args))
         .or_else(|| field_extract_scale_split::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| float_clamp_reads::dispatch(name, args))
@@ -305,6 +319,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| integer_repair_support::dispatch(name, args))
+        .or_else(|| interpreter_arm_steps::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
         .or_else(|| join_skip_width_conflict::dispatch(name, args))
         .or_else(|| join_store_split_repairs::dispatch(name, args))
@@ -373,6 +388,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
         .or_else(|| narrow_value_shadows::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
+        .or_else(|| opaque_symbol_base::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| or_arm_merge::dispatch(name, args))
         .or_else(|| or_arm_split::dispatch(name, args))
