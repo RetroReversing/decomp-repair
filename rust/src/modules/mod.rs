@@ -497,6 +497,7 @@ pub mod term_split_local;
 pub mod ternary_call_arms;
 pub mod ternary_min_max_orientation;
 pub mod ternary_result_branches;
+pub mod tested_load_else_copy;
 pub mod tested_pointer_argument;
 pub mod unit_term_product;
 pub mod unknown32_float_repairs;
@@ -1029,6 +1030,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| ternary_call_arms::dispatch(name, args))
         .or_else(|| ternary_min_max_orientation::dispatch(name, args))
         .or_else(|| ternary_result_branches::dispatch(name, args))
+        .or_else(|| tested_load_else_copy::dispatch(name, args))
         .or_else(|| tested_pointer_argument::dispatch(name, args))
         .or_else(|| unit_term_product::dispatch(name, args))
         .or_else(|| unknown32_float_repairs::dispatch(name, args))
