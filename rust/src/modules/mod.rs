@@ -261,6 +261,15 @@ pub mod wrapper_boundary_shift;
 pub mod zero_conversion_scope;
 pub mod zero_guard_local;
 pub mod zero_index_member;
+pub mod mask_helper_return_width;
+pub mod measured_frameless_padding;
+pub mod integer_first_call_address;
+pub mod float_constant_local_reuse;
+pub mod measured_kmc_varbyte_initialization;
+pub mod draft_scaffold_combo;
+pub mod measured_ido_byte_cursor;
+pub mod signed_postdec_counter;
+pub mod round_up_steps;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
@@ -516,4 +525,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| zero_conversion_scope::dispatch(name, args))
         .or_else(|| zero_guard_local::dispatch(name, args))
         .or_else(|| zero_index_member::dispatch(name, args))
+        .or_else(|| mask_helper_return_width::dispatch(name, args))
+        .or_else(|| measured_frameless_padding::dispatch(name, args))
+        .or_else(|| integer_first_call_address::dispatch(name, args))
+        .or_else(|| float_constant_local_reuse::dispatch(name, args))
+        .or_else(|| measured_kmc_varbyte_initialization::dispatch(name, args))
+        .or_else(|| draft_scaffold_combo::dispatch(name, args))
+        .or_else(|| measured_ido_byte_cursor::dispatch(name, args))
+        .or_else(|| signed_postdec_counter::dispatch(name, args))
+        .or_else(|| round_up_steps::dispatch(name, args))
 }
