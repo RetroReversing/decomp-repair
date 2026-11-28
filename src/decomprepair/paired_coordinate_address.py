@@ -43,6 +43,10 @@ def _byte_record_index(index, source, header, macros, active):
         return False
     if not array or obj[2] in macros or array[1] in macros or any(re.search(rf'(?m)^\s*#\s*define\s+{re.escape(n)}\b', header) for n in (outer, obj[1])):
         return False
+    if re.search(rf'\b(?:volatile|_Atomic)\b[^;\n]*\b{re.escape(array[1])}\b', header):
+        return False
+    if any(re.search(rf'\b{re.escape(t)}\s+\**\s*{re.escape(array[1])}\b', header) for t in volatile_types):
+        return False
     shadow = rf'\b{IDENT}(?:\s+\**\s*|\s*\*+\s*){re.escape(array[1])}\s*(?=[;=,\[)]|$)'
     indirect = rf'\(\s*\*+\s*{re.escape(array[1])}\s*\)'
     multi = rf'\b{IDENT}\s+[^;{{}}()]*,\s*\**\s*{re.escape(array[1])}\s*(?:[;=,\[])'
@@ -53,6 +57,8 @@ def _byte_record_index(index, source, header, macros, active):
     if len(declaration) != 1:
         return False
     record = declaration[0][1]
+    if record in macros:
+        return False
     types = list(re.finditer(rf'\btypedef\s+struct\s*\{{([^{{}}]*)\}}\s*{re.escape(record)}\s*;', source, re.S))
     if len(types) != 1 or len(re.findall(rf'\bu8\s+{re.escape(field)}\s*;', types[0][1])) != 1:
         return False
@@ -91,7 +97,10 @@ def variants(source, name, header='', flags=None):
     for h in helper.finditer(clean[:part.opening]):
         typ, fn, table = h['type'], h['fn'], h['table']
         if ({typ, fn, table} & macros.keys()
-                or len(re.findall(rf'\b{re.escape(fn)}\s*\([^;{{}}]*\)\s*\{{', clean[:part.opening])) != 1):
+                or len(re.findall(rf'\b{re.escape(fn)}\s*\([^;{{}}]*\)\s*\{{', clean[:part.opening])) != 1
+                or re.search(rf'\b(?:volatile|_Atomic)\b[^;\n]*\b{re.escape(table)}\b', _blank(header))
+                or any(re.search(rf'\b{re.escape(t)}\s+\**\s*{re.escape(table)}\b', _blank(header))
+                       for t in qualified_types(context))):
             continue
         pair = re.compile(rf'\btypedef\s+struct\s*\{{\s*u16\s+(?P<x>{IDENT})\s*;\s*u16\s+(?P<y>{IDENT})\s*;\s*\}}\s*{re.escape(typ)}\s*;')
         types = list(pair.finditer(clean[:part.opening]))
