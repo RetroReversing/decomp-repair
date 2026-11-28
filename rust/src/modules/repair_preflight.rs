@@ -8,7 +8,7 @@ type S = Vec<char>;
 const IDENT: &str = r"[A-Za-z_]\w*";
 const TYPE: &str = r"(?:void|char|short|int|long|float|double|signed|unsigned|const|volatile|struct\s+\w+|u(?:8|16|32|64)|s(?:8|16|32|64))";
 
-fn proto_re() -> Regex {
+pub fn proto_re() -> Regex {
     rx(&[&cs(&format!(r"(?:^|(?<=[;}}]))\s*(?:extern\s+|static\s+)?(?:{TYPE}\s+|\*\s*)+({IDENT})\s*\(([^(){{}};]*)\)\s*;"))], MULTILINE)
 }
 
