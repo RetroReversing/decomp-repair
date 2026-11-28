@@ -251,6 +251,7 @@ pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod mmio_repairs;
 pub mod mutable_parameter_local;
+pub mod named_sum_difference;
 pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
@@ -641,6 +642,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| mmio_repairs::dispatch(name, args))
         .or_else(|| mutable_parameter_local::dispatch(name, args))
+        .or_else(|| named_sum_difference::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
