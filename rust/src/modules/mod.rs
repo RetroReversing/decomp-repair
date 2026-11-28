@@ -35,6 +35,7 @@ pub mod discarded_result_void;
 pub mod eq_or_ne_switch;
 pub mod expression_locals;
 pub mod expression_recipes;
+pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod float_literal_chain;
 pub mod float_literal_locals;
@@ -198,6 +199,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
+        .or_else(|| field_extract_scale_split::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| float_literal_chain::dispatch(name, args))
         .or_else(|| float_literal_locals::dispatch(name, args))
