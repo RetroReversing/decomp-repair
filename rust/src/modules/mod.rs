@@ -175,6 +175,7 @@ pub mod mmio_repairs;
 pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
+pub mod narrow_quotient_local;
 pub mod narrow_sum_operand_cast;
 pub mod narrow_sum_unsigned_constant;
 pub mod narrow_value_in_counter;
@@ -437,6 +438,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
+        .or_else(|| narrow_quotient_local::dispatch(name, args))
         .or_else(|| narrow_sum_operand_cast::dispatch(name, args))
         .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
