@@ -100,6 +100,7 @@ pub mod clamp_chain_expression;
 pub mod clamp_overshoot_subtract;
 pub mod clamp_result_operand_reuse;
 pub mod clamp_then_chain;
+pub mod clamp_zero_idiom;
 pub mod combined_store_repairs;
 pub mod comma_decrement_test;
 pub mod comma_flag_condition_repairs;
@@ -115,6 +116,7 @@ pub mod compound_or_goto_ladder;
 pub mod compound_pair_swap;
 pub mod computed_compare_flip;
 pub mod condition_table_anchor;
+pub mod condition_value_local;
 pub mod condition_value_reuse;
 pub mod conditional_ternary_repairs;
 pub mod conjunct_reguard;
@@ -327,6 +329,7 @@ pub mod load_add_in_place;
 pub mod load_pair_repairs;
 pub mod load_scale_fold;
 pub mod load_stage_before_store;
+pub mod load_store_order_repairs;
 pub mod load_sum_split;
 pub mod loaded_byte_repairs;
 pub mod loaded_pointee_width;
@@ -351,6 +354,7 @@ pub mod loop_constant_holder;
 pub mod loop_counter_own;
 pub mod loop_entry_reload;
 pub mod loop_exit_value_block;
+pub mod loop_global_bound_member_store;
 pub mod loop_goto_form;
 pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
@@ -541,6 +545,7 @@ pub mod or_arm_merge;
 pub mod or_arm_split;
 pub mod or_compound_steps;
 pub mod or_constant_stage_repairs;
+pub mod outer_cursor_entry_copy_repairs;
 pub mod packed_word_scheduling;
 pub mod pair_pointer_struct;
 pub mod paired_store_chain;
@@ -696,10 +701,12 @@ pub mod switch_tables;
 pub mod switch_tail_arm_order;
 pub mod switch_variable_split_repairs;
 pub mod symbol_base_unwrap;
+pub mod symbol_block_copy;
 pub mod symbol_byte_index_same_size;
 pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbol_run_array;
+pub mod symbol_run_pointer;
 pub mod symbols;
 pub mod table_base_stage;
 pub mod table_slot_self_stage;
@@ -708,6 +715,7 @@ pub mod tail_call_arm_repairs;
 pub mod tail_run_into_arms;
 pub mod tail_statement_into_arms;
 pub mod target_byte_index_scale;
+pub mod target_call_order_repairs;
 pub mod target_constant_repairs;
 pub mod target_guarded_switch_cases;
 pub mod target_indexed_base_reread;
@@ -740,6 +748,7 @@ pub mod unsigned_rate_division_scope;
 pub mod unsigned_shift_repairs;
 pub mod unsigned_switch_repairs;
 pub mod unused_parameter_insert;
+pub mod update_run_scope;
 pub mod value_repairs;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
@@ -876,6 +885,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
         .or_else(|| clamp_result_operand_reuse::dispatch(name, args))
         .or_else(|| clamp_then_chain::dispatch(name, args))
+        .or_else(|| clamp_zero_idiom::dispatch(name, args))
         .or_else(|| combined_store_repairs::dispatch(name, args))
         .or_else(|| comma_decrement_test::dispatch(name, args))
         .or_else(|| comma_flag_condition_repairs::dispatch(name, args))
@@ -891,6 +901,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compound_pair_swap::dispatch(name, args))
         .or_else(|| computed_compare_flip::dispatch(name, args))
         .or_else(|| condition_table_anchor::dispatch(name, args))
+        .or_else(|| condition_value_local::dispatch(name, args))
         .or_else(|| condition_value_reuse::dispatch(name, args))
         .or_else(|| conditional_ternary_repairs::dispatch(name, args))
         .or_else(|| conjunct_reguard::dispatch(name, args))
@@ -1101,6 +1112,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| load_pair_repairs::dispatch(name, args))
         .or_else(|| load_scale_fold::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
+        .or_else(|| load_store_order_repairs::dispatch(name, args))
         .or_else(|| load_sum_split::dispatch(name, args))
         .or_else(|| loaded_byte_repairs::dispatch(name, args))
         .or_else(|| loaded_pointee_width::dispatch(name, args))
@@ -1125,6 +1137,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_counter_own::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_exit_value_block::dispatch(name, args))
+        .or_else(|| loop_global_bound_member_store::dispatch(name, args))
         .or_else(|| loop_goto_form::dispatch(name, args))
         .or_else(|| loop_index_cast_strip::dispatch(name, args))
         .or_else(|| loop_index_inline_guard::dispatch(name, args))
@@ -1315,6 +1328,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| or_arm_split::dispatch(name, args))
         .or_else(|| or_compound_steps::dispatch(name, args))
         .or_else(|| or_constant_stage_repairs::dispatch(name, args))
+        .or_else(|| outer_cursor_entry_copy_repairs::dispatch(name, args))
         .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| pair_pointer_struct::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
@@ -1469,10 +1483,12 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| switch_tail_arm_order::dispatch(name, args))
         .or_else(|| switch_variable_split_repairs::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
+        .or_else(|| symbol_block_copy::dispatch(name, args))
         .or_else(|| symbol_byte_index_same_size::dispatch(name, args))
         .or_else(|| symbol_field_array::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbol_run_array::dispatch(name, args))
+        .or_else(|| symbol_run_pointer::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| table_base_stage::dispatch(name, args))
         .or_else(|| table_slot_self_stage::dispatch(name, args))
@@ -1481,6 +1497,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| tail_run_into_arms::dispatch(name, args))
         .or_else(|| tail_statement_into_arms::dispatch(name, args))
         .or_else(|| target_byte_index_scale::dispatch(name, args))
+        .or_else(|| target_call_order_repairs::dispatch(name, args))
         .or_else(|| target_constant_repairs::dispatch(name, args))
         .or_else(|| target_guarded_switch_cases::dispatch(name, args))
         .or_else(|| target_indexed_base_reread::dispatch(name, args))
@@ -1513,6 +1530,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| unsigned_shift_repairs::dispatch(name, args))
         .or_else(|| unsigned_switch_repairs::dispatch(name, args))
         .or_else(|| unused_parameter_insert::dispatch(name, args))
+        .or_else(|| update_run_scope::dispatch(name, args))
         .or_else(|| value_repairs::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| void_pointer_drafts::dispatch(name, args))
