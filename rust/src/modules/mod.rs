@@ -170,6 +170,7 @@ pub mod mips_status_return_spacing;
 pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod mmio_repairs;
+pub mod mutable_parameter_local;
 pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
@@ -249,6 +250,7 @@ pub mod value_repairs;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
 pub mod volatile_access_pin;
+pub mod volatile_cast_unpin;
 pub mod volatile_member_pin;
 pub mod volatile_output_parameter_plain;
 pub mod volatile_stack_struct_drop;
@@ -429,6 +431,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| mmio_repairs::dispatch(name, args))
+        .or_else(|| mutable_parameter_local::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
@@ -507,6 +510,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| void_pointer_drafts::dispatch(name, args))
         .or_else(|| volatile_access_pin::dispatch(name, args))
+        .or_else(|| volatile_cast_unpin::dispatch(name, args))
         .or_else(|| volatile_member_pin::dispatch(name, args))
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
