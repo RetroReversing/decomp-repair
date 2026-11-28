@@ -85,6 +85,7 @@ pub mod expression_repairs;
 pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_offsets;
+pub mod flag_local_negated_mask;
 pub mod flag_positive_and;
 pub mod flag_returns_repairs;
 pub mod flag_table_byte_read;
@@ -479,6 +480,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| field_extract_scale_split::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| field_offsets::dispatch(name, args))
+        .or_else(|| flag_local_negated_mask::dispatch(name, args))
         .or_else(|| flag_positive_and::dispatch(name, args))
         .or_else(|| flag_returns_repairs::dispatch(name, args))
         .or_else(|| flag_table_byte_read::dispatch(name, args))
