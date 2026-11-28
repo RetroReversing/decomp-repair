@@ -52,6 +52,7 @@ pub mod goto_tail_order_repairs;
 pub mod guard_flag_copy;
 pub mod guard_xor_reuse;
 pub mod guarded_constant_ternary;
+pub mod halfword_byte_pair_split;
 pub mod halfword_store_scheduling;
 pub mod hardware_operation_repairs;
 pub mod held_symbol_pointer;
@@ -216,6 +217,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
+        .or_else(|| halfword_byte_pair_split::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| hardware_operation_repairs::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
