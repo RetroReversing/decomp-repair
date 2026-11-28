@@ -15,6 +15,7 @@ pub mod aligned_relocation_names;
 pub mod argument_loop_split;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
+pub mod parameter_call_result;
 pub mod assignment_use_repairs;
 pub mod narrow_return_compare;
 pub mod stack_extent_repairs;
@@ -554,6 +555,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| argument_loop_split::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
+        .or_else(|| parameter_call_result::dispatch(name, args))
         .or_else(|| assignment_use_repairs::dispatch(name, args))
         .or_else(|| narrow_return_compare::dispatch(name, args))
         .or_else(|| stack_extent_repairs::dispatch(name, args))
