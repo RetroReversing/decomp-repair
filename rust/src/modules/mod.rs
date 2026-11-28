@@ -50,6 +50,7 @@ pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod condition_value_reuse;
 pub mod conditional_ternary_repairs;
+pub mod conjunct_reguard;
 pub mod consecutive_postincrement;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
@@ -437,6 +438,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
         .or_else(|| condition_value_reuse::dispatch(name, args))
         .or_else(|| conditional_ternary_repairs::dispatch(name, args))
+        .or_else(|| conjunct_reguard::dispatch(name, args))
         .or_else(|| consecutive_postincrement::dispatch(name, args))
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
