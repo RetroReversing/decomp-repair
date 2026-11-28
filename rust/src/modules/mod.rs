@@ -42,6 +42,7 @@ pub mod call_operand_eval_order;
 pub mod call_operand_load_inline;
 pub mod call_pair_order_load_sink;
 pub mod call_pair_order_peers;
+pub mod call_pointer_argument_precompute;
 pub mod call_result_argument_reuse;
 pub mod call_result_arm_local;
 pub mod call_result_one_local;
@@ -57,6 +58,7 @@ pub mod callee_narrow_return;
 pub mod callee_prototype_repairs;
 pub mod caller_save_slot_drop;
 pub mod case_head_empty_loop;
+pub mod case_label_copies;
 pub mod case_split_repairs;
 pub mod chain_load_scope;
 pub mod clamp_call_arms;
@@ -108,6 +110,7 @@ pub mod direct_relocated_call_base;
 pub mod discarded_result_void;
 pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
+pub mod element_index_first;
 pub mod element_member_walk;
 pub mod else_chain_compare_zero;
 pub mod else_if_arm_swap;
@@ -163,17 +166,9 @@ pub mod global_store_forward;
 pub mod goto_tail_order_repairs;
 pub mod guard_compare_first;
 pub mod guard_copy_cse_barrier;
+pub mod guard_copy_hoist;
 pub mod guard_counter_compare;
 pub mod guard_flag_copy;
-pub mod param_result_carrier_fold;
-pub mod loaded_pointee_width;
-pub mod element_index_first;
-pub mod call_pointer_argument_precompute;
-pub mod wrapped_counter_repairs;
-pub mod case_label_copies;
-pub mod loop_bound_record_read;
-pub mod symbol_run_array;
-pub mod guard_copy_hoist;
 pub mod guard_load_before_overwrite;
 pub mod guard_xor_reuse;
 pub mod guard_zero_return_label;
@@ -231,6 +226,7 @@ pub mod load_pair_repairs;
 pub mod load_scale_fold;
 pub mod load_stage_before_store;
 pub mod load_sum_split;
+pub mod loaded_pointee_width;
 pub mod loaded_search_fold;
 pub mod local_element_read_sign;
 pub mod local_load_widths;
@@ -242,6 +238,7 @@ pub mod loop_address_argument_local;
 pub mod loop_address_hoist_repairs;
 pub mod loop_address_inline_repairs;
 pub mod loop_bound_pointer;
+pub mod loop_bound_record_read;
 pub mod loop_carried_temp_copy;
 pub mod loop_entry_reload;
 pub mod loop_exit_value_block;
@@ -405,6 +402,7 @@ pub mod packed_word_scheduling;
 pub mod paired_store_chain;
 pub mod param_address_local_repairs;
 pub mod param_in_place_update;
+pub mod param_result_carrier_fold;
 pub mod parameter_mask_drop_repairs;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
@@ -506,6 +504,7 @@ pub mod symbol_base_unwrap;
 pub mod symbol_byte_index_same_size;
 pub mod symbol_field_array;
 pub mod symbol_high_half_read;
+pub mod symbol_run_array;
 pub mod symbols;
 pub mod table_slot_self_stage;
 pub mod tail_call_arm_repairs;
@@ -556,6 +555,7 @@ pub mod word_byte_loop_carrier;
 pub mod word_global_narrow_read;
 pub mod word_pair_doubleword_store;
 pub mod wrap_reread_member;
+pub mod wrapped_counter_repairs;
 pub mod wrapper_boundary_shift;
 pub mod zero_conversion_scope;
 pub mod zero_guard_local;
@@ -601,6 +601,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_operand_load_inline::dispatch(name, args))
         .or_else(|| call_pair_order_load_sink::dispatch(name, args))
         .or_else(|| call_pair_order_peers::dispatch(name, args))
+        .or_else(|| call_pointer_argument_precompute::dispatch(name, args))
         .or_else(|| call_result_argument_reuse::dispatch(name, args))
         .or_else(|| call_result_arm_local::dispatch(name, args))
         .or_else(|| call_result_one_local::dispatch(name, args))
@@ -616,6 +617,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| callee_prototype_repairs::dispatch(name, args))
         .or_else(|| caller_save_slot_drop::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
+        .or_else(|| case_label_copies::dispatch(name, args))
         .or_else(|| case_split_repairs::dispatch(name, args))
         .or_else(|| chain_load_scope::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
@@ -666,6 +668,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| draft_scaffold_combo::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
+        .or_else(|| element_index_first::dispatch(name, args))
         .or_else(|| element_member_walk::dispatch(name, args))
         .or_else(|| else_chain_compare_zero::dispatch(name, args))
         .or_else(|| else_if_arm_swap::dispatch(name, args))
@@ -721,17 +724,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
         .or_else(|| guard_compare_first::dispatch(name, args))
         .or_else(|| guard_copy_cse_barrier::dispatch(name, args))
+        .or_else(|| guard_copy_hoist::dispatch(name, args))
         .or_else(|| guard_counter_compare::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
-        .or_else(|| param_result_carrier_fold::dispatch(name, args))
-        .or_else(|| loaded_pointee_width::dispatch(name, args))
-        .or_else(|| element_index_first::dispatch(name, args))
-        .or_else(|| call_pointer_argument_precompute::dispatch(name, args))
-        .or_else(|| wrapped_counter_repairs::dispatch(name, args))
-        .or_else(|| case_label_copies::dispatch(name, args))
-        .or_else(|| loop_bound_record_read::dispatch(name, args))
-        .or_else(|| symbol_run_array::dispatch(name, args))
-        .or_else(|| guard_copy_hoist::dispatch(name, args))
         .or_else(|| guard_load_before_overwrite::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| guard_zero_return_label::dispatch(name, args))
@@ -788,6 +783,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| load_scale_fold::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| load_sum_split::dispatch(name, args))
+        .or_else(|| loaded_pointee_width::dispatch(name, args))
         .or_else(|| loaded_search_fold::dispatch(name, args))
         .or_else(|| local_element_read_sign::dispatch(name, args))
         .or_else(|| local_load_widths::dispatch(name, args))
@@ -799,6 +795,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_address_hoist_repairs::dispatch(name, args))
         .or_else(|| loop_address_inline_repairs::dispatch(name, args))
         .or_else(|| loop_bound_pointer::dispatch(name, args))
+        .or_else(|| loop_bound_record_read::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_exit_value_block::dispatch(name, args))
@@ -962,6 +959,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_address_local_repairs::dispatch(name, args))
         .or_else(|| param_in_place_update::dispatch(name, args))
+        .or_else(|| param_result_carrier_fold::dispatch(name, args))
         .or_else(|| parameter_mask_drop_repairs::dispatch(name, args))
         .or_else(|| pattern_repairs::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
@@ -1062,6 +1060,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_byte_index_same_size::dispatch(name, args))
         .or_else(|| symbol_field_array::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
+        .or_else(|| symbol_run_array::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| table_slot_self_stage::dispatch(name, args))
         .or_else(|| tail_call_arm_repairs::dispatch(name, args))
@@ -1108,6 +1107,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| word_global_narrow_read::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
         .or_else(|| wrap_reread_member::dispatch(name, args))
+        .or_else(|| wrapped_counter_repairs::dispatch(name, args))
         .or_else(|| wrapper_boundary_shift::dispatch(name, args))
         .or_else(|| zero_conversion_scope::dispatch(name, args))
         .or_else(|| zero_guard_local::dispatch(name, args))
