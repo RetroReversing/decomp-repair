@@ -600,6 +600,7 @@ pub mod switch_default_if_repairs;
 pub mod switch_default_join_skip;
 pub mod switch_empty_case;
 pub mod switch_if_chain;
+pub mod switch_offset_table;
 pub mod switch_range_repairs;
 pub mod switch_range_trim;
 pub mod switch_tables;
@@ -1276,6 +1277,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| switch_default_join_skip::dispatch(name, args))
         .or_else(|| switch_empty_case::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
+        .or_else(|| switch_offset_table::dispatch(name, args))
         .or_else(|| switch_range_repairs::dispatch(name, args))
         .or_else(|| switch_range_trim::dispatch(name, args))
         .or_else(|| switch_tables::dispatch(name, args))
