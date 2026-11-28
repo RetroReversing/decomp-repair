@@ -310,6 +310,7 @@ pub mod measured_loop_search_target;
 pub mod measured_magnitude_conversion;
 pub mod measured_masked_halfword_read;
 pub mod measured_matrix_products;
+pub mod measured_null_iteration_store;
 pub mod measured_packing_stage;
 pub mod measured_parameter_clock_load;
 pub mod measured_record_byte_offset;
@@ -848,6 +849,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_magnitude_conversion::dispatch(name, args))
         .or_else(|| measured_masked_halfword_read::dispatch(name, args))
         .or_else(|| measured_matrix_products::dispatch(name, args))
+        .or_else(|| measured_null_iteration_store::dispatch(name, args))
         .or_else(|| measured_packing_stage::dispatch(name, args))
         .or_else(|| measured_parameter_clock_load::dispatch(name, args))
         .or_else(|| measured_record_byte_offset::dispatch(name, args))
