@@ -7,6 +7,7 @@ pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
 pub mod abs_idiom;
+pub mod zero_guard_while;
 pub mod arm_result_local;
 pub mod asm_symbol_access_type;
 pub mod member_store_hoist;
@@ -839,6 +840,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("member_store_hoist.") { member_store_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("asm_symbol_access_type.") { asm_symbol_access_type::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_result_local.") { arm_result_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("zero_guard_while.") { zero_guard_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("abs_idiom.") { abs_idiom::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulation_run_scope.") { accumulation_run_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("add_helper_operand_swap.") { add_helper_operand_swap::dispatch(name, args) } else { None })
