@@ -55,6 +55,7 @@ pub mod guarded_constant_ternary;
 pub mod halfword_store_scheduling;
 pub mod hardware_operation_repairs;
 pub mod held_symbol_pointer;
+pub mod held_symbol_store_pointer;
 pub mod helper_live_arguments;
 pub mod indexed_record_stores;
 pub mod init_store_before_loads;
@@ -218,6 +219,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| hardware_operation_repairs::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
+        .or_else(|| held_symbol_store_pointer::dispatch(name, args))
         .or_else(|| helper_live_arguments::dispatch(name, args))
         .or_else(|| indexed_record_stores::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
