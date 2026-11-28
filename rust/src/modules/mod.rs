@@ -112,6 +112,7 @@ pub mod narrow_chains;
 pub mod narrow_copy_reuse;
 pub mod narrow_sum_unsigned_constant;
 pub mod narrow_value_in_counter;
+pub mod near_repairs;
 pub mod negated_narrow_cast;
 pub mod operand_focus;
 pub mod or_arm_merge;
@@ -274,6 +275,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
         .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
+        .or_else(|| near_repairs::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| or_arm_merge::dispatch(name, args))
