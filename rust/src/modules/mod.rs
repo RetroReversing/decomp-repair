@@ -251,6 +251,7 @@ pub mod macro_repairs;
 pub mod mask_helper_return_width;
 pub mod mask_local_twice_set;
 pub mod mask_reread_pointer_stage;
+pub mod masked_byte_pair_repairs;
 pub mod masked_compare_signed_cast;
 pub mod masked_compare_unsigned;
 pub mod masked_constant_live_source;
@@ -315,6 +316,7 @@ pub mod measured_saved_pointer_copy;
 pub mod measured_signed_offset_helper;
 pub mod measured_slot_flip_copy;
 pub mod measured_square_loads;
+pub mod measured_stack_records;
 pub mod measured_thread_addresses;
 pub mod measured_wide_division_stride;
 pub mod member_immediate_signedness;
@@ -367,12 +369,14 @@ pub mod narrow_sum_unsigned_constant;
 pub mod narrow_table_byte_offset;
 pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
+pub mod narrow_wrap_loop_assign;
 pub mod narrowed_call_argument_repairs;
 pub mod narrowed_only_local;
 pub mod near_repairs;
 pub mod negated_narrow_cast;
 pub mod negative_offset_base;
 pub mod neighbour_store_spelling;
+pub mod nested_guard_repairs;
 pub mod offset_base_local_repairs;
 pub mod offset_cursor_indexed_loop;
 pub mod once_flag_volatile;
@@ -469,12 +473,14 @@ pub mod store_reload_volatile;
 pub mod stored_address_write;
 pub mod stored_field_local_value;
 pub mod stored_pointer_read_repairs;
+pub mod stray_parameter_seed;
 pub mod structure_return_repairs;
 pub mod subscript_row_stage;
 pub mod switch_byte_mask;
 pub mod switch_constant_dispatch;
 pub mod switch_dead_exit_strip;
 pub mod switch_default_join_skip;
+pub mod switch_empty_case;
 pub mod switch_if_chain;
 pub mod switch_range_repairs;
 pub mod switch_tables;
@@ -541,6 +547,12 @@ pub mod zero_index_member;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| nested_guard_repairs::dispatch(name, args))
+        .or_else(|| stray_parameter_seed::dispatch(name, args))
+        .or_else(|| switch_empty_case::dispatch(name, args))
+        .or_else(|| narrow_wrap_loop_assign::dispatch(name, args))
+        .or_else(|| measured_stack_records::dispatch(name, args))
+        .or_else(|| masked_byte_pair_repairs::dispatch(name, args))
         .or_else(|| staged_narrow_store_repairs::dispatch(name, args))
         .or_else(|| call_arity::dispatch(name, args))
         .or_else(|| shared_address_split::dispatch(name, args))
