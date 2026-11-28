@@ -138,6 +138,7 @@ pub mod scaled_store_address_local;
 pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
+pub mod settile_clamp_locals;
 pub mod shared_product_local;
 pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
@@ -304,6 +305,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
         .or_else(|| scoped_global_reset::dispatch(name, args))
+        .or_else(|| settile_clamp_locals::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shift_store_interleave::dispatch(name, args))
