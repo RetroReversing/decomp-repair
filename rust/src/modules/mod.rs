@@ -590,6 +590,7 @@ pub mod pointer_byte_offset;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_index_int_form;
+pub mod pointer_scale_all_repairs;
 pub mod pointer_scale_repairs;
 pub mod pointer_sum_cse_barrier;
 pub mod pointer_walk_index;
@@ -1409,6 +1410,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("pointer_cast_repairs.") { pointer_cast_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_index_carrier.") { pointer_index_carrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_index_int_form.") { pointer_index_int_form::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("pointer_scale_all_repairs.") { pointer_scale_all_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_scale_repairs.") { pointer_scale_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_sum_cse_barrier.") { pointer_sum_cse_barrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_walk_index.") { pointer_walk_index::dispatch(name, args) } else { None })
