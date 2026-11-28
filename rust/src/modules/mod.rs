@@ -24,6 +24,7 @@ pub mod arm_constant_pair;
 pub mod arm_global_store_pointer;
 pub mod arm_increment_temp;
 pub mod arm_index_offsets;
+pub mod arm_pointer_update_inline;
 pub mod arm_result_into_addend;
 pub mod arm_role_local_merge;
 pub mod arm_store_sink;
@@ -41,6 +42,7 @@ pub mod bitfield_member_clear;
 pub mod block_held_pointer;
 pub mod block_local_share;
 pub mod boot_variable_literal;
+pub mod branch_choice_ternary;
 pub mod branch_slot_scope;
 pub mod busy_wait_repairs;
 pub mod byte_field_macros;
@@ -53,6 +55,7 @@ pub mod call_arg_postinc_statement;
 pub mod call_argument_carrier;
 pub mod call_argument_result_local;
 pub mod call_arity;
+pub mod call_conversion_stage;
 pub mod call_evidence;
 pub mod call_first_compare;
 pub mod call_index_split_repairs;
@@ -86,6 +89,7 @@ pub mod case_pointer_prefetch;
 pub mod case_split_repairs;
 pub mod cast_reads_narrow;
 pub mod chain_load_scope;
+pub mod channel_status_drafts;
 pub mod clamp_barrier_repairs;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
@@ -264,6 +268,7 @@ pub mod init_placement_repairs;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod inline_param_byte_copy;
+pub mod inplace_field_copy;
 pub mod integer_abi;
 pub mod integer_address_store_drafts;
 pub mod integer_first_call_address;
@@ -280,6 +285,7 @@ pub mod jutil;
 pub mod labeled_store_scope;
 pub mod large_switch_drafts;
 pub mod last_byte_mask_repairs;
+pub mod last_use_double_in_place;
 pub mod later_local_operations;
 pub mod later_local_phases;
 pub mod later_test_sum_stage;
@@ -542,6 +548,7 @@ pub mod record_slot_stores;
 pub mod record_store_swap;
 pub mod register_carrier_repairs;
 pub mod register_repairs;
+pub mod register_reuse_repairs;
 pub mod relay_copy_fold;
 pub mod reloaded_global_repairs;
 pub mod relocated_byte_table;
@@ -551,6 +558,7 @@ pub mod repair_localisation;
 pub mod repair_preflight;
 pub mod repair_source_view;
 pub mod repeated_block_scratch_reuse;
+pub mod repeated_element_pointer;
 pub mod repeated_run_scopes;
 pub mod result_debris_repairs;
 pub mod result_local_narrow_return;
@@ -617,6 +625,7 @@ pub mod store_across_step;
 pub mod store_address_repairs;
 pub mod store_barrier_read_hoist;
 pub mod store_flag_compare_inline;
+pub mod store_guard_scope;
 pub mod store_operand_temps;
 pub mod store_reload_volatile;
 pub mod store_run_load_stage;
@@ -746,6 +755,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| arm_global_store_pointer::dispatch(name, args))
         .or_else(|| arm_increment_temp::dispatch(name, args))
         .or_else(|| arm_index_offsets::dispatch(name, args))
+        .or_else(|| arm_pointer_update_inline::dispatch(name, args))
         .or_else(|| arm_result_into_addend::dispatch(name, args))
         .or_else(|| arm_role_local_merge::dispatch(name, args))
         .or_else(|| arm_store_sink::dispatch(name, args))
@@ -763,6 +773,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| block_held_pointer::dispatch(name, args))
         .or_else(|| block_local_share::dispatch(name, args))
         .or_else(|| boot_variable_literal::dispatch(name, args))
+        .or_else(|| branch_choice_ternary::dispatch(name, args))
         .or_else(|| branch_slot_scope::dispatch(name, args))
         .or_else(|| busy_wait_repairs::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
@@ -775,6 +786,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_argument_carrier::dispatch(name, args))
         .or_else(|| call_argument_result_local::dispatch(name, args))
         .or_else(|| call_arity::dispatch(name, args))
+        .or_else(|| call_conversion_stage::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| call_first_compare::dispatch(name, args))
         .or_else(|| call_index_split_repairs::dispatch(name, args))
@@ -808,6 +820,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| case_split_repairs::dispatch(name, args))
         .or_else(|| cast_reads_narrow::dispatch(name, args))
         .or_else(|| chain_load_scope::dispatch(name, args))
+        .or_else(|| channel_status_drafts::dispatch(name, args))
         .or_else(|| clamp_barrier_repairs::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
@@ -985,6 +998,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| inline_param_byte_copy::dispatch(name, args))
+        .or_else(|| inplace_field_copy::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| integer_address_store_drafts::dispatch(name, args))
         .or_else(|| integer_first_call_address::dispatch(name, args))
@@ -1000,6 +1014,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| labeled_store_scope::dispatch(name, args))
         .or_else(|| large_switch_drafts::dispatch(name, args))
         .or_else(|| last_byte_mask_repairs::dispatch(name, args))
+        .or_else(|| last_use_double_in_place::dispatch(name, args))
         .or_else(|| later_local_operations::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| later_test_sum_stage::dispatch(name, args))
@@ -1261,6 +1276,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| register_carrier_repairs::dispatch(name, args))
         .or_else(|| register_repairs::dispatch(name, args))
+        .or_else(|| register_reuse_repairs::dispatch(name, args))
         .or_else(|| relay_copy_fold::dispatch(name, args))
         .or_else(|| reloaded_global_repairs::dispatch(name, args))
         .or_else(|| relocated_byte_table::dispatch(name, args))
@@ -1270,6 +1286,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| repair_preflight::dispatch(name, args))
         .or_else(|| repair_source_view::dispatch(name, args))
         .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
+        .or_else(|| repeated_element_pointer::dispatch(name, args))
         .or_else(|| repeated_run_scopes::dispatch(name, args))
         .or_else(|| result_debris_repairs::dispatch(name, args))
         .or_else(|| result_local_narrow_return::dispatch(name, args))
@@ -1336,6 +1353,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| store_address_repairs::dispatch(name, args))
         .or_else(|| store_barrier_read_hoist::dispatch(name, args))
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
+        .or_else(|| store_guard_scope::dispatch(name, args))
         .or_else(|| store_operand_temps::dispatch(name, args))
         .or_else(|| store_reload_volatile::dispatch(name, args))
         .or_else(|| store_run_load_stage::dispatch(name, args))
