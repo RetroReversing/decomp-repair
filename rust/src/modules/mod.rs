@@ -706,6 +706,7 @@ pub mod range_bound_locals;
 pub mod raw_address_repairs;
 pub mod read_before_assign_repairs;
 pub mod readback_store_barrier;
+pub mod readonly_global_arg;
 pub mod reassigned_local_inline;
 pub mod rebase_identity_strip;
 pub mod record_first_field_width;
@@ -1667,6 +1668,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("raw_address_repairs.") { raw_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("read_before_assign_repairs.") { read_before_assign_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("readback_store_barrier.") { readback_store_barrier::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("readonly_global_arg.") { readonly_global_arg::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reassigned_local_inline.") { reassigned_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rebase_identity_strip.") { rebase_identity_strip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_first_field_width.") { record_first_field_width::dispatch(name, args) } else { None })
