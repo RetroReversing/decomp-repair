@@ -58,6 +58,7 @@ pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod void_pointer_arithmetic;
 pub mod wave3_i_util;
+pub mod word_byte_loop_carrier;
 pub mod word_pair_doubleword_store;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
@@ -114,5 +115,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
+        .or_else(|| word_byte_loop_carrier::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
 }
