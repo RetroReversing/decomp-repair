@@ -444,6 +444,267 @@ pub fn statement_start_before(t: &[char], at: isize, floor: isize) -> Option<usi
     Some((floor + 1) as usize)
 }
 
+/// The first `right` at or after `start` that no `left` in t[start..] opened.
+pub fn unmatched_close(t: &[char], start: isize, left: &[char], right: &[char]) -> Option<Option<usize>> {
+    let (l, r) = one(left, right)?;
+    if start < 0 { return None; }
+    let mut d = 0i64;
+    for i in start as usize..t.len() {
+        if t[i] == l { d += 1 } else if t[i] == r { if d == 0 { return Some(Some(i)); } d -= 1; }
+    }
+    Some(None)
+}
+
+/// `text`, stripped, without parentheses that enclose all of it (repeatedly).
+pub fn unwrap_parens(t: &[char]) -> Vec<char> {
+    let strip = |v: &[char]| -> Vec<char> {
+        let a = v.iter().position(|&c| !py_isspace(c)).unwrap_or(v.len());
+        let b = v.iter().rposition(|&c| !py_isspace(c)).map_or(a, |p| p + 1);
+        v[a..b].to_vec()
+    };
+    let mut text = strip(t);
+    while text.first() == Some(&'(') && text.last() == Some(&')') {
+        let n = text.len();
+        let mut d = 0i64;
+        for (i, &c) in text.iter().enumerate() {
+            if c == '(' { d += 1 } else if c == ')' { d -= 1 }
+            if d == 0 && i < n - 1 { return text; }
+        }
+        text = strip(&text[1..n - 1]);
+    }
+    text
+}
+
+/// close_pairs: brackets are any of `opens` against any of `closes` (at most three each).
+pub fn close_pairs(t: &[char], start: isize, opens: &[char], closes: &[char], past: bool, every: bool) -> Option<Option<usize>> {
+    if start < 0 || opens.len() > 3 || closes.len() > 3 { return None; }
+    let mut d = 0i64;
+    for i in start as usize..t.len() {
+        let c = t[i];
+        let mut closer = false;
+        if opens.contains(&c) { d += 1 } else if closes.contains(&c) { d -= 1; closer = true; }
+        if d == 0 && (every || closer) { return Some(Some(i + past as usize)); }
+    }
+    Some(None)
+}
+
+/// (open, close) of each outermost `{ }` group inside t[start..end].
+pub fn brace_groups(t: &[char], start: isize, end: isize) -> Option<Vec<Span>> {
+    if start < 0 || end > t.len() as isize { return None; }
+    let (mut d, mut opening, mut groups) = (0i64, -1isize, vec![]);
+    for i in start..end.max(start) {
+        match t[i as usize] {
+            '{' => { if d == 0 { opening = i; } d += 1; }
+            '}' => { d -= 1; if d == 0 && opening >= 0 { groups.push((opening as usize, i as usize)); } }
+            _ => {}
+        }
+    }
+    Some(groups)
+}
+
+/// Text after the last top-level `operator` (brackets `([{` balanced), or all of it.
+pub fn last_operand(t: &[char], op: &[char]) -> Option<Vec<char>> {
+    if op.is_empty() { return None; }
+    let (mut pos, mut last, mut d) = (0usize, 0usize, 0i64);
+    while pos < t.len() {
+        let c = t[pos];
+        if matches!(c, '(' | '[' | '{') { d += 1 }
+        else if matches!(c, ')' | ']' | '}') { d -= 1 }
+        else if d == 0 && c == op[0] && t[pos..].starts_with(op) { last = pos + op.len(); pos += op.len() - 1; }
+        pos += 1;
+    }
+    Some(t[last..].to_vec())
+}
+
+/// open_if, looking back no further than `floor` (inclusive).
+pub fn open_if_floor(t: &[char], closing: isize, floor: isize, left: &[char], right: &[char]) -> Option<Option<usize>> {
+    let (l, r) = one(left, right)?;
+    if closing >= t.len() as isize || floor < 0 { return None; }
+    let (mut d, mut i) = (0i64, closing);
+    while i >= floor {
+        let c = t[i as usize];
+        if c == r { d += 1 } else if c == l { d -= 1; if d == 0 { return Some(Some(i as usize)); } }
+        i -= 1;
+    }
+    Some(None)
+}
+
+/// One past the `;` ending the simple statement at `at`; none at a `{` or `}` outside `([`.
+pub fn simple_statement_end(t: &[char], at: isize) -> Option<Option<usize>> {
+    if at < 0 { return None; }
+    let mut d = 0i64;
+    for i in at as usize..t.len() {
+        let c = t[i];
+        if c == '(' || c == '[' { d += 1 }
+        else if c == ')' || c == ']' { d -= 1 }
+        else if d == 0 && (c == '{' || c == '}') { return Some(None); }
+        else if d == 0 && c == ';' { return Some(Some(i + 1)); }
+    }
+    Some(None)
+}
+
+/// One past the first `;` before `end` whose bracket depth is zero or below.
+pub fn statement_end_nonpositive(t: &[char], start: isize, end: isize) -> Option<Option<usize>> {
+    if start < 0 || end > t.len() as isize { return None; }
+    let mut d = 0i64;
+    for i in start..end.max(start) {
+        let c = t[i as usize];
+        match c { '(' | '[' | '{' => d += 1, ')' | ']' | '}' => d -= 1, _ => {} }
+        if c == ';' && d <= 0 { return Some(Some(i as usize + 1)); }
+    }
+    Some(None)
+}
+
+/// The `)` closing a group of depth 1 opened before `at`; none at `;`, `{`, `}` first.
+pub fn index_end(t: &[char], at: isize) -> Option<Option<usize>> {
+    if at < 0 { return None; }
+    let mut d = 1i64;
+    for i in at as usize..t.len() {
+        match t[i] {
+            '(' => d += 1,
+            ')' => { d -= 1; if d == 0 { return Some(Some(i)); } }
+            ';' | '{' | '}' => return Some(None),
+            _ => {}
+        }
+    }
+    Some(None)
+}
+
+/// Operand spans of the depth-0 `+` operators of t[start..end] (not `++`).
+pub fn top_plus(t: &[char], start: isize, end: isize) -> Option<Vec<Span>> {
+    if start < 0 || end > t.len() as isize || end < 0 { return None; }
+    let (mut begin, mut d, mut spans, n) = (start as usize, 0i64, vec![], t.len());
+    for at in start..end.max(start) {
+        let at = at as usize;
+        let c = t[at];
+        if c == '(' || c == '[' { d += 1 }
+        else if c == ')' || c == ']' { d -= 1 }
+        else if c == '+' && d == 0 {
+            let prev = if at == 0 { t[n - 1] } else { t[at - 1] };
+            if prev != '+' && (at + 1 >= n || t[at + 1] != '+') { spans.push((begin, at)); begin = at + 1; }
+        }
+    }
+    spans.push((begin, end as usize));
+    Some(spans)
+}
+
+/// Top-level comma-separated argument spans (`([` against `)]`); the last always.
+pub fn split_args_paren(t: &[char], start: isize, end: isize) -> Option<Vec<Span>> {
+    if start < 0 || end > t.len() as isize || end < 0 { return None; }
+    let (mut at, mut d, mut spans) = (start as usize, 0i64, vec![]);
+    for i in start..end.max(start) {
+        let i = i as usize;
+        match t[i] {
+            '(' | '[' => d += 1,
+            ')' | ']' => d -= 1,
+            ',' if d == 0 => { spans.push((at, i)); at = i + 1; }
+            _ => {}
+        }
+    }
+    spans.push((at, end as usize));
+    Some(spans)
+}
+
+/// argument_spans, the last span always kept (brackets `([{`).
+pub fn argument_spans_all(t: &[char], start: isize, end: isize) -> Option<Vec<Span>> {
+    if start < 0 || end > t.len() as isize || end < 0 { return None; }
+    let (mut begin, mut d, mut spans) = (start as usize, 0i64, vec![]);
+    for i in start..end.max(start) {
+        let i = i as usize;
+        let c = t[i];
+        match c { '(' | '[' | '{' => d += 1, ')' | ']' | '}' => d -= 1, _ => {} }
+        if c == ',' && d == 0 { spans.push((begin, i)); begin = i + 1; }
+    }
+    spans.push((begin, end as usize));
+    Some(spans)
+}
+
+/// Operand spans of a top-level sum in t[start..end] (`+` not `++` or `+=`); empty if it is no sum.
+pub fn sum_operands(t: &[char], start: isize, end: isize) -> Option<Vec<Span>> {
+    if start < 0 || end > t.len() as isize || end < 0 { return None; }
+    let (mut begin, mut d, mut parts, n) = (start as usize, 0i64, vec![], t.len());
+    for i in start..end.max(start) {
+        let i = i as usize;
+        let c = t[i];
+        if c == '(' || c == '[' { d += 1 } else if c == ')' || c == ']' { d -= 1 }
+        if d == 0 && c == '+' {
+            if i + 1 >= n { continue; }
+            if t[i + 1] == '+' || t[i + 1] == '=' { continue; }
+            if i > 0 && t[i - 1] == '+' { continue; }
+            parts.push((begin, i));
+            begin = i + 1;
+        }
+    }
+    if parts.is_empty() || d != 0 { return Some(vec![]); }
+    parts.push((begin, end as usize));
+    Some(parts)
+}
+
+/// First offset in t[begin..end] of `sep` at bracket depth 0, else -1.
+pub fn first_top(t: &[char], begin: isize, end: isize, sep: &[char]) -> Option<isize> {
+    if begin < 0 || end > t.len() as isize || sep.len() != 1 { return None; }
+    let mut d = 0i64;
+    for i in begin..end.max(begin) {
+        let c = t[i as usize];
+        match c { '(' | '[' | '{' => d += 1, ')' | ']' | '}' => d -= 1, _ => {} }
+        if d == 0 && c == sep[0] { return Some(i); }
+    }
+    Some(-1)
+}
+
+/// Offset of the first `==` outside `([` that is not part of `!==`, `<==`, `>===` or `===`.
+pub fn top_level_equal(t: &[char]) -> Option<usize> {
+    let n = t.len();
+    let mut d = 0i64;
+    for pos in 0..n.saturating_sub(1) {
+        let c = t[pos];
+        if c == '(' || c == '[' { d += 1 } else if c == ')' || c == ']' { d -= 1 }
+        if d == 0 && c == '=' && t[pos + 1] == '=' {
+            if pos == 0 { continue; }
+            if matches!(t[pos - 1], '!' | '<' | '>' | '=') { continue; }
+            if pos + 2 < n && t[pos + 2] == '=' { continue; }
+            return Some(pos);
+        }
+    }
+    None
+}
+
+/// First `:`, `)`, `]`, `;` or `,` outside any brackets from `at`; len if none.
+pub fn arm_end(t: &[char], at: isize) -> Option<usize> {
+    if at < 0 { return None; }
+    let mut d = 0i64;
+    for i in at as usize..t.len() {
+        let c = t[i];
+        if c == '(' || c == '[' { d += 1 }
+        else if c == ')' || c == ']' { if d == 0 { return Some(i); } d -= 1; }
+        else if d == 0 && matches!(c, ':' | ';' | ',') { return Some(i); }
+    }
+    Some(t.len())
+}
+
+/// Offsets of each `&&` outside `([`, overlapping ones included.
+pub fn and_cuts(t: &[char]) -> Vec<usize> {
+    let mut d = 0i64;
+    let mut cuts = vec![];
+    for at in 0..t.len().saturating_sub(1) {
+        let c = t[at];
+        if c == '(' || c == '[' { d += 1 } else if c == ')' || c == ']' { d -= 1 }
+        if d == 0 && c == '&' && t[at + 1] == '&' { cuts.push(at); }
+    }
+    cuts
+}
+
+/// t[start..end] with every nested block (and the braces) blanked.
+pub fn depth_text(t: &[char], start: isize, end: isize) -> Option<Vec<char>> {
+    if start < 0 || end > t.len() as isize { return None; }
+    let mut d = 0i64;
+    Some((start..end.max(start)).map(|i| match t[i as usize] {
+        '{' => { d += 1; ' ' }
+        '}' => { d -= 1; ' ' }
+        c => if d == 0 { c } else { ' ' },
+    }).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -50,6 +50,10 @@ BR = [("(", ")"), ("{", "}"), ("[", "]"), ("((", ")"), ("(", "("), ("", ")")]
 def gen(rng, name):
     n = rng.randint(0, 30)
     text = "".join(rng.choice(ALPHABET) for _ in range(n))
+    if name == "unwrap_parens" and rng.random() < .8:  # rarely starts with "(" otherwise
+        k = rng.randint(1, 3)
+        text = " " * rng.randint(0, 2) + "(" * k + text + ")" * rng.randint(1, 3) + " " * rng.randint(0, 2)
+        n = len(text)
     pos = lambda: rng.randint(-1, n + 1)
     inb = lambda: rng.randint(0, n)
     lo, hi = sorted((inb(), inb()))
@@ -66,26 +70,26 @@ def gen(rng, name):
         "last_statement_start": [hi, lo - 1], "split_statements": [lo, hi], "segments": [lo, hi],
         "argument_spans": [lo, hi], "top_level_flags": [pos()], "top_statements": [lo, hi],
         "split_top": [rng.choice(["&&", ",", ";", "", "x"]), rng.random() < .5], "statements_mixed": [lo, hi],
+        "unmatched_close": [pos(), *pair], "unwrap_parens": [], "close_pairs": [pos(), chars()[:3], chars()[:3], rng.random() < .5, rng.random() < .5],
+        "brace_groups": [lo, hi], "last_operand": [rng.choice(["&&", ",", "+", "", "x"])],
+        "open_if_floor": [rng.randint(-1, n - 1), rng.randint(-1, n), *pair], "simple_statement_end": [pos()],
+        "statement_end_nonpositive": [lo, hi], "index_end": [pos()], "top_plus": [lo, hi], "split_args_paren": [lo, hi],
+        "argument_spans_all": [lo, hi], "sum_operands": [lo, hi], "first_top": [lo, hi, rng.choice(",; =")],
+        "top_level_equal": [], "arm_end": [pos()], "and_cuts": [], "depth_text": [lo, hi],
         "paren_depth_table": [lo, hi], "conjuncts": [lo, hi], "statement_start_before": [rng.randint(0, n + 1), rng.randint(-2, n)],
     }[name]
     return text, spec
 
 
+WITH_MISS = {"close_if", "close_every", "close_if_past", "enclosing_end", "open_if", "open_every", "enclosing_open",
+             "statement_end", "unmatched_close", "close_pairs", "open_if_floor"}
+
+
 def cython(name, text, args):
-    fn = getattr(_scan, name)
-    if name in ("close_if", "close_every", "close_if_past", "enclosing_end", "open_if", "open_every", "enclosing_open",
-                "statement_end"):
-        args = [*args, None]
-        if name == "close_every":
-            args = [args[0], args[1], args[2], args[3], args[4], None] if False else args
+    if name in WITH_MISS:
+        args = [*args, None]  # `miss`: None, so a miss prints as "none"
     try:
-        if name == "close_every":
-            # (text, start, left, right, past, miss)
-            return fn(text, *args)
-        if name == "statement_end":
-            start, limit, opens, closes, past, stop_neg, miss = args
-            return fn(text, start, limit, opens, closes, past, stop_neg, miss)
-        return fn(text, *args)
+        return getattr(_scan, name)(text, *args)
     except TypeError as exc:  # the twin hook is unset in this process: the kernel handed over to it
         if "NoneType" in str(exc):
             return NotImplemented
@@ -109,7 +113,7 @@ def main():
         answers = got.stdout.split("\n")
         wrong = 0
         for (t, args), a in zip(rows, answers):
-            want = fmt(cython(name, t, args)) if name != "close" else fmt(cython(name, t, args))
+            want = fmt(cython(name, t, args))
             if want != a:
                 wrong += 1
                 if wrong <= 3:
