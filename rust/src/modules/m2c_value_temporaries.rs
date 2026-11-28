@@ -1,0 +1,418 @@
+//! m2c_value_temporaries.py: m2c's block temporaries holding memory reads and index arithmetic, written back at reads.
+//!
+//! `variants(source, name)` is total on valid `(str, str)` inputs and never returns `None`/`"ni"`.
+use super::c_scan::enclosing_block;
+use super::csource::{blank, find, find_char, rfind_char, strip, sub_with};
+use super::integer_repair_support::edit;
+use super::pattern_repairs::{close, finditer, re, re_m, rstrip, slice, Edit};
+use super::wave10_p_util::{gn, gspan};
+use super::wave3_m_util::find_sub;
+use super::{cs, escape, rx};
+use crate::pyre::Regex;
+use std::collections::BTreeSet;
+use std::sync::OnceLock;
+
+type Text = Vec<char>;
+const FAMILY: &str = "m2c_value_temporaries";
+const READBACK: &str = "m2c_value_temporaries_readback";
+const ID: &str = r"[A-Za-z_]\w*";
+
+fn is_not_call(s: &[char]) -> bool {
+    matches!(
+        s.iter().collect::<String>().as_str(),
+        "if" | "while" | "for" | "switch" | "return" | "sizeof" | "M2C_FIELD"
+    )
+}
+
+fn is_type_word(s: &[char]) -> bool {
+    matches!(
+        s.iter().collect::<String>().as_str(),
+        "s8" | "u8" | "s16" | "u16" | "s32" | "u32" | "int" | "char" | "void" | "struct" | "volatile" | "const"
+    )
+}
+
+fn is_narrow(s: &[char]) -> bool {
+    matches!(s.iter().collect::<String>().as_str(), "u8" | "s8" | "u16" | "s16")
+}
+
+fn re_call() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| re(&format!(r"(?<![\w.>])({ID})\s*\(")))
+}
+
+fn re_store_op() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| re(r"(?<![=!<>])(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--"))
+}
+
+fn re_ptr_paren() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| re(r"\(\s*\*"))
+}
+
+fn re_subscript_end() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| re(r"(?:\[[^\[\]]*\]\)*)\Z"))
+}
+
+fn re_id_end() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| re(&format!(r"({ID})\Z")))
+}
+
+fn re_decl() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| re_m(&format!(r"^[ \t]*(?P<type>{ID})(?:[ \t]+|[ \t]*\*+[ \t]*)(?P<name>{ID})[ \t]*;[ \t]*\n")))
+}
+
+fn re_bad_val() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| re(r"\+\+|--|(?<![=!<>])=(?!=)|\bvolatile\b"))
+}
+
+fn re_member_tail() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| re(r"->\s*(\w+)\)*$"))
+}
+
+fn re_word() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| re(&format!(r"(?<![\w])({ID})")))
+}
+
+fn re_simple_written() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| re(&format!(r"(?:\w+|&?{ID}\[[^\[\]]*\])\Z")))
+}
+
+fn re_deref_addr() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| re(&format!(r"\*\s*\(?&({ID}\[[^\[\]]*\])\)?")))
+}
+
+fn calls(text: &[char]) -> bool {
+    re_call()
+        .find_all(text)
+        .iter()
+        .any(|m| !is_not_call(&text[m[2].unwrap()..m[3].unwrap()]))
+}
+
+fn trim_end_space_paren(mut s: &[char]) -> &[char] {
+    while let Some(&c) = s.last() {
+        if c == ' ' || c == ')' {
+            s = &s[..s.len() - 1];
+        } else {
+            break;
+        }
+    }
+    s
+}
+
+fn stores(text: &[char]) -> Option<BTreeSet<Text>> {
+    let mut names = BTreeSet::new();
+    for m in re_store_op().find_all(text) {
+        let left = rstrip(&text[..m[0].unwrap()]);
+        let mark_pos = [';', '{', '}']
+            .into_iter()
+            .map(|c| rfind_char(left, c, left.len()))
+            .max()
+            .unwrap()
+            + 1;
+        let statement = strip(&left[mark_pos as usize..]);
+        if statement.starts_with(&['*'])
+            || (re_ptr_paren().match_at(statement, 0).is_some()
+                && find_sub(statement, &cs("->"), 0).is_none())
+        {
+            return None;
+        }
+        let mut lhs = trim_end_space_paren(left);
+        let mut count = 1usize;
+        while count > 0 && lhs.ends_with(&[']']) {
+            if let Some(sub_m) = re_subscript_end().search(lhs, 0) {
+                lhs = &lhs[..sub_m[0].unwrap()];
+                count = 1;
+            } else {
+                count = 0;
+            }
+            lhs = trim_end_space_paren(lhs);
+        }
+        if let Some(nm) = re_id_end().search(lhs, 0) {
+            names.insert(lhs[nm[2].unwrap()..nm[3].unwrap()].to_vec());
+        }
+    }
+    Some(names)
+}
+
+fn block_end(clean: &[char], position: usize, end: usize) -> usize {
+    let opening = enclosing_block(clean, position as isize, 0).unwrap_or(-1);
+    let closing = if opening >= 0 {
+        close(clean, opening as usize, '{', '}')
+    } else {
+        None
+    };
+    closing.map_or(end, |c| if c > 0 { c - 1 } else { end })
+}
+
+fn statement_start(clean: &[char], position: usize) -> usize {
+    let pos = [';', '{', '}']
+        .into_iter()
+        .map(|c| rfind_char(clean, c, position))
+        .max()
+        .unwrap()
+        + 1;
+    pos as usize
+}
+
+fn kept(clean: &[char], start: usize, read: usize, words: &BTreeSet<Text>) -> bool {
+    let between = slice(clean, start, start.max(statement_start(clean, read)));
+    if calls(between) {
+        return false;
+    }
+    let Some(stored) = stores(between) else {
+        return false;
+    };
+    words.iter().all(|w| !stored.contains(w))
+}
+
+fn one(source: &[char], name: &[char], readback: bool) -> Option<Text> {
+    let span = find(source, name)?;
+    let clean = blank(source);
+    let opening = find_char(&clean[..span.1], '{', span.0);
+    let end = if opening >= 0 {
+        close(&clean, opening as usize, '{', '}')
+    } else {
+        None
+    }?;
+    if end == 0 {
+        return None;
+    }
+    let opening = opening as usize;
+
+    let arrow = cs("->");
+    for declared in finditer(re_decl(), &clean, opening, end) {
+        let local = gn(&clean, &declared, re_decl(), "name");
+        let kind = gn(&clean, &declared, re_decl(), "type");
+        if kind == cs("return") || kind == cs("goto") || kind == cs("volatile") {
+            continue;
+        }
+        let esc_local = escape(&local);
+        let sets_re = rx(
+            &[
+                &cs(r"^[ \t]*"),
+                &esc_local,
+                &cs(r"[ \t]*=(?!=)\s*(?P<value>[^;{}]+);[ \t]*\n"),
+            ],
+            crate::pyre::MULTILINE,
+        );
+        let sets: Vec<Vec<Option<usize>>> = sets_re
+            .find_all(&clean[..end])
+            .into_iter()
+            .filter(|s| s[0].unwrap() > opening)
+            .collect();
+        if sets.is_empty() {
+            continue;
+        }
+
+        let decl_s = declared[0].unwrap();
+        let decl_e = declared[1].unwrap();
+        let read_re = rx(&[&cs(r"(?<![\w.>])"), &esc_local, &cs(r"\b")], 0);
+        let reads: Vec<(usize, usize)> = read_re
+            .find_all(&clean[..end])
+            .into_iter()
+            .filter_map(|m| {
+                let ms = m[0].unwrap();
+                let me = m[1].unwrap();
+                if ms > opening
+                    && !(decl_s <= ms && ms < decl_e)
+                    && !sets.iter().any(|s| {
+                        let vs = gspan(s, &sets_re, "value").unwrap().0;
+                        s[0].unwrap() <= ms && ms < vs
+                    })
+                {
+                    Some((ms, me))
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        let bad_local_re = rx(
+            &[
+                &cs(r"(?:\+\+|--|(?<![&\w)\]])&)\s*"),
+                &esc_local,
+                &cs(r"\b|(?<![\w.>])"),
+                &esc_local,
+                &cs(r"\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)"),
+            ],
+            0,
+        );
+        if bad_local_re.search(&clean[opening..end], 0).is_some() {
+            continue;
+        }
+
+        let mut edits: Vec<Edit> = vec![(decl_s, decl_e, vec![])];
+        let mut covered: BTreeSet<usize> = BTreeSet::new();
+        let mut failed = false;
+
+        for (number, assigned) in sets.iter().enumerate() {
+            let (val_s, val_e) = gspan(assigned, &sets_re, "value").unwrap();
+            let assign_s = assigned[0].unwrap();
+            let assign_e = assigned[1].unwrap();
+            let value = strip(&clean[val_s..val_e]);
+            if calls(value)
+                || re_bad_val().search(value, 0).is_some()
+                || read_re.search(value, 0).is_some()
+            {
+                failed = true;
+                break;
+            }
+            if is_narrow(&kind) {
+                let Some(mem) = re_member_tail().search(value, 0) else {
+                    failed = true;
+                    break;
+                };
+                let member = &value[mem[2].unwrap()..mem[3].unwrap()];
+                if rx(&[&cs(r"\b"), &kind, &cs(r"\s+"), &escape(member), &cs(r"\s*;")], 0)
+                    .search(&clean, 0)
+                    .is_none()
+                {
+                    failed = true;
+                    break;
+                }
+            }
+            let words: BTreeSet<Text> = re_word()
+                .find_all(value)
+                .into_iter()
+                .map(|m| value[m[2].unwrap()..m[3].unwrap()].to_vec())
+                .filter(|w| !is_type_word(w))
+                .collect();
+            let mut stop = block_end(&clean, assign_e, end);
+            if number + 1 < sets.len() {
+                stop = stop.min(sets[number + 1][0].unwrap());
+            }
+            let written_raw = strip(slice(source, val_s, val_e));
+            let written = if re_simple_written().match_at(written_raw, 0).is_some()
+                || (written_raw.starts_with(&['('])
+                    && close(written_raw, 0, '(', ')') == Some(written_raw.len()))
+            {
+                written_raw.to_vec()
+            } else {
+                let mut wrapped = vec!['('];
+                wrapped.extend_from_slice(written_raw);
+                wrapped.push(')');
+                wrapped
+            };
+
+            let mut store_hits: Vec<(usize, usize, usize, Text)> = vec![];
+            if readback {
+                let store_re = rx(
+                    &[
+                        &cs(r"^[ \t]*(?P<to>[^;{}\n]*->\s*(?P<member>\w+)\)?)[ \t]*=[ \t]*(?:\(\s*s32\s*\)\s*)?"),
+                        &esc_local,
+                        &cs(r"\s*;"),
+                    ],
+                    crate::pyre::MULTILINE,
+                );
+                for s in store_re.find_all(&clean[..stop]) {
+                    if s[0].unwrap() >= assign_e {
+                        let (ts, te) = gspan(&s, &store_re, "to").unwrap();
+                        let mem = gn(&clean, &s, &store_re, "member");
+                        store_hits.push((s[1].unwrap(), ts, te, mem));
+                    }
+                }
+            }
+
+            edits.push((assign_s, assign_e, vec![]));
+            for &(rs, re_pos) in &reads {
+                if !(assign_e <= rs && rs < stop) {
+                    continue;
+                }
+                let mut new_text = written.clone();
+                for &(store_e, to_s, to_e, ref mem) in &store_hits {
+                    if store_e <= rs && rs <= block_end(&clean, store_e, end) {
+                        let mut mset = BTreeSet::new();
+                        mset.insert(mem.clone());
+                        if kept(&clean, store_e, rs, &mset) {
+                            new_text = strip(slice(source, to_s, to_e)).to_vec();
+                            break;
+                        }
+                    }
+                }
+                if new_text == written && !kept(&clean, assign_e, rs, &words) {
+                    failed = true;
+                    break;
+                }
+                edits.push((rs, re_pos, new_text));
+                covered.insert(rs);
+            }
+            if failed {
+                break;
+            }
+        }
+        let _ = arrow;
+        if !failed && covered.len() == reads.len() && reads.iter().all(|&(rs, _)| covered.contains(&rs)) {
+            let text = edit(source, &edits);
+            return Some(sub_with(re_deref_addr(), &text, |t, m| {
+                t[m[2].unwrap()..m[3].unwrap()].to_vec()
+            }));
+        }
+    }
+    None
+}
+
+fn all(source: &[char], name: &[char], readback: bool) -> Option<Text> {
+    let mut text = source.to_vec();
+    let mut changed = 0usize;
+    for _ in 0..40 {
+        let Some(step) = one(&text, name, readback) else {
+            break;
+        };
+        text = step;
+        changed += 1;
+    }
+    if changed > 1 {
+        Some(text)
+    } else {
+        None
+    }
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let mut result: Vec<(String, Text)> = vec![];
+    for (family, readback) in [(READBACK, true), (FAMILY, false)] {
+        if let Some(text) = all(source, name, readback) {
+            if !result.iter().any(|(_, t)| t == &text) {
+                result.push((family.to_string(), text));
+            }
+        }
+    }
+    result
+}
+
+fn is_valid_wire_str(s: &str) -> bool {
+    if super::fmt::s(&[]) == "u:" {
+        return s.starts_with("u:");
+    }
+    if s == "-" || s.starts_with("u:") {
+        return true;
+    }
+    if s == "none" || s.starts_with('[') || s.starts_with('(') {
+        return false;
+    }
+    s.split('.')
+        .all(|h| !h.is_empty() && u32::from_str_radix(h, 16).ok().and_then(char::from_u32).is_some())
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "m2c_value_temporaries.variants" => {
+            if a.len() < 2 || !is_valid_wire_str(a[0]) || !is_valid_wire_str(a[1]) {
+                return Some("ni".to_string());
+            }
+            let res = variants(&text(a[0]), &text(a[1]));
+            Some(list(&res, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
+        }
+        _ => None,
+    }
+}
