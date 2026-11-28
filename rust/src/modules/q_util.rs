@@ -65,3 +65,17 @@ pub fn cat(parts: &[&[char]]) -> Text {
 pub fn splice(t: &[char], a: usize, b: usize, new: &[char]) -> Text {
     cat(&[&t[..a], new, &t[b..]])
 }
+
+/// `t[a:b].strip()` with Python's whitespace.
+pub fn strip(t: &[char]) -> &[char] {
+    let a = t.iter().position(|&c| !crate::scan::py_isspace(c)).unwrap_or(t.len());
+    let b = t.iter().rposition(|&c| !crate::scan::py_isspace(c)).map_or(a, |p| p + 1);
+    &t[a..b]
+}
+
+/// `t[:a] + new + t[b:]` with Python's clamping of slices.
+pub fn splice_py(t: &[char], a: usize, b: usize, new: &[char]) -> Text {
+    let head = &t[..a.min(t.len())];
+    let tail: &[char] = if b >= t.len() { &[] } else { &t[b..] };
+    cat(&[head, new, tail])
+}
