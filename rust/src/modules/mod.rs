@@ -21,6 +21,7 @@ pub mod asm_member_view;
 pub mod asm_symbol_read_width;
 pub mod assignment_run_move;
 pub mod block_held_pointer;
+pub mod boot_variable_literal;
 pub mod branch_slot_scope;
 pub mod byte_field_macros;
 pub mod c_scan;
@@ -90,6 +91,7 @@ pub mod global_copy_forward;
 pub mod global_offset_records;
 pub mod global_pointer_record;
 pub mod global_read_record;
+pub mod global_read_store_copy;
 pub mod global_site_forms;
 pub mod global_store_forward;
 pub mod goto_tail_order_repairs;
@@ -107,6 +109,7 @@ pub mod hardware_operation_repairs;
 pub mod held_symbol_pointer;
 pub mod held_symbol_store_pointer;
 pub mod helper_live_arguments;
+pub mod identical_arm_collapse_repairs;
 pub mod identical_run_goto;
 pub mod indexed_record_stores;
 pub mod init_store_before_loads;
@@ -161,9 +164,11 @@ pub mod measured_kmc_call_counter;
 pub mod measured_kmc_event_field_order;
 pub mod measured_kmc_field_pointer;
 pub mod measured_kmc_indexed_byte_table;
+pub mod measured_kmc_packed_bits;
 pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
 pub mod measured_packing_stage;
+pub mod measured_saved_pointer_copy;
 pub mod member_immediate_signedness;
 pub mod minimum_result_copy;
 pub mod mips;
@@ -197,6 +202,7 @@ pub mod mmio_repairs;
 pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
+pub mod narrow_negate_multiply;
 pub mod narrow_shift_repairs;
 pub mod narrow_sum_operand_cast;
 pub mod narrow_sum_unsigned_constant;
@@ -254,6 +260,7 @@ pub mod settile_clamp_locals;
 pub mod shared_operand_remainders;
 pub mod shared_product_local;
 pub mod shared_value_spellings;
+pub mod shift_pair_return_cast;
 pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
@@ -262,6 +269,7 @@ pub mod stack_word_half_read;
 pub mod step_into_both_arms;
 pub mod storage_scope_repairs;
 pub mod store_flag_compare_inline;
+pub mod store_reload_volatile;
 pub mod stored_address_write;
 pub mod stored_field_local_value;
 pub mod stored_pointer_read_repairs;
@@ -275,6 +283,7 @@ pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod table_slot_self_stage;
+pub mod target_sum_before_flag;
 pub mod temporary_repairs;
 pub mod ternary_call_arms;
 pub mod ternary_min_max_orientation;
@@ -304,15 +313,6 @@ pub mod word_byte_loop_carrier;
 pub mod word_pair_doubleword_store;
 pub mod wrap_reread_member;
 pub mod wrapper_boundary_shift;
-pub mod narrow_negate_multiply;
-pub mod measured_saved_pointer_copy;
-pub mod store_reload_volatile;
-pub mod shift_pair_return_cast;
-pub mod measured_kmc_packed_bits;
-pub mod identical_arm_collapse_repairs;
-pub mod boot_variable_literal;
-pub mod global_read_store_copy;
-pub mod target_sum_before_flag;
 pub mod zero_conversion_scope;
 pub mod zero_guard_local;
 pub mod zero_index_member;
@@ -330,21 +330,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| arm_constant_pair::dispatch(name, args))
         .or_else(|| arm_index_offsets::dispatch(name, args))
         .or_else(|| arm_store_sink::dispatch(name, args))
-        .or_else(|| target_sum_before_flag::dispatch(name, args))
-        .or_else(|| global_read_store_copy::dispatch(name, args))
-        .or_else(|| boot_variable_literal::dispatch(name, args))
-        .or_else(|| identical_arm_collapse_repairs::dispatch(name, args))
-        .or_else(|| measured_kmc_packed_bits::dispatch(name, args))
-        .or_else(|| shift_pair_return_cast::dispatch(name, args))
-        .or_else(|| store_reload_volatile::dispatch(name, args))
-        .or_else(|| measured_saved_pointer_copy::dispatch(name, args))
-        .or_else(|| narrow_negate_multiply::dispatch(name, args))
         .or_else(|| arm_value_sink::dispatch(name, args))
         .or_else(|| array_pointer_local_inline::dispatch(name, args))
         .or_else(|| asm_member_view::dispatch(name, args))
         .or_else(|| asm_symbol_read_width::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| block_held_pointer::dispatch(name, args))
+        .or_else(|| boot_variable_literal::dispatch(name, args))
         .or_else(|| branch_slot_scope::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
@@ -413,6 +405,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_offset_records::dispatch(name, args))
         .or_else(|| global_pointer_record::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
+        .or_else(|| global_read_store_copy::dispatch(name, args))
         .or_else(|| global_site_forms::dispatch(name, args))
         .or_else(|| global_store_forward::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
@@ -430,6 +423,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| held_symbol_pointer::dispatch(name, args))
         .or_else(|| held_symbol_store_pointer::dispatch(name, args))
         .or_else(|| helper_live_arguments::dispatch(name, args))
+        .or_else(|| identical_arm_collapse_repairs::dispatch(name, args))
         .or_else(|| identical_run_goto::dispatch(name, args))
         .or_else(|| indexed_record_stores::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
@@ -483,9 +477,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_event_field_order::dispatch(name, args))
         .or_else(|| measured_kmc_field_pointer::dispatch(name, args))
         .or_else(|| measured_kmc_indexed_byte_table::dispatch(name, args))
+        .or_else(|| measured_kmc_packed_bits::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
         .or_else(|| measured_packing_stage::dispatch(name, args))
+        .or_else(|| measured_saved_pointer_copy::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
@@ -519,6 +515,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
+        .or_else(|| narrow_negate_multiply::dispatch(name, args))
         .or_else(|| narrow_shift_repairs::dispatch(name, args))
         .or_else(|| narrow_sum_operand_cast::dispatch(name, args))
         .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
@@ -575,6 +572,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shared_operand_remainders::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
         .or_else(|| shared_value_spellings::dispatch(name, args))
+        .or_else(|| shift_pair_return_cast::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shift_store_interleave::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
@@ -583,6 +581,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| step_into_both_arms::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
+        .or_else(|| store_reload_volatile::dispatch(name, args))
         .or_else(|| stored_address_write::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| stored_pointer_read_repairs::dispatch(name, args))
@@ -596,6 +595,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| table_slot_self_stage::dispatch(name, args))
+        .or_else(|| target_sum_before_flag::dispatch(name, args))
         .or_else(|| temporary_repairs::dispatch(name, args))
         .or_else(|| ternary_call_arms::dispatch(name, args))
         .or_else(|| ternary_min_max_orientation::dispatch(name, args))
