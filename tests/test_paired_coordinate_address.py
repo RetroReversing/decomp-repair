@@ -44,6 +44,7 @@ def test_declines_effects_volatile_and_ambiguous_types():
     assert not variants(SOURCE.replace('    draw(', '    Obj objects[4];\n    draw('), 'f', HEADER, FLAGS)
     assert not variants(SOURCE, 'f', HEADER + '\n#define index other', FLAGS)
     assert not variants(SOURCE, 'f', HEADER + '\n#define arg1 evil', FLAGS)
+    assert not variants(SOURCE.replace('s32 arg1,', 'VS arg1,'), 'f', HEADER + '\ntypedef volatile s32 VS;', FLAGS)
     assert not variants(SOURCE.replace('#define OBJ objects', '#define OBJ objects\n#undef OBJ'), 'f', HEADER, FLAGS)
     assert not variants(SOURCE, 'f', HEADER + '\ntypedef volatile u16 V; extern V *strings[];', FLAGS)
     assert not variants(SOURCE, 'f', HEADER.replace('unsigned short u16', 'volatile unsigned short u16'), FLAGS)

@@ -38,6 +38,9 @@ def _byte_record_index(index, source, header, macros, active):
     if any(len(re.findall(rf'(?m)^\s*#\s*define\s+{re.escape(n)}\b', source)) != 1 for n in (outer, obj[1])):
         return False
     array = re.fullmatch(rf'\s*({IDENT})\s*', macros[obj[1]][1])
+    volatile_types = qualified_types(source + '\n' + header)
+    if any(re.search(rf'\b{re.escape(t)}\s+\**\s*{re.escape(obj[2])}\b', active) for t in volatile_types):
+        return False
     if not array or obj[2] in macros or array[1] in macros or any(re.search(rf'(?m)^\s*#\s*define\s+{re.escape(n)}\b', header) for n in (outer, obj[1])):
         return False
     shadow = rf'\b{IDENT}(?:\s+\**\s*|\s*\*+\s*){re.escape(array[1])}\s*(?=[;=,\[)]|$)'
