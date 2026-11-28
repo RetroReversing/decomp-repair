@@ -244,6 +244,7 @@ pub mod init_placement_repairs;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod inline_param_byte_copy;
+pub mod inplace_field_copy;
 pub mod integer_abi;
 pub mod integer_address_store_drafts;
 pub mod integer_first_call_address;
@@ -925,6 +926,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| inline_param_byte_copy::dispatch(name, args))
+        .or_else(|| inplace_field_copy::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| integer_address_store_drafts::dispatch(name, args))
         .or_else(|| integer_first_call_address::dispatch(name, args))
