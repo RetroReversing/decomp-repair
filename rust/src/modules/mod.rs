@@ -19,6 +19,7 @@ pub mod adjacent_cast_store_swap;
 pub mod adjacent_halfword_fields;
 pub mod aligned_relocation_names;
 pub mod argument_loop_split;
+pub mod argument_weight_scope;
 pub mod arm_block_support;
 pub mod arm_constant_fence_local;
 pub mod arm_constant_pair;
@@ -109,6 +110,7 @@ pub mod comma_flag_condition_repairs;
 pub mod comma_temporary_repairs;
 pub mod command_post_increment;
 pub mod compare_bias_fold;
+pub mod compare_load_sign;
 pub mod compare_load_weight;
 pub mod compare_narrow_move;
 pub mod compare_operand_stage;
@@ -235,6 +237,7 @@ pub mod gbi_block_cursor;
 pub mod gbi_opcode_first;
 pub mod gbi_post_increment;
 pub mod global_argument_address_stage;
+pub mod global_base_before_index;
 pub mod global_byte_run_struct;
 pub mod global_copy_forward;
 pub mod global_identity_repairs;
@@ -292,6 +295,7 @@ pub mod identical_arm_collapse_repairs;
 pub mod identical_arm_scope;
 pub mod identical_arm_split;
 pub mod identical_run_goto;
+pub mod identical_statement_comove;
 pub mod identical_tail_store_mode;
 pub mod ido_indirect_event;
 pub mod immediate_scratch_inline;
@@ -325,6 +329,7 @@ pub mod labeled_store_scope;
 pub mod large_switch_drafts;
 pub mod last_byte_mask_repairs;
 pub mod last_use_double_in_place;
+pub mod last_use_shift_in_place;
 pub mod later_local_operations;
 pub mod later_local_phases;
 pub mod later_test_sum_stage;
@@ -368,6 +373,7 @@ pub mod loop_constant_holder;
 pub mod loop_counter_own;
 pub mod loop_entry_reload;
 pub mod loop_exit_value_block;
+pub mod loop_global_base;
 pub mod loop_global_bound_member_store;
 pub mod loop_goto_form;
 pub mod loop_index_cast_strip;
@@ -414,6 +420,7 @@ pub mod measured_byte_fallback_return;
 pub mod measured_byte_global_branch;
 pub mod measured_byte_loop_key;
 pub mod measured_byte_search_loop;
+pub mod measured_call_stride;
 pub mod measured_callback_repairs;
 pub mod measured_case_float_sign;
 pub mod measured_command_word_schedule;
@@ -686,6 +693,7 @@ pub mod staged_float_negation;
 pub mod staged_narrow_clamp;
 pub mod staged_narrow_store_repairs;
 pub mod staged_store_inline;
+pub mod stale_symbol_pointer;
 pub mod statement_weight_scope;
 pub mod step_into_both_arms;
 pub mod step_into_definition;
@@ -719,6 +727,7 @@ pub mod switch_default_join_skip;
 pub mod switch_default_tail_repairs;
 pub mod switch_empty_case;
 pub mod switch_if_chain;
+pub mod switch_join_condition;
 pub mod switch_offset_table;
 pub mod switch_range_repairs;
 pub mod switch_range_trim;
@@ -831,6 +840,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| adjacent_halfword_fields::dispatch(name, args))
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| argument_loop_split::dispatch(name, args))
+        .or_else(|| argument_weight_scope::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_fence_local::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
@@ -921,6 +931,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| comma_temporary_repairs::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compare_bias_fold::dispatch(name, args))
+        .or_else(|| compare_load_sign::dispatch(name, args))
         .or_else(|| compare_load_weight::dispatch(name, args))
         .or_else(|| compare_narrow_move::dispatch(name, args))
         .or_else(|| compare_operand_stage::dispatch(name, args))
@@ -1046,6 +1057,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| gbi_opcode_first::dispatch(name, args))
         .or_else(|| gbi_post_increment::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
+        .or_else(|| global_base_before_index::dispatch(name, args))
         .or_else(|| global_byte_run_struct::dispatch(name, args))
         .or_else(|| global_copy_forward::dispatch(name, args))
         .or_else(|| global_identity_repairs::dispatch(name, args))
@@ -1103,6 +1115,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| identical_arm_scope::dispatch(name, args))
         .or_else(|| identical_arm_split::dispatch(name, args))
         .or_else(|| identical_run_goto::dispatch(name, args))
+        .or_else(|| identical_statement_comove::dispatch(name, args))
         .or_else(|| identical_tail_store_mode::dispatch(name, args))
         .or_else(|| ido_indirect_event::dispatch(name, args))
         .or_else(|| immediate_scratch_inline::dispatch(name, args))
@@ -1135,6 +1148,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| large_switch_drafts::dispatch(name, args))
         .or_else(|| last_byte_mask_repairs::dispatch(name, args))
         .or_else(|| last_use_double_in_place::dispatch(name, args))
+        .or_else(|| last_use_shift_in_place::dispatch(name, args))
         .or_else(|| later_local_operations::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| later_test_sum_stage::dispatch(name, args))
@@ -1178,6 +1192,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_counter_own::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_exit_value_block::dispatch(name, args))
+        .or_else(|| loop_global_base::dispatch(name, args))
         .or_else(|| loop_global_bound_member_store::dispatch(name, args))
         .or_else(|| loop_goto_form::dispatch(name, args))
         .or_else(|| loop_index_cast_strip::dispatch(name, args))
@@ -1224,6 +1239,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_byte_global_branch::dispatch(name, args))
         .or_else(|| measured_byte_loop_key::dispatch(name, args))
         .or_else(|| measured_byte_search_loop::dispatch(name, args))
+        .or_else(|| measured_call_stride::dispatch(name, args))
         .or_else(|| measured_callback_repairs::dispatch(name, args))
         .or_else(|| measured_case_float_sign::dispatch(name, args))
         .or_else(|| measured_command_word_schedule::dispatch(name, args))
@@ -1495,6 +1511,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| staged_narrow_clamp::dispatch(name, args))
         .or_else(|| staged_narrow_store_repairs::dispatch(name, args))
         .or_else(|| staged_store_inline::dispatch(name, args))
+        .or_else(|| stale_symbol_pointer::dispatch(name, args))
         .or_else(|| statement_weight_scope::dispatch(name, args))
         .or_else(|| step_into_both_arms::dispatch(name, args))
         .or_else(|| step_into_definition::dispatch(name, args))
@@ -1528,6 +1545,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| switch_default_tail_repairs::dispatch(name, args))
         .or_else(|| switch_empty_case::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
+        .or_else(|| switch_join_condition::dispatch(name, args))
         .or_else(|| switch_offset_table::dispatch(name, args))
         .or_else(|| switch_range_repairs::dispatch(name, args))
         .or_else(|| switch_range_trim::dispatch(name, args))
