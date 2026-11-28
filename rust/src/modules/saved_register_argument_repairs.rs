@@ -5,6 +5,19 @@ use super::pattern_repairs::{close, close_paren, group, re, re_m, rstrip, slice}
 use super::cs;
 use std::collections::{BTreeMap, BTreeSet};
 
+type Regs = Vec<(u32, Vec<char>)>;
+
+fn put(m: &mut Regs, k: u32, v: Vec<char>) {
+    match m.iter_mut().find(|e| e.0 == k) {
+        Some(e) => e.1 = v,
+        None => m.push((k, v)),
+    }
+}
+
+fn drop_key(m: &mut Regs, k: u32) {
+    m.retain(|e| e.0 != k);
+}
+
 type Text = Vec<char>;
 const FAMILY: &str = "saved_register_argument";
 const IDENT: &str = r"[A-Za-z_]\w*";
@@ -44,10 +57,10 @@ fn arg_reg(t: &[char]) -> Option<u32> {
 
 /// `passed(asm)`: for each `jal`, in order, the arguments copied from a saved register that holds a symbol's address
 /// (callee in first-seen order).
-pub fn passed(asm: &[char]) -> Vec<(Text, Vec<BTreeMap<u32, Text>>)> {
+pub fn passed(asm: &[char]) -> Vec<(Text, Vec<Regs>)> {
     let mut holds: BTreeMap<Text, Text> = BTreeMap::new();
-    let mut found: Vec<(Text, Vec<BTreeMap<u32, Text>>)> = vec![];
-    let mut setting: BTreeMap<u32, Text> = BTreeMap::new();
+    let mut found: Vec<(Text, Vec<Regs>)> = vec![];
+    let mut setting: Regs = vec![];
     let insns = instructions(asm);
     let lo = re(&format!(r"%lo\(({IDENT})\)"));
     for (i, (op, ops)) in insns.iter().enumerate() {
@@ -60,15 +73,15 @@ pub fn passed(asm: &[char]) -> Vec<(Text, Vec<BTreeMap<u32, Text>>)> {
             holds.remove(&ops[0]);
         }
         if opn == "move" && ops.len() == 2 && arg_reg(&ops[0]).is_some() && holds.contains_key(&ops[1]) {
-            setting.insert(arg_reg(&ops[0]).unwrap(), holds[&ops[1]].clone());
+            put(&mut setting, arg_reg(&ops[0]).unwrap(), holds[&ops[1]].clone());
         } else if !ops.is_empty() && arg_reg(&ops[0]).is_some() {
-            setting.remove(&arg_reg(&ops[0]).unwrap());
+            drop_key(&mut setting, arg_reg(&ops[0]).unwrap());
         }
         if opn == "jal" && !ops.is_empty() {
             if i + 1 < insns.len() {
                 let (d_op, d_ops) = &insns[i + 1];
                 if *d_op == cs("move") && d_ops.len() == 2 && arg_reg(&d_ops[0]).is_some() && holds.contains_key(&d_ops[1]) {
-                    setting.insert(arg_reg(&d_ops[0]).unwrap(), holds[&d_ops[1]].clone());
+                    put(&mut setting, arg_reg(&d_ops[0]).unwrap(), holds[&d_ops[1]].clone());
                 }
             }
             match found.iter_mut().find(|f| f.0 == ops[0]) {
@@ -137,8 +150,9 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Str
             let closing = close_paren(&clean, paren)?;
             let inside = strip(slice(&clean, paren + 1, closing - 1));
             let count = if inside.is_empty() { 0 } else { split_count(inside) } as u32;
-            let extra: Vec<&Text> = regs.iter().filter(|(k, _)| **k >= count).map(|(_, v)| v).collect();
-            let keys: Vec<u32> = regs.keys().filter(|k| **k >= count).copied().collect();
+            let sorted: BTreeMap<u32, &Text> = regs.iter().map(|(k, v)| (*k, v)).collect();
+            let extra: Vec<&Text> = sorted.iter().filter(|(k, _)| **k >= count).map(|(_, v)| *v).collect();
+            let keys: Vec<u32> = sorted.keys().filter(|k| **k >= count).copied().collect();
             if extra.is_empty() || keys != (count..count + extra.len() as u32).collect::<Vec<_>>() {
                 continue;
             }
@@ -179,7 +193,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             format!(
                 "[{},{}]",
                 s(callee),
-                list(runs, |m| list(&m.iter().collect::<Vec<_>>(), |(k, v)| format!("[{k},{}]", s(v))))
+                list(runs, |m| list(m, |(k, v)| format!("[{k},{}]", s(v))))
             )
         })),
         _ => None,
