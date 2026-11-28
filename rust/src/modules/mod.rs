@@ -261,6 +261,16 @@ pub mod wrapper_boundary_shift;
 pub mod zero_conversion_scope;
 pub mod zero_guard_local;
 pub mod zero_index_member;
+pub mod wave5_l_util;
+pub mod reloaded_global_repairs;
+pub mod measured_kmc_varbyte_accumulator;
+pub mod product_temporary_repairs;
+pub mod private_record_padding;
+pub mod neighbour_store_spelling;
+pub mod narrowed_only_local;
+pub mod copy_back_drop;
+pub mod callee_narrow_return;
+pub mod measured_guarded_index;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
@@ -516,4 +526,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| zero_conversion_scope::dispatch(name, args))
         .or_else(|| zero_guard_local::dispatch(name, args))
         .or_else(|| zero_index_member::dispatch(name, args))
+        .or_else(|| reloaded_global_repairs::dispatch(name, args))
+        .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
+        .or_else(|| product_temporary_repairs::dispatch(name, args))
+        .or_else(|| private_record_padding::dispatch(name, args))
+        .or_else(|| neighbour_store_spelling::dispatch(name, args))
+        .or_else(|| narrowed_only_local::dispatch(name, args))
+        .or_else(|| copy_back_drop::dispatch(name, args))
+        .or_else(|| callee_narrow_return::dispatch(name, args))
+        .or_else(|| measured_guarded_index::dispatch(name, args))
 }
