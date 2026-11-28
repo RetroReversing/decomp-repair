@@ -531,6 +531,7 @@ pub mod store_value_first_repairs;
 pub mod byte_read_casts;
 pub mod entry_constant_local;
 pub mod table_base_stage;
+pub mod ternary_clamp_split;
 pub mod word_pair_doubleword_store;
 pub mod wrap_reread_member;
 pub mod wrapper_boundary_shift;
@@ -546,6 +547,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
+        .or_else(|| ternary_clamp_split::dispatch(name, args))
         .or_else(|| table_base_stage::dispatch(name, args))
         .or_else(|| entry_constant_local::dispatch(name, args))
         .or_else(|| byte_read_casts::dispatch(name, args))
