@@ -537,6 +537,7 @@ pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
 pub mod sdk_shape_repairs;
+pub mod selected_argument_call_split;
 pub mod self_mask_split;
 pub mod sentinel_local_inline;
 pub mod sentinel_local_repairs;
@@ -1211,6 +1212,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
         .or_else(|| scoped_global_reset::dispatch(name, args))
         .or_else(|| sdk_shape_repairs::dispatch(name, args))
+        .or_else(|| selected_argument_call_split::dispatch(name, args))
         .or_else(|| self_mask_split::dispatch(name, args))
         .or_else(|| sentinel_local_inline::dispatch(name, args))
         .or_else(|| sentinel_local_repairs::dispatch(name, args))
