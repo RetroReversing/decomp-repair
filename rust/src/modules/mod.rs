@@ -76,6 +76,7 @@ pub mod clamp_barrier_repairs;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
 pub mod clamp_result_operand_reuse;
+pub mod clamp_zero_idiom;
 pub mod combined_store_repairs;
 pub mod comma_decrement_test;
 pub mod comma_temporary_repairs;
@@ -88,6 +89,7 @@ pub mod compound_or_goto_ladder;
 pub mod compound_pair_swap;
 pub mod computed_compare_flip;
 pub mod condition_table_anchor;
+pub mod condition_value_local;
 pub mod condition_value_reuse;
 pub mod conditional_ternary_repairs;
 pub mod conjunct_reguard;
@@ -270,6 +272,7 @@ pub mod load_add_in_place;
 pub mod load_pair_repairs;
 pub mod load_scale_fold;
 pub mod load_stage_before_store;
+pub mod load_store_order_repairs;
 pub mod load_sum_split;
 pub mod loaded_pointee_width;
 pub mod loaded_search_fold;
@@ -606,6 +609,7 @@ pub mod switch_range_trim;
 pub mod switch_tables;
 pub mod switch_variable_split_repairs;
 pub mod symbol_base_unwrap;
+pub mod symbol_block_copy;
 pub mod symbol_byte_index_same_size;
 pub mod symbol_field_array;
 pub mod symbol_high_half_read;
@@ -758,6 +762,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
         .or_else(|| clamp_result_operand_reuse::dispatch(name, args))
+        .or_else(|| clamp_zero_idiom::dispatch(name, args))
         .or_else(|| combined_store_repairs::dispatch(name, args))
         .or_else(|| comma_decrement_test::dispatch(name, args))
         .or_else(|| comma_temporary_repairs::dispatch(name, args))
@@ -770,6 +775,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compound_pair_swap::dispatch(name, args))
         .or_else(|| computed_compare_flip::dispatch(name, args))
         .or_else(|| condition_table_anchor::dispatch(name, args))
+        .or_else(|| condition_value_local::dispatch(name, args))
         .or_else(|| condition_value_reuse::dispatch(name, args))
         .or_else(|| conditional_ternary_repairs::dispatch(name, args))
         .or_else(|| conjunct_reguard::dispatch(name, args))
@@ -950,6 +956,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| load_pair_repairs::dispatch(name, args))
         .or_else(|| load_scale_fold::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
+        .or_else(|| load_store_order_repairs::dispatch(name, args))
         .or_else(|| load_sum_split::dispatch(name, args))
         .or_else(|| loaded_pointee_width::dispatch(name, args))
         .or_else(|| loaded_search_fold::dispatch(name, args))
@@ -1285,6 +1292,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| switch_tables::dispatch(name, args))
         .or_else(|| switch_variable_split_repairs::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
+        .or_else(|| symbol_block_copy::dispatch(name, args))
         .or_else(|| symbol_byte_index_same_size::dispatch(name, args))
         .or_else(|| symbol_field_array::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
