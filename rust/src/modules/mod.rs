@@ -249,6 +249,7 @@ pub mod integer_repair_support;
 pub mod interpreter_arm_steps;
 pub mod inverted_clamp_store_arms;
 pub mod irregular_case_repairs;
+pub mod jal_sequence_order;
 pub mod join_skip_width_conflict;
 pub mod join_store_else_copy;
 pub mod join_store_split_repairs;
@@ -926,6 +927,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| interpreter_arm_steps::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
         .or_else(|| irregular_case_repairs::dispatch(name, args))
+        .or_else(|| jal_sequence_order::dispatch(name, args))
         .or_else(|| join_skip_width_conflict::dispatch(name, args))
         .or_else(|| join_store_else_copy::dispatch(name, args))
         .or_else(|| join_store_split_repairs::dispatch(name, args))
