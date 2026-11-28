@@ -47,6 +47,7 @@ pub mod frame_array_block_copy;
 pub mod frame_slot_read_back;
 pub mod frame_tail_spill_unwrap;
 pub mod gbi_opcode_first;
+pub mod gbi_post_increment;
 pub mod global_argument_address_stage;
 pub mod global_read_record;
 pub mod goto_tail_order_repairs;
@@ -213,6 +214,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| frame_slot_read_back::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| gbi_opcode_first::dispatch(name, args))
+        .or_else(|| gbi_post_increment::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
