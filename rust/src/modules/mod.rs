@@ -68,6 +68,7 @@ pub mod gbi_post_increment;
 pub mod global_argument_address_stage;
 pub mod global_copy_forward;
 pub mod global_read_record;
+pub mod global_site_forms;
 pub mod goto_tail_order_repairs;
 pub mod guard_counter_compare;
 pub mod guard_flag_copy;
@@ -87,6 +88,7 @@ pub mod integer_abi;
 pub mod integer_repair_support;
 pub mod inverted_clamp_store_arms;
 pub mod join_skip_width_conflict;
+pub mod join_store_split_repairs;
 pub mod jutil;
 pub mod large_switch_drafts;
 pub mod later_local_phases;
@@ -104,7 +106,9 @@ pub mod loop_address_argument_local;
 pub mod loop_address_hoist_repairs;
 pub mod loop_carried_temp_copy;
 pub mod loop_entry_reload;
+pub mod loop_index_inline_guard;
 pub mod loop_repairs;
+pub mod loop_table_slot_pointers;
 pub mod m2c_field_record_view;
 pub mod m2c_integer_derefs;
 pub mod m2c_spelling;
@@ -146,6 +150,7 @@ pub mod mmio_repairs;
 pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
+pub mod narrow_sum_operand_cast;
 pub mod narrow_sum_unsigned_constant;
 pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
@@ -182,9 +187,11 @@ pub mod shared_product_local;
 pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
+pub mod storage_scope_repairs;
 pub mod stored_field_local_value;
 pub mod subscript_row_stage;
 pub mod switch_constant_dispatch;
+pub mod switch_default_join_skip;
 pub mod switch_if_chain;
 pub mod symbol_base_unwrap;
 pub mod symbol_field_array;
@@ -201,6 +208,7 @@ pub mod unsigned_rate_division_scope;
 pub mod value_repairs;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
+pub mod volatile_access_pin;
 pub mod volatile_member_pin;
 pub mod volatile_output_parameter_plain;
 pub mod volatile_stack_struct_drop;
@@ -279,6 +287,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_argument_address_stage::dispatch(name, args))
         .or_else(|| global_copy_forward::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
+        .or_else(|| global_site_forms::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
         .or_else(|| guard_counter_compare::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
@@ -298,6 +307,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| integer_repair_support::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
         .or_else(|| join_skip_width_conflict::dispatch(name, args))
+        .or_else(|| join_store_split_repairs::dispatch(name, args))
         .or_else(|| large_switch_drafts::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
@@ -314,7 +324,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_address_hoist_repairs::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
+        .or_else(|| loop_index_inline_guard::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
+        .or_else(|| loop_table_slot_pointers::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_integer_derefs::dispatch(name, args))
         .or_else(|| m2c_spelling::dispatch(name, args))
@@ -356,6 +368,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
+        .or_else(|| narrow_sum_operand_cast::dispatch(name, args))
         .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
         .or_else(|| narrow_value_shadows::dispatch(name, args))
@@ -391,9 +404,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shift_store_interleave::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
+        .or_else(|| storage_scope_repairs::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
         .or_else(|| switch_constant_dispatch::dispatch(name, args))
+        .or_else(|| switch_default_join_skip::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_field_array::dispatch(name, args))
@@ -410,6 +425,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| value_repairs::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| void_pointer_drafts::dispatch(name, args))
+        .or_else(|| volatile_access_pin::dispatch(name, args))
         .or_else(|| volatile_member_pin::dispatch(name, args))
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
