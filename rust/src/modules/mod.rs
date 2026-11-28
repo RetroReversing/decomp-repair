@@ -24,6 +24,7 @@ pub mod asm_symbol_read_width;
 pub mod assignment_guard_sink;
 pub mod assignment_run_move;
 pub mod block_held_pointer;
+pub mod block_local_share;
 pub mod boot_variable_literal;
 pub mod branch_slot_scope;
 pub mod byte_field_macros;
@@ -418,6 +419,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| assignment_guard_sink::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| block_held_pointer::dispatch(name, args))
+        .or_else(|| block_local_share::dispatch(name, args))
         .or_else(|| boot_variable_literal::dispatch(name, args))
         .or_else(|| branch_slot_scope::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
