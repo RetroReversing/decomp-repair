@@ -615,6 +615,7 @@ pub mod table_sum_subscript;
 pub mod tail_call_arm_repairs;
 pub mod tail_statement_into_arms;
 pub mod target_byte_index_scale;
+pub mod target_call_order_repairs;
 pub mod target_constant_repairs;
 pub mod target_guarded_switch_cases;
 pub mod target_indexed_base_reread;
@@ -645,6 +646,7 @@ pub mod unsigned_rate_division_scope;
 pub mod unsigned_shift_repairs;
 pub mod unsigned_switch_repairs;
 pub mod unused_parameter_insert;
+pub mod update_run_scope;
 pub mod value_repairs;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
@@ -1289,6 +1291,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| tail_call_arm_repairs::dispatch(name, args))
         .or_else(|| tail_statement_into_arms::dispatch(name, args))
         .or_else(|| target_byte_index_scale::dispatch(name, args))
+        .or_else(|| target_call_order_repairs::dispatch(name, args))
         .or_else(|| target_constant_repairs::dispatch(name, args))
         .or_else(|| target_guarded_switch_cases::dispatch(name, args))
         .or_else(|| target_indexed_base_reread::dispatch(name, args))
@@ -1319,6 +1322,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| unsigned_shift_repairs::dispatch(name, args))
         .or_else(|| unsigned_switch_repairs::dispatch(name, args))
         .or_else(|| unused_parameter_insert::dispatch(name, args))
+        .or_else(|| update_run_scope::dispatch(name, args))
         .or_else(|| value_repairs::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| void_pointer_drafts::dispatch(name, args))
