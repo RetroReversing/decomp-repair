@@ -100,15 +100,7 @@ pub mod constant_store_early_local;
 pub mod constant_term_stage;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
-pub mod measured_command_word_schedule;
-pub mod float_zero_local_repairs;
 pub mod copy_back_repairs;
-pub mod post_loop_copy;
-pub mod row_pointer_inline;
-pub mod rotated_cursor_inline;
-pub mod store_temp_inline;
-pub mod global_read_via_base;
-pub mod unaligned_word_memcpy;
 pub mod copy_sink_after_call_repairs;
 pub mod copy_sink_to_clobber;
 pub mod copyback_float_negation;
@@ -172,6 +164,7 @@ pub mod float_stack_call_reuse;
 pub mod float_sum_store_fence;
 pub mod float_triple_struct_copy;
 pub mod float_truncation_cast_drop;
+pub mod float_zero_local_repairs;
 pub mod focused_lifetime_repairs;
 pub mod folded_entry_fence;
 pub mod folded_zero_flag;
@@ -191,6 +184,7 @@ pub mod global_offset_records;
 pub mod global_pointer_record;
 pub mod global_read_record;
 pub mod global_read_store_copy;
+pub mod global_read_via_base;
 pub mod global_record_copy_repairs;
 pub mod global_site_forms;
 pub mod global_store_forward;
@@ -330,6 +324,7 @@ pub mod measured_byte_global_branch;
 pub mod measured_byte_loop_key;
 pub mod measured_byte_search_loop;
 pub mod measured_case_float_sign;
+pub mod measured_command_word_schedule;
 pub mod measured_conditional_call_stage;
 pub mod measured_conditional_flag_owner;
 pub mod measured_control_flow;
@@ -483,6 +478,7 @@ pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_index_int_form;
 pub mod pointer_walk_index;
+pub mod post_loop_copy;
 pub mod postinc_copy_merge;
 pub mod postincrement_after_test;
 pub mod private_record_padding;
@@ -519,7 +515,9 @@ pub mod returns_to_result_local;
 pub mod rmw_result_local;
 pub mod rmw_store_past_step;
 pub mod rmw_user_local_steps;
+pub mod rotated_cursor_inline;
 pub mod round_up_steps;
+pub mod row_pointer_inline;
 pub mod scalar_reload_volatile_repairs;
 pub mod scaled_store_address_local;
 pub mod scheduling_repairs;
@@ -570,6 +568,7 @@ pub mod store_flag_compare_inline;
 pub mod store_operand_temps;
 pub mod store_reload_volatile;
 pub mod store_run_post_increment;
+pub mod store_temp_inline;
 pub mod store_value_first_repairs;
 pub mod stored_address_write;
 pub mod stored_field_local_value;
@@ -615,6 +614,7 @@ pub mod ternary_min_max_orientation;
 pub mod ternary_result_branches;
 pub mod tested_load_else_copy;
 pub mod tested_pointer_argument;
+pub mod unaligned_word_memcpy;
 pub mod uncached_read_repairs;
 pub mod unit_term_product;
 pub mod unknown32_float_repairs;
@@ -759,15 +759,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_term_stage::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| copy_back_drop::dispatch(name, args))
-        .or_else(|| measured_command_word_schedule::dispatch(name, args))
-        .or_else(|| float_zero_local_repairs::dispatch(name, args))
         .or_else(|| copy_back_repairs::dispatch(name, args))
-        .or_else(|| post_loop_copy::dispatch(name, args))
-        .or_else(|| row_pointer_inline::dispatch(name, args))
-        .or_else(|| rotated_cursor_inline::dispatch(name, args))
-        .or_else(|| store_temp_inline::dispatch(name, args))
-        .or_else(|| global_read_via_base::dispatch(name, args))
-        .or_else(|| unaligned_word_memcpy::dispatch(name, args))
         .or_else(|| copy_sink_after_call_repairs::dispatch(name, args))
         .or_else(|| copy_sink_to_clobber::dispatch(name, args))
         .or_else(|| copyback_float_negation::dispatch(name, args))
@@ -830,6 +822,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| float_sum_store_fence::dispatch(name, args))
         .or_else(|| float_triple_struct_copy::dispatch(name, args))
         .or_else(|| float_truncation_cast_drop::dispatch(name, args))
+        .or_else(|| float_zero_local_repairs::dispatch(name, args))
         .or_else(|| focused_lifetime_repairs::dispatch(name, args))
         .or_else(|| folded_entry_fence::dispatch(name, args))
         .or_else(|| folded_zero_flag::dispatch(name, args))
@@ -849,6 +842,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_pointer_record::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| global_read_store_copy::dispatch(name, args))
+        .or_else(|| global_read_via_base::dispatch(name, args))
         .or_else(|| global_record_copy_repairs::dispatch(name, args))
         .or_else(|| global_site_forms::dispatch(name, args))
         .or_else(|| global_store_forward::dispatch(name, args))
@@ -987,6 +981,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_byte_loop_key::dispatch(name, args))
         .or_else(|| measured_byte_search_loop::dispatch(name, args))
         .or_else(|| measured_case_float_sign::dispatch(name, args))
+        .or_else(|| measured_command_word_schedule::dispatch(name, args))
         .or_else(|| measured_conditional_call_stage::dispatch(name, args))
         .or_else(|| measured_conditional_flag_owner::dispatch(name, args))
         .or_else(|| measured_control_flow::dispatch(name, args))
@@ -1140,6 +1135,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_index_int_form::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
+        .or_else(|| post_loop_copy::dispatch(name, args))
         .or_else(|| postinc_copy_merge::dispatch(name, args))
         .or_else(|| postincrement_after_test::dispatch(name, args))
         .or_else(|| private_record_padding::dispatch(name, args))
@@ -1175,7 +1171,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| rmw_result_local::dispatch(name, args))
         .or_else(|| rmw_store_past_step::dispatch(name, args))
         .or_else(|| rmw_user_local_steps::dispatch(name, args))
+        .or_else(|| rotated_cursor_inline::dispatch(name, args))
         .or_else(|| round_up_steps::dispatch(name, args))
+        .or_else(|| row_pointer_inline::dispatch(name, args))
         .or_else(|| scalar_reload_volatile_repairs::dispatch(name, args))
         .or_else(|| scaled_store_address_local::dispatch(name, args))
         .or_else(|| scheduling_repairs::dispatch(name, args))
@@ -1226,6 +1224,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| store_operand_temps::dispatch(name, args))
         .or_else(|| store_reload_volatile::dispatch(name, args))
         .or_else(|| store_run_post_increment::dispatch(name, args))
+        .or_else(|| store_temp_inline::dispatch(name, args))
         .or_else(|| store_value_first_repairs::dispatch(name, args))
         .or_else(|| stored_address_write::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
@@ -1271,6 +1270,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| ternary_result_branches::dispatch(name, args))
         .or_else(|| tested_load_else_copy::dispatch(name, args))
         .or_else(|| tested_pointer_argument::dispatch(name, args))
+        .or_else(|| unaligned_word_memcpy::dispatch(name, args))
         .or_else(|| uncached_read_repairs::dispatch(name, args))
         .or_else(|| unit_term_product::dispatch(name, args))
         .or_else(|| unknown32_float_repairs::dispatch(name, args))
