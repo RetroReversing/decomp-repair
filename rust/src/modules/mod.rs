@@ -25,6 +25,7 @@ pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
 pub mod list_search_while;
 pub mod m2c_field_record_view;
+pub mod m2c_spelling;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
 pub mod macro_repairs;
@@ -87,6 +88,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
+        .or_else(|| m2c_spelling::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
