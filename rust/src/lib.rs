@@ -1,0 +1,4 @@
+//! decomprepair core: Rust twins of `_scan.pyx`'s kernels. Indexes are code points (as in Python), so inputs
+//! are `&[char]`. `None` from a `checked` entry means "arguments the Python twin reads its own way": fall back.
+
+pub mod scan;

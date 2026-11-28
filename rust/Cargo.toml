@@ -1,0 +1,10 @@
+[package]
+name = "decomprepair-core"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+
+# std only on purpose: the core builds and tests offline. The PyO3 binding (bindings/pyo3_lib.rs.txt)
+# is added once crates.io is reachable.
+[lib]
+name = "decomprepair_core"

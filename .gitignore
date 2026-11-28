@@ -13,3 +13,4 @@ build/
 *.pyd.source
 _compiled*
 _objects/
+rust/target
