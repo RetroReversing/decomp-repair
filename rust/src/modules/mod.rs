@@ -43,6 +43,7 @@ pub mod call_result_argument_reuse;
 pub mod call_result_arm_local;
 pub mod call_result_one_local;
 pub mod call_result_repairs;
+pub mod call_run_weight_scope;
 pub mod call_temp_load_reuse;
 pub mod call_test_argument_stage;
 pub mod callback_call_through_field;
@@ -212,6 +213,7 @@ pub mod load_add_in_place;
 pub mod load_pair_repairs;
 pub mod load_stage_before_store;
 pub mod load_sum_split;
+pub mod loaded_search_fold;
 pub mod local_element_read_sign;
 pub mod local_load_widths;
 pub mod local_record_read_first;
@@ -258,6 +260,7 @@ pub mod measured_branch_byte_stores;
 pub mod measured_branch_halfword_store;
 pub mod measured_byte_clamp;
 pub mod measured_byte_clear_base;
+pub mod measured_byte_fallback_return;
 pub mod measured_byte_global_branch;
 pub mod measured_byte_loop_key;
 pub mod measured_byte_search_loop;
@@ -303,6 +306,7 @@ pub mod measured_masked_halfword_read;
 pub mod measured_matrix_products;
 pub mod measured_packing_stage;
 pub mod measured_parameter_clock_load;
+pub mod measured_record_byte_offset;
 pub mod measured_record_pointer_update;
 pub mod measured_ring_global_capture;
 pub mod measured_saved_global;
@@ -429,7 +433,9 @@ pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
 pub mod sdk_shape_repairs;
 pub mod self_mask_split;
+pub mod sentinel_local_inline;
 pub mod settile_clamp_locals;
+pub mod shared_constant_store_repairs;
 pub mod shared_decrement_in_place;
 pub mod shared_global_round;
 pub mod shared_operand_remainders;
@@ -447,6 +453,7 @@ pub mod signed_switch;
 pub mod sink_float_constant_past_call;
 pub mod slot_helper_repairs;
 pub mod stack_array_access_width;
+pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
 pub mod stack_word_half_read;
 pub mod staged_store_inline;
@@ -469,6 +476,7 @@ pub mod switch_if_chain;
 pub mod switch_range_repairs;
 pub mod switch_tables;
 pub mod symbol_base_unwrap;
+pub mod symbol_byte_index_same_size;
 pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbols;
@@ -518,6 +526,7 @@ pub mod widen_scaled_local;
 pub mod widened_field_read_repairs;
 pub mod width_promotion_repairs;
 pub mod word_byte_loop_carrier;
+pub mod word_global_narrow_read;
 pub mod word_pair_doubleword_store;
 pub mod wrap_reread_member;
 pub mod wrapper_boundary_shift;
@@ -566,6 +575,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_result_arm_local::dispatch(name, args))
         .or_else(|| call_result_one_local::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
+        .or_else(|| call_run_weight_scope::dispatch(name, args))
         .or_else(|| call_temp_load_reuse::dispatch(name, args))
         .or_else(|| call_test_argument_stage::dispatch(name, args))
         .or_else(|| callback_call_through_field::dispatch(name, args))
@@ -733,6 +743,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| load_pair_repairs::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| load_sum_split::dispatch(name, args))
+        .or_else(|| loaded_search_fold::dispatch(name, args))
         .or_else(|| local_element_read_sign::dispatch(name, args))
         .or_else(|| local_load_widths::dispatch(name, args))
         .or_else(|| local_record_read_first::dispatch(name, args))
@@ -779,6 +790,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_branch_halfword_store::dispatch(name, args))
         .or_else(|| measured_byte_clamp::dispatch(name, args))
         .or_else(|| measured_byte_clear_base::dispatch(name, args))
+        .or_else(|| measured_byte_fallback_return::dispatch(name, args))
         .or_else(|| measured_byte_global_branch::dispatch(name, args))
         .or_else(|| measured_byte_loop_key::dispatch(name, args))
         .or_else(|| measured_byte_search_loop::dispatch(name, args))
@@ -824,6 +836,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_matrix_products::dispatch(name, args))
         .or_else(|| measured_packing_stage::dispatch(name, args))
         .or_else(|| measured_parameter_clock_load::dispatch(name, args))
+        .or_else(|| measured_record_byte_offset::dispatch(name, args))
         .or_else(|| measured_record_pointer_update::dispatch(name, args))
         .or_else(|| measured_ring_global_capture::dispatch(name, args))
         .or_else(|| measured_saved_global::dispatch(name, args))
@@ -949,7 +962,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| scoped_global_reset::dispatch(name, args))
         .or_else(|| sdk_shape_repairs::dispatch(name, args))
         .or_else(|| self_mask_split::dispatch(name, args))
+        .or_else(|| sentinel_local_inline::dispatch(name, args))
         .or_else(|| settile_clamp_locals::dispatch(name, args))
+        .or_else(|| shared_constant_store_repairs::dispatch(name, args))
         .or_else(|| shared_decrement_in_place::dispatch(name, args))
         .or_else(|| shared_global_round::dispatch(name, args))
         .or_else(|| shared_operand_remainders::dispatch(name, args))
@@ -967,6 +982,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| sink_float_constant_past_call::dispatch(name, args))
         .or_else(|| slot_helper_repairs::dispatch(name, args))
         .or_else(|| stack_array_access_width::dispatch(name, args))
+        .or_else(|| stack_byte_init_repairs::dispatch(name, args))
         .or_else(|| stack_byte_loop_base::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| staged_store_inline::dispatch(name, args))
@@ -989,6 +1005,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| switch_range_repairs::dispatch(name, args))
         .or_else(|| switch_tables::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
+        .or_else(|| symbol_byte_index_same_size::dispatch(name, args))
         .or_else(|| symbol_field_array::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
@@ -1034,6 +1051,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| widened_field_read_repairs::dispatch(name, args))
         .or_else(|| width_promotion_repairs::dispatch(name, args))
         .or_else(|| word_byte_loop_carrier::dispatch(name, args))
+        .or_else(|| word_global_narrow_read::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
         .or_else(|| wrap_reread_member::dispatch(name, args))
         .or_else(|| wrapper_boundary_shift::dispatch(name, args))
