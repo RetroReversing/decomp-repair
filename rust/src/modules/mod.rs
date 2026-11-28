@@ -82,6 +82,7 @@ pub mod comma_decrement_test;
 pub mod comma_temporary_repairs;
 pub mod command_post_increment;
 pub mod compare_load_weight;
+pub mod compare_narrow_move;
 pub mod compare_operand_stage;
 pub mod compose;
 pub mod compound_operand_split;
@@ -763,6 +764,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| comma_temporary_repairs::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compare_load_weight::dispatch(name, args))
+        .or_else(|| compare_narrow_move::dispatch(name, args))
         .or_else(|| compare_operand_stage::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| compound_operand_split::dispatch(name, args))
