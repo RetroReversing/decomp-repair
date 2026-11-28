@@ -1,0 +1,9 @@
+shared_return_tail
+tail_run_into_arms
+switch_offset_table
+guarded_shared_case_recovery
+frame_slot_alias_split
+adjacent_cast_store_swap
+delay_slot_duplicate_repairs
+constant_term_regroup
+pointer_scale_repairs

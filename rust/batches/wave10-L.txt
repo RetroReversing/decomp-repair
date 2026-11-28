@@ -1,0 +1,9 @@
+clamp_arm_stores
+field_struct_view_repairs
+skip_join_loop_wrapper
+for_init_to_declaration
+address_association_repairs
+measured_mmio_polling
+switch_case_tail_goto
+loaded_value_compound
+condition_read_reread

@@ -1,0 +1,185 @@
+//! matched_prototype_repairs.py: candidate-owned integer prototypes tested against referenced selected matched C.
+//! `variants(source, name, header, callees)` answers every case itself; nothing is left to Python.
+use super::csource::{blank, find};
+use super::integer_repair_support::{calls, edit, split_args, view, IDENT};
+use super::pattern_repairs::{finditer, group, re, re_m, slice, span, Edit};
+use super::wave3_m_util::{fullmatch, grp};
+use super::{cs, escape};
+use crate::scan::py_isspace;
+
+type Text = Vec<char>;
+
+const FAMILY: &str = "matched_integer_prototype";
+const LIMIT: usize = 3;
+const SPELLINGS: [(&str, &str); 19] = [
+    ("signed char", "signed char"), ("unsigned char", "unsigned char"),
+    ("short", "short"), ("short int", "short"), ("signed short", "short"), ("signed short int", "short"),
+    ("unsigned short", "unsigned short"), ("unsigned short int", "unsigned short"),
+    ("int", "int"), ("signed", "int"), ("signed int", "int"),
+    ("unsigned", "unsigned int"), ("unsigned int", "unsigned int"),
+    ("s8", "signed char"), ("u8", "unsigned char"), ("s16", "short"),
+    ("u16", "unsigned short"), ("s32", "int"), ("u32", "unsigned int"),
+];
+
+fn spelling_of(s: &str) -> Option<&'static str> {
+    SPELLINGS.iter().find(|e| e.0 == s).map(|e| e.1)
+}
+
+fn join_ws(t: &[char]) -> String {
+    t.iter().collect::<String>().split(|c: char| py_isspace(c)).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// `TYPE`: the 19 spellings, longest first (a stable sort), spaces as `\s+`.
+fn type_pattern() -> String {
+    let mut names: Vec<&str> = SPELLINGS.iter().map(|e| e.0).collect();
+    names.sort_by_key(|n| std::cmp::Reverse(n.chars().count()));
+    names.iter().map(|n| escape(&n.chars().collect::<Vec<_>>()).iter().collect::<String>().replace("\\ ", r"\s+")).collect::<Vec<_>>().join("|")
+}
+
+struct Scalar {
+    ty: (usize, usize),
+    name: Option<Text>,
+    spelling: &'static str,
+}
+
+/// `scalar(text, context, named)`.
+fn scalar(ty_re: &str, text: &[char], context: &[char], named: bool) -> Option<Scalar> {
+    let hit = fullmatch(&[&cs(&format!(r"\s*({ty_re})(?:\s+({IDENT}))?\s*"))], 0, text)?;
+    let name = grp(text, &hit, 2).map(|n| n.to_vec());
+    if named && name.is_none() { return None; }
+    let spelling = join_ws(group(text, &hit, 1));
+    if matches!(spelling.as_str(), "s8" | "u8" | "s16" | "u16" | "s32" | "u32") {
+        let canonical = spelling_of(&spelling).unwrap();
+        let aliases = finditer(&re(&format!(r"\btypedef\s+([^;{{}}]+)\s+{spelling}\s*;")), context, 0, context.len());
+        if aliases.is_empty() || aliases.iter().any(|a| spelling_of(&join_ws(group(context, a, 1))) != Some(canonical)) {
+            return None;
+        }
+    }
+    Some(Scalar { ty: span(&hit, 1), name, spelling: spelling_of(&spelling).unwrap() })
+}
+
+fn count_char(t: &[char], c: char) -> usize { t.iter().filter(|&&x| x == c).count() }
+
+pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char]) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    if source.len().max(header.len()).max(callees.len()) > 64000 { return vec![] }
+    let ty = type_pattern();
+    let mut joined = source.to_vec();
+    joined.push('\n');
+    joined.extend_from_slice(header);
+    let context = blank(&joined);
+    let selected = blank(callees);
+    let mut both = context.clone();
+    both.push('\n');
+    both.extend_from_slice(&selected);
+    if re_m(r"^\s*#\s*(?:if|ifdef|ifndef|elif|else|endif)\b").search(&both, 0).is_some() { return vec![] }
+    let mut macros: Vec<Text> = vec![];
+    for m in re_m(&format!(r"^\s*#\s*define\s+({IDENT})\b")).find_all(&both) {
+        let w = group(&both, &m, 1).to_vec();
+        if !macros.contains(&w) { macros.push(w); }
+    }
+    let mut reserved: Vec<String> = vec!["void".into()];
+    for (sp, _) in &SPELLINGS { for w in sp.split(' ') { reserved.push(w.to_string()); } }
+    let name_s: String = name.iter().collect();
+    for m in &macros {
+        let ms: String = m.iter().collect();
+        if ms == name_s || reserved.contains(&ms) { return vec![] }
+    }
+    let proto_re = re_m(&format!(
+        r"(?:^|(?<=[;}}]))\s*(?:extern\s+)?({ty}|void)\s+({IDENT})\s*\(([^();{{}}]*)\)\s*;"
+    ));
+    let clean = &part.clean;
+    let header_blank = blank(header);
+    let body = part.body();
+    let mut groups: Vec<Vec<Edit>> = vec![];
+    for proto in finditer(&proto_re, clean, 0, part.opening) {
+        let callee = group(clean, &proto, 2);
+        let (pstart, pend) = span(&proto, 0);
+        if callee == name || macros.iter().any(|m| m == callee) || find(source, callee).is_some() { continue }
+        let before = &clean[..pstart];
+        if count_char(before, '{') != count_char(before, '}') { continue }
+        let mut outside = before.to_vec();
+        outside.extend_from_slice(slice(clean, pend, part.opening));
+        outside.extend_from_slice(slice(clean, part.end, clean.len()));
+        let word = re(&format!(r"\b{}\b", callee.iter().collect::<String>()));
+        if word.search(&outside, 0).is_some() || word.search(&header_blank, 0).is_some() { continue }
+        let sites = calls(&part, callee);
+        let uses = finditer(&word, body, 0, body.len());
+        if sites.is_empty() || sites.len() != uses.len()
+            || re(&format!(r"\b(?:{ty})\s+{}\s*\(", callee.iter().collect::<String>())).search(body, 0).is_some() { continue }
+        let Some((ss, se)) = find(&selected, callee) else { continue };
+        let pattern = format!(
+            r"(?:static\s+)?(?:inline\s+)?({ty}|void)\s+{}\s*\(([^()]*)\)\s*{{",
+            callee.iter().collect::<String>()
+        );
+        let selected_text = super::csource::strip(slice(&selected, ss, se));
+        let Some(definition) = fullmatch(&[&cs(&pattern), &cs(r"[\s\S]*}\s*")], 0, selected_text) else { continue };
+        let defs = finditer(&re(&format!(r"\b{}\s*\([^;{{}}]*\)\s*{{", callee.iter().collect::<String>())), &selected, 0, selected.len());
+        if defs.len() != 1 { continue }
+        let proto_params_span = span(&proto, 3);
+        let proto_params = group(clean, &proto, 3);
+        let def_params = group(selected_text, &definition, 2);
+        let declared: Vec<&[char]> = split_args(proto_params).iter().map(|&(a, b)| slice(proto_params, a, b)).collect();
+        let actual: Vec<&[char]> = split_args(def_params).iter().map(|&(a, b)| slice(def_params, a, b)).collect();
+        if !(1 <= actual.len() && actual.len() == declared.len() && declared.len() <= 8) { continue }
+        if sites.iter().any(|&(a, b)| split_args(slice(clean, a, b)).len() != actual.len()) { continue }
+        let mut old: Vec<Option<Scalar>> = declared.iter().map(|p| scalar(&ty, p, &context, false)).collect();
+        let mut new: Vec<Option<Scalar>> = actual.iter().map(|p| scalar(&ty, p, &context, true)).collect();
+        let ptr_pat = cs(&format!(r"\s*(void\s*\*)\s*({IDENT})?\s*"));
+        for i in 0..declared.len() {
+            if old[i].is_none() && new[i].is_none() {
+                let (a, b) = (fullmatch(&[&ptr_pat], 0, declared[i]), fullmatch(&[&ptr_pat], 0, actual[i]));
+                if let (Some(a), Some(b)) = (a, b) {
+                    if let Some(bname) = grp(actual[i], &b, 2) {
+                        old[i] = Some(Scalar { ty: span(&a, 1), name: grp(declared[i], &a, 2).map(|n| n.to_vec()), spelling: "void *" });
+                        new[i] = Some(Scalar { ty: span(&b, 1), name: Some(bname.to_vec()), spelling: "void *" });
+                    }
+                }
+            }
+        }
+        if old.iter().any(|o| o.is_none()) || new.iter().any(|o| o.is_none()) { continue }
+        let (old, new): (Vec<Scalar>, Vec<Scalar>) = (old.into_iter().map(|o| o.unwrap()).collect(), new.into_iter().map(|o| o.unwrap()).collect());
+        if old.iter().any(|p| p.name.as_deref() == Some(callee)) { continue }
+        let proto_result = group(clean, &proto, 1);
+        let def_result = group(selected_text, &definition, 1);
+        let mut changes: Vec<Edit> = vec![];
+        let (pv, dv) = (proto_result == &cs("void")[..], def_result == &cs("void")[..]);
+        if pv || dv {
+            if pv != dv { continue }
+        } else {
+            let (r0, r1) = (scalar(&ty, proto_result, &context, false), scalar(&ty, def_result, &context, false));
+            let (Some(r0), Some(r1)) = (r0, r1) else { continue };
+            if r0.spelling != r1.spelling {
+                let (rs, re_) = span(&proto, 1);
+                changes.push((rs, re_, cs(r1.spelling)));
+            }
+        }
+        for (((a, _), before), after) in split_args(proto_params).iter().zip(&old).zip(&new) {
+            if before.spelling != after.spelling {
+                let start = proto_params_span.0 + a;
+                changes.push((start + before.ty.0, start + before.ty.1, cs(after.spelling)));
+            }
+        }
+        if !changes.is_empty() { groups.push(changes); }
+        if groups.len() == LIMIT { break }
+    }
+    let mut proposals: Vec<Text> = vec![];
+    let mut push = |t: Text| if !proposals.contains(&t) { proposals.push(t) };
+    for g in &groups { push(edit(source, g)); }
+    if groups.len() > 1 {
+        let all: Vec<Edit> = groups.iter().flatten().cloned().collect();
+        push(edit(source, &all));
+    }
+    proposals.into_iter().map(|t| (cs(FAMILY), t)).collect()
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "matched_prototype_repairs.variants" => {
+            let (header, callees) = (a.get(2).map_or(vec![], |x| text(x)), a.get(3).map_or(vec![], |x| text(x)));
+            Some(list(&variants(&text(a[0]), &text(a[1]), &header, &callees), |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}

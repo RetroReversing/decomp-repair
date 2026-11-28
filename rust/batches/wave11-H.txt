@@ -1,0 +1,9 @@
+measured_arithmetic_repairs
+common_arm_tail_hoist
+switch_index_wide_copy
+arm_symbol_copy_tail
+search_loop_field_reload
+constant_exit_return_repairs
+param_record_view
+stack_locals_one_array
+switch_arm_tail_calls

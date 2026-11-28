@@ -54,7 +54,7 @@ KERNELS = ["_scan"]
 # (`python -m` runs a module's Python code, which a compiled one doesn't have), and the
 # permuter's modules, which a subprocess loads by path as top-level modules and which rebuild functions from their
 # `__code__` (permuter_capture), something a compiled function has none of.
-INTERPRETED = ("__init__", "__main__", "_native_guard", "native_build")
+INTERPRETED = ("__init__", "__main__", "_native_guard", "_rust_core", "native_build")
 INTERPRETED_PREFIXES = ("permuter",)
 
 

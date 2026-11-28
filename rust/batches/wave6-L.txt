@@ -1,0 +1,9 @@
+local_element_read_sign
+call_pair_order_peers
+multiply_shift_add
+halfword_store_copy
+index_shift_spelling
+switch_byte_mask
+comma_decrement_test
+loop_bound_pointer
+ternary_result_branches

@@ -1,0 +1,8 @@
+cursor_offset_rebase
+quotient_chain_stage
+constant_compare_temp_reuse
+guard_counter_compare
+call_index_temps_pointer
+literal_mask_conjunction
+product_split_sum
+narrow_value_shadows

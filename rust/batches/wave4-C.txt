@@ -1,0 +1,8 @@
+minimum_result_copy
+compound_or_goto_ladder
+table_slot_self_stage
+initializer_clusters
+gbi_post_increment
+frame_struct_unwrap
+m2c_integer_derefs
+repeated_block_scratch_reuse

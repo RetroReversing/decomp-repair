@@ -1,0 +1,8 @@
+local_load_widths
+halfword_byte_pair_split
+ps1_gte
+ternary_min_max_orientation
+offset_cursor_indexed_loop
+stack_word_half_read
+product_negation_move
+switch_tables

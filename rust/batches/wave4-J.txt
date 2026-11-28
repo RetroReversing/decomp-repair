@@ -1,0 +1,8 @@
+result_weight_scope
+record_row_member
+gbi_block_cursor
+global_pointer_record
+global_offset_records
+record_slot_stores
+store_flag_compare_inline
+field_offsets

@@ -1,0 +1,150 @@
+//! read_before_assign_repairs.py: a local that m2c's draft reads before its first assignment, the assignment moved up to that read.
+use super::csource::{blank, find, strip};
+use super::pattern_repairs::{close, group, re, re_m, rstrip, slice, slice_from, span};
+use super::{cs, escape};
+use crate::scan::py_isspace;
+use std::collections::BTreeSet;
+
+type Text = Vec<char>;
+
+/// `FAMILY`.
+pub const FAMILY: &str = "read_before_assign";
+
+const KEYWORDS: [&str; 32] = ["auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern", "float", "for", "goto", "if", "int",
+    "long", "register", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while"];
+
+fn keyword(t: &[char]) -> bool {
+    let s: String = t.iter().collect();
+    KEYWORDS.contains(&s.as_str())
+}
+
+fn starts_with(t: &[char], p: &str) -> bool {
+    super::csource::starts_at(t, 0, p)
+}
+
+/// `_statements(clean, opening, end)`: top-level statement `(start, stop)` spans.
+fn statements(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
+    let mut spans = vec![];
+    let (mut i, mut start, mut paren) = (opening + 1, opening + 1, 0i64);
+    while i < end {
+        let c = clean[i];
+        if c == '(' {
+            paren += 1;
+        } else if c == ')' {
+            paren -= 1;
+        } else if c == '{' && paren == 0 {
+            let Some(stop) = close(clean, i, '{', '}') else { return vec![] };
+            i = stop;
+            let rest = slice(clean, i, end);
+            let follow = super::pattern_repairs::lstrip(rest);
+            if starts_with(follow, "else") || starts_with(follow, "while") {
+                continue;
+            }
+            spans.push((start, i));
+            start = i;
+            continue;
+        } else if c == ';' && paren == 0 {
+            spans.push((start, i + 1));
+            start = i + 1;
+        }
+        i += 1;
+    }
+    spans.into_iter().filter(|&(a, b)| !strip(slice(clean, a, b)).is_empty()).collect()
+}
+
+/// `_assigned(text, var)`.
+fn assigned(text: &[char], var: &[char]) -> bool {
+    let v: String = escape(var).iter().collect();
+    re(&format!(r"(?<![\w.>]){v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).search(text, 0).is_some()
+        || re(&format!(r"(?:\+\+|--)\s*{v}\b|\b{v}\s*(?:\+\+|--)")).search(text, 0).is_some()
+}
+
+fn index_of(t: &[char], c: char) -> usize {
+    t.iter().position(|&x| x == c).unwrap()
+}
+
+/// `variants(source, name)`.
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let Some(sp) = find(source, name) else { return vec![] };
+    let clean = blank(source);
+    let Some(opening) = (sp.0..sp.1.min(clean.len())).find(|&i| clean[i] == '{') else { return vec![] };
+    let end = match close(&clean, opening, '{', '}') { Some(e) if e != 0 => e - 1, _ => return vec![] };
+    let stmts = statements(&clean, opening, end);
+    let decl_re = re(r"(?:(?:register\s+|static\s+|volatile\s+|const\s+|unsigned\s+|signed\s+)*(?:struct\s+|union\s+|enum\s+)?[A-Za-z_]\w*[\s*]+([A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*;)\Z");
+    let mut declared: Vec<Text> = vec![];
+    let mut first_code: Option<usize> = None;
+    for (index, &(a, b)) in stmts.iter().enumerate() {
+        let text = strip(slice(&clean, a, b));
+        let decl = decl_re.match_at(text, 0);
+        match decl {
+            Some(m) if !keyword(group(text, &m, 1)) => declared.push(group(text, &m, 1).to_vec()),
+            _ => {
+                if first_code.is_none() { first_code = Some(index); }
+            }
+        }
+    }
+    let Some(first_code) = first_code else { return vec![] };
+    let ident = re(r"[A-Za-z_]\w*");
+    let mut result: Vec<(Text, Text)> = vec![];
+    for var in &declared {
+        let v: String = escape(var).iter().collect();
+        let word = re(&format!(r"\b{v}\b"));
+        let assign = re(&format!(r"\s*{v}\s*=(?!=)"));
+        let (mut first_read, mut first_assign): (Option<usize>, Option<usize>) = (None, None);
+        for index in first_code..stmts.len() {
+            let (a, b) = stmts[index];
+            let text = slice(&clean, a, b);
+            if assign.match_at(text, 0).is_some() && rstrip(text).last() == Some(&';') && first_assign.is_none() {
+                let rhs = slice_from(text, index_of(text, '=') + 1);
+                if word.search(rhs, 0).is_some() { break; }
+                first_assign = Some(index);
+                break;
+            }
+            if word.search(text, 0).is_some() && first_read.is_none() {
+                first_read = Some(index);
+            }
+        }
+        let (Some(first_assign), Some(first_read)) = (first_assign, first_read) else { continue };
+        let (a, b) = stmts[first_assign];
+        let moved = strip(slice(source, a, b)).to_vec();
+        let clean_stmt = slice(&clean, a, b);
+        let rhs_all = slice_from(clean_stmt, index_of(clean_stmt, '=') + 1);
+        let rhs_names: BTreeSet<Text> = ident.find_all(rhs_all).iter().map(|m| group(rhs_all, m, 0).to_vec()).filter(|n| !keyword(n)).collect();
+        let mut targets = vec![first_read];
+        if first_code != first_read { targets.push(first_code); }
+        for target in targets {
+            let mut between: Text = vec![];
+            for &(x, y) in &stmts[target..first_assign] {
+                between.extend_from_slice(slice(&clean, x, y));
+            }
+            if rhs_names.iter().any(|other| assigned(&between, other)) { continue; }
+            if re_m(r"\b(?:goto|return|break|continue)\b|^\s*\w+\s*:(?!:)").search(&between, 0).is_some() { continue; }
+            if between.iter().any(|&c| c == '{' || c == '}') && target != first_read { continue; }
+            let ta = stmts[target].0;
+            let stripped = slice(source, ta, stmts[target].1);
+            let lead = stripped.iter().take_while(|&&c| py_isspace(c)).count();
+            let indent = &stripped[..lead];
+            let insert = ta + lead;
+            let line_indent: &[char] = match indent.iter().rposition(|&c| c == '\n') { Some(p) => &indent[p + 1..], None => indent };
+            let mut text: Text = slice(source, 0, insert).to_vec();
+            text.extend_from_slice(&moved);
+            text.push('\n');
+            text.extend_from_slice(line_indent);
+            text.extend_from_slice(slice(source, insert, a));
+            text.extend_from_slice(slice_from(source, b));
+            if text != source && !result.iter().any(|(_, t)| *t == text) {
+                result.push((cs(FAMILY), text));
+            }
+        }
+    }
+    let _ = span;
+    result
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "read_before_assign_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        _ => None,
+    }
+}

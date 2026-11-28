@@ -1,0 +1,9 @@
+out_of_line_guard_repairs
+constant_copy_arm_assign
+for_header_companion_index
+dead_pointer_address_reuse
+shared_guard_call_switch
+member_test_loop
+tail_shape_repairs
+record_slot_rows
+float_constant_loop_pin

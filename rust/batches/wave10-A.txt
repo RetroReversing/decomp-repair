@@ -1,0 +1,9 @@
+buffer_address_repairs
+pointer_table_deref
+constant_channel_locals
+shift_back_scale
+global_pointer_site_local
+assignment_tree_switch_repairs
+guarded_masked_counter_for
+code_symbol_declaration
+late_aggregate_scope

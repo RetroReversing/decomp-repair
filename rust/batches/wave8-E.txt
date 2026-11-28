@@ -1,0 +1,9 @@
+pair_pointer_struct
+float_record_copy_repairs
+field_read_condition_local
+case_local_narrow
+comma_flag_condition_repairs
+do_exit_into_loop
+m2c_cursor_chain
+deferred_store_repairs
+fixed_code_stack

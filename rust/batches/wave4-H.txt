@@ -1,0 +1,8 @@
+near_repairs
+reassigned_local_inline
+float_triple_struct_copy
+shared_value_spellings
+guard_compare_first
+loop_storage_shapes
+guarded_offset_index
+returned_gfx_cursor

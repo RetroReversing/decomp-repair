@@ -1,0 +1,9 @@
+stale_load_reread
+matched_prototype_repairs
+stack_vector_call_reload
+loaded_pointer_reuse_repairs
+filter_switch_cases
+measured_float_grid_stores
+neighbour_globals_record
+hoisted_constant_loop_scope
+matrix_index_locals
