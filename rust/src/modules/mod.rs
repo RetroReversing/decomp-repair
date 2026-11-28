@@ -550,6 +550,7 @@ pub mod shared_operand_remainders;
 pub mod shared_product_local;
 pub mod shared_return_goto_inline;
 pub mod shared_return_hoist;
+pub mod shared_return_tail;
 pub mod shared_sum_local;
 pub mod shared_value_spellings;
 pub mod shift_pair_return_cast;
@@ -1224,6 +1225,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shared_product_local::dispatch(name, args))
         .or_else(|| shared_return_goto_inline::dispatch(name, args))
         .or_else(|| shared_return_hoist::dispatch(name, args))
+        .or_else(|| shared_return_tail::dispatch(name, args))
         .or_else(|| shared_sum_local::dispatch(name, args))
         .or_else(|| shared_value_spellings::dispatch(name, args))
         .or_else(|| shift_pair_return_cast::dispatch(name, args))
