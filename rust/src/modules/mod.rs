@@ -580,6 +580,7 @@ pub mod step_into_both_arms;
 pub mod storage_scope_repairs;
 pub mod store_across_step;
 pub mod store_barrier_read_hoist;
+pub mod store_constant_web;
 pub mod store_flag_compare_inline;
 pub mod store_operand_temps;
 pub mod store_reload_volatile;
@@ -1256,6 +1257,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| storage_scope_repairs::dispatch(name, args))
         .or_else(|| store_across_step::dispatch(name, args))
         .or_else(|| store_barrier_read_hoist::dispatch(name, args))
+        .or_else(|| store_constant_web::dispatch(name, args))
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
         .or_else(|| store_operand_temps::dispatch(name, args))
         .or_else(|| store_reload_volatile::dispatch(name, args))
