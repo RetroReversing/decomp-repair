@@ -6,6 +6,7 @@
 pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
+pub mod accumulation_run_scope;
 pub mod address_global_pointer;
 pub mod address_local_scope_sink;
 pub mod address_store_value_read;
@@ -51,6 +52,8 @@ pub mod consecutive_postincrement;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
 pub mod constant_initializer_staging;
+pub mod constant_local_narrow;
+pub mod constant_term_stage;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
 pub mod copyback_float_negation;
@@ -75,6 +78,7 @@ pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_offsets;
 pub mod flag_positive_and;
+pub mod flag_returns_repairs;
 pub mod float_clamp_reads;
 pub mod float_constant_local_reuse;
 pub mod float_literal_chain;
@@ -153,6 +157,7 @@ pub mod loop_address_hoist_repairs;
 pub mod loop_carried_temp_copy;
 pub mod loop_entry_reload;
 pub mod loop_exit_value_block;
+pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
 pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
@@ -175,11 +180,13 @@ pub mod measured_guarded_flag_value;
 pub mod measured_guarded_index;
 pub mod measured_halfword_switch;
 pub mod measured_ido_byte_cursor;
+pub mod measured_kmc_boolean_loop_flag;
 pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_byte_cursor_return;
 pub mod measured_kmc_call_counter;
 pub mod measured_kmc_event_field_order;
 pub mod measured_kmc_field_pointer;
+pub mod measured_kmc_flag_update;
 pub mod measured_kmc_halfword_flag_table;
 pub mod measured_kmc_indexed_byte_table;
 pub mod measured_kmc_indirect_byte_table;
@@ -245,6 +252,7 @@ pub mod offset_cursor_indexed_loop;
 pub mod once_flag_volatile;
 pub mod opaque_symbol_base;
 pub mod operand_focus;
+pub mod operand_order_repairs;
 pub mod or_arm_merge;
 pub mod or_arm_split;
 pub mod packed_word_scheduling;
@@ -290,6 +298,7 @@ pub mod self_mask_split;
 pub mod settile_clamp_locals;
 pub mod shared_operand_remainders;
 pub mod shared_product_local;
+pub mod shared_return_goto_inline;
 pub mod shared_value_spellings;
 pub mod shift_pair_return_cast;
 pub mod shift_pair_sign_cast;
@@ -357,6 +366,7 @@ pub mod zero_index_member;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| accumulation_run_scope::dispatch(name, args))
         .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
@@ -402,6 +412,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| constant_initializer_staging::dispatch(name, args))
+        .or_else(|| constant_local_narrow::dispatch(name, args))
+        .or_else(|| constant_term_stage::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| copy_back_drop::dispatch(name, args))
         .or_else(|| copyback_float_negation::dispatch(name, args))
@@ -425,6 +437,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| field_offsets::dispatch(name, args))
         .or_else(|| flag_positive_and::dispatch(name, args))
+        .or_else(|| flag_returns_repairs::dispatch(name, args))
         .or_else(|| float_clamp_reads::dispatch(name, args))
         .or_else(|| float_constant_local_reuse::dispatch(name, args))
         .or_else(|| float_literal_chain::dispatch(name, args))
@@ -502,6 +515,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_exit_value_block::dispatch(name, args))
+        .or_else(|| loop_index_cast_strip::dispatch(name, args))
         .or_else(|| loop_index_inline_guard::dispatch(name, args))
         .or_else(|| loop_preheader_role_reuse::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
@@ -524,11 +538,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_guarded_index::dispatch(name, args))
         .or_else(|| measured_halfword_switch::dispatch(name, args))
         .or_else(|| measured_ido_byte_cursor::dispatch(name, args))
+        .or_else(|| measured_kmc_boolean_loop_flag::dispatch(name, args))
         .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
         .or_else(|| measured_kmc_byte_cursor_return::dispatch(name, args))
         .or_else(|| measured_kmc_call_counter::dispatch(name, args))
         .or_else(|| measured_kmc_event_field_order::dispatch(name, args))
         .or_else(|| measured_kmc_field_pointer::dispatch(name, args))
+        .or_else(|| measured_kmc_flag_update::dispatch(name, args))
         .or_else(|| measured_kmc_halfword_flag_table::dispatch(name, args))
         .or_else(|| measured_kmc_indexed_byte_table::dispatch(name, args))
         .or_else(|| measured_kmc_indirect_byte_table::dispatch(name, args))
@@ -594,6 +610,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| once_flag_volatile::dispatch(name, args))
         .or_else(|| opaque_symbol_base::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
+        .or_else(|| operand_order_repairs::dispatch(name, args))
         .or_else(|| or_arm_merge::dispatch(name, args))
         .or_else(|| or_arm_split::dispatch(name, args))
         .or_else(|| packed_word_scheduling::dispatch(name, args))
@@ -638,6 +655,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| settile_clamp_locals::dispatch(name, args))
         .or_else(|| shared_operand_remainders::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
+        .or_else(|| shared_return_goto_inline::dispatch(name, args))
         .or_else(|| shared_value_spellings::dispatch(name, args))
         .or_else(|| shift_pair_return_cast::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
