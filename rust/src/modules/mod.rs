@@ -328,6 +328,15 @@ pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
 pub mod pointer_byte_difference;
 pub mod pointer_byte_offset;
+pub mod cursor_join_word_arms;
+pub mod masked_loop_copy;
+pub mod default_arm_goto;
+pub mod wide_return_prototype;
+pub mod call_result_one_local;
+pub mod measured_ido_index_update;
+pub mod pointer_index_int_form;
+pub mod guarded_call_result_copy;
+pub mod copy_sink_after_call_repairs;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
@@ -776,6 +785,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| pointer_byte_difference::dispatch(name, args))
         .or_else(|| pointer_byte_offset::dispatch(name, args))
+        .or_else(|| cursor_join_word_arms::dispatch(name, args))
+        .or_else(|| masked_loop_copy::dispatch(name, args))
+        .or_else(|| default_arm_goto::dispatch(name, args))
+        .or_else(|| wide_return_prototype::dispatch(name, args))
+        .or_else(|| call_result_one_local::dispatch(name, args))
+        .or_else(|| measured_ido_index_update::dispatch(name, args))
+        .or_else(|| pointer_index_int_form::dispatch(name, args))
+        .or_else(|| guarded_call_result_copy::dispatch(name, args))
+        .or_else(|| copy_sink_after_call_repairs::dispatch(name, args))
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
