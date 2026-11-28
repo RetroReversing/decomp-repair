@@ -25,6 +25,7 @@ pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
 pub mod command_post_increment;
 pub mod compose;
+pub mod constant_guard_flag;
 pub mod conversion_local_inline;
 pub mod counter_derived_loop_offset;
 pub mod counter_product_cast;
@@ -190,6 +191,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
+        .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| counter_derived_loop_offset::dispatch(name, args))
         .or_else(|| counter_product_cast::dispatch(name, args))
