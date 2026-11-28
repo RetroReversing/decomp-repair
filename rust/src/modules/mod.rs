@@ -150,6 +150,7 @@ pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_load_hoist_repairs;
 pub mod field_offsets;
+pub mod fixed_blend_staging;
 pub mod flag_default_else;
 pub mod flag_local_negated_mask;
 pub mod flag_positive_and;
@@ -827,6 +828,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
         .or_else(|| field_load_hoist_repairs::dispatch(name, args))
         .or_else(|| field_offsets::dispatch(name, args))
+        .or_else(|| fixed_blend_staging::dispatch(name, args))
         .or_else(|| flag_default_else::dispatch(name, args))
         .or_else(|| flag_local_negated_mask::dispatch(name, args))
         .or_else(|| flag_positive_and::dispatch(name, args))
