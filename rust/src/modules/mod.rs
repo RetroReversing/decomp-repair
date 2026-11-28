@@ -6,6 +6,7 @@
 pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
+pub mod arm_block_support;
 pub mod call_evidence;
 pub mod compose;
 pub mod difflib;
@@ -47,6 +48,7 @@ pub mod symbols;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
