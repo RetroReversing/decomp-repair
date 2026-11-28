@@ -116,6 +116,7 @@ pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod compound_pair_swap;
 pub mod computed_compare_flip;
+pub mod condition_bit_inline;
 pub mod condition_table_anchor;
 pub mod condition_value_local;
 pub mod condition_value_reuse;
@@ -235,6 +236,7 @@ pub mod global_byte_run_struct;
 pub mod global_copy_forward;
 pub mod global_identity_repairs;
 pub mod global_offset_records;
+pub mod global_offset_symbol;
 pub mod global_pointer_record;
 pub mod global_read_record;
 pub mod global_read_store_copy;
@@ -242,6 +244,7 @@ pub mod global_read_via_base;
 pub mod global_record_copy_repairs;
 pub mod global_site_forms;
 pub mod global_store_forward;
+pub mod global_store_repairs;
 pub mod goto_loop_repairs;
 pub mod goto_tail_order_repairs;
 pub mod guard_compare_first;
@@ -264,6 +267,7 @@ pub mod guarded_empty_switch_case;
 pub mod guarded_loop_repairs;
 pub mod guarded_offset_index;
 pub mod guarded_pointer_copy;
+pub mod guarded_range_switch;
 pub mod guarded_retry_loop;
 pub mod guarded_shared_case_recovery;
 pub mod halfword_byte_pair_split;
@@ -389,6 +393,7 @@ pub mod masked_byte_pair_repairs;
 pub mod masked_compare_signed_cast;
 pub mod masked_compare_unsigned;
 pub mod masked_constant_live_source;
+pub mod masked_countdown_for;
 pub mod masked_flag_test_repairs;
 pub mod masked_loop_copy;
 pub mod masked_reads_narrow;
@@ -548,6 +553,7 @@ pub mod operand_focus;
 pub mod operand_order_repairs;
 pub mod or_arm_merge;
 pub mod or_arm_split;
+pub mod or_compare_materialized;
 pub mod or_compound_steps;
 pub mod or_constant_stage_repairs;
 pub mod outer_cursor_entry_copy_repairs;
@@ -628,6 +634,7 @@ pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
 pub mod sdk_shape_repairs;
+pub mod selected_argument_call_split;
 pub mod self_mask_split;
 pub mod sentinel_local_inline;
 pub mod sentinel_local_repairs;
@@ -678,6 +685,7 @@ pub mod storage_scope_repairs;
 pub mod store_across_step;
 pub mod store_address_repairs;
 pub mod store_barrier_read_hoist;
+pub mod store_constant_web;
 pub mod store_flag_compare_inline;
 pub mod store_guard_scope;
 pub mod store_operand_temps;
@@ -758,6 +766,7 @@ pub mod unsigned_shift_repairs;
 pub mod unsigned_switch_repairs;
 pub mod unused_parameter_insert;
 pub mod update_run_scope;
+pub mod value_range_repairs;
 pub mod value_repairs;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
@@ -910,6 +919,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| compound_or_goto_ladder::dispatch(name, args))
         .or_else(|| compound_pair_swap::dispatch(name, args))
         .or_else(|| computed_compare_flip::dispatch(name, args))
+        .or_else(|| condition_bit_inline::dispatch(name, args))
         .or_else(|| condition_table_anchor::dispatch(name, args))
         .or_else(|| condition_value_local::dispatch(name, args))
         .or_else(|| condition_value_reuse::dispatch(name, args))
@@ -1028,6 +1038,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_copy_forward::dispatch(name, args))
         .or_else(|| global_identity_repairs::dispatch(name, args))
         .or_else(|| global_offset_records::dispatch(name, args))
+        .or_else(|| global_offset_symbol::dispatch(name, args))
         .or_else(|| global_pointer_record::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| global_read_store_copy::dispatch(name, args))
@@ -1035,6 +1046,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_record_copy_repairs::dispatch(name, args))
         .or_else(|| global_site_forms::dispatch(name, args))
         .or_else(|| global_store_forward::dispatch(name, args))
+        .or_else(|| global_store_repairs::dispatch(name, args))
         .or_else(|| goto_loop_repairs::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
         .or_else(|| guard_compare_first::dispatch(name, args))
@@ -1057,6 +1069,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guarded_loop_repairs::dispatch(name, args))
         .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| guarded_pointer_copy::dispatch(name, args))
+        .or_else(|| guarded_range_switch::dispatch(name, args))
         .or_else(|| guarded_retry_loop::dispatch(name, args))
         .or_else(|| guarded_shared_case_recovery::dispatch(name, args))
         .or_else(|| halfword_byte_pair_split::dispatch(name, args))
@@ -1181,6 +1194,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| masked_compare_signed_cast::dispatch(name, args))
         .or_else(|| masked_compare_unsigned::dispatch(name, args))
         .or_else(|| masked_constant_live_source::dispatch(name, args))
+        .or_else(|| masked_countdown_for::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
         .or_else(|| masked_loop_copy::dispatch(name, args))
         .or_else(|| masked_reads_narrow::dispatch(name, args))
@@ -1340,6 +1354,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| operand_order_repairs::dispatch(name, args))
         .or_else(|| or_arm_merge::dispatch(name, args))
         .or_else(|| or_arm_split::dispatch(name, args))
+        .or_else(|| or_compare_materialized::dispatch(name, args))
         .or_else(|| or_compound_steps::dispatch(name, args))
         .or_else(|| or_constant_stage_repairs::dispatch(name, args))
         .or_else(|| outer_cursor_entry_copy_repairs::dispatch(name, args))
@@ -1419,6 +1434,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
         .or_else(|| scoped_global_reset::dispatch(name, args))
         .or_else(|| sdk_shape_repairs::dispatch(name, args))
+        .or_else(|| selected_argument_call_split::dispatch(name, args))
         .or_else(|| self_mask_split::dispatch(name, args))
         .or_else(|| sentinel_local_inline::dispatch(name, args))
         .or_else(|| sentinel_local_repairs::dispatch(name, args))
@@ -1469,6 +1485,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| store_across_step::dispatch(name, args))
         .or_else(|| store_address_repairs::dispatch(name, args))
         .or_else(|| store_barrier_read_hoist::dispatch(name, args))
+        .or_else(|| store_constant_web::dispatch(name, args))
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
         .or_else(|| store_guard_scope::dispatch(name, args))
         .or_else(|| store_operand_temps::dispatch(name, args))
@@ -1549,6 +1566,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| unsigned_switch_repairs::dispatch(name, args))
         .or_else(|| unused_parameter_insert::dispatch(name, args))
         .or_else(|| update_run_scope::dispatch(name, args))
+        .or_else(|| value_range_repairs::dispatch(name, args))
         .or_else(|| value_repairs::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
         .or_else(|| void_pointer_drafts::dispatch(name, args))
