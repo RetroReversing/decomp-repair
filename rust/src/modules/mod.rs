@@ -376,6 +376,15 @@ pub mod m2c_integer_derefs;
 pub mod m2c_spelling;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
+pub mod byte_pointer_sum_int_first;
+pub mod shared_product_repairs;
+pub mod member_slot_pointer_local;
+pub mod loop_bound_pointer_local;
+pub mod pointer_sum_cse_barrier;
+pub mod table_base_local;
+pub mod constant_flag_hoist;
+pub mod sibling_return_store;
+pub mod macro_address_repairs;
 pub mod macro_cast_argument_move;
 pub mod macro_repairs;
 pub mod mask_helper_return_width;
@@ -1159,6 +1168,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| m2c_spelling::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
+        .or_else(|| byte_pointer_sum_int_first::dispatch(name, args))
+        .or_else(|| shared_product_repairs::dispatch(name, args))
+        .or_else(|| member_slot_pointer_local::dispatch(name, args))
+        .or_else(|| loop_bound_pointer_local::dispatch(name, args))
+        .or_else(|| pointer_sum_cse_barrier::dispatch(name, args))
+        .or_else(|| table_base_local::dispatch(name, args))
+        .or_else(|| constant_flag_hoist::dispatch(name, args))
+        .or_else(|| sibling_return_store::dispatch(name, args))
+        .or_else(|| macro_address_repairs::dispatch(name, args))
         .or_else(|| macro_cast_argument_move::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_helper_return_width::dispatch(name, args))
