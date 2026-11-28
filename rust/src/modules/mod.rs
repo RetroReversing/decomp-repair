@@ -51,6 +51,7 @@ pub mod mips_status_return_spacing;
 pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod narrow_call_result_stage;
+pub mod narrow_chains;
 pub mod operand_focus;
 pub mod packed_word_scheduling;
 pub mod permuter_focus_lines;
@@ -110,6 +111,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| mips_templates::dispatch(name, args))
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
+        .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
