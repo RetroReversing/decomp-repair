@@ -193,6 +193,7 @@ pub mod measured_kmc_flag_update;
 pub mod constant_local_narrow;
 pub mod constant_term_stage;
 pub mod accumulation_run_scope;
+pub mod flag_returns_repairs;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
@@ -443,6 +444,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_value_shadows::dispatch(name, args))
         .or_else(|| near_repairs::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
+        .or_else(|| flag_returns_repairs::dispatch(name, args))
         .or_else(|| accumulation_run_scope::dispatch(name, args))
         .or_else(|| constant_term_stage::dispatch(name, args))
         .or_else(|| constant_local_narrow::dispatch(name, args))
