@@ -36,6 +36,7 @@ pub mod call_pair_order_load_sink;
 pub mod call_result_repairs;
 pub mod call_test_argument_stage;
 pub mod callee_contracts;
+pub mod callee_layout;
 pub mod callee_name_repairs;
 pub mod callee_narrow_return;
 pub mod caller_save_slot_drop;
@@ -81,6 +82,7 @@ pub mod field_extract_signed_cast;
 pub mod field_offsets;
 pub mod flag_positive_and;
 pub mod flag_returns_repairs;
+pub mod flag_table_byte_read;
 pub mod float_clamp_reads;
 pub mod float_constant_local_reuse;
 pub mod float_literal_chain;
@@ -125,6 +127,7 @@ pub mod held_symbol_store_pointer;
 pub mod helper_live_arguments;
 pub mod identical_arm_collapse_repairs;
 pub mod identical_run_goto;
+pub mod increment_expression_repairs;
 pub mod indexed_record_paired_reads;
 pub mod indexed_record_stores;
 pub mod init_store_before_loads;
@@ -176,6 +179,7 @@ pub mod macro_repairs;
 pub mod mask_helper_return_width;
 pub mod mask_reread_pointer_stage;
 pub mod masked_flag_test_repairs;
+pub mod measured_be16_cursor;
 pub mod measured_byte_global_branch;
 pub mod measured_frameless_padding;
 pub mod measured_guarded_flag_value;
@@ -202,6 +206,7 @@ pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
 pub mod measured_kmc_varbyte_initialization;
 pub mod measured_packing_stage;
+pub mod measured_ring_global_capture;
 pub mod measured_saved_global;
 pub mod measured_saved_pointer_copy;
 pub mod member_immediate_signedness;
@@ -247,6 +252,7 @@ pub mod narrow_sum_unsigned_constant;
 pub mod narrow_table_byte_offset;
 pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
+pub mod narrowed_call_argument_repairs;
 pub mod narrowed_only_local;
 pub mod near_repairs;
 pub mod negated_narrow_cast;
@@ -262,12 +268,14 @@ pub mod or_arm_split;
 pub mod packed_word_scheduling;
 pub mod paired_store_chain;
 pub mod param_in_place_update;
+pub mod parameter_mask_drop_repairs;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
+pub mod postinc_copy_merge;
 pub mod private_record_padding;
 pub mod product_negation_move;
 pub mod product_split_sum;
@@ -341,6 +349,7 @@ pub mod ternary_min_max_orientation;
 pub mod unit_term_product;
 pub mod unknown32_float_repairs;
 pub mod unsigned_constant_divide;
+pub mod unsigned_counter_float_cast;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_mask_modulo;
 pub mod unsigned_minus_one;
@@ -405,6 +414,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| call_test_argument_stage::dispatch(name, args))
         .or_else(|| callee_contracts::dispatch(name, args))
+        .or_else(|| callee_layout::dispatch(name, args))
         .or_else(|| callee_name_repairs::dispatch(name, args))
         .or_else(|| callee_narrow_return::dispatch(name, args))
         .or_else(|| caller_save_slot_drop::dispatch(name, args))
@@ -449,6 +459,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| field_offsets::dispatch(name, args))
         .or_else(|| flag_positive_and::dispatch(name, args))
         .or_else(|| flag_returns_repairs::dispatch(name, args))
+        .or_else(|| flag_table_byte_read::dispatch(name, args))
         .or_else(|| float_clamp_reads::dispatch(name, args))
         .or_else(|| float_constant_local_reuse::dispatch(name, args))
         .or_else(|| float_literal_chain::dispatch(name, args))
@@ -493,6 +504,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| helper_live_arguments::dispatch(name, args))
         .or_else(|| identical_arm_collapse_repairs::dispatch(name, args))
         .or_else(|| identical_run_goto::dispatch(name, args))
+        .or_else(|| increment_expression_repairs::dispatch(name, args))
         .or_else(|| indexed_record_paired_reads::dispatch(name, args))
         .or_else(|| indexed_record_stores::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
@@ -543,6 +555,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mask_helper_return_width::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
+        .or_else(|| measured_be16_cursor::dispatch(name, args))
         .or_else(|| measured_byte_global_branch::dispatch(name, args))
         .or_else(|| measured_frameless_padding::dispatch(name, args))
         .or_else(|| measured_guarded_flag_value::dispatch(name, args))
@@ -569,6 +582,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_initialization::dispatch(name, args))
         .or_else(|| measured_packing_stage::dispatch(name, args))
+        .or_else(|| measured_ring_global_capture::dispatch(name, args))
         .or_else(|| measured_saved_global::dispatch(name, args))
         .or_else(|| measured_saved_pointer_copy::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
@@ -614,6 +628,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_table_byte_offset::dispatch(name, args))
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
         .or_else(|| narrow_value_shadows::dispatch(name, args))
+        .or_else(|| narrowed_call_argument_repairs::dispatch(name, args))
         .or_else(|| narrowed_only_local::dispatch(name, args))
         .or_else(|| near_repairs::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
@@ -629,12 +644,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_in_place_update::dispatch(name, args))
+        .or_else(|| parameter_mask_drop_repairs::dispatch(name, args))
         .or_else(|| pattern_repairs::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
+        .or_else(|| postinc_copy_merge::dispatch(name, args))
         .or_else(|| private_record_padding::dispatch(name, args))
         .or_else(|| product_negation_move::dispatch(name, args))
         .or_else(|| product_split_sum::dispatch(name, args))
@@ -707,6 +724,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| unit_term_product::dispatch(name, args))
         .or_else(|| unknown32_float_repairs::dispatch(name, args))
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
+        .or_else(|| unsigned_counter_float_cast::dispatch(name, args))
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| unsigned_mask_modulo::dispatch(name, args))
         .or_else(|| unsigned_minus_one::dispatch(name, args))
