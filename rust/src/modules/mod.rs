@@ -13,6 +13,7 @@ pub mod address_global_pointer;
 pub mod address_local_scope_sink;
 pub mod address_param_copy_repairs;
 pub mod address_store_value_read;
+pub mod address_taken_snapshot_split;
 pub mod adjacent_array_store_order;
 pub mod adjacent_halfword_fields;
 pub mod aligned_relocation_names;
@@ -29,18 +30,10 @@ pub mod array_index_from_one;
 pub mod array_pointer_local_inline;
 pub mod asm_member_view;
 pub mod asm_symbol_read_width;
+pub mod assign_after_use_swap;
 pub mod assignment_guard_sink;
 pub mod assignment_run_move;
 pub mod assignment_use_repairs;
-pub mod local_pointer_web_split;
-pub mod constant_local_restore;
-pub mod byte_update_copy;
-pub mod negated_guard_unnest;
-pub mod loop_condition_literal_local;
-pub mod call_argument_carrier;
-pub mod call_result_carrier_reuse;
-pub mod address_taken_snapshot_split;
-pub mod assign_after_use_swap;
 pub mod bitfield_member_clear;
 pub mod block_held_pointer;
 pub mod block_local_share;
@@ -51,7 +44,9 @@ pub mod byte_field_macros;
 pub mod byte_offset_on_pointer;
 pub mod byte_read_casts;
 pub mod byte_sign_test;
+pub mod byte_update_copy;
 pub mod c_scan;
+pub mod call_argument_carrier;
 pub mod call_argument_result_local;
 pub mod call_arity;
 pub mod call_evidence;
@@ -66,6 +61,7 @@ pub mod call_pair_order_peers;
 pub mod call_pointer_argument_precompute;
 pub mod call_result_argument_reuse;
 pub mod call_result_arm_local;
+pub mod call_result_carrier_reuse;
 pub mod call_result_one_local;
 pub mod call_result_repairs;
 pub mod call_run_weight_scope;
@@ -114,6 +110,7 @@ pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
 pub mod constant_initializer_staging;
 pub mod constant_local_narrow;
+pub mod constant_local_restore;
 pub mod constant_store_chain;
 pub mod constant_store_early_local;
 pub mod constant_term_stage;
@@ -294,6 +291,7 @@ pub mod loaded_pointee_width;
 pub mod loaded_search_fold;
 pub mod local_element_read_sign;
 pub mod local_load_widths;
+pub mod local_pointer_web_split;
 pub mod local_record_read_first;
 pub mod local_widening_repairs;
 pub mod local_width_group;
@@ -304,6 +302,7 @@ pub mod loop_address_inline_repairs;
 pub mod loop_bound_pointer;
 pub mod loop_bound_record_read;
 pub mod loop_carried_temp_copy;
+pub mod loop_condition_literal_local;
 pub mod loop_constant_holder;
 pub mod loop_counter_own;
 pub mod loop_entry_reload;
@@ -475,6 +474,7 @@ pub mod narrow_wrap_loop_assign;
 pub mod narrowed_call_argument_repairs;
 pub mod narrowed_only_local;
 pub mod near_repairs;
+pub mod negated_guard_unnest;
 pub mod negated_narrow_cast;
 pub mod negative_offset_base;
 pub mod neighbour_store_spelling;
@@ -717,6 +717,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| address_param_copy_repairs::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
+        .or_else(|| address_taken_snapshot_split::dispatch(name, args))
         .or_else(|| adjacent_array_store_order::dispatch(name, args))
         .or_else(|| adjacent_halfword_fields::dispatch(name, args))
         .or_else(|| aligned_relocation_names::dispatch(name, args))
@@ -733,18 +734,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| array_pointer_local_inline::dispatch(name, args))
         .or_else(|| asm_member_view::dispatch(name, args))
         .or_else(|| asm_symbol_read_width::dispatch(name, args))
+        .or_else(|| assign_after_use_swap::dispatch(name, args))
         .or_else(|| assignment_guard_sink::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| assignment_use_repairs::dispatch(name, args))
-        .or_else(|| local_pointer_web_split::dispatch(name, args))
-        .or_else(|| constant_local_restore::dispatch(name, args))
-        .or_else(|| byte_update_copy::dispatch(name, args))
-        .or_else(|| negated_guard_unnest::dispatch(name, args))
-        .or_else(|| loop_condition_literal_local::dispatch(name, args))
-        .or_else(|| call_argument_carrier::dispatch(name, args))
-        .or_else(|| call_result_carrier_reuse::dispatch(name, args))
-        .or_else(|| address_taken_snapshot_split::dispatch(name, args))
-        .or_else(|| assign_after_use_swap::dispatch(name, args))
         .or_else(|| bitfield_member_clear::dispatch(name, args))
         .or_else(|| block_held_pointer::dispatch(name, args))
         .or_else(|| block_local_share::dispatch(name, args))
@@ -755,7 +748,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| byte_offset_on_pointer::dispatch(name, args))
         .or_else(|| byte_read_casts::dispatch(name, args))
         .or_else(|| byte_sign_test::dispatch(name, args))
+        .or_else(|| byte_update_copy::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
+        .or_else(|| call_argument_carrier::dispatch(name, args))
         .or_else(|| call_argument_result_local::dispatch(name, args))
         .or_else(|| call_arity::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
@@ -770,6 +765,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_pointer_argument_precompute::dispatch(name, args))
         .or_else(|| call_result_argument_reuse::dispatch(name, args))
         .or_else(|| call_result_arm_local::dispatch(name, args))
+        .or_else(|| call_result_carrier_reuse::dispatch(name, args))
         .or_else(|| call_result_one_local::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| call_run_weight_scope::dispatch(name, args))
@@ -818,6 +814,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| constant_initializer_staging::dispatch(name, args))
         .or_else(|| constant_local_narrow::dispatch(name, args))
+        .or_else(|| constant_local_restore::dispatch(name, args))
         .or_else(|| constant_store_chain::dispatch(name, args))
         .or_else(|| constant_store_early_local::dispatch(name, args))
         .or_else(|| constant_term_stage::dispatch(name, args))
@@ -996,6 +993,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loaded_search_fold::dispatch(name, args))
         .or_else(|| local_element_read_sign::dispatch(name, args))
         .or_else(|| local_load_widths::dispatch(name, args))
+        .or_else(|| local_pointer_web_split::dispatch(name, args))
         .or_else(|| local_record_read_first::dispatch(name, args))
         .or_else(|| local_widening_repairs::dispatch(name, args))
         .or_else(|| local_width_group::dispatch(name, args))
@@ -1006,6 +1004,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_bound_pointer::dispatch(name, args))
         .or_else(|| loop_bound_record_read::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
+        .or_else(|| loop_condition_literal_local::dispatch(name, args))
         .or_else(|| loop_constant_holder::dispatch(name, args))
         .or_else(|| loop_counter_own::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
@@ -1177,6 +1176,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrowed_call_argument_repairs::dispatch(name, args))
         .or_else(|| narrowed_only_local::dispatch(name, args))
         .or_else(|| near_repairs::dispatch(name, args))
+        .or_else(|| negated_guard_unnest::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
         .or_else(|| negative_offset_base::dispatch(name, args))
         .or_else(|| neighbour_store_spelling::dispatch(name, args))
