@@ -1,7 +1,7 @@
 //! loop_shape_repairs.py: m2c's `do { counter = 0; } while (poll)` filler and its two-sided `f64`/`u32` conversion
 //! expansion, climbed back to the loop and the casts. Texts are `&[char]`, every index a code-point offset.
 use super::csource::{blank, find};
-use super::pattern_repairs::{close, finditer, group, re, slice, slice_from, span};
+use super::pattern_repairs::{close, finditer, group, re, slice_from, span};
 use super::cs;
 
 const DO_CONSTANT: &str = "do_constant_body";
