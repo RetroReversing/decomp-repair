@@ -34,6 +34,7 @@ pub mod branch_slot_scope;
 pub mod busy_wait_repairs;
 pub mod byte_field_macros;
 pub mod byte_read_casts;
+pub mod byte_sign_test;
 pub mod c_scan;
 pub mod call_argument_result_local;
 pub mod call_arity;
@@ -63,8 +64,10 @@ pub mod callee_prototype_repairs;
 pub mod caller_save_slot_drop;
 pub mod case_head_empty_loop;
 pub mod case_label_copies;
+pub mod case_pointer_prefetch;
 pub mod case_split_repairs;
 pub mod chain_load_scope;
+pub mod clamp_barrier_repairs;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
 pub mod clamp_result_operand_reuse;
@@ -103,6 +106,7 @@ pub mod counter_product_cast;
 pub mod csource;
 pub mod cursor_join_word_arms;
 pub mod cursor_offset_rebase;
+pub mod cursor_read_after_store;
 pub mod dead_counter_cast_copy;
 pub mod dead_operand_accumulate;
 pub mod debris;
@@ -123,6 +127,7 @@ pub mod else_chain_compare_zero;
 pub mod else_if_arm_swap;
 pub mod entry_base_init_repairs;
 pub mod entry_constant_local;
+pub mod entry_default_constant_returns;
 pub mod entry_web_split;
 pub mod eq_or_ne_switch;
 pub mod equality_operand_swap;
@@ -224,6 +229,7 @@ pub mod interpreter_arm_steps;
 pub mod inverted_clamp_store_arms;
 pub mod irregular_case_repairs;
 pub mod join_skip_width_conflict;
+pub mod join_store_else_copy;
 pub mod join_store_split_repairs;
 pub mod joined_call_arm_split;
 pub mod jutil;
@@ -231,6 +237,7 @@ pub mod labeled_store_scope;
 pub mod large_switch_drafts;
 pub mod later_local_operations;
 pub mod later_local_phases;
+pub mod later_test_sum_stage;
 pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
@@ -418,6 +425,7 @@ pub mod negated_narrow_cast;
 pub mod negative_offset_base;
 pub mod neighbour_store_spelling;
 pub mod nested_guard_repairs;
+pub mod observed_repairs;
 pub mod offset_base_local_repairs;
 pub mod offset_cursor_indexed_loop;
 pub mod once_flag_volatile;
@@ -525,6 +533,7 @@ pub mod store_value_first_repairs;
 pub mod stored_address_write;
 pub mod stored_field_local_value;
 pub mod stored_pointer_read_repairs;
+pub mod stored_return_value_repairs;
 pub mod stray_parameter_seed;
 pub mod stride_element_read;
 pub mod structure_return_repairs;
@@ -639,6 +648,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| busy_wait_repairs::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| byte_read_casts::dispatch(name, args))
+        .or_else(|| byte_sign_test::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_argument_result_local::dispatch(name, args))
         .or_else(|| call_arity::dispatch(name, args))
@@ -668,8 +678,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| caller_save_slot_drop::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| case_label_copies::dispatch(name, args))
+        .or_else(|| case_pointer_prefetch::dispatch(name, args))
         .or_else(|| case_split_repairs::dispatch(name, args))
         .or_else(|| chain_load_scope::dispatch(name, args))
+        .or_else(|| clamp_barrier_repairs::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
         .or_else(|| clamp_result_operand_reuse::dispatch(name, args))
@@ -708,6 +720,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| csource::dispatch(name, args))
         .or_else(|| cursor_join_word_arms::dispatch(name, args))
         .or_else(|| cursor_offset_rebase::dispatch(name, args))
+        .or_else(|| cursor_read_after_store::dispatch(name, args))
         .or_else(|| dead_counter_cast_copy::dispatch(name, args))
         .or_else(|| dead_operand_accumulate::dispatch(name, args))
         .or_else(|| debris::dispatch(name, args))
@@ -727,6 +740,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| else_if_arm_swap::dispatch(name, args))
         .or_else(|| entry_base_init_repairs::dispatch(name, args))
         .or_else(|| entry_constant_local::dispatch(name, args))
+        .or_else(|| entry_default_constant_returns::dispatch(name, args))
         .or_else(|| entry_web_split::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| equality_operand_swap::dispatch(name, args))
@@ -828,12 +842,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
         .or_else(|| irregular_case_repairs::dispatch(name, args))
         .or_else(|| join_skip_width_conflict::dispatch(name, args))
+        .or_else(|| join_store_else_copy::dispatch(name, args))
         .or_else(|| join_store_split_repairs::dispatch(name, args))
         .or_else(|| joined_call_arm_split::dispatch(name, args))
         .or_else(|| labeled_store_scope::dispatch(name, args))
         .or_else(|| large_switch_drafts::dispatch(name, args))
         .or_else(|| later_local_operations::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
+        .or_else(|| later_test_sum_stage::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| lifetime_repairs::dispatch(name, args))
@@ -1021,6 +1037,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| negative_offset_base::dispatch(name, args))
         .or_else(|| neighbour_store_spelling::dispatch(name, args))
         .or_else(|| nested_guard_repairs::dispatch(name, args))
+        .or_else(|| observed_repairs::dispatch(name, args))
         .or_else(|| offset_base_local_repairs::dispatch(name, args))
         .or_else(|| offset_cursor_indexed_loop::dispatch(name, args))
         .or_else(|| once_flag_volatile::dispatch(name, args))
@@ -1127,6 +1144,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| stored_address_write::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| stored_pointer_read_repairs::dispatch(name, args))
+        .or_else(|| stored_return_value_repairs::dispatch(name, args))
         .or_else(|| stray_parameter_seed::dispatch(name, args))
         .or_else(|| stride_element_read::dispatch(name, args))
         .or_else(|| structure_return_repairs::dispatch(name, args))
