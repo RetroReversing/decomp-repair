@@ -31,6 +31,7 @@ pub mod boot_variable_literal;
 pub mod branch_slot_scope;
 pub mod byte_field_macros;
 pub mod c_scan;
+pub mod call_argument_result_local;
 pub mod call_evidence;
 pub mod call_first_compare;
 pub mod call_index_split_repairs;
@@ -212,6 +213,7 @@ pub mod list_walk_ladder_unwrap;
 pub mod literal_mask_conjunction;
 pub mod load_add_in_place;
 pub mod load_pair_repairs;
+pub mod load_scale_fold;
 pub mod load_stage_before_store;
 pub mod load_sum_split;
 pub mod loaded_search_fold;
@@ -461,6 +463,7 @@ pub mod staged_store_inline;
 pub mod step_into_both_arms;
 pub mod storage_scope_repairs;
 pub mod store_across_step;
+pub mod store_barrier_read_hoist;
 pub mod store_flag_compare_inline;
 pub mod store_operand_temps;
 pub mod store_reload_volatile;
@@ -564,6 +567,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| branch_slot_scope::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
+        .or_else(|| call_argument_result_local::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| call_first_compare::dispatch(name, args))
         .or_else(|| call_index_split_repairs::dispatch(name, args))
@@ -743,6 +747,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| literal_mask_conjunction::dispatch(name, args))
         .or_else(|| load_add_in_place::dispatch(name, args))
         .or_else(|| load_pair_repairs::dispatch(name, args))
+        .or_else(|| load_scale_fold::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| load_sum_split::dispatch(name, args))
         .or_else(|| loaded_search_fold::dispatch(name, args))
@@ -991,6 +996,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| step_into_both_arms::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
         .or_else(|| store_across_step::dispatch(name, args))
+        .or_else(|| store_barrier_read_hoist::dispatch(name, args))
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
         .or_else(|| store_operand_temps::dispatch(name, args))
         .or_else(|| store_reload_volatile::dispatch(name, args))
