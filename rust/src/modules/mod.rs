@@ -529,6 +529,7 @@ pub mod word_byte_loop_carrier;
 pub mod word_global_narrow_read;
 pub mod store_value_first_repairs;
 pub mod byte_read_casts;
+pub mod entry_constant_local;
 pub mod word_pair_doubleword_store;
 pub mod wrap_reread_member;
 pub mod wrapper_boundary_shift;
@@ -544,6 +545,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
+        .or_else(|| entry_constant_local::dispatch(name, args))
         .or_else(|| byte_read_casts::dispatch(name, args))
         .or_else(|| store_value_first_repairs::dispatch(name, args))
         .or_else(|| adjacent_halfword_fields::dispatch(name, args))
