@@ -34,6 +34,14 @@ pub mod arm_global_store_pointer;
 pub mod arm_increment_temp;
 pub mod arm_index_offsets;
 pub mod arm_pointer_update_inline;
+pub mod goto_join_result_return;
+pub mod loop_head_base_set;
+pub mod returned_register_local;
+pub mod loop_depth_tie_repairs;
+pub mod chained_assignment_split;
+pub mod store_expression_forms;
+pub mod packet_write_stack;
+pub mod arm_pointer_split_repairs;
 pub mod arm_result_into_addend;
 pub mod arm_result_local;
 pub mod arm_role_local_merge;
@@ -998,6 +1006,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_increment_temp.") { arm_increment_temp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_index_offsets.") { arm_index_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_pointer_update_inline.") { arm_pointer_update_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_join_result_return.") { goto_join_result_return::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_head_base_set.") { loop_head_base_set::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("returned_register_local.") { returned_register_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_depth_tie_repairs.") { loop_depth_tie_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("chained_assignment_split.") { chained_assignment_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("store_expression_forms.") { store_expression_forms::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("packet_write_stack.") { packet_write_stack::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_pointer_split_repairs.") { arm_pointer_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_result_into_addend.") { arm_result_into_addend::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_result_local.") { arm_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_role_local_merge.") { arm_role_local_merge::dispatch(name, args) } else { None })
