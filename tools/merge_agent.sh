@@ -5,6 +5,7 @@ set -u
 X=$1; N=${2:-3000}
 PY=/Users/alasdairmorrison/RR/decompdecomp-source/.venv/bin/python
 cd "$(dirname "$0")/.."
+PRE=$(git rev-parse HEAD)
 git fetch -q ~/RR/dr-agent-$X feat/rust-modules-$X:feat/rust-modules-$X || exit 1
 git merge --no-ff --no-edit feat/rust-modules-$X >/tmp/merge-$X.log 2>&1
 if git status --short | grep -qE "^(UU|AA|DU|UD)"; then
@@ -21,7 +22,7 @@ if [ "${FULL:-0}" = "1" ]; then
   $PY tests/module_diff_stateful.py $N 2>&1 | awk '/agree \(/{split($2,a,"/"); if (a[1]!=a[2]) print "DISAGREE", $0; n++; next} {print} END{print n, "stateful functions checked"}'
 else
   total=0
-  for g in $(git diff --name-only HEAD^1 HEAD -- tests/modgen | sed 's#tests/modgen/##; s#\.py$##' | grep -v -E '^(__init__|common|.*common|.*_util|jcommon)$'); do
+  for g in $(git diff --name-only $PRE HEAD -- tests/modgen | sed 's#tests/modgen/##; s#\.py$##' | grep -v -E '^(__init__|common|.*common|.*_util|jcommon)$'); do
     $PY -W ignore tests/module_diff.py $N $g 2>&1 | awk '/agree \(/{split($2,a,"/"); if (a[1]!=a[2]) print "DISAGREE", $0; n++; next} !/Warning/ {print} END{print n+0}' | grep -v '^[0-9]*$' ; total=$((total+1))
   done
   echo "$total modules checked in this merge"
