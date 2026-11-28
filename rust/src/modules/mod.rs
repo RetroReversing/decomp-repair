@@ -267,6 +267,7 @@ pub mod lifetime_repairs;
 pub mod list_search_while;
 pub mod list_walk_ladder_unwrap;
 pub mod literal_mask_conjunction;
+pub mod live_return_address_repairs;
 pub mod load_above_global_store;
 pub mod load_add_in_place;
 pub mod load_pair_repairs;
@@ -944,6 +945,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| list_search_while::dispatch(name, args))
         .or_else(|| list_walk_ladder_unwrap::dispatch(name, args))
         .or_else(|| literal_mask_conjunction::dispatch(name, args))
+        .or_else(|| live_return_address_repairs::dispatch(name, args))
         .or_else(|| load_above_global_store::dispatch(name, args))
         .or_else(|| load_add_in_place::dispatch(name, args))
         .or_else(|| load_pair_repairs::dispatch(name, args))
