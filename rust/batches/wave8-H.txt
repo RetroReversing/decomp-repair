@@ -1,9 +1,9 @@
 evidence_repairs
-call_result_carrier_reuse
-constant_flag_hoist
-case_local_narrow
+result_field_reread
+guarded_retry_loop
+guarded_empty_switch_case
 held_mask_constant
-argument_weight_scope
-stale_symbol_pointer
-clamp_chain_expression
-dispatch_byte_local
+u64_pair_libcall
+statement_weight_scope
+narrow_test_share_repairs
+stack_record_repairs

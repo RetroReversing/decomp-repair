@@ -1,9 +1,9 @@
-target_call_order_repairs
-result_field_reread
+pair_pointer_struct
+float_record_copy_repairs
 field_read_condition_local
-guarded_shared_case_recovery
-switch_default_tail_repairs
-compare_narrow_move
-integer_sum_repairs
+case_local_narrow
+comma_flag_condition_repairs
+do_exit_into_loop
+m2c_cursor_chain
 deferred_store_repairs
-store_run_load_stage
+fixed_code_stack
