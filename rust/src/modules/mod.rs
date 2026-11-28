@@ -196,6 +196,7 @@ pub mod phantom_wide_drop;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
+pub mod postinc_copy_merge;
 pub mod product_negation_move;
 pub mod product_split_sum;
 pub mod ps1_gte;
@@ -245,6 +246,7 @@ pub mod ternary_call_arms;
 pub mod ternary_min_max_orientation;
 pub mod unit_term_product;
 pub mod unsigned_constant_divide;
+pub mod unsigned_counter_float_cast;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_mask_modulo;
 pub mod unsigned_rate_division_scope;
@@ -458,6 +460,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
+        .or_else(|| postinc_copy_merge::dispatch(name, args))
         .or_else(|| product_negation_move::dispatch(name, args))
         .or_else(|| product_split_sum::dispatch(name, args))
         .or_else(|| ps1_gte::dispatch(name, args))
@@ -506,6 +509,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| ternary_min_max_orientation::dispatch(name, args))
         .or_else(|| unit_term_product::dispatch(name, args))
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
+        .or_else(|| unsigned_counter_float_cast::dispatch(name, args))
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| unsigned_mask_modulo::dispatch(name, args))
         .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
