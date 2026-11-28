@@ -30,6 +30,7 @@ pub mod call_pair_order_load_sink;
 pub mod call_result_repairs;
 pub mod call_test_argument_stage;
 pub mod callee_contracts;
+pub mod callee_layout;
 pub mod caller_save_slot_drop;
 pub mod case_head_empty_loop;
 pub mod chain_load_scope;
@@ -290,6 +291,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| call_test_argument_stage::dispatch(name, args))
         .or_else(|| callee_contracts::dispatch(name, args))
+        .or_else(|| callee_layout::dispatch(name, args))
         .or_else(|| caller_save_slot_drop::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| chain_load_scope::dispatch(name, args))
