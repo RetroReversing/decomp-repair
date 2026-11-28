@@ -183,6 +183,7 @@ pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
 pub mod near_repairs;
 pub mod negated_narrow_cast;
+pub mod offset_base_local_repairs;
 pub mod offset_cursor_indexed_loop;
 pub mod opaque_symbol_base;
 pub mod operand_focus;
@@ -447,6 +448,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_value_shadows::dispatch(name, args))
         .or_else(|| near_repairs::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
+        .or_else(|| offset_base_local_repairs::dispatch(name, args))
         .or_else(|| offset_cursor_indexed_loop::dispatch(name, args))
         .or_else(|| opaque_symbol_base::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
