@@ -106,6 +106,7 @@ pub mod mips_regions;
 pub mod mips_returns;
 pub mod mips_runtime;
 pub mod mips_search;
+pub mod mips_source_recovery;
 pub mod mips_stack;
 pub mod mips_status;
 pub mod mips_status_return_spacing;
@@ -273,6 +274,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_returns::dispatch(name, args))
         .or_else(|| mips_runtime::dispatch(name, args))
         .or_else(|| mips_search::dispatch(name, args))
+        .or_else(|| mips_source_recovery::dispatch(name, args))
         .or_else(|| mips_stack::dispatch(name, args))
         .or_else(|| mips_status::dispatch(name, args))
         .or_else(|| mips_status_return_spacing::dispatch(name, args))
