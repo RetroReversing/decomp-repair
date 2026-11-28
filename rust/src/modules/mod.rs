@@ -31,6 +31,7 @@ pub mod call_pair_order_load_sink;
 pub mod call_result_repairs;
 pub mod call_test_argument_stage;
 pub mod callee_contracts;
+pub mod callee_narrow_return;
 pub mod caller_save_slot_drop;
 pub mod case_head_empty_loop;
 pub mod chain_load_scope;
@@ -44,6 +45,7 @@ pub mod condition_value_reuse;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
 pub mod conversion_local_inline;
+pub mod copy_back_drop;
 pub mod counted_for_guarded_do;
 pub mod counter_derived_loop_offset;
 pub mod counter_product_cast;
@@ -145,9 +147,11 @@ pub mod macro_cast_argument_move;
 pub mod macro_repairs;
 pub mod mask_reread_pointer_stage;
 pub mod masked_flag_test_repairs;
+pub mod measured_guarded_index;
 pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_indexed_byte_table;
 pub mod measured_kmc_stack_pointer;
+pub mod measured_kmc_varbyte_accumulator;
 pub mod member_immediate_signedness;
 pub mod minimum_result_copy;
 pub mod mips;
@@ -186,8 +190,10 @@ pub mod narrow_sum_unsigned_constant;
 pub mod narrow_table_byte_offset;
 pub mod narrow_value_in_counter;
 pub mod narrow_value_shadows;
+pub mod narrowed_only_local;
 pub mod near_repairs;
 pub mod negated_narrow_cast;
+pub mod neighbour_store_spelling;
 pub mod offset_cursor_indexed_loop;
 pub mod once_flag_volatile;
 pub mod opaque_symbol_base;
@@ -203,8 +209,10 @@ pub mod phantom_wide_drop;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
+pub mod private_record_padding;
 pub mod product_negation_move;
 pub mod product_split_sum;
+pub mod product_temporary_repairs;
 pub mod ps1_gte;
 pub mod q_util;
 pub mod quotient_chain_stage;
@@ -213,6 +221,7 @@ pub mod reassigned_local_inline;
 pub mod record_row_member;
 pub mod record_slot_stores;
 pub mod record_store_swap;
+pub mod reloaded_global_repairs;
 pub mod remask_volatile;
 pub mod repair_localisation;
 pub mod repair_preflight;
@@ -271,6 +280,7 @@ pub mod volatile_output_parameter_plain;
 pub mod volatile_stack_struct_drop;
 pub mod wave3_i_util;
 pub mod wave3_m_util;
+pub mod wave5_l_util;
 pub mod wide_constant_shift_split;
 pub mod widen_scaled_local;
 pub mod word_byte_loop_carrier;
@@ -279,16 +289,6 @@ pub mod wrapper_boundary_shift;
 pub mod zero_conversion_scope;
 pub mod zero_guard_local;
 pub mod zero_index_member;
-pub mod wave5_l_util;
-pub mod reloaded_global_repairs;
-pub mod measured_kmc_varbyte_accumulator;
-pub mod product_temporary_repairs;
-pub mod private_record_padding;
-pub mod neighbour_store_spelling;
-pub mod narrowed_only_local;
-pub mod copy_back_drop;
-pub mod callee_narrow_return;
-pub mod measured_guarded_index;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
@@ -319,6 +319,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| call_test_argument_stage::dispatch(name, args))
         .or_else(|| callee_contracts::dispatch(name, args))
+        .or_else(|| callee_narrow_return::dispatch(name, args))
         .or_else(|| caller_save_slot_drop::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| chain_load_scope::dispatch(name, args))
@@ -332,6 +333,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
+        .or_else(|| copy_back_drop::dispatch(name, args))
         .or_else(|| counted_for_guarded_do::dispatch(name, args))
         .or_else(|| counter_derived_loop_offset::dispatch(name, args))
         .or_else(|| counter_product_cast::dispatch(name, args))
@@ -431,9 +433,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
+        .or_else(|| measured_guarded_index::dispatch(name, args))
         .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
         .or_else(|| measured_kmc_indexed_byte_table::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
+        .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
@@ -472,8 +476,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_table_byte_offset::dispatch(name, args))
         .or_else(|| narrow_value_in_counter::dispatch(name, args))
         .or_else(|| narrow_value_shadows::dispatch(name, args))
+        .or_else(|| narrowed_only_local::dispatch(name, args))
         .or_else(|| near_repairs::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
+        .or_else(|| neighbour_store_spelling::dispatch(name, args))
         .or_else(|| offset_cursor_indexed_loop::dispatch(name, args))
         .or_else(|| once_flag_volatile::dispatch(name, args))
         .or_else(|| opaque_symbol_base::dispatch(name, args))
@@ -489,8 +495,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
+        .or_else(|| private_record_padding::dispatch(name, args))
         .or_else(|| product_negation_move::dispatch(name, args))
         .or_else(|| product_split_sum::dispatch(name, args))
+        .or_else(|| product_temporary_repairs::dispatch(name, args))
         .or_else(|| ps1_gte::dispatch(name, args))
         .or_else(|| quotient_chain_stage::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
@@ -498,6 +506,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| record_row_member::dispatch(name, args))
         .or_else(|| record_slot_stores::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
+        .or_else(|| reloaded_global_repairs::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
         .or_else(|| repair_localisation::dispatch(name, args))
         .or_else(|| repair_preflight::dispatch(name, args))
@@ -562,13 +571,4 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| zero_conversion_scope::dispatch(name, args))
         .or_else(|| zero_guard_local::dispatch(name, args))
         .or_else(|| zero_index_member::dispatch(name, args))
-        .or_else(|| reloaded_global_repairs::dispatch(name, args))
-        .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
-        .or_else(|| product_temporary_repairs::dispatch(name, args))
-        .or_else(|| private_record_padding::dispatch(name, args))
-        .or_else(|| neighbour_store_spelling::dispatch(name, args))
-        .or_else(|| narrowed_only_local::dispatch(name, args))
-        .or_else(|| copy_back_drop::dispatch(name, args))
-        .or_else(|| callee_narrow_return::dispatch(name, args))
-        .or_else(|| measured_guarded_index::dispatch(name, args))
 }
