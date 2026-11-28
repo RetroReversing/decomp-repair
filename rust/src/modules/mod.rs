@@ -5,6 +5,7 @@
 pub mod call_evidence;
 pub mod float_local_safety;
 pub mod fmt;
+pub mod mips_hazards;
 pub mod operand_focus;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
@@ -12,6 +13,7 @@ pub mod operand_focus;
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     call_evidence::dispatch(name, args)
         .or_else(|| float_local_safety::dispatch(name, args))
+        .or_else(|| mips_hazards::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
 }
 
