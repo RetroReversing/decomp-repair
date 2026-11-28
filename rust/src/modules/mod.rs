@@ -230,6 +230,7 @@ pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
 pub mod stack_word_half_read;
 pub mod storage_scope_repairs;
+pub mod store_across_step;
 pub mod store_flag_compare_inline;
 pub mod stored_field_local_value;
 pub mod subscript_row_stage;
@@ -495,6 +496,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
+        .or_else(|| store_across_step::dispatch(name, args))
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
