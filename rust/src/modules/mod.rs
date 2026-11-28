@@ -72,6 +72,7 @@ pub mod condition_value_reuse;
 pub mod conditional_ternary_repairs;
 pub mod conjunct_reguard;
 pub mod consecutive_postincrement;
+pub mod const_arm_conditional_set;
 pub mod constant_between_division;
 pub mod constant_compare_temp_reuse;
 pub mod constant_guard_flag;
@@ -613,6 +614,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| conditional_ternary_repairs::dispatch(name, args))
         .or_else(|| conjunct_reguard::dispatch(name, args))
         .or_else(|| consecutive_postincrement::dispatch(name, args))
+        .or_else(|| const_arm_conditional_set::dispatch(name, args))
         .or_else(|| constant_between_division::dispatch(name, args))
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
