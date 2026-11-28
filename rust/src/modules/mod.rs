@@ -51,6 +51,7 @@ pub mod gbi_opcode_first;
 pub mod global_argument_address_stage;
 pub mod global_read_record;
 pub mod goto_tail_order_repairs;
+pub mod guard_counter_compare;
 pub mod guard_flag_copy;
 pub mod guard_xor_reuse;
 pub mod guarded_constant_ternary;
@@ -217,6 +218,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_argument_address_stage::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
+        .or_else(|| guard_counter_compare::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
