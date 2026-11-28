@@ -300,6 +300,7 @@ pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
 pub mod measured_kmc_varbyte_initialization;
 pub mod measured_list_head_insert;
+pub mod measured_lookup_owner;
 pub mod measured_loop_search_target;
 pub mod measured_magnitude_conversion;
 pub mod measured_masked_halfword_read;
@@ -520,6 +521,7 @@ pub mod wave3_i_util;
 pub mod wave3_m_util;
 pub mod wave5_l_util;
 pub mod wave6m_util;
+pub mod wave7_i_util;
 pub mod wide_constant_shift_split;
 pub mod wide_return_prototype;
 pub mod widen_scaled_local;
@@ -830,6 +832,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_kmc_varbyte_accumulator::dispatch(name, args))
         .or_else(|| measured_kmc_varbyte_initialization::dispatch(name, args))
         .or_else(|| measured_list_head_insert::dispatch(name, args))
+        .or_else(|| measured_lookup_owner::dispatch(name, args))
         .or_else(|| measured_loop_search_target::dispatch(name, args))
         .or_else(|| measured_magnitude_conversion::dispatch(name, args))
         .or_else(|| measured_masked_halfword_read::dispatch(name, args))
