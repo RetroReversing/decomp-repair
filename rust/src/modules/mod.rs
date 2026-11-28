@@ -469,6 +469,7 @@ pub mod operand_focus;
 pub mod operand_order_repairs;
 pub mod or_arm_merge;
 pub mod or_arm_split;
+pub mod or_compare_materialized;
 pub mod or_constant_stage_repairs;
 pub mod packed_word_scheduling;
 pub mod paired_store_chain;
@@ -1145,6 +1146,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| operand_order_repairs::dispatch(name, args))
         .or_else(|| or_arm_merge::dispatch(name, args))
         .or_else(|| or_arm_split::dispatch(name, args))
+        .or_else(|| or_compare_materialized::dispatch(name, args))
         .or_else(|| or_constant_stage_repairs::dispatch(name, args))
         .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
