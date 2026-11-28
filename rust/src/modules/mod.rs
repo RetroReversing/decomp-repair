@@ -62,6 +62,7 @@ pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod integer_abi;
 pub mod inverted_clamp_store_arms;
+pub mod join_skip_width_conflict;
 pub mod jutil;
 pub mod later_local_phases;
 pub mod layout_frontiers;
@@ -227,6 +228,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
+        .or_else(|| join_skip_width_conflict::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
