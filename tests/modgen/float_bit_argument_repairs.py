@@ -6,21 +6,21 @@ FLAGS = [["-mgp32"], ["-mabi=32"], ["-mips2"], ["-meb"], ["-mips3"], ["-mgp32", 
 
 
 def literal(rng, bits):
-    t = rng.choice([hex(bits), str(bits), hex(bits).upper().replace("0X", "0x"), f"{hex(bits)}U", f"(short){hex(bits)}", "010"])
-    return t
+    t = rng.choice([hex(bits), str(bits), hex(bits).upper().replace("0X", "0x"), f"{hex(bits)}U", f"(short){hex(bits)}", "0x10"])
+    return t if rng.random() > .02 else "010"
 
 
 def variants_args(rng):
     callee = rng.choice(["g", "func_80001000", "setspeed"])
-    params = rng.choice([["s32", "s32"], ["s32", "u32 b"], ["s32 a", "f32 b"], ["f32", "s32"], ["s32"], ["int a", "unsigned c"], ["s32", "s32", "s32"], ["s32", "..."], ["s32", "double d"], ["const int a", "s32"], []])
+    params = rng.choice([["s32", "s32"]] * 3 + [["s32", "u32 b"]] * 2 + [["s32"]] * 2 + [["int a", "unsigned c"], ["s32 a", "f32 b"], ["f32", "s32"], ["s32", "s32", "s32"], ["s32", "..."], ["s32", "double d"], ["const int a", "s32"], []] * 1)
     proto = f"void {callee}({', '.join(params)});"
     if rng.random() < .1:
         proto = proto.replace("void", "extern void")
     n = len(params) or rng.randint(1, 3)
     calls = []
-    same = rng.choice([BITS[0], BITS[1], BITS[2], BITS[3]])
+    same = rng.choice([BITS[0], BITS[1], BITS[2], BITS[3], BITS[4], BITS[5], BITS[9], BITS[10], BITS[11]])
     for _ in range(rng.randint(1, 3)):
-        args = [str(rng.randint(0, 5)) if i == 0 else (literal(rng, same if rng.random() < .8 else rng.choice(BITS)) if rng.random() < .93 else "x") for i in range(n)]
+        args = [str(rng.randint(0, 5)) if i == 0 else (literal(rng, same if rng.random() < .95 else rng.choice(BITS)) if rng.random() < .97 else "x") for i in range(n)]
         if len(params) == 1 and rng.random() < .5:
             args = [literal(rng, same)]
         if rng.random() < .05:
@@ -28,31 +28,32 @@ def variants_args(rng):
         calls.append(f"    {callee}({', '.join(args)});")
     name = rng.choice(["f", "f", "f", callee])
     src = f"{proto}\nvoid {name}(void)\n{{\n" + "\n".join(calls) + "\n}\n"
-    if rng.random() < .15:
+    if rng.random() < .05:
         src = src.replace(proto, proto + "\n" + proto.replace("void", "int"))
-    header = rng.choice(["", "", f"void {callee}(s32 a);", "void other(int);"])
-    return [src, rng.choice(["f"] * 12 + ["nope"]), header, rng.choice(["mips"] * 12 + ["arm"]), rng.choice(FLAGS)]
+    header = rng.choice(["", "", "", "", "", "", f"void {callee}(s32 a);", "void other(int);"])
+    return [src, rng.choice(["f"] * 12 + ["nope"]), header, rng.choice(["mips"] * 20 + ["arm"]), rng.choice(FLAGS[:4] * 4 + FLAGS)]
 
 
 def target_args(rng):
-    base = variants_args(rng)
-    src = base[0]
-    bits = rng.choice(BITS)
-    import re
-    m = re.search(r"\b(\w+)\(", src.split("\n")[2] if len(src.split("\n")) > 2 else "")
-    callee = m[1] if m else "g"
-    hi = hex(bits >> 16) if rng.random() < .5 else str(bits >> 16)
-    target = f"lui $at, {hi}\nmtc1 $at, ${rng.choice(['f12', 'fa0', 'f14'])}\njal {callee}\nnop\n"
-    candidate = f"jal {callee}\nlui $a0, {hi}\n" + rng.choice(["nop\n", "", "jr $ra"])
+    callee = rng.choice(["g", "func_80001000", "setspeed"])
+    hi_bits = rng.choice([0x437A, 0x3F80, 0x40A0, 0x3F00, 0x4120, 0x42C8, 0x7F80, 0x0001])
+    bits = hi_bits << 16
+    lit = rng.choice([hex(bits), str(bits)])
+    n = rng.choice([1, 1, 2])
+    proto = f"void {callee}({'s32' if n == 1 else 's32, s32'});"
+    args = ", ".join([lit] if n == 1 else ["1", lit])
+    src = f"{proto}\nvoid f(void)\n{{\n    {callee}({args});\n}}\n"
+    hi = rng.choice([hex(hi_bits), str(hi_bits)])
+    target = [f"lui $at, {hi}", f"mtc1 $at, ${rng.choice(['f12', 'fa0', 'f14'])}", f"jal {callee}", "nop"]
+    candidate = [f"jal {callee}", f"lui $a0, {hi}", rng.choice(["nop", "jr $ra"])]
     if rng.random() < .1:
-        candidate = candidate.replace("lui", "ori")
-    rows = []
-    for t in (target.split("\n") if rng.random() < .5 else [target]):
-        rows.append(["row", t, ""])
-    rows.append(["row", "", candidate if rng.random() < .5 else ""])
-    for c in candidate.split("\n"):
-        rows.append(["row", "", c])
-    return base + [rows]
+        candidate[1] = candidate[1].replace("lui", "ori")
+    if rng.random() < .1:
+        target.pop(rng.randrange(3))
+    rows = [["row", t, ""] for t in target] + [["row", "", c] for c in candidate]
+    rng.shuffle(rows) if rng.random() < .05 else None
+    flags = rng.choice([["-mgp32"], ["-mabi=32"], ["-meb"], ["-mgp32", "-msoft-float"], ["-mips3"]])
+    return [src, "f", rng.choice(["", "", f"void {callee}(s32 a);"]), "mips", flags, rows]
 
 
 FUNCTIONS = {"float_bit_argument_repairs.variants": variants_args, "float_bit_argument_repairs.target_variants": target_args}
