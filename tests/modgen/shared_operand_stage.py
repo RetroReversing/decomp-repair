@@ -17,14 +17,14 @@ def stmt(rng, ty):
 
 
 def source(rng, name):
-    kinds = [rng.choice(TYPES) for _ in range(rng.randint(1, 3))]
-    lines = [stmt(rng, rng.choice(kinds)) for _ in range(rng.randint(0, 7))]
+    kinds = [rng.choice(TYPES[:7] if rng.random() < .8 else TYPES) for _ in range(rng.randint(1, 2))]
+    lines = [stmt(rng, rng.choice(kinds)) for _ in range(rng.randint(2, 8))]
     if rng.random() < .1:
         lines.append("    s32 __repair_stage_u16;")
     if rng.random() < .1:
         lines.append("    // " + stmt(rng, "u16").strip())
     if rng.random() < .1:
-        lines.insert(0, "#if 1")
+        lines.insert(0, "#if 1") if rng.random() < .3 else None
     brace = rng.choice([" {", "\n{"])
     return f"void {name}(void *rec, s32 wide){brace}\n    s32 n;\n" + "\n".join(lines) + "\n}\n"
 
