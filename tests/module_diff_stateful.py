@@ -139,7 +139,22 @@ def symbols_py(init, ops):
     return "[" + ",".join(out) + "]"
 
 
-CASES = {"symbols.run": (symbols_gen, symbols_py)}
+# ------------------------------------------------------------------------------------------------ mips_stack
+def stack_gen(rng):
+    sys.path.insert(0, str(ROOT / "tests"))
+    from modgen.mips_stack import rows
+    return [rows(rng)]
+
+
+def stack_py(name):
+    def run(rows):
+        from decomprepair import mips_stack
+        return fmt(getattr(mips_stack, name)(rows))
+    return run
+
+
+CASES = {"symbols.run": (symbols_gen, symbols_py), "mips_stack.layout": (stack_gen, stack_py("layout")),
+         "mips_stack.repair_layout": (stack_gen, stack_py("repair_layout"))}
 
 
 def main():

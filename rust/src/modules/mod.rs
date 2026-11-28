@@ -9,6 +9,7 @@ pub mod float_local_safety;
 pub mod frame_tail_spill_unwrap;
 pub mod fmt;
 pub mod m2c_field_record_view;
+pub mod mips_stack;
 pub mod permuter_focus_lines;
 pub mod symbols;
 
@@ -20,6 +21,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
+        .or_else(|| mips_stack::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
 }
