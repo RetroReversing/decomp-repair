@@ -204,6 +204,7 @@ pub mod large_switch_drafts;
 pub mod later_local_operations;
 pub mod later_local_phases;
 pub mod layout_frontiers;
+pub mod leaf_frame_repairs;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
 pub mod list_search_while;
@@ -735,6 +736,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| later_local_operations::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
+        .or_else(|| leaf_frame_repairs::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| lifetime_repairs::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
