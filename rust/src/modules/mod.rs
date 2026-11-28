@@ -17,6 +17,7 @@ pub mod arm_value_sink;
 pub mod array_pointer_local_inline;
 pub mod asm_member_view;
 pub mod asm_symbol_read_width;
+pub mod assignment_guard_sink;
 pub mod assignment_run_move;
 pub mod block_held_pointer;
 pub mod branch_slot_scope;
@@ -97,6 +98,7 @@ pub mod held_symbol_pointer;
 pub mod held_symbol_store_pointer;
 pub mod helper_live_arguments;
 pub mod identical_run_goto;
+pub mod indexed_record_paired_reads;
 pub mod indexed_record_stores;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
@@ -113,6 +115,7 @@ pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
 pub mod list_search_while;
+pub mod list_walk_ladder_unwrap;
 pub mod literal_mask_conjunction;
 pub mod load_pair_repairs;
 pub mod load_stage_before_store;
@@ -138,6 +141,9 @@ pub mod m2cfix;
 pub mod macro_cast_argument_move;
 pub mod macro_repairs;
 pub mod mask_reread_pointer_stage;
+pub mod measured_byte_global_branch;
+pub mod measured_kmc_indirect_byte_table;
+pub mod measured_kmc_split_table_index;
 pub mod measured_kmc_stack_pointer;
 pub mod member_immediate_signedness;
 pub mod minimum_result_copy;
@@ -222,12 +228,14 @@ pub mod shared_value_spellings;
 pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
+pub mod sink_float_constant_past_call;
 pub mod stack_word_half_read;
 pub mod storage_scope_repairs;
 pub mod store_flag_compare_inline;
 pub mod stored_field_local_value;
 pub mod subscript_row_stage;
 pub mod switch_constant_dispatch;
+pub mod switch_dead_exit_strip;
 pub mod switch_default_join_skip;
 pub mod switch_if_chain;
 pub mod switch_tables;
@@ -240,6 +248,7 @@ pub mod temporary_repairs;
 pub mod ternary_call_arms;
 pub mod ternary_min_max_orientation;
 pub mod unit_term_product;
+pub mod unknown32_float_repairs;
 pub mod unsigned_constant_divide;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_mask_modulo;
@@ -277,6 +286,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| array_pointer_local_inline::dispatch(name, args))
         .or_else(|| asm_member_view::dispatch(name, args))
         .or_else(|| asm_symbol_read_width::dispatch(name, args))
+        .or_else(|| assignment_guard_sink::dispatch(name, args))
         .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| block_held_pointer::dispatch(name, args))
         .or_else(|| branch_slot_scope::dispatch(name, args))
@@ -356,6 +366,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| held_symbol_store_pointer::dispatch(name, args))
         .or_else(|| helper_live_arguments::dispatch(name, args))
         .or_else(|| identical_run_goto::dispatch(name, args))
+        .or_else(|| indexed_record_paired_reads::dispatch(name, args))
         .or_else(|| indexed_record_stores::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
@@ -371,6 +382,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| lifetime_repairs::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
+        .or_else(|| list_walk_ladder_unwrap::dispatch(name, args))
         .or_else(|| literal_mask_conjunction::dispatch(name, args))
         .or_else(|| load_pair_repairs::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
@@ -396,6 +408,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| macro_cast_argument_move::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
+        .or_else(|| measured_byte_global_branch::dispatch(name, args))
+        .or_else(|| measured_kmc_indirect_byte_table::dispatch(name, args))
+        .or_else(|| measured_kmc_split_table_index::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
@@ -479,12 +494,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shift_store_interleave::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
+        .or_else(|| sink_float_constant_past_call::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
         .or_else(|| store_flag_compare_inline::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
         .or_else(|| switch_constant_dispatch::dispatch(name, args))
+        .or_else(|| switch_dead_exit_strip::dispatch(name, args))
         .or_else(|| switch_default_join_skip::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
         .or_else(|| switch_tables::dispatch(name, args))
@@ -497,6 +514,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| ternary_call_arms::dispatch(name, args))
         .or_else(|| ternary_min_max_orientation::dispatch(name, args))
         .or_else(|| unit_term_product::dispatch(name, args))
+        .or_else(|| unknown32_float_repairs::dispatch(name, args))
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| unsigned_mask_modulo::dispatch(name, args))
