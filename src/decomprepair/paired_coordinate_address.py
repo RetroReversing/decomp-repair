@@ -24,7 +24,7 @@ def _definitions(text):
         rf'(?m)^\s*#\s*define\s+({IDENT})(?:\(([^\n)]*)\))?[^\S\n]+([^\n]+)', text)}
 
 
-def _byte_record_index(index, source, header, macros):
+def _byte_record_index(index, source, header, macros, active):
     """A byte member of one plainly declared, nonvolatile object-array macro."""
     hit = re.fullmatch(rf'\s*({IDENT})\s*\.\s*({IDENT})\s*', index)
     if not hit or hit[1] not in macros or macros[hit[1]][0] is not None:
@@ -39,6 +39,12 @@ def _byte_record_index(index, source, header, macros):
         return False
     array = re.fullmatch(rf'\s*({IDENT})\s*', macros[obj[1]][1])
     if not array or obj[2] in macros or array[1] in macros or any(re.search(rf'(?m)^\s*#\s*define\s+{re.escape(n)}\b', header) for n in (outer, obj[1])):
+        return False
+    shadow = rf'\b{IDENT}(?:\s+\**\s*|\s*\*+\s*){re.escape(array[1])}\s*(?=[;=,\[)]|$)'
+    indirect = rf'\(\s*\*+\s*{re.escape(array[1])}\s*\)'
+    multi = rf'\b{IDENT}\s+[^;{{}}()]*,\s*\**\s*{re.escape(array[1])}\s*(?:[;=,\[])'
+    typeof_shadow = rf'\b(?:__typeof__|typeof)\s*\([^;{{}}]*\)\s*\**\s*{re.escape(array[1])}\s*(?=[;=,\[])'
+    if any(re.search(p, active) for p in (shadow, indirect, multi, typeof_shadow)):
         return False
     declaration = list(re.finditer(rf'\bextern\s+({IDENT})\s+{re.escape(array[1])}\s*\[\s*\]\s*;', source))
     if len(declaration) != 1:
@@ -118,7 +124,7 @@ def variants(source, name, header='', flags=None):
             if len(hits) != 2 or [a['field'] for a in hits] != [x, y] or hits[0]['index'] != hits[1]['index']:
                 continue
             index = hits[0]['index']
-            if not _byte_record_index(index, clean, _blank(header), macros) or not pure(index, macros):
+            if not _byte_record_index(index, clean, _blank(header), macros, active) or not pure(index, macros):
                 continue
             stripped = access.sub('__repair_coord_value', args)
             if not all(pure(stripped[a:b], macros) for a, b in split_args(stripped)):
