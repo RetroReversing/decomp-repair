@@ -614,6 +614,7 @@ pub mod table_base_stage;
 pub mod table_slot_self_stage;
 pub mod table_sum_subscript;
 pub mod tail_call_arm_repairs;
+pub mod tail_run_into_arms;
 pub mod tail_statement_into_arms;
 pub mod target_byte_index_scale;
 pub mod target_constant_repairs;
@@ -1289,6 +1290,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| table_slot_self_stage::dispatch(name, args))
         .or_else(|| table_sum_subscript::dispatch(name, args))
         .or_else(|| tail_call_arm_repairs::dispatch(name, args))
+        .or_else(|| tail_run_into_arms::dispatch(name, args))
         .or_else(|| tail_statement_into_arms::dispatch(name, args))
         .or_else(|| target_byte_index_scale::dispatch(name, args))
         .or_else(|| target_constant_repairs::dispatch(name, args))
