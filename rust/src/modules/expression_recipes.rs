@@ -37,11 +37,16 @@ fn fullmatch_ident(re: &Regex, t: &[char]) -> bool {
     matches!(re.match_at(t, 0), Some(c) if c[1] == Some(t.len()))
 }
 
-pub fn tokens(source: &[char]) -> Vec<Tok> {
-    let re = rx(
+/// `repair_tokens.TOKEN`.
+pub fn token_re() -> Regex {
+    rx(
         &[&cs(r#"/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_]\w*|0[xX][0-9a-fA-F]+[uUlL]*|\d+[uUlL]*|>>=|<<=|->|\+\+|--|&&|\|\||==|!=|<=|>=|<<|>>|\s+|."#)],
         DOTALL,
-    );
+    )
+}
+
+pub fn tokens(source: &[char]) -> Vec<Tok> {
+    let re = token_re();
     re.find_all(source).iter().map(|m| source[m[0].unwrap()..m[1].unwrap()].to_vec()).collect()
 }
 
