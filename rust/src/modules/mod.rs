@@ -171,6 +171,7 @@ pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
 pub mod loop_storage_shapes;
 pub mod loop_table_slot_pointers;
+pub mod loop_tail_update_order_repairs;
 pub mod loop_vector_shapes;
 pub mod m2c_field_record_view;
 pub mod m2c_integer_derefs;
@@ -557,6 +558,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_repairs::dispatch(name, args))
         .or_else(|| loop_storage_shapes::dispatch(name, args))
         .or_else(|| loop_table_slot_pointers::dispatch(name, args))
+        .or_else(|| loop_tail_update_order_repairs::dispatch(name, args))
         .or_else(|| loop_vector_shapes::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_integer_derefs::dispatch(name, args))

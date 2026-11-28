@@ -30,7 +30,7 @@ fn next(text: &[char], mut at: usize) -> usize {
 
 fn rfind_in(t: &[char], ch: char, lo: usize, hi: usize) -> Option<usize> { rfind_ch(t, ch, lo, hi) }
 
-fn loops_of(clean: &[char], start: usize, end: usize) -> Vec<Span> {
+pub fn loops_of(clean: &[char], start: usize, end: usize) -> Vec<Span> {
     let mut found: Vec<Span> = vec![];
     let slice = &clean[start..end];
     for m in rx(&[&cs(r"\bdo\s*\{")], 0).find_all(slice) {
