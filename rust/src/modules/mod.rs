@@ -18,6 +18,7 @@ pub mod adjacent_array_store_order;
 pub mod adjacent_cast_store_swap;
 pub mod adjacent_halfword_fields;
 pub mod aligned_relocation_names;
+pub mod argument_comma_store;
 pub mod argument_loop_split;
 pub mod argument_weight_scope;
 pub mod arm_block_support;
@@ -114,6 +115,7 @@ pub mod compare_load_sign;
 pub mod compare_load_weight;
 pub mod compare_narrow_move;
 pub mod compare_operand_stage;
+pub mod comparison_sides_repairs;
 pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
@@ -143,6 +145,7 @@ pub mod constant_term_stage;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
 pub mod copy_back_repairs;
+pub mod copy_compare_fence;
 pub mod copy_sink_after_call_repairs;
 pub mod copy_sink_to_clobber;
 pub mod copyback_float_negation;
@@ -195,6 +198,7 @@ pub mod expression_recipes;
 pub mod expression_repairs;
 pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
+pub mod field_increment_reread;
 pub mod field_load_hoist_repairs;
 pub mod field_offsets;
 pub mod field_read_condition_local;
@@ -411,6 +415,7 @@ pub mod masked_flag_test_repairs;
 pub mod masked_loop_copy;
 pub mod masked_reads_narrow;
 pub mod matched_callee_staged_args;
+pub mod measured_adjacent_field_stores;
 pub mod measured_be16_cursor;
 pub mod measured_branch_byte_stores;
 pub mod measured_branch_halfword_store;
@@ -428,6 +433,7 @@ pub mod measured_conditional_call_stage;
 pub mod measured_conditional_flag_owner;
 pub mod measured_control_flow;
 pub mod measured_event_frame_capture;
+pub mod measured_field_base_lifetimes;
 pub mod measured_flag_reload;
 pub mod measured_frameless_padding;
 pub mod measured_global_rebase;
@@ -606,6 +612,7 @@ pub mod ps1_gte;
 pub mod q_util;
 pub mod quotient_chain_stage;
 pub mod raw_address_repairs;
+pub mod read_before_assign_repairs;
 pub mod readback_store_barrier;
 pub mod reassigned_local_inline;
 pub mod rebase_identity_strip;
@@ -740,6 +747,7 @@ pub mod symbol_block_copy;
 pub mod symbol_byte_index_same_size;
 pub mod symbol_field_array;
 pub mod symbol_high_half_read;
+pub mod symbol_offset_base_inline;
 pub mod symbol_run_array;
 pub mod symbol_run_pointer;
 pub mod symbols;
@@ -840,6 +848,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("adjacent_cast_store_swap.") { adjacent_cast_store_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_halfword_fields.") { adjacent_halfword_fields::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aligned_relocation_names.") { aligned_relocation_names::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("argument_comma_store.") { argument_comma_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_loop_split.") { argument_loop_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_weight_scope.") { argument_weight_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_block_support.") { arm_block_support::dispatch(name, args) } else { None })
@@ -936,6 +945,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("compare_load_weight.") { compare_load_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_narrow_move.") { compare_narrow_move::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_operand_stage.") { compare_operand_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("comparison_sides_repairs.") { comparison_sides_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compose.") { compose::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_operand_split.") { compound_operand_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_or_goto_ladder.") { compound_or_goto_ladder::dispatch(name, args) } else { None })
@@ -965,6 +975,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("conversion_local_inline.") { conversion_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_drop.") { copy_back_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_repairs.") { copy_back_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("copy_compare_fence.") { copy_compare_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_sink_after_call_repairs.") { copy_sink_after_call_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_sink_to_clobber.") { copy_sink_to_clobber::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copyback_float_negation.") { copyback_float_negation::dispatch(name, args) } else { None })
@@ -1016,6 +1027,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("expression_repairs.") { expression_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_extract_scale_split.") { field_extract_scale_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_extract_signed_cast.") { field_extract_signed_cast::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("field_increment_reread.") { field_increment_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_load_hoist_repairs.") { field_load_hoist_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_offsets.") { field_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_read_condition_local.") { field_read_condition_local::dispatch(name, args) } else { None })
@@ -1231,6 +1243,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("masked_loop_copy.") { masked_loop_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_reads_narrow.") { masked_reads_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("matched_callee_staged_args.") { matched_callee_staged_args::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_adjacent_field_stores.") { measured_adjacent_field_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_be16_cursor.") { measured_be16_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_branch_byte_stores.") { measured_branch_byte_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_branch_halfword_store.") { measured_branch_halfword_store::dispatch(name, args) } else { None })
@@ -1248,6 +1261,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_conditional_flag_owner.") { measured_conditional_flag_owner::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_control_flow.") { measured_control_flow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_event_frame_capture.") { measured_event_frame_capture::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_field_base_lifetimes.") { measured_field_base_lifetimes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_flag_reload.") { measured_flag_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_frameless_padding.") { measured_frameless_padding::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_global_rebase.") { measured_global_rebase::dispatch(name, args) } else { None })
@@ -1425,6 +1439,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("ps1_gte.") { ps1_gte::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("quotient_chain_stage.") { quotient_chain_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("raw_address_repairs.") { raw_address_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("read_before_assign_repairs.") { read_before_assign_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("readback_store_barrier.") { readback_store_barrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reassigned_local_inline.") { reassigned_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rebase_identity_strip.") { rebase_identity_strip::dispatch(name, args) } else { None })
@@ -1559,6 +1574,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("symbol_byte_index_same_size.") { symbol_byte_index_same_size::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_field_array.") { symbol_field_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_high_half_read.") { symbol_high_half_read::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("symbol_offset_base_inline.") { symbol_offset_base_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_run_array.") { symbol_run_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_run_pointer.") { symbol_run_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbols.") { symbols::dispatch(name, args) } else { None })
