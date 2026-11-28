@@ -1,0 +1,9 @@
+__init__
+scoped_byte_read_call
+word_byte_loop_carrier
+zero_guard_local
+unsigned_mask_modulo
+gbi_opcode_first
+float_literal_chain
+goto_tail_order_repairs
+switch_if_chain
