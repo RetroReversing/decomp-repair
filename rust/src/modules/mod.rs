@@ -144,6 +144,7 @@ pub mod shared_product_local;
 pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
+pub mod store_flag_compare_inline;
 pub mod stored_field_local_value;
 pub mod subscript_row_stage;
 pub mod switch_if_chain;
@@ -311,6 +312,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shift_store_interleave::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
+        .or_else(|| store_flag_compare_inline::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
