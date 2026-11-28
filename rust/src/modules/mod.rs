@@ -98,6 +98,7 @@ pub mod held_symbol_pointer;
 pub mod held_symbol_store_pointer;
 pub mod helper_live_arguments;
 pub mod identical_run_goto;
+pub mod increment_expression_repairs;
 pub mod indexed_record_stores;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
@@ -358,6 +359,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| held_symbol_store_pointer::dispatch(name, args))
         .or_else(|| helper_live_arguments::dispatch(name, args))
         .or_else(|| identical_run_goto::dispatch(name, args))
+        .or_else(|| increment_expression_repairs::dispatch(name, args))
         .or_else(|| indexed_record_stores::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
