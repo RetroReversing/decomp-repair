@@ -141,6 +141,7 @@ pub mod m2cfix;
 pub mod macro_cast_argument_move;
 pub mod macro_repairs;
 pub mod mask_reread_pointer_stage;
+pub mod measured_be16_cursor;
 pub mod measured_kmc_stack_pointer;
 pub mod measured_ring_global_capture;
 pub mod member_immediate_signedness;
@@ -406,6 +407,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| macro_cast_argument_move::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
+        .or_else(|| measured_be16_cursor::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| measured_ring_global_capture::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
