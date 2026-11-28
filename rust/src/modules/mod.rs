@@ -64,6 +64,7 @@ pub mod indexed_record_stores;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod integer_abi;
+pub mod interpreter_arm_steps;
 pub mod inverted_clamp_store_arms;
 pub mod jutil;
 pub mod later_local_phases;
@@ -232,6 +233,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
+        .or_else(|| interpreter_arm_steps::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
