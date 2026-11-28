@@ -30,6 +30,7 @@ pub mod call_pair_order_load_sink;
 pub mod call_result_repairs;
 pub mod call_test_argument_stage;
 pub mod callee_contracts;
+pub mod caller_save_slot_drop;
 pub mod case_head_empty_loop;
 pub mod chain_load_scope;
 pub mod clamp_call_arms;
@@ -75,6 +76,7 @@ pub mod global_argument_address_stage;
 pub mod global_copy_forward;
 pub mod global_read_record;
 pub mod global_site_forms;
+pub mod global_store_forward;
 pub mod goto_tail_order_repairs;
 pub mod guard_counter_compare;
 pub mod guard_flag_copy;
@@ -114,8 +116,10 @@ pub mod loop_address_hoist_repairs;
 pub mod loop_carried_temp_copy;
 pub mod loop_entry_reload;
 pub mod loop_index_inline_guard;
+pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
 pub mod loop_table_slot_pointers;
+pub mod loop_vector_shapes;
 pub mod m2c_field_record_view;
 pub mod m2c_integer_derefs;
 pub mod m2c_spelling;
@@ -124,6 +128,7 @@ pub mod m2cfix;
 pub mod macro_cast_argument_move;
 pub mod macro_repairs;
 pub mod mask_reread_pointer_stage;
+pub mod measured_kmc_stack_pointer;
 pub mod member_immediate_signedness;
 pub mod minimum_result_copy;
 pub mod mips;
@@ -181,6 +186,7 @@ pub mod quotient_chain_stage;
 pub mod readback_store_barrier;
 pub mod record_store_swap;
 pub mod remask_volatile;
+pub mod repair_localisation;
 pub mod repair_preflight;
 pub mod repeated_block_scratch_reuse;
 pub mod returns_to_result_local;
@@ -190,6 +196,7 @@ pub mod scaled_store_address_local;
 pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
+pub mod settile_clamp_locals;
 pub mod shared_operand_remainders;
 pub mod shared_product_local;
 pub mod shift_pair_sign_cast;
@@ -222,6 +229,7 @@ pub mod volatile_output_parameter_plain;
 pub mod volatile_stack_struct_drop;
 pub mod wave3_i_util;
 pub mod wave3_m_util;
+pub mod wide_constant_shift_split;
 pub mod widen_scaled_local;
 pub mod word_byte_loop_carrier;
 pub mod word_pair_doubleword_store;
@@ -258,6 +266,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| call_test_argument_stage::dispatch(name, args))
         .or_else(|| callee_contracts::dispatch(name, args))
+        .or_else(|| caller_save_slot_drop::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| chain_load_scope::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
@@ -302,6 +311,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| global_copy_forward::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| global_site_forms::dispatch(name, args))
+        .or_else(|| global_store_forward::dispatch(name, args))
         .or_else(|| goto_tail_order_repairs::dispatch(name, args))
         .or_else(|| guard_counter_compare::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
@@ -340,8 +350,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_index_inline_guard::dispatch(name, args))
+        .or_else(|| loop_preheader_role_reuse::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
         .or_else(|| loop_table_slot_pointers::dispatch(name, args))
+        .or_else(|| loop_vector_shapes::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_integer_derefs::dispatch(name, args))
         .or_else(|| m2c_spelling::dispatch(name, args))
@@ -350,6 +362,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| macro_cast_argument_move::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
+        .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
@@ -406,6 +419,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
+        .or_else(|| repair_localisation::dispatch(name, args))
         .or_else(|| repair_preflight::dispatch(name, args))
         .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
@@ -415,6 +429,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
         .or_else(|| scoped_global_reset::dispatch(name, args))
+        .or_else(|| settile_clamp_locals::dispatch(name, args))
         .or_else(|| shared_operand_remainders::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
@@ -445,6 +460,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| volatile_member_pin::dispatch(name, args))
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
+        .or_else(|| wide_constant_shift_split::dispatch(name, args))
         .or_else(|| widen_scaled_local::dispatch(name, args))
         .or_else(|| word_byte_loop_carrier::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
