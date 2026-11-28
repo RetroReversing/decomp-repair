@@ -31,8 +31,14 @@ def enc(a):
         return str(a)
     if isinstance(a, str):
         return hexs(a)
+    if isinstance(a, (bytes, bytearray)):
+        return "[" + ",".join(str(x) for x in a) + "]"
     if isinstance(a, (list, tuple)):
         return "[" + ",".join(enc(x) for x in a) + "]"
+    if isinstance(a, dict):  # a mapping travels as a list of [key, value] pairs, in insertion order
+        return "[" + ",".join("[" + enc(k) + "," + enc(v) + "]" for k, v in a.items()) + "]"
+    if isinstance(a, (set, frozenset)):  # a set is its sorted items
+        return enc(sorted(a))
     raise TypeError(a)
 
 
@@ -52,8 +58,8 @@ def fmt(v, top=True):
         return "[" + ",".join(fmt(x, False) for x in v) + "]"
     if isinstance(v, tuple):
         return "(" + ",".join(fmt(x, False) for x in v) + ")"
-    if isinstance(v, dict):  # a record answer: its values in insertion order, as a tuple
-        return fmt(tuple(v.values()), top)
+    if isinstance(v, dict):  # a mapping is a list of [key, value] pairs, in insertion order
+        return "[" + ",".join("[" + fmt(k, False) + "," + fmt(x, False) + "]" for k, x in v.items()) + "]"
     if isinstance(v, (set, frozenset)):
         return fmt(sorted(v), top)
     raise TypeError(v)
@@ -65,16 +71,20 @@ def main():
     rng = random.Random(3)
     bad = 0
     functions = {}
+    wrappers = {}  # a generator file may give `WRAPPERS = {"module.function": callable}` for a keyword-only signature
     import modgen
     for info in pkgutil.iter_modules(modgen.__path__):
         if info.name not in ("common",):
-            functions.update(importlib.import_module("modgen." + info.name).FUNCTIONS)
+            gm = importlib.import_module("modgen." + info.name)
+            functions.update(gm.FUNCTIONS)
+            wrappers.update(getattr(gm, "WRAPPERS", {}))
     for name, gen in sorted(functions.items()):
         if only not in name:
             continue
         mod, fn = name.split(".")
-        # A generator may carry `.python`: a wrapper that calls the real function (keyword-only arguments, bytes, dict results).
-        py = getattr(gen, "python", None) or getattr(importlib.import_module("decomprepair." + mod), fn)
+        # A generator may carry `.python`, or its file `WRAPPERS[name]`: a callable that runs the real function (keyword-only
+        # arguments, bytes, dict results) and returns what the Rust answers with.
+        py = wrappers.get(name) or getattr(gen, "python", None) or getattr(importlib.import_module("decomprepair." + mod), fn)
         cases = [gen(rng) for _ in range(count)]
         lines = "".join(name + "".join("\t" + enc(a) for a in c) + "\n" for c in cases)
         got = subprocess.run([RUNNER], input=lines, capture_output=True, text=True, timeout=600)

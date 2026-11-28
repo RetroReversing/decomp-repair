@@ -59,3 +59,13 @@ def read(rng):
 
 
 FUNCTIONS = {"mips_local_storage.scalar_destination": scalar_destination, "mips_local_storage.read": read}
+
+
+def _read_record(*args):
+    """`read` answers a dict (a record); the Rust spells a record as the tuple of its values, in insertion order."""
+    from decomprepair import mips_local_storage
+    result = mips_local_storage.read(*args)
+    return tuple(result.values()) if isinstance(result, dict) else result
+
+
+WRAPPERS = {"mips_local_storage.read": _read_record}
