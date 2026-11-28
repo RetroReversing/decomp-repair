@@ -8,7 +8,7 @@ use super::cs;
 const FAMILY: &str = "stack_object_extent";
 type S = Vec<char>;
 
-fn size_of(kind: &str) -> Option<i128> {
+pub fn size_of(kind: &str) -> Option<i128> {
     Some(match kind {
         "s8" | "u8" | "char" => 1,
         "s16" | "u16" => 2,
@@ -19,7 +19,7 @@ fn size_of(kind: &str) -> Option<i128> {
 }
 
 /// `int(text, 0)` for `-?(0x[0-9a-fA-F]+|\d+)`; `Err` when Python raises or the value is out of this port's domain.
-fn int0(t: &[char]) -> Result<i128, ()> {
+pub fn int0(t: &[char]) -> Result<i128, ()> {
     let (neg, t) = if t.first() == Some(&'-') { (true, &t[1..]) } else { (false, t) };
     if t.len() > 30 || t.iter().any(|c| !c.is_ascii()) {
         return Err(());
@@ -40,6 +40,21 @@ fn ends_with_amp(t: &[char]) -> bool {
     re(r"&\s*$").search(t, 0).is_some()
 }
 
+/// `stack_marks(asm)`: offsets the target stores to or takes the address of; `None` when `int(text, 0)` would raise or is out of domain.
+pub fn stack_marks(asm: &[char]) -> Option<Vec<i128>> {
+    let mut marks: Vec<i128> = vec![];
+    for p in [r"\b(?:sw|sd|sdc1|swc1|sh|sb)\s+\$\w+\s*,\s*(-?(?:0x[0-9a-fA-F]+|\d+))\(\$sp\)", r"\baddiu\s+\$\w+\s*,\s*\$sp\s*,\s*(0x[0-9a-fA-F]+|\d+)"] {
+        for m in finditer(&re(p), asm, 0, usize::MAX) {
+            let v = int0(&asm[m[2].unwrap()..m[3].unwrap()]).ok()?;
+            if !marks.contains(&v) {
+                marks.push(v);
+            }
+        }
+    }
+    marks.sort();
+    Some(marks)
+}
+
 /// `variants(source, name, asm)`.
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(S, S)>> {
     let Some(span) = find(source, name) else { return Some(vec![]) };
@@ -54,16 +69,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(S, 
         None => None,
     };
     let (Some(opening), Some(end)) = (opening, end) else { return Some(vec![]) };
-    let mut marks: Vec<i128> = vec![];
-    for p in [r"\b(?:sw|sd|sdc1|swc1|sh|sb)\s+\$\w+\s*,\s*(-?(?:0x[0-9a-fA-F]+|\d+))\(\$sp\)", r"\baddiu\s+\$\w+\s*,\s*\$sp\s*,\s*(0x[0-9a-fA-F]+|\d+)"] {
-        for m in finditer(&re(p), asm, 0, usize::MAX) {
-            let v = int0(&asm[m[2].unwrap()..m[3].unwrap()]).ok()?;
-            if !marks.contains(&v) {
-                marks.push(v);
-            }
-        }
-    }
-    marks.sort();
+    let marks = stack_marks(asm)?;
     let declaration = re_m(r"^([ \t]*)([A-Za-z_]\w*(?:\s*\*)?)\s+(sp([0-9A-Fa-f]+))\s*;[ \t]*\n");
     let unary = re(r"(?:[=(,?:{};)]|\breturn)\s*&\s*$");
     let follow = re(r"\s*(?:\.|\[|->|\()");
