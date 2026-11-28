@@ -59,6 +59,7 @@ pub mod expression_recipes;
 pub mod expression_repairs;
 pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
+pub mod field_offsets;
 pub mod float_clamp_reads;
 pub mod float_literal_chain;
 pub mod float_literal_locals;
@@ -71,10 +72,13 @@ pub mod frame_array_block_copy;
 pub mod frame_slot_read_back;
 pub mod frame_struct_unwrap;
 pub mod frame_tail_spill_unwrap;
+pub mod gbi_block_cursor;
 pub mod gbi_opcode_first;
 pub mod gbi_post_increment;
 pub mod global_argument_address_stage;
 pub mod global_copy_forward;
+pub mod global_offset_records;
+pub mod global_pointer_record;
 pub mod global_read_record;
 pub mod global_site_forms;
 pub mod global_store_forward;
@@ -195,11 +199,14 @@ pub mod q_util;
 pub mod quotient_chain_stage;
 pub mod readback_store_barrier;
 pub mod reassigned_local_inline;
+pub mod record_row_member;
+pub mod record_slot_stores;
 pub mod record_store_swap;
 pub mod remask_volatile;
 pub mod repair_localisation;
 pub mod repair_preflight;
 pub mod repeated_block_scratch_reuse;
+pub mod result_weight_scope;
 pub mod returned_gfx_cursor;
 pub mod returns_to_result_local;
 pub mod rmw_result_local;
@@ -217,6 +224,7 @@ pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
 pub mod stack_word_half_read;
 pub mod storage_scope_repairs;
+pub mod store_flag_compare_inline;
 pub mod stored_field_local_value;
 pub mod subscript_row_stage;
 pub mod switch_constant_dispatch;
@@ -310,6 +318,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| expression_repairs::dispatch(name, args))
         .or_else(|| field_extract_scale_split::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
+        .or_else(|| field_offsets::dispatch(name, args))
         .or_else(|| float_clamp_reads::dispatch(name, args))
         .or_else(|| float_literal_chain::dispatch(name, args))
         .or_else(|| float_literal_locals::dispatch(name, args))
@@ -322,10 +331,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| frame_slot_read_back::dispatch(name, args))
         .or_else(|| frame_struct_unwrap::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
+        .or_else(|| gbi_block_cursor::dispatch(name, args))
         .or_else(|| gbi_opcode_first::dispatch(name, args))
         .or_else(|| gbi_post_increment::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
         .or_else(|| global_copy_forward::dispatch(name, args))
+        .or_else(|| global_offset_records::dispatch(name, args))
+        .or_else(|| global_pointer_record::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| global_site_forms::dispatch(name, args))
         .or_else(|| global_store_forward::dispatch(name, args))
@@ -444,11 +456,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| quotient_chain_stage::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
         .or_else(|| reassigned_local_inline::dispatch(name, args))
+        .or_else(|| record_row_member::dispatch(name, args))
+        .or_else(|| record_slot_stores::dispatch(name, args))
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
         .or_else(|| repair_localisation::dispatch(name, args))
         .or_else(|| repair_preflight::dispatch(name, args))
         .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
+        .or_else(|| result_weight_scope::dispatch(name, args))
         .or_else(|| returned_gfx_cursor::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
         .or_else(|| rmw_result_local::dispatch(name, args))
@@ -466,6 +481,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
         .or_else(|| stack_word_half_read::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
+        .or_else(|| store_flag_compare_inline::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
         .or_else(|| switch_constant_dispatch::dispatch(name, args))
