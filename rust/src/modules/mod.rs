@@ -372,6 +372,7 @@ pub mod near_repairs;
 pub mod negated_narrow_cast;
 pub mod negative_offset_base;
 pub mod neighbour_store_spelling;
+pub mod nested_row_pointer_local;
 pub mod offset_base_local_repairs;
 pub mod offset_cursor_indexed_loop;
 pub mod once_flag_volatile;
@@ -902,6 +903,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| negated_narrow_cast::dispatch(name, args))
         .or_else(|| negative_offset_base::dispatch(name, args))
         .or_else(|| neighbour_store_spelling::dispatch(name, args))
+        .or_else(|| nested_row_pointer_local::dispatch(name, args))
         .or_else(|| offset_base_local_repairs::dispatch(name, args))
         .or_else(|| offset_cursor_indexed_loop::dispatch(name, args))
         .or_else(|| once_flag_volatile::dispatch(name, args))
