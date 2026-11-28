@@ -36,6 +36,7 @@ pub mod call_pair_order_load_sink;
 pub mod call_result_repairs;
 pub mod call_temp_load_reuse;
 pub mod call_test_argument_stage;
+pub mod callback_call_through_field;
 pub mod callee_contracts;
 pub mod callee_layout;
 pub mod callee_name_repairs;
@@ -425,6 +426,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| call_temp_load_reuse::dispatch(name, args))
         .or_else(|| call_test_argument_stage::dispatch(name, args))
+        .or_else(|| callback_call_through_field::dispatch(name, args))
         .or_else(|| callee_contracts::dispatch(name, args))
         .or_else(|| callee_layout::dispatch(name, args))
         .or_else(|| callee_name_repairs::dispatch(name, args))
