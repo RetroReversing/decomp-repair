@@ -17,6 +17,7 @@ pub mod eq_or_ne_switch;
 pub mod expression_recipes;
 pub mod float_local_safety;
 pub mod frame_tail_spill_unwrap;
+pub mod global_argument_address_stage;
 pub mod init_store_before_loads;
 pub mod integer_abi;
 pub mod later_local_phases;
@@ -75,6 +76,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
+        .or_else(|| global_argument_address_stage::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
