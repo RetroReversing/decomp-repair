@@ -44,6 +44,7 @@ pub mod bitfield_member_clear;
 pub mod block_held_pointer;
 pub mod block_local_share;
 pub mod boot_variable_literal;
+pub mod bounded_sentinel_while;
 pub mod branch_choice_ternary;
 pub mod branch_join_address_local;
 pub mod branch_slot_scope;
@@ -147,6 +148,7 @@ pub mod copy_sink_after_call_repairs;
 pub mod copy_sink_to_clobber;
 pub mod copyback_float_negation;
 pub mod countdown_guard_repairs;
+pub mod counted_call_loop_repairs;
 pub mod counted_for_guarded_do;
 pub mod counter_append_scope_repairs;
 pub mod counter_derived_loop_offset;
@@ -166,6 +168,7 @@ pub mod deferred_store_repairs;
 pub mod deferred_store_undo;
 pub mod delay_slot_duplicate_repairs;
 pub mod deref_compound_store;
+pub mod deref_sum_locals;
 pub mod derived_pointer_fold_repairs;
 pub mod difflib;
 pub mod direct_relocated_call_base;
@@ -385,6 +388,7 @@ pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
 pub mod loop_shape_repairs;
 pub mod loop_storage_shapes;
+pub mod loop_table_index_local;
 pub mod loop_table_slot_pointers;
 pub mod loop_tail_update_order_repairs;
 pub mod loop_top_label_repairs;
@@ -585,6 +589,7 @@ pub mod parameter_shape_repairs;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod permuter_macro_effects;
+pub mod phantom_param_read;
 pub mod phantom_wide_drop;
 pub mod pointer_byte_difference;
 pub mod pointer_byte_offset;
@@ -642,6 +647,7 @@ pub mod rmw_user_local_steps;
 pub mod rotated_cursor_inline;
 pub mod round_up_steps;
 pub mod row_pointer_inline;
+pub mod saved_register_argument_repairs;
 pub mod scalar_reload_volatile_repairs;
 pub mod scaled_store_address_local;
 pub mod scheduling_repairs;
@@ -682,6 +688,7 @@ pub mod sink_float_constant_past_call;
 pub mod slot_helper_repairs;
 pub mod source_variable_reuse_repairs;
 pub mod square_in_place;
+pub mod stack_argument_value;
 pub mod stack_array_access_width;
 pub mod stack_array_extent;
 pub mod stack_buffers_one_matrix;
@@ -695,6 +702,7 @@ pub mod staged_narrow_clamp;
 pub mod staged_narrow_store_repairs;
 pub mod staged_store_inline;
 pub mod stale_symbol_pointer;
+pub mod statement_macro_expand;
 pub mod statement_weight_scope;
 pub mod step_into_both_arms;
 pub mod step_into_definition;
@@ -866,6 +874,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("block_held_pointer.") { block_held_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_local_share.") { block_local_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("boot_variable_literal.") { boot_variable_literal::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("bounded_sentinel_while.") { bounded_sentinel_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_choice_ternary.") { branch_choice_ternary::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_join_address_local.") { branch_join_address_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_slot_scope.") { branch_slot_scope::dispatch(name, args) } else { None })
@@ -969,6 +978,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("copy_sink_to_clobber.") { copy_sink_to_clobber::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copyback_float_negation.") { copyback_float_negation::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("countdown_guard_repairs.") { countdown_guard_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("counted_call_loop_repairs.") { counted_call_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counted_for_guarded_do.") { counted_for_guarded_do::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_append_scope_repairs.") { counter_append_scope_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_derived_loop_offset.") { counter_derived_loop_offset::dispatch(name, args) } else { None })
@@ -988,6 +998,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("deferred_store_undo.") { deferred_store_undo::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("delay_slot_duplicate_repairs.") { delay_slot_duplicate_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("deref_compound_store.") { deref_compound_store::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("deref_sum_locals.") { deref_sum_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("derived_pointer_fold_repairs.") { derived_pointer_fold_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("direct_relocated_call_base.") { direct_relocated_call_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("discarded_result_void.") { discarded_result_void::dispatch(name, args) } else { None })
@@ -1205,6 +1216,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_repairs.") { loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_shape_repairs.") { loop_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_storage_shapes.") { loop_storage_shapes::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_table_index_local.") { loop_table_index_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_table_slot_pointers.") { loop_table_slot_pointers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_tail_update_order_repairs.") { loop_tail_update_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_top_label_repairs.") { loop_top_label_repairs::dispatch(name, args) } else { None })
@@ -1405,6 +1417,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("pattern_repairs.") { pattern_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("permuter_focus_lines.") { permuter_focus_lines::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("permuter_macro_effects.") { permuter_macro_effects::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("phantom_param_read.") { phantom_param_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phantom_wide_drop.") { phantom_wide_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_byte_difference.") { pointer_byte_difference::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_byte_offset.") { pointer_byte_offset::dispatch(name, args) } else { None })
@@ -1461,6 +1474,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("rotated_cursor_inline.") { rotated_cursor_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("round_up_steps.") { round_up_steps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_pointer_inline.") { row_pointer_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("saved_register_argument_repairs.") { saved_register_argument_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_reload_volatile_repairs.") { scalar_reload_volatile_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_store_address_local.") { scaled_store_address_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scheduling_repairs.") { scheduling_repairs::dispatch(name, args) } else { None })
@@ -1501,6 +1515,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("slot_helper_repairs.") { slot_helper_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("source_variable_reuse_repairs.") { source_variable_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("square_in_place.") { square_in_place::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_argument_value.") { stack_argument_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_array_access_width.") { stack_array_access_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_array_extent.") { stack_array_extent::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_buffers_one_matrix.") { stack_buffers_one_matrix::dispatch(name, args) } else { None })
@@ -1514,6 +1529,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("staged_narrow_store_repairs.") { staged_narrow_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_store_inline.") { staged_store_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stale_symbol_pointer.") { stale_symbol_pointer::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("statement_macro_expand.") { statement_macro_expand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_weight_scope.") { statement_weight_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("step_into_both_arms.") { step_into_both_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("step_into_definition.") { step_into_definition::dispatch(name, args) } else { None })
