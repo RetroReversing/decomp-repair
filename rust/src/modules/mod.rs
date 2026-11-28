@@ -672,6 +672,8 @@ pub mod parameter_mask_drop_repairs;
 pub mod parameter_shape_repairs;
 pub mod parameter_test_scope;
 pub mod pattern_repairs;
+pub mod float_bit_argument_repairs;
+pub mod unknown_symbol_offset_repairs;
 pub mod out_call_into_argument;
 pub mod else_if_chain_switch;
 pub mod flag_word_bitfield_repairs;
@@ -1638,6 +1640,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("parameter_shape_repairs.") { parameter_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("parameter_test_scope.") { parameter_test_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pattern_repairs.") { pattern_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_bit_argument_repairs.") { float_bit_argument_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("unknown_symbol_offset_repairs.") { unknown_symbol_offset_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("out_call_into_argument.") { out_call_into_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_if_chain_switch.") { else_if_chain_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_word_bitfield_repairs.") { flag_word_bitfield_repairs::dispatch(name, args) } else { None })
