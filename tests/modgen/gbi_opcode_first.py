@@ -21,7 +21,7 @@ def store(rng):
 
 def source(rng):
     name = rng.choice(["func_80001234", "foo"])
-    lines = [store(rng) if rng.random() < .85 else "    " + common.c_text(rng, 4) for _ in range(rng.randint(1, 14))]
+    lines = [store(rng) if rng.random() < .85 else "    " + common.c_text(rng, 4) for _ in range(rng.randint(1, 14) if rng.random() < .93 else rng.randint(15, 40))]
     if rng.random() < .1:
         lines.insert(0, "    /* x = a | 0x01000000; */")
     return name, f"void {name}(s32 a) {{\n" + "\n".join(lines) + "\n}\n"
