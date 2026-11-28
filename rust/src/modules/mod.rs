@@ -35,6 +35,7 @@ pub mod eq_or_ne_switch;
 pub mod expression_locals;
 pub mod expression_recipes;
 pub mod field_extract_signed_cast;
+pub mod float_literal_chain;
 pub mod float_literal_locals;
 pub mod float_local_safety;
 pub mod float_stack_call_reuse;
@@ -43,8 +44,10 @@ pub mod folded_zero_flag;
 pub mod frame_array_block_copy;
 pub mod frame_slot_read_back;
 pub mod frame_tail_spill_unwrap;
+pub mod gbi_opcode_first;
 pub mod global_argument_address_stage;
 pub mod global_read_record;
+pub mod goto_tail_order_repairs;
 pub mod guard_flag_copy;
 pub mod guard_xor_reuse;
 pub mod guarded_constant_ternary;
@@ -120,6 +123,7 @@ pub mod readback_store_barrier;
 pub mod record_store_swap;
 pub mod remask_volatile;
 pub mod scaled_store_address_local;
+pub mod scoped_byte_read_call;
 pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
 pub mod shared_product_local;
@@ -128,6 +132,7 @@ pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
 pub mod stored_field_local_value;
 pub mod subscript_row_stage;
+pub mod switch_if_chain;
 pub mod symbol_base_unwrap;
 pub mod symbol_field_array;
 pub mod symbol_high_half_read;
@@ -135,17 +140,21 @@ pub mod symbols;
 pub mod temporary_repairs;
 pub mod unsigned_constant_divide;
 pub mod unsigned_double_bias_fold;
+pub mod unsigned_mask_modulo;
 pub mod unsigned_rate_division_scope;
 pub mod value_repairs;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
 pub mod volatile_output_parameter_plain;
 pub mod volatile_stack_struct_drop;
+pub mod wave3_i_util;
 pub mod wave3_m_util;
 pub mod widen_scaled_local;
+pub mod word_byte_loop_carrier;
 pub mod word_pair_doubleword_store;
 pub mod wrapper_boundary_shift;
 pub mod zero_conversion_scope;
+pub mod zero_guard_local;
 pub mod zero_index_member;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
@@ -180,6 +189,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
+        .or_else(|| float_literal_chain::dispatch(name, args))
         .or_else(|| float_literal_locals::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| float_stack_call_reuse::dispatch(name, args))
@@ -188,8 +198,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| frame_array_block_copy::dispatch(name, args))
         .or_else(|| frame_slot_read_back::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
+        .or_else(|| gbi_opcode_first::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
+        .or_else(|| goto_tail_order_repairs::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
@@ -263,6 +275,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
         .or_else(|| scaled_store_address_local::dispatch(name, args))
+        .or_else(|| scoped_byte_read_call::dispatch(name, args))
         .or_else(|| scoped_cursor_entry::dispatch(name, args))
         .or_else(|| scoped_global_reset::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
@@ -271,6 +284,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
         .or_else(|| stored_field_local_value::dispatch(name, args))
         .or_else(|| subscript_row_stage::dispatch(name, args))
+        .or_else(|| switch_if_chain::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_field_array::dispatch(name, args))
         .or_else(|| symbol_high_half_read::dispatch(name, args))
@@ -278,6 +292,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| temporary_repairs::dispatch(name, args))
         .or_else(|| unsigned_constant_divide::dispatch(name, args))
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
+        .or_else(|| unsigned_mask_modulo::dispatch(name, args))
         .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
         .or_else(|| value_repairs::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
@@ -285,8 +300,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
         .or_else(|| widen_scaled_local::dispatch(name, args))
+        .or_else(|| word_byte_loop_carrier::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
         .or_else(|| wrapper_boundary_shift::dispatch(name, args))
         .or_else(|| zero_conversion_scope::dispatch(name, args))
+        .or_else(|| zero_guard_local::dispatch(name, args))
         .or_else(|| zero_index_member::dispatch(name, args))
 }
