@@ -167,6 +167,7 @@ pub mod local_width_group;
 pub mod local_width_repairs;
 pub mod loop_address_argument_local;
 pub mod loop_address_hoist_repairs;
+pub mod loop_bound_pointer;
 pub mod loop_carried_temp_copy;
 pub mod loop_entry_reload;
 pub mod loop_exit_value_block;
@@ -559,6 +560,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| local_width_repairs::dispatch(name, args))
         .or_else(|| loop_address_argument_local::dispatch(name, args))
         .or_else(|| loop_address_hoist_repairs::dispatch(name, args))
+        .or_else(|| loop_bound_pointer::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_exit_value_block::dispatch(name, args))
