@@ -495,6 +495,15 @@ pub mod wrap_reread_member;
 pub mod wrapper_boundary_shift;
 pub mod zero_conversion_scope;
 pub mod zero_guard_local;
+pub mod call_result_arm_local;
+pub mod load_add_in_place;
+pub mod measured_thread_addresses;
+pub mod measured_byte_search_loop;
+pub mod shared_decrement_in_place;
+pub mod float_square_load_inline;
+pub mod global_identity_repairs;
+pub mod term_split_local;
+pub mod local_widening_repairs;
 pub mod zero_index_member;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
@@ -984,5 +993,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| wrapper_boundary_shift::dispatch(name, args))
         .or_else(|| zero_conversion_scope::dispatch(name, args))
         .or_else(|| zero_guard_local::dispatch(name, args))
+        .or_else(|| call_result_arm_local::dispatch(name, args))
+        .or_else(|| load_add_in_place::dispatch(name, args))
+        .or_else(|| measured_thread_addresses::dispatch(name, args))
+        .or_else(|| measured_byte_search_loop::dispatch(name, args))
+        .or_else(|| shared_decrement_in_place::dispatch(name, args))
+        .or_else(|| float_square_load_inline::dispatch(name, args))
+        .or_else(|| global_identity_repairs::dispatch(name, args))
+        .or_else(|| term_split_local::dispatch(name, args))
+        .or_else(|| local_widening_repairs::dispatch(name, args))
         .or_else(|| zero_index_member::dispatch(name, args))
 }
