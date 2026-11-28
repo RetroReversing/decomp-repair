@@ -1,0 +1,9 @@
+target_call_order_repairs
+result_field_reread
+field_read_condition_local
+guarded_shared_case_recovery
+switch_default_tail_repairs
+compare_narrow_move
+integer_sum_repairs
+deferred_store_repairs
+store_run_load_stage

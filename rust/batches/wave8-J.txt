@@ -1,0 +1,9 @@
+macro_address_repairs
+measured_kmc_call_stores
+branch_choice_ternary
+table_base_local
+switch_join_condition
+branch_join_address_local
+shared_product_repairs
+last_use_shift_in_place
+byte_pointer_sum_int_first

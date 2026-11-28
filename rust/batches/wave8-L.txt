@@ -1,0 +1,9 @@
+identical_arm_split
+address_param_copy_repairs
+global_base_before_index
+loop_condition_literal_local
+symbol_block_copy
+frame_fence_strip
+inplace_field_copy
+narrow_test_share_repairs
+scaled_byte_table

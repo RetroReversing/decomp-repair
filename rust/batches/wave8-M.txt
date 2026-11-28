@@ -1,0 +1,9 @@
+call_tail_store_label
+arm_result_into_addend
+call_argument_carrier
+arm_global_store_pointer
+do_exit_into_loop
+loop_bound_pointer_local
+stored_value_call_reread
+repeated_element_pointer
+byte_selector_merge

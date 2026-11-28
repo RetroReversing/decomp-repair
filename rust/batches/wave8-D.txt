@@ -1,0 +1,9 @@
+pair_pointer_struct
+compare_load_sign
+loop_global_bound_member_store
+value_range_repairs
+outer_cursor_entry_copy_repairs
+condition_bit_inline
+global_store_repairs
+constant_local_restore
+captured_repairs
