@@ -329,6 +329,7 @@ pub mod shift_pair_return_cast;
 pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
 pub mod shifted_byte_temp_narrow;
+pub mod short_counter_loop_repairs;
 pub mod signed_postdec_counter;
 pub mod sink_float_constant_past_call;
 pub mod stack_array_access_width;
@@ -716,6 +717,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shift_store_interleave::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
+        .or_else(|| short_counter_loop_repairs::dispatch(name, args))
         .or_else(|| signed_postdec_counter::dispatch(name, args))
         .or_else(|| sink_float_constant_past_call::dispatch(name, args))
         .or_else(|| stack_array_access_width::dispatch(name, args))
