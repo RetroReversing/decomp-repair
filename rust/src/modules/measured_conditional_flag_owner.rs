@@ -9,13 +9,13 @@ use super::{cs, escape};
 use crate::scan::py_isspace;
 
 type Text = Vec<char>;
-type Row = (Text, Text, Text);
+pub type Row = (Text, Text, Text);
 
 const FAMILY: &str = "measured_conditional_flag_owner";
 const NUM: &str = r"(?:0x[0-9a-fA-F]+|[0-9]+)";
 
 /// `' '.join(text.split())`.
-fn squeeze(t: &[char]) -> Text {
+pub fn squeeze(t: &[char]) -> Text {
     let mut out: Text = vec![];
     let mut in_word = false;
     for &c in t {
@@ -32,7 +32,8 @@ fn squeeze(t: &[char]) -> Text {
     out
 }
 
-fn joined(rows: &[Row], side: usize) -> Text {
+/// The rows' left (`side` 0) or right text: each non-empty, whitespace-squeezed, joined by newlines.
+pub fn joined(rows: &[Row], side: usize) -> Text {
     let mut out: Text = vec![];
     let mut first = true;
     for r in rows {
@@ -54,7 +55,7 @@ fn esc(t: &[char]) -> String {
 }
 
 /// `int(text, 0)` for the numbers `NUM` admits; `None`: Python raises or the number is huge.
-fn num(t: &[char]) -> Option<i128> {
+pub fn num(t: &[char]) -> Option<i128> {
     match int0(t) {
         Ok(Some(v)) if v <= 1u128 << 100 => Some(v as i128),
         _ => None,

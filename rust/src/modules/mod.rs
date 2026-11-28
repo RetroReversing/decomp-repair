@@ -218,6 +218,7 @@ pub mod loop_top_label_repairs;
 pub mod loop_top_test_scope;
 pub mod tested_pointer_argument;
 pub mod widened_field_read_repairs;
+pub mod measured_slot_flip_copy;
 pub mod measured_saved_global;
 pub mod measured_saved_pointer_copy;
 pub mod measured_signed_offset_helper;
@@ -608,6 +609,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_top_test_scope::dispatch(name, args))
         .or_else(|| tested_pointer_argument::dispatch(name, args))
         .or_else(|| widened_field_read_repairs::dispatch(name, args))
+        .or_else(|| measured_slot_flip_copy::dispatch(name, args))
         .or_else(|| measured_saved_global::dispatch(name, args))
         .or_else(|| measured_saved_pointer_copy::dispatch(name, args))
         .or_else(|| measured_signed_offset_helper::dispatch(name, args))
