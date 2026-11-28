@@ -159,6 +159,7 @@ pub mod guard_copy_cse_barrier;
 pub mod guard_counter_compare;
 pub mod guard_flag_copy;
 pub mod guard_load_before_overwrite;
+pub mod guard_return_copy_hoist;
 pub mod guard_xor_reuse;
 pub mod guard_zero_return_label;
 pub mod guarded_call_result_copy;
@@ -692,6 +693,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guard_counter_compare::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_load_before_overwrite::dispatch(name, args))
+        .or_else(|| guard_return_copy_hoist::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| guard_zero_return_label::dispatch(name, args))
         .or_else(|| guarded_call_result_copy::dispatch(name, args))
