@@ -386,6 +386,7 @@ pub mod or_arm_split;
 pub mod packed_word_scheduling;
 pub mod paired_store_chain;
 pub mod param_address_local_repairs;
+pub mod param_copy_halfword;
 pub mod param_in_place_update;
 pub mod parameter_mask_drop_repairs;
 pub mod pattern_repairs;
@@ -921,6 +922,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_address_local_repairs::dispatch(name, args))
+        .or_else(|| param_copy_halfword::dispatch(name, args))
         .or_else(|| param_in_place_update::dispatch(name, args))
         .or_else(|| parameter_mask_drop_repairs::dispatch(name, args))
         .or_else(|| pattern_repairs::dispatch(name, args))
