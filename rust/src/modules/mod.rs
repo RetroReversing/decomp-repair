@@ -15,6 +15,7 @@ pub mod aligned_relocation_names;
 pub mod argument_loop_split;
 pub mod arm_block_support;
 pub mod arm_constant_pair;
+pub mod computed_compare_flip;
 pub mod measured_callback_repairs;
 pub mod postinc_copy_split;
 pub mod arm_increment_temp;
@@ -549,6 +550,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| argument_loop_split::dispatch(name, args))
         .or_else(|| arm_block_support::dispatch(name, args))
         .or_else(|| arm_constant_pair::dispatch(name, args))
+        .or_else(|| computed_compare_flip::dispatch(name, args))
         .or_else(|| measured_callback_repairs::dispatch(name, args))
         .or_else(|| postinc_copy_split::dispatch(name, args))
         .or_else(|| arm_increment_temp::dispatch(name, args))
