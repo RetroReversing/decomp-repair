@@ -42,15 +42,19 @@ pub mod frame_array_block_copy;
 pub mod frame_slot_read_back;
 pub mod frame_tail_spill_unwrap;
 pub mod global_argument_address_stage;
+pub mod global_read_record;
 pub mod guard_flag_copy;
 pub mod guard_xor_reuse;
 pub mod guarded_constant_ternary;
 pub mod halfword_store_scheduling;
 pub mod held_symbol_pointer;
 pub mod helper_live_arguments;
+pub mod indexed_record_stores;
 pub mod init_store_before_loads;
+pub mod inline_float_vector_scale;
 pub mod integer_abi;
 pub mod inverted_clamp_store_arms;
+pub mod jutil;
 pub mod later_local_phases;
 pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
@@ -59,6 +63,7 @@ pub mod list_search_while;
 pub mod load_stage_before_store;
 pub mod local_width_group;
 pub mod local_width_repairs;
+pub mod loop_carried_temp_copy;
 pub mod m2c_field_record_view;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
@@ -91,6 +96,7 @@ pub mod mips_templates;
 pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
+pub mod narrow_value_in_counter;
 pub mod negated_narrow_cast;
 pub mod operand_focus;
 pub mod or_arm_merge;
@@ -104,8 +110,11 @@ pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
 pub mod q_util;
 pub mod readback_store_barrier;
+pub mod record_store_swap;
 pub mod remask_volatile;
 pub mod scaled_store_address_local;
+pub mod scoped_cursor_entry;
+pub mod scoped_global_reset;
 pub mod shared_product_local;
 pub mod shift_pair_sign_cast;
 pub mod shifted_byte_temp_narrow;
@@ -118,6 +127,7 @@ pub mod unsigned_constant_divide;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_rate_division_scope;
 pub mod void_pointer_arithmetic;
+pub mod void_pointer_drafts;
 pub mod volatile_stack_struct_drop;
 pub mod wave3_m_util;
 pub mod widen_scaled_local;
@@ -164,13 +174,16 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| frame_slot_read_back::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
+        .or_else(|| global_read_record::dispatch(name, args))
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
         .or_else(|| held_symbol_pointer::dispatch(name, args))
         .or_else(|| helper_live_arguments::dispatch(name, args))
+        .or_else(|| indexed_record_stores::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
+        .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| inverted_clamp_store_arms::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
@@ -181,6 +194,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| local_width_group::dispatch(name, args))
         .or_else(|| local_width_repairs::dispatch(name, args))
+        .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
@@ -213,6 +227,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
+        .or_else(|| narrow_value_in_counter::dispatch(name, args))
         .or_else(|| negated_narrow_cast::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| or_arm_merge::dispatch(name, args))
@@ -225,8 +240,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| readback_store_barrier::dispatch(name, args))
+        .or_else(|| record_store_swap::dispatch(name, args))
         .or_else(|| remask_volatile::dispatch(name, args))
         .or_else(|| scaled_store_address_local::dispatch(name, args))
+        .or_else(|| scoped_cursor_entry::dispatch(name, args))
+        .or_else(|| scoped_global_reset::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
@@ -239,6 +257,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
+        .or_else(|| void_pointer_drafts::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
         .or_else(|| widen_scaled_local::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
