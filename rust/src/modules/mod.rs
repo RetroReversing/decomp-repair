@@ -103,6 +103,7 @@ pub mod discarded_result_void;
 pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
 pub mod element_member_walk;
+pub mod element_update_repairs;
 pub mod else_chain_compare_zero;
 pub mod else_if_arm_swap;
 pub mod entry_base_init_repairs;
@@ -478,6 +479,7 @@ pub mod switch_dead_exit_strip;
 pub mod switch_default_join_skip;
 pub mod switch_if_chain;
 pub mod switch_range_repairs;
+pub mod switch_range_trim;
 pub mod switch_tables;
 pub mod symbol_base_unwrap;
 pub mod symbol_byte_index_same_size;
@@ -639,6 +641,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| draft_scaffold_combo::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
         .or_else(|| element_member_walk::dispatch(name, args))
+        .or_else(|| element_update_repairs::dispatch(name, args))
         .or_else(|| else_chain_compare_zero::dispatch(name, args))
         .or_else(|| else_if_arm_swap::dispatch(name, args))
         .or_else(|| entry_base_init_repairs::dispatch(name, args))
@@ -1012,6 +1015,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| switch_default_join_skip::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
         .or_else(|| switch_range_repairs::dispatch(name, args))
+        .or_else(|| switch_range_trim::dispatch(name, args))
         .or_else(|| switch_tables::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_byte_index_same_size::dispatch(name, args))
