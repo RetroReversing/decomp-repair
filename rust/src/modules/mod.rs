@@ -71,6 +71,7 @@ pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
 pub mod list_search_while;
+pub mod literal_mask_conjunction;
 pub mod load_pair_repairs;
 pub mod load_stage_before_store;
 pub mod local_width_group;
@@ -238,6 +239,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| lifetime_repairs::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
+        .or_else(|| literal_mask_conjunction::dispatch(name, args))
         .or_else(|| load_pair_repairs::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| local_width_group::dispatch(name, args))
