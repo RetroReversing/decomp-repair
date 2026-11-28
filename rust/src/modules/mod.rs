@@ -6,6 +6,7 @@
 pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
+pub mod abs_idiom;
 pub mod accumulation_run_scope;
 pub mod address_global_pointer;
 pub mod address_local_scope_sink;
@@ -59,6 +60,7 @@ pub mod case_split_repairs;
 pub mod chain_load_scope;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
+pub mod clamp_result_operand_reuse;
 pub mod comma_decrement_test;
 pub mod command_post_increment;
 pub mod compare_load_weight;
@@ -363,6 +365,7 @@ pub mod narrow_parameter_wide_copy;
 pub mod narrow_quotient_local;
 pub mod narrow_shift_mask;
 pub mod narrow_shift_repairs;
+pub mod narrow_sign_clamp_shift_test;
 pub mod narrow_step_test;
 pub mod narrow_sum_operand_cast;
 pub mod narrow_sum_unsigned_constant;
@@ -542,6 +545,7 @@ pub mod zero_index_member;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| abs_idiom::dispatch(name, args))
         .or_else(|| accumulation_run_scope::dispatch(name, args))
         .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
@@ -595,6 +599,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| chain_load_scope::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
+        .or_else(|| clamp_result_operand_reuse::dispatch(name, args))
         .or_else(|| comma_decrement_test::dispatch(name, args))
         .or_else(|| command_post_increment::dispatch(name, args))
         .or_else(|| compare_load_weight::dispatch(name, args))
@@ -897,6 +902,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_quotient_local::dispatch(name, args))
         .or_else(|| narrow_shift_mask::dispatch(name, args))
         .or_else(|| narrow_shift_repairs::dispatch(name, args))
+        .or_else(|| narrow_sign_clamp_shift_test::dispatch(name, args))
         .or_else(|| narrow_step_test::dispatch(name, args))
         .or_else(|| narrow_sum_operand_cast::dispatch(name, args))
         .or_else(|| narrow_sum_unsigned_constant::dispatch(name, args))
