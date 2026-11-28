@@ -281,6 +281,15 @@ pub mod measured_packing_stage;
 pub mod measured_parameter_clock_load;
 pub mod measured_record_pointer_update;
 pub mod measured_ring_global_capture;
+pub mod measured_conditional_flag_owner;
+pub mod loop_top_label_repairs;
+pub mod loop_top_test_scope;
+pub mod tested_pointer_argument;
+pub mod widened_field_read_repairs;
+pub mod measured_slot_flip_copy;
+pub mod guard_zero_return_label;
+pub mod compare_load_weight;
+pub mod measured_interpolation_calls;
 pub mod measured_saved_global;
 pub mod measured_saved_pointer_copy;
 pub mod measured_signed_offset_helper;
@@ -765,6 +774,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_parameter_clock_load::dispatch(name, args))
         .or_else(|| measured_record_pointer_update::dispatch(name, args))
         .or_else(|| measured_ring_global_capture::dispatch(name, args))
+        .or_else(|| measured_conditional_flag_owner::dispatch(name, args))
+        .or_else(|| loop_top_label_repairs::dispatch(name, args))
+        .or_else(|| loop_top_test_scope::dispatch(name, args))
+        .or_else(|| tested_pointer_argument::dispatch(name, args))
+        .or_else(|| widened_field_read_repairs::dispatch(name, args))
+        .or_else(|| measured_slot_flip_copy::dispatch(name, args))
+        .or_else(|| guard_zero_return_label::dispatch(name, args))
+        .or_else(|| compare_load_weight::dispatch(name, args))
+        .or_else(|| measured_interpolation_calls::dispatch(name, args))
         .or_else(|| measured_saved_global::dispatch(name, args))
         .or_else(|| measured_saved_pointer_copy::dispatch(name, args))
         .or_else(|| measured_signed_offset_helper::dispatch(name, args))
