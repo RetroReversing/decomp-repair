@@ -280,6 +280,7 @@ pub mod pattern_repairs;
 pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
 pub mod pointer_byte_offset;
+pub mod measured_kmc_byte_index_local;
 pub mod tail_call_arm_repairs;
 pub mod measured_matrix_products;
 pub mod shared_global_round;
@@ -670,6 +671,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| pointer_byte_offset::dispatch(name, args))
+        .or_else(|| measured_kmc_byte_index_local::dispatch(name, args))
         .or_else(|| tail_call_arm_repairs::dispatch(name, args))
         .or_else(|| measured_matrix_products::dispatch(name, args))
         .or_else(|| shared_global_round::dispatch(name, args))
