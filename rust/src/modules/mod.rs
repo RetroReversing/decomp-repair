@@ -12,6 +12,7 @@ pub mod assignment_run_move;
 pub mod c_scan;
 pub mod call_evidence;
 pub mod compose;
+pub mod counter_derived_loop_offset;
 pub mod csource;
 pub mod difflib;
 pub mod eq_or_ne_switch;
@@ -75,6 +76,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
+        .or_else(|| counter_derived_loop_offset::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
