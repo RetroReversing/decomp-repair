@@ -1,7 +1,7 @@
 //! store_reload_volatile.py: a field stored and read back at once, the read kept as a load through a volatile lvalue.
 use super::csource::{blank, find};
 use super::integer_repair_support::{edit, IDENT};
-use super::pattern_repairs::{close, finditer, group, re, re_m, span, slice};
+use super::pattern_repairs::{close, finditer, group, re_m, span, slice};
 use super::cs;
 use crate::scan::py_isspace;
 
