@@ -54,6 +54,7 @@ pub mod difflib;
 pub mod discarded_result_void;
 pub mod dup_arm_or_merge;
 pub mod eq_or_ne_switch;
+pub mod equality_operand_swap;
 pub mod expression_locals;
 pub mod expression_recipes;
 pub mod expression_repairs;
@@ -313,6 +314,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| discarded_result_void::dispatch(name, args))
         .or_else(|| dup_arm_or_merge::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
+        .or_else(|| equality_operand_swap::dispatch(name, args))
         .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| expression_repairs::dispatch(name, args))
