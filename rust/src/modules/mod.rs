@@ -386,6 +386,7 @@ pub mod wide_constant_shift_split;
 pub mod widen_scaled_local;
 pub mod width_promotion_repairs;
 pub mod word_byte_loop_carrier;
+pub mod word_global_narrow_read;
 pub mod word_pair_doubleword_store;
 pub mod wrap_reread_member;
 pub mod wrapper_boundary_shift;
@@ -771,6 +772,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| widen_scaled_local::dispatch(name, args))
         .or_else(|| width_promotion_repairs::dispatch(name, args))
         .or_else(|| word_byte_loop_carrier::dispatch(name, args))
+        .or_else(|| word_global_narrow_read::dispatch(name, args))
         .or_else(|| word_pair_doubleword_store::dispatch(name, args))
         .or_else(|| wrap_reread_member::dispatch(name, args))
         .or_else(|| wrapper_boundary_shift::dispatch(name, args))
