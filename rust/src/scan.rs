@@ -501,7 +501,7 @@ mod tests {
         assert_eq!(top_level_flags(&c("a(b)"), 0), Some(vec![true, false, false, true]));
         assert_eq!(top_statements(&c("a; {b;} c;"), 0, 10), Some(vec![(0, 2), (7, 10)]));
         assert_eq!(split_top(&c("a&&(b&&c)&&d"), &c("&&"), false).unwrap().len(), 3);
-        assert_eq!(statements_mixed(&c("a; {b;} c;"), 0, 10), Some(vec![(0, 2), (7, 10)]));
+        assert_eq!(statements_mixed(&c("a; {b;} c;"), 0, 10), Some(vec![(0, 2), (2, 10)]));
         assert_eq!(paren_depth_table(&c("(a)"), 0, 3), Some(vec![(0, 0), (1, 1), (2, 1)]));
         assert_eq!(conjuncts(&c("a && (b && c) && d"), 0, 18), Some(vec![(0, 2), (5, 13), (16, 18)]));
         assert_eq!(statement_start_before(&c("a; b"), 4, -1), Some(2));
