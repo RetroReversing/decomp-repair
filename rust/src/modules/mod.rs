@@ -67,6 +67,7 @@ pub mod callee_name_repairs;
 pub mod callee_narrow_return;
 pub mod callee_prototype_repairs;
 pub mod caller_save_slot_drop;
+pub mod captured_repairs;
 pub mod case_head_empty_loop;
 pub mod case_label_copies;
 pub mod case_pointer_prefetch;
@@ -752,6 +753,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| callee_narrow_return::dispatch(name, args))
         .or_else(|| callee_prototype_repairs::dispatch(name, args))
         .or_else(|| caller_save_slot_drop::dispatch(name, args))
+        .or_else(|| captured_repairs::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
         .or_else(|| case_label_copies::dispatch(name, args))
         .or_else(|| case_pointer_prefetch::dispatch(name, args))
