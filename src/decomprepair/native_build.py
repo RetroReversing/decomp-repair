@@ -32,6 +32,7 @@ import importlib.machinery
 import importlib.util
 import os
 import shutil
+import subprocess
 import sys
 import sysconfig
 import tempfile
@@ -267,6 +268,51 @@ def build_one(name: str, package: Path | None = None) -> int:
         return count
 
 
+def _rust_lib_name() -> str:
+    if sys.platform == "darwin":
+        return "libdecomprepair_core.dylib"
+    if sys.platform == "win32":
+        return "decomprepair_core.dll"
+    return "libdecomprepair_core.so"
+
+
+def build_rust_core(package: Path | None = None) -> bool:
+    """Build the optional Rust core cdylib into `<package>/bin/` when `cargo` and `rust/Cargo.toml` are present."""
+    if os.environ.get("DECOMP_BUILD_RUST", "1").lower() in ("0", "false", "no", "off"):
+        return False
+    package = Path(package or PACKAGE)
+    manifest = package.parent.parent / "rust" / "Cargo.toml"
+    if not manifest.is_file():
+        return False
+    cargo = shutil.which("cargo")
+    if not cargo:
+        print("cargo is unavailable: Rust core not built, staying on Python.")
+        return False
+    try:
+        subprocess.run(
+            [cargo, "build", "--offline", "--release", "--lib", "--manifest-path", str(manifest)],
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"Rust core not built, staying on Python ({str(error)[:200]})")
+        return False
+    lib_name = _rust_lib_name()
+    built = manifest.parent / "target" / "release" / lib_name
+    if not built.is_file():
+        return False
+    dest_dir = package / "bin"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / lib_name
+    arriving = dest_dir / f"{lib_name}.{os.getpid()}.tmp"
+    try:
+        shutil.copyfile(built, arriving)
+        os.replace(arriving, dest)
+    finally:
+        arriving.unlink(missing_ok=True)
+    print(f"Built Rust core into {dest}.")
+    return True
+
+
 def _build(name: str, package: Path) -> int:
     return build_one(name, package) if name in KERNELS else build_object(name, package)
 
@@ -275,6 +321,9 @@ def main(argv: list[str]) -> int:
     global PACKAGE
     if "--package" in argv:
         PACKAGE = Path(argv[argv.index("--package") + 1]).resolve()
+    if "--rust-only" in argv:
+        build_rust_core(PACKAGE)
+        return 0
     only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else None  # a few modules, to try it
     wanted = KERNELS + plain_modules(PACKAGE) if "--all" in argv or only else KERNELS
     names = [name for name in wanted if (only is None or name in only) and source_of(name, PACKAGE).is_file()]
@@ -284,7 +333,10 @@ def main(argv: list[str]) -> int:
         return 0
     if "--clean" in argv:
         clean(PACKAGE)
+        _remove(PACKAGE / "bin" / _rust_lib_name())
         return 0
+    if only is None:
+        build_rust_core(PACKAGE)
     if "--missing" in argv:
         manifest = read_manifest(PACKAGE)[1]
         names = [name for name in names if source_of(name, PACKAGE).is_file() and not current(name, PACKAGE, manifest)]

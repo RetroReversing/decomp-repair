@@ -1,11 +1,76 @@
-//! The wire format of `moddiff` (rust/src/bin/moddiff.rs) and tests/module_diff.py, one canonical spelling per value.
-//! Arguments in: text and strings are code points in hex joined by `.` (`-` empty); ints decimal; bools `0`/`1`;
-//! a list is its items joined by `,` inside `[ ]` after each item is encoded (nested lists nest); `none` is `none`.
-//! Answers out: `ni` (the Python reads the arguments in its own way: keep the Python), `none`, `i:N`, `b:0|1`,
-//! `s:<hex>`, `[a,b,...]`, `(a,b,...)` -- items use the same spellings, ints inside a list or tuple as bare numbers.
+//! The wire format of `moddiff` (rust/src/bin/moddiff.rs), `tests/module_diff.py`, and the in-process FFI.
+//! Arguments in: text and strings are either `u:<escaped utf-8>` (in-process FFI) or code points in hex joined by `.`
+//! (`-` empty, CLI `moddiff`); ints decimal; bools `0`/`1`; lists `[x,y,...]`; `none` is `none`.
+//! Answers out: `ni`, `none`, `i:N`, `b:0|1`, `s:<hex>` (or `u:<escaped utf-8>` in raw mode), `[a,b,...]`, `(a,b,...)`.
+use std::cell::Cell;
+
+thread_local! {
+    static RAW_UTF8: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn set_raw_utf8(enabled: bool) -> bool {
+    RAW_UTF8.with(|c| c.replace(enabled))
+}
+
+fn unescape_utf8(raw: &str) -> Vec<char> {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('\\') => out.push('\\'),
+                Some('T') => out.push('\t'),
+                Some('N') => out.push('\n'),
+                Some('C') => out.push(','),
+                Some('L') => out.push('['),
+                Some('R') => out.push(']'),
+                Some('P') => out.push('('),
+                Some('Q') => out.push(')'),
+                Some('E') => out.push('='),
+                Some('B') => out.push('{'),
+                Some('D') => out.push('}'),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn escape_utf8(v: &[char]) -> String {
+    let mut out = String::with_capacity(v.len() + 2);
+    out.push_str("u:");
+    for &c in v {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\T"),
+            '\n' => out.push_str("\\N"),
+            ',' => out.push_str("\\C"),
+            '[' => out.push_str("\\L"),
+            ']' => out.push_str("\\R"),
+            '(' => out.push_str("\\P"),
+            ')' => out.push_str("\\Q"),
+            '=' => out.push_str("\\E"),
+            '{' => out.push_str("\\B"),
+            '}' => out.push_str("\\D"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
 
 pub fn text(a: &str) -> Vec<char> {
-    if a == "-" { return vec![]; }
+    if let Some(raw) = a.strip_prefix("u:") {
+        return unescape_utf8(raw);
+    }
+    if a == "-" {
+        return vec![];
+    }
     a.split('.').map(|h| char::from_u32(u32::from_str_radix(h, 16).unwrap()).unwrap()).collect()
 }
 pub fn int(a: &str) -> isize { a.parse().unwrap() }
@@ -24,6 +89,9 @@ pub fn items(a: &str) -> Vec<&str> {
 }
 
 pub fn s(v: &[char]) -> String {
+    if RAW_UTF8.with(|c| c.get()) {
+        return escape_utf8(v);
+    }
     if v.is_empty() { return "s:-".into(); }
     format!("s:{}", v.iter().map(|c| format!("{:x}", *c as u32)).collect::<Vec<_>>().join("."))
 }
