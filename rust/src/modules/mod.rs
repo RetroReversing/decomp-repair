@@ -502,6 +502,7 @@ pub mod unsigned_constant_divide;
 pub mod unsigned_counter_float_cast;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_float_arg_unify;
+pub mod unsigned_float_bias;
 pub mod unsigned_mask_modulo;
 pub mod unsigned_minus_one;
 pub mod unsigned_rate_division_scope;
@@ -1032,6 +1033,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| unsigned_counter_float_cast::dispatch(name, args))
         .or_else(|| unsigned_double_bias_fold::dispatch(name, args))
         .or_else(|| unsigned_float_arg_unify::dispatch(name, args))
+        .or_else(|| unsigned_float_bias::dispatch(name, args))
         .or_else(|| unsigned_mask_modulo::dispatch(name, args))
         .or_else(|| unsigned_minus_one::dispatch(name, args))
         .or_else(|| unsigned_rate_division_scope::dispatch(name, args))
