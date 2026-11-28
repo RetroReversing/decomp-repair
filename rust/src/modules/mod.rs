@@ -48,6 +48,7 @@ pub mod branch_slot_scope;
 pub mod busy_wait_repairs;
 pub mod byte_field_macros;
 pub mod byte_offset_on_pointer;
+pub mod byte_pointer_sum_int_first;
 pub mod byte_read_casts;
 pub mod byte_sign_test;
 pub mod byte_update_copy;
@@ -125,6 +126,7 @@ pub mod const_arm_conditional_set;
 pub mod constant_between_division;
 pub mod constant_bound_local;
 pub mod constant_compare_temp_reuse;
+pub mod constant_flag_hoist;
 pub mod constant_guard_flag;
 pub mod constant_initializer_staging;
 pub mod constant_local_narrow;
@@ -346,6 +348,7 @@ pub mod loop_address_hoist_repairs;
 pub mod loop_address_inline_repairs;
 pub mod loop_argument_inline;
 pub mod loop_bound_pointer;
+pub mod loop_bound_pointer_local;
 pub mod loop_bound_record_read;
 pub mod loop_carried_temp_copy;
 pub mod loop_condition_invariant_set;
@@ -376,14 +379,6 @@ pub mod m2c_integer_derefs;
 pub mod m2c_spelling;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
-pub mod byte_pointer_sum_int_first;
-pub mod shared_product_repairs;
-pub mod member_slot_pointer_local;
-pub mod loop_bound_pointer_local;
-pub mod pointer_sum_cse_barrier;
-pub mod table_base_local;
-pub mod constant_flag_hoist;
-pub mod sibling_return_store;
 pub mod macro_address_repairs;
 pub mod macro_cast_argument_move;
 pub mod macro_repairs;
@@ -477,6 +472,7 @@ pub mod measured_thread_addresses;
 pub mod measured_wide_division_stride;
 pub mod measured_zero_record_pairs;
 pub mod member_immediate_signedness;
+pub mod member_slot_pointer_local;
 pub mod member_width_local;
 pub mod minimum_result_copy;
 pub mod mips;
@@ -575,6 +571,7 @@ pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_index_int_form;
 pub mod pointer_scale_repairs;
+pub mod pointer_sum_cse_barrier;
 pub mod pointer_walk_index;
 pub mod post_loop_copy;
 pub mod postinc_copy_merge;
@@ -643,6 +640,7 @@ pub mod shared_float_equality_ladder;
 pub mod shared_global_round;
 pub mod shared_operand_remainders;
 pub mod shared_product_local;
+pub mod shared_product_repairs;
 pub mod shared_return_goto_inline;
 pub mod shared_return_hoist;
 pub mod shared_return_tail;
@@ -654,6 +652,7 @@ pub mod shift_store_interleave;
 pub mod shifted_byte_lifetime;
 pub mod shifted_byte_temp_narrow;
 pub mod short_counter_loop_repairs;
+pub mod sibling_return_store;
 pub mod signed_postdec_counter;
 pub mod signed_shift_operand;
 pub mod signed_switch;
@@ -717,6 +716,7 @@ pub mod symbol_high_half_read;
 pub mod symbol_run_array;
 pub mod symbol_run_pointer;
 pub mod symbols;
+pub mod table_base_local;
 pub mod table_base_stage;
 pub mod table_slot_self_stage;
 pub mod table_sum_subscript;
@@ -842,6 +842,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| busy_wait_repairs::dispatch(name, args))
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| byte_offset_on_pointer::dispatch(name, args))
+        .or_else(|| byte_pointer_sum_int_first::dispatch(name, args))
         .or_else(|| byte_read_casts::dispatch(name, args))
         .or_else(|| byte_sign_test::dispatch(name, args))
         .or_else(|| byte_update_copy::dispatch(name, args))
@@ -919,6 +920,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_between_division::dispatch(name, args))
         .or_else(|| constant_bound_local::dispatch(name, args))
         .or_else(|| constant_compare_temp_reuse::dispatch(name, args))
+        .or_else(|| constant_flag_hoist::dispatch(name, args))
         .or_else(|| constant_guard_flag::dispatch(name, args))
         .or_else(|| constant_initializer_staging::dispatch(name, args))
         .or_else(|| constant_local_narrow::dispatch(name, args))
@@ -1138,6 +1140,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_address_inline_repairs::dispatch(name, args))
         .or_else(|| loop_argument_inline::dispatch(name, args))
         .or_else(|| loop_bound_pointer::dispatch(name, args))
+        .or_else(|| loop_bound_pointer_local::dispatch(name, args))
         .or_else(|| loop_bound_record_read::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_condition_invariant_set::dispatch(name, args))
@@ -1168,14 +1171,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| m2c_spelling::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
-        .or_else(|| byte_pointer_sum_int_first::dispatch(name, args))
-        .or_else(|| shared_product_repairs::dispatch(name, args))
-        .or_else(|| member_slot_pointer_local::dispatch(name, args))
-        .or_else(|| loop_bound_pointer_local::dispatch(name, args))
-        .or_else(|| pointer_sum_cse_barrier::dispatch(name, args))
-        .or_else(|| table_base_local::dispatch(name, args))
-        .or_else(|| constant_flag_hoist::dispatch(name, args))
-        .or_else(|| sibling_return_store::dispatch(name, args))
         .or_else(|| macro_address_repairs::dispatch(name, args))
         .or_else(|| macro_cast_argument_move::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
@@ -1269,6 +1264,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_wide_division_stride::dispatch(name, args))
         .or_else(|| measured_zero_record_pairs::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
+        .or_else(|| member_slot_pointer_local::dispatch(name, args))
         .or_else(|| member_width_local::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
@@ -1367,6 +1363,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_index_int_form::dispatch(name, args))
         .or_else(|| pointer_scale_repairs::dispatch(name, args))
+        .or_else(|| pointer_sum_cse_barrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| post_loop_copy::dispatch(name, args))
         .or_else(|| postinc_copy_merge::dispatch(name, args))
@@ -1434,6 +1431,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shared_global_round::dispatch(name, args))
         .or_else(|| shared_operand_remainders::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
+        .or_else(|| shared_product_repairs::dispatch(name, args))
         .or_else(|| shared_return_goto_inline::dispatch(name, args))
         .or_else(|| shared_return_hoist::dispatch(name, args))
         .or_else(|| shared_return_tail::dispatch(name, args))
@@ -1445,6 +1443,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shifted_byte_lifetime::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
         .or_else(|| short_counter_loop_repairs::dispatch(name, args))
+        .or_else(|| sibling_return_store::dispatch(name, args))
         .or_else(|| signed_postdec_counter::dispatch(name, args))
         .or_else(|| signed_shift_operand::dispatch(name, args))
         .or_else(|| signed_switch::dispatch(name, args))
@@ -1508,6 +1507,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_run_array::dispatch(name, args))
         .or_else(|| symbol_run_pointer::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
+        .or_else(|| table_base_local::dispatch(name, args))
         .or_else(|| table_base_stage::dispatch(name, args))
         .or_else(|| table_slot_self_stage::dispatch(name, args))
         .or_else(|| table_sum_subscript::dispatch(name, args))
