@@ -289,6 +289,7 @@ pub mod loop_constant_holder;
 pub mod loop_counter_own;
 pub mod loop_entry_reload;
 pub mod loop_exit_value_block;
+pub mod loop_global_bound_member_store;
 pub mod loop_goto_form;
 pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
@@ -966,6 +967,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| loop_counter_own::dispatch(name, args))
         .or_else(|| loop_entry_reload::dispatch(name, args))
         .or_else(|| loop_exit_value_block::dispatch(name, args))
+        .or_else(|| loop_global_bound_member_store::dispatch(name, args))
         .or_else(|| loop_goto_form::dispatch(name, args))
         .or_else(|| loop_index_cast_strip::dispatch(name, args))
         .or_else(|| loop_index_inline_guard::dispatch(name, args))
