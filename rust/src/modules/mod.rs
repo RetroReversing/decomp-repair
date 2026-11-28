@@ -29,6 +29,7 @@ pub mod branch_slot_scope;
 pub mod byte_field_macros;
 pub mod c_scan;
 pub mod call_evidence;
+pub mod call_first_compare;
 pub mod call_index_temps_pointer;
 pub mod call_operand_eval_order;
 pub mod call_operand_load_inline;
@@ -419,6 +420,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| byte_field_macros::dispatch(name, args))
         .or_else(|| c_scan::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
+        .or_else(|| call_first_compare::dispatch(name, args))
         .or_else(|| call_index_temps_pointer::dispatch(name, args))
         .or_else(|| call_operand_eval_order::dispatch(name, args))
         .or_else(|| call_operand_load_inline::dispatch(name, args))
