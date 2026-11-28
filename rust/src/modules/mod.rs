@@ -258,6 +258,7 @@ pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
 pub mod narrow_negate_multiply;
+pub mod narrow_parameter_wide_copy;
 pub mod narrow_quotient_local;
 pub mod narrow_shift_repairs;
 pub mod narrow_step_test;
@@ -651,6 +652,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| narrow_chains::dispatch(name, args))
         .or_else(|| narrow_copy_reuse::dispatch(name, args))
         .or_else(|| narrow_negate_multiply::dispatch(name, args))
+        .or_else(|| narrow_parameter_wide_copy::dispatch(name, args))
         .or_else(|| narrow_quotient_local::dispatch(name, args))
         .or_else(|| narrow_shift_repairs::dispatch(name, args))
         .or_else(|| narrow_step_test::dispatch(name, args))
