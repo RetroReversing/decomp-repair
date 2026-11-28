@@ -97,6 +97,7 @@ pub mod call_result_argument_reuse;
 pub mod call_result_arm_local;
 pub mod call_result_carrier_reuse;
 pub mod call_result_dead_carrier;
+pub mod call_result_halfword_local;
 pub mod call_result_one_local;
 pub mod call_result_repairs;
 pub mod call_run_weight_scope;
@@ -1069,6 +1070,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_result_arm_local.") { call_result_arm_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_result_carrier_reuse.") { call_result_carrier_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_result_dead_carrier.") { call_result_dead_carrier::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_result_halfword_local.") { call_result_halfword_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_result_one_local.") { call_result_one_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_result_repairs.") { call_result_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_run_weight_scope.") { call_run_weight_scope::dispatch(name, args) } else { None })
