@@ -30,6 +30,7 @@ pub mod mips_parameters;
 pub mod mips_pointer_lifetime;
 pub mod mips_regions;
 pub mod mips_returns;
+pub mod mips_runtime;
 pub mod mips_search;
 pub mod mips_stack;
 pub mod mips_status;
@@ -69,6 +70,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_pointer_lifetime::dispatch(name, args))
         .or_else(|| mips_regions::dispatch(name, args))
         .or_else(|| mips_returns::dispatch(name, args))
+        .or_else(|| mips_runtime::dispatch(name, args))
         .or_else(|| mips_search::dispatch(name, args))
         .or_else(|| mips_stack::dispatch(name, args))
         .or_else(|| mips_status::dispatch(name, args))
