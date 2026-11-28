@@ -709,6 +709,7 @@ pub mod readback_store_barrier;
 pub mod readonly_global_arg;
 pub mod reassigned_local_inline;
 pub mod rebase_identity_strip;
+pub mod recomputed_offset_for_loop;
 pub mod record_first_field_width;
 pub mod record_member_plain;
 pub mod record_row_member;
@@ -1671,6 +1672,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("readonly_global_arg.") { readonly_global_arg::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reassigned_local_inline.") { reassigned_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rebase_identity_strip.") { rebase_identity_strip::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("recomputed_offset_for_loop.") { recomputed_offset_for_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_first_field_width.") { record_first_field_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_member_plain.") { record_member_plain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_row_member.") { record_row_member::dispatch(name, args) } else { None })
