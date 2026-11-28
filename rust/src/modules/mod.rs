@@ -381,6 +381,7 @@ pub mod operand_focus;
 pub mod operand_order_repairs;
 pub mod or_arm_merge;
 pub mod or_arm_split;
+pub mod or_constant_stage_repairs;
 pub mod packed_word_scheduling;
 pub mod paired_store_chain;
 pub mod param_address_local_repairs;
@@ -494,6 +495,7 @@ pub mod target_sum_before_flag;
 pub mod temp_operand_stage;
 pub mod temporary_repairs;
 pub mod term_split_local;
+pub mod ternary_argument_repairs;
 pub mod ternary_call_arms;
 pub mod ternary_min_max_orientation;
 pub mod ternary_result_branches;
@@ -914,6 +916,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| operand_order_repairs::dispatch(name, args))
         .or_else(|| or_arm_merge::dispatch(name, args))
         .or_else(|| or_arm_split::dispatch(name, args))
+        .or_else(|| or_constant_stage_repairs::dispatch(name, args))
         .or_else(|| packed_word_scheduling::dispatch(name, args))
         .or_else(|| paired_store_chain::dispatch(name, args))
         .or_else(|| param_address_local_repairs::dispatch(name, args))
@@ -1026,6 +1029,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| temp_operand_stage::dispatch(name, args))
         .or_else(|| temporary_repairs::dispatch(name, args))
         .or_else(|| term_split_local::dispatch(name, args))
+        .or_else(|| ternary_argument_repairs::dispatch(name, args))
         .or_else(|| ternary_call_arms::dispatch(name, args))
         .or_else(|| ternary_min_max_orientation::dispatch(name, args))
         .or_else(|| ternary_result_branches::dispatch(name, args))
