@@ -426,6 +426,7 @@ pub mod result_weight_scope;
 pub mod returned_gfx_cursor;
 pub mod returns_to_result_local;
 pub mod rmw_result_local;
+pub mod rmw_store_past_step;
 pub mod rmw_user_local_steps;
 pub mod round_up_steps;
 pub mod scalar_reload_volatile_repairs;
@@ -957,6 +958,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| returned_gfx_cursor::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
         .or_else(|| rmw_result_local::dispatch(name, args))
+        .or_else(|| rmw_store_past_step::dispatch(name, args))
         .or_else(|| rmw_user_local_steps::dispatch(name, args))
         .or_else(|| round_up_steps::dispatch(name, args))
         .or_else(|| scalar_reload_volatile_repairs::dispatch(name, args))
