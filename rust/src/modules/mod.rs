@@ -37,6 +37,7 @@ pub mod call_operand_eval_order;
 pub mod call_operand_load_inline;
 pub mod call_pair_order_load_sink;
 pub mod call_result_argument_reuse;
+pub mod call_result_one_local;
 pub mod call_result_repairs;
 pub mod call_temp_load_reuse;
 pub mod call_test_argument_stage;
@@ -71,6 +72,7 @@ pub mod constant_store_chain;
 pub mod constant_term_stage;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
+pub mod copy_sink_after_call_repairs;
 pub mod copyback_float_negation;
 pub mod countdown_guard_repairs;
 pub mod counted_for_guarded_do;
@@ -78,11 +80,13 @@ pub mod counter_append_scope_repairs;
 pub mod counter_derived_loop_offset;
 pub mod counter_product_cast;
 pub mod csource;
+pub mod cursor_join_word_arms;
 pub mod cursor_offset_rebase;
 pub mod dead_counter_cast_copy;
 pub mod dead_operand_accumulate;
 pub mod debris;
 pub mod default_alias_label_reset;
+pub mod default_arm_goto;
 pub mod default_neighbour_case;
 pub mod deferred_store_undo;
 pub mod difflib;
@@ -141,6 +145,7 @@ pub mod guard_counter_compare;
 pub mod guard_flag_copy;
 pub mod guard_load_before_overwrite;
 pub mod guard_xor_reuse;
+pub mod guarded_call_result_copy;
 pub mod guarded_constant_ternary;
 pub mod guarded_offset_index;
 pub mod halfword_byte_pair_split;
@@ -217,6 +222,7 @@ pub mod mask_reread_pointer_stage;
 pub mod masked_compare_signed_cast;
 pub mod masked_constant_live_source;
 pub mod masked_flag_test_repairs;
+pub mod masked_loop_copy;
 pub mod measured_be16_cursor;
 pub mod measured_branch_byte_stores;
 pub mod measured_branch_halfword_store;
@@ -230,6 +236,7 @@ pub mod measured_guarded_zero;
 pub mod measured_halfword_switch;
 pub mod measured_ido_byte_cursor;
 pub mod measured_ido_callback_offset;
+pub mod measured_ido_index_update;
 pub mod measured_kmc_boolean_loop_flag;
 pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_byte_cursor_return;
@@ -328,17 +335,9 @@ pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
 pub mod pointer_byte_difference;
 pub mod pointer_byte_offset;
-pub mod cursor_join_word_arms;
-pub mod masked_loop_copy;
-pub mod default_arm_goto;
-pub mod wide_return_prototype;
-pub mod call_result_one_local;
-pub mod measured_ido_index_update;
-pub mod pointer_index_int_form;
-pub mod guarded_call_result_copy;
-pub mod copy_sink_after_call_repairs;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
+pub mod pointer_index_int_form;
 pub mod pointer_walk_index;
 pub mod postinc_copy_merge;
 pub mod private_record_padding;
@@ -451,6 +450,7 @@ pub mod wave3_i_util;
 pub mod wave3_m_util;
 pub mod wave5_l_util;
 pub mod wide_constant_shift_split;
+pub mod wide_return_prototype;
 pub mod widen_scaled_local;
 pub mod width_promotion_repairs;
 pub mod word_byte_loop_carrier;
@@ -496,6 +496,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_operand_load_inline::dispatch(name, args))
         .or_else(|| call_pair_order_load_sink::dispatch(name, args))
         .or_else(|| call_result_argument_reuse::dispatch(name, args))
+        .or_else(|| call_result_one_local::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| call_temp_load_reuse::dispatch(name, args))
         .or_else(|| call_test_argument_stage::dispatch(name, args))
@@ -530,6 +531,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| constant_term_stage::dispatch(name, args))
         .or_else(|| conversion_local_inline::dispatch(name, args))
         .or_else(|| copy_back_drop::dispatch(name, args))
+        .or_else(|| copy_sink_after_call_repairs::dispatch(name, args))
         .or_else(|| copyback_float_negation::dispatch(name, args))
         .or_else(|| countdown_guard_repairs::dispatch(name, args))
         .or_else(|| counted_for_guarded_do::dispatch(name, args))
@@ -537,11 +539,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| counter_derived_loop_offset::dispatch(name, args))
         .or_else(|| counter_product_cast::dispatch(name, args))
         .or_else(|| csource::dispatch(name, args))
+        .or_else(|| cursor_join_word_arms::dispatch(name, args))
         .or_else(|| cursor_offset_rebase::dispatch(name, args))
         .or_else(|| dead_counter_cast_copy::dispatch(name, args))
         .or_else(|| dead_operand_accumulate::dispatch(name, args))
         .or_else(|| debris::dispatch(name, args))
         .or_else(|| default_alias_label_reset::dispatch(name, args))
+        .or_else(|| default_arm_goto::dispatch(name, args))
         .or_else(|| default_neighbour_case::dispatch(name, args))
         .or_else(|| deferred_store_undo::dispatch(name, args))
         .or_else(|| discarded_result_void::dispatch(name, args))
@@ -599,6 +603,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| guard_flag_copy::dispatch(name, args))
         .or_else(|| guard_load_before_overwrite::dispatch(name, args))
         .or_else(|| guard_xor_reuse::dispatch(name, args))
+        .or_else(|| guarded_call_result_copy::dispatch(name, args))
         .or_else(|| guarded_constant_ternary::dispatch(name, args))
         .or_else(|| guarded_offset_index::dispatch(name, args))
         .or_else(|| halfword_byte_pair_split::dispatch(name, args))
@@ -674,6 +679,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| masked_compare_signed_cast::dispatch(name, args))
         .or_else(|| masked_constant_live_source::dispatch(name, args))
         .or_else(|| masked_flag_test_repairs::dispatch(name, args))
+        .or_else(|| masked_loop_copy::dispatch(name, args))
         .or_else(|| measured_be16_cursor::dispatch(name, args))
         .or_else(|| measured_branch_byte_stores::dispatch(name, args))
         .or_else(|| measured_branch_halfword_store::dispatch(name, args))
@@ -687,6 +693,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_halfword_switch::dispatch(name, args))
         .or_else(|| measured_ido_byte_cursor::dispatch(name, args))
         .or_else(|| measured_ido_callback_offset::dispatch(name, args))
+        .or_else(|| measured_ido_index_update::dispatch(name, args))
         .or_else(|| measured_kmc_boolean_loop_flag::dispatch(name, args))
         .or_else(|| measured_kmc_byte_and_message::dispatch(name, args))
         .or_else(|| measured_kmc_byte_cursor_return::dispatch(name, args))
@@ -785,17 +792,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| pointer_byte_difference::dispatch(name, args))
         .or_else(|| pointer_byte_offset::dispatch(name, args))
-        .or_else(|| cursor_join_word_arms::dispatch(name, args))
-        .or_else(|| masked_loop_copy::dispatch(name, args))
-        .or_else(|| default_arm_goto::dispatch(name, args))
-        .or_else(|| wide_return_prototype::dispatch(name, args))
-        .or_else(|| call_result_one_local::dispatch(name, args))
-        .or_else(|| measured_ido_index_update::dispatch(name, args))
-        .or_else(|| pointer_index_int_form::dispatch(name, args))
-        .or_else(|| guarded_call_result_copy::dispatch(name, args))
-        .or_else(|| copy_sink_after_call_repairs::dispatch(name, args))
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
+        .or_else(|| pointer_index_int_form::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
         .or_else(|| postinc_copy_merge::dispatch(name, args))
         .or_else(|| private_record_padding::dispatch(name, args))
@@ -904,6 +903,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| volatile_output_parameter_plain::dispatch(name, args))
         .or_else(|| volatile_stack_struct_drop::dispatch(name, args))
         .or_else(|| wide_constant_shift_split::dispatch(name, args))
+        .or_else(|| wide_return_prototype::dispatch(name, args))
         .or_else(|| widen_scaled_local::dispatch(name, args))
         .or_else(|| width_promotion_repairs::dispatch(name, args))
         .or_else(|| word_byte_loop_carrier::dispatch(name, args))
