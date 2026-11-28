@@ -57,6 +57,7 @@ pub mod call_result_arm_local;
 pub mod call_result_one_local;
 pub mod call_result_repairs;
 pub mod call_run_weight_scope;
+pub mod call_tail_store_label;
 pub mod call_temp_load_reuse;
 pub mod call_test_argument_stage;
 pub mod callback_call_through_field;
@@ -734,6 +735,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_result_one_local::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| call_run_weight_scope::dispatch(name, args))
+        .or_else(|| call_tail_store_label::dispatch(name, args))
         .or_else(|| call_temp_load_reuse::dispatch(name, args))
         .or_else(|| call_test_argument_stage::dispatch(name, args))
         .or_else(|| callback_call_through_field::dispatch(name, args))
