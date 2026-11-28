@@ -580,6 +580,7 @@ pub mod staged_float_negation;
 pub mod staged_narrow_clamp;
 pub mod staged_narrow_store_repairs;
 pub mod staged_store_inline;
+pub mod stale_symbol_pointer;
 pub mod step_into_both_arms;
 pub mod storage_scope_repairs;
 pub mod store_across_step;
@@ -1261,6 +1262,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| staged_narrow_clamp::dispatch(name, args))
         .or_else(|| staged_narrow_store_repairs::dispatch(name, args))
         .or_else(|| staged_store_inline::dispatch(name, args))
+        .or_else(|| stale_symbol_pointer::dispatch(name, args))
         .or_else(|| step_into_both_arms::dispatch(name, args))
         .or_else(|| storage_scope_repairs::dispatch(name, args))
         .or_else(|| store_across_step::dispatch(name, args))
