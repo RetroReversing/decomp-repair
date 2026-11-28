@@ -5,13 +5,21 @@
 pub mod float_local_safety;
 pub mod fmt;
 pub mod mips_compare;
+pub mod mips_count;
+pub mod mips_fcsr;
 pub mod mips_local_storage;
+pub mod mips_status;
+pub mod mips_status_return_spacing;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     float_local_safety::dispatch(name, args).or_else(|| mips_compare::dispatch(name, args))
         .or_else(|| mips_local_storage::dispatch(name, args))
+        .or_else(|| mips_status::dispatch(name, args))
+        .or_else(|| mips_status_return_spacing::dispatch(name, args))
+        .or_else(|| mips_count::dispatch(name, args))
+        .or_else(|| mips_fcsr::dispatch(name, args))
 }
 
 use crate::pyre::Regex;
