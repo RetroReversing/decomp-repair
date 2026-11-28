@@ -76,6 +76,7 @@ pub mod byte_index_shift;
 pub mod byte_offset_on_pointer;
 pub mod byte_pointer_sum_int_first;
 pub mod byte_read_casts;
+pub mod byte_run_struct_copy;
 pub mod byte_selector_merge;
 pub mod byte_sign_test;
 pub mod byte_test_index_split;
@@ -163,6 +164,8 @@ pub mod compare_temp_cascade_inline;
 pub mod compare_tree_switch_repairs;
 pub mod compared_load_inline_repairs;
 pub mod comparison_sides_repairs;
+pub mod compiler_shape_repairs;
+pub mod complement_late;
 pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
@@ -196,6 +199,7 @@ pub mod conversion_local_inline;
 pub mod copy_back_drop;
 pub mod copy_back_repairs;
 pub mod copy_compare_fence;
+pub mod copy_pair_read_switch;
 pub mod copy_sink_after_call_repairs;
 pub mod copy_sink_to_clobber;
 pub mod copyback_float_negation;
@@ -498,6 +502,7 @@ pub mod loop_guard_storage_repairs;
 pub mod loop_head_base_set;
 pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
+pub mod loop_invariant_sum_stage;
 pub mod loop_literal_local;
 pub mod loop_liveness;
 pub mod loop_preheader_role_reuse;
@@ -513,6 +518,7 @@ pub mod loop_top_label_repairs;
 pub mod loop_top_test_scope;
 pub mod loop_vector_shapes;
 pub mod lost_store_restore;
+pub mod low_field_step;
 pub mod m2c_cursor_chain;
 pub mod m2c_field_record_view;
 pub mod m2c_integer_derefs;
@@ -706,6 +712,7 @@ pub mod negated_narrow_cast;
 pub mod negative_offset_base;
 pub mod neighbour_globals_record;
 pub mod neighbour_store_spelling;
+pub mod neighbour_symbol_rebase;
 pub mod nested_guard_repairs;
 pub mod nested_row_pointer_local;
 pub mod nested_test_switch;
@@ -848,6 +855,7 @@ pub mod sentinel_local_repairs;
 pub mod sequential_cursor_split;
 pub mod settile_clamp_locals;
 pub mod shared_address_split;
+pub mod shared_assignment_inline;
 pub mod shared_constant_store_repairs;
 pub mod shared_decrement_in_place;
 pub mod shared_exit_guard_return;
@@ -863,6 +871,7 @@ pub mod shared_result_scratch;
 pub mod shared_return_goto_inline;
 pub mod shared_return_hoist;
 pub mod shared_return_tail;
+pub mod shared_return_tail_merge;
 pub mod shared_shift_zero_use;
 pub mod shared_sum_local;
 pub mod shared_value_inline;
@@ -1140,6 +1149,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_offset_on_pointer.") { byte_offset_on_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_pointer_sum_int_first.") { byte_pointer_sum_int_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_read_casts.") { byte_read_casts::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("byte_run_struct_copy.") { byte_run_struct_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_selector_merge.") { byte_selector_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_sign_test.") { byte_sign_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_test_index_split.") { byte_test_index_split::dispatch(name, args) } else { None })
@@ -1227,6 +1237,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("compare_tree_switch_repairs.") { compare_tree_switch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compared_load_inline_repairs.") { compared_load_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("comparison_sides_repairs.") { comparison_sides_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compiler_shape_repairs.") { compiler_shape_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("complement_late.") { complement_late::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compose.") { compose::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_operand_split.") { compound_operand_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_or_goto_ladder.") { compound_or_goto_ladder::dispatch(name, args) } else { None })
@@ -1260,6 +1272,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("copy_back_drop.") { copy_back_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_repairs.") { copy_back_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_compare_fence.") { copy_compare_fence::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("copy_pair_read_switch.") { copy_pair_read_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_sink_after_call_repairs.") { copy_sink_after_call_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_sink_to_clobber.") { copy_sink_to_clobber::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copyback_float_negation.") { copyback_float_negation::dispatch(name, args) } else { None })
@@ -1560,6 +1573,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_head_base_set.") { loop_head_base_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_index_cast_strip.") { loop_index_cast_strip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_index_inline_guard.") { loop_index_inline_guard::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_invariant_sum_stage.") { loop_invariant_sum_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_literal_local.") { loop_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_liveness.") { loop_liveness::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_preheader_role_reuse.") { loop_preheader_role_reuse::dispatch(name, args) } else { None })
@@ -1575,6 +1589,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_top_test_scope.") { loop_top_test_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_vector_shapes.") { loop_vector_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("lost_store_restore.") { lost_store_restore::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("low_field_step.") { low_field_step::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_cursor_chain.") { m2c_cursor_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_field_record_view.") { m2c_field_record_view::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_integer_derefs.") { m2c_integer_derefs::dispatch(name, args) } else { None })
@@ -1768,6 +1783,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("negative_offset_base.") { negative_offset_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("neighbour_globals_record.") { neighbour_globals_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("neighbour_store_spelling.") { neighbour_store_spelling::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("neighbour_symbol_rebase.") { neighbour_symbol_rebase::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_guard_repairs.") { nested_guard_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_row_pointer_local.") { nested_row_pointer_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_test_switch.") { nested_test_switch::dispatch(name, args) } else { None })
@@ -1909,6 +1925,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("sequential_cursor_split.") { sequential_cursor_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("settile_clamp_locals.") { settile_clamp_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_address_split.") { shared_address_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_assignment_inline.") { shared_assignment_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_constant_store_repairs.") { shared_constant_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_decrement_in_place.") { shared_decrement_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_exit_guard_return.") { shared_exit_guard_return::dispatch(name, args) } else { None })
@@ -1924,6 +1941,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_return_goto_inline.") { shared_return_goto_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_hoist.") { shared_return_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_tail.") { shared_return_tail::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_return_tail_merge.") { shared_return_tail_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_shift_zero_use.") { shared_shift_zero_use::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_sum_local.") { shared_sum_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_value_inline.") { shared_value_inline::dispatch(name, args) } else { None })
