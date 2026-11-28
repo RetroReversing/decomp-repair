@@ -111,6 +111,7 @@ pub mod callee_name_repairs;
 pub mod callee_narrow_return;
 pub mod callee_prototype_repairs;
 pub mod caller_save_slot_drop;
+pub mod captured_control_repairs;
 pub mod captured_repairs;
 pub mod case_head_empty_loop;
 pub mod case_label_copies;
@@ -222,6 +223,7 @@ pub mod else_if_arm_swap;
 pub mod entry_base_init_repairs;
 pub mod entry_constant_local;
 pub mod entry_default_constant_returns;
+pub mod entry_parameter_copy_repairs;
 pub mod entry_web_split;
 pub mod eq_or_ne_switch;
 pub mod equality_operand_swap;
@@ -444,6 +446,7 @@ pub mod loop_guard_pointer_sink;
 pub mod loop_guard_storage_repairs;
 pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
+pub mod loop_limit_reassign_repairs;
 pub mod loop_literal_local;
 pub mod loop_liveness;
 pub mod loop_preheader_role_reuse;
@@ -562,6 +565,7 @@ pub mod measured_reset_loops;
 pub mod measured_ring_global_capture;
 pub mod measured_saved_global;
 pub mod measured_saved_pointer_copy;
+pub mod measured_scalar_updates;
 pub mod measured_signed_offset_helper;
 pub mod measured_slot_flip_copy;
 pub mod measured_square_loads;
@@ -1077,6 +1081,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("callee_narrow_return.") { callee_narrow_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callee_prototype_repairs.") { callee_prototype_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("caller_save_slot_drop.") { caller_save_slot_drop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("captured_control_repairs.") { captured_control_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("captured_repairs.") { captured_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_head_empty_loop.") { case_head_empty_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_label_copies.") { case_label_copies::dispatch(name, args) } else { None })
@@ -1187,6 +1192,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("entry_base_init_repairs.") { entry_base_init_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_constant_local.") { entry_constant_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_default_constant_returns.") { entry_default_constant_returns::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("entry_parameter_copy_repairs.") { entry_parameter_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_web_split.") { entry_web_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("eq_or_ne_switch.") { eq_or_ne_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("equality_operand_swap.") { equality_operand_swap::dispatch(name, args) } else { None })
@@ -1408,6 +1414,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_guard_storage_repairs.") { loop_guard_storage_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_index_cast_strip.") { loop_index_cast_strip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_index_inline_guard.") { loop_index_inline_guard::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_limit_reassign_repairs.") { loop_limit_reassign_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_literal_local.") { loop_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_liveness.") { loop_liveness::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_preheader_role_reuse.") { loop_preheader_role_reuse::dispatch(name, args) } else { None })
@@ -1526,6 +1533,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_ring_global_capture.") { measured_ring_global_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_saved_global.") { measured_saved_global::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_saved_pointer_copy.") { measured_saved_pointer_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_scalar_updates.") { measured_scalar_updates::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_signed_offset_helper.") { measured_signed_offset_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_slot_flip_copy.") { measured_slot_flip_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_square_loads.") { measured_square_loads::dispatch(name, args) } else { None })
