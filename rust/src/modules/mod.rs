@@ -18,6 +18,7 @@ pub mod expression_recipes;
 pub mod float_local_safety;
 pub mod frame_tail_spill_unwrap;
 pub mod global_read_record;
+pub mod indexed_record_stores;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
 pub mod integer_abi;
@@ -26,6 +27,7 @@ pub mod later_local_phases;
 pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
 pub mod list_search_while;
+pub mod loop_carried_temp_copy;
 pub mod m2c_field_record_view;
 pub mod m2c_undeclared_drafts;
 pub mod m2cfix;
@@ -81,6 +83,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
+        .or_else(|| indexed_record_stores::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| inline_float_vector_scale::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
@@ -88,6 +91,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| layout_frontiers::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
+        .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| m2cfix::dispatch(name, args))
