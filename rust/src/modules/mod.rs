@@ -190,6 +190,7 @@ pub mod measured_guarded_index;
 pub mod measured_halfword_switch;
 pub mod measured_ido_byte_cursor;
 pub mod measured_ido_callback_offset;
+pub mod ido_indirect_event;
 pub mod measured_kmc_command;
 pub mod loop_address_inline_repairs;
 pub mod measured_wide_division_stride;
@@ -579,6 +580,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_halfword_switch::dispatch(name, args))
         .or_else(|| measured_ido_byte_cursor::dispatch(name, args))
         .or_else(|| measured_ido_callback_offset::dispatch(name, args))
+        .or_else(|| ido_indirect_event::dispatch(name, args))
         .or_else(|| measured_kmc_command::dispatch(name, args))
         .or_else(|| loop_address_inline_repairs::dispatch(name, args))
         .or_else(|| measured_wide_division_stride::dispatch(name, args))
