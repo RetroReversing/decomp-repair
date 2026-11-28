@@ -209,6 +209,7 @@ pub mod labeled_store_scope;
 pub mod large_switch_drafts;
 pub mod later_local_operations;
 pub mod later_local_phases;
+pub mod later_test_sum_stage;
 pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
@@ -747,6 +748,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| large_switch_drafts::dispatch(name, args))
         .or_else(|| later_local_operations::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
+        .or_else(|| later_test_sum_stage::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| lifetime_repairs::dispatch(name, args))
