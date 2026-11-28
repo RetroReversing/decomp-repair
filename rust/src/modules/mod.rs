@@ -18,6 +18,7 @@ pub mod expression_recipes;
 pub mod float_local_safety;
 pub mod frame_tail_spill_unwrap;
 pub mod halfword_store_scheduling;
+pub mod helper_live_arguments;
 pub mod init_store_before_loads;
 pub mod integer_abi;
 pub mod later_local_phases;
@@ -75,6 +76,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| halfword_store_scheduling::dispatch(name, args))
+        .or_else(|| helper_live_arguments::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
         .or_else(|| integer_abi::dispatch(name, args))
         .or_else(|| later_local_phases::dispatch(name, args))
