@@ -9,7 +9,9 @@ fn main() {
     for line in std::io::stdin().lock().lines() {
         let line = line.unwrap();
         let f: Vec<&str> = line.split('\t').collect();
-        let r = dispatch(f[0], &f[1..]).unwrap_or_else(|| panic!("unknown function {}", f[0]));
+        // None: a function that is not ported, or one whose dispatch hands a case back with `?`. Both answer `ni` (keep the
+        // Python); tests/module_diff.py warns when a function hands back every case, which is what a missing arm looks like.
+        let r = dispatch(f[0], &f[1..]).unwrap_or_else(|| "ni".to_string());
         writeln!(out, "{r}").unwrap();
     }
 }

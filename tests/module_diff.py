@@ -105,7 +105,8 @@ def main():
                 wrong += 1
                 if wrong <= 3:
                     print(f"  {name}{tuple(c)!r}: python {want} rust {a}")
-        print(f"{name}: {count - wrong - left}/{count - left} agree ({left} left to Python)")
+        print(f"{name}: {count - wrong - left}/{count - left} agree ({left} left to Python)"
+              + ("   <-- EVERY CASE HANDED BACK: a missing dispatch arm?" if left == count else ""))
         bad += bool(wrong)
     sys.exit(1 if bad else 0)
 
