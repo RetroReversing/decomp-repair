@@ -14,10 +14,10 @@ def read(rng, sym):
 
 def source(rng):
     lines = []
-    for _ in range(rng.randint(0, 3)):
-        lines.append(f"extern {rng.choice(TYPES)} {rng.choice(SYMS)};")
-    for _ in range(rng.randint(0, 4)):
-        lines.append(rng.choice(["x = {r};", "y = {r} + 1;", "if ({r}) {{ z = 1; }}", "foo({r}, {r});", "{c}"]).format(
+    for _ in range(rng.randint(1, 4)):
+        lines.append(f"extern {rng.choice(TYPES[:6] if rng.random() < .7 else TYPES)} {rng.choice(SYMS)};")
+    for _ in range(rng.randint(1, 5)):
+        lines.append(rng.choice(["x = {r};", "y = {r} + 1;", "if ({r}) {{ z = 1; }}", "foo({r}, {r});", "{r};", "{r};", "{c}"]).format(
             r=read(rng, rng.choice(SYMS)), c=common.c_text(rng, 3)))
     return rng.choice(["\n", "\n  "]).join(lines)
 
