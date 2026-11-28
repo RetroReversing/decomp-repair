@@ -18,6 +18,7 @@ pub mod init_store_before_loads;
 pub mod later_local_phases;
 pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
+pub mod list_search_while;
 pub mod m2c_field_record_view;
 pub mod mips_addresses;
 pub mod mips_arguments;
@@ -37,6 +38,7 @@ pub mod mips_status;
 pub mod mips_status_return_spacing;
 pub mod mips_tail_dispatch;
 pub mod mips_templates;
+pub mod narrow_call_result_stage;
 pub mod operand_focus;
 pub mod permuter_focus_lines;
 pub mod shift_pair_sign_cast;
@@ -60,6 +62,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| later_local_phases::dispatch(name, args))
         .or_else(|| layout_frontiers::dispatch(name, args))
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
+        .or_else(|| list_search_while::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
         .or_else(|| mips_addresses::dispatch(name, args))
         .or_else(|| mips_arguments::dispatch(name, args))
@@ -79,6 +82,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| mips_status_return_spacing::dispatch(name, args))
         .or_else(|| mips_tail_dispatch::dispatch(name, args))
         .or_else(|| mips_templates::dispatch(name, args))
+        .or_else(|| narrow_call_result_stage::dispatch(name, args))
         .or_else(|| operand_focus::dispatch(name, args))
         .or_else(|| permuter_focus_lines::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
