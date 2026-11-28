@@ -10,6 +10,7 @@ pub mod call_evidence;
 pub mod compose;
 pub mod difflib;
 pub mod eq_or_ne_switch;
+pub mod expression_recipes;
 pub mod float_local_safety;
 pub mod frame_tail_spill_unwrap;
 pub mod init_store_before_loads;
@@ -48,6 +49,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
+        .or_else(|| expression_recipes::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| frame_tail_spill_unwrap::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
