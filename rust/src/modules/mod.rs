@@ -608,6 +608,7 @@ pub mod mmio_repairs;
 pub mod multiply_shift_add;
 pub mod mutable_parameter_local;
 pub mod named_sum_difference;
+pub mod named_symbol_block_copy;
 pub mod narrow_call_result_stage;
 pub mod narrow_chains;
 pub mod narrow_copy_reuse;
@@ -1572,6 +1573,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("multiply_shift_add.") { multiply_shift_add::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mutable_parameter_local.") { mutable_parameter_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("named_sum_difference.") { named_sum_difference::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("named_symbol_block_copy.") { named_symbol_block_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_call_result_stage.") { narrow_call_result_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_chains.") { narrow_chains::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_copy_reuse.") { narrow_copy_reuse::dispatch(name, args) } else { None })
