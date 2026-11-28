@@ -210,6 +210,7 @@ pub mod remask_volatile;
 pub mod repair_localisation;
 pub mod repair_preflight;
 pub mod repeated_block_scratch_reuse;
+pub mod result_local_reuse;
 pub mod result_weight_scope;
 pub mod returned_gfx_cursor;
 pub mod returns_to_result_local;
@@ -474,6 +475,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| repair_localisation::dispatch(name, args))
         .or_else(|| repair_preflight::dispatch(name, args))
         .or_else(|| repeated_block_scratch_reuse::dispatch(name, args))
+        .or_else(|| result_local_reuse::dispatch(name, args))
         .or_else(|| result_weight_scope::dispatch(name, args))
         .or_else(|| returned_gfx_cursor::dispatch(name, args))
         .or_else(|| returns_to_result_local::dispatch(name, args))
