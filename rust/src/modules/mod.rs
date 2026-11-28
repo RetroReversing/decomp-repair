@@ -6,6 +6,7 @@
 pub mod fmt;
 mod helpers;
 pub use helpers::{cs, escape, rx};
+pub mod assignment_run_move;
 pub mod call_evidence;
 pub mod compose;
 pub mod difflib;
@@ -42,11 +43,13 @@ pub mod shift_pair_sign_cast;
 pub mod symbol_high_half_read;
 pub mod symbols;
 pub mod void_pointer_arithmetic;
+pub mod word_pair_doubleword_store;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| assignment_run_move::dispatch(name, args))
         .or_else(|| call_evidence::dispatch(name, args))
         .or_else(|| compose::dispatch(name, args))
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
@@ -82,4 +85,5 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| symbol_high_half_read::dispatch(name, args))
         .or_else(|| symbols::dispatch(name, args))
         .or_else(|| void_pointer_arithmetic::dispatch(name, args))
+        .or_else(|| word_pair_doubleword_store::dispatch(name, args))
 }
