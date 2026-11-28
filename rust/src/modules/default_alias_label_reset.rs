@@ -13,15 +13,21 @@ fn chars(s: &str) -> Text {
     s.chars().collect()
 }
 
-/// `int(text, 0)`: `None` where Python raises (a decimal with leading zeros) or the value is out of range: keep Python.
-fn int0(t: &[char]) -> Option<i128> {
-    if t.len() > 1 && t[0] == '0' && (t[1] == 'x' || t[1] == 'X') {
-        return py_int(t, 16);
-    }
-    if t.len() > 1 && t[0] == '0' && t.iter().any(|&c| c != '0') {
+/// `int(text, 0)` (optional sign): `None` where Python raises (a decimal with leading zeros) or the value is out of range: keep Python.
+pub fn int0(t: &[char]) -> Option<i128> {
+    let (neg, d) = match t.first() {
+        Some('-') => (true, &t[1..]),
+        Some('+') => (false, &t[1..]),
+        _ => (false, t),
+    };
+    let v = if d.len() > 1 && d[0] == '0' && (d[1] == 'x' || d[1] == 'X') {
+        py_int(d, 16)?
+    } else if d.len() > 1 && d[0] == '0' && d.iter().any(|&c| c != '0') {
         return None;
-    }
-    py_int(t, 10)
+    } else {
+        py_int(d, 10)?
+    };
+    Some(if neg { -v } else { v })
 }
 
 /// `variants(source, name)`; `None` when a case label is a decimal with leading zeros (`int(x, 0)` raises in Python).

@@ -41,6 +41,7 @@ pub mod callee_name_repairs;
 pub mod callee_narrow_return;
 pub mod caller_save_slot_drop;
 pub mod case_head_empty_loop;
+pub mod case_split_repairs;
 pub mod chain_load_scope;
 pub mod clamp_call_arms;
 pub mod clamp_overshoot_subtract;
@@ -326,6 +327,7 @@ pub mod shared_value_spellings;
 pub mod shift_pair_return_cast;
 pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
+pub mod shifted_byte_lifetime;
 pub mod shifted_byte_temp_narrow;
 pub mod signed_postdec_counter;
 pub mod sink_float_constant_past_call;
@@ -345,6 +347,7 @@ pub mod switch_constant_dispatch;
 pub mod switch_dead_exit_strip;
 pub mod switch_default_join_skip;
 pub mod switch_if_chain;
+pub mod switch_range_repairs;
 pub mod switch_tables;
 pub mod symbol_base_unwrap;
 pub mod symbol_field_array;
@@ -429,6 +432,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| callee_narrow_return::dispatch(name, args))
         .or_else(|| caller_save_slot_drop::dispatch(name, args))
         .or_else(|| case_head_empty_loop::dispatch(name, args))
+        .or_else(|| case_split_repairs::dispatch(name, args))
         .or_else(|| chain_load_scope::dispatch(name, args))
         .or_else(|| clamp_call_arms::dispatch(name, args))
         .or_else(|| clamp_overshoot_subtract::dispatch(name, args))
@@ -711,6 +715,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| shift_pair_return_cast::dispatch(name, args))
         .or_else(|| shift_pair_sign_cast::dispatch(name, args))
         .or_else(|| shift_store_interleave::dispatch(name, args))
+        .or_else(|| shifted_byte_lifetime::dispatch(name, args))
         .or_else(|| shifted_byte_temp_narrow::dispatch(name, args))
         .or_else(|| signed_postdec_counter::dispatch(name, args))
         .or_else(|| sink_float_constant_past_call::dispatch(name, args))
@@ -730,6 +735,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| switch_dead_exit_strip::dispatch(name, args))
         .or_else(|| switch_default_join_skip::dispatch(name, args))
         .or_else(|| switch_if_chain::dispatch(name, args))
+        .or_else(|| switch_range_repairs::dispatch(name, args))
         .or_else(|| switch_tables::dispatch(name, args))
         .or_else(|| symbol_base_unwrap::dispatch(name, args))
         .or_else(|| symbol_field_array::dispatch(name, args))
