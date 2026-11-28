@@ -20,6 +20,7 @@ pub mod layout_frontiers;
 pub mod lifetime_donor_ranking;
 pub mod list_search_while;
 pub mod m2c_field_record_view;
+pub mod m2c_undeclared_drafts;
 pub mod mips_addresses;
 pub mod mips_arguments;
 pub mod mips_callback_flow;
@@ -64,6 +65,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| lifetime_donor_ranking::dispatch(name, args))
         .or_else(|| list_search_while::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
+        .or_else(|| m2c_undeclared_drafts::dispatch(name, args))
         .or_else(|| mips_addresses::dispatch(name, args))
         .or_else(|| mips_arguments::dispatch(name, args))
         .or_else(|| mips_callback_flow::dispatch(name, args))
