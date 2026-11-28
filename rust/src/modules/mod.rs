@@ -10,6 +10,7 @@ pub mod accumulation_run_scope;
 pub mod address_global_pointer;
 pub mod address_local_scope_sink;
 pub mod address_store_value_read;
+pub mod identical_tail_store_mode;
 pub mod adjacent_halfword_fields;
 pub mod aligned_relocation_names;
 pub mod argument_loop_split;
@@ -542,6 +543,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))
         .or_else(|| address_store_value_read::dispatch(name, args))
+        .or_else(|| identical_tail_store_mode::dispatch(name, args))
         .or_else(|| adjacent_halfword_fields::dispatch(name, args))
         .or_else(|| aligned_relocation_names::dispatch(name, args))
         .or_else(|| argument_loop_split::dispatch(name, args))
