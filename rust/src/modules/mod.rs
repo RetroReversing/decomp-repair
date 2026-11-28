@@ -39,6 +39,7 @@ pub mod call_operand_eval_order;
 pub mod call_operand_load_inline;
 pub mod call_pair_order_load_sink;
 pub mod call_result_argument_reuse;
+pub mod call_result_arm_local;
 pub mod call_result_one_local;
 pub mod call_result_repairs;
 pub mod call_temp_load_reuse;
@@ -125,6 +126,7 @@ pub mod float_literal_local_stage;
 pub mod float_literal_locals;
 pub mod float_local_safety;
 pub mod float_negation_branch_order;
+pub mod float_square_load_inline;
 pub mod float_stack_call_reuse;
 pub mod float_triple_struct_copy;
 pub mod float_truncation_cast_drop;
@@ -141,6 +143,7 @@ pub mod gbi_opcode_first;
 pub mod gbi_post_increment;
 pub mod global_argument_address_stage;
 pub mod global_copy_forward;
+pub mod global_identity_repairs;
 pub mod global_offset_records;
 pub mod global_pointer_record;
 pub mod global_read_record;
@@ -199,11 +202,13 @@ pub mod lifetime_repairs;
 pub mod list_search_while;
 pub mod list_walk_ladder_unwrap;
 pub mod literal_mask_conjunction;
+pub mod load_add_in_place;
 pub mod load_pair_repairs;
 pub mod load_stage_before_store;
 pub mod load_sum_split;
 pub mod local_load_widths;
 pub mod local_record_read_first;
+pub mod local_widening_repairs;
 pub mod local_width_group;
 pub mod local_width_repairs;
 pub mod loop_address_argument_local;
@@ -246,6 +251,7 @@ pub mod measured_byte_clamp;
 pub mod measured_byte_clear_base;
 pub mod measured_byte_global_branch;
 pub mod measured_byte_loop_key;
+pub mod measured_byte_search_loop;
 pub mod measured_case_float_sign;
 pub mod measured_conditional_flag_owner;
 pub mod measured_event_frame_capture;
@@ -292,6 +298,7 @@ pub mod measured_saved_pointer_copy;
 pub mod measured_signed_offset_helper;
 pub mod measured_slot_flip_copy;
 pub mod measured_square_loads;
+pub mod measured_thread_addresses;
 pub mod member_immediate_signedness;
 pub mod minimum_result_copy;
 pub mod mips;
@@ -408,6 +415,7 @@ pub mod scoped_global_reset;
 pub mod sdk_shape_repairs;
 pub mod self_mask_split;
 pub mod settile_clamp_locals;
+pub mod shared_decrement_in_place;
 pub mod shared_global_round;
 pub mod shared_operand_remainders;
 pub mod shared_product_local;
@@ -458,6 +466,7 @@ pub mod target_pointer_record_index;
 pub mod target_sum_before_flag;
 pub mod temp_operand_stage;
 pub mod temporary_repairs;
+pub mod term_split_local;
 pub mod ternary_call_arms;
 pub mod ternary_min_max_orientation;
 pub mod tested_pointer_argument;
@@ -495,15 +504,6 @@ pub mod wrap_reread_member;
 pub mod wrapper_boundary_shift;
 pub mod zero_conversion_scope;
 pub mod zero_guard_local;
-pub mod call_result_arm_local;
-pub mod load_add_in_place;
-pub mod measured_thread_addresses;
-pub mod measured_byte_search_loop;
-pub mod shared_decrement_in_place;
-pub mod float_square_load_inline;
-pub mod global_identity_repairs;
-pub mod term_split_local;
-pub mod local_widening_repairs;
 pub mod zero_index_member;
 
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
@@ -543,6 +543,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| call_operand_load_inline::dispatch(name, args))
         .or_else(|| call_pair_order_load_sink::dispatch(name, args))
         .or_else(|| call_result_argument_reuse::dispatch(name, args))
+        .or_else(|| call_result_arm_local::dispatch(name, args))
         .or_else(|| call_result_one_local::dispatch(name, args))
         .or_else(|| call_result_repairs::dispatch(name, args))
         .or_else(|| call_temp_load_reuse::dispatch(name, args))
@@ -628,6 +629,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| float_literal_locals::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| float_negation_branch_order::dispatch(name, args))
+        .or_else(|| float_square_load_inline::dispatch(name, args))
         .or_else(|| float_stack_call_reuse::dispatch(name, args))
         .or_else(|| float_triple_struct_copy::dispatch(name, args))
         .or_else(|| float_truncation_cast_drop::dispatch(name, args))
@@ -644,6 +646,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| gbi_post_increment::dispatch(name, args))
         .or_else(|| global_argument_address_stage::dispatch(name, args))
         .or_else(|| global_copy_forward::dispatch(name, args))
+        .or_else(|| global_identity_repairs::dispatch(name, args))
         .or_else(|| global_offset_records::dispatch(name, args))
         .or_else(|| global_pointer_record::dispatch(name, args))
         .or_else(|| global_read_record::dispatch(name, args))
@@ -701,11 +704,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| list_search_while::dispatch(name, args))
         .or_else(|| list_walk_ladder_unwrap::dispatch(name, args))
         .or_else(|| literal_mask_conjunction::dispatch(name, args))
+        .or_else(|| load_add_in_place::dispatch(name, args))
         .or_else(|| load_pair_repairs::dispatch(name, args))
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| load_sum_split::dispatch(name, args))
         .or_else(|| local_load_widths::dispatch(name, args))
         .or_else(|| local_record_read_first::dispatch(name, args))
+        .or_else(|| local_widening_repairs::dispatch(name, args))
         .or_else(|| local_width_group::dispatch(name, args))
         .or_else(|| local_width_repairs::dispatch(name, args))
         .or_else(|| loop_address_argument_local::dispatch(name, args))
@@ -748,6 +753,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_byte_clear_base::dispatch(name, args))
         .or_else(|| measured_byte_global_branch::dispatch(name, args))
         .or_else(|| measured_byte_loop_key::dispatch(name, args))
+        .or_else(|| measured_byte_search_loop::dispatch(name, args))
         .or_else(|| measured_case_float_sign::dispatch(name, args))
         .or_else(|| measured_conditional_flag_owner::dispatch(name, args))
         .or_else(|| measured_event_frame_capture::dispatch(name, args))
@@ -794,6 +800,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| measured_signed_offset_helper::dispatch(name, args))
         .or_else(|| measured_slot_flip_copy::dispatch(name, args))
         .or_else(|| measured_square_loads::dispatch(name, args))
+        .or_else(|| measured_thread_addresses::dispatch(name, args))
         .or_else(|| member_immediate_signedness::dispatch(name, args))
         .or_else(|| minimum_result_copy::dispatch(name, args))
         .or_else(|| mips::dispatch(name, args))
@@ -909,6 +916,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| sdk_shape_repairs::dispatch(name, args))
         .or_else(|| self_mask_split::dispatch(name, args))
         .or_else(|| settile_clamp_locals::dispatch(name, args))
+        .or_else(|| shared_decrement_in_place::dispatch(name, args))
         .or_else(|| shared_global_round::dispatch(name, args))
         .or_else(|| shared_operand_remainders::dispatch(name, args))
         .or_else(|| shared_product_local::dispatch(name, args))
@@ -959,6 +967,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| target_sum_before_flag::dispatch(name, args))
         .or_else(|| temp_operand_stage::dispatch(name, args))
         .or_else(|| temporary_repairs::dispatch(name, args))
+        .or_else(|| term_split_local::dispatch(name, args))
         .or_else(|| ternary_call_arms::dispatch(name, args))
         .or_else(|| ternary_min_max_orientation::dispatch(name, args))
         .or_else(|| tested_pointer_argument::dispatch(name, args))
@@ -993,14 +1002,5 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| wrapper_boundary_shift::dispatch(name, args))
         .or_else(|| zero_conversion_scope::dispatch(name, args))
         .or_else(|| zero_guard_local::dispatch(name, args))
-        .or_else(|| call_result_arm_local::dispatch(name, args))
-        .or_else(|| load_add_in_place::dispatch(name, args))
-        .or_else(|| measured_thread_addresses::dispatch(name, args))
-        .or_else(|| measured_byte_search_loop::dispatch(name, args))
-        .or_else(|| shared_decrement_in_place::dispatch(name, args))
-        .or_else(|| float_square_load_inline::dispatch(name, args))
-        .or_else(|| global_identity_repairs::dispatch(name, args))
-        .or_else(|| term_split_local::dispatch(name, args))
-        .or_else(|| local_widening_repairs::dispatch(name, args))
         .or_else(|| zero_index_member::dispatch(name, args))
 }
