@@ -40,6 +40,7 @@ pub mod float_literal_chain;
 pub mod float_literal_locals;
 pub mod float_local_safety;
 pub mod float_stack_call_reuse;
+pub mod float_triple_struct_copy;
 pub mod float_truncation_cast_drop;
 pub mod folded_zero_flag;
 pub mod frame_array_block_copy;
@@ -205,6 +206,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| float_literal_locals::dispatch(name, args))
         .or_else(|| float_local_safety::dispatch(name, args))
         .or_else(|| float_stack_call_reuse::dispatch(name, args))
+        .or_else(|| float_triple_struct_copy::dispatch(name, args))
         .or_else(|| float_truncation_cast_drop::dispatch(name, args))
         .or_else(|| folded_zero_flag::dispatch(name, args))
         .or_else(|| frame_array_block_copy::dispatch(name, args))

@@ -162,7 +162,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "near_repairs.variants" => {
             let asm = if a.len() > 3 { text(a[3]) } else { vec![] };
-            let r = variants(&text(a[0]), &text(a[1]), &text(a[2]), &asm)?;
+            let Some(r) = variants(&text(a[0]), &text(a[1]), &text(a[2]), &asm) else { return Some("ni".into()) };
             Some(list(&r, |t| s(t)))
         }
         _ => None,
