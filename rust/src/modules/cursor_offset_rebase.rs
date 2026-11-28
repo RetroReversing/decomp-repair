@@ -176,8 +176,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "cursor_offset_rebase.variants" => {
-            let r = variants(&text(a[0]), &text(a[1]))?;
-            Some(list(&r, |(f, t)| tuple(&[s(f), s(t)])))
+            Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(f), s(t)]))))
         }
         _ => None,
     }

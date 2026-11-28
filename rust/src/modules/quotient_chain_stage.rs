@@ -200,8 +200,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "quotient_chain_stage.variants" => {
             let asm = if a.len() > 2 { text(a[2]) } else { vec![] };
-            let r = variants(&text(a[0]), &text(a[1]), &asm)?;
-            Some(list(&r, |(f, t)| tuple(&[s(f), s(t)])))
+            Some(variants(&text(a[0]), &text(a[1]), &asm).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(f), s(t)]))))
         }
         _ => None,
     }
