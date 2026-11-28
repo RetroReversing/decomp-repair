@@ -63,6 +63,15 @@ pub mod dup_arm_or_merge;
 pub mod eq_or_ne_switch;
 pub mod expression_locals;
 pub mod expression_recipes;
+pub mod width_promotion_repairs;
+pub mod measured_kmc_byte_cursor_return;
+pub mod measured_kmc_field_pointer;
+pub mod measured_kmc_event_field_order;
+pub mod flag_positive_and;
+pub mod constant_initializer_staging;
+pub mod measured_packing_stage;
+pub mod irregular_case_repairs;
+pub mod measured_halfword_switch;
 pub mod expression_repairs;
 pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
@@ -359,6 +368,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| eq_or_ne_switch::dispatch(name, args))
         .or_else(|| expression_locals::dispatch(name, args))
         .or_else(|| expression_recipes::dispatch(name, args))
+        .or_else(|| width_promotion_repairs::dispatch(name, args))
+        .or_else(|| measured_kmc_byte_cursor_return::dispatch(name, args))
+        .or_else(|| measured_kmc_field_pointer::dispatch(name, args))
+        .or_else(|| measured_kmc_event_field_order::dispatch(name, args))
+        .or_else(|| flag_positive_and::dispatch(name, args))
+        .or_else(|| constant_initializer_staging::dispatch(name, args))
+        .or_else(|| measured_packing_stage::dispatch(name, args))
+        .or_else(|| irregular_case_repairs::dispatch(name, args))
+        .or_else(|| measured_halfword_switch::dispatch(name, args))
         .or_else(|| expression_repairs::dispatch(name, args))
         .or_else(|| field_extract_scale_split::dispatch(name, args))
         .or_else(|| field_extract_signed_cast::dispatch(name, args))
