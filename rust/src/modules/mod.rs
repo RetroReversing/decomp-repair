@@ -74,6 +74,7 @@ pub mod load_pair_repairs;
 pub mod load_stage_before_store;
 pub mod local_width_group;
 pub mod local_width_repairs;
+pub mod loop_address_hoist_repairs;
 pub mod loop_carried_temp_copy;
 pub mod loop_repairs;
 pub mod m2c_field_record_view;
@@ -241,6 +242,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| load_stage_before_store::dispatch(name, args))
         .or_else(|| local_width_group::dispatch(name, args))
         .or_else(|| local_width_repairs::dispatch(name, args))
+        .or_else(|| loop_address_hoist_repairs::dispatch(name, args))
         .or_else(|| loop_carried_temp_copy::dispatch(name, args))
         .or_else(|| loop_repairs::dispatch(name, args))
         .or_else(|| m2c_field_record_view::dispatch(name, args))
