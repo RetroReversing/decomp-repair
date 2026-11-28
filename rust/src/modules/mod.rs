@@ -131,6 +131,7 @@ pub mod helper_live_arguments;
 pub mod identical_arm_collapse_repairs;
 pub mod identical_run_goto;
 pub mod increment_expression_repairs;
+pub mod index_2d_flatten;
 pub mod indexed_record_paired_reads;
 pub mod indexed_record_stores;
 pub mod init_store_before_loads;
@@ -517,6 +518,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| identical_arm_collapse_repairs::dispatch(name, args))
         .or_else(|| identical_run_goto::dispatch(name, args))
         .or_else(|| increment_expression_repairs::dispatch(name, args))
+        .or_else(|| index_2d_flatten::dispatch(name, args))
         .or_else(|| indexed_record_paired_reads::dispatch(name, args))
         .or_else(|| indexed_record_stores::dispatch(name, args))
         .or_else(|| init_store_before_loads::dispatch(name, args))
