@@ -306,6 +306,15 @@ pub mod permuter_focus_lines;
 pub mod phantom_wide_drop;
 pub mod pointer_byte_difference;
 pub mod pointer_byte_offset;
+pub mod else_if_arm_swap;
+pub mod float_negation_branch_order;
+pub mod array_address_rebase;
+pub mod measured_kmc_byte_index_local;
+pub mod tail_call_arm_repairs;
+pub mod measured_matrix_products;
+pub mod shared_global_round;
+pub mod measured_guarded_zero;
+pub mod identical_arm_scope;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_walk_index;
@@ -727,6 +736,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| phantom_wide_drop::dispatch(name, args))
         .or_else(|| pointer_byte_difference::dispatch(name, args))
         .or_else(|| pointer_byte_offset::dispatch(name, args))
+        .or_else(|| else_if_arm_swap::dispatch(name, args))
+        .or_else(|| float_negation_branch_order::dispatch(name, args))
+        .or_else(|| array_address_rebase::dispatch(name, args))
+        .or_else(|| measured_kmc_byte_index_local::dispatch(name, args))
+        .or_else(|| tail_call_arm_repairs::dispatch(name, args))
+        .or_else(|| measured_matrix_products::dispatch(name, args))
+        .or_else(|| shared_global_round::dispatch(name, args))
+        .or_else(|| measured_guarded_zero::dispatch(name, args))
+        .or_else(|| identical_arm_scope::dispatch(name, args))
         .or_else(|| pointer_cast_repairs::dispatch(name, args))
         .or_else(|| pointer_index_carrier::dispatch(name, args))
         .or_else(|| pointer_walk_index::dispatch(name, args))
