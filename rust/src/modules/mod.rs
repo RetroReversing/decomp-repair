@@ -435,6 +435,7 @@ pub mod sdk_shape_repairs;
 pub mod self_mask_split;
 pub mod sentinel_local_inline;
 pub mod settile_clamp_locals;
+pub mod shared_address_split;
 pub mod shared_constant_store_repairs;
 pub mod shared_decrement_in_place;
 pub mod shared_global_round;
@@ -538,6 +539,7 @@ pub mod zero_index_member;
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     None
+        .or_else(|| shared_address_split::dispatch(name, args))
         .or_else(|| accumulation_run_scope::dispatch(name, args))
         .or_else(|| address_global_pointer::dispatch(name, args))
         .or_else(|| address_local_scope_sink::dispatch(name, args))

@@ -17,7 +17,7 @@ fn count(pattern: &str, t: &[char]) -> usize {
 }
 
 /// `_values(source, clean, part, name)`: the spans of `name` in the body when every use there passes its address on, else empty.
-fn values(clean: &[char], body: &[char], opening: usize, name: &str) -> Vec<(usize, usize)> {
+pub fn values(clean: &[char], body: &[char], opening: usize, name: &str) -> Vec<(usize, usize)> {
     let mut spans = vec![];
     let sizeof_tail = re(r"(?<!&)&$|sizeof\s*\($");
     for hit in finditer(&re(&format!(r"(?<![\w.>]){name}\b")), body, 0, body.len()) {
@@ -36,9 +36,9 @@ fn values(clean: &[char], body: &[char], opening: usize, name: &str) -> Vec<(usi
     }
 }
 
-type Edits = Vec<(usize, usize, Text)>;
+pub type Edits = Vec<(usize, usize, Text)>;
 
-fn apply(source: &[char], edits: &Edits) -> Text {
+pub fn apply(source: &[char], edits: &Edits) -> Text {
     let mut sorted = edits.clone();
     sorted.sort();
     sorted.reverse();
