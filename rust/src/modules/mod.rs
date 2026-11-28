@@ -141,6 +141,7 @@ pub mod m2cfix;
 pub mod macro_cast_argument_move;
 pub mod macro_repairs;
 pub mod mask_reread_pointer_stage;
+pub mod measured_ido_callback_offset;
 pub mod measured_kmc_inferred_table_widths;
 pub mod measured_kmc_stack_pointer;
 pub mod measured_masked_halfword_read;
@@ -407,6 +408,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| macro_cast_argument_move::dispatch(name, args))
         .or_else(|| macro_repairs::dispatch(name, args))
         .or_else(|| mask_reread_pointer_stage::dispatch(name, args))
+        .or_else(|| measured_ido_callback_offset::dispatch(name, args))
         .or_else(|| measured_kmc_inferred_table_widths::dispatch(name, args))
         .or_else(|| measured_kmc_stack_pointer::dispatch(name, args))
         .or_else(|| measured_masked_halfword_read::dispatch(name, args))
