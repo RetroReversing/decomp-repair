@@ -1,0 +1,9 @@
+decision_address_repairs
+affine_operand_repairs
+equal_value_flow
+example_lifetime_repairs
+pointer_pair_repairs
+byte_increment_repairs
+split_multiple_rejoin
+tile_arm_chains
+switch_label_arms
