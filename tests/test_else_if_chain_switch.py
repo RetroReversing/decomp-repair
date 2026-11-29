@@ -52,5 +52,9 @@ def test_a_chain_over_two_variables_or_without_a_range_arm_is_left_alone():
 
 
 def test_the_module_declares_itself_to_the_registry():
-    assert any(repair.function is variants or getattr(repair, 'variants', None) is variants
-               for repair in registry.declared() if getattr(repair, 'families', ()) == (FAMILY,))
+    assert any(
+        repair.function is variants
+        or getattr(repair, 'variants', None) is variants
+        or getattr(getattr(repair, 'variants', None), '__wrapped__', None) is variants
+        for repair in registry.declared() if getattr(repair, 'families', ()) == (FAMILY,)
+    )

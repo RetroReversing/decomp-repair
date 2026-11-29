@@ -64,6 +64,7 @@ class Repair:
     directives: bool = False
     rule: bool = False     # a declarative rule (rules.py), not a module of this package
     sdk: bool = False      # useful on imported SDK source as well as ordinary drafts
+    rust_only: bool = False  # implemented solely in rust/src/modules/<name>.rs (no .py twin)
 
     def runs_in(self, lane, arch=None):
         return lane in self.lanes and (not self.archs or arch is None or arch in self.archs)
@@ -100,6 +101,7 @@ def _modules():
     """The package's own declaring modules, lowest `order` first. Scanned once: the folder doesn't change while running."""
     folder = pathlib.Path(__file__).parent
     found = []
+    seen = set()
     for path in sorted(folder.glob('*.py')):
         if path.stem == 'registry' or not _DECLARES.search(path.read_text(encoding='utf-8')):
             continue
@@ -107,6 +109,21 @@ def _modules():
         declared = getattr(module, 'REPAIR', None)
         if isinstance(declared, dict):
             found.append(_make(path.stem, declared))
+            seen.add(path.stem)
+    for item in _rust_core.rust_only_repairs():
+        if item['module'] not in seen:
+            found.append(Repair(
+                module=item['module'],
+                families=item['families'],
+                variants=item['variants'],
+                needs=item['needs'],
+                order=item['order'],
+                lanes=item['lanes'],
+                archs=item['archs'],
+                directives=item['directives'],
+                sdk=item['sdk'],
+                rust_only=True,
+            ))
     return sorted(found, key=lambda item: (item.order, item.module))
 
 
@@ -147,6 +164,8 @@ def problems(repair):
         return [f'{repair.module}: "variants" is not a function']
     if repair.rule:
         return _rule_problems(repair)
+    if repair.rust_only:
+        return _rust_only_problems(repair)
     if not repair.families or not all_strings(repair.families):
         out.append(f'{repair.module}: "families" must list the family names the children are labelled with')
     if getattr(repair.variants, '__module__', None) != f'{__package__}.{repair.module}':
@@ -183,6 +202,24 @@ def _rule_problems(repair):
         out.append(f'{repair.module}: a rule needs an id and families')
     if repair.needs[:2] != ('source', 'name') or [key for key in repair.needs if key not in CONTEXT]:
         out.append(f'{repair.module}: needs {repair.needs} are not context a caller supplies (one of {CONTEXT})')
+    return out
+
+
+def _rust_only_problems(repair):
+    """Validate a Rust-only repair module registered from `libdecomprepair_core`."""
+    out = []
+    if not repair.families or not all_strings(repair.families):
+        out.append(f'{repair.module}: "families" must list the family names the children are labelled with')
+    unknown = [key for key in repair.needs if key not in CONTEXT]
+    if unknown:
+        out.append(f'{repair.module}: needs {unknown} are not context a caller supplies (one of {CONTEXT})')
+    if 'source' not in repair.needs or 'name' not in repair.needs:
+        out.append(f'{repair.module}: needs must include "source" and "name"')
+    if not isinstance(repair.order, int):
+        out.append(f'{repair.module}: "order" must be an integer')
+    bad = [lane for lane in repair.lanes if lane not in LANES] or ([] if repair.lanes else ['(none)'])
+    if bad:
+        out.append(f'{repair.module}: lanes {bad} are not among {LANES}')
     return out
 
 

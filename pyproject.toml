@@ -1,6 +1,6 @@
 [project]
 name = "decomprepair"
-version = "0.6.586"
+version = "0.6.588"
 description = "Targeted C rewrites that move a near-matching decompiled function closer to its original bytes. Proposes only; your compiler and judge decide."
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -29,7 +29,8 @@ decomprepair = "decomprepair.__main__:main"
 
 [build-system]
 requires = ["uv_build>=0.12.18,<0.14.0"]
-build-backend = "uv_build"
+build-backend = "_build_backend"
+backend-path = ["."]
 
 [dependency-groups]
 dev = [
