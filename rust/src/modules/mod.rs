@@ -432,6 +432,7 @@ pub mod float_field_multiply_stage;
 pub mod float_forwarded_argument;
 pub mod float_global_array_read;
 pub mod float_hold_reuse_repairs;
+pub mod float_intermediate_repairs;
 pub mod float_literal_call_inline;
 pub mod float_literal_chain;
 pub mod float_literal_global;
@@ -989,6 +990,7 @@ pub mod opaque_pointer_copy_fold;
 pub mod opaque_symbol_base;
 pub mod operand_access_helpers;
 pub mod operand_focus;
+pub mod operand_lifetime_repairs;
 pub mod operand_order_repairs;
 pub mod operand_read_helper;
 pub mod opposing_float_bounds_repairs;
@@ -1914,6 +1916,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_forwarded_argument.") { float_forwarded_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_global_array_read.") { float_global_array_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_hold_reuse_repairs.") { float_hold_reuse_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_intermediate_repairs.") { float_intermediate_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_literal_call_inline.") { float_literal_call_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_literal_chain.") { float_literal_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_literal_global.") { float_literal_global::dispatch(name, args) } else { None })
@@ -2469,6 +2472,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("opaque_symbol_base.") { opaque_symbol_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("operand_access_helpers.") { operand_access_helpers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("operand_focus.") { operand_focus::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("operand_lifetime_repairs.") { operand_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("operand_order_repairs.") { operand_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("operand_read_helper.") { operand_read_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("opposing_float_bounds_repairs.") { opposing_float_bounds_repairs::dispatch(name, args) } else { None })
