@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 type Out = Vec<(String, Text)>;
-type Stmts = Vec<Option<(usize, usize)>>;
+pub type Stmts = Vec<Option<(usize, usize)>>;
 
 const UPDATE: &str = "float_arm_update";
 const SHARED: &str = "float_arm_shared_local";
@@ -76,9 +76,9 @@ fn opening_brace(text: &[char], closing: usize) -> Option<usize> {
     None
 }
 
-type Arms = ((usize, usize), (usize, usize));
+pub type Arms = ((usize, usize), (usize, usize));
 
-fn arms_of(clean: &[char], closing: usize) -> Option<Arms> {
+pub fn arms_of(clean: &[char], closing: usize) -> Option<Arms> {
     let else_open = opening_brace(clean, closing)?;
     let keyword = re(r"\belse\s*$").search(&clean[..else_open], 0)?;
     let if_close = rstrip(&clean[..keyword[0].unwrap()]).len();
@@ -90,7 +90,7 @@ fn arms_of(clean: &[char], closing: usize) -> Option<Arms> {
     Some(((if_open + 1, if_close - 1), (else_open + 1, closing)))
 }
 
-fn statements_of(clean: &[char], start: usize, end: usize) -> Option<Stmts> {
+pub fn statements_of(clean: &[char], start: usize, end: usize) -> Option<Stmts> {
     let mut result: Stmts = vec![];
     let mut depth = 0i64;
     let mut at: Option<usize> = None;
