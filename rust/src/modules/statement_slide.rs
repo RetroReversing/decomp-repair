@@ -119,7 +119,7 @@ pub fn cells(text: &[char]) -> Text {
 
 pub type Effects = (BTreeSet<Key>, BTreeSet<Key>);
 
-fn call_re() -> Regex {
+pub fn call_re() -> Regex {
     re(&format!(r"\b(?!{TYPES}\b)[A-Za-z_]\w*\s*\("))
 }
 fn deref_re() -> Regex {

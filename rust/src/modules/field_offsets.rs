@@ -505,10 +505,25 @@ impl Layouts {
     }
 }
 
+/// One member of a struct as `typed_run_slide` reads it: name, array dimensions present, byte size, byte offset.
+pub struct PointerMember { pub name: Text, pub has_dims: bool, pub size: i128, pub offset: i128 }
+
 /// One member of a struct as `stored_constant_operand` reads it.
 pub struct MemberInfo { pub name: Text, pub ctype: Text, pub stars: usize, pub has_dims: bool, pub size: i128 }
 
 impl Layouts {
+    /// `{var: record for var, (record, pointer, array) in _declarations(source, types).items() if pointer and not array}` in
+    /// first-seen order, the records as their members; `None` is "leave to Python".
+    pub fn pointer_records(&mut self, source: &[char]) -> Option<Vec<(Text, Vec<PointerMember>)>> {
+        let found = declarations(source, &mut self.0)?;
+        let mut out = vec![];
+        for (name, (id, pointer, array)) in found {
+            if !pointer || array { continue; }
+            let members = self.0.arena[id].members.iter().map(|m| PointerMember { name: m.name.clone(), has_dims: !m.dims.is_empty(), size: m.size, offset: m.offset }).collect();
+            out.push((name, members));
+        }
+        Some(out)
+    }
     /// `Types.resolve(ctype)`.
     pub fn resolve(&self, ctype: &[char]) -> Text { self.0.resolve(ctype) }
     /// `{var: record for var, (record, _, array) in _declarations(source, types).items() if not array}` in first-seen order;

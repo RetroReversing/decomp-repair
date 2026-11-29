@@ -28,7 +28,7 @@ fn addressed_re() -> crate::pyre::Regex {
 }
 
 /// `_tables`: the extern tables the function's `body` only reads by subscript.
-fn tables(source: &[char], header: &[char], body: &[char]) -> BTreeSet<Text> {
+pub fn tables(source: &[char], header: &[char], body: &[char]) -> BTreeSet<Text> {
     let mut found = BTreeSet::new();
     let mut context = blank(header);
     context.push('\n');
@@ -85,10 +85,10 @@ fn only_read(body: &[char], start: usize, end: usize) -> bool {
     re(r"(?:\.|->|\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))").match_at(slice_from(body, at), 0).is_none()
 }
 
-type Statement = Option<(BTreeSet<Key>, BTreeSet<Key>, bool)>;
+pub type Statement = Option<(BTreeSet<Key>, BTreeSet<Key>, bool)>;
 
 /// `_statement_effects`: (writes, reads, whether it reads a table), `None` when `statement_slide` could not read it.
-fn statement_effects(text: &[char], tables: &BTreeSet<Text>) -> R<Statement> {
+pub fn statement_effects(text: &[char], tables: &BTreeSet<Text>) -> R<Statement> {
     let mut indexes: Vec<Text> = vec![];
     let mut text = sub_with(&addressed_re(), text, |t, m| {
         if tables.contains(group(t, m, 1)) { group(t, m, 1).to_vec() } else { slice(t, m[0].unwrap(), m[1].unwrap()).to_vec() }
