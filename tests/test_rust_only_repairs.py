@@ -8,6 +8,8 @@ from decomprepair import _rust_core, registry
 SRC = pathlib.Path(registry.__file__).parent
 
 RUST_ONLY_MODULES = (
+    "add_base_after_offset_const",
+    "adjacent_byte_load_swap",
     "big_endian_narrow_read_type",
     "callee_prototype_evidence",
     "cursor_load_before_advance",
@@ -16,6 +18,7 @@ RUST_ONLY_MODULES = (
     "linked_list_early_return",
     "lwc1_cvt_int_table_load",
     "pointer_stride_descale",
+    "signed_zero_compare_flip",
     "volatile_busy_wait_or_loop",
 )
 

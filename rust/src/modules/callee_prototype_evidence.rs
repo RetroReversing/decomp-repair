@@ -14,6 +14,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         "callee_unset_float_return",
         "callee_double_fnptr_deref",
         "callee_u16_param_narrow",
+        "void_callee_return_capture",
     ],
     needs: &["source", "name", "asm"],
     order: 85,
@@ -26,6 +27,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 const FAM_FLOAT_RET: &str = "callee_unset_float_return";
 const FAM_FNPTR: &str = "callee_double_fnptr_deref";
 const FAM_U16_PARAM: &str = "callee_u16_param_narrow";
+const FAM_VOID_RET: &str = "void_callee_return_capture";
 
 fn to_string(slice: &[char]) -> String {
     slice.iter().collect()
@@ -115,6 +117,27 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
             if let Some(rest) = trimmed.strip_prefix("s32 ").or_else(|| trimmed.strip_prefix("int ")) {
                 let lead_ws: String = ptxt.chars().take_while(|c| c.is_whitespace()).collect();
                 push(FAM_U16_PARAM, edit(source, &[(*ps, *pe, cs(&format!("{lead_ws}u16 {rest}")))]));
+            }
+        }
+    }
+
+    // 4. `void callee(...);` followed by `dst = arg;` when target asm stores `$v0` (`sw $v0` / `move $v1, $v0`).
+    if asm_str.is_empty() || asm_str.contains("sw $v0,") || asm_str.contains("move $v1, $v0") {
+        let void_proto_re = re(&format!(r"\b(void)\s+({IDENT})\s*\([^;\n]*\)\s*;"));
+        for pm in finditer(&void_proto_re, clean, 0, part.opening) {
+            let callee = to_string(group(clean, &pm, 2));
+            let call_next_re = re(&format!(
+                r"([ \t]*)\b{callee}\s*\(([^;\n]*)\)\s*;\s*\n([ \t]*)({IDENT})\s*=\s*({IDENT})\s*;"
+            ));
+            for cm in finditer(&call_next_re, clean, part.opening, part.end) {
+                let indent = to_string(group(clean, &cm, 1));
+                let cargs = to_string(group(clean, &cm, 2));
+                let dst = to_string(group(clean, &cm, 4));
+                let edits = vec![
+                    (pm[2].unwrap(), pm[3].unwrap(), cs("s32")),
+                    (cm[0].unwrap(), cm[1].unwrap(), cs(&format!("{indent}{dst} = {callee}({cargs});"))),
+                ];
+                push(FAM_VOID_RET, edit(source, &edits));
             }
         }
     }

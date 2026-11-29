@@ -10,7 +10,11 @@ use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "lwc1_cvt_int_table_load",
-    families: &["lwc1_cvt_int_table_load", "char_table_halfword_read"],
+    families: &[
+        "lwc1_cvt_int_table_load",
+        "char_table_halfword_read",
+        "char_table_word_read",
+    ],
     needs: &["source", "name", "asm"],
     order: 85,
     lanes: &["draft", "beam", "local"],
@@ -21,6 +25,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAM_CVT: &str = "lwc1_cvt_int_table_load";
 const FAM_LH: &str = "char_table_halfword_read";
+const FAM_LW: &str = "char_table_word_read";
 
 fn to_string(slice: &[char]) -> String {
     slice.iter().collect()
@@ -75,6 +80,25 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
             }
             if !edits.is_empty() {
                 push(FAM_LH, edit(source, &edits));
+            }
+        }
+    }
+
+    // 3. If target asm has `lw ` (word load), rewrite `char *temp = base + ...; ... *temp` -> `*(char **)temp` / `*(s32 *)temp`.
+    if asm_str.is_empty() || asm_str.contains("lw ") || asm_str.contains("lw\t") {
+        let char_ptr_re = re(&format!(r"\bchar\s*\*\s*({IDENT})\s*;"));
+        for dm in finditer(&char_ptr_re, clean, part.opening, part.end) {
+            let var = to_string(group(clean, &dm, 1));
+            let use_re = re(&format!(r"\*\s*\b{}\b", var));
+            let mut ptr_edits = vec![];
+            let mut word_edits = vec![];
+            for um in finditer(&use_re, clean, part.opening, part.end) {
+                ptr_edits.push((um[0].unwrap(), um[1].unwrap(), cs(&format!("*(char **){var}"))));
+                word_edits.push((um[0].unwrap(), um[1].unwrap(), cs(&format!("*(s32 *){var}"))));
+            }
+            if !ptr_edits.is_empty() {
+                push(FAM_LW, edit(source, &ptr_edits));
+                push(FAM_LW, edit(source, &word_edits));
             }
         }
     }

@@ -11,6 +11,7 @@ pub mod absent_call_drop;
 pub mod accumulate_separate_dest;
 pub mod accumulated_temporary_inline;
 pub mod accumulation_run_scope;
+pub mod add_base_after_offset_const;
 pub mod add_helper_operand_swap;
 pub mod added_term_halfword;
 pub mod address_alias_spelling;
@@ -22,6 +23,7 @@ pub mod address_param_copy_repairs;
 pub mod address_store_value_read;
 pub mod address_taken_snapshot_split;
 pub mod adjacent_array_store_order;
+pub mod adjacent_byte_load_swap;
 pub mod adjacent_cast_store_swap;
 pub mod adjacent_halfword_fields;
 pub mod aliased_global_volatile;
@@ -1009,6 +1011,7 @@ pub mod signed_row_address;
 pub mod signed_shift_operand;
 pub mod signed_switch;
 pub mod signed_table_pointer_read;
+pub mod signed_zero_compare_flip;
 pub mod single_local_copy_inline;
 pub mod sink_float_constant_past_call;
 pub mod skip_join_loop_wrapper;
@@ -1225,6 +1228,8 @@ pub mod zero_running_max;
 /// Registry metadata for every Rust-only repair module (modules with `pub const REPAIR_META`).
 pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
     &[
+        &add_base_after_offset_const::REPAIR_META,
+        &adjacent_byte_load_swap::REPAIR_META,
         &big_endian_narrow_read_type::REPAIR_META,
         &callee_prototype_evidence::REPAIR_META,
         &cursor_load_before_advance::REPAIR_META,
@@ -1233,6 +1238,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &linked_list_early_return::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
         &pointer_stride_descale::REPAIR_META,
+        &signed_zero_compare_flip::REPAIR_META,
         &volatile_busy_wait_or_loop::REPAIR_META,
     ]
 }
@@ -1249,6 +1255,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("accumulate_separate_dest.") { accumulate_separate_dest::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulated_temporary_inline.") { accumulated_temporary_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulation_run_scope.") { accumulation_run_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("add_base_after_offset_const.") { add_base_after_offset_const::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("add_helper_operand_swap.") { add_helper_operand_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("added_term_halfword.") { added_term_halfword::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("address_alias_spelling.") { address_alias_spelling::dispatch(name, args) } else { None })
@@ -1260,6 +1267,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("address_store_value_read.") { address_store_value_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("address_taken_snapshot_split.") { address_taken_snapshot_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_array_store_order.") { adjacent_array_store_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("adjacent_byte_load_swap.") { adjacent_byte_load_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_cast_store_swap.") { adjacent_cast_store_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_halfword_fields.") { adjacent_halfword_fields::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aliased_global_volatile.") { aliased_global_volatile::dispatch(name, args) } else { None })
@@ -2243,6 +2251,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("signed_shift_operand.") { signed_shift_operand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("signed_switch.") { signed_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("signed_table_pointer_read.") { signed_table_pointer_read::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("signed_zero_compare_flip.") { signed_zero_compare_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("single_local_copy_inline.") { single_local_copy_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sink_float_constant_past_call.") { sink_float_constant_past_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("skip_join_loop_wrapper.") { skip_join_loop_wrapper::dispatch(name, args) } else { None })
