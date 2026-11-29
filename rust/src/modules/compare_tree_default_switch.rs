@@ -11,8 +11,8 @@ use crate::scan::py_isspace;
 use std::collections::HashMap;
 
 type Text = Vec<char>;
-type Span = (usize, usize);
-type Ni = ();
+pub type Span = (usize, usize);
+pub type Ni = ();
 
 const FAMILY: &str = "compare_tree_default_switch";
 
@@ -40,18 +40,18 @@ fn sum(text: &[char]) -> Option<Vec<(i32, String)>> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Op { Eq, Ne, Lt, Gt, Le, Ge }
+pub enum Op { Eq, Ne, Lt, Gt, Le, Ge }
 
 #[derive(Clone, Debug)]
-struct Cond { var: String, op: Op, bound: i128 }
+pub struct Cond { pub var: String, pub op: Op, pub bound: i128 }
 
 impl Cond {
-    fn test(&self, v: i128) -> bool {
+    pub fn test(&self, v: i128) -> bool {
         match self.op { Op::Eq => v == self.bound, Op::Ne => v != self.bound, Op::Lt => v < self.bound, Op::Gt => v > self.bound, Op::Le => v <= self.bound, Op::Ge => v >= self.bound }
     }
 }
 
-fn condition(text: &[char]) -> Result<Option<Cond>, Ni> {
+pub fn condition(text: &[char]) -> Result<Option<Cond>, Ni> {
     let text = super::csource::sub(&re(r"\(\s*(?:signed\s+|unsigned\s+)?(?:s8|u8|s16|u16|s32|u32|int|short|char)\s*\)"), text, &[]);
     if re(r"-\s*\(|&&|\|\||\?").search(&text, 0).is_some() { return Ok(None); }
     let found = re(r"==|!=|<=|>=|(?<![<>])<(?![<=])|(?<![<>-])>(?![>=])").find_all(&text);
@@ -72,9 +72,9 @@ fn condition(text: &[char]) -> Result<Option<Cond>, Ni> {
     Ok(Some(Cond { var: names.pop().unwrap(), op, bound }))
 }
 
-struct Parsed { cond: Span, then: Span, other: Option<Span>, end: usize }
+pub struct Parsed { pub cond: Span, pub then: Span, pub other: Option<Span>, pub end: usize }
 
-fn statement_if(clean: &[char], at: usize) -> Option<Parsed> {
+pub fn statement_if(clean: &[char], at: usize) -> Option<Parsed> {
     let head = re(r"if\s*\(").match_at(clean, at)?;
     let cond_end = close(clean, head[1].unwrap() - 1, '(', ')')?;
     let brace = re(r"\s*\{").match_at(clean, cond_end)?;
@@ -93,9 +93,9 @@ fn statement_if(clean: &[char], at: usize) -> Option<Parsed> {
     Some(Parsed { cond, then, other: None, end: then_end })
 }
 
-enum Node { If(Cond, Box<Node>, Box<Node>), Leaf(Span) }
+pub enum Node { If(Cond, Box<Node>, Box<Node>), Leaf(Span) }
 
-fn tree(clean: &[char], start: usize, stop: usize, variable: &str) -> Result<Node, Ni> {
+pub fn tree(clean: &[char], start: usize, stop: usize, variable: &str) -> Result<Node, Ni> {
     let seg = sl(clean, start, stop);
     let lead = seg.len() - super::pattern_repairs::lstrip(seg).len();
     let parsed = statement_if(clean, start + lead);
@@ -118,18 +118,18 @@ fn tree(clean: &[char], start: usize, stop: usize, variable: &str) -> Result<Nod
     Ok(Node::Leaf((start, stop)))
 }
 
-fn walk<'a>(n: &'a Node, out: &mut Vec<&'a Node>) {
+pub fn walk<'a>(n: &'a Node, out: &mut Vec<&'a Node>) {
     out.push(n);
     if let Node::If(_, a, b) = n { walk(a, out); walk(b, out); }
 }
 
-fn leaf_for(mut n: &Node, v: i128) -> Span {
+pub fn leaf_for(mut n: &Node, v: i128) -> Span {
     loop {
         match n { Node::If(c, a, b) => n = if c.test(v) { a } else { b }, Node::Leaf(s) => return *s }
     }
 }
 
-fn own_break(clean: &[char], sp: Span) -> bool {
+pub fn own_break(clean: &[char], sp: Span) -> bool {
     let original = sl(clean, sp.0, sp.1).to_vec();
     let mut text = original.clone();
     for found in re(r"\b(for|while|switch|do)\b").find_all(&original) {
