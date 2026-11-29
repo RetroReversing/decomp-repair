@@ -53,7 +53,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Out {
     out
 }
 
-fn body_of(source: &[char], name: &[char]) -> Option<(Text, usize, usize)> {
+pub fn body_of(source: &[char], name: &[char]) -> Option<(Text, usize, usize)> {
     let sp = find(source, name);
     let clean = blank(source);
     let sp = sp?;
