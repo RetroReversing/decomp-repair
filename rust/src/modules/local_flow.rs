@@ -176,6 +176,25 @@ impl Flow {
         Ok(flow)
     }
 
+    /// `Flow(part, declarations)` for a caller's own `Decl`s: `Ok(None)` where the Python raises `ValueError`, `Err(TooDeep)` where
+    /// the nesting is beyond [`MAX_DEPTH`] (the Python may raise `RecursionError` or answer).
+    pub fn build(part: View, declarations: &[Decl]) -> Result<Option<Flow>, TooDeep> {
+        match Flow::new(part, Some(declarations)) {
+            Ok(f) => Ok(Some(f)),
+            Err(Fail::Value) => Ok(None),
+            Err(Fail::Deep) => Err(TooDeep),
+        }
+    }
+
+    /// `Flow.statement_end(pos, end)`: `Ok(None)` where the Python raises `ValueError`.
+    pub fn statement_end_at(&mut self, pos: usize, end: usize) -> Result<Option<usize>, TooDeep> {
+        match self.statement_end(pos, end) {
+            Ok(v) => Ok(Some(v)),
+            Err(Fail::Value) => Ok(None),
+            Err(Fail::Deep) => Err(TooDeep),
+        }
+    }
+
     /// `Flow.shape()`: the entry and each node's sorted successors.
     pub fn shape(&self) -> (Option<usize>, Vec<Vec<usize>>) {
         (self.entry, self.nodes.iter().map(|n| n.successors.iter().copied().collect()).collect())
@@ -265,7 +284,8 @@ impl Flow {
         Ok(index)
     }
 
-    fn skip(&self, mut pos: usize, end: usize) -> usize {
+    /// `Flow.skip(pos, end)`.
+    pub fn skip(&self, mut pos: usize, end: usize) -> usize {
         while pos < end && py_isspace(self.part.clean[pos]) {
             pos += 1;
         }
