@@ -14,7 +14,7 @@ const PREFIX: &str = "hoist_";
 type Span = (usize, usize);
 
 /// `_python_match(text, at, open_, close)`: index closing the bracket at `at`, or -1.
-fn bracket(text: &[char], at: usize, o: char, c: char) -> isize {
+pub fn bracket(text: &[char], at: usize, o: char, c: char) -> isize {
     let mut depth = 0i64;
     for i in at..text.len() {
         depth += (text[i] == o) as i64 - (text[i] == c) as i64;
