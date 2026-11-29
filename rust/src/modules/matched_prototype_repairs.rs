@@ -11,7 +11,7 @@ type Text = Vec<char>;
 
 const FAMILY: &str = "matched_integer_prototype";
 const LIMIT: usize = 3;
-const SPELLINGS: [(&str, &str); 19] = [
+pub const SPELLINGS: [(&str, &str); 19] = [
     ("signed char", "signed char"), ("unsigned char", "unsigned char"),
     ("short", "short"), ("short int", "short"), ("signed short", "short"), ("signed short int", "short"),
     ("unsigned short", "unsigned short"), ("unsigned short int", "unsigned short"),
@@ -30,20 +30,20 @@ fn join_ws(t: &[char]) -> String {
 }
 
 /// `TYPE`: the 19 spellings, longest first (a stable sort), spaces as `\s+`.
-fn type_pattern() -> String {
+pub fn type_pattern() -> String {
     let mut names: Vec<&str> = SPELLINGS.iter().map(|e| e.0).collect();
     names.sort_by_key(|n| std::cmp::Reverse(n.chars().count()));
     names.iter().map(|n| escape(&n.chars().collect::<Vec<_>>()).iter().collect::<String>().replace("\\ ", r"\s+")).collect::<Vec<_>>().join("|")
 }
 
-struct Scalar {
-    ty: (usize, usize),
-    name: Option<Text>,
-    spelling: &'static str,
+pub struct Scalar {
+    pub ty: (usize, usize),
+    pub name: Option<Text>,
+    pub spelling: &'static str,
 }
 
 /// `scalar(text, context, named)`.
-fn scalar(ty_re: &str, text: &[char], context: &[char], named: bool) -> Option<Scalar> {
+pub fn scalar(ty_re: &str, text: &[char], context: &[char], named: bool) -> Option<Scalar> {
     let hit = fullmatch(&[&cs(&format!(r"\s*({ty_re})(?:\s+({IDENT}))?\s*"))], 0, text)?;
     let name = grp(text, &hit, 2).map(|n| n.to_vec());
     if named && name.is_none() { return None; }

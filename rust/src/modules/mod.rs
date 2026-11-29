@@ -227,6 +227,7 @@ pub mod compare_tree_switch_repairs;
 pub mod compared_load_inline_repairs;
 pub mod comparison_sides_repairs;
 pub mod compile_error_repairs;
+pub mod compiler_phase_repairs;
 pub mod compiler_shape_repairs;
 pub mod complement_late;
 pub mod component_index_repairs;
@@ -275,6 +276,7 @@ pub mod coordinate_assignment_order;
 pub mod copy_back_drop;
 pub mod copy_back_repairs;
 pub mod copy_compare_fence;
+pub mod copy_lifetime_repairs;
 pub mod copy_pair_read_switch;
 pub mod copy_sink_after_call_repairs;
 pub mod copy_sink_to_clobber;
@@ -363,6 +365,7 @@ pub mod entry_value_while;
 pub mod entry_web_split;
 pub mod eq_or_ne_switch;
 pub mod equal_value_flow;
+pub mod equality_ladder_chain;
 pub mod equality_operand_swap;
 pub mod evidence_repairs;
 pub mod example_lifetime_repairs;
@@ -999,6 +1002,7 @@ pub mod paired_call_argument_inline_repairs;
 pub mod paired_coordinate_address;
 pub mod paired_statement_moves;
 pub mod paired_store_chain;
+pub mod parallel_byte_cursors;
 pub mod param_address_local_repairs;
 pub mod param_copy_halfword;
 pub mod param_difference_reuse;
@@ -1017,6 +1021,8 @@ pub mod phantom_local_repairs;
 pub mod phantom_param_read;
 pub mod phantom_wide_drop;
 pub mod phase_storage_split_repairs;
+pub mod phase_union_repairs;
+pub mod pointer_address_lifetime;
 pub mod pointer_byte_difference;
 pub mod pointer_byte_offset;
 pub mod pointer_capture_repairs;
@@ -1269,6 +1275,7 @@ pub mod stray_parameter_seed;
 pub mod stride_element_read;
 pub mod stride_typed_arrays;
 pub mod strided_element_record;
+pub mod strided_record_cursor;
 pub mod struct_retype_raw_offsets;
 pub mod structure_return_repairs;
 pub mod structured_loop_repairs;
@@ -1387,6 +1394,7 @@ pub mod value_range_repairs;
 pub mod value_repairs;
 pub mod varargs_signature_repairs;
 pub mod variadic_home_spill;
+pub mod vector_output_capture;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
 pub mod void_sum_return;
@@ -1435,6 +1443,7 @@ pub mod wrap_reread_member;
 pub mod wrapped_call_float_sum_local;
 pub mod wrapped_counter_repairs;
 pub mod wrapper_boundary_shift;
+pub mod zero_argument_repairs;
 pub mod zero_chain_repairs;
 pub mod zero_conversion_scope;
 pub mod zero_difference_locals;
@@ -1689,6 +1698,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("compared_load_inline_repairs.") { compared_load_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("comparison_sides_repairs.") { comparison_sides_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compile_error_repairs.") { compile_error_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compiler_phase_repairs.") { compiler_phase_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compiler_shape_repairs.") { compiler_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("complement_late.") { complement_late::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("component_index_repairs.") { component_index_repairs::dispatch(name, args) } else { None })
@@ -1737,6 +1747,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("copy_back_drop.") { copy_back_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_repairs.") { copy_back_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_compare_fence.") { copy_compare_fence::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("copy_lifetime_repairs.") { copy_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_pair_read_switch.") { copy_pair_read_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_sink_after_call_repairs.") { copy_sink_after_call_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_sink_to_clobber.") { copy_sink_to_clobber::dispatch(name, args) } else { None })
@@ -1824,6 +1835,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("entry_web_split.") { entry_web_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("eq_or_ne_switch.") { eq_or_ne_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("equal_value_flow.") { equal_value_flow::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("equality_ladder_chain.") { equality_ladder_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("equality_operand_swap.") { equality_operand_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("evidence_repairs.") { evidence_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("example_lifetime_repairs.") { example_lifetime_repairs::dispatch(name, args) } else { None })
@@ -2458,6 +2470,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("paired_coordinate_address.") { paired_coordinate_address::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("paired_statement_moves.") { paired_statement_moves::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("paired_store_chain.") { paired_store_chain::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("parallel_byte_cursors.") { parallel_byte_cursors::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_address_local_repairs.") { param_address_local_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_copy_halfword.") { param_copy_halfword::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_difference_reuse.") { param_difference_reuse::dispatch(name, args) } else { None })
@@ -2476,6 +2489,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("phantom_param_read.") { phantom_param_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phantom_wide_drop.") { phantom_wide_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phase_storage_split_repairs.") { phase_storage_split_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("phase_union_repairs.") { phase_union_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("pointer_address_lifetime.") { pointer_address_lifetime::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_byte_difference.") { pointer_byte_difference::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_byte_offset.") { pointer_byte_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_capture_repairs.") { pointer_capture_repairs::dispatch(name, args) } else { None })
@@ -2727,6 +2742,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stride_element_read.") { stride_element_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stride_typed_arrays.") { stride_typed_arrays::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("strided_element_record.") { strided_element_record::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("strided_record_cursor.") { strided_record_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("struct_retype_raw_offsets.") { struct_retype_raw_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("structure_return_repairs.") { structure_return_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("structured_loop_repairs.") { structured_loop_repairs::dispatch(name, args) } else { None })
@@ -2845,6 +2861,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("value_repairs.") { value_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("varargs_signature_repairs.") { varargs_signature_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("variadic_home_spill.") { variadic_home_spill::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("vector_output_capture.") { vector_output_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_pointer_arithmetic.") { void_pointer_arithmetic::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_pointer_drafts.") { void_pointer_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_sum_return.") { void_sum_return::dispatch(name, args) } else { None })
@@ -2882,6 +2899,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("wrapped_call_float_sum_local.") { wrapped_call_float_sum_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("wrapped_counter_repairs.") { wrapped_counter_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("wrapper_boundary_shift.") { wrapper_boundary_shift::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("zero_argument_repairs.") { zero_argument_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_chain_repairs.") { zero_chain_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_conversion_scope.") { zero_conversion_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_difference_locals.") { zero_difference_locals::dispatch(name, args) } else { None })
