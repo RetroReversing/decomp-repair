@@ -20,7 +20,7 @@ fn bit_re() -> Regex {
 }
 
 /// `_loops(clean, begin, end)`: `(start, body_open, body_close, stop)` of every braced loop in `[begin, end)`.
-fn loops(clean: &[char], begin: usize, end: usize) -> Vec<(usize, usize, usize, usize)> {
+pub fn loops(clean: &[char], begin: usize, end: usize) -> Vec<(usize, usize, usize, usize)> {
     let region = slice(clean, begin, end);
     let mut out = vec![];
     for hit in re(r"\bdo\s*\{").find_all(region) {
@@ -45,7 +45,7 @@ fn loops(clean: &[char], begin: usize, end: usize) -> Vec<(usize, usize, usize, 
     out
 }
 
-fn assigned(text: &[char], name: &[char]) -> bool {
+pub fn assigned(text: &[char], name: &[char]) -> bool {
     let n: String = name.iter().collect();
     re(&format!(
         r"\b{n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\b{n}\s*(?:\+\+|--)|(?:\+\+|--)\s*{n}\b|(?<![&\w])&\s*{n}\b"
