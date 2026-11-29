@@ -24,29 +24,29 @@ fn is_loop(kind: &str) -> bool {
 }
 
 #[derive(Clone)]
-struct Part {
-    block: bool,
-    list: usize,
+pub struct Part {
+    pub block: bool,
+    pub list: usize,
 }
 
-struct St {
-    kind: &'static str,
-    start: usize,
-    end: usize,
-    name: Option<Text>,
-    target: Option<Text>,
-    cond: Option<(usize, usize)>,
-    then: Option<Part>,
-    other: Option<Part>,
-    body: Option<Part>,
+pub struct St {
+    pub kind: &'static str,
+    pub start: usize,
+    pub end: usize,
+    pub name: Option<Text>,
+    pub target: Option<Text>,
+    pub cond: Option<(usize, usize)>,
+    pub then: Option<Part>,
+    pub other: Option<Part>,
+    pub body: Option<Part>,
 }
 
-struct Arena {
-    sts: Vec<St>,
-    lists: Vec<Vec<usize>>,
+pub struct Arena {
+    pub sts: Vec<St>,
+    pub lists: Vec<Vec<usize>>,
 }
 
-struct Unparsed;
+pub struct Unparsed;
 
 fn skip(text: &[char], mut i: usize, end: usize) -> usize {
     while i < end && matches!(text[i], ' ' | '\t' | '\r' | '\n') {
@@ -75,6 +75,9 @@ fn simple_end(text: &[char], mut i: usize, end: usize) -> Option<usize> {
 }
 
 impl Arena {
+    pub fn empty() -> Arena {
+        Arena { sts: vec![], lists: vec![] }
+    }
     fn add(&mut self, s: St) -> usize {
         self.sts.push(s);
         self.sts.len() - 1
@@ -192,7 +195,7 @@ impl Arena {
         Ok(Some(self.add(s)))
     }
 
-    fn parse(&mut self, text: &[char], start: usize, end: usize) -> Result<usize, Unparsed> {
+    pub fn parse(&mut self, text: &[char], start: usize, end: usize) -> Result<usize, Unparsed> {
         let mut stmts = vec![];
         let mut i = start;
         loop {
@@ -206,7 +209,7 @@ impl Arena {
         }
     }
 
-    fn children(&self, s: usize) -> Vec<Part> {
+    pub fn children(&self, s: usize) -> Vec<Part> {
         let st = &self.sts[s];
         [&st.then, &st.other, &st.body].into_iter().flatten().cloned().collect()
     }
@@ -219,12 +222,12 @@ impl Arena {
             }
         }
     }
-    fn walked(&self, ids: &[usize]) -> Vec<(usize, bool)> {
+    pub fn walked(&self, ids: &[usize]) -> Vec<(usize, bool)> {
         let mut v = vec![];
         self.walk(ids, false, &mut v);
         v
     }
-    fn blocks(&self, list: usize, out: &mut Vec<usize>) {
+    pub fn blocks(&self, list: usize, out: &mut Vec<usize>) {
         out.push(list);
         for &s in &self.lists[list] {
             for part in self.children(s) {
