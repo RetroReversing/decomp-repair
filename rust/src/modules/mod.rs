@@ -246,6 +246,14 @@ pub mod counter_product_cast;
 pub mod counter_resume_loop;
 pub mod csource;
 pub mod cursor_advance_first;
+pub mod measured_kmc_byte_operations;
+pub mod dispatch_fallthrough_switch;
+pub mod saved_register_cascade;
+pub mod compare_run_for_break;
+pub mod table_cursor_index;
+pub mod switch_join_arms;
+pub mod counter_companion_repairs;
+pub mod counted_search_break_for;
 pub mod cursor_join_word_arms;
 pub mod cursor_offset_rebase;
 pub mod cursor_read_after_store;
@@ -1457,6 +1465,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("counter_resume_loop.") { counter_resume_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("csource.") { csource::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_advance_first.") { cursor_advance_first::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_byte_operations.") { measured_kmc_byte_operations::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("dispatch_fallthrough_switch.") { dispatch_fallthrough_switch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("saved_register_cascade.") { saved_register_cascade::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compare_run_for_break.") { compare_run_for_break::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("table_cursor_index.") { table_cursor_index::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_join_arms.") { switch_join_arms::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("counter_companion_repairs.") { counter_companion_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("counted_search_break_for.") { counted_search_break_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_join_word_arms.") { cursor_join_word_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_offset_rebase.") { cursor_offset_rebase::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_read_after_store.") { cursor_read_after_store::dispatch(name, args) } else { None })
