@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 type Text = Vec<char>;
 const FAMILY: &str = "goto_increment_store_inline";
 
-fn is_valid_wire_str(s: &str) -> bool {
+pub fn is_valid_wire_str(s: &str) -> bool {
     if super::fmt::s(&[]) == "u:" {
         return s.starts_with("u:");
     }
@@ -29,7 +29,7 @@ fn is_valid_wire_str(s: &str) -> bool {
     s.split('.').all(|h| !h.is_empty() && u32::from_str_radix(h, 16).ok().and_then(char::from_u32).is_some())
 }
 
-fn has_bad_flags_wire(arg: Option<&str>) -> Option<bool> {
+pub fn has_bad_flags_wire(arg: Option<&str>) -> Option<bool> {
     let Some(raw) = arg else { return Some(false) };
     if raw == "none" {
         return Some(false);
