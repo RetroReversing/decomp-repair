@@ -401,6 +401,7 @@ pub mod global_site_forms;
 pub mod global_store_forward;
 pub mod global_store_repairs;
 pub mod global_test_value_local;
+pub mod goto_arm_tail_inline;
 pub mod goto_increment_store_inline;
 pub mod goto_join_result_return;
 pub mod goto_ladder_then_else;
@@ -729,6 +730,7 @@ pub mod measured_wide_division_stride;
 pub mod measured_word_drafts;
 pub mod measured_zero_record_pairs;
 pub mod member_address_respell;
+pub mod member_array_rows;
 pub mod member_immediate_signedness;
 pub mod member_slot_pointer_local;
 pub mod member_store_declaration_order;
@@ -1615,6 +1617,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_store_forward.") { global_store_forward::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_store_repairs.") { global_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_test_value_local.") { global_test_value_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_arm_tail_inline.") { goto_arm_tail_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_increment_store_inline.") { goto_increment_store_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_join_result_return.") { goto_join_result_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_ladder_then_else.") { goto_ladder_then_else::dispatch(name, args) } else { None })
@@ -1941,6 +1944,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_word_drafts.") { measured_word_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_zero_record_pairs.") { measured_zero_record_pairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_address_respell.") { member_address_respell::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("member_array_rows.") { member_array_rows::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_immediate_signedness.") { member_immediate_signedness::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_slot_pointer_local.") { member_slot_pointer_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_store_declaration_order.") { member_store_declaration_order::dispatch(name, args) } else { None })

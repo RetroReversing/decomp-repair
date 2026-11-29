@@ -1,0 +1,321 @@
+//! goto_arm_tail_inline.py: a `goto` to the tail of another switch arm, written as the statements it would run.
+//! Public Python-named function: `variants(source, name)`. The Python's `_end_of_block` kernel and loop answer the same;
+//! the loop is used. `Err(())` is where Python raises (`Pattern.match(string, None)` after an unclosed `else if (`).
+use super::integer_repair_support::{edit, view, View, IDENT};
+use super::pattern_repairs::{close, finditer, group, re, re_m, slice, slice_from, span, Edit};
+use super::escape;
+use crate::pyre::Regex;
+
+type Text = Vec<char>;
+const FAMILY: &str = "goto_arm_tail_inline";
+const MAX_CHAIN: usize = 4;
+
+fn string(t: &[char]) -> String {
+    t.iter().collect()
+}
+
+fn label_re() -> Regex {
+    re_m(&format!(r"(?:^|(?<=[;{{}}]))\s*({IDENT})\s*:(?!:)"))
+}
+
+fn goto_re() -> Regex {
+    re(&format!(r"\bgoto\s+({IDENT})\s*;"))
+}
+
+fn goto_named(name: &str) -> Regex {
+    re(&format!(r"\bgoto\s+{name}\s*;"))
+}
+
+/// `_end_of_block(clean, at, limit)`: the first unmatched `}` in `clean[at:limit]`.
+pub fn end_of_block(clean: &[char], at: usize, limit: usize) -> Option<usize> {
+    let mut depth = 0i64;
+    for pos in at..limit.min(clean.len()) {
+        if clean[pos] == '{' {
+            depth += 1;
+        } else if clean[pos] == '}' {
+            if depth == 0 {
+                return Some(pos);
+            }
+            depth -= 1;
+        }
+    }
+    None
+}
+
+/// `_only_exit_follows(clean, at, limit)`.
+fn only_exit_follows(clean: &[char], mut at: usize, limit: usize) -> Result<bool, ()> {
+    let (ws, else_re, if_re, brace_re, break_re) = (re(r"\s*"), re(r"else\b"), re(r"\s*if\s*\("), re(r"\s*\{"), re(r"break\s*;"));
+    while at < limit {
+        let rest = ws.match_at(clean, at).unwrap()[1].unwrap();
+        if clean.get(rest) == Some(&'}') {
+            at = rest + 1;
+        } else if else_re.match_at(clean, rest).is_some() {
+            let mut after = Some(rest + 4);
+            if let Some(pre) = if_re.match_at(clean, rest + 4) {
+                after = close(clean, pre[1].unwrap() - 1, '(', ')');
+            }
+            let Some(a) = after else { return Err(()) };
+            let Some(block) = brace_re.match_at(clean, a) else { return Ok(false) };
+            if a == 0 {
+                return Ok(false);
+            }
+            match close(clean, block[1].unwrap() - 1, '{', '}') {
+                Some(e) if e != 0 => at = e,
+                _ => return Ok(false),
+            }
+        } else {
+            return Ok(break_re.match_at(clean, rest).is_some());
+        }
+    }
+    Ok(false)
+}
+
+fn switch_opener(clean: &[char], part: &View, at: usize) -> Option<usize> {
+    let mut depth = 0i64;
+    let tail = re(r"\bswitch\s*\([^{}]*\)\s*$");
+    let mut pos = at as isize - 1;
+    while pos > part.opening as isize {
+        let p = pos as usize;
+        if clean[p] == '}' {
+            depth += 1;
+        } else if clean[p] == '{' {
+            if depth == 0 {
+                return if tail.search(slice(clean, part.opening, p), 0).is_some() { Some(p) } else { None };
+            }
+            depth -= 1;
+        }
+        pos -= 1;
+    }
+    None
+}
+
+fn break_target(clean: &[char], part: &View, at: usize) -> Option<usize> {
+    let mut stack: Vec<usize> = vec![];
+    let region = slice(clean, part.opening + 1, at);
+    for brace in finditer(&re(r"[{}]"), region, 0, region.len()) {
+        let b = brace[0].unwrap();
+        if region[b] == '{' {
+            stack.push(part.opening + 1 + b);
+        } else if !stack.is_empty() {
+            stack.pop();
+        }
+    }
+    let tail = re(r"(?:\b(?:switch|for|while)\s*\([^{}]*\)|\bdo)\s*$");
+    for &pos in stack.iter().rev() {
+        if tail.search(slice(clean, part.opening.max(pos.saturating_sub(300)), pos), 0).is_some() {
+            return Some(pos);
+        }
+    }
+    None
+}
+
+fn labels(clean: &[char], part: &View) -> Vec<Vec<Option<usize>>> {
+    finditer(&label_re(), clean, part.opening + 1, part.end)
+}
+
+fn is_keyword(t: &[char]) -> bool {
+    string(t) == "default" || string(t) == "case"
+}
+
+fn falls_into_exit(source: &[char], clean: &[char], part: &View) -> Option<Text> {
+    let mut edits: Vec<Edit> = vec![];
+    let region = slice(clean, part.opening, part.end);
+    let arm_re = re(r"\b(?:case\b|default\s*:)");
+    let bad = re_m(&format!(r"[{{}}]|\b(?:goto|break|return|continue)\b|^\s*{IDENT}\s*:(?!:)"));
+    let leave_re = re(r"(?:\s*(?:case\b[^:;{}]+|default\s*):)+\s*((?:return\b[^;{}]*|break\s*);)");
+    let next_re = re(r"\s*(?:case\b|default\b|\})");
+    let upto = slice(clean, 0, part.end);
+    for label in labels(clean, part) {
+        let (ls, le) = span(&label, 0);
+        let name = group(clean, &label, 1);
+        if is_keyword(name) {
+            continue;
+        }
+        let Some(opener) = switch_opener(clean, part, ls) else { continue };
+        let Some(arm) = arm_re.search(upto, le) else { continue };
+        let arm_start = arm[0].unwrap();
+        let run = slice(clean, le, arm_start);
+        if super::csource::strip(run).is_empty()
+            || super::pattern_repairs::rstrip(run).last() != Some(&';')
+            || bad.search(run, 0).is_some()
+        {
+            continue;
+        }
+        let Some(leave) = leave_re.match_at(clean, arm_start) else { continue };
+        let x = span(&leave, 1);
+        let mut statements = super::csource::strip(slice(source, le, arm_start)).to_vec();
+        statements.push(' ');
+        statements.extend_from_slice(slice(source, x.0, x.1));
+        let gotos = finditer(&goto_named(&string(&escape(name))), region, 0, region.len());
+        let mut replaced = 0;
+        for g in &gotos {
+            let (start, end) = (part.opening + g[0].unwrap(), part.opening + g[1].unwrap());
+            if switch_opener(clean, part, start) == Some(opener) && next_re.match_at(clean, end).is_some() {
+                edits.push((start, end, statements.clone()));
+                replaced += 1;
+            }
+        }
+        if replaced > 0 && replaced == gotos.len() {
+            edits.push((ls, le, vec![' ']));
+        }
+    }
+    if edits.is_empty() { None } else { Some(edit(source, &edits)) }
+}
+
+fn arm_level(source: &[char], clean: &[char], part: &View) -> Option<Text> {
+    let mut edits: Vec<Edit> = vec![];
+    let region = slice(clean, part.opening, part.end);
+    let run_re = re(r"[^{}]*?\bbreak\s*;");
+    let bad = re_m(&format!(r"\bgoto\b|\b(?:case|default|return|continue)\b|^\s*{IDENT}\s*:(?!:)"));
+    let next_re = re(r"\s*(?:case\b|default\b|\})");
+    let switch_tail = re(r"\bswitch\s*\([^{}]*\)\s*$");
+    for label in labels(clean, part) {
+        let (ls, le) = span(&label, 0);
+        let name = group(clean, &label, 1);
+        if is_keyword(name) {
+            continue;
+        }
+        let Some(run) = run_re.match_at(clean, le) else { continue };
+        let run_end = run[1].unwrap();
+        if bad.search(slice(clean, le, run_end), 0).is_some() {
+            continue;
+        }
+        let before = slice(clean, part.opening, ls);
+        if (before.iter().filter(|&&c| c == '{').count() as i64) - (before.iter().filter(|&&c| c == '}').count() as i64) < 1 {
+            continue;
+        }
+        let mut depth = 0i64;
+        let mut opener = None;
+        let mut pos = ls as isize - 1;
+        while pos > part.opening as isize {
+            let p = pos as usize;
+            if clean[p] == '}' {
+                depth += 1;
+            } else if clean[p] == '{' {
+                if depth == 0 {
+                    opener = Some(p);
+                    break;
+                }
+                depth -= 1;
+            }
+            pos -= 1;
+        }
+        let Some(opener) = opener else { continue };
+        if switch_tail.search(slice(clean, part.opening, opener), 0).is_none() {
+            continue;
+        }
+        let statements = super::csource::strip(slice(source, le, run_end)).to_vec();
+        let gotos = finditer(&goto_named(&string(&escape(name))), region, 0, region.len());
+        let mut replaced = 0;
+        for g in &gotos {
+            let at = part.opening + g[1].unwrap();
+            if next_re.match_at(clean, at).is_some() && break_target(clean, part, part.opening + g[0].unwrap()) == Some(opener) {
+                edits.push((part.opening + g[0].unwrap(), at, statements.clone()));
+                replaced += 1;
+            }
+        }
+        if replaced > 0 && replaced == gotos.len() {
+            edits.push((ls, le, vec![' ']));
+        }
+    }
+    if edits.is_empty() { None } else { Some(edit(source, &edits)) }
+}
+
+fn single_variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, ()> {
+    let Some(part) = view(source, name) else { return Ok(vec![]) };
+    let clean = &part.clean;
+    let mut edits: Vec<Edit> = vec![];
+    let mut gone: Vec<(Text, usize)> = vec![];
+    let mut inlined: Vec<(Text, (usize, usize, Text))> = vec![];
+    let region = slice(clean, part.opening, part.end);
+    let inner_bad = re_m(&format!(r"\bgoto\b|^\s*{IDENT}\s*:(?!:)"));
+    for label in labels(clean, &part) {
+        let (ls, le) = span(&label, 0);
+        let text = group(clean, &label, 1).to_vec();
+        if is_keyword(&text) || goto_named(&string(&text)).search(region, 0).is_none() {
+            continue;
+        }
+        let Some(end) = end_of_block(clean, le, part.end) else { continue };
+        let statements = super::csource::strip(slice(source, le, end)).to_vec();
+        if statements.is_empty() || inner_bad.search(slice(clean, le, end), 0).is_some() || statements.contains(&'{') {
+            continue;
+        }
+        if !only_exit_follows(clean, end + 1, part.end)? {
+            continue;
+        }
+        match inlined.iter_mut().find(|(k, _)| *k == text) {
+            Some(slot) => slot.1 = (ls, le, statements),
+            None => inlined.push((text, (ls, le, statements))),
+        }
+    }
+    for hit in finditer(&goto_re(), clean, part.opening + 1, part.end) {
+        let (hs, he) = span(&hit, 0);
+        let l = group(clean, &hit, 1).to_vec();
+        let Some((_, (ls, le, statements))) = inlined.iter().find(|(k, _)| *k == l) else { continue };
+        if hs > *ls && hs < end_of_block(clean, *le, part.end).ok_or(())? {
+            continue;
+        }
+        let Some(end) = end_of_block(clean, he, part.end) else { continue };
+        if !only_exit_follows(clean, end, part.end)? {
+            continue;
+        }
+        edits.push((hs, he, statements.clone()));
+        match gone.iter_mut().find(|(k, _)| *k == l) {
+            Some(slot) => slot.1 += 1,
+            None => gone.push((l, 1)),
+        }
+    }
+    let mut results: Vec<(String, Text)> = vec![];
+    if !edits.is_empty() {
+        for (text, count) in &gone {
+            if finditer(&goto_named(&string(text)), region, 0, region.len()).len() == *count {
+                let (ls, le, _) = &inlined.iter().find(|(k, _)| k == text).unwrap().1;
+                edits.push((*ls, *le, vec![' ']));
+            }
+        }
+        results.push((FAMILY.to_string(), edit(source, &edits)));
+    }
+    for extra in [arm_level(source, clean, &part), falls_into_exit(source, clean, &part)] {
+        if let Some(e) = extra {
+            if results.iter().all(|(_, t)| *t != e) {
+                results.push((FAMILY.to_string(), e));
+            }
+        }
+    }
+    Ok(results)
+}
+
+/// `variants(source, name)`: single safe copies, plus their bounded chain.
+pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, ()> {
+    let mut results = single_variants(source, name)?;
+    if results.is_empty() {
+        return Ok(results);
+    }
+    let mut current = results[0].1.clone();
+    let mut seen: Vec<Text> = vec![source.to_vec()];
+    seen.extend(results.iter().map(|(_, t)| t.clone()));
+    for _ in 0..MAX_CHAIN - 1 {
+        let next = single_variants(&current, name)?;
+        if next.is_empty() || seen.contains(&next[0].1) {
+            break;
+        }
+        current = next[0].1.clone();
+        seen.push(current.clone());
+    }
+    if current != results[0].1 {
+        results.push((FAMILY.to_string(), current));
+    }
+    let _ = slice_from;
+    Ok(results)
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "goto_arm_tail_inline.variants" => Some(match variants(&text(a[0]), &text(a[1])) {
+            Ok(v) => list(&v, |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])),
+            Err(()) => "ni".to_string(),
+        }),
+        _ => None,
+    }
+}
