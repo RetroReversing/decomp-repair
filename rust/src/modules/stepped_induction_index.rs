@@ -20,10 +20,10 @@ fn strip(t: &[char]) -> &[char] {
 }
 
 /// A step statement of a loop body; `start`/`end` are offsets in the body.
-struct Step { start: usize, end: usize, v: Text }
-struct Loop { opening: usize, end: usize, tail_end: usize, cond: Text, run: Vec<Step>, strides: Vec<(Text, u128)> }
+pub struct Step { pub start: usize, pub end: usize, pub v: Text }
+pub struct Loop { pub opening: usize, pub end: usize, pub tail_end: usize, pub cond: Text, pub run: Vec<Step>, pub strides: Vec<(Text, u128)> }
 /// A start assignment before the loop: offsets in `before`, and its `init`.
-struct Start { start: usize, end: usize, init: Text }
+pub struct Start { pub start: usize, pub end: usize, pub init: Text }
 
 fn declared(clean: &[char], name: &[char]) -> Option<(Text, Text)> {
     let r = re_m(&format!(r"^[ \t]*(?P<type>[A-Za-z_][\w ]*?)\s*(?P<star>\**)\s*\b{}\s*;[ \t]*$", g(&escape(name))));
@@ -54,14 +54,14 @@ fn assign_regex() -> Regex {
         r"(?:^|(?<=[;{{}}]))(?P<lead>[ \t]*)(?:/\*__repair_loop_weight\*/)?(?:do \{{ ?)*(?P<v>{IDENT}) = (?P<init>[^;{{}}]+);(?: ?\}} while \(0\);)*(?:[ \t]*\n|(?=[ \t]*\S))"))
 }
 
-fn assigns(text: &[char], var: &[char]) -> Vec<Start> {
+pub fn assigns(text: &[char], var: &[char]) -> Vec<Start> {
     finditer(&assign_regex(), text, 0, text.len()).iter()
         .filter(|m| group(text, m, 2) == var)
         .map(|m| Start { start: m[0].unwrap(), end: m[1].unwrap(), init: group(text, m, 3).to_vec() }).collect()
 }
 
 /// The loops in order; `Err(())` is where Python's generator raises (nothing after it is reached).
-fn loops(part: &View) -> Vec<Result<Loop, ()>> {
+pub fn loops(part: &View) -> Vec<Result<Loop, ()>> {
     let clean = &part.clean;
     let mut out = vec![];
     let tail_re = re(r"\s*while\s*\((?P<cond>[^;{}]*)\)\s*;");
@@ -98,7 +98,7 @@ fn word_in(text: &[char], var: &[char]) -> bool {
 }
 
 /// `_plan`: the start statement and the replacement text for one stepped variable.
-fn plan(part: &View, lp: &Loop, counter: &[char], var: &[char], stride: u128) -> Option<(Start, Text)> {
+pub fn plan(part: &View, lp: &Loop, counter: &[char], var: &[char], stride: u128) -> Option<(Start, Text)> {
     let clean = &part.clean;
     let before = slice(clean, part.opening + 1, lp.opening);
     let mut starts = assigns(before, var);
@@ -132,7 +132,7 @@ fn plan(part: &View, lp: &Loop, counter: &[char], var: &[char], stride: u128) ->
     Some((start, cs(&text)))
 }
 
-fn counter_proven(part: &View, lp: &Loop, counter: &[char]) -> bool {
+pub fn counter_proven(part: &View, lp: &Loop, counter: &[char]) -> bool {
     let before = slice(&part.clean, part.opening + 1, lp.opening);
     let Some(zero) = assigns(before, counter).pop() else { return false };
     let inside = slice(&part.clean, lp.opening + 1, lp.end - 1);
@@ -143,7 +143,7 @@ fn counter_proven(part: &View, lp: &Loop, counter: &[char]) -> bool {
         && !super::loop_invariance::written(&check, counter)
 }
 
-fn start_proven(part: &View, lp: &Loop, var: &[char]) -> bool {
+pub fn start_proven(part: &View, lp: &Loop, var: &[char]) -> bool {
     let before = slice(&part.clean, part.opening + 1, lp.opening);
     let Some(start) = assigns(before, var).pop() else { return false };
     let mut between = before[start.end..].to_vec();

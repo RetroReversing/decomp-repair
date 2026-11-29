@@ -20,7 +20,7 @@ const LIMIT: usize = 24;
 const CONSTANT_LIMIT: usize = 4;
 const NUMBER: &str = r"(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*";
 
-const WIDTH: [(&str, i128); 21] = [
+pub const WIDTH: [(&str, i128); 21] = [
     ("s8", 1), ("u8", 1), ("char", 1), ("M2C_UNK8", 1), ("s16", 2), ("u16", 2), ("short", 2), ("M2C_UNK16", 2),
     ("s32", 4), ("u32", 4), ("f32", 4), ("int", 4), ("float", 4), ("long", 4), ("unsigned", 4), ("M2C_UNK", 4), ("M2C_UNK32", 4),
     ("s64", 8), ("u64", 8), ("f64", 8), ("double", 8),
@@ -49,7 +49,7 @@ fn has(t: &[char], p: &str) -> bool {
 fn esc(t: &[char]) -> String {
     escape(t).iter().collect()
 }
-fn width_of(word: &str) -> Option<i128> {
+pub fn width_of(word: &str) -> Option<i128> {
     WIDTH.iter().find(|(w, _)| *w == word).map(|x| x.1)
 }
 fn is_type_word(w: &str) -> bool {
@@ -82,17 +82,17 @@ fn words(t: &[char]) -> Vec<Text> {
 
 // ---------------------------------------------------------------------------------------------------------- tokens
 
-struct Bad;
-type PR<T> = Result<T, Bad>;
+pub struct Bad;
+pub type PR<T> = Result<T, Bad>;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Kind {
+pub enum Kind {
     Num,
     Id,
     Op,
 }
 
-fn tokens(text: &[char]) -> PR<Vec<(Kind, Text)>> {
+pub fn tokens(text: &[char]) -> PR<Vec<(Kind, Text)>> {
     let field = rg(r"M2C_FIELD\(\s*(@I@)\s*,\s*([^,()]+?)\s*,\s*(@N@)\s*\)");
     let text = sub_with(&field, text, |t, m| cs(&format!("*({})((char *){} + {})", txt(g(t, m, 2)), txt(g(t, m, 1)), txt(g(t, m, 3)))));
     let tok = rg(r"\s*(?:(0[xX][0-9a-fA-F]+[uUlL]*|\d+\.\d*[fF]?|\.\d+[fF]?|\d+[uUlL]*)|(@I@)|(<<=|>>=|->|<<|>>|<=|>=|==|!=|&&|\|\||\+\+|--|[-+*/%&|^]=|[-+*/%&|^~!<>=?:,.()\[\]]))");
@@ -119,7 +119,7 @@ fn tokens(text: &[char]) -> PR<Vec<(Kind, Text)>> {
 }
 
 #[derive(Clone, Debug)]
-enum Node {
+pub enum Node {
     Assign(Text, Box<Node>, Box<Node>),
     Tern(Box<Node>, Box<Node>, Box<Node>),
     Bin(Text, Box<Node>, Box<Node>),
@@ -135,13 +135,13 @@ enum Node {
     Dot(Box<Node>, Text),
 }
 
-struct Parser {
+pub struct Parser {
     toks: Vec<(Kind, Text)>,
     at: usize,
 }
 
 impl Parser {
-    fn new(text: &[char]) -> PR<Parser> {
+    pub fn new(text: &[char]) -> PR<Parser> {
         Ok(Parser { toks: tokens(text)?, at: 0 })
     }
     fn peek(&self) -> Option<String> {
@@ -154,7 +154,7 @@ impl Parser {
         self.at += 1;
         Ok(self.toks[self.at - 1].clone())
     }
-    fn parse(&mut self) -> PR<Node> {
+    pub fn parse(&mut self) -> PR<Node> {
         let node = self.assign()?;
         if self.at != self.toks.len() {
             return Err(Bad);
@@ -296,10 +296,10 @@ impl Parser {
 // ---------------------------------------------------------------------------------------------------------- cells
 
 /// A one-member record: (member name, member width, member type text).
-type Record = (Text, i128, Text);
-type Records = HashMap<Text, Record>;
+pub type Record = (Text, i128, Text);
+pub type Records = HashMap<Text, Record>;
 
-fn width(type_text: &[char], records: &Records) -> i128 {
+pub fn width(type_text: &[char], records: &Records) -> i128 {
     let ws = words(type_text);
     if ws.iter().any(|w| *w == cs("*")) {
         return 4;
@@ -317,7 +317,7 @@ fn width(type_text: &[char], records: &Records) -> i128 {
     8
 }
 
-fn find_records(text: &[char]) -> Records {
+pub fn find_records(text: &[char]) -> Records {
     let mut found: Records = HashMap::new();
     let r = rg(r"typedef\s+struct\s*(?:@I@)?\s*\{([^{}]*)\}\s*(@I@)\s*;");
     for m in r.find_all(text) {
@@ -362,20 +362,20 @@ fn address(node: &Node) -> R<Option<(Text, i128)>> {
 }
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
-enum Val {
+pub enum Val {
     I(i128),
     T(Text),
 }
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
-struct Cell {
-    base: Text,
-    fam: u8, // 0 off, 1 member, 2 index
-    lo: Val,
-    hi: Val,
+pub struct Cell {
+    pub base: Text,
+    pub fam: u8, // 0 off, 1 member, 2 index
+    pub lo: Val,
+    pub hi: Val,
 }
 
-fn cell_of(node: &Node, records: &Records, aggregates: &HashSet<Text>) -> R<Option<Cell>> {
+pub fn cell_of(node: &Node, records: &Records, aggregates: &HashSet<Text>) -> R<Option<Cell>> {
     let mk = |base: Text, fam: u8, lo: Val, hi: Val| Some(Cell { base, fam, lo, hi });
     match node {
         Node::Deref(inner) => {
@@ -424,15 +424,15 @@ fn cell_of(node: &Node, records: &Records, aggregates: &HashSet<Text>) -> R<Opti
 }
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
-enum Key {
+pub enum Key {
     V(Text),
     G(Text),
     C(Cell),
 }
 
-type Apart = HashSet<(Text, Text)>;
+pub type Apart = HashSet<(Text, Text)>;
 
-fn clash(one: &Key, two: &Key, apart: &Apart) -> bool {
+pub fn clash(one: &Key, two: &Key, apart: &Apart) -> bool {
     if matches!(one, Key::G(_)) || matches!(two, Key::G(_)) {
         return one == two || matches!(one, Key::C(_)) || matches!(two, Key::C(_));
     }
@@ -456,22 +456,22 @@ fn clash(one: &Key, two: &Key, apart: &Apart) -> bool {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
-enum EKind {
+pub enum EKind {
     Local,
     Global,
     Store,
 }
 
 #[derive(Clone)]
-struct Effects {
-    kind: EKind,
-    writes: BTreeSet<Key>,
-    reads: BTreeSet<Key>,
-    value: bool,
+pub struct Effects {
+    pub kind: EKind,
+    pub writes: BTreeSet<Key>,
+    pub reads: BTreeSet<Key>,
+    pub value: bool,
 }
 
 impl Effects {
-    fn commutes(&self, other: &Effects, apart: &Apart) -> bool {
+    pub fn commutes(&self, other: &Effects, apart: &Apart) -> bool {
         let first = self.writes.iter().any(|w| other.writes.iter().chain(other.reads.iter()).any(|k| clash(w, k, apart)));
         let second = other.writes.iter().any(|w| self.reads.iter().any(|k| clash(w, k, apart)));
         !(first || second)
@@ -512,7 +512,7 @@ fn read_value(node: &Node, names: &HashSet<Text>, records: &Records, cells: &mut
     }
 }
 
-fn effects_of(text: &[char], names: &HashSet<Text>, records: &Records, agg: &HashSet<Text>, scalars: &HashSet<Text>) -> R<Option<Effects>> {
+pub fn effects_of(text: &[char], names: &HashSet<Text>, records: &Records, agg: &HashSet<Text>, scalars: &HashSet<Text>) -> R<Option<Effects>> {
     let trimmed = strip(text);
     let mut e = trimmed.len();
     while e > 0 && trimmed[e - 1] == ';' {
@@ -571,7 +571,7 @@ fn find_all_group(t: &[char], r: &Regex, k: usize) -> Vec<Text> {
     r.find_all(t).iter().map(|m| g(t, m, k).to_vec()).collect()
 }
 
-fn gather_names(part: &View, source: &[char]) -> HashSet<Text> {
+pub fn gather_names(part: &View, source: &[char]) -> HashSet<Text> {
     let head = &source[..part.opening];
     let signature: Text = if head.contains(&'(') {
         let start = head[..part.opening.min(head.len())].iter().rposition(|&c| c == '(').unwrap();
@@ -597,7 +597,7 @@ fn gather_names(part: &View, source: &[char]) -> HashSet<Text> {
     names.into_iter().filter(|n| !has(body, &format!(r"&\s*{}\b", esc(n)))).collect()
 }
 
-fn gather_scalars(part: &View, header: &[char], names: &HashSet<Text>) -> HashSet<Text> {
+pub fn gather_scalars(part: &View, header: &[char], names: &HashSet<Text>) -> HashSet<Text> {
     let mut text = blank(header);
     text.push('\n');
     text.extend_from_slice(&part.clean[..part.opening]);
@@ -612,7 +612,7 @@ fn gather_scalars(part: &View, header: &[char], names: &HashSet<Text>) -> HashSe
     found
 }
 
-fn gather_aggregates(part: &View, header: &[char]) -> HashSet<Text> {
+pub fn gather_aggregates(part: &View, header: &[char]) -> HashSet<Text> {
     let mut types: HashSet<Text> = HashSet::new();
     for text in [blank(header), part.clean.clone()] {
         types.extend(find_all_group(&text, &rg(r"\btypedef\s+struct\s*(?:@I@)?\s*\{[^{}]*\}\s*(@I@)\s*;"), 1));
@@ -630,7 +630,7 @@ fn gather_aggregates(part: &View, header: &[char]) -> HashSet<Text> {
     found
 }
 
-fn gather_apart(source: &[char], part: &View, aggregates: &HashSet<Text>) -> Apart {
+pub fn gather_apart(source: &[char], part: &View, aggregates: &HashSet<Text>) -> Apart {
     let mut out = HashSet::new();
     if aggregates.is_empty() {
         return out;
@@ -668,9 +668,9 @@ fn gather_apart(source: &[char], part: &View, aggregates: &HashSet<Text>) -> Apa
     out
 }
 
-type Group = Vec<(usize, usize, Effects)>;
+pub type Group = Vec<(usize, usize, Effects)>;
 
-fn segments(source: &[char], part: &View, names: &HashSet<Text>, records: &Records, agg: &HashSet<Text>, scalars: &HashSet<Text>) -> R<Vec<Group>> {
+pub fn segments(source: &[char], part: &View, names: &HashSet<Text>, records: &Records, agg: &HashSet<Text>, scalars: &HashSet<Text>) -> R<Vec<Group>> {
     let mut found = vec![];
     let stop = part.clean[part.opening..part.end].iter().rposition(|&c| c == '}').map(|i| part.opening + i).ok_or(())?;
     let label = rg(r"\b(?:case\b[^:;{}?]*|default[ \t]*):(?!:)");
@@ -700,7 +700,7 @@ fn segments(source: &[char], part: &View, names: &HashSet<Text>, records: &Recor
     Ok(found)
 }
 
-fn rebuild(source: &[char], group: &Group, order: &[usize]) -> Text {
+pub fn rebuild(source: &[char], group: &Group, order: &[usize]) -> Text {
     let spans: Vec<(usize, usize)> = group.iter().map(|(s, e, _)| (*s, *e)).collect();
     let mut child = source[..spans[0].0].to_vec();
     for (slot, &index) in order.iter().enumerate() {
@@ -713,7 +713,7 @@ fn rebuild(source: &[char], group: &Group, order: &[usize]) -> Text {
     child
 }
 
-fn moves(group: &Group, apart: &Apart) -> Vec<(usize, usize, Vec<usize>)> {
+pub fn moves(group: &Group, apart: &Apart) -> Vec<(usize, usize, Vec<usize>)> {
     let count = group.len();
     let effects: Vec<&Effects> = group.iter().map(|g| &g.2).collect();
     let mut found = vec![];
@@ -765,7 +765,7 @@ fn order_children(source: &[char], segs: &[Group], apart: &Apart) -> Vec<Text> {
     result
 }
 
-fn insert_declaration(source: &[char], part: &View, declaration: &str) -> R<Text> {
+pub fn insert_declaration(source: &[char], part: &View, declaration: &str) -> R<Text> {
     let body = &part.clean;
     let pos = part.opening + 1;
     let mut last = pos;
