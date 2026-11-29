@@ -40,11 +40,30 @@ def source(rng):
     return "\n".join(lines) + ("\n" if rng.random() < .8 else "")
 
 
+_FITS = {}
+
+
+def _fits(msg):
+    """The lines that the repair of `msg` changes (found by asking the Python), so most cases reach an edit."""
+    if msg not in _FITS:
+        from decomprepair.compile_error_repairs import repair
+        _FITS[msg] = [t for t in LINES if repair("s32 f(u8 *a, s32 b) {\n    s16 x;\n" + t + "\n}", 3, msg) is not None]
+    return _FITS[msg]
+
+
 def repair_args(rng):
-    src = source(rng)
-    n = src.count("\n") + 1
-    line = rng.choice([0, 0] + [rng.randint(1, n + 1) for _ in range(6)])
     msg = rng.choice(MESSAGES)
+    fits = _fits(msg)
+    if fits and rng.random() < 0.8:
+        body = [rng.choice(LINES) for _ in range(rng.randint(0, 2))]
+        at = rng.randint(0, len(body))
+        body.insert(at, rng.choice(fits))
+        src = "\n".join(rng.sample(HEADS, rng.randint(0, 2)) + ["s32 f(u8 *a, s32 b) {", "    s16 x;"] + body + ["}"]) + "\n"
+        line = src.split("\n").index(body[at]) + 1 if rng.random() < 0.85 else rng.choice([0, 1, 2])
+    else:
+        src = source(rng)
+        n = src.count("\n") + 1
+        line = rng.choice([0, 0] + [rng.randint(1, n + 1) for _ in range(6)])
     args = [src, line, msg]
     if rng.random() < 0.6:
         args.append(rng.choice([0, 0, 1, 2, 3]))
