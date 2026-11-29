@@ -53,7 +53,7 @@ fn fmt_g(value: f64, p: usize) -> String {
 }
 
 /// Python `repr(float)`.
-fn py_repr(value: f64) -> String {
+pub fn py_repr(value: f64) -> String {
     let neg = value.is_sign_negative();
     let sci = format!("{:e}", value.abs());
     let (mant, exp) = sci.split_once('e').unwrap();
@@ -152,7 +152,7 @@ fn ends_amp(before: &[char]) -> bool {
     before.last() == Some(&'&') && !(before.len() >= 2 && before[before.len() - 2..] == ['&', '&'])
 }
 
-fn reads(part: &View, symbol: &[char]) -> Option<Spans> {
+pub fn reads(part: &View, symbol: &[char]) -> Option<Spans> {
     let mut spans = vec![];
     let body = &part.clean;
     let region = slice(body, part.opening, part.end);

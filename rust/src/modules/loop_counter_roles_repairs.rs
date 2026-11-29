@@ -58,7 +58,7 @@ fn condition(clean: &[char], lp: Span) -> Option<Text> {
 }
 
 /// `_stepped(clean, var, loop)`.
-fn stepped(clean: &[char], var: &[char], lp: Span) -> bool {
+pub fn stepped(clean: &[char], var: &[char], lp: Span) -> bool {
     let v = esc(var);
     re(&format!(r"(?<![\w.>]){v}\s*(?:\+\+|--|[+-]=\s*\w+)|(?:\+\+|--)\s*{v}\b|(?<![\w.>]){v}\s*=\s*{v}\s*[+-]"))
         .search(slice(clean, lp.0, lp.1), 0)
@@ -163,7 +163,7 @@ fn fresh_name(clean: &[char], var: &[char]) -> Option<Text> {
 }
 
 /// `_apply(source, edits)`: last edit first, equal keys in the order given.
-fn apply(source: &[char], edits: &[Edit]) -> Text {
+pub fn apply(source: &[char], edits: &[Edit]) -> Text {
     let mut sorted: Vec<&Edit> = edits.iter().collect();
     sorted.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
     let mut source = source.to_vec();
@@ -176,11 +176,11 @@ fn apply(source: &[char], edits: &[Edit]) -> Text {
     source
 }
 
-fn rename(region: &(usize, usize, Vec<Span>), new: &[char]) -> Vec<Edit> {
+pub fn rename(region: &(usize, usize, Vec<Span>), new: &[char]) -> Vec<Edit> {
     region.2.iter().map(|&(a, b)| (a, b, new.to_vec())).collect()
 }
 
-fn overlap(a: &(usize, usize, Vec<Span>), b: &(usize, usize, Vec<Span>)) -> bool {
+pub fn overlap(a: &(usize, usize, Vec<Span>), b: &(usize, usize, Vec<Span>)) -> bool {
     a.0 < b.1 && b.0 < a.1
 }
 
