@@ -12,7 +12,7 @@ use crate::scan::py_isspace;
 use std::collections::BTreeSet;
 
 type Text = Vec<char>;
-type Kind = (u32, bool);
+pub type Kind = (u32, bool);
 
 const FAMILIES: [&str; 2] = ["inline_bit_predicate", "staged_bit_predicate"];
 const DEPTHS: [usize; 7] = [0, 1, 3, 5, 2, 4, 6];
@@ -31,9 +31,9 @@ fn lookup<'a>(types: &'a [(Text, Kind)], k: &[char]) -> Option<&'a Kind> {
     types.iter().find(|(n, _)| n == k).map(|(_, v)| v)
 }
 
-type Facts = (View, Vec<(Text, Kind)>, BTreeSet<Text>);
+pub type Facts = (View, Vec<(Text, Kind)>, BTreeSet<Text>);
 
-fn facts(source: &[char], name: &[char], header: &[char], arch: Option<&[char]>, language: Option<&[char]>, int_bits: Option<i128>) -> Option<Facts> {
+pub fn facts(source: &[char], name: &[char], header: &[char], arch: Option<&[char]>, language: Option<&[char]>, int_bits: Option<i128>) -> Option<Facts> {
     if language != Some(&['c'][..]) || int_bits != Some(32) || source.len() + header.len() > 150000 {
         return None;
     }

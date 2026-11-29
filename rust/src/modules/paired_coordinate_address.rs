@@ -21,7 +21,7 @@ fn s(t: &[char]) -> String {
     t.iter().collect()
 }
 
-fn definitions(text: &[char]) -> Macros {
+pub fn definitions(text: &[char]) -> Macros {
     let mut out: Macros = vec![];
     let r = re_m(&format!(r"^\s*#\s*define\s+({IDENT})(?:\(([^\n)]*)\))?[^\S\n]+([^\n]+)"));
     for m in finditer(&r, text, 0, text.len()) {
@@ -47,7 +47,7 @@ fn any_search(patterns: &[String], t: &[char]) -> bool {
     patterns.iter().any(|p| re(p).search(t, 0).is_some())
 }
 
-fn byte_record_index(index: &[char], source: &[char], header: &[char], macros: &Macros, active: &[char]) -> bool {
+pub fn byte_record_index(index: &[char], source: &[char], header: &[char], macros: &Macros, active: &[char]) -> bool {
     let Some(hit) = fullmatch(&format!(r"\s*({IDENT})\s*\.\s*({IDENT})\s*"), index) else { return false };
     let (outer, field) = (group(index, &hit, 1), group(index, &hit, 2));
     let Some(o) = mget(macros, outer) else { return false };
@@ -117,7 +117,7 @@ fn byte_record_index(index: &[char], source: &[char], header: &[char], macros: &
     re(r"\b(?:volatile|_Atomic)\b").search(inner, 0).is_none()
 }
 
-fn re_ci(p: &str) -> crate::pyre::Regex {
+pub fn re_ci(p: &str) -> crate::pyre::Regex {
     super::rx(&[&cs(&format!(r"(?:{p})\Z"))], IGNORECASE)
 }
 
