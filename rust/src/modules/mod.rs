@@ -83,6 +83,7 @@ pub mod lockstep_cursor_index;
 pub mod offset_store_order;
 pub mod or_chain_order_repairs;
 pub mod loop_counter_roles_repairs;
+pub mod switch_arm_helper;
 pub mod branch_choice_ternary;
 pub mod branch_copy_zero_chain;
 pub mod branch_float_call_inline;
@@ -1303,6 +1304,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("offset_store_order.") { offset_store_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("or_chain_order_repairs.") { or_chain_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_roles_repairs.") { loop_counter_roles_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_arm_helper.") { switch_arm_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_choice_ternary.") { branch_choice_ternary::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_copy_zero_chain.") { branch_copy_zero_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_float_call_inline.") { branch_float_call_inline::dispatch(name, args) } else { None })
