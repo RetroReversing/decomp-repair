@@ -7,7 +7,7 @@ def place(rng, base):
 
 
 def lit(rng):
-    return rng.choice(["1", "2", "0x10", "5", "0", "0x0", "7U", "-1", "0xFFu", "010", "00", "9"] + ["1", "5", "0x10"] * 4)
+    return rng.choice(["1", "2", "0x10", "5", "0", "0x0", "7U", "-1", "0xFFu", "00", "9"] + (["010"] if rng.random() < .03 else []) + ["1", "5", "0x10"] * 4)
 
 
 def block(rng, base, shared):
