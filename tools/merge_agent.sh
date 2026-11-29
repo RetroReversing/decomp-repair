@@ -9,8 +9,8 @@ PRE=$(git rev-parse HEAD)
 git fetch -q ~/RR/dr-agent-$X feat/rust-modules-$X:feat/rust-modules-$X || exit 1
 git merge --no-ff --no-edit feat/rust-modules-$X >/tmp/merge-$X.log 2>&1
 if git status --short | grep -qE "^(UU|AA|DU|UD)"; then
-  git checkout --ours rust/src/modules/mod.rs 2>/dev/null
-  conflicts=$(git status --short | grep -E "^(UU|AA|DU|UD)" | grep -v "rust/src/modules/mod.rs")
+  git checkout --ours rust/src/modules/mod.rs src/decomprepair/bin/rust-modules.txt 2>/dev/null
+  conflicts=$(git status --short | grep -E "^(UU|AA|DU|UD)" | grep -v -e "rust/src/modules/mod.rs" -e "bin/rust-modules.txt")
   if [ -n "$conflicts" ]; then echo "UNRESOLVED CONFLICTS:"; echo "$conflicts"; exit 2; fi
 fi
 $PY tools/register_modules.py >/dev/null
