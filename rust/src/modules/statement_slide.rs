@@ -297,7 +297,10 @@ pub fn locals_of(part: &View) -> BTreeSet<Text> {
 }
 
 /// `_runs`: maximal runs of consecutive simple `...;` statements, at one block level.
-pub fn runs(clean: &[char], start: usize, end: usize) -> R<Vec<Vec<(usize, usize)>>> {
+pub fn runs(clean: &[char], start: usize, end: usize) -> R<Vec<Vec<(usize, usize)>>> { runs_min(clean, start, end, 3) }
+
+/// `_runs(clean, start, end, minimum)`.
+pub fn runs_min(clean: &[char], start: usize, end: usize, minimum: usize) -> R<Vec<Vec<(usize, usize)>>> {
     let mut runs: Vec<Vec<(usize, usize)>> = vec![];
     let mut stack: Vec<Vec<(usize, usize)>> = vec![vec![]];
     let control = re(r"(?:if|for|while|do|else|switch|return|goto|case|default)\b");
@@ -341,7 +344,7 @@ pub fn runs(clean: &[char], start: usize, end: usize) -> R<Vec<Vec<(usize, usize
         }
     }
     runs.push(stack.first().ok_or(())?.clone());
-    Ok(runs.into_iter().filter(|r| r.len() >= 3).collect())
+    Ok(runs.into_iter().filter(|r| r.len() >= minimum).collect())
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Vec<(String, Text)>> {
