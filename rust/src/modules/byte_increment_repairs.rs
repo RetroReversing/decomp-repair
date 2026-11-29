@@ -24,7 +24,7 @@ fn cat(parts: &[&[char]]) -> Text {
     parts.iter().flat_map(|p| p.iter().copied()).collect()
 }
 
-fn number(text: &[char]) -> Option<i128> {
+pub fn number(text: &[char]) -> Option<i128> {
     let mut e = text.len();
     while e > 0 && "uUlL".contains(text[e - 1]) {
         e -= 1;
@@ -41,7 +41,7 @@ fn number(text: &[char]) -> Option<i128> {
 }
 
 /// `strip(text)`: stripped, with whole-text parentheses removed.
-fn unwrap(text: &[char]) -> Text {
+pub fn unwrap(text: &[char]) -> Text {
     let mut t = pystrip(text).to_vec();
     while t.first() == Some(&'(') && close(&t, 0, '(', ')') == Some(t.len()) {
         t = pystrip(&t[1..t.len() - 1]).to_vec();
@@ -49,7 +49,7 @@ fn unwrap(text: &[char]) -> Text {
     t
 }
 
-fn cast(text: &[char]) -> Option<(Text, Text)> {
+pub fn cast(text: &[char]) -> Option<(Text, Text)> {
     let text = unwrap(text);
     if text.first() != Some(&'(') {
         return None;
@@ -64,7 +64,7 @@ fn cast(text: &[char]) -> Option<(Text, Text)> {
     None
 }
 
-fn binary(text: &[char], operators: &[&str]) -> Option<(Text, Text, Text)> {
+pub fn binary(text: &[char], operators: &[&str]) -> Option<(Text, Text, Text)> {
     let mut pos = 0;
     while pos < text.len() {
         if text[pos] == '(' || text[pos] == '[' {

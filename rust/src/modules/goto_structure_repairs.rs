@@ -27,8 +27,11 @@ fn is_loop(kind: &str) -> bool {
 pub struct Part {
     pub block: bool,
     pub list: usize,
+<<<<<<< HEAD
     pub open: usize,
     pub close: usize,
+=======
+>>>>>>> feat/rust-modules-26A
 }
 
 pub struct St {
@@ -77,6 +80,9 @@ fn simple_end(text: &[char], mut i: usize, end: usize) -> Option<usize> {
 }
 
 impl Arena {
+    pub fn empty() -> Arena {
+        Arena { sts: vec![], lists: vec![] }
+    }
     fn add(&mut self, s: St) -> usize {
         self.sts.push(s);
         self.sts.len() - 1

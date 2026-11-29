@@ -156,7 +156,7 @@ fn declared_type(clean: &[char], name: &[char]) -> Option<(Text, usize, usize)> 
     Some((strip(before).to_vec(), hit[1].unwrap(), hit[0].unwrap()))
 }
 
-fn shared_return_split(source: &[char], name: &[char]) -> Result<Out, Bail> {
+pub fn shared_return_split(source: &[char], name: &[char]) -> Result<Out, Bail> {
     let Some(span) = span_of(source, name) else { return Ok(vec![]) };
     let clean = blank(source);
     let (_, end) = span;
