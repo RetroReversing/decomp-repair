@@ -444,6 +444,7 @@ pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
 pub mod float_prototype_repairs;
 pub mod float_pun_depun;
+pub mod float_quotient_argument_stage;
 pub mod float_record_copy_repairs;
 pub mod float_square_load_inline;
 pub mod float_stack_call_reuse;
@@ -613,6 +614,7 @@ pub mod inplace_field_copy;
 pub mod int_global_array_read;
 pub mod integer_abi;
 pub mod integer_address_store_drafts;
+pub mod integer_argument_early_local;
 pub mod integer_chain_stage;
 pub mod integer_constant_repairs;
 pub mod integer_cursor_for_loop;
@@ -1278,6 +1280,7 @@ pub mod stored_narrow_readback;
 pub mod stored_pointer_read_repairs;
 pub mod stored_return_value_repairs;
 pub mod stored_stack_run;
+pub mod stored_symbol_value_argument_address;
 pub mod stored_value_call_reread;
 pub mod stray_global_call_argument;
 pub mod stray_parameter_seed;
@@ -1923,6 +1926,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_prototype_repairs.") { float_prototype_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pun_depun.") { float_pun_depun::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_quotient_argument_stage.") { float_quotient_argument_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_record_copy_repairs.") { float_record_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_square_load_inline.") { float_square_load_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_stack_call_reuse.") { float_stack_call_reuse::dispatch(name, args) } else { None })
@@ -2092,6 +2096,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("int_global_array_read.") { int_global_array_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_abi.") { integer_abi::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_address_store_drafts.") { integer_address_store_drafts::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("integer_argument_early_local.") { integer_argument_early_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_chain_stage.") { integer_chain_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_constant_repairs.") { integer_constant_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_cursor_for_loop.") { integer_cursor_for_loop::dispatch(name, args) } else { None })
@@ -2754,6 +2759,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stored_pointer_read_repairs.") { stored_pointer_read_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_return_value_repairs.") { stored_return_value_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_stack_run.") { stored_stack_run::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stored_symbol_value_argument_address.") { stored_symbol_value_argument_address::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_value_call_reread.") { stored_value_call_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stray_global_call_argument.") { stray_global_call_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stray_parameter_seed.") { stray_parameter_seed::dispatch(name, args) } else { None })
