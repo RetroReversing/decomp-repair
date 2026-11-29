@@ -1,0 +1,313 @@
+//! counter_companion_repairs.py: pointers and byte offsets stepped beside a loop counter, written as the counter times the stride.
+//! `ni`: an integer literal `int(text, 0)` rejects (a leading-zero decimal) or one beyond `i128`.
+use super::c_scan;
+use super::csource::{blank, find};
+use super::pattern_repairs::{close, close_paren, finditer, group, re, re_m, slice, slice_from, Edit};
+use super::wave3_m_util::{fullmatch, int0, strip};
+use super::cs;
+use crate::scan::py_isspace;
+
+type Text = Vec<char>;
+
+const IDENT: &str = r"[A-Za-z_]\w*";
+const NUM: &str = r"(?:0[xX][\da-fA-F]+|\d+)U?";
+
+fn g(t: &[char]) -> String { t.iter().collect() }
+fn rstrip_ws(t: &[char]) -> &[char] {
+    let mut b = t.len();
+    while b > 0 && py_isspace(t[b - 1]) { b -= 1; }
+    &t[..b]
+}
+fn rfind_in(t: &[char], ch: char, lo: usize, hi: usize) -> isize {
+    let hi = hi.min(t.len());
+    (lo..hi).rev().find(|&i| t[i] == ch).map_or(-1, |i| i as isize)
+}
+
+/// A step of a loop's tail: (position, name, stride or None for a plain `++`).
+type Step = (usize, Text, Option<Text>);
+
+fn step_re() -> String {
+    format!(r"(?:({IDENT})\s*\+=\s*({NUM})|({IDENT})\s*=\s*\3\s*\+\s*({NUM}))\s*;")
+}
+fn count_re() -> String {
+    format!(r"(?:({IDENT})\s*(?:\+\+|\+=\s*1U?|=\s*\1\s*\+\s*1U?)|\+\+\s*({IDENT}))\s*;")
+}
+
+fn run(body: &[char]) -> Option<(Vec<Step>, usize)> {
+    let (sre, cre) = (step_re(), count_re());
+    let mut steps: Vec<Step> = vec![];
+    let mut end = rstrip_ws(body).len();
+    while end > 0 {
+        let text = &body[..end];
+        if text[text.len() - 1] == '}' {
+            let opening = c_scan::enclosing_block(text, text.len() as isize - 1, 0)?;
+            if opening < 0 { break; }
+            let opening = opening as usize;
+            let (inside, stop) = run(&text[opening + 1..text.len() - 1])?;
+            if !strip(slice(text, opening + 1, opening + 1 + stop)).is_empty() { break; }
+            for (p, n, s) in inside.into_iter().rev() { steps.push((opening + 1 + p, n, s)); }
+            end = rstrip_ws(&text[..opening]).len();
+            continue;
+        }
+        let semi = if end >= 1 { rfind_in(text, ';', 0, end - 1) } else { -1 };
+        let start = (semi.max(rfind_in(text, '{', 0, text.len())).max(rfind_in(text, '}', 0, text.len())) + 1) as usize;
+        let statement = strip(&text[start..]);
+        let lead = text[start..].iter().take_while(|&&c| py_isspace(c)).count();
+        let (count, step) = (fullmatch(&[&cs(&cre)], 0, statement), fullmatch(&[&cs(&sre)], 0, statement));
+        if let Some(c) = count {
+            let name = if c[2].is_some() { group(statement, &c, 1) } else { group(statement, &c, 2) };
+            steps.push((start + lead, name.to_vec(), None));
+        } else if let Some(s) = step {
+            let (n, st) = if s[2].is_some() { (group(statement, &s, 1), group(statement, &s, 2)) } else { (group(statement, &s, 3), group(statement, &s, 4)) };
+            steps.push((start + lead, n.to_vec(), Some(st.to_vec())));
+        } else {
+            break;
+        }
+        end = start;
+    }
+    steps.reverse();
+    Some((steps, end))
+}
+
+struct Lp { start: usize, body_open: usize, body_end: usize, cond_open: usize, cond_end: usize }
+
+fn loops(clean: &[char], opening: usize, end: usize) -> Vec<Lp> {
+    let region = slice(clean, opening, end);
+    let tail_re = re(r"\s*while\s*\(");
+    let semi = re(r"\s*;");
+    let mut out = vec![];
+    for l in finditer(&re(r"\bdo\s*\{"), region, 0, region.len()) {
+        let start = opening + l[0].unwrap();
+        let body_open = opening + l[1].unwrap() - 1;
+        let body_end = close(clean, body_open, '{', '}');
+        let tail = match body_end { Some(b) if b != 0 => tail_re.match_at(slice(clean, b, end), 0), _ => None };
+        let Some(tail) = tail else { continue };
+        let body_end = body_end.unwrap();
+        let cond_open = body_end + tail[1].unwrap() - 1;
+        let cond_end = close_paren(clean, cond_open);
+        if let Some(ce) = cond_end {
+            if ce != 0 && semi.match_at(slice(clean, ce, end), 0).is_some() {
+                out.push(Lp { start, body_open, body_end, cond_open, cond_end: ce });
+            }
+        }
+    }
+    out
+}
+
+fn removal(clean: &[char], a: usize, b: usize) -> (usize, usize) {
+    let line = (rfind_in(clean, '\n', 0, a) + 1) as usize;
+    let alone = strip(&clean[line..a]).is_empty();
+    let rest = slice_from(clean, b);
+    let tail = re(r"[ \t]*(?:\n|$)").match_at(rest, 0);
+    if alone {
+        if let Some(t) = tail { return (line, b + t[1].unwrap()); }
+        let ws = rest.iter().take_while(|&&c| c == ' ' || c == '\t').count();
+        return (a, b + ws);
+    }
+    let pre = &clean[..a];
+    let trailing = pre.iter().rev().take_while(|&&c| c == ' ' || c == '\t').count();
+    (a - trailing, b)
+}
+
+/// `_int(text)`: `Err` when Python raises or the value does not fit.
+fn int_(text: &[char]) -> Result<Option<i128>, ()> {
+    let t = strip(text);
+    let Some(m) = fullmatch(&[&cs(&format!(r"(-?)\s*({NUM})"))], 0, t) else { return Ok(None) };
+    let mut digits = group(t, &m, 2).to_vec();
+    while matches!(digits.last(), Some('u' | 'U')) { digits.pop(); }
+    let v = int0(&digits)?.ok_or(())?;
+    if v > i128::MAX as u128 { return Err(()); }
+    let v = v as i128;
+    Ok(Some(if m[2] != m[3] { -v } else { v }))
+}
+
+fn value(base: &[char], stride: &[char], counter: &[char], pointer: &[char], first: i128) -> Result<Text, ()> {
+    let (c, st, b, ptr) = (g(counter), g(stride), g(base), g(pointer));
+    let mut scaled = if first != 0 { format!("({c} {} {}) * {st}", if first > 0 { "-" } else { "+" }, first.abs()) } else { format!("{c} * {st}") };
+    let mut base_s = b.clone();
+    let start = int_(base)?;
+    if first != 0 {
+        if let Some(sv) = start {
+            let mut d = stride.to_vec();
+            while matches!(d.last(), Some('u' | 'U')) { d.pop(); }
+            let n = int0(&d)?.ok_or(())?;
+            if n > i128::MAX as u128 { return Err(()); }
+            if first.checked_mul(n as i128) == Some(sv) {
+                scaled = format!("{c} * {st}");
+                base_s = "0".into();
+            }
+        }
+    }
+    Ok(cs(&if !ptr.is_empty() { format!("(({ptr} *) ({base_s}) + {scaled})") }
+          else if base_s == "0" || base_s == "0U" { format!("({scaled})") } else { format!("({base_s} + {scaled})") }))
+}
+
+#[derive(Clone)]
+struct Init { start: usize, end: usize, name: Text, value: Text }
+
+fn init_of(clean: &[char], m: &[Option<usize>]) -> Init {
+    Init { start: m[0].unwrap(), end: m[1].unwrap(), name: group(clean, m, 1).to_vec(), value: group(clean, m, 2).to_vec() }
+}
+
+fn fixed_base(clean: &[char], opening: usize, hit: &Init, val: &[char], start: usize) -> bool {
+    if fullmatch(&[&cs(IDENT)], 0, val).is_none() { return false; }
+    let v = g(val);
+    let region = slice(clean, opening, start);
+    let Some(declared) = re_m(&format!(
+        r"(?m)^[ \t]*[A-Za-z_][\w ]*?(?:[ \t]+|[ \t]*\*+[ \t]*)\b{v}[ \t]*(\[[^\]\n]*\])?[ \t]*;")).search(region, 0) else { return false };
+    if declared[2].is_some() { return true; }
+    let body = (start..clean.len()).find(|&i| clean[i] == '{');
+    let end = body.and_then(|b| close(clean, b, '{', '}'));
+    let written = format!(r"(?<![\w.>]){v}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{v}\b|&\s*{v}\b(?!\s*\[)");
+    match end {
+        Some(e) if e != 0 => re(&written).search(slice(clean, hit.end, e), 0).is_none(),
+        _ => false,
+    }
+}
+
+fn earlier_init(clean: &[char], opening: usize, start: usize, var: &str, reads: bool) -> Result<Option<Init>, ()> {
+    let word = if reads {
+        format!(r"(?<![\w.>]){var}\s*(?:[-+*/&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{var}\b|\b{var}\s*(?:\+\+|--)|&\s*{var}\b")
+    } else {
+        format!(r"(?<![\w.>]){var}\b")
+    };
+    let pre = slice(clean, 0, start);
+    let hits: Vec<_> = finditer(&re(&format!(r"(?<![\w.>])({var})\s*=(?!=)\s*([^;{{}}]+);")), pre, 0, pre.len())
+        .into_iter().filter(|h| h[0].unwrap() > opening).collect();
+    let Some(h) = hits.last() else { return Ok(None) };
+    let hit = init_of(pre, h);
+    let val = strip(&hit.value).to_vec();
+    if int_(&val)?.is_none() && fullmatch(&[&cs(&format!(r"&\s*{IDENT}"))], 0, &val).is_none()
+        && !fixed_base(clean, opening, &hit, &val, start) { return Ok(None); }
+    if re(&word).search(slice(clean, hit.end, start), 0).is_some() { return Ok(None); }
+    let mut block = c_scan::enclosing_block(clean, hit.start as isize, opening as isize).ok_or(())?;
+    let close_of = |b: isize| -> Result<isize, ()> { c_scan::close(clean, b, &['{'], &['}']).ok_or(()) };
+    while block > opening as isize && close_of(block)? < start as isize {
+        let prev = rstrip_ws(&clean[..block as usize]);
+        if !matches!(prev.last(), Some(';' | '{' | '}')) { break; }
+        block = c_scan::enclosing_block(clean, block, opening as isize).ok_or(())?;
+    }
+    Ok(if block >= 0 && close_of(block)? > start as isize { Some(hit) } else { None })
+}
+
+/// `variants(source, name)`.
+pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
+    rewrite(source, name).ok()
+}
+
+fn rewrite(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, ()> {
+    let Some(span) = find(source, name) else { return Ok(vec![]) };
+    let clean = blank(source);
+    let opening = (span.0..span.1.min(clean.len())).find(|&i| clean[i] == '{');
+    let end = opening.and_then(|o| close(&clean, o, '{', '}'));
+    let (Some(opening), Some(end)) = (opening, end) else { return Ok(vec![]) };
+    if end == 0 { return Ok(vec![]); }
+    let mut result = vec![];
+    let inits_re = re(&format!(r"(?:[ \t\n]*{IDENT}\s*=(?!=)[^;{{}}]+;)+[ \t\n]*$"));
+    let init_re = re(&format!(r"({IDENT})\s*=(?!=)\s*([^;{{}}]+);"));
+    for lp in loops(&clean, opening, end) {
+        let (body_open, body_end, cond_open, cond_end, start) = (lp.body_open, lp.body_end, lp.cond_open, lp.cond_end, lp.start);
+        let body = slice(&clean, body_open + 1, body_end - 1);
+        let (steps, _) = run(body).ok_or(())?;
+        let cond = slice(&clean, cond_open, cond_end);
+        let counters: Vec<&Step> = steps.iter()
+            .filter(|s| s.2.is_none() && re(&format!(r"\b{}\b", g(&s.1))).search(cond, 0).is_some()).collect();
+        let mut uniq: Vec<&Text> = steps.iter().map(|s| &s.1).collect();
+        uniq.sort();
+        uniq.dedup();
+        if counters.len() != 1 || uniq.len() != steps.len() { continue; }
+        let counter = counters[0].1.clone();
+        let steps: Vec<Step> = steps.into_iter().map(|(at, n, st)| {
+            let st = if n == counter { None } else { Some(st.unwrap_or_else(|| cs("1"))) };
+            (at, n, st)
+        }).collect();
+        let pre = slice(&clean, 0, start);
+        let mut region = if opening <= pre.len() { inits_re.search(pre, opening) } else { None };
+        if let Some(r) = &region {
+            let before = rstrip_ws(slice(&clean, opening, r[0].unwrap()));
+            if !matches!(before.last(), Some(';' | '{' | '}')) { region = None; }
+        }
+        let mut inits: Vec<(Text, Init)> = vec![];
+        let put = |inits: &mut Vec<(Text, Init)>, i: Init| {
+            if let Some(e) = inits.iter_mut().find(|(n, _)| *n == i.name) { e.1 = i; } else { inits.push((i.name.clone(), i)); }
+        };
+        if let Some(r) = &region {
+            for m in finditer(&init_re, pre, r[0].unwrap(), start) { put(&mut inits, init_of(pre, &m)); }
+        }
+        let mut names: Vec<&Text> = steps.iter().map(|s| &s.1).collect();
+        names.sort();
+        for n in names {
+            if inits.iter().any(|(k, _)| k == n) { continue; }
+            if let Some(h) = earlier_init(&clean, opening, start, &g(n), *n == counter)? { put(&mut inits, h); }
+        }
+        let first = match inits.iter().find(|(k, _)| *k == counter) { Some((_, i)) => int_(&i.value)?, None => None };
+        let Some(first) = first else { continue };
+        let body_first = body_open + 1 + steps[0].0;
+        let after = slice(&clean, body_end, end);
+        let mut companions: Vec<(Text, Text, Init, Text)> = vec![];
+        for (_, var, stride) in &steps {
+            let init = inits.iter().find(|(k, _)| k == var).map(|(_, i)| i.clone());
+            let (Some(stride), Some(init)) = (stride, init) else { continue };
+            let v = g(var);
+            let region_d = slice(&clean, opening, init.start);
+            let declared = re_m(&format!(r"(?m)^[ \t]*([A-Za-z_][\w ]*?)[ \t]*(\*?)[ \t]*\b{v}[ \t]*;")).search(region_d, 0);
+            let word = re(&format!(r"\b{v}\b"));
+            let written = re(&format!(
+                r"(?<![\w.>*]){v}\s*(?:[-+*/&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{v}\b|\b{v}\s*(?:\+\+|--)"));
+            let Some(declared) = declared else { continue };
+            if word.search(after, 0).is_some() || word.search(cond, 0).is_some()
+                || re(&format!(r"&\s*{v}\b")).search(slice(&clean, opening, end), 0).is_some()
+                || written.search(slice(&clean, body_open + 1, body_first), 0).is_some()
+                || word.find_all(slice(&clean, init.start, start)).len() != 1 { continue; }
+            let pointee: Vec<&[char]> = group(region_d, &declared, 1).split(|&c| py_isspace(c)).filter(|p| !p.is_empty()).collect();
+            let pointee: Text = pointee.join(&' ');
+            let pointer = if declared[5] != declared[4] { if g(&pointee) == "void" { cs("char") } else { pointee } } else { vec![] };
+            companions.push((var.clone(), stride.clone(), init, pointer));
+        }
+        if companions.is_empty() { continue; }
+        let mut groups: Vec<Vec<&(Text, Text, Init, Text)>> = vec![companions.iter().collect()];
+        if companions.len() > 1 { for c in &companions { groups.push(vec![c]); } }
+        for grp in groups {
+            let mut edits: Vec<Edit> = vec![];
+            for (var, stride, init, pointer) in grp {
+                let val = value(strip(&init.value), stride, &counter, pointer, first)?;
+                let region_u = slice(&clean, body_open + 1, body_first);
+                let v = g(var);
+                for u in finditer(&re(&format!(r"(?<![\w.>]){v}\b")), region_u, 0, region_u.len()) {
+                    edits.push((body_open + 1 + u[0].unwrap(), body_open + 1 + u[1].unwrap(), val.clone()));
+                }
+                for (position, n, _) in &steps {
+                    if n == var {
+                        let at = body_open + 1 + position;
+                        let semi = (at..clean.len()).find(|&i| clean[i] == ';').ok_or(())?;
+                        let (a, b) = removal(&clean, at, semi + 1);
+                        edits.push((a, b, vec![]));
+                    }
+                }
+                let (a, b) = removal(&clean, init.start, init.end);
+                edits.push((a, b, vec![]));
+            }
+            edits.sort();
+            let mut text = source.to_vec();
+            for (a, b, v) in edits.iter().rev() {
+                let mut out = slice(&text, 0, *a).to_vec();
+                out.extend_from_slice(v);
+                out.extend_from_slice(slice_from(&text, *b));
+                text = out;
+            }
+            result.push((cs("counter_companion"), text));
+        }
+    }
+    Ok(result)
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "counter_companion_repairs.variants" => Some(match variants(&text(a[0]), &text(a[1])) {
+            Some(v) => list(&v, |(f, t)| tuple(&[s(f), s(t)])),
+            None => "ni".into(),
+        }),
+        _ => None,
+    }
+}
