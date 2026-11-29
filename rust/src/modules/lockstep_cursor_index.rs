@@ -16,7 +16,7 @@ fn st(t: &[char]) -> String {
 }
 
 /// `_depths(text)`.
-fn depths(text: &[char]) -> Vec<i64> {
+pub fn depths(text: &[char]) -> Vec<i64> {
     let (mut depth, mut out) = (0i64, vec![]);
     for &c in text {
         if matches!(c, '{' | '(' | '[') {
@@ -40,7 +40,7 @@ fn statement_start(clean: &[char], at: usize, floor: usize) -> usize {
 }
 
 /// `_steps(clean, begin, end, name)`: `(start, end, amount)`.
-fn steps(clean: &[char], begin: usize, end: usize, name: &[char]) -> Vec<(usize, usize, Text)> {
+pub fn steps(clean: &[char], begin: usize, end: usize, name: &[char]) -> Vec<(usize, usize, Text)> {
     let region = slice(clean, begin, end);
     let d = depths(region);
     let n = st(name);
@@ -60,7 +60,7 @@ fn steps(clean: &[char], begin: usize, end: usize, name: &[char]) -> Vec<(usize,
 }
 
 /// `len(_writes(text, name))`.
-fn writes(text: &[char], name: &[char]) -> usize {
+pub fn writes(text: &[char], name: &[char]) -> usize {
     let n = st(name);
     re(&format!(
         r"(?<![\w+*])(?:{n}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{n}\b)|(?<![&\w])&\s*{n}\b"

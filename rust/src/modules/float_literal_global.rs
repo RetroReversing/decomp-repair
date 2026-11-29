@@ -107,7 +107,7 @@ pub fn literal(word: i128) -> Option<String> {
     Some(if text.starts_with('-') { format!("({text})") } else { text })
 }
 
-fn declared_float(symbol: &[char], texts: &[&[char]]) -> bool {
+pub fn declared_float(symbol: &[char], texts: &[&[char]]) -> bool {
     let mut found = false;
     let pattern = re_m(&format!(
         r"^[ \t]*((?:(?:extern|static|const|volatile)[ \t]+)*)({IDENT})[ \t]*(\**)[ \t]*{}[ \t]*(\[[^\]]*\])?[ \t]*(?:=[^;]*)?;", esc(symbol)));
@@ -123,7 +123,7 @@ fn declared_float(symbol: &[char], texts: &[&[char]]) -> bool {
     found
 }
 
-fn float_loads(symbol: &[char], asm: &[char]) -> bool {
+pub fn float_loads(symbol: &[char], asm: &[char]) -> bool {
     let mut loads = 0;
     let s = esc(symbol);
     let pattern = re(&format!(r"%(?:hi|lo|gp_rel)\(\s*{s}\s*(?:[+-][^)]*)?\)"));

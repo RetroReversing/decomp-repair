@@ -26,7 +26,7 @@ fn nows(t: &[char]) -> Text {
 }
 
 /// `_python_split(text)`: `None` when a top-level `|` is part of `||` or `|=`.
-fn split(text: &[char]) -> Option<Vec<Text>> {
+pub fn split(text: &[char]) -> Option<Vec<Text>> {
     let (mut parts, mut depth, mut start) = (vec![], 0i32, 0usize);
     for (i, &ch) in text.iter().enumerate() {
         if ch == '(' || ch == '[' {
@@ -67,7 +67,7 @@ fn close_at(text: &[char], start: usize) -> isize {
 }
 
 /// `_flatten(operand)`.
-fn flatten(operand: &[char]) -> Vec<Text> {
+pub fn flatten(operand: &[char]) -> Vec<Text> {
     let mut inner = strip(operand).to_vec();
     while inner.first() == Some(&'(') && close_at(&inner, 0) == inner.len() as isize - 1 {
         let pieces = split(&inner[1..inner.len() - 1]);
@@ -375,4 +375,9 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// `UNSAFE`: operands with side effects, comparisons, assignments, calls or separators.
+pub fn unsafe_re() -> crate::pyre::Regex {
+    re(&format!(r"{IDENT}\s*\(|[^=!<>]=[^=]|\+\+|--|==|!=|<=|>=|&&|\|\||\?|[^<]<[^<]|[^>]>[^>]|\bvolatile\b|[,;{{}}]"))
 }
