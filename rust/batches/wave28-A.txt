@@ -1,9 +1,0 @@
-bit_predicate_repairs
-loop_step_fold
-goto_end_tail_copy
-inline_scheduling_repairs
-paired_coordinate_address
-switch_case_order_repairs
-pointer_capture_repairs
-scheduling_scope
-loop_goto_form_repairs
