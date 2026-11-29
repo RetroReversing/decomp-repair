@@ -24,29 +24,31 @@ fn is_loop(kind: &str) -> bool {
 }
 
 #[derive(Clone)]
-struct Part {
-    block: bool,
-    list: usize,
+pub struct Part {
+    pub block: bool,
+    pub list: usize,
+    pub open: usize,
+    pub close: usize,
 }
 
-struct St {
-    kind: &'static str,
-    start: usize,
-    end: usize,
-    name: Option<Text>,
-    target: Option<Text>,
-    cond: Option<(usize, usize)>,
-    then: Option<Part>,
-    other: Option<Part>,
-    body: Option<Part>,
+pub struct St {
+    pub kind: &'static str,
+    pub start: usize,
+    pub end: usize,
+    pub name: Option<Text>,
+    pub target: Option<Text>,
+    pub cond: Option<(usize, usize)>,
+    pub then: Option<Part>,
+    pub other: Option<Part>,
+    pub body: Option<Part>,
 }
 
-struct Arena {
-    sts: Vec<St>,
-    lists: Vec<Vec<usize>>,
+pub struct Arena {
+    pub sts: Vec<St>,
+    pub lists: Vec<Vec<usize>>,
 }
 
-struct Unparsed;
+pub struct Unparsed;
 
 fn skip(text: &[char], mut i: usize, end: usize) -> usize {
     while i < end && matches!(text[i], ' ' | '\t' | '\r' | '\n') {
@@ -79,7 +81,7 @@ impl Arena {
         self.sts.push(s);
         self.sts.len() - 1
     }
-    fn new_list(&mut self, v: Vec<usize>) -> usize {
+    pub fn new_list(&mut self, v: Vec<usize>) -> usize {
         self.lists.push(v);
         self.lists.len() - 1
     }
@@ -97,12 +99,12 @@ impl Arena {
                 return Ok(None);
             }
             let list = self.parse(text, i + 1, c - 1)?;
-            return Ok(Some((Part { block: true, list }, c)));
+            return Ok(Some((Part { block: true, list, open: i, close: c }, c)));
         }
         let Some(one) = self.statement(text, i, end)? else { return Ok(None) };
         let e = self.sts[one].end;
         let list = self.new_list(vec![one]);
-        Ok(Some((Part { block: false, list }, e)))
+        Ok(Some((Part { block: false, list, open: self.sts[one].start, close: e }, e)))
     }
 
     fn statement(&mut self, text: &[char], i: usize, end: usize) -> Result<Option<usize>, Unparsed> {
@@ -175,7 +177,7 @@ impl Arena {
             let Some(c) = close(text, i, '{', '}').filter(|&c| c != 0) else { return Ok(None) };
             let list = self.parse(text, i + 1, c - 1)?;
             let mut s = Arena::mk("block", i, c);
-            s.body = Some(Part { block: true, list });
+            s.body = Some(Part { block: true, list, open: i, close: c });
             return Ok(Some(self.add(s)));
         }
         let Some(stop) = simple_end(text, i, end) else { return Ok(None) };
@@ -192,7 +194,7 @@ impl Arena {
         Ok(Some(self.add(s)))
     }
 
-    fn parse(&mut self, text: &[char], start: usize, end: usize) -> Result<usize, Unparsed> {
+    pub fn parse(&mut self, text: &[char], start: usize, end: usize) -> Result<usize, Unparsed> {
         let mut stmts = vec![];
         let mut i = start;
         loop {
@@ -206,7 +208,7 @@ impl Arena {
         }
     }
 
-    fn children(&self, s: usize) -> Vec<Part> {
+    pub fn children(&self, s: usize) -> Vec<Part> {
         let st = &self.sts[s];
         [&st.then, &st.other, &st.body].into_iter().flatten().cloned().collect()
     }
@@ -219,12 +221,12 @@ impl Arena {
             }
         }
     }
-    fn walked(&self, ids: &[usize]) -> Vec<(usize, bool)> {
+    pub fn walked(&self, ids: &[usize]) -> Vec<(usize, bool)> {
         let mut v = vec![];
         self.walk(ids, false, &mut v);
         v
     }
-    fn blocks(&self, list: usize, out: &mut Vec<usize>) {
+    pub fn blocks(&self, list: usize, out: &mut Vec<usize>) {
         out.push(list);
         for &s in &self.lists[list] {
             for part in self.children(s) {
@@ -232,19 +234,19 @@ impl Arena {
             }
         }
     }
-    fn gotos(&self, ids: &[usize], name: Option<&[char]>) -> Vec<(usize, bool)> {
+    pub fn gotos(&self, ids: &[usize], name: Option<&[char]>) -> Vec<(usize, bool)> {
         self.walked(ids)
             .into_iter()
             .filter(|&(s, _)| self.sts[s].kind == "goto" && self.sts[s].target.as_deref() == name)
             .collect()
     }
-    fn labels(&self, ids: &[usize]) -> Vec<usize> {
+    pub fn labels(&self, ids: &[usize]) -> Vec<usize> {
         self.walked(ids).into_iter().filter(|&(s, _)| self.sts[s].kind == "label").map(|x| x.0).collect()
     }
-    fn free_jumps(&self, ids: &[usize]) -> bool {
+    pub fn free_jumps(&self, ids: &[usize]) -> bool {
         self.walked(ids).iter().any(|&(s, lp)| self.sts[s].kind == "jump" && !lp)
     }
-    fn name(&self, s: usize) -> &[char] {
+    pub fn name(&self, s: usize) -> &[char] {
         self.sts[s].name.as_deref().unwrap_or(&[])
     }
 }
@@ -262,7 +264,7 @@ fn not_(cond: &[char]) -> Text {
     }
 }
 
-fn indent_of(source: &[char], at: usize) -> Text {
+pub fn indent_of(source: &[char], at: usize) -> Text {
     let line = source[..at].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
     let tail = &source[line..];
     let n = tail.iter().take_while(|&&c| c == ' ' || c == '\t').count();
@@ -702,13 +704,13 @@ fn nested_entry_else(a: &Arena, source: &[char], clean: &[char], function: &[usi
 }
 
 #[derive(Clone, Copy)]
-struct TI {
-    list: usize,
-    idx: usize,
-    owner: Option<usize>,
+pub struct TI {
+    pub list: usize,
+    pub idx: usize,
+    pub owner: Option<usize>,
 }
 
-fn paths(a: &Arena, list: usize, trail: &[TI], out: &mut Vec<(usize, Vec<TI>)>) {
+pub fn paths(a: &Arena, list: usize, trail: &[TI], out: &mut Vec<(usize, Vec<TI>)>) {
     for (k, &s) in a.lists[list].iter().enumerate() {
         let mut here = trail.to_vec();
         here.push(TI { list, idx: k, owner: None });

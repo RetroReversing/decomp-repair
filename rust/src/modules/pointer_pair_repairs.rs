@@ -41,7 +41,7 @@ fn despace(t: &[char]) -> Text {
 }
 
 /// `declarations(part, nested=False)`.
-fn declarations(part: &View, nested: bool) -> Vec<Decl> {
+pub fn declarations(part: &View, nested: bool) -> Vec<Decl> {
     let clean = &part.clean;
     let body = part.body();
     let sig_raw = &clean[signature_start(part)..part.opening];
