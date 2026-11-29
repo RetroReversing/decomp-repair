@@ -504,3 +504,23 @@ impl Layouts {
         Some(id.map(|i| self.0.arena[i].members.iter().map(|m| (m.name.clone(), !m.dims.is_empty(), m.size, m.offset)).collect()))
     }
 }
+
+/// One member of a struct as `stored_constant_operand` reads it.
+pub struct MemberInfo { pub name: Text, pub ctype: Text, pub stars: usize, pub has_dims: bool, pub size: i128 }
+
+impl Layouts {
+    /// `Types.resolve(ctype)`.
+    pub fn resolve(&self, ctype: &[char]) -> Text { self.0.resolve(ctype) }
+    /// `{var: record for var, (record, _, array) in _declarations(source, types).items() if not array}` in first-seen order;
+    /// `None` is "leave to Python".
+    pub fn pointers(&mut self, source: &[char]) -> Option<Vec<(Text, Vec<MemberInfo>)>> {
+        let found = declarations(source, &mut self.0)?;
+        let mut out = vec![];
+        for (name, (id, _, array)) in found {
+            if array { continue; }
+            let members = self.0.arena[id].members.iter().map(|m| MemberInfo { name: m.name.clone(), ctype: m.ctype.clone(), stars: m.stars, has_dims: !m.dims.is_empty(), size: m.size }).collect();
+            out.push((name, members));
+        }
+        Some(out)
+    }
+}
