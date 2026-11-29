@@ -489,3 +489,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         _ => None,
     }
 }
+
+/// `Types(source, header)` for modules that only read a struct's members (statement_slide): `members(name)` is
+/// `Types.struct(name)` as `(member name, has array dimensions, byte size, byte offset)`; `Some(None)` is Python's
+/// `None` (no such or unsizable struct), `None` is "leave to Python" (a dimension this twin does not decide).
+pub struct Layouts(Types);
+
+impl Layouts {
+    pub fn new(source: &[char], header: &[char]) -> Layouts {
+        Layouts(Types::new(source, header))
+    }
+    pub fn members(&mut self, name: &[char]) -> Option<Option<Vec<(Text, bool, i128, i128)>>> {
+        let id = self.0.structure(name, 0)?;
+        Some(id.map(|i| self.0.arena[i].members.iter().map(|m| (m.name.clone(), !m.dims.is_empty(), m.size, m.offset)).collect()))
+    }
+}
