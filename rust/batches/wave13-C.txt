@@ -1,9 +1,0 @@
-indexed_base_records
-frame_view_locals
-goto_tree_range_switch
-unaligned_stack_drafts
-nested_join_hoist_repairs
-nested_record_view
-search_exit_loop_repairs
-block_move_struct_assign
-trailing_return_fallthrough
