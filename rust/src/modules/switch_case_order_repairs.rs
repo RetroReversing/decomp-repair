@@ -1,0 +1,335 @@
+//! switch_case_order_repairs.py: a switch's arms in the order the game's source had them, and the empty case its compare
+//! tree tests. Public Python-named functions: `variants(source, name, asm='')`. `None` ("ni") where Python raises or
+//! an integer literal passes 127 bits (`int(text, 0)` on a spelling Python rejects, a missing closing brace).
+use super::csource::{blank, find, strip};
+use super::goto_structure_repairs::Arena;
+use super::mips_returns::instructions;
+use super::pattern_repairs::{close, finditer, group, re, re_m, slice, slice_from, span};
+use super::wave24a_util::{esc, fullmatch};
+use std::collections::{BTreeMap, BTreeSet};
+
+type Text = Vec<char>;
+type R<T> = Result<T, ()>;
+
+const FAMILY: &str = "switch_case_order";
+const LOCAL_LABEL_FAMILY: &str = "switch_case_local_label_order";
+const LOWER_EMPTY_FAMILY: &str = "switch_empty_lower_case";
+const LIMIT: usize = 8;
+const NUMBER: &str = r"(?:0[xX][0-9a-fA-F]+|\d+)";
+const LABEL: &str = r"^[ \t]*(?:case\s+([^:]+?)\s*|default\s*):";
+const NAMED_LABEL: &str = r"(?:^|(?<=[;{}:]))\s*([A-Za-z_]\w*)\s*:(?!:)";
+
+fn cs(s: &str) -> Text {
+    s.chars().collect()
+}
+
+/// `int(text, 0)`: `Ok(None)` when Python raises `ValueError`, `Err` for a value past 127 bits or non-ASCII digits.
+pub fn int0(text: &[char]) -> Result<Option<i128>, ()> {
+    let t = strip(text);
+    if !t.iter().all(|c| c.is_ascii()) {
+        return Err(());
+    }
+    let (neg, rest) = match t.first() {
+        Some('-') => (true, &t[1..]),
+        Some('+') => (false, &t[1..]),
+        _ => (false, t),
+    };
+    let (base, digits): (u32, &[char]) = if rest.len() >= 2 && rest[0] == '0' && matches!(rest[1], 'x' | 'X') {
+        (16, &rest[2..])
+    } else if rest.len() >= 2 && rest[0] == '0' && matches!(rest[1], 'o' | 'O') {
+        (8, &rest[2..])
+    } else if rest.len() >= 2 && rest[0] == '0' && matches!(rest[1], 'b' | 'B') {
+        (2, &rest[2..])
+    } else {
+        (10, rest)
+    };
+    let digits = if base != 10 && digits.first() == Some(&'_') { &digits[1..] } else { digits };
+    if digits.is_empty() {
+        return Ok(None);
+    }
+    let mut value: i128 = 0;
+    let mut prev_digit = false;
+    let mut plain: Text = vec![];
+    for (k, &c) in digits.iter().enumerate() {
+        if c == '_' {
+            if !prev_digit || k + 1 == digits.len() {
+                return Ok(None);
+            }
+            prev_digit = false;
+            continue;
+        }
+        let Some(d) = c.to_digit(base) else { return Ok(None) };
+        prev_digit = true;
+        plain.push(c);
+        value = value.checked_mul(base as i128).and_then(|v| v.checked_add(d as i128)).ok_or(())?;
+    }
+    if base == 10 && plain.len() > 1 && plain[0] == '0' && plain.iter().any(|&c| c != '0') {
+        return Ok(None);
+    }
+    Ok(Some(if neg { -value } else { value }))
+}
+
+/// `_number(text)`.
+fn number(text: &[char]) -> R<Option<i128>> {
+    let mut t = strip(text);
+    while let Some(c) = t.last() {
+        if matches!(c, 'u' | 'U' | 'l' | 'L') { t = &t[..t.len() - 1]; } else { break; }
+    }
+    int0(t)
+}
+
+type Jumps = BTreeMap<Text, Vec<usize>>;
+
+fn labels_are_internal(body: &[char], arm_start: usize, arm_end: usize, jumps: &Jumps) -> R<bool> {
+    let named = re_m(NAMED_LABEL);
+    let labels: BTreeSet<Text> = finditer(&named, body, 0, body.len()).iter().map(|m| group(body, m, 1).to_vec()).filter(|l| *l != cs("default")).collect();
+    if labels.is_empty() {
+        return Ok(true);
+    }
+    let mut a = Arena::empty();
+    let Ok(root) = a.parse(body, 0, body.len()) else { return Ok(false) };
+    let last = *a.lists[root].last().ok_or(())?;
+    let t = &body[a.sts[last].start..a.sts[last].end];
+    // re.S: `.` is not used, so the flag changes nothing here
+    if fullmatch(r"(?:break|return\b[^;]*)\s*;", t).is_none() {
+        return Ok(false);
+    }
+    Ok(labels.iter().all(|l| jumps.get(l).map_or(false, |v| !v.is_empty() && v.iter().all(|&p| arm_start <= p && p < arm_end))))
+}
+
+fn depth(t: &[char], start: usize, at: usize) -> i64 {
+    t[start..at].iter().map(|&c| (c == '{') as i64 - (c == '}') as i64).sum()
+}
+
+type Group = (usize, usize, Vec<Option<i128>>);
+
+fn arms(clean: &[char], start: usize, end: usize, jumps: &Jumps) -> R<Option<Vec<Group>>> {
+    let label = re_m(LABEL);
+    let labels: Vec<Vec<Option<usize>>> = finditer(&label, clean, start, end).into_iter().filter(|m| depth(clean, start, m[0].unwrap()) == 0).collect();
+    if labels.len() < 2 {
+        return Ok(None);
+    }
+    let mut groups = vec![];
+    let mut i = 0;
+    let tail = re(r"(?:\bbreak|\breturn\b[^;]*)\s*;$");
+    while i < labels.len() {
+        let first = &labels[i];
+        let mut j = i;
+        while j + 1 < labels.len() && strip(slice(clean, labels[j][1].unwrap(), labels[j + 1][0].unwrap())).is_empty() {
+            j += 1;
+        }
+        let arm_end = if j + 1 < labels.len() { labels[j + 1][0].unwrap() } else { end };
+        let body = strip(slice(clean, labels[j][1].unwrap(), arm_end));
+        if tail.search(body, 0).is_none() || !labels_are_internal(body, labels[j][1].unwrap(), arm_end, jumps)? {
+            return Ok(None);
+        }
+        let mut values = vec![];
+        for m in &labels[i..=j] {
+            values.push(if m[2].is_some() { number(group(clean, m, 1))? } else { None });
+        }
+        groups.push((first[0].unwrap(), arm_end, values));
+        i = j + 1;
+    }
+    Ok(Some(groups))
+}
+
+fn lower_empty_targets(asm: &[char]) -> R<BTreeSet<(i128, i128, i128)>> {
+    let rows = if asm.is_empty() { vec![] } else { instructions(asm) };
+    let mut offsets = BTreeSet::new();
+    let byte_re = format!(r"lb\s+(\$\w+),\s*({NUMBER})\(\$\w+\)");
+    let li_re = format!(r"addiu\s+(\$\w+),\s*\$zero,\s*({NUMBER})");
+    let slti_re = format!(r"slti\s+(\$\w+),\s*(\$\w+),\s*({NUMBER})");
+    if rows.len() < 7 {
+        return Ok(offsets);
+    }
+    for i in 0..rows.len() - 6 {
+        let w = &rows[i..i + 7];
+        let (byte, low, first, compare, check, high, second) = (&w[0], &w[1], &w[2], &w[3], &w[4], &w[5], &w[6]);
+        let (Some(access), Some(left), Some(right), Some(bound)) = (fullmatch(&byte_re, byte), fullmatch(&li_re, low), fullmatch(&li_re, high), fullmatch(&slti_re, compare)) else { continue };
+        if group(byte, &access, 1) != group(compare, &bound, 2) || group(high, &right, 2) != group(compare, &bound, 3) {
+            continue;
+        }
+        let first_branch = format!(r"beq\s+{},\s*{},", esc(group(byte, &access, 1)), esc(group(low, &left, 1)));
+        let middle_branch = format!(r"bnez\s+{},", esc(group(compare, &bound, 1)));
+        let last_branch = format!(r"beq\s+{},\s*{},", esc(group(byte, &access, 1)), esc(group(high, &right, 1)));
+        if re(&first_branch).match_at(first, 0).is_some() && re(&middle_branch).match_at(check, 0).is_some() && re(&last_branch).match_at(second, 0).is_some() {
+            let get = |t: &[char], m: &[Option<usize>], k: usize| -> R<i128> { int0(group(t, m, k))?.ok_or(()) };
+            offsets.insert((get(byte, &access, 2)?, get(low, &left, 2)?, get(high, &right, 2)?));
+        }
+    }
+    Ok(offsets)
+}
+
+fn lower_empty_case(clean: &[char], opening: usize, selector_start: usize, selector_end: usize, values: &[Vec<Option<i128>>], targets: &BTreeSet<(i128, i128, i128)>) -> R<Option<i128>> {
+    if targets.is_empty() || values.len() != 2 || values[0].len() != 1 || values[1].len() != 1 {
+        return Ok(None);
+    }
+    let (Some(low), Some(high)) = (values[0][0], values[1][0]) else { return Ok(None) };
+    if low < 1 || high != low + 1 {
+        return Ok(None);
+    }
+    let selector = strip(slice(clean, selector_start, selector_end));
+    if fullmatch(r"[A-Za-z_]\w*", selector).is_none() {
+        return Ok(None);
+    }
+    let head = super::pattern_repairs::rstrip(slice(clean, opening, selector_start));
+    let sel: String = selector.iter().collect();
+    let Some(pre) = re(&format!(r"\b{sel}\s*=\s*([^;{{}}]+);\s*switch\s*\($")).search(head, 0) else { return Ok(None) };
+    let p1 = group(head, &pre, 1);
+    let Some(off) = re(&format!(r"[, +]\s*({NUMBER})\s*\)+\s*$")).search(p1, 0) else { return Ok(None) };
+    let v = int0(group(p1, &off, 1))?.ok_or(())?;
+    Ok(if targets.contains(&(v, low, high)) { Some(low - 1) } else { None })
+}
+
+fn permutations(n: usize) -> Vec<Vec<usize>> {
+    fn go(cur: &mut Vec<usize>, used: &mut Vec<bool>, n: usize, out: &mut Vec<Vec<usize>>) {
+        if cur.len() == n {
+            out.push(cur.clone());
+            return;
+        }
+        for k in 0..n {
+            if !used[k] {
+                used[k] = true;
+                cur.push(k);
+                go(cur, used, n, out);
+                cur.pop();
+                used[k] = false;
+            }
+        }
+    }
+    let mut out = vec![];
+    go(&mut vec![], &mut vec![false; n], n, &mut out);
+    out
+}
+
+fn rstrip_nl_space(t: &[char]) -> &[char] {
+    let mut e = t.len();
+    while e > 0 && (t[e - 1] == '\n' || t[e - 1] == ' ') {
+        e -= 1;
+    }
+    &t[..e]
+}
+
+fn variants_r(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(Text, Text)>> {
+    let Some(sp) = find(source, name) else { return Ok(vec![]) };
+    let clean = blank(source);
+    let Some(opening) = (sp.0..sp.1.min(clean.len())).find(|&i| clean[i] == '{') else { return Ok(vec![]) };
+    let Some(end) = close(&clean, opening, '{', '}').filter(|&e| e != 0) else { return Ok(vec![]) };
+    if re(r"\bgoto\s*\*").search(&clean[opening..end], 0).is_some() {
+        return Ok(vec![]);
+    }
+    let mut jumps: Jumps = BTreeMap::new();
+    for j in finditer(&re(r"\bgoto\s+([A-Za-z_]\w*)\s*;"), &clean, opening, end) {
+        jumps.entry(group(&clean, &j, 1).to_vec()).or_default().push(j[0].unwrap());
+    }
+    let (mut empty, mut labelled, mut result): (Vec<(Text, Text)>, Vec<(usize, bool, Text)>, Vec<(Text, Text)>) = (vec![], vec![], vec![]);
+    let lower_targets = lower_empty_targets(asm)?;
+    let region = &clean[opening..end];
+    for hit in finditer(&re(r"\bswitch\s*\("), region, 0, region.len()) {
+        let paren = opening + hit[1].unwrap() - 1;
+        let Some(after) = close(&clean, paren, '(', ')').filter(|&e| e != 0) else { continue };
+        let Some(body_open) = (after..clean.len()).find(|&i| clean[i] == '{') else { continue };
+        if !strip(slice(&clean, after, body_open)).is_empty() {
+            continue;
+        }
+        let body_close = close(&clean, body_open, '{', '}').filter(|&e| e != 0).ok_or(())?;
+        let Some(groups) = arms(&clean, body_open + 1, body_close - 1, &jumps)? else { continue };
+        if groups.is_empty() || groups.len() > 4 {
+            continue;
+        }
+        let texts: Vec<Text> = groups.iter().map(|g| { let mut t = rstrip_nl_space(&source[g.0..g.1]).to_vec(); t.push('\n'); t }).collect();
+        let line0 = source[..groups[0].0].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+        let indent: Text = source[line0..].iter().take_while(|&&c| c == ' ' || c == '\t').copied().collect();
+        let known: Vec<i128> = groups.iter().flat_map(|g| g.2.iter().flatten().copied()).collect();
+        let all_known = groups.iter().all(|g| g.2.iter().all(|v| v.is_some()));
+        let extra: Option<Text> = if !known.is_empty() && all_known {
+            let m = known.iter().max().unwrap().checked_add(1).ok_or(())?;
+            let i: String = indent.iter().collect();
+            Some(cs(&format!("{i}case {m}:\n{i}    break;\n")))
+        } else {
+            None
+        };
+        let n = groups.len();
+        let original: Vec<usize> = (0..n).collect();
+        let orders: Vec<Vec<usize>> = permutations(n).into_iter().filter(|o| *o != original).collect();
+        let has_local_label = finditer(&re_m(NAMED_LABEL), &clean, groups[0].0, groups[n - 1].1).iter().any(|m| group(&clean, m, 1) != cs("default").as_slice());
+        let mut candidates: Vec<Vec<Text>> = vec![];
+        let sequence: Vec<Vec<usize>> = if has_local_label { orders.iter().cloned().chain(std::iter::once(original.clone())).collect() } else { std::iter::once(original.clone()).chain(orders.iter().cloned()).collect() };
+        for order in sequence {
+            let arms_: Vec<Text> = order.iter().map(|&k| texts[k].clone()).collect();
+            if order != original {
+                candidates.push(arms_.clone());
+            }
+            if let Some(e) = &extra {
+                let mut a = arms_.clone();
+                a.push(e.clone());
+                candidates.push(a);
+            }
+        }
+        let start = line0;
+        let values: Vec<Vec<Option<i128>>> = groups.iter().map(|g| g.2.clone()).collect();
+        let lower = lower_empty_case(&clean, opening, paren + 1, after - 1, &values, &lower_targets)?;
+        if let Some(lw) = lower {
+            if strip(slice(&clean, body_open + 1, groups[0].0)).is_empty() {
+                let mut text = source[..start.min(source.len())].to_vec();
+                let i: String = indent.iter().collect();
+                text.extend(cs(&format!("{i}case {lw}: break;\n")));
+                text.extend_from_slice(slice_from(source, start));
+                empty.push((cs(LOWER_EMPTY_FAMILY), text));
+            }
+        }
+        let stop = source[..(body_close - 1).min(source.len())].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+        for arms_ in candidates.into_iter().take(LIMIT) {
+            let mut text = source[..start.min(source.len())].to_vec();
+            for a in &arms_ {
+                text.extend_from_slice(a);
+            }
+            text.extend_from_slice(slice_from(source, stop));
+            if text == source {
+                continue;
+            }
+            if has_local_label {
+                labelled.push((n, arms_.len() > n, text));
+            } else if !result.iter().any(|(_, t)| *t == text) {
+                result.push((cs(FAMILY), text));
+            }
+        }
+    }
+    labelled.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+    let mut choices: Vec<Text> = vec![];
+    for (_, _, t) in labelled {
+        if !choices.contains(&t) {
+            choices.push(t);
+        }
+    }
+    let mut out: Vec<(Text, Text)> = empty.into_iter().take(3).collect();
+    out.extend(choices.into_iter().take(LIMIT).map(|t| (cs(LOCAL_LABEL_FAMILY), t)));
+    out.extend(result);
+    Ok(out)
+}
+
+/// `variants(source, name, asm='')`; `None`: Python raises or the literal is huge.
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Text, Text)>> {
+    variants_r(source, name, asm).ok()
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "switch_case_order_repairs.variants" => {
+            if a.len() != 3 || a.iter().any(|x| *x == "none") {
+                return Some("ni".into());
+            }
+            match variants(&text(a[0]), &text(a[1]), &text(a[2])) {
+                Some(v) => Some(list(&v, |(f, t)| tuple(&[super::fmt::s(f), super::fmt::s(t)]))),
+                None => Some("ni".into()),
+            }
+        }
+        _ => None,
+    }
+}
+
+#[allow(dead_code)]
+fn unused(m: &[Option<usize>]) -> (usize, usize) {
+    span(m, 0)
+}
