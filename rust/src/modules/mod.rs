@@ -26,6 +26,7 @@ pub mod address_taken_snapshot_split;
 pub mod adjacent_array_store_order;
 pub mod adjacent_cast_store_swap;
 pub mod adjacent_halfword_fields;
+pub mod affine_operand_repairs;
 pub mod aliased_global_volatile;
 pub mod align_up_steps;
 pub mod aligned_relocation_names;
@@ -102,6 +103,7 @@ pub mod byte_compare_stage;
 pub mod byte_cursor_fill_loop;
 pub mod byte_cursor_retype;
 pub mod byte_field_macros;
+pub mod byte_increment_repairs;
 pub mod byte_index_shift;
 pub mod byte_mask_halfword_local;
 pub mod byte_offset_on_pointer;
@@ -296,6 +298,7 @@ pub mod dead_pointer_address_reuse;
 pub mod debris;
 pub mod debug_assembler_layout;
 pub mod debug_boundary_repairs;
+pub mod decision_address_repairs;
 pub mod default_alias_label_reset;
 pub mod default_arm_goto;
 pub mod default_before_test;
@@ -342,8 +345,10 @@ pub mod entry_parameter_copy_repairs;
 pub mod entry_value_while;
 pub mod entry_web_split;
 pub mod eq_or_ne_switch;
+pub mod equal_value_flow;
 pub mod equality_operand_swap;
 pub mod evidence_repairs;
+pub mod example_lifetime_repairs;
 pub mod exit_arm_first;
 pub mod exit_dispatch_switch;
 pub mod exit_guard_assign_hoist;
@@ -973,6 +978,7 @@ pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_index_int_form;
 pub mod pointer_pair_loop;
+pub mod pointer_pair_repairs;
 pub mod pointer_relay_copy;
 pub mod pointer_run_helper;
 pub mod pointer_scale_all_repairs;
@@ -1144,6 +1150,7 @@ pub mod source_variable_reuse_repairs;
 pub mod spill_array_scalars;
 pub mod spilled_invariant_repairs;
 pub mod split_accumulator;
+pub mod split_multiple_rejoin;
 pub mod square_in_place;
 pub mod stack_argument_value;
 pub mod stack_array_access_width;
@@ -1231,6 +1238,7 @@ pub mod switch_empty_case;
 pub mod switch_if_chain;
 pub mod switch_join_arms;
 pub mod switch_join_condition;
+pub mod switch_label_arms;
 pub mod switch_offset_table;
 pub mod switch_range_repairs;
 pub mod switch_range_trim;
@@ -1288,6 +1296,7 @@ pub mod ternary_min_max_orientation;
 pub mod ternary_result_branches;
 pub mod tested_load_else_copy;
 pub mod tested_pointer_argument;
+pub mod tile_arm_chains;
 pub mod trailing_return_fallthrough;
 pub mod triangle_arm_calls;
 pub mod tv_type_switch;
@@ -1419,6 +1428,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("adjacent_array_store_order.") { adjacent_array_store_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_cast_store_swap.") { adjacent_cast_store_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_halfword_fields.") { adjacent_halfword_fields::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("affine_operand_repairs.") { affine_operand_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aliased_global_volatile.") { aliased_global_volatile::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("align_up_steps.") { align_up_steps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aligned_relocation_names.") { aligned_relocation_names::dispatch(name, args) } else { None })
@@ -1495,6 +1505,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_cursor_fill_loop.") { byte_cursor_fill_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_cursor_retype.") { byte_cursor_retype::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_field_macros.") { byte_field_macros::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("byte_increment_repairs.") { byte_increment_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_index_shift.") { byte_index_shift::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_mask_halfword_local.") { byte_mask_halfword_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_offset_on_pointer.") { byte_offset_on_pointer::dispatch(name, args) } else { None })
@@ -1689,6 +1700,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("debris.") { debris::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("debug_assembler_layout.") { debug_assembler_layout::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("debug_boundary_repairs.") { debug_boundary_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("decision_address_repairs.") { decision_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_alias_label_reset.") { default_alias_label_reset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_arm_goto.") { default_arm_goto::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_before_test.") { default_before_test::dispatch(name, args) } else { None })
@@ -1734,8 +1746,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("entry_value_while.") { entry_value_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_web_split.") { entry_web_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("eq_or_ne_switch.") { eq_or_ne_switch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("equal_value_flow.") { equal_value_flow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("equality_operand_swap.") { equality_operand_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("evidence_repairs.") { evidence_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("example_lifetime_repairs.") { example_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("exit_arm_first.") { exit_arm_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("exit_dispatch_switch.") { exit_dispatch_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("exit_guard_assign_hoist.") { exit_guard_assign_hoist::dispatch(name, args) } else { None })
@@ -2363,6 +2377,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("pointer_index_carrier.") { pointer_index_carrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_index_int_form.") { pointer_index_int_form::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_pair_loop.") { pointer_pair_loop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("pointer_pair_repairs.") { pointer_pair_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_relay_copy.") { pointer_relay_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_run_helper.") { pointer_run_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_scale_all_repairs.") { pointer_scale_all_repairs::dispatch(name, args) } else { None })
@@ -2533,6 +2548,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("spill_array_scalars.") { spill_array_scalars::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("spilled_invariant_repairs.") { spilled_invariant_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("split_accumulator.") { split_accumulator::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("split_multiple_rejoin.") { split_multiple_rejoin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("square_in_place.") { square_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_argument_value.") { stack_argument_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_array_access_width.") { stack_array_access_width::dispatch(name, args) } else { None })
@@ -2620,6 +2636,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("switch_if_chain.") { switch_if_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_join_arms.") { switch_join_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_join_condition.") { switch_join_condition::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_label_arms.") { switch_label_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_offset_table.") { switch_offset_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_range_repairs.") { switch_range_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_range_trim.") { switch_range_trim::dispatch(name, args) } else { None })
@@ -2677,6 +2694,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("ternary_result_branches.") { ternary_result_branches::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tested_load_else_copy.") { tested_load_else_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tested_pointer_argument.") { tested_pointer_argument::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("tile_arm_chains.") { tile_arm_chains::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("trailing_return_fallthrough.") { trailing_return_fallthrough::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("triangle_arm_calls.") { triangle_arm_calls::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tv_type_switch.") { tv_type_switch::dispatch(name, args) } else { None })
