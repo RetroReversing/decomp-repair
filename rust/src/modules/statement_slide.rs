@@ -17,11 +17,11 @@ const FAMILY: &str = "statement_slide";
 const FAR_FAMILY: &str = "statement_slide_far";
 const LIMIT: usize = 40;
 const FAR_LIMIT: usize = 80;
-const REACH: usize = 4;
+pub const REACH: usize = 4;
 const GLOBAL: &str = "__global_";
 const TYPES: &str = r"(?:s8|u8|s16|u16|s32|u32|f32|int|char|short|long|unsigned|signed)";
 const BYTE: &str = r"(?:char|signed\s+char|unsigned\s+char|s8|u8)";
-const FIELD_P: &str = r"M2C_FIELD\(\s*([A-Za-z_]\w*)\s*,\s*([^,*]+?)\s*\*\s*,\s*(0[xX][0-9a-fA-F]+|\d+)\s*\)";
+pub const FIELD_P: &str = r"M2C_FIELD\(\s*([A-Za-z_]\w*)\s*,\s*([^,*]+?)\s*\*\s*,\s*(0[xX][0-9a-fA-F]+|\d+)\s*\)";
 const FLOAT: &str = r"\b\d+\.\d*[fF]?|\B\.\d+[fF]?";
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -68,7 +68,7 @@ fn words(t: &[char]) -> Vec<Text> {
     re(&format!(r"\b{IDENT}\b")).find_all(t).iter().map(|m| t[m[0].unwrap()..m[1].unwrap()].to_vec()).collect()
 }
 
-fn record_cells(text: &[char], layouts: &mut Layouts) -> R<Text> {
+pub fn record_cells(text: &[char], layouts: &mut Layouts) -> R<Text> {
     let rx = re(&format!(r"\(\s*\(\s*((?:struct\s+)?{IDENT})\s*\*\s*\)\s*(?:\(\s*({IDENT})\s*\)|({IDENT}))\s*\)\s*->\s*({IDENT})(?!\s*(?:\.|\[|->))"));
     let mut failed = false;
     let out = sub_with(&rx, text, |t, m| {
@@ -97,7 +97,7 @@ fn record_cells(text: &[char], layouts: &mut Layouts) -> R<Text> {
     if failed { Err(()) } else { Ok(out) }
 }
 
-fn cells(text: &[char]) -> Text {
+pub fn cells(text: &[char]) -> Text {
     let t = sub_with(&re(&format!(r"(?<![\w.>])M2C_FIELD\(\s*&\s*({IDENT})\s*,")), text, |t, m| cs(&format!("M2C_FIELD({GLOBAL}{},", st(g(t, m, 1)))));
     let cast_field = re(&format!(
         r"\*\s*\(\s*\(\s*({TYPES}(?:\s+{TYPES})*)\s*\*\s*\)\s*\(\s*\(\s*\(\s*{BYTE}\s*\*\s*\)\s*({IDENT})\s*\)\s*\+\s*(0[xX][0-9a-fA-F]+|\d+)\s*\)\s*\)"
@@ -240,7 +240,7 @@ fn union(a: &BTreeSet<Key>, b: &BTreeSet<Key>) -> BTreeSet<Key> {
     a.union(b).cloned().collect()
 }
 
-fn commutes(one: &[char], two: &[char]) -> R<bool> {
+pub fn commutes(one: &[char], two: &[char]) -> R<bool> {
     let (Some(first), Some(second)) = (effects(one)?, effects(two)?) else { return Ok(false) };
     Ok(!(clash(&first.0, &union(&second.0, &second.1)) || clash(&second.0, &first.1)))
 }
@@ -269,7 +269,7 @@ fn commutes_past_call(one: &[char], two: &[char], locals: &BTreeSet<Text>) -> R<
     Ok(names.is_disjoint(&mentioned))
 }
 
-fn locals_of(part: &View) -> BTreeSet<Text> {
+pub fn locals_of(part: &View) -> BTreeSet<Text> {
     let body = sl(&part.clean, part.opening, part.end);
     let mut declared: Vec<Text> = re_m(&format!(
         r"^[ \t]*(?:register\s+)?(?:unsigned\s+)?(?:s8|u8|s16|u16|s32|u32|f32|f64|int|char|short|long|float|double)[ \t]+({IDENT})[ \t]*;"
@@ -297,7 +297,7 @@ fn locals_of(part: &View) -> BTreeSet<Text> {
 }
 
 /// `_runs`: maximal runs of consecutive simple `...;` statements, at one block level.
-fn runs(clean: &[char], start: usize, end: usize) -> R<Vec<Vec<(usize, usize)>>> {
+pub fn runs(clean: &[char], start: usize, end: usize) -> R<Vec<Vec<(usize, usize)>>> {
     let mut runs: Vec<Vec<(usize, usize)>> = vec![];
     let mut stack: Vec<Vec<(usize, usize)>> = vec![vec![]];
     let control = re(r"(?:if|for|while|do|else|switch|return|goto|case|default)\b");
