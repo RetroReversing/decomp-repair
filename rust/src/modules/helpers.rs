@@ -22,3 +22,29 @@ pub fn rx(parts: &[&[char]], flags: u32) -> Regex {
 pub fn cs(s: &str) -> Vec<char> {
     s.chars().collect()
 }
+
+/// Registry metadata for a Rust-only repair module (no Python `.py` twin).
+pub struct RustRepairMeta {
+    pub module: &'static str,
+    pub families: &'static [&'static str],
+    pub needs: &'static [&'static str],
+    pub order: i32,
+    pub lanes: &'static [&'static str],
+    pub archs: &'static [&'static str],
+    pub directives: bool,
+    pub sdk: bool,
+}
+
+pub fn encode_repair_meta(m: &RustRepairMeta) -> String {
+    use super::fmt;
+    fmt::tuple(&[
+        fmt::s(&cs(m.module)),
+        fmt::list(m.families, |x| fmt::s(&cs(x))),
+        fmt::list(m.needs, |x| fmt::s(&cs(x))),
+        fmt::i(m.order),
+        fmt::list(m.lanes, |x| fmt::s(&cs(x))),
+        fmt::list(m.archs, |x| fmt::s(&cs(x))),
+        fmt::b(m.directives),
+        fmt::b(m.sdk),
+    ])
+}

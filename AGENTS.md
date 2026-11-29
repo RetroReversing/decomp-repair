@@ -2,16 +2,20 @@
 
 How to work in this repository (decomprepair: targeted C rewrites for near-matching decompiled functions; see README.md).
 
-## Loops over text or numbers are typed Cython kernels
+## All new code is Rust-only
 
-New code that walks text character by character, or steps through offsets and indexes (a bracket or brace matcher, a
-statement or block scanner, a depth counter, an index walk) is written as a **typed kernel in `src/decomprepair/_scan.pyx`**
-(or a new `<name>.pyx` listed in `KERNELS` in `native_build.py`), not as a Python loop. C integers over the string's own
-characters (`Py_ssize_t`, `Py_UCS4`, `str` arguments, `boundscheck=False`) measured 10x to 70x faster per call than the
-same loop in Python (`c_scan.close` 142 us -> 2 us, `pattern_repairs.close` 244 us -> 29 us, `c_scan.own_loop_statements`
-433 us -> 42 us on a 120-block function).
+We are migrating `decomprepair` away from Python. **All new repair families, helpers, and scanner code MUST be written in Rust (`rust/src/`) — do NOT add new `.py` repair modules or new Python logic.**
 
-Every kernel follows the pattern the existing ones use:
+- Add new repair families as **Rust-only modules** in `rust/src/modules/<name>.rs`:
+  1. Implement `pub fn variants(...) -> Vec<(Vec<char>, Vec<char>)>` (or `Option<Vec<...>>`), `pub fn dispatch(name: &str, args: &[&str]) -> Option<String>`, and `pub const REPAIR_META: crate::modules::RustRepairMeta = ...;`.
+  2. Run `python tools/register_modules.py` to register the module in `rust/src/modules/mod.rs`. The registry (`src/decomprepair/registry.py`) discovers Rust-only modules automatically via `_rust_core.rust_only_repairs()` — no `.py` twin file is created.
+  3. Add unit tests directly in the Rust module (`#[cfg(test)] mod tests { ... }`) and verify with `cargo test --offline --manifest-path rust/Cargo.toml` and `uv run python src/decomprepair/native_build.py --rust-only`.
+- Keep `rust/` `std`-only (no external crates) so `cargo test --offline` stays fast and offline-safe.
+- Existing Python modules remain only until ported and removed; only touch Python files when maintaining the minimal FFI/registry bridge (`src/decomprepair/_rust_core.py`, `src/decomprepair/registry.py`) or fixing a bug in an unported legacy module.
+
+## Legacy Cython kernels (maintenance only)
+
+Do not add new `.pyx` kernels; write new scanning or text-walking code in Rust (`rust/src/scan.rs` or `rust/src/modules/`). For existing typed kernels in `src/decomprepair/_scan.pyx`:
 
 1. **A plain-Python twin stays.** The Python function keeps its name with a leading underscore (`_close`) and is the
    fallback: the module imports the kernel when it is built (`try: from . import _scan`) and rebinds the public name, and
@@ -35,24 +39,20 @@ Every kernel follows the pattern the existing ones use:
    and the library passes over a build whose stamp does not match (`_native_guard.py`): an unstamped or outdated build
    is ignored and the Python twin answers.
 
-## What stays Python
+## Legacy Python conventions (maintenance only)
 
-Typing helps only where the time is a loop over characters or numbers. Code whose time is regex matching, `str` methods,
-dict/set/tuple work or dataclass construction stays Python source: don't type it. `native_build.py --all` (which
-decompdecomp's app runs in the background) still compiles every module unchanged, into one library
-(`_compiled-<hash>.<abi>.bin`), for a small gain: never a file per module, which made loading the package take 19 s.
-So every module must get through Cython (tests/test_native_modules_translate.py). It rejects, or its compiler crashes
+Existing Python modules are being retired in favor of Rust (`rust/src/modules/`). When maintaining existing Python code:
+`native_build.py --all` (which decompdecomp's app runs in the background) compiles legacy Python modules into one library
+(`_compiled-<hash>.<abi>.bin`). Every existing `.py` module must get through Cython (`tests/test_native_modules_translate.py`). It rejects, or its compiler crashes
 on, unpacking a slice (`a, b = rows[i:i + 2]`: write `list(...)` around it), a conditional between tuples of different
-lengths (use lists) and `a, b, c = *pair, x`. A module run as a program stays out (`INTERPRETED`). Before adding
-anything for speed, profile a real function (`cProfile` over the declared repairs on m2c C from a real decomp, not a
-synthetic one): the large wins here came from quadratic scans, regexes that backtrack exponentially, repeated analyses of
-the same source and caches, all fixed in plain Python.
+lengths (use lists) and `a, b, c = *pair, x`. A module run as a program stays out (`INTERPRETED`).
 
 ## Other conventions
 
-- A repair module declares `REPAIR` and needs no wiring in the app (README.md, "Adding a repair module").
+- New repair modules are Rust-only (`rust/src/modules/<name>.rs` with `pub const REPAIR_META`) and need no `.py` file and no wiring in the app.
 - The library never imports `decompnet`, and never compiles or judges: it only proposes C.
-- `uv run ruff check src tests` passes. The tests run with `pytest -n 4`; two of them
+- `uv run ruff check src tests`, `cargo test --offline --manifest-path rust/Cargo.toml`, and `uv run python src/decomprepair/native_build.py --rust-only` must pass.
+- The Python tests run with `pytest -n 4`; two of them
   (`tests/test_library.py`, `tests/test_registry.py`) race over probe files the registry tests write into the package,
   so they can fail under `-n` and pass when run alone.
 - A change goes on a branch named `<type>/<short-name>` (`feat`, `fix`, `perf`, `docs`, `test`, `chore`) through a pull

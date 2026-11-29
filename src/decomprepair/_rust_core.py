@@ -282,3 +282,49 @@ def wrap_variants(module_name: str, func):
         return func(*args, **kwargs)
 
     return wrapper
+
+
+def _make_rust_only_variants(module_name: str, needs: tuple[str, ...]):
+    rust_name = f"{module_name}.variants"
+
+    def variants(*args, **kwargs):
+        if os.environ.get("DECOMP_RUST_CORE") == "0":
+            return []
+        ordered = list(args)
+        for key in needs[len(ordered):]:
+            if key in kwargs:
+                ordered.append(kwargs[key])
+            else:
+                ordered.append("" if key in ("header", "arch", "asm", "callees") else () if key in ("flags", "tables") else {})
+        res = call(rust_name, *ordered)
+        return [] if res is NotImplemented else res
+
+    variants.__name__ = "variants"
+    variants.__qualname__ = f"{module_name}.variants"
+    variants.__module__ = f"decomprepair.{module_name}"
+    return variants
+
+
+def rust_only_repairs() -> list[dict]:
+    """Return registry declarations for Rust-only repair modules (no Python `.py` twin)."""
+    if not available():
+        return []
+    raw = call("__registry__.rust_only")
+    if raw is NotImplemented or not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw:
+        module, families, needs, order, lanes, archs, directives, sdk = item
+        needs_t = tuple(needs)
+        out.append({
+            "module": module,
+            "families": tuple(families),
+            "needs": needs_t,
+            "order": int(order),
+            "lanes": tuple(lanes),
+            "archs": tuple(archs),
+            "directives": bool(directives),
+            "sdk": bool(sdk),
+            "variants": _make_rust_only_variants(module, needs_t),
+        })
+    return out
