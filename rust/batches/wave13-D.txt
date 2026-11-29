@@ -1,0 +1,9 @@
+stride_typed_arrays
+byte_cursor_fill_loop
+mips_return_paths
+flag_predicate_inline
+call_load_temps_inline
+pointer_walk_index_repairs
+residual_source_repairs
+register_constant_base
+indexed_symbol_records

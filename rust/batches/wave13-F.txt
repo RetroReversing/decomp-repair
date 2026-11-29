@@ -1,0 +1,9 @@
+guarded_goto_loop
+cursor_base_index_loop
+measured_lifetime_shapes
+zero_difference_locals
+member_array_rows
+goto_arm_tail_inline
+pointer_pair_loop
+statement_tree_switch
+operand_read_helper
