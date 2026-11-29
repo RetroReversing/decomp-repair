@@ -61,7 +61,7 @@ fn contains(hay: &[char], needle: &str) -> bool {
 }
 
 /// `part_for(source, name, header)`.
-fn part_for(source: &[char], name: &[char], header: &[char]) -> Option<View> {
+pub fn part_for(source: &[char], name: &[char], header: &[char]) -> Option<View> {
     if source.len() + header.len() > 100000 {
         return None;
     }
