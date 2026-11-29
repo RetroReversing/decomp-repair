@@ -25,7 +25,7 @@ pub const FIELD_P: &str = r"M2C_FIELD\(\s*([A-Za-z_]\w*)\s*,\s*([^,*]+?)\s*\*\s*
 const FLOAT: &str = r"\b\d+\.\d*[fF]?|\B\.\d+[fF]?";
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum Key {
+pub enum Key {
     V(Text),
     F(Text, i128, i128),
 }
@@ -117,7 +117,7 @@ pub fn cells(text: &[char]) -> Text {
     sub_with(&cast_global, &t, |t, m| cs(&format!("M2C_FIELD({GLOBAL}{}, {} *, 0)", st(g(t, m, 2)), st(g(t, m, 1)))))
 }
 
-type Effects = (BTreeSet<Key>, BTreeSet<Key>);
+pub type Effects = (BTreeSet<Key>, BTreeSet<Key>);
 
 fn call_re() -> Regex {
     re(&format!(r"\b(?!{TYPES}\b)[A-Za-z_]\w*\s*\("))
@@ -147,7 +147,7 @@ fn field_keys(part: &[char]) -> R<BTreeSet<Key>> {
     Ok(out)
 }
 
-fn effects(text: &[char]) -> R<Option<Effects>> {
+pub fn effects(text: &[char]) -> R<Option<Effects>> {
     let text = cells(text);
     let mut depth = 0i64;
     let mut split = None;
@@ -215,7 +215,7 @@ fn global_cell(cell: &Key, name: &[char]) -> bool {
     low - 7 <= ov && ov < bv + hi
 }
 
-fn clash(a: &BTreeSet<Key>, b: &BTreeSet<Key>) -> bool {
+pub fn clash(a: &BTreeSet<Key>, b: &BTreeSet<Key>) -> bool {
     for x in a {
         for y in b {
             match (x, y) {
