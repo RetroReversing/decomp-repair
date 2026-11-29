@@ -11,7 +11,7 @@ use crate::pyre::{Regex, DOTALL};
 use std::collections::BTreeMap;
 
 type Text = Vec<char>;
-type Seg = (usize, usize, char);
+pub type Seg = (usize, usize, char);
 type R<T> = Result<T, ()>;
 const FAMILY: &str = "counter_array_push";
 const ORDER: &str = "counter_array_push_order";
@@ -101,7 +101,7 @@ fn address(right: &[char]) -> Option<(Text, Text, Text, i128)> {
     None
 }
 
-fn type_of(text: &[char], name: &[char]) -> (Option<Text>, bool) {
+pub fn type_of(text: &[char], name: &[char]) -> (Option<Text>, bool) {
     let r = re_m(&format!(
         r"^[ \t]*(?:extern[ \t]+)?((?:unsigned[ \t]+|signed[ \t]+)?[A-Za-z_]\w*)[ \t]+{}[ \t]*(\[[^\]]*\])?[ \t]*;",
         esc(name)
@@ -116,7 +116,7 @@ fn clean_ref(name: &[char]) -> Regex {
     re(&format!(r"(?<![\w.>])(?<!->){}\b", esc(name)))
 }
 
-fn statement(clean: &[char], seg: Seg) -> (usize, usize) {
+pub fn statement(clean: &[char], seg: Seg) -> (usize, usize) {
     let (begin, stop, _) = seg;
     let line = clean[..begin].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
     let start = if strip(&clean[line..begin]).is_empty() { line } else { begin };
@@ -124,13 +124,13 @@ fn statement(clean: &[char], seg: Seg) -> (usize, usize) {
     (start, stop + 1 + tail.map_or(0, |t| t[1].unwrap()))
 }
 
-fn indent_of(clean: &[char], at: usize) -> String {
+pub fn indent_of(clean: &[char], at: usize) -> String {
     let line = clean[..at].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
     let lead = &clean[line..at];
     if strip(lead).is_empty() { st(lead) } else { "    ".to_string() }
 }
 
-fn fresh(source: &[char], base: &str) -> String {
+pub fn fresh(source: &[char], base: &str) -> String {
     let (mut name, mut number) = (base.to_string(), 1);
     while re(&format!(r"\b{name}\b")).search(source, 0).is_some() {
         number += 1;

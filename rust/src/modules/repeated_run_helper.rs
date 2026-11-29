@@ -80,7 +80,7 @@ fn statement(text: &[char], i: usize, limit: usize) -> Option<usize> {
     None
 }
 
-fn blocks(text: &[char], opening: usize, end: usize) -> Vec<Vec<(usize, usize)>> {
+pub fn blocks(text: &[char], opening: usize, end: usize) -> Vec<Vec<(usize, usize)>> {
     let mut found = vec![];
     let tail = re(r"[=,]\s*$");
     for (k, &c) in slice(text, opening, end).iter().enumerate() {
@@ -215,7 +215,7 @@ fn lstrip_len(t: &[char]) -> usize {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn variants_for(
+pub fn variants_for(
     source: &[char],
     name: &[char],
     clean: &[char],
