@@ -45,7 +45,7 @@ pub fn assignment(text: &[char]) -> Option<(Text, Text)> {
     None
 }
 
-fn closes_at_end(text: &[char]) -> bool {
+pub fn closes_at_end(text: &[char]) -> bool {
     let mut depth = 0i64;
     for (at, &c) in text.iter().enumerate() {
         depth += (c == '(') as i64 - (c == ')') as i64;
@@ -68,7 +68,7 @@ pub fn strip_wrap(text: &[char]) -> Text {
     }
 }
 
-fn increment(right: &[char], name: &[char]) -> Option<(String, Text)> {
+pub fn increment(right: &[char], name: &[char]) -> Option<(String, Text)> {
     let right = strip_wrap(right);
     let n = esc(name);
     if let Some(h) = fullmatch(&[&cs(&format!(r"{n}\s*([+-])\s*({NUMBER})"))], 0, &right) {
@@ -77,7 +77,7 @@ fn increment(right: &[char], name: &[char]) -> Option<(String, Text)> {
     fullmatch(&[&cs(&format!(r"({NUMBER})\s*\+\s*{n}"))], 0, &right).map(|h| ("+".to_string(), grp(&right, &h, 1).unwrap().to_vec()))
 }
 
-fn writes(text: &[char], name: &[char]) -> bool {
+pub fn writes(text: &[char], name: &[char]) -> bool {
     let n = esc(name);
     re(&format!(r"(?<![\w.]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.]){n}\s*(?:\+\+|--)|(?:\+\+|--)\s*{n}\b|(?<!&)&\s*{n}\b")).search(text, 0).is_some()
 }
