@@ -56,7 +56,7 @@ struct Arm {
 }
 
 /// `_arms(clean, opening, end)`: `None` entries are default arms. Outer `None`: a `case` without a colon.
-fn arms_of(clean: &[char], opening: usize, end: usize) -> Option<Vec<Option<(usize, usize, usize)>>> {
+pub fn arms_of(clean: &[char], opening: usize, end: usize) -> Option<Vec<Option<(usize, usize, usize)>>> {
     let mut labels: Vec<(bool, usize, usize)> = vec![];
     let mut depth = 0i32;
     let mut at = opening + 1;
