@@ -25,3 +25,19 @@ The dependency graph has cycles and a few hubs everything imports: `integer_repa
 `csource` (823), `mips` (135), `local_flow` (79), `c_scan`, `line_scan`, `arm_block_support`, `m2cfix`. Port the hubs first, then
 the modules above them. Wave 2a: csource/c_scan/integer_abi/m2cfix; mips/mips_returns/mips_runtime/arm_block_support/...; the other
 modules whose dependencies are already done. Wave 2b: pattern_repairs and its dependencies, integer_repair_support, local_flow, line_scan.
+
+## Speed (measured 2026-11-29): the Rust twins are not faster than Python yet
+
+Timed through `_rust_core.call` against the Python function on fresh text (so `lru_cache` cannot help either side), 67,000-character function:
+
+| function | Python | Rust (before) | Rust (after cache + prefilter + buffer reuse) |
+|---|---|---|---|
+| `float_local_safety.unshadowed` | 7.3 ms | 47 ms | 14 ms |
+| `csource.find` | 0.65 ms | ~16 ms | 9.7 ms |
+| `csource._blank` | 0.21 ms | ~5 ms | 5.2 ms |
+
+The engine now caches compiled patterns, reuses its buffers across start positions and skips starts that the first instruction rules out
+(`pyre.rs::search_from`). CPython's `re` is still ahead: C-level literal-prefix search, and most text helpers are C `str` methods. The FFI
+(`_rust_core.call`) also re-encodes the whole text on every call. Porting more modules does not change this: the next speed work is in the engine
+(memchr-style first-char scan, one-pass/DFA fast paths for simple patterns) and in handing text across the FFI once. The packaged wheel
+does not ship the Rust library (see the packaging note in the repo's history), so installed copies run Python regardless.
