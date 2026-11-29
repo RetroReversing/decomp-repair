@@ -1,0 +1,133 @@
+"""Integration tests for Rust-only repair modules discovered via `registry`."""
+import pathlib
+
+import pytest
+
+from decomprepair import _rust_core, registry
+
+SRC = pathlib.Path(registry.__file__).parent
+
+RUST_ONLY_MODULES = (
+    "big_endian_narrow_read_type",
+    "callee_prototype_evidence",
+    "cursor_load_before_advance",
+    "float_compare_operand_flip",
+    "float_to_u32_collapse",
+    "linked_list_early_return",
+    "lwc1_cvt_int_table_load",
+    "pointer_stride_descale",
+    "volatile_busy_wait_or_loop",
+)
+
+
+@pytest.mark.skipif(not _rust_core.available(), reason="Rust core cdylib not built")
+def test_rust_only_modules_are_registered_without_python_twins():
+    for name in RUST_ONLY_MODULES:
+        assert not (SRC / f"{name}.py").exists(), f"{name} should be Rust-only"
+        repair = registry.get(name)
+        assert repair is not None, f"{name} missing from registry"
+        assert repair.rust_only is True
+        assert registry.problems(repair) == []
+
+
+@pytest.mark.skipif(not _rust_core.available(), reason="Rust core cdylib not built")
+def test_pointer_stride_descale_runs_via_registry():
+    src = (
+        "s32 func_test(void *arg0, f32 **arg1) {\n"
+        "    M2C_FIELD(arg0, f32 *, 0x5C) = (f32) **arg1;\n"
+        "    *arg1 += 4;\n"
+        "    return 0;\n"
+        "}\n"
+    )
+    out = registry.run("pointer_stride_descale", source=src, name="func_test")
+    assert any(fam == "pointer_stride_descale" and "*arg1 += 1;" in text for fam, text in out)
+
+
+@pytest.mark.skipif(not _rust_core.available(), reason="Rust core cdylib not built")
+def test_cursor_load_before_advance_runs_via_registry():
+    src = (
+        "s32 func_test(const void *arg0, s32 **arg1) {\n"
+        "    s32 *temp_v0;\n"
+        "    temp_v0 = *arg1;\n"
+        "    *arg1 = (s8 *) temp_v0 + 4;\n"
+        "    if (M2C_FIELD(arg0, const s32 *, 0x20) != 0) {\n"
+        "        *arg1 = (*temp_v0 * 4) + M2C_FIELD(arg0, const s32 *, 0x10);\n"
+        "    }\n"
+        "    return 0;\n"
+        "}\n"
+    )
+    out = registry.run("cursor_load_before_advance", source=src, name="func_test")
+    assert any("__cursor_val = *temp_v0;" in text and "const " not in text for _, text in out)
+
+
+@pytest.mark.skipif(not _rust_core.available(), reason="Rust core cdylib not built")
+def test_linked_list_early_return_runs_via_registry():
+    src = (
+        "void *func_test(void *arg0, s32 arg1) {\n"
+        "    void *var_a0 = arg0;\n"
+        "    void *var_v0 = NULL;\n"
+        "    if (var_a0 != NULL) {\n"
+        "loop_1:\n"
+        "        if (arg1 != M2C_FIELD(var_a0, s32 *, 4)) {\n"
+        "            var_a0 = M2C_FIELD(var_a0, void **, 0);\n"
+        "            var_v0 = NULL;\n"
+        "            if (var_a0 != NULL) {\n"
+        "                goto loop_1;\n"
+        "            }\n"
+        "        } else {\n"
+        "            var_v0 = var_a0;\n"
+        "        }\n"
+        "    }\n"
+        "    return var_v0;\n"
+        "}\n"
+    )
+    out = registry.run("linked_list_early_return", source=src, name="func_test")
+    assert any(fam == "linked_list_early_return" and "while (var_a0 != NULL)" in text for fam, text in out)
+
+
+@pytest.mark.skipif(not _rust_core.available(), reason="Rust core cdylib not built")
+def test_float_to_u32_collapse_runs_via_registry():
+    src = (
+        "void func_test(void *arg0) {\n"
+        "    f32 temp_fv1;\n"
+        "    u16 var_a1;\n"
+        "    temp_fv1 = M2C_FIELD(arg0, f32 *, 0x120);\n"
+        "    if (temp_fv1 >= 2.1474836e9f) {\n"
+        "        var_a1 = (s32) (temp_fv1 - 2.1474836e9f) | 0x80000000;\n"
+        "        func_80021BEC(arg0, var_a1 & 0xFFFF);\n"
+        "    } else {\n"
+        "        var_a1 = (s32) temp_fv1;\n"
+        "        func_80021BEC(arg0, var_a1 & 0xFFFF);\n"
+        "    }\n"
+        "}\n"
+    )
+    out = registry.run("float_to_u32_collapse", source=src, name="func_test")
+    assert any("(u32)temp_fv1 & 0xFFFF" in text for _, text in out)
+
+
+@pytest.mark.skipif(not _rust_core.available(), reason="Rust core cdylib not built")
+def test_other_rust_only_families_run_via_registry():
+    # lwc1_cvt_int_table_load
+    src_cvt = "f32 func_test(s32 idx) {\n    return *(f32 *)(D_8005B8F0 + idx);\n}\n"
+    out_cvt = registry.run("lwc1_cvt_int_table_load", source=src_cvt, name="func_test", asm="cvt.s.w $f0, $f0")
+    assert any("(f32)*(s32 *)" in text for _, text in out_cvt)
+
+    # big_endian_narrow_read_type
+    src_be = "void func_test(s32 a) {\n    u8 x = *(s32 *)(D_80085590 + a);\n}\n"
+    out_be = registry.run("big_endian_narrow_read_type", source=src_be, name="func_test")
+    assert any("*(u8 *)" in text for _, text in out_be)
+
+    # float_compare_operand_flip
+    src_fc = (
+        "s32 func_test(void *a, void *b) {\n"
+        "    if (!(M2C_FIELD(a, f32 *, 0x14) < M2C_FIELD(b, f32 *, 0x14))) return 0;\n"
+        "    return 1;\n"
+        "}\n"
+    )
+    out_fc = registry.run("float_compare_operand_flip", source=src_fc, name="func_test")
+    assert any("M2C_FIELD(a, f32 *, 0x14) > M2C_FIELD(b, f32 *, 0x14)" in text for _, text in out_fc)
+
+    # callee_prototype_evidence
+    src_cp = "void vec3f_xy_dist(void *, void *);\nvoid func_test(void) {\n    f32 unset_f0;\n    vec3f_xy_dist(a, b);\n}\n"
+    out_cp = registry.run("callee_prototype_evidence", source=src_cp, name="func_test", asm="")
+    assert any("f32 vec3f_xy_dist" in text and "unset_f0 = vec3f_xy_dist" in text for _, text in out_cp)

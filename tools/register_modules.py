@@ -8,7 +8,9 @@ folder = ROOT / "rust" / "src" / "modules"
 py_folder = ROOT / "src" / "decomprepair"
 files = sorted(p for p in folder.glob("*.rs") if p.stem not in ("mod", "fmt", "helpers"))
 names = [p.stem for p in files]  # every file is a module; only those with a `dispatch` answer moddiff's lines
-dispatching = [p.stem for p in files if "pub fn dispatch" in p.read_text()]
+texts = {p.stem: p.read_text() for p in files}
+dispatching = [n for n in names if "pub fn dispatch" in texts[n]]
+rust_only = [n for n in names if "pub const REPAIR_META" in texts[n]]
 out = ['''//! Rust twins of the library's repair modules, one file per module, named as the Python module is. Each public function
 //! answers what the Python function answers (tests/module_diff.py compares them); `None` means "arguments the Python
 //! reads in its own way (negative slices...)": the caller keeps the Python.
@@ -16,13 +18,24 @@ out = ['''//! Rust twins of the library's repair modules, one file per module, n
 
 pub mod fmt;
 mod helpers;
-pub use helpers::{cs, escape, rx};
+pub use helpers::{cs, encode_repair_meta, escape, rx, RustRepairMeta};
 ''']
 out += [f"pub mod {n};\n" for n in names]
 out.append('''
+/// Registry metadata for every Rust-only repair module (modules with `pub const REPAIR_META`).
+pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
+    &[
+''')
+out += [f"        &{n}::REPAIR_META,\n" for n in rust_only]
+out.append('''    ]
+}
+
 /// `moddiff`'s entry: `name` is `module.function`, `args` the line's tab-separated arguments (see `fmt` for decoding).
 /// `None`: not a ported function. A module's own `dispatch` answers `Some(answer)` for its functions.
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
+    if name == "__registry__.rust_only" {
+        return Some(fmt::list(rust_only_repairs(), |m| encode_repair_meta(m)));
+    }
     None
 ''')
 # a module answers only the names it owns (`module.function`): a dispatch that decodes arguments before it checks the
