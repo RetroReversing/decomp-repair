@@ -204,6 +204,36 @@ impl Random {
         Random::from_key(&key)
     }
 
+    /// `random.Random(seed)` for an int seed: `abs(seed)` as little-endian 32-bit words (`init_by_array`; 0 is `[0]`).
+    pub fn from_int(seed: i128) -> Random {
+        let mut v = seed.unsigned_abs();
+        let mut key: Vec<u32> = vec![];
+        while v > 0 {
+            key.push((v & 0xffff_ffff) as u32);
+            v >>= 32;
+        }
+        if key.is_empty() {
+            key.push(0);
+        }
+        Random::from_key(&key)
+    }
+
+    /// `getrandbits(k)` for `1 <= k <= 32`.
+    pub fn getrandbits(&mut self, k: u32) -> u32 {
+        self.genrand() >> (32 - k)
+    }
+
+    /// `_randbelow(n)` (the getrandbits rejection loop; `n >= 1`): what `choice` and `randrange` use.
+    pub fn randbelow(&mut self, n: usize) -> usize {
+        let k = usize::BITS - n.leading_zeros();
+        loop {
+            let r = self.getrandbits(k) as usize;
+            if r < n {
+                return r;
+            }
+        }
+    }
+
     fn genrand(&mut self) -> u32 {
         if self.index >= 624 {
             for k in 0..624 {
