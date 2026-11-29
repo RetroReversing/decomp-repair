@@ -26,6 +26,7 @@ pub mod adjacent_array_store_order;
 pub mod adjacent_byte_load_swap;
 pub mod adjacent_cast_store_swap;
 pub mod adjacent_halfword_fields;
+pub mod adjacent_word_load_swap;
 pub mod aliased_global_volatile;
 pub mod align_up_steps;
 pub mod aligned_relocation_names;
@@ -312,6 +313,7 @@ pub mod expanded_field_record_view;
 pub mod expression_locals;
 pub mod expression_recipes;
 pub mod expression_repairs;
+pub mod extern_ptr_to_array;
 pub mod far_record_members;
 pub mod field_array_base_local;
 pub mod field_chain_local_nest;
@@ -352,6 +354,7 @@ pub mod float_literal_local_stage;
 pub mod float_literal_locals;
 pub mod float_local_merge;
 pub mod float_local_safety;
+pub mod float_mul_operand_swap;
 pub mod float_negation_branch_order;
 pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
@@ -911,6 +914,7 @@ pub mod record_slot_rows;
 pub mod record_slot_stores;
 pub mod record_store_run_order;
 pub mod record_store_swap;
+pub mod redundant_cvt_s_w_drop;
 pub mod region_local_split;
 pub mod register_carrier_repairs;
 pub mod register_repairs;
@@ -947,6 +951,7 @@ pub mod rotated_cursor_inline;
 pub mod round_up_steps;
 pub mod row_loop_param_copies;
 pub mod row_pointer_inline;
+pub mod s16_store_sign_extend;
 pub mod saved_register_argument_repairs;
 pub mod scalar_reload_volatile_repairs;
 pub mod scaled_byte_table;
@@ -1006,6 +1011,7 @@ pub mod sibling_return_store;
 pub mod sibling_symbol_offset_read;
 pub mod sign_bias_block_divide;
 pub mod sign_bias_shift_divide;
+pub mod signed_byte_const_to_u8;
 pub mod signed_division_repairs;
 pub mod signed_postdec_counter;
 pub mod signed_row_address;
@@ -1231,15 +1237,21 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
     &[
         &add_base_after_offset_const::REPAIR_META,
         &adjacent_byte_load_swap::REPAIR_META,
+        &adjacent_word_load_swap::REPAIR_META,
         &big_endian_narrow_read_type::REPAIR_META,
         &callee_prototype_evidence::REPAIR_META,
         &cursor_load_before_advance::REPAIR_META,
+        &extern_ptr_to_array::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
+        &float_mul_operand_swap::REPAIR_META,
         &float_to_u32_collapse::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
         &mips_break_code::REPAIR_META,
         &pointer_stride_descale::REPAIR_META,
+        &redundant_cvt_s_w_drop::REPAIR_META,
+        &s16_store_sign_extend::REPAIR_META,
+        &signed_byte_const_to_u8::REPAIR_META,
         &signed_zero_compare_flip::REPAIR_META,
         &volatile_busy_wait_or_loop::REPAIR_META,
     ]
@@ -1272,6 +1284,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("adjacent_byte_load_swap.") { adjacent_byte_load_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_cast_store_swap.") { adjacent_cast_store_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_halfword_fields.") { adjacent_halfword_fields::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("adjacent_word_load_swap.") { adjacent_word_load_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aliased_global_volatile.") { aliased_global_volatile::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("align_up_steps.") { align_up_steps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aligned_relocation_names.") { aligned_relocation_names::dispatch(name, args) } else { None })
@@ -1557,6 +1570,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("expression_locals.") { expression_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("expression_recipes.") { expression_recipes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("expression_repairs.") { expression_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("extern_ptr_to_array.") { extern_ptr_to_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_array_base_local.") { field_array_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_chain_local_nest.") { field_chain_local_nest::dispatch(name, args) } else { None })
@@ -1597,6 +1611,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_literal_locals.") { float_literal_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_local_merge.") { float_local_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_local_safety.") { float_local_safety::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_mul_operand_swap.") { float_mul_operand_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_branch_order.") { float_negation_branch_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_cast_order.") { float_negation_cast_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
@@ -2153,6 +2168,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("record_slot_stores.") { record_slot_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_store_run_order.") { record_store_run_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_store_swap.") { record_store_swap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("redundant_cvt_s_w_drop.") { redundant_cvt_s_w_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("region_local_split.") { region_local_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("register_carrier_repairs.") { register_carrier_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("register_repairs.") { register_repairs::dispatch(name, args) } else { None })
@@ -2189,6 +2205,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("round_up_steps.") { round_up_steps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_loop_param_copies.") { row_loop_param_copies::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_pointer_inline.") { row_pointer_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("s16_store_sign_extend.") { s16_store_sign_extend::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("saved_register_argument_repairs.") { saved_register_argument_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_reload_volatile_repairs.") { scalar_reload_volatile_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_byte_table.") { scaled_byte_table::dispatch(name, args) } else { None })
@@ -2248,6 +2265,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("sibling_symbol_offset_read.") { sibling_symbol_offset_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sign_bias_block_divide.") { sign_bias_block_divide::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sign_bias_shift_divide.") { sign_bias_shift_divide::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("signed_byte_const_to_u8.") { signed_byte_const_to_u8::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("signed_division_repairs.") { signed_division_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("signed_postdec_counter.") { signed_postdec_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("signed_row_address.") { signed_row_address::dispatch(name, args) } else { None })
