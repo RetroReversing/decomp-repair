@@ -272,6 +272,8 @@ pub mod continue_step_guard;
 pub mod conversion_local_inline;
 pub mod conversion_scheduling_repairs;
 pub mod coordinate_assignment_order;
+pub mod coordinate_object_offset;
+pub mod coordinate_record_index;
 pub mod copy_back_drop;
 pub mod copy_back_repairs;
 pub mod copy_compare_fence;
@@ -439,6 +441,7 @@ pub mod float_pun_depun;
 pub mod float_record_copy_repairs;
 pub mod float_square_load_inline;
 pub mod float_stack_call_reuse;
+pub mod float_sum_split;
 pub mod float_sum_store_fence;
 pub mod float_to_u32_collapse;
 pub mod float_triple_struct_copy;
@@ -691,6 +694,7 @@ pub mod loop_counter_own;
 pub mod loop_counter_roles_repairs;
 pub mod loop_counter_unify;
 pub mod loop_depth_tie_repairs;
+pub mod loop_else_break;
 pub mod loop_entry_reload;
 pub mod loop_exit_assign_sink;
 pub mod loop_exit_cse_forms;
@@ -725,6 +729,7 @@ pub mod loop_tail_update_order_repairs;
 pub mod loop_top_label_repairs;
 pub mod loop_top_test_scope;
 pub mod loop_vector_shapes;
+pub mod loop_weight_repairs;
 pub mod loop_zero_call_argument;
 pub mod lost_store_restore;
 pub mod low_field_step;
@@ -1085,6 +1090,7 @@ pub mod reloaded_global_repairs;
 pub mod relocated_byte_table;
 pub mod remask_volatile;
 pub mod renamed_callee_refresh;
+pub mod reorder_shared_label_cases;
 pub mod repair_localisation;
 pub mod repair_preflight;
 pub mod repair_source_view;
@@ -1107,6 +1113,7 @@ pub mod returned_flag_repairs;
 pub mod returned_gfx_cursor;
 pub mod returned_register_local;
 pub mod returns_to_result_local;
+pub mod reuse_measured_index;
 pub mod rmw_compound_temp;
 pub mod rmw_result_local;
 pub mod rmw_run_load_fence;
@@ -1128,6 +1135,7 @@ pub mod scaled_store_address_local;
 pub mod scan_postinc_while;
 pub mod scheduling_repairs;
 pub mod scheduling_scope;
+pub mod scope_topology_repairs;
 pub mod scoped_byte_read_call;
 pub mod scoped_byte_slot_index;
 pub mod scoped_cursor_entry;
@@ -1412,11 +1420,13 @@ pub mod wave13a_args;
 pub mod wave21a_util;
 pub mod wave24a_util;
 pub mod wave25a_util;
+pub mod wave31a_util;
 pub mod wave3_i_util;
 pub mod wave3_m_util;
 pub mod wave5_l_util;
 pub mod wave6m_util;
 pub mod wave7_i_util;
+pub mod weight_ladder_trim;
 pub mod wide_constant_shift_split;
 pub mod wide_pair_value;
 pub mod wide_return_prototype;
@@ -1734,6 +1744,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("conversion_local_inline.") { conversion_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conversion_scheduling_repairs.") { conversion_scheduling_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("coordinate_assignment_order.") { coordinate_assignment_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("coordinate_object_offset.") { coordinate_object_offset::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("coordinate_record_index.") { coordinate_record_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_drop.") { copy_back_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_repairs.") { copy_back_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_compare_fence.") { copy_compare_fence::dispatch(name, args) } else { None })
@@ -1900,6 +1912,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_record_copy_repairs.") { float_record_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_square_load_inline.") { float_square_load_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_stack_call_reuse.") { float_stack_call_reuse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_sum_split.") { float_sum_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_sum_store_fence.") { float_sum_store_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_to_u32_collapse.") { float_to_u32_collapse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_triple_struct_copy.") { float_triple_struct_copy::dispatch(name, args) } else { None })
@@ -2151,6 +2164,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_counter_roles_repairs.") { loop_counter_roles_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_unify.") { loop_counter_unify::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_depth_tie_repairs.") { loop_depth_tie_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_else_break.") { loop_else_break::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_entry_reload.") { loop_entry_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_exit_assign_sink.") { loop_exit_assign_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_exit_cse_forms.") { loop_exit_cse_forms::dispatch(name, args) } else { None })
@@ -2184,6 +2198,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_top_label_repairs.") { loop_top_label_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_top_test_scope.") { loop_top_test_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_vector_shapes.") { loop_vector_shapes::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_weight_repairs.") { loop_weight_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_zero_call_argument.") { loop_zero_call_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("lost_store_restore.") { lost_store_restore::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("low_field_step.") { low_field_step::dispatch(name, args) } else { None })
@@ -2543,6 +2558,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("relocated_byte_table.") { relocated_byte_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("remask_volatile.") { remask_volatile::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("renamed_callee_refresh.") { renamed_callee_refresh::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reorder_shared_label_cases.") { reorder_shared_label_cases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repair_localisation.") { repair_localisation::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repair_preflight.") { repair_preflight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repair_source_view.") { repair_source_view::dispatch(name, args) } else { None })
@@ -2565,6 +2581,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("returned_gfx_cursor.") { returned_gfx_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returned_register_local.") { returned_register_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returns_to_result_local.") { returns_to_result_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reuse_measured_index.") { reuse_measured_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_compound_temp.") { rmw_compound_temp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_result_local.") { rmw_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_run_load_fence.") { rmw_run_load_fence::dispatch(name, args) } else { None })
@@ -2586,6 +2603,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("scan_postinc_while.") { scan_postinc_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scheduling_repairs.") { scheduling_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scheduling_scope.") { scheduling_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scope_topology_repairs.") { scope_topology_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scoped_byte_read_call.") { scoped_byte_read_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scoped_byte_slot_index.") { scoped_byte_slot_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scoped_cursor_entry.") { scoped_cursor_entry::dispatch(name, args) } else { None })
@@ -2864,6 +2882,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("walk_reentry_repairs.") { walk_reentry_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("walk_shape_repairs.") { walk_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("walked_matrix_product.") { walked_matrix_product::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("weight_ladder_trim.") { weight_ladder_trim::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("wide_constant_shift_split.") { wide_constant_shift_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("wide_pair_value.") { wide_pair_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("wide_return_prototype.") { wide_return_prototype::dispatch(name, args) } else { None })
