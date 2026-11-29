@@ -17,7 +17,7 @@ const LIMIT: usize = 24;
 const FAM: [&str; 5] = ["pointer_load_inline", "pointer_conditional_load_inline", "pointer_call_staging", "pointer_local_reuse", "paired_pointer_declarations"];
 type Out = Vec<(&'static str, Text)>;
 /// A macro: its parameter list text (`None`: object-like) and its body.
-type Macros = Vec<(Text, Option<Text>, Text)>;
+pub type Macros = Vec<(Text, Option<Text>, Text)>;
 
 fn cat(parts: &[&[char]]) -> Text {
     parts.iter().flat_map(|p| p.iter().copied()).collect()
@@ -76,7 +76,7 @@ fn declarations(part: &View, nested: bool) -> Vec<Decl> {
     result
 }
 
-fn qualified_types(text: &[char]) -> BTreeSet<Text> {
+pub fn qualified_types(text: &[char]) -> BTreeSet<Text> {
     let mut qualified: BTreeSet<Text> = BTreeSet::new();
     let mut dependencies: Vec<(Text, BTreeSet<Text>)> = vec![];
     let volatile = re(r"\bvolatile\b");
@@ -123,7 +123,7 @@ fn qualified_types(text: &[char]) -> BTreeSet<Text> {
 }
 
 /// `context(source, name, header, nested=False)`: `None` for `(None, [], {})`.
-fn context(source: &[char], name: &[char], header: &[char], nested: bool) -> Option<(View, Vec<Decl>, Macros)> {
+pub fn context(source: &[char], name: &[char], header: &[char], nested: bool) -> Option<(View, Vec<Decl>, Macros)> {
     let part = view(source, name)?;
     if re(r"\b(?:volatile|asm|__asm__|setjmp|longjmp)\b").search(&part.clean, 0).is_some() {
         return None;
@@ -172,7 +172,7 @@ fn context(source: &[char], name: &[char], header: &[char], nested: bool) -> Opt
     Some((part, pointers, definitions))
 }
 
-fn pure(expression: &[char], macros: &Macros, depth: usize) -> bool {
+pub fn pure(expression: &[char], macros: &Macros, depth: usize) -> bool {
     if depth > 3 || re(r"[=;{}?:#]|\+\+|--|\b(?:volatile|sizeof|typeof)\b").search(expression, 0).is_some() {
         return false;
     }
@@ -493,7 +493,7 @@ fn call_stages(source: &[char], name: &[char], header: &[char]) -> Result<Out, B
     Ok(out)
 }
 
-fn initialized(flow: &Flow, variable: &[char]) -> bool {
+pub fn initialized(flow: &Flow, variable: &[char]) -> bool {
     if flow.entry.is_none() {
         return false;
     }
@@ -530,7 +530,7 @@ fn initialized(flow: &Flow, variable: &[char]) -> bool {
     ordered.iter().all(|&i| !flow.nodes[i].uses.contains(variable) || incoming[i])
 }
 
-fn reuse(source: &[char], name: &[char], header: &[char]) -> Result<Out, Bail> {
+pub fn reuse(source: &[char], name: &[char], header: &[char]) -> Result<Out, Bail> {
     let Some((part, ds, _)) = context(source, name, header, false) else { return Ok(vec![]) };
     let Some(flow) = flow_of(source, name, &ds)? else { return Ok(vec![]) };
     let ds: Vec<&Decl> = ds.iter().filter(|d| initialized(&flow, d.name(&part))).collect();

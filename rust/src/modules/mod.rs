@@ -33,6 +33,7 @@ pub mod aligned_relocation_names;
 pub mod alternating_rmw_locals;
 pub mod argument_comma_store;
 pub mod argument_loop_split;
+pub mod argument_mask_repairs;
 pub mod argument_spill_tail;
 pub mod argument_weight_scope;
 pub mod arm_accumulate_join;
@@ -261,6 +262,7 @@ pub mod constant_term_stage;
 pub mod continue_step_guard;
 pub mod conversion_local_inline;
 pub mod conversion_scheduling_repairs;
+pub mod coordinate_assignment_order;
 pub mod copy_back_drop;
 pub mod copy_back_repairs;
 pub mod copy_compare_fence;
@@ -369,6 +371,7 @@ pub mod field_increment_reread;
 pub mod field_load_hoist_repairs;
 pub mod field_mask_defer;
 pub mod field_offsets;
+pub mod field_order_repairs;
 pub mod field_read_condition_local;
 pub mod field_rmw_bitfield;
 pub mod field_struct_view_repairs;
@@ -552,6 +555,7 @@ pub mod ido_indirect_event;
 pub mod immediate_scratch_inline;
 pub mod increment_expression_repairs;
 pub mod increment_old_value_copy;
+pub mod independent_address_repairs;
 pub mod index_2d_flatten;
 pub mod index_shift_spelling;
 pub mod index_slot_addresses_first;
@@ -722,6 +726,7 @@ pub mod masked_counter_guard_for;
 pub mod masked_counter_repairs;
 pub mod masked_flag_test_repairs;
 pub mod masked_loop_copy;
+pub mod masked_object_offset;
 pub mod masked_range_equalities;
 pub mod masked_reads_narrow;
 pub mod masked_reuse_repairs;
@@ -977,6 +982,7 @@ pub mod pointer_byte_offset;
 pub mod pointer_cast_repairs;
 pub mod pointer_index_carrier;
 pub mod pointer_index_int_form;
+pub mod pointer_local_reuse_lane;
 pub mod pointer_pair_loop;
 pub mod pointer_pair_repairs;
 pub mod pointer_relay_copy;
@@ -1106,6 +1112,7 @@ pub mod shared_float_store_branch;
 pub mod shared_fp_return_repairs;
 pub mod shared_global_round;
 pub mod shared_guard_call_switch;
+pub mod shared_offset_repairs;
 pub mod shared_operand_remainders;
 pub mod shared_operand_stage;
 pub mod shared_product_local;
@@ -1310,6 +1317,7 @@ pub mod unaligned_word_memcpy;
 pub mod uncached_read_repairs;
 pub mod unguarded_do_for;
 pub mod union_overhang_trim;
+pub mod union_pointer_reuse;
 pub mod unit_term_product;
 pub mod unknown32_float_repairs;
 pub mod unknown_symbol_offset_repairs;
@@ -1353,6 +1361,7 @@ pub mod wave10_p_util;
 pub mod wave13_c_util;
 pub mod wave13a_args;
 pub mod wave21a_util;
+pub mod wave25a_util;
 pub mod wave3_i_util;
 pub mod wave3_m_util;
 pub mod wave5_l_util;
@@ -1385,6 +1394,7 @@ pub mod zero_guard_while;
 pub mod zero_index_member;
 pub mod zero_result_dead_guard;
 pub mod zero_running_max;
+pub mod zero_test_repairs;
 
 /// Registry metadata for every Rust-only repair module (modules with `pub const REPAIR_META`).
 pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
@@ -1435,6 +1445,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("alternating_rmw_locals.") { alternating_rmw_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_comma_store.") { argument_comma_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_loop_split.") { argument_loop_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("argument_mask_repairs.") { argument_mask_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_spill_tail.") { argument_spill_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_weight_scope.") { argument_weight_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_accumulate_join.") { arm_accumulate_join::dispatch(name, args) } else { None })
@@ -1663,6 +1674,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("continue_step_guard.") { continue_step_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conversion_local_inline.") { conversion_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conversion_scheduling_repairs.") { conversion_scheduling_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("coordinate_assignment_order.") { coordinate_assignment_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_drop.") { copy_back_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_repairs.") { copy_back_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_compare_fence.") { copy_compare_fence::dispatch(name, args) } else { None })
@@ -1770,6 +1782,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("field_load_hoist_repairs.") { field_load_hoist_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_mask_defer.") { field_mask_defer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_offsets.") { field_offsets::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("field_order_repairs.") { field_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_read_condition_local.") { field_read_condition_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_rmw_bitfield.") { field_rmw_bitfield::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_struct_view_repairs.") { field_struct_view_repairs::dispatch(name, args) } else { None })
@@ -1953,6 +1966,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("immediate_scratch_inline.") { immediate_scratch_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("increment_expression_repairs.") { increment_expression_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("increment_old_value_copy.") { increment_old_value_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("independent_address_repairs.") { independent_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_2d_flatten.") { index_2d_flatten::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_shift_spelling.") { index_shift_spelling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_slot_addresses_first.") { index_slot_addresses_first::dispatch(name, args) } else { None })
@@ -2121,6 +2135,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("masked_counter_repairs.") { masked_counter_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_flag_test_repairs.") { masked_flag_test_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_loop_copy.") { masked_loop_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("masked_object_offset.") { masked_object_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_range_equalities.") { masked_range_equalities::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_reads_narrow.") { masked_reads_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_reuse_repairs.") { masked_reuse_repairs::dispatch(name, args) } else { None })
@@ -2376,6 +2391,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("pointer_cast_repairs.") { pointer_cast_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_index_carrier.") { pointer_index_carrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_index_int_form.") { pointer_index_int_form::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("pointer_local_reuse_lane.") { pointer_local_reuse_lane::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_pair_loop.") { pointer_pair_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_pair_repairs.") { pointer_pair_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_relay_copy.") { pointer_relay_copy::dispatch(name, args) } else { None })
@@ -2504,6 +2520,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_fp_return_repairs.") { shared_fp_return_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_global_round.") { shared_global_round::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_guard_call_switch.") { shared_guard_call_switch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_offset_repairs.") { shared_offset_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_operand_remainders.") { shared_operand_remainders::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_operand_stage.") { shared_operand_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_product_local.") { shared_product_local::dispatch(name, args) } else { None })
@@ -2708,6 +2725,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("uncached_read_repairs.") { uncached_read_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unguarded_do_for.") { unguarded_do_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("union_overhang_trim.") { union_overhang_trim::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("union_pointer_reuse.") { union_pointer_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unit_term_product.") { unit_term_product::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unknown32_float_repairs.") { unknown32_float_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unknown_symbol_offset_repairs.") { unknown_symbol_offset_repairs::dispatch(name, args) } else { None })
@@ -2774,4 +2792,5 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("zero_index_member.") { zero_index_member::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_result_dead_guard.") { zero_result_dead_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_running_max.") { zero_running_max::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("zero_test_repairs.") { zero_test_repairs::dispatch(name, args) } else { None })
 }
