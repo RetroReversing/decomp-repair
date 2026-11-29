@@ -28,7 +28,7 @@ fn width_of(op: &str) -> &'static str {
 fn st(t: &[char]) -> String { t.iter().collect() }
 fn esc(t: &str) -> String { escape(&cs(t)).iter().collect() }
 
-fn accesses(asm: &[char], symbol: &str) -> Vec<&'static str> {
+pub fn accesses(asm: &[char], symbol: &str) -> Vec<&'static str> {
     re(&format!(r"\b{OPS}\s+\$\w+\s*,\s*%lo\(\s*{}\s*\)", esc(symbol))).find_all(asm).iter()
         .map(|h| width_of(&st(grp(asm, h, 1).unwrap()))).collect()
 }
