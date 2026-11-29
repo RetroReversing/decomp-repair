@@ -27,11 +27,8 @@ fn is_loop(kind: &str) -> bool {
 pub struct Part {
     pub block: bool,
     pub list: usize,
-<<<<<<< HEAD
     pub open: usize,
     pub close: usize,
-=======
->>>>>>> feat/rust-modules-26A
 }
 
 pub struct St {
