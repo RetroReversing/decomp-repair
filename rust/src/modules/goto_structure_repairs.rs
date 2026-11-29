@@ -737,7 +737,7 @@ fn collapse(t: &[char]) -> Text {
     out
 }
 
-fn continuation(a: &Arena, source: &[char], trail: &[TI]) -> Vec<Text> {
+pub fn continuation(a: &Arena, source: &[char], trail: &[TI]) -> Vec<Text> {
     let mut rest: Vec<Text> = vec![];
     for depth in (0..trail.len()).rev() {
         let ti = trail[depth];
