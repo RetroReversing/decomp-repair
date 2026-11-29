@@ -1,0 +1,9 @@
+extern_size_widen
+pointer_run_helper
+byte_table_record_locals
+counter_increment_split
+walked_matrix_product
+clamp_store_helper
+spilled_invariant_repairs
+float_hold_reuse_repairs
+lookup_loop_inline
