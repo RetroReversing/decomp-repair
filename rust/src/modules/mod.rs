@@ -246,6 +246,7 @@ pub mod counter_product_cast;
 pub mod counter_resume_loop;
 pub mod csource;
 pub mod cursor_advance_first;
+pub mod cursor_base_index_loop;
 pub mod cursor_join_word_arms;
 pub mod cursor_offset_rebase;
 pub mod cursor_read_after_store;
@@ -1458,6 +1459,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("counter_resume_loop.") { counter_resume_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("csource.") { csource::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_advance_first.") { cursor_advance_first::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("cursor_base_index_loop.") { cursor_base_index_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_join_word_arms.") { cursor_join_word_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_offset_rebase.") { cursor_offset_rebase::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_read_after_store.") { cursor_read_after_store::dispatch(name, args) } else { None })
