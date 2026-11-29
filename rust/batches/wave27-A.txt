@@ -1,0 +1,9 @@
+integer_constant_repairs
+identity_lifetime_repairs
+allocator_shape_repairs
+identical_float_guard
+scalar_storage_reuse
+chain_arm_check_goto
+later_local_repairs
+component_index_repairs
+dispatch_specialization
