@@ -41,7 +41,7 @@ fn identifiers(t: &[char]) -> BTreeSet<Text> {
     re(IDENT).find_all(t).iter().map(|m| group(t, m, 0).to_vec()).collect()
 }
 
-fn code_lines(asm: &[char]) -> Vec<Text> {
+pub fn code_lines(asm: &[char]) -> Vec<Text> {
     let comment = re(r"/\*.*?\*/");
     let label = re(&format!(r"{IDENT}:"));
     let mut out = vec![];
@@ -183,7 +183,7 @@ fn declarations(outside: &[char]) -> Vec<Hit> {
         .collect()
 }
 
-fn kind_of(ty: &[char]) -> Text {
+pub fn kind_of(ty: &[char]) -> Text {
     let squashed = squash(ty);
     let t = strip(&squashed);
     sub(&re(r"\s*\*$"), t, &cs(" *"))
