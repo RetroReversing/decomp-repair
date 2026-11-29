@@ -27,10 +27,10 @@ fn count(t: &[char], c: char) -> usize {
 }
 
 /// `(type text, start, stop, is a lone `type name;`)`.
-type Entry = (Text, usize, usize, bool);
+pub type Entry = (Text, usize, usize, bool);
 
 /// `_declared(text)`: `name -> entries`.
-fn declared(text: &[char]) -> BTreeMap<Text, Vec<Entry>> {
+pub fn declared(text: &[char]) -> BTreeMap<Text, Vec<Entry>> {
     let pattern = re(&format!(
         r"(?:^|(?<=[;{{}}]))\s*(?P<type>(?:(?:register|unsigned|signed|struct|union|enum|const|volatile)\s+)*(?!(?:return|goto|else|case|do)\b){IDENT}(?:\s+|\s*\*[\s*]*))(?P<name>{IDENT})\s*(?=[;=\[,])"
     ));
@@ -96,7 +96,7 @@ struct Made {
 }
 
 /// `_parameters`, in the dict's insertion order (a repeated name keeps its first place and takes the last type).
-fn parameters(clean: &[char], start: usize, opening: usize, name: &[char]) -> Vec<(Text, Text)> {
+pub fn parameters(clean: &[char], start: usize, opening: usize, name: &[char]) -> Vec<(Text, Text)> {
     let head = slice(clean, start, opening);
     let Some(found) = re(&format!(r"\b{}\s*\((?P<list>[^)]*)\)\s*$", esc(name))).search(head, 0) else { return vec![] };
     let list = group(head, &found, 1);
