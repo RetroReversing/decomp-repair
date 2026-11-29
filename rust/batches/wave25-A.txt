@@ -1,0 +1,9 @@
+pointer_local_reuse_lane
+union_pointer_reuse
+masked_object_offset
+coordinate_assignment_order
+independent_address_repairs
+shared_offset_repairs
+argument_mask_repairs
+zero_test_repairs
+field_order_repairs
