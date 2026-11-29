@@ -11,7 +11,7 @@ fn g(t: &[char]) -> String {
     t.iter().collect()
 }
 
-fn cast_re() -> crate::pyre::Regex {
+pub fn cast_re() -> crate::pyre::Regex {
     re(&format!(
         r"\(\s*(?:const\s+)?(?:(?:(?:unsigned|signed)(?:\s+(?:char|short|int|long))*|struct\s+{IDENT}|[su](?:8|16|32|64)|u?int(?:8|16|32|64|ptr)_t|size_t|char|short|int|long|float|double|f32|f64|void)[\s*]*|{IDENT}\s*\*[\s*]*)\)"
     ))
