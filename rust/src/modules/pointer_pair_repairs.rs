@@ -493,7 +493,7 @@ fn call_stages(source: &[char], name: &[char], header: &[char]) -> Result<Out, B
     Ok(out)
 }
 
-fn initialized(flow: &Flow, variable: &[char]) -> bool {
+pub fn initialized(flow: &Flow, variable: &[char]) -> bool {
     if flow.entry.is_none() {
         return false;
     }
