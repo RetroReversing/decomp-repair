@@ -15,7 +15,7 @@ type Text = Vec<char>;
 type Caps = Vec<Option<usize>>;
 const FAMILY: &str = "indexed_symbol_records";
 const TAG: &str = "IndexedRow";
-const SYMBOL: &str = "D_[0-9A-Fa-f]{8}";
+pub const SYMBOL: &str = "D_[0-9A-Fa-f]{8}";
 
 fn size(kind: &str) -> Option<i128> {
     Some(match kind {
@@ -89,12 +89,12 @@ fn int0(s: &str) -> Result<i128, ()> {
     s.parse::<i128>().map_err(|_| ())
 }
 
-fn wrapped(text: &[char]) -> bool {
+pub fn wrapped(text: &[char]) -> bool {
     text.first() == Some(&'(') && close(text, 0, '(', ')') == Some(text.len())
 }
 
 /// `_split(text, operator)`: split at the top-level `operator` (`+` or `*`).
-fn split(text: &[char], operator: &str) -> Vec<Text> {
+pub fn split(text: &[char], operator: &str) -> Vec<Text> {
     let (mut parts, mut depth, mut last) = (vec![], 0i64, 0usize);
     for f in re(r"[()\[\]]|\+\+|\+|\*").find_all(text) {
         let (a, b) = (f[0].unwrap(), f[1].unwrap());
@@ -112,11 +112,11 @@ fn split(text: &[char], operator: &str) -> Vec<Text> {
     parts
 }
 
-type Temps = Vec<(Text, Vec<(usize, Text)>)>;
-type Terms = (Vec<Text>, i128, Vec<(Text, i128)>);
+pub type Temps = Vec<(Text, Vec<(usize, Text)>)>;
+pub type Terms = (Vec<Text>, i128, Vec<(Text, i128)>);
 
 /// `_terms(text, temps, at, seen)`.
-fn terms(text: &[char], temps: &Temps, at: usize, seen: &[Text]) -> Result<Option<Terms>, ()> {
+pub fn terms(text: &[char], temps: &Temps, at: usize, seen: &[Text]) -> Result<Option<Terms>, ()> {
     let text = strip(text);
     let parts = split(text, "+");
     if parts.len() > 1 {
@@ -200,7 +200,7 @@ fn type_of(address: i128, cast: &Option<Text>, widths: &[(i128, BTreeSet<String>
 }
 
 /// `_offset_temps(text, blank)`: the counter's carried byte offsets written as `(i * S)`.
-fn offset_temps(text: &[char], blank_text: &[char]) -> (Text, Vec<(Text, Text, Text)>) {
+pub fn offset_temps(text: &[char], blank_text: &[char]) -> (Text, Vec<(Text, Text, Text)>) {
     let mut found: Vec<(Text, Text, Text)> = vec![];
     let step_re = pr_m(r"\b($ID)[ \t]*\+=[ \t]*1;\s*($ID)[ \t]*=[ \t]*\1[ \t]*\*[ \t]*(\d+);");
     for step in step_re.find_all(blank_text) {

@@ -61,7 +61,7 @@ fn covered(clean: &[char], blocks: &[(usize, usize)], name: &str, sequence: &[us
     true
 }
 
-fn loops_of(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
+pub fn loops_of(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
     let mut result = vec![];
     let region = slice(clean, opening, end);
     for lp in re(r"\b(?:do|while|for)\b").find_all(region) {
@@ -90,7 +90,7 @@ fn loops_of(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn dead(clean: &[char], end: usize, blocks: &[(usize, usize)], loops: &[(usize, usize)], name: &str, stop: usize, start: usize) -> bool {
+pub fn dead(clean: &[char], end: usize, blocks: &[(usize, usize)], loops: &[(usize, usize)], name: &str, stop: usize, start: usize) -> bool {
     let later = mentions(clean, name, stop, end);
     let inner: Vec<&(usize, usize)> = loops.iter().filter(|lp| lp.0 <= start && start < lp.1).collect();
     let paths: Vec<Vec<usize>> = if let Some(lp) = inner.iter().min_by_key(|lp| lp.1 - lp.0) {

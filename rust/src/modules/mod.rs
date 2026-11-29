@@ -135,6 +135,7 @@ pub mod call_pair_order_load_sink;
 pub mod call_pair_order_peers;
 pub mod call_pointer_argument_precompute;
 pub mod call_pointer_dead_temp;
+pub mod call_product_stage;
 pub mod call_result_argument_reuse;
 pub mod call_result_arm_local;
 pub mod call_result_carrier_reuse;
@@ -259,6 +260,7 @@ pub mod counter_derived_loop_offset;
 pub mod counter_offset_local;
 pub mod counter_product_cast;
 pub mod counter_resume_loop;
+pub mod counter_step_after_reader;
 pub mod csource;
 pub mod cursor_advance_first;
 pub mod cursor_base_index_loop;
@@ -369,6 +371,7 @@ pub mod float_constant_loop_pin;
 pub mod float_cube_square_stage;
 pub mod float_difference_locals;
 pub mod float_field_multiply_stage;
+pub mod float_global_array_read;
 pub mod float_literal_chain;
 pub mod float_literal_global;
 pub mod float_literal_local_stage;
@@ -702,6 +705,7 @@ pub mod measured_conditional_call_stage;
 pub mod measured_conditional_flag_owner;
 pub mod measured_control_flow;
 pub mod measured_cursor_loop_tail;
+pub mod measured_draft_shapes;
 pub mod measured_event_frame_capture;
 pub mod measured_field_base_lifetimes;
 pub mod measured_flag_reload;
@@ -877,6 +881,7 @@ pub mod offset_base_local_repairs;
 pub mod offset_cursor_indexed_loop;
 pub mod offset_store_order;
 pub mod offset_symbol_split;
+pub mod old_value_save_compound;
 pub mod once_flag_volatile;
 pub mod opaque_pointer_copy_fold;
 pub mod opaque_symbol_base;
@@ -1149,8 +1154,10 @@ pub mod structure_return_repairs;
 pub mod subscript_row_stage;
 pub mod subtable_base_offset;
 pub mod sum_before_store_run;
+pub mod sunk_store_pair_order;
 pub mod switch_arm_accumulate;
 pub mod switch_arm_helper;
+pub mod switch_arm_return_helpers;
 pub mod switch_arm_tail_hoist;
 pub mod switch_bias_unfold;
 pub mod switch_byte_mask;
@@ -1179,6 +1186,7 @@ pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbol_low_half_offset;
 pub mod symbol_offset_base_inline;
+pub mod symbol_row_arrays;
 pub mod symbol_run_array;
 pub mod symbol_run_pointer;
 pub mod symbol_stack_block_copy;
@@ -1188,6 +1196,7 @@ pub mod symbols;
 pub mod table_base_local;
 pub mod table_base_stage;
 pub mod table_cursor_index;
+pub mod table_read_statement_slide;
 pub mod table_slot_self_stage;
 pub mod table_sum_subscript;
 pub mod tail_call_arm_repairs;
@@ -1436,6 +1445,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_pair_order_peers.") { call_pair_order_peers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_pointer_argument_precompute.") { call_pointer_argument_precompute::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_pointer_dead_temp.") { call_pointer_dead_temp::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_product_stage.") { call_product_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_result_argument_reuse.") { call_result_argument_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_result_arm_local.") { call_result_arm_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_result_carrier_reuse.") { call_result_carrier_reuse::dispatch(name, args) } else { None })
@@ -1560,6 +1570,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("counter_offset_local.") { counter_offset_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_product_cast.") { counter_product_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_resume_loop.") { counter_resume_loop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("counter_step_after_reader.") { counter_step_after_reader::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("csource.") { csource::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_advance_first.") { cursor_advance_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_base_index_loop.") { cursor_base_index_loop::dispatch(name, args) } else { None })
@@ -1669,6 +1680,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_cube_square_stage.") { float_cube_square_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_difference_locals.") { float_difference_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_field_multiply_stage.") { float_field_multiply_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_global_array_read.") { float_global_array_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_literal_chain.") { float_literal_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_literal_global.") { float_literal_global::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_literal_local_stage.") { float_literal_local_stage::dispatch(name, args) } else { None })
@@ -2000,6 +2012,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_conditional_flag_owner.") { measured_conditional_flag_owner::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_control_flow.") { measured_control_flow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_cursor_loop_tail.") { measured_cursor_loop_tail::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_draft_shapes.") { measured_draft_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_event_frame_capture.") { measured_event_frame_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_field_base_lifetimes.") { measured_field_base_lifetimes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_flag_reload.") { measured_flag_reload::dispatch(name, args) } else { None })
@@ -2175,6 +2188,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("offset_cursor_indexed_loop.") { offset_cursor_indexed_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("offset_store_order.") { offset_store_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("offset_symbol_split.") { offset_symbol_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("old_value_save_compound.") { old_value_save_compound::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("once_flag_volatile.") { once_flag_volatile::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("opaque_pointer_copy_fold.") { opaque_pointer_copy_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("opaque_symbol_base.") { opaque_symbol_base::dispatch(name, args) } else { None })
@@ -2446,8 +2460,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("subscript_row_stage.") { subscript_row_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("subtable_base_offset.") { subtable_base_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sum_before_store_run.") { sum_before_store_run::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("sunk_store_pair_order.") { sunk_store_pair_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_arm_accumulate.") { switch_arm_accumulate::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_arm_helper.") { switch_arm_helper::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_arm_return_helpers.") { switch_arm_return_helpers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_arm_tail_hoist.") { switch_arm_tail_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_bias_unfold.") { switch_bias_unfold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_byte_mask.") { switch_byte_mask::dispatch(name, args) } else { None })
@@ -2476,6 +2492,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("symbol_high_half_read.") { symbol_high_half_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_low_half_offset.") { symbol_low_half_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_offset_base_inline.") { symbol_offset_base_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("symbol_row_arrays.") { symbol_row_arrays::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_run_array.") { symbol_run_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_run_pointer.") { symbol_run_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_stack_block_copy.") { symbol_stack_block_copy::dispatch(name, args) } else { None })
@@ -2485,6 +2502,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("table_base_local.") { table_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_base_stage.") { table_base_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_cursor_index.") { table_cursor_index::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("table_read_statement_slide.") { table_read_statement_slide::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_slot_self_stage.") { table_slot_self_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_sum_subscript.") { table_sum_subscript::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_call_arm_repairs.") { tail_call_arm_repairs::dispatch(name, args) } else { None })
