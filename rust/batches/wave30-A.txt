@@ -1,0 +1,9 @@
+condition_assignment_param_local
+store_order_climb
+bitwise_condition_local
+integer_cursor_for_loop
+field_copy_group
+store_adjacent_gather
+constant_in_local
+repeated_select_store
+conditional_store_arms_repairs

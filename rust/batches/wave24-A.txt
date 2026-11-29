@@ -1,7 +1,0 @@
-compile_error_repairs
-cursor_lockstep_fold
-paired_statement_moves
-linear_subscript_view
-induction_reverse_reduction
-walk_shape_repairs
-goto_structure_repairs
