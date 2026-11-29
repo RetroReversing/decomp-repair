@@ -1039,6 +1039,7 @@ pub mod staged_sum_scope;
 pub mod stale_load_reread;
 pub mod stale_symbol_pointer;
 pub mod statement_macro_expand;
+pub mod statement_tree_switch;
 pub mod statement_weight_scope;
 pub mod step_into_both_arms;
 pub mod step_into_definition;
@@ -2253,6 +2254,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stale_load_reread.") { stale_load_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stale_symbol_pointer.") { stale_symbol_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_macro_expand.") { statement_macro_expand::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("statement_tree_switch.") { statement_tree_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_weight_scope.") { statement_weight_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("step_into_both_arms.") { step_into_both_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("step_into_definition.") { step_into_definition::dispatch(name, args) } else { None })
