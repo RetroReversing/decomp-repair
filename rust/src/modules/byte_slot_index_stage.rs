@@ -58,7 +58,7 @@ fn has_bad_flags_wire(arg: Option<&str>) -> Option<bool> {
     Some(super::fmt::text(raw).contains(&'@'))
 }
 
-fn entry(clean: &[char], body_start: usize, start: usize) -> bool {
+pub fn entry(clean: &[char], body_start: usize, start: usize) -> bool {
     let prefix = rstrip(slice(clean, body_start, start));
     if prefix.is_empty() || matches!(prefix.last(), Some(';' | '{' | '}')) {
         return true;

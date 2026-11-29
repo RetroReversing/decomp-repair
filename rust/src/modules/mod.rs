@@ -75,6 +75,7 @@ pub mod block_held_pointer;
 pub mod block_local_share;
 pub mod boot_variable_literal;
 pub mod bounded_sentinel_while;
+pub mod masked_stride_loop_weight;
 pub mod branch_choice_ternary;
 pub mod branch_copy_zero_chain;
 pub mod branch_float_call_inline;
@@ -1182,6 +1183,7 @@ pub mod volatile_stack_struct_drop;
 pub mod walk_exit_global_reload;
 pub mod wave10_p_util;
 pub mod wave3_i_util;
+pub mod wave13a_args;
 pub mod wave3_m_util;
 pub mod wave5_l_util;
 pub mod wave6m_util;
@@ -1286,6 +1288,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("block_local_share.") { block_local_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("boot_variable_literal.") { boot_variable_literal::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bounded_sentinel_while.") { bounded_sentinel_while::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("masked_stride_loop_weight.") { masked_stride_loop_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_choice_ternary.") { branch_choice_ternary::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_copy_zero_chain.") { branch_copy_zero_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_float_call_inline.") { branch_float_call_inline::dispatch(name, args) } else { None })
