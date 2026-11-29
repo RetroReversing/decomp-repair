@@ -55,3 +55,20 @@ pub fn full_named(pat: &str, flags: u32, t: &[char]) -> Option<(Caps, std::colle
     let names = super::rx(&[&cs(pat)], flags).names.clone();
     fullmatch(&[&cs(pat)], flags, t).map(|c| (c, names))
 }
+/// Python's `f'{n:#x}'`.
+pub fn hex_py(n: i128) -> String { if n < 0 { format!("-{:#x}", -n) } else { format!("{:#x}", n) } }
+/// `text.replace(old, new)` (all non-overlapping occurrences, left to right; `old` non-empty).
+pub fn replace_all(text: &[char], old: &[char], new: &[char]) -> Text {
+    let mut out = vec![];
+    let mut i = 0;
+    while i < text.len() {
+        if !old.is_empty() && text[i..].starts_with(old) { out.extend_from_slice(new); i += old.len(); } else { out.push(text[i]); i += 1; }
+    }
+    out
+}
+/// `text.count(sub)` for a non-empty `sub`.
+pub fn count_of(text: &[char], sub: &[char]) -> usize {
+    let (mut n, mut i) = (0, 0);
+    while i + sub.len() <= text.len() { if text[i..].starts_with(sub) { n += 1; i += sub.len(); } else { i += 1; } }
+    n
+}
