@@ -748,6 +748,7 @@ pub mod minimum_result_copy;
 pub mod mips;
 pub mod mips_addresses;
 pub mod mips_arguments;
+pub mod mips_break_code;
 pub mod mips_callback_flow;
 pub mod mips_compare;
 pub mod mips_count;
@@ -1237,6 +1238,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &float_to_u32_collapse::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
+        &mips_break_code::REPAIR_META,
         &pointer_stride_descale::REPAIR_META,
         &signed_zero_compare_flip::REPAIR_META,
         &volatile_busy_wait_or_loop::REPAIR_META,
@@ -1989,6 +1991,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("mips.") { mips::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mips_addresses.") { mips_addresses::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mips_arguments.") { mips_arguments::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("mips_break_code.") { mips_break_code::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mips_callback_flow.") { mips_callback_flow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mips_compare.") { mips_compare::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mips_count.") { mips_count::dispatch(name, args) } else { None })
