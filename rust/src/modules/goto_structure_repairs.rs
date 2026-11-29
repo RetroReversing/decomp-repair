@@ -705,13 +705,13 @@ fn nested_entry_else(a: &Arena, source: &[char], clean: &[char], function: &[usi
 }
 
 #[derive(Clone, Copy)]
-struct TI {
-    list: usize,
-    idx: usize,
-    owner: Option<usize>,
+pub struct TI {
+    pub list: usize,
+    pub idx: usize,
+    pub owner: Option<usize>,
 }
 
-fn paths(a: &Arena, list: usize, trail: &[TI], out: &mut Vec<(usize, Vec<TI>)>) {
+pub fn paths(a: &Arena, list: usize, trail: &[TI], out: &mut Vec<(usize, Vec<TI>)>) {
     for (k, &s) in a.lists[list].iter().enumerate() {
         let mut here = trail.to_vec();
         here.push(TI { list, idx: k, owner: None });
