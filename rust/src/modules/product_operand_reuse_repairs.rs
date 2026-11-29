@@ -22,7 +22,7 @@ fn scalar() -> crate::pyre::Regex {
 }
 
 /// `_binary_operators(value)`: (position, operator) of each top-level binary operator.
-fn binary_operators(value: &[char]) -> Vec<(usize, String)> {
+pub fn binary_operators(value: &[char]) -> Vec<(usize, String)> {
     let (mut depth, mut found, mut position) = (0i64, vec![], 0usize);
     let two = ["<<", ">>", "&&", "||", "==", "!=", "<=", ">="];
     while position < value.len() {
@@ -47,7 +47,7 @@ fn binary_operators(value: &[char]) -> Vec<(usize, String)> {
     found
 }
 
-fn strip_side(side: &[char]) -> Vec<char> {
+pub fn strip_side(side: &[char]) -> Vec<char> {
     let mut side = strip(side).to_vec();
     while side.first() == Some(&'(') && close_paren(&side, 0) == Some(side.len()) {
         side = strip(&side[1..side.len() - 1]).to_vec();
@@ -55,7 +55,7 @@ fn strip_side(side: &[char]) -> Vec<char> {
     side
 }
 
-fn compound(side: &[char]) -> bool {
+pub fn compound(side: &[char]) -> bool {
     !binary_operators(&strip_side(side)).is_empty()
 }
 

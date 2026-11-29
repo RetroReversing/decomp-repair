@@ -42,7 +42,7 @@ fn macros(source: &[char]) -> Vec<Macro> {
 }
 
 /// `uses(clean, name, definition)`: `None` when any use is part of something larger.
-fn uses(clean: &[char], name: &[char], definition: (usize, usize)) -> Option<Vec<(usize, usize)>> {
+pub fn uses(clean: &[char], name: &[char], definition: (usize, usize)) -> Option<Vec<(usize, usize)>> {
     let mut found = vec![];
     let args = re(r"\s*\(");
     let tail_re = re(r"[ \t\\\n]*;");
