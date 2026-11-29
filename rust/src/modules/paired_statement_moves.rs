@@ -11,8 +11,8 @@ use crate::scan::py_isspace;
 use std::collections::{BTreeSet, HashSet};
 
 type Text = Vec<char>;
-type E = (usize, usize, Text);
-type Names = BTreeSet<String>;
+pub type E = (usize, usize, Text);
+pub type Names = BTreeSet<String>;
 
 const FAMILIES: [&str; 2] = ["paired_statement_moves", "wrapped_call_split"];
 const LIMIT: i128 = 64;
@@ -42,19 +42,19 @@ fn ch(s: &str) -> Text {
 }
 
 #[derive(Clone, Default)]
-struct Stmt {
-    start: usize,
-    end: usize,
-    names: Names,
-    writes: Names,
-    calls: bool,
-    indirect_write: bool,
-    indirect_read: bool,
-    global_names: Names,
-    global_writes: Names,
-    writes_local: bool,
-    unknown: bool,
-    slot: Option<(String, i128)>,
+pub struct Stmt {
+    pub start: usize,
+    pub end: usize,
+    pub names: Names,
+    pub writes: Names,
+    pub calls: bool,
+    pub indirect_write: bool,
+    pub indirect_read: bool,
+    pub global_names: Names,
+    pub global_writes: Names,
+    pub writes_local: bool,
+    pub unknown: bool,
+    pub slot: Option<(String, i128)>,
 }
 
 fn skip_space(text: &[char], mut at: usize, stop: usize) -> usize {
@@ -185,7 +185,7 @@ fn py_sub_eq(t: &[char]) -> Text {
     super::csource::sub(&re(r"=.*"), t, &[])
 }
 
-fn declared(clean: &[char], opening: usize, end: usize) -> Names {
+pub fn declared(clean: &[char], opening: usize, end: usize) -> Names {
     let mut names = Names::new();
     let head = &clean[..opening];
     let signature: &[char] = match head.iter().rposition(|&c| c == '(') {
@@ -377,7 +377,7 @@ fn apply_move(order: &[usize], (i, j): (usize, usize)) -> Vec<usize> {
     new
 }
 
-fn analysis(source: &[char], name: &[char], header: &[char]) -> Result<Option<Vec<Vec<Stmt>>>, ()> {
+pub fn analysis(source: &[char], name: &[char], header: &[char]) -> Result<Option<Vec<Vec<Stmt>>>, ()> {
     let Some(part) = view(source, name) else { return Ok(None) };
     let mut joined = part.clean.clone();
     joined.push('\n');
@@ -405,7 +405,7 @@ fn analysis(source: &[char], name: &[char], header: &[char]) -> Result<Option<Ve
     Ok(Some(runs))
 }
 
-fn render(source: &[char], run: &[Stmt], order: &[usize]) -> E {
+pub fn render(source: &[char], run: &[Stmt], order: &[usize]) -> E {
     let texts: Vec<&[char]> = run.iter().map(|s| &source[s.start..s.end]).collect();
     let seps: Vec<&[char]> = (0..run.len() - 1).map(|k| &source[run[k].end..run[k + 1].start]).collect();
     let mut out = texts[order[0]].to_vec();
