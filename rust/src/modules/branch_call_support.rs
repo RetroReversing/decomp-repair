@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 
-const FORBIDDEN: &str = r"\b(?:volatile|asm|__asm__|setjmp|longjmp|_setjmp|sigsetjmp)\b";
+pub const FORBIDDEN: &str = r"\b(?:volatile|asm|__asm__|setjmp|longjmp|_setjmp|sigsetjmp)\b";
 const WORDS: [&str; 9] = ["char", "short", "int", "long", "signed", "unsigned", "float", "double", "void"];
 
 fn esc(t: &[char]) -> String {
