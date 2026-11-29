@@ -758,7 +758,7 @@ impl Compiler {
 
 // ---------------------------------------------------------------------------------------------------- machine
 
-pub struct Regex {
+pub struct RegexData {
     prog: Vec<Inst>,
     classes: Vec<Class>,
     pub groups: usize,
@@ -774,8 +774,25 @@ enum Frame {
     Reg(usize, usize),
 }
 
+/// A compiled pattern. Cloning is a reference-count bump, so compiled patterns can be cached and shared (see `modules::rx`).
+#[derive(Clone)]
+pub struct Regex(std::sync::Arc<RegexData>);
+
+impl std::ops::Deref for Regex {
+    type Target = RegexData;
+    fn deref(&self) -> &RegexData {
+        &self.0
+    }
+}
+
 impl Regex {
     pub fn new(pattern: &[char], flags: u32) -> Result<Regex, String> {
+        RegexData::compile(pattern, flags).map(|d| Regex(std::sync::Arc::new(d)))
+    }
+}
+
+impl RegexData {
+    pub fn compile(pattern: &[char], flags: u32) -> Result<RegexData, String> {
         let mut p = Parser { p: pattern, i: 0, flags, groups: 0, names: HashMap::new(), group_open: vec![] };
         let node = p.alternation()?;
         if p.i < pattern.len() {
@@ -788,7 +805,7 @@ impl Regex {
         c.node(&node)?;
         c.emit(Inst::Save(1));
         c.emit(Inst::Match);
-        Ok(Regex { prog: c.prog, classes: c.classes, groups: p.groups, names: p.names, regs: c.regs })
+        Ok(RegexData { prog: c.prog, classes: c.classes, groups: p.groups, names: p.names, regs: c.regs })
     }
 
     fn class_has(&self, k: usize, c: char) -> bool {
@@ -838,9 +855,24 @@ impl Regex {
         if pos > t.len() {
             return None;
         }
+        // One capture/register buffer for the whole scan: a failed run restores them (every write is undone through the backtrack
+        // stack), so each start position reuses them instead of allocating.
+        let mut caps = vec![None; 2 * (self.groups + 1)];
+        let mut regs = vec![usize::MAX; self.regs];
+        let mut stack: Vec<Frame> = Vec::new();
+        // The first real instruction (after `Save(0)`) decides which start positions can possibly match: skip the rest, as
+        // CPython's `re` skips ahead to a literal prefix. Only a pattern that *begins* with such an instruction is filtered.
+        let first = self.prog.get(1);
         for start in pos..=t.len() {
-            if let Some(c) = self.match_at_ne(t, start, must_advance && start == pos) {
-                return Some(c);
+            match first {
+                Some(Inst::Bol) if start != 0 => break, // `^` (no re.M) matches only at 0, and start only grows
+                Some(Inst::BolM) if !(start == 0 || t[start - 1] == '\n') => continue,
+                Some(i @ (Inst::Char(_) | Inst::CharI(_) | Inst::Class(_) | Inst::Any | Inst::AnyNl)) if !self.one(i, t, start) => continue,
+                Some(Inst::SimpleStar { inner, min, .. }) if *min > 0 && !self.one(inner, t, start) => continue,
+                _ => {}
+            }
+            if self.run_with(t, 0, start, &mut caps, &mut regs, false, must_advance && start == pos, &mut stack).is_some() {
+                return Some(caps);
             }
         }
         None
@@ -877,6 +909,13 @@ impl Regex {
     /// Runs the program from `pc` at `pos` until `Match` (a sub-run stops at its own `Match`). Returns the end position.
     fn run(&self, t: &[char], pc0: usize, pos0: usize, caps: &mut Vec<Option<usize>>, regs: &mut Vec<usize>, sub: bool, no_empty: bool) -> Option<usize> {
         let mut stack: Vec<Frame> = vec![];
+        self.run_with(t, pc0, pos0, caps, regs, sub, no_empty, &mut stack)
+    }
+
+    /// `run` with the caller's backtrack stack (`search_from` keeps one for the whole scan instead of allocating per start).
+    #[allow(clippy::too_many_arguments)]
+    fn run_with(&self, t: &[char], pc0: usize, pos0: usize, caps: &mut Vec<Option<usize>>, regs: &mut Vec<usize>, sub: bool, no_empty: bool, stack: &mut Vec<Frame>) -> Option<usize> {
+        stack.clear();
         let (mut pc, mut pos) = (pc0, pos0);
         let n = t.len();
         macro_rules! fail {

@@ -122,7 +122,7 @@ fn variables(part: &View, params: &[Text]) -> Vars {
     };
     let q = qualifier();
     let prx = format!(r"\s*(?P<type>{q}*{IDENT}(?:\s+|\s*(?:\*\s*)+))(?P<name>{IDENT})\s*");
-    let pnames = re(&prx).names;
+    let pnames = re(&prx).names.clone();
     for (index, param) in params.iter().enumerate() {
         if let Some(m) = fullmatch(&[&cs(&prx)], 0, param) {
             put(&mut found, tx(grp(param, &m, pnames["name"]).unwrap()), Some((join_words(grp(param, &m, pnames["type"]).unwrap()), Some(index))));
