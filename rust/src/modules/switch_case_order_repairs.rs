@@ -24,7 +24,7 @@ fn cs(s: &str) -> Text {
 }
 
 /// `int(text, 0)`: `Ok(None)` when Python raises `ValueError`, `Err` for a value past 127 bits or non-ASCII digits.
-fn int0(text: &[char]) -> R<Option<i128>> {
+pub fn int0(text: &[char]) -> Result<Option<i128>, ()> {
     let t = strip(text);
     if !t.iter().all(|c| c.is_ascii()) {
         return Err(());
