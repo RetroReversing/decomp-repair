@@ -16,19 +16,19 @@ type Tables = Vec<(i128, Vec<i128>)>;
 const GAP_FAMILY: &str = "switch_gap_goto";
 const GAP_LIMIT: usize = 12;
 const LABEL_FAMILY: &str = "switch_table_labels";
-const BIG: i128 = 1 << 100;
+pub const BIG: i128 = 1 << 100;
 
 fn cat(parts: &[&[char]]) -> Text {
     parts.iter().flat_map(|p| p.iter().copied()).collect()
 }
 
-fn label_re() -> &'static Regex {
+pub fn label_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| rx(&[&cs(r"\bcase\s+('(?:\\.|[^'\\])'|-?(?:0[xX][0-9a-fA-F]+|\d+))\s*:|\bdefault\s*:")], 0))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Err {
+pub enum Err {
     Value,
     Syntax,
     Type,
@@ -86,7 +86,7 @@ fn int_text(text: &[char], base0: bool) -> Result<i128, Err> {
 }
 
 /// `value(text)`.
-fn value(text: &[char]) -> Result<i128, Err> {
+pub fn value(text: &[char]) -> Result<i128, Err> {
     if text.first() == Some(&'\'') {
         let full = rx(&[&cs(r"'(?:\\.|[^'\\])'\Z")], 0).match_at(text, 0);
         if full.is_none() {

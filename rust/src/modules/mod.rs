@@ -189,6 +189,7 @@ pub mod compare_load_sign;
 pub mod compare_load_weight;
 pub mod compare_narrow_move;
 pub mod compare_operand_stage;
+pub mod compare_run_for_break;
 pub mod compare_temp_cascade_inline;
 pub mod compare_tree_default_switch;
 pub mod compare_tree_switch_repairs;
@@ -244,7 +245,9 @@ pub mod copyback_float_negation;
 pub mod countdown_guard_repairs;
 pub mod counted_call_loop_repairs;
 pub mod counted_for_guarded_do;
+pub mod counted_search_break_for;
 pub mod counter_append_scope_repairs;
+pub mod counter_companion_repairs;
 pub mod counter_derived_loop_offset;
 pub mod counter_offset_local;
 pub mod counter_product_cast;
@@ -282,6 +285,7 @@ pub mod direct_relocated_call_base;
 pub mod discarded_result_void;
 pub mod disjoint_scalar_merge;
 pub mod dispatch_byte_local;
+pub mod dispatch_fallthrough_switch;
 pub mod dividend_in_place;
 pub mod division_in_place;
 pub mod do_exit_into_loop;
@@ -691,6 +695,7 @@ pub mod measured_kmc_boolean_loop_flag;
 pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_byte_cursor_return;
 pub mod measured_kmc_byte_index_local;
+pub mod measured_kmc_byte_operations;
 pub mod measured_kmc_byte_stride;
 pub mod measured_kmc_call_counter;
 pub mod measured_kmc_call_stores;
@@ -958,6 +963,7 @@ pub mod round_up_steps;
 pub mod row_loop_param_copies;
 pub mod row_pointer_inline;
 pub mod saved_register_argument_repairs;
+pub mod saved_register_cascade;
 pub mod scalar_reload_volatile_repairs;
 pub mod scaled_byte_table;
 pub mod scaled_offset_local;
@@ -1105,6 +1111,7 @@ pub mod switch_default_join_skip;
 pub mod switch_default_tail_repairs;
 pub mod switch_empty_case;
 pub mod switch_if_chain;
+pub mod switch_join_arms;
 pub mod switch_join_condition;
 pub mod switch_offset_table;
 pub mod switch_range_repairs;
@@ -1129,6 +1136,7 @@ pub mod symbol_width_repairs;
 pub mod symbols;
 pub mod table_base_local;
 pub mod table_base_stage;
+pub mod table_cursor_index;
 pub mod table_slot_self_stage;
 pub mod table_sum_subscript;
 pub mod tail_call_arm_repairs;
@@ -1427,6 +1435,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("compare_load_weight.") { compare_load_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_narrow_move.") { compare_narrow_move::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_operand_stage.") { compare_operand_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compare_run_for_break.") { compare_run_for_break::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_temp_cascade_inline.") { compare_temp_cascade_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_tree_default_switch.") { compare_tree_default_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_tree_switch_repairs.") { compare_tree_switch_repairs::dispatch(name, args) } else { None })
@@ -1482,7 +1491,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("countdown_guard_repairs.") { countdown_guard_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counted_call_loop_repairs.") { counted_call_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counted_for_guarded_do.") { counted_for_guarded_do::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("counted_search_break_for.") { counted_search_break_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_append_scope_repairs.") { counter_append_scope_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("counter_companion_repairs.") { counter_companion_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_derived_loop_offset.") { counter_derived_loop_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_offset_local.") { counter_offset_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_product_cast.") { counter_product_cast::dispatch(name, args) } else { None })
@@ -1519,6 +1530,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("discarded_result_void.") { discarded_result_void::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("disjoint_scalar_merge.") { disjoint_scalar_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dispatch_byte_local.") { dispatch_byte_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("dispatch_fallthrough_switch.") { dispatch_fallthrough_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dividend_in_place.") { dividend_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("division_in_place.") { division_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("do_exit_into_loop.") { do_exit_into_loop::dispatch(name, args) } else { None })
@@ -1926,6 +1938,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_byte_and_message.") { measured_kmc_byte_and_message::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_cursor_return.") { measured_kmc_byte_cursor_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_index_local.") { measured_kmc_byte_index_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_byte_operations.") { measured_kmc_byte_operations::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_stride.") { measured_kmc_byte_stride::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_call_counter.") { measured_kmc_call_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_call_stores.") { measured_kmc_call_stores::dispatch(name, args) } else { None })
@@ -2192,6 +2205,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("row_loop_param_copies.") { row_loop_param_copies::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_pointer_inline.") { row_pointer_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("saved_register_argument_repairs.") { saved_register_argument_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("saved_register_cascade.") { saved_register_cascade::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_reload_volatile_repairs.") { scalar_reload_volatile_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_byte_table.") { scaled_byte_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_offset_local.") { scaled_offset_local::dispatch(name, args) } else { None })
@@ -2339,6 +2353,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("switch_default_tail_repairs.") { switch_default_tail_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_empty_case.") { switch_empty_case::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_if_chain.") { switch_if_chain::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_join_arms.") { switch_join_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_join_condition.") { switch_join_condition::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_offset_table.") { switch_offset_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_range_repairs.") { switch_range_repairs::dispatch(name, args) } else { None })
@@ -2363,6 +2378,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("symbols.") { symbols::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_base_local.") { table_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_base_stage.") { table_base_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("table_cursor_index.") { table_cursor_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_slot_self_stage.") { table_slot_self_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_sum_subscript.") { table_sum_subscript::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_call_arm_repairs.") { tail_call_arm_repairs::dispatch(name, args) } else { None })
