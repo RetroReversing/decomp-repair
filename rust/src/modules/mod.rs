@@ -1209,6 +1209,7 @@ pub mod wrapped_counter_repairs;
 pub mod wrapper_boundary_shift;
 pub mod zero_chain_repairs;
 pub mod zero_conversion_scope;
+pub mod zero_difference_locals;
 pub mod zero_exit_label_repairs;
 pub mod zero_guard_local;
 pub mod zero_guard_while;
@@ -2413,6 +2414,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("wrapper_boundary_shift.") { wrapper_boundary_shift::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_chain_repairs.") { zero_chain_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_conversion_scope.") { zero_conversion_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("zero_difference_locals.") { zero_difference_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_exit_label_repairs.") { zero_exit_label_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_guard_local.") { zero_guard_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_guard_while.") { zero_guard_while::dispatch(name, args) } else { None })
