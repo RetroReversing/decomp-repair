@@ -1,0 +1,9 @@
+narrow_expression_repairs
+branch_scalar_repairs
+narrow_call_repairs
+call_assignment_repairs
+call_count_repairs
+prepared_call_repairs
+scaled_carrier_writeback
+flag_temp_inline
+captured_index_repairs
