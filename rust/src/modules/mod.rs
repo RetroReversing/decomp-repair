@@ -827,6 +827,7 @@ pub mod opaque_pointer_copy_fold;
 pub mod opaque_symbol_base;
 pub mod operand_focus;
 pub mod operand_order_repairs;
+pub mod operand_read_helper;
 pub mod or_arm_merge;
 pub mod or_arm_split;
 pub mod or_compare_materialized;
@@ -2043,6 +2044,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("opaque_symbol_base.") { opaque_symbol_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("operand_focus.") { operand_focus::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("operand_order_repairs.") { operand_order_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("operand_read_helper.") { operand_read_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("or_arm_merge.") { or_arm_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("or_arm_split.") { or_arm_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("or_compare_materialized.") { or_compare_materialized::dispatch(name, args) } else { None })
