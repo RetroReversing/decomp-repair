@@ -1,0 +1,9 @@
+stored_constant_operand
+float_arm_constant_tail
+compare_tree_shared_label
+guarded_compare_switch
+scratch_frame_records
+slot_scalar_records
+loop_counter_unify
+double_literal_global
+early_return_tree_switch
