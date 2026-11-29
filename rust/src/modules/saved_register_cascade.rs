@@ -29,7 +29,7 @@ fn declare(part: &View, decl: &str) -> Edit {
     (at, at, cs(&format!("\n  {decl}")))
 }
 
-type Child = (&'static str, Text);
+pub type Child = (&'static str, Text);
 
 fn call_scope(source: &[char], part: &View) -> Vec<Child> {
     let clean = &part.clean;
@@ -139,7 +139,7 @@ fn reread_split(source: &[char], part: &View) -> Vec<Child> {
     out
 }
 
-fn biv_arm(source: &[char], part: &View) -> Vec<Child> {
+pub fn biv_arm(source: &[char], part: &View) -> Vec<Child> {
     let (clean, mut out) = (&part.clean, vec![]);
     let pre = slice(clean, 0, part.end);
     let step_re = re(&format!(r"\s*({IDENT})\s*\+=\s*(\d+|0x[0-9A-Fa-f]+)\s*;"));
@@ -198,7 +198,7 @@ fn tail_split(source: &[char], part: &View) -> Vec<Child> {
     out
 }
 
-fn mask_pair(source: &[char], part: &View) -> Vec<Child> {
+pub fn mask_pair(source: &[char], part: &View) -> Vec<Child> {
     let (clean, mut out) = (&part.clean, vec![]);
     let ds = decls(part);
     let region = slice(clean, part.opening, part.end);
@@ -219,9 +219,9 @@ fn mask_pair(source: &[char], part: &View) -> Vec<Child> {
     out
 }
 
-type Step = fn(&[char], &View) -> Vec<Child>;
+pub type Step = fn(&[char], &View) -> Vec<Child>;
 
-fn then(source: &[char], name: &[char], step: Step) -> Option<Text> {
+pub fn then(source: &[char], name: &[char], step: Step) -> Option<Text> {
     let part = view(source, name)?;
     step(source, &part).into_iter().next().map(|c| c.1)
 }

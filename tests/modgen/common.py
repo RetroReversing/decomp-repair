@@ -21,3 +21,17 @@ def mutate(rng, src, edits, rounds=(0, 0, 1, 1, 2)):
         old, new = rng.choice(edits)
         src = src.replace(old, new, 1)
     return src
+
+
+def test_constants(module):
+    """The string constants of tests/test_<module>.py as a dict (the sources the module's own tests use), without importing it."""
+    import ast
+    from pathlib import Path
+    tree = ast.parse((Path(__file__).resolve().parent.parent / f"test_{module}.py").read_text())
+    out = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            for t in node.targets:
+                if isinstance(t, ast.Name):
+                    out[t.id] = node.value.value
+    return out
