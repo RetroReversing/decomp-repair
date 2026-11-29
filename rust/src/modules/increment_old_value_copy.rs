@@ -16,7 +16,7 @@ const IN_PLACE: &str = "increment_in_place_store";
 const LIMIT: usize = 8;
 const BEHIND: usize = 4;
 const AHEAD: usize = 8;
-const WIDE: &str = r"(?:s32|u32|int|unsigned\s+int|unsigned|signed\s+int)";
+pub const WIDE: &str = r"(?:s32|u32|int|unsigned\s+int|unsigned|signed\s+int)";
 
 fn st(t: &[char]) -> String { t.iter().collect() }
 fn esc(t: &[char]) -> String { escape(t).iter().collect() }
@@ -25,7 +25,7 @@ fn keyword(text: &[char]) -> bool {
     re(r"(?:if|else|for|while|do|switch|return|goto|case|default|break|continue)\b").match_at(text, 0).is_some()
 }
 
-fn assignment(text: &[char]) -> Option<(Text, Text)> {
+pub fn assignment(text: &[char]) -> Option<(Text, Text)> {
     let mut depth = 0i64;
     for (at, &c) in text.iter().enumerate() {
         match c {
@@ -54,7 +54,7 @@ fn closes_at_end(text: &[char]) -> bool {
     false
 }
 
-fn strip_wrap(text: &[char]) -> Text {
+pub fn strip_wrap(text: &[char]) -> Text {
     let mut text = strip(text).to_vec();
     let cast = re(&format!(r"\(\s*{WIDE}\s*\)\s*"));
     loop {
