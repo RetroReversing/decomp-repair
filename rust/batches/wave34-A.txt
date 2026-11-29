@@ -1,0 +1,4 @@
+bit_role_repairs
+reuse_coordinate_address
+shared_coordinate_index
+returned_gfx_loop
