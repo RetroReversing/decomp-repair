@@ -63,6 +63,7 @@ RUST_ONLY_MODULES = (
     "do_loop_tail_ptr_add_to_for_top",
     "u32_callee_ret_to_s32_for_div",
     "double_cursor_postinc_restore",
+    "nested_eq_zero_flag_to_or_return_one",
     "float_sub_local_hoist",
     "float_to_u32_collapse",
     "for_increment_ptr_before_index",
