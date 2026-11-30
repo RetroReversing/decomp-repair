@@ -1289,6 +1289,9 @@ pub mod cast_scalar_global_array_decl;
 pub mod float_cast_int_deref_to_float_deref;
 pub mod void_call_unset_v0_capture;
 pub mod volatile_global_loop_inc;
+pub mod m2c_field_ptr_add_byte_type;
+pub mod or_chain_temp_swap;
+pub mod wide_const_to_u8_field_store;
 pub mod zero_running_max;
 
 /// Registry metadata for every Rust-only repair module (modules with `pub const REPAIR_META`).
@@ -1302,6 +1305,9 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &float_cast_int_deref_to_float_deref::REPAIR_META,
         &void_call_unset_v0_capture::REPAIR_META,
         &volatile_global_loop_inc::REPAIR_META,
+        &m2c_field_ptr_add_byte_type::REPAIR_META,
+        &or_chain_temp_swap::REPAIR_META,
+        &wide_const_to_u8_field_store::REPAIR_META,
         &callee_prototype_evidence::REPAIR_META,
         &cursor_load_before_advance::REPAIR_META,
         &add_assign_operand_order::REPAIR_META,
@@ -2655,5 +2661,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_cast_int_deref_to_float_deref.") { float_cast_int_deref_to_float_deref::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_call_unset_v0_capture.") { void_call_unset_v0_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_global_loop_inc.") { volatile_global_loop_inc::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("m2c_field_ptr_add_byte_type.") { m2c_field_ptr_add_byte_type::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("or_chain_temp_swap.") { or_chain_temp_swap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("wide_const_to_u8_field_store.") { wide_const_to_u8_field_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_running_max.") { zero_running_max::dispatch(name, args) } else { None })
 }

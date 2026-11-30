@@ -215,3 +215,18 @@ def test_other_rust_only_families_run_via_registry():
     src_vg = "extern s32 D_800606E4;\nvoid f(void) { while (1) { D_800606E4 += 1; } }\n"
     out_vg = registry.run("volatile_global_loop_inc", source=src_vg, name="f")
     assert any("extern volatile s32 D_800606E4;" in text for _, text in out_vg)
+
+    # m2c_field_ptr_add_byte_type
+    src_mp = "void f(void *p) { g(M2C_FIELD(p, M2C_UNK **, 4) + 0x14); }\n"
+    out_mp = registry.run("m2c_field_ptr_add_byte_type", source=src_mp, name="f")
+    assert any("M2C_FIELD(p, s8 **, 4) + 0x14" in text for _, text in out_mp)
+
+    # or_chain_temp_swap
+    src_oc = "void f(void) {\n    temp = ((v | 1) << 0x10) | v;\n    D_8005E92C = temp | 1;\n}\n"
+    out_oc = registry.run("or_chain_temp_swap", source=src_oc, name="f")
+    assert any("temp = ((v | 1) << 0x10) | 1;" in text for _, text in out_oc)
+
+    # wide_const_to_u8_field_store
+    src_wc = "void f(void *s0) { M2C_FIELD(s0, u8 *, 0x10C) = 0x808080; }\n"
+    out_wc = registry.run("wide_const_to_u8_field_store", source=src_wc, name="f")
+    assert any("M2C_FIELD(s0, s32 *, 0x10C) = 0x80808080;" in text for _, text in out_wc)
