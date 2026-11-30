@@ -109,6 +109,7 @@ pub mod busy_wait_repairs;
 pub mod byte_address_inline_repairs;
 pub mod byte_compare_local_swap;
 pub mod byte_compare_stage;
+pub mod byte_countdown_order;
 pub mod byte_cursor_fill_loop;
 pub mod byte_cursor_retype;
 pub mod byte_field_macros;
@@ -1618,6 +1619,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_address_inline_repairs.") { byte_address_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_compare_local_swap.") { byte_compare_local_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_compare_stage.") { byte_compare_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("byte_countdown_order.") { byte_countdown_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_cursor_fill_loop.") { byte_cursor_fill_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_cursor_retype.") { byte_cursor_retype::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_field_macros.") { byte_field_macros::dispatch(name, args) } else { None })
