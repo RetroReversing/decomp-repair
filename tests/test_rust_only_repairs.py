@@ -58,6 +58,8 @@ RUST_ONLY_MODULES = (
     "unmangle_sentinel_search_loop",
     "raw_addr_deref_to_extern_symbol",
     "u16_bitmask_local_widen_to_s32",
+    "strip_param_in_alias",
+    "do_loop_tail_ptr_add_to_for_top",
     "float_sub_local_hoist",
     "float_to_u32_collapse",
     "for_increment_ptr_before_index",
