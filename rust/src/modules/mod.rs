@@ -318,6 +318,7 @@ pub mod add_assign_operand_order;
 pub mod cursor_fn_table_dispatch;
 pub mod bool_neg_mask_fill_loop;
 pub mod cursor_unwrap_load_before_advance;
+pub mod reuse_staged_paired_result;
 pub mod div_mod_quotient_reuse;
 pub mod extern_char_array_to_ptr_array;
 pub mod extern_ptr_to_array;
@@ -1354,6 +1355,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &add_assign_operand_order::REPAIR_META,
         &cursor_fn_table_dispatch::REPAIR_META,
         &cursor_unwrap_load_before_advance::REPAIR_META,
+        &reuse_staged_paired_result::REPAIR_META,
         &array_scan_cursor_reuse::REPAIR_META,
         &bool_neg_mask_fill_loop::REPAIR_META,
         &div_mod_quotient_reuse::REPAIR_META,
@@ -1758,6 +1760,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("add_assign_operand_order.") { add_assign_operand_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_fn_table_dispatch.") { cursor_fn_table_dispatch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_unwrap_load_before_advance.") { cursor_unwrap_load_before_advance::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reuse_staged_paired_result.") { reuse_staged_paired_result::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bool_neg_mask_fill_loop.") { bool_neg_mask_fill_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("div_mod_quotient_reuse.") { div_mod_quotient_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_char_array_to_ptr_array.") { extern_char_array_to_ptr_array::dispatch(name, args) } else { None })
