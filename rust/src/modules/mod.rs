@@ -1103,6 +1103,7 @@ pub mod product_negation_move;
 pub mod product_operand_reuse_repairs;
 pub mod product_split_sum;
 pub mod product_temporary_repairs;
+pub mod projection_gain;
 pub mod ps1_gte;
 pub mod published_field_reread;
 pub mod pure_inline_literal;
@@ -2643,6 +2644,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("product_operand_reuse_repairs.") { product_operand_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_split_sum.") { product_split_sum::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_temporary_repairs.") { product_temporary_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("projection_gain.") { projection_gain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ps1_gte.") { ps1_gte::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("published_field_reread.") { published_field_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pure_inline_literal.") { pure_inline_literal::dispatch(name, args) } else { None })
