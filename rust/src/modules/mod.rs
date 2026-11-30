@@ -1252,6 +1252,7 @@ pub mod slot_helper_repairs;
 pub mod slot_row_index;
 pub mod slot_scalar_records;
 pub mod small_data_global_local;
+pub mod smoothing_call_before_read;
 pub mod source_variable_reuse_repairs;
 pub mod spill_array_scalars;
 pub mod spilled_invariant_repairs;
@@ -2774,6 +2775,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("slot_row_index.") { slot_row_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("slot_scalar_records.") { slot_scalar_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("small_data_global_local.") { small_data_global_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("smoothing_call_before_read.") { smoothing_call_before_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("source_variable_reuse_repairs.") { source_variable_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("spill_array_scalars.") { spill_array_scalars::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("spilled_invariant_repairs.") { spilled_invariant_repairs::dispatch(name, args) } else { None })
