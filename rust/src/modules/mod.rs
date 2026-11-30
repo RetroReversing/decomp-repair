@@ -317,11 +317,14 @@ pub mod add_assign_operand_order;
 pub mod cursor_fn_table_dispatch;
 pub mod bool_neg_mask_fill_loop;
 pub mod cursor_unwrap_load_before_advance;
+pub mod div_mod_quotient_reuse;
 pub mod extern_char_array_to_ptr_array;
 pub mod extern_ptr_to_array;
 pub mod float_cursor_vtable_dispatch;
 pub mod float_sub_local_hoist;
+pub mod for_loop_cursor_param_copy;
 pub mod gfx_packet_postinc_cursor;
+pub mod global_fntable_float_cursor_dispatch;
 pub mod hoist_field_load_before_ptr_offset;
 pub mod hoist_loop_base_ptr_offset;
 pub mod hoist_rmw_load_before_zero_stores;
@@ -332,6 +335,7 @@ pub mod linked_list_node_match_walk;
 pub mod local_pair_struct_stack;
 pub mod polling_global_volatile_do_while;
 pub mod u8_to_s8_u16_return;
+pub mod vec3_const_y_store_order;
 pub mod void_callee_return_capture;
 pub mod far_record_members;
 pub mod field_array_base_local;
@@ -1264,11 +1268,14 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &cursor_fn_table_dispatch::REPAIR_META,
         &cursor_unwrap_load_before_advance::REPAIR_META,
         &bool_neg_mask_fill_loop::REPAIR_META,
+        &div_mod_quotient_reuse::REPAIR_META,
         &extern_char_array_to_ptr_array::REPAIR_META,
         &extern_ptr_to_array::REPAIR_META,
         &float_cursor_vtable_dispatch::REPAIR_META,
         &float_sub_local_hoist::REPAIR_META,
+        &for_loop_cursor_param_copy::REPAIR_META,
         &gfx_packet_postinc_cursor::REPAIR_META,
+        &global_fntable_float_cursor_dispatch::REPAIR_META,
         &hoist_field_load_before_ptr_offset::REPAIR_META,
         &hoist_loop_base_ptr_offset::REPAIR_META,
         &hoist_rmw_load_before_zero_stores::REPAIR_META,
@@ -1279,6 +1286,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &local_pair_struct_stack::REPAIR_META,
         &polling_global_volatile_do_while::REPAIR_META,
         &u8_to_s8_u16_return::REPAIR_META,
+        &vec3_const_y_store_order::REPAIR_META,
         &void_callee_return_capture::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
         &float_mul_operand_swap::REPAIR_META,
@@ -1612,11 +1620,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("cursor_fn_table_dispatch.") { cursor_fn_table_dispatch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_unwrap_load_before_advance.") { cursor_unwrap_load_before_advance::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bool_neg_mask_fill_loop.") { bool_neg_mask_fill_loop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("div_mod_quotient_reuse.") { div_mod_quotient_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_char_array_to_ptr_array.") { extern_char_array_to_ptr_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_ptr_to_array.") { extern_ptr_to_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_cursor_vtable_dispatch.") { float_cursor_vtable_dispatch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_sub_local_hoist.") { float_sub_local_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("for_loop_cursor_param_copy.") { for_loop_cursor_param_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gfx_packet_postinc_cursor.") { gfx_packet_postinc_cursor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_fntable_float_cursor_dispatch.") { global_fntable_float_cursor_dispatch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hoist_field_load_before_ptr_offset.") { hoist_field_load_before_ptr_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hoist_loop_base_ptr_offset.") { hoist_loop_base_ptr_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hoist_rmw_load_before_zero_stores.") { hoist_rmw_load_before_zero_stores::dispatch(name, args) } else { None })
@@ -1627,6 +1638,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("local_pair_struct_stack.") { local_pair_struct_stack::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("polling_global_volatile_do_while.") { polling_global_volatile_do_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("u8_to_s8_u16_return.") { u8_to_s8_u16_return::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("vec3_const_y_store_order.") { vec3_const_y_store_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_callee_return_capture.") { void_callee_return_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_array_base_local.") { field_array_base_local::dispatch(name, args) } else { None })
