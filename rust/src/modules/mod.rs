@@ -398,6 +398,9 @@ pub mod ptr_int_addu_cast_swap;
 pub mod typed_global_array_promote;
 pub mod signed_pow2_mod_collapse;
 pub mod const_init_sink_to_branch;
+pub mod gfx_struct_store_ascending_order;
+pub mod negated_bitop_split_inplace;
+pub mod return_zero_to_zero_local;
 pub mod float_negation_branch_order;
 pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
@@ -1330,6 +1333,9 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &typed_global_array_promote::REPAIR_META,
         &signed_pow2_mod_collapse::REPAIR_META,
         &const_init_sink_to_branch::REPAIR_META,
+        &gfx_struct_store_ascending_order::REPAIR_META,
+        &negated_bitop_split_inplace::REPAIR_META,
+        &return_zero_to_zero_local::REPAIR_META,
         &float_to_u32_collapse::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
@@ -1741,6 +1747,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("typed_global_array_promote.") { typed_global_array_promote::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("signed_pow2_mod_collapse.") { signed_pow2_mod_collapse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("const_init_sink_to_branch.") { const_init_sink_to_branch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("gfx_struct_store_ascending_order.") { gfx_struct_store_ascending_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("negated_bitop_split_inplace.") { negated_bitop_split_inplace::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("return_zero_to_zero_local.") { return_zero_to_zero_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_branch_order.") { float_negation_branch_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_cast_order.") { float_negation_cast_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
