@@ -178,7 +178,9 @@ pub fn separated_divisions(source: &[char], name: &[char], header: &[char], divi
     let _ = unsigned;
     let sig_from = clean[..part.opening].iter().rposition(|c| ";{}".contains(*c)).map_or(0, |p| p + 1);
     let signature = &clean[sig_from..part.opening];
-    for m in re(&format!(r"{UNSIGNED}\s+({IDENT})\s*(?=[,)])")).find_all(signature) {
+    // the Python pattern begins with a literal backspace character (a `\b` typed inside a non-raw prefix), so in practice it
+    // never matches; kept as written
+    for m in re(&format!("\u{8}{UNSIGNED}\\s+({IDENT})\\s*(?=[,)])")).find_all(signature) {
         typed.insert(group(signature, &m, 1).to_vec());
     }
     let mut result = vec![];
