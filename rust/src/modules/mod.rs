@@ -392,6 +392,7 @@ pub mod expanded_field_record_view;
 pub mod expression_locals;
 pub mod expression_recipes;
 pub mod expression_repairs;
+pub mod expression_terms;
 pub mod extern_size_widen;
 pub mod far_record_members;
 pub mod fence_unwrap_slide;
@@ -1922,6 +1923,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("expression_locals.") { expression_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("expression_recipes.") { expression_recipes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("expression_repairs.") { expression_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("expression_terms.") { expression_terms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_size_widen.") { extern_size_widen::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("fence_unwrap_slide.") { fence_unwrap_slide::dispatch(name, args) } else { None })
