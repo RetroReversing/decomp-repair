@@ -18,6 +18,7 @@ RUST_ONLY_MODULES = (
     "cursor_fn_table_dispatch",
     "cursor_load_before_advance",
     "cursor_unwrap_load_before_advance",
+    "array_scan_cursor_reuse",
     "div_mod_quotient_reuse",
     "extern_char_array_to_ptr_array",
     "extern_ptr_to_array",
@@ -132,6 +133,36 @@ def test_cursor_load_before_advance_runs_via_registry():
     )
     out = registry.run("cursor_load_before_advance", source=src, name="func_test")
     assert any("__cursor_val = *temp_v0;" in text and "const " not in text for _, text in out)
+
+
+@pytest.mark.skipif(not _rust_core.available(), reason="Rust core cdylib not built")
+def test_array_scan_cursor_reuse_runs_via_registry():
+    source = """
+int pick(void) {
+    int values[3];
+    int i;
+    int minimum;
+    int selected;
+    fill(values);
+    minimum = 100;
+    selected = 0;
+    for (i = 0; i < 3; i++) {
+        if (values[i] < minimum) {
+            minimum = values[i];
+            selected = i;
+        }
+    }
+    do { ball->speed = 4.0f; } while (0);
+    return selected;
+}
+"""
+    header = "typedef struct { float speed; } Ball;\nextern Ball *ball;"
+    asm = "lw $a0, %lo(ball)($v0)\nlwc1 $f0, 4($at)\nswc1 $f0, 8($a0)\n"
+    out = registry.run("array_scan_cursor_reuse", source=source, name="pick", header=header, asm=asm)
+    [(family, child)] = out
+    assert family == "array_scan_cursor_reuse"
+    assert "for (i = 0, cursor = values; i < 3; i++, cursor++)" in child
+    assert "cursor = (int *)ball; ((Ball *)cursor)->speed = 4.0f;" in child
 
 
 @pytest.mark.skipif(not _rust_core.available(), reason="Rust core cdylib not built")

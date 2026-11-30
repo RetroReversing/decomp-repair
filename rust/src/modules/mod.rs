@@ -61,6 +61,7 @@ pub mod array_address_rebase;
 pub mod array_index_from_one;
 pub mod array_pointer_local_inline;
 pub mod array_row_guard_pointer;
+pub mod array_scan_cursor_reuse;
 pub mod asm_member_view;
 pub mod asm_symbol_access_type;
 pub mod asm_symbol_read_width;
@@ -1343,6 +1344,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &add_assign_operand_order::REPAIR_META,
         &cursor_fn_table_dispatch::REPAIR_META,
         &cursor_unwrap_load_before_advance::REPAIR_META,
+        &array_scan_cursor_reuse::REPAIR_META,
         &bool_neg_mask_fill_loop::REPAIR_META,
         &div_mod_quotient_reuse::REPAIR_META,
         &extern_char_array_to_ptr_array::REPAIR_META,
@@ -1483,6 +1485,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("array_index_from_one.") { array_index_from_one::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_pointer_local_inline.") { array_pointer_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_row_guard_pointer.") { array_row_guard_pointer::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("array_scan_cursor_reuse.") { array_scan_cursor_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("asm_member_view.") { asm_member_view::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("asm_symbol_access_type.") { asm_symbol_access_type::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("asm_symbol_read_width.") { asm_symbol_read_width::dispatch(name, args) } else { None })
