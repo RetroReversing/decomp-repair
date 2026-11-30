@@ -988,6 +988,7 @@ pub mod nested_record_view;
 pub mod nested_row_address_stage;
 pub mod nested_row_pointer_local;
 pub mod nested_test_switch;
+pub mod no_input_call_join;
 pub mod nonvoid_no_return;
 pub mod null_result_fence;
 pub mod o1_register_forms;
@@ -2496,6 +2497,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("nested_row_address_stage.") { nested_row_address_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_row_pointer_local.") { nested_row_pointer_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_test_switch.") { nested_test_switch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("no_input_call_join.") { no_input_call_join::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nonvoid_no_return.") { nonvoid_no_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("null_result_fence.") { null_result_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("o1_register_forms.") { o1_register_forms::dispatch(name, args) } else { None })
