@@ -313,7 +313,12 @@ pub mod expanded_field_record_view;
 pub mod expression_locals;
 pub mod expression_recipes;
 pub mod expression_repairs;
+pub mod cursor_unwrap_load_before_advance;
+pub mod extern_char_array_to_ptr_array;
 pub mod extern_ptr_to_array;
+pub mod hoist_rmw_load_before_zero_stores;
+pub mod indirect_list_unlink_order;
+pub mod polling_global_volatile_do_while;
 pub mod far_record_members;
 pub mod field_array_base_local;
 pub mod field_chain_local_nest;
@@ -1241,7 +1246,12 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &big_endian_narrow_read_type::REPAIR_META,
         &callee_prototype_evidence::REPAIR_META,
         &cursor_load_before_advance::REPAIR_META,
+        &cursor_unwrap_load_before_advance::REPAIR_META,
+        &extern_char_array_to_ptr_array::REPAIR_META,
         &extern_ptr_to_array::REPAIR_META,
+        &hoist_rmw_load_before_zero_stores::REPAIR_META,
+        &indirect_list_unlink_order::REPAIR_META,
+        &polling_global_volatile_do_while::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
         &float_mul_operand_swap::REPAIR_META,
         &float_to_u32_collapse::REPAIR_META,
@@ -1570,7 +1580,12 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("expression_locals.") { expression_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("expression_recipes.") { expression_recipes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("expression_repairs.") { expression_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("cursor_unwrap_load_before_advance.") { cursor_unwrap_load_before_advance::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("extern_char_array_to_ptr_array.") { extern_char_array_to_ptr_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_ptr_to_array.") { extern_ptr_to_array::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("hoist_rmw_load_before_zero_stores.") { hoist_rmw_load_before_zero_stores::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("indirect_list_unlink_order.") { indirect_list_unlink_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("polling_global_volatile_do_while.") { polling_global_volatile_do_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_array_base_local.") { field_array_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_chain_local_nest.") { field_chain_local_nest::dispatch(name, args) } else { None })
