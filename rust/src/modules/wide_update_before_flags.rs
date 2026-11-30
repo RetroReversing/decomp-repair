@@ -72,7 +72,7 @@ fn witnesses(rows: &[[Text; 3]]) -> Option<BTreeSet<Witness>> {
 fn st(t: &[char]) -> String { t.iter().collect() }
 
 /// `_record_field(expression, prefix, spellings)`.
-fn record_field(expression: &[char], prefix: &[char], spellings: &str) -> Option<Option<(Text, i128)>> {
+pub fn record_field(expression: &[char], prefix: &[char], spellings: &str) -> Option<Option<(Text, i128)>> {
     let canonical = sub(&re(&format!(r"\(\s*{spellings}\s*\*")), &cs("(f32 *"), expression, 1);
     field(&canonical, prefix)
 }
