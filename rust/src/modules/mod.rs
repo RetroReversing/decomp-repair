@@ -319,10 +319,13 @@ pub mod cursor_unwrap_load_before_advance;
 pub mod extern_char_array_to_ptr_array;
 pub mod extern_ptr_to_array;
 pub mod gfx_packet_postinc_cursor;
+pub mod hoist_field_load_before_ptr_offset;
+pub mod hoist_loop_base_ptr_offset;
 pub mod hoist_rmw_load_before_zero_stores;
 pub mod hold_global_addr_across_calls;
 pub mod indirect_list_unlink_order;
 pub mod inline_global_loop_bound;
+pub mod local_pair_struct_stack;
 pub mod polling_global_volatile_do_while;
 pub mod u8_to_s8_u16_return;
 pub mod void_callee_return_capture;
@@ -1259,10 +1262,13 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &extern_char_array_to_ptr_array::REPAIR_META,
         &extern_ptr_to_array::REPAIR_META,
         &gfx_packet_postinc_cursor::REPAIR_META,
+        &hoist_field_load_before_ptr_offset::REPAIR_META,
+        &hoist_loop_base_ptr_offset::REPAIR_META,
         &hoist_rmw_load_before_zero_stores::REPAIR_META,
         &hold_global_addr_across_calls::REPAIR_META,
         &indirect_list_unlink_order::REPAIR_META,
         &inline_global_loop_bound::REPAIR_META,
+        &local_pair_struct_stack::REPAIR_META,
         &polling_global_volatile_do_while::REPAIR_META,
         &u8_to_s8_u16_return::REPAIR_META,
         &void_callee_return_capture::REPAIR_META,
@@ -1600,10 +1606,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("extern_char_array_to_ptr_array.") { extern_char_array_to_ptr_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_ptr_to_array.") { extern_ptr_to_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gfx_packet_postinc_cursor.") { gfx_packet_postinc_cursor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("hoist_field_load_before_ptr_offset.") { hoist_field_load_before_ptr_offset::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("hoist_loop_base_ptr_offset.") { hoist_loop_base_ptr_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hoist_rmw_load_before_zero_stores.") { hoist_rmw_load_before_zero_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hold_global_addr_across_calls.") { hold_global_addr_across_calls::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indirect_list_unlink_order.") { indirect_list_unlink_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_global_loop_bound.") { inline_global_loop_bound::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("local_pair_struct_stack.") { local_pair_struct_stack::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("polling_global_volatile_do_while.") { polling_global_volatile_do_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("u8_to_s8_u16_return.") { u8_to_s8_u16_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_callee_return_capture.") { void_callee_return_capture::dispatch(name, args) } else { None })
