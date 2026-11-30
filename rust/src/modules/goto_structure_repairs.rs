@@ -110,7 +110,7 @@ impl Arena {
         Ok(Some((Part { block: false, list, open: self.sts[one].start, close: e }, e)))
     }
 
-    fn statement(&mut self, text: &[char], i: usize, end: usize) -> Result<Option<usize>, Unparsed> {
+    pub fn statement(&mut self, text: &[char], i: usize, end: usize) -> Result<Option<usize>, Unparsed> {
         let i = skip(text, i, end);
         if i >= end {
             return Ok(None);
