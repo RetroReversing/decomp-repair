@@ -66,6 +66,7 @@ RUST_ONLY_MODULES = (
     "nested_eq_zero_flag_to_or_return_one",
     "bitwise_and_cmp_to_logical_and",
     "stack_local_size_adjust",
+    "cpp_ctor_malloc_this_collapse",
     "float_sub_local_hoist",
     "float_to_u32_collapse",
     "for_increment_ptr_before_index",
