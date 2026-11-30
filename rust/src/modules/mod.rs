@@ -432,6 +432,7 @@ pub mod float_block_normal_form;
 pub mod float_cfg_local_reuse;
 pub mod float_chain_stage;
 pub mod float_clamp_reads;
+pub mod float_clamp_scale_stage;
 pub mod float_compare_limit_weight;
 pub mod float_compare_operand_flip;
 pub mod float_comparisons_shared_arm;
@@ -1958,6 +1959,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_cfg_local_reuse.") { float_cfg_local_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_chain_stage.") { float_chain_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_clamp_reads.") { float_clamp_reads::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_clamp_scale_stage.") { float_clamp_scale_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_compare_limit_weight.") { float_compare_limit_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_compare_operand_flip.") { float_compare_operand_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_comparisons_shared_arm.") { float_comparisons_shared_arm::dispatch(name, args) } else { None })
