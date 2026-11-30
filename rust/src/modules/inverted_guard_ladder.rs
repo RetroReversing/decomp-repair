@@ -89,7 +89,7 @@ fn ladder(source: &[char], a: &Arena, id: usize) -> Option<(Text, usize)> {
     Some((strip(slice(source, stmt.start, stmt.end)).to_vec(), 0))
 }
 
-fn flatten(source: &[char], name: &[char]) -> Option<Text> {
+pub fn flatten(source: &[char], name: &[char]) -> Option<Text> {
     let span = find(source, name)?;
     let clean = blank(source);
     let opening = (span.0..span.1.min(clean.len())).find(|&i| clean[i] == '{')?;

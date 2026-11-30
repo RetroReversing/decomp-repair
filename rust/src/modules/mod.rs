@@ -1225,6 +1225,7 @@ pub mod shared_return_hoist;
 pub mod shared_return_tail;
 pub mod shared_return_tail_merge;
 pub mod shared_shift_zero_use;
+pub mod shared_store_ladder;
 pub mod shared_sum_local;
 pub mod shared_value_inline;
 pub mod shared_value_spellings;
@@ -2749,6 +2750,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_return_tail.") { shared_return_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_tail_merge.") { shared_return_tail_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_shift_zero_use.") { shared_shift_zero_use::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_store_ladder.") { shared_store_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_sum_local.") { shared_sum_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_value_inline.") { shared_value_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_value_spellings.") { shared_value_spellings::dispatch(name, args) } else { None })
