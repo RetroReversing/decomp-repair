@@ -414,6 +414,7 @@ pub mod signed_pow2_div_shift_assign_collapse;
 pub mod m2c_field_stride_halve;
 pub mod packed_s16_param_widen_to_s32;
 pub mod u32_to_f32_sqrtf_collapse;
+pub mod call_drop_trailing_mult_hi_arg;
 pub mod float_negation_branch_order;
 pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
@@ -1376,6 +1377,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &m2c_field_stride_halve::REPAIR_META,
         &packed_s16_param_widen_to_s32::REPAIR_META,
         &u32_to_f32_sqrtf_collapse::REPAIR_META,
+        &call_drop_trailing_mult_hi_arg::REPAIR_META,
         &float_to_u32_collapse::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
@@ -1803,6 +1805,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("m2c_field_stride_halve.") { m2c_field_stride_halve::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_s16_param_widen_to_s32.") { packed_s16_param_widen_to_s32::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("u32_to_f32_sqrtf_collapse.") { u32_to_f32_sqrtf_collapse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_drop_trailing_mult_hi_arg.") { call_drop_trailing_mult_hi_arg::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_branch_order.") { float_negation_branch_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_cast_order.") { float_negation_cast_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
