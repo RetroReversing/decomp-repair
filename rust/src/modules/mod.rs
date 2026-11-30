@@ -943,6 +943,7 @@ pub mod narrow_call_repairs;
 pub mod narrow_call_result_stage;
 pub mod narrow_call_widen;
 pub mod narrow_chains;
+pub mod narrow_coordinate_record;
 pub mod narrow_copy_reuse;
 pub mod narrow_copy_source_swap;
 pub mod narrow_copy_web;
@@ -2449,6 +2450,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("narrow_call_result_stage.") { narrow_call_result_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_call_widen.") { narrow_call_widen::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_chains.") { narrow_chains::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("narrow_coordinate_record.") { narrow_coordinate_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_copy_reuse.") { narrow_copy_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_copy_source_swap.") { narrow_copy_source_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_copy_web.") { narrow_copy_web::dispatch(name, args) } else { None })
