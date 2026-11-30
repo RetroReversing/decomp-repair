@@ -331,11 +331,15 @@ pub mod hoist_rmw_load_before_zero_stores;
 pub mod hold_global_addr_across_calls;
 pub mod indirect_list_unlink_order;
 pub mod inline_global_loop_bound;
+pub mod inplace_scratch_param_alias;
 pub mod linked_list_node_match_walk;
 pub mod local_pair_struct_stack;
 pub mod polling_global_volatile_do_while;
+pub mod s16_param_widen_to_s32_for_call;
 pub mod u8_to_s8_u16_return;
 pub mod vec3_const_y_store_order;
+pub mod vec3_normalize_recip_scale;
+pub mod void_alloc_return_restore;
 pub mod void_callee_return_capture;
 pub mod far_record_members;
 pub mod field_array_base_local;
@@ -1282,11 +1286,15 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &hold_global_addr_across_calls::REPAIR_META,
         &indirect_list_unlink_order::REPAIR_META,
         &inline_global_loop_bound::REPAIR_META,
+        &inplace_scratch_param_alias::REPAIR_META,
         &linked_list_node_match_walk::REPAIR_META,
         &local_pair_struct_stack::REPAIR_META,
         &polling_global_volatile_do_while::REPAIR_META,
+        &s16_param_widen_to_s32_for_call::REPAIR_META,
         &u8_to_s8_u16_return::REPAIR_META,
         &vec3_const_y_store_order::REPAIR_META,
+        &vec3_normalize_recip_scale::REPAIR_META,
+        &void_alloc_return_restore::REPAIR_META,
         &void_callee_return_capture::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
         &float_mul_operand_swap::REPAIR_META,
@@ -1634,11 +1642,15 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("hold_global_addr_across_calls.") { hold_global_addr_across_calls::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indirect_list_unlink_order.") { indirect_list_unlink_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_global_loop_bound.") { inline_global_loop_bound::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("inplace_scratch_param_alias.") { inplace_scratch_param_alias::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("linked_list_node_match_walk.") { linked_list_node_match_walk::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_pair_struct_stack.") { local_pair_struct_stack::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("polling_global_volatile_do_while.") { polling_global_volatile_do_while::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("s16_param_widen_to_s32_for_call.") { s16_param_widen_to_s32_for_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("u8_to_s8_u16_return.") { u8_to_s8_u16_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("vec3_const_y_store_order.") { vec3_const_y_store_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("vec3_normalize_recip_scale.") { vec3_normalize_recip_scale::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("void_alloc_return_restore.") { void_alloc_return_restore::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_callee_return_capture.") { void_callee_return_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_array_base_local.") { field_array_base_local::dispatch(name, args) } else { None })
