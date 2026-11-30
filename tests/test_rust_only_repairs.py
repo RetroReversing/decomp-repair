@@ -235,3 +235,13 @@ def test_other_rust_only_families_run_via_registry():
     src_wc = "void f(void *s0) { M2C_FIELD(s0, u8 *, 0x10C) = 0x808080; }\n"
     out_wc = registry.run("wide_const_to_u8_field_store", source=src_wc, name="f")
     assert any("M2C_FIELD(s0, s32 *, 0x10C) = 0x80808080;" in text for _, text in out_wc)
+
+    # void_call_following_temp_v0_store
+    src_vf = "void func_8002050C();\nvoid f(void) {\n    func_8002050C(5);\n    M2C_FIELD(buf, s16 *, 0x18) = (s16) temp_v0_2;\n}\n"
+    out_vf = registry.run("void_call_following_temp_v0_store", source=src_vf, name="f")
+    assert any("s32 func_8002050C();" in text and "M2C_FIELD(buf, s16 *, 0x18) = func_8002050C(5);" in text for _, text in out_vf)
+
+    # ptr_add_int_cast_commute
+    src_pa = "void f(void *var_s0, s32 n) { char *p = (char *)((n * 0x18) + var_s0); }\n"
+    out_pa = registry.run("ptr_add_int_cast_commute", source=src_pa, name="f")
+    assert any("((n * 0x18) + (s32)var_s0)" in text for _, text in out_pa)
