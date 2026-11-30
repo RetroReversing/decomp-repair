@@ -1478,6 +1478,7 @@ pub mod weight_ladder_trim;
 pub mod wide_constant_shift_split;
 pub mod wide_pair_value;
 pub mod wide_return_prototype;
+pub mod wide_update_before_flags;
 pub mod widen_scaled_local;
 pub mod widened_field_read_repairs;
 pub mod width_promotion_repairs;
@@ -2983,6 +2984,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("wide_constant_shift_split.") { wide_constant_shift_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("wide_pair_value.") { wide_pair_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("wide_return_prototype.") { wide_return_prototype::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("wide_update_before_flags.") { wide_update_before_flags::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("widen_scaled_local.") { widen_scaled_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("widened_field_read_repairs.") { widened_field_read_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("width_promotion_repairs.") { width_promotion_repairs::dispatch(name, args) } else { None })
