@@ -78,6 +78,7 @@ pub mod assignment_run_move;
 pub mod assignment_tree_switch_repairs;
 pub mod assignment_use_repairs;
 pub mod balanced_clamp_argument_stage;
+pub mod balanced_clamp_predicates;
 pub mod balanced_float_predicate_return;
 pub mod balanced_predicate_projection;
 pub mod balanced_projection_scale;
@@ -259,6 +260,7 @@ pub mod condition_table_anchor;
 pub mod condition_value_local;
 pub mod condition_value_reuse;
 pub mod conditional_call_branch;
+pub mod conditional_field_subtract;
 pub mod conditional_store_arms_repairs;
 pub mod conditional_ternary_repairs;
 pub mod conjunct_reguard;
@@ -384,6 +386,7 @@ pub mod entry_parameter_copy_repairs;
 pub mod entry_pointer_capture;
 pub mod entry_value_while;
 pub mod entry_web_split;
+pub mod epsilon_predicate_order;
 pub mod eq_or_ne_switch;
 pub mod equal_value_flow;
 pub mod equality_ladder_chain;
@@ -1109,6 +1112,7 @@ pub mod product_operand_reuse_repairs;
 pub mod product_split_sum;
 pub mod product_temporary_repairs;
 pub mod projection_argument_before_store;
+pub mod projection_gain;
 pub mod ps1_gte;
 pub mod published_field_reread;
 pub mod pure_inline_literal;
@@ -1410,6 +1414,7 @@ pub mod tail_statement_into_arms;
 pub mod target_byte_index_scale;
 pub mod target_call_order_repairs;
 pub mod target_constant_repairs;
+pub mod target_conversion_order_repairs;
 pub mod target_event_union_locals;
 pub mod target_float_literals;
 pub mod target_guarded_switch_cases;
@@ -1628,6 +1633,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("assignment_tree_switch_repairs.") { assignment_tree_switch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("assignment_use_repairs.") { assignment_use_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_clamp_argument_stage.") { balanced_clamp_argument_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("balanced_clamp_predicates.") { balanced_clamp_predicates::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_float_predicate_return.") { balanced_float_predicate_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_predicate_projection.") { balanced_predicate_projection::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_projection_scale.") { balanced_projection_scale::dispatch(name, args) } else { None })
@@ -1809,6 +1815,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("condition_value_local.") { condition_value_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("condition_value_reuse.") { condition_value_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conditional_call_branch.") { conditional_call_branch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("conditional_field_subtract.") { conditional_field_subtract::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conditional_store_arms_repairs.") { conditional_store_arms_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conditional_ternary_repairs.") { conditional_ternary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conjunct_reguard.") { conjunct_reguard::dispatch(name, args) } else { None })
@@ -1933,6 +1940,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("entry_pointer_capture.") { entry_pointer_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_value_while.") { entry_value_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_web_split.") { entry_web_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("epsilon_predicate_order.") { epsilon_predicate_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("eq_or_ne_switch.") { eq_or_ne_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("equal_value_flow.") { equal_value_flow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("equality_ladder_chain.") { equality_ladder_chain::dispatch(name, args) } else { None })
@@ -2656,6 +2664,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("product_split_sum.") { product_split_sum::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_temporary_repairs.") { product_temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("projection_argument_before_store.") { projection_argument_before_store::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("projection_gain.") { projection_gain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ps1_gte.") { ps1_gte::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("published_field_reread.") { published_field_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pure_inline_literal.") { pure_inline_literal::dispatch(name, args) } else { None })
@@ -2956,6 +2965,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("target_byte_index_scale.") { target_byte_index_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_call_order_repairs.") { target_call_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_constant_repairs.") { target_constant_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_conversion_order_repairs.") { target_conversion_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_event_union_locals.") { target_event_union_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_float_literals.") { target_float_literals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_guarded_switch_cases.") { target_guarded_switch_cases::dispatch(name, args) } else { None })
