@@ -568,6 +568,7 @@ pub mod guarded_search_return;
 pub mod guarded_sentinel_while;
 pub mod guarded_shared_case_recovery;
 pub mod guarded_stage_join;
+pub mod halfword_before_float_store;
 pub mod halfword_byte_pair_split;
 pub mod halfword_countdown_shapes;
 pub mod halfword_pair_word_test;
@@ -2077,6 +2078,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guarded_sentinel_while.") { guarded_sentinel_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_shared_case_recovery.") { guarded_shared_case_recovery::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_stage_join.") { guarded_stage_join::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("halfword_before_float_store.") { halfword_before_float_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_byte_pair_split.") { halfword_byte_pair_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_countdown_shapes.") { halfword_countdown_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_pair_word_test.") { halfword_pair_word_test::dispatch(name, args) } else { None })
