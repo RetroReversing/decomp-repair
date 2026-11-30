@@ -430,6 +430,7 @@ pub mod nested_eq_zero_flag_to_or_return_one;
 pub mod bitwise_and_cmp_to_logical_and;
 pub mod stack_local_size_adjust;
 pub mod cpp_ctor_malloc_this_collapse;
+pub mod narrow_return_deref_type;
 pub mod float_negation_branch_order;
 pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
@@ -1430,6 +1431,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &bitwise_and_cmp_to_logical_and::REPAIR_META,
         &stack_local_size_adjust::REPAIR_META,
         &cpp_ctor_malloc_this_collapse::REPAIR_META,
+        &narrow_return_deref_type::REPAIR_META,
         &float_to_u32_collapse::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
@@ -1873,6 +1875,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("bitwise_and_cmp_to_logical_and.") { bitwise_and_cmp_to_logical_and::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_local_size_adjust.") { stack_local_size_adjust::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cpp_ctor_malloc_this_collapse.") { cpp_ctor_malloc_this_collapse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("narrow_return_deref_type.") { narrow_return_deref_type::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_branch_order.") { float_negation_branch_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_cast_order.") { float_negation_cast_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
