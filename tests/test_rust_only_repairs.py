@@ -53,6 +53,7 @@ RUST_ONLY_MODULES = (
     "packed_s16_param_widen_to_s32",
     "u32_to_f32_sqrtf_collapse",
     "call_drop_trailing_mult_hi_arg",
+    "void_ptr_ptr_step_quarter",
     "float_sub_local_hoist",
     "float_to_u32_collapse",
     "for_increment_ptr_before_index",
