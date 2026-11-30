@@ -44,6 +44,7 @@ RUST_ONLY_MODULES = (
     "return_zero_to_zero_local",
     "void_call_sink_past_const_stores",
     "call_hoist_before_base_ptr",
+    "call_arg_neg1_to_u8_ff",
     "float_sub_local_hoist",
     "float_to_u32_collapse",
     "for_increment_ptr_before_index",

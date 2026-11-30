@@ -406,6 +406,7 @@ pub mod negated_bitop_split_inplace;
 pub mod return_zero_to_zero_local;
 pub mod void_call_sink_past_const_stores;
 pub mod call_hoist_before_base_ptr;
+pub mod call_arg_neg1_to_u8_ff;
 pub mod float_negation_branch_order;
 pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
@@ -1346,6 +1347,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &return_zero_to_zero_local::REPAIR_META,
         &void_call_sink_past_const_stores::REPAIR_META,
         &call_hoist_before_base_ptr::REPAIR_META,
+        &call_arg_neg1_to_u8_ff::REPAIR_META,
         &float_to_u32_collapse::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
@@ -1765,6 +1767,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("return_zero_to_zero_local.") { return_zero_to_zero_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_call_sink_past_const_stores.") { void_call_sink_past_const_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_hoist_before_base_ptr.") { call_hoist_before_base_ptr::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_arg_neg1_to_u8_ff.") { call_arg_neg1_to_u8_ff::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_branch_order.") { float_negation_branch_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_cast_order.") { float_negation_cast_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
