@@ -13,6 +13,7 @@ RUST_ONLY_MODULES = (
     "adjacent_word_load_swap",
     "big_endian_narrow_read_type",
     "callee_prototype_evidence",
+    "cursor_fn_table_dispatch",
     "cursor_load_before_advance",
     "cursor_unwrap_load_before_advance",
     "extern_char_array_to_ptr_array",
@@ -22,6 +23,7 @@ RUST_ONLY_MODULES = (
     "float_to_u32_collapse",
     "hoist_rmw_load_before_zero_stores",
     "indirect_list_unlink_order",
+    "inline_global_loop_bound",
     "linked_list_early_return",
     "lwc1_cvt_int_table_load",
     "pointer_stride_descale",
@@ -30,6 +32,7 @@ RUST_ONLY_MODULES = (
     "s16_store_sign_extend",
     "signed_byte_const_to_u8",
     "signed_zero_compare_flip",
+    "u8_to_s8_u16_return",
     "volatile_busy_wait_or_loop",
 )
 
