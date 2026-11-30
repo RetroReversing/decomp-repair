@@ -915,6 +915,7 @@ pub mod mips_count;
 pub mod mips_debug_break;
 pub mod mips_entry_loops;
 pub mod mips_fcsr;
+pub mod mips_float_local_reuse;
 pub mod mips_handwritten;
 pub mod mips_hazards;
 pub mod mips_literals;
@@ -2425,6 +2426,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("mips_debug_break.") { mips_debug_break::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mips_entry_loops.") { mips_entry_loops::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mips_fcsr.") { mips_fcsr::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("mips_float_local_reuse.") { mips_float_local_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mips_handwritten.") { mips_handwritten::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mips_hazards.") { mips_hazards::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mips_literals.") { mips_literals::dispatch(name, args) } else { None })
