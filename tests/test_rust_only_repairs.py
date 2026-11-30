@@ -60,6 +60,8 @@ RUST_ONLY_MODULES = (
     "u16_bitmask_local_widen_to_s32",
     "strip_param_in_alias",
     "do_loop_tail_ptr_add_to_for_top",
+    "u32_callee_ret_to_s32_for_div",
+    "double_cursor_postinc_restore",
     "float_sub_local_hoist",
     "float_to_u32_collapse",
     "for_increment_ptr_before_index",
