@@ -1,0 +1,7 @@
+narrow_coordinate_record
+repeated_stack_literal_local
+packed_layout_repairs
+balanced_signed_selector_increment
+balanced_switch_tail
+natural_pointer_spill
+goto_paths_written_out
