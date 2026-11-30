@@ -385,7 +385,11 @@ pub mod float_literal_local_stage;
 pub mod float_literal_locals;
 pub mod float_local_merge;
 pub mod float_local_safety;
+pub mod float_four_term_dot_tree_balance;
 pub mod float_mul_operand_swap;
+pub mod linked_list_unlink_advance_order;
+pub mod param_void_ptr_alias_local;
+pub mod stack_array_to_scalar_addr;
 pub mod float_negation_branch_order;
 pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
@@ -1305,7 +1309,11 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &void_callee_return_capture::REPAIR_META,
         &while_countdown_loop_order::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
+        &float_four_term_dot_tree_balance::REPAIR_META,
         &float_mul_operand_swap::REPAIR_META,
+        &linked_list_unlink_advance_order::REPAIR_META,
+        &param_void_ptr_alias_local::REPAIR_META,
+        &stack_array_to_scalar_addr::REPAIR_META,
         &float_to_u32_collapse::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
@@ -1704,7 +1712,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_literal_locals.") { float_literal_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_local_merge.") { float_local_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_local_safety.") { float_local_safety::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_four_term_dot_tree_balance.") { float_four_term_dot_tree_balance::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_mul_operand_swap.") { float_mul_operand_swap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("linked_list_unlink_advance_order.") { linked_list_unlink_advance_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("param_void_ptr_alias_local.") { param_void_ptr_alias_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_array_to_scalar_addr.") { stack_array_to_scalar_addr::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_branch_order.") { float_negation_branch_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_cast_order.") { float_negation_cast_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
