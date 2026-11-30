@@ -1299,6 +1299,8 @@ pub mod or_chain_temp_swap;
 pub mod wide_const_to_u8_field_store;
 pub mod ptr_add_int_cast_commute;
 pub mod void_call_following_temp_v0_store;
+pub mod hoist_indirect_callee_local;
+pub mod loop_dec_after_tail_call;
 pub mod zero_running_max;
 
 /// Registry metadata for every Rust-only repair module (modules with `pub const REPAIR_META`).
@@ -1317,6 +1319,8 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &wide_const_to_u8_field_store::REPAIR_META,
         &ptr_add_int_cast_commute::REPAIR_META,
         &void_call_following_temp_v0_store::REPAIR_META,
+        &hoist_indirect_callee_local::REPAIR_META,
+        &loop_dec_after_tail_call::REPAIR_META,
         &callee_prototype_evidence::REPAIR_META,
         &cursor_load_before_advance::REPAIR_META,
         &add_assign_operand_order::REPAIR_META,
@@ -2685,5 +2689,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("wide_const_to_u8_field_store.") { wide_const_to_u8_field_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ptr_add_int_cast_commute.") { ptr_add_int_cast_commute::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_call_following_temp_v0_store.") { void_call_following_temp_v0_store::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("hoist_indirect_callee_local.") { hoist_indirect_callee_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_dec_after_tail_call.") { loop_dec_after_tail_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_running_max.") { zero_running_max::dispatch(name, args) } else { None })
 }
