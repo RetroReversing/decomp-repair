@@ -327,3 +327,8 @@ def test_other_rust_only_families_run_via_registry():
     src_as = "void f(void *p) {\n    void *extra;\n    extra = func_80026690(0x10);\n    M2C_FIELD(p, void **, 0x94) = extra;\n}\n"
     out_as = registry.run("alloc_store_then_reload_local", source=src_as, name="f")
     assert any("M2C_FIELD(p, void **, 0x94) = func_80026690(0x10);" in text and "extra = M2C_FIELD(p, void **, 0x94);" in text for _, text in out_as)
+
+    # same_offset_u8_wide_const_store
+    src_su = "void f(void *p) {\n    (*(u8 *)((s8 *)p + 0x150)) = 0x205080;\n    (*(u8 *)((s8 *)p + 0x150)) = 0xFF;\n}\n"
+    out_su = registry.run("same_offset_u8_wide_const_store", source=src_su, name="f")
+    assert any("(*(s32 *)((s8 *)p + 0x150)) = 0x205080;" in text and "(*(u8 *)((s8 *)p + 0x150)) = 0xFF;" in text for _, text in out_su)
