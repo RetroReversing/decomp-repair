@@ -49,6 +49,7 @@ RUST_ONLY_MODULES = (
     "do_loop_init_bitmask_inline",
     "bogus_base_ptr_deref_strip",
     "signed_pow2_div_shift_assign_collapse",
+    "m2c_field_stride_halve",
     "float_sub_local_hoist",
     "float_to_u32_collapse",
     "for_increment_ptr_before_index",

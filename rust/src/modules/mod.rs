@@ -411,6 +411,7 @@ pub mod ptr_stride_scale_halve;
 pub mod do_loop_init_bitmask_inline;
 pub mod bogus_base_ptr_deref_strip;
 pub mod signed_pow2_div_shift_assign_collapse;
+pub mod m2c_field_stride_halve;
 pub mod float_negation_branch_order;
 pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
@@ -1370,6 +1371,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &do_loop_init_bitmask_inline::REPAIR_META,
         &bogus_base_ptr_deref_strip::REPAIR_META,
         &signed_pow2_div_shift_assign_collapse::REPAIR_META,
+        &m2c_field_stride_halve::REPAIR_META,
         &float_to_u32_collapse::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
@@ -1794,6 +1796,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("do_loop_init_bitmask_inline.") { do_loop_init_bitmask_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bogus_base_ptr_deref_strip.") { bogus_base_ptr_deref_strip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("signed_pow2_div_shift_assign_collapse.") { signed_pow2_div_shift_assign_collapse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("m2c_field_stride_halve.") { m2c_field_stride_halve::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_branch_order.") { float_negation_branch_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_cast_order.") { float_negation_cast_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
