@@ -1301,6 +1301,8 @@ pub mod ptr_add_int_cast_commute;
 pub mod void_call_following_temp_v0_store;
 pub mod hoist_indirect_callee_local;
 pub mod loop_dec_after_tail_call;
+pub mod held_global_ptr_missing_deref;
+pub mod void_alloc_unset_v0_s16_store;
 pub mod zero_running_max;
 
 /// Registry metadata for every Rust-only repair module (modules with `pub const REPAIR_META`).
@@ -1321,6 +1323,8 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &void_call_following_temp_v0_store::REPAIR_META,
         &hoist_indirect_callee_local::REPAIR_META,
         &loop_dec_after_tail_call::REPAIR_META,
+        &held_global_ptr_missing_deref::REPAIR_META,
+        &void_alloc_unset_v0_s16_store::REPAIR_META,
         &callee_prototype_evidence::REPAIR_META,
         &cursor_load_before_advance::REPAIR_META,
         &add_assign_operand_order::REPAIR_META,
@@ -2691,5 +2695,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("void_call_following_temp_v0_store.") { void_call_following_temp_v0_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hoist_indirect_callee_local.") { hoist_indirect_callee_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_dec_after_tail_call.") { loop_dec_after_tail_call::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("held_global_ptr_missing_deref.") { held_global_ptr_missing_deref::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("void_alloc_unset_v0_s16_store.") { void_alloc_unset_v0_s16_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_running_max.") { zero_running_max::dispatch(name, args) } else { None })
 }

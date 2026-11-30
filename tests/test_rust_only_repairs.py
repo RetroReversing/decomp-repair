@@ -255,3 +255,13 @@ def test_other_rust_only_families_run_via_registry():
     src_hi = "s32 f(void *arg0, s32 idx) {\n    return (*(Fn1140 **)((u8 *)arg0 + 0x14))[idx](arg0);\n}\n"
     out_hi = registry.run("hoist_indirect_callee_local", source=src_hi, name="f")
     assert any("Fn1140 __fn =" in text and "return __fn(arg0);" in text for _, text in out_hi)
+
+    # held_global_ptr_missing_deref
+    src_hg = "void f(void) { s32 *held_D_8011F7DC = &D_8011F7DC; s32 a = (s32)held_D_8011F7DC; D_8011F7DC = a | 0x20; }\n"
+    out_hg = registry.run("held_global_ptr_missing_deref", source=src_hg, name="f")
+    assert any("s32 a = *held_D_8011F7DC;" in text and "*held_D_8011F7DC = a | 0x20;" in text for _, text in out_hg)
+
+    # void_alloc_unset_v0_s16_store
+    src_va = "void func_80026690(s32);\nvoid f(void *v) {\n    s32 unset_v0;\n    func_80026690(0xC);\n    M2C_FIELD(v, s32 *, 0x94) = (s32) unset_v0;\n    *(s32 *)unset_v0 = 1;\n}\n"
+    out_va = registry.run("void_alloc_unset_v0_s16_store", source=src_va, name="f")
+    assert any("void *func_80026690(s32);" in text and "*(s16 *)unset_v0 = 1;" in text for _, text in out_va)
