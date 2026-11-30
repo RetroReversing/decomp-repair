@@ -385,7 +385,10 @@ pub mod float_literal_local_stage;
 pub mod float_literal_locals;
 pub mod float_local_merge;
 pub mod float_local_safety;
+pub mod clamp_signed_bitmask_to_if;
 pub mod float_four_term_dot_tree_balance;
+pub mod loop_head_volatile_ptr_reload;
+pub mod param_ptr_dual_base_local;
 pub mod linear_3d_index_term_order;
 pub mod refcount_predec_and_guard;
 pub mod reverse_const_fill_to_forward_for;
@@ -1322,7 +1325,10 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &void_callee_return_capture::REPAIR_META,
         &while_countdown_loop_order::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
+        &clamp_signed_bitmask_to_if::REPAIR_META,
         &float_four_term_dot_tree_balance::REPAIR_META,
+        &loop_head_volatile_ptr_reload::REPAIR_META,
+        &param_ptr_dual_base_local::REPAIR_META,
         &linear_3d_index_term_order::REPAIR_META,
         &refcount_predec_and_guard::REPAIR_META,
         &reverse_const_fill_to_forward_for::REPAIR_META,
@@ -1738,7 +1744,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_literal_locals.") { float_literal_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_local_merge.") { float_local_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_local_safety.") { float_local_safety::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("clamp_signed_bitmask_to_if.") { clamp_signed_bitmask_to_if::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_four_term_dot_tree_balance.") { float_four_term_dot_tree_balance::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_head_volatile_ptr_reload.") { loop_head_volatile_ptr_reload::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("param_ptr_dual_base_local.") { param_ptr_dual_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("linear_3d_index_term_order.") { linear_3d_index_term_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("refcount_predec_and_guard.") { refcount_predec_and_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reverse_const_fill_to_forward_for.") { reverse_const_fill_to_forward_for::dispatch(name, args) } else { None })
