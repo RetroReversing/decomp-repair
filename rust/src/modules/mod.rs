@@ -1411,6 +1411,7 @@ pub mod tested_pointer_argument;
 pub mod tile_arm_chains;
 pub mod trailing_return_fallthrough;
 pub mod triangle_arm_calls;
+pub mod trig_axis_reuse;
 pub mod tv_type_switch;
 pub mod twin_store_hoist_unwrap;
 pub mod typed_run_slide;
@@ -2931,6 +2932,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("tile_arm_chains.") { tile_arm_chains::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("trailing_return_fallthrough.") { trailing_return_fallthrough::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("triangle_arm_calls.") { triangle_arm_calls::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("trig_axis_reuse.") { trig_axis_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tv_type_switch.") { tv_type_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("twin_store_hoist_unwrap.") { twin_store_hoist_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("typed_run_slide.") { typed_run_slide::dispatch(name, args) } else { None })
