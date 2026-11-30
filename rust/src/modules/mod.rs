@@ -79,6 +79,7 @@ pub mod assignment_tree_switch_repairs;
 pub mod assignment_use_repairs;
 pub mod balanced_clamp_argument_stage;
 pub mod balanced_float_predicate_return;
+pub mod balanced_predicate_projection;
 pub mod balanced_projection_scale;
 pub mod balanced_reset_copy;
 pub mod balanced_signed_selector_increment;
@@ -1625,6 +1626,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("assignment_use_repairs.") { assignment_use_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_clamp_argument_stage.") { balanced_clamp_argument_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_float_predicate_return.") { balanced_float_predicate_return::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("balanced_predicate_projection.") { balanced_predicate_projection::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_projection_scale.") { balanced_projection_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_reset_copy.") { balanced_reset_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_signed_selector_increment.") { balanced_signed_selector_increment::dispatch(name, args) } else { None })
