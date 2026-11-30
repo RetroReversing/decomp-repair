@@ -1220,6 +1220,7 @@ pub mod shared_operand_remainders;
 pub mod shared_operand_stage;
 pub mod shared_product_local;
 pub mod shared_product_repairs;
+pub mod shared_reset_rebalance;
 pub mod shared_result_scratch;
 pub mod shared_return_goto_inline;
 pub mod shared_return_hoist;
@@ -2745,6 +2746,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_operand_stage.") { shared_operand_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_product_local.") { shared_product_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_product_repairs.") { shared_product_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_reset_rebalance.") { shared_reset_rebalance::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_result_scratch.") { shared_result_scratch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_goto_inline.") { shared_return_goto_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_hoist.") { shared_return_hoist::dispatch(name, args) } else { None })
