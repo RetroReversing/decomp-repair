@@ -315,9 +315,12 @@ pub mod expression_recipes;
 pub mod expression_repairs;
 pub mod add_assign_operand_order;
 pub mod cursor_fn_table_dispatch;
+pub mod bool_neg_mask_fill_loop;
 pub mod cursor_unwrap_load_before_advance;
 pub mod extern_char_array_to_ptr_array;
 pub mod extern_ptr_to_array;
+pub mod float_cursor_vtable_dispatch;
+pub mod float_sub_local_hoist;
 pub mod gfx_packet_postinc_cursor;
 pub mod hoist_field_load_before_ptr_offset;
 pub mod hoist_loop_base_ptr_offset;
@@ -325,6 +328,7 @@ pub mod hoist_rmw_load_before_zero_stores;
 pub mod hold_global_addr_across_calls;
 pub mod indirect_list_unlink_order;
 pub mod inline_global_loop_bound;
+pub mod linked_list_node_match_walk;
 pub mod local_pair_struct_stack;
 pub mod polling_global_volatile_do_while;
 pub mod u8_to_s8_u16_return;
@@ -1259,8 +1263,11 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &add_assign_operand_order::REPAIR_META,
         &cursor_fn_table_dispatch::REPAIR_META,
         &cursor_unwrap_load_before_advance::REPAIR_META,
+        &bool_neg_mask_fill_loop::REPAIR_META,
         &extern_char_array_to_ptr_array::REPAIR_META,
         &extern_ptr_to_array::REPAIR_META,
+        &float_cursor_vtable_dispatch::REPAIR_META,
+        &float_sub_local_hoist::REPAIR_META,
         &gfx_packet_postinc_cursor::REPAIR_META,
         &hoist_field_load_before_ptr_offset::REPAIR_META,
         &hoist_loop_base_ptr_offset::REPAIR_META,
@@ -1268,6 +1275,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &hold_global_addr_across_calls::REPAIR_META,
         &indirect_list_unlink_order::REPAIR_META,
         &inline_global_loop_bound::REPAIR_META,
+        &linked_list_node_match_walk::REPAIR_META,
         &local_pair_struct_stack::REPAIR_META,
         &polling_global_volatile_do_while::REPAIR_META,
         &u8_to_s8_u16_return::REPAIR_META,
@@ -1603,8 +1611,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("add_assign_operand_order.") { add_assign_operand_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_fn_table_dispatch.") { cursor_fn_table_dispatch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_unwrap_load_before_advance.") { cursor_unwrap_load_before_advance::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("bool_neg_mask_fill_loop.") { bool_neg_mask_fill_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_char_array_to_ptr_array.") { extern_char_array_to_ptr_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_ptr_to_array.") { extern_ptr_to_array::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_cursor_vtable_dispatch.") { float_cursor_vtable_dispatch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_sub_local_hoist.") { float_sub_local_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gfx_packet_postinc_cursor.") { gfx_packet_postinc_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hoist_field_load_before_ptr_offset.") { hoist_field_load_before_ptr_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hoist_loop_base_ptr_offset.") { hoist_loop_base_ptr_offset::dispatch(name, args) } else { None })
@@ -1612,6 +1623,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("hold_global_addr_across_calls.") { hold_global_addr_across_calls::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indirect_list_unlink_order.") { indirect_list_unlink_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_global_loop_bound.") { inline_global_loop_bound::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("linked_list_node_match_walk.") { linked_list_node_match_walk::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_pair_struct_stack.") { local_pair_struct_stack::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("polling_global_volatile_do_while.") { polling_global_volatile_do_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("u8_to_s8_u16_return.") { u8_to_s8_u16_return::dispatch(name, args) } else { None })
