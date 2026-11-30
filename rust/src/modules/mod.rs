@@ -77,6 +77,7 @@ pub mod assignment_guard_sink;
 pub mod assignment_run_move;
 pub mod assignment_tree_switch_repairs;
 pub mod assignment_use_repairs;
+pub mod balanced_reset_copy;
 pub mod balanced_signed_selector_increment;
 pub mod balanced_switch_tail;
 pub mod bank_store_helper;
@@ -982,6 +983,7 @@ pub mod narrow_widening_repairs;
 pub mod narrow_wrap_loop_assign;
 pub mod narrowed_call_argument_repairs;
 pub mod narrowed_only_local;
+pub mod native_float_spill;
 pub mod native_setup_call_zeros;
 pub mod natural_pointer_spill;
 pub mod near_match_repairs;
@@ -1227,6 +1229,7 @@ pub mod shared_return_hoist;
 pub mod shared_return_tail;
 pub mod shared_return_tail_merge;
 pub mod shared_shift_zero_use;
+pub mod shared_store_ladder;
 pub mod shared_sum_local;
 pub mod shared_value_inline;
 pub mod shared_value_spellings;
@@ -1607,6 +1610,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("assignment_run_move.") { assignment_run_move::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("assignment_tree_switch_repairs.") { assignment_tree_switch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("assignment_use_repairs.") { assignment_use_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("balanced_reset_copy.") { balanced_reset_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_signed_selector_increment.") { balanced_signed_selector_increment::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_switch_tail.") { balanced_switch_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bank_store_helper.") { bank_store_helper::dispatch(name, args) } else { None })
@@ -2509,6 +2513,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("narrow_wrap_loop_assign.") { narrow_wrap_loop_assign::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrowed_call_argument_repairs.") { narrowed_call_argument_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrowed_only_local.") { narrowed_only_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("native_float_spill.") { native_float_spill::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("native_setup_call_zeros.") { native_setup_call_zeros::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("natural_pointer_spill.") { natural_pointer_spill::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("near_match_repairs.") { near_match_repairs::dispatch(name, args) } else { None })
@@ -2753,6 +2758,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_return_tail.") { shared_return_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_tail_merge.") { shared_return_tail_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_shift_zero_use.") { shared_shift_zero_use::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_store_ladder.") { shared_store_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_sum_local.") { shared_sum_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_value_inline.") { shared_value_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_value_spellings.") { shared_value_spellings::dispatch(name, args) } else { None })

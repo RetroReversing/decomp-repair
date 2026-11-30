@@ -324,18 +324,24 @@ impl Ctx<'_> {
 
     /// `split_field_updates(part, macros)`: the `stores` of each fully staged update group.
     fn split_field_updates(&self) -> Vec<Vec<Hit>> {
+        self.split_field_updates_full().into_iter().map(|g| g.2).collect()
+    }
+
+    /// `split_field_updates(part, macros)` with its reads and additions too: `(reads, additions, stores)`.
+    fn split_field_updates_full(&self) -> Vec<(Vec<Hit>, Vec<Hit>, Vec<Hit>)> {
         let (clean, part) = (&self.part.clean, self.part);
         let mut groups = vec![];
         for first in finditer(&self.p.read, clean, part.opening + 1, part.end) {
             let first = Hit { kind: Kind::Read, c: first };
             let mut pos = first.start();
-            let (mut reads, mut stores): (Vec<Hit>, Vec<Hit>) = (vec![], vec![]);
+            let (mut reads, mut stores, mut adds): (Vec<Hit>, Vec<Hit>, Vec<Hit>) = (vec![], vec![], vec![]);
             while reads.len() < 8 {
                 let Some(read) = match_hit(&self.p.read, Kind::Read, clean, pos, part.end) else { break };
                 let (local, ft) = (st(&read.g(clean, "local")), st(&read.g(clean, "field_type")));
-                let addition = re_m(&format!(r"^[ \t]*{local}\s*=\s*\({ft}\)\s*\(\s*{local}\s*\+\s*{IDENT}(?:\.{IDENT})?\s*\)\s*;[ \t]*\n"));
+                let addition = re_m(&format!(r"^[ \t]*{local}\s*=\s*\({ft}\)\s*\(\s*{local}\s*\+\s*({IDENT}(?:\.{IDENT})?)\s*\)\s*;[ \t]*\n"));
                 let Some(found) = match_hit(&addition, Kind::Read, clean, read.end(), part.end) else { break };
                 pos = found.end();
+                adds.push(found);
                 reads.push(read);
             }
             while stores.len() < 8 {
@@ -352,7 +358,7 @@ impl Ctx<'_> {
             if offsets.len() != stores.len() || offsets.iter().any(|o| o % 4 != 0) || fields(&reads) != fields(&stores) || store_bases.len() != 1
                 || self.macros.intersection(&watched).next().is_some()
                 || reads.iter().any(|h| !self.plain_scalar(&h.g(clean, "local"), &h.g(clean, "field_type"), h.start())) { continue }
-            groups.push(stores);
+            groups.push((reads, adds, stores));
         }
         groups
     }
@@ -371,6 +377,40 @@ impl Ctx<'_> {
         }
         vec![]
     }
+}
+
+/// One read of a fully staged field update: `local = *(float *) (((char *) base) + offset);`.
+#[derive(Clone, Debug)]
+pub struct UpdateRead { pub start: usize, pub end: usize, pub local: Text, pub base: Text, pub offset: Text }
+/// Its addition line `local = (float) (local + delta);` (`end` of the match and the `delta` text).
+#[derive(Clone, Debug)]
+pub struct UpdateAdd { pub end: usize, pub delta: Text }
+/// Its store line `*(float *) (((char *) base) + offset) = local;`.
+#[derive(Clone, Debug)]
+pub struct UpdateStore { pub start: usize, pub end: usize, pub local: Text }
+
+/// `split_field_updates(part, macros)`: each fully staged update as `(reads, additions, stores)`.
+/// A hex offset past 128 bits makes the answer `None` (Python has big integers).
+pub fn split_field_updates(part: &View, macros: &BTreeSet<Text>) -> Option<Vec<(Vec<UpdateRead>, Vec<UpdateAdd>, Vec<UpdateStore>)>> {
+    OVERFLOW.with(|o| o.set(false));
+    let p = pats();
+    let helpers = BTreeMap::new();
+    let ctx = Ctx { source: &part.source, part, helpers: &helpers, macros, p: &p };
+    let clean = &part.clean;
+    let out = ctx.split_field_updates_full().into_iter().map(|(reads, adds, stores)| (
+        reads.iter().map(|h| UpdateRead { start: h.start(), end: h.end(), local: h.g(clean, "local"), base: h.g(clean, "base"), offset: h.g(clean, "offset") }).collect(),
+        adds.iter().map(|h| UpdateAdd { end: h.end(), delta: txt(clean, &h.c, 1) }).collect(),
+        stores.iter().map(|h| UpdateStore { start: h.start(), end: h.end(), local: h.g(clean, "local") }).collect(),
+    )).collect();
+    if OVERFLOW.with(|o| o.get()) { None } else { Some(out) }
+}
+
+/// `_plain_scalar(part, name, kind, at)`.
+pub fn plain_scalar(part: &View, name: &[char], kind: &[char], at: usize) -> bool {
+    let p = pats();
+    let helpers = BTreeMap::new();
+    let macros = BTreeSet::new();
+    Ctx { source: &part.source, part, helpers: &helpers, macros: &macros, p: &p }.plain_scalar(name, kind, at)
 }
 
 fn run(source: &[char], name: &[char], rows: &Rows, header: &[char]) -> Vec<(String, Text)> {
