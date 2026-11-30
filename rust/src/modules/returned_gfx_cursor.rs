@@ -14,7 +14,7 @@ const FAMILY: &str = "returned_gfx_cursor";
 const SHARED: &str = "shared_gfx_cursor";
 const IDENT: &str = r"[A-Za-z_]\w*";
 const NUMBER: &str = r"(?:0x[0-9A-Fa-f]+|\d+)";
-const WORDS: &str = "typedef struct { unsigned int w0; unsigned int w1; } RepairGfxWords;\n";
+pub const WORDS: &str = "typedef struct { unsigned int w0; unsigned int w1; } RepairGfxWords;\n";
 
 thread_local! { static RAISED: Cell<bool> = Cell::new(false); }
 
@@ -67,7 +67,7 @@ fn members(declared: &[char]) -> Option<BTreeMap<i128, Vec<char>>> {
     Some(found)
 }
 
-fn plain_fields(source: &[char], name: &[char]) -> Option<Vec<char>> {
+pub fn plain_fields(source: &[char], name: &[char]) -> Option<Vec<char>> {
     let sp = find(source, name);
     let clean = blank(source);
     let rec = re(&format!(r"typedef struct \{{([^{{}}]*)\}} (Rec_{IDENT});"));
@@ -108,7 +108,7 @@ fn plain_fields(source: &[char], name: &[char]) -> Option<Vec<char>> {
     Some(join(&[&source[..sp.0], &text, &source[sp.1..]]))
 }
 
-fn unexpanded(source: &[char], name: &[char]) -> Option<Vec<char>> {
+pub fn unexpanded(source: &[char], name: &[char]) -> Option<Vec<char>> {
     let sp = find(source, name)?;
     let clean = blank(source);
     let mut offsets: Vec<((Vec<char>, Vec<char>), Vec<char>)> = vec![];

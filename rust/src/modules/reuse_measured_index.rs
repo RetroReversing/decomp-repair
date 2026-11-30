@@ -22,7 +22,7 @@ fn find_char(t: &[char], c: char, from: usize, to: usize) -> Option<usize> {
 }
 
 /// `_dead_after(text, end, part_end, variable, macros)`.
-fn dead_after(text: &[char], end: usize, part_end: usize, variable: &[char], macros: &Macros) -> bool {
+pub fn dead_after(text: &[char], end: usize, part_end: usize, variable: &[char], macros: &Macros) -> bool {
     let v = esc(variable);
     let word = re(&format!(r"\b{v}\b"));
     if re(&format!(r"&\s*\(*\s*{v}\b")).search(text, 0).is_some() {
@@ -58,7 +58,7 @@ fn dead_after(text: &[char], end: usize, part_end: usize, variable: &[char], mac
 }
 
 /// `_inside_loop(text, opening, position)`.
-fn inside_loop(text: &[char], opening: usize, position: usize) -> bool {
+pub fn inside_loop(text: &[char], opening: usize, position: usize) -> bool {
     let loops = re(r"\b(?:for|while)\s*\(|\bdo\s*\{");
     for lp in finditer(&loops, text, opening, position) {
         let (ls, le) = span(&lp, 0);

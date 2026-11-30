@@ -82,6 +82,7 @@ pub mod base_sum_local;
 pub mod bias_advance_in_place;
 pub mod big_endian_narrow_read_type;
 pub mod bit_predicate_repairs;
+pub mod bit_role_repairs;
 pub mod bitfield_member_clear;
 pub mod bitwise_condition_local;
 pub mod block_extract_sink;
@@ -1136,8 +1137,10 @@ pub mod return_case_tail;
 pub mod return_type_widen;
 pub mod returned_flag_repairs;
 pub mod returned_gfx_cursor;
+pub mod returned_gfx_loop;
 pub mod returned_register_local;
 pub mod returns_to_result_local;
+pub mod reuse_coordinate_address;
 pub mod reuse_measured_index;
 pub mod rmw_compound_temp;
 pub mod rmw_result_local;
@@ -1184,6 +1187,7 @@ pub mod settile_clamp_locals;
 pub mod shared_address_split;
 pub mod shared_assignment_inline;
 pub mod shared_constant_store_repairs;
+pub mod shared_coordinate_index;
 pub mod shared_decrement_in_place;
 pub mod shared_exit_guard_return;
 pub mod shared_float_equality_ladder;
@@ -1587,6 +1591,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("bias_advance_in_place.") { bias_advance_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("big_endian_narrow_read_type.") { big_endian_narrow_read_type::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bit_predicate_repairs.") { bit_predicate_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("bit_role_repairs.") { bit_role_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bitfield_member_clear.") { bitfield_member_clear::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bitwise_condition_local.") { bitwise_condition_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_extract_sink.") { block_extract_sink::dispatch(name, args) } else { None })
@@ -2637,8 +2642,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("return_type_widen.") { return_type_widen::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returned_flag_repairs.") { returned_flag_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returned_gfx_cursor.") { returned_gfx_cursor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("returned_gfx_loop.") { returned_gfx_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returned_register_local.") { returned_register_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returns_to_result_local.") { returns_to_result_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reuse_coordinate_address.") { reuse_coordinate_address::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reuse_measured_index.") { reuse_measured_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_compound_temp.") { rmw_compound_temp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_result_local.") { rmw_result_local::dispatch(name, args) } else { None })
@@ -2685,6 +2692,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_address_split.") { shared_address_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_assignment_inline.") { shared_assignment_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_constant_store_repairs.") { shared_constant_store_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_coordinate_index.") { shared_coordinate_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_decrement_in_place.") { shared_decrement_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_exit_guard_return.") { shared_exit_guard_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_float_equality_ladder.") { shared_float_equality_ladder::dispatch(name, args) } else { None })
