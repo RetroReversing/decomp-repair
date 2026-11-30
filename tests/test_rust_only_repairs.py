@@ -266,3 +266,13 @@ def test_other_rust_only_families_run_via_registry():
     src_va = "void func_80026690(s32);\nvoid f(void *v) {\n    s32 unset_v0;\n    func_80026690(0xC);\n    M2C_FIELD(v, s32 *, 0x94) = (s32) unset_v0;\n    *(s32 *)unset_v0 = 1;\n}\n"
     out_va = registry.run("void_alloc_unset_v0_s16_store", source=src_va, name="f")
     assert any("void *func_80026690(s32);" in text and "*(s16 *)unset_v0 = 1;" in text for _, text in out_va)
+
+    # same_offset_word_then_byte_store
+    src_so = "void f(void *p, s32 arg4) {\n    M2C_FIELD(p, s32 *, 0x10C) = arg4;\n    M2C_FIELD(p, s32 *, 0x10C) = 0x80;\n}\n"
+    out_so = registry.run("same_offset_word_then_byte_store", source=src_so, name="f")
+    assert any("M2C_FIELD(p, s32 *, 0x10C) = arg4;" in text and "M2C_FIELD(p, u8 *, 0x10C) = 0x80;" in text for _, text in out_so)
+
+    # void_alloc_return_unset_v0
+    src_vr = "void func_80026690(s32);\ns32 f(s16 arg0) {\n    s32 unset_v0;\n    func_80026690(0x10);\n    if (unset_v0 != 0) {\n        return unset_v0;\n    }\n    return 0;\n}\n"
+    out_vr = registry.run("void_alloc_return_unset_v0", source=src_vr, name="f")
+    assert any("s32 func_80026690(s32);" in text and "unset_v0 = func_80026690(0x10);" in text for _, text in out_vr)
