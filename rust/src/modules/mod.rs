@@ -1126,6 +1126,7 @@ pub mod repeated_index_argument;
 pub mod repeated_run_helper;
 pub mod repeated_run_scopes;
 pub mod repeated_select_store;
+pub mod repeated_stack_literal_local;
 pub mod residual_source_repairs;
 pub mod result_debris_repairs;
 pub mod result_field_reread;
@@ -2632,6 +2633,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("repeated_run_helper.") { repeated_run_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repeated_run_scopes.") { repeated_run_scopes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repeated_select_store.") { repeated_select_store::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("repeated_stack_literal_local.") { repeated_stack_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("residual_source_repairs.") { residual_source_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_debris_repairs.") { result_debris_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_field_reread.") { result_field_reread::dispatch(name, args) } else { None })
