@@ -245,3 +245,13 @@ def test_other_rust_only_families_run_via_registry():
     src_pa = "void f(void *var_s0, s32 n) { char *p = (char *)((n * 0x18) + var_s0); }\n"
     out_pa = registry.run("ptr_add_int_cast_commute", source=src_pa, name="f")
     assert any("((n * 0x18) + (s32)var_s0)" in text for _, text in out_pa)
+
+    # loop_dec_after_tail_call
+    src_ld = "void f(void) {\n    var_s0 = n - 1;\n    do {\n        a();\n        var_s0 -= 1;\n        b();\n    } while (var_s0 != -1);\n}\n"
+    out_ld = registry.run("loop_dec_after_tail_call", source=src_ld, name="f")
+    assert any("var_s0 = n;\n    var_s0--;" in text and "b();\n        var_s0 -= 1;" in text for _, text in out_ld)
+
+    # hoist_indirect_callee_local
+    src_hi = "s32 f(void *arg0, s32 idx) {\n    return (*(Fn1140 **)((u8 *)arg0 + 0x14))[idx](arg0);\n}\n"
+    out_hi = registry.run("hoist_indirect_callee_local", source=src_hi, name="f")
+    assert any("Fn1140 __fn =" in text and "return __fn(arg0);" in text for _, text in out_hi)
