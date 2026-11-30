@@ -422,6 +422,8 @@ pub mod raw_addr_deref_to_extern_symbol;
 pub mod u16_bitmask_local_widen_to_s32;
 pub mod strip_param_in_alias;
 pub mod do_loop_tail_ptr_add_to_for_top;
+pub mod u32_callee_ret_to_s32_for_div;
+pub mod double_cursor_postinc_restore;
 pub mod float_negation_branch_order;
 pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
@@ -1412,6 +1414,8 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &u16_bitmask_local_widen_to_s32::REPAIR_META,
         &strip_param_in_alias::REPAIR_META,
         &do_loop_tail_ptr_add_to_for_top::REPAIR_META,
+        &u32_callee_ret_to_s32_for_div::REPAIR_META,
+        &double_cursor_postinc_restore::REPAIR_META,
         &float_to_u32_collapse::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
@@ -1847,6 +1851,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("u16_bitmask_local_widen_to_s32.") { u16_bitmask_local_widen_to_s32::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("strip_param_in_alias.") { strip_param_in_alias::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("do_loop_tail_ptr_add_to_for_top.") { do_loop_tail_ptr_add_to_for_top::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("u32_callee_ret_to_s32_for_div.") { u32_callee_ret_to_s32_for_div::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("double_cursor_postinc_restore.") { double_cursor_postinc_restore::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_branch_order.") { float_negation_branch_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_cast_order.") { float_negation_cast_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
