@@ -382,6 +382,7 @@ pub mod entry_parameter_copy_repairs;
 pub mod entry_pointer_capture;
 pub mod entry_value_while;
 pub mod entry_web_split;
+pub mod epsilon_predicate_order;
 pub mod eq_or_ne_switch;
 pub mod equal_value_flow;
 pub mod equality_ladder_chain;
@@ -1925,6 +1926,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("entry_pointer_capture.") { entry_pointer_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_value_while.") { entry_value_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_web_split.") { entry_web_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("epsilon_predicate_order.") { epsilon_predicate_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("eq_or_ne_switch.") { eq_or_ne_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("equal_value_flow.") { equal_value_flow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("equality_ladder_chain.") { equality_ladder_chain::dispatch(name, args) } else { None })
