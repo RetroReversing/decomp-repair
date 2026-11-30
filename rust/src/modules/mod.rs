@@ -1047,6 +1047,7 @@ pub mod permuter_macro_effects;
 pub mod phantom_local_repairs;
 pub mod phantom_param_read;
 pub mod phantom_wide_drop;
+pub mod phase_projection_holders;
 pub mod phase_storage_split_repairs;
 pub mod phase_union_repairs;
 pub mod pointer_address_lifetime;
@@ -2557,6 +2558,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("phantom_local_repairs.") { phantom_local_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phantom_param_read.") { phantom_param_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phantom_wide_drop.") { phantom_wide_drop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("phase_projection_holders.") { phase_projection_holders::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phase_storage_split_repairs.") { phase_storage_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phase_union_repairs.") { phase_union_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_address_lifetime.") { pointer_address_lifetime::dispatch(name, args) } else { None })
