@@ -57,7 +57,7 @@ HEADERS = ["", "", "", "", "", "", "#define saved replacement", "#define s8 char
 
 def args(rng):
     src = common.mutate(rng, SOURCE, SRC_EDITS)
-    rows = [[common.mutate(rng, x, ROW_EDITS, rounds=(0, 0, 0, 0, 1)) if x else x for x in r] for r in ROWS]
+    rows = [[common.mutate(rng, x, ROW_EDITS, rounds=(0,) * 40 + (1,)) if x else x for x in r] for r in ROWS]
     if rng.random() < .08:
         rows = [r for r in rows if rng.random() < .97]
     if rng.random() < .05:
