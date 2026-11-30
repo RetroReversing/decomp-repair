@@ -77,6 +77,8 @@ pub mod assignment_guard_sink;
 pub mod assignment_run_move;
 pub mod assignment_tree_switch_repairs;
 pub mod assignment_use_repairs;
+pub mod balanced_signed_selector_increment;
+pub mod balanced_switch_tail;
 pub mod bank_store_helper;
 pub mod base_sum_local;
 pub mod bias_advance_in_place;
@@ -525,6 +527,7 @@ pub mod goto_load_increment_copy;
 pub mod goto_load_weight;
 pub mod goto_loop_repairs;
 pub mod goto_or_loop;
+pub mod goto_paths_written_out;
 pub mod goto_store_copy;
 pub mod goto_structure_repairs;
 pub mod goto_table_base_hoist;
@@ -950,6 +953,7 @@ pub mod narrow_call_repairs;
 pub mod narrow_call_result_stage;
 pub mod narrow_call_widen;
 pub mod narrow_chains;
+pub mod narrow_coordinate_record;
 pub mod narrow_copy_reuse;
 pub mod narrow_copy_source_swap;
 pub mod narrow_copy_web;
@@ -977,6 +981,7 @@ pub mod narrow_widening_repairs;
 pub mod narrow_wrap_loop_assign;
 pub mod narrowed_call_argument_repairs;
 pub mod narrowed_only_local;
+pub mod natural_pointer_spill;
 pub mod near_match_repairs;
 pub mod near_repairs;
 pub mod negated_guard_unnest;
@@ -1027,6 +1032,7 @@ pub mod or_stage_absorb;
 pub mod out_call_into_argument;
 pub mod out_of_line_guard_repairs;
 pub mod outer_cursor_entry_copy_repairs;
+pub mod packed_layout_repairs;
 pub mod packed_word_scheduling;
 pub mod packet_write_stack;
 pub mod pair_pointer_struct;
@@ -1135,6 +1141,7 @@ pub mod repeated_index_argument;
 pub mod repeated_run_helper;
 pub mod repeated_run_scopes;
 pub mod repeated_select_store;
+pub mod repeated_stack_literal_local;
 pub mod residual_source_repairs;
 pub mod result_debris_repairs;
 pub mod result_field_reread;
@@ -1597,6 +1604,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("assignment_run_move.") { assignment_run_move::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("assignment_tree_switch_repairs.") { assignment_tree_switch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("assignment_use_repairs.") { assignment_use_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("balanced_signed_selector_increment.") { balanced_signed_selector_increment::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("balanced_switch_tail.") { balanced_switch_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bank_store_helper.") { bank_store_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("base_sum_local.") { base_sum_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bias_advance_in_place.") { bias_advance_in_place::dispatch(name, args) } else { None })
@@ -2044,6 +2053,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("goto_load_weight.") { goto_load_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_loop_repairs.") { goto_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_or_loop.") { goto_or_loop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_paths_written_out.") { goto_paths_written_out::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_store_copy.") { goto_store_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_structure_repairs.") { goto_structure_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_table_base_hoist.") { goto_table_base_hoist::dispatch(name, args) } else { None })
@@ -2467,6 +2477,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("narrow_call_result_stage.") { narrow_call_result_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_call_widen.") { narrow_call_widen::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_chains.") { narrow_chains::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("narrow_coordinate_record.") { narrow_coordinate_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_copy_reuse.") { narrow_copy_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_copy_source_swap.") { narrow_copy_source_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_copy_web.") { narrow_copy_web::dispatch(name, args) } else { None })
@@ -2494,6 +2505,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("narrow_wrap_loop_assign.") { narrow_wrap_loop_assign::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrowed_call_argument_repairs.") { narrowed_call_argument_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrowed_only_local.") { narrowed_only_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("natural_pointer_spill.") { natural_pointer_spill::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("near_match_repairs.") { near_match_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("near_repairs.") { near_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("negated_guard_unnest.") { negated_guard_unnest::dispatch(name, args) } else { None })
@@ -2544,6 +2556,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("out_call_into_argument.") { out_call_into_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("out_of_line_guard_repairs.") { out_of_line_guard_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("outer_cursor_entry_copy_repairs.") { outer_cursor_entry_copy_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("packed_layout_repairs.") { packed_layout_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_word_scheduling.") { packed_word_scheduling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packet_write_stack.") { packet_write_stack::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pair_pointer_struct.") { pair_pointer_struct::dispatch(name, args) } else { None })
@@ -2651,6 +2664,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("repeated_run_helper.") { repeated_run_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repeated_run_scopes.") { repeated_run_scopes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repeated_select_store.") { repeated_select_store::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("repeated_stack_literal_local.") { repeated_stack_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("residual_source_repairs.") { residual_source_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_debris_repairs.") { result_debris_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_field_reread.") { result_field_reread::dispatch(name, args) } else { None })

@@ -16,7 +16,7 @@ const BACK: usize = 3;
 const INT: &str = r"0[xX][0-9a-fA-F]+|\d+";
 const NOT_STATEMENT: [&str; 9] = ["if", "while", "for", "switch", "return", "case", "else", "do", "goto"];
 
-fn loaded(asm: &[char], value: u128) -> R<bool> {
+pub fn loaded(asm: &[char], value: u128) -> R<bool> {
     if asm.is_empty() { return Ok(true); }
     let forms = [value.to_string(), format!("0x{value:x}"), format!("0x{value:X}")];
     for hit in re(r"\b(?:li|addiu|ori)\s+\$\w+\s*,\s*(?:\$zero\s*,\s*)?(-?\w+)").find_all(asm) {
@@ -31,7 +31,7 @@ fn loaded(asm: &[char], value: u128) -> R<bool> {
     Ok(false)
 }
 
-fn declaration(text: &[char]) -> bool { !text.contains(&'(') && !text.contains(&'=') }
+pub fn declaration(text: &[char]) -> bool { !text.contains(&'(') && !text.contains(&'=') }
 
 fn is_upper(s: &str) -> bool { s.chars().any(|c| c.is_uppercase()) && !s.chars().any(|c| c.is_lowercase()) }
 
