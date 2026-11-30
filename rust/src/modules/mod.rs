@@ -297,6 +297,7 @@ pub mod counted_call_loop_repairs;
 pub mod counted_for_guarded_do;
 pub mod counted_loop_shapes;
 pub mod counted_search_break_for;
+pub mod counted_switch_advance;
 pub mod counter_append_scope_repairs;
 pub mod counter_array_push;
 pub mod counter_companion_repairs;
@@ -1809,6 +1810,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("counted_for_guarded_do.") { counted_for_guarded_do::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counted_loop_shapes.") { counted_loop_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counted_search_break_for.") { counted_search_break_for::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("counted_switch_advance.") { counted_switch_advance::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_append_scope_repairs.") { counter_append_scope_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_array_push.") { counter_array_push::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_companion_repairs.") { counter_companion_repairs::dispatch(name, args) } else { None })
