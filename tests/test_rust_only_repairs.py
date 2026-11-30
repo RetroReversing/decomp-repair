@@ -56,6 +56,7 @@ RUST_ONLY_MODULES = (
     "void_ptr_ptr_step_quarter",
     "sink_loop_top_shift_to_bottom",
     "unmangle_sentinel_search_loop",
+    "raw_addr_deref_to_extern_symbol",
     "float_sub_local_hoist",
     "float_to_u32_collapse",
     "for_increment_ptr_before_index",

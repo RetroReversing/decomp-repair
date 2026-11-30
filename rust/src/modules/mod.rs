@@ -418,6 +418,7 @@ pub mod call_drop_trailing_mult_hi_arg;
 pub mod void_ptr_ptr_step_quarter;
 pub mod sink_loop_top_shift_to_bottom;
 pub mod unmangle_sentinel_search_loop;
+pub mod raw_addr_deref_to_extern_symbol;
 pub mod float_negation_branch_order;
 pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
@@ -1400,6 +1401,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &void_ptr_ptr_step_quarter::REPAIR_META,
         &sink_loop_top_shift_to_bottom::REPAIR_META,
         &unmangle_sentinel_search_loop::REPAIR_META,
+        &raw_addr_deref_to_extern_symbol::REPAIR_META,
         &float_to_u32_collapse::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
@@ -1831,6 +1833,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("void_ptr_ptr_step_quarter.") { void_ptr_ptr_step_quarter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sink_loop_top_shift_to_bottom.") { sink_loop_top_shift_to_bottom::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unmangle_sentinel_search_loop.") { unmangle_sentinel_search_loop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("raw_addr_deref_to_extern_symbol.") { raw_addr_deref_to_extern_symbol::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_branch_order.") { float_negation_branch_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_cast_order.") { float_negation_cast_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
