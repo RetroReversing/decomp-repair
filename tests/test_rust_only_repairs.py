@@ -26,6 +26,7 @@ RUST_ONLY_MODULES = (
     "float_mul_operand_swap",
     "float_sub_local_hoist",
     "float_to_u32_collapse",
+    "for_increment_ptr_before_index",
     "for_loop_cursor_param_copy",
     "gfx_packet_postinc_cursor",
     "global_fntable_float_cursor_dispatch",
@@ -40,8 +41,10 @@ RUST_ONLY_MODULES = (
     "linked_list_node_match_walk",
     "local_pair_struct_stack",
     "lwc1_cvt_int_table_load",
+    "pair_const_float_field_swap",
     "pointer_stride_descale",
     "polling_global_volatile_do_while",
+    "ptr_preinc_before_call_to_index",
     "redundant_cvt_s_w_drop",
     "s16_param_widen_to_s32_for_call",
     "s16_store_sign_extend",
@@ -52,6 +55,7 @@ RUST_ONLY_MODULES = (
     "vec3_normalize_recip_scale",
     "void_alloc_return_restore",
     "void_callee_return_capture",
+    "while_countdown_loop_order",
     "volatile_busy_wait_or_loop",
 )
 
