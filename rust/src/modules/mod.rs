@@ -77,6 +77,7 @@ pub mod assignment_guard_sink;
 pub mod assignment_run_move;
 pub mod assignment_tree_switch_repairs;
 pub mod assignment_use_repairs;
+pub mod balanced_clamp_argument_stage;
 pub mod balanced_float_predicate_return;
 pub mod balanced_projection_scale;
 pub mod balanced_reset_copy;
@@ -1622,6 +1623,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("assignment_run_move.") { assignment_run_move::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("assignment_tree_switch_repairs.") { assignment_tree_switch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("assignment_use_repairs.") { assignment_use_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("balanced_clamp_argument_stage.") { balanced_clamp_argument_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_float_predicate_return.") { balanced_float_predicate_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_projection_scale.") { balanced_projection_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_reset_copy.") { balanced_reset_copy::dispatch(name, args) } else { None })

@@ -36,7 +36,7 @@ fn float_bits(literal: &[char]) -> Option<Option<i128>> {
 }
 
 /// `_earlier(rows, target, same_comparisons=False)` as a list of (index, saved register, bits).
-fn earlier(rows: &[[Text; 3]], target: &[(usize, &Text)]) -> Option<Vec<(usize, Text, i128)>> {
+pub fn earlier(rows: &[[Text; 3]], target: &[(usize, &Text)]) -> Option<Vec<(usize, Text, i128)>> {
     let cmp_p = format!(r"c\.le\.s ({SAVED}), ({FPR})");
     let mut out = vec![];
     for i in 0..target.len() {
