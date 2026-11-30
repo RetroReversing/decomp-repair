@@ -195,3 +195,23 @@ def test_other_rust_only_families_run_via_registry():
     src_cp = "void vec3f_xy_dist(void *, void *);\nvoid func_test(void) {\n    f32 unset_f0;\n    vec3f_xy_dist(a, b);\n}\n"
     out_cp = registry.run("callee_prototype_evidence", source=src_cp, name="func_test", asm="")
     assert any("f32 vec3f_xy_dist" in text and "unset_f0 = vec3f_xy_dist" in text for _, text in out_cp)
+
+    # void_call_unset_v0_capture
+    src_vu = "void func_80026690();\ns32 f(void) {\n    s32 unset_v0;\n    s32 *var_s0;\n    func_80026690(x);\n    var_s0 = unset_v0;\n    return 0;\n}\n"
+    out_vu = registry.run("void_call_unset_v0_capture", source=src_vu, name="f")
+    assert any("s32 *func_80026690()" in text and "var_s0 = func_80026690(x);" in text for _, text in out_vu)
+
+    # cast_scalar_global_array_decl
+    src_cs = "extern s32 D_80085658;\ns32 f(s32 i) { return ((s16 *)D_80085658)[i]; }\n"
+    out_cs = registry.run("cast_scalar_global_array_decl", source=src_cs, name="f")
+    assert any("extern s16 D_80085658[];" in text and "D_80085658[i]" in text for _, text in out_cs)
+
+    # float_cast_int_deref_to_float_deref
+    src_fi = "void f(void *arg0) { if (((f32)*(s32 *)((s8 *)arg0 + 0xF8)) < 1.0f) {} }\n"
+    out_fi = registry.run("float_cast_int_deref_to_float_deref", source=src_fi, name="f")
+    assert any("(*(volatile f32 *)((s8 *)arg0 + 0xF8))" in text for _, text in out_fi)
+
+    # volatile_global_loop_inc
+    src_vg = "extern s32 D_800606E4;\nvoid f(void) { while (1) { D_800606E4 += 1; } }\n"
+    out_vg = registry.run("volatile_global_loop_inc", source=src_vg, name="f")
+    assert any("extern volatile s32 D_800606E4;" in text for _, text in out_vg)
