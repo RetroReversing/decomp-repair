@@ -973,6 +973,7 @@ pub mod narrow_widening_repairs;
 pub mod narrow_wrap_loop_assign;
 pub mod narrowed_call_argument_repairs;
 pub mod narrowed_only_local;
+pub mod natural_pointer_spill;
 pub mod near_match_repairs;
 pub mod near_repairs;
 pub mod negated_guard_unnest;
@@ -2484,6 +2485,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("narrow_wrap_loop_assign.") { narrow_wrap_loop_assign::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrowed_call_argument_repairs.") { narrowed_call_argument_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrowed_only_local.") { narrowed_only_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("natural_pointer_spill.") { natural_pointer_spill::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("near_match_repairs.") { near_match_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("near_repairs.") { near_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("negated_guard_unnest.") { negated_guard_unnest::dispatch(name, args) } else { None })
