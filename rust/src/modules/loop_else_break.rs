@@ -14,7 +14,7 @@ use crate::scan::py_isspace;
 type Text = Vec<char>;
 
 const ONE: &str = "loop_else_break";
-const ALL: &str = "loop_else_break_all";
+pub const ALL: &str = "loop_else_break_all";
 const ARMS: &str = "loop_else_break_arms";
 const BASE: &str = "loop_else_break_base";
 const LIMIT: usize = 6;

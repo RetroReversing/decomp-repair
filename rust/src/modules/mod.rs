@@ -1125,6 +1125,7 @@ pub mod return_case_tail;
 pub mod return_type_widen;
 pub mod returned_flag_repairs;
 pub mod returned_gfx_cursor;
+pub mod returned_gfx_loop;
 pub mod returned_register_local;
 pub mod returns_to_result_local;
 pub mod reuse_coordinate_address;
@@ -2614,6 +2615,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("return_type_widen.") { return_type_widen::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returned_flag_repairs.") { returned_flag_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returned_gfx_cursor.") { returned_gfx_cursor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("returned_gfx_loop.") { returned_gfx_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returned_register_local.") { returned_register_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returns_to_result_local.") { returns_to_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reuse_coordinate_address.") { reuse_coordinate_address::dispatch(name, args) } else { None })
