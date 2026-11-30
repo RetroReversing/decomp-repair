@@ -68,6 +68,23 @@ fn fresh_name(context: &[char]) -> String {
     unreachable!()
 }
 
+fn header_for_plain_check(header: &[char], source: &[char]) -> Vec<char> {
+    let mut clean = blank(header);
+    let alias = re_m(&format!(
+        r"^[ \t]*typedef[ \t]+(volatile)[ \t]+{IDENT}[ \t]+({IDENT})[ \t]*;"
+    ));
+    for hit in alias.find_all(&clean) {
+        let name = string(group(&clean, &hit, 2));
+        let references = re(&format!(r"\b{name}\b"));
+        // Unused volatile aliases in the prelude are unrelated to the scan.
+        if references.find_all(&clean).len() == 1 && references.search(source, 0).is_none() {
+            let (start, end) = span(&hit, 1);
+            clean[start..end].fill(' ');
+        }
+    }
+    clean
+}
+
 pub fn variants(
     source: &[char],
     name: &[char],
@@ -77,7 +94,8 @@ pub fn variants(
     if re(r"\bswc1\b").search(asm, 0).is_none() {
         return vec![];
     }
-    let Some(part) = plain_repair_view(source, name, header) else {
+    let checked_header = header_for_plain_check(header, source);
+    let Some(part) = plain_repair_view(source, name, &checked_header) else {
         return vec![];
     };
     let Some((function_start, _)) = find(source, name) else {
@@ -240,7 +258,7 @@ int f(void) {
 
     #[test]
     fn combines_scan_and_store_in_one_child() {
-        let result = children(SOURCE, "", ASM);
+        let result = children(SOURCE, "typedef volatile int unusedAlias;", ASM);
         assert_eq!(result.len(), 1);
         let child = string(&result[0].1);
         assert!(child.contains("int *cursor;"));
@@ -260,6 +278,7 @@ int f(void) {
         assert!(children(&SOURCE.replace("int i;", "volatile int i;"), "", ASM).is_empty());
         assert!(children(SOURCE, "#define samples read_samples()\n", ASM).is_empty());
         assert!(children(SOURCE, "#pragma pack(1)\n", ASM).is_empty());
+        assert!(children(SOURCE, "typedef volatile int alias;\nalias flag;", ASM).is_empty());
         assert!(children(&SOURCE.replace("fill(samples);", "Actor *player;"), "", ASM).is_empty());
     }
 }

@@ -156,7 +156,7 @@ int pick(void) {
     return selected;
 }
 """
-    header = "typedef struct { float speed; } Ball;\nextern Ball *ball;"
+    header = "typedef volatile int vint;\ntypedef struct { float speed; } Ball;\nextern Ball *ball;"
     asm = "lw $a0, %lo(ball)($v0)\nlwc1 $f0, 4($at)\nswc1 $f0, 8($a0)\n"
     out = registry.run("array_scan_cursor_reuse", source=source, name="pick", header=header, asm=asm)
     [(family, child)] = out
