@@ -881,6 +881,7 @@ pub mod measured_narrow_use;
 pub mod measured_null_iteration_store;
 pub mod measured_packing_stage;
 pub mod measured_parameter_clock_load;
+pub mod measured_pointer_scale;
 pub mod measured_record_byte_offset;
 pub mod measured_record_pointer_update;
 pub mod measured_record_ramp;
@@ -2410,6 +2411,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_null_iteration_store.") { measured_null_iteration_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_packing_stage.") { measured_packing_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_parameter_clock_load.") { measured_parameter_clock_load::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_pointer_scale.") { measured_pointer_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_byte_offset.") { measured_record_byte_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_pointer_update.") { measured_record_pointer_update::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_ramp.") { measured_record_ramp::dispatch(name, args) } else { None })
