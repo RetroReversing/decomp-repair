@@ -208,6 +208,7 @@ pub mod clamp_return_local;
 pub mod clamp_store_helper;
 pub mod clamp_then_chain;
 pub mod clamp_zero_idiom;
+pub mod clamped_field_reload;
 pub mod code_symbol_declaration;
 pub mod coincident_constant_local;
 pub mod collapsed_guard_inplace_step;
@@ -1728,6 +1729,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("clamp_store_helper.") { clamp_store_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_then_chain.") { clamp_then_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_zero_idiom.") { clamp_zero_idiom::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("clamped_field_reload.") { clamped_field_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("code_symbol_declaration.") { code_symbol_declaration::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("coincident_constant_local.") { coincident_constant_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("collapsed_guard_inplace_step.") { collapsed_guard_inplace_step::dispatch(name, args) } else { None })

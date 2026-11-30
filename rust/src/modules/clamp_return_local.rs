@@ -62,7 +62,7 @@ fn witnesses(rows: &[[Text; 3]]) -> Option<BTreeSet<(Text, i128, i128)>> {
 }
 
 /// `_field(expression, prefix)`: outer `None` where Python raises; inner `None` for no field.
-fn field(expression: &[char], prefix: &[char]) -> Option<Option<(Text, i128)>> {
+pub fn field(expression: &[char], prefix: &[char]) -> Option<Option<(Text, i128)>> {
     let ws = re(r"\s+");
     let compact = sub(&ws, expression, &[]);
     if let Some(f) = full(&format!(r"\*\(\(f32\*\)\(\(\(char\*\)({IDENT})\)\+({NUMBER})\)\)"), &compact) {
