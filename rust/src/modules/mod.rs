@@ -77,7 +77,10 @@ pub mod assignment_guard_sink;
 pub mod assignment_run_move;
 pub mod assignment_tree_switch_repairs;
 pub mod assignment_use_repairs;
+pub mod balanced_clamp_argument_stage;
 pub mod balanced_float_predicate_return;
+pub mod balanced_predicate_projection;
+pub mod balanced_projection_scale;
 pub mod balanced_reset_copy;
 pub mod balanced_signed_selector_increment;
 pub mod balanced_switch_tail;
@@ -401,6 +404,7 @@ pub mod far_record_members;
 pub mod fence_unwrap_slide;
 pub mod field_array_base_local;
 pub mod field_chain_local_nest;
+pub mod field_copy_before_clear;
 pub mod field_copy_group;
 pub mod field_copy_to_head;
 pub mod field_extract_scale_split;
@@ -1104,6 +1108,7 @@ pub mod product_negation_move;
 pub mod product_operand_reuse_repairs;
 pub mod product_split_sum;
 pub mod product_temporary_repairs;
+pub mod projection_argument_before_store;
 pub mod ps1_gte;
 pub mod published_field_reread;
 pub mod pure_inline_literal;
@@ -1622,7 +1627,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("assignment_run_move.") { assignment_run_move::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("assignment_tree_switch_repairs.") { assignment_tree_switch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("assignment_use_repairs.") { assignment_use_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("balanced_clamp_argument_stage.") { balanced_clamp_argument_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_float_predicate_return.") { balanced_float_predicate_return::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("balanced_predicate_projection.") { balanced_predicate_projection::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("balanced_projection_scale.") { balanced_projection_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_reset_copy.") { balanced_reset_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_signed_selector_increment.") { balanced_signed_selector_increment::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_switch_tail.") { balanced_switch_tail::dispatch(name, args) } else { None })
@@ -1945,6 +1953,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("fence_unwrap_slide.") { fence_unwrap_slide::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_array_base_local.") { field_array_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_chain_local_nest.") { field_chain_local_nest::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("field_copy_before_clear.") { field_copy_before_clear::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_copy_group.") { field_copy_group::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_copy_to_head.") { field_copy_to_head::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_extract_scale_split.") { field_extract_scale_split::dispatch(name, args) } else { None })
@@ -2646,6 +2655,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("product_operand_reuse_repairs.") { product_operand_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_split_sum.") { product_split_sum::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_temporary_repairs.") { product_temporary_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("projection_argument_before_store.") { projection_argument_before_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ps1_gte.") { ps1_gte::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("published_field_reread.") { published_field_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pure_inline_literal.") { pure_inline_literal::dispatch(name, args) } else { None })

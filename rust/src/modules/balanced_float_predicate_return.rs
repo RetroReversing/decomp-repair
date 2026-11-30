@@ -27,7 +27,7 @@ fn full(p: &str, t: &[char]) -> Option<Caps> {
 fn st(t: &[char]) -> String { t.iter().collect() }
 
 /// `_bits(target, index, register)`; outer `None` where Python raises (or the constant is beyond 2^100).
-fn bits(target: &[(usize, &Text)], index: usize, register: &str) -> Option<Option<i128>> {
+pub fn bits(target: &[(usize, &Text)], index: usize, register: &str) -> Option<Option<i128>> {
     if index < 4 || *target[index - 2].1 != cs(&format!("mtc1 $at, {register}")) || *target[index - 1].1 != cs("nop") { return Some(None); }
     let (hi, lo) = (target[index - 4].1, target[index - 3].1);
     let (Some(u), Some(l)) = (full(&format!(r"lui \$at, ({NUMBER})"), hi), full(&format!(r"ori \$at, \$at, ({NUMBER})"), lo)) else { return Some(None) };
