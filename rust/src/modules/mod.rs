@@ -1319,6 +1319,7 @@ pub mod same_offset_word_then_byte_store;
 pub mod void_alloc_return_unset_v0;
 pub mod chained_float_field_store;
 pub mod alloc_store_then_reload_local;
+pub mod same_offset_u8_wide_const_store;
 pub mod zero_running_max;
 
 /// Registry metadata for every Rust-only repair module (modules with `pub const REPAIR_META`).
@@ -1345,6 +1346,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &void_alloc_return_unset_v0::REPAIR_META,
         &chained_float_field_store::REPAIR_META,
         &alloc_store_then_reload_local::REPAIR_META,
+        &same_offset_u8_wide_const_store::REPAIR_META,
         &callee_prototype_evidence::REPAIR_META,
         &cursor_load_before_advance::REPAIR_META,
         &add_assign_operand_order::REPAIR_META,
@@ -2745,5 +2747,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("void_alloc_return_unset_v0.") { void_alloc_return_unset_v0::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chained_float_field_store.") { chained_float_field_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("alloc_store_then_reload_local.") { alloc_store_then_reload_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("same_offset_u8_wide_const_store.") { same_offset_u8_wide_const_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_running_max.") { zero_running_max::dispatch(name, args) } else { None })
 }
