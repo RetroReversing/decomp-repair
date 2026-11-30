@@ -96,6 +96,7 @@ pub mod branch_copy_zero_chain;
 pub mod branch_float_call_inline;
 pub mod branch_join_address_local;
 pub mod branch_join_arm_rewrites;
+pub mod branch_layout_repairs;
 pub mod branch_scalar_repairs;
 pub mod branch_slot_scope;
 pub mod branch_value_run_sink;
@@ -434,6 +435,7 @@ pub mod float_field_multiply_stage;
 pub mod float_forwarded_argument;
 pub mod float_global_array_read;
 pub mod float_hold_reuse_repairs;
+pub mod float_intermediate_repairs;
 pub mod float_literal_call_inline;
 pub mod float_literal_chain;
 pub mod float_literal_global;
@@ -446,6 +448,7 @@ pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
 pub mod float_prototype_repairs;
 pub mod float_pun_depun;
+pub mod float_quotient_argument_stage;
 pub mod float_record_copy_repairs;
 pub mod float_square_load_inline;
 pub mod float_stack_call_reuse;
@@ -616,6 +619,7 @@ pub mod inplace_field_copy;
 pub mod int_global_array_read;
 pub mod integer_abi;
 pub mod integer_address_store_drafts;
+pub mod integer_argument_early_local;
 pub mod integer_chain_stage;
 pub mod integer_constant_repairs;
 pub mod integer_cursor_for_loop;
@@ -992,6 +996,7 @@ pub mod opaque_pointer_copy_fold;
 pub mod opaque_symbol_base;
 pub mod operand_access_helpers;
 pub mod operand_focus;
+pub mod operand_lifetime_repairs;
 pub mod operand_order_repairs;
 pub mod operand_read_helper;
 pub mod opposing_float_bounds_repairs;
@@ -1286,6 +1291,7 @@ pub mod stored_narrow_readback;
 pub mod stored_pointer_read_repairs;
 pub mod stored_return_value_repairs;
 pub mod stored_stack_run;
+pub mod stored_symbol_value_argument_address;
 pub mod stored_value_call_reread;
 pub mod stray_global_call_argument;
 pub mod stray_parameter_seed;
@@ -1586,6 +1592,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("branch_float_call_inline.") { branch_float_call_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_join_address_local.") { branch_join_address_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_join_arm_rewrites.") { branch_join_arm_rewrites::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("branch_layout_repairs.") { branch_layout_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_scalar_repairs.") { branch_scalar_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_slot_scope.") { branch_slot_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_value_run_sink.") { branch_value_run_sink::dispatch(name, args) } else { None })
@@ -1923,6 +1930,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_forwarded_argument.") { float_forwarded_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_global_array_read.") { float_global_array_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_hold_reuse_repairs.") { float_hold_reuse_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_intermediate_repairs.") { float_intermediate_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_literal_call_inline.") { float_literal_call_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_literal_chain.") { float_literal_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_literal_global.") { float_literal_global::dispatch(name, args) } else { None })
@@ -1935,6 +1943,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_prototype_repairs.") { float_prototype_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pun_depun.") { float_pun_depun::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_quotient_argument_stage.") { float_quotient_argument_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_record_copy_repairs.") { float_record_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_square_load_inline.") { float_square_load_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_stack_call_reuse.") { float_stack_call_reuse::dispatch(name, args) } else { None })
@@ -2105,6 +2114,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("int_global_array_read.") { int_global_array_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_abi.") { integer_abi::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_address_store_drafts.") { integer_address_store_drafts::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("integer_argument_early_local.") { integer_argument_early_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_chain_stage.") { integer_chain_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_constant_repairs.") { integer_constant_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_cursor_for_loop.") { integer_cursor_for_loop::dispatch(name, args) } else { None })
@@ -2479,6 +2489,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("opaque_symbol_base.") { opaque_symbol_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("operand_access_helpers.") { operand_access_helpers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("operand_focus.") { operand_focus::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("operand_lifetime_repairs.") { operand_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("operand_order_repairs.") { operand_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("operand_read_helper.") { operand_read_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("opposing_float_bounds_repairs.") { opposing_float_bounds_repairs::dispatch(name, args) } else { None })
@@ -2772,6 +2783,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stored_pointer_read_repairs.") { stored_pointer_read_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_return_value_repairs.") { stored_return_value_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_stack_run.") { stored_stack_run::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stored_symbol_value_argument_address.") { stored_symbol_value_argument_address::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_value_call_reread.") { stored_value_call_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stray_global_call_argument.") { stray_global_call_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stray_parameter_seed.") { stray_parameter_seed::dispatch(name, args) } else { None })
