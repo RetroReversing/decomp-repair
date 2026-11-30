@@ -766,6 +766,7 @@ pub mod m2c_spelling;
 pub mod m2c_switch_loop;
 pub mod m2c_undeclared_drafts;
 pub mod m2c_value_temporaries;
+pub mod m2c_word_table_draft;
 pub mod m2cfix;
 pub mod macro_address_repairs;
 pub mod macro_cast_argument_move;
@@ -2290,6 +2291,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("m2c_switch_loop.") { m2c_switch_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_undeclared_drafts.") { m2c_undeclared_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_value_temporaries.") { m2c_value_temporaries::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("m2c_word_table_draft.") { m2c_word_table_draft::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2cfix.") { m2cfix::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("macro_address_repairs.") { macro_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("macro_cast_argument_move.") { macro_cast_argument_move::dispatch(name, args) } else { None })
