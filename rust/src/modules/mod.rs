@@ -395,6 +395,7 @@ pub mod expanded_field_record_view;
 pub mod expression_locals;
 pub mod expression_recipes;
 pub mod expression_repairs;
+pub mod expression_terms;
 pub mod extern_size_widen;
 pub mod far_record_members;
 pub mod fence_unwrap_slide;
@@ -884,6 +885,7 @@ pub mod measured_narrow_use;
 pub mod measured_null_iteration_store;
 pub mod measured_packing_stage;
 pub mod measured_parameter_clock_load;
+pub mod measured_pointer_scale;
 pub mod measured_record_byte_offset;
 pub mod measured_record_pointer_update;
 pub mod measured_record_ramp;
@@ -1342,6 +1344,7 @@ pub mod stride_element_read;
 pub mod stride_typed_arrays;
 pub mod strided_element_record;
 pub mod strided_record_cursor;
+pub mod strided_table_loop;
 pub mod struct_retype_raw_offsets;
 pub mod structure_return_repairs;
 pub mod structured_loop_repairs;
@@ -1936,6 +1939,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("expression_locals.") { expression_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("expression_recipes.") { expression_recipes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("expression_repairs.") { expression_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("expression_terms.") { expression_terms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_size_widen.") { extern_size_widen::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("fence_unwrap_slide.") { fence_unwrap_slide::dispatch(name, args) } else { None })
@@ -2423,6 +2427,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_null_iteration_store.") { measured_null_iteration_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_packing_stage.") { measured_packing_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_parameter_clock_load.") { measured_parameter_clock_load::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_pointer_scale.") { measured_pointer_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_byte_offset.") { measured_record_byte_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_pointer_update.") { measured_record_pointer_update::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_ramp.") { measured_record_ramp::dispatch(name, args) } else { None })
@@ -2880,6 +2885,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stride_typed_arrays.") { stride_typed_arrays::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("strided_element_record.") { strided_element_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("strided_record_cursor.") { strided_record_cursor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("strided_table_loop.") { strided_table_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("struct_retype_raw_offsets.") { struct_retype_raw_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("structure_return_repairs.") { structure_return_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("structured_loop_repairs.") { structured_loop_repairs::dispatch(name, args) } else { None })
