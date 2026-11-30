@@ -386,6 +386,10 @@ pub mod float_literal_locals;
 pub mod float_local_merge;
 pub mod float_local_safety;
 pub mod float_four_term_dot_tree_balance;
+pub mod linear_3d_index_term_order;
+pub mod refcount_predec_and_guard;
+pub mod reverse_const_fill_to_forward_for;
+pub mod u16_high_byte_shift7_to_ge_8000;
 pub mod float_mul_operand_swap;
 pub mod linked_list_unlink_advance_order;
 pub mod param_void_ptr_alias_local;
@@ -1314,6 +1318,10 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &while_countdown_loop_order::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
         &float_four_term_dot_tree_balance::REPAIR_META,
+        &linear_3d_index_term_order::REPAIR_META,
+        &refcount_predec_and_guard::REPAIR_META,
+        &reverse_const_fill_to_forward_for::REPAIR_META,
+        &u16_high_byte_shift7_to_ge_8000::REPAIR_META,
         &float_mul_operand_swap::REPAIR_META,
         &linked_list_unlink_advance_order::REPAIR_META,
         &param_void_ptr_alias_local::REPAIR_META,
@@ -1721,6 +1729,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_local_merge.") { float_local_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_local_safety.") { float_local_safety::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_four_term_dot_tree_balance.") { float_four_term_dot_tree_balance::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("linear_3d_index_term_order.") { linear_3d_index_term_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("refcount_predec_and_guard.") { refcount_predec_and_guard::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reverse_const_fill_to_forward_for.") { reverse_const_fill_to_forward_for::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("u16_high_byte_shift7_to_ge_8000.") { u16_high_byte_shift7_to_ge_8000::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_mul_operand_swap.") { float_mul_operand_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("linked_list_unlink_advance_order.") { linked_list_unlink_advance_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_void_ptr_alias_local.") { param_void_ptr_alias_local::dispatch(name, args) } else { None })
