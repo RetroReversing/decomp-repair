@@ -278,3 +278,13 @@ def test_other_rust_only_families_run_via_registry():
     src_vr = "void func_80026690(s32);\ns32 f(s16 arg0) {\n    s32 unset_v0;\n    func_80026690(0x10);\n    if (unset_v0 != 0) {\n        return unset_v0;\n    }\n    return 0;\n}\n"
     out_vr = registry.run("void_alloc_return_unset_v0", source=src_vr, name="f")
     assert any("s32 func_80026690(s32);" in text and "unset_v0 = func_80026690(0x10);" in text for _, text in out_vr)
+
+    # chained_float_field_store
+    src_cf = "void f(void *p) {\n    f32 temp_fv0;\n    temp_fv0 = (f32) g(1, 2) / 100.0f;\n    M2C_FIELD(p, f32 *, 0xE4) = temp_fv0;\n    M2C_FIELD(p, f32 *, 0xE0) = temp_fv0;\n}\n"
+    out_cf = registry.run("chained_float_field_store", source=src_cf, name="f")
+    assert any("M2C_FIELD(p, f32 *, 0xE0) = M2C_FIELD(p, f32 *, 0xE4) = (f32) g(1, 2) / 100.0f;" in text for _, text in out_cf)
+
+    # alloc_store_then_reload_local
+    src_as = "void f(void *p) {\n    void *extra;\n    extra = func_80026690(0x10);\n    M2C_FIELD(p, void **, 0x94) = extra;\n}\n"
+    out_as = registry.run("alloc_store_then_reload_local", source=src_as, name="f")
+    assert any("M2C_FIELD(p, void **, 0x94) = func_80026690(0x10);" in text and "extra = M2C_FIELD(p, void **, 0x94);" in text for _, text in out_as)
