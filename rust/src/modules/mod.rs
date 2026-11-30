@@ -1285,6 +1285,10 @@ pub mod zero_guard_local;
 pub mod zero_guard_while;
 pub mod zero_index_member;
 pub mod zero_result_dead_guard;
+pub mod cast_scalar_global_array_decl;
+pub mod float_cast_int_deref_to_float_deref;
+pub mod void_call_unset_v0_capture;
+pub mod volatile_global_loop_inc;
 pub mod zero_running_max;
 
 /// Registry metadata for every Rust-only repair module (modules with `pub const REPAIR_META`).
@@ -1294,6 +1298,10 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &adjacent_byte_load_swap::REPAIR_META,
         &adjacent_word_load_swap::REPAIR_META,
         &big_endian_narrow_read_type::REPAIR_META,
+        &cast_scalar_global_array_decl::REPAIR_META,
+        &float_cast_int_deref_to_float_deref::REPAIR_META,
+        &void_call_unset_v0_capture::REPAIR_META,
+        &volatile_global_loop_inc::REPAIR_META,
         &callee_prototype_evidence::REPAIR_META,
         &cursor_load_before_advance::REPAIR_META,
         &add_assign_operand_order::REPAIR_META,
@@ -2643,5 +2651,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("zero_guard_while.") { zero_guard_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_index_member.") { zero_index_member::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_result_dead_guard.") { zero_result_dead_guard::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("cast_scalar_global_array_decl.") { cast_scalar_global_array_decl::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_cast_int_deref_to_float_deref.") { float_cast_int_deref_to_float_deref::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("void_call_unset_v0_capture.") { void_call_unset_v0_capture::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("volatile_global_loop_inc.") { volatile_global_loop_inc::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_running_max.") { zero_running_max::dispatch(name, args) } else { None })
 }
