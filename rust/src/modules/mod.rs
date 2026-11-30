@@ -433,6 +433,7 @@ pub mod float_comparisons_shared_arm;
 pub mod float_constant_local_reuse;
 pub mod float_constant_loop_pin;
 pub mod float_cube_square_stage;
+pub mod float_delta_load_order;
 pub mod float_difference_locals;
 pub mod float_field_multiply_stage;
 pub mod float_forwarded_argument;
@@ -1941,6 +1942,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_constant_local_reuse.") { float_constant_local_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_constant_loop_pin.") { float_constant_loop_pin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_cube_square_stage.") { float_cube_square_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_delta_load_order.") { float_delta_load_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_difference_locals.") { float_difference_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_field_multiply_stage.") { float_field_multiply_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_forwarded_argument.") { float_forwarded_argument::dispatch(name, args) } else { None })
