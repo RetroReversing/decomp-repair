@@ -299,6 +299,7 @@ pub mod constant_store_scope;
 pub mod constant_store_unsigned;
 pub mod constant_term_regroup;
 pub mod constant_term_stage;
+pub mod consumed_value_reuse;
 pub mod continue_step_guard;
 pub mod conversion_local_inline;
 pub mod conversion_scheduling_repairs;
@@ -1915,6 +1916,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("constant_store_unsigned.") { constant_store_unsigned::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_term_regroup.") { constant_term_regroup::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_term_stage.") { constant_term_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("consumed_value_reuse.") { consumed_value_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("continue_step_guard.") { continue_step_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conversion_local_inline.") { conversion_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conversion_scheduling_repairs.") { conversion_scheduling_repairs::dispatch(name, args) } else { None })
