@@ -226,6 +226,7 @@ pub mod comma_decrement_test;
 pub mod comma_flag_condition_repairs;
 pub mod comma_temporary_repairs;
 pub mod command_post_increment;
+pub mod common_arm_tail_hoist;
 pub mod commute_row_address;
 pub mod commuted_factor;
 pub mod compare_before_step;
@@ -1797,6 +1798,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("comma_flag_condition_repairs.") { comma_flag_condition_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("comma_temporary_repairs.") { comma_temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("command_post_increment.") { command_post_increment::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("common_arm_tail_hoist.") { common_arm_tail_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("commute_row_address.") { commute_row_address::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("commuted_factor.") { commuted_factor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_before_step.") { compare_before_step::dispatch(name, args) } else { None })
