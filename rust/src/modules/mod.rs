@@ -1110,6 +1110,7 @@ pub mod sink_loop_top_shift_to_bottom;
 pub mod skip_join_loop_wrapper;
 pub mod slot_helper_repairs;
 pub mod slot_row_index;
+pub mod snapshot_copy_chain;
 pub mod source_variable_reuse_repairs;
 pub mod sp_offset_scalar_to_array;
 pub mod spill_array_scalars;
@@ -1454,6 +1455,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &signed_zero_compare_flip::REPAIR_META,
         &sink_copy_past_null_guard::REPAIR_META,
         &sink_loop_top_shift_to_bottom::REPAIR_META,
+        &snapshot_copy_chain::REPAIR_META,
         &sp_offset_scalar_to_array::REPAIR_META,
         &stack_array_to_scalar_addr::REPAIR_META,
         &stack_local_size_adjust::REPAIR_META,
@@ -2594,6 +2596,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("skip_join_loop_wrapper.") { skip_join_loop_wrapper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("slot_helper_repairs.") { slot_helper_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("slot_row_index.") { slot_row_index::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("snapshot_copy_chain.") { snapshot_copy_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("source_variable_reuse_repairs.") { source_variable_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sp_offset_scalar_to_array.") { sp_offset_scalar_to_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("spill_array_scalars.") { spill_array_scalars::dispatch(name, args) } else { None })
