@@ -196,6 +196,7 @@ pub mod caller_save_slot_drop;
 pub mod captured_control_repairs;
 pub mod captured_index_repairs;
 pub mod captured_repairs;
+pub mod carried_store_arms_repairs;
 pub mod case_head_empty_loop;
 pub mod case_label_copies;
 pub mod case_local_narrow;
@@ -1788,6 +1789,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("captured_control_repairs.") { captured_control_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("captured_index_repairs.") { captured_index_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("captured_repairs.") { captured_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("carried_store_arms_repairs.") { carried_store_arms_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_head_empty_loop.") { case_head_empty_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_label_copies.") { case_label_copies::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_local_narrow.") { case_local_narrow::dispatch(name, args) } else { None })
