@@ -750,6 +750,7 @@ pub mod loop_head_base_set;
 pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
 pub mod loop_invariance;
+pub mod loop_invariant_key_copy;
 pub mod loop_invariant_sum_stage;
 pub mod loop_limit_reassign_repairs;
 pub mod loop_literal_local;
@@ -2317,6 +2318,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_head_base_set.") { loop_head_base_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_index_cast_strip.") { loop_index_cast_strip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_index_inline_guard.") { loop_index_inline_guard::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_invariant_key_copy.") { loop_invariant_key_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_invariant_sum_stage.") { loop_invariant_sum_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_limit_reassign_repairs.") { loop_limit_reassign_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_literal_local.") { loop_literal_local::dispatch(name, args) } else { None })
