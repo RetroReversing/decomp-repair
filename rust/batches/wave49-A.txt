@@ -1,0 +1,9 @@
+consumed_value_reuse
+subscript_load_stage
+loop_top_cursor_copy
+dead_scratch_reuse
+ternary_scratch_share
+guarded_leaf_switch
+unsigned_conversion_repairs
+nested_branch_condition
+kmc_operand_repairs
