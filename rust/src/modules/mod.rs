@@ -1411,6 +1411,7 @@ pub mod switch_default_join_skip;
 pub mod switch_default_tail_repairs;
 pub mod switch_empty_case;
 pub mod switch_if_chain;
+pub mod switch_index_wide_copy;
 pub mod switch_join_arms;
 pub mod switch_join_condition;
 pub mod switch_label_arms;
@@ -3004,6 +3005,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("switch_default_tail_repairs.") { switch_default_tail_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_empty_case.") { switch_empty_case::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_if_chain.") { switch_if_chain::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_index_wide_copy.") { switch_index_wide_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_join_arms.") { switch_join_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_join_condition.") { switch_join_condition::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_label_arms.") { switch_label_arms::dispatch(name, args) } else { None })
