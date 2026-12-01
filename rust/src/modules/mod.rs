@@ -1421,6 +1421,7 @@ pub mod target_string_repairs;
 pub mod target_sum_before_flag;
 pub mod targeted_switch_labels;
 pub mod temp_operand_stage;
+pub mod temporary_hoist_repairs;
 pub mod temporary_repairs;
 pub mod term_split_local;
 pub mod terminal_guard_repairs;
@@ -2965,6 +2966,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("target_sum_before_flag.") { target_sum_before_flag::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("targeted_switch_labels.") { targeted_switch_labels::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("temp_operand_stage.") { temp_operand_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("temporary_hoist_repairs.") { temporary_hoist_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("temporary_repairs.") { temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("term_split_local.") { term_split_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("terminal_guard_repairs.") { terminal_guard_repairs::dispatch(name, args) } else { None })
