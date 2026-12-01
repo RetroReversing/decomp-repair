@@ -50,6 +50,7 @@ pub mod arm_constants_to_head;
 pub mod arm_global_store_pointer;
 pub mod arm_increment_temp;
 pub mod arm_index_offsets;
+pub mod arm_input_result_merge;
 pub mod arm_label_share_repairs;
 pub mod arm_local_parameter_default;
 pub mod arm_operand_pre_stage;
@@ -638,8 +639,10 @@ pub mod indexed_record_stores;
 pub mod indexed_store_width;
 pub mod indexed_symbol_records;
 pub mod induction_reverse_reduction;
+pub mod inferred_layout_repairs;
 pub mod init_placement_repairs;
 pub mod init_store_before_loads;
+pub mod initializer_clusters;
 pub mod inline_float_vector_scale;
 pub mod inline_narrow_param_copy;
 pub mod inline_param_byte_copy;
@@ -762,11 +765,13 @@ pub mod loop_invariant_sum_stage;
 pub mod loop_limit_reassign_repairs;
 pub mod loop_literal_local;
 pub mod loop_liveness;
+pub mod loop_offset_copy_reuse;
 pub mod loop_params_entry_copy;
 pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
 pub mod loop_returns_joined_result;
 pub mod loop_role_rename;
+pub mod loop_scaled_index_local;
 pub mod loop_shape_repairs;
 pub mod loop_step_fold;
 pub mod loop_storage_shapes;
@@ -821,6 +826,7 @@ pub mod masked_select_steps;
 pub mod masked_stride_fold;
 pub mod masked_stride_loop_weight;
 pub mod masked_while_counter_for;
+pub mod match_followup_repairs;
 pub mod match_shape_repairs;
 pub mod matched_callee_staged_args;
 pub mod matched_prototype_repairs;
@@ -850,6 +856,7 @@ pub mod measured_draft_shapes;
 pub mod measured_event_frame_capture;
 pub mod measured_field_base_lifetimes;
 pub mod measured_flag_reload;
+pub mod measured_float_argument_pair;
 pub mod measured_float_grid_stores;
 pub mod measured_frameless_padding;
 pub mod measured_global_rebase;
@@ -897,6 +904,7 @@ pub mod measured_list_selection;
 pub mod measured_lookup_owner;
 pub mod measured_loop_count_pointer;
 pub mod measured_loop_delta_snapshot;
+pub mod measured_loop_key_copy;
 pub mod measured_loop_search_target;
 pub mod measured_magnitude_conversion;
 pub mod measured_masked_halfword_read;
@@ -1520,6 +1528,7 @@ pub mod volatile_member_pin;
 pub mod volatile_output_parameter_plain;
 pub mod volatile_read_inline_repairs;
 pub mod volatile_read_subset_unpin;
+pub mod volatile_reload_repairs;
 pub mod volatile_slot_demotion_repairs;
 pub mod volatile_stack_struct_drop;
 pub mod volatile_step_index;
@@ -1637,6 +1646,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_global_store_pointer.") { arm_global_store_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_increment_temp.") { arm_increment_temp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_index_offsets.") { arm_index_offsets::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_input_result_merge.") { arm_input_result_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_label_share_repairs.") { arm_label_share_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_local_parameter_default.") { arm_local_parameter_default::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_operand_pre_stage.") { arm_operand_pre_stage::dispatch(name, args) } else { None })
@@ -2224,8 +2234,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("indexed_store_width.") { indexed_store_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_symbol_records.") { indexed_symbol_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("induction_reverse_reduction.") { induction_reverse_reduction::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("inferred_layout_repairs.") { inferred_layout_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("init_placement_repairs.") { init_placement_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("init_store_before_loads.") { init_store_before_loads::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("initializer_clusters.") { initializer_clusters::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_float_vector_scale.") { inline_float_vector_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_narrow_param_copy.") { inline_narrow_param_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_param_byte_copy.") { inline_param_byte_copy::dispatch(name, args) } else { None })
@@ -2346,11 +2358,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_limit_reassign_repairs.") { loop_limit_reassign_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_literal_local.") { loop_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_liveness.") { loop_liveness::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_offset_copy_reuse.") { loop_offset_copy_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_params_entry_copy.") { loop_params_entry_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_preheader_role_reuse.") { loop_preheader_role_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_repairs.") { loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_returns_joined_result.") { loop_returns_joined_result::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_role_rename.") { loop_role_rename::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_scaled_index_local.") { loop_scaled_index_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_shape_repairs.") { loop_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_step_fold.") { loop_step_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_storage_shapes.") { loop_storage_shapes::dispatch(name, args) } else { None })
@@ -2405,6 +2419,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("masked_stride_fold.") { masked_stride_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_stride_loop_weight.") { masked_stride_loop_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_while_counter_for.") { masked_while_counter_for::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("match_followup_repairs.") { match_followup_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("match_shape_repairs.") { match_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("matched_callee_staged_args.") { matched_callee_staged_args::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("matched_prototype_repairs.") { matched_prototype_repairs::dispatch(name, args) } else { None })
@@ -2434,6 +2449,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_event_frame_capture.") { measured_event_frame_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_field_base_lifetimes.") { measured_field_base_lifetimes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_flag_reload.") { measured_flag_reload::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_float_argument_pair.") { measured_float_argument_pair::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_float_grid_stores.") { measured_float_grid_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_frameless_padding.") { measured_frameless_padding::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_global_rebase.") { measured_global_rebase::dispatch(name, args) } else { None })
@@ -2481,6 +2497,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_lookup_owner.") { measured_lookup_owner::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_loop_count_pointer.") { measured_loop_count_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_loop_delta_snapshot.") { measured_loop_delta_snapshot::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_loop_key_copy.") { measured_loop_key_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_loop_search_target.") { measured_loop_search_target::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_magnitude_conversion.") { measured_magnitude_conversion::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_masked_halfword_read.") { measured_masked_halfword_read::dispatch(name, args) } else { None })
@@ -3103,6 +3120,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("volatile_output_parameter_plain.") { volatile_output_parameter_plain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_read_inline_repairs.") { volatile_read_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_read_subset_unpin.") { volatile_read_subset_unpin::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("volatile_reload_repairs.") { volatile_reload_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_slot_demotion_repairs.") { volatile_slot_demotion_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_stack_struct_drop.") { volatile_stack_struct_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_step_index.") { volatile_step_index::dispatch(name, args) } else { None })
