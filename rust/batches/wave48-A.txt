@@ -1,0 +1,9 @@
+compare_arm_split_repairs
+switch_index_wide_copy
+float_temp_chain_fold
+counter_loop_repairs
+goto_tail_early_exit
+result_constant_returns
+word_table_pointer_sum
+scaled_copy_in_place
+else_tail_into_arms
