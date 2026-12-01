@@ -344,3 +344,8 @@ def test_other_rust_only_families_run_via_registry():
     src_fc = "s32 f(f32 a, f32 b) {\n    var_v0 = 1;\n    if (!(a < 0.0f)) {\n        var_v0 = 0;\n    }\n    var_v1 = 1;\n    if (!(b < 0.0f)) {\n        var_v1 = 0;\n    }\n    if (!(var_v0 & var_v1)) {\n        return 1;\n    }\n    return 0;\n}\n"
     out_fc = registry.run("float_cmp_flag_pair_to_bitwise", source=src_fc, name="f")
     assert any("if (!(((a < 0.0f) & (b < 0.0f))))" in text for _, text in out_fc)
+
+    # hex_float_bits_to_f32_literal
+    src_hf = "void f(void *p) {\n    M2C_FIELD(p, f32 *, 0x11C) = 0xC28C0000;\n}\n"
+    out_hf = registry.run("hex_float_bits_to_f32_literal", source=src_hf, name="f")
+    assert any("M2C_FIELD(p, f32 *, 0x11C) = -70.0f;" in text for _, text in out_hf)
