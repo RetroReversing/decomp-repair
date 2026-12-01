@@ -369,6 +369,7 @@ pub mod hex_float_bits_to_f32_literal;
 pub mod consecutive_f32_field_copies_to_s32;
 pub mod unk_array_f32_literal_to_f32;
 pub mod extern_unk_addr_plus_offset_to_s8;
+pub mod countdown_pre_decrement_guard;
 pub mod m2c_field_addr_to_extern;
 pub mod float_compare_limit_weight;
 pub mod float_compare_operand_flip;
@@ -1378,6 +1379,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &consecutive_f32_field_copies_to_s32::REPAIR_META,
         &unk_array_f32_literal_to_f32::REPAIR_META,
         &extern_unk_addr_plus_offset_to_s8::REPAIR_META,
+        &countdown_pre_decrement_guard::REPAIR_META,
         &m2c_field_addr_to_extern::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
         &float_cursor_vtable_dispatch::REPAIR_META,
@@ -1842,6 +1844,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("consecutive_f32_field_copies_to_s32.") { consecutive_f32_field_copies_to_s32::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unk_array_f32_literal_to_f32.") { unk_array_f32_literal_to_f32::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_unk_addr_plus_offset_to_s8.") { extern_unk_addr_plus_offset_to_s8::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("countdown_pre_decrement_guard.") { countdown_pre_decrement_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_field_addr_to_extern.") { m2c_field_addr_to_extern::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_compare_limit_weight.") { float_compare_limit_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_compare_operand_flip.") { float_compare_operand_flip::dispatch(name, args) } else { None })
