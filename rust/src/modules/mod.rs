@@ -885,6 +885,7 @@ pub mod nested_row_pointer_local;
 pub mod nested_test_switch;
 pub mod nonvoid_no_return;
 pub mod null_result_fence;
+pub mod null_return_branch_flip;
 pub mod o1_register_forms;
 pub mod observed_repairs;
 pub mod offset_base_local_repairs;
@@ -1419,6 +1420,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &narrow_return_deref_type::REPAIR_META,
         &negated_bitop_split_inplace::REPAIR_META,
         &nested_eq_zero_flag_to_or_return_one::REPAIR_META,
+        &null_return_branch_flip::REPAIR_META,
         &one_line_while_loop::REPAIR_META,
         &or_chain_temp_swap::REPAIR_META,
         &packed_s16_param_widen_to_s32::REPAIR_META,
@@ -2362,6 +2364,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("nested_test_switch.") { nested_test_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nonvoid_no_return.") { nonvoid_no_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("null_result_fence.") { null_result_fence::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("null_return_branch_flip.") { null_return_branch_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("o1_register_forms.") { o1_register_forms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("observed_repairs.") { observed_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("offset_base_local_repairs.") { offset_base_local_repairs::dispatch(name, args) } else { None })
