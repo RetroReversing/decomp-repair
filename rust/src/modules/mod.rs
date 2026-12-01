@@ -193,6 +193,7 @@ pub mod comma_decrement_test;
 pub mod comma_flag_condition_repairs;
 pub mod comma_temporary_repairs;
 pub mod command_post_increment;
+pub mod commute_float_sum_before_integer_store;
 pub mod commute_row_address;
 pub mod compare_before_step;
 pub mod compare_bias_fold;
@@ -1368,6 +1369,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &float_cast_int_deref_to_float_deref::REPAIR_META,
         &float_cmp_flag_pair_to_bitwise::REPAIR_META,
         &hex_float_bits_to_f32_literal::REPAIR_META,
+        &commute_float_sum_before_integer_store::REPAIR_META,
         &consecutive_f32_field_copies_to_s32::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
         &float_cursor_vtable_dispatch::REPAIR_META,
@@ -1655,6 +1657,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("comma_flag_condition_repairs.") { comma_flag_condition_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("comma_temporary_repairs.") { comma_temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("command_post_increment.") { command_post_increment::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("commute_float_sum_before_integer_store.") { commute_float_sum_before_integer_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("commute_row_address.") { commute_row_address::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_before_step.") { compare_before_step::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_bias_fold.") { compare_bias_fold::dispatch(name, args) } else { None })
