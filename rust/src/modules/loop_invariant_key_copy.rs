@@ -21,7 +21,7 @@ fn esc(t: &[char]) -> String {
     st(&escape(t))
 }
 
-fn write_pattern(v: &str) -> String {
+pub(crate) fn write_pattern(v: &str) -> String {
     format!(r"(?<![\w.>]){v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){v}\s*(?:\+\+|--)|(?:\+\+|--)\s*{v}\b|&\s*{v}\b")
 }
 
@@ -34,7 +34,7 @@ fn rfind_before(t: &[char], ch: char, end: usize) -> isize {
 }
 
 /// `_loop_end(clean, at, limit)`.
-fn loop_end(clean: &[char], at: usize, limit: usize) -> Option<usize> {
+pub(crate) fn loop_end(clean: &[char], at: usize, limit: usize) -> Option<usize> {
     if clean[at..].starts_with(&['d', 'o']) {
         let body = find_from(clean, '{', at)?;
         let end = close(clean, body, '{', '}');
