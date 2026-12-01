@@ -625,6 +625,7 @@ pub mod identity_lifetime_repairs;
 pub mod idle_arm_local_merge;
 pub mod ido_indirect_event;
 pub mod immediate_scratch_inline;
+pub mod implied_loop_guard;
 pub mod increment_expression_repairs;
 pub mod increment_old_value_copy;
 pub mod independent_address_repairs;
@@ -2212,6 +2213,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("idle_arm_local_merge.") { idle_arm_local_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_indirect_event.") { ido_indirect_event::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("immediate_scratch_inline.") { immediate_scratch_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("implied_loop_guard.") { implied_loop_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("increment_expression_repairs.") { increment_expression_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("increment_old_value_copy.") { increment_old_value_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("independent_address_repairs.") { independent_address_repairs::dispatch(name, args) } else { None })
