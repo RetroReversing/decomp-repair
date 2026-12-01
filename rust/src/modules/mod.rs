@@ -83,6 +83,8 @@ pub mod balanced_float_predicate_return;
 pub mod balanced_predicate_projection;
 pub mod balanced_projection_scale;
 pub mod balanced_reset_copy;
+pub mod balanced_selector_zero;
+pub mod balanced_sign_field_clamp;
 pub mod balanced_signed_selector_increment;
 pub mod balanced_switch_tail;
 pub mod bank_store_helper;
@@ -1120,6 +1122,7 @@ pub mod published_field_reread;
 pub mod pure_inline_literal;
 pub mod py_random;
 pub mod q_util;
+pub mod quadratic_sign_holder;
 pub mod queue_cursor_index_repairs;
 pub mod quotient_chain_stage;
 pub mod range_bound_locals;
@@ -1197,6 +1200,7 @@ pub mod saved_register_cascade;
 pub mod scalar_normalization_scope;
 pub mod scalar_reload_volatile_repairs;
 pub mod scalar_storage_reuse;
+pub mod scaled_blend_input;
 pub mod scaled_byte_table;
 pub mod scaled_carrier_writeback;
 pub mod scaled_offset_local;
@@ -1421,12 +1425,14 @@ pub mod target_byte_index_scale;
 pub mod target_call_order_repairs;
 pub mod target_constant_repairs;
 pub mod target_conversion_order_repairs;
+pub mod target_edge_repairs;
 pub mod target_event_union_locals;
 pub mod target_float_literals;
 pub mod target_guarded_switch_cases;
 pub mod target_indexed_base_reread;
 pub mod target_memory_repairs;
 pub mod target_pointer_record_index;
+pub mod target_schedule_repairs;
 pub mod target_stack_event_record;
 pub mod target_stack_triple_record;
 pub mod target_store_sequence;
@@ -1646,6 +1652,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("balanced_predicate_projection.") { balanced_predicate_projection::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_projection_scale.") { balanced_projection_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_reset_copy.") { balanced_reset_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("balanced_selector_zero.") { balanced_selector_zero::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("balanced_sign_field_clamp.") { balanced_sign_field_clamp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_signed_selector_increment.") { balanced_signed_selector_increment::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("balanced_switch_tail.") { balanced_switch_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bank_store_helper.") { bank_store_helper::dispatch(name, args) } else { None })
@@ -2679,6 +2687,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("published_field_reread.") { published_field_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pure_inline_literal.") { pure_inline_literal::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("py_random.") { py_random::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("quadratic_sign_holder.") { quadratic_sign_holder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("queue_cursor_index_repairs.") { queue_cursor_index_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("quotient_chain_stage.") { quotient_chain_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("range_bound_locals.") { range_bound_locals::dispatch(name, args) } else { None })
@@ -2756,6 +2765,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("scalar_normalization_scope.") { scalar_normalization_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_reload_volatile_repairs.") { scalar_reload_volatile_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_storage_reuse.") { scalar_storage_reuse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scaled_blend_input.") { scaled_blend_input::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_byte_table.") { scaled_byte_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_carrier_writeback.") { scaled_carrier_writeback::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_offset_local.") { scaled_offset_local::dispatch(name, args) } else { None })
@@ -2980,12 +2990,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("target_call_order_repairs.") { target_call_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_constant_repairs.") { target_constant_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_conversion_order_repairs.") { target_conversion_order_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_edge_repairs.") { target_edge_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_event_union_locals.") { target_event_union_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_float_literals.") { target_float_literals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_guarded_switch_cases.") { target_guarded_switch_cases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_indexed_base_reread.") { target_indexed_base_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_memory_repairs.") { target_memory_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_pointer_record_index.") { target_pointer_record_index::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_schedule_repairs.") { target_schedule_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_stack_event_record.") { target_stack_event_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_stack_triple_record.") { target_stack_triple_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_store_sequence.") { target_store_sequence::dispatch(name, args) } else { None })

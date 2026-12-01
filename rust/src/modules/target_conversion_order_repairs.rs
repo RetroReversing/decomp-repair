@@ -36,15 +36,15 @@ fn st(t: &[char]) -> String {
 fn full(p: &str, t: &[char]) -> Option<Caps> {
     fullmatch(&[&cs(p)], 0, t)
 }
-fn refs(text: &[char], name: &[char]) -> bool {
+pub fn refs(text: &[char], name: &[char]) -> bool {
     re(&format!(r"\b{}\b", st(&escape(name)))).search(text, 0).is_some()
 }
-fn plain(s: &[char]) -> bool {
+pub fn plain(s: &[char]) -> bool {
     !s.is_empty() && !s[0].is_ascii_digit() && s.iter().all(|c| c.is_ascii_alphanumeric() || *c == '_')
 }
 
 /// `_statement(part, position)` from target_memory_repairs.
-fn statement(part: &View, position: usize) -> bool {
+pub fn statement(part: &View, position: usize) -> bool {
     let prefix = rstrip(slice(&part.clean, part.opening + 1, position));
     match prefix.last() {
         None => true,
@@ -54,11 +54,12 @@ fn statement(part: &View, position: usize) -> bool {
 }
 
 /// `_context(...)`'s result: the view, the parameters `(type, name)` (`None` for one that is not a plain `type name`), the declarations.
+#[derive(Clone)]
 pub struct Data {
-    part: View,
-    params: Vec<Option<(Text, Text)>>,
-    declarations: BTreeMap<Text, Vec<(Text, usize)>>,
-    header: Text,
+    pub part: View,
+    pub params: Vec<Option<(Text, Text)>>,
+    pub declarations: BTreeMap<Text, Vec<(Text, usize)>>,
+    pub header: Text,
 }
 
 /// `_context(source, name, header)`.
@@ -95,7 +96,7 @@ pub fn context(source: &[char], name: &[char], header: &[char]) -> Option<Data> 
 }
 
 /// `_local(data, var, types, pos)`.
-fn local(data: &Data, var: &[char], kinds: &str, pos: usize) -> bool {
+pub fn local(data: &Data, var: &[char], kinds: &str, pos: usize) -> bool {
     let part = &data.part;
     let Some(defs) = data.declarations.get(var) else { return false };
     if defs.len() != 1 || escaped(part.body(), var) {
@@ -116,7 +117,7 @@ fn local(data: &Data, var: &[char], kinds: &str, pos: usize) -> bool {
     full(kinds, typ).is_some() && (*start == part.opening || in_scope(part, *start, pos))
 }
 
-fn result(family: &str, part: &View, changes: &[Edit]) -> Vec<(String, Text)> {
+pub fn result(family: &str, part: &View, changes: &[Edit]) -> Vec<(String, Text)> {
     vec![(family.to_string(), edit(&part.source, changes))]
 }
 
