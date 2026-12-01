@@ -232,6 +232,7 @@ pub mod command_post_increment;
 pub mod common_arm_tail_hoist;
 pub mod commute_row_address;
 pub mod commuted_factor;
+pub mod compare_arm_split_repairs;
 pub mod compare_before_step;
 pub mod compare_bias_fold;
 pub mod compare_call_operand_local;
@@ -1828,6 +1829,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("common_arm_tail_hoist.") { common_arm_tail_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("commute_row_address.") { commute_row_address::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("commuted_factor.") { commuted_factor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compare_arm_split_repairs.") { compare_arm_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_before_step.") { compare_before_step::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_bias_fold.") { compare_bias_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_call_operand_local.") { compare_call_operand_local::dispatch(name, args) } else { None })
