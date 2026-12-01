@@ -593,6 +593,7 @@ pub mod guarded_copy_merge;
 pub mod guarded_counter_for_loop;
 pub mod guarded_cursor_do_loop;
 pub mod guarded_do_for_repairs;
+pub mod guarded_do_to_for;
 pub mod guarded_do_while_for;
 pub mod guarded_do_while_loop;
 pub mod guarded_empty_switch_case;
@@ -2210,6 +2211,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guarded_counter_for_loop.") { guarded_counter_for_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_cursor_do_loop.") { guarded_cursor_do_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_do_for_repairs.") { guarded_do_for_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guarded_do_to_for.") { guarded_do_to_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_do_while_for.") { guarded_do_while_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_do_while_loop.") { guarded_do_while_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_empty_switch_case.") { guarded_empty_switch_case::dispatch(name, args) } else { None })
