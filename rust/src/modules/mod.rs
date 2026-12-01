@@ -1406,6 +1406,7 @@ pub mod struct_retype_raw_offsets;
 pub mod struct_store_raw_offsets;
 pub mod structure_return_repairs;
 pub mod structured_loop_repairs;
+pub mod subscript_load_stage;
 pub mod subscript_row_stage;
 pub mod subtable_base_offset;
 pub mod sum_before_store_run;
@@ -3018,6 +3019,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("struct_store_raw_offsets.") { struct_store_raw_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("structure_return_repairs.") { structure_return_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("structured_loop_repairs.") { structured_loop_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("subscript_load_stage.") { subscript_load_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("subscript_row_stage.") { subscript_row_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("subtable_base_offset.") { subtable_base_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sum_before_store_run.") { sum_before_store_run::dispatch(name, args) } else { None })
