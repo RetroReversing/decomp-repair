@@ -213,6 +213,7 @@ pub mod clamp_narrow_store;
 pub mod clamp_overshoot_subtract;
 pub mod clamp_result_operand_reuse;
 pub mod clamp_return_local;
+pub mod clamp_saved_argument_lifetime;
 pub mod clamp_store_helper;
 pub mod clamp_then_chain;
 pub mod clamp_zero_idiom;
@@ -1344,6 +1345,7 @@ pub mod store_value_first_repairs;
 pub mod stored_address_write;
 pub mod stored_constant_operand;
 pub mod stored_field_local_value;
+pub mod stored_float_zero_repairs;
 pub mod stored_narrow_readback;
 pub mod stored_pointer_read_repairs;
 pub mod stored_return_value_repairs;
@@ -1773,6 +1775,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("clamp_overshoot_subtract.") { clamp_overshoot_subtract::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_result_operand_reuse.") { clamp_result_operand_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_return_local.") { clamp_return_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("clamp_saved_argument_lifetime.") { clamp_saved_argument_lifetime::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_store_helper.") { clamp_store_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_then_chain.") { clamp_then_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_zero_idiom.") { clamp_zero_idiom::dispatch(name, args) } else { None })
@@ -2900,6 +2903,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stored_address_write.") { stored_address_write::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_constant_operand.") { stored_constant_operand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_field_local_value.") { stored_field_local_value::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stored_float_zero_repairs.") { stored_float_zero_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_narrow_readback.") { stored_narrow_readback::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_pointer_read_repairs.") { stored_pointer_read_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_return_value_repairs.") { stored_return_value_repairs::dispatch(name, args) } else { None })
