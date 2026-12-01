@@ -579,6 +579,7 @@ pub mod guarded_call_result_copy;
 pub mod guarded_compare_switch;
 pub mod guarded_constant_ternary;
 pub mod guarded_copy_merge;
+pub mod guarded_counter_for_loop;
 pub mod guarded_cursor_do_loop;
 pub mod guarded_do_for_repairs;
 pub mod guarded_do_while_for;
@@ -2165,6 +2166,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guarded_compare_switch.") { guarded_compare_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_constant_ternary.") { guarded_constant_ternary::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_copy_merge.") { guarded_copy_merge::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guarded_counter_for_loop.") { guarded_counter_for_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_cursor_do_loop.") { guarded_cursor_do_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_do_for_repairs.") { guarded_do_for_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_do_while_for.") { guarded_do_while_for::dispatch(name, args) } else { None })
