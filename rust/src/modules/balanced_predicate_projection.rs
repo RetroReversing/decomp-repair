@@ -181,11 +181,11 @@ fn adjacent_evidence(rows: &[[Text; 3]]) -> BTreeSet<(Text, Text)> {
     out
 }
 
-struct Union {
-    start: usize,
-    bits: Text,
-    number: Text,
-    name: Text,
+pub struct Union {
+    pub start: usize,
+    pub bits: Text,
+    pub number: Text,
+    pub name: Text,
 }
 
 fn statement(flow: &Flow, index: usize) -> Text {
@@ -213,7 +213,8 @@ fn prior_references(flow: &Flow, parents: &[BTreeSet<usize>], index: usize, name
     Some(hits)
 }
 
-fn known_zero(flow: &Flow, parents: &[BTreeSet<usize>], index: usize, expression: &[char], unions: &[(Text, Union)], pointer_parameters: &BTreeSet<Text>) -> bool {
+/// `_known_zero(flow, parents, index, expression, unions, pointer_parameters)`.
+pub fn known_zero(flow: &Flow, parents: &[BTreeSet<usize>], index: usize, expression: &[char], unions: &[(Text, Union)], pointer_parameters: &BTreeSet<Text>) -> bool {
     if full(r"0\.0[fF]", expression).is_some() { return true; }
     let Some(member) = fm(&format!(r"({IDENT})\s*\.\s*({IDENT})"), expression) else { return false };
     let Some((_, union)) = unions.iter().find(|(k, _)| *k == member[1]) else { return false };
