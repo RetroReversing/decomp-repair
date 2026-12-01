@@ -88,7 +88,7 @@ fn splitlines_keep(s: &[char]) -> Vec<Text> {
 }
 
 /// `_after_declarations(clean, part)`.
-fn after_declarations(clean: &[char], part: &View) -> usize {
+pub fn after_declarations(clean: &[char], part: &View) -> usize {
     let decl = re(&format!(r"^[ \t]*(?:{IDENT}[ \t]+)+\**[ \t]*{IDENT}(?:\[\d+\])?[ \t]*(?:=[^;()]*)?;[ \t]*$"));
     let (mut position, mut last) = (part.opening + 1, part.opening + 1);
     for line in splitlines_keep(slice(clean, part.opening + 1, part.end)) {

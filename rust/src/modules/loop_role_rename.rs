@@ -35,7 +35,7 @@ fn py_close(text: &[char], at: usize, left: char, right: char) -> Option<usize> 
     None
 }
 
-fn loops(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize, usize)> {
+pub fn loops(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize, usize)> {
     let mut out = vec![];
     let keyword = re(r"\b(for|while)\s*\(|\bdo\s*\{");
     let brace = re(r"\s*\{");
