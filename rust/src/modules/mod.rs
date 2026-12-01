@@ -306,6 +306,7 @@ pub mod copy_pair_read_switch;
 pub mod copy_sink_after_call_repairs;
 pub mod copy_sink_to_clobber;
 pub mod copyback_float_negation;
+pub mod count_lifetime_repairs;
 pub mod countdown_guard_repairs;
 pub mod counted_call_loop_repairs;
 pub mod counted_for_guarded_do;
@@ -1876,6 +1877,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("copy_sink_after_call_repairs.") { copy_sink_after_call_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_sink_to_clobber.") { copy_sink_to_clobber::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copyback_float_negation.") { copyback_float_negation::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("count_lifetime_repairs.") { count_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("countdown_guard_repairs.") { countdown_guard_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counted_call_loop_repairs.") { counted_call_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counted_for_guarded_do.") { counted_for_guarded_do::dispatch(name, args) } else { None })
