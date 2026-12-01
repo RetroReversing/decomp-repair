@@ -1503,6 +1503,7 @@ pub mod volatile_read_inline_repairs;
 pub mod volatile_read_subset_unpin;
 pub mod volatile_slot_demotion_repairs;
 pub mod volatile_stack_struct_drop;
+pub mod volatile_step_index;
 pub mod walk_exit_global_reload;
 pub mod walk_reentry_repairs;
 pub mod walk_shape_repairs;
@@ -3066,6 +3067,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("volatile_read_subset_unpin.") { volatile_read_subset_unpin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_slot_demotion_repairs.") { volatile_slot_demotion_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_stack_struct_drop.") { volatile_stack_struct_drop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("volatile_step_index.") { volatile_step_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("walk_exit_global_reload.") { walk_exit_global_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("walk_reentry_repairs.") { walk_reentry_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("walk_shape_repairs.") { walk_shape_repairs::dispatch(name, args) } else { None })
