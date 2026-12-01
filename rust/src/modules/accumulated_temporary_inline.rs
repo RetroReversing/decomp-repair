@@ -30,7 +30,7 @@ fn replace_all(t: &[char], from: &str, to: &str) -> Text {
 }
 
 /// `_plain(expression, operands)`.
-fn plain(expression: &[char], operands: &[Text]) -> bool {
+pub fn plain(expression: &[char], operands: &[Text]) -> bool {
     if re(r"[\w\s()+\-*/%&|^~<>!]+\Z").match_at(expression, 0).is_none() || re(r"\+\+|--|->").search(expression, 0).is_some() {
         return false;
     }
@@ -46,7 +46,7 @@ fn plain(expression: &[char], operands: &[Text]) -> bool {
 }
 
 /// `_assigned(name, text)`.
-fn assigned(name: &[char], text: &[char]) -> bool {
+pub fn assigned(name: &[char], text: &[char]) -> bool {
     let n = st(name);
     re(&format!(
         r"(?<![\w.]){n}\s*(?:<<|>>|[-+*/%&|^])?=(?!=)|\b{n}\s*(?:\+\+|--)|(?:\+\+|--)\s*{n}\b|(?<![&\w)\]]\s)(?<![&\w)\]])&\s*{n}\b"
@@ -56,7 +56,7 @@ fn assigned(name: &[char], text: &[char]) -> bool {
 }
 
 /// `_block_end(part, position)`.
-fn block_end(part: &View, position: usize) -> Option<usize> {
+pub fn block_end(part: &View, position: usize) -> Option<usize> {
     let mut stack = vec![part.opening];
     for hit in re(r"[{}]").find_all(slice(&part.clean, part.opening + 1, position)) {
         let at = part.opening + 1 + hit[0].unwrap();
