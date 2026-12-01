@@ -1,9 +1,0 @@
-known_bit_repairs
-count_lifetime_repairs
-narrow_bool_shapes
-volatile_pointer_reread
-switch_goto_tail_arms
-entry_guard_sink
-doubled_division_sign
-byte_flag_chain
-display_cursor_record_repairs

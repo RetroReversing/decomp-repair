@@ -1,9 +1,0 @@
-measured_float_argument_pair
-inferred_layout_repairs
-measured_kmc_wrappers
-kmc_operand_repairs
-measured_immediate_repairs
-stack_io_drafts
-element_pointer_direct_index
-join_call_arm_copy
-argument_above_store
