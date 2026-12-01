@@ -361,3 +361,8 @@ def test_other_rust_only_families_run_via_registry():
     )
     out_cf = registry.run("consecutive_f32_field_copies_to_s32", source=src_cf, name="f")
     assert any("M2C_FIELD(arg0, s32 *, 0x80) = M2C_FIELD(arg0, s32 *, 0x68);" in text for _, text in out_cf)
+
+    # unk_array_f32_literal_to_f32
+    src_ua = "void f(void) {\n    M2C_UNK sp10[8];\n    sp10[1] = 0;\n    sp10[4] = 1.0f;\n}\n"
+    out_ua = registry.run("unk_array_f32_literal_to_f32", source=src_ua, name="f")
+    assert any("f32 sp10[8];" in text for _, text in out_ua)
