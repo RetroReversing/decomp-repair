@@ -349,3 +349,15 @@ def test_other_rust_only_families_run_via_registry():
     src_hf = "void f(void *p) {\n    M2C_FIELD(p, f32 *, 0x11C) = 0xC28C0000;\n}\n"
     out_hf = registry.run("hex_float_bits_to_f32_literal", source=src_hf, name="f")
     assert any("M2C_FIELD(p, f32 *, 0x11C) = -70.0f;" in text for _, text in out_hf)
+
+    # consecutive_f32_field_copies_to_s32
+    src_cf = (
+        "void f(void *arg0) {\n"
+        "    M2C_FIELD(arg0, f32 *, 0x80) = (f32) M2C_FIELD(arg0, f32 *, 0x68);\n"
+        "    M2C_FIELD(arg0, f32 *, 0x84) = (f32) M2C_FIELD(arg0, f32 *, 0x6C);\n"
+        "    M2C_FIELD(arg0, f32 *, 0x88) = (f32) M2C_FIELD(arg0, f32 *, 0x70);\n"
+        "    M2C_FIELD(arg0, f32 *, 0x8C) = (f32) M2C_FIELD(arg0, f32 *, 0x74);\n"
+        "}\n"
+    )
+    out_cf = registry.run("consecutive_f32_field_copies_to_s32", source=src_cf, name="f")
+    assert any("M2C_FIELD(arg0, s32 *, 0x80) = M2C_FIELD(arg0, s32 *, 0x68);" in text for _, text in out_cf)

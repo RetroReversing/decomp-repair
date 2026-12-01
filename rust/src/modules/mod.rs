@@ -365,6 +365,7 @@ pub mod float_chain_stage;
 pub mod float_clamp_reads;
 pub mod float_cmp_flag_pair_to_bitwise;
 pub mod hex_float_bits_to_f32_literal;
+pub mod consecutive_f32_field_copies_to_s32;
 pub mod float_compare_limit_weight;
 pub mod float_compare_operand_flip;
 pub mod float_comparisons_shared_arm;
@@ -1366,6 +1367,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &float_cast_int_deref_to_float_deref::REPAIR_META,
         &float_cmp_flag_pair_to_bitwise::REPAIR_META,
         &hex_float_bits_to_f32_literal::REPAIR_META,
+        &consecutive_f32_field_copies_to_s32::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
         &float_cursor_vtable_dispatch::REPAIR_META,
         &float_four_term_dot_tree_balance::REPAIR_META,
@@ -1822,6 +1824,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_clamp_reads.") { float_clamp_reads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_cmp_flag_pair_to_bitwise.") { float_cmp_flag_pair_to_bitwise::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hex_float_bits_to_f32_literal.") { hex_float_bits_to_f32_literal::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("consecutive_f32_field_copies_to_s32.") { consecutive_f32_field_copies_to_s32::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_compare_limit_weight.") { float_compare_limit_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_compare_operand_flip.") { float_compare_operand_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_comparisons_shared_arm.") { float_comparisons_shared_arm::dispatch(name, args) } else { None })
