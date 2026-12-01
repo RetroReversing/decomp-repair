@@ -1491,6 +1491,7 @@ pub mod ternary_call_arms;
 pub mod ternary_clamp_split;
 pub mod ternary_min_max_orientation;
 pub mod ternary_result_branches;
+pub mod ternary_scratch_share;
 pub mod tested_load_else_copy;
 pub mod tested_pointer_argument;
 pub mod tile_arm_chains;
@@ -3104,6 +3105,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("ternary_clamp_split.") { ternary_clamp_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ternary_min_max_orientation.") { ternary_min_max_orientation::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ternary_result_branches.") { ternary_result_branches::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ternary_scratch_share.") { ternary_scratch_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tested_load_else_copy.") { tested_load_else_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tested_pointer_argument.") { tested_pointer_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tile_arm_chains.") { tile_arm_chains::dispatch(name, args) } else { None })
