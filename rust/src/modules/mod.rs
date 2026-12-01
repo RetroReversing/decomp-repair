@@ -393,6 +393,7 @@ pub mod float_record_copy_repairs;
 pub mod float_square_load_inline;
 pub mod float_stack_call_reuse;
 pub mod float_sub_local_hoist;
+pub mod float_sub_to_add_neg;
 pub mod float_sum_store_fence;
 pub mod float_to_u32_collapse;
 pub mod float_triple_struct_copy;
@@ -1387,6 +1388,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &float_four_term_dot_tree_balance::REPAIR_META,
         &float_mul_operand_swap::REPAIR_META,
         &float_sub_local_hoist::REPAIR_META,
+        &float_sub_to_add_neg::REPAIR_META,
         &float_to_u32_collapse::REPAIR_META,
         &for_increment_ptr_before_index::REPAIR_META,
         &for_loop_cursor_param_copy::REPAIR_META,
@@ -1876,6 +1878,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_square_load_inline.") { float_square_load_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_stack_call_reuse.") { float_stack_call_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_sub_local_hoist.") { float_sub_local_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_sub_to_add_neg.") { float_sub_to_add_neg::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_sum_store_fence.") { float_sum_store_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_to_u32_collapse.") { float_to_u32_collapse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_triple_struct_copy.") { float_triple_struct_copy::dispatch(name, args) } else { None })
