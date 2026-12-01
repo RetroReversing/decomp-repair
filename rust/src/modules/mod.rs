@@ -226,6 +226,7 @@ pub mod comma_flag_condition_repairs;
 pub mod comma_temporary_repairs;
 pub mod command_post_increment;
 pub mod commute_row_address;
+pub mod commuted_factor;
 pub mod compare_before_step;
 pub mod compare_bias_fold;
 pub mod compare_call_operand_local;
@@ -1126,6 +1127,7 @@ pub mod read_before_assign_repairs;
 pub mod readback_store_barrier;
 pub mod readonly_global_arg;
 pub mod reassigned_local_inline;
+pub mod reassociation_repairs;
 pub mod rebase_identity_strip;
 pub mod recomputed_offset_for_loop;
 pub mod record_field_array;
@@ -1304,6 +1306,7 @@ pub mod staged_float_negation;
 pub mod staged_narrow_clamp;
 pub mod staged_narrow_store_repairs;
 pub mod staged_store_inline;
+pub mod staged_store_rise;
 pub mod staged_sum_scope;
 pub mod stale_load_reread;
 pub mod stale_symbol_pointer;
@@ -1428,6 +1431,7 @@ pub mod target_string_repairs;
 pub mod target_sum_before_flag;
 pub mod targeted_switch_labels;
 pub mod temp_operand_stage;
+pub mod temporary_hoist_repairs;
 pub mod temporary_repairs;
 pub mod term_split_local;
 pub mod terminal_guard_repairs;
@@ -1781,6 +1785,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("comma_temporary_repairs.") { comma_temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("command_post_increment.") { command_post_increment::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("commute_row_address.") { commute_row_address::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("commuted_factor.") { commuted_factor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_before_step.") { compare_before_step::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_bias_fold.") { compare_bias_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_call_operand_local.") { compare_call_operand_local::dispatch(name, args) } else { None })
@@ -2677,6 +2682,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("readback_store_barrier.") { readback_store_barrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("readonly_global_arg.") { readonly_global_arg::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reassigned_local_inline.") { reassigned_local_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reassociation_repairs.") { reassociation_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rebase_identity_strip.") { rebase_identity_strip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("recomputed_offset_for_loop.") { recomputed_offset_for_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_field_array.") { record_field_array::dispatch(name, args) } else { None })
@@ -2855,6 +2861,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("staged_narrow_clamp.") { staged_narrow_clamp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_narrow_store_repairs.") { staged_narrow_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_store_inline.") { staged_store_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("staged_store_rise.") { staged_store_rise::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_sum_scope.") { staged_sum_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stale_load_reread.") { stale_load_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stale_symbol_pointer.") { stale_symbol_pointer::dispatch(name, args) } else { None })
@@ -2979,6 +2986,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("target_sum_before_flag.") { target_sum_before_flag::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("targeted_switch_labels.") { targeted_switch_labels::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("temp_operand_stage.") { temp_operand_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("temporary_hoist_repairs.") { temporary_hoist_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("temporary_repairs.") { temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("term_split_local.") { term_split_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("terminal_guard_repairs.") { terminal_guard_repairs::dispatch(name, args) } else { None })
