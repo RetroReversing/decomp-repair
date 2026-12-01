@@ -1165,6 +1165,7 @@ pub mod repeated_run_helper;
 pub mod repeated_run_scopes;
 pub mod repeated_select_store;
 pub mod repeated_stack_literal_local;
+pub mod reread_temporary_inline;
 pub mod residual_source_repairs;
 pub mod result_debris_repairs;
 pub mod result_field_reread;
@@ -1296,6 +1297,7 @@ pub mod stack_array_extent;
 pub mod stack_buffers_one_matrix;
 pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
+pub mod stack_call_output_repairs;
 pub mod stack_extent_repairs;
 pub mod stack_object_size_repairs;
 pub mod stack_record_repairs;
@@ -2727,6 +2729,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("repeated_run_scopes.") { repeated_run_scopes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repeated_select_store.") { repeated_select_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repeated_stack_literal_local.") { repeated_stack_literal_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reread_temporary_inline.") { reread_temporary_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("residual_source_repairs.") { residual_source_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_debris_repairs.") { result_debris_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_field_reread.") { result_field_reread::dispatch(name, args) } else { None })
@@ -2858,6 +2861,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stack_buffers_one_matrix.") { stack_buffers_one_matrix::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_byte_init_repairs.") { stack_byte_init_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_byte_loop_base.") { stack_byte_loop_base::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_call_output_repairs.") { stack_call_output_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_extent_repairs.") { stack_extent_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_object_size_repairs.") { stack_object_size_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_record_repairs.") { stack_record_repairs::dispatch(name, args) } else { None })
