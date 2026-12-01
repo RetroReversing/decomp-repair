@@ -485,6 +485,7 @@ pub mod float_square_load_inline;
 pub mod float_stack_call_reuse;
 pub mod float_sum_split;
 pub mod float_sum_store_fence;
+pub mod float_temp_chain_fold;
 pub mod float_to_u32_collapse;
 pub mod float_triple_struct_copy;
 pub mod float_truncation_cast_drop;
@@ -2082,6 +2083,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_stack_call_reuse.") { float_stack_call_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_sum_split.") { float_sum_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_sum_store_fence.") { float_sum_store_fence::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_temp_chain_fold.") { float_temp_chain_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_to_u32_collapse.") { float_to_u32_collapse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_triple_struct_copy.") { float_triple_struct_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_truncation_cast_drop.") { float_truncation_cast_drop::dispatch(name, args) } else { None })
