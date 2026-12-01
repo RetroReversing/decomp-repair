@@ -19,6 +19,7 @@ RUST_ONLY_MODULES = (
     "cursor_load_before_advance",
     "cursor_unwrap_load_before_advance",
     "reuse_staged_paired_result",
+    "stage_signed_shift_count",
     "array_scan_cursor_reuse",
     "div_mod_quotient_reuse",
     "extern_char_array_to_ptr_array",

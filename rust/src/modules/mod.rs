@@ -1126,6 +1126,7 @@ pub mod stack_slots_one_buffer;
 pub mod stack_value_run_array;
 pub mod stack_vector_call_reload;
 pub mod stack_word_half_read;
+pub mod stage_signed_shift_count;
 pub mod staged_constant_index;
 pub mod staged_float_negation;
 pub mod staged_narrow_clamp;
@@ -1443,6 +1444,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &sp_offset_scalar_to_array::REPAIR_META,
         &stack_array_to_scalar_addr::REPAIR_META,
         &stack_local_size_adjust::REPAIR_META,
+        &stage_signed_shift_count::REPAIR_META,
         &strip_param_in_alias::REPAIR_META,
         &switch_case_break_to_return::REPAIR_META,
         &typed_global_array_promote::REPAIR_META,
@@ -2482,6 +2484,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("returned_register_local.") { returned_register_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returns_to_result_local.") { returns_to_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reuse_staged_paired_result.") { reuse_staged_paired_result::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stage_signed_shift_count.") { stage_signed_shift_count::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reverse_const_fill_to_forward_for.") { reverse_const_fill_to_forward_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_compound_temp.") { rmw_compound_temp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_result_local.") { rmw_result_local::dispatch(name, args) } else { None })
