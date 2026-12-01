@@ -445,6 +445,7 @@ pub mod global_record_copy_repairs;
 pub mod global_site_forms;
 pub mod global_store_forward;
 pub mod global_store_repairs;
+pub mod global_struct_wrap;
 pub mod global_test_value_local;
 pub mod goto_increment_store_inline;
 pub mod goto_join_result_return;
@@ -1393,6 +1394,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &gfx_packet_postinc_cursor::REPAIR_META,
         &gfx_struct_store_ascending_order::REPAIR_META,
         &global_fntable_float_cursor_dispatch::REPAIR_META,
+        &global_struct_wrap::REPAIR_META,
         &held_global_ptr_missing_deref::REPAIR_META,
         &hex_float_bits_to_f32_literal::REPAIR_META,
         &hoist_field_load_before_ptr_offset::REPAIR_META,
@@ -1926,6 +1928,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_site_forms.") { global_site_forms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_store_forward.") { global_store_forward::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_store_repairs.") { global_store_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_struct_wrap.") { global_struct_wrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_test_value_local.") { global_test_value_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_increment_store_inline.") { goto_increment_store_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_join_result_return.") { goto_join_result_return::dispatch(name, args) } else { None })
