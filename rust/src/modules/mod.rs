@@ -556,6 +556,7 @@ pub mod goto_paths_written_out;
 pub mod goto_store_copy;
 pub mod goto_structure_repairs;
 pub mod goto_table_base_hoist;
+pub mod goto_tail_early_exit;
 pub mod goto_tail_order_repairs;
 pub mod goto_tree_range_switch;
 pub mod guard_compare_first;
@@ -2155,6 +2156,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("goto_store_copy.") { goto_store_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_structure_repairs.") { goto_structure_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_table_base_hoist.") { goto_table_base_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_tail_early_exit.") { goto_tail_early_exit::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_tail_order_repairs.") { goto_tail_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_tree_range_switch.") { goto_tree_range_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_compare_first.") { guard_compare_first::dispatch(name, args) } else { None })
