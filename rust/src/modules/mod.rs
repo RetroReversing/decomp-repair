@@ -198,6 +198,7 @@ pub mod caller_save_slot_drop;
 pub mod captured_control_repairs;
 pub mod captured_index_repairs;
 pub mod captured_repairs;
+pub mod carried_store_arms_repairs;
 pub mod case_head_empty_loop;
 pub mod case_label_copies;
 pub mod case_local_narrow;
@@ -584,6 +585,7 @@ pub mod guarded_call_result_copy;
 pub mod guarded_compare_switch;
 pub mod guarded_constant_ternary;
 pub mod guarded_copy_merge;
+pub mod guarded_counter_for_loop;
 pub mod guarded_cursor_do_loop;
 pub mod guarded_do_for_repairs;
 pub mod guarded_do_while_for;
@@ -630,6 +632,7 @@ pub mod identity_lifetime_repairs;
 pub mod idle_arm_local_merge;
 pub mod ido_indirect_event;
 pub mod immediate_scratch_inline;
+pub mod implied_loop_guard;
 pub mod increment_expression_repairs;
 pub mod increment_old_value_copy;
 pub mod independent_address_repairs;
@@ -745,6 +748,7 @@ pub mod loop_carried_temp_copy;
 pub mod loop_condition_invariant_set;
 pub mod loop_condition_literal_local;
 pub mod loop_constant_holder;
+pub mod loop_copy_address_stage;
 pub mod loop_counter_block_scope;
 pub mod loop_counter_own;
 pub mod loop_counter_roles_repairs;
@@ -904,6 +908,7 @@ pub mod measured_kmc_split_table_index;
 pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
 pub mod measured_kmc_varbyte_initialization;
+pub mod measured_kmc_wrappers;
 pub mod measured_lifetime_shapes;
 pub mod measured_list_head_insert;
 pub mod measured_list_selection;
@@ -1524,6 +1529,7 @@ pub mod variadic_home_spill;
 pub mod vector_accumulator_stage;
 pub mod vector_component_order;
 pub mod vector_output_capture;
+pub mod void_parameter_return;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
 pub mod void_sum_return;
@@ -1803,6 +1809,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("captured_control_repairs.") { captured_control_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("captured_index_repairs.") { captured_index_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("captured_repairs.") { captured_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("carried_store_arms_repairs.") { carried_store_arms_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_head_empty_loop.") { case_head_empty_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_label_copies.") { case_label_copies::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_local_narrow.") { case_local_narrow::dispatch(name, args) } else { None })
@@ -2188,6 +2195,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guarded_compare_switch.") { guarded_compare_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_constant_ternary.") { guarded_constant_ternary::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_copy_merge.") { guarded_copy_merge::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guarded_counter_for_loop.") { guarded_counter_for_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_cursor_do_loop.") { guarded_cursor_do_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_do_for_repairs.") { guarded_do_for_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_do_while_for.") { guarded_do_while_for::dispatch(name, args) } else { None })
@@ -2234,6 +2242,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("idle_arm_local_merge.") { idle_arm_local_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_indirect_event.") { ido_indirect_event::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("immediate_scratch_inline.") { immediate_scratch_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("implied_loop_guard.") { implied_loop_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("increment_expression_repairs.") { increment_expression_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("increment_old_value_copy.") { increment_old_value_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("independent_address_repairs.") { independent_address_repairs::dispatch(name, args) } else { None })
@@ -2348,6 +2357,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_condition_invariant_set.") { loop_condition_invariant_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_condition_literal_local.") { loop_condition_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_constant_holder.") { loop_constant_holder::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_copy_address_stage.") { loop_copy_address_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_block_scope.") { loop_counter_block_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_own.") { loop_counter_own::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_roles_repairs.") { loop_counter_roles_repairs::dispatch(name, args) } else { None })
@@ -2506,6 +2516,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_stack_pointer.") { measured_kmc_stack_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_varbyte_accumulator.") { measured_kmc_varbyte_accumulator::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_varbyte_initialization.") { measured_kmc_varbyte_initialization::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_wrappers.") { measured_kmc_wrappers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_lifetime_shapes.") { measured_lifetime_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_list_head_insert.") { measured_list_head_insert::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_list_selection.") { measured_list_selection::dispatch(name, args) } else { None })
@@ -3125,6 +3136,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("vector_accumulator_stage.") { vector_accumulator_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("vector_component_order.") { vector_component_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("vector_output_capture.") { vector_output_capture::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("void_parameter_return.") { void_parameter_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_pointer_arithmetic.") { void_pointer_arithmetic::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_pointer_drafts.") { void_pointer_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_sum_return.") { void_sum_return::dispatch(name, args) } else { None })
