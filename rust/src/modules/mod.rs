@@ -1451,6 +1451,7 @@ pub mod triangle_arm_calls;
 pub mod trig_axis_reuse;
 pub mod tv_type_switch;
 pub mod twin_store_hoist_unwrap;
+pub mod typed_draft_repairs;
 pub mod typed_run_slide;
 pub mod u64_pair_libcall;
 pub mod unaligned_stack_drafts;
@@ -3010,6 +3011,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("trig_axis_reuse.") { trig_axis_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tv_type_switch.") { tv_type_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("twin_store_hoist_unwrap.") { twin_store_hoist_unwrap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("typed_draft_repairs.") { typed_draft_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("typed_run_slide.") { typed_run_slide::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("u64_pair_libcall.") { u64_pair_libcall::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unaligned_stack_drafts.") { unaligned_stack_drafts::dispatch(name, args) } else { None })
