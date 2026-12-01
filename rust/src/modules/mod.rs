@@ -1510,6 +1510,7 @@ pub mod value_repairs;
 pub mod varargs_signature_repairs;
 pub mod variadic_home_spill;
 pub mod vector_output_capture;
+pub mod void_parameter_return;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
 pub mod void_sum_return;
@@ -3096,6 +3097,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("varargs_signature_repairs.") { varargs_signature_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("variadic_home_spill.") { variadic_home_spill::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("vector_output_capture.") { vector_output_capture::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("void_parameter_return.") { void_parameter_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_pointer_arithmetic.") { void_pointer_arithmetic::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_pointer_drafts.") { void_pointer_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_sum_return.") { void_sum_return::dispatch(name, args) } else { None })
