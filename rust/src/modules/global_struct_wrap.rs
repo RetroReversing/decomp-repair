@@ -71,7 +71,7 @@ fn rewrite_uses(body: &[char], ident: &[char]) -> Option<(Vec<char>, usize)> {
         out.push(body[i]);
         i += 1;
     }
-    if count >= 2 {
+    if count >= 1 {
         Some((out, count))
     } else {
         None
@@ -80,22 +80,23 @@ fn rewrite_uses(body: &[char], ident: &[char]) -> Option<(Vec<char>, usize)> {
 
 pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let pat = re_m(
-        r"^([ \t]*)extern\s+(s32|u32|s16|u16|s8|u8|f32|f64|int|unsigned\s+int)\s+([A-Za-z_][A-Za-z0-9_]*)\s*;",
+        r"^([ \t]*)extern\s+((?:s32|u32|s16|u16|s8|u8|f32|f64|int|unsigned\s+int|void)(?:\s*\*+)?)\s*([A-Za-z_][A-Za-z0-9_]*)\s*;",
     );
 
-    let mut out: Vec<(Vec<char>, Vec<char>)> = Vec::new();
+    let mut multi: Vec<(Vec<char>, Vec<char>)> = Vec::new();
+    let mut single: Vec<(Vec<char>, Vec<char>)> = Vec::new();
     for m in finditer(&pat, source, 0, source.len()) {
-        if out.len() >= 4 {
-            break;
-        }
         let Some(start) = m[0] else { continue };
         let Some(end) = m[1] else { continue };
         let indent: String = group(source, &m, 1).iter().collect();
         let ty: String = group(source, &m, 2).iter().collect();
         let ident_chars = group(source, &m, 3);
         let ident: String = ident_chars.iter().collect();
+        if ty.trim() == "void" {
+            continue;
+        }
 
-        let Some((rewritten_tail, _)) = rewrite_uses(&source[end..], ident_chars) else {
+        let Some((rewritten_tail, count)) = rewrite_uses(&source[end..], ident_chars) else {
             continue;
         };
 
@@ -107,10 +108,16 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> 
         candidate.extend_from_slice(&decl);
         candidate.extend_from_slice(&rewritten_tail);
         if candidate != source {
-            out.push((cs("global_struct_wrap"), candidate));
+            if count >= 2 {
+                multi.push((cs("global_struct_wrap"), candidate));
+            } else {
+                single.push((cs("global_struct_wrap"), candidate));
+            }
         }
     }
-    out
+    multi.extend(single);
+    multi.truncate(4);
+    multi
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -151,14 +158,18 @@ void func_80126FA8(void) {
     }
 
     #[test]
-    fn skips_single_use_or_address_taken() {
-        let single: Vec<char> = "\
-extern s32 D_8011F7DC;
-s32 f(void) { return D_8011F7DC; }
+    fn wraps_single_use_pointer_and_skips_address_taken() {
+        let single_ptr: Vec<char> = "\
+extern void *D_8009E928;
+s32 f(void *arg0) { return g(arg0, D_8009E928); }
 "
         .chars()
         .collect();
-        assert!(variants(&single, &cs("f")).is_empty());
+        let out = variants(&single_ptr, &cs("f"));
+        assert_eq!(out.len(), 1);
+        let txt: String = out[0].1.iter().collect();
+        assert!(txt.contains("extern struct { void * value; } D_8009E928;"));
+        assert!(txt.contains("g(arg0, D_8009E928.value)"));
 
         let addr: Vec<char> = "\
 extern s32 D_8011F7DC;
