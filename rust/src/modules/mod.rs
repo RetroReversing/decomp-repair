@@ -679,6 +679,7 @@ pub mod macro_scope_weight;
 pub mod mask_helper_return_width;
 pub mod mask_local_twice_set;
 pub mod mask_reread_pointer_stage;
+pub mod mask_shift_for_byte_stores;
 pub mod masked_byte_pair_repairs;
 pub mod masked_comma_copy;
 pub mod masked_compare_signed_cast;
@@ -1399,6 +1400,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &m2c_field_ptr_add_byte_type::REPAIR_META,
         &m2c_field_scaled_add_to_array_index::REPAIR_META,
         &m2c_field_stride_halve::REPAIR_META,
+        &mask_shift_for_byte_stores::REPAIR_META,
         &mips_break_code::REPAIR_META,
         &narrow_return_deref_type::REPAIR_META,
         &negated_bitop_split_inplace::REPAIR_META,
@@ -2136,6 +2138,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("mask_helper_return_width.") { mask_helper_return_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_local_twice_set.") { mask_local_twice_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_reread_pointer_stage.") { mask_reread_pointer_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("mask_shift_for_byte_stores.") { mask_shift_for_byte_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_byte_pair_repairs.") { masked_byte_pair_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_comma_copy.") { masked_comma_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_compare_signed_cast.") { masked_compare_signed_cast::dispatch(name, args) } else { None })
