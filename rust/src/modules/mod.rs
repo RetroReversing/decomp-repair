@@ -534,6 +534,7 @@ pub mod goto_end_tail_copy;
 pub mod goto_found_walk;
 pub mod goto_increment_pointer;
 pub mod goto_increment_store_inline;
+pub mod goto_join_argument_copy;
 pub mod goto_join_result_return;
 pub mod goto_ladder_switch;
 pub mod goto_ladder_then_else;
@@ -2101,6 +2102,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("goto_found_walk.") { goto_found_walk::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_increment_pointer.") { goto_increment_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_increment_store_inline.") { goto_increment_store_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_join_argument_copy.") { goto_join_argument_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_join_result_return.") { goto_join_result_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_ladder_switch.") { goto_ladder_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_ladder_then_else.") { goto_ladder_then_else::dispatch(name, args) } else { None })
