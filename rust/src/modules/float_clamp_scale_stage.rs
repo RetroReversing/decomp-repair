@@ -62,7 +62,7 @@ fn sign_copy(rows: &[[Text; 3]], targets: &[(usize, &Text, &Text)], current: usi
 }
 
 /// `_witnesses(rows, signed=...)`; `None` where Python raises.
-fn witnesses(rows: &[[Text; 3]], signed: bool) -> Option<W> {
+pub fn witnesses(rows: &[[Text; 3]], signed: bool) -> Option<W> {
     let mul_p = format!(r"mul\.s ({FPR}), ({FPR}), ({FPR})");
     let load_p = format!(r"lwc1 ({FPR}), ({NUMBER})(\(\$\w+\))");
     let targets: Vec<(usize, &Text, &Text)> = rows.iter().enumerate().filter(|(_, r)| !r[1].is_empty()).map(|(i, r)| (i, &r[0], &r[1])).collect();
