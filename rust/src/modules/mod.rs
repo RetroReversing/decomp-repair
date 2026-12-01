@@ -364,7 +364,6 @@ pub mod float_cast_int_deref_to_float_deref;
 pub mod float_chain_stage;
 pub mod float_clamp_reads;
 pub mod float_cmp_flag_pair_to_bitwise;
-pub mod hex_float_bits_to_f32_literal;
 pub mod float_compare_limit_weight;
 pub mod float_compare_operand_flip;
 pub mod float_comparisons_shared_arm;
@@ -502,6 +501,7 @@ pub mod held_symbol_pointer;
 pub mod held_symbol_store_pointer;
 pub mod helper_call_expand;
 pub mod helper_live_arguments;
+pub mod hex_float_bits_to_f32_literal;
 pub mod high_half_halfword;
 pub mod hoist_field_load_before_ptr_offset;
 pub mod hoist_indirect_callee_local;
@@ -678,6 +678,7 @@ pub mod macro_scope_weight;
 pub mod mask_helper_return_width;
 pub mod mask_local_twice_set;
 pub mod mask_reread_pointer_stage;
+pub mod mask_shift_for_byte_stores;
 pub mod masked_byte_pair_repairs;
 pub mod masked_comma_copy;
 pub mod masked_compare_signed_cast;
@@ -1365,7 +1366,6 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &extern_ptr_to_array::REPAIR_META,
         &float_cast_int_deref_to_float_deref::REPAIR_META,
         &float_cmp_flag_pair_to_bitwise::REPAIR_META,
-        &hex_float_bits_to_f32_literal::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
         &float_cursor_vtable_dispatch::REPAIR_META,
         &float_four_term_dot_tree_balance::REPAIR_META,
@@ -1378,6 +1378,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &gfx_struct_store_ascending_order::REPAIR_META,
         &global_fntable_float_cursor_dispatch::REPAIR_META,
         &held_global_ptr_missing_deref::REPAIR_META,
+        &hex_float_bits_to_f32_literal::REPAIR_META,
         &hoist_field_load_before_ptr_offset::REPAIR_META,
         &hoist_indirect_callee_local::REPAIR_META,
         &hoist_loop_base_ptr_offset::REPAIR_META,
@@ -1397,6 +1398,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &m2c_field_ptr_add_byte_type::REPAIR_META,
         &m2c_field_scaled_add_to_array_index::REPAIR_META,
         &m2c_field_stride_halve::REPAIR_META,
+        &mask_shift_for_byte_stores::REPAIR_META,
         &mips_break_code::REPAIR_META,
         &narrow_return_deref_type::REPAIR_META,
         &negated_bitop_split_inplace::REPAIR_META,
@@ -1821,7 +1823,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_chain_stage.") { float_chain_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_clamp_reads.") { float_clamp_reads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_cmp_flag_pair_to_bitwise.") { float_cmp_flag_pair_to_bitwise::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("hex_float_bits_to_f32_literal.") { hex_float_bits_to_f32_literal::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_compare_limit_weight.") { float_compare_limit_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_compare_operand_flip.") { float_compare_operand_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_comparisons_shared_arm.") { float_comparisons_shared_arm::dispatch(name, args) } else { None })
@@ -1959,6 +1960,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("held_symbol_store_pointer.") { held_symbol_store_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("helper_call_expand.") { helper_call_expand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("helper_live_arguments.") { helper_live_arguments::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("hex_float_bits_to_f32_literal.") { hex_float_bits_to_f32_literal::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("high_half_halfword.") { high_half_halfword::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hoist_field_load_before_ptr_offset.") { hoist_field_load_before_ptr_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hoist_indirect_callee_local.") { hoist_indirect_callee_local::dispatch(name, args) } else { None })
@@ -2133,6 +2135,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("mask_helper_return_width.") { mask_helper_return_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_local_twice_set.") { mask_local_twice_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_reread_pointer_stage.") { mask_reread_pointer_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("mask_shift_for_byte_stores.") { mask_shift_for_byte_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_byte_pair_repairs.") { masked_byte_pair_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_comma_copy.") { masked_comma_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_compare_signed_cast.") { masked_compare_signed_cast::dispatch(name, args) } else { None })
