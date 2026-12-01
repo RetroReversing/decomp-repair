@@ -1132,6 +1132,7 @@ pub mod stack_value_run_array;
 pub mod stack_vector_call_reload;
 pub mod stack_word_half_read;
 pub mod stage_multiply_sign_extension;
+pub mod stage_negation_stack_store;
 pub mod stage_signed_shift_count;
 pub mod staged_constant_index;
 pub mod staged_float_negation;
@@ -1457,6 +1458,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &stack_array_to_scalar_addr::REPAIR_META,
         &stack_local_size_adjust::REPAIR_META,
         &stage_multiply_sign_extension::REPAIR_META,
+        &stage_negation_stack_store::REPAIR_META,
         &stage_signed_shift_count::REPAIR_META,
         &strip_param_in_alias::REPAIR_META,
         &switch_case_break_to_return::REPAIR_META,
@@ -2614,6 +2616,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stack_vector_call_reload.") { stack_vector_call_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_word_half_read.") { stack_word_half_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stage_multiply_sign_extension.") { stage_multiply_sign_extension::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stage_negation_stack_store.") { stage_negation_stack_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stage_signed_shift_count.") { stage_signed_shift_count::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_constant_index.") { staged_constant_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_float_negation.") { staged_float_negation::dispatch(name, args) } else { None })
