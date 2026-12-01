@@ -63,7 +63,7 @@ fn target_site(rows: &[Text], call: usize) -> Result<bool, Bail> {
     Ok(false)
 }
 
-fn local_array(body: &[char], name: &[char]) -> bool {
+pub(crate) fn local_array(body: &[char], name: &[char]) -> bool {
     match name.iter().position(|&c| c == '.') {
         None => re_m(&format!(r"^\s*{TYPE}\s+{}\s*\[\s*3\s*\]\s*;", esc(name))).search(body, 0).is_some(),
         Some(p) => {
@@ -75,7 +75,7 @@ fn local_array(body: &[char], name: &[char]) -> bool {
     }
 }
 
-fn buffer_uses_are_reads_or_calls(part: &View, callee: &[char], buffer: &[char]) -> bool {
+pub(crate) fn buffer_uses_are_reads_or_calls(part: &View, callee: &[char], buffer: &[char]) -> bool {
     let body = part.body();
     let obj: &[char] = match buffer.iter().position(|&c| c == '.') {
         Some(p) => &buffer[..p],
