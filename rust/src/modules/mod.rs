@@ -234,6 +234,7 @@ pub mod command_post_increment;
 pub mod common_arm_tail_hoist;
 pub mod commute_row_address;
 pub mod commuted_factor;
+pub mod compare_arm_split_repairs;
 pub mod compare_before_step;
 pub mod compare_bias_fold;
 pub mod compare_call_operand_local;
@@ -324,6 +325,7 @@ pub mod counter_array_push;
 pub mod counter_companion_repairs;
 pub mod counter_derived_loop_offset;
 pub mod counter_increment_split;
+pub mod counter_loop_repairs;
 pub mod counter_offset_local;
 pub mod counter_product_cast;
 pub mod counter_resume_loop;
@@ -489,6 +491,7 @@ pub mod float_square_load_inline;
 pub mod float_stack_call_reuse;
 pub mod float_sum_split;
 pub mod float_sum_store_fence;
+pub mod float_temp_chain_fold;
 pub mod float_to_u32_collapse;
 pub mod float_triple_struct_copy;
 pub mod float_truncation_cast_drop;
@@ -558,6 +561,7 @@ pub mod goto_paths_written_out;
 pub mod goto_store_copy;
 pub mod goto_structure_repairs;
 pub mod goto_table_base_hoist;
+pub mod goto_tail_early_exit;
 pub mod goto_tail_order_repairs;
 pub mod goto_tree_range_switch;
 pub mod guard_compare_first;
@@ -1422,6 +1426,7 @@ pub mod switch_default_join_skip;
 pub mod switch_default_tail_repairs;
 pub mod switch_empty_case;
 pub mod switch_if_chain;
+pub mod switch_index_wide_copy;
 pub mod switch_join_arms;
 pub mod switch_join_condition;
 pub mod switch_label_arms;
@@ -1845,6 +1850,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("common_arm_tail_hoist.") { common_arm_tail_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("commute_row_address.") { commute_row_address::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("commuted_factor.") { commuted_factor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compare_arm_split_repairs.") { compare_arm_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_before_step.") { compare_before_step::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_bias_fold.") { compare_bias_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_call_operand_local.") { compare_call_operand_local::dispatch(name, args) } else { None })
@@ -1935,6 +1941,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("counter_companion_repairs.") { counter_companion_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_derived_loop_offset.") { counter_derived_loop_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_increment_split.") { counter_increment_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("counter_loop_repairs.") { counter_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_offset_local.") { counter_offset_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_product_cast.") { counter_product_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_resume_loop.") { counter_resume_loop::dispatch(name, args) } else { None })
@@ -2099,6 +2106,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_stack_call_reuse.") { float_stack_call_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_sum_split.") { float_sum_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_sum_store_fence.") { float_sum_store_fence::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_temp_chain_fold.") { float_temp_chain_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_to_u32_collapse.") { float_to_u32_collapse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_triple_struct_copy.") { float_triple_struct_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_truncation_cast_drop.") { float_truncation_cast_drop::dispatch(name, args) } else { None })
@@ -2168,6 +2176,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("goto_store_copy.") { goto_store_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_structure_repairs.") { goto_structure_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_table_base_hoist.") { goto_table_base_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_tail_early_exit.") { goto_tail_early_exit::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_tail_order_repairs.") { goto_tail_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_tree_range_switch.") { goto_tree_range_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_compare_first.") { guard_compare_first::dispatch(name, args) } else { None })
@@ -3029,6 +3038,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("switch_default_tail_repairs.") { switch_default_tail_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_empty_case.") { switch_empty_case::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_if_chain.") { switch_if_chain::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_index_wide_copy.") { switch_index_wide_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_join_arms.") { switch_join_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_join_condition.") { switch_join_condition::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_label_arms.") { switch_label_arms::dispatch(name, args) } else { None })
