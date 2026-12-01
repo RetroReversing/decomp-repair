@@ -754,6 +754,7 @@ pub mod loop_invariant_sum_stage;
 pub mod loop_limit_reassign_repairs;
 pub mod loop_literal_local;
 pub mod loop_liveness;
+pub mod loop_offset_copy_reuse;
 pub mod loop_params_entry_copy;
 pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
@@ -2323,6 +2324,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_limit_reassign_repairs.") { loop_limit_reassign_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_literal_local.") { loop_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_liveness.") { loop_liveness::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_offset_copy_reuse.") { loop_offset_copy_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_params_entry_copy.") { loop_params_entry_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_preheader_role_reuse.") { loop_preheader_role_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_repairs.") { loop_repairs::dispatch(name, args) } else { None })
