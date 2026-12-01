@@ -268,6 +268,7 @@ pub mod conditional_ternary_repairs;
 pub mod conjunct_reguard;
 pub mod consecutive_postincrement;
 pub mod const_arm_conditional_set;
+pub mod const_read_inline;
 pub mod const_read_repairs;
 pub mod constant_between_division;
 pub mod constant_bound_local;
@@ -1837,6 +1838,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("conjunct_reguard.") { conjunct_reguard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("consecutive_postincrement.") { consecutive_postincrement::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("const_arm_conditional_set.") { const_arm_conditional_set::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("const_read_inline.") { const_read_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("const_read_repairs.") { const_read_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_between_division.") { constant_between_division::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_bound_local.") { constant_bound_local::dispatch(name, args) } else { None })
