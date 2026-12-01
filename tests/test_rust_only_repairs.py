@@ -366,3 +366,8 @@ def test_other_rust_only_families_run_via_registry():
     src_ua = "void f(void) {\n    M2C_UNK sp10[8];\n    sp10[1] = 0;\n    sp10[4] = 1.0f;\n}\n"
     out_ua = registry.run("unk_array_f32_literal_to_f32", source=src_ua, name="f")
     assert any("f32 sp10[8];" in text for _, text in out_ua)
+
+    # extern_unk_addr_plus_offset_to_s8
+    src_eu = "extern M2C_UNK func_80120F8C;\nvoid f(void) { g((s32) (&func_80120F8C + 0xC8)); }\n"
+    out_eu = registry.run("extern_unk_addr_plus_offset_to_s8", source=src_eu, name="f")
+    assert any("((s8 *)&func_80120F8C + 0xC8)" in text for _, text in out_eu)
