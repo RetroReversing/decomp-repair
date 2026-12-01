@@ -23,7 +23,7 @@ fn spelling(text: &[char]) -> String {
     text.iter().collect()
 }
 
-fn macro_mentions(context: &[char], name: &str) -> bool {
+pub(super) fn macro_mentions(context: &[char], name: &str) -> bool {
     let definition = re_m(&format!(
         r"^[ \t]*#[ \t]*define[ \t]+({IDENT})(\([^\n)]*\))?([^\n]*)"
     ));
