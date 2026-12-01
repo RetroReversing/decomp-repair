@@ -1092,6 +1092,7 @@ pub mod signed_switch;
 pub mod signed_table_pointer_read;
 pub mod signed_zero_compare_flip;
 pub mod single_local_copy_inline;
+pub mod sink_copy_past_null_guard;
 pub mod sink_float_constant_past_call;
 pub mod sink_loop_top_shift_to_bottom;
 pub mod skip_join_loop_wrapper;
@@ -1423,6 +1424,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &signed_pow2_div_shift_assign_collapse::REPAIR_META,
         &signed_pow2_mod_collapse::REPAIR_META,
         &signed_zero_compare_flip::REPAIR_META,
+        &sink_copy_past_null_guard::REPAIR_META,
         &sink_loop_top_shift_to_bottom::REPAIR_META,
         &sp_offset_scalar_to_array::REPAIR_META,
         &stack_array_to_scalar_addr::REPAIR_META,
@@ -2542,6 +2544,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("signed_table_pointer_read.") { signed_table_pointer_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("signed_zero_compare_flip.") { signed_zero_compare_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("single_local_copy_inline.") { single_local_copy_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("sink_copy_past_null_guard.") { sink_copy_past_null_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sink_float_constant_past_call.") { sink_float_constant_past_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sink_loop_top_shift_to_bottom.") { sink_loop_top_shift_to_bottom::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("skip_join_loop_wrapper.") { skip_join_loop_wrapper::dispatch(name, args) } else { None })
