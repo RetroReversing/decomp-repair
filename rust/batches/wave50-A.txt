@@ -1,9 +1,0 @@
-consumed_value_reuse
-subscript_load_stage
-loop_top_cursor_copy
-dead_scratch_reuse
-ternary_scratch_share
-narrow_bool_shapes
-guarded_do_to_for
-remainder_in_place
-result_constant_returns
