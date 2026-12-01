@@ -18,7 +18,7 @@ fn st(t: &[char]) -> String {
 }
 
 /// `_parameters(part)`: `(offset of the name, name, type)` of each parameter, or nothing for a list this does not read.
-fn parameters(part: &View) -> Vec<(usize, Text, Text)> {
+pub fn parameters(part: &View) -> Vec<(usize, Text, Text)> {
     let head = slice(&part.clean, 0, part.opening);
     let Some(sig) = re(r"\(([^()]*)\)\s*$").search(head, 0) else { return vec![] };
     let list = &head[sig[2].unwrap()..sig[3].unwrap()];
@@ -52,7 +52,7 @@ fn matching(clean: &[char], opening: usize) -> Option<usize> {
     None
 }
 
-fn after_declarations(clean: &[char], mut cursor: usize, end: usize) -> usize {
+pub fn after_declarations(clean: &[char], mut cursor: usize, end: usize) -> usize {
     let r = re(&format!(
         r"\s*(?:typedef\b[^;]*?\{{[^{{}}]*\}}\s*{IDENT}\s*;|{TYPE}\s+\**\s*{IDENT}\b[^;(){{}}=]*(?:=[^;(){{}}]*)?;|{TYPE}\s*\(\s*\*\s*{IDENT}\s*\)\s*\([^;(){{}}]*\)\s*;)"
     ));

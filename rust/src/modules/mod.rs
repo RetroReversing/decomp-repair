@@ -888,6 +888,7 @@ pub mod measured_list_selection;
 pub mod measured_lookup_owner;
 pub mod measured_loop_count_pointer;
 pub mod measured_loop_delta_snapshot;
+pub mod measured_loop_key_copy;
 pub mod measured_loop_search_target;
 pub mod measured_magnitude_conversion;
 pub mod measured_masked_halfword_read;
@@ -2456,6 +2457,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_lookup_owner.") { measured_lookup_owner::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_loop_count_pointer.") { measured_loop_count_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_loop_delta_snapshot.") { measured_loop_delta_snapshot::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_loop_key_copy.") { measured_loop_key_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_loop_search_target.") { measured_loop_search_target::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_magnitude_conversion.") { measured_magnitude_conversion::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_masked_halfword_read.") { measured_masked_halfword_read::dispatch(name, args) } else { None })
