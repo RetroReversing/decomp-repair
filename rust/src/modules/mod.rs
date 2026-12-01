@@ -729,6 +729,7 @@ pub mod loop_carried_temp_copy;
 pub mod loop_condition_invariant_set;
 pub mod loop_condition_literal_local;
 pub mod loop_constant_holder;
+pub mod loop_counter_block_scope;
 pub mod loop_counter_own;
 pub mod loop_counter_roles_repairs;
 pub mod loop_counter_unify;
@@ -2296,6 +2297,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_condition_invariant_set.") { loop_condition_invariant_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_condition_literal_local.") { loop_condition_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_constant_holder.") { loop_constant_holder::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_counter_block_scope.") { loop_counter_block_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_own.") { loop_counter_own::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_roles_repairs.") { loop_counter_roles_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_unify.") { loop_counter_unify::dispatch(name, args) } else { None })
