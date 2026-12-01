@@ -224,6 +224,7 @@ pub mod condition_value_reuse;
 pub mod conditional_call_branch;
 pub mod conditional_ternary_repairs;
 pub mod conjunct_reguard;
+pub mod consecutive_f32_field_copies_to_s32;
 pub mod consecutive_postincrement;
 pub mod const_arm_conditional_set;
 pub mod const_init_sink_to_branch;
@@ -256,6 +257,7 @@ pub mod copy_sink_after_call_repairs;
 pub mod copy_sink_to_clobber;
 pub mod copyback_float_negation;
 pub mod countdown_guard_repairs;
+pub mod countdown_pre_decrement_guard;
 pub mod counted_call_loop_repairs;
 pub mod counted_for_guarded_do;
 pub mod counter_append_scope_repairs;
@@ -336,6 +338,7 @@ pub mod expression_recipes;
 pub mod expression_repairs;
 pub mod extern_char_array_to_ptr_array;
 pub mod extern_ptr_to_array;
+pub mod extern_unk_addr_plus_offset_to_s8;
 pub mod far_record_members;
 pub mod field_array_base_local;
 pub mod field_chain_local_nest;
@@ -365,12 +368,6 @@ pub mod float_cast_int_deref_to_float_deref;
 pub mod float_chain_stage;
 pub mod float_clamp_reads;
 pub mod float_cmp_flag_pair_to_bitwise;
-pub mod hex_float_bits_to_f32_literal;
-pub mod consecutive_f32_field_copies_to_s32;
-pub mod unk_array_f32_literal_to_f32;
-pub mod extern_unk_addr_plus_offset_to_s8;
-pub mod countdown_pre_decrement_guard;
-pub mod m2c_field_addr_to_extern;
 pub mod float_compare_limit_weight;
 pub mod float_compare_operand_flip;
 pub mod float_comparisons_shared_arm;
@@ -508,6 +505,7 @@ pub mod held_symbol_pointer;
 pub mod held_symbol_store_pointer;
 pub mod helper_call_expand;
 pub mod helper_live_arguments;
+pub mod hex_float_bits_to_f32_literal;
 pub mod high_half_halfword;
 pub mod hoist_field_load_before_ptr_offset;
 pub mod hoist_indirect_callee_local;
@@ -667,6 +665,7 @@ pub mod lost_store_restore;
 pub mod low_field_step;
 pub mod lwc1_cvt_int_table_load;
 pub mod m2c_cursor_chain;
+pub mod m2c_field_addr_to_extern;
 pub mod m2c_field_ptr_add_byte_type;
 pub mod m2c_field_record_view;
 pub mod m2c_field_scaled_add_to_array_index;
@@ -891,6 +890,7 @@ pub mod offset_base_local_repairs;
 pub mod offset_cursor_indexed_loop;
 pub mod offset_symbol_split;
 pub mod once_flag_volatile;
+pub mod one_line_while_loop;
 pub mod opaque_pointer_copy_fold;
 pub mod opaque_symbol_base;
 pub mod operand_focus;
@@ -1259,6 +1259,7 @@ pub mod uncached_read_repairs;
 pub mod unguarded_do_for;
 pub mod union_overhang_trim;
 pub mod unit_term_product;
+pub mod unk_array_f32_literal_to_f32;
 pub mod unknown32_float_repairs;
 pub mod unknown_symbol_offset_repairs;
 pub mod unmangle_sentinel_search_loop;
@@ -1361,7 +1362,10 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &cast_scalar_global_array_decl::REPAIR_META,
         &chained_float_field_store::REPAIR_META,
         &clamp_signed_bitmask_to_if::REPAIR_META,
+        &commute_float_sum_before_integer_store::REPAIR_META,
+        &consecutive_f32_field_copies_to_s32::REPAIR_META,
         &const_init_sink_to_branch::REPAIR_META,
+        &countdown_pre_decrement_guard::REPAIR_META,
         &cpp_ctor_malloc_this_collapse::REPAIR_META,
         &cursor_fn_table_dispatch::REPAIR_META,
         &cursor_load_before_advance::REPAIR_META,
@@ -1372,15 +1376,9 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &double_cursor_postinc_restore::REPAIR_META,
         &extern_char_array_to_ptr_array::REPAIR_META,
         &extern_ptr_to_array::REPAIR_META,
+        &extern_unk_addr_plus_offset_to_s8::REPAIR_META,
         &float_cast_int_deref_to_float_deref::REPAIR_META,
         &float_cmp_flag_pair_to_bitwise::REPAIR_META,
-        &hex_float_bits_to_f32_literal::REPAIR_META,
-        &commute_float_sum_before_integer_store::REPAIR_META,
-        &consecutive_f32_field_copies_to_s32::REPAIR_META,
-        &unk_array_f32_literal_to_f32::REPAIR_META,
-        &extern_unk_addr_plus_offset_to_s8::REPAIR_META,
-        &countdown_pre_decrement_guard::REPAIR_META,
-        &m2c_field_addr_to_extern::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
         &float_cursor_vtable_dispatch::REPAIR_META,
         &float_four_term_dot_tree_balance::REPAIR_META,
@@ -1393,6 +1391,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &gfx_struct_store_ascending_order::REPAIR_META,
         &global_fntable_float_cursor_dispatch::REPAIR_META,
         &held_global_ptr_missing_deref::REPAIR_META,
+        &hex_float_bits_to_f32_literal::REPAIR_META,
         &hoist_field_load_before_ptr_offset::REPAIR_META,
         &hoist_indirect_callee_local::REPAIR_META,
         &hoist_loop_base_ptr_offset::REPAIR_META,
@@ -1409,6 +1408,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &loop_dec_after_tail_call::REPAIR_META,
         &loop_head_volatile_ptr_reload::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
+        &m2c_field_addr_to_extern::REPAIR_META,
         &m2c_field_ptr_add_byte_type::REPAIR_META,
         &m2c_field_scaled_add_to_array_index::REPAIR_META,
         &m2c_field_stride_halve::REPAIR_META,
@@ -1417,6 +1417,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &narrow_return_deref_type::REPAIR_META,
         &negated_bitop_split_inplace::REPAIR_META,
         &nested_eq_zero_flag_to_or_return_one::REPAIR_META,
+        &one_line_while_loop::REPAIR_META,
         &or_chain_temp_swap::REPAIR_META,
         &packed_s16_param_widen_to_s32::REPAIR_META,
         &pair_const_float_field_swap::REPAIR_META,
@@ -1457,6 +1458,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &u32_callee_ret_to_s32_for_div::REPAIR_META,
         &u32_to_f32_sqrtf_collapse::REPAIR_META,
         &u8_to_s8_u16_return::REPAIR_META,
+        &unk_array_f32_literal_to_f32::REPAIR_META,
         &unmangle_sentinel_search_loop::REPAIR_META,
         &vec3_const_y_store_order::REPAIR_META,
         &vec3_normalize_recip_scale::REPAIR_META,
@@ -1700,6 +1702,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("conditional_call_branch.") { conditional_call_branch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conditional_ternary_repairs.") { conditional_ternary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conjunct_reguard.") { conjunct_reguard::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("consecutive_f32_field_copies_to_s32.") { consecutive_f32_field_copies_to_s32::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("consecutive_postincrement.") { consecutive_postincrement::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("const_arm_conditional_set.") { const_arm_conditional_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("const_init_sink_to_branch.") { const_init_sink_to_branch::dispatch(name, args) } else { None })
@@ -1732,6 +1735,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("copy_sink_to_clobber.") { copy_sink_to_clobber::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copyback_float_negation.") { copyback_float_negation::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("countdown_guard_repairs.") { countdown_guard_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("countdown_pre_decrement_guard.") { countdown_pre_decrement_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counted_call_loop_repairs.") { counted_call_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counted_for_guarded_do.") { counted_for_guarded_do::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_append_scope_repairs.") { counter_append_scope_repairs::dispatch(name, args) } else { None })
@@ -1811,6 +1815,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("expression_repairs.") { expression_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_char_array_to_ptr_array.") { extern_char_array_to_ptr_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_ptr_to_array.") { extern_ptr_to_array::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("extern_unk_addr_plus_offset_to_s8.") { extern_unk_addr_plus_offset_to_s8::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_array_base_local.") { field_array_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_chain_local_nest.") { field_chain_local_nest::dispatch(name, args) } else { None })
@@ -1840,12 +1845,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_chain_stage.") { float_chain_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_clamp_reads.") { float_clamp_reads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_cmp_flag_pair_to_bitwise.") { float_cmp_flag_pair_to_bitwise::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("hex_float_bits_to_f32_literal.") { hex_float_bits_to_f32_literal::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("consecutive_f32_field_copies_to_s32.") { consecutive_f32_field_copies_to_s32::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("unk_array_f32_literal_to_f32.") { unk_array_f32_literal_to_f32::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("extern_unk_addr_plus_offset_to_s8.") { extern_unk_addr_plus_offset_to_s8::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("countdown_pre_decrement_guard.") { countdown_pre_decrement_guard::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("m2c_field_addr_to_extern.") { m2c_field_addr_to_extern::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_compare_limit_weight.") { float_compare_limit_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_compare_operand_flip.") { float_compare_operand_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_comparisons_shared_arm.") { float_comparisons_shared_arm::dispatch(name, args) } else { None })
@@ -1983,6 +1982,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("held_symbol_store_pointer.") { held_symbol_store_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("helper_call_expand.") { helper_call_expand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("helper_live_arguments.") { helper_live_arguments::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("hex_float_bits_to_f32_literal.") { hex_float_bits_to_f32_literal::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("high_half_halfword.") { high_half_halfword::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hoist_field_load_before_ptr_offset.") { hoist_field_load_before_ptr_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hoist_indirect_callee_local.") { hoist_indirect_callee_local::dispatch(name, args) } else { None })
@@ -2140,6 +2140,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("low_field_step.") { low_field_step::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("lwc1_cvt_int_table_load.") { lwc1_cvt_int_table_load::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_cursor_chain.") { m2c_cursor_chain::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("m2c_field_addr_to_extern.") { m2c_field_addr_to_extern::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_field_ptr_add_byte_type.") { m2c_field_ptr_add_byte_type::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_field_record_view.") { m2c_field_record_view::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_field_scaled_add_to_array_index.") { m2c_field_scaled_add_to_array_index::dispatch(name, args) } else { None })
@@ -2364,6 +2365,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("offset_cursor_indexed_loop.") { offset_cursor_indexed_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("offset_symbol_split.") { offset_symbol_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("once_flag_volatile.") { once_flag_volatile::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("one_line_while_loop.") { one_line_while_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("opaque_pointer_copy_fold.") { opaque_pointer_copy_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("opaque_symbol_base.") { opaque_symbol_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("operand_focus.") { operand_focus::dispatch(name, args) } else { None })
@@ -2489,8 +2491,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("returned_register_local.") { returned_register_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returns_to_result_local.") { returns_to_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reuse_staged_paired_result.") { reuse_staged_paired_result::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("stage_multiply_sign_extension.") { stage_multiply_sign_extension::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("stage_signed_shift_count.") { stage_signed_shift_count::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reverse_const_fill_to_forward_for.") { reverse_const_fill_to_forward_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_compound_temp.") { rmw_compound_temp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_result_local.") { rmw_result_local::dispatch(name, args) } else { None })
@@ -2601,6 +2601,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stack_value_run_array.") { stack_value_run_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_vector_call_reload.") { stack_vector_call_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_word_half_read.") { stack_word_half_read::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stage_multiply_sign_extension.") { stage_multiply_sign_extension::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stage_signed_shift_count.") { stage_signed_shift_count::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_constant_index.") { staged_constant_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_float_negation.") { staged_float_negation::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_narrow_clamp.") { staged_narrow_clamp::dispatch(name, args) } else { None })
@@ -2731,6 +2733,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("unguarded_do_for.") { unguarded_do_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("union_overhang_trim.") { union_overhang_trim::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unit_term_product.") { unit_term_product::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("unk_array_f32_literal_to_f32.") { unk_array_f32_literal_to_f32::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unknown32_float_repairs.") { unknown32_float_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unknown_symbol_offset_repairs.") { unknown_symbol_offset_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unmangle_sentinel_search_loop.") { unmangle_sentinel_search_loop::dispatch(name, args) } else { None })
