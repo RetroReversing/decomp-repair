@@ -813,6 +813,7 @@ pub mod masked_select_steps;
 pub mod masked_stride_fold;
 pub mod masked_stride_loop_weight;
 pub mod masked_while_counter_for;
+pub mod match_followup_repairs;
 pub mod matched_callee_staged_args;
 pub mod matched_prototype_repairs;
 pub mod matrix_index_locals;
@@ -2380,6 +2381,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("masked_stride_fold.") { masked_stride_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_stride_loop_weight.") { masked_stride_loop_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_while_counter_for.") { masked_while_counter_for::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("match_followup_repairs.") { match_followup_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("matched_callee_staged_args.") { matched_callee_staged_args::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("matched_prototype_repairs.") { matched_prototype_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("matrix_index_locals.") { matrix_index_locals::dispatch(name, args) } else { None })
