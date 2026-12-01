@@ -45,7 +45,7 @@ fn float_argument(context: &[char], callee: &[char], count: usize) -> bool {
 }
 
 /// `_arg_value(register, instruction)`: `None` outer where Python raises (beyond an `i128`).
-fn arg_value(register: &str, instruction: &[char]) -> Option<Option<i128>> {
+pub fn arg_value(register: &str, instruction: &[char]) -> Option<Option<i128>> {
     if *instruction == cs(&format!("move {register}, $zero")) { return Some(Some(0)); }
     match full(&format!(r"addiu {}, \$zero, ({NUMBER})", st(&escape(&cs(register)))), instruction) {
         Some(m) => Some(Some(integer(group(instruction, &m, 1))?)),

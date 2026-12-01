@@ -1190,6 +1190,7 @@ pub mod round_up_steps;
 pub mod row_loop_param_copies;
 pub mod row_pointer_inline;
 pub mod row_subscript_repairs;
+pub mod sampled_phase_axis_stage;
 pub mod saved_range_probe;
 pub mod saved_register_argument_repairs;
 pub mod saved_register_cascade;
@@ -2748,6 +2749,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("row_loop_param_copies.") { row_loop_param_copies::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_pointer_inline.") { row_pointer_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_subscript_repairs.") { row_subscript_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("sampled_phase_axis_stage.") { sampled_phase_axis_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("saved_range_probe.") { saved_range_probe::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("saved_register_argument_repairs.") { saved_register_argument_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("saved_register_cascade.") { saved_register_cascade::dispatch(name, args) } else { None })
