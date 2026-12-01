@@ -1458,6 +1458,7 @@ pub mod uncached_read_repairs;
 pub mod unguarded_do_for;
 pub mod union_overhang_trim;
 pub mod union_pointer_reuse;
+pub mod union_view_store;
 pub mod unit_term_product;
 pub mod unknown32_float_repairs;
 pub mod unknown_symbol_offset_repairs;
@@ -3013,6 +3014,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("unguarded_do_for.") { unguarded_do_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("union_overhang_trim.") { union_overhang_trim::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("union_pointer_reuse.") { union_pointer_reuse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("union_view_store.") { union_view_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unit_term_product.") { unit_term_product::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unknown32_float_repairs.") { unknown32_float_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unknown_symbol_offset_repairs.") { unknown_symbol_offset_repairs::dispatch(name, args) } else { None })
