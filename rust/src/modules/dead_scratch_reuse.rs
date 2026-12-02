@@ -46,7 +46,7 @@ fn ws_norm(t: &[char]) -> String {
 }
 
 /// `_valid`: X's stretch `[first, last)` can hold Y.
-fn valid(clean: &[char], low: usize, high: usize, y: &[char], first: usize, last: usize) -> Option<bool> {
+pub fn valid(clean: &[char], low: usize, high: usize, y: &[char], first: usize, last: usize) -> Option<bool> {
     if !occurrences(clean, y, first, last).is_empty() {
         return Some(false);
     }
