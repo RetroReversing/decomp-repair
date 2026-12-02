@@ -18,7 +18,7 @@ fn st(t: &[char]) -> String {
     t.iter().collect()
 }
 
-fn close_at(text: &[char], at: usize, left: char, right: char) -> Option<usize> {
+pub fn close_at(text: &[char], at: usize, left: char, right: char) -> Option<usize> {
     let mut depth = 0i64;
     for i in at..text.len() {
         depth += (text[i] == left) as i64 - (text[i] == right) as i64;
@@ -47,7 +47,7 @@ fn lookup<'a>(tables: &'a [(Text, Text)], k: &[char]) -> Option<&'a Text> {
     tables.iter().find(|(n, _)| n == k).map(|(_, v)| v)
 }
 
-fn fresh(clean: &[char], stem: &str) -> Option<String> {
+pub fn fresh(clean: &[char], stem: &str) -> Option<String> {
     for n in ["", "2", "3", "4"] {
         if re(&format!(r"\b{stem}{n}\b")).search(clean, 0).is_none() {
             return Some(format!("{stem}{n}"));
@@ -56,7 +56,7 @@ fn fresh(clean: &[char], stem: &str) -> Option<String> {
     None
 }
 
-fn if_blocks(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize)> {
+pub fn if_blocks(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize)> {
     let mut out = vec![];
     let region = slice(clean, lo, hi);
     for guard in re(r"\bif\s*\(").find_all(region) {
@@ -79,7 +79,7 @@ fn indent_at(t: &[char], at: usize) -> Text {
     t[at.min(t.len())..].iter().take_while(|&&c| c == ' ' || c == '\t').copied().collect()
 }
 
-fn after_declarations(clean: &[char], opening: usize, closing: usize) -> usize {
+pub fn after_declarations(clean: &[char], opening: usize, closing: usize) -> usize {
     let mut at = (find_nl(clean, opening) + 1) as usize;
     let decl = format!(r"[ \t]*(?:{TYPE}|struct\s+{IDENT})\s*\**\s*{IDENT}\s*(?:\[[^\]]*\])?\s*(?:=[^;]*)?;[ \t]*");
     while at < closing {
