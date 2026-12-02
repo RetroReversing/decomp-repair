@@ -32,7 +32,7 @@ fn assigned(body: &[char], name: &[char]) -> usize {
 }
 
 /// `_python_loops(clean, start, end)`.
-fn loops(clean: &[char], start: usize, end: usize) -> Vec<(usize, usize)> {
+pub fn loops(clean: &[char], start: usize, end: usize) -> Vec<(usize, usize)> {
     let mut out = vec![];
     let tail = re(r"\s*\([^;{}]*\)\s*;");
     for hit in finditer(&re(r"\b(?:do|while|for)\b"), clean, start, end) {
