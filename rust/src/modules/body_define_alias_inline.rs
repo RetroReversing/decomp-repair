@@ -19,7 +19,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "body_define_alias_inline",
     families: &["body_define_alias_inline"],
     needs: &["source", "name"],
-    order: 5,
+    order: 6,
     lanes: &["draft", "beam", "local"],
     archs: &[],
     directives: false,
