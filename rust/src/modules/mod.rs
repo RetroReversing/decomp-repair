@@ -1522,6 +1522,7 @@ pub mod unknown_symbol_offset_repairs;
 pub mod unknown_table_index_repairs;
 pub mod unsigned_byte_equality;
 pub mod unsigned_constant_divide;
+pub mod unsigned_conversion_repairs;
 pub mod unsigned_counter_float_cast;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_float_arg_unify;
@@ -3140,6 +3141,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("unknown_table_index_repairs.") { unknown_table_index_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unsigned_byte_equality.") { unsigned_byte_equality::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unsigned_constant_divide.") { unsigned_constant_divide::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("unsigned_conversion_repairs.") { unsigned_conversion_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unsigned_counter_float_cast.") { unsigned_counter_float_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unsigned_double_bias_fold.") { unsigned_double_bias_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unsigned_float_arg_unify.") { unsigned_float_arg_unify::dispatch(name, args) } else { None })
