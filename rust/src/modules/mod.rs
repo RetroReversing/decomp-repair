@@ -452,6 +452,7 @@ pub mod expression_repairs;
 pub mod expression_terms;
 pub mod extern_size_widen;
 pub mod far_record_members;
+pub mod fence_edge_move;
 pub mod fence_unwrap_slide;
 pub mod field_array_base_local;
 pub mod field_chain_local_nest;
@@ -531,6 +532,7 @@ pub mod float_temp_chain_fold;
 pub mod float_to_u32_collapse;
 pub mod float_triple_struct_copy;
 pub mod float_truncation_cast_drop;
+pub mod float_word_load_retype;
 pub mod float_zero_local_repairs;
 pub mod float_zero_store_chain;
 pub mod floating_initializers;
@@ -2180,6 +2182,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("expression_terms.") { expression_terms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_size_widen.") { extern_size_widen::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("fence_edge_move.") { fence_edge_move::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("fence_unwrap_slide.") { fence_unwrap_slide::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_array_base_local.") { field_array_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_chain_local_nest.") { field_chain_local_nest::dispatch(name, args) } else { None })
@@ -2259,6 +2262,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_to_u32_collapse.") { float_to_u32_collapse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_triple_struct_copy.") { float_triple_struct_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_truncation_cast_drop.") { float_truncation_cast_drop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_word_load_retype.") { float_word_load_retype::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_zero_local_repairs.") { float_zero_local_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_zero_store_chain.") { float_zero_store_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("floating_initializers.") { floating_initializers::dispatch(name, args) } else { None })
