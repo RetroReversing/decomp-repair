@@ -50,7 +50,7 @@ fn arguments(clean: &[char], start: usize, end: usize) -> Vec<Span> {
     spans
 }
 
-fn skip(clean: &[char], mut index: usize) -> usize {
+pub fn skip(clean: &[char], mut index: usize) -> usize {
     while index < clean.len() && py_isspace(clean[index]) {
         index += 1;
     }
@@ -61,7 +61,7 @@ fn is_if(clean: &[char], at: usize) -> Option<usize> {
     re(r"if\s*\(").match_at(clean, at).map(|m| m[1].unwrap())
 }
 
-fn statement_end(clean: &[char], index: usize, limit: usize) -> Option<usize> {
+pub fn statement_end(clean: &[char], index: usize, limit: usize) -> Option<usize> {
     if index >= limit {
         return None;
     }
@@ -106,7 +106,7 @@ fn statements(clean: &[char], start: usize, end: usize) -> Option<Vec<Span>> {
     Some(spans)
 }
 
-fn blocks(clean: &[char], start: usize, end: usize) -> Vec<Vec<Span>> {
+pub fn blocks(clean: &[char], start: usize, end: usize) -> Vec<Vec<Span>> {
     let Some(spans) = statements(clean, start, end) else { return vec![] };
     let mut found = vec![spans.clone()];
     for &(first, last) in &spans {
