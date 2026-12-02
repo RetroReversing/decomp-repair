@@ -55,6 +55,7 @@ pub mod arm_input_result_merge;
 pub mod arm_label_share_repairs;
 pub mod arm_local_parameter_default;
 pub mod arm_operand_pre_stage;
+pub mod arm_operand_share;
 pub mod arm_pointer_parameter_copy;
 pub mod arm_pointer_split_repairs;
 pub mod arm_pointer_update_inline;
@@ -1753,6 +1754,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_label_share_repairs.") { arm_label_share_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_local_parameter_default.") { arm_local_parameter_default::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_operand_pre_stage.") { arm_operand_pre_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_operand_share.") { arm_operand_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_pointer_parameter_copy.") { arm_pointer_parameter_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_pointer_split_repairs.") { arm_pointer_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_pointer_update_inline.") { arm_pointer_update_inline::dispatch(name, args) } else { None })
