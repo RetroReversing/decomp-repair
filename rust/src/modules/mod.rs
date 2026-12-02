@@ -91,6 +91,7 @@ pub mod branch_choice_ternary;
 pub mod branch_copy_zero_chain;
 pub mod branch_float_call_inline;
 pub mod branch_join_address_local;
+pub mod branch_shape_repairs;
 pub mod branch_slot_scope;
 pub mod break_as_return;
 pub mod buffer_address_repairs;
@@ -1406,6 +1407,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &body_define_alias_inline::REPAIR_META,
         &bogus_base_ptr_deref_strip::REPAIR_META,
         &bool_neg_mask_fill_loop::REPAIR_META,
+        &branch_shape_repairs::REPAIR_META,
         &byte_spill_declaration_order::REPAIR_META,
         &call_arg_neg1_to_u8_ff::REPAIR_META,
         &call_argument_scratch_local::REPAIR_META,
@@ -1667,6 +1669,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("branch_copy_zero_chain.") { branch_copy_zero_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_float_call_inline.") { branch_float_call_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_join_address_local.") { branch_join_address_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("branch_shape_repairs.") { branch_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_slot_scope.") { branch_slot_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("break_as_return.") { break_as_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("buffer_address_repairs.") { buffer_address_repairs::dispatch(name, args) } else { None })
