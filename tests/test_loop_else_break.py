@@ -173,3 +173,21 @@ done:
 
 def test_registered():
     assert any(r.module == 'loop_else_break' for r in registry.declared())
+
+
+def test_for_with_init_and_step_around_an_empty_test():
+    src = 'void f(u8 *c, u32 n) {\n    u32 i;\n    for (i = 0;; c += 0x50) {\n        if (i >= n) break;\n        ++i;\n        c[0] = 1;\n    }\n}\n'
+    out = [t for fam, t in m.variants(src, 'f') if fam == m.ONE]
+    assert out, 'no child'
+    assert 'i = 0;\n    while (1) {\n        if (!(i >= n)) {' in out[0] or 'if (i < n) {' in out[0], out[0]
+    assert 'c += 0x50;\n        } else {\n            break;' in out[0], out[0]
+    with_continue = src.replace('c[0] = 1;', 'if (c[1]) continue;\n        c[0] = 1;')
+    assert not [t for fam, t in m.variants(with_continue, 'f') if fam == m.ONE]
+
+
+def test_statement_macro_without_semicolon():
+    src = ('#define ROW(p) (p)[0] = 1; (p)[1] = 2;\n'
+           'void f(u8 *c, u32 n) {\n    u32 i;\n    for (i = 0;; c += 0x50) {\n        if (i >= n) break;\n        ++i;\n'
+           '        ROW((c + 4))\n    }\n}\n')
+    out = [t for fam, t in m.variants(src, 'f') if fam == m.ONE]
+    assert out and 'ROW((c + 4))\n' in out[0] and 'c += 0x50;' in out[0], out

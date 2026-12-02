@@ -28,6 +28,10 @@ exit written `if (c) goto done;` with `done:` right after the loop is read as th
 triangle emitter with five nested counted loops (SN GCC 2.8.1 `-G0 -mips3 -O2`) went from the `for` spelling to the
 target's head tests and `j` back edges only with both.
 
+A `for (i = 0;; p += K) { if (i >= n) break; ... }` (init and step around an empty test) keeps its step at the
+arm's foot: three such loops of a 1440-instruction N64 header byte-swapper (SN GCC 2.8.1 `-G0 -mips3 -O2`) went
+5745 -> 3665 together.
+
 Meaning is kept: a `goto` loop with a free `break` or `continue` is declined (they would bind to the new loop)."""
 import re
 
@@ -37,6 +41,7 @@ from .goto_structure_repairs import IDENT, _gotos, parse, walk
 from .pattern_repairs import close, negate
 
 ONE = 'loop_else_break'
+_MACRO_LINE = re.compile(r'(?m)^([ \t]*[A-Z][A-Z0-9_]*[ \t]*\((?:[^;{}\n])*\)[ \t]*)\n')
 ALL = 'loop_else_break_all'
 ARMS = 'loop_else_break_arms'
 BASE = 'loop_else_break_base'
@@ -157,7 +162,11 @@ def _loop(source, clean, function, loop):
                 return None
         text = _build(indent, '', condition, inner, step)
     else:
-        if init or step or not body['block'] or not stmts:
+        if not body['block'] or not stmts:
+            return None
+        # `for (init;; step) { if (c) break; ... }`: the step goes to the arm's foot, which a free `continue`
+        # would skip, so that shape is declined
+        if step and _free(stmts, 'continue'):
             return None
         first = stmts[0]
         exit_label = _exit_goto(clean, loop, first)
@@ -168,8 +177,10 @@ def _loop(source, clean, function, loop):
             rest = source[first.end:body['close'] - 1]
             if not rest.strip():
                 return None
-            text = _build(indent, '', _not(_text(source, first.parts['cond'])), rest)
+            text = _build(indent, '', _not(_text(source, first.parts['cond'])), rest, step)
         else:
+            if step:
+                return None
             # m2c: PRE; if (c) { B; continue; } break;
             if len(stmts) < 2 or not (stmts[-1].kind == 'jump' and stmts[-1].parts['word'] == 'break'):
                 return None
@@ -295,7 +306,13 @@ def _edits(source, name):
     try:
         function = parse(clean, opening + 1, end - 1)
     except ValueError:
-        return None
+        # a statement macro written without its `;` (`ROW88(p)` on a line of its own, as a saved best spells a
+        # repeated block): read the line's newline as the `;` it stands for, which keeps every offset
+        clean = _MACRO_LINE.sub(lambda m: m.group(1) + ';', clean)
+        try:
+            function = parse(clean, opening + 1, end - 1)
+        except ValueError:
+            return None
     _mark_jumps(clean, function)
     found = [e for s, _ in walk(function) if s.kind in ('for', 'while') if (e := _loop(source, clean, function, s))]
     found += _goto_loops(source, clean, function)
