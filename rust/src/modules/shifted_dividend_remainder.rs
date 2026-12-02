@@ -38,7 +38,7 @@ fn operator_re(op: &str) -> crate::pyre::Regex {
 }
 
 /// `_top(text, operator)`.
-fn top(text: &[char], op: &str) -> Vec<usize> {
+pub fn top(text: &[char], op: &str) -> Vec<usize> {
     let (mut depth, mut out) = (0i64, vec![]);
     let (tail, cast) = (re(r"[\w\])]$"), SIGNED_CAST);
     for hit in operator_re(op).find_all(text) {
@@ -58,7 +58,7 @@ fn top(text: &[char], op: &str) -> Vec<usize> {
     out
 }
 
-fn mixed(text: &[char]) -> bool {
+pub fn mixed(text: &[char]) -> bool {
     let brackets = re(r"\([^()]*\)|\[[^\[\]]*\]");
     let mut outer = text.to_vec();
     while !brackets.find_all(&outer).is_empty() {
@@ -78,7 +78,7 @@ fn mixed(text: &[char]) -> bool {
     re(r"\+|<<|&|\||\^|\?|,|==|<=|!=|&&").search(&dotted, 0).is_some()
 }
 
-fn unwrapped(text: &[char]) -> Text {
+pub fn unwrapped(text: &[char]) -> Text {
     let mut text = strip(text).to_vec();
     while text.first() == Some(&'(') && close(&text, 0, '(', ')') == Some(text.len()) {
         text = strip(&text[1..text.len() - 1]).to_vec();
@@ -130,7 +130,7 @@ fn binary(body: &[char], text: &[char], op: &str) -> Option<(Text, Text)> {
 }
 
 /// `_number(text)`: `None` for a non-number; sets `RAISED` where Python raises or the value needs more than 128 bits.
-fn number(text: &[char]) -> Option<u128> {
+pub fn number(text: &[char]) -> Option<u128> {
     let text = unwrapped(text);
     fullmatch(&[&cs(NUMBER)], 0, &text)?;
     let mut e = text.len();
@@ -228,7 +228,7 @@ fn site(body: &[char], text: &[char]) -> Option<Text> {
     None
 }
 
-fn spans(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
+pub fn spans(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
     let mut out = vec![];
     for at in opening + 1..end {
         if clean[at] == '(' {
@@ -292,4 +292,14 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// Whether the last `variants`/`number` call here saw Python raise (for sibling modules reusing `number`).
+pub fn raised() -> bool {
+    RAISED.with(|r| r.get())
+}
+
+/// Clear the raised flag (sibling modules call this at the start of their own `variants`).
+pub fn reset_raised() {
+    RAISED.with(|r| r.set(false));
 }

@@ -125,6 +125,7 @@ pub mod busy_wait_repairs;
 pub mod byte_address_inline_repairs;
 pub mod byte_compare_local_swap;
 pub mod byte_compare_stage;
+pub mod byte_copy_split_weight;
 pub mod byte_countdown_order;
 pub mod byte_cursor_fill_loop;
 pub mod byte_cursor_retype;
@@ -261,6 +262,7 @@ pub mod compiler_shape_repairs;
 pub mod complement_late;
 pub mod component_index_repairs;
 pub mod compose;
+pub mod compound_global_update_repairs;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod compound_pair_swap;
@@ -515,6 +517,7 @@ pub mod float_zero_store_chain;
 pub mod floating_initializers;
 pub mod focused_lifetime_repairs;
 pub mod folded_entry_fence;
+pub mod folded_shift_quotient;
 pub mod folded_zero_flag;
 pub mod for_continue_do_while;
 pub mod for_header_companion_index;
@@ -1187,6 +1190,7 @@ pub mod postincrement_after_test;
 pub mod preheader_order_repairs;
 pub mod preincrement_before_test;
 pub mod prepared_call_repairs;
+pub mod priority_tie_declaration_order;
 pub mod private_record_padding;
 pub mod product_negation_move;
 pub mod product_operand_reuse_repairs;
@@ -1813,6 +1817,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_address_inline_repairs.") { byte_address_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_compare_local_swap.") { byte_compare_local_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_compare_stage.") { byte_compare_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("byte_copy_split_weight.") { byte_copy_split_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_countdown_order.") { byte_countdown_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_cursor_fill_loop.") { byte_cursor_fill_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_cursor_retype.") { byte_cursor_retype::dispatch(name, args) } else { None })
@@ -1949,6 +1954,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("complement_late.") { complement_late::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("component_index_repairs.") { component_index_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compose.") { compose::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compound_global_update_repairs.") { compound_global_update_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_operand_split.") { compound_operand_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_or_goto_ladder.") { compound_or_goto_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_pair_swap.") { compound_pair_swap::dispatch(name, args) } else { None })
@@ -2202,6 +2208,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("floating_initializers.") { floating_initializers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("focused_lifetime_repairs.") { focused_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("folded_entry_fence.") { folded_entry_fence::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("folded_shift_quotient.") { folded_shift_quotient::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("folded_zero_flag.") { folded_zero_flag::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("for_continue_do_while.") { for_continue_do_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("for_header_companion_index.") { for_header_companion_index::dispatch(name, args) } else { None })
@@ -2872,6 +2879,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("preheader_order_repairs.") { preheader_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("preincrement_before_test.") { preincrement_before_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("prepared_call_repairs.") { prepared_call_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("priority_tie_declaration_order.") { priority_tie_declaration_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("private_record_padding.") { private_record_padding::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_negation_move.") { product_negation_move::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_operand_reuse_repairs.") { product_operand_reuse_repairs::dispatch(name, args) } else { None })
