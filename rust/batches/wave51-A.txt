@@ -1,9 +1,0 @@
-consumed_value_reuse
-loop_top_cursor_copy
-ternary_scratch_share
-narrow_bool_shapes
-result_constant_returns
-word_table_pointer_sum
-guarded_leaf_switch
-nested_branch_condition
-stack_argument_tail
