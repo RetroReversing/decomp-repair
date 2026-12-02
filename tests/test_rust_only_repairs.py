@@ -24,6 +24,7 @@ RUST_ONLY_MODULES = (
     "dead_float_extend_keep",
     "else_head_goto_copy",
     "shared_index_row_split",
+    "call_argument_scratch_local",
     "stage_negation_stack_store",
     "stage_signed_shift_count",
     "array_scan_cursor_reuse",
