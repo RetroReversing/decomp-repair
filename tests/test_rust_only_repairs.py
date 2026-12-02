@@ -110,6 +110,7 @@ RUST_ONLY_MODULES = (
     "or_exit_split",
     "restart_flag_label_sink",
     "byte_spill_declaration_order",
+    "shared_arm_duplicate",
     "pair_const_float_field_swap",
     "pointer_stride_descale",
     "polling_global_volatile_do_while",
