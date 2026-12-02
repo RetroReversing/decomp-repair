@@ -229,6 +229,7 @@ pub mod cast_reads_narrow;
 pub mod chain_arm_check_goto;
 pub mod chain_load_scope;
 pub mod chained_assignment_split;
+pub mod chained_identical_arm_flip;
 pub mod channel_status_drafts;
 pub mod clamp_arm_stores;
 pub mod clamp_barrier_repairs;
@@ -1976,6 +1977,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("chain_arm_check_goto.") { chain_arm_check_goto::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chain_load_scope.") { chain_load_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chained_assignment_split.") { chained_assignment_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("chained_identical_arm_flip.") { chained_identical_arm_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("channel_status_drafts.") { channel_status_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_arm_stores.") { clamp_arm_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_barrier_repairs.") { clamp_barrier_repairs::dispatch(name, args) } else { None })
