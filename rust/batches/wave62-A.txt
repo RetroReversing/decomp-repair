@@ -1,0 +1,9 @@
+case_split_combinations
+byte_mask_local
+switch_selector_phase_reuse
+rmw_read_fence
+pointer_in_loop_counter
+scale_scratch_reuse
+narrow_byte_phase_order
+late_pointer_load_in_store
+arm_local_into_scratch
