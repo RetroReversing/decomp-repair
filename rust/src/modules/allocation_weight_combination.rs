@@ -136,7 +136,7 @@ fn collapse_edits(part: &View) -> Vec<Vec<Edit>> {
     out
 }
 
-fn sink_edits(part: &View) -> Vec<Vec<Edit>> {
+pub fn sink_edits(part: &View) -> Vec<Vec<Edit>> {
     let clean = &part.clean;
     let body = part.body();
     let mut out = vec![];

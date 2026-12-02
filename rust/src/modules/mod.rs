@@ -335,6 +335,7 @@ pub mod counter_offset_local;
 pub mod counter_product_cast;
 pub mod counter_resume_loop;
 pub mod counter_step_after_reader;
+pub mod crossing_scope_unwrap;
 pub mod csource;
 pub mod cursor_advance_first;
 pub mod cursor_base_index_loop;
@@ -1988,6 +1989,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("counter_product_cast.") { counter_product_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_resume_loop.") { counter_resume_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_step_after_reader.") { counter_step_after_reader::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("crossing_scope_unwrap.") { crossing_scope_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("csource.") { csource::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_advance_first.") { cursor_advance_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_base_index_loop.") { cursor_base_index_loop::dispatch(name, args) } else { None })
