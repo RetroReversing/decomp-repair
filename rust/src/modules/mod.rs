@@ -119,6 +119,7 @@ pub mod call_argument_carrier;
 pub mod call_argument_in_place;
 pub mod call_argument_result_local;
 pub mod call_argument_scratch_local;
+pub mod call_chain_ternary_argument;
 pub mod call_result_local_product;
 pub mod call_argument_width;
 pub mod call_arity;
@@ -1400,6 +1401,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &byte_spill_declaration_order::REPAIR_META,
         &call_arg_neg1_to_u8_ff::REPAIR_META,
         &call_argument_scratch_local::REPAIR_META,
+        &call_chain_ternary_argument::REPAIR_META,
         &call_result_local_product::REPAIR_META,
         &call_drop_trailing_mult_hi_arg::REPAIR_META,
         &call_hoist_before_base_ptr::REPAIR_META,
@@ -1681,6 +1683,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_argument_in_place.") { call_argument_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_argument_result_local.") { call_argument_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_argument_scratch_local.") { call_argument_scratch_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_chain_ternary_argument.") { call_chain_ternary_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_result_local_product.") { call_result_local_product::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_argument_width.") { call_argument_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_arity.") { call_arity::dispatch(name, args) } else { None })
