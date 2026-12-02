@@ -36,7 +36,7 @@ fn python_close(text: &[char], at: usize, opening: char, closing: char) -> Optio
     None
 }
 
-fn statement_end(text: &[char], mut at: usize) -> Option<usize> {
+pub fn statement_end(text: &[char], mut at: usize) -> Option<usize> {
     while at < text.len() && is_ws(text[at]) {
         at += 1;
     }
