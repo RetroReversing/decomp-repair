@@ -662,6 +662,7 @@ pub mod loop_literal_local;
 pub mod loop_liveness;
 pub mod loop_params_entry_copy;
 pub mod loop_pointer_index_split;
+pub mod loop_head_invariant_copy;
 pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
 pub mod loop_returns_joined_result;
@@ -1451,6 +1452,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &loop_dec_after_tail_call::REPAIR_META,
         &loop_head_volatile_ptr_reload::REPAIR_META,
         &loop_pointer_index_split::REPAIR_META,
+        &loop_head_invariant_copy::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
         &m2c_field_addr_to_extern::REPAIR_META,
         &m2c_field_ptr_add_byte_type::REPAIR_META,
@@ -2195,6 +2197,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_liveness.") { loop_liveness::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_params_entry_copy.") { loop_params_entry_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_pointer_index_split.") { loop_pointer_index_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_head_invariant_copy.") { loop_head_invariant_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_preheader_role_reuse.") { loop_preheader_role_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_repairs.") { loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_returns_joined_result.") { loop_returns_joined_result::dispatch(name, args) } else { None })
