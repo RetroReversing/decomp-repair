@@ -288,6 +288,7 @@ pub mod constant_channel_locals;
 pub mod constant_compare_temp_reuse;
 pub mod constant_copy_arm_assign;
 pub mod constant_element_pointer;
+pub mod constant_exit_return_repairs;
 pub mod constant_flag_hoist;
 pub mod constant_guard_flag;
 pub mod constant_in_local;
@@ -1955,6 +1956,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("constant_compare_temp_reuse.") { constant_compare_temp_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_copy_arm_assign.") { constant_copy_arm_assign::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_element_pointer.") { constant_element_pointer::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("constant_exit_return_repairs.") { constant_exit_return_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_flag_hoist.") { constant_flag_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_guard_flag.") { constant_guard_flag::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_in_local.") { constant_in_local::dispatch(name, args) } else { None })
