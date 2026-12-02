@@ -109,7 +109,7 @@ pub fn applies(asm: &[char]) -> R<bool> {
 }
 
 /// `_entries(data, table, count)`.
-fn entries(data: &[char], table: &[char], count: i128) -> Option<Vec<Text>> {
+pub fn entries(data: &[char], table: &[char], count: i128) -> Option<Vec<Text>> {
     let t = st(table);
     let key = re_m(&format!(r"^\s*(?:dlabel\s+{t}|{t}:)\s*$")).search(data, 0)?;
     let rest = slice_from(data, key[1].unwrap());
