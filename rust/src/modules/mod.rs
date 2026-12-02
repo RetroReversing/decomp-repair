@@ -117,6 +117,7 @@ pub mod call_arg_result_hoist;
 pub mod call_argument_carrier;
 pub mod call_argument_in_place;
 pub mod call_argument_result_local;
+pub mod call_argument_scratch_local;
 pub mod call_argument_width;
 pub mod call_arity;
 pub mod call_conversion_stage;
@@ -1071,7 +1072,6 @@ pub mod shared_float_store_branch;
 pub mod shared_global_round;
 pub mod shared_guard_call_switch;
 pub mod shared_index_row_split;
-pub mod call_argument_scratch_local;
 pub mod shared_operand_remainders;
 pub mod shared_operand_stage;
 pub mod shared_product_local;
@@ -1371,6 +1371,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &bogus_base_ptr_deref_strip::REPAIR_META,
         &bool_neg_mask_fill_loop::REPAIR_META,
         &call_arg_neg1_to_u8_ff::REPAIR_META,
+        &call_argument_scratch_local::REPAIR_META,
         &call_drop_trailing_mult_hi_arg::REPAIR_META,
         &call_hoist_before_base_ptr::REPAIR_META,
         &callee_prototype_evidence::REPAIR_META,
@@ -1463,7 +1464,6 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &same_offset_u8_wide_const_store::REPAIR_META,
         &same_offset_word_then_byte_store::REPAIR_META,
         &shared_index_row_split::REPAIR_META,
-        &call_argument_scratch_local::REPAIR_META,
         &signed_byte_const_to_u8::REPAIR_META,
         &signed_pow2_div_shift_assign_collapse::REPAIR_META,
         &signed_pow2_mod_collapse::REPAIR_META,
@@ -1625,6 +1625,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_argument_carrier.") { call_argument_carrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_argument_in_place.") { call_argument_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_argument_result_local.") { call_argument_result_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_argument_scratch_local.") { call_argument_scratch_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_argument_width.") { call_argument_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_arity.") { call_arity::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_conversion_stage.") { call_conversion_stage::dispatch(name, args) } else { None })
@@ -2575,7 +2576,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_global_round.") { shared_global_round::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_guard_call_switch.") { shared_guard_call_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_index_row_split.") { shared_index_row_split::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("call_argument_scratch_local.") { call_argument_scratch_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_operand_remainders.") { shared_operand_remainders::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_operand_stage.") { shared_operand_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_product_local.") { shared_product_local::dispatch(name, args) } else { None })
