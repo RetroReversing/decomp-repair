@@ -136,6 +136,7 @@ pub mod byte_field_macros;
 pub mod byte_increment_repairs;
 pub mod byte_index_shift;
 pub mod byte_mask_halfword_local;
+pub mod byte_mask_local;
 pub mod byte_offset_on_pointer;
 pub mod byte_pointer_sum_int_first;
 pub mod byte_pointer_sum_staged;
@@ -1849,6 +1850,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_increment_repairs.") { byte_increment_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_index_shift.") { byte_index_shift::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_mask_halfword_local.") { byte_mask_halfword_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("byte_mask_local.") { byte_mask_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_offset_on_pointer.") { byte_offset_on_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_pointer_sum_int_first.") { byte_pointer_sum_int_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_pointer_sum_staged.") { byte_pointer_sum_staged::dispatch(name, args) } else { None })
