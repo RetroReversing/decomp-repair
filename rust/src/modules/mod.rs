@@ -393,6 +393,7 @@ pub mod dividend_local_stage;
 pub mod division_in_place;
 pub mod do_exit_into_loop;
 pub mod double_literal_global;
+pub mod doubled_division_sign;
 pub mod draft_scaffold_combo;
 pub mod dup_arm_or_merge;
 pub mod duplicate_return_node_repairs;
@@ -2086,6 +2087,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("division_in_place.") { division_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("do_exit_into_loop.") { do_exit_into_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("double_literal_global.") { double_literal_global::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("doubled_division_sign.") { doubled_division_sign::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("draft_scaffold_combo.") { draft_scaffold_combo::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dup_arm_or_merge.") { dup_arm_or_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("duplicate_return_node_repairs.") { duplicate_return_node_repairs::dispatch(name, args) } else { None })
