@@ -457,6 +457,7 @@ pub mod field_rmw_bitfield;
 pub mod field_scalar_stage;
 pub mod field_struct_view_repairs;
 pub mod field_width_repairs;
+pub mod field_wrap_arms;
 pub mod fill_extent_locals;
 pub mod filter_switch_cases;
 pub mod fixed_blend_staging;
@@ -2153,6 +2154,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("field_scalar_stage.") { field_scalar_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_struct_view_repairs.") { field_struct_view_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_width_repairs.") { field_width_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("field_wrap_arms.") { field_wrap_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("fill_extent_locals.") { fill_extent_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("filter_switch_cases.") { filter_switch_cases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("fixed_blend_staging.") { fixed_blend_staging::dispatch(name, args) } else { None })
