@@ -32,6 +32,7 @@ RUST_ONLY_MODULES = (
     "dead_float_extend_keep",
     "else_head_goto_copy",
     "dead_pointer_arm_temp",
+    "scaled_argument_local_split",
     "arm_goto_tail_outline",
     "label_if_goto_copy",
     "dead_local_reuse",
