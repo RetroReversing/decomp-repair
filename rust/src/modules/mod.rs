@@ -864,6 +864,7 @@ pub mod macro_cast_argument_move;
 pub mod macro_join_tail_scope;
 pub mod macro_repairs;
 pub mod macro_scope_weight;
+pub mod magic_high_divide;
 pub mod mask_helper_return_width;
 pub mod mask_in_place;
 pub mod mask_local_twice_set;
@@ -2569,6 +2570,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("macro_join_tail_scope.") { macro_join_tail_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("macro_repairs.") { macro_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("macro_scope_weight.") { macro_scope_weight::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("magic_high_divide.") { magic_high_divide::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_helper_return_width.") { mask_helper_return_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_in_place.") { mask_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_local_twice_set.") { mask_local_twice_set::dispatch(name, args) } else { None })

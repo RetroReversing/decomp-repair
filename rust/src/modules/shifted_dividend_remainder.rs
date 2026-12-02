@@ -100,7 +100,7 @@ fn key(text: &[char]) -> Text {
     sub(&re(r"\s+"), &[], &stripped, 0)
 }
 
-fn definition(body: &[char], name: &[char]) -> Option<Text> {
+pub fn definition(body: &[char], name: &[char]) -> Option<Text> {
     fullmatch(&[&cs(IDENT)], 0, name)?;
     let n: String = escape(name).iter().collect();
     let writes = re(&format!(
