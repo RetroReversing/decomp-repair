@@ -103,6 +103,7 @@ pub mod byte_compare_stage;
 pub mod byte_cursor_retype;
 pub mod byte_field_macros;
 pub mod byte_index_shift;
+pub mod byte_local_compare_widen;
 pub mod byte_offset_on_pointer;
 pub mod byte_pointer_sum_int_first;
 pub mod byte_pointer_sum_staged;
@@ -253,9 +254,6 @@ pub mod constant_initializer_staging;
 pub mod constant_local_narrow;
 pub mod constant_local_restore;
 pub mod constant_local_weight_scope;
-pub mod staged_swap32_expression;
-pub mod dead_backedge_label;
-pub mod global_update_weight_split;
 pub mod constant_pointer_repairs;
 pub mod constant_store_chain;
 pub mod constant_store_early_local;
@@ -292,6 +290,7 @@ pub mod cursor_load_before_advance;
 pub mod cursor_offset_rebase;
 pub mod cursor_read_after_store;
 pub mod cursor_unwrap_load_before_advance;
+pub mod dead_backedge_label;
 pub mod dead_counter_cast_copy;
 pub mod dead_float_extend_keep;
 pub mod dead_index_walk_local;
@@ -478,6 +477,7 @@ pub mod global_store_forward;
 pub mod global_store_repairs;
 pub mod global_struct_wrap;
 pub mod global_test_value_local;
+pub mod global_update_weight_split;
 pub mod goto_exit_tail_copy;
 pub mod goto_increment_store_inline;
 pub mod goto_join_result_return;
@@ -1197,6 +1197,7 @@ pub mod staged_narrow_clamp;
 pub mod staged_narrow_store_repairs;
 pub mod staged_store_inline;
 pub mod staged_sum_scope;
+pub mod staged_swap32_expression;
 pub mod stale_load_reread;
 pub mod stale_symbol_pointer;
 pub mod statement_macro_expand;
@@ -1280,6 +1281,7 @@ pub mod symbol_store_pointer_share;
 pub mod symbols;
 pub mod table_base_local;
 pub mod table_base_stage;
+pub mod table_scan_indexed_for;
 pub mod table_slot_self_stage;
 pub mod table_sum_subscript;
 pub mod tail_call_arm_repairs;
@@ -1432,6 +1434,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &bogus_base_ptr_deref_strip::REPAIR_META,
         &bool_neg_mask_fill_loop::REPAIR_META,
         &branch_shape_repairs::REPAIR_META,
+        &byte_local_compare_widen::REPAIR_META,
         &byte_spill_declaration_order::REPAIR_META,
         &call_arg_neg1_to_u8_ff::REPAIR_META,
         &call_argument_scratch_local::REPAIR_META,
@@ -1450,9 +1453,6 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &const_init_sink_to_branch::REPAIR_META,
         &constant_assignment_run_reverse::REPAIR_META,
         &constant_local_weight_scope::REPAIR_META,
-        &staged_swap32_expression::REPAIR_META,
-        &dead_backedge_label::REPAIR_META,
-        &global_update_weight_split::REPAIR_META,
         &copy_chain_fence::REPAIR_META,
         &countdown_pre_decrement_guard::REPAIR_META,
         &cpp_ctor_malloc_this_collapse::REPAIR_META,
@@ -1461,6 +1461,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &cursor_fn_table_dispatch::REPAIR_META,
         &cursor_load_before_advance::REPAIR_META,
         &cursor_unwrap_load_before_advance::REPAIR_META,
+        &dead_backedge_label::REPAIR_META,
         &dead_float_extend_keep::REPAIR_META,
         &dead_index_walk_local::REPAIR_META,
         &dead_local_reuse::REPAIR_META,
@@ -1496,6 +1497,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &global_fntable_float_cursor_dispatch::REPAIR_META,
         &global_guard_load_above_field_store::REPAIR_META,
         &global_struct_wrap::REPAIR_META,
+        &global_update_weight_split::REPAIR_META,
         &goto_exit_tail_copy::REPAIR_META,
         &goto_ladder_joined_if::REPAIR_META,
         &guard_tail_repairs::REPAIR_META,
@@ -1585,6 +1587,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &stage_multiply_sign_extension::REPAIR_META,
         &stage_negation_stack_store::REPAIR_META,
         &stage_signed_shift_count::REPAIR_META,
+        &staged_swap32_expression::REPAIR_META,
         &statement_shape_repairs::REPAIR_META,
         &store_group_constant_fence::REPAIR_META,
         &store_run_fence_base::REPAIR_META,
@@ -1593,6 +1596,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &strip_param_in_alias::REPAIR_META,
         &swap_temp_batch::REPAIR_META,
         &switch_case_break_to_return::REPAIR_META,
+        &table_scan_indexed_for::REPAIR_META,
         &track_copy_repairs::REPAIR_META,
         &trailing_call_into_arms::REPAIR_META,
         &typed_global_array_promote::REPAIR_META,
@@ -1727,6 +1731,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_cursor_retype.") { byte_cursor_retype::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_field_macros.") { byte_field_macros::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_index_shift.") { byte_index_shift::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("byte_local_compare_widen.") { byte_local_compare_widen::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_offset_on_pointer.") { byte_offset_on_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_pointer_sum_int_first.") { byte_pointer_sum_int_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_pointer_sum_staged.") { byte_pointer_sum_staged::dispatch(name, args) } else { None })
@@ -1877,9 +1882,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("constant_local_narrow.") { constant_local_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_local_restore.") { constant_local_restore::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_local_weight_scope.") { constant_local_weight_scope::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("staged_swap32_expression.") { staged_swap32_expression::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("dead_backedge_label.") { dead_backedge_label::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("global_update_weight_split.") { global_update_weight_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_pointer_repairs.") { constant_pointer_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_store_chain.") { constant_store_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_store_early_local.") { constant_store_early_local::dispatch(name, args) } else { None })
@@ -1916,6 +1918,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("cursor_offset_rebase.") { cursor_offset_rebase::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_read_after_store.") { cursor_read_after_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_unwrap_load_before_advance.") { cursor_unwrap_load_before_advance::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("dead_backedge_label.") { dead_backedge_label::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_counter_cast_copy.") { dead_counter_cast_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_float_extend_keep.") { dead_float_extend_keep::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_index_walk_local.") { dead_index_walk_local::dispatch(name, args) } else { None })
@@ -2101,6 +2104,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_store_repairs.") { global_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_struct_wrap.") { global_struct_wrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_test_value_local.") { global_test_value_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_update_weight_split.") { global_update_weight_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_exit_tail_copy.") { goto_exit_tail_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_increment_store_inline.") { goto_increment_store_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_join_result_return.") { goto_join_result_return::dispatch(name, args) } else { None })
@@ -2817,6 +2821,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("staged_narrow_store_repairs.") { staged_narrow_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_store_inline.") { staged_store_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_sum_scope.") { staged_sum_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("staged_swap32_expression.") { staged_swap32_expression::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stale_load_reread.") { stale_load_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stale_symbol_pointer.") { stale_symbol_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_macro_expand.") { statement_macro_expand::dispatch(name, args) } else { None })
@@ -2900,6 +2905,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("symbols.") { symbols::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_base_local.") { table_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_base_stage.") { table_base_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("table_scan_indexed_for.") { table_scan_indexed_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_slot_self_stage.") { table_slot_self_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_sum_subscript.") { table_sum_subscript::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_call_arm_repairs.") { tail_call_arm_repairs::dispatch(name, args) } else { None })

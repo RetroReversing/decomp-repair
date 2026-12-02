@@ -1,6 +1,7 @@
 //! Rust-only repair: m2c's three-label goto ladder between an `if`'s arms, written as one `if` with the joined
 //! condition and the `else` arm's block first.
 //!
+//! ```text
 //!     if (A) {                                      if (!(A) || ((!(B) || (C)) && (D))) {
 //!         if (B) {                                      S3
 //!             if (C) { goto L1; }                   } else {
@@ -14,6 +15,7 @@
 //!     L3:
 //!         S3
 //!     }
+//! ```
 //!
 //! GCC lays blocks out in source order, so m2c's form puts S2 first while the target fell through into S3 and branched
 //! to S2 (`beq ... ; beql $v1, $v0, <S2>; sb $zero` with the particle code after it). A 2011-instruction N64 player
