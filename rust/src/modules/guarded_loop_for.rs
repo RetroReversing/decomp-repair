@@ -53,7 +53,7 @@ fn enclosing(text: &[char], position: usize, low: usize, high: usize) -> (usize,
 }
 
 /// `_written_before_read(clean, start, low, high, name)`.
-fn written_before_read(clean: &[char], start: usize, low: usize, high: usize, name: &[char]) -> bool {
+pub fn written_before_read(clean: &[char], start: usize, low: usize, high: usize, name: &[char]) -> bool {
     let assign = re(r"\s*=(?!=)");
     let mut writes: Vec<(usize, usize)> = vec![];
     for (s, e) in names(slice(clean, start, high), name) {
