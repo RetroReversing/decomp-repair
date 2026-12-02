@@ -213,6 +213,7 @@ pub mod case_head_empty_loop;
 pub mod case_label_copies;
 pub mod case_local_narrow;
 pub mod case_pointer_prefetch;
+pub mod case_split_combinations;
 pub mod case_split_repairs;
 pub mod case_temporary_repairs;
 pub mod cast_offset_records;
@@ -1924,6 +1925,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("case_label_copies.") { case_label_copies::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_local_narrow.") { case_local_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_pointer_prefetch.") { case_pointer_prefetch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("case_split_combinations.") { case_split_combinations::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_split_repairs.") { case_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_temporary_repairs.") { case_temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cast_offset_records.") { cast_offset_records::dispatch(name, args) } else { None })
