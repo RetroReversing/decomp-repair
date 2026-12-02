@@ -8,6 +8,7 @@ from decomprepair import _rust_core, registry
 SRC = pathlib.Path(registry.__file__).parent
 
 RUST_ONLY_MODULES = (
+    "arm_scratch_repairs",
     "swap_temp_batch",
     "statement_shape_repairs",
     "guard_tail_repairs",
