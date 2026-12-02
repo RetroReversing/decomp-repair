@@ -635,6 +635,7 @@ pub mod loop_constant_holder;
 pub mod loop_constant_pin;
 pub mod null_guard_loop_scope;
 pub mod gbi_command_swap;
+pub mod loop_pointer_index_split;
 pub mod loop_counter_own;
 pub mod loop_dec_after_tail_call;
 pub mod loop_depth_tie_repairs;
@@ -1434,6 +1435,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &loop_constant_pin::REPAIR_META,
         &null_guard_loop_scope::REPAIR_META,
         &gbi_command_swap::REPAIR_META,
+        &loop_pointer_index_split::REPAIR_META,
         &loop_dec_after_tail_call::REPAIR_META,
         &loop_head_volatile_ptr_reload::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
@@ -2147,6 +2149,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_constant_pin.") { loop_constant_pin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("null_guard_loop_scope.") { null_guard_loop_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_command_swap.") { gbi_command_swap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_pointer_index_split.") { loop_pointer_index_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_own.") { loop_counter_own::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_dec_after_tail_call.") { loop_dec_after_tail_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_depth_tie_repairs.") { loop_depth_tie_repairs::dispatch(name, args) } else { None })
