@@ -22,7 +22,7 @@ fn body(text: &[char], condition: usize) -> Option<(usize, usize)> {
     Some((opening, end))
 }
 
-fn has_outer_break(text: &[char]) -> bool {
+pub fn has_outer_break(text: &[char]) -> bool {
     let control = re(r"\b(?:switch|for|while)\s*\(|\bdo\s*(?=\{)");
     let brk = re(r"\bbreak\s*;");
     let mut nested = vec![];

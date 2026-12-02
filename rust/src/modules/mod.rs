@@ -31,6 +31,7 @@ pub mod affine_operand_repairs;
 pub mod aliased_global_volatile;
 pub mod align_up_steps;
 pub mod aligned_relocation_names;
+pub mod allocation_lever_repairs;
 pub mod allocation_weight_combination;
 pub mod allocator_call_guards;
 pub mod allocator_shape_repairs;
@@ -57,6 +58,7 @@ pub mod arm_invariant_sink;
 pub mod arm_label_share_repairs;
 pub mod arm_local_into_scratch;
 pub mod arm_local_parameter_default;
+pub mod arm_local_return_fold;
 pub mod arm_operand_pre_stage;
 pub mod arm_operand_share;
 pub mod arm_pointer_parameter_copy;
@@ -75,6 +77,7 @@ pub mod arm_symbol_copy_tail;
 pub mod arm_value_sink;
 pub mod arm_variable_share;
 pub mod array_address_rebase;
+pub mod array_cursor_counter;
 pub mod array_index_cursor;
 pub mod array_index_from_one;
 pub mod array_pointer_local_inline;
@@ -599,6 +602,8 @@ pub mod goto_ladder_switch;
 pub mod goto_ladder_then_else;
 pub mod goto_load_increment_copy;
 pub mod goto_load_weight;
+pub mod goto_loop_exit_scope;
+pub mod goto_loop_invariants;
 pub mod goto_loop_repairs;
 pub mod goto_or_loop;
 pub mod goto_paths_written_out;
@@ -933,6 +938,7 @@ pub mod measured_command_word_schedule;
 pub mod measured_conditional_call_stage;
 pub mod measured_conditional_flag_owner;
 pub mod measured_control_flow;
+pub mod measured_control_repairs;
 pub mod measured_cursor_loop_tail;
 pub mod measured_cursor_publish;
 pub mod measured_draft_shapes;
@@ -977,6 +983,7 @@ pub mod measured_kmc_list_count;
 pub mod measured_kmc_masked_rank_counter;
 pub mod measured_kmc_packed_bits;
 pub mod measured_kmc_pointer_table_guard;
+pub mod measured_kmc_record_reads;
 pub mod measured_kmc_second_call_argument;
 pub mod measured_kmc_split_table_index;
 pub mod measured_kmc_stack_pointer;
@@ -1087,6 +1094,7 @@ pub mod narrow_copy_source_swap;
 pub mod narrow_copy_web;
 pub mod narrow_expression_repairs;
 pub mod narrow_negate_multiply;
+pub mod narrow_param_clamp_repairs;
 pub mod narrow_param_mask_cast;
 pub mod narrow_parameter_wide_copy;
 pub mod narrow_product_stage;
@@ -1249,6 +1257,7 @@ pub mod queue_cursor_index_repairs;
 pub mod quotient_chain_stage;
 pub mod ramp_loop_shapes;
 pub mod range_bound_locals;
+pub mod range_case_switch_repairs;
 pub mod raw_address_repairs;
 pub mod read_before_assign_repairs;
 pub mod readback_store_barrier;
@@ -1778,6 +1787,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("aliased_global_volatile.") { aliased_global_volatile::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("align_up_steps.") { align_up_steps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aligned_relocation_names.") { aligned_relocation_names::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("allocation_lever_repairs.") { allocation_lever_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocation_weight_combination.") { allocation_weight_combination::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocator_call_guards.") { allocator_call_guards::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocator_shape_repairs.") { allocator_shape_repairs::dispatch(name, args) } else { None })
@@ -1804,6 +1814,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_label_share_repairs.") { arm_label_share_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_local_into_scratch.") { arm_local_into_scratch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_local_parameter_default.") { arm_local_parameter_default::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_local_return_fold.") { arm_local_return_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_operand_pre_stage.") { arm_operand_pre_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_operand_share.") { arm_operand_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_pointer_parameter_copy.") { arm_pointer_parameter_copy::dispatch(name, args) } else { None })
@@ -1822,6 +1833,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_value_sink.") { arm_value_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_variable_share.") { arm_variable_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_address_rebase.") { array_address_rebase::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("array_cursor_counter.") { array_cursor_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_index_cursor.") { array_index_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_index_from_one.") { array_index_from_one::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_pointer_local_inline.") { array_pointer_local_inline::dispatch(name, args) } else { None })
@@ -2345,6 +2357,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("goto_ladder_then_else.") { goto_ladder_then_else::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_load_increment_copy.") { goto_load_increment_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_load_weight.") { goto_load_weight::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_loop_exit_scope.") { goto_loop_exit_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_loop_invariants.") { goto_loop_invariants::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_loop_repairs.") { goto_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_or_loop.") { goto_or_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_paths_written_out.") { goto_paths_written_out::dispatch(name, args) } else { None })
@@ -2677,6 +2691,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_conditional_call_stage.") { measured_conditional_call_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_conditional_flag_owner.") { measured_conditional_flag_owner::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_control_flow.") { measured_control_flow::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_control_repairs.") { measured_control_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_cursor_loop_tail.") { measured_cursor_loop_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_cursor_publish.") { measured_cursor_publish::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_draft_shapes.") { measured_draft_shapes::dispatch(name, args) } else { None })
@@ -2721,6 +2736,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_masked_rank_counter.") { measured_kmc_masked_rank_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_packed_bits.") { measured_kmc_packed_bits::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_pointer_table_guard.") { measured_kmc_pointer_table_guard::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_record_reads.") { measured_kmc_record_reads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_second_call_argument.") { measured_kmc_second_call_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_split_table_index.") { measured_kmc_split_table_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_stack_pointer.") { measured_kmc_stack_pointer::dispatch(name, args) } else { None })
@@ -2831,6 +2847,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("narrow_copy_web.") { narrow_copy_web::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_expression_repairs.") { narrow_expression_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_negate_multiply.") { narrow_negate_multiply::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("narrow_param_clamp_repairs.") { narrow_param_clamp_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_param_mask_cast.") { narrow_param_mask_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_parameter_wide_copy.") { narrow_parameter_wide_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_product_stage.") { narrow_product_stage::dispatch(name, args) } else { None })
@@ -2992,6 +3009,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("quotient_chain_stage.") { quotient_chain_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ramp_loop_shapes.") { ramp_loop_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("range_bound_locals.") { range_bound_locals::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("range_case_switch_repairs.") { range_case_switch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("raw_address_repairs.") { raw_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("read_before_assign_repairs.") { read_before_assign_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("readback_store_barrier.") { readback_store_barrier::dispatch(name, args) } else { None })
