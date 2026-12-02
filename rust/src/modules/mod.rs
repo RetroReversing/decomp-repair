@@ -1310,6 +1310,7 @@ pub mod saved_register_cascade;
 pub mod scalar_normalization_scope;
 pub mod scalar_reload_volatile_repairs;
 pub mod scalar_storage_reuse;
+pub mod scale_scratch_reuse;
 pub mod scaled_blend_input;
 pub mod scaled_byte_table;
 pub mod scaled_carrier_writeback;
@@ -3022,6 +3023,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("scalar_normalization_scope.") { scalar_normalization_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_reload_volatile_repairs.") { scalar_reload_volatile_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_storage_reuse.") { scalar_storage_reuse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scale_scratch_reuse.") { scale_scratch_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_blend_input.") { scaled_blend_input::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_byte_table.") { scaled_byte_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_carrier_writeback.") { scaled_carrier_writeback::dispatch(name, args) } else { None })
