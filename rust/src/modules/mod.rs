@@ -58,6 +58,7 @@ pub mod arm_operand_pre_stage;
 pub mod arm_pointer_parameter_copy;
 pub mod arm_pointer_split_repairs;
 pub mod arm_pointer_update_inline;
+pub mod arm_result_constant_sink;
 pub mod arm_result_into_addend;
 pub mod arm_result_local;
 pub mod arm_role_local_merge;
@@ -1697,6 +1698,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_pointer_parameter_copy.") { arm_pointer_parameter_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_pointer_split_repairs.") { arm_pointer_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_pointer_update_inline.") { arm_pointer_update_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_result_constant_sink.") { arm_result_constant_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_result_into_addend.") { arm_result_into_addend::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_result_local.") { arm_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_role_local_merge.") { arm_role_local_merge::dispatch(name, args) } else { None })
