@@ -1210,6 +1210,7 @@ pub mod pointer_scale_repairs;
 pub mod pointer_stride_descale;
 pub mod pointer_sum_cse_barrier;
 pub mod pointer_table_deref;
+pub mod pointer_value_split;
 pub mod pointer_walk_index;
 pub mod pointer_walk_index_repairs;
 pub mod pointer_weight_ladder;
@@ -2938,6 +2939,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("pointer_stride_descale.") { pointer_stride_descale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_sum_cse_barrier.") { pointer_sum_cse_barrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_table_deref.") { pointer_table_deref::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("pointer_value_split.") { pointer_value_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_walk_index.") { pointer_walk_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_walk_index_repairs.") { pointer_walk_index_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_weight_ladder.") { pointer_weight_ladder::dispatch(name, args) } else { None })
