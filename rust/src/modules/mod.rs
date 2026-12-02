@@ -1179,6 +1179,7 @@ pub mod pointer_local_reuse_lane;
 pub mod pointer_pair_loop;
 pub mod pointer_pair_repairs;
 pub mod pointer_relay_copy;
+pub mod pointer_reload_web_split;
 pub mod pointer_run_helper;
 pub mod pointer_scale_all_repairs;
 pub mod pointer_scale_repairs;
@@ -2876,6 +2877,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("pointer_pair_loop.") { pointer_pair_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_pair_repairs.") { pointer_pair_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_relay_copy.") { pointer_relay_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("pointer_reload_web_split.") { pointer_reload_web_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_run_helper.") { pointer_run_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_scale_all_repairs.") { pointer_scale_all_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_scale_repairs.") { pointer_scale_repairs::dispatch(name, args) } else { None })
