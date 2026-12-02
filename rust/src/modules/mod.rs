@@ -1560,6 +1560,7 @@ pub mod tail_run_into_arms;
 pub mod tail_shape_repairs;
 pub mod tail_statement_into_arms;
 pub mod target_byte_index_scale;
+pub mod target_call_argument_stage;
 pub mod target_call_order_repairs;
 pub mod target_constant_repairs;
 pub mod target_conversion_order_repairs;
@@ -1576,6 +1577,7 @@ pub mod target_stack_triple_record;
 pub mod target_store_sequence;
 pub mod target_string_repairs;
 pub mod target_sum_before_flag;
+pub mod target_switch_upper_guard;
 pub mod targeted_switch_labels;
 pub mod temp_operand_stage;
 pub mod temporary_hoist_repairs;
@@ -3276,6 +3278,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("tail_shape_repairs.") { tail_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_statement_into_arms.") { tail_statement_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_byte_index_scale.") { target_byte_index_scale::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_call_argument_stage.") { target_call_argument_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_call_order_repairs.") { target_call_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_constant_repairs.") { target_constant_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_conversion_order_repairs.") { target_conversion_order_repairs::dispatch(name, args) } else { None })
@@ -3292,6 +3295,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("target_store_sequence.") { target_store_sequence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_string_repairs.") { target_string_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_sum_before_flag.") { target_sum_before_flag::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_switch_upper_guard.") { target_switch_upper_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("targeted_switch_labels.") { targeted_switch_labels::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("temp_operand_stage.") { temp_operand_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("temporary_hoist_repairs.") { temporary_hoist_repairs::dispatch(name, args) } else { None })
