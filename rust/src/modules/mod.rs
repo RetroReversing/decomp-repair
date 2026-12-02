@@ -928,6 +928,7 @@ pub mod measured_command_word_schedule;
 pub mod measured_conditional_call_stage;
 pub mod measured_conditional_flag_owner;
 pub mod measured_control_flow;
+pub mod measured_control_repairs;
 pub mod measured_cursor_loop_tail;
 pub mod measured_cursor_publish;
 pub mod measured_draft_shapes;
@@ -2666,6 +2667,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_conditional_call_stage.") { measured_conditional_call_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_conditional_flag_owner.") { measured_conditional_flag_owner::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_control_flow.") { measured_control_flow::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_control_repairs.") { measured_control_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_cursor_loop_tail.") { measured_cursor_loop_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_cursor_publish.") { measured_cursor_publish::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_draft_shapes.") { measured_draft_shapes::dispatch(name, args) } else { None })
