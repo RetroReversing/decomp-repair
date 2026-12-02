@@ -964,6 +964,7 @@ pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_varbyte_accumulator;
 pub mod measured_kmc_varbyte_initialization;
 pub mod measured_kmc_wrappers;
+pub mod measured_layout_repairs;
 pub mod measured_lifetime_shapes;
 pub mod measured_list_head_insert;
 pub mod measured_list_selection;
@@ -2671,6 +2672,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_varbyte_accumulator.") { measured_kmc_varbyte_accumulator::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_varbyte_initialization.") { measured_kmc_varbyte_initialization::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_wrappers.") { measured_kmc_wrappers::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_layout_repairs.") { measured_layout_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_lifetime_shapes.") { measured_lifetime_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_list_head_insert.") { measured_list_head_insert::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_list_selection.") { measured_list_selection::dispatch(name, args) } else { None })
