@@ -1677,6 +1677,7 @@ pub mod zero_conversion_scope;
 pub mod zero_difference_locals;
 pub mod zero_exit_label_repairs;
 pub mod zero_guard_local;
+pub mod zero_guard_u16_counter;
 pub mod zero_guard_while;
 pub mod zero_index_member;
 pub mod zero_result_dead_guard;
@@ -3361,6 +3362,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("zero_difference_locals.") { zero_difference_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_exit_label_repairs.") { zero_exit_label_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_guard_local.") { zero_guard_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("zero_guard_u16_counter.") { zero_guard_u16_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_guard_while.") { zero_guard_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_index_member.") { zero_index_member::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_result_dead_guard.") { zero_result_dead_guard::dispatch(name, args) } else { None })
