@@ -1,0 +1,9 @@
+array_cursor_counter
+goto_loop_exit_scope
+narrow_param_clamp_repairs
+measured_control_repairs
+measured_kmc_record_reads
+goto_loop_invariants
+allocation_lever_repairs
+arm_local_return_fold
+range_case_switch_repairs
