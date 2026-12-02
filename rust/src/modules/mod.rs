@@ -244,6 +244,7 @@ pub mod compare_bias_fold;
 pub mod compare_call_operand_local;
 pub mod compare_flag_arm_share;
 pub mod compare_load_sign;
+pub mod compare_load_stage;
 pub mod compare_load_weight;
 pub mod compare_narrow_move;
 pub mod compare_operand_stage;
@@ -1509,6 +1510,7 @@ pub mod table_slot_self_stage;
 pub mod table_sum_subscript;
 pub mod tail_call_arm_repairs;
 pub mod tail_exit_guard_first;
+pub mod tail_guard_else;
 pub mod tail_return_inline;
 pub mod tail_run_into_arms;
 pub mod tail_shape_repairs;
@@ -1917,6 +1919,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("compare_call_operand_local.") { compare_call_operand_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_flag_arm_share.") { compare_flag_arm_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_load_sign.") { compare_load_sign::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compare_load_stage.") { compare_load_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_load_weight.") { compare_load_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_narrow_move.") { compare_narrow_move::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_operand_stage.") { compare_operand_stage::dispatch(name, args) } else { None })
@@ -3178,6 +3181,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("table_sum_subscript.") { table_sum_subscript::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_call_arm_repairs.") { tail_call_arm_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_exit_guard_first.") { tail_exit_guard_first::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("tail_guard_else.") { tail_guard_else::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_return_inline.") { tail_return_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_run_into_arms.") { tail_run_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_shape_repairs.") { tail_shape_repairs::dispatch(name, args) } else { None })
