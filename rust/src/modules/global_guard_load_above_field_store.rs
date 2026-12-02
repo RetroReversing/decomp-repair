@@ -13,7 +13,9 @@
 //! one of them), the tested name being an `extern` non-volatile scalar or pointer global. Each test gets a child of
 //! its own, and one more child stages every such test at once: two arms of one state machine that each cleared a
 //! field before testing the mode flag needed both (SN GCC 2.8.1, a 2011-instruction N64 player update, 12615 ->
-//! 12505, one child; each arm alone gave 12565). Proposals; the byte judge decides.
+//! 12505, one child; each arm alone gave 12565). A byte or halfword global is also offered in an `s32` local: the
+//! narrow one keeps an `andi 0xff` the target does not have (4170 -> 4070 on the same function). Proposals; the byte
+//! judge decides.
 use super::csource::{rfind_char, strip};
 use super::integer_repair_support::{view, IDENT};
 use super::pattern_repairs::{close_paren, finditer, group, re, re_m, rstrip};
@@ -60,9 +62,10 @@ struct Site {
     high: usize,
     tested: Text,
     kind: Text,
+    narrow: bool,
 }
 
-fn apply(source: &[char], opening: usize, sites: &[&Site], first: usize) -> Text {
+fn apply(source: &[char], opening: usize, sites: &[&Site], first: usize, wide: bool) -> Text {
     let mut text = source.to_vec();
     let mut order: Vec<(usize, &Site)> = sites.iter().enumerate().map(|(i, s)| (first + i, *s)).collect();
     order.sort_by(|a, b| b.1.start.cmp(&a.1.start));
@@ -85,7 +88,11 @@ fn apply(source: &[char], opening: usize, sites: &[&Site], first: usize) -> Text
     numbered.sort_by_key(|(n, _)| *n);
     for (n, site) in numbered {
         decls.extend_from_slice(&cs("\n    "));
-        decls.extend_from_slice(&site.kind);
+        if wide && site.narrow {
+            decls.extend_from_slice(&cs("s32"));
+        } else {
+            decls.extend_from_slice(&site.kind);
+        }
         decls.extend_from_slice(&cs(&format!(" staged_field_global{n};")));
     }
     let mut out = Vec::with_capacity(text.len() + decls.len());
@@ -169,18 +176,26 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         }
         let (hs, he) = gspan(&head, &test_re, "name").unwrap();
-        sites.push(Site { start, indent, low: paren + 1 + hs, high: paren + 1 + he, tested, kind });
+        let narrow = matches!(kind.iter().collect::<String>().as_str(), "u8" | "s8" | "u16" | "s16" | "unsigned char" | "signed char" | "char" | "short" | "unsigned short");
+        sites.push(Site { start, indent, low: paren + 1 + hs, high: paren + 1 + he, tested, kind, narrow });
         if sites.len() >= LIMIT {
             break;
         }
     }
     let mut found = Vec::new();
+    let any_narrow = sites.iter().any(|s| s.narrow);
     if sites.len() > 1 {
         let all: Vec<&Site> = sites.iter().collect();
-        found.push((cs(FAMILY), apply(source, part.opening, &all, 0)));
+        found.push((cs(FAMILY), apply(source, part.opening, &all, 0, false)));
+        if any_narrow {
+            found.push((cs(FAMILY), apply(source, part.opening, &all, 0, true)));
+        }
     }
     for site in &sites {
-        found.push((cs(FAMILY), apply(source, part.opening, &[site], 0)));
+        found.push((cs(FAMILY), apply(source, part.opening, &[site], 0, false)));
+        if site.narrow {
+            found.push((cs(FAMILY), apply(source, part.opening, &[site], 0, true)));
+        }
     }
     found.truncate(LIMIT);
     found
@@ -209,27 +224,28 @@ mod tests {
     #[test]
     fn stages_every_arm_in_one_child_then_each_alone() {
         let found = children(SOURCE);
-        assert_eq!(found.len(), 3);
+        assert_eq!(found.len(), 6);
+        assert!(found[1].contains("{\n    s32 staged_field_global0;\n    s32 staged_field_global1;\n"));
         let all = &found[0];
         assert!(all.contains("{\n    u8 staged_field_global0;\n    u8 staged_field_global1;\n"));
         assert!(all.contains("        staged_field_global0 = sTwoPlayerMode;\n        M2C_FIELD(arg0, s16 *, 0x64) = 0;\n        if (staged_field_global0 == 0) {"));
         assert!(all.contains("        staged_field_global1 = sTwoPlayerMode;\n        M2C_FIELD(arg0, s16 *, 0x66) = 0;\n        if (staged_field_global1 == 0) {"));
-        assert!(found[1].contains("if (staged_field_global0 == 0) {") && found[1].contains("0x66) = 0;\n        if (sTwoPlayerMode == 0)"));
+        assert!(found[2].contains("if (staged_field_global0 == 0) {") && found[2].contains("0x66) = 0;\n        if (sTwoPlayerMode == 0)"));
     }
 
     #[test]
     fn pointer_and_arrow_stores_count() {
         let src = SOURCE.replace("M2C_FIELD(arg0, s16 *, 0x64) = 0;", "p->count = 0;").replace("M2C_FIELD(arg0, s16 *, 0x66) = 0;", "*q = 1;");
-        assert_eq!(children(&src).len(), 3);
+        assert_eq!(children(&src).len(), 6);
     }
 
     #[test]
     fn not_for_plain_stores_calls_or_the_tested_name() {
         assert!(children(&SOURCE.replace("M2C_FIELD(arg0, s16 *, 0x64) = 0;", "a = 0;").replace("M2C_FIELD(arg0, s16 *, 0x66) = 0;", "a = 1;")).is_empty());
         let one = SOURCE.replace("M2C_FIELD(arg0, s16 *, 0x64) = 0;", "M2C_FIELD(arg0, s16 *, 0x64) = next();");
-        assert_eq!(children(&one).len(), 1);
+        assert_eq!(children(&one).len(), 2);
         let named = SOURCE.replace("M2C_FIELD(arg0, s16 *, 0x64) = 0;", "M2C_FIELD(arg0, s16 *, 0x64) = sTwoPlayerMode;");
-        assert_eq!(children(&named).len(), 1);
+        assert_eq!(children(&named).len(), 2);
     }
 
     #[test]
