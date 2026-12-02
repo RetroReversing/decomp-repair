@@ -280,8 +280,6 @@ pub mod cpp_ctor_malloc_this_collapse;
 pub mod csource;
 pub mod cursor_advance_first;
 pub mod cursor_advanced_base_store;
-pub mod trailing_call_into_arms;
-pub mod nested_else_disjunction;
 pub mod cursor_fn_table_dispatch;
 pub mod cursor_join_word_arms;
 pub mod cursor_load_before_advance;
@@ -360,6 +358,7 @@ pub mod expression_repairs;
 pub mod extern_char_array_to_ptr_array;
 pub mod extern_ptr_to_array;
 pub mod extern_unk_addr_plus_offset_to_s8;
+pub mod extern_unk_byte_array;
 pub mod far_record_members;
 pub mod field_array_base_local;
 pub mod field_chain_local_nest;
@@ -914,6 +913,7 @@ pub mod neighbour_globals_record;
 pub mod neighbour_store_spelling;
 pub mod neighbour_symbol_rebase;
 pub mod nested_byte_base_swap;
+pub mod nested_else_disjunction;
 pub mod nested_eq_zero_flag_to_or_return_one;
 pub mod nested_guard_repairs;
 pub mod nested_row_address_stage;
@@ -1295,6 +1295,7 @@ pub mod ternary_min_max_orientation;
 pub mod ternary_result_branches;
 pub mod tested_load_else_copy;
 pub mod tested_pointer_argument;
+pub mod trailing_call_into_arms;
 pub mod triangle_arm_calls;
 pub mod tv_type_switch;
 pub mod twin_store_hoist_unwrap;
@@ -1434,8 +1435,6 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &countdown_pre_decrement_guard::REPAIR_META,
         &cpp_ctor_malloc_this_collapse::REPAIR_META,
         &cursor_advanced_base_store::REPAIR_META,
-        &trailing_call_into_arms::REPAIR_META,
-        &nested_else_disjunction::REPAIR_META,
         &cursor_fn_table_dispatch::REPAIR_META,
         &cursor_load_before_advance::REPAIR_META,
         &cursor_unwrap_load_before_advance::REPAIR_META,
@@ -1453,6 +1452,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &extern_char_array_to_ptr_array::REPAIR_META,
         &extern_ptr_to_array::REPAIR_META,
         &extern_unk_addr_plus_offset_to_s8::REPAIR_META,
+        &extern_unk_byte_array::REPAIR_META,
         &float_cast_int_deref_to_float_deref::REPAIR_META,
         &float_cmp_flag_pair_to_bitwise::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
@@ -1508,6 +1508,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &mips_break_code::REPAIR_META,
         &narrow_return_deref_type::REPAIR_META,
         &negated_bitop_split_inplace::REPAIR_META,
+        &nested_else_disjunction::REPAIR_META,
         &nested_eq_zero_flag_to_or_return_one::REPAIR_META,
         &null_guard_loop_scope::REPAIR_META,
         &null_return_branch_flip::REPAIR_META,
@@ -1560,6 +1561,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &stored_field_reread::REPAIR_META,
         &strip_param_in_alias::REPAIR_META,
         &switch_case_break_to_return::REPAIR_META,
+        &trailing_call_into_arms::REPAIR_META,
         &typed_global_array_promote::REPAIR_META,
         &u16_bitmask_local_widen_to_s32::REPAIR_META,
         &u16_high_byte_shift7_to_ge_8000::REPAIR_META,
@@ -1868,8 +1870,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("csource.") { csource::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_advance_first.") { cursor_advance_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_advanced_base_store.") { cursor_advanced_base_store::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("trailing_call_into_arms.") { trailing_call_into_arms::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("nested_else_disjunction.") { nested_else_disjunction::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_fn_table_dispatch.") { cursor_fn_table_dispatch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_join_word_arms.") { cursor_join_word_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_load_before_advance.") { cursor_load_before_advance::dispatch(name, args) } else { None })
@@ -1947,6 +1947,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("extern_char_array_to_ptr_array.") { extern_char_array_to_ptr_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_ptr_to_array.") { extern_ptr_to_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_unk_addr_plus_offset_to_s8.") { extern_unk_addr_plus_offset_to_s8::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("extern_unk_byte_array.") { extern_unk_byte_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_array_base_local.") { field_array_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_chain_local_nest.") { field_chain_local_nest::dispatch(name, args) } else { None })
@@ -2499,6 +2500,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("neighbour_store_spelling.") { neighbour_store_spelling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("neighbour_symbol_rebase.") { neighbour_symbol_rebase::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_byte_base_swap.") { nested_byte_base_swap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("nested_else_disjunction.") { nested_else_disjunction::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_eq_zero_flag_to_or_return_one.") { nested_eq_zero_flag_to_or_return_one::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_guard_repairs.") { nested_guard_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_row_address_stage.") { nested_row_address_stage::dispatch(name, args) } else { None })
@@ -2879,6 +2881,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("ternary_result_branches.") { ternary_result_branches::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tested_load_else_copy.") { tested_load_else_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tested_pointer_argument.") { tested_pointer_argument::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("trailing_call_into_arms.") { trailing_call_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("triangle_arm_calls.") { triangle_arm_calls::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tv_type_switch.") { tv_type_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("twin_store_hoist_unwrap.") { twin_store_hoist_unwrap::dispatch(name, args) } else { None })
