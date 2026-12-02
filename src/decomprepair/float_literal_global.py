@@ -40,7 +40,8 @@ from .integer_repair_support import edit, view
 FAMILY = 'float_literal_global'
 FAMILIES = (FAMILY,)
 
-LIMIT = 8  # symbols per function (each a child; the combination is one more)
+LIMIT = 8  # symbols with a child of their own; the combination takes every qualifying symbol
+SCAN = 256  # symbols looked at per function (a 3,047-instruction renderer reads 85 pool floats)
 MIN_EXPONENT, MAX_EXPONENT = -32, 32
 _IDENT = r'[A-Za-z_]\w*'
 
@@ -207,7 +208,7 @@ def variants(source, name, header='', asm='', words=None):
         return []
     outside = _blank(source[:part.opening]) + ' ' + _blank(source[part.end:])
     edits, holders = [], []
-    for symbol in sorted(words)[:64]:
+    for symbol in sorted(words)[:SCAN]:
         if not re.fullmatch(_IDENT, str(symbol)) or symbol == name:
             continue
         text = literal(words[symbol])
@@ -233,9 +234,9 @@ def variants(source, name, header='', asm='', words=None):
         if len(uses) > len(declarations):
             continue
         edits.append([(start, end, text) for start, end in spans])
-        if len(edits) >= LIMIT:
-            break
-    out = [(FAMILY, edit(source, one)) for one in edits] + [(FAMILY, edit(source, one)) for one in holders]
+    # One child per symbol for the first LIMIT; the combination takes them all. An SN GCC 2.8.1 N64 renderer of 3,047
+    # instructions read 85 pool floats: the first eight alone moved little, all 85 together took 83374 -> 80830 (-mfp32).
+    out = [(FAMILY, edit(source, one)) for one in edits[:LIMIT]] + [(FAMILY, edit(source, one)) for one in holders[:LIMIT]]
     if len(edits) > 1:
         out.append((FAMILY, edit(source, [item for one in edits for item in one])))
     return list(dict.fromkeys(out))
