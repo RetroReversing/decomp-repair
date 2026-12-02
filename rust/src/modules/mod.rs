@@ -731,6 +731,7 @@ pub mod loaded_byte_repairs;
 pub mod loaded_pointee_width;
 pub mod loaded_pointer_reuse_repairs;
 pub mod loaded_search_fold;
+pub mod loaded_stack_arguments;
 pub mod loaded_value_compound;
 pub mod local_element_read_sign;
 pub mod local_flow;
@@ -2363,6 +2364,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loaded_pointee_width.") { loaded_pointee_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loaded_pointer_reuse_repairs.") { loaded_pointer_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loaded_search_fold.") { loaded_search_fold::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loaded_stack_arguments.") { loaded_stack_arguments::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loaded_value_compound.") { loaded_value_compound::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_element_read_sign.") { local_element_read_sign::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_flow.") { local_flow::dispatch(name, args) } else { None })
