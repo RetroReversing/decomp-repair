@@ -649,6 +649,7 @@ pub mod loop_bound_pointer;
 pub mod loop_bound_pointer_local;
 pub mod loop_bound_record_read;
 pub mod loop_carried_temp_copy;
+pub mod loop_chain_cursor_split;
 pub mod loop_condition_invariant_set;
 pub mod loop_condition_literal_local;
 pub mod loop_constant_holder;
@@ -1210,6 +1211,7 @@ pub mod store_temp_inline;
 pub mod store_value_first_repairs;
 pub mod stored_address_write;
 pub mod stored_field_local_value;
+pub mod stored_field_reread;
 pub mod stored_pointer_read_repairs;
 pub mod stored_return_value_repairs;
 pub mod stored_stack_run;
@@ -1483,6 +1485,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &linked_list_node_match_walk::REPAIR_META,
         &linked_list_unlink_advance_order::REPAIR_META,
         &local_pair_struct_stack::REPAIR_META,
+        &loop_chain_cursor_split::REPAIR_META,
         &loop_constant_pin::REPAIR_META,
         &loop_dec_after_tail_call::REPAIR_META,
         &loop_head_invariant_copy::REPAIR_META,
@@ -1548,6 +1551,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &store_group_constant_fence::REPAIR_META,
         &store_run_fence_base::REPAIR_META,
         &store_target_order::REPAIR_META,
+        &stored_field_reread::REPAIR_META,
         &strip_param_in_alias::REPAIR_META,
         &switch_case_break_to_return::REPAIR_META,
         &typed_global_array_promote::REPAIR_META,
@@ -2225,6 +2229,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_bound_pointer_local.") { loop_bound_pointer_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_bound_record_read.") { loop_bound_record_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_carried_temp_copy.") { loop_carried_temp_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_chain_cursor_split.") { loop_chain_cursor_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_condition_invariant_set.") { loop_condition_invariant_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_condition_literal_local.") { loop_condition_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_constant_holder.") { loop_constant_holder::dispatch(name, args) } else { None })
@@ -2784,6 +2789,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("store_value_first_repairs.") { store_value_first_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_address_write.") { stored_address_write::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_field_local_value.") { stored_field_local_value::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stored_field_reread.") { stored_field_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_pointer_read_repairs.") { stored_pointer_read_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_return_value_repairs.") { stored_return_value_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_stack_run.") { stored_stack_run::dispatch(name, args) } else { None })
