@@ -8,6 +8,7 @@ from decomprepair import _rust_core, registry
 SRC = pathlib.Path(registry.__file__).parent
 
 RUST_ONLY_MODULES = (
+    "unsigned_conversion_width",
     "add_assign_operand_order",
     "add_base_after_offset_const",
     "adjacent_byte_load_swap",
