@@ -7,8 +7,10 @@
 //! `translation[2] = -(z * k);` before `translation[2] = -15000.0f;`, and only
 //! `{ f32 *t = translation; t[2] = -15000.0f; }` kept it in our compile.
 //!
-//!     a[2] = x;              a[2] = x;
-//!     a[2] = y;      ->      { __typeof__(&a[0]) _p = a; _p[2] = y; }
+//! ```text
+//! a[2] = x;              a[2] = x;
+//! a[2] = y;      ->      { __typeof__(&a[0]) _p = a; _p[2] = y; }
+//! ```
 //!
 //! Only adjacent statements with the same `name[index]` left side are rewritten, one pair per child.
 
