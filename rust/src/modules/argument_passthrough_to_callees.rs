@@ -200,7 +200,7 @@ pub fn written(body: &[char], parameter: &[char]) -> bool {
         || re(&format!(r"&\s*{n}\b")).search(body, 0).is_some()
 }
 
-fn prototyped(callee: &[char], text: &[char]) -> bool {
+pub fn prototyped(callee: &[char], text: &[char]) -> bool {
     re(&format!(r"\b{}\s*\(([^()]*)\)\s*;", esc(callee))).find_all(text).iter().any(|f| !strip(group(text, f, 1)).is_empty())
 }
 

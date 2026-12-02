@@ -1437,6 +1437,7 @@ pub mod signed_table_pointer_read;
 pub mod single_local_copy_inline;
 pub mod sink_float_constant_past_call;
 pub mod skip_join_loop_wrapper;
+pub mod skipped_register_parameter;
 pub mod slot_helper_repairs;
 pub mod slot_row_index;
 pub mod slot_scalar_records;
@@ -3199,6 +3200,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("single_local_copy_inline.") { single_local_copy_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sink_float_constant_past_call.") { sink_float_constant_past_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("skip_join_loop_wrapper.") { skip_join_loop_wrapper::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("skipped_register_parameter.") { skipped_register_parameter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("slot_helper_repairs.") { slot_helper_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("slot_row_index.") { slot_row_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("slot_scalar_records.") { slot_scalar_records::dispatch(name, args) } else { None })
