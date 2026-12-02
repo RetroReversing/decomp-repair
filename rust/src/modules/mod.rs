@@ -1190,6 +1190,7 @@ pub mod rejected_branch_default;
 pub mod relay_copy_fold;
 pub mod reloaded_global_repairs;
 pub mod relocated_byte_table;
+pub mod remainder_in_place;
 pub mod remask_volatile;
 pub mod renamed_callee_refresh;
 pub mod reorder_shared_label_cases;
@@ -2805,6 +2806,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("relay_copy_fold.") { relay_copy_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reloaded_global_repairs.") { reloaded_global_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relocated_byte_table.") { relocated_byte_table::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("remainder_in_place.") { remainder_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("remask_volatile.") { remask_volatile::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("renamed_callee_refresh.") { renamed_callee_refresh::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reorder_shared_label_cases.") { reorder_shared_label_cases::dispatch(name, args) } else { None })
