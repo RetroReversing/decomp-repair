@@ -222,6 +222,7 @@ pub mod captured_control_repairs;
 pub mod captured_index_repairs;
 pub mod captured_repairs;
 pub mod carried_store_arms_repairs;
+pub mod case_guard_arm_swap;
 pub mod case_head_empty_loop;
 pub mod case_label_copies;
 pub mod case_local_narrow;
@@ -1535,6 +1536,7 @@ pub mod stride_typed_arrays;
 pub mod strided_element_record;
 pub mod strided_record_cursor;
 pub mod strided_table_loop;
+pub mod stripped_call_arguments;
 pub mod struct_retype_raw_offsets;
 pub mod struct_store_raw_offsets;
 pub mod structure_return_repairs;
@@ -1994,6 +1996,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("captured_index_repairs.") { captured_index_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("captured_repairs.") { captured_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("carried_store_arms_repairs.") { carried_store_arms_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("case_guard_arm_swap.") { case_guard_arm_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_head_empty_loop.") { case_head_empty_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_label_copies.") { case_label_copies::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("case_local_narrow.") { case_local_narrow::dispatch(name, args) } else { None })
@@ -3303,6 +3306,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("strided_element_record.") { strided_element_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("strided_record_cursor.") { strided_record_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("strided_table_loop.") { strided_table_loop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stripped_call_arguments.") { stripped_call_arguments::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("struct_retype_raw_offsets.") { struct_retype_raw_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("struct_store_raw_offsets.") { struct_store_raw_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("structure_return_repairs.") { structure_return_repairs::dispatch(name, args) } else { None })

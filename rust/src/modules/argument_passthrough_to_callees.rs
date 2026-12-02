@@ -16,9 +16,9 @@ const FAMILY: &str = "argument_passthrough_to_callees";
 const LIMIT: usize = 4;
 const IDENT: &str = r"[A-Za-z_]\w*";
 const REGISTERS: [&str; 4] = ["$a0", "$a1", "$a2", "$a3"];
-const STORES: [&str; 12] = ["sb", "sh", "sw", "sd", "swl", "swr", "sdl", "sdr", "swc1", "sdc1", "sc", "scd"];
-const NO_WRITE_EXTRA: [&str; 17] = ["nop", "mult", "multu", "div", "divu", "dmult", "dmultu", "ddiv", "ddivu", "mtlo", "mthi", "mtc1", "dmtc1", "ctc1", "teq", "tne", "break"];
-const NO_WRITE_EXTRA2: [&str; 3] = ["syscall", "cache", "sync"];
+pub const STORES: [&str; 12] = ["sb", "sh", "sw", "sd", "swl", "swr", "sdl", "sdr", "swc1", "sdc1", "sc", "scd"];
+pub const NO_WRITE_EXTRA: [&str; 17] = ["nop", "mult", "multu", "div", "divu", "dmult", "dmultu", "ddiv", "ddivu", "mtlo", "mthi", "mtc1", "dmtc1", "ctc1", "teq", "tne", "break"];
+pub const NO_WRITE_EXTRA2: [&str; 3] = ["syscall", "cache", "sync"];
 
 fn ch(s: &str) -> Text {
     s.chars().collect()
