@@ -34,6 +34,8 @@ RUST_ONLY_MODULES = (
     "dead_pointer_arm_temp",
     "arm_goto_tail_outline",
     "label_if_goto_copy",
+    "dead_local_reuse",
+    "leaf_block_staging",
     "join_call_into_arms",
     "preheader_local_inline",
     "shared_index_row_split",

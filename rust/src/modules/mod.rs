@@ -586,6 +586,8 @@ pub mod jump_table_missing_cases;
 pub mod jutil;
 pub mod label_entry_initializer_repairs;
 pub mod label_if_goto_copy;
+pub mod dead_local_reuse;
+pub mod leaf_block_staging;
 pub mod labeled_store_scope;
 pub mod large_switch_drafts;
 pub mod last_byte_mask_repairs;
@@ -1458,6 +1460,8 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &indirect_list_unlink_order::REPAIR_META,
         &inline_global_loop_bound::REPAIR_META,
         &inplace_scratch_param_alias::REPAIR_META,
+        &dead_local_reuse::REPAIR_META,
+        &leaf_block_staging::REPAIR_META,
         &join_call_into_arms::REPAIR_META,
         &jump_table_missing_cases::REPAIR_META,
         &label_if_goto_copy::REPAIR_META,
@@ -2142,6 +2146,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("jump_table_missing_cases.") { jump_table_missing_cases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("label_entry_initializer_repairs.") { label_entry_initializer_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("label_if_goto_copy.") { label_if_goto_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("dead_local_reuse.") { dead_local_reuse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("leaf_block_staging.") { leaf_block_staging::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("labeled_store_scope.") { labeled_store_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("large_switch_drafts.") { large_switch_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("last_byte_mask_repairs.") { last_byte_mask_repairs::dispatch(name, args) } else { None })
