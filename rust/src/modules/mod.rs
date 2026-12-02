@@ -586,6 +586,7 @@ pub mod guard_flag_spill_shapes;
 pub mod guard_load_before_overwrite;
 pub mod guard_load_order;
 pub mod guard_load_split;
+pub mod guard_loop_table_pointer;
 pub mod guard_member_copy;
 pub mod guard_over_for;
 pub mod guard_reread_getter;
@@ -2257,6 +2258,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guard_load_before_overwrite.") { guard_load_before_overwrite::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_load_order.") { guard_load_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_load_split.") { guard_load_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guard_loop_table_pointer.") { guard_loop_table_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_member_copy.") { guard_member_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_over_for.") { guard_over_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_reread_getter.") { guard_reread_getter::dispatch(name, args) } else { None })
