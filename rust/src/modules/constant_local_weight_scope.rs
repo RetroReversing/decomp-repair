@@ -83,6 +83,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut output = Vec::new();
     let mut count = 0;
     let mut candidates: Vec<usize> = Vec::new();
+    let mut fenced: Vec<usize> = Vec::new();
+    let mut depth = 0;
     for (k, line) in clean.iter().enumerate() {
         let t = line.trim();
         if k + 1 == clean.len() && t == "}" {
@@ -94,6 +96,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             if !fence && !one_line {
                 return vec![];
             }
+            depth += (t == "do {") as i32 - (t == "} while (0);") as i32;
             continue;
         }
         if !t.ends_with(';') || t.starts_with("return") || !t.contains('=') || t.contains("==") {
@@ -112,6 +115,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             break;
         }
         candidates.push(k);
+        if depth > 0 {
+            fenced.push(k);
+        }
     }
     let wrap = |k: usize, deep: usize| -> String {
         let indent: String = lines[k].chars().take_while(|c| c.is_whitespace()).collect();
@@ -127,22 +133,47 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         child.extend(source[part.end - 1..].iter());
         output.push((cs(FAMILY), child));
     };
-    for &k in &candidates {
-        for deep in 1..=2 {
-            emit(&[(k, deep)], &mut output);
+    // Most likely first, since a chain judges a few children of every family per round: the stores inside a
+    // fence (two deep first: `x6C = one` there was the camera initialiser's 55 -> 30), then a constant's set one
+    // deep with a statement naming the constant set just before it (its rival for the register; the set of
+    // `ke` and a store of `kd` together were its 30 -> 0, either alone no better), then every other single, then
+    // the set with any other constant's statement.
+    let mut done: Vec<Vec<(usize, usize)>> = Vec::new();
+    let mut offer = |edits: Vec<(usize, usize)>, output: &mut Vec<(Vec<char>, Vec<char>)>| {
+        if !done.contains(&edits) {
+            emit(&edits, output);
+            done.push(edits);
+        }
+    };
+    for &k in &fenced {
+        offer(vec![(k, 2)], &mut output);
+        offer(vec![(k, 1)], &mut output);
+    }
+    let constant_sets: Vec<(usize, String)> = candidates
+        .iter()
+        .filter_map(|&k| set(clean[k]).filter(|(l, _)| constants.contains(&l)).map(|(l, _)| (k, l)))
+        .collect();
+    let plain_use = |j: usize, local: &str| {
+        words(clean[j].trim()).contains(&local) && set(clean[j]).map(|(l, _)| !constants.contains(&&l)).unwrap_or(true)
+    };
+    for (at, (k, local)) in constant_sets.iter().enumerate() {
+        let Some((_, rival)) = at.checked_sub(1).map(|r| &constant_sets[r]) else { continue };
+        for &j in &candidates {
+            if j != *k && plain_use(j, rival) && !words(clean[j].trim()).contains(&local.as_str()) {
+                offer(vec![(*k, 1), (j, 1)], &mut output);
+            }
         }
     }
-    // a constant's set one deep with one statement naming another constant (and not it) one deep: two rivals'
-    // weights moved together, where either alone can score worse (the camera initialiser's last 30)
     for &k in &candidates {
-        let Some((local, _)) = set(clean[k]) else { continue };
-        if !constants.contains(&&local) {
-            continue;
+        for deep in 1..=2 {
+            offer(vec![(k, deep)], &mut output);
         }
+    }
+    for (k, local) in &constant_sets {
         for &j in &candidates {
             let names = words(clean[j].trim());
-            if j != k && !names.contains(&local.as_str()) && set(clean[j]).map(|(l, _)| !constants.contains(&&l)).unwrap_or(true) {
-                emit(&[(k, 1), (j, 1)], &mut output);
+            if j != *k && !names.contains(&local.as_str()) && set(clean[j]).map(|(l, _)| !constants.contains(&&l)).unwrap_or(true) {
+                offer(vec![(*k, 1), (j, 1)], &mut output);
             }
         }
     }
@@ -173,6 +204,9 @@ mod tests {
         assert!(texts.iter().any(|t| t.contains("    do { kd = 0x1388; } while (0);\n")));
         assert!(texts.iter().any(|t| t.contains("    do { o->x94 = kd; } while (0);\n")));
         assert!(texts.iter().all(|t| !t.contains("do { o->x10")));
+        // the fenced store first, two deep; then kd's set with the store naming `one`, the constant set before it
+        assert!(texts[0].contains("    do { do { o->x6C = one; } while (0); } while (0);\n"), "{}", texts[0]);
+        assert!(texts[2].contains("    do { kd = 0x1388; } while (0);\n") && texts[2].contains("    do { o->x6C = one; } while (0);\n"), "{}", texts[2]);
         assert!(texts.iter().any(|t| t.contains("    do { kd = 0x1388; } while (0);\n") && t.contains("    do { do { o->x6C = one; } while (0); } while (0);\n") == false && t.contains("    do { o->x6C = one; } while (0);\n")));
         assert_eq!(texts.len(), 8 + 2);
     }
