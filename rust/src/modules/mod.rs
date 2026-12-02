@@ -251,6 +251,7 @@ pub mod compare_narrow_move;
 pub mod compare_operand_stage;
 pub mod compare_run_for_break;
 pub mod compare_temp_cascade_inline;
+pub mod compare_tree_arm_order;
 pub mod compare_tree_default_switch;
 pub mod compare_tree_shared_label;
 pub mod compare_tree_switch_repairs;
@@ -1943,6 +1944,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("compare_operand_stage.") { compare_operand_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_run_for_break.") { compare_run_for_break::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_temp_cascade_inline.") { compare_temp_cascade_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compare_tree_arm_order.") { compare_tree_arm_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_tree_default_switch.") { compare_tree_default_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_tree_shared_label.") { compare_tree_shared_label::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compare_tree_switch_repairs.") { compare_tree_switch_repairs::dispatch(name, args) } else { None })
