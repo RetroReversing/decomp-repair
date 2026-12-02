@@ -957,6 +957,7 @@ pub mod measured_record_pointer_update;
 pub mod measured_record_ramp;
 pub mod measured_region_search;
 pub mod measured_relocated_indices;
+pub mod measured_relocated_lifetimes;
 pub mod measured_reset_loops;
 pub mod measured_ring_global_capture;
 pub mod measured_saved_global;
@@ -2611,6 +2612,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_record_ramp.") { measured_record_ramp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_region_search.") { measured_region_search::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_relocated_indices.") { measured_relocated_indices::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_relocated_lifetimes.") { measured_relocated_lifetimes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_reset_loops.") { measured_reset_loops::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_ring_global_capture.") { measured_ring_global_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_saved_global.") { measured_saved_global::dispatch(name, args) } else { None })
