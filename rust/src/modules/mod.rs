@@ -232,6 +232,7 @@ pub mod consecutive_postincrement;
 pub mod const_arm_conditional_set;
 pub mod const_init_sink_to_branch;
 pub mod const_read_repairs;
+pub mod constant_assignment_run_reverse;
 pub mod constant_between_division;
 pub mod constant_bound_local;
 pub mod constant_chain_swap;
@@ -255,6 +256,7 @@ pub mod continue_step_guard;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
 pub mod copy_back_repairs;
+pub mod copy_chain_fence;
 pub mod copy_compare_fence;
 pub mod copy_pair_read_switch;
 pub mod copy_sink_after_call_repairs;
@@ -575,6 +577,7 @@ pub mod join_store_else_copy;
 pub mod join_store_into_leaves;
 pub mod join_store_split_repairs;
 pub mod joined_call_arm_split;
+pub mod jump_table_missing_cases;
 pub mod jutil;
 pub mod label_entry_initializer_repairs;
 pub mod label_if_goto_copy;
@@ -652,6 +655,7 @@ pub mod loop_goto_form;
 pub mod loop_guard_pointer_sink;
 pub mod loop_guard_storage_repairs;
 pub mod loop_head_base_set;
+pub mod loop_head_invariant_copy;
 pub mod loop_head_volatile_ptr_reload;
 pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
@@ -662,12 +666,12 @@ pub mod loop_literal_local;
 pub mod loop_liveness;
 pub mod loop_params_entry_copy;
 pub mod loop_pointer_index_split;
-pub mod loop_head_invariant_copy;
 pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
 pub mod loop_returns_joined_result;
 pub mod loop_role_rename;
 pub mod loop_shape_repairs;
+pub mod loop_statement_bound_fence;
 pub mod loop_storage_shapes;
 pub mod loop_table_index_local;
 pub mod loop_table_local;
@@ -1076,7 +1080,6 @@ pub mod sequential_cursor_split;
 pub mod settile_clamp_locals;
 pub mod shared_address_split;
 pub mod shared_arm_duplicate;
-pub mod copy_chain_fence;
 pub mod shared_assignment_inline;
 pub mod shared_constant_store_repairs;
 pub mod shared_decrement_in_place;
@@ -1399,7 +1402,9 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &commute_float_sum_before_integer_store::REPAIR_META,
         &consecutive_f32_field_copies_to_s32::REPAIR_META,
         &const_init_sink_to_branch::REPAIR_META,
+        &constant_assignment_run_reverse::REPAIR_META,
         &constant_local_weight_scope::REPAIR_META,
+        &copy_chain_fence::REPAIR_META,
         &countdown_pre_decrement_guard::REPAIR_META,
         &cpp_ctor_malloc_this_collapse::REPAIR_META,
         &cursor_fn_table_dispatch::REPAIR_META,
@@ -1443,6 +1448,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &indirect_list_unlink_order::REPAIR_META,
         &inline_global_loop_bound::REPAIR_META,
         &inplace_scratch_param_alias::REPAIR_META,
+        &jump_table_missing_cases::REPAIR_META,
         &label_if_goto_copy::REPAIR_META,
         &linear_3d_index_term_order::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
@@ -1451,9 +1457,10 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &local_pair_struct_stack::REPAIR_META,
         &loop_constant_pin::REPAIR_META,
         &loop_dec_after_tail_call::REPAIR_META,
+        &loop_head_invariant_copy::REPAIR_META,
         &loop_head_volatile_ptr_reload::REPAIR_META,
         &loop_pointer_index_split::REPAIR_META,
-        &loop_head_invariant_copy::REPAIR_META,
+        &loop_statement_bound_fence::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
         &m2c_field_addr_to_extern::REPAIR_META,
         &m2c_field_ptr_add_byte_type::REPAIR_META,
@@ -1492,7 +1499,6 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &same_offset_u8_wide_const_store::REPAIR_META,
         &same_offset_word_then_byte_store::REPAIR_META,
         &shared_arm_duplicate::REPAIR_META,
-        &copy_chain_fence::REPAIR_META,
         &shared_index_row_split::REPAIR_META,
         &signed_byte_const_to_u8::REPAIR_META,
         &signed_pow2_div_shift_assign_collapse::REPAIR_META,
@@ -1772,6 +1778,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("const_arm_conditional_set.") { const_arm_conditional_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("const_init_sink_to_branch.") { const_init_sink_to_branch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("const_read_repairs.") { const_read_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("constant_assignment_run_reverse.") { constant_assignment_run_reverse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_between_division.") { constant_between_division::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_bound_local.") { constant_bound_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_chain_swap.") { constant_chain_swap::dispatch(name, args) } else { None })
@@ -1795,6 +1802,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("conversion_local_inline.") { conversion_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_drop.") { copy_back_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_repairs.") { copy_back_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("copy_chain_fence.") { copy_chain_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_compare_fence.") { copy_compare_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_pair_read_switch.") { copy_pair_read_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_sink_after_call_repairs.") { copy_sink_after_call_repairs::dispatch(name, args) } else { None })
@@ -2114,6 +2122,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("join_store_into_leaves.") { join_store_into_leaves::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_store_split_repairs.") { join_store_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("joined_call_arm_split.") { joined_call_arm_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("jump_table_missing_cases.") { jump_table_missing_cases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("label_entry_initializer_repairs.") { label_entry_initializer_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("label_if_goto_copy.") { label_if_goto_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("labeled_store_scope.") { labeled_store_scope::dispatch(name, args) } else { None })
@@ -2190,6 +2199,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_guard_pointer_sink.") { loop_guard_pointer_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_guard_storage_repairs.") { loop_guard_storage_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_head_base_set.") { loop_head_base_set::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_head_invariant_copy.") { loop_head_invariant_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_head_volatile_ptr_reload.") { loop_head_volatile_ptr_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_index_cast_strip.") { loop_index_cast_strip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_index_inline_guard.") { loop_index_inline_guard::dispatch(name, args) } else { None })
@@ -2199,12 +2209,12 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_liveness.") { loop_liveness::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_params_entry_copy.") { loop_params_entry_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_pointer_index_split.") { loop_pointer_index_split::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("loop_head_invariant_copy.") { loop_head_invariant_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_preheader_role_reuse.") { loop_preheader_role_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_repairs.") { loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_returns_joined_result.") { loop_returns_joined_result::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_role_rename.") { loop_role_rename::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_shape_repairs.") { loop_shape_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_statement_bound_fence.") { loop_statement_bound_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_storage_shapes.") { loop_storage_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_table_index_local.") { loop_table_index_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_table_local.") { loop_table_local::dispatch(name, args) } else { None })
@@ -2612,7 +2622,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("settile_clamp_locals.") { settile_clamp_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_address_split.") { shared_address_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_arm_duplicate.") { shared_arm_duplicate::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("copy_chain_fence.") { copy_chain_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_assignment_inline.") { shared_assignment_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_constant_store_repairs.") { shared_constant_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_decrement_in_place.") { shared_decrement_in_place::dispatch(name, args) } else { None })
