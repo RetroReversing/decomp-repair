@@ -1259,6 +1259,7 @@ pub mod rmw_user_local_steps;
 pub mod rotated_cursor_inline;
 pub mod round_up_steps;
 pub mod row_loop_param_copies;
+pub mod row_major_table;
 pub mod row_pointer_inline;
 pub mod row_subscript_repairs;
 pub mod running_total_cursor;
@@ -2914,6 +2915,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("rotated_cursor_inline.") { rotated_cursor_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("round_up_steps.") { round_up_steps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_loop_param_copies.") { row_loop_param_copies::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("row_major_table.") { row_major_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_pointer_inline.") { row_pointer_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_subscript_repairs.") { row_subscript_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("running_total_cursor.") { running_total_cursor::dispatch(name, args) } else { None })
