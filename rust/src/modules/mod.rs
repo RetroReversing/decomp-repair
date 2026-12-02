@@ -734,6 +734,7 @@ pub mod inline_param_byte_copy;
 pub mod inline_param_width;
 pub mod inline_reused_float_expression;
 pub mod inline_scheduling_repairs;
+pub mod inner_loop_invariant_inline;
 pub mod inode_cache_drafts;
 pub mod inplace_field_copy;
 pub mod int_global_array_read;
@@ -2517,6 +2518,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("inline_param_width.") { inline_param_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_reused_float_expression.") { inline_reused_float_expression::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_scheduling_repairs.") { inline_scheduling_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("inner_loop_invariant_inline.") { inner_loop_invariant_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inode_cache_drafts.") { inode_cache_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inplace_field_copy.") { inplace_field_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("int_global_array_read.") { int_global_array_read::dispatch(name, args) } else { None })
