@@ -44,6 +44,7 @@ RUST_ONLY_MODULES = (
     "table_scan_indexed_for",
     "byte_local_compare_widen",
     "dead_backedge_label",
+    "latch_chain_repairs",
     "global_update_weight_split",
     "store_run_fence_base",
     "dead_float_extend_keep",
