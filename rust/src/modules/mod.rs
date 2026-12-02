@@ -1510,6 +1510,7 @@ pub mod switch_byte_mask;
 pub mod switch_case_order_repairs;
 pub mod switch_case_tail_goto;
 pub mod switch_constant_dispatch;
+pub mod switch_copy_retarget;
 pub mod switch_dead_exit_strip;
 pub mod switch_default_if_repairs;
 pub mod switch_default_join_skip;
@@ -3228,6 +3229,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("switch_case_order_repairs.") { switch_case_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_case_tail_goto.") { switch_case_tail_goto::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_constant_dispatch.") { switch_constant_dispatch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_copy_retarget.") { switch_copy_retarget::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_dead_exit_strip.") { switch_dead_exit_strip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_default_if_repairs.") { switch_default_if_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_default_join_skip.") { switch_default_join_skip::dispatch(name, args) } else { None })
