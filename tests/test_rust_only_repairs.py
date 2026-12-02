@@ -35,6 +35,7 @@ RUST_ONLY_MODULES = (
     "scaled_argument_local_split",
     "arm_goto_tail_outline",
     "label_if_goto_copy",
+    "return_chain_repairs",
     "dead_local_reuse",
     "leaf_block_staging",
     "join_call_into_arms",
