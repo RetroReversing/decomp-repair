@@ -596,6 +596,7 @@ pub mod goto_ladder_then_else;
 pub mod goto_load_increment_copy;
 pub mod goto_load_weight;
 pub mod goto_loop_exit_scope;
+pub mod goto_loop_invariants;
 pub mod goto_loop_repairs;
 pub mod goto_or_loop;
 pub mod goto_paths_written_out;
@@ -2338,6 +2339,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("goto_load_increment_copy.") { goto_load_increment_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_load_weight.") { goto_load_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_loop_exit_scope.") { goto_loop_exit_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_loop_invariants.") { goto_loop_invariants::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_loop_repairs.") { goto_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_or_loop.") { goto_or_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_paths_written_out.") { goto_paths_written_out::dispatch(name, args) } else { None })
