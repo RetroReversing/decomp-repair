@@ -795,6 +795,7 @@ pub mod loop_table_index_local;
 pub mod loop_table_local;
 pub mod loop_table_slot_pointers;
 pub mod loop_tail_update_order_repairs;
+pub mod loop_top_cursor_copy;
 pub mod loop_top_label_repairs;
 pub mod loop_top_test_scope;
 pub mod loop_vector_shapes;
@@ -2416,6 +2417,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_table_local.") { loop_table_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_table_slot_pointers.") { loop_table_slot_pointers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_tail_update_order_repairs.") { loop_tail_update_order_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_top_cursor_copy.") { loop_top_cursor_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_top_label_repairs.") { loop_top_label_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_top_test_scope.") { loop_top_test_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_vector_shapes.") { loop_vector_shapes::dispatch(name, args) } else { None })

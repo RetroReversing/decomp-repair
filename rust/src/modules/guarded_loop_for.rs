@@ -26,7 +26,7 @@ fn full(p: &str) -> crate::pyre::Regex {
 }
 
 /// `_names(text, name)`: spans of `name` as a word that is no member access.
-fn names(text: &[char], name: &[char]) -> Vec<(usize, usize)> {
+pub fn names(text: &[char], name: &[char]) -> Vec<(usize, usize)> {
     let member = re(r"(?:->|\.)\s*$");
     re(&format!(r"\b{}\b", esc(name)))
         .find_all(text)
