@@ -1230,6 +1230,7 @@ pub mod structure_return_repairs;
 pub mod subscript_row_stage;
 pub mod subtable_base_offset;
 pub mod sum_before_store_run;
+pub mod swap_temp_batch;
 pub mod switch_arm_accumulate;
 pub mod switch_arm_tail_hoist;
 pub mod switch_bias_unfold;
@@ -1562,6 +1563,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &store_target_order::REPAIR_META,
         &stored_field_reread::REPAIR_META,
         &strip_param_in_alias::REPAIR_META,
+        &swap_temp_batch::REPAIR_META,
         &switch_case_break_to_return::REPAIR_META,
         &trailing_call_into_arms::REPAIR_META,
         &typed_global_array_promote::REPAIR_META,
@@ -2818,6 +2820,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("subscript_row_stage.") { subscript_row_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("subtable_base_offset.") { subtable_base_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sum_before_store_run.") { sum_before_store_run::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("swap_temp_batch.") { swap_temp_batch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_arm_accumulate.") { switch_arm_accumulate::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_arm_tail_hoist.") { switch_arm_tail_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_bias_unfold.") { switch_bias_unfold::dispatch(name, args) } else { None })
