@@ -881,6 +881,7 @@ pub mod named_symbol_block_copy;
 pub mod narrow_call_result_stage;
 pub mod narrow_call_widen;
 pub mod narrow_chains;
+pub mod narrow_compare_zero_term;
 pub mod narrow_copy_reuse;
 pub mod narrow_copy_source_swap;
 pub mod narrow_negate_multiply;
@@ -1514,6 +1515,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &mask_shift_for_byte_stores::REPAIR_META,
         &member_test_local::REPAIR_META,
         &mips_break_code::REPAIR_META,
+        &narrow_compare_zero_term::REPAIR_META,
         &narrow_return_deref_type::REPAIR_META,
         &negated_bitop_split_inplace::REPAIR_META,
         &nested_else_disjunction::REPAIR_META,
@@ -2478,6 +2480,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("narrow_call_result_stage.") { narrow_call_result_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_call_widen.") { narrow_call_widen::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_chains.") { narrow_chains::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("narrow_compare_zero_term.") { narrow_compare_zero_term::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_copy_reuse.") { narrow_copy_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_copy_source_swap.") { narrow_copy_source_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_negate_multiply.") { narrow_negate_multiply::dispatch(name, args) } else { None })
