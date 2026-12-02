@@ -356,6 +356,7 @@ pub mod debug_assembler_layout;
 pub mod debug_boundary_repairs;
 pub mod debug_initializer_repairs;
 pub mod decision_address_repairs;
+pub mod declaration_scope_sink_repairs;
 pub mod decoded_byte_repairs;
 pub mod default_alias_label_reset;
 pub mod default_arm_goto;
@@ -2011,6 +2012,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("debug_boundary_repairs.") { debug_boundary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("debug_initializer_repairs.") { debug_initializer_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("decision_address_repairs.") { decision_address_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("declaration_scope_sink_repairs.") { declaration_scope_sink_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("decoded_byte_repairs.") { decoded_byte_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_alias_label_reset.") { default_alias_label_reset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_arm_goto.") { default_arm_goto::dispatch(name, args) } else { None })
