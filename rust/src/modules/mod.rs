@@ -1272,6 +1272,7 @@ pub mod rebase_identity_strip;
 pub mod recomputed_offset_for_loop;
 pub mod record_field_array;
 pub mod record_first_field_width;
+pub mod record_init_shapes;
 pub mod record_lifetime_repairs;
 pub mod record_member_plain;
 pub mod record_row_member;
@@ -3031,6 +3032,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("recomputed_offset_for_loop.") { recomputed_offset_for_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_field_array.") { record_field_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_first_field_width.") { record_first_field_width::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("record_init_shapes.") { record_init_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_lifetime_repairs.") { record_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_member_plain.") { record_member_plain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_row_member.") { record_row_member::dispatch(name, args) } else { None })
