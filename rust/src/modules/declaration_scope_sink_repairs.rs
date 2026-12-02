@@ -18,7 +18,7 @@ fn st(t: &[char]) -> String {
     t.iter().collect()
 }
 
-fn blocks(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
+pub fn blocks(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
     let (mut stack, mut found) = (vec![], vec![]);
     for index in opening..end.min(clean.len()) {
         if clean[index] == '{' {
@@ -31,7 +31,7 @@ fn blocks(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
     found
 }
 
-fn innermost(blocks: &[(usize, usize)], positions: &[usize]) -> Option<(usize, usize)> {
+pub fn innermost(blocks: &[(usize, usize)], positions: &[usize]) -> Option<(usize, usize)> {
     let mut best: Option<(usize, usize)> = None;
     for &b in blocks {
         if positions.iter().all(|&p| b.0 < p && p < b.1) && best.is_none_or(|x| b.1 - b.0 < x.1 - x.0) {

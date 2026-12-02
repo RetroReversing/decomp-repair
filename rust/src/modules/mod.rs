@@ -1311,6 +1311,7 @@ pub mod shared_address_split;
 pub mod shared_assignment_inline;
 pub mod shared_constant_store_repairs;
 pub mod shared_coordinate_index;
+pub mod shared_copy_local_split;
 pub mod shared_decrement_in_place;
 pub mod shared_exit_guard_return;
 pub mod shared_float_equality_ladder;
@@ -2978,6 +2979,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_assignment_inline.") { shared_assignment_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_constant_store_repairs.") { shared_constant_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_coordinate_index.") { shared_coordinate_index::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_copy_local_split.") { shared_copy_local_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_decrement_in_place.") { shared_decrement_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_exit_guard_return.") { shared_exit_guard_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_float_equality_ladder.") { shared_float_equality_ladder::dispatch(name, args) } else { None })
