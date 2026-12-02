@@ -46,6 +46,7 @@ RUST_ONLY_MODULES = (
     "dead_backedge_label",
     "latch_chain_repairs",
     "join_spelling_repairs",
+    "shift_pair_statements",
     "global_update_weight_split",
     "store_run_fence_base",
     "dead_float_extend_keep",
