@@ -358,6 +358,7 @@ pub mod debug_assembler_layout;
 pub mod debug_boundary_repairs;
 pub mod debug_initializer_repairs;
 pub mod decision_address_repairs;
+pub mod declaration_scope_hoist;
 pub mod declaration_scope_sink_repairs;
 pub mod decoded_byte_repairs;
 pub mod default_alias_label_reset;
@@ -1348,6 +1349,7 @@ pub mod shifted_byte_temp_narrow;
 pub mod shifted_factor_product;
 pub mod shifted_operand_locals;
 pub mod short_counter_loop_repairs;
+pub mod sibling_block_locals;
 pub mod sibling_constant_holder;
 pub mod sibling_return_store;
 pub mod sibling_symbol_offset_read;
@@ -2033,6 +2035,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("debug_boundary_repairs.") { debug_boundary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("debug_initializer_repairs.") { debug_initializer_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("decision_address_repairs.") { decision_address_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("declaration_scope_hoist.") { declaration_scope_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("declaration_scope_sink_repairs.") { declaration_scope_sink_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("decoded_byte_repairs.") { decoded_byte_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_alias_label_reset.") { default_alias_label_reset::dispatch(name, args) } else { None })
@@ -3019,6 +3022,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shifted_factor_product.") { shifted_factor_product::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shifted_operand_locals.") { shifted_operand_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("short_counter_loop_repairs.") { short_counter_loop_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("sibling_block_locals.") { sibling_block_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_constant_holder.") { sibling_constant_holder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_return_store.") { sibling_return_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_symbol_offset_read.") { sibling_symbol_offset_read::dispatch(name, args) } else { None })
