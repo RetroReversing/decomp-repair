@@ -362,9 +362,6 @@ pub mod extern_char_array_to_ptr_array;
 pub mod extern_ptr_to_array;
 pub mod extern_unk_addr_plus_offset_to_s8;
 pub mod extern_unk_byte_array;
-pub mod flag_toggle_polarity;
-pub mod scalar_global_low_view;
-pub mod unk_symbol_byte_offset;
 pub mod far_record_members;
 pub mod field_array_base_local;
 pub mod field_chain_local_nest;
@@ -387,6 +384,7 @@ pub mod flag_local_negated_mask;
 pub mod flag_positive_and;
 pub mod flag_returns_repairs;
 pub mod flag_table_byte_read;
+pub mod flag_toggle_polarity;
 pub mod flag_word_bitfield_repairs;
 pub mod flat_member_subscript;
 pub mod flatten_inverted_if_ladder;
@@ -480,6 +478,7 @@ pub mod global_test_value_local;
 pub mod goto_exit_tail_copy;
 pub mod goto_increment_store_inline;
 pub mod goto_join_result_return;
+pub mod goto_ladder_joined_if;
 pub mod goto_ladder_then_else;
 pub mod goto_load_increment_copy;
 pub mod goto_load_weight;
@@ -1085,6 +1084,7 @@ pub mod s16_store_sign_extend;
 pub mod same_offset_u8_wide_const_store;
 pub mod same_offset_word_then_byte_store;
 pub mod saved_register_argument_repairs;
+pub mod scalar_global_low_view;
 pub mod scalar_reload_volatile_repairs;
 pub mod scaled_argument_local_split;
 pub mod scaled_byte_table;
@@ -1327,6 +1327,7 @@ pub mod unguarded_do_for;
 pub mod union_overhang_trim;
 pub mod unit_term_product;
 pub mod unk_array_f32_literal_to_f32;
+pub mod unk_symbol_byte_offset;
 pub mod unknown32_float_repairs;
 pub mod unknown_symbol_offset_repairs;
 pub mod unmangle_sentinel_search_loop;
@@ -1471,8 +1472,6 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &extern_unk_byte_array::REPAIR_META,
         &field_index_stage_above_stores::REPAIR_META,
         &flag_toggle_polarity::REPAIR_META,
-        &scalar_global_low_view::REPAIR_META,
-        &unk_symbol_byte_offset::REPAIR_META,
         &float_cast_int_deref_to_float_deref::REPAIR_META,
         &float_cmp_flag_pair_to_bitwise::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
@@ -1492,6 +1491,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &global_guard_load_above_field_store::REPAIR_META,
         &global_struct_wrap::REPAIR_META,
         &goto_exit_tail_copy::REPAIR_META,
+        &goto_ladder_joined_if::REPAIR_META,
         &guard_tail_repairs::REPAIR_META,
         &held_global_ptr_missing_deref::REPAIR_META,
         &hex_float_bits_to_f32_literal::REPAIR_META,
@@ -1562,6 +1562,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &s16_store_sign_extend::REPAIR_META,
         &same_offset_u8_wide_const_store::REPAIR_META,
         &same_offset_word_then_byte_store::REPAIR_META,
+        &scalar_global_low_view::REPAIR_META,
         &scaled_argument_local_split::REPAIR_META,
         &shared_arm_duplicate::REPAIR_META,
         &shared_index_row_split::REPAIR_META,
@@ -1595,6 +1596,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &u32_to_f32_sqrtf_collapse::REPAIR_META,
         &u8_to_s8_u16_return::REPAIR_META,
         &unk_array_f32_literal_to_f32::REPAIR_META,
+        &unk_symbol_byte_offset::REPAIR_META,
         &unmangle_sentinel_search_loop::REPAIR_META,
         &unsigned_conversion_width::REPAIR_META,
         &vec3_const_y_store_order::REPAIR_META,
@@ -1977,9 +1979,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("extern_ptr_to_array.") { extern_ptr_to_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_unk_addr_plus_offset_to_s8.") { extern_unk_addr_plus_offset_to_s8::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_unk_byte_array.") { extern_unk_byte_array::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("flag_toggle_polarity.") { flag_toggle_polarity::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("scalar_global_low_view.") { scalar_global_low_view::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("unk_symbol_byte_offset.") { unk_symbol_byte_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_array_base_local.") { field_array_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_chain_local_nest.") { field_chain_local_nest::dispatch(name, args) } else { None })
@@ -2002,6 +2001,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("flag_positive_and.") { flag_positive_and::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_returns_repairs.") { flag_returns_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_table_byte_read.") { flag_table_byte_read::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("flag_toggle_polarity.") { flag_toggle_polarity::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_word_bitfield_repairs.") { flag_word_bitfield_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flat_member_subscript.") { flat_member_subscript::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flatten_inverted_if_ladder.") { flatten_inverted_if_ladder::dispatch(name, args) } else { None })
@@ -2095,6 +2095,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("goto_exit_tail_copy.") { goto_exit_tail_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_increment_store_inline.") { goto_increment_store_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_join_result_return.") { goto_join_result_return::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_ladder_joined_if.") { goto_ladder_joined_if::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_ladder_then_else.") { goto_ladder_then_else::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_load_increment_copy.") { goto_load_increment_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_load_weight.") { goto_load_weight::dispatch(name, args) } else { None })
@@ -2697,6 +2698,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("same_offset_u8_wide_const_store.") { same_offset_u8_wide_const_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("same_offset_word_then_byte_store.") { same_offset_word_then_byte_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("saved_register_argument_repairs.") { saved_register_argument_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scalar_global_low_view.") { scalar_global_low_view::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_reload_volatile_repairs.") { scalar_reload_volatile_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_argument_local_split.") { scaled_argument_local_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_byte_table.") { scaled_byte_table::dispatch(name, args) } else { None })
@@ -2939,6 +2941,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("union_overhang_trim.") { union_overhang_trim::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unit_term_product.") { unit_term_product::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unk_array_f32_literal_to_f32.") { unk_array_f32_literal_to_f32::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("unk_symbol_byte_offset.") { unk_symbol_byte_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unknown32_float_repairs.") { unknown32_float_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unknown_symbol_offset_repairs.") { unknown_symbol_offset_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unmangle_sentinel_search_loop.") { unmangle_sentinel_search_loop::dispatch(name, args) } else { None })
