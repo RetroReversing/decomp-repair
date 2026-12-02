@@ -369,6 +369,7 @@ pub mod cursor_load_before_advance;
 pub mod cursor_lockstep_fold;
 pub mod cursor_offset_rebase;
 pub mod cursor_read_after_store;
+pub mod cursor_record_postfix;
 pub mod dead_counter_cast_copy;
 pub mod dead_local_constant_compare;
 pub mod dead_local_stage_repairs;
@@ -2130,6 +2131,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("cursor_lockstep_fold.") { cursor_lockstep_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_offset_rebase.") { cursor_offset_rebase::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_read_after_store.") { cursor_read_after_store::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("cursor_record_postfix.") { cursor_record_postfix::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_counter_cast_copy.") { dead_counter_cast_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_local_constant_compare.") { dead_local_constant_compare::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_local_stage_repairs.") { dead_local_stage_repairs::dispatch(name, args) } else { None })
