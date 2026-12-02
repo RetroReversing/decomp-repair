@@ -21,6 +21,8 @@ RUST_ONLY_MODULES = (
     "reuse_staged_paired_result",
     "snapshot_copy_chain",
     "store_group_constant_fence",
+    "store_target_order",
+    "constant_local_weight_scope",
     "store_run_fence_base",
     "dead_float_extend_keep",
     "else_head_goto_copy",
