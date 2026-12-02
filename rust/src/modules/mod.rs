@@ -1372,6 +1372,7 @@ pub mod staged_store_rise;
 pub mod staged_sum_scope;
 pub mod stale_load_reread;
 pub mod stale_symbol_pointer;
+pub mod statement_interleave;
 pub mod statement_macro_expand;
 pub mod statement_slide;
 pub mod statement_tree_switch;
@@ -3008,6 +3009,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("staged_sum_scope.") { staged_sum_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stale_load_reread.") { stale_load_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stale_symbol_pointer.") { stale_symbol_pointer::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("statement_interleave.") { statement_interleave::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_macro_expand.") { statement_macro_expand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_slide.") { statement_slide::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_tree_switch.") { statement_tree_switch::dispatch(name, args) } else { None })
