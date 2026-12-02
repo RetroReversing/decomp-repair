@@ -578,6 +578,8 @@ pub mod joined_call_arm_split;
 pub mod jutil;
 pub mod label_entry_initializer_repairs;
 pub mod label_if_goto_copy;
+pub mod preheader_local_inline;
+pub mod join_call_into_arms;
 pub mod labeled_store_scope;
 pub mod large_switch_drafts;
 pub mod last_byte_mask_repairs;
@@ -1443,6 +1445,8 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &inline_global_loop_bound::REPAIR_META,
         &inplace_scratch_param_alias::REPAIR_META,
         &label_if_goto_copy::REPAIR_META,
+        &preheader_local_inline::REPAIR_META,
+        &join_call_into_arms::REPAIR_META,
         &linear_3d_index_term_order::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &linked_list_node_match_walk::REPAIR_META,
@@ -2114,6 +2118,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("joined_call_arm_split.") { joined_call_arm_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("label_entry_initializer_repairs.") { label_entry_initializer_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("label_if_goto_copy.") { label_if_goto_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("preheader_local_inline.") { preheader_local_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("join_call_into_arms.") { join_call_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("labeled_store_scope.") { labeled_store_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("large_switch_drafts.") { large_switch_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("last_byte_mask_repairs.") { last_byte_mask_repairs::dispatch(name, args) } else { None })
