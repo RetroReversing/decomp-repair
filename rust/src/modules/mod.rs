@@ -57,6 +57,7 @@ pub mod arm_pointer_update_inline;
 pub mod arm_result_into_addend;
 pub mod arm_result_local;
 pub mod arm_role_local_merge;
+pub mod arm_scratch_repairs;
 pub mod arm_store_sink;
 pub mod arm_value_sink;
 pub mod arm_variable_share;
@@ -1411,6 +1412,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &adjacent_word_load_swap::REPAIR_META,
         &alloc_store_then_reload_local::REPAIR_META,
         &arm_goto_tail_outline::REPAIR_META,
+        &arm_scratch_repairs::REPAIR_META,
         &array_scan_cursor_reuse::REPAIR_META,
         &big_endian_narrow_read_type::REPAIR_META,
         &bitwise_and_cmp_to_logical_and::REPAIR_META,
@@ -1655,6 +1657,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_result_into_addend.") { arm_result_into_addend::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_result_local.") { arm_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_role_local_merge.") { arm_role_local_merge::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_scratch_repairs.") { arm_scratch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_store_sink.") { arm_store_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_value_sink.") { arm_value_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_variable_share.") { arm_variable_share::dispatch(name, args) } else { None })
