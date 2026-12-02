@@ -36,11 +36,11 @@ fn signature(source: &[char], clean: &[char], opening: usize, name: &[char]) -> 
     if end < fend {
         return None;
     }
-    let param = re(r"\s*(?:(?:const|volatile|struct|union|unsigned|signed)\s+)*[A-Za-z_]\w*[\s*]+arg(\d{1,2})\s*");
+    let param = re(r"(?:\s*(?:(?:const|volatile|struct|union|unsigned|signed)\s+)*[A-Za-z_]\w*[\s*]+arg(\d{1,2})\s*)\Z");
     let floating = re(r"\b(?:float|double|f32|f64)\b");
     let (mut pieces, mut indices) = (vec![], vec![]);
     for piece in slice(source, fend, end).split(|&c| c == ',') {
-        let m = param.match_at(piece, 0).filter(|m| m[1] == Some(piece.len()))?;
+        let m = param.match_at(piece, 0)?;
         if !piece.contains(&'*') && floating.search(piece, 0).is_some() {
             return None;
         }

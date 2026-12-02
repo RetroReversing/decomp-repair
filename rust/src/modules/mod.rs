@@ -438,6 +438,7 @@ pub mod else_if_arm_swap;
 pub mod else_if_chain_switch;
 pub mod else_if_guard_thread;
 pub mod else_tail_into_arms;
+pub mod entry_argument_restore;
 pub mod entry_base_init_repairs;
 pub mod entry_constant_local;
 pub mod entry_default_constant_returns;
@@ -691,6 +692,7 @@ pub mod helper_call_expand;
 pub mod helper_live_arguments;
 pub mod high_half_halfword;
 pub mod hoisted_constant_loop_scope;
+pub mod hoisted_invariant_inline;
 pub mod hold_field_ladder;
 pub mod identical_arm_collapse_repairs;
 pub mod identical_arm_scope;
@@ -2207,6 +2209,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("else_if_chain_switch.") { else_if_chain_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_if_guard_thread.") { else_if_guard_thread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_tail_into_arms.") { else_tail_into_arms::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("entry_argument_restore.") { entry_argument_restore::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_base_init_repairs.") { entry_base_init_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_constant_local.") { entry_constant_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_default_constant_returns.") { entry_default_constant_returns::dispatch(name, args) } else { None })
@@ -2460,6 +2463,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("helper_live_arguments.") { helper_live_arguments::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("high_half_halfword.") { high_half_halfword::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hoisted_constant_loop_scope.") { hoisted_constant_loop_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("hoisted_invariant_inline.") { hoisted_invariant_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hold_field_ladder.") { hold_field_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("identical_arm_collapse_repairs.") { identical_arm_collapse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("identical_arm_scope.") { identical_arm_scope::dispatch(name, args) } else { None })
