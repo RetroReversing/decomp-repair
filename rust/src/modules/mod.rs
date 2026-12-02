@@ -22,6 +22,7 @@ pub mod address_indexed_global;
 pub mod address_local_scope_sink;
 pub mod address_param_copy_repairs;
 pub mod address_store_value_read;
+pub mod address_taken_local;
 pub mod address_taken_snapshot_split;
 pub mod adjacent_array_store_order;
 pub mod adjacent_cast_store_swap;
@@ -1724,6 +1725,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("address_local_scope_sink.") { address_local_scope_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("address_param_copy_repairs.") { address_param_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("address_store_value_read.") { address_store_value_read::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("address_taken_local.") { address_taken_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("address_taken_snapshot_split.") { address_taken_snapshot_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_array_store_order.") { adjacent_array_store_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_cast_store_swap.") { adjacent_cast_store_swap::dispatch(name, args) } else { None })

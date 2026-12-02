@@ -42,7 +42,7 @@ fn split_words(t: &[char]) -> Vec<Text> {
 }
 
 /// `_declaration(line)`: the match (groups: indent 1, type 2, gap 3, name 4, init 5) or `None`.
-fn declaration(line: &[char]) -> Option<Caps> {
+pub fn declaration(line: &[char]) -> Option<Caps> {
     let m = decl_re().match_at(line, 0)?;
     let words = split_words(group(line, &m, 2));
     if words.iter().any(|w| is_keyword(&st(w)) || st(w) == "const" || st(w) == "volatile") {
