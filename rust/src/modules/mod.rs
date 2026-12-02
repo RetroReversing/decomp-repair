@@ -62,6 +62,7 @@ pub mod arm_result_local;
 pub mod arm_role_local_merge;
 pub mod arm_scratch_merge;
 pub mod arm_store_sink;
+pub mod arm_symbol_copy_tail;
 pub mod arm_value_sink;
 pub mod arm_variable_share;
 pub mod array_address_rebase;
@@ -1699,6 +1700,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_role_local_merge.") { arm_role_local_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_scratch_merge.") { arm_scratch_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_store_sink.") { arm_store_sink::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_symbol_copy_tail.") { arm_symbol_copy_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_value_sink.") { arm_value_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_variable_share.") { arm_variable_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_address_rebase.") { array_address_rebase::dispatch(name, args) } else { None })
