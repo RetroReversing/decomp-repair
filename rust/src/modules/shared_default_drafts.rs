@@ -47,7 +47,7 @@ fn split_ws(t: &[char]) -> Vec<Text> {
 }
 
 /// `_instructions(asm)`: the code lines and the label of each line index.
-fn instructions(asm: &[char]) -> R<(Vec<Text>, BTreeMap<Text, usize>)> {
+pub fn instructions(asm: &[char]) -> R<(Vec<Text>, BTreeMap<Text, usize>)> {
     let text = abi_register_names(asm).ok_or(())?;
     let mut lines: Vec<Text> = vec![];
     let mut labels: BTreeMap<Text, usize> = BTreeMap::new();
