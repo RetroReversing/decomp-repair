@@ -880,6 +880,7 @@ pub mod macro_scope_weight;
 pub mod magic_high_divide;
 pub mod mask_helper_return_width;
 pub mod mask_in_place;
+pub mod mask_local_retype;
 pub mod mask_local_twice_set;
 pub mod mask_reread_pointer_stage;
 pub mod masked_byte_pair_repairs;
@@ -2609,6 +2610,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("magic_high_divide.") { magic_high_divide::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_helper_return_width.") { mask_helper_return_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_in_place.") { mask_in_place::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("mask_local_retype.") { mask_local_retype::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_local_twice_set.") { mask_local_twice_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mask_reread_pointer_stage.") { mask_reread_pointer_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_byte_pair_repairs.") { masked_byte_pair_repairs::dispatch(name, args) } else { None })
