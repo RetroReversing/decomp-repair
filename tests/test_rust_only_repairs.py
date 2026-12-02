@@ -20,6 +20,7 @@ RUST_ONLY_MODULES = (
     "cursor_unwrap_load_before_advance",
     "reuse_staged_paired_result",
     "snapshot_copy_chain",
+    "store_group_constant_fence",
     "store_run_fence_base",
     "dead_float_extend_keep",
     "else_head_goto_copy",
