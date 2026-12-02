@@ -181,6 +181,7 @@ pub mod case_split_repairs;
 pub mod cast_reads_narrow;
 pub mod cast_scalar_global_array_decl;
 pub mod chain_load_scope;
+pub mod chain_tail_repairs;
 pub mod chained_assignment_split;
 pub mod chained_float_field_store;
 pub mod channel_status_drafts;
@@ -1431,6 +1432,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &call_result_reuse::REPAIR_META,
         &callee_prototype_evidence::REPAIR_META,
         &cast_scalar_global_array_decl::REPAIR_META,
+        &chain_tail_repairs::REPAIR_META,
         &chained_float_field_store::REPAIR_META,
         &clamp_signed_bitmask_to_if::REPAIR_META,
         &commute_float_sum_before_integer_store::REPAIR_META,
@@ -1783,6 +1785,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("cast_reads_narrow.") { cast_reads_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cast_scalar_global_array_decl.") { cast_scalar_global_array_decl::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chain_load_scope.") { chain_load_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("chain_tail_repairs.") { chain_tail_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chained_assignment_split.") { chained_assignment_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chained_float_field_store.") { chained_float_field_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("channel_status_drafts.") { channel_status_drafts::dispatch(name, args) } else { None })
