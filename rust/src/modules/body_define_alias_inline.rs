@@ -1,8 +1,10 @@
 //! Rust-only repair: `#define A B` aliases between two locals inside a function body, written out.
 //!
-//!     void *var_s1_2;                          (declaration dropped)
-//!     #define var_s1_2 temp_v0_7       ->      (line dropped)
-//!     var_s1_2 = f();                          temp_v0_7 = f();
+//! ```text
+//! void *var_s1_2;                          (declaration dropped)
+//! #define var_s1_2 temp_v0_7       ->      (line dropped)
+//! var_s1_2 = f();                          temp_v0_7 = f();
+//! ```
 //!
 //! Search scaffolding sometimes merges m2c's locals with in-body `#define` lines. They change nothing the compiler
 //! sees, but a `#` inside the body hides the function from every family that reads it through `view` (most of the
@@ -17,7 +19,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "body_define_alias_inline",
     families: &["body_define_alias_inline"],
     needs: &["source", "name"],
-    order: 5,
+    order: 6,
     lanes: &["draft", "beam", "local"],
     archs: &[],
     directives: false,
