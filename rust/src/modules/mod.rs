@@ -512,6 +512,7 @@ pub mod float_zero_store_chain;
 pub mod floating_initializers;
 pub mod focused_lifetime_repairs;
 pub mod folded_entry_fence;
+pub mod folded_shift_quotient;
 pub mod folded_zero_flag;
 pub mod for_continue_do_while;
 pub mod for_header_companion_index;
@@ -2190,6 +2191,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("floating_initializers.") { floating_initializers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("focused_lifetime_repairs.") { focused_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("folded_entry_fence.") { folded_entry_fence::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("folded_shift_quotient.") { folded_shift_quotient::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("folded_zero_flag.") { folded_zero_flag::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("for_continue_do_while.") { for_continue_do_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("for_header_companion_index.") { for_header_companion_index::dispatch(name, args) } else { None })
