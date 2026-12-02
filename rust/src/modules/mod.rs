@@ -35,6 +35,7 @@ pub mod allocation_weight_combination;
 pub mod allocator_call_guards;
 pub mod allocator_shape_repairs;
 pub mod alternating_rmw_locals;
+pub mod argument_above_store;
 pub mod argument_comma_store;
 pub mod argument_loop_split;
 pub mod argument_mask_repairs;
@@ -1789,6 +1790,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("allocator_call_guards.") { allocator_call_guards::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocator_shape_repairs.") { allocator_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("alternating_rmw_locals.") { alternating_rmw_locals::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("argument_above_store.") { argument_above_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_comma_store.") { argument_comma_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_loop_split.") { argument_loop_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_mask_repairs.") { argument_mask_repairs::dispatch(name, args) } else { None })
