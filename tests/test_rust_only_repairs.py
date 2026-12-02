@@ -106,6 +106,8 @@ RUST_ONLY_MODULES = (
     "for_loop_cursor_param_copy",
     "gfx_packet_postinc_cursor",
     "cursor_advanced_base_store",
+    "nested_else_disjunction",
+    "trailing_call_into_arms",
     "m2c_gbi_chain_cmd",
     "dead_index_walk_local",
     "loop_chain_cursor_split",
