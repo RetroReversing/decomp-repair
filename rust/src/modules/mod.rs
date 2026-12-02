@@ -440,6 +440,7 @@ pub mod global_byte_run_struct;
 pub mod global_command_run;
 pub mod global_copy_forward;
 pub mod global_fntable_float_cursor_dispatch;
+pub mod global_guard_load_above_field_store;
 pub mod global_guard_load_early;
 pub mod global_identity_repairs;
 pub mod global_index_staged;
@@ -569,6 +570,7 @@ pub mod invariant_shift_local;
 pub mod inverted_clamp_store_arms;
 pub mod irregular_case_repairs;
 pub mod jal_sequence_order;
+pub mod join_call_into_arms;
 pub mod join_clamp_sum_repairs;
 pub mod join_copy_arm_anchor;
 pub mod join_copy_sink_repairs;
@@ -581,8 +583,6 @@ pub mod jump_table_missing_cases;
 pub mod jutil;
 pub mod label_entry_initializer_repairs;
 pub mod label_if_goto_copy;
-pub mod preheader_local_inline;
-pub mod join_call_into_arms;
 pub mod labeled_store_scope;
 pub mod large_switch_drafts;
 pub mod last_byte_mask_repairs;
@@ -976,6 +976,7 @@ pub mod post_loop_counter_stage;
 pub mod postinc_copy_merge;
 pub mod postinc_copy_split;
 pub mod postincrement_after_test;
+pub mod preheader_local_inline;
 pub mod preheader_order_repairs;
 pub mod preincrement_before_test;
 pub mod private_record_padding;
@@ -1439,6 +1440,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &gfx_packet_postinc_cursor::REPAIR_META,
         &gfx_struct_store_ascending_order::REPAIR_META,
         &global_fntable_float_cursor_dispatch::REPAIR_META,
+        &global_guard_load_above_field_store::REPAIR_META,
         &global_struct_wrap::REPAIR_META,
         &held_global_ptr_missing_deref::REPAIR_META,
         &hex_float_bits_to_f32_literal::REPAIR_META,
@@ -1450,10 +1452,9 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &indirect_list_unlink_order::REPAIR_META,
         &inline_global_loop_bound::REPAIR_META,
         &inplace_scratch_param_alias::REPAIR_META,
+        &join_call_into_arms::REPAIR_META,
         &jump_table_missing_cases::REPAIR_META,
         &label_if_goto_copy::REPAIR_META,
-        &preheader_local_inline::REPAIR_META,
-        &join_call_into_arms::REPAIR_META,
         &linear_3d_index_term_order::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &linked_list_node_match_walk::REPAIR_META,
@@ -1487,6 +1488,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &param_void_ptr_alias_local::REPAIR_META,
         &pointer_stride_descale::REPAIR_META,
         &polling_global_volatile_do_while::REPAIR_META,
+        &preheader_local_inline::REPAIR_META,
         &ptr_add_int_cast_commute::REPAIR_META,
         &ptr_int_addu_cast_swap::REPAIR_META,
         &ptr_preinc_before_call_to_index::REPAIR_META,
@@ -1989,6 +1991,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_command_run.") { global_command_run::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_copy_forward.") { global_copy_forward::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_fntable_float_cursor_dispatch.") { global_fntable_float_cursor_dispatch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_guard_load_above_field_store.") { global_guard_load_above_field_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_guard_load_early.") { global_guard_load_early::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_identity_repairs.") { global_identity_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_index_staged.") { global_index_staged::dispatch(name, args) } else { None })
@@ -2118,6 +2121,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("inverted_clamp_store_arms.") { inverted_clamp_store_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("irregular_case_repairs.") { irregular_case_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("jal_sequence_order.") { jal_sequence_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("join_call_into_arms.") { join_call_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_clamp_sum_repairs.") { join_clamp_sum_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_copy_arm_anchor.") { join_copy_arm_anchor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_copy_sink_repairs.") { join_copy_sink_repairs::dispatch(name, args) } else { None })
@@ -2129,8 +2133,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("jump_table_missing_cases.") { jump_table_missing_cases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("label_entry_initializer_repairs.") { label_entry_initializer_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("label_if_goto_copy.") { label_if_goto_copy::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("preheader_local_inline.") { preheader_local_inline::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("join_call_into_arms.") { join_call_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("labeled_store_scope.") { labeled_store_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("large_switch_drafts.") { large_switch_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("last_byte_mask_repairs.") { last_byte_mask_repairs::dispatch(name, args) } else { None })
@@ -2523,6 +2525,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("postinc_copy_merge.") { postinc_copy_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("postinc_copy_split.") { postinc_copy_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("postincrement_after_test.") { postincrement_after_test::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("preheader_local_inline.") { preheader_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("preheader_order_repairs.") { preheader_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("preincrement_before_test.") { preincrement_before_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("private_record_padding.") { private_record_padding::dispatch(name, args) } else { None })
