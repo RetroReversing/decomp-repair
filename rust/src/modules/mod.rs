@@ -1522,6 +1522,7 @@ pub mod stride_typed_arrays;
 pub mod strided_element_record;
 pub mod strided_record_cursor;
 pub mod strided_table_loop;
+pub mod string_walk_index;
 pub mod struct_retype_raw_offsets;
 pub mod struct_store_raw_offsets;
 pub mod structure_return_repairs;
@@ -3276,6 +3277,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("strided_element_record.") { strided_element_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("strided_record_cursor.") { strided_record_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("strided_table_loop.") { strided_table_loop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("string_walk_index.") { string_walk_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("struct_retype_raw_offsets.") { struct_retype_raw_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("struct_store_raw_offsets.") { struct_store_raw_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("structure_return_repairs.") { structure_return_repairs::dispatch(name, args) } else { None })
