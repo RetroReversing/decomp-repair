@@ -368,6 +368,7 @@ pub mod field_chain_local_nest;
 pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_increment_reread;
+pub mod field_index_stage_above_stores;
 pub mod field_load_hoist_repairs;
 pub mod field_mask_defer;
 pub mod field_offsets;
@@ -1445,6 +1446,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &copy_chain_fence::REPAIR_META,
         &countdown_pre_decrement_guard::REPAIR_META,
         &cpp_ctor_malloc_this_collapse::REPAIR_META,
+        &cross_jump_tail_copy::REPAIR_META,
         &cursor_advanced_base_store::REPAIR_META,
         &cursor_fn_table_dispatch::REPAIR_META,
         &cursor_load_before_advance::REPAIR_META,
@@ -1464,6 +1466,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &extern_ptr_to_array::REPAIR_META,
         &extern_unk_addr_plus_offset_to_s8::REPAIR_META,
         &extern_unk_byte_array::REPAIR_META,
+        &field_index_stage_above_stores::REPAIR_META,
         &float_cast_int_deref_to_float_deref::REPAIR_META,
         &float_cmp_flag_pair_to_bitwise::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
@@ -1530,7 +1533,6 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &or_chain_temp_swap::REPAIR_META,
         &or_exit_split::REPAIR_META,
         &overwritten_store_pointer::REPAIR_META,
-        &cross_jump_tail_copy::REPAIR_META,
         &packed_s16_param_widen_to_s32::REPAIR_META,
         &pair_const_float_field_swap::REPAIR_META,
         &param_ptr_dual_base_local::REPAIR_META,
@@ -1887,6 +1889,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("counter_product_cast.") { counter_product_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_resume_loop.") { counter_resume_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cpp_ctor_malloc_this_collapse.") { cpp_ctor_malloc_this_collapse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("cross_jump_tail_copy.") { cross_jump_tail_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("csource.") { csource::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_advance_first.") { cursor_advance_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_advanced_base_store.") { cursor_advanced_base_store::dispatch(name, args) } else { None })
@@ -1974,6 +1977,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("field_extract_scale_split.") { field_extract_scale_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_extract_signed_cast.") { field_extract_signed_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_increment_reread.") { field_increment_reread::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("field_index_stage_above_stores.") { field_index_stage_above_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_load_hoist_repairs.") { field_load_hoist_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_mask_defer.") { field_mask_defer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_offsets.") { field_offsets::dispatch(name, args) } else { None })
@@ -2556,7 +2560,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("out_of_line_guard_repairs.") { out_of_line_guard_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("outer_cursor_entry_copy_repairs.") { outer_cursor_entry_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("overwritten_store_pointer.") { overwritten_store_pointer::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("cross_jump_tail_copy.") { cross_jump_tail_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_s16_param_widen_to_s32.") { packed_s16_param_widen_to_s32::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_word_scheduling.") { packed_word_scheduling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packet_write_stack.") { packet_write_stack::dispatch(name, args) } else { None })
