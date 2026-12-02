@@ -447,6 +447,8 @@ pub mod global_copy_forward;
 pub mod global_fntable_float_cursor_dispatch;
 pub mod global_guard_load_above_field_store;
 pub mod cursor_advanced_base_store;
+pub mod dead_index_walk_local;
+pub mod m2c_gbi_chain_cmd;
 pub mod global_guard_load_early;
 pub mod global_identity_repairs;
 pub mod global_index_staged;
@@ -1456,6 +1458,8 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &global_fntable_float_cursor_dispatch::REPAIR_META,
         &global_guard_load_above_field_store::REPAIR_META,
         &cursor_advanced_base_store::REPAIR_META,
+        &dead_index_walk_local::REPAIR_META,
+        &m2c_gbi_chain_cmd::REPAIR_META,
         &global_struct_wrap::REPAIR_META,
         &held_global_ptr_missing_deref::REPAIR_META,
         &hex_float_bits_to_f32_literal::REPAIR_META,
@@ -2016,6 +2020,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_fntable_float_cursor_dispatch.") { global_fntable_float_cursor_dispatch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_guard_load_above_field_store.") { global_guard_load_above_field_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_advanced_base_store.") { cursor_advanced_base_store::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("dead_index_walk_local.") { dead_index_walk_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("m2c_gbi_chain_cmd.") { m2c_gbi_chain_cmd::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_guard_load_early.") { global_guard_load_early::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_identity_repairs.") { global_identity_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_index_staged.") { global_index_staged::dispatch(name, args) } else { None })

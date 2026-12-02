@@ -105,6 +105,8 @@ RUST_ONLY_MODULES = (
     "for_loop_cursor_param_copy",
     "gfx_packet_postinc_cursor",
     "cursor_advanced_base_store",
+    "m2c_gbi_chain_cmd",
+    "dead_index_walk_local",
     "volatile_publish_cursor_record",
     "global_fntable_float_cursor_dispatch",
     "hoist_field_load_before_ptr_offset",
