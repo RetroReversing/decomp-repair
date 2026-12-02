@@ -13,6 +13,7 @@ RUST_ONLY_MODULES = (
     "statement_shape_repairs",
     "guard_tail_repairs",
     "track_copy_repairs",
+    "chain_tail_repairs",
     "branch_shape_repairs",
     "jump_table_missing_cases",
     "constant_assignment_run_reverse",
