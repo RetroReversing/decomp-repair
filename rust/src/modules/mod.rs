@@ -629,6 +629,7 @@ pub mod loop_carried_temp_copy;
 pub mod loop_condition_invariant_set;
 pub mod loop_condition_literal_local;
 pub mod loop_constant_holder;
+pub mod loop_constant_pin;
 pub mod loop_counter_own;
 pub mod loop_dec_after_tail_call;
 pub mod loop_depth_tie_repairs;
@@ -1421,6 +1422,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &linked_list_node_match_walk::REPAIR_META,
         &linked_list_unlink_advance_order::REPAIR_META,
         &local_pair_struct_stack::REPAIR_META,
+        &loop_constant_pin::REPAIR_META,
         &loop_dec_after_tail_call::REPAIR_META,
         &loop_head_volatile_ptr_reload::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
@@ -2127,6 +2129,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_condition_invariant_set.") { loop_condition_invariant_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_condition_literal_local.") { loop_condition_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_constant_holder.") { loop_constant_holder::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_constant_pin.") { loop_constant_pin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_own.") { loop_counter_own::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_dec_after_tail_call.") { loop_dec_after_tail_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_depth_tie_repairs.") { loop_depth_tie_repairs::dispatch(name, args) } else { None })
