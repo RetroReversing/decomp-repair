@@ -253,6 +253,7 @@ pub mod constant_initializer_staging;
 pub mod constant_local_narrow;
 pub mod constant_local_restore;
 pub mod constant_local_weight_scope;
+pub mod staged_swap32_expression;
 pub mod dead_backedge_label;
 pub mod global_update_weight_split;
 pub mod constant_pointer_repairs;
@@ -1449,6 +1450,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &const_init_sink_to_branch::REPAIR_META,
         &constant_assignment_run_reverse::REPAIR_META,
         &constant_local_weight_scope::REPAIR_META,
+        &staged_swap32_expression::REPAIR_META,
         &dead_backedge_label::REPAIR_META,
         &global_update_weight_split::REPAIR_META,
         &copy_chain_fence::REPAIR_META,
@@ -1875,6 +1877,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("constant_local_narrow.") { constant_local_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_local_restore.") { constant_local_restore::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_local_weight_scope.") { constant_local_weight_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("staged_swap32_expression.") { staged_swap32_expression::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_backedge_label.") { dead_backedge_label::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_update_weight_split.") { global_update_weight_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_pointer_repairs.") { constant_pointer_repairs::dispatch(name, args) } else { None })
