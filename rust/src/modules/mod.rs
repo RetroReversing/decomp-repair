@@ -1192,6 +1192,7 @@ pub mod q_util;
 pub mod quadratic_sign_holder;
 pub mod queue_cursor_index_repairs;
 pub mod quotient_chain_stage;
+pub mod ramp_loop_shapes;
 pub mod range_bound_locals;
 pub mod raw_address_repairs;
 pub mod read_before_assign_repairs;
@@ -2856,6 +2857,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("quadratic_sign_holder.") { quadratic_sign_holder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("queue_cursor_index_repairs.") { queue_cursor_index_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("quotient_chain_stage.") { quotient_chain_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ramp_loop_shapes.") { ramp_loop_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("range_bound_locals.") { range_bound_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("raw_address_repairs.") { raw_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("read_before_assign_repairs.") { read_before_assign_repairs::dispatch(name, args) } else { None })
