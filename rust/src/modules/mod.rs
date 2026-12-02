@@ -38,6 +38,7 @@ pub mod alternating_rmw_locals;
 pub mod argument_comma_store;
 pub mod argument_loop_split;
 pub mod argument_mask_repairs;
+pub mod argument_passthrough_to_callees;
 pub mod argument_spill_tail;
 pub mod argument_weight_scope;
 pub mod arm_accumulate_join;
@@ -1790,6 +1791,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("argument_comma_store.") { argument_comma_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_loop_split.") { argument_loop_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_mask_repairs.") { argument_mask_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("argument_passthrough_to_callees.") { argument_passthrough_to_callees::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_spill_tail.") { argument_spill_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_weight_scope.") { argument_weight_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_accumulate_join.") { arm_accumulate_join::dispatch(name, args) } else { None })
