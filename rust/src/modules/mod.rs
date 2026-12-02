@@ -482,6 +482,7 @@ pub mod fill_extent_locals;
 pub mod filter_switch_cases;
 pub mod fixed_blend_staging;
 pub mod fixed_code_stack;
+pub mod flag_counter_split;
 pub mod flag_default_else;
 pub mod flag_exit_repairs;
 pub mod flag_local_negated_mask;
@@ -2232,6 +2233,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("filter_switch_cases.") { filter_switch_cases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("fixed_blend_staging.") { fixed_blend_staging::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("fixed_code_stack.") { fixed_code_stack::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("flag_counter_split.") { flag_counter_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_default_else.") { flag_default_else::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_exit_repairs.") { flag_exit_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_local_negated_mask.") { flag_local_negated_mask::dispatch(name, args) } else { None })
