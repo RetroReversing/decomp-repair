@@ -1,0 +1,9 @@
+chained_identical_arm_flip
+branch_polarity_repairs
+frame_block_init_order
+comma_gate_plain
+flag_counter_split
+argument_passthrough_to_callees
+symbol_base_repairs
+argument_above_store
+display_cursor_record_repairs
