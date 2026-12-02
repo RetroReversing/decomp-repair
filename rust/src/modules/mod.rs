@@ -665,6 +665,7 @@ pub mod index_zero_in_declaration;
 pub mod indexed_base_records;
 pub mod indexed_record_paired_reads;
 pub mod indexed_record_stores;
+pub mod indexed_record_support;
 pub mod indexed_store_width;
 pub mod indexed_symbol_records;
 pub mod induction_reverse_reduction;
@@ -2333,6 +2334,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("indexed_base_records.") { indexed_base_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_record_paired_reads.") { indexed_record_paired_reads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_record_stores.") { indexed_record_stores::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("indexed_record_support.") { indexed_record_support::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_store_width.") { indexed_store_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_symbol_records.") { indexed_symbol_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("induction_reverse_reduction.") { induction_reverse_reduction::dispatch(name, args) } else { None })
