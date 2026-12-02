@@ -1149,6 +1149,7 @@ pub mod param_copy_halfword;
 pub mod param_cursor_each;
 pub mod param_difference_reuse;
 pub mod param_in_place_update;
+pub mod param_loop_carrier;
 pub mod param_record_view;
 pub mod param_result_carrier_fold;
 pub mod param_working_value;
@@ -2844,6 +2845,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("param_cursor_each.") { param_cursor_each::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_difference_reuse.") { param_difference_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_in_place_update.") { param_in_place_update::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("param_loop_carrier.") { param_loop_carrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_record_view.") { param_record_view::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_result_carrier_fold.") { param_result_carrier_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_working_value.") { param_working_value::dispatch(name, args) } else { None })
