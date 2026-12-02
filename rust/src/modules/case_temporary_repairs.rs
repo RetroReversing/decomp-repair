@@ -29,12 +29,12 @@ fn search_range(r: &Regex, t: &[char], a: usize, b: usize) -> Option<Vec<Option<
     r.search_from(&t[..b.min(t.len())], a, false)
 }
 
-fn depth_at(clean: &[char], start: usize, pos: usize) -> i64 {
+pub fn depth_at(clean: &[char], start: usize, pos: usize) -> i64 {
     let text = slice(clean, start, pos);
     text.iter().filter(|&&c| c == '{').count() as i64 - text.iter().filter(|&&c| c == '}').count() as i64
 }
 
-fn switches(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
+pub fn switches(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
     let mut out = vec![];
     for m in re(r"\bswitch\s*\(").find_all(slice(clean, opening, end)) {
         let at = opening + m[1].unwrap() - 1;
@@ -55,13 +55,13 @@ fn switches(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
     out
 }
 
-struct Group {
-    label: Text,
-    start: usize,
-    end: usize,
+pub struct Group {
+    pub label: Text,
+    pub start: usize,
+    pub end: usize,
 }
 
-fn groups(clean: &[char], body: (usize, usize), nested: &[(usize, usize)]) -> Option<Vec<Group>> {
+pub fn groups(clean: &[char], body: (usize, usize), nested: &[(usize, usize)]) -> Option<Vec<Group>> {
     let (start, finish) = body;
     let goto_label = re_m(r"^[ \t]*(?!(?:case|default)\b)([A-Za-z_]\w*)[ \t]*:(?!:)");
     for m in finditer(&goto_label, clean, start + 1, finish) {
@@ -94,7 +94,7 @@ fn groups(clean: &[char], body: (usize, usize), nested: &[(usize, usize)]) -> Op
     Some(out)
 }
 
-fn eligible(clean: &[char], name: &[char], spans: &[(usize, usize)], outside: &[(usize, usize)]) -> Option<Vec<usize>> {
+pub fn eligible(clean: &[char], name: &[char], spans: &[(usize, usize)], outside: &[(usize, usize)]) -> Option<Vec<usize>> {
     let pattern = mentions(name);
     if outside.iter().any(|&(a, b)| search_range(&pattern, clean, a, b).is_some()) {
         return None;

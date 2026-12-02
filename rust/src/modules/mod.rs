@@ -1517,6 +1517,7 @@ pub mod switch_label_arms;
 pub mod switch_offset_table;
 pub mod switch_range_repairs;
 pub mod switch_range_trim;
+pub mod switch_selector_phase_reuse;
 pub mod switch_shared_tail_chain;
 pub mod switch_table_density;
 pub mod switch_tables;
@@ -3225,6 +3226,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("switch_offset_table.") { switch_offset_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_range_repairs.") { switch_range_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_range_trim.") { switch_range_trim::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_selector_phase_reuse.") { switch_selector_phase_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_shared_tail_chain.") { switch_shared_tail_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_table_density.") { switch_table_density::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_tables.") { switch_tables::dispatch(name, args) } else { None })
