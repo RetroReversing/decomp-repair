@@ -829,6 +829,7 @@ pub mod loop_scaled_index_local;
 pub mod loop_shape_repairs;
 pub mod loop_step_fold;
 pub mod loop_storage_shapes;
+pub mod loop_subscript_base_pointer;
 pub mod loop_table_index_local;
 pub mod loop_table_local;
 pub mod loop_table_slot_pointers;
@@ -2527,6 +2528,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_shape_repairs.") { loop_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_step_fold.") { loop_step_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_storage_shapes.") { loop_storage_shapes::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_subscript_base_pointer.") { loop_subscript_base_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_table_index_local.") { loop_table_index_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_table_local.") { loop_table_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_table_slot_pointers.") { loop_table_slot_pointers::dispatch(name, args) } else { None })
