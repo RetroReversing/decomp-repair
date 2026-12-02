@@ -75,6 +75,7 @@ pub mod arm_symbol_copy_tail;
 pub mod arm_value_sink;
 pub mod arm_variable_share;
 pub mod array_address_rebase;
+pub mod array_cursor_counter;
 pub mod array_index_cursor;
 pub mod array_index_from_one;
 pub mod array_pointer_local_inline;
@@ -1813,6 +1814,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_value_sink.") { arm_value_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_variable_share.") { arm_variable_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_address_rebase.") { array_address_rebase::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("array_cursor_counter.") { array_cursor_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_index_cursor.") { array_index_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_index_from_one.") { array_index_from_one::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_pointer_local_inline.") { array_pointer_local_inline::dispatch(name, args) } else { None })
