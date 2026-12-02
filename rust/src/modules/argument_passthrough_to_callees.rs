@@ -34,7 +34,7 @@ fn conditional(op: &str) -> bool {
     re(r"b(?:eq|ne|lez|gtz|ltz|gez|eqz|nez|c1t|c1f)l?$").match_at(&ch(op), 0).is_some()
 }
 
-fn program(asm: &[char]) -> (Vec<(String, String)>, BTreeMap<String, usize>) {
+pub fn program(asm: &[char]) -> (Vec<(String, String)>, BTreeMap<String, usize>) {
     let mut instructions = vec![];
     let mut labels = BTreeMap::new();
     let label_re = re(r"\s*([.\w$]+):\s*$");
@@ -55,7 +55,7 @@ fn program(asm: &[char]) -> (Vec<(String, String)>, BTreeMap<String, usize>) {
 }
 
 /// The argument registers `op` writes itself, as a bit set over `$a0..$a3`.
-fn kills(op: &str, operands: &str) -> u8 {
+pub fn kills(op: &str, operands: &str) -> u8 {
     if op == "jal" || op == "jalr" || STORES.contains(&op) || NO_WRITE_EXTRA.contains(&op) || NO_WRITE_EXTRA2.contains(&op)
         || conditional(op) || op == "b" || op == "j" || op == "jr"
     {
@@ -145,7 +145,7 @@ pub fn incoming_calls(asm: &[char]) -> R<Vec<(String, u8)>> {
     Ok(incoming_sites(asm)?.into_iter().filter(|(_, s)| s.len() == 1).map(|(c, s)| (c, s[0])).collect())
 }
 
-fn parameters(part: &View) -> Option<Vec<(Text, usize)>> {
+pub fn parameters(part: &View) -> Option<Vec<(Text, usize)>> {
     let head = &part.clean[..part.opening];
     let open = head.iter().rposition(|&c| c == '(')?;
     let closing = head.iter().rposition(|&c| c == ')')?;

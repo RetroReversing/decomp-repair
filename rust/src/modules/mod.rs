@@ -622,6 +622,7 @@ pub mod goto_table_base_hoist;
 pub mod goto_tail_early_exit;
 pub mod goto_tail_order_repairs;
 pub mod goto_tree_range_switch;
+pub mod goto_walk_break;
 pub mod guard_compare_first;
 pub mod guard_conjunct_hoist_split;
 pub mod guard_copy_cse_barrier;
@@ -776,6 +777,7 @@ pub mod later_local_phases;
 pub mod later_local_repairs;
 pub mod later_test_sum_stage;
 pub mod layout_frontiers;
+pub mod leading_argument_widen;
 pub mod leaf_frame_repairs;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
@@ -2389,6 +2391,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("goto_tail_early_exit.") { goto_tail_early_exit::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_tail_order_repairs.") { goto_tail_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_tree_range_switch.") { goto_tree_range_switch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_walk_break.") { goto_walk_break::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_compare_first.") { guard_compare_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_conjunct_hoist_split.") { guard_conjunct_hoist_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_copy_cse_barrier.") { guard_copy_cse_barrier::dispatch(name, args) } else { None })
@@ -2542,6 +2545,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("later_local_repairs.") { later_local_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_test_sum_stage.") { later_test_sum_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("layout_frontiers.") { layout_frontiers::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("leading_argument_widen.") { leading_argument_widen::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("leaf_frame_repairs.") { leaf_frame_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("lifetime_donor_ranking.") { lifetime_donor_ranking::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("lifetime_repairs.") { lifetime_repairs::dispatch(name, args) } else { None })
