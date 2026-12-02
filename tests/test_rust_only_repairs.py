@@ -31,6 +31,7 @@ RUST_ONLY_MODULES = (
     "store_run_fence_base",
     "dead_float_extend_keep",
     "else_head_goto_copy",
+    "arm_goto_tail_outline",
     "label_if_goto_copy",
     "join_call_into_arms",
     "preheader_local_inline",
