@@ -1107,6 +1107,7 @@ pub mod paired_store_chain;
 pub mod parallel_byte_cursors;
 pub mod param_address_local_repairs;
 pub mod param_copy_halfword;
+pub mod param_cursor_each;
 pub mod param_difference_reuse;
 pub mod param_in_place_update;
 pub mod param_result_carrier_fold;
@@ -2739,6 +2740,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("parallel_byte_cursors.") { parallel_byte_cursors::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_address_local_repairs.") { param_address_local_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_copy_halfword.") { param_copy_halfword::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("param_cursor_each.") { param_cursor_each::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_difference_reuse.") { param_difference_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_in_place_update.") { param_in_place_update::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_result_carrier_fold.") { param_result_carrier_fold::dispatch(name, args) } else { None })
