@@ -1506,6 +1506,7 @@ pub mod table_read_statement_slide;
 pub mod table_slot_self_stage;
 pub mod table_sum_subscript;
 pub mod tail_call_arm_repairs;
+pub mod tail_exit_guard_first;
 pub mod tail_return_inline;
 pub mod tail_run_into_arms;
 pub mod tail_shape_repairs;
@@ -3172,6 +3173,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("table_slot_self_stage.") { table_slot_self_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_sum_subscript.") { table_sum_subscript::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_call_arm_repairs.") { tail_call_arm_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("tail_exit_guard_first.") { tail_exit_guard_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_return_inline.") { tail_return_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_run_into_arms.") { tail_run_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_shape_repairs.") { tail_shape_repairs::dispatch(name, args) } else { None })
