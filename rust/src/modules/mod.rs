@@ -122,6 +122,7 @@ pub mod branch_float_call_inline;
 pub mod branch_join_address_local;
 pub mod branch_join_arm_rewrites;
 pub mod branch_layout_repairs;
+pub mod branch_polarity_repairs;
 pub mod branch_scalar_repairs;
 pub mod branch_slot_scope;
 pub mod branch_value_run_sink;
@@ -1870,6 +1871,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("branch_join_address_local.") { branch_join_address_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_join_arm_rewrites.") { branch_join_arm_rewrites::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_layout_repairs.") { branch_layout_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("branch_polarity_repairs.") { branch_polarity_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_scalar_repairs.") { branch_scalar_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_slot_scope.") { branch_slot_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_value_run_sink.") { branch_value_run_sink::dispatch(name, args) } else { None })
