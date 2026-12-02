@@ -1076,6 +1076,7 @@ pub mod sequential_cursor_split;
 pub mod settile_clamp_locals;
 pub mod shared_address_split;
 pub mod shared_arm_duplicate;
+pub mod copy_chain_fence;
 pub mod shared_assignment_inline;
 pub mod shared_constant_store_repairs;
 pub mod shared_decrement_in_place;
@@ -1491,6 +1492,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &same_offset_u8_wide_const_store::REPAIR_META,
         &same_offset_word_then_byte_store::REPAIR_META,
         &shared_arm_duplicate::REPAIR_META,
+        &copy_chain_fence::REPAIR_META,
         &shared_index_row_split::REPAIR_META,
         &signed_byte_const_to_u8::REPAIR_META,
         &signed_pow2_div_shift_assign_collapse::REPAIR_META,
@@ -2610,6 +2612,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("settile_clamp_locals.") { settile_clamp_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_address_split.") { shared_address_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_arm_duplicate.") { shared_arm_duplicate::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("copy_chain_fence.") { copy_chain_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_assignment_inline.") { shared_assignment_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_constant_store_repairs.") { shared_constant_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_decrement_in_place.") { shared_decrement_in_place::dispatch(name, args) } else { None })
