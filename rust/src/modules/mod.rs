@@ -597,6 +597,7 @@ pub mod guarded_do_while_for;
 pub mod guarded_do_while_loop;
 pub mod guarded_empty_switch_case;
 pub mod guarded_goto_loop;
+pub mod guarded_leaf_switch;
 pub mod guarded_loop_for;
 pub mod guarded_loop_repairs;
 pub mod guarded_masked_counter_for;
@@ -2217,6 +2218,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guarded_do_while_loop.") { guarded_do_while_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_empty_switch_case.") { guarded_empty_switch_case::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_goto_loop.") { guarded_goto_loop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guarded_leaf_switch.") { guarded_leaf_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_loop_for.") { guarded_loop_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_loop_repairs.") { guarded_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_masked_counter_for.") { guarded_masked_counter_for::dispatch(name, args) } else { None })
