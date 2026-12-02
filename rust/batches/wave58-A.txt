@@ -1,9 +1,0 @@
-folded_shift_quotient
-priority_tie_declaration_order
-compound_global_update_repairs
-byte_copy_split_weight
-call_carrier_pointer_split
-block_temp_role_merge
-doubled_division_sign
-element_pointer_direct_index
-case_temporary_repairs
