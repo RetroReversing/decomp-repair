@@ -694,6 +694,7 @@ pub mod jal_sequence_order;
 pub mod join_clamp_sum_repairs;
 pub mod join_copy_arm_anchor;
 pub mod join_copy_sink_repairs;
+pub mod join_initializer_sink_repairs;
 pub mod join_skip_width_conflict;
 pub mod join_store_else_copy;
 pub mod join_store_into_leaves;
@@ -2346,6 +2347,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("join_clamp_sum_repairs.") { join_clamp_sum_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_copy_arm_anchor.") { join_copy_arm_anchor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_copy_sink_repairs.") { join_copy_sink_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("join_initializer_sink_repairs.") { join_initializer_sink_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_skip_width_conflict.") { join_skip_width_conflict::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_store_else_copy.") { join_store_else_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_store_into_leaves.") { join_store_into_leaves::dispatch(name, args) } else { None })
