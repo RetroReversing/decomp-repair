@@ -400,6 +400,7 @@ pub mod early_return_tree_switch;
 pub mod element_index_first;
 pub mod element_member_walk;
 pub mod element_pointer_block_head;
+pub mod element_pointer_direct_index;
 pub mod element_read_stage;
 pub mod element_update_repairs;
 pub mod else_arm_copy_split;
@@ -2092,6 +2093,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("element_index_first.") { element_index_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("element_member_walk.") { element_member_walk::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("element_pointer_block_head.") { element_pointer_block_head::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("element_pointer_direct_index.") { element_pointer_direct_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("element_read_stage.") { element_read_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("element_update_repairs.") { element_update_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_arm_copy_split.") { else_arm_copy_split::dispatch(name, args) } else { None })
