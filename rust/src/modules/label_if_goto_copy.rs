@@ -35,7 +35,7 @@ fn s(t: &[char]) -> String {
     t.iter().collect()
 }
 
-fn close_of(clean: &[char], open: usize) -> Option<usize> {
+pub(super) fn close_of(clean: &[char], open: usize) -> Option<usize> {
     let (o, c) = match clean.get(open)? {
         '{' => ('{', '}'),
         '(' => ('(', ')'),
@@ -55,7 +55,7 @@ fn close_of(clean: &[char], open: usize) -> Option<usize> {
     None
 }
 
-fn skip_ws(clean: &[char], mut i: usize) -> usize {
+pub(super) fn skip_ws(clean: &[char], mut i: usize) -> usize {
     while i < clean.len() && clean[i].is_whitespace() {
         i += 1;
     }
@@ -144,7 +144,7 @@ fn closes_if_arm(clean: &[char], close: usize) -> bool {
 
 /// Where control goes on from the end of a statement at `i`: past every `}` that closes an `if`/`else` arm (and the
 /// `else` arms after it), to the next statement or the closing brace of any other block. None when unsure.
-fn landing(clean: &[char], mut i: usize, end: usize) -> Option<usize> {
+pub(super) fn landing(clean: &[char], mut i: usize, end: usize) -> Option<usize> {
     loop {
         i = skip_ws(clean, i);
         if i >= end || clean[i] != '}' || !closes_if_arm(clean, i) {
