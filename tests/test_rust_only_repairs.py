@@ -37,6 +37,7 @@ RUST_ONLY_MODULES = (
     "preheader_local_inline",
     "shared_index_row_split",
     "call_argument_scratch_local",
+    "call_result_local_product",
     "stage_negation_stack_store",
     "stage_signed_shift_count",
     "array_scan_cursor_reuse",
