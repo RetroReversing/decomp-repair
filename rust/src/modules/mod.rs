@@ -106,6 +106,7 @@ pub mod block_held_pointer;
 pub mod block_local_share;
 pub mod block_move_struct_assign;
 pub mod block_register_repairs;
+pub mod block_temp_role_merge;
 pub mod boot_variable_literal;
 pub mod bounded_sentinel_while;
 pub mod branch_call_support;
@@ -1800,6 +1801,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("block_local_share.") { block_local_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_move_struct_assign.") { block_move_struct_assign::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_register_repairs.") { block_register_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("block_temp_role_merge.") { block_temp_role_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("boot_variable_literal.") { boot_variable_literal::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bounded_sentinel_while.") { bounded_sentinel_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_call_support.") { branch_call_support::dispatch(name, args) } else { None })
