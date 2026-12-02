@@ -103,6 +103,7 @@ RUST_ONLY_MODULES = (
     "lwc1_cvt_int_table_load",
     "null_guard_loop_scope",
     "gbi_command_swap",
+    "loop_pointer_index_split",
     "pair_const_float_field_swap",
     "pointer_stride_descale",
     "polling_global_volatile_do_while",
