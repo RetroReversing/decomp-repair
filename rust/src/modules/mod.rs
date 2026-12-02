@@ -825,6 +825,7 @@ pub mod loop_counter_roles_repairs;
 pub mod loop_counter_unify;
 pub mod loop_counter_value_split;
 pub mod loop_depth_tie_repairs;
+pub mod loop_edge_repairs;
 pub mod loop_else_break;
 pub mod loop_entry_reload;
 pub mod loop_exit_assign_sink;
@@ -2579,6 +2580,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_counter_unify.") { loop_counter_unify::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_value_split.") { loop_counter_value_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_depth_tie_repairs.") { loop_depth_tie_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_edge_repairs.") { loop_edge_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_else_break.") { loop_else_break::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_entry_reload.") { loop_entry_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_exit_assign_sink.") { loop_exit_assign_sink::dispatch(name, args) } else { None })
