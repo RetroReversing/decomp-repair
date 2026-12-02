@@ -1467,6 +1467,7 @@ pub mod switch_range_trim;
 pub mod switch_table_density;
 pub mod switch_tables;
 pub mod switch_tail_arm_order;
+pub mod switch_tail_scope_unwrap;
 pub mod switch_variable_split_repairs;
 pub mod switch_weight_ladder;
 pub mod symbol_base_unwrap;
@@ -3115,6 +3116,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("switch_table_density.") { switch_table_density::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_tables.") { switch_tables::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_tail_arm_order.") { switch_tail_arm_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_tail_scope_unwrap.") { switch_tail_scope_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_variable_split_repairs.") { switch_variable_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_weight_ladder.") { switch_weight_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_base_unwrap.") { symbol_base_unwrap::dispatch(name, args) } else { None })
