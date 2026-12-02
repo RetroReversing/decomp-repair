@@ -58,6 +58,7 @@ pub mod arm_invariant_sink;
 pub mod arm_label_share_repairs;
 pub mod arm_local_into_scratch;
 pub mod arm_local_parameter_default;
+pub mod arm_local_return_fold;
 pub mod arm_operand_pre_stage;
 pub mod arm_operand_share;
 pub mod arm_pointer_parameter_copy;
@@ -1803,6 +1804,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_label_share_repairs.") { arm_label_share_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_local_into_scratch.") { arm_local_into_scratch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_local_parameter_default.") { arm_local_parameter_default::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_local_return_fold.") { arm_local_return_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_operand_pre_stage.") { arm_operand_pre_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_operand_share.") { arm_operand_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_pointer_parameter_copy.") { arm_pointer_parameter_copy::dispatch(name, args) } else { None })
