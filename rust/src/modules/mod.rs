@@ -1373,6 +1373,7 @@ pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
 pub mod stack_call_output_repairs;
 pub mod stack_extent_repairs;
+pub mod stack_io_drafts;
 pub mod stack_object_size_repairs;
 pub mod stack_record_repairs;
 pub mod stack_run_array_repairs;
@@ -3031,6 +3032,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stack_byte_loop_base.") { stack_byte_loop_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_call_output_repairs.") { stack_call_output_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_extent_repairs.") { stack_extent_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_io_drafts.") { stack_io_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_object_size_repairs.") { stack_object_size_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_record_repairs.") { stack_record_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_run_array_repairs.") { stack_run_array_repairs::dispatch(name, args) } else { None })
