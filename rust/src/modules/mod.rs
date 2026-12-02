@@ -413,6 +413,7 @@ pub mod dispatch_byte_local;
 pub mod dispatch_fallthrough_switch;
 pub mod dispatch_specialization;
 pub mod display_cursor_record_repairs;
+pub mod display_value_stage;
 pub mod dividend_in_place;
 pub mod dividend_local_stage;
 pub mod division_in_place;
@@ -2177,6 +2178,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("dispatch_fallthrough_switch.") { dispatch_fallthrough_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dispatch_specialization.") { dispatch_specialization::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("display_cursor_record_repairs.") { display_cursor_record_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("display_value_stage.") { display_value_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dividend_in_place.") { dividend_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dividend_local_stage.") { dividend_local_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("division_in_place.") { division_in_place::dispatch(name, args) } else { None })
