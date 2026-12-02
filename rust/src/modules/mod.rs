@@ -241,6 +241,7 @@ pub mod constant_guard_flag;
 pub mod constant_initializer_staging;
 pub mod constant_local_narrow;
 pub mod constant_local_restore;
+pub mod constant_local_weight_scope;
 pub mod constant_pointer_repairs;
 pub mod constant_store_chain;
 pub mod constant_store_early_local;
@@ -1164,13 +1165,14 @@ pub mod store_barrier_read_hoist;
 pub mod store_constant_web;
 pub mod store_expression_forms;
 pub mod store_flag_compare_inline;
+pub mod store_group_constant_fence;
 pub mod store_guard_scope;
 pub mod store_operand_temps;
 pub mod store_reload_volatile;
-pub mod store_group_constant_fence;
 pub mod store_run_fence_base;
 pub mod store_run_load_stage;
 pub mod store_run_post_increment;
+pub mod store_target_order;
 pub mod store_temp_inline;
 pub mod store_value_first_repairs;
 pub mod stored_address_write;
@@ -1378,6 +1380,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &commute_float_sum_before_integer_store::REPAIR_META,
         &consecutive_f32_field_copies_to_s32::REPAIR_META,
         &const_init_sink_to_branch::REPAIR_META,
+        &constant_local_weight_scope::REPAIR_META,
         &countdown_pre_decrement_guard::REPAIR_META,
         &cpp_ctor_malloc_this_collapse::REPAIR_META,
         &cursor_fn_table_dispatch::REPAIR_META,
@@ -1476,6 +1479,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &stage_signed_shift_count::REPAIR_META,
         &store_group_constant_fence::REPAIR_META,
         &store_run_fence_base::REPAIR_META,
+        &store_target_order::REPAIR_META,
         &strip_param_in_alias::REPAIR_META,
         &switch_case_break_to_return::REPAIR_META,
         &typed_global_array_promote::REPAIR_META,
@@ -1745,6 +1749,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("constant_initializer_staging.") { constant_initializer_staging::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_local_narrow.") { constant_local_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_local_restore.") { constant_local_restore::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("constant_local_weight_scope.") { constant_local_weight_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_pointer_repairs.") { constant_pointer_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_store_chain.") { constant_store_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_store_early_local.") { constant_store_early_local::dispatch(name, args) } else { None })
@@ -2664,13 +2669,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("store_constant_web.") { store_constant_web::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_expression_forms.") { store_expression_forms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_flag_compare_inline.") { store_flag_compare_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("store_group_constant_fence.") { store_group_constant_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_guard_scope.") { store_guard_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_operand_temps.") { store_operand_temps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_reload_volatile.") { store_reload_volatile::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("store_group_constant_fence.") { store_group_constant_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_run_fence_base.") { store_run_fence_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_run_load_stage.") { store_run_load_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_run_post_increment.") { store_run_post_increment::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("store_target_order.") { store_target_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_temp_inline.") { store_temp_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_value_first_repairs.") { store_value_first_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_address_write.") { stored_address_write::dispatch(name, args) } else { None })
