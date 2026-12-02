@@ -107,6 +107,7 @@ pub mod byte_run_struct_copy;
 pub mod byte_selector_merge;
 pub mod byte_sign_test;
 pub mod byte_slot_index_stage;
+pub mod byte_spill_declaration_order;
 pub mod byte_test_index_split;
 pub mod byte_update_copy;
 pub mod c_scan;
@@ -323,9 +324,9 @@ pub mod else_arm_copy_split;
 pub mod else_case_arm_lift;
 pub mod else_chain_compare_zero;
 pub mod else_head_goto_copy;
-pub mod label_if_goto_copy;
 pub mod else_if_arm_swap;
 pub mod else_if_chain_switch;
+pub mod empty_arm_dead_store;
 pub mod entry_base_init_repairs;
 pub mod entry_constant_local;
 pub mod entry_default_constant_returns;
@@ -423,11 +424,11 @@ pub mod frame_slot_read_back;
 pub mod frame_struct_unwrap;
 pub mod frame_tail_spill_unwrap;
 pub mod gbi_block_cursor;
+pub mod gbi_command_swap;
 pub mod gbi_opcode_first;
 pub mod gbi_post_increment;
 pub mod gfx_color_or_split;
 pub mod gfx_packet_postinc_cursor;
-pub mod volatile_publish_cursor_record;
 pub mod gfx_struct_store_ascending_order;
 pub mod global_argument_address_stage;
 pub mod global_base_before_index;
@@ -574,6 +575,7 @@ pub mod join_store_split_repairs;
 pub mod joined_call_arm_split;
 pub mod jutil;
 pub mod label_entry_initializer_repairs;
+pub mod label_if_goto_copy;
 pub mod labeled_store_scope;
 pub mod large_switch_drafts;
 pub mod last_byte_mask_repairs;
@@ -634,13 +636,6 @@ pub mod loop_condition_invariant_set;
 pub mod loop_condition_literal_local;
 pub mod loop_constant_holder;
 pub mod loop_constant_pin;
-pub mod null_guard_loop_scope;
-pub mod gbi_command_swap;
-pub mod empty_arm_dead_store;
-pub mod loop_pointer_index_split;
-pub mod or_exit_split;
-pub mod byte_spill_declaration_order;
-pub mod restart_flag_label_sink;
 pub mod loop_counter_own;
 pub mod loop_dec_after_tail_call;
 pub mod loop_depth_tie_repairs;
@@ -664,6 +659,7 @@ pub mod loop_limit_reassign_repairs;
 pub mod loop_literal_local;
 pub mod loop_liveness;
 pub mod loop_params_entry_copy;
+pub mod loop_pointer_index_split;
 pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
 pub mod loop_returns_joined_result;
@@ -900,6 +896,7 @@ pub mod nested_row_address_stage;
 pub mod nested_row_pointer_local;
 pub mod nested_test_switch;
 pub mod nonvoid_no_return;
+pub mod null_guard_loop_scope;
 pub mod null_result_fence;
 pub mod null_return_branch_flip;
 pub mod o1_register_forms;
@@ -920,6 +917,7 @@ pub mod or_compare_materialized;
 pub mod or_compound_steps;
 pub mod or_constant_lead;
 pub mod or_constant_stage_repairs;
+pub mod or_exit_split;
 pub mod out_call_into_argument;
 pub mod out_of_line_guard_repairs;
 pub mod outer_cursor_entry_copy_repairs;
@@ -1021,6 +1019,7 @@ pub mod repeated_block_scratch_reuse;
 pub mod repeated_element_pointer;
 pub mod repeated_index_argument;
 pub mod repeated_run_scopes;
+pub mod restart_flag_label_sink;
 pub mod result_debris_repairs;
 pub mod result_field_reread;
 pub mod result_local_narrow_return;
@@ -1289,6 +1288,7 @@ pub mod unknown_symbol_offset_repairs;
 pub mod unmangle_sentinel_search_loop;
 pub mod unsigned_byte_equality;
 pub mod unsigned_constant_divide;
+pub mod unsigned_conversion_width;
 pub mod unsigned_counter_float_cast;
 pub mod unsigned_double_bias_fold;
 pub mod unsigned_float_arg_unify;
@@ -1326,6 +1326,7 @@ pub mod volatile_global_loop_inc;
 pub mod volatile_global_plain_repairs;
 pub mod volatile_member_pin;
 pub mod volatile_output_parameter_plain;
+pub mod volatile_publish_cursor_record;
 pub mod volatile_read_inline_repairs;
 pub mod volatile_read_subset_unpin;
 pub mod volatile_slot_demotion_repairs;
@@ -1379,6 +1380,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &bitwise_and_cmp_to_logical_and::REPAIR_META,
         &bogus_base_ptr_deref_strip::REPAIR_META,
         &bool_neg_mask_fill_loop::REPAIR_META,
+        &byte_spill_declaration_order::REPAIR_META,
         &call_arg_neg1_to_u8_ff::REPAIR_META,
         &call_argument_scratch_local::REPAIR_META,
         &call_drop_trailing_mult_hi_arg::REPAIR_META,
@@ -1402,7 +1404,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &do_loop_tail_ptr_add_to_for_top::REPAIR_META,
         &double_cursor_postinc_restore::REPAIR_META,
         &else_head_goto_copy::REPAIR_META,
-        &label_if_goto_copy::REPAIR_META,
+        &empty_arm_dead_store::REPAIR_META,
         &extern_char_array_to_ptr_array::REPAIR_META,
         &extern_ptr_to_array::REPAIR_META,
         &extern_unk_addr_plus_offset_to_s8::REPAIR_META,
@@ -1417,9 +1419,9 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &float_to_u32_collapse::REPAIR_META,
         &for_increment_ptr_before_index::REPAIR_META,
         &for_loop_cursor_param_copy::REPAIR_META,
+        &gbi_command_swap::REPAIR_META,
         &gfx_color_or_split::REPAIR_META,
         &gfx_packet_postinc_cursor::REPAIR_META,
-        &volatile_publish_cursor_record::REPAIR_META,
         &gfx_struct_store_ascending_order::REPAIR_META,
         &global_fntable_float_cursor_dispatch::REPAIR_META,
         &global_struct_wrap::REPAIR_META,
@@ -1433,21 +1435,16 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &indirect_list_unlink_order::REPAIR_META,
         &inline_global_loop_bound::REPAIR_META,
         &inplace_scratch_param_alias::REPAIR_META,
+        &label_if_goto_copy::REPAIR_META,
         &linear_3d_index_term_order::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
         &linked_list_node_match_walk::REPAIR_META,
         &linked_list_unlink_advance_order::REPAIR_META,
         &local_pair_struct_stack::REPAIR_META,
         &loop_constant_pin::REPAIR_META,
-        &null_guard_loop_scope::REPAIR_META,
-        &gbi_command_swap::REPAIR_META,
-        &empty_arm_dead_store::REPAIR_META,
-        &loop_pointer_index_split::REPAIR_META,
-        &or_exit_split::REPAIR_META,
-        &byte_spill_declaration_order::REPAIR_META,
-        &restart_flag_label_sink::REPAIR_META,
         &loop_dec_after_tail_call::REPAIR_META,
         &loop_head_volatile_ptr_reload::REPAIR_META,
+        &loop_pointer_index_split::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
         &m2c_field_addr_to_extern::REPAIR_META,
         &m2c_field_ptr_add_byte_type::REPAIR_META,
@@ -1458,9 +1455,11 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &narrow_return_deref_type::REPAIR_META,
         &negated_bitop_split_inplace::REPAIR_META,
         &nested_eq_zero_flag_to_or_return_one::REPAIR_META,
+        &null_guard_loop_scope::REPAIR_META,
         &null_return_branch_flip::REPAIR_META,
         &one_line_while_loop::REPAIR_META,
         &or_chain_temp_swap::REPAIR_META,
+        &or_exit_split::REPAIR_META,
         &packed_s16_param_widen_to_s32::REPAIR_META,
         &pair_const_float_field_swap::REPAIR_META,
         &param_ptr_dual_base_local::REPAIR_META,
@@ -1474,6 +1473,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &raw_addr_deref_to_extern_symbol::REPAIR_META,
         &redundant_cvt_s_w_drop::REPAIR_META,
         &refcount_predec_and_guard::REPAIR_META,
+        &restart_flag_label_sink::REPAIR_META,
         &return_zero_to_zero_local::REPAIR_META,
         &reuse_staged_paired_result::REPAIR_META,
         &reverse_const_fill_to_forward_for::REPAIR_META,
@@ -1508,6 +1508,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &u8_to_s8_u16_return::REPAIR_META,
         &unk_array_f32_literal_to_f32::REPAIR_META,
         &unmangle_sentinel_search_loop::REPAIR_META,
+        &unsigned_conversion_width::REPAIR_META,
         &vec3_const_y_store_order::REPAIR_META,
         &vec3_normalize_recip_scale::REPAIR_META,
         &void_alloc_return_restore::REPAIR_META,
@@ -1520,6 +1521,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &void_ptr_ptr_step_quarter::REPAIR_META,
         &volatile_busy_wait_or_loop::REPAIR_META,
         &volatile_global_loop_inc::REPAIR_META,
+        &volatile_publish_cursor_record::REPAIR_META,
         &while_countdown_loop_order::REPAIR_META,
         &wide_const_to_u8_field_store::REPAIR_META,
     ]
@@ -1633,6 +1635,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_selector_merge.") { byte_selector_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_sign_test.") { byte_sign_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_slot_index_stage.") { byte_slot_index_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("byte_spill_declaration_order.") { byte_spill_declaration_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_test_index_split.") { byte_test_index_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_update_copy.") { byte_update_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("c_scan.") { c_scan::dispatch(name, args) } else { None })
@@ -1848,9 +1851,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("else_case_arm_lift.") { else_case_arm_lift::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_chain_compare_zero.") { else_chain_compare_zero::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_head_goto_copy.") { else_head_goto_copy::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("label_if_goto_copy.") { label_if_goto_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_if_arm_swap.") { else_if_arm_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_if_chain_switch.") { else_if_chain_switch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("empty_arm_dead_store.") { empty_arm_dead_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_base_init_repairs.") { entry_base_init_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_constant_local.") { entry_constant_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_default_constant_returns.") { entry_default_constant_returns::dispatch(name, args) } else { None })
@@ -1948,11 +1951,11 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("frame_struct_unwrap.") { frame_struct_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_tail_spill_unwrap.") { frame_tail_spill_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_block_cursor.") { gbi_block_cursor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("gbi_command_swap.") { gbi_command_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_opcode_first.") { gbi_opcode_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_post_increment.") { gbi_post_increment::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gfx_color_or_split.") { gfx_color_or_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gfx_packet_postinc_cursor.") { gfx_packet_postinc_cursor::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("volatile_publish_cursor_record.") { volatile_publish_cursor_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gfx_struct_store_ascending_order.") { gfx_struct_store_ascending_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_argument_address_stage.") { global_argument_address_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_base_before_index.") { global_base_before_index::dispatch(name, args) } else { None })
@@ -2098,6 +2101,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("join_store_split_repairs.") { join_store_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("joined_call_arm_split.") { joined_call_arm_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("label_entry_initializer_repairs.") { label_entry_initializer_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("label_if_goto_copy.") { label_if_goto_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("labeled_store_scope.") { labeled_store_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("large_switch_drafts.") { large_switch_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("last_byte_mask_repairs.") { last_byte_mask_repairs::dispatch(name, args) } else { None })
@@ -2158,13 +2162,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_condition_literal_local.") { loop_condition_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_constant_holder.") { loop_constant_holder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_constant_pin.") { loop_constant_pin::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("null_guard_loop_scope.") { null_guard_loop_scope::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("gbi_command_swap.") { gbi_command_swap::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("empty_arm_dead_store.") { empty_arm_dead_store::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("loop_pointer_index_split.") { loop_pointer_index_split::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("or_exit_split.") { or_exit_split::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("byte_spill_declaration_order.") { byte_spill_declaration_order::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("restart_flag_label_sink.") { restart_flag_label_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_own.") { loop_counter_own::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_dec_after_tail_call.") { loop_dec_after_tail_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_depth_tie_repairs.") { loop_depth_tie_repairs::dispatch(name, args) } else { None })
@@ -2187,6 +2184,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_literal_local.") { loop_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_liveness.") { loop_liveness::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_params_entry_copy.") { loop_params_entry_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_pointer_index_split.") { loop_pointer_index_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_preheader_role_reuse.") { loop_preheader_role_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_repairs.") { loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_returns_joined_result.") { loop_returns_joined_result::dispatch(name, args) } else { None })
@@ -2423,6 +2421,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("nested_row_pointer_local.") { nested_row_pointer_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_test_switch.") { nested_test_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nonvoid_no_return.") { nonvoid_no_return::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("null_guard_loop_scope.") { null_guard_loop_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("null_result_fence.") { null_result_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("null_return_branch_flip.") { null_return_branch_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("o1_register_forms.") { o1_register_forms::dispatch(name, args) } else { None })
@@ -2443,6 +2442,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("or_compound_steps.") { or_compound_steps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("or_constant_lead.") { or_constant_lead::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("or_constant_stage_repairs.") { or_constant_stage_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("or_exit_split.") { or_exit_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("out_call_into_argument.") { out_call_into_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("out_of_line_guard_repairs.") { out_of_line_guard_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("outer_cursor_entry_copy_repairs.") { outer_cursor_entry_copy_repairs::dispatch(name, args) } else { None })
@@ -2543,6 +2543,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("repeated_element_pointer.") { repeated_element_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repeated_index_argument.") { repeated_index_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repeated_run_scopes.") { repeated_run_scopes::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("restart_flag_label_sink.") { restart_flag_label_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_debris_repairs.") { result_debris_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_field_reread.") { result_field_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_local_narrow_return.") { result_local_narrow_return::dispatch(name, args) } else { None })
@@ -2811,6 +2812,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("unmangle_sentinel_search_loop.") { unmangle_sentinel_search_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unsigned_byte_equality.") { unsigned_byte_equality::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unsigned_constant_divide.") { unsigned_constant_divide::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("unsigned_conversion_width.") { unsigned_conversion_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unsigned_counter_float_cast.") { unsigned_counter_float_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unsigned_double_bias_fold.") { unsigned_double_bias_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unsigned_float_arg_unify.") { unsigned_float_arg_unify::dispatch(name, args) } else { None })
@@ -2848,6 +2850,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("volatile_global_plain_repairs.") { volatile_global_plain_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_member_pin.") { volatile_member_pin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_output_parameter_plain.") { volatile_output_parameter_plain::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("volatile_publish_cursor_record.") { volatile_publish_cursor_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_read_inline_repairs.") { volatile_read_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_read_subset_unpin.") { volatile_read_subset_unpin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_slot_demotion_repairs.") { volatile_slot_demotion_repairs::dispatch(name, args) } else { None })
