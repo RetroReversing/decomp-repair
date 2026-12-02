@@ -154,6 +154,7 @@ pub mod call_argument_result_local;
 pub mod call_argument_width;
 pub mod call_arity;
 pub mod call_assignment_repairs;
+pub mod call_carrier_pointer_split;
 pub mod call_conversion_stage;
 pub mod call_count_repairs;
 pub mod call_evidence;
@@ -1847,6 +1848,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_argument_width.") { call_argument_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_arity.") { call_arity::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_assignment_repairs.") { call_assignment_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_carrier_pointer_split.") { call_carrier_pointer_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_conversion_stage.") { call_conversion_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_count_repairs.") { call_count_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_evidence.") { call_evidence::dispatch(name, args) } else { None })
