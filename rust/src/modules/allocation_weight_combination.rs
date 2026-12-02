@@ -16,10 +16,10 @@ fn st(t: &[char]) -> String {
     t.iter().collect()
 }
 
-type Wrapper = (usize, usize, usize, usize);
+pub type Wrapper = (usize, usize, usize, usize);
 
 /// `_wrappers(clean, start, end)`: `(do_start, open_brace, close_brace_end, while_end)` of each `do { } while (0);`.
-fn wrappers(clean: &[char], start: usize, end: usize) -> Vec<Wrapper> {
+pub fn wrappers(clean: &[char], start: usize, end: usize) -> Vec<Wrapper> {
     let mut found = vec![];
     let tailre = re(r"\s*while\s*\(\s*0\s*\)\s*;");
     for hit in re(r"\bdo\s*\{").find_all(slice(clean, start, end)) {
@@ -61,7 +61,7 @@ fn self_contained(clean: &[char], inner: Wrapper, whole: (usize, usize)) -> bool
     re(r"(?:^|[;{}])\s*(?:s32|u32|u16|s16|u8|s8|f32|f64|int|char|short|void)\s*\*?\s*\w+\s*;").search(inner_text, 0).is_none()
 }
 
-fn unwrap_edit(w: Wrapper) -> Vec<Edit> {
+pub fn unwrap_edit(w: Wrapper) -> Vec<Edit> {
     vec![(w.0, w.1, vec![]), (w.2, w.3, vec![])]
 }
 
@@ -136,7 +136,7 @@ fn collapse_edits(part: &View) -> Vec<Vec<Edit>> {
     out
 }
 
-fn sink_edits(part: &View) -> Vec<Vec<Edit>> {
+pub fn sink_edits(part: &View) -> Vec<Vec<Edit>> {
     let clean = &part.clean;
     let body = part.body();
     let mut out = vec![];
