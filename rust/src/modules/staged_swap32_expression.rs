@@ -8,7 +8,7 @@
 //! rows follow from them. A DMA header reader in an asset loader (SN64 GCC 2.8.1) went 1675 -> 1580 with three such
 //! swaps folded (all six, with the mask swap's `(u32)` shift, were 1540 by hand). Offered only when the staging
 //! locals (`t`, `hi`, `lo` and a value local) are not read anywhere else.
-use super::integer_repair_support::view;
+use super::integer_repair_support::{defines_mention, view_with_defines};
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "staged_swap32_expression";
@@ -18,9 +18,9 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     families: &[FAMILY],
     needs: &["source", "name"],
     order: 175,
-    lanes: &["beam", "local"],
+    lanes: &["draft", "beam", "local"],
     archs: &["mips"],
-    directives: false,
+    directives: true,
     sdk: false,
 };
 
@@ -34,15 +34,35 @@ fn swap16(x: &str) -> String {
     format!("((({x} & 0xFF) << 8) + (({x} & 0xFF00) >> 8))")
 }
 
-/// `(t, x)` of `t = (((x & 0xFF) << 8) + ((x & 0xFF00) >> 8)); hi = t << 16;`.
-fn head(line: &str) -> Option<(String, String)> {
+/// `(t, x)` of `t = (((x & 0xFF) << 8) + ((x & 0xFF00) >> 8)); hi = t << 16;`, or `(None, x)` of the spelling
+/// with no `t`: `hi = (((x & 0xFF) << 8) + ((x & 0xFF00) >> 8)) << 16;`.
+fn head(line: &str) -> Option<(Option<String>, String)> {
     let t = line.trim();
     let (left, rest) = t.split_once(" = ")?;
-    let x = rest.strip_prefix("(((")?.split(' ').next()?;
+    let x = rest.strip_prefix("(((").or_else(|| rest.strip_prefix("((((")).and_then(|r| r.split(' ').next())?;
     if !is_ident(left) || !is_ident(x) {
         return None;
     }
-    (t == format!("{left} = {}; hi = {left} << 16;", swap16(x))).then(|| (left.to_string(), x.to_string()))
+    if left == "hi" && t == format!("hi = {} << 16;", swap16(x)) {
+        return Some((None, x.to_string()));
+    }
+    (t == format!("{left} = {}; hi = {left} << 16;", swap16(x))).then(|| (Some(left.to_string()), x.to_string()))
+}
+
+/// The halfword swap of a word's high half staged through a local, `v = x >> 0x10;` followed by a line using
+/// `(((v & 0xFF) << 8) + (v >> 8))`: `(v, x, line of the use)`. The `SWAP16` macro reads `x >> 16` twice, as one
+/// expression with an `& 0xFF00` mask on the unsigned shift.
+fn staged_high_half(clean: &[&str], k: usize) -> Option<(String, String)> {
+    let t = clean[k].trim();
+    let (v, rest) = t.split_once(" = ")?;
+    let x = rest.strip_suffix(" >> 0x10;").or_else(|| rest.strip_suffix(" >> 16;"))?;
+    let x = x.strip_prefix("(u32)").unwrap_or(x);
+    if !is_ident(v) || !is_ident(x) || v == x {
+        return None;
+    }
+    let next = clean.get(k + 1)?;
+    (next.contains(&format!("((({v} & 0xFF) << 8) + ({v} >> 8))")) && find_word(&next.replacen(&format!("((({v} & 0xFF) << 8) + ({v} >> 8))"), "", 1), v).is_none())
+        .then(|| (v.to_string(), x.to_string()))
 }
 
 /// `(destination, value local)` of the closing line.
@@ -74,7 +94,7 @@ fn find_word(text: &str, word: &str) -> Option<usize> {
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
-    let Some(part) = view(source, name) else { return vec![] };
+    let Some((part, defines)) = view_with_defines(source, name) else { return vec![] };
     let body: String = part.body().iter().collect();
     let original: String = source[part.opening + 1..part.end - 1].iter().collect();
     let lines: Vec<&str> = original.split('\n').collect();
@@ -93,11 +113,23 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let Some((d, v)) = tail(clean[k + 2]) else { continue };
         let indent: String = lines[k].chars().take_while(|c| c.is_whitespace()).collect();
         sites.push((k, format!("{indent}{d} = ({} << 16) + {};", swap16(x.as_str()), swap16(&format!("({x} >> 16)")))));
-        let mut mine = vec![t];
+        let mut mine: Vec<String> = t.into_iter().collect();
         mine.extend(v);
         staging_of.push(mine);
     }
-    if sites.is_empty() {
+    // (line, rewritten use line, staging local) of the high-half swaps
+    let mut halves: Vec<(usize, String, String, String)> = Vec::new();
+    for k in 0..clean.len().saturating_sub(1) {
+        if sites.iter().any(|&(at, _)| k >= at && k < at + 3) {
+            continue;
+        }
+        let Some((v, x)) = staged_high_half(&clean, k) else { continue };
+        let pattern = format!("((({v} & 0xFF) << 8) + ({v} >> 8))");
+        let cast = lines[k + 1].replacen(&pattern, &swap16(&format!("((u32){x} >> 16)")), 1);
+        let plain = lines[k + 1].replacen(&pattern, &swap16(&format!("({x} >> 16)")), 1);
+        halves.push((k, cast, plain, v));
+    }
+    if sites.is_empty() && halves.is_empty() {
         return vec![];
     }
     // each staging local (and `hi`) must be dead after its site: its next mention, if any, is an assignment
@@ -121,17 +153,27 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     };
     for (n, &(k, _)) in sites.iter().enumerate() {
         let locals: Vec<&String> = staging_of[n].iter().collect();
-        if !locals.iter().all(|l| dead_after(l, k + 3)) || !dead_after("hi", k + 3) {
+        if !locals.iter().all(|l| dead_after(l, k + 3) && !defines_mention(&defines, l))
+            || !dead_after("hi", k + 3)
+            || defines_mention(&defines, "hi")
+        {
             return vec![];
         }
     }
-    let render = |chosen: &[usize]| -> Vec<char> {
+    halves.retain(|(k, _, _, v)| dead_after(v, k + 2) && !defines_mention(&defines, v));
+    // `halves`: which high-half swaps to fold, and whether with the `(u32)` the macro's caller wrote on the shift
+    let render = |chosen: &[usize], half: Option<bool>| -> Vec<char> {
         let mut all: Vec<String> = Vec::new();
         let mut k = 0;
         while k < lines.len() {
             if let Some((_, text)) = chosen.iter().map(|&c| &sites[c]).find(|(at, _)| *at == k) {
                 all.push(text.clone());
                 k += 3;
+                continue;
+            }
+            if let (Some(cast), Some((_, with, without, _))) = (half, halves.iter().find(|h| h.0 == k)) {
+                all.push(if cast { with.clone() } else { without.clone() });
+                k += 2;
                 continue;
             }
             all.push(lines[k].to_string());
@@ -142,10 +184,22 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         child.extend(source[part.end - 1..].iter());
         child
     };
-    let mut output = vec![(cs(FAMILY), render(&(0..sites.len()).collect::<Vec<_>>()))];
+    let every: Vec<usize> = (0..sites.len()).collect();
+    let mut output = Vec::new();
+    if !sites.is_empty() {
+        output.push((cs(FAMILY), render(&every, None)));
+    }
+    if !halves.is_empty() {
+        // the whole macro spelling at once (#2508's function: 1675 -> 1540 by the swaps, 1340 with the cast shift)
+        output.push((cs(FAMILY), render(&every, Some(true))));
+        output.push((cs(FAMILY), render(&every, Some(false))));
+        if !sites.is_empty() {
+            output.push((cs(FAMILY), render(&[], Some(true))));
+        }
+    }
     if sites.len() > 1 {
         for s in 0..sites.len() {
-            output.push((cs(FAMILY), render(&[s])));
+            output.push((cs(FAMILY), render(&[s], None)));
         }
     }
     output

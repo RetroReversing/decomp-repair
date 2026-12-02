@@ -1,10 +1,12 @@
 //! Rust-only repair: a field used as an array index, read into an `s32` local above the stores in front of the
 //! indexed store.
 //!
+//! ```text
 //!     M2C_FIELD(arg0, u8 *, 0x76) = 1U;                 staged_index0 = M2C_FIELD(arg0, u8 *, 0x6E);
 //!     gEarthHitCount = 0;                       ->      M2C_FIELD(arg0, u8 *, 0x76) = 1U;
 //!     table[M2C_FIELD(arg0, u8 *, 0x6E)] = 0;           gEarthHitCount = 0;
 //!                                                       table[staged_index0] = 0;
+//! ```
 //!
 //! GCC cannot read the index field past a store that may alias it, so a target that loads it first (`lbu $a0,
 //! 0x6e($s4)` ahead of the `sb`/`sh` stores, scaled after them) read it into a local. An `s32` local also drops the

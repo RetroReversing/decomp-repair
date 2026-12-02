@@ -41,6 +41,8 @@ RUST_ONLY_MODULES = (
     "store_target_order",
     "constant_local_weight_scope",
     "staged_swap32_expression",
+    "table_scan_indexed_for",
+    "byte_local_compare_widen",
     "dead_backedge_label",
     "global_update_weight_split",
     "store_run_fence_base",
