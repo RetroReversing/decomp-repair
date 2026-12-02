@@ -527,6 +527,7 @@ pub mod float_temp_chain_fold;
 pub mod float_to_u32_collapse;
 pub mod float_triple_struct_copy;
 pub mod float_truncation_cast_drop;
+pub mod float_value_stage;
 pub mod float_zero_local_repairs;
 pub mod float_zero_store_chain;
 pub mod floating_initializers;
@@ -884,6 +885,7 @@ pub mod masked_countdown_for;
 pub mod masked_counter_guard_for;
 pub mod masked_counter_repairs;
 pub mod masked_flag_test_repairs;
+pub mod masked_local_narrow;
 pub mod masked_loop_copy;
 pub mod masked_object_offset;
 pub mod masked_range_equalities;
@@ -1525,12 +1527,14 @@ pub mod switch_label_arms;
 pub mod switch_offset_table;
 pub mod switch_range_repairs;
 pub mod switch_range_trim;
+pub mod switch_selector_inline;
 pub mod switch_selector_phase_reuse;
 pub mod switch_shared_tail_chain;
 pub mod switch_table_density;
 pub mod switch_tables;
 pub mod switch_tail_arm_order;
 pub mod switch_tail_scope_unwrap;
+pub mod switch_value_copy;
 pub mod switch_variable_split_repairs;
 pub mod switch_weight_ladder;
 pub mod symbol_base_unwrap;
@@ -1647,6 +1651,7 @@ pub mod volatile_cast_unpin;
 pub mod volatile_compare_sides;
 pub mod volatile_global_plain_repairs;
 pub mod volatile_member_pin;
+pub mod volatile_operand_hoist;
 pub mod volatile_output_parameter_plain;
 pub mod volatile_pointer_reread;
 pub mod volatile_read_inline_repairs;
@@ -1704,6 +1709,7 @@ pub mod zero_guard_while;
 pub mod zero_index_member;
 pub mod zero_result_dead_guard;
 pub mod zero_running_max;
+pub mod zero_store_shared_constant;
 pub mod zero_test_repairs;
 pub mod zeroed_field_compare;
 
@@ -2249,6 +2255,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_to_u32_collapse.") { float_to_u32_collapse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_triple_struct_copy.") { float_triple_struct_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_truncation_cast_drop.") { float_truncation_cast_drop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_value_stage.") { float_value_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_zero_local_repairs.") { float_zero_local_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_zero_store_chain.") { float_zero_store_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("floating_initializers.") { floating_initializers::dispatch(name, args) } else { None })
@@ -2604,6 +2611,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("masked_counter_guard_for.") { masked_counter_guard_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_counter_repairs.") { masked_counter_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_flag_test_repairs.") { masked_flag_test_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("masked_local_narrow.") { masked_local_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_loop_copy.") { masked_loop_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_object_offset.") { masked_object_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_range_equalities.") { masked_range_equalities::dispatch(name, args) } else { None })
@@ -3244,12 +3252,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("switch_offset_table.") { switch_offset_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_range_repairs.") { switch_range_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_range_trim.") { switch_range_trim::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_selector_inline.") { switch_selector_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_selector_phase_reuse.") { switch_selector_phase_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_shared_tail_chain.") { switch_shared_tail_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_table_density.") { switch_table_density::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_tables.") { switch_tables::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_tail_arm_order.") { switch_tail_arm_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_tail_scope_unwrap.") { switch_tail_scope_unwrap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_value_copy.") { switch_value_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_variable_split_repairs.") { switch_variable_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_weight_ladder.") { switch_weight_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_base_unwrap.") { symbol_base_unwrap::dispatch(name, args) } else { None })
@@ -3366,6 +3376,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("volatile_compare_sides.") { volatile_compare_sides::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_global_plain_repairs.") { volatile_global_plain_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_member_pin.") { volatile_member_pin::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("volatile_operand_hoist.") { volatile_operand_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_output_parameter_plain.") { volatile_output_parameter_plain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_pointer_reread.") { volatile_pointer_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_read_inline_repairs.") { volatile_read_inline_repairs::dispatch(name, args) } else { None })
@@ -3411,6 +3422,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("zero_index_member.") { zero_index_member::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_result_dead_guard.") { zero_result_dead_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_running_max.") { zero_running_max::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("zero_store_shared_constant.") { zero_store_shared_constant::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_test_repairs.") { zero_test_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zeroed_field_compare.") { zeroed_field_compare::dispatch(name, args) } else { None })
 }

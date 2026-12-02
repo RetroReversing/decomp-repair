@@ -44,7 +44,7 @@ def asm(rng):
 
 
 def args(rng):
-    return [mutate(rng, SOURCE, EDITS, (0, 0, 0, 1, 1, 2)), rng.choice(["f"] * 20 + ["g"]), rng.choice([asm(rng), asm(rng), None]), rng.choice(HEADERS)]
+    return [mutate(rng, SOURCE, EDITS, (0, 0, 0, 0, 1, 1)), rng.choice(["f"] * 20 + ["g"]), rng.choice([asm(rng), asm(rng), asm(rng), None]), rng.choice(HEADERS)]
 
 
 FUNCTIONS = {"target_switch_upper_guard.variants": args}
