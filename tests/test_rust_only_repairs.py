@@ -21,6 +21,7 @@ RUST_ONLY_MODULES = (
     "reuse_staged_paired_result",
     "snapshot_copy_chain",
     "store_run_fence_base",
+    "dead_float_extend_keep",
     "stage_negation_stack_store",
     "stage_signed_shift_count",
     "array_scan_cursor_reuse",
