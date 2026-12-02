@@ -1056,6 +1056,7 @@ pub mod mutable_parameter_local;
 pub mod named_sum_difference;
 pub mod named_symbol_block_copy;
 pub mod narrow_bool_shapes;
+pub mod narrow_byte_phase_order;
 pub mod narrow_call_repairs;
 pub mod narrow_call_result_stage;
 pub mod narrow_call_widen;
@@ -2770,6 +2771,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("named_sum_difference.") { named_sum_difference::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("named_symbol_block_copy.") { named_symbol_block_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_bool_shapes.") { narrow_bool_shapes::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("narrow_byte_phase_order.") { narrow_byte_phase_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_call_repairs.") { narrow_call_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_call_result_stage.") { narrow_call_result_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_call_widen.") { narrow_call_widen::dispatch(name, args) } else { None })
