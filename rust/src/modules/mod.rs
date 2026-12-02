@@ -1537,6 +1537,7 @@ pub mod switch_arm_accumulate;
 pub mod switch_arm_helper;
 pub mod switch_arm_return_helpers;
 pub mod switch_arm_store_repairs;
+pub mod switch_arm_tail_calls;
 pub mod switch_arm_tail_hoist;
 pub mod switch_bias_unfold;
 pub mod switch_byte_mask;
@@ -3293,6 +3294,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("switch_arm_helper.") { switch_arm_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_arm_return_helpers.") { switch_arm_return_helpers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_arm_store_repairs.") { switch_arm_store_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_arm_tail_calls.") { switch_arm_tail_calls::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_arm_tail_hoist.") { switch_arm_tail_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_bias_unfold.") { switch_bias_unfold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_byte_mask.") { switch_byte_mask::dispatch(name, args) } else { None })
