@@ -17,7 +17,7 @@ fn esc(t: &[char]) -> String {
     escape(t).iter().collect()
 }
 
-fn mentions(name: &[char]) -> Regex {
+pub fn mentions(name: &[char]) -> Regex {
     re(&format!(r"(?<![\w.])(?<!->){}\b", esc(name)))
 }
 
@@ -123,7 +123,7 @@ pub fn eligible(clean: &[char], name: &[char], spans: &[(usize, usize)], outside
     if used.is_empty() { None } else { Some(used) }
 }
 
-fn rename(source: &[char], clean: &[char], spans: &[(usize, usize)], old: &[char], new: &[char]) -> Text {
+pub fn rename(source: &[char], clean: &[char], spans: &[(usize, usize)], old: &[char], new: &[char]) -> Text {
     let pattern = mentions(old);
     let mut edits: Vec<(usize, usize)> = vec![];
     for &(a, b) in spans {
@@ -142,7 +142,7 @@ fn rename(source: &[char], clean: &[char], spans: &[(usize, usize)], old: &[char
     source
 }
 
-fn fresh(var: &[char], label: &[char], k: usize, taken: &BTreeSet<Text>) -> Text {
+pub fn fresh(var: &[char], label: &[char], k: usize, taken: &BTreeSet<Text>) -> Text {
     let stripped = {
         let m = re(r"^case\b").search(label, 0);
         match m {

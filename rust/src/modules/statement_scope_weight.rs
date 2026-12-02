@@ -55,7 +55,7 @@ fn paren_end(t: &[char], at: isize) -> Result<Option<usize>, ()> {
     pclose(t, at, '(', ')')
 }
 
-fn statement_end(clean: &[char], mut at: usize, stop: usize) -> Result<Option<usize>, ()> {
+pub fn statement_end(clean: &[char], mut at: usize, stop: usize) -> Result<Option<usize>, ()> {
     while at < stop && py_isspace(clean[at]) {
         at += 1;
     }
@@ -135,7 +135,7 @@ fn blank_regions(text: &[char], opener: &str) -> Result<Text, ()> {
     Ok(out)
 }
 
-fn breaks_out(text: &[char]) -> Result<bool, ()> {
+pub fn breaks_out(text: &[char]) -> Result<bool, ()> {
     let loops = blank_regions(text, LOOP)?;
     let flat = blank_regions(&loops, r"\bswitch\s*\(")?;
     if re(r"\bcontinue\b").search(&loops, 0).is_some() || re(r"\bbreak\b").search(&flat, 0).is_some() {
