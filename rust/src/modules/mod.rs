@@ -261,6 +261,7 @@ pub mod compiler_shape_repairs;
 pub mod complement_late;
 pub mod component_index_repairs;
 pub mod compose;
+pub mod compound_global_update_repairs;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod compound_pair_swap;
@@ -1942,6 +1943,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("complement_late.") { complement_late::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("component_index_repairs.") { component_index_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compose.") { compose::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compound_global_update_repairs.") { compound_global_update_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_operand_split.") { compound_operand_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_or_goto_ladder.") { compound_or_goto_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_pair_swap.") { compound_pair_swap::dispatch(name, args) } else { None })
