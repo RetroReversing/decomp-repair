@@ -5,13 +5,17 @@
 //! code once, after a join or behind a `goto`, and compile it once, so the register allocator sees one set of pseudos
 //! where the original had two (one per arm). An N64 asset loader (SN GCC 2.8.1, `-G0 -mips3 -O2`) needed both:
 //!
-//!     if (c) { e.has = 1; } else { e.has = 0; }      if (c) { e.has = 1; e.mask = 0; }
-//!     e.mask = 0;                                ->  else { e.has = 0; e.mask = 0; }
+//! ```text
+//! if (c) { e.has = 1; } else { e.has = 0; }      if (c) { e.has = 1; e.mask = 0; }
+//! e.mask = 0;                                ->  else { e.has = 0; e.mask = 0; }
+//! ```
 //!
 //! (`cross_jump_join_tail`: 1180 -> 800, the target reused the arm's address registers after the merge) and
 //!
-//!     if (a) { if (b) { x(); goto L; } }              if (a) { if (b) { x(); t1(); t2(); } }
-//!     else if (d) { y(); L: t1(); t2(); }        ->  else if (d) { y(); t1(); t2(); }
+//! ```text
+//! if (a) { if (b) { x(); goto L; } }              if (a) { if (b) { x(); t1(); t2(); } }
+//! else if (d) { y(); L: t1(); t2(); }        ->  else if (d) { y(); t1(); t2(); }
+//! ```
 //!
 //! (`cross_jump_goto_tail`: 1240 -> 1180, the two block moves before the shared calls got different scratch
 //! registers, so the source had two of them). Only control flow that stays the same is rewritten: the statements
