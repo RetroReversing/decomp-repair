@@ -33,7 +33,8 @@ from .integer_repair_support import edit, view
 FAMILY = 'double_literal_global'
 FAMILIES = (FAMILY,)
 
-LIMIT = 8
+LIMIT = 8  # symbols with a child of their own; the combination takes every qualifying symbol
+SCAN = 256  # symbols looked at per function
 _IDENT = r'[A-Za-z_]\w*'
 
 
@@ -106,7 +107,7 @@ def variants(source, name, header='', asm='', words=None):
         return []
     outside = _blank(source[:part.opening]) + ' ' + _blank(source[part.end:])
     edits = []
-    for symbol in sorted(words)[:64]:
+    for symbol in sorted(words)[:SCAN]:
         if not re.fullmatch(_IDENT, str(symbol)) or symbol == name:
             continue
         text = literal(words[symbol])
@@ -121,9 +122,9 @@ def variants(source, name, header='', asm='', words=None):
         if len(uses) > len(declarations):
             continue
         edits.append([(start, end, text) for start, end in spans])
-        if len(edits) >= LIMIT:
-            break
-    out = [(FAMILY, edit(source, one)) for one in edits]
+    # One child per symbol for the first LIMIT; the combination takes them all (a 3,047-instruction SN GCC 2.8.1 N64
+    # renderer reads 24 pool doubles beside 85 pool floats, float_literal_global).
+    out = [(FAMILY, edit(source, one)) for one in edits[:LIMIT]]
     if len(edits) > 1:
         out.append((FAMILY, edit(source, [item for one in edits for item in one])))
     return list(dict.fromkeys(out))
