@@ -1346,6 +1346,7 @@ pub mod shift_pair_sign_cast;
 pub mod shift_store_interleave;
 pub mod shifted_byte_lifetime;
 pub mod shifted_byte_temp_narrow;
+pub mod shifted_dividend_remainder;
 pub mod shifted_factor_product;
 pub mod shifted_operand_locals;
 pub mod short_counter_loop_repairs;
@@ -3020,6 +3021,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shift_store_interleave.") { shift_store_interleave::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shifted_byte_lifetime.") { shifted_byte_lifetime::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shifted_byte_temp_narrow.") { shifted_byte_temp_narrow::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shifted_dividend_remainder.") { shifted_dividend_remainder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shifted_factor_product.") { shifted_factor_product::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shifted_operand_locals.") { shifted_operand_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("short_counter_loop_repairs.") { short_counter_loop_repairs::dispatch(name, args) } else { None })
