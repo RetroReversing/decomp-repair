@@ -1290,6 +1290,7 @@ pub mod reuse_coordinate_address;
 pub mod reuse_measured_index;
 pub mod reused_local_entry_copy;
 pub mod rmw_compound_temp;
+pub mod rmw_read_fence;
 pub mod rmw_result_local;
 pub mod rmw_run_load_fence;
 pub mod rmw_store_past_step;
@@ -3000,6 +3001,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("reuse_measured_index.") { reuse_measured_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reused_local_entry_copy.") { reused_local_entry_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_compound_temp.") { rmw_compound_temp::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("rmw_read_fence.") { rmw_read_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_result_local.") { rmw_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_run_load_fence.") { rmw_run_load_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_store_past_step.") { rmw_store_past_step::dispatch(name, args) } else { None })
