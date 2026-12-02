@@ -269,6 +269,7 @@ pub mod compound_global_update_repairs;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod compound_pair_swap;
+pub mod compound_update_local;
 pub mod computed_compare_flip;
 pub mod condition_assignment_param_local;
 pub mod condition_bit_inline;
@@ -1968,6 +1969,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("compound_operand_split.") { compound_operand_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_or_goto_ladder.") { compound_or_goto_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_pair_swap.") { compound_pair_swap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compound_update_local.") { compound_update_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("computed_compare_flip.") { computed_compare_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("condition_assignment_param_local.") { condition_assignment_param_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("condition_bit_inline.") { condition_bit_inline::dispatch(name, args) } else { None })
