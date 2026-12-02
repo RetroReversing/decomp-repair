@@ -1289,6 +1289,7 @@ pub mod sdk_audio_driver_calls;
 pub mod sdk_io_repairs;
 pub mod sdk_shape_repairs;
 pub mod search_exit_loop_repairs;
+pub mod search_loop_field_reload;
 pub mod search_loop_repairs;
 pub mod selected_argument_call_split;
 pub mod self_mask_split;
@@ -2942,6 +2943,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("sdk_io_repairs.") { sdk_io_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sdk_shape_repairs.") { sdk_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("search_exit_loop_repairs.") { search_exit_loop_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("search_loop_field_reload.") { search_loop_field_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("search_loop_repairs.") { search_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("selected_argument_call_split.") { selected_argument_call_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("self_mask_split.") { self_mask_split::dispatch(name, args) } else { None })
