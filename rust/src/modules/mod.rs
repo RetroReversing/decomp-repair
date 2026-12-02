@@ -1641,6 +1641,7 @@ pub mod zero_index_member;
 pub mod zero_result_dead_guard;
 pub mod zero_running_max;
 pub mod zero_test_repairs;
+pub mod zeroed_field_compare;
 
 /// Registry metadata for every Rust-only repair module (modules with `pub const REPAIR_META`).
 pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
@@ -3283,4 +3284,5 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("zero_result_dead_guard.") { zero_result_dead_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_running_max.") { zero_running_max::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("zero_test_repairs.") { zero_test_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("zeroed_field_compare.") { zeroed_field_compare::dispatch(name, args) } else { None })
 }
