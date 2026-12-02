@@ -668,6 +668,7 @@ pub mod halfword_before_float_store;
 pub mod halfword_byte_pair_split;
 pub mod halfword_countdown_shapes;
 pub mod halfword_pair_word_test;
+pub mod halfword_position_shift;
 pub mod halfword_sign_local_hoist;
 pub mod halfword_sign_repairs;
 pub mod halfword_store_copy;
@@ -2424,6 +2425,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("halfword_byte_pair_split.") { halfword_byte_pair_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_countdown_shapes.") { halfword_countdown_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_pair_word_test.") { halfword_pair_word_test::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("halfword_position_shift.") { halfword_position_shift::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_sign_local_hoist.") { halfword_sign_local_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_sign_repairs.") { halfword_sign_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_store_copy.") { halfword_store_copy::dispatch(name, args) } else { None })
