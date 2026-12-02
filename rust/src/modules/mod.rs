@@ -329,6 +329,7 @@ pub mod else_arm_copy_split;
 pub mod else_case_arm_lift;
 pub mod else_chain_compare_zero;
 pub mod else_head_goto_copy;
+pub mod dead_pointer_arm_temp;
 pub mod arm_goto_tail_outline;
 pub mod else_if_arm_swap;
 pub mod else_if_chain_switch;
@@ -1423,6 +1424,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &do_loop_tail_ptr_add_to_for_top::REPAIR_META,
         &double_cursor_postinc_restore::REPAIR_META,
         &else_head_goto_copy::REPAIR_META,
+        &dead_pointer_arm_temp::REPAIR_META,
         &arm_goto_tail_outline::REPAIR_META,
         &empty_arm_dead_store::REPAIR_META,
         &extern_char_array_to_ptr_array::REPAIR_META,
@@ -1884,6 +1886,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("else_case_arm_lift.") { else_case_arm_lift::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_chain_compare_zero.") { else_chain_compare_zero::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_head_goto_copy.") { else_head_goto_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("dead_pointer_arm_temp.") { dead_pointer_arm_temp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_goto_tail_outline.") { arm_goto_tail_outline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_if_arm_swap.") { else_if_arm_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_if_chain_switch.") { else_if_chain_switch::dispatch(name, args) } else { None })
