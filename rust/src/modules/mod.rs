@@ -147,6 +147,7 @@ pub mod call_result_dead_carrier;
 pub mod call_result_halfword_local;
 pub mod call_result_one_local;
 pub mod call_result_repairs;
+pub mod call_result_reuse;
 pub mod call_run_weight_scope;
 pub mod call_site_prototype_repairs;
 pub mod call_span_locals;
@@ -286,6 +287,7 @@ pub mod dead_pointer_address_reuse;
 pub mod debris;
 pub mod debug_assembler_layout;
 pub mod debug_boundary_repairs;
+pub mod declaration_front;
 pub mod default_alias_label_reset;
 pub mod default_arm_goto;
 pub mod default_before_test;
@@ -660,7 +662,6 @@ pub mod loop_literal_local;
 pub mod loop_liveness;
 pub mod loop_params_entry_copy;
 pub mod loop_pointer_index_split;
-pub mod shared_arm_duplicate;
 pub mod loop_preheader_role_reuse;
 pub mod loop_repairs;
 pub mod loop_returns_joined_result;
@@ -813,6 +814,7 @@ pub mod member_slot_pointer_local;
 pub mod member_store_declaration_order;
 pub mod member_store_global_load;
 pub mod member_store_hoist;
+pub mod member_test_local;
 pub mod member_test_loop;
 pub mod member_update_reread;
 pub mod member_width_local;
@@ -1072,6 +1074,7 @@ pub mod sentinel_local_repairs;
 pub mod sequential_cursor_split;
 pub mod settile_clamp_locals;
 pub mod shared_address_split;
+pub mod shared_arm_duplicate;
 pub mod shared_assignment_inline;
 pub mod shared_constant_store_repairs;
 pub mod shared_decrement_in_place;
@@ -1386,6 +1389,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &call_argument_scratch_local::REPAIR_META,
         &call_drop_trailing_mult_hi_arg::REPAIR_META,
         &call_hoist_before_base_ptr::REPAIR_META,
+        &call_result_reuse::REPAIR_META,
         &callee_prototype_evidence::REPAIR_META,
         &cast_scalar_global_array_decl::REPAIR_META,
         &chained_float_field_store::REPAIR_META,
@@ -1400,6 +1404,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &cursor_load_before_advance::REPAIR_META,
         &cursor_unwrap_load_before_advance::REPAIR_META,
         &dead_float_extend_keep::REPAIR_META,
+        &declaration_front::REPAIR_META,
         &div_mod_quotient_reuse::REPAIR_META,
         &do_loop_init_bitmask_inline::REPAIR_META,
         &do_loop_tail_ptr_add_to_for_top::REPAIR_META,
@@ -1446,13 +1451,13 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &loop_dec_after_tail_call::REPAIR_META,
         &loop_head_volatile_ptr_reload::REPAIR_META,
         &loop_pointer_index_split::REPAIR_META,
-        &shared_arm_duplicate::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
         &m2c_field_addr_to_extern::REPAIR_META,
         &m2c_field_ptr_add_byte_type::REPAIR_META,
         &m2c_field_scaled_add_to_array_index::REPAIR_META,
         &m2c_field_stride_halve::REPAIR_META,
         &mask_shift_for_byte_stores::REPAIR_META,
+        &member_test_local::REPAIR_META,
         &mips_break_code::REPAIR_META,
         &narrow_return_deref_type::REPAIR_META,
         &negated_bitop_split_inplace::REPAIR_META,
@@ -1483,6 +1488,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &s16_store_sign_extend::REPAIR_META,
         &same_offset_u8_wide_const_store::REPAIR_META,
         &same_offset_word_then_byte_store::REPAIR_META,
+        &shared_arm_duplicate::REPAIR_META,
         &shared_index_row_split::REPAIR_META,
         &signed_byte_const_to_u8::REPAIR_META,
         &signed_pow2_div_shift_assign_collapse::REPAIR_META,
@@ -1677,6 +1683,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_result_halfword_local.") { call_result_halfword_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_result_one_local.") { call_result_one_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_result_repairs.") { call_result_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_result_reuse.") { call_result_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_run_weight_scope.") { call_run_weight_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_site_prototype_repairs.") { call_site_prototype_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_span_locals.") { call_span_locals::dispatch(name, args) } else { None })
@@ -1816,6 +1823,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("debris.") { debris::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("debug_assembler_layout.") { debug_assembler_layout::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("debug_boundary_repairs.") { debug_boundary_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("declaration_front.") { declaration_front::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_alias_label_reset.") { default_alias_label_reset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_arm_goto.") { default_arm_goto::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_before_test.") { default_before_test::dispatch(name, args) } else { None })
@@ -2187,7 +2195,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_liveness.") { loop_liveness::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_params_entry_copy.") { loop_params_entry_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_pointer_index_split.") { loop_pointer_index_split::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("shared_arm_duplicate.") { shared_arm_duplicate::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_preheader_role_reuse.") { loop_preheader_role_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_repairs.") { loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_returns_joined_result.") { loop_returns_joined_result::dispatch(name, args) } else { None })
@@ -2340,6 +2347,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("member_store_declaration_order.") { member_store_declaration_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_store_global_load.") { member_store_global_load::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_store_hoist.") { member_store_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("member_test_local.") { member_test_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_test_loop.") { member_test_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_update_reread.") { member_update_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_width_local.") { member_width_local::dispatch(name, args) } else { None })
@@ -2598,6 +2606,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("sequential_cursor_split.") { sequential_cursor_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("settile_clamp_locals.") { settile_clamp_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_address_split.") { shared_address_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_arm_duplicate.") { shared_arm_duplicate::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_assignment_inline.") { shared_assignment_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_constant_store_repairs.") { shared_constant_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_decrement_in_place.") { shared_decrement_in_place::dispatch(name, args) } else { None })

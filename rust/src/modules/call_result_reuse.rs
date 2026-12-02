@@ -1,0 +1,168 @@
+//! call_result_reuse: a later local holding a call's result written as the earlier local that held the same callee's
+//! result, once that one is dead (`speed = sqrtf(..); ... speedB = sqrtf(..);` -> `... speed = sqrtf(..);`).
+//!
+//! KMC GCC 2.7.2 -O1 (a 1311-instruction N64 car-collision pass): the second `sqrtf` result kept its own block-local
+//! pseudo, which local-alloc tied to the builtin's output (`sqrt.s $f4` straight into it); in the target the result is
+//! computed in `$f0` and copied (`mov.s $f4,$f0` in the delay slot), the shape of a multi-block (global) variable.
+//! The game reused the loop above's `speed` for it (320 -> 10). Offered with the dropped name's declaration kept and
+//! removed: an unused declaration still takes a pseudo number.
+use super::csource::find;
+use super::declaration_front::declaration_block;
+use super::{cs, RustRepairMeta};
+
+const FAMILY: &str = "call_result_reuse";
+const LIMIT: usize = 8;
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name"],
+    order: 163,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+fn wc(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// Start offsets of `w` as a whole word (not a member name).
+fn words(b: &[char], w: &str) -> Vec<usize> {
+    let w: Vec<char> = w.chars().collect();
+    (0..b.len())
+        .filter(|&i| {
+            b[i..].starts_with(&w)
+                && (i == 0 || !(wc(b[i - 1]) || b[i - 1] == '.' || b[i - 1] == '>'))
+                && b.get(i + w.len()).map_or(true, |c| !wc(*c))
+        })
+        .collect()
+}
+
+/// Declared locals: name -> type, and the declaration line index.
+fn declared(lines: &[String], a: usize, b: usize) -> Vec<(String, String, usize)> {
+    let mut out = Vec::new();
+    for (k, l) in lines.iter().enumerate().take(b).skip(a) {
+        let t = l.trim().trim_end_matches(';');
+        let Some(sp) = t.find(char::is_whitespace) else { continue };
+        let ty = &t[..sp];
+        for v in t[sp..].split(',') {
+            let v = v.trim();
+            if !v.is_empty() && v.chars().all(wc) {
+                out.push((v.to_string(), ty.to_string(), k));
+            }
+        }
+    }
+    out
+}
+
+/// Callee of the first reference to `v` when it is `v = callee(`.
+fn assigned_call(b: &[char], at: usize, v: &str) -> Option<String> {
+    let rest: String = b[at + v.chars().count()..].iter().take(80).collect();
+    let rest = rest.trim_start().strip_prefix('=')?;
+    if rest.starts_with('=') {
+        return None;
+    }
+    let rest = rest.trim_start();
+    let callee: String = rest.chars().take_while(|c| wc(*c)).collect();
+    if callee.is_empty() || !rest[callee.len()..].trim_start().starts_with('(') {
+        return None;
+    }
+    Some(callee)
+}
+
+fn drop_declaration(line: &str, v: &str) -> String {
+    let ind = &line[..line.len() - line.trim_start().len()];
+    let t = line.trim().trim_end_matches(';');
+    let sp = t.find(char::is_whitespace).unwrap();
+    let rest: Vec<&str> = t[sp..].split(',').map(|x| x.trim()).filter(|x| *x != v).collect();
+    if rest.is_empty() {
+        return String::new();
+    }
+    format!("{ind}{} {};\n", &t[..sp], rest.join(", "))
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let Some((s, e)) = find(source, name) else { return vec![] };
+    let body: String = source[s..e].iter().collect();
+    let Some((lines, a, b)) = declaration_block(&body) else { return vec![] };
+    let decl_end: usize = lines[..b].iter().map(|l| l.chars().count()).sum();
+    let chars: Vec<char> = body.chars().collect();
+    let locals = declared(&lines, a, b);
+    let mut out: Vec<(Vec<char>, Vec<char>)> = Vec::new();
+    let refs: Vec<Vec<usize>> = locals.iter().map(|(v, _, _)| words(&chars, v).into_iter().filter(|&i| i >= decl_end).collect()).collect();
+    for (xi, (x, xt, xline)) in locals.iter().enumerate() {
+        let Some(&x0) = refs[xi].first() else { continue };
+        let Some(callee) = assigned_call(&chars, x0, x) else { continue };
+        for (yi, (y, yt, _)) in locals.iter().enumerate() {
+            if yi == xi || yt != xt || out.len() >= LIMIT {
+                continue;
+            }
+            let Some(&y0) = refs[yi].first() else { continue };
+            if y0 >= x0 || refs[yi].iter().any(|&p| p > x0) || assigned_call(&chars, y0, y).as_deref() != Some(callee.as_str()) {
+                continue;
+            }
+            let mut t2: Vec<char> = chars.clone();
+            for &p in refs[xi].iter().rev() {
+                t2.splice(p..p + x.chars().count(), y.chars());
+            }
+            let renamed: String = t2.iter().collect();
+            let rl: Vec<String> = renamed.split_inclusive('\n').map(|q| q.to_string()).collect();
+            let mut dropped = rl.clone();
+            dropped[*xline] = drop_declaration(&rl[*xline], x);
+            for text in [renamed.clone(), dropped.concat()] {
+                let mut t: Vec<char> = source[..s].to_vec();
+                t.extend(text.chars());
+                t.extend_from_slice(&source[e..]);
+                if t != source && !out.iter().any(|(_, o)| *o == t) {
+                    out.push((cs(FAMILY), t));
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "call_result_reuse.variants" => {
+            let v = variants(&text(a[0]), &text(a[1]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    const SRC: &str = "void f(void)\n{\n    f32 a, b;\n    f32 speed;\n\n    speed = sqrtf(x);\n    g(speed);\n    b = sqrtf(y);\n    if (b != 0.0f) {\n        h(b);\n    }\n}\n";
+
+    #[test]
+    fn reuses_the_dead_result_local() {
+        let out = all(SRC);
+        assert_eq!(out.len(), 2);
+        assert!(out[0].contains("    speed = sqrtf(y);\n    if (speed != 0.0f) {\n        h(speed);"));
+        assert!(out[0].contains("f32 a, b;"));
+        assert!(out[1].contains("    f32 a;\n    f32 speed;\n"));
+    }
+
+    #[test]
+    fn keeps_a_local_still_read_later() {
+        let src = SRC.replace("        h(b);\n", "        h(b, speed);\n");
+        assert!(all(&src).is_empty());
+    }
+
+    #[test]
+    fn needs_the_same_callee() {
+        let src = SRC.replace("b = sqrtf(y)", "b = cosf(y)");
+        assert!(all(&src).is_empty());
+    }
+}
