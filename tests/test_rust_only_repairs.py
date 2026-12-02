@@ -22,6 +22,8 @@ RUST_ONLY_MODULES = (
     "snapshot_copy_chain",
     "store_run_fence_base",
     "dead_float_extend_keep",
+    "else_head_goto_copy",
+    "shared_index_row_split",
     "stage_negation_stack_store",
     "stage_signed_shift_count",
     "array_scan_cursor_reuse",
