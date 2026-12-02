@@ -1056,6 +1056,7 @@ pub mod neighbour_symbol_rebase;
 pub mod nested_branch_condition;
 pub mod nested_byte_base_swap;
 pub mod nested_exit_loop_ladder;
+pub mod nested_goto_loop;
 pub mod nested_guard_repairs;
 pub mod nested_join_hoist_repairs;
 pub mod nested_record_view;
@@ -2689,6 +2690,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("nested_branch_condition.") { nested_branch_condition::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_byte_base_swap.") { nested_byte_base_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_exit_loop_ladder.") { nested_exit_loop_ladder::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("nested_goto_loop.") { nested_goto_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_guard_repairs.") { nested_guard_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_join_hoist_repairs.") { nested_join_hoist_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nested_record_view.") { nested_record_view::dispatch(name, args) } else { None })
