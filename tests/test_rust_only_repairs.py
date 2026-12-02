@@ -112,6 +112,7 @@ RUST_ONLY_MODULES = (
     "restart_flag_label_sink",
     "byte_spill_declaration_order",
     "shared_arm_duplicate",
+    "copy_chain_fence",
     "declaration_front",
     "member_test_local",
     "call_result_reuse",
