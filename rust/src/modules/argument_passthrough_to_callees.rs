@@ -16,9 +16,9 @@ const FAMILY: &str = "argument_passthrough_to_callees";
 const LIMIT: usize = 4;
 const IDENT: &str = r"[A-Za-z_]\w*";
 const REGISTERS: [&str; 4] = ["$a0", "$a1", "$a2", "$a3"];
-const STORES: [&str; 12] = ["sb", "sh", "sw", "sd", "swl", "swr", "sdl", "sdr", "swc1", "sdc1", "sc", "scd"];
-const NO_WRITE_EXTRA: [&str; 17] = ["nop", "mult", "multu", "div", "divu", "dmult", "dmultu", "ddiv", "ddivu", "mtlo", "mthi", "mtc1", "dmtc1", "ctc1", "teq", "tne", "break"];
-const NO_WRITE_EXTRA2: [&str; 3] = ["syscall", "cache", "sync"];
+pub const STORES: [&str; 12] = ["sb", "sh", "sw", "sd", "swl", "swr", "sdl", "sdr", "swc1", "sdc1", "sc", "scd"];
+pub const NO_WRITE_EXTRA: [&str; 17] = ["nop", "mult", "multu", "div", "divu", "dmult", "dmultu", "ddiv", "ddivu", "mtlo", "mthi", "mtc1", "dmtc1", "ctc1", "teq", "tne", "break"];
+pub const NO_WRITE_EXTRA2: [&str; 3] = ["syscall", "cache", "sync"];
 
 fn ch(s: &str) -> Text {
     s.chars().collect()
@@ -34,7 +34,7 @@ fn conditional(op: &str) -> bool {
     re(r"b(?:eq|ne|lez|gtz|ltz|gez|eqz|nez|c1t|c1f)l?$").match_at(&ch(op), 0).is_some()
 }
 
-fn program(asm: &[char]) -> (Vec<(String, String)>, BTreeMap<String, usize>) {
+pub fn program(asm: &[char]) -> (Vec<(String, String)>, BTreeMap<String, usize>) {
     let mut instructions = vec![];
     let mut labels = BTreeMap::new();
     let label_re = re(r"\s*([.\w$]+):\s*$");
@@ -55,7 +55,7 @@ fn program(asm: &[char]) -> (Vec<(String, String)>, BTreeMap<String, usize>) {
 }
 
 /// The argument registers `op` writes itself, as a bit set over `$a0..$a3`.
-fn kills(op: &str, operands: &str) -> u8 {
+pub fn kills(op: &str, operands: &str) -> u8 {
     if op == "jal" || op == "jalr" || STORES.contains(&op) || NO_WRITE_EXTRA.contains(&op) || NO_WRITE_EXTRA2.contains(&op)
         || conditional(op) || op == "b" || op == "j" || op == "jr"
     {
@@ -145,7 +145,7 @@ pub fn incoming_calls(asm: &[char]) -> R<Vec<(String, u8)>> {
     Ok(incoming_sites(asm)?.into_iter().filter(|(_, s)| s.len() == 1).map(|(c, s)| (c, s[0])).collect())
 }
 
-fn parameters(part: &View) -> Option<Vec<(Text, usize)>> {
+pub fn parameters(part: &View) -> Option<Vec<(Text, usize)>> {
     let head = &part.clean[..part.opening];
     let open = head.iter().rposition(|&c| c == '(')?;
     let closing = head.iter().rposition(|&c| c == ')')?;
@@ -200,7 +200,7 @@ pub fn written(body: &[char], parameter: &[char]) -> bool {
         || re(&format!(r"&\s*{n}\b")).search(body, 0).is_some()
 }
 
-fn prototyped(callee: &[char], text: &[char]) -> bool {
+pub fn prototyped(callee: &[char], text: &[char]) -> bool {
     re(&format!(r"\b{}\s*\(([^()]*)\)\s*;", esc(callee))).find_all(text).iter().any(|f| !strip(group(text, f, 1)).is_empty())
 }
 

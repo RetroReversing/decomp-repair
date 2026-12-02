@@ -34,7 +34,7 @@ fn cat(parts: &[&[char]]) -> Text {
 }
 
 /// `int(text, 0)` for `0x..` hex or decimal digits (a leading zero before other digits raises in Python).
-fn number(t: &[char]) -> R<i128> {
+pub fn number(t: &[char]) -> R<i128> {
     if t.len() > 2 && t[0] == '0' && (t[1] == 'x' || t[1] == 'X') {
         return py_int(&t[2..], 16).ok_or(());
     }
@@ -44,7 +44,7 @@ fn number(t: &[char]) -> R<i128> {
     py_int(t, 10).ok_or(())
 }
 
-fn statements(clean: &[char], start: usize, end: usize) -> Vec<Span> {
+pub fn statements(clean: &[char], start: usize, end: usize) -> Vec<Span> {
     let (mut out, mut begin) = (vec![], start);
     for i in start..end.min(clean.len()) {
         let c = clean[i];
@@ -62,13 +62,13 @@ fn statements(clean: &[char], start: usize, end: usize) -> Vec<Span> {
     out
 }
 
-struct Store {
-    pointer: Text,
-    offset: i128,
-    value: Text,
+pub struct Store {
+    pub pointer: Text,
+    pub offset: i128,
+    pub value: Text,
 }
 
-fn store_of(text: &[char], records: &BTreeMap<Text, (Text, i128)>) -> R<Option<Store>> {
+pub fn store_of(text: &[char], records: &BTreeMap<Text, (Text, i128)>) -> R<Option<Store>> {
     let raw = format!(
         r"\*\s*\(\s*\(\s*(?:s32|u32)\s*\*\s*\)\s*\(\s*\(\s*\(\s*char\s*\*\s*\)\s*({IDENT})\s*\)\s*\+\s*({NUMBER})\s*\)\s*\)\s*=(?!=)\s*([^;]+?)\s*;\Z"
     );
@@ -89,7 +89,7 @@ fn store_of(text: &[char], records: &BTreeMap<Text, (Text, i128)>) -> R<Option<S
     Ok(None)
 }
 
-fn records_of(clean: &[char]) -> R<BTreeMap<Text, (Text, i128)>> {
+pub fn records_of(clean: &[char]) -> R<BTreeMap<Text, (Text, i128)>> {
     let r = re(&format!(
         r"typedef\s+struct\s*\{{\s*(?:(?:unsigned\s+char|u8|char)\s+{IDENT}\s*\[\s*({NUMBER})\s*\]\s*;\s*)?(?:int|s32|u32|unsigned(?:\s+int)?)\s+({IDENT})\s*;\s*\}}\s*({IDENT})\s*;"
     ));
