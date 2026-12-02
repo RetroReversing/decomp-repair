@@ -637,6 +637,9 @@ pub mod null_guard_loop_scope;
 pub mod gbi_command_swap;
 pub mod empty_arm_dead_store;
 pub mod loop_pointer_index_split;
+pub mod or_exit_split;
+pub mod byte_spill_declaration_order;
+pub mod restart_flag_label_sink;
 pub mod loop_counter_own;
 pub mod loop_dec_after_tail_call;
 pub mod loop_depth_tie_repairs;
@@ -1438,6 +1441,9 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &gbi_command_swap::REPAIR_META,
         &empty_arm_dead_store::REPAIR_META,
         &loop_pointer_index_split::REPAIR_META,
+        &or_exit_split::REPAIR_META,
+        &byte_spill_declaration_order::REPAIR_META,
+        &restart_flag_label_sink::REPAIR_META,
         &loop_dec_after_tail_call::REPAIR_META,
         &loop_head_volatile_ptr_reload::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
@@ -2153,6 +2159,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("gbi_command_swap.") { gbi_command_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("empty_arm_dead_store.") { empty_arm_dead_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_pointer_index_split.") { loop_pointer_index_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("or_exit_split.") { or_exit_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("byte_spill_declaration_order.") { byte_spill_declaration_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("restart_flag_label_sink.") { restart_flag_label_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_counter_own.") { loop_counter_own::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_dec_after_tail_call.") { loop_dec_after_tail_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_depth_tie_repairs.") { loop_depth_tie_repairs::dispatch(name, args) } else { None })
