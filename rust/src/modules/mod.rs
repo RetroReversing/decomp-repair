@@ -1422,6 +1422,7 @@ pub mod store_address_stage;
 pub mod store_adjacent_gather;
 pub mod store_barrier_read_hoist;
 pub mod store_constant_web;
+pub mod store_copy_arm_split;
 pub mod store_expression_forms;
 pub mod store_flag_compare_inline;
 pub mod store_guard_scope;
@@ -3095,6 +3096,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("store_adjacent_gather.") { store_adjacent_gather::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_barrier_read_hoist.") { store_barrier_read_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_constant_web.") { store_constant_web::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("store_copy_arm_split.") { store_copy_arm_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_expression_forms.") { store_expression_forms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_flag_compare_inline.") { store_flag_compare_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_guard_scope.") { store_guard_scope::dispatch(name, args) } else { None })
