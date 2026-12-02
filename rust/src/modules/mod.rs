@@ -63,6 +63,7 @@ pub mod arm_result_constant_sink;
 pub mod arm_result_into_addend;
 pub mod arm_result_local;
 pub mod arm_role_local_merge;
+pub mod arm_scratch_block_locals;
 pub mod arm_scratch_merge;
 pub mod arm_store_sink;
 pub mod arm_symbol_copy_tail;
@@ -1758,6 +1759,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_result_into_addend.") { arm_result_into_addend::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_result_local.") { arm_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_role_local_merge.") { arm_role_local_merge::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_scratch_block_locals.") { arm_scratch_block_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_scratch_merge.") { arm_scratch_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_store_sink.") { arm_store_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_symbol_copy_tail.") { arm_symbol_copy_tail::dispatch(name, args) } else { None })
