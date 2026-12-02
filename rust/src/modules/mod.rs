@@ -362,6 +362,9 @@ pub mod extern_char_array_to_ptr_array;
 pub mod extern_ptr_to_array;
 pub mod extern_unk_addr_plus_offset_to_s8;
 pub mod extern_unk_byte_array;
+pub mod flag_toggle_polarity;
+pub mod scalar_global_low_view;
+pub mod unk_symbol_byte_offset;
 pub mod far_record_members;
 pub mod field_array_base_local;
 pub mod field_chain_local_nest;
@@ -1467,6 +1470,9 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &extern_unk_addr_plus_offset_to_s8::REPAIR_META,
         &extern_unk_byte_array::REPAIR_META,
         &field_index_stage_above_stores::REPAIR_META,
+        &flag_toggle_polarity::REPAIR_META,
+        &scalar_global_low_view::REPAIR_META,
+        &unk_symbol_byte_offset::REPAIR_META,
         &float_cast_int_deref_to_float_deref::REPAIR_META,
         &float_cmp_flag_pair_to_bitwise::REPAIR_META,
         &float_compare_operand_flip::REPAIR_META,
@@ -1971,6 +1977,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("extern_ptr_to_array.") { extern_ptr_to_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_unk_addr_plus_offset_to_s8.") { extern_unk_addr_plus_offset_to_s8::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("extern_unk_byte_array.") { extern_unk_byte_array::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("flag_toggle_polarity.") { flag_toggle_polarity::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scalar_global_low_view.") { scalar_global_low_view::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("unk_symbol_byte_offset.") { unk_symbol_byte_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_array_base_local.") { field_array_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_chain_local_nest.") { field_chain_local_nest::dispatch(name, args) } else { None })
