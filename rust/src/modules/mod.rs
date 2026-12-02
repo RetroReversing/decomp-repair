@@ -443,6 +443,7 @@ pub mod field_offsets;
 pub mod field_order_repairs;
 pub mod field_read_condition_local;
 pub mod field_rmw_bitfield;
+pub mod field_scalar_stage;
 pub mod field_struct_view_repairs;
 pub mod field_width_repairs;
 pub mod fill_extent_locals;
@@ -2103,6 +2104,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("field_order_repairs.") { field_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_read_condition_local.") { field_read_condition_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_rmw_bitfield.") { field_rmw_bitfield::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("field_scalar_stage.") { field_scalar_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_struct_view_repairs.") { field_struct_view_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_width_repairs.") { field_width_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("fill_extent_locals.") { fill_extent_locals::dispatch(name, args) } else { None })
