@@ -1278,6 +1278,7 @@ pub mod scaled_copy_in_place;
 pub mod scaled_offset_local;
 pub mod scaled_size_inline_repairs;
 pub mod scaled_store_address_local;
+pub mod scan_loop_while;
 pub mod scan_postinc_while;
 pub mod scheduling_repairs;
 pub mod scheduling_scope;
@@ -2939,6 +2940,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("scaled_offset_local.") { scaled_offset_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_size_inline_repairs.") { scaled_size_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_store_address_local.") { scaled_store_address_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scan_loop_while.") { scan_loop_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scan_postinc_while.") { scan_postinc_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scheduling_repairs.") { scheduling_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scheduling_scope.") { scheduling_scope::dispatch(name, args) } else { None })
