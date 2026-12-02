@@ -1243,6 +1243,7 @@ pub mod scalar_storage_reuse;
 pub mod scaled_blend_input;
 pub mod scaled_byte_table;
 pub mod scaled_carrier_writeback;
+pub mod scaled_copy_in_place;
 pub mod scaled_offset_local;
 pub mod scaled_size_inline_repairs;
 pub mod scaled_store_address_local;
@@ -2859,6 +2860,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("scaled_blend_input.") { scaled_blend_input::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_byte_table.") { scaled_byte_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_carrier_writeback.") { scaled_carrier_writeback::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scaled_copy_in_place.") { scaled_copy_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_offset_local.") { scaled_offset_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_size_inline_repairs.") { scaled_size_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scaled_store_address_local.") { scaled_store_address_local::dispatch(name, args) } else { None })
