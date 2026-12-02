@@ -108,6 +108,8 @@ RUST_ONLY_MODULES = (
     "cursor_advanced_base_store",
     "m2c_gbi_chain_cmd",
     "dead_index_walk_local",
+    "loop_chain_cursor_split",
+    "stored_field_reread",
     "volatile_publish_cursor_record",
     "global_fntable_float_cursor_dispatch",
     "hoist_field_load_before_ptr_offset",
