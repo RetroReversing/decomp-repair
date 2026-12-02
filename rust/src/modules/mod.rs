@@ -294,6 +294,13 @@ pub mod dead_backedge_label;
 pub mod latch_chain_repairs;
 pub mod join_spelling_repairs;
 pub mod shift_pair_statements;
+pub mod goto_shared_call_inline;
+pub mod and_or_arm_labels;
+pub mod comma_flag_plain;
+pub mod pointer_update_load_first;
+pub mod stored_field_call_argument;
+pub mod repeated_mask_local;
+pub mod live_range_split_steering;
 pub mod dead_counter_cast_copy;
 pub mod dead_float_extend_keep;
 pub mod dead_index_walk_local;
@@ -1468,6 +1475,13 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &latch_chain_repairs::REPAIR_META,
         &join_spelling_repairs::REPAIR_META,
         &shift_pair_statements::REPAIR_META,
+        &goto_shared_call_inline::REPAIR_META,
+        &and_or_arm_labels::REPAIR_META,
+        &comma_flag_plain::REPAIR_META,
+        &pointer_update_load_first::REPAIR_META,
+        &stored_field_call_argument::REPAIR_META,
+        &repeated_mask_local::REPAIR_META,
+        &live_range_split_steering::REPAIR_META,
         &dead_float_extend_keep::REPAIR_META,
         &dead_index_walk_local::REPAIR_META,
         &dead_local_reuse::REPAIR_META,
@@ -1928,6 +1942,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("latch_chain_repairs.") { latch_chain_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_spelling_repairs.") { join_spelling_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shift_pair_statements.") { shift_pair_statements::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_shared_call_inline.") { goto_shared_call_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("and_or_arm_labels.") { and_or_arm_labels::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("comma_flag_plain.") { comma_flag_plain::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("pointer_update_load_first.") { pointer_update_load_first::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stored_field_call_argument.") { stored_field_call_argument::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("repeated_mask_local.") { repeated_mask_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("live_range_split_steering.") { live_range_split_steering::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_counter_cast_copy.") { dead_counter_cast_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_float_extend_keep.") { dead_float_extend_keep::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_index_walk_local.") { dead_index_walk_local::dispatch(name, args) } else { None })
