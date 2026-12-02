@@ -103,6 +103,7 @@ RUST_ONLY_MODULES = (
     "for_increment_ptr_before_index",
     "for_loop_cursor_param_copy",
     "gfx_packet_postinc_cursor",
+    "cursor_advanced_base_store",
     "volatile_publish_cursor_record",
     "global_fntable_float_cursor_dispatch",
     "hoist_field_load_before_ptr_offset",
