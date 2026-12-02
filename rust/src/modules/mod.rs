@@ -718,6 +718,7 @@ pub mod inverted_clamp_store_arms;
 pub mod inverted_guard_ladder;
 pub mod irregular_case_repairs;
 pub mod jal_sequence_order;
+pub mod join_call_arm_copy;
 pub mod join_clamp_sum_repairs;
 pub mod join_copy_arm_anchor;
 pub mod join_copy_sink_repairs;
@@ -2426,6 +2427,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("inverted_guard_ladder.") { inverted_guard_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("irregular_case_repairs.") { irregular_case_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("jal_sequence_order.") { jal_sequence_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("join_call_arm_copy.") { join_call_arm_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_clamp_sum_repairs.") { join_clamp_sum_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_copy_arm_anchor.") { join_copy_arm_anchor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_copy_sink_repairs.") { join_copy_sink_repairs::dispatch(name, args) } else { None })
