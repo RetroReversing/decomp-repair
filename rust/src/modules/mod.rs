@@ -1183,6 +1183,7 @@ pub mod pointer_byte_difference;
 pub mod pointer_byte_offset;
 pub mod pointer_capture_repairs;
 pub mod pointer_cast_repairs;
+pub mod pointer_in_loop_counter;
 pub mod pointer_index_carrier;
 pub mod pointer_index_int_form;
 pub mod pointer_local_reuse_lane;
@@ -2895,6 +2896,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("pointer_byte_offset.") { pointer_byte_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_capture_repairs.") { pointer_capture_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_cast_repairs.") { pointer_cast_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("pointer_in_loop_counter.") { pointer_in_loop_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_index_carrier.") { pointer_index_carrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_index_int_form.") { pointer_index_int_form::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_local_reuse_lane.") { pointer_local_reuse_lane::dispatch(name, args) } else { None })
