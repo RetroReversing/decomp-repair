@@ -279,6 +279,7 @@ pub mod counter_offset_local;
 pub mod counter_product_cast;
 pub mod counter_resume_loop;
 pub mod cpp_ctor_malloc_this_collapse;
+pub mod cross_jump_tail_copy;
 pub mod csource;
 pub mod cursor_advance_first;
 pub mod cursor_advanced_base_store;
@@ -1529,6 +1530,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &or_chain_temp_swap::REPAIR_META,
         &or_exit_split::REPAIR_META,
         &overwritten_store_pointer::REPAIR_META,
+        &cross_jump_tail_copy::REPAIR_META,
         &packed_s16_param_widen_to_s32::REPAIR_META,
         &pair_const_float_field_swap::REPAIR_META,
         &param_ptr_dual_base_local::REPAIR_META,
@@ -2554,6 +2556,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("out_of_line_guard_repairs.") { out_of_line_guard_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("outer_cursor_entry_copy_repairs.") { outer_cursor_entry_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("overwritten_store_pointer.") { overwritten_store_pointer::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("cross_jump_tail_copy.") { cross_jump_tail_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_s16_param_widen_to_s32.") { packed_s16_param_widen_to_s32::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_word_scheduling.") { packed_word_scheduling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packet_write_stack.") { packet_write_stack::dispatch(name, args) } else { None })
