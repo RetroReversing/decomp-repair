@@ -143,6 +143,7 @@ pub mod byte_run_struct_copy;
 pub mod byte_selector_merge;
 pub mod byte_sign_test;
 pub mod byte_slot_index_stage;
+pub mod byte_swap_helpers;
 pub mod byte_table_record_locals;
 pub mod byte_test_index_split;
 pub mod byte_update_copy;
@@ -1840,6 +1841,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_selector_merge.") { byte_selector_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_sign_test.") { byte_sign_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_slot_index_stage.") { byte_slot_index_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("byte_swap_helpers.") { byte_swap_helpers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_table_record_locals.") { byte_table_record_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_test_index_split.") { byte_test_index_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_update_copy.") { byte_update_copy::dispatch(name, args) } else { None })
