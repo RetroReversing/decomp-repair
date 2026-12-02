@@ -1205,6 +1205,7 @@ pub mod repeated_select_store;
 pub mod repeated_stack_literal_local;
 pub mod reread_temporary_inline;
 pub mod residual_source_repairs;
+pub mod result_constant_returns;
 pub mod result_debris_repairs;
 pub mod result_field_reread;
 pub mod result_local_narrow_return;
@@ -2820,6 +2821,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("repeated_stack_literal_local.") { repeated_stack_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reread_temporary_inline.") { reread_temporary_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("residual_source_repairs.") { residual_source_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("result_constant_returns.") { result_constant_returns::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_debris_repairs.") { result_debris_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_field_reread.") { result_field_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_local_narrow_return.") { result_local_narrow_return::dispatch(name, args) } else { None })
