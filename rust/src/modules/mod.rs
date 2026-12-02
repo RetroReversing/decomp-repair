@@ -1165,6 +1165,7 @@ pub mod store_flag_compare_inline;
 pub mod store_guard_scope;
 pub mod store_operand_temps;
 pub mod store_reload_volatile;
+pub mod store_group_constant_fence;
 pub mod store_run_fence_base;
 pub mod store_run_load_stage;
 pub mod store_run_post_increment;
@@ -1469,6 +1470,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &stage_multiply_sign_extension::REPAIR_META,
         &stage_negation_stack_store::REPAIR_META,
         &stage_signed_shift_count::REPAIR_META,
+        &store_group_constant_fence::REPAIR_META,
         &store_run_fence_base::REPAIR_META,
         &strip_param_in_alias::REPAIR_META,
         &switch_case_break_to_return::REPAIR_META,
@@ -2659,6 +2661,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("store_guard_scope.") { store_guard_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_operand_temps.") { store_operand_temps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_reload_volatile.") { store_reload_volatile::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("store_group_constant_fence.") { store_group_constant_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_run_fence_base.") { store_run_fence_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_run_load_stage.") { store_run_load_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_run_post_increment.") { store_run_post_increment::dispatch(name, args) } else { None })
