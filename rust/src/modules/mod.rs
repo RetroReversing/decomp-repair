@@ -426,6 +426,7 @@ pub mod gbi_opcode_first;
 pub mod gbi_post_increment;
 pub mod gfx_color_or_split;
 pub mod gfx_packet_postinc_cursor;
+pub mod volatile_publish_cursor_record;
 pub mod gfx_struct_store_ascending_order;
 pub mod global_argument_address_stage;
 pub mod global_base_before_index;
@@ -1410,6 +1411,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &for_loop_cursor_param_copy::REPAIR_META,
         &gfx_color_or_split::REPAIR_META,
         &gfx_packet_postinc_cursor::REPAIR_META,
+        &volatile_publish_cursor_record::REPAIR_META,
         &gfx_struct_store_ascending_order::REPAIR_META,
         &global_fntable_float_cursor_dispatch::REPAIR_META,
         &global_struct_wrap::REPAIR_META,
@@ -1935,6 +1937,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("gbi_post_increment.") { gbi_post_increment::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gfx_color_or_split.") { gfx_color_or_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gfx_packet_postinc_cursor.") { gfx_packet_postinc_cursor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("volatile_publish_cursor_record.") { volatile_publish_cursor_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gfx_struct_store_ascending_order.") { gfx_struct_store_ascending_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_argument_address_stage.") { global_argument_address_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_base_before_index.") { global_base_before_index::dispatch(name, args) } else { None })
