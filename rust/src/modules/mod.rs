@@ -53,6 +53,7 @@ pub mod arm_global_store_pointer;
 pub mod arm_increment_temp;
 pub mod arm_index_offsets;
 pub mod arm_input_result_merge;
+pub mod arm_invariant_sink;
 pub mod arm_label_share_repairs;
 pub mod arm_local_parameter_default;
 pub mod arm_operand_pre_stage;
@@ -1758,6 +1759,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_increment_temp.") { arm_increment_temp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_index_offsets.") { arm_index_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_input_result_merge.") { arm_input_result_merge::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_invariant_sink.") { arm_invariant_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_label_share_repairs.") { arm_label_share_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_local_parameter_default.") { arm_local_parameter_default::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_operand_pre_stage.") { arm_operand_pre_stage::dispatch(name, args) } else { None })
