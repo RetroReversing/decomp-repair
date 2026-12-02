@@ -1554,6 +1554,7 @@ pub mod volatile_compare_sides;
 pub mod volatile_global_plain_repairs;
 pub mod volatile_member_pin;
 pub mod volatile_output_parameter_plain;
+pub mod volatile_pointer_reread;
 pub mod volatile_read_inline_repairs;
 pub mod volatile_read_subset_unpin;
 pub mod volatile_reload_repairs;
@@ -3174,6 +3175,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("volatile_global_plain_repairs.") { volatile_global_plain_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_member_pin.") { volatile_member_pin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_output_parameter_plain.") { volatile_output_parameter_plain::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("volatile_pointer_reread.") { volatile_pointer_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_read_inline_repairs.") { volatile_read_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_read_subset_unpin.") { volatile_read_subset_unpin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_reload_repairs.") { volatile_reload_repairs::dispatch(name, args) } else { None })
