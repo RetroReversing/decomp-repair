@@ -1,9 +1,11 @@
 //! Rust-only repair: a global an `if` tests, read into a local above the stores through a pointer or a field in front
 //! of the test.
 //!
-//!     M2C_FIELD(arg0, s16 *, 0x64) = 0;        staged_field_global0 = sTwoPlayerMode;
-//!     if (sTwoPlayerMode == 0) {          ->   M2C_FIELD(arg0, s16 *, 0x64) = 0;
-//!         ...                                  if (staged_field_global0 == 0) {
+//! ```text
+//! M2C_FIELD(arg0, s16 *, 0x64) = 0;        staged_field_global0 = sTwoPlayerMode;
+//! if (sTwoPlayerMode == 0) {          ->   M2C_FIELD(arg0, s16 *, 0x64) = 0;
+//!     ...                                  if (staged_field_global0 == 0) {
+//! ```
 //!
 //! GCC cannot move the global's load above a store that may alias it, so a target that loads the flag first
 //! (`lbu; bnez; sh $zero` in the delay slot) had it in a local. `global_guard_load_early` passes only stores to plain
