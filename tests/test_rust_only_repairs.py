@@ -26,6 +26,7 @@ RUST_ONLY_MODULES = (
     "store_run_fence_base",
     "dead_float_extend_keep",
     "else_head_goto_copy",
+    "label_if_goto_copy",
     "shared_index_row_split",
     "call_argument_scratch_local",
     "stage_negation_stack_store",
