@@ -367,6 +367,7 @@ pub mod deref_compound_store;
 pub mod deref_postinc_split;
 pub mod deref_sum_locals;
 pub mod derived_pointer_fold_repairs;
+pub mod difference_block_stage;
 pub mod difflib;
 pub mod direct_relocated_call_base;
 pub mod discarded_result_void;
@@ -2004,6 +2005,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("deref_postinc_split.") { deref_postinc_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("deref_sum_locals.") { deref_sum_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("derived_pointer_fold_repairs.") { derived_pointer_fold_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("difference_block_stage.") { difference_block_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("direct_relocated_call_base.") { direct_relocated_call_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("discarded_result_void.") { discarded_result_void::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("disjoint_scalar_merge.") { disjoint_scalar_merge::dispatch(name, args) } else { None })
