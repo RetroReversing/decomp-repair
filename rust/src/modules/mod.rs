@@ -1082,6 +1082,7 @@ pub mod narrow_copy_source_swap;
 pub mod narrow_copy_web;
 pub mod narrow_expression_repairs;
 pub mod narrow_negate_multiply;
+pub mod narrow_param_clamp_repairs;
 pub mod narrow_param_mask_cast;
 pub mod narrow_parameter_wide_copy;
 pub mod narrow_product_stage;
@@ -2819,6 +2820,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("narrow_copy_web.") { narrow_copy_web::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_expression_repairs.") { narrow_expression_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_negate_multiply.") { narrow_negate_multiply::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("narrow_param_clamp_repairs.") { narrow_param_clamp_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_param_mask_cast.") { narrow_param_mask_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_parameter_wide_copy.") { narrow_parameter_wide_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_product_stage.") { narrow_product_stage::dispatch(name, args) } else { None })
