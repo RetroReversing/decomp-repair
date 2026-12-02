@@ -947,6 +947,7 @@ pub mod or_exit_split;
 pub mod out_call_into_argument;
 pub mod out_of_line_guard_repairs;
 pub mod outer_cursor_entry_copy_repairs;
+pub mod overwritten_store_pointer;
 pub mod packed_s16_param_widen_to_s32;
 pub mod packed_word_scheduling;
 pub mod packet_write_stack;
@@ -1521,6 +1522,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &one_line_while_loop::REPAIR_META,
         &or_chain_temp_swap::REPAIR_META,
         &or_exit_split::REPAIR_META,
+        &overwritten_store_pointer::REPAIR_META,
         &packed_s16_param_widen_to_s32::REPAIR_META,
         &pair_const_float_field_swap::REPAIR_META,
         &param_ptr_dual_base_local::REPAIR_META,
@@ -2542,6 +2544,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("out_call_into_argument.") { out_call_into_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("out_of_line_guard_repairs.") { out_of_line_guard_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("outer_cursor_entry_copy_repairs.") { outer_cursor_entry_copy_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("overwritten_store_pointer.") { overwritten_store_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_s16_param_widen_to_s32.") { packed_s16_param_widen_to_s32::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_word_scheduling.") { packed_word_scheduling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packet_write_stack.") { packet_write_stack::dispatch(name, args) } else { None })
