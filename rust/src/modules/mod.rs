@@ -1070,6 +1070,7 @@ pub mod shared_float_store_branch;
 pub mod shared_global_round;
 pub mod shared_guard_call_switch;
 pub mod shared_index_row_split;
+pub mod call_argument_scratch_local;
 pub mod shared_operand_remainders;
 pub mod shared_operand_stage;
 pub mod shared_product_local;
@@ -1459,6 +1460,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &same_offset_u8_wide_const_store::REPAIR_META,
         &same_offset_word_then_byte_store::REPAIR_META,
         &shared_index_row_split::REPAIR_META,
+        &call_argument_scratch_local::REPAIR_META,
         &signed_byte_const_to_u8::REPAIR_META,
         &signed_pow2_div_shift_assign_collapse::REPAIR_META,
         &signed_pow2_mod_collapse::REPAIR_META,
@@ -2568,6 +2570,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_global_round.") { shared_global_round::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_guard_call_switch.") { shared_guard_call_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_index_row_split.") { shared_index_row_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_argument_scratch_local.") { call_argument_scratch_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_operand_remainders.") { shared_operand_remainders::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_operand_stage.") { shared_operand_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_product_local.") { shared_product_local::dispatch(name, args) } else { None })
