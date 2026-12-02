@@ -127,7 +127,7 @@ pub fn split_declarations(source: &[char], name: &[char]) -> Text {
     }
 }
 
-fn parameters(part: &View) -> Vec<Text> {
+pub fn parameters(part: &View) -> Vec<Text> {
     let head = slice(&part.clean, 0, part.opening);
     let lp = head.iter().rposition(|&c| c == '(');
     let rp = head.iter().rposition(|&c| c == ')');
@@ -144,6 +144,15 @@ pub type Unit = (usize, usize, Text, BTreeSet<Text>);
 
 /// `units(source, name)`: `(statements that assign or call, tracked locals)`.
 pub fn units(source: &[char], name: &[char]) -> (Vec<Unit>, BTreeSet<Text>) {
+    let (found, tracked) = units_counted(source, name);
+    (found.into_iter().map(|(a, b, t, c)| (a, b, t, c.into_keys().collect())).collect(), tracked)
+}
+
+/// One statement of `units_counted`: (start, end, text, {local: references}).
+pub type CountedUnit = (usize, usize, Text, std::collections::BTreeMap<Text, usize>);
+
+/// `units(source, name)` with the Python's `{local: references}` dict kept (insertion order is not observable here).
+pub fn units_counted(source: &[char], name: &[char]) -> (Vec<CountedUnit>, BTreeSet<Text>) {
     let Some(part) = view(source, name) else { return (vec![], BTreeSet::new()) };
     if re(r"(?m)\b(?:asm|__asm__|setjmp|longjmp)\b|^\s*#").search(part.body(), 0).is_some() {
         return (vec![], BTreeSet::new());
@@ -175,10 +184,11 @@ pub fn units(source: &[char], name: &[char]) -> (Vec<Unit>, BTreeSet<Text>) {
         if !(assign_re().search(text, 0).is_some() || call.match_at(stripped, 0).is_some() || step.search(text, 0).is_some()) {
             continue;
         }
-        let mut counts: BTreeSet<Text> = BTreeSet::new();
+        let mut counts = std::collections::BTreeMap::new();
         for n in &tracked {
-            if !re(&format!(r"(?<![\w.>]){}\b", esc(n))).find_all(text).is_empty() {
-                counts.insert(n.clone());
+            let c = re(&format!(r"(?<![\w.>]){}\b", esc(n))).find_all(text).len();
+            if c > 0 {
+                counts.insert(n.clone(), c);
             }
         }
         if !counts.is_empty() {
