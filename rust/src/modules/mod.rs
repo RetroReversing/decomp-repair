@@ -494,6 +494,7 @@ pub mod guard_over_for;
 pub mod guard_reread_getter;
 pub mod guard_reset_scheduling;
 pub mod guard_return_copy_hoist;
+pub mod guard_tail_repairs;
 pub mod guard_xor_reuse;
 pub mod guard_zero_return_label;
 pub mod guarded_arm_tail_return;
@@ -1471,6 +1472,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &global_fntable_float_cursor_dispatch::REPAIR_META,
         &global_guard_load_above_field_store::REPAIR_META,
         &global_struct_wrap::REPAIR_META,
+        &guard_tail_repairs::REPAIR_META,
         &held_global_ptr_missing_deref::REPAIR_META,
         &hex_float_bits_to_f32_literal::REPAIR_META,
         &hoist_field_load_before_ptr_offset::REPAIR_META,
@@ -2083,6 +2085,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guard_reread_getter.") { guard_reread_getter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_reset_scheduling.") { guard_reset_scheduling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_return_copy_hoist.") { guard_return_copy_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guard_tail_repairs.") { guard_tail_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_xor_reuse.") { guard_xor_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_zero_return_label.") { guard_zero_return_label::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_arm_tail_return.") { guarded_arm_tail_return::dispatch(name, args) } else { None })
