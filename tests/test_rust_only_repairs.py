@@ -40,6 +40,8 @@ RUST_ONLY_MODULES = (
     "store_group_constant_fence",
     "store_target_order",
     "constant_local_weight_scope",
+    "dead_backedge_label",
+    "global_update_weight_split",
     "store_run_fence_base",
     "dead_float_extend_keep",
     "else_head_goto_copy",
