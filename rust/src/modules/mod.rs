@@ -1597,6 +1597,7 @@ pub mod walk_exit_global_reload;
 pub mod walk_reentry_repairs;
 pub mod walk_shape_repairs;
 pub mod walked_matrix_product;
+pub mod walked_table_index_repairs;
 pub mod wave10_p_util;
 pub mod wave13_c_util;
 pub mod wave13a_args;
@@ -3251,6 +3252,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("walk_reentry_repairs.") { walk_reentry_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("walk_shape_repairs.") { walk_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("walked_matrix_product.") { walked_matrix_product::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("walked_table_index_repairs.") { walked_table_index_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("weight_ladder_trim.") { weight_ladder_trim::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("wide_constant_shift_split.") { wide_constant_shift_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("wide_pair_value.") { wide_pair_value::dispatch(name, args) } else { None })
