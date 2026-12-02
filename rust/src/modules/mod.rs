@@ -697,6 +697,7 @@ pub mod kmc_operand_repairs;
 pub mod known_bit_repairs;
 pub mod label_entry_initializer_repairs;
 pub mod labeled_store_scope;
+pub mod ladder_result_narrow;
 pub mod large_switch_drafts;
 pub mod last_byte_mask_repairs;
 pub mod last_read_base_reassign;
@@ -2331,6 +2332,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("known_bit_repairs.") { known_bit_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("label_entry_initializer_repairs.") { label_entry_initializer_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("labeled_store_scope.") { labeled_store_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ladder_result_narrow.") { ladder_result_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("large_switch_drafts.") { large_switch_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("last_byte_mask_repairs.") { last_byte_mask_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("last_read_base_reassign.") { last_read_base_reassign::dispatch(name, args) } else { None })
