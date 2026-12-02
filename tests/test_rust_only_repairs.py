@@ -38,6 +38,7 @@ RUST_ONLY_MODULES = (
     "dead_pointer_arm_temp",
     "scaled_argument_local_split",
     "arm_goto_tail_outline",
+    "goto_exit_tail_copy",
     "label_if_goto_copy",
     "return_chain_repairs",
     "dead_local_reuse",
