@@ -293,6 +293,7 @@ pub mod cursor_unwrap_load_before_advance;
 pub mod dead_backedge_label;
 pub mod latch_chain_repairs;
 pub mod join_spelling_repairs;
+pub mod shift_pair_statements;
 pub mod dead_counter_cast_copy;
 pub mod dead_float_extend_keep;
 pub mod dead_index_walk_local;
@@ -1466,6 +1467,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &dead_backedge_label::REPAIR_META,
         &latch_chain_repairs::REPAIR_META,
         &join_spelling_repairs::REPAIR_META,
+        &shift_pair_statements::REPAIR_META,
         &dead_float_extend_keep::REPAIR_META,
         &dead_index_walk_local::REPAIR_META,
         &dead_local_reuse::REPAIR_META,
@@ -1925,6 +1927,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("dead_backedge_label.") { dead_backedge_label::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("latch_chain_repairs.") { latch_chain_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_spelling_repairs.") { join_spelling_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shift_pair_statements.") { shift_pair_statements::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_counter_cast_copy.") { dead_counter_cast_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_float_extend_keep.") { dead_float_extend_keep::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_index_walk_local.") { dead_index_walk_local::dispatch(name, args) } else { None })
