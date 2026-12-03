@@ -1087,6 +1087,7 @@ pub mod result_local_narrow_return;
 pub mod result_local_reuse;
 pub mod result_register_named_local;
 pub mod result_weight_scope;
+pub mod return_arm_into_prior_arm;
 pub mod return_case_tail;
 pub mod return_chain_repairs;
 pub mod return_type_widen;
@@ -1612,6 +1613,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &repeated_mask_local::REPAIR_META,
         &reread_into_dead_local::REPAIR_META,
         &restart_flag_label_sink::REPAIR_META,
+        &return_arm_into_prior_arm::REPAIR_META,
         &return_chain_repairs::REPAIR_META,
         &return_zero_to_zero_local::REPAIR_META,
         &reuse_staged_paired_result::REPAIR_META,
@@ -2765,6 +2767,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("result_local_reuse.") { result_local_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_register_named_local.") { result_register_named_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_weight_scope.") { result_weight_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("return_arm_into_prior_arm.") { return_arm_into_prior_arm::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("return_case_tail.") { return_case_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("return_chain_repairs.") { return_chain_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("return_type_widen.") { return_type_widen::dispatch(name, args) } else { None })
