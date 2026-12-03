@@ -928,6 +928,7 @@ pub mod masked_counter_guard_for;
 pub mod masked_counter_repairs;
 pub mod masked_flag_test_repairs;
 pub mod masked_local_narrow;
+pub mod masked_lookup_switch;
 pub mod masked_loop_copy;
 pub mod masked_object_offset;
 pub mod masked_range_equalities;
@@ -2718,6 +2719,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("masked_counter_repairs.") { masked_counter_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_flag_test_repairs.") { masked_flag_test_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_local_narrow.") { masked_local_narrow::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("masked_lookup_switch.") { masked_lookup_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_loop_copy.") { masked_loop_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_object_offset.") { masked_object_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_range_equalities.") { masked_range_equalities::dispatch(name, args) } else { None })

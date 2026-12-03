@@ -14,14 +14,14 @@ const FAMILY: &str = "if_tree_switch";
 const IDENT: &str = r"[A-Za-z_]\w*";
 const LIMIT: i128 = 1 << 100;
 
-enum Fail {
+pub enum Fail {
     Bail,
     Ni,
 }
-type R<T> = Result<T, Fail>;
+pub type R<T> = Result<T, Fail>;
 
 #[derive(Clone)]
-enum Item {
+pub enum Item {
     If { cond: Text, then: Vec<Item>, other: Option<Vec<Item>>, src: Text },
     Plain(Text),
 }
@@ -36,13 +36,13 @@ fn test_re() -> &'static Regex {
 }
 
 /// `TEST.match(text)`: (variable, operator, constant text).
-fn test(text: &[char]) -> Option<(Text, Text, Text)> {
+pub fn test(text: &[char]) -> Option<(Text, Text, Text)> {
     let m = test_re().match_at(text, 0)?;
     Some((group(text, &m, 1).to_vec(), group(text, &m, 2).to_vec(), group(text, &m, 3).to_vec()))
 }
 
 /// `int(text.replace(' ', ''), 0)`.
-fn number(text: &[char]) -> R<i128> {
+pub fn number(text: &[char]) -> R<i128> {
     let t: Text = text.iter().copied().filter(|&c| c != ' ').collect();
     if t.iter().any(|c| !c.is_ascii()) {
         return Err(Fail::Ni);
@@ -71,7 +71,7 @@ fn ws(c: char) -> bool {
     c == ' ' || c == '\t' || c == '\n'
 }
 
-fn statements(source: &[char], clean: &[char], start: usize, end: usize, depth: usize) -> R<Vec<Item>> {
+pub fn statements(source: &[char], clean: &[char], start: usize, end: usize, depth: usize) -> R<Vec<Item>> {
     if depth > 200 {
         return Err(Fail::Ni);
     }
