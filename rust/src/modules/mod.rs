@@ -46,6 +46,7 @@ pub mod arm_constant_fence_local;
 pub mod arm_constant_pair;
 pub mod arm_constant_run_shift;
 pub mod arm_constants_to_head;
+pub mod arm_flow_kit;
 pub mod arm_global_store_pointer;
 pub mod arm_goto_tail_outline;
 pub mod arm_increment_temp;
@@ -60,6 +61,7 @@ pub mod arm_result_local;
 pub mod arm_role_local_merge;
 pub mod arm_scratch_repairs;
 pub mod arm_store_sink;
+pub mod arm_tail_into_else_if;
 pub mod arm_value_sink;
 pub mod arm_variable_share;
 pub mod array_address_rebase;
@@ -183,6 +185,7 @@ pub mod case_split_repairs;
 pub mod cast_reads_narrow;
 pub mod cast_scalar_global_array_decl;
 pub mod chain_load_scope;
+pub mod chain_prefix_run_into_arms;
 pub mod chain_tail_repairs;
 pub mod chained_assignment_split;
 pub mod chained_float_field_store;
@@ -226,6 +229,7 @@ pub mod compose;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod compound_pair_swap;
+pub mod compound_test_arm_swap;
 pub mod computed_compare_flip;
 pub mod condition_bit_inline;
 pub mod condition_global_address;
@@ -623,6 +627,7 @@ pub mod late_load_store_hoist;
 pub mod later_arm_tail_else;
 pub mod later_local_operations;
 pub mod later_local_phases;
+pub mod later_tail_goto_earlier_copy;
 pub mod later_test_sum_stage;
 pub mod layout_frontiers;
 pub mod leaf_block_staging;
@@ -1443,6 +1448,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &and_or_arm_labels::REPAIR_META,
         &arm_goto_tail_outline::REPAIR_META,
         &arm_scratch_repairs::REPAIR_META,
+        &arm_tail_into_else_if::REPAIR_META,
         &array_scan_cursor_reuse::REPAIR_META,
         &big_endian_narrow_read_type::REPAIR_META,
         &bitwise_and_cmp_to_logical_and::REPAIR_META,
@@ -1461,11 +1467,13 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &call_result_reuse::REPAIR_META,
         &callee_prototype_evidence::REPAIR_META,
         &cast_scalar_global_array_decl::REPAIR_META,
+        &chain_prefix_run_into_arms::REPAIR_META,
         &chain_tail_repairs::REPAIR_META,
         &chained_float_field_store::REPAIR_META,
         &clamp_signed_bitmask_to_if::REPAIR_META,
         &comma_flag_plain::REPAIR_META,
         &commute_float_sum_before_integer_store::REPAIR_META,
+        &compound_test_arm_swap::REPAIR_META,
         &consecutive_f32_field_copies_to_s32::REPAIR_META,
         &const_init_sink_to_branch::REPAIR_META,
         &constant_assignment_run_reverse::REPAIR_META,
@@ -1537,6 +1545,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &jump_table_missing_cases::REPAIR_META,
         &label_if_goto_copy::REPAIR_META,
         &latch_chain_repairs::REPAIR_META,
+        &later_tail_goto_earlier_copy::REPAIR_META,
         &leaf_block_staging::REPAIR_META,
         &linear_3d_index_term_order::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
@@ -1718,6 +1727,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_role_local_merge.") { arm_role_local_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_scratch_repairs.") { arm_scratch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_store_sink.") { arm_store_sink::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_tail_into_else_if.") { arm_tail_into_else_if::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_value_sink.") { arm_value_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_variable_share.") { arm_variable_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_address_rebase.") { array_address_rebase::dispatch(name, args) } else { None })
@@ -1841,6 +1851,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("cast_reads_narrow.") { cast_reads_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cast_scalar_global_array_decl.") { cast_scalar_global_array_decl::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chain_load_scope.") { chain_load_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("chain_prefix_run_into_arms.") { chain_prefix_run_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chain_tail_repairs.") { chain_tail_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chained_assignment_split.") { chained_assignment_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chained_float_field_store.") { chained_float_field_store::dispatch(name, args) } else { None })
@@ -1884,6 +1895,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("compound_operand_split.") { compound_operand_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_or_goto_ladder.") { compound_or_goto_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_pair_swap.") { compound_pair_swap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compound_test_arm_swap.") { compound_test_arm_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("computed_compare_flip.") { computed_compare_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("condition_bit_inline.") { condition_bit_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("condition_global_address.") { condition_global_address::dispatch(name, args) } else { None })
@@ -2279,6 +2291,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("later_arm_tail_else.") { later_arm_tail_else::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_local_operations.") { later_local_operations::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_local_phases.") { later_local_phases::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("later_tail_goto_earlier_copy.") { later_tail_goto_earlier_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_test_sum_stage.") { later_test_sum_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("layout_frontiers.") { layout_frontiers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("leaf_block_staging.") { leaf_block_staging::dispatch(name, args) } else { None })
