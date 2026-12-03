@@ -1143,6 +1143,7 @@ pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod mirror_local_drop;
 pub mod mirrored_return_value;
+pub mod missing_call_argument_local;
 pub mod mmio_repairs;
 pub mod multiply_shift_add;
 pub mod mutable_parameter_local;
@@ -3001,6 +3002,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("mips_templates.") { mips_templates::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mirror_local_drop.") { mirror_local_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mirrored_return_value.") { mirrored_return_value::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("missing_call_argument_local.") { missing_call_argument_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mmio_repairs.") { mmio_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("multiply_shift_add.") { multiply_shift_add::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mutable_parameter_local.") { mutable_parameter_local::dispatch(name, args) } else { None })
