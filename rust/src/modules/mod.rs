@@ -1361,6 +1361,7 @@ pub mod rejected_branch_default;
 pub mod relay_copy_fold;
 pub mod reloaded_global_repairs;
 pub mod relocated_byte_table;
+pub mod relocated_global_update;
 pub mod relocated_pointer_reloads;
 pub mod remainder_in_place;
 pub mod remask_volatile;
@@ -3219,6 +3220,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("relay_copy_fold.") { relay_copy_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reloaded_global_repairs.") { reloaded_global_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relocated_byte_table.") { relocated_byte_table::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("relocated_global_update.") { relocated_global_update::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relocated_pointer_reloads.") { relocated_pointer_reloads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("remainder_in_place.") { remainder_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("remask_volatile.") { remask_volatile::dispatch(name, args) } else { None })
