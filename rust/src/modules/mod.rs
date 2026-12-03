@@ -1594,6 +1594,7 @@ pub mod switch_index_wide_copy;
 pub mod switch_join_arms;
 pub mod switch_join_condition;
 pub mod switch_label_arms;
+pub mod switch_loop_repairs;
 pub mod switch_offset_table;
 pub mod switch_pointer_calls;
 pub mod switch_range_repairs;
@@ -3396,6 +3397,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("switch_join_arms.") { switch_join_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_join_condition.") { switch_join_condition::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_label_arms.") { switch_label_arms::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_loop_repairs.") { switch_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_offset_table.") { switch_offset_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_pointer_calls.") { switch_pointer_calls::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_range_repairs.") { switch_range_repairs::dispatch(name, args) } else { None })
