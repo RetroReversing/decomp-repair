@@ -1432,6 +1432,7 @@ pub mod shared_float_store_branch;
 pub mod shared_fp_return_repairs;
 pub mod shared_global_round;
 pub mod shared_guard_call_switch;
+pub mod shared_index_byte_copy;
 pub mod shared_offset_repairs;
 pub mod shared_operand_remainders;
 pub mod shared_operand_stage;
@@ -3241,6 +3242,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_fp_return_repairs.") { shared_fp_return_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_global_round.") { shared_global_round::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_guard_call_switch.") { shared_guard_call_switch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_index_byte_copy.") { shared_index_byte_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_offset_repairs.") { shared_offset_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_operand_remainders.") { shared_operand_remainders::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_operand_stage.") { shared_operand_stage::dispatch(name, args) } else { None })
