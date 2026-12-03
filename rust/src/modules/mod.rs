@@ -729,6 +729,7 @@ pub mod index_slot_addresses_first;
 pub mod index_sum_order;
 pub mod index_zero_in_declaration;
 pub mod indexed_base_records;
+pub mod indexed_field_cursor;
 pub mod indexed_record_paired_reads;
 pub mod indexed_record_repairs;
 pub mod indexed_record_stores;
@@ -2554,6 +2555,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("index_sum_order.") { index_sum_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_zero_in_declaration.") { index_zero_in_declaration::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_base_records.") { indexed_base_records::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("indexed_field_cursor.") { indexed_field_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_record_paired_reads.") { indexed_record_paired_reads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_record_repairs.") { indexed_record_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_record_stores.") { indexed_record_stores::dispatch(name, args) } else { None })
