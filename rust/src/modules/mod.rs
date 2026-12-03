@@ -1514,6 +1514,7 @@ pub mod stack_unpack_loop_repairs;
 pub mod stack_value_run_array;
 pub mod stack_vector_call_reload;
 pub mod stack_word_half_read;
+pub mod stack_word_index_drafts;
 pub mod staged_constant_index;
 pub mod staged_float_negation;
 pub mod staged_narrow_clamp;
@@ -3334,6 +3335,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stack_value_run_array.") { stack_value_run_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_vector_call_reload.") { stack_vector_call_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_word_half_read.") { stack_word_half_read::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_word_index_drafts.") { stack_word_index_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_constant_index.") { staged_constant_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_float_negation.") { staged_float_negation::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_narrow_clamp.") { staged_narrow_clamp::dispatch(name, args) } else { None })
