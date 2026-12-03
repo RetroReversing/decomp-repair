@@ -686,6 +686,7 @@ pub mod guarded_offset_index;
 pub mod guarded_pointer_copy;
 pub mod guarded_range_switch;
 pub mod guarded_retry_loop;
+pub mod guarded_search_else;
 pub mod guarded_search_return;
 pub mod guarded_sentinel_while;
 pub mod guarded_shared_case_recovery;
@@ -2514,6 +2515,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guarded_pointer_copy.") { guarded_pointer_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_range_switch.") { guarded_range_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_retry_loop.") { guarded_retry_loop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guarded_search_else.") { guarded_search_else::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_search_return.") { guarded_search_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_sentinel_while.") { guarded_sentinel_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_shared_case_recovery.") { guarded_shared_case_recovery::dispatch(name, args) } else { None })
