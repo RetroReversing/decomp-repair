@@ -10,7 +10,7 @@ use crate::scan::py_isspace;
 
 type Text = Vec<char>;
 type Caps = Vec<Option<usize>>;
-type R<T> = Result<T, ()>;
+pub type R<T> = Result<T, ()>;
 type Cell = (Text, Text, i128);
 
 const FAMILY: &str = "copy_load_hoist";
@@ -107,7 +107,7 @@ fn brace_groups(clean: &[char], start: usize, end: usize) -> Vec<(usize, usize)>
     groups
 }
 
-fn statements(clean: &[char], low: usize, high: usize) -> Vec<(usize, usize)> {
+pub fn statements(clean: &[char], low: usize, high: usize) -> Vec<(usize, usize)> {
     let (mut spans, mut depth, mut start, mut i) = (vec![], 0i64, None, low);
     let cont = re(r"\s*(?:else|while)\b");
     while i < high {
@@ -138,9 +138,9 @@ fn statements(clean: &[char], low: usize, high: usize) -> Vec<(usize, usize)> {
     spans
 }
 
-struct Plain {
-    stores: Vec<Text>,
-    ok: bool,
+pub struct Plain {
+    pub stores: Vec<Text>,
+    pub ok: bool,
     call: bool,
 }
 
@@ -170,7 +170,7 @@ fn plain_read(stores: &mut Vec<Text>, text: &[char]) -> bool {
     true
 }
 
-fn plain(text: &[char]) -> Plain {
+pub fn plain(text: &[char]) -> Plain {
     let mut stores = vec![];
     let ok = plain_read(&mut stores, strip(text));
     let call = !ok && full(&format!(r"{IDENT}\s*\([^;{{}}]*\)\s*;"), strip(text)).is_some();
@@ -207,7 +207,7 @@ fn blocked(plains: &[Plain], base: &[char], low: i128, high: i128) -> R<bool> {
     Ok(false)
 }
 
-fn fresh(clean: &[char]) -> Option<Text> {
+pub fn fresh(clean: &[char]) -> Option<Text> {
     for number in 0..100 {
         let name = if number == 0 { "temp_copy".to_string() } else { format!("temp_copy{number}") };
         if re(&format!(r"\b{name}\b")).search(clean, 0).is_none() {
@@ -217,7 +217,7 @@ fn fresh(clean: &[char]) -> Option<Text> {
     None
 }
 
-fn after_declarations(clean: &[char], part: &View) -> usize {
+pub fn after_declarations(clean: &[char], part: &View) -> usize {
     let decl = re(&format!(r"\s*((?:(?:unsigned|signed|const|register)\s+)*{IDENT}(?:\s+{IDENT})?[\s*]*?)\b({IDENT})\s*;"));
     let mut end = part.opening + 1;
     for hit in finditer(&decl, clean, part.opening + 1, part.end) {
@@ -233,11 +233,11 @@ fn line_start(x: &[char], position: usize) -> usize {
     x[..position.min(x.len())].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1)
 }
 
-fn line_indent(source: &[char], position: usize) -> Text {
+pub fn line_indent(source: &[char], position: usize) -> Text {
     source[line_start(source, position)..].iter().copied().take_while(|&c| c == ' ' || c == '\t').collect()
 }
 
-fn blocks(clean: &[char], low: usize, high: usize, depth: usize, out: &mut Vec<(usize, usize)>) -> R<()> {
+pub fn blocks(clean: &[char], low: usize, high: usize, depth: usize, out: &mut Vec<(usize, usize)>) -> R<()> {
     if depth > 150 {
         return Err(());
     }
