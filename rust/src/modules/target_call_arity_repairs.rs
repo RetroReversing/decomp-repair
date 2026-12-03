@@ -74,7 +74,7 @@ fn max_count(w: &Written) -> usize {
 }
 
 /// `_instructions(asm)`: `(op, args)` of each instruction line.
-fn instructions(asm: &[char]) -> Vec<(String, Text)> {
+pub fn instructions(asm: &[char]) -> Vec<(String, Text)> {
     let line_re = re(r"^\s*(?:/\*.*?\*/)?\s*([a-z][\w.]*)\s*([^\n]*)$");
     let mut out = vec![];
     for line in splitlines(asm) {

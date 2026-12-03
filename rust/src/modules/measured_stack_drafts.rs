@@ -64,7 +64,7 @@ fn cat(parts: &[&[char]]) -> Text {
 }
 
 /// `_lines(asm)`: the register-named assembly with comments dropped, one stripped non-empty line each.
-fn lines_of(asm: &[char]) -> R<Vec<Text>> {
+pub fn lines_of(asm: &[char]) -> R<Vec<Text>> {
     let named = abi_register_names(asm)?;
     let comments = re(r"/\*.*?\*/|#.*");
     Some(
