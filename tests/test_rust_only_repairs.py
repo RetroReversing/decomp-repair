@@ -8,6 +8,7 @@ from decomprepair import _rust_core, registry
 SRC = pathlib.Path(registry.__file__).parent
 
 RUST_ONLY_MODULES = (
+    "goto_shared_macro_inline",
     "flag_toggle_polarity",
     "scalar_global_low_view",
     "unk_symbol_byte_offset",
