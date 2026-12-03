@@ -1189,6 +1189,7 @@ pub mod or_constant_lead;
 pub mod or_constant_stage_repairs;
 pub mod or_guard_continue;
 pub mod or_stage_absorb;
+pub mod oscillator_phase_hold;
 pub mod out_call_into_argument;
 pub mod out_of_line_guard_repairs;
 pub mod outer_cursor_entry_copy_repairs;
@@ -2968,6 +2969,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("or_constant_stage_repairs.") { or_constant_stage_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("or_guard_continue.") { or_guard_continue::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("or_stage_absorb.") { or_stage_absorb::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("oscillator_phase_hold.") { oscillator_phase_hold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("out_call_into_argument.") { out_call_into_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("out_of_line_guard_repairs.") { out_of_line_guard_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("outer_cursor_entry_copy_repairs.") { outer_cursor_entry_copy_repairs::dispatch(name, args) } else { None })
