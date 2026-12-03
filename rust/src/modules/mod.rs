@@ -197,6 +197,7 @@ pub mod clamp_barrier_repairs;
 pub mod clamp_call_arms;
 pub mod clamp_chain_expression;
 pub mod clamp_copy_locals;
+pub mod clamp_local_ternary_inline;
 pub mod clamp_narrow_store;
 pub mod clamp_overshoot_subtract;
 pub mod clamp_result_operand_reuse;
@@ -456,6 +457,7 @@ pub mod frame_slot_alias_split;
 pub mod frame_slot_read_back;
 pub mod frame_struct_unwrap;
 pub mod frame_tail_spill_unwrap;
+pub mod function_local_block_decl;
 pub mod gbi_block_cursor;
 pub mod gbi_command_swap;
 pub mod gbi_opcode_first;
@@ -468,6 +470,7 @@ pub mod global_base_before_index;
 pub mod global_byte_run_struct;
 pub mod global_command_run;
 pub mod global_copy_forward;
+pub mod global_cursor_array_index;
 pub mod global_fntable_float_cursor_dispatch;
 pub mod global_guard_load_above_field_store;
 pub mod global_guard_load_early;
@@ -946,6 +949,7 @@ pub mod near_repairs;
 pub mod negated_bitop_split_inplace;
 pub mod negated_guard_unnest;
 pub mod negated_narrow_cast;
+pub mod negation_store_through_alias;
 pub mod negative_offset_base;
 pub mod neighbour_globals_record;
 pub mod neighbour_store_spelling;
@@ -1179,6 +1183,7 @@ pub mod shifted_byte_temp_narrow;
 pub mod shifted_factor_product;
 pub mod shifted_operand_locals;
 pub mod short_counter_loop_repairs;
+pub mod sibling_block_local_split;
 pub mod sibling_return_store;
 pub mod sibling_symbol_offset_read;
 pub mod sign_bias_block_divide;
@@ -1490,6 +1495,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &chain_tail_repairs::REPAIR_META,
         &chained_float_field_store::REPAIR_META,
         &clamp_copy_locals::REPAIR_META,
+        &clamp_local_ternary_inline::REPAIR_META,
         &clamp_signed_bitmask_to_if::REPAIR_META,
         &comma_flag_plain::REPAIR_META,
         &commute_float_sum_before_integer_store::REPAIR_META,
@@ -1538,10 +1544,12 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &float_to_u32_collapse::REPAIR_META,
         &for_increment_ptr_before_index::REPAIR_META,
         &for_loop_cursor_param_copy::REPAIR_META,
+        &function_local_block_decl::REPAIR_META,
         &gbi_command_swap::REPAIR_META,
         &gfx_color_or_split::REPAIR_META,
         &gfx_packet_postinc_cursor::REPAIR_META,
         &gfx_struct_store_ascending_order::REPAIR_META,
+        &global_cursor_array_index::REPAIR_META,
         &global_fntable_float_cursor_dispatch::REPAIR_META,
         &global_guard_load_above_field_store::REPAIR_META,
         &global_struct_wrap::REPAIR_META,
@@ -1601,6 +1609,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &narrow_compare_zero_term::REPAIR_META,
         &narrow_return_deref_type::REPAIR_META,
         &negated_bitop_split_inplace::REPAIR_META,
+        &negation_store_through_alias::REPAIR_META,
         &nested_else_disjunction::REPAIR_META,
         &nested_eq_zero_flag_to_or_return_one::REPAIR_META,
         &null_guard_loop_scope::REPAIR_META,
@@ -1644,6 +1653,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &shared_arm_duplicate::REPAIR_META,
         &shared_index_row_split::REPAIR_META,
         &shift_pair_statements::REPAIR_META,
+        &sibling_block_local_split::REPAIR_META,
         &signed_byte_const_to_u8::REPAIR_META,
         &signed_pow2_div_shift_assign_collapse::REPAIR_META,
         &signed_pow2_mod_collapse::REPAIR_META,
@@ -1897,6 +1907,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("clamp_call_arms.") { clamp_call_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_chain_expression.") { clamp_chain_expression::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_copy_locals.") { clamp_copy_locals::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("clamp_local_ternary_inline.") { clamp_local_ternary_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_narrow_store.") { clamp_narrow_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_overshoot_subtract.") { clamp_overshoot_subtract::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_result_operand_reuse.") { clamp_result_operand_reuse::dispatch(name, args) } else { None })
@@ -2155,6 +2166,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("frame_slot_read_back.") { frame_slot_read_back::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_struct_unwrap.") { frame_struct_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_tail_spill_unwrap.") { frame_tail_spill_unwrap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("function_local_block_decl.") { function_local_block_decl::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_block_cursor.") { gbi_block_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_command_swap.") { gbi_command_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_opcode_first.") { gbi_opcode_first::dispatch(name, args) } else { None })
@@ -2167,6 +2179,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_byte_run_struct.") { global_byte_run_struct::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_command_run.") { global_command_run::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_copy_forward.") { global_copy_forward::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_cursor_array_index.") { global_cursor_array_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_fntable_float_cursor_dispatch.") { global_fntable_float_cursor_dispatch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_guard_load_above_field_store.") { global_guard_load_above_field_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_guard_load_early.") { global_guard_load_early::dispatch(name, args) } else { None })
@@ -2643,6 +2656,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("negated_bitop_split_inplace.") { negated_bitop_split_inplace::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("negated_guard_unnest.") { negated_guard_unnest::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("negated_narrow_cast.") { negated_narrow_cast::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("negation_store_through_alias.") { negation_store_through_alias::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("negative_offset_base.") { negative_offset_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("neighbour_globals_record.") { neighbour_globals_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("neighbour_store_spelling.") { neighbour_store_spelling::dispatch(name, args) } else { None })
@@ -2875,6 +2889,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shifted_factor_product.") { shifted_factor_product::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shifted_operand_locals.") { shifted_operand_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("short_counter_loop_repairs.") { short_counter_loop_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("sibling_block_local_split.") { sibling_block_local_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_return_store.") { sibling_return_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_symbol_offset_read.") { sibling_symbol_offset_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sign_bias_block_divide.") { sign_bias_block_divide::dispatch(name, args) } else { None })
