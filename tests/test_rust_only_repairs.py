@@ -199,6 +199,11 @@ RUST_ONLY_MODULES = (
     "reread_into_dead_local",
     "value_arm_tail_copies",
     "constant_test_loop_fence",
+    "global_cursor_array_index",
+    "function_local_block_decl",
+    "negation_store_through_alias",
+    "sibling_block_local_split",
+    "clamp_local_ternary_inline",
 )
 
 
