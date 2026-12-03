@@ -180,6 +180,10 @@ RUST_ONLY_MODULES = (
     "void_callee_return_capture",
     "while_countdown_loop_order",
     "volatile_busy_wait_or_loop",
+    "chain_prefix_run_into_arms",
+    "arm_tail_into_else_if",
+    "later_tail_goto_earlier_copy",
+    "compound_test_arm_swap",
 )
 
 
@@ -451,3 +455,35 @@ def test_other_rust_only_families_run_via_registry():
     src_mf = "extern M2C_UNK func_80127AEC;\nvoid f(void) { M2C_FIELD(&func_80127AEC, u16 *, 0x302) = 0; }\n"
     out_mf = registry.run("m2c_field_addr_to_extern", source=src_mf, name="f")
     assert any("extern u16 D_80127DEE;" in text and "D_80127DEE = 0;" in text for _, text in out_mf)
+
+
+@pytest.mark.skipif(not _rust_core.available(), reason="Rust core cdylib not built")
+def test_arm_tail_families_run_via_registry():
+    prefix = (
+        "void f(void) {\n    if (a != 0) {\n        x = 1;\n    } else {\n        x = 2;\n    }\n"
+        "    y = 1;\n    g(0);\n    h(2);\n}\n"
+    )
+    out = registry.run("chain_prefix_run_into_arms", source=prefix, name="f")
+    assert any("        x = 1;\n        y = 1;\n        g(0);\n    } else {" in text for _, text in out)
+
+    fold = (
+        "void f(void) {\n    if (a != 0) {\n        g();\n        { h(1); return; }\n    }\n"
+        "    if (b == 0) {\n        k();\n        return;\n    }\n    { h(1); return; }\n}\n"
+    )
+    out = registry.run("arm_tail_into_else_if", source=fold, name="f")
+    assert any("    } else if (b == 0) {" in text and "g();\n    }" in text for _, text in out)
+
+    goto = (
+        "void f(void) {\n    if (a == 1) {\n        { if (load_game_from_pak() != 0) {\n            d = v;\n            return;\n        }\n"
+        "        d = 0;\n        return; }\n    }\n    if (b == 2) {\n        w = 3;\n        if (load_game_from_pak() != 0) {\n"
+        "            d = v;\n            return;\n        }\n        d = 0;\n        return;\n    }\n}\n"
+    )
+    out = registry.run("later_tail_goto_earlier_copy", source=goto, name="f")
+    assert any("goto shared_tail_1;" in text and "shared_tail_1: {" in text for _, text in out)
+
+    swap = (
+        "void f(void) {\n    if (q) {\n        z = 0;\n    } else if ((s != 1) || (d != 0)) {\n        a = 1;\n        b = 2;\n"
+        "        c = 3;\n    } else {\n        t = 2;\n        return;\n    }\n}\n"
+    )
+    out = registry.run("compound_test_arm_swap", source=swap, name="f")
+    assert any("else if ((s == 1) && (d == 0)) {\n        t = 2;" in text for _, text in out)
