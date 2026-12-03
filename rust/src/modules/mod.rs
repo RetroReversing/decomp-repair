@@ -1564,6 +1564,7 @@ pub mod step_into_both_arms;
 pub mod step_into_definition;
 pub mod step_placement;
 pub mod stepped_array_reads;
+pub mod stepped_byte_counter;
 pub mod stepped_constant_row_giv;
 pub mod stepped_counter_addend_split;
 pub mod stepped_cursor_index;
@@ -3418,6 +3419,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("step_into_definition.") { step_into_definition::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("step_placement.") { step_placement::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stepped_array_reads.") { stepped_array_reads::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stepped_byte_counter.") { stepped_byte_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stepped_constant_row_giv.") { stepped_constant_row_giv::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stepped_counter_addend_split.") { stepped_counter_addend_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stepped_cursor_index.") { stepped_cursor_index::dispatch(name, args) } else { None })
