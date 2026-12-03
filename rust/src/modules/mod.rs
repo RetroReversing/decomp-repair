@@ -493,6 +493,7 @@ pub mod goto_shared_call_inline;
 pub mod goto_store_copy;
 pub mod goto_table_base_hoist;
 pub mod goto_tail_order_repairs;
+pub mod goto_target_to_first_site;
 pub mod guard_compare_first;
 pub mod guard_conjunct_hoist_split;
 pub mod guard_copy_cse_barrier;
@@ -1514,6 +1515,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &goto_exit_tail_copy::REPAIR_META,
         &goto_ladder_joined_if::REPAIR_META,
         &goto_shared_call_inline::REPAIR_META,
+        &goto_target_to_first_site::REPAIR_META,
         &guard_tail_repairs::REPAIR_META,
         &held_global_ptr_missing_deref::REPAIR_META,
         &hex_float_bits_to_f32_literal::REPAIR_META,
@@ -2142,6 +2144,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("goto_store_copy.") { goto_store_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_table_base_hoist.") { goto_table_base_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_tail_order_repairs.") { goto_tail_order_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_target_to_first_site.") { goto_target_to_first_site::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_compare_first.") { guard_compare_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_conjunct_hoist_split.") { guard_conjunct_hoist_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_copy_cse_barrier.") { guard_copy_cse_barrier::dispatch(name, args) } else { None })
