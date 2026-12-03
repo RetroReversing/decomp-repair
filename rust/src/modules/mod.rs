@@ -1605,6 +1605,7 @@ pub mod symbol_run_array;
 pub mod symbol_run_pointer;
 pub mod symbol_stack_block_copy;
 pub mod symbol_store_pointer_share;
+pub mod symbol_walk_records;
 pub mod symbol_width_repairs;
 pub mod symbols;
 pub mod table_base_local;
@@ -3386,6 +3387,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("symbol_run_pointer.") { symbol_run_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_stack_block_copy.") { symbol_stack_block_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_store_pointer_share.") { symbol_store_pointer_share::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("symbol_walk_records.") { symbol_walk_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_width_repairs.") { symbol_width_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbols.") { symbols::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("table_base_local.") { table_base_local::dispatch(name, args) } else { None })
