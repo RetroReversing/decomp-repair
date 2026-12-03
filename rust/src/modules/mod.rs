@@ -346,6 +346,7 @@ pub mod copy_back_drop;
 pub mod copy_back_repairs;
 pub mod copy_compare_fence;
 pub mod copy_lifetime_repairs;
+pub mod copy_load_hoist;
 pub mod copy_pair_read_switch;
 pub mod copy_sink_after_call_repairs;
 pub mod copy_sink_to_clobber;
@@ -2144,6 +2145,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("copy_back_repairs.") { copy_back_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_compare_fence.") { copy_compare_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_lifetime_repairs.") { copy_lifetime_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("copy_load_hoist.") { copy_load_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_pair_read_switch.") { copy_pair_read_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_sink_after_call_repairs.") { copy_sink_after_call_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_sink_to_clobber.") { copy_sink_to_clobber::dispatch(name, args) } else { None })
