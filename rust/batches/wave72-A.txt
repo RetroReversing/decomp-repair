@@ -1,0 +1,9 @@
+target_inline_storage_repairs
+endian_word_load
+target_memory_schedule_repairs
+indexed_record_repairs
+measured_stack_drafts
+switch_loop_repairs
+measured_expression_repairs
+local_split_reuse
+target_call_arity_repairs
