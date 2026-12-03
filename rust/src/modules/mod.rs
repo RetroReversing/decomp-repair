@@ -377,6 +377,7 @@ pub mod csource;
 pub mod cursor_advance_first;
 pub mod cursor_base_index_loop;
 pub mod cursor_deref_index;
+pub mod cursor_field_postincrement;
 pub mod cursor_join_word_arms;
 pub mod cursor_load_before_advance;
 pub mod cursor_lockstep_fold;
@@ -2236,6 +2237,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("cursor_advance_first.") { cursor_advance_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_base_index_loop.") { cursor_base_index_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_deref_index.") { cursor_deref_index::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("cursor_field_postincrement.") { cursor_field_postincrement::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_join_word_arms.") { cursor_join_word_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_load_before_advance.") { cursor_load_before_advance::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_lockstep_fold.") { cursor_lockstep_fold::dispatch(name, args) } else { None })
