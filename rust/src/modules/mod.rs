@@ -65,6 +65,7 @@ pub mod arm_tail_into_else_if;
 pub mod arm_value_sink;
 pub mod arm_variable_share;
 pub mod array_address_rebase;
+pub mod array_element_scalar_split;
 pub mod array_index_from_one;
 pub mod array_pointer_local_inline;
 pub mod array_row_guard_pointer;
@@ -86,7 +87,6 @@ pub mod bitwise_and_cmp_to_logical_and;
 pub mod block_extract_sink;
 pub mod block_held_pointer;
 pub mod block_local_function_scope;
-pub mod goto_shared_macro_inline;
 pub mod block_local_share;
 pub mod body_define_alias_inline;
 pub mod bogus_base_ptr_deref_strip;
@@ -502,6 +502,7 @@ pub mod goto_load_weight;
 pub mod goto_loop_repairs;
 pub mod goto_or_loop;
 pub mod goto_shared_call_inline;
+pub mod goto_shared_macro_inline;
 pub mod goto_store_copy;
 pub mod goto_table_base_hoist;
 pub mod goto_tail_order_repairs;
@@ -1465,11 +1466,11 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &arm_goto_tail_outline::REPAIR_META,
         &arm_scratch_repairs::REPAIR_META,
         &arm_tail_into_else_if::REPAIR_META,
+        &array_element_scalar_split::REPAIR_META,
         &array_scan_cursor_reuse::REPAIR_META,
         &big_endian_narrow_read_type::REPAIR_META,
         &bitwise_and_cmp_to_logical_and::REPAIR_META,
         &block_local_function_scope::REPAIR_META,
-        &goto_shared_macro_inline::REPAIR_META,
         &body_define_alias_inline::REPAIR_META,
         &bogus_base_ptr_deref_strip::REPAIR_META,
         &bool_neg_mask_fill_loop::REPAIR_META,
@@ -1550,6 +1551,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &goto_exit_tail_flip_copy::REPAIR_META,
         &goto_ladder_joined_if::REPAIR_META,
         &goto_shared_call_inline::REPAIR_META,
+        &goto_shared_macro_inline::REPAIR_META,
         &goto_target_to_first_site::REPAIR_META,
         &guard_tail_repairs::REPAIR_META,
         &held_global_ptr_missing_deref::REPAIR_META,
@@ -1763,6 +1765,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_value_sink.") { arm_value_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_variable_share.") { arm_variable_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_address_rebase.") { array_address_rebase::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("array_element_scalar_split.") { array_element_scalar_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_index_from_one.") { array_index_from_one::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_pointer_local_inline.") { array_pointer_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_row_guard_pointer.") { array_row_guard_pointer::dispatch(name, args) } else { None })
@@ -1784,7 +1787,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("block_extract_sink.") { block_extract_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_held_pointer.") { block_held_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_local_function_scope.") { block_local_function_scope::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("goto_shared_macro_inline.") { goto_shared_macro_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_local_share.") { block_local_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("body_define_alias_inline.") { body_define_alias_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bogus_base_ptr_deref_strip.") { bogus_base_ptr_deref_strip::dispatch(name, args) } else { None })
@@ -2199,6 +2201,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("goto_loop_repairs.") { goto_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_or_loop.") { goto_or_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_shared_call_inline.") { goto_shared_call_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_shared_macro_inline.") { goto_shared_macro_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_store_copy.") { goto_store_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_table_base_hoist.") { goto_table_base_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_tail_order_repairs.") { goto_tail_order_repairs::dispatch(name, args) } else { None })

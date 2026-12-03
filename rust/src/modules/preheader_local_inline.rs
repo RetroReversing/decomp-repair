@@ -11,7 +11,16 @@
 //!
 //! Offered for `V = L;` (L a float literal, a name or `&name`) in a block that is not inside a loop, followed by plain
 //! statements and then a loop, when the loop never writes V or takes its address and the next mention of V after the
-//! loop (if any) assigns it. Children: each local alone, the address locals together, and all of them together.
+//! loop (if any) assigns it. Children: each local alone, the address locals together, the locals of one loop together,
+//! and all of them together.
+//!
+//! Also offered for an integer local set to a masked name (`V = x & 0xFF;`, written `(x & 0xFF)` at each use) when the
+//! loop never writes `x`: a 3,000-instruction N64 model drawer (SN64 GCC 2.8.1) set `alpha = var & 0xFF; k = 255.0f;`
+//! before its vertex loops and divided by them inside. Written inline, the `andi` and the float literal become two more
+//! invariants the vertex loop hoists, so loop.c doubles `insn_count` twice more for the moved-once invariants of the
+//! enclosing loop (move_movables, "halved since already moved") and leaves that loop's triangle command constant
+//! (`0x05000000`) in the triangle loop's preheader as the target has it; the frame grew to the target's 0x1b0 and the
+//! score fell 13809 -> 7435. The float literal alone changed nothing.
 use super::integer_repair_support::{edit, view};
 use super::pattern_repairs::{finditer, re};
 use super::{cs, RustRepairMeta};
@@ -161,12 +170,13 @@ struct Site {
     uses: Vec<(usize, usize)>,
     value: String,
     address: bool,
+    loop_at: usize,
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
-    let assign = re(r"(?m)^[ \t]*([A-Za-z_]\w*)\s*=\s*(&\s*[A-Za-z_]\w*|[A-Za-z_]\w*|[0-9]+\.[0-9]*(?:[eE][-+]?[0-9]+)?[fF])\s*;");
+    let assign = re(r"(?m)^[ \t]*([A-Za-z_]\w*)\s*=\s*(&\s*[A-Za-z_]\w*|[A-Za-z_]\w*\s*&\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?|[A-Za-z_]\w*|[0-9]+\.[0-9]*(?:[eE][-+]?[0-9]+)?[fF])\s*;");
     let mut sites: Vec<Site> = vec![];
     for m in finditer(&assign, clean, part.opening, part.end) {
         let var = s(&clean[m[2].unwrap()..m[3].unwrap()]);
@@ -175,13 +185,20 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             continue;
         }
         let float = value.starts_with(|c: char| c.is_ascii_digit());
-        let address = !float;
+        let masked = !float && !value.starts_with('&') && value.contains('&');
+        let address = !float && !masked;
+        let source_name = if masked { value.split('&').next().unwrap_or("").to_string() } else { String::new() };
+        if masked && source_name == var {
+            continue;
+        }
         if address && value.chars().all(|c| c.is_ascii_digit()) {
             continue;
         }
         // the local is declared in the function (`T *var;` for an address, `f32 var;` for a literal)
         let decl = if float {
             re(&format!(r"\b(?:f32|float)\s+{var}\s*;"))
+        } else if masked {
+            re(&format!(r"\b(?:[su](?:8|16|32)|(?:unsigned\s+|signed\s+)?(?:int|short|char|long))\s+{var}\s*;"))
         } else {
             re(&format!(r"\*\s*{var}\s*;"))
         };
@@ -217,6 +234,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if writes.search(&body, 0).is_some() {
             continue;
         }
+        if masked {
+            let w = source_name.as_str();
+            let writes_source = re(&format!(r"(?:&\s*{w}\b|\b{w}\s*(?:[-+*/%&|^]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{w}\b)"));
+            if writes_source.search(&body, 0).is_some() {
+                continue;
+            }
+        }
         // after the loop: the next mention assigns it, or there is none
         let mention = re(&format!(r"(?<![\w.>]){var}\b"));
         let after = clean[lend..part.end].to_vec();
@@ -242,7 +266,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         } else {
             (start, semi)
         };
-        sites.push(Site { stmt, uses, value, address });
+        let value = if masked { format!("({})", value.replace('&', " & ")) } else { value };
+        sites.push(Site { stmt, uses, value, address, loop_at });
     }
     let build = |chosen: &[&Site]| -> Text {
         let mut edits = vec![];
@@ -271,6 +296,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let addresses: Vec<&Site> = sites.iter().filter(|x| x.address).collect();
     if addresses.len() > 1 {
         push(build(&addresses), &mut out);
+    }
+    let mut loops: Vec<usize> = sites.iter().map(|x| x.loop_at).collect();
+    loops.dedup();
+    for l in loops {
+        let group: Vec<&Site> = sites.iter().filter(|x| x.loop_at == l).collect();
+        if group.len() > 1 {
+            push(build(&group), &mut out);
+        }
     }
     if sites.len() > 1 {
         let all: Vec<&Site> = sites.iter().collect();
@@ -304,6 +337,21 @@ mod tests {
         assert!(all.contains("} while (i < 16);\n    scale = 1.0f;\n    g(buf, scale, &color);"), "{all}");
         // each alone, the two addresses, all three
         assert_eq!(res.len(), 5);
+    }
+
+    #[test]
+    fn writes_a_masked_local_with_the_float_literal_of_its_loop() {
+        let src = "void f(u8 a, u8 *p) {\n    f32 k;\n    s32 t;\n    s32 i;\n    g(a);\n    k = 255.0f;\n    t = a & 0xFF;\n    i = 0;\n    for (;;) {\n        if (i < 4) {\n            p[i] = ((f32) t / k) * p[i];\n            i++;\n            continue;\n        }\n        break;\n    }\n}\n";
+        let res = variants(&cs(src), &cs("f"));
+        let texts: Vec<String> = res.iter().map(|(_, t)| s(t)).collect();
+        assert!(texts.iter().any(|t| t.contains("p[i] = ((f32) (a & 0xFF) / 255.0f) * p[i];") && !t.contains("t = a & 0xFF;") && !t.contains("k = 255.0f;")), "{texts:?}");
+        assert!(texts.iter().any(|t| t.contains("((f32) (a & 0xFF) / k)")), "{texts:?}");
+    }
+
+    #[test]
+    fn leaves_a_masked_local_whose_source_the_loop_writes() {
+        let src = "void f(s32 a, s32 *p) {\n    s32 t;\n    s32 i;\n    t = a & 0xFF;\n    for (i = 0; i < 4; i++) {\n        p[i] = t;\n        a++;\n    }\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
     }
 
     #[test]
