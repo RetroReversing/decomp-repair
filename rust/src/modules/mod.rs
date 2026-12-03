@@ -31,6 +31,7 @@ pub mod affine_operand_repairs;
 pub mod aliased_global_volatile;
 pub mod align_up_steps;
 pub mod aligned_relocation_names;
+pub mod aligned_stack_read;
 pub mod allocation_lever_repairs;
 pub mod allocation_weight_combination;
 pub mod allocator_call_guards;
@@ -427,6 +428,7 @@ pub mod do_exit_into_loop;
 pub mod double_literal_global;
 pub mod doubled_division_sign;
 pub mod draft_scaffold_combo;
+pub mod dropped_address_argument;
 pub mod dup_arm_or_merge;
 pub mod duplicate_return_node_repairs;
 pub mod early_return_guard_block;
@@ -491,6 +493,7 @@ pub mod field_order_repairs;
 pub mod field_read_condition_local;
 pub mod field_rmw_bitfield;
 pub mod field_scalar_stage;
+pub mod field_snapshot_copies;
 pub mod field_struct_view_repairs;
 pub mod field_width_repairs;
 pub mod field_wrap_arms;
@@ -646,6 +649,7 @@ pub mod guard_counter_init_hoist;
 pub mod guard_exit_switch;
 pub mod guard_flag_copy;
 pub mod guard_flag_spill_shapes;
+pub mod guard_inversion_repairs;
 pub mod guard_ladder_early_exit;
 pub mod guard_load_before_overwrite;
 pub mod guard_load_order;
@@ -1222,6 +1226,7 @@ pub mod or_constant_lead;
 pub mod or_constant_stage_repairs;
 pub mod or_guard_continue;
 pub mod or_stage_absorb;
+pub mod ordered_halfword_updates;
 pub mod oscillator_phase_hold;
 pub mod out_call_into_argument;
 pub mod out_of_line_guard_repairs;
@@ -1861,6 +1866,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("aliased_global_volatile.") { aliased_global_volatile::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("align_up_steps.") { align_up_steps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aligned_relocation_names.") { aligned_relocation_names::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("aligned_stack_read.") { aligned_stack_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocation_lever_repairs.") { allocation_lever_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocation_weight_combination.") { allocation_weight_combination::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocator_call_guards.") { allocator_call_guards::dispatch(name, args) } else { None })
@@ -2256,6 +2262,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("double_literal_global.") { double_literal_global::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("doubled_division_sign.") { doubled_division_sign::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("draft_scaffold_combo.") { draft_scaffold_combo::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("dropped_address_argument.") { dropped_address_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dup_arm_or_merge.") { dup_arm_or_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("duplicate_return_node_repairs.") { duplicate_return_node_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("early_return_guard_block.") { early_return_guard_block::dispatch(name, args) } else { None })
@@ -2320,6 +2327,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("field_read_condition_local.") { field_read_condition_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_rmw_bitfield.") { field_rmw_bitfield::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_scalar_stage.") { field_scalar_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("field_snapshot_copies.") { field_snapshot_copies::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_struct_view_repairs.") { field_struct_view_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_width_repairs.") { field_width_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_wrap_arms.") { field_wrap_arms::dispatch(name, args) } else { None })
@@ -2475,6 +2483,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guard_exit_switch.") { guard_exit_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_flag_copy.") { guard_flag_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_flag_spill_shapes.") { guard_flag_spill_shapes::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guard_inversion_repairs.") { guard_inversion_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_ladder_early_exit.") { guard_ladder_early_exit::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_load_before_overwrite.") { guard_load_before_overwrite::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_load_order.") { guard_load_order::dispatch(name, args) } else { None })
@@ -3049,6 +3058,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("or_constant_stage_repairs.") { or_constant_stage_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("or_guard_continue.") { or_guard_continue::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("or_stage_absorb.") { or_stage_absorb::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ordered_halfword_updates.") { ordered_halfword_updates::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("oscillator_phase_hold.") { oscillator_phase_hold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("out_call_into_argument.") { out_call_into_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("out_of_line_guard_repairs.") { out_of_line_guard_repairs::dispatch(name, args) } else { None })

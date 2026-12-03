@@ -1,5 +1,5 @@
 """Generators for symbol_alias_array (tests/module_diff.py): functions that keep `T *q = &D_x;` beside `extern T D_x;`."""
-from common import mutate
+from .common import mutate
 
 
 def args(rng):

@@ -1,5 +1,5 @@
 """Generators for guarded_search_else (tests/module_diff.py): m2c's rotated table search with the body in the `else` arm."""
-from common import mutate
+from .common import mutate
 
 ASMS = ["", "", "glabel f\n/* 0 */ jal helper\n/* 4 */ addiu $a0, $zero, 1\n/* 8 */ jr $ra\n", "glabel f\n/* 0 */ lw $a0, 0($sp)\n/* 4 */ jal g\n/* 8 */ nop\n/* c */ jr $ra\n"]
 
