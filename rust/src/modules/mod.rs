@@ -85,6 +85,7 @@ pub mod bitfield_member_clear;
 pub mod bitwise_and_cmp_to_logical_and;
 pub mod block_extract_sink;
 pub mod block_held_pointer;
+pub mod block_local_function_scope;
 pub mod block_local_share;
 pub mod body_define_alias_inline;
 pub mod bogus_base_ptr_deref_strip;
@@ -1463,6 +1464,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &array_scan_cursor_reuse::REPAIR_META,
         &big_endian_narrow_read_type::REPAIR_META,
         &bitwise_and_cmp_to_logical_and::REPAIR_META,
+        &block_local_function_scope::REPAIR_META,
         &body_define_alias_inline::REPAIR_META,
         &bogus_base_ptr_deref_strip::REPAIR_META,
         &bool_neg_mask_fill_loop::REPAIR_META,
@@ -1773,6 +1775,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("bitwise_and_cmp_to_logical_and.") { bitwise_and_cmp_to_logical_and::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_extract_sink.") { block_extract_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_held_pointer.") { block_held_pointer::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("block_local_function_scope.") { block_local_function_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_local_share.") { block_local_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("body_define_alias_inline.") { body_define_alias_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bogus_base_ptr_deref_strip.") { bogus_base_ptr_deref_strip::dispatch(name, args) } else { None })
