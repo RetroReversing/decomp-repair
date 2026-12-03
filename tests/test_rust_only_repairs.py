@@ -186,6 +186,8 @@ RUST_ONLY_MODULES = (
     "compound_test_arm_swap",
     "constant_init_past_exit_arm",
     "else_arm_out_of_line",
+    "pointer_site_local_split",
+    "init_pair_role_swap",
 )
 
 

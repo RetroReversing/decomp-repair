@@ -256,6 +256,7 @@ pub mod constant_copy_arm_assign;
 pub mod constant_element_pointer;
 pub mod constant_flag_hoist;
 pub mod constant_guard_flag;
+pub mod constant_init_past_exit_arm;
 pub mod constant_initializer_staging;
 pub mod constant_local_narrow;
 pub mod constant_local_restore;
@@ -345,6 +346,7 @@ pub mod element_pointer_block_head;
 pub mod element_read_stage;
 pub mod element_update_repairs;
 pub mod else_arm_copy_split;
+pub mod else_arm_out_of_line;
 pub mod else_case_arm_lift;
 pub mod else_chain_compare_zero;
 pub mod else_head_goto_copy;
@@ -579,6 +581,7 @@ pub mod indexed_record_paired_reads;
 pub mod indexed_record_stores;
 pub mod indexed_store_width;
 pub mod indirect_list_unlink_order;
+pub mod init_pair_role_swap;
 pub mod init_placement_repairs;
 pub mod init_store_before_loads;
 pub mod inline_float_vector_scale;
@@ -628,8 +631,6 @@ pub mod later_arm_tail_else;
 pub mod later_local_operations;
 pub mod later_local_phases;
 pub mod later_tail_goto_earlier_copy;
-pub mod constant_init_past_exit_arm;
-pub mod else_arm_out_of_line;
 pub mod later_test_sum_stage;
 pub mod layout_frontiers;
 pub mod leaf_block_staging;
@@ -1008,6 +1009,7 @@ pub mod pointer_index_int_form;
 pub mod pointer_relay_copy;
 pub mod pointer_scale_all_repairs;
 pub mod pointer_scale_repairs;
+pub mod pointer_site_local_split;
 pub mod pointer_stride_descale;
 pub mod pointer_sum_cse_barrier;
 pub mod pointer_table_deref;
@@ -1479,6 +1481,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &consecutive_f32_field_copies_to_s32::REPAIR_META,
         &const_init_sink_to_branch::REPAIR_META,
         &constant_assignment_run_reverse::REPAIR_META,
+        &constant_init_past_exit_arm::REPAIR_META,
         &constant_local_weight_scope::REPAIR_META,
         &copy_chain_fence::REPAIR_META,
         &countdown_pre_decrement_guard::REPAIR_META,
@@ -1498,6 +1501,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &do_loop_init_bitmask_inline::REPAIR_META,
         &do_loop_tail_ptr_add_to_for_top::REPAIR_META,
         &double_cursor_postinc_restore::REPAIR_META,
+        &else_arm_out_of_line::REPAIR_META,
         &else_head_goto_copy::REPAIR_META,
         &empty_arm_dead_store::REPAIR_META,
         &extern_char_array_to_ptr_array::REPAIR_META,
@@ -1540,6 +1544,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &hold_global_addr_across_calls::REPAIR_META,
         &index_addend_regroup::REPAIR_META,
         &indirect_list_unlink_order::REPAIR_META,
+        &init_pair_role_swap::REPAIR_META,
         &inline_global_loop_bound::REPAIR_META,
         &inplace_scratch_param_alias::REPAIR_META,
         &join_call_into_arms::REPAIR_META,
@@ -1548,8 +1553,6 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &label_if_goto_copy::REPAIR_META,
         &latch_chain_repairs::REPAIR_META,
         &later_tail_goto_earlier_copy::REPAIR_META,
-        &constant_init_past_exit_arm::REPAIR_META,
-        &else_arm_out_of_line::REPAIR_META,
         &leaf_block_staging::REPAIR_META,
         &linear_3d_index_term_order::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
@@ -1588,6 +1591,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &pair_const_float_field_swap::REPAIR_META,
         &param_ptr_dual_base_local::REPAIR_META,
         &param_void_ptr_alias_local::REPAIR_META,
+        &pointer_site_local_split::REPAIR_META,
         &pointer_stride_descale::REPAIR_META,
         &pointer_update_load_first::REPAIR_META,
         &polling_global_volatile_do_while::REPAIR_META,
@@ -1926,6 +1930,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("constant_element_pointer.") { constant_element_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_flag_hoist.") { constant_flag_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_guard_flag.") { constant_guard_flag::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("constant_init_past_exit_arm.") { constant_init_past_exit_arm::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_initializer_staging.") { constant_initializer_staging::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_local_narrow.") { constant_local_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_local_restore.") { constant_local_restore::dispatch(name, args) } else { None })
@@ -2014,6 +2019,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("element_read_stage.") { element_read_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("element_update_repairs.") { element_update_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_arm_copy_split.") { else_arm_copy_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("else_arm_out_of_line.") { else_arm_out_of_line::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_case_arm_lift.") { else_case_arm_lift::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_chain_compare_zero.") { else_chain_compare_zero::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_head_goto_copy.") { else_head_goto_copy::dispatch(name, args) } else { None })
@@ -2248,6 +2254,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("indexed_record_stores.") { indexed_record_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_store_width.") { indexed_store_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indirect_list_unlink_order.") { indirect_list_unlink_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("init_pair_role_swap.") { init_pair_role_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("init_placement_repairs.") { init_placement_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("init_store_before_loads.") { init_store_before_loads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_float_vector_scale.") { inline_float_vector_scale::dispatch(name, args) } else { None })
@@ -2296,8 +2303,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("later_local_operations.") { later_local_operations::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_local_phases.") { later_local_phases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_tail_goto_earlier_copy.") { later_tail_goto_earlier_copy::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("constant_init_past_exit_arm.") { constant_init_past_exit_arm::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("else_arm_out_of_line.") { else_arm_out_of_line::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_test_sum_stage.") { later_test_sum_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("layout_frontiers.") { layout_frontiers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("leaf_block_staging.") { leaf_block_staging::dispatch(name, args) } else { None })
@@ -2675,6 +2680,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("pointer_relay_copy.") { pointer_relay_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_scale_all_repairs.") { pointer_scale_all_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_scale_repairs.") { pointer_scale_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("pointer_site_local_split.") { pointer_site_local_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_stride_descale.") { pointer_stride_descale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_sum_cse_barrier.") { pointer_sum_cse_barrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_table_deref.") { pointer_table_deref::dispatch(name, args) } else { None })
