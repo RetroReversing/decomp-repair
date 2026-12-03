@@ -940,6 +940,7 @@ pub mod measured_arithmetic_repairs;
 pub mod measured_be16_cursor;
 pub mod measured_branch_byte_stores;
 pub mod measured_branch_halfword_store;
+pub mod measured_branch_shapes;
 pub mod measured_byte_clamp;
 pub mod measured_byte_clear_base;
 pub mod measured_byte_fallback_return;
@@ -2717,6 +2718,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_be16_cursor.") { measured_be16_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_branch_byte_stores.") { measured_branch_byte_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_branch_halfword_store.") { measured_branch_halfword_store::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_branch_shapes.") { measured_branch_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_byte_clamp.") { measured_byte_clamp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_byte_clear_base.") { measured_byte_clear_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_byte_fallback_return.") { measured_byte_fallback_return::dispatch(name, args) } else { None })
