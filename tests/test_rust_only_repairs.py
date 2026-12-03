@@ -63,6 +63,7 @@ RUST_ONLY_MODULES = (
     "arm_goto_tail_outline",
     "goto_exit_tail_copy",
     "goto_exit_tail_flip_copy",
+    "relational_operand_mirror",
     "return_arm_into_prior_arm",
     "label_if_goto_copy",
     "return_chain_repairs",
