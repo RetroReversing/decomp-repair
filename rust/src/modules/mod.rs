@@ -925,6 +925,7 @@ pub mod masked_read_local_narrow;
 pub mod masked_reads_narrow;
 pub mod masked_reuse_repairs;
 pub mod masked_select_steps;
+pub mod masked_slot_dispatch;
 pub mod masked_stride_fold;
 pub mod masked_stride_loop_weight;
 pub mod masked_while_counter_for;
@@ -2699,6 +2700,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("masked_reads_narrow.") { masked_reads_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_reuse_repairs.") { masked_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_select_steps.") { masked_select_steps::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("masked_slot_dispatch.") { masked_slot_dispatch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_stride_fold.") { masked_stride_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_stride_loop_weight.") { masked_stride_loop_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("masked_while_counter_for.") { masked_while_counter_for::dispatch(name, args) } else { None })
