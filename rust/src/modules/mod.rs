@@ -978,6 +978,7 @@ pub mod match_shape_repairs;
 pub mod matched_callee_staged_args;
 pub mod matched_prototype_repairs;
 pub mod matrix_index_locals;
+pub mod measured_address_repairs;
 pub mod measured_adjacent_field_stores;
 pub mod measured_arithmetic_repairs;
 pub mod measured_be16_cursor;
@@ -2838,6 +2839,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("matched_callee_staged_args.") { matched_callee_staged_args::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("matched_prototype_repairs.") { matched_prototype_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("matrix_index_locals.") { matrix_index_locals::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_address_repairs.") { measured_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_adjacent_field_stores.") { measured_adjacent_field_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_arithmetic_repairs.") { measured_arithmetic_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_be16_cursor.") { measured_be16_cursor::dispatch(name, args) } else { None })
