@@ -304,6 +304,7 @@ pub mod condition_value_local;
 pub mod condition_value_reuse;
 pub mod conditional_call_branch;
 pub mod conditional_field_subtract;
+pub mod conditional_smoothing_gain;
 pub mod conditional_store_arms_repairs;
 pub mod conditional_ternary_repairs;
 pub mod conjunct_reguard;
@@ -2101,6 +2102,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("condition_value_reuse.") { condition_value_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conditional_call_branch.") { conditional_call_branch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conditional_field_subtract.") { conditional_field_subtract::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("conditional_smoothing_gain.") { conditional_smoothing_gain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conditional_store_arms_repairs.") { conditional_store_arms_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conditional_ternary_repairs.") { conditional_ternary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conjunct_reguard.") { conjunct_reguard::dispatch(name, args) } else { None })
