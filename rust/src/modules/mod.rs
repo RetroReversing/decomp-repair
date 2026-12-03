@@ -844,6 +844,7 @@ pub mod loop_argument_inline;
 pub mod loop_argument_scope;
 pub mod loop_body_key_copy;
 pub mod loop_body_web_split;
+pub mod loop_bound_local;
 pub mod loop_bound_pointer;
 pub mod loop_bound_pointer_local;
 pub mod loop_bound_record_read;
@@ -2663,6 +2664,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_argument_scope.") { loop_argument_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_body_key_copy.") { loop_body_key_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_body_web_split.") { loop_body_web_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_bound_local.") { loop_bound_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_bound_pointer.") { loop_bound_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_bound_pointer_local.") { loop_bound_pointer_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_bound_record_read.") { loop_bound_record_read::dispatch(name, args) } else { None })
