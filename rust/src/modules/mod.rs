@@ -1077,6 +1077,7 @@ pub mod repeated_element_pointer;
 pub mod repeated_index_argument;
 pub mod repeated_mask_local;
 pub mod repeated_run_scopes;
+pub mod reread_into_dead_local;
 pub mod restart_flag_label_sink;
 pub mod result_debris_repairs;
 pub mod result_field_reread;
@@ -1604,6 +1605,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &redundant_cvt_s_w_drop::REPAIR_META,
         &refcount_predec_and_guard::REPAIR_META,
         &repeated_mask_local::REPAIR_META,
+        &reread_into_dead_local::REPAIR_META,
         &restart_flag_label_sink::REPAIR_META,
         &return_chain_repairs::REPAIR_META,
         &return_zero_to_zero_local::REPAIR_META,
@@ -2747,6 +2749,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("repeated_index_argument.") { repeated_index_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repeated_mask_local.") { repeated_mask_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("repeated_run_scopes.") { repeated_run_scopes::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reread_into_dead_local.") { reread_into_dead_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("restart_flag_label_sink.") { restart_flag_label_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_debris_repairs.") { result_debris_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("result_field_reread.") { result_field_reread::dispatch(name, args) } else { None })
