@@ -975,6 +975,7 @@ pub mod measured_cursor_loop_tail;
 pub mod measured_cursor_publish;
 pub mod measured_draft_shapes;
 pub mod measured_event_frame_capture;
+pub mod measured_expression_repairs;
 pub mod measured_field_base_lifetimes;
 pub mod measured_flag_reload;
 pub mod measured_float_argument_pair;
@@ -2779,6 +2780,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_cursor_publish.") { measured_cursor_publish::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_draft_shapes.") { measured_draft_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_event_frame_capture.") { measured_event_frame_capture::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_expression_repairs.") { measured_expression_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_field_base_lifetimes.") { measured_field_base_lifetimes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_flag_reload.") { measured_flag_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_float_argument_pair.") { measured_float_argument_pair::dispatch(name, args) } else { None })
