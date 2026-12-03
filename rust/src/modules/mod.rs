@@ -1633,6 +1633,7 @@ pub mod target_conversion_order_repairs;
 pub mod target_edge_repairs;
 pub mod target_event_union_locals;
 pub mod target_float_literals;
+pub mod target_guard_width_repairs;
 pub mod target_guarded_switch_cases;
 pub mod target_indexed_base_reread;
 pub mod target_memory_repairs;
@@ -3419,6 +3420,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("target_edge_repairs.") { target_edge_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_event_union_locals.") { target_event_union_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_float_literals.") { target_float_literals::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_guard_width_repairs.") { target_guard_width_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_guarded_switch_cases.") { target_guarded_switch_cases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_indexed_base_reread.") { target_indexed_base_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_memory_repairs.") { target_memory_repairs::dispatch(name, args) } else { None })
