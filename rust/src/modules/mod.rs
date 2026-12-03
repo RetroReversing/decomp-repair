@@ -1459,6 +1459,7 @@ pub mod shared_reset_rebalance;
 pub mod shared_result_scratch;
 pub mod shared_return_goto_inline;
 pub mod shared_return_hoist;
+pub mod shared_return_repairs;
 pub mod shared_return_tail;
 pub mod shared_return_tail_merge;
 pub mod shared_shift_zero_use;
@@ -1477,6 +1478,7 @@ pub mod shifted_dividend_remainder;
 pub mod shifted_factor_product;
 pub mod shifted_operand_locals;
 pub mod short_counter_loop_repairs;
+pub mod short_leaf_drafts;
 pub mod sibling_block_locals;
 pub mod sibling_constant_holder;
 pub mod sibling_return_store;
@@ -3290,6 +3292,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shared_result_scratch.") { shared_result_scratch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_goto_inline.") { shared_return_goto_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_hoist.") { shared_return_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_return_repairs.") { shared_return_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_tail.") { shared_return_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_return_tail_merge.") { shared_return_tail_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shared_shift_zero_use.") { shared_shift_zero_use::dispatch(name, args) } else { None })
@@ -3308,6 +3311,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shifted_factor_product.") { shifted_factor_product::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("shifted_operand_locals.") { shifted_operand_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("short_counter_loop_repairs.") { short_counter_loop_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("short_leaf_drafts.") { short_leaf_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_block_locals.") { sibling_block_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_constant_holder.") { sibling_constant_holder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_return_store.") { sibling_return_store::dispatch(name, args) } else { None })
