@@ -70,6 +70,7 @@ pub mod array_index_from_one;
 pub mod array_pointer_local_inline;
 pub mod array_row_guard_pointer;
 pub mod array_scan_cursor_reuse;
+pub mod array_store_pointer_fence;
 pub mod asm_member_view;
 pub mod asm_symbol_access_type;
 pub mod asm_symbol_read_width;
@@ -87,16 +88,9 @@ pub mod bitwise_and_cmp_to_logical_and;
 pub mod block_extract_sink;
 pub mod block_held_pointer;
 pub mod block_local_function_scope;
-pub mod constant_condition_local;
-pub mod global_store_pointer_fence;
-pub mod body_line_support;
-pub mod statement_into_next_block;
-pub mod reused_temp_own_local;
-pub mod scoped_pointer_capture;
-pub mod array_store_pointer_fence;
-pub mod else_single_arm_swap;
 pub mod block_local_share;
 pub mod body_define_alias_inline;
+pub mod body_line_support;
 pub mod bogus_base_ptr_deref_strip;
 pub mod bool_neg_mask_fill_loop;
 pub mod boot_variable_literal;
@@ -238,6 +232,7 @@ pub mod comparison_sides_repairs;
 pub mod compiler_shape_repairs;
 pub mod complement_late;
 pub mod compose;
+pub mod compound_compare_constant_local;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
 pub mod compound_pair_swap;
@@ -264,6 +259,7 @@ pub mod constant_bound_local;
 pub mod constant_chain_swap;
 pub mod constant_channel_locals;
 pub mod constant_compare_temp_reuse;
+pub mod constant_condition_local;
 pub mod constant_copy_arm_assign;
 pub mod constant_element_pointer;
 pub mod constant_flag_hoist;
@@ -365,6 +361,7 @@ pub mod else_chain_compare_zero;
 pub mod else_head_goto_copy;
 pub mod else_if_arm_swap;
 pub mod else_if_chain_switch;
+pub mod else_single_arm_swap;
 pub mod empty_arm_dead_store;
 pub mod entry_base_init_repairs;
 pub mod entry_constant_local;
@@ -497,6 +494,7 @@ pub mod global_read_via_base;
 pub mod global_record_copy_repairs;
 pub mod global_site_forms;
 pub mod global_store_forward;
+pub mod global_store_pointer_fence;
 pub mod global_store_repairs;
 pub mod global_struct_wrap;
 pub mod global_test_value_local;
@@ -598,6 +596,7 @@ pub mod indexed_record_paired_reads;
 pub mod indexed_record_stores;
 pub mod indexed_store_width;
 pub mod indirect_list_unlink_order;
+pub mod induction_step_fences;
 pub mod init_pair_role_swap;
 pub mod init_placement_repairs;
 pub mod init_store_before_loads;
@@ -1117,6 +1116,7 @@ pub mod returned_gfx_cursor;
 pub mod returned_register_local;
 pub mod returns_to_result_local;
 pub mod reuse_staged_paired_result;
+pub mod reused_temp_own_local;
 pub mod reverse_const_fill_to_forward_for;
 pub mod rmw_compound_temp;
 pub mod rmw_result_local;
@@ -1144,6 +1144,7 @@ pub mod scoped_byte_read_call;
 pub mod scoped_byte_slot_index;
 pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
+pub mod scoped_pointer_capture;
 pub mod scoped_slot_base;
 pub mod sdk_audio_driver_calls;
 pub mod sdk_io_repairs;
@@ -1247,6 +1248,7 @@ pub mod staged_sum_scope;
 pub mod staged_swap32_expression;
 pub mod stale_load_reread;
 pub mod stale_symbol_pointer;
+pub mod statement_into_next_block;
 pub mod statement_macro_expand;
 pub mod statement_shape_repairs;
 pub mod statement_weight_scope;
@@ -1481,16 +1483,10 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &arm_tail_into_else_if::REPAIR_META,
         &array_element_scalar_split::REPAIR_META,
         &array_scan_cursor_reuse::REPAIR_META,
+        &array_store_pointer_fence::REPAIR_META,
         &big_endian_narrow_read_type::REPAIR_META,
         &bitwise_and_cmp_to_logical_and::REPAIR_META,
         &block_local_function_scope::REPAIR_META,
-        &constant_condition_local::REPAIR_META,
-        &global_store_pointer_fence::REPAIR_META,
-        &statement_into_next_block::REPAIR_META,
-        &reused_temp_own_local::REPAIR_META,
-        &scoped_pointer_capture::REPAIR_META,
-        &array_store_pointer_fence::REPAIR_META,
-        &else_single_arm_swap::REPAIR_META,
         &body_define_alias_inline::REPAIR_META,
         &bogus_base_ptr_deref_strip::REPAIR_META,
         &bool_neg_mask_fill_loop::REPAIR_META,
@@ -1514,10 +1510,12 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &clamp_signed_bitmask_to_if::REPAIR_META,
         &comma_flag_plain::REPAIR_META,
         &commute_float_sum_before_integer_store::REPAIR_META,
+        &compound_compare_constant_local::REPAIR_META,
         &compound_test_arm_swap::REPAIR_META,
         &consecutive_f32_field_copies_to_s32::REPAIR_META,
         &const_init_sink_to_branch::REPAIR_META,
         &constant_assignment_run_reverse::REPAIR_META,
+        &constant_condition_local::REPAIR_META,
         &constant_init_past_exit_arm::REPAIR_META,
         &constant_local_weight_scope::REPAIR_META,
         &constant_test_loop_fence::REPAIR_META,
@@ -1541,6 +1539,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &double_cursor_postinc_restore::REPAIR_META,
         &else_arm_out_of_line::REPAIR_META,
         &else_head_goto_copy::REPAIR_META,
+        &else_single_arm_swap::REPAIR_META,
         &empty_arm_dead_store::REPAIR_META,
         &extern_char_array_to_ptr_array::REPAIR_META,
         &extern_ptr_to_array::REPAIR_META,
@@ -1567,6 +1566,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &global_cursor_array_index::REPAIR_META,
         &global_fntable_float_cursor_dispatch::REPAIR_META,
         &global_guard_load_above_field_store::REPAIR_META,
+        &global_store_pointer_fence::REPAIR_META,
         &global_struct_wrap::REPAIR_META,
         &global_update_weight_split::REPAIR_META,
         &goto_arm_statement_copy::REPAIR_META,
@@ -1586,6 +1586,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &hold_global_addr_across_calls::REPAIR_META,
         &index_addend_regroup::REPAIR_META,
         &indirect_list_unlink_order::REPAIR_META,
+        &induction_step_fences::REPAIR_META,
         &init_pair_role_swap::REPAIR_META,
         &inline_global_loop_bound::REPAIR_META,
         &inplace_scratch_param_alias::REPAIR_META,
@@ -1657,6 +1658,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &return_chain_repairs::REPAIR_META,
         &return_zero_to_zero_local::REPAIR_META,
         &reuse_staged_paired_result::REPAIR_META,
+        &reused_temp_own_local::REPAIR_META,
         &reverse_const_fill_to_forward_for::REPAIR_META,
         &s16_param_widen_to_s32_for_call::REPAIR_META,
         &s16_store_sign_extend::REPAIR_META,
@@ -1665,6 +1667,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &saved_int_local_reuse::REPAIR_META,
         &scalar_global_low_view::REPAIR_META,
         &scaled_argument_local_split::REPAIR_META,
+        &scoped_pointer_capture::REPAIR_META,
         &shared_arm_duplicate::REPAIR_META,
         &shared_index_row_split::REPAIR_META,
         &shift_pair_statements::REPAIR_META,
@@ -1683,6 +1686,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &stage_negation_stack_store::REPAIR_META,
         &stage_signed_shift_count::REPAIR_META,
         &staged_swap32_expression::REPAIR_META,
+        &statement_into_next_block::REPAIR_META,
         &statement_shape_repairs::REPAIR_META,
         &step_initializer_split::REPAIR_META,
         &store_group_constant_fence::REPAIR_META,
@@ -1795,6 +1799,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("array_pointer_local_inline.") { array_pointer_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_row_guard_pointer.") { array_row_guard_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_scan_cursor_reuse.") { array_scan_cursor_reuse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("array_store_pointer_fence.") { array_store_pointer_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("asm_member_view.") { asm_member_view::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("asm_symbol_access_type.") { asm_symbol_access_type::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("asm_symbol_read_width.") { asm_symbol_read_width::dispatch(name, args) } else { None })
@@ -1812,13 +1817,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("block_extract_sink.") { block_extract_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_held_pointer.") { block_held_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_local_function_scope.") { block_local_function_scope::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("constant_condition_local.") { constant_condition_local::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("global_store_pointer_fence.") { global_store_pointer_fence::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("statement_into_next_block.") { statement_into_next_block::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("reused_temp_own_local.") { reused_temp_own_local::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("scoped_pointer_capture.") { scoped_pointer_capture::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("array_store_pointer_fence.") { array_store_pointer_fence::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("else_single_arm_swap.") { else_single_arm_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_local_share.") { block_local_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("body_define_alias_inline.") { body_define_alias_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bogus_base_ptr_deref_strip.") { bogus_base_ptr_deref_strip::dispatch(name, args) } else { None })
@@ -1962,6 +1960,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("compiler_shape_repairs.") { compiler_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("complement_late.") { complement_late::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compose.") { compose::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("compound_compare_constant_local.") { compound_compare_constant_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_operand_split.") { compound_operand_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_or_goto_ladder.") { compound_or_goto_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_pair_swap.") { compound_pair_swap::dispatch(name, args) } else { None })
@@ -1988,6 +1987,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("constant_chain_swap.") { constant_chain_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_channel_locals.") { constant_channel_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_compare_temp_reuse.") { constant_compare_temp_reuse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("constant_condition_local.") { constant_condition_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_copy_arm_assign.") { constant_copy_arm_assign::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_element_pointer.") { constant_element_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_flag_hoist.") { constant_flag_hoist::dispatch(name, args) } else { None })
@@ -2088,6 +2088,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("else_head_goto_copy.") { else_head_goto_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_if_arm_swap.") { else_if_arm_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_if_chain_switch.") { else_if_chain_switch::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("else_single_arm_swap.") { else_single_arm_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("empty_arm_dead_store.") { empty_arm_dead_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_base_init_repairs.") { entry_base_init_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_constant_local.") { entry_constant_local::dispatch(name, args) } else { None })
@@ -2220,6 +2221,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_record_copy_repairs.") { global_record_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_site_forms.") { global_site_forms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_store_forward.") { global_store_forward::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_store_pointer_fence.") { global_store_pointer_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_store_repairs.") { global_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_struct_wrap.") { global_struct_wrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_test_value_local.") { global_test_value_local::dispatch(name, args) } else { None })
@@ -2321,6 +2323,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("indexed_record_stores.") { indexed_record_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_store_width.") { indexed_store_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indirect_list_unlink_order.") { indirect_list_unlink_order::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("induction_step_fences.") { induction_step_fences::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("init_pair_role_swap.") { init_pair_role_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("init_placement_repairs.") { init_placement_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("init_store_before_loads.") { init_store_before_loads::dispatch(name, args) } else { None })
@@ -2837,6 +2840,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("returned_register_local.") { returned_register_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("returns_to_result_local.") { returns_to_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reuse_staged_paired_result.") { reuse_staged_paired_result::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reused_temp_own_local.") { reused_temp_own_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reverse_const_fill_to_forward_for.") { reverse_const_fill_to_forward_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_compound_temp.") { rmw_compound_temp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_result_local.") { rmw_result_local::dispatch(name, args) } else { None })
@@ -2864,6 +2868,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("scoped_byte_slot_index.") { scoped_byte_slot_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scoped_cursor_entry.") { scoped_cursor_entry::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scoped_global_reset.") { scoped_global_reset::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scoped_pointer_capture.") { scoped_pointer_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scoped_slot_base.") { scoped_slot_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sdk_audio_driver_calls.") { sdk_audio_driver_calls::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sdk_io_repairs.") { sdk_io_repairs::dispatch(name, args) } else { None })
@@ -2967,6 +2972,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("staged_swap32_expression.") { staged_swap32_expression::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stale_load_reread.") { stale_load_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stale_symbol_pointer.") { stale_symbol_pointer::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("statement_into_next_block.") { statement_into_next_block::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_macro_expand.") { statement_macro_expand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_shape_repairs.") { statement_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_weight_scope.") { statement_weight_scope::dispatch(name, args) } else { None })
