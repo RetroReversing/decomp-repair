@@ -1066,6 +1066,7 @@ pub mod region_local_split;
 pub mod register_carrier_repairs;
 pub mod register_repairs;
 pub mod register_reuse_repairs;
+pub mod relational_operand_mirror;
 pub mod relay_copy_fold;
 pub mod reloaded_global_repairs;
 pub mod relocated_byte_table;
@@ -1610,6 +1611,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &raw_addr_deref_to_extern_symbol::REPAIR_META,
         &redundant_cvt_s_w_drop::REPAIR_META,
         &refcount_predec_and_guard::REPAIR_META,
+        &relational_operand_mirror::REPAIR_META,
         &repeated_mask_local::REPAIR_META,
         &reread_into_dead_local::REPAIR_META,
         &restart_flag_label_sink::REPAIR_META,
@@ -2746,6 +2748,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("register_carrier_repairs.") { register_carrier_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("register_repairs.") { register_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("register_reuse_repairs.") { register_reuse_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("relational_operand_mirror.") { relational_operand_mirror::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relay_copy_fold.") { relay_copy_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reloaded_global_repairs.") { reloaded_global_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relocated_byte_table.") { relocated_byte_table::dispatch(name, args) } else { None })
