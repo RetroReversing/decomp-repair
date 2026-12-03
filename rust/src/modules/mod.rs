@@ -554,6 +554,7 @@ pub mod float_pun_depun;
 pub mod float_quotient_argument_stage;
 pub mod float_record_copy_repairs;
 pub mod float_register_argument_repairs;
+pub mod float_register_variable_argument;
 pub mod float_role_twins;
 pub mod float_square_load_inline;
 pub mod float_stack_call_reuse;
@@ -2409,6 +2410,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_quotient_argument_stage.") { float_quotient_argument_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_record_copy_repairs.") { float_record_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_register_argument_repairs.") { float_register_argument_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_register_variable_argument.") { float_register_variable_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_role_twins.") { float_role_twins::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_square_load_inline.") { float_square_load_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_stack_call_reuse.") { float_stack_call_reuse::dispatch(name, args) } else { None })
