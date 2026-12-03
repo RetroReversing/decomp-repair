@@ -902,6 +902,7 @@ pub mod loop_repairs;
 pub mod loop_returns_joined_result;
 pub mod loop_role_rename;
 pub mod loop_scaled_index_local;
+pub mod loop_sentinel_repairs;
 pub mod loop_shape_repairs;
 pub mod loop_step_fold;
 pub mod loop_storage_shapes;
@@ -2745,6 +2746,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_returns_joined_result.") { loop_returns_joined_result::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_role_rename.") { loop_role_rename::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_scaled_index_local.") { loop_scaled_index_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_sentinel_repairs.") { loop_sentinel_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_shape_repairs.") { loop_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_step_fold.") { loop_step_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_storage_shapes.") { loop_storage_shapes::dispatch(name, args) } else { None })
