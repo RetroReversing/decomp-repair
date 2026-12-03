@@ -1643,6 +1643,7 @@ pub mod tail_statement_into_arms;
 pub mod target_arithmetic_repairs;
 pub mod target_byte_index_scale;
 pub mod target_call_argument_stage;
+pub mod target_call_arity_repairs;
 pub mod target_call_order_repairs;
 pub mod target_constant_repairs;
 pub mod target_conversion_order_repairs;
@@ -3448,6 +3449,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("target_arithmetic_repairs.") { target_arithmetic_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_byte_index_scale.") { target_byte_index_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_call_argument_stage.") { target_call_argument_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_call_arity_repairs.") { target_call_arity_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_call_order_repairs.") { target_call_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_constant_repairs.") { target_constant_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_conversion_order_repairs.") { target_conversion_order_repairs::dispatch(name, args) } else { None })
