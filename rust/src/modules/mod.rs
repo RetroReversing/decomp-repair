@@ -1029,6 +1029,7 @@ pub mod measured_kmc_record_reads;
 pub mod measured_kmc_second_call_argument;
 pub mod measured_kmc_split_table_index;
 pub mod measured_kmc_stack_pointer;
+pub mod measured_kmc_unsigned_indexed_byte;
 pub mod measured_kmc_varbyte_accumulator;
 pub mod measured_kmc_varbyte_initialization;
 pub mod measured_kmc_wrappers;
@@ -2845,6 +2846,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_second_call_argument.") { measured_kmc_second_call_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_split_table_index.") { measured_kmc_split_table_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_stack_pointer.") { measured_kmc_stack_pointer::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_unsigned_indexed_byte.") { measured_kmc_unsigned_indexed_byte::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_varbyte_accumulator.") { measured_kmc_varbyte_accumulator::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_varbyte_initialization.") { measured_kmc_varbyte_initialization::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_wrappers.") { measured_kmc_wrappers::dispatch(name, args) } else { None })
