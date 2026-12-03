@@ -1235,6 +1235,7 @@ pub mod out_call_into_argument;
 pub mod out_of_line_guard_repairs;
 pub mod outer_cursor_entry_copy_repairs;
 pub mod override_store_split;
+pub mod packed_fixed_matrix_to_float;
 pub mod packed_layout_repairs;
 pub mod packed_word_scheduling;
 pub mod packet_write_stack;
@@ -3074,6 +3075,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("out_of_line_guard_repairs.") { out_of_line_guard_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("outer_cursor_entry_copy_repairs.") { outer_cursor_entry_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("override_store_split.") { override_store_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("packed_fixed_matrix_to_float.") { packed_fixed_matrix_to_float::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_layout_repairs.") { packed_layout_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_word_scheduling.") { packed_word_scheduling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packet_write_stack.") { packet_write_stack::dispatch(name, args) } else { None })
