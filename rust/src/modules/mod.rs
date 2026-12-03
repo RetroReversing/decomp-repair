@@ -89,6 +89,11 @@ pub mod block_held_pointer;
 pub mod block_local_function_scope;
 pub mod constant_condition_local;
 pub mod global_store_pointer_fence;
+pub mod body_line_support;
+pub mod statement_into_next_block;
+pub mod reused_temp_own_local;
+pub mod scoped_pointer_capture;
+pub mod array_store_pointer_fence;
 pub mod else_single_arm_swap;
 pub mod block_local_share;
 pub mod body_define_alias_inline;
@@ -1481,6 +1486,10 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &block_local_function_scope::REPAIR_META,
         &constant_condition_local::REPAIR_META,
         &global_store_pointer_fence::REPAIR_META,
+        &statement_into_next_block::REPAIR_META,
+        &reused_temp_own_local::REPAIR_META,
+        &scoped_pointer_capture::REPAIR_META,
+        &array_store_pointer_fence::REPAIR_META,
         &else_single_arm_swap::REPAIR_META,
         &body_define_alias_inline::REPAIR_META,
         &bogus_base_ptr_deref_strip::REPAIR_META,
@@ -1805,6 +1814,10 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("block_local_function_scope.") { block_local_function_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_condition_local.") { constant_condition_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_store_pointer_fence.") { global_store_pointer_fence::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("statement_into_next_block.") { statement_into_next_block::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reused_temp_own_local.") { reused_temp_own_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scoped_pointer_capture.") { scoped_pointer_capture::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("array_store_pointer_fence.") { array_store_pointer_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_single_arm_swap.") { else_single_arm_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_local_share.") { block_local_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("body_define_alias_inline.") { body_define_alias_inline::dispatch(name, args) } else { None })
