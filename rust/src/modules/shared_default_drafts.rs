@@ -47,7 +47,7 @@ fn split_ws(t: &[char]) -> Vec<Text> {
 }
 
 /// `_instructions(asm)`: the code lines and the label of each line index.
-fn instructions(asm: &[char]) -> R<(Vec<Text>, BTreeMap<Text, usize>)> {
+pub fn instructions(asm: &[char]) -> R<(Vec<Text>, BTreeMap<Text, usize>)> {
     let text = abi_register_names(asm).ok_or(())?;
     let mut lines: Vec<Text> = vec![];
     let mut labels: BTreeMap<Text, usize> = BTreeMap::new();
@@ -109,7 +109,7 @@ pub fn applies(asm: &[char]) -> R<bool> {
 }
 
 /// `_entries(data, table, count)`.
-fn entries(data: &[char], table: &[char], count: i128) -> Option<Vec<Text>> {
+pub fn entries(data: &[char], table: &[char], count: i128) -> Option<Vec<Text>> {
     let t = st(table);
     let key = re_m(&format!(r"^\s*(?:dlabel\s+{t}|{t}:)\s*$")).search(data, 0)?;
     let rest = slice_from(data, key[1].unwrap());

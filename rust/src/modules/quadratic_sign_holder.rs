@@ -117,7 +117,7 @@ type Call = (Text, i128, i128);
 type Samples = BTreeMap<(Text, i128, i128, Text), Vec<BTreeSet<Text>>>;
 
 /// `_witnesses(rows)`; `None` where Python raises.
-fn witnesses(rows: &[Row]) -> Option<(BTreeMap<(Text, i128, i128, Text), usize>, BTreeSet<(Text, i128, i128, i128, Text)>, Samples)> {
+pub fn witnesses(rows: &[Row]) -> Option<(BTreeMap<(Text, i128, i128, Text), usize>, BTreeSet<(Text, i128, i128, i128, Text)>, Samples)> {
     let (mut signed, mut donors, mut samples): (BTreeMap<_, usize>, BTreeSet<_>, Samples) = (BTreeMap::new(), BTreeSet::new(), BTreeMap::new());
     let call_p = format!(r"jal ({IDENT})");
     let (a1_p, a2_p) = (format!(r"addiu \$a1, \$zero, ({NUMBER})"), format!(r"addiu \$a2, \$zero, ({NUMBER})"));
@@ -173,11 +173,11 @@ fn witnesses(rows: &[Row]) -> Option<(BTreeMap<(Text, i128, i128, Text), usize>,
     Some((signed, donors, samples))
 }
 
-fn call_of(c: &[char], m: &Caps, o: usize) -> Option<Call> {
+pub fn call_of(c: &[char], m: &Caps, o: usize) -> Option<Call> {
     Some((group(c, m, o).to_vec(), integer(group(c, m, o + 1))?, integer(group(c, m, o + 2))?))
 }
 
-fn prepare(part: &super::integer_repair_support::View, floats: &[(Text, (Text, usize))]) -> Option<Option<(Vec<(Text, Decl)>, Flow)>> {
+pub fn prepare(part: &super::integer_repair_support::View, floats: &[(Text, (Text, usize))]) -> Option<Option<(Vec<(Text, Decl)>, Flow)>> {
     let c = &part.clean;
     let mut declarations: Vec<(Text, Decl)> = vec![];
     for m in finditer(&re(&format!(r"\b(f32|float)\s+({IDENT})\s*;")), c, part.opening + 1, part.end) {
@@ -198,10 +198,10 @@ fn prepare(part: &super::integer_repair_support::View, floats: &[(Text, (Text, u
     }
 }
 
-fn macros_of(context: &[char]) -> BTreeSet<Text> {
+pub fn macros_of(context: &[char]) -> BTreeSet<Text> {
     re_m(&format!(r"^[ \t]*#\s*(?:define|undef)\s+({IDENT})")).find_all(context).iter().map(|m| group(context, m, 1).to_vec()).collect()
 }
-fn aliased(context: &[char]) -> bool {
+pub fn aliased(context: &[char]) -> bool {
     re(r"\btypedef\s+([^;{}]+?)\s+f32\s*;").find_all(context).iter().any(|m| strip(group(context, m, 1)) != cs("float"))
 }
 
