@@ -32,7 +32,7 @@ fn rfind(t: &[char], c: char, hi: usize) -> isize {
 }
 
 /// `_statements(clean, lo, hi)`: `(start, end, compound)`.
-fn statements(clean: &[char], lo: usize, hi: usize) -> R<Vec<(usize, usize, bool)>> {
+pub fn statements(clean: &[char], lo: usize, hi: usize) -> R<Vec<(usize, usize, bool)>> {
     let mut out = vec![];
     let mut at = lo;
     let hi_len = hi.min(clean.len());
@@ -88,7 +88,7 @@ fn statements(clean: &[char], lo: usize, hi: usize) -> R<Vec<(usize, usize, bool
 }
 
 /// `_blocks(clean, lo, hi)`.
-fn blocks(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize)> {
+pub fn blocks(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize)> {
     let mut stack = vec![];
     let mut found = vec![(lo, hi.wrapping_sub(1))];
     for at in lo..hi.min(clean.len()) {
@@ -124,7 +124,7 @@ fn simple(clean: &[char], start: usize, end: usize) -> Option<Text> {
     Some(lhs.to_vec())
 }
 
-fn has_call(clean: &[char], start: usize, end: usize) -> bool {
+pub fn has_call(clean: &[char], start: usize, end: usize) -> bool {
     let t = slice(clean, start, end);
     let mut text: Text = vec![];
     let word = cs("M2C_FIELD");
