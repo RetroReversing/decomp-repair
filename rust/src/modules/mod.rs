@@ -1667,6 +1667,7 @@ pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbol_low_half_offset;
 pub mod symbol_offset_base_inline;
+pub mod symbol_record_loop;
 pub mod symbol_row_arrays;
 pub mod symbol_run_array;
 pub mod symbol_run_pointer;
@@ -3523,6 +3524,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("symbol_high_half_read.") { symbol_high_half_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_low_half_offset.") { symbol_low_half_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_offset_base_inline.") { symbol_offset_base_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("symbol_record_loop.") { symbol_record_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_row_arrays.") { symbol_row_arrays::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_run_array.") { symbol_run_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_run_pointer.") { symbol_run_pointer::dispatch(name, args) } else { None })
