@@ -161,6 +161,11 @@ const VIEWS: [(&str, i128); 3] = [("lhu", 4), ("lbu", 6), ("lbu", 7)];
 
 /// `stack_copy(asm)` with the default `views`: `(stack offset, input register)`.
 pub fn stack_copy(asm: &[char]) -> R<Option<(i128, Text)>> {
+    stack_copy_views(asm, &VIEWS)
+}
+
+/// `stack_copy(asm, views)` for an explicit `views` (measured_stack_drafts passes `lbu` at 4, 5 and 6).
+pub fn stack_copy_views(asm: &[char], views: &[(&str, i128)]) -> R<Option<(i128, Text)>> {
     if !["lwl", "lwr", "swl", "swr"].iter().all(|op| has(asm, op)) { return Ok(None); }
     let named = abi_register_names(asm).ok_or(())?;
     let lines: Vec<Text> = splitlines(&named).into_iter().map(|l| strip(&clean_asm_line(l)).to_vec()).filter(|l| !l.is_empty()).collect();
@@ -208,7 +213,7 @@ pub fn stack_copy(asm: &[char]) -> R<Option<(i128, Text)>> {
             }
         }
         let advance = format!(r"addiu\s+{b},\s*{b},\s*({NUMBER})", b = txt(&escape(&bases[0])));
-        let wanted_ok = VIEWS.iter().all(|(op, off)| reloads.contains(&(cs(op), slot + off)));
+        let wanted_ok = views.iter().all(|(op, off)| reloads.contains(&(cs(op), slot + off)));
         if !wanted_ok { continue; }
         let mut any = false;
         for l in &lines[index + 9..] {
