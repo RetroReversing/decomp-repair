@@ -1341,6 +1341,7 @@ pub mod readonly_global_arg;
 pub mod reassigned_local_inline;
 pub mod reassociation_repairs;
 pub mod rebase_identity_strip;
+pub mod rebase_loop_helper;
 pub mod recomputed_offset_for_loop;
 pub mod record_field_array;
 pub mod record_first_field_width;
@@ -3196,6 +3197,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("reassigned_local_inline.") { reassigned_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reassociation_repairs.") { reassociation_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rebase_identity_strip.") { rebase_identity_strip::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("rebase_loop_helper.") { rebase_loop_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("recomputed_offset_for_loop.") { recomputed_offset_for_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_field_array.") { record_field_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_first_field_width.") { record_first_field_width::dispatch(name, args) } else { None })
