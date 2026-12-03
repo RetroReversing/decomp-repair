@@ -790,6 +790,7 @@ pub mod last_use_double_in_place;
 pub mod last_use_shift_in_place;
 pub mod late_aggregate_scope;
 pub mod late_load_store_hoist;
+pub mod late_param_narrow;
 pub mod late_pointer_load_in_store;
 pub mod later_arm_tail_else;
 pub mod later_local_operations;
@@ -2611,6 +2612,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("last_use_shift_in_place.") { last_use_shift_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("late_aggregate_scope.") { late_aggregate_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("late_load_store_hoist.") { late_load_store_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("late_param_narrow.") { late_param_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("late_pointer_load_in_store.") { late_pointer_load_in_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_arm_tail_else.") { later_arm_tail_else::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_local_operations.") { later_local_operations::dispatch(name, args) } else { None })
