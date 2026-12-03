@@ -184,6 +184,8 @@ RUST_ONLY_MODULES = (
     "arm_tail_into_else_if",
     "later_tail_goto_earlier_copy",
     "compound_test_arm_swap",
+    "constant_init_past_exit_arm",
+    "else_arm_out_of_line",
 )
 
 

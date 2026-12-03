@@ -628,6 +628,8 @@ pub mod later_arm_tail_else;
 pub mod later_local_operations;
 pub mod later_local_phases;
 pub mod later_tail_goto_earlier_copy;
+pub mod constant_init_past_exit_arm;
+pub mod else_arm_out_of_line;
 pub mod later_test_sum_stage;
 pub mod layout_frontiers;
 pub mod leaf_block_staging;
@@ -1546,6 +1548,8 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &label_if_goto_copy::REPAIR_META,
         &latch_chain_repairs::REPAIR_META,
         &later_tail_goto_earlier_copy::REPAIR_META,
+        &constant_init_past_exit_arm::REPAIR_META,
+        &else_arm_out_of_line::REPAIR_META,
         &leaf_block_staging::REPAIR_META,
         &linear_3d_index_term_order::REPAIR_META,
         &linked_list_early_return::REPAIR_META,
@@ -2292,6 +2296,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("later_local_operations.") { later_local_operations::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_local_phases.") { later_local_phases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_tail_goto_earlier_copy.") { later_tail_goto_earlier_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("constant_init_past_exit_arm.") { constant_init_past_exit_arm::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("else_arm_out_of_line.") { else_arm_out_of_line::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_test_sum_stage.") { later_test_sum_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("layout_frontiers.") { layout_frontiers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("leaf_block_staging.") { leaf_block_staging::dispatch(name, args) } else { None })
