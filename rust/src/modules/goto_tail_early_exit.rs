@@ -9,8 +9,8 @@ use crate::scan::py_isspace;
 type Text = Vec<char>;
 
 const FAMILY: &str = "goto_tail_early_exit";
-const DECLARES: &str = r"^\s*(?:(?:const|volatile|static|register|unsigned|signed|struct|union|enum)\s+)*(?!return\b|goto\b|else\b)[A-Za-z_]\w*(?:\s+|\s*\*+\s*)[A-Za-z_]\w*\s*(?:\[[^\]]*\]\s*)?[=;]";
-const LAST_RETURN: &str = r"(?:^|[;{}])\s*(return\b([^;{}]*);)\s*\Z";
+pub const DECLARES: &str = r"^\s*(?:(?:const|volatile|static|register|unsigned|signed|struct|union|enum)\s+)*(?!return\b|goto\b|else\b)[A-Za-z_]\w*(?:\s+|\s*\*+\s*)[A-Za-z_]\w*\s*(?:\[[^\]]*\]\s*)?[=;]";
+pub const LAST_RETURN: &str = r"(?:^|[;{}])\s*(return\b([^;{}]*);)\s*\Z";
 
 fn st(x: &[char]) -> String {
     x.iter().collect()
@@ -76,7 +76,7 @@ fn guards(source: &[char], clean: &[char], start: usize, end: usize, label: &[ch
 }
 
 /// `_loose(condition)`.
-fn loose(condition: &[char]) -> bool {
+pub fn loose(condition: &[char]) -> bool {
     let mut flat = condition.to_vec();
     let p = re(r"\([^()]*\)|\[[^\[\]]*\]");
     loop {
@@ -90,7 +90,7 @@ fn loose(condition: &[char]) -> bool {
 }
 
 /// `_lines(text, indent)`.
-fn lines(text: &[char], indent: &[char]) -> Text {
+pub fn lines(text: &[char], indent: &[char]) -> Text {
     let trimmed: &[char] = {
         let a = text.iter().position(|&c| c != '\n').unwrap_or(text.len());
         let b = text.iter().rposition(|&c| c != '\n').map_or(a, |p| p + 1);
