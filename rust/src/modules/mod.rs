@@ -1387,6 +1387,7 @@ pub mod sampled_phase_axis_stage;
 pub mod saved_range_probe;
 pub mod saved_register_argument_repairs;
 pub mod saved_register_cascade;
+pub mod scaffold_strip;
 pub mod scalar_normalization_scope;
 pub mod scalar_reload_volatile_repairs;
 pub mod scalar_storage_reuse;
@@ -3201,6 +3202,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("saved_range_probe.") { saved_range_probe::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("saved_register_argument_repairs.") { saved_register_argument_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("saved_register_cascade.") { saved_register_cascade::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scaffold_strip.") { scaffold_strip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_normalization_scope.") { scalar_normalization_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_reload_volatile_repairs.") { scalar_reload_volatile_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scalar_storage_reuse.") { scalar_storage_reuse::dispatch(name, args) } else { None })
