@@ -21,7 +21,7 @@ type Text = Vec<char>;
 type Caps = Vec<Option<usize>>;
 type Out = Vec<(String, Text)>;
 
-const HALF: &str = r"(?:u16|unsigned\s+short(?:\s+int)?)";
+pub const HALF: &str = r"(?:u16|unsigned\s+short(?:\s+int)?)";
 const FIELD: &str = r"[A-Za-z_]\w*\s*->\s*[A-Za-z_]\w*";
 
 fn full(p: &str, t: &[char]) -> Option<Caps> {

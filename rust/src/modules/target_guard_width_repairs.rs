@@ -20,7 +20,7 @@ type Text = Vec<char>;
 type Out = Vec<(String, Text)>;
 
 const HALF: &str = r"(?:u16|unsigned\s+short(?:\s+int)?)";
-const BYTE: &str = r"(?:u8|unsigned\s+char)";
+pub const BYTE: &str = r"(?:u8|unsigned\s+char)";
 const SBYTE: &str = r"(?:s8|signed\s+char)";
 const POINTER: &str = r"(?:const\s+)?(?:struct\s+)?[A-Za-z_]\w*";
 const NONNULL: &str = r"([A-Za-z_]\w*)(?:\s*!=\s*(?:NULL|0))?";
@@ -48,7 +48,7 @@ fn seen(data: &Data) -> Text {
 }
 
 /// `_pointer_type(part, name, start=0)`.
-fn pointer_type(part: &View, name: &[char], start: usize) -> Option<Text> {
+pub fn pointer_type(part: &View, name: &[char], start: usize) -> Option<Text> {
     let region = slice(&part.clean, start, part.end);
     let found = re(&format!(r"\b({POINTER})\s*\*\s*{}\s*(?=[;,)])", st(name))).find_all(region);
     if found.len() == 1 {
@@ -59,7 +59,7 @@ fn pointer_type(part: &View, name: &[char], start: usize) -> Option<Text> {
 }
 
 /// `_fields(data, ptr, fields)`.
-fn fields_ok(data: &Data, ptr: &[char], fields: &[(Text, String)]) -> bool {
+pub fn fields_ok(data: &Data, ptr: &[char], fields: &[(Text, String)]) -> bool {
     let part = &data.part;
     let Some(typ) = pointer_type(part, ptr, 0) else { return false };
     let Some(record) = re(&format!(r"(?:const\s+)?struct\s+([A-Za-z_]\w*)\Z")).match_at(&typ, 0) else { return false };

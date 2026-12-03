@@ -1646,6 +1646,7 @@ pub mod target_float_literals;
 pub mod target_guard_width_repairs;
 pub mod target_guarded_switch_cases;
 pub mod target_indexed_base_reread;
+pub mod target_inline_storage_repairs;
 pub mod target_memory_repairs;
 pub mod target_pointer_record_index;
 pub mod target_schedule_repairs;
@@ -3443,6 +3444,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("target_guard_width_repairs.") { target_guard_width_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_guarded_switch_cases.") { target_guarded_switch_cases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_indexed_base_reread.") { target_indexed_base_reread::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_inline_storage_repairs.") { target_inline_storage_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_memory_repairs.") { target_memory_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_pointer_record_index.") { target_pointer_record_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_schedule_repairs.") { target_schedule_repairs::dispatch(name, args) } else { None })
