@@ -79,7 +79,7 @@ fn block(source: &[char], clean: &[char], start: usize, end: usize, depth: usize
 }
 
 /// `_if(source, clean, i, end)`: the statement at `i` (an `else if` chain included) and the position after it.
-fn if_item(source: &[char], clean: &[char], i: usize, end: usize, depth: usize) -> R<(Item, usize)> {
+pub fn if_item(source: &[char], clean: &[char], i: usize, end: usize, depth: usize) -> R<(Item, usize)> {
     if depth > 200 {
         return Err(Fail::Ni);
     }
