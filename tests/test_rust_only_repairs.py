@@ -188,6 +188,7 @@ RUST_ONLY_MODULES = (
     "else_arm_out_of_line",
     "pointer_site_local_split",
     "init_pair_role_swap",
+    "reread_into_dead_local",
 )
 
 
