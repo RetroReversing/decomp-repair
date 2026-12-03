@@ -1527,6 +1527,7 @@ pub mod store_result_repairs;
 pub mod store_run_load_stage;
 pub mod store_run_order;
 pub mod store_run_post_increment;
+pub mod store_tail_into_arms;
 pub mod store_temp_inline;
 pub mod store_value_first_repairs;
 pub mod stored_address_write;
@@ -3311,6 +3312,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("store_run_load_stage.") { store_run_load_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_run_order.") { store_run_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_run_post_increment.") { store_run_post_increment::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("store_tail_into_arms.") { store_tail_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_temp_inline.") { store_temp_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_value_first_repairs.") { store_value_first_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_address_write.") { stored_address_write::dispatch(name, args) } else { None })
