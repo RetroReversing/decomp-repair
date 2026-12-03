@@ -121,7 +121,7 @@ struct Assign {
 }
 
 /// A web: (members, edits, ok, first).
-type Web = (Vec<usize>, Vec<(usize, usize)>, bool, usize);
+pub type Web = (Vec<usize>, Vec<(usize, usize)>, bool, usize);
 
 fn label_re() -> crate::pyre::Regex {
     re_m(r"^[ \t]*(?:case\b[^:;{}\n]*|default)[ \t]*:(?!:)")
@@ -298,17 +298,17 @@ fn analyse(
     Some(result)
 }
 
-struct Plan {
-    decl: Caps,
-    var: Text,
-    webs: Vec<Web>,
+pub struct Plan {
+    pub decl: Caps,
+    pub var: Text,
+    pub webs: Vec<Web>,
 }
 
 fn declaration_re() -> crate::pyre::Regex {
     re_m(r"^([ \t]*)((?!(?:return|goto|else|case|default|break|continue)\b)[A-Za-z_][\w \t]*?[ \t*]+)([A-Za-z_]\w*)[ \t]*;[ \t]*\n")
 }
 
-fn plans_of(source: &[char], name: &[char], chained: bool) -> (Text, Vec<Plan>) {
+pub fn plans_of(source: &[char], name: &[char], chained: bool) -> (Text, Vec<Plan>) {
     let Some(sp) = find(source, name) else { return (source.to_vec(), vec![]) };
     let clean = blank(source);
     let opening = clean[sp.0..sp.1.min(clean.len())].iter().position(|&c| c == '{').map(|p| p + sp.0);
@@ -373,7 +373,7 @@ fn plans_of(source: &[char], name: &[char], chained: bool) -> (Text, Vec<Plan>) 
     (clean, plans)
 }
 
-fn identifiers(source: &[char]) -> BTreeSet<Text> {
+pub fn identifiers(source: &[char]) -> BTreeSet<Text> {
     re(r"[A-Za-z_]\w*").find_all(source).iter().map(|m| group(source, m, 0).to_vec()).collect()
 }
 
@@ -381,7 +381,7 @@ fn rindex(line: &[char], var: &[char]) -> usize {
     (0..=line.len() - var.len()).rev().find(|&i| line[i..].starts_with(var)).unwrap()
 }
 
-fn apply(source: &[char], plans: &[&Plan], drop_register: bool, taken: &mut BTreeSet<Text>) -> Text {
+pub fn apply(source: &[char], plans: &[&Plan], drop_register: bool, taken: &mut BTreeSet<Text>) -> Text {
     let mut edits: Vec<(usize, usize, Text)> = vec![];
     let mut declarations: Vec<(usize, usize, Text)> = vec![];
     for plan in plans {

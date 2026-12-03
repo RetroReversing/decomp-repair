@@ -1193,6 +1193,7 @@ pub mod offset_symbol_split;
 pub mod old_value_save_compound;
 pub mod once_flag_volatile;
 pub mod one_goto_run_copy;
+pub mod one_web_split;
 pub mod opaque_pointer_copy_fold;
 pub mod opaque_symbol_base;
 pub mod operand_access_helpers;
@@ -3000,6 +3001,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("old_value_save_compound.") { old_value_save_compound::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("once_flag_volatile.") { once_flag_volatile::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("one_goto_run_copy.") { one_goto_run_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("one_web_split.") { one_web_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("opaque_pointer_copy_fold.") { opaque_pointer_copy_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("opaque_symbol_base.") { opaque_symbol_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("operand_access_helpers.") { operand_access_helpers::dispatch(name, args) } else { None })
