@@ -1629,6 +1629,7 @@ pub mod switch_tail_scope_unwrap;
 pub mod switch_value_copy;
 pub mod switch_variable_split_repairs;
 pub mod switch_weight_ladder;
+pub mod symbol_alias_array;
 pub mod symbol_base_repairs;
 pub mod symbol_base_unwrap;
 pub mod symbol_block_copy;
@@ -3453,6 +3454,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("switch_value_copy.") { switch_value_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_variable_split_repairs.") { switch_variable_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_weight_ladder.") { switch_weight_ladder::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("symbol_alias_array.") { symbol_alias_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_base_repairs.") { symbol_base_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_base_unwrap.") { symbol_base_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_block_copy.") { symbol_block_copy::dispatch(name, args) } else { None })
