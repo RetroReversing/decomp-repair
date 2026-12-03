@@ -485,6 +485,7 @@ pub mod field_chain_local_nest;
 pub mod field_copy_before_clear;
 pub mod field_copy_group;
 pub mod field_copy_to_head;
+pub mod field_cursor_index;
 pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_increment_reread;
@@ -2341,6 +2342,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("field_copy_before_clear.") { field_copy_before_clear::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_copy_group.") { field_copy_group::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_copy_to_head.") { field_copy_to_head::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("field_cursor_index.") { field_cursor_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_extract_scale_split.") { field_extract_scale_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_extract_signed_cast.") { field_extract_signed_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_increment_reread.") { field_increment_reread::dispatch(name, args) } else { None })
