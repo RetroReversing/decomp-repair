@@ -822,6 +822,7 @@ pub mod local_pointer_web_split;
 pub mod local_read_fence;
 pub mod local_record_read_first;
 pub mod local_store_group_swap;
+pub mod local_web_split;
 pub mod local_weight_ladder;
 pub mod local_widening_repairs;
 pub mod local_width_group;
@@ -2620,6 +2621,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("local_read_fence.") { local_read_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_record_read_first.") { local_record_read_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_store_group_swap.") { local_store_group_swap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("local_web_split.") { local_web_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_weight_ladder.") { local_weight_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_widening_repairs.") { local_widening_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_width_group.") { local_width_group::dispatch(name, args) } else { None })
