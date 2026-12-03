@@ -46,7 +46,7 @@ impl Union {
 }
 
 /// `_blocks(clean, opening, end)`, sorted.
-fn blocks_of(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
+pub fn blocks_of(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
     let (mut stack, mut out) = (vec![], vec![]);
     for (k, &c) in clean[opening.min(clean.len())..end.min(clean.len())].iter().enumerate() {
         let at = opening + k;
@@ -87,7 +87,7 @@ fn innermost(blocks: &[(usize, usize)], pos: usize) -> Option<(usize, usize)> {
     best
 }
 
-fn is_loop(clean: &[char], block: (usize, usize)) -> bool {
+pub fn is_loop(clean: &[char], block: (usize, usize)) -> bool {
     let before = rstrip(&clean[..block.0]);
     if re(r"\bdo$").search(before, 0).is_some() {
         return true;
