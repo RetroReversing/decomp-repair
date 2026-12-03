@@ -144,6 +144,7 @@ pub mod byte_compare_stage;
 pub mod byte_copy_split_weight;
 pub mod byte_countdown_order;
 pub mod byte_cursor_fill_loop;
+pub mod byte_cursor_postincrements;
 pub mod byte_cursor_retype;
 pub mod byte_field_macros;
 pub mod byte_flag_chain;
@@ -1982,6 +1983,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_copy_split_weight.") { byte_copy_split_weight::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_countdown_order.") { byte_countdown_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_cursor_fill_loop.") { byte_cursor_fill_loop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("byte_cursor_postincrements.") { byte_cursor_postincrements::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_cursor_retype.") { byte_cursor_retype::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_field_macros.") { byte_field_macros::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_flag_chain.") { byte_flag_chain::dispatch(name, args) } else { None })
