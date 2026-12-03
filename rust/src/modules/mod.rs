@@ -267,6 +267,7 @@ pub mod constant_store_early_local;
 pub mod constant_store_unsigned;
 pub mod constant_term_regroup;
 pub mod constant_term_stage;
+pub mod constant_test_loop_fence;
 pub mod continue_step_guard;
 pub mod conversion_local_inline;
 pub mod copy_back_drop;
@@ -1485,6 +1486,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &constant_assignment_run_reverse::REPAIR_META,
         &constant_init_past_exit_arm::REPAIR_META,
         &constant_local_weight_scope::REPAIR_META,
+        &constant_test_loop_fence::REPAIR_META,
         &copy_chain_fence::REPAIR_META,
         &countdown_pre_decrement_guard::REPAIR_META,
         &cpp_ctor_malloc_this_collapse::REPAIR_META,
@@ -1945,6 +1947,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("constant_store_unsigned.") { constant_store_unsigned::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_term_regroup.") { constant_term_regroup::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_term_stage.") { constant_term_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("constant_test_loop_fence.") { constant_test_loop_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("continue_step_guard.") { continue_step_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("conversion_local_inline.") { conversion_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_drop.") { copy_back_drop::dispatch(name, args) } else { None })
