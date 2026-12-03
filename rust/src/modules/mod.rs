@@ -88,6 +88,7 @@ pub mod block_extract_sink;
 pub mod block_held_pointer;
 pub mod block_local_function_scope;
 pub mod constant_condition_local;
+pub mod global_store_pointer_fence;
 pub mod else_single_arm_swap;
 pub mod block_local_share;
 pub mod body_define_alias_inline;
@@ -1479,6 +1480,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &bitwise_and_cmp_to_logical_and::REPAIR_META,
         &block_local_function_scope::REPAIR_META,
         &constant_condition_local::REPAIR_META,
+        &global_store_pointer_fence::REPAIR_META,
         &else_single_arm_swap::REPAIR_META,
         &body_define_alias_inline::REPAIR_META,
         &bogus_base_ptr_deref_strip::REPAIR_META,
@@ -1802,6 +1804,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("block_held_pointer.") { block_held_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_local_function_scope.") { block_local_function_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_condition_local.") { constant_condition_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_store_pointer_fence.") { global_store_pointer_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_single_arm_swap.") { else_single_arm_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_local_share.") { block_local_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("body_define_alias_inline.") { body_define_alias_inline::dispatch(name, args) } else { None })
