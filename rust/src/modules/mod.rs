@@ -628,6 +628,7 @@ pub mod guard_copy_cse_barrier;
 pub mod guard_copy_hoist;
 pub mod guard_counter_compare;
 pub mod guard_counter_init_hoist;
+pub mod guard_exit_switch;
 pub mod guard_flag_copy;
 pub mod guard_flag_spill_shapes;
 pub mod guard_load_before_overwrite;
@@ -2406,6 +2407,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guard_copy_hoist.") { guard_copy_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_counter_compare.") { guard_counter_compare::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_counter_init_hoist.") { guard_counter_init_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guard_exit_switch.") { guard_exit_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_flag_copy.") { guard_flag_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_flag_spill_shapes.") { guard_flag_spill_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_load_before_overwrite.") { guard_load_before_overwrite::dispatch(name, args) } else { None })
