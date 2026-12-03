@@ -65,6 +65,7 @@ RUST_ONLY_MODULES = (
     "goto_exit_tail_flip_copy",
     "relational_operand_mirror",
     "return_arm_into_prior_arm",
+    "m2c_field_offset_pointer_fold",
     "label_if_goto_copy",
     "return_chain_repairs",
     "dead_local_reuse",
