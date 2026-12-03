@@ -1375,6 +1375,7 @@ pub mod unsigned_shift_repairs;
 pub mod unsigned_switch_repairs;
 pub mod unused_parameter_insert;
 pub mod update_run_scope;
+pub mod value_arm_tail_copies;
 pub mod value_range_repairs;
 pub mod value_repairs;
 pub mod varargs_signature_repairs;
@@ -1658,6 +1659,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &unk_symbol_byte_offset::REPAIR_META,
         &unmangle_sentinel_search_loop::REPAIR_META,
         &unsigned_conversion_width::REPAIR_META,
+        &value_arm_tail_copies::REPAIR_META,
         &vec3_const_y_store_order::REPAIR_META,
         &vec3_normalize_recip_scale::REPAIR_META,
         &void_alloc_return_restore::REPAIR_META,
@@ -3047,6 +3049,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("unsigned_switch_repairs.") { unsigned_switch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unused_parameter_insert.") { unused_parameter_insert::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("update_run_scope.") { update_run_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("value_arm_tail_copies.") { value_arm_tail_copies::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("value_range_repairs.") { value_range_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("value_repairs.") { value_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("varargs_signature_repairs.") { varargs_signature_repairs::dispatch(name, args) } else { None })
