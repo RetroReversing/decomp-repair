@@ -102,7 +102,7 @@ fn plain(tail: &Tail) -> bool {
 }
 
 /// `_hoist(source, name)`.
-fn hoist(source: &[char], name: &[char]) -> Option<Option<Text>> {
+pub fn hoist(source: &[char], name: &[char]) -> Option<Option<Text>> {
     let Some(part) = view(source, name) else { return Some(None) };
     let tail = tail_of(&part)?;
     if !tail.ok || !plain(&tail) {
