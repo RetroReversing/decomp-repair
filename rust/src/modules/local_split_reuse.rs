@@ -82,7 +82,7 @@ fn enclosing(blocks: &Blocks, at: usize) -> Option<(usize, usize)> {
 }
 
 /// `_balanced(clean, start)` (`start` may be -1 as `str.find` leaves it).
-fn balanced(clean: &[char], start: isize) -> isize {
+pub fn balanced(clean: &[char], start: isize) -> isize {
     let mut depth: i64 = 0;
     let n = clean.len() as isize;
     let mut at = start;
@@ -142,7 +142,7 @@ fn decl_type(line: &[char]) -> Option<Text> {
 }
 
 /// `_insert_declaration(source, part, declaration, after=None)`.
-fn insert_declaration(source: &[char], part: &View, decl: &str, after: Option<&[char]>) -> R<Text> {
+pub fn insert_declaration(source: &[char], part: &View, decl: &str, after: Option<&[char]>) -> R<Text> {
     let clean = &part.clean;
     let at = part.opening + 1;
     let mut end = at;
@@ -472,7 +472,7 @@ fn cursor_children(source: &[char], part: &View, name: &[char], declared: &Decla
     Some(out)
 }
 
-fn return_type(header: &[char], callee: &[char]) -> Text {
+pub fn return_type(header: &[char], callee: &[char]) -> Text {
     let pattern = format!(
         r"^\s*(?:extern\s+)?((?:(?:const|struct|unsigned)\s+)*{IDENT}[\s*]*?)\s*\b{}\s*\(",
         esc(callee)

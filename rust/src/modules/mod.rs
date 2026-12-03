@@ -345,6 +345,7 @@ pub mod conversion_scheduling_repairs;
 pub mod coordinate_assignment_order;
 pub mod coordinate_object_offset;
 pub mod coordinate_record_index;
+pub mod copied_field_compound;
 pub mod copy_back_drop;
 pub mod copy_back_repairs;
 pub mod copy_compare_fence;
@@ -515,6 +516,7 @@ pub mod flag_web_narrow;
 pub mod flag_word_bitfield_repairs;
 pub mod flat_member_subscript;
 pub mod flatten_inverted_if_ladder;
+pub mod float_argument_prototype;
 pub mod float_arm_constant_tail;
 pub mod float_arm_roles;
 pub mod float_bit_argument_repairs;
@@ -905,6 +907,7 @@ pub mod loop_repairs;
 pub mod loop_returns_joined_result;
 pub mod loop_role_rename;
 pub mod loop_scaled_index_local;
+pub mod loop_sentinel_repairs;
 pub mod loop_shape_repairs;
 pub mod loop_step_fold;
 pub mod loop_storage_shapes;
@@ -1548,6 +1551,7 @@ pub mod staged_store_rise;
 pub mod staged_sum_scope;
 pub mod stale_load_reread;
 pub mod stale_symbol_pointer;
+pub mod statement_across_call;
 pub mod statement_interleave;
 pub mod statement_macro_expand;
 pub mod statement_scope_weight;
@@ -2197,6 +2201,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("coordinate_assignment_order.") { coordinate_assignment_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("coordinate_object_offset.") { coordinate_object_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("coordinate_record_index.") { coordinate_record_index::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("copied_field_compound.") { copied_field_compound::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_drop.") { copy_back_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_back_repairs.") { copy_back_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_compare_fence.") { copy_compare_fence::dispatch(name, args) } else { None })
@@ -2366,6 +2371,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("flag_word_bitfield_repairs.") { flag_word_bitfield_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flat_member_subscript.") { flat_member_subscript::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flatten_inverted_if_ladder.") { flatten_inverted_if_ladder::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_argument_prototype.") { float_argument_prototype::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_arm_constant_tail.") { float_arm_constant_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_arm_roles.") { float_arm_roles::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_bit_argument_repairs.") { float_bit_argument_repairs::dispatch(name, args) } else { None })
@@ -2754,6 +2760,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_returns_joined_result.") { loop_returns_joined_result::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_role_rename.") { loop_role_rename::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_scaled_index_local.") { loop_scaled_index_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_sentinel_repairs.") { loop_sentinel_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_shape_repairs.") { loop_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_step_fold.") { loop_step_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_storage_shapes.") { loop_storage_shapes::dispatch(name, args) } else { None })
@@ -3396,6 +3403,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("staged_sum_scope.") { staged_sum_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stale_load_reread.") { stale_load_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stale_symbol_pointer.") { stale_symbol_pointer::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("statement_across_call.") { statement_across_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_interleave.") { statement_interleave::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_macro_expand.") { statement_macro_expand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_scope_weight.") { statement_scope_weight::dispatch(name, args) } else { None })
