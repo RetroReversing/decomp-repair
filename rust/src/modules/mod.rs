@@ -1521,6 +1521,7 @@ pub mod split_accumulator;
 pub mod split_multiple_rejoin;
 pub mod sqrtf_nan_fallback;
 pub mod square_in_place;
+pub mod square_sum_steps;
 pub mod stack_argument_tail;
 pub mod stack_argument_value;
 pub mod stack_array_access_width;
@@ -3374,6 +3375,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("split_multiple_rejoin.") { split_multiple_rejoin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sqrtf_nan_fallback.") { sqrtf_nan_fallback::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("square_in_place.") { square_in_place::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("square_sum_steps.") { square_sum_steps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_argument_tail.") { stack_argument_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_argument_value.") { stack_argument_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_array_access_width.") { stack_array_access_width::dispatch(name, args) } else { None })
