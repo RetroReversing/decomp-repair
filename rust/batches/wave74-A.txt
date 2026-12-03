@@ -1,9 +1,0 @@
-measured_kmc_unsigned_indexed_byte
-measured_indirect_self_call
-measured_forwarded_pointer
-loop_bound_local
-relocated_pointer_reloads
-late_param_narrow
-stack_word_index_drafts
-target_call_constant_repairs
-indexed_field_cursor
