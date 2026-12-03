@@ -1001,6 +1001,7 @@ pub mod measured_ido_index_update;
 pub mod measured_immediate_repairs;
 pub mod measured_indexed_clear;
 pub mod measured_indexed_mode_tail;
+pub mod measured_indirect_self_call;
 pub mod measured_interpolation_calls;
 pub mod measured_kmc_boolean_loop_flag;
 pub mod measured_kmc_byte_and_message;
@@ -2818,6 +2819,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_immediate_repairs.") { measured_immediate_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indexed_clear.") { measured_indexed_clear::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indexed_mode_tail.") { measured_indexed_mode_tail::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_indirect_self_call.") { measured_indirect_self_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_interpolation_calls.") { measured_interpolation_calls::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_boolean_loop_flag.") { measured_kmc_boolean_loop_flag::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_and_message.") { measured_kmc_byte_and_message::dispatch(name, args) } else { None })
