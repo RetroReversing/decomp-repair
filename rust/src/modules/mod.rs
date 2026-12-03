@@ -505,6 +505,7 @@ pub mod flag_predicate_inline;
 pub mod flag_returns_repairs;
 pub mod flag_table_byte_read;
 pub mod flag_temp_inline;
+pub mod flag_web_narrow;
 pub mod flag_word_bitfield_repairs;
 pub mod flat_member_subscript;
 pub mod flatten_inverted_if_ladder;
@@ -2319,6 +2320,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("flag_returns_repairs.") { flag_returns_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_table_byte_read.") { flag_table_byte_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_temp_inline.") { flag_temp_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("flag_web_narrow.") { flag_web_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_word_bitfield_repairs.") { flag_word_bitfield_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flat_member_subscript.") { flat_member_subscript::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flatten_inverted_if_ladder.") { flatten_inverted_if_ladder::dispatch(name, args) } else { None })
