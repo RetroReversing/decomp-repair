@@ -730,6 +730,7 @@ pub mod low_field_step;
 pub mod lwc1_cvt_int_table_load;
 pub mod m2c_cursor_chain;
 pub mod m2c_field_addr_to_extern;
+pub mod m2c_field_offset_pointer_fold;
 pub mod m2c_field_ptr_add_byte_type;
 pub mod m2c_field_record_view;
 pub mod m2c_field_scaled_add_to_array_index;
@@ -1577,6 +1578,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &loop_statement_bound_fence::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
         &m2c_field_addr_to_extern::REPAIR_META,
+        &m2c_field_offset_pointer_fold::REPAIR_META,
         &m2c_field_ptr_add_byte_type::REPAIR_META,
         &m2c_field_scaled_add_to_array_index::REPAIR_META,
         &m2c_field_stride_halve::REPAIR_META,
@@ -2413,6 +2415,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("lwc1_cvt_int_table_load.") { lwc1_cvt_int_table_load::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_cursor_chain.") { m2c_cursor_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_field_addr_to_extern.") { m2c_field_addr_to_extern::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("m2c_field_offset_pointer_fold.") { m2c_field_offset_pointer_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_field_ptr_add_byte_type.") { m2c_field_ptr_add_byte_type::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_field_record_view.") { m2c_field_record_view::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_field_scaled_add_to_array_index.") { m2c_field_scaled_add_to_array_index::dispatch(name, args) } else { None })
