@@ -808,6 +808,7 @@ pub mod later_local_repairs;
 pub mod later_test_sum_stage;
 pub mod layout_frontiers;
 pub mod leading_argument_widen;
+pub mod leading_parameter_repairs;
 pub mod leaf_frame_repairs;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
@@ -2646,6 +2647,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("later_test_sum_stage.") { later_test_sum_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("layout_frontiers.") { layout_frontiers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("leading_argument_widen.") { leading_argument_widen::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("leading_parameter_repairs.") { leading_parameter_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("leaf_frame_repairs.") { leaf_frame_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("lifetime_donor_ranking.") { lifetime_donor_ranking::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("lifetime_repairs.") { lifetime_repairs::dispatch(name, args) } else { None })
