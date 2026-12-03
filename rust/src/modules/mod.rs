@@ -1522,6 +1522,7 @@ pub mod stack_locals_one_array;
 pub mod stack_object_size_repairs;
 pub mod stack_record_repairs;
 pub mod stack_run_array_repairs;
+pub mod stack_slot_record_copy;
 pub mod stack_slots_one_buffer;
 pub mod stack_unpack_loop_repairs;
 pub mod stack_value_run_array;
@@ -3357,6 +3358,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stack_object_size_repairs.") { stack_object_size_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_record_repairs.") { stack_record_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_run_array_repairs.") { stack_run_array_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_slot_record_copy.") { stack_slot_record_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_slots_one_buffer.") { stack_slots_one_buffer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_unpack_loop_repairs.") { stack_unpack_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_value_run_array.") { stack_value_run_array::dispatch(name, args) } else { None })
