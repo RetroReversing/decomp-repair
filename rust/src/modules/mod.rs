@@ -900,6 +900,7 @@ pub mod m2c_cursor_chain;
 pub mod m2c_field_record_view;
 pub mod m2c_integer_derefs;
 pub mod m2c_join_ladder;
+pub mod m2c_ladder_cleanup;
 pub mod m2c_spelling;
 pub mod m2c_switch_loop;
 pub mod m2c_undeclared_drafts;
@@ -2693,6 +2694,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("m2c_field_record_view.") { m2c_field_record_view::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_integer_derefs.") { m2c_integer_derefs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_join_ladder.") { m2c_join_ladder::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("m2c_ladder_cleanup.") { m2c_ladder_cleanup::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_spelling.") { m2c_spelling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_switch_loop.") { m2c_switch_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_undeclared_drafts.") { m2c_undeclared_drafts::dispatch(name, args) } else { None })
