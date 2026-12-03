@@ -443,6 +443,7 @@ pub mod else_if_arm_swap;
 pub mod else_if_chain_switch;
 pub mod else_if_guard_thread;
 pub mod else_tail_into_arms;
+pub mod embedded_if_tree_switch;
 pub mod entry_argument_restore;
 pub mod entry_base_init_repairs;
 pub mod entry_constant_local;
@@ -2241,6 +2242,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("else_if_chain_switch.") { else_if_chain_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_if_guard_thread.") { else_if_guard_thread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_tail_into_arms.") { else_tail_into_arms::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("embedded_if_tree_switch.") { embedded_if_tree_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_argument_restore.") { entry_argument_restore::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_base_init_repairs.") { entry_base_init_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_constant_local.") { entry_constant_local::dispatch(name, args) } else { None })

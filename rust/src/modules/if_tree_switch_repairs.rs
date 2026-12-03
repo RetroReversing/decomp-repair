@@ -155,7 +155,7 @@ fn compare(op: &[char], a: i128, b: i128) -> bool {
 type Path = (Vec<Text>, bool);
 
 /// `_walk(items, value, var, out)`.
-fn walk(items: &[Item], value: i128, var: &[char], out: &mut Vec<Text>) -> R<bool> {
+pub fn walk(items: &[Item], value: i128, var: &[char], out: &mut Vec<Text>) -> R<bool> {
     for item in items {
         match item {
             Item::Plain(text) => {
@@ -211,7 +211,7 @@ fn constants(items: &[Item], var: &[char], found: &mut BTreeSet<i128>) -> R<()> 
 }
 
 /// `_reindent(text, indent)`.
-fn reindent(text: &[char], indent: &[char]) -> Text {
+pub fn reindent(text: &[char], indent: &[char]) -> Text {
     let lines: Vec<&[char]> = text.split(|&c| c == '\n').collect();
     if lines.len() == 1 {
         return text.to_vec();
