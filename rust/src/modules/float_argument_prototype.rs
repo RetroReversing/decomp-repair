@@ -1,0 +1,333 @@
+//! float_argument_prototype.py: a float passed as its bit pattern in an integer register: the callee's prototype says `f32`,
+//! the call a float literal. Public: [`evidence`], [`variants`]`(source, name, header, arch, asm, flags)`, [`LIMIT`].
+//! `Err(())` (answered `ni`) only where the Python raises (a literal `int(x, 0)` rejects, or one beyond 128 bits).
+use super::csource::{blank, find, splitlines, strip};
+use super::float_bit_argument_repairs::{float_text, prototypes};
+use super::integer_repair_support::split_args;
+use super::pattern_repairs::{close, finditer, group, re, slice};
+use super::wave3_m_util::int0;
+use super::cs;
+use std::collections::{BTreeMap, BTreeSet};
+
+type Text = Vec<char>;
+type R<T> = Result<T, ()>;
+
+const FAMILY: &str = "float_argument_prototype";
+pub const LIMIT: usize = 8;
+const IDENT: &str = r"[A-Za-z_]\w*";
+const TYPE_WORDS: [&str; 9] = ["signed", "unsigned", "const", "s32", "u32", "int", "long", "M2C_UNK", "M2C_UNK32"];
+const STORES: [&str; 9] = ["sw", "sb", "sh", "sd", "swc1", "sdc1", "swl", "swr", "sc"];
+const ENDS_BLOCK: [&str; 18] =
+    ["j", "jr", "jal", "jalr", "b", "beq", "bne", "beqz", "bnez", "blez", "bgtz", "bltz", "bgez", "bc1t", "bc1f", "beql", "bnel", "beqzl"];
+const ENDS_BLOCK2: [&str; 1] = ["bnezl"];
+
+type Evidence = BTreeMap<Text, BTreeMap<i64, BTreeSet<u128>>>;
+type Copies = BTreeMap<Text, BTreeSet<i64>>;
+
+fn hex(t: &[char]) -> u128 {
+    t.iter().fold(0u128, |a, c| a.saturating_mul(16).saturating_add(c.to_digit(16).unwrap_or(0) as u128))
+}
+
+struct State {
+    registers: BTreeMap<Text, u128>,
+    shared: Vec<(Text, Text)>,
+}
+
+impl State {
+    fn end(&mut self, r: &[char]) {
+        self.registers.remove(r);
+        self.shared.retain(|(a, b)| a != r && b != r);
+    }
+    fn clear(&mut self) {
+        self.registers.clear();
+        self.shared.clear();
+    }
+    fn step(&mut self, op: &str, args: &[char]) {
+        let commas = args.iter().filter(|&&c| c == ',').count();
+        if (op == "addu" || op == "move" || op == "or")
+            && !(op != "move" && commas != 2)
+            && re(r"\$(a[1-3])\s*,\s*\$(a[1-3]|zero)(?:\s*,\s*\$zero)?\s*\Z").match_at(args, 0).is_some()
+        {
+            let h = re(r"\$(a[1-3])\s*,\s*\$(a[1-3]|zero)(?:\s*,\s*\$zero)?\s*\Z").match_at(args, 0).unwrap();
+            let (to, of) = (group(args, &h, 1).to_vec(), group(args, &h, 2).to_vec());
+            self.end(&to);
+            if of == cs("zero") {
+                self.registers.insert(to, 0);
+            } else if let Some(&v) = self.registers.get(&of) {
+                self.registers.insert(to.clone(), v);
+                self.shared.push((of, to));
+            }
+            return;
+        }
+        if op == "lui" {
+            if let Some(h) = re(r"\$(a[0-3])\s*,\s*\(?\s*(0[xX][0-9a-fA-F]+)\s*(?:>>\s*16\s*)?\)?").match_at(args, 0) {
+                let r = group(args, &h, 1).to_vec();
+                self.end(&r);
+                let value = hex(&group(args, &h, 2)[2..]);
+                let shifted = if value > 0xFFFF || args.windows(2).any(|w| w == ['>', '>']) { value >> 16 } else { value };
+                self.registers.insert(r, shifted.wrapping_shl(16));
+                return;
+            }
+        }
+        if op == "ori" {
+            if let Some(h) = re(r"\$(a[0-3])\s*,\s*\$(a[0-3])\s*,\s*\(?\s*(0[xX][0-9a-fA-F]+)\s*(?:&\s*0[xX][fF]{4}\s*)?\)?").match_at(args, 0) {
+                let (a, b) = (group(args, &h, 1).to_vec(), group(args, &h, 2).to_vec());
+                if a == b && self.registers.contains_key(&a) {
+                    let v = hex(&group(args, &h, 3)[2..]) & 0xFFFF;
+                    *self.registers.get_mut(&a).unwrap() |= v;
+                    return;
+                }
+            }
+        }
+        if !STORES.contains(&op) {
+            let first = args.split(|&c| c == ',').next().unwrap();
+            for m in re(r"\$(a[0-3])\b").find_all(first) {
+                let r = group(first, &m, 1).to_vec();
+                self.end(&r);
+            }
+        }
+    }
+}
+
+/// `evidence(asm, copies)`.
+pub fn evidence(asm: &[char], mut copies: Option<&mut Copies>) -> Evidence {
+    let mut code: Vec<(String, Text)> = vec![];
+    let label = re(r"(?:\s*[.\w]+:\s*)\Z");
+    let line = re(r"^\s*(?:/\*.*?\*/)?\s*([a-z][\w.]*)\s*([^\n]*)$");
+    for l in splitlines(asm) {
+        if label.match_at(l, 0).is_some() {
+            code.push(("label".into(), vec![]));
+        } else if let Some(h) = line.match_at(l, 0) {
+            let op: String = group(l, &h, 1).iter().collect();
+            if op != "glabel" && op != "endlabel" {
+                code.push((op, strip(group(l, &h, 2)).to_vec()));
+            }
+        }
+    }
+    let mut found: Evidence = BTreeMap::new();
+    let mut st = State { registers: BTreeMap::new(), shared: vec![] };
+    for at in 0..code.len() {
+        let (op, args) = (code[at].0.as_str(), &code[at].1);
+        if op == "label" {
+            st.clear();
+        } else if op == "jal" || op == "jalr" {
+            if op == "jal" {
+                if at + 1 < code.len() {
+                    let (o2, a2) = (code[at + 1].0.clone(), code[at + 1].1.clone());
+                    st.step(&o2, &a2);
+                }
+                for position in 1..=3i64 {
+                    if let Some(&v) = st.registers.get(&cs(&format!("a{position}"))) {
+                        found.entry(args.clone()).or_default().entry(position).or_default().insert(v);
+                    }
+                }
+                if let Some(c) = copies.as_deref_mut() {
+                    if !st.shared.is_empty() {
+                        let e = c.entry(args.clone()).or_default();
+                        for (a, b) in &st.shared {
+                            e.insert(a[1].to_digit(10).unwrap() as i64);
+                            e.insert(b[1].to_digit(10).unwrap() as i64);
+                        }
+                    }
+                }
+            }
+            st.clear();
+        } else if ENDS_BLOCK.contains(&op) || ENDS_BLOCK2.contains(&op) {
+            st.clear();
+        } else {
+            let (o, a) = (op.to_string(), args.clone());
+            st.step(&o, &a);
+        }
+    }
+    found
+}
+
+fn bits_of(text: &[char]) -> R<Option<u128>> {
+    let lit = re(r"(?:\s*(?:\(\s*(?:(?:un)?signed\s+)?(?:short|char|int|long|s8|u8|s16|u16|s32|u32)\s*\)\s*)?(-?)(0[xX][0-9a-fA-F]+|\d+)[uUlL]*\s*)\Z");
+    let Some(m) = lit.match_at(text, 0) else { return Ok(None) };
+    let value = int0(group(text, &m, 2))?.ok_or(())?;
+    Ok(Some(if !group(text, &m, 1).is_empty() { (0u32.wrapping_sub(value as u32)) as u128 } else { value }))
+}
+
+type Calls = Vec<Vec<(usize, usize)>>;
+
+fn calls_of(clean: &[char], callee: &[char], opening: usize, end: usize) -> Option<Calls> {
+    let mut calls = vec![];
+    let region = slice(clean, opening, end);
+    let r = re(&format!(r"(?<![\w.>]){}\s*\(", super::escape(callee).iter().collect::<String>()));
+    for h in finditer(&r, region, 0, region.len()) {
+        let start = opening + h[1].unwrap() - 1;
+        let c = close(clean, start, '(', ')').filter(|&c| c != 0)?;
+        let args = split_args(slice(clean, start + 1, c - 1));
+        calls.push(args.into_iter().map(|(a, b)| (start + 1 + a, start + 1 + b)).collect());
+    }
+    Some(calls)
+}
+
+struct Group {
+    low: usize,
+    high: usize,
+    params: Vec<(usize, usize)>,
+    texts: Vec<Text>,
+    unlisted: bool,
+    positions: Vec<(i64, Vec<(usize, usize, Text)>, bool)>,
+}
+
+fn apply(source: &[char], chosen: &[(&Group, BTreeSet<i64>)]) -> Text {
+    let mut edits: Vec<(usize, usize, Text)> = vec![];
+    for (g, indexes) in chosen {
+        let retyped: BTreeSet<i64> = g.positions.iter().filter(|(i, _, a)| indexes.contains(i) && !*a).map(|p| p.0).collect();
+        for (i, changes, _) in &g.positions {
+            if indexes.contains(i) {
+                edits.extend(changes.iter().cloned());
+            }
+        }
+        if retyped.is_empty() {
+            continue;
+        }
+        if g.unlisted {
+            let s: Vec<&str> = (0..g.texts.len() as i64).map(|i| if retyped.contains(&i) { "f32" } else { "s32" }).collect();
+            edits.push((g.low, g.high, cs(&s.join(", "))));
+            continue;
+        }
+        for &index in &retyped {
+            let t = &g.texts[index as usize];
+            let last = t.split(|&c| crate::scan::py_isspace(c)).filter(|w| !w.is_empty()).last().unwrap().to_vec();
+            let lead: Text = t.iter().copied().take_while(|&c| crate::scan::py_isspace(c)).collect();
+            let mut rep = lead;
+            rep.extend(cs("f32"));
+            if !TYPE_WORDS.iter().any(|w| cs(w) == last) {
+                rep.push(' ');
+                rep.extend_from_slice(&last);
+            }
+            let p = g.params[index as usize];
+            edits.push((p.0, p.1, rep));
+        }
+    }
+    edits.sort();
+    let mut text = source.to_vec();
+    for (a, b, rep) in edits.iter().rev() {
+        let mut out = slice(&text, 0, *a).to_vec();
+        out.extend_from_slice(rep);
+        out.extend_from_slice(super::pattern_repairs::slice_from(&text, *b));
+        text = out;
+    }
+    text
+}
+
+/// `variants(source, name, header='', arch='mips', asm='', flags=())`.
+pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[char]>, asm: &[char], flags: &[Text]) -> R<Vec<(String, Text)>> {
+    let has = |f: &str| flags.iter().any(|x| *x == cs(f));
+    if arch != Some(&cs("mips")[..]) || ["-m64", "-mgp64", "-mabi=64", "-mabi=n32", "-mabi=eabi"].iter().any(|f| has(f)) {
+        return Ok(vec![]);
+    }
+    let mut copies: Copies = BTreeMap::new();
+    let seen: Evidence = if asm.is_empty() { BTreeMap::new() } else { evidence(asm, Some(&mut copies)) };
+    if seen.is_empty() && !(has("-mgp32") || has("-mabi=32")) {
+        return Ok(vec![]);
+    }
+    let Some(span) = find(source, name) else { return Ok(vec![]) };
+    let clean = blank(source);
+    let Some(opening) = slice(&clean, span.0, span.1).iter().position(|&c| c == '{').map(|p| span.0 + p) else { return Ok(vec![]) };
+    let hdr = blank(header);
+    let elsewhere: BTreeSet<Text> = re(&format!(r"\b({IDENT})\s*\(")).find_all(&hdr).iter().map(|m| group(&hdr, m, 1).to_vec()).collect();
+    let mut groups: Vec<(Text, Group)> = vec![];
+    let floating = re(r"\b(?:f32|f64|float|double)\b");
+    let integer_param = re(&format!(
+        r"(?:\s*(?:(?:signed|unsigned|const)\s+)*(?:s32|u32|int|long|M2C_UNK|M2C_UNK32|unsigned)(?:\s+{IDENT})?\s*)\Z"
+    ));
+    for (callee, (low, high)) in prototypes(&clean, span) {
+        if callee == name || elsewhere.contains(&callee) || (!seen.is_empty() && !seen.contains_key(&callee)) {
+            continue;
+        }
+        let params: Vec<(usize, usize)> = split_args(slice(&clean, low, high)).into_iter().map(|(a, b)| (low + a, low + b)).collect();
+        let mut texts: Vec<Text> = params.iter().map(|&(a, b)| slice(&clean, a, b).to_vec()).collect();
+        let unlisted = strip(slice(&clean, low, high)).is_empty();
+        if texts.iter().any(|t| re(r"\b(?:f64|double)\b").search(t, 0).is_some() || t.windows(3).any(|w| w == ['.', '.', '.'])) {
+            continue;
+        }
+        let Some(calls) = calls_of(&clean, &callee, opening, span.1).filter(|c| !c.is_empty()) else { continue };
+        if unlisted {
+            let lens: BTreeSet<usize> = calls.iter().map(|a| a.len()).collect();
+            if lens.len() != 1 {
+                continue;
+            }
+            texts = vec![cs("s32"); calls[0].len()];
+        }
+        if calls.iter().any(|a| a.len() != texts.len()) {
+            continue;
+        }
+        let mut positions = vec![];
+        for index in 1..=3i64 {
+            let iu = index as usize;
+            if iu >= texts.len() || (index == 1 && floating.search(&texts[0], 0).is_some()) {
+                continue;
+            }
+            let already = re(r"\b(?:f32|float)\b").search(&texts[iu], 0).is_some();
+            if !already && integer_param.match_at(&texts[iu], 0).is_none() {
+                continue;
+            }
+            let (mut changes, mut useful, mut broke) = (vec![], false, false);
+            for args in &calls {
+                let (a, b) = args[iu];
+                let bits = bits_of(slice(&clean, a, b))?;
+                let text = bits.and_then(float_text);
+                let ok_bits = match (bits, &text) {
+                    (Some(bv), Some(_)) => !(bv != 0 && !seen.is_empty() && !seen.get(&callee).and_then(|m| m.get(&index)).map_or(false, |s| s.contains(&bv))),
+                    _ => false,
+                };
+                if !ok_bits {
+                    broke = true;
+                    break;
+                }
+                let bv = bits.unwrap();
+                useful |= bv != 0 || copies.get(&callee).map_or(false, |s| s.contains(&index));
+                let mut t = if clean.get(a) == Some(&' ') { vec![' '] } else { vec![] };
+                t.extend(cs(&text.unwrap()));
+                changes.push((a, b, t));
+            }
+            if !broke && useful {
+                positions.push((index, changes, already));
+            }
+        }
+        if !positions.is_empty() {
+            groups.push((callee, Group { low, high, params, texts, unlisted, positions }));
+        }
+    }
+    let whole: Vec<(&Group, BTreeSet<i64>)> = groups.iter().map(|(_, g)| (g, g.positions.iter().map(|p| p.0).collect())).collect();
+    let (mut result, mut singles): (Vec<Text>, Vec<Text>) = (vec![], vec![]);
+    if whole.len() > 1 {
+        result.push(apply(source, &whole));
+    }
+    for entry in &whole {
+        if entry.1.len() > 1 {
+            result.push(apply(source, &[(entry.0, entry.1.clone())]));
+        }
+        for &index in &entry.1 {
+            singles.push(apply(source, &[(entry.0, [index].into_iter().collect())]));
+        }
+    }
+    result.extend(singles);
+    let mut unique: Vec<Text> = vec![];
+    for t in result {
+        if t != source && !unique.contains(&t) {
+            unique.push(t);
+        }
+    }
+    Ok(unique.into_iter().take(LIMIT).map(|t| (FAMILY.to_string(), t)).collect())
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "float_argument_prototype.variants" => {
+            if a.len() != 6 || a[0] == "none" || a[1] == "none" || a[2] == "none" || a[4] == "none" {
+                return Some("ni".into());
+            }
+            let arch = if a[3] == "none" { None } else { Some(text(a[3])) };
+            let flags: Vec<Text> = if a[5] == "none" { vec![] } else { items(a[5]).iter().map(|x| text(x)).collect() };
+            Some(variants(&text(a[0]), &text(a[1]), &text(a[2]), arch.as_deref(), &text(a[4]), &flags).map_or("ni".into(), |v| list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)]))))
+        }
+        _ => None,
+    }
+}

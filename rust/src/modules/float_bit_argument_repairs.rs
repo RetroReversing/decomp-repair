@@ -26,6 +26,9 @@ fn st(t: &[char]) -> String {
 
 /// Python's `repr(float)` for a positive finite value.
 fn py_repr(x: f64) -> String {
+    if x < 0.0 {
+        return format!("-{}", py_repr(-x));
+    }
     let sci = format!("{x:e}");
     let (mant, exp) = sci.split_once('e').unwrap();
     let exp: i64 = exp.parse().unwrap();
