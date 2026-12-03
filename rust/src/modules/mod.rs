@@ -566,6 +566,7 @@ pub mod ido_indirect_event;
 pub mod immediate_scratch_inline;
 pub mod increment_expression_repairs;
 pub mod index_2d_flatten;
+pub mod index_addend_regroup;
 pub mod index_shift_spelling;
 pub mod index_slot_addresses_first;
 pub mod index_sum_order;
@@ -1215,6 +1216,7 @@ pub mod stale_symbol_pointer;
 pub mod statement_macro_expand;
 pub mod statement_shape_repairs;
 pub mod statement_weight_scope;
+pub mod step_initializer_split;
 pub mod step_into_both_arms;
 pub mod step_into_definition;
 pub mod step_placement;
@@ -1526,6 +1528,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &hoist_loop_base_ptr_offset::REPAIR_META,
         &hoist_rmw_load_before_zero_stores::REPAIR_META,
         &hold_global_addr_across_calls::REPAIR_META,
+        &index_addend_regroup::REPAIR_META,
         &indirect_list_unlink_order::REPAIR_META,
         &inline_global_loop_bound::REPAIR_META,
         &inplace_scratch_param_alias::REPAIR_META,
@@ -1614,6 +1617,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &stage_signed_shift_count::REPAIR_META,
         &staged_swap32_expression::REPAIR_META,
         &statement_shape_repairs::REPAIR_META,
+        &step_initializer_split::REPAIR_META,
         &store_group_constant_fence::REPAIR_META,
         &store_run_fence_base::REPAIR_META,
         &store_target_order::REPAIR_META,
@@ -2219,6 +2223,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("immediate_scratch_inline.") { immediate_scratch_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("increment_expression_repairs.") { increment_expression_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_2d_flatten.") { index_2d_flatten::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("index_addend_regroup.") { index_addend_regroup::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_shift_spelling.") { index_shift_spelling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_slot_addresses_first.") { index_slot_addresses_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_sum_order.") { index_sum_order::dispatch(name, args) } else { None })
@@ -2865,6 +2870,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("statement_macro_expand.") { statement_macro_expand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_shape_repairs.") { statement_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_weight_scope.") { statement_weight_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("step_initializer_split.") { step_initializer_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("step_into_both_arms.") { step_into_both_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("step_into_definition.") { step_into_definition::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("step_placement.") { step_placement::dispatch(name, args) } else { None })
