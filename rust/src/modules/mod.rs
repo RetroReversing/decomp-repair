@@ -75,6 +75,7 @@ pub mod arm_scratch_block_locals;
 pub mod arm_scratch_merge;
 pub mod arm_shared_arg_inline;
 pub mod arm_store_sink;
+pub mod arm_switch_volatile_chain;
 pub mod arm_symbol_copy_tail;
 pub mod arm_value_sink;
 pub mod arm_variable_share;
@@ -1867,6 +1868,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_scratch_merge.") { arm_scratch_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_shared_arg_inline.") { arm_shared_arg_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_store_sink.") { arm_store_sink::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_switch_volatile_chain.") { arm_switch_volatile_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_symbol_copy_tail.") { arm_symbol_copy_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_value_sink.") { arm_value_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_variable_share.") { arm_variable_share::dispatch(name, args) } else { None })
