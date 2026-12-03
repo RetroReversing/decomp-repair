@@ -57,13 +57,15 @@ fn block_close(clean: &[char], at: usize, end: usize) -> Option<usize> {
     None
 }
 
-struct Tail {
-    label: String,
-    span: (usize, usize),
-    body: String,
+pub(super) struct Tail {
+    pub(super) label: String,
+    pub(super) span: (usize, usize),
+    /// the labelled run itself, from after the label(s) to the `}` that closes its block
+    pub(super) run: (usize, usize),
+    pub(super) body: String,
 }
 
-fn tails(source: &[char], clean: &[char], opening: usize, end: usize, is_void: bool) -> Vec<Tail> {
+pub(super) fn tails(source: &[char], clean: &[char], opening: usize, end: usize, is_void: bool) -> Vec<Tail> {
     let Some(fclose) = (opening..end).rev().find(|&i| clean[i] == '}') else { return vec![] };
     let label_re = re(r"(?m)^[ \t]*([A-Za-z_]\w*)[ \t]*:(?!:)");
     let mut out = vec![];
@@ -107,7 +109,7 @@ fn tails(source: &[char], clean: &[char], opening: usize, end: usize, is_void: b
         if !returns {
             body.push_str(" return;");
         }
-        out.push(Tail { label, span: (ls, colon), body });
+        out.push(Tail { label, span: (ls, colon), run: (start, close), body });
     }
     out
 }
