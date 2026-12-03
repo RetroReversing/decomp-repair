@@ -56,7 +56,7 @@ pub(crate) fn loop_end(clean: &[char], at: usize, limit: usize) -> Option<usize>
 }
 
 /// `_block_end(clean, at, opening)`: the `}` that closes the block holding `at`.
-fn block_end(clean: &[char], at: usize, opening: usize) -> Option<usize> {
+pub(crate) fn block_end(clean: &[char], at: usize, opening: usize) -> Option<usize> {
     let (mut depth, mut index) = (0i64, at);
     while index > opening {
         index -= 1;

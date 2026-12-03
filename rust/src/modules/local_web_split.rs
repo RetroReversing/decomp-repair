@@ -1,0 +1,468 @@
+//! local_web_split.py: a function-level scratch local that many arms assign afresh, split into one local per assignment web.
+//! Complete for every argument (no keep-Python domain).
+use super::case_temporary_repairs::{mentions, switches};
+use super::csource::{blank, find};
+use super::escape;
+use super::pattern_repairs::{close, finditer, group, re, re_m, rstrip, slice, span};
+use super::wave3_m_util::strip;
+use crate::scan::py_isspace;
+use std::collections::BTreeSet;
+
+type Text = Vec<char>;
+type Caps = Vec<Option<usize>>;
+
+const FAMILY: &str = "local_web_split";
+const LIMIT: usize = 40;
+
+fn t(x: &str) -> Text {
+    x.chars().collect()
+}
+
+fn s(x: &[char]) -> String {
+    x.iter().collect()
+}
+
+fn esc(x: &[char]) -> String {
+    s(&escape(x))
+}
+
+struct Union {
+    parent: Vec<usize>,
+}
+
+impl Union {
+    fn find(&mut self, mut k: usize) -> usize {
+        while self.parent[k] != k {
+            self.parent[k] = self.parent[self.parent[k]];
+            k = self.parent[k];
+        }
+        k
+    }
+    fn join(&mut self, a: usize, b: usize) {
+        let ra = self.find(a);
+        let rb = self.find(b);
+        self.parent[ra] = rb;
+    }
+}
+
+/// `_blocks(clean, opening, end)`, sorted.
+fn blocks_of(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
+    let (mut stack, mut out) = (vec![], vec![]);
+    for (k, &c) in clean[opening.min(clean.len())..end.min(clean.len())].iter().enumerate() {
+        let at = opening + k;
+        if c == '{' {
+            stack.push(at);
+        } else if c == '}' {
+            if let Some(o) = stack.pop() {
+                out.push((o, at));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// `_depths(clean, opening, end)`: parenthesis depth in front of each position.
+fn depths(clean: &[char], opening: usize, end: usize) -> Vec<i64> {
+    let mut table = vec![0i64; end.saturating_sub(opening)];
+    let mut depth = 0;
+    for k in opening..end.min(clean.len()) {
+        table[k - opening] = depth;
+        match clean[k] {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+    }
+    table
+}
+
+fn innermost(blocks: &[(usize, usize)], pos: usize) -> Option<(usize, usize)> {
+    let mut best: Option<(usize, usize)> = None;
+    for &(a, b) in blocks {
+        if a < pos && pos < b && best.map_or(true, |x| a > x.0) {
+            best = Some((a, b));
+        }
+    }
+    best
+}
+
+fn is_loop(clean: &[char], block: (usize, usize)) -> bool {
+    let before = rstrip(&clean[..block.0]);
+    if re(r"\bdo$").search(before, 0).is_some() {
+        return true;
+    }
+    if before.last() != Some(&')') {
+        return false;
+    }
+    let (mut depth, mut k) = (0i64, before.len() as isize - 1);
+    while k >= 0 {
+        let c = before[k as usize];
+        if c == ')' {
+            depth += 1;
+        } else if c == '(' {
+            depth -= 1;
+            if depth == 0 {
+                break;
+            }
+        }
+        k -= 1;
+    }
+    let head: &[char] = if k < 0 { &before[..before.len() - 1] } else { &before[..k as usize] };
+    re(r"\b(?:for|while)\s*$").search(head, 0).is_some()
+}
+
+struct Assign {
+    at: usize,
+    lhs_end: usize,
+    stmt_end: usize,
+    block: (usize, usize),
+    scope_end: usize,
+}
+
+/// A web: (members, edits, ok, first).
+type Web = (Vec<usize>, Vec<(usize, usize)>, bool, usize);
+
+fn label_re() -> crate::pyre::Regex {
+    re_m(r"^[ \t]*(?:case\b[^:;{}\n]*|default)[ \t]*:(?!:)")
+}
+
+fn goto_label_re() -> crate::pyre::Regex {
+    re_m(r"^[ \t]*(?!(?:case|default)\b)([A-Za-z_]\w*)[ \t]*:(?!:)")
+}
+
+fn leaves_forward(clean: &[char], body: &[char], var: &[char], scope_end: usize, end: usize) -> bool {
+    let names: Vec<Text> = re(r"\bgoto\s+([A-Za-z_]\w*)\s*;").find_all(body).iter().map(|m| group(body, m, 1).to_vec()).collect();
+    if names.len() != re(r"\bgoto\b").find_all(body).len() {
+        return false;
+    }
+    let uniq: BTreeSet<&Text> = names.iter().collect();
+    let region = slice(clean, scope_end, end);
+    for label in uniq {
+        let pat = re_m(&format!(r"^[ \t]*{}[ \t]*:(?!:)", esc(label)));
+        let Some(where_) = pat.search(region, 0) else { return false };
+        let from = scope_end + where_[0].unwrap();
+        let hay = &clean[..end.min(clean.len())];
+        if from <= hay.len() && mentions(var).search_from(hay, from, false).is_some() {
+            return false;
+        }
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+fn analyse(
+    clean: &[char], var: &[char], decl: (usize, usize), opening: usize, end: usize, blocks: &[(usize, usize)], parens: &[i64], switches_: &[(usize, usize)],
+    labels: &[usize], chained: bool,
+) -> Option<Vec<Web>> {
+    let pattern = mentions(var);
+    if re(&format!(r"&\s*{}\b(?!\s*(?:->|\[))", esc(var))).search(slice(clean, opening, end), 0).is_some() {
+        return None;
+    }
+    let hay = &clean[..end.min(clean.len())];
+    let mentions_: Vec<Caps> = finditer(&pattern, hay, opening + 1, end).into_iter().filter(|m| !(decl.0 <= m[0].unwrap() && m[0].unwrap() < decl.1)).collect();
+    let mut assigns: Vec<Assign> = vec![];
+    let mut reads: Vec<usize> = vec![];
+    let eq = re(r"\s*=(?!=)");
+    let case_tail = re(r"(?:\bcase\b[^:;{}]*|\bdefault|(?:^|[;{}\n])\s*[A-Za-z_]\w*)$");
+    for m in &mentions_ {
+        let (ms, me) = (m[0].unwrap(), m[1].unwrap());
+        let mut j = ms;
+        while j > opening && py_isspace(clean[j - 1]) {
+            j -= 1;
+        }
+        let before = &clean[opening.max(j.saturating_sub(60))..j];
+        let after = slice(clean, me, me + 80);
+        let depth = if ms >= opening && ms - opening < parens.len() { parens[ms - opening] } else { 0 };
+        let plain = eq.match_at(after, 0).is_some()
+            && depth == 0
+            && (matches!(before.last(), Some(';') | Some('{') | Some('}'))
+                || (before.last() == Some(&':') && case_tail.search(&before[..before.len() - 1], 0).is_some()));
+        if !plain {
+            reads.push(ms);
+            continue;
+        }
+        let (mut stop, mut d) = (me, 0i64);
+        let mut found = false;
+        while stop < end {
+            let ch = clean[stop];
+            if ch == '(' {
+                d += 1;
+            } else if ch == ')' {
+                d -= 1;
+            } else if ch == ';' && d == 0 {
+                found = true;
+                break;
+            }
+            stop += 1;
+        }
+        if !found {
+            return None;
+        }
+        assigns.push(Assign { at: ms, lhs_end: me, stmt_end: stop + 1, block: innermost(blocks, ms).unwrap_or((usize::MAX, usize::MAX)), scope_end: 0 });
+    }
+    if assigns.len() < 2 || assigns.iter().any(|a| a.block.0 == usize::MAX) {
+        return None;
+    }
+    for i in 0..assigns.len() {
+        let mut scope = assigns[i].block.1;
+        for j in 0..assigns.len() {
+            if j != i && assigns[j].block == assigns[i].block && assigns[j].at > assigns[i].at {
+                scope = scope.min(assigns[j].stmt_end);
+            }
+        }
+        for &q in labels {
+            if assigns[i].stmt_end < q && q < scope && innermost(blocks, q) == Some(assigns[i].block) {
+                scope = q;
+            }
+        }
+        assigns[i].scope_end = scope;
+    }
+    let mut owner: Vec<(usize, usize)> = vec![];
+    for &r in &reads {
+        let mine: Vec<usize> = (0..assigns.len()).filter(|&k| assigns[k].stmt_end <= r && r < assigns[k].scope_end).collect();
+        if mine.is_empty() {
+            return None;
+        }
+        let best = mine.iter().copied().fold(mine[0], |b, k| if assigns[k].at > assigns[b].at { k } else { b });
+        owner.push((r, best));
+    }
+    let mut web = Union { parent: (0..assigns.len()).collect() };
+    if chained {
+        for k in 0..assigns.len() {
+            for &(r, source_web) in &owner {
+                if assigns[k].lhs_end <= r && r < assigns[k].stmt_end {
+                    web.join(k, source_web);
+                }
+            }
+        }
+    }
+    for i in 0..assigns.len() {
+        for j in 0..assigns.len() {
+            let (outer, inner) = (&assigns[i], &assigns[j]);
+            if i == j || !(outer.stmt_end <= inner.at && inner.at < outer.scope_end) || inner.block == outer.block {
+                continue;
+            }
+            let (a, b) = inner.block;
+            let leaves = re(r"\breturn\b[^;{}]*;\s*$").search(slice(clean, a + 1, b), 0).is_some();
+            let seen = owner.iter().any(|&(r, k)| k == i && r > b && !leaves);
+            if seen {
+                web.join(i, j);
+                continue;
+            }
+            let chain: Vec<(usize, usize)> = blocks.iter().copied().filter(|blk| blk.0 >= outer.stmt_end && blk.0 <= a && b <= blk.1).collect();
+            let loops: Vec<(usize, usize)> = chain.into_iter().filter(|&blk| is_loop(clean, blk)).collect();
+            if !loops.is_empty() && !(inner.block == loops[0] && !mentions_.iter().any(|m| loops[0].0 < m[0].unwrap() && m[0].unwrap() < inner.at)) {
+                web.join(i, j);
+            }
+        }
+    }
+    let mut groups: Vec<(usize, Vec<usize>)> = vec![];
+    for k in 0..assigns.len() {
+        let root = web.find(k);
+        match groups.iter_mut().find(|g| g.0 == root) {
+            Some(g) => g.1.push(k),
+            None => groups.push((root, vec![k])),
+        }
+    }
+    let label = label_re();
+    let goto_label = goto_label_re();
+    let mut result: Vec<Web> = vec![];
+    for (_, members) in groups {
+        let mut ok = true;
+        for &k in &members {
+            let a = &assigns[k];
+            let body = slice(clean, a.stmt_end, a.scope_end);
+            if goto_label.search(body, 0).is_some() || !leaves_forward(clean, body, var, a.scope_end, end) {
+                ok = false;
+            }
+            for q in finditer(&label, clean, a.stmt_end, a.scope_end) {
+                let q = q[0].unwrap();
+                if !switches_.iter().any(|&(b0, b1)| b0 > a.stmt_end && q < b1 && b1 <= a.scope_end) {
+                    ok = false;
+                }
+            }
+        }
+        let mut edits: Vec<(usize, usize)> = members.iter().map(|&k| (assigns[k].at, assigns[k].lhs_end)).collect();
+        for &(r, k) in &owner {
+            if members.contains(&k) {
+                edits.push((r, r + var.len()));
+            }
+        }
+        let mut sorted = members.clone();
+        sorted.sort_by_key(|&k| assigns[k].at);
+        let first = members.iter().map(|&k| assigns[k].at).min().unwrap();
+        result.push((sorted, edits, ok, first));
+    }
+    result.sort_by_key(|w| w.3);
+    Some(result)
+}
+
+struct Plan {
+    decl: Caps,
+    var: Text,
+    webs: Vec<Web>,
+}
+
+fn declaration_re() -> crate::pyre::Regex {
+    re_m(r"^([ \t]*)((?!(?:return|goto|else|case|default|break|continue)\b)[A-Za-z_][\w \t]*?[ \t*]+)([A-Za-z_]\w*)[ \t]*;[ \t]*\n")
+}
+
+fn plans_of(source: &[char], name: &[char], chained: bool) -> (Text, Vec<Plan>) {
+    let Some(sp) = find(source, name) else { return (source.to_vec(), vec![]) };
+    let clean = blank(source);
+    let opening = clean[sp.0..sp.1.min(clean.len())].iter().position(|&c| c == '{').map(|p| p + sp.0);
+    let end = opening.and_then(|o| close(&clean, o, '{', '}'));
+    let (Some(opening), Some(end)) = (opening, end) else { return (clean, vec![]) };
+    let blocks = blocks_of(&clean, opening, end);
+    let parens = depths(&clean, opening, end);
+    let switches_ = switches(&clean, opening, end);
+    let labels: Vec<usize> = finditer(&label_re(), &clean, opening, end).iter().map(|m| m[0].unwrap()).collect();
+    let mut declarations: Vec<(Text, Caps)> = vec![];
+    let mut names: Vec<(Text, usize)> = vec![];
+    for m in finditer(&declaration_re(), &clean, opening + 1, end) {
+        let text = slice(&clean, m[0].unwrap(), m[1].unwrap());
+        let before = slice(&clean, opening + 1, m[0].unwrap());
+        let depth = before.iter().filter(|&&c| c == '{').count() as i64 - before.iter().filter(|&&c| c == '}').count() as i64;
+        let ty = group(&clean, &m, 2);
+        if depth != 0 || ty.contains(&'(') || text.contains(&'[') || text.windows(8).any(|w| w == t("volatile").as_slice()) || text.contains(&'=') {
+            continue;
+        }
+        let n = group(&clean, &m, 3).to_vec();
+        match names.iter_mut().find(|(k, _)| *k == n) {
+            Some(e) => e.1 += 1,
+            None => names.push((n.clone(), 1)),
+        }
+        if !declarations.iter().any(|(k, _)| *k == n) {
+            declarations.push((n, m));
+        }
+    }
+    let mut plans = vec![];
+    for (var, decl) in declarations {
+        if names.iter().find(|(k, _)| *k == var).unwrap().1 != 1 {
+            continue;
+        }
+        let shadow = re_m(&format!(r"^[ \t]*(?!return\b|goto\b|else\b|case\b)[A-Za-z_][\w \t*]*[ \t*]{}[ \t]*[;=]", esc(&var)));
+        if shadow.find_all(slice(&clean, opening, end)).len() != 1 {
+            continue;
+        }
+        let dspan = (decl[0].unwrap(), decl[1].unwrap());
+        let Some(mut webs) = analyse(&clean, &var, dspan, opening, end, &blocks, &parens, &switches_, &labels, false) else { continue };
+        if webs.is_empty() {
+            continue;
+        }
+        let mut renamed = webs.iter().filter(|w| w.2).count();
+        if chained {
+            let v = esc(&var);
+            let pat = format!(r"(?<![\w.>]){v}\s*=(?!=)[^;{{}}]*(?<![\w.>]){v}\b");
+            if re(&pat).search(slice(&clean, opening, end), 0).is_none() {
+                continue;
+            }
+            let split = webs.len();
+            webs = analyse(&clean, &var, dspan, opening, end, &blocks, &parens, &switches_, &labels, true).unwrap_or_default();
+            renamed = webs.iter().filter(|w| w.2).count();
+            if webs.len() >= split {
+                continue;
+            }
+        }
+        if renamed + usize::from(renamed < webs.len()) < 2 {
+            continue;
+        }
+        plans.push(Plan { decl, var, webs });
+    }
+    (clean, plans)
+}
+
+fn identifiers(source: &[char]) -> BTreeSet<Text> {
+    re(r"[A-Za-z_]\w*").find_all(source).iter().map(|m| group(source, m, 0).to_vec()).collect()
+}
+
+fn rindex(line: &[char], var: &[char]) -> usize {
+    (0..=line.len() - var.len()).rev().find(|&i| line[i..].starts_with(var)).unwrap()
+}
+
+fn apply(source: &[char], plans: &[&Plan], drop_register: bool, taken: &mut BTreeSet<Text>) -> Text {
+    let mut edits: Vec<(usize, usize, Text)> = vec![];
+    let mut declarations: Vec<(usize, usize, Text)> = vec![];
+    for plan in plans {
+        let (ds, de) = (plan.decl[0].unwrap(), plan.decl[1].unwrap());
+        let line = &source[ds..de];
+        let cut = rindex(line, &plan.var);
+        let mut names: Vec<Text> = vec![];
+        let mut kept = false;
+        let mut count = 0;
+        for (_, spans, ok, _) in &plan.webs {
+            if !ok {
+                kept = true;
+                continue;
+            }
+            count += 1;
+            let mut name = t(&format!("{}_{count}", s(&plan.var)));
+            while taken.contains(&name) {
+                name.push('_');
+            }
+            taken.insert(name.clone());
+            names.push(name.clone());
+            for &(a, b) in spans {
+                edits.push((a, b, name.clone()));
+            }
+        }
+        let mut text: Text = vec![];
+        for n in &names {
+            text.extend_from_slice(&line[..cut]);
+            text.extend_from_slice(n);
+            text.extend_from_slice(&line[cut + plan.var.len()..]);
+        }
+        if drop_register {
+            text = super::csource::sub(&re(r"\bregister\s+"), &text, &[]);
+        }
+        let mut full = if kept { line.to_vec() } else { vec![] };
+        full.extend(text);
+        declarations.push((ds, de, full));
+    }
+    let mut pieces = edits;
+    pieces.extend(declarations);
+    pieces.sort();
+    pieces.reverse();
+    let mut out = source.to_vec();
+    for (a, b, new) in pieces {
+        let mut next = out[..a.min(out.len())].to_vec();
+        next.extend(new);
+        next.extend_from_slice(&out[b.min(out.len())..]);
+        out = next;
+    }
+    out
+}
+
+/// `variants(source, name)`.
+pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let (_clean, plans) = plans_of(source, name, false);
+    let chains = plans_of(source, name, true).1;
+    let mut result: Vec<(String, Text)> = vec![];
+    let mut emit = |text: Text, result: &mut Vec<(String, Text)>| {
+        if text != source && !result.iter().any(|(_, x)| *x == text) && result.len() < LIMIT {
+            result.push((FAMILY.to_string(), text));
+        }
+    };
+    for plan in chains.iter().chain(plans.iter()) {
+        let text = apply(source, &[plan], false, &mut identifiers(source));
+        emit(text, &mut result);
+    }
+    if !plans.is_empty() {
+        let all: Vec<&Plan> = plans.iter().collect();
+        let a = apply(source, &all, false, &mut identifiers(source));
+        emit(a, &mut result);
+        let b = apply(source, &all, true, &mut identifiers(source));
+        emit(b, &mut result);
+    }
+    let _ = (strip as fn(&[char]) -> &[char], span as fn(&[Option<usize>], usize) -> (usize, usize));
+    result
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::{list, s as fs, text, tuple};
+    match name {
+        "local_web_split.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, x)| tuple(&[fs(&t(f)), fs(x)]))),
+        _ => None,
+    }
+}
