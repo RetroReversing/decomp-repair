@@ -1625,6 +1625,7 @@ pub mod tail_return_inline;
 pub mod tail_run_into_arms;
 pub mod tail_shape_repairs;
 pub mod tail_statement_into_arms;
+pub mod target_arithmetic_repairs;
 pub mod target_byte_index_scale;
 pub mod target_call_argument_stage;
 pub mod target_call_order_repairs;
@@ -3412,6 +3413,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("tail_run_into_arms.") { tail_run_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_shape_repairs.") { tail_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tail_statement_into_arms.") { tail_statement_into_arms::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_arithmetic_repairs.") { target_arithmetic_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_byte_index_scale.") { target_byte_index_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_call_argument_stage.") { target_call_argument_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_call_order_repairs.") { target_call_order_repairs::dispatch(name, args) } else { None })
