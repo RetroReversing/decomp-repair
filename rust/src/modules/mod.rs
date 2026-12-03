@@ -1751,6 +1751,7 @@ pub mod vector_output_capture;
 pub mod void_parameter_return;
 pub mod void_pointer_arithmetic;
 pub mod void_pointer_drafts;
+pub mod void_returned_local;
 pub mod void_sum_return;
 pub mod volatile_access_pin;
 pub mod volatile_array_plain_repairs;
@@ -3584,6 +3585,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("void_parameter_return.") { void_parameter_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_pointer_arithmetic.") { void_pointer_arithmetic::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_pointer_drafts.") { void_pointer_drafts::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("void_returned_local.") { void_returned_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("void_sum_return.") { void_sum_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_access_pin.") { volatile_access_pin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_array_plain_repairs.") { volatile_array_plain_repairs::dispatch(name, args) } else { None })
