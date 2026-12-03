@@ -1086,6 +1086,7 @@ pub mod member_update_reread;
 pub mod member_width_local;
 pub mod merge_disjoint_temporaries;
 pub mod message_frame_drafts;
+pub mod mid_label_run_copy;
 pub mod minimum_result_copy;
 pub mod mips;
 pub mod mips_addresses;
@@ -2900,6 +2901,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("member_width_local.") { member_width_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("merge_disjoint_temporaries.") { merge_disjoint_temporaries::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("message_frame_drafts.") { message_frame_drafts::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("mid_label_run_copy.") { mid_label_run_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("minimum_result_copy.") { minimum_result_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mips.") { mips::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mips_addresses.") { mips_addresses::dispatch(name, args) } else { None })
