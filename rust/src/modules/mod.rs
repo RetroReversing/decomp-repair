@@ -745,6 +745,7 @@ pub mod indexed_record_stores;
 pub mod indexed_record_support;
 pub mod indexed_store_width;
 pub mod indexed_symbol_records;
+pub mod indirect_call_drafts;
 pub mod induction_reverse_reduction;
 pub mod inferred_layout_repairs;
 pub mod init_placement_repairs;
@@ -2585,6 +2586,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("indexed_record_support.") { indexed_record_support::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_store_width.") { indexed_store_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_symbol_records.") { indexed_symbol_records::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("indirect_call_drafts.") { indirect_call_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("induction_reverse_reduction.") { induction_reverse_reduction::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inferred_layout_repairs.") { inferred_layout_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("init_placement_repairs.") { init_placement_repairs::dispatch(name, args) } else { None })
