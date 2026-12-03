@@ -190,6 +190,7 @@ RUST_ONLY_MODULES = (
     "init_pair_role_swap",
     "reread_into_dead_local",
     "value_arm_tail_copies",
+    "constant_test_loop_fence",
 )
 
 
