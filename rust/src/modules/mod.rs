@@ -195,6 +195,7 @@ pub mod clamp_arm_stores;
 pub mod clamp_barrier_repairs;
 pub mod clamp_call_arms;
 pub mod clamp_chain_expression;
+pub mod clamp_copy_locals;
 pub mod clamp_narrow_store;
 pub mod clamp_overshoot_subtract;
 pub mod clamp_result_operand_reuse;
@@ -609,6 +610,7 @@ pub mod irregular_case_repairs;
 pub mod jal_sequence_order;
 pub mod join_call_into_arms;
 pub mod join_clamp_sum_repairs;
+pub mod join_command_into_arms;
 pub mod join_copy_arm_anchor;
 pub mod join_copy_sink_repairs;
 pub mod join_skip_width_conflict;
@@ -677,6 +679,7 @@ pub mod loop_address_hoist_repairs;
 pub mod loop_address_inline_repairs;
 pub mod loop_argument_inline;
 pub mod loop_argument_scope;
+pub mod loop_bound_inner_own;
 pub mod loop_bound_pointer;
 pub mod loop_bound_pointer_local;
 pub mod loop_bound_record_read;
@@ -1483,6 +1486,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &chain_prefix_run_into_arms::REPAIR_META,
         &chain_tail_repairs::REPAIR_META,
         &chained_float_field_store::REPAIR_META,
+        &clamp_copy_locals::REPAIR_META,
         &clamp_signed_bitmask_to_if::REPAIR_META,
         &comma_flag_plain::REPAIR_META,
         &commute_float_sum_before_integer_store::REPAIR_META,
@@ -1559,6 +1563,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &inline_global_loop_bound::REPAIR_META,
         &inplace_scratch_param_alias::REPAIR_META,
         &join_call_into_arms::REPAIR_META,
+        &join_command_into_arms::REPAIR_META,
         &join_spelling_repairs::REPAIR_META,
         &jump_table_missing_cases::REPAIR_META,
         &label_if_goto_copy::REPAIR_META,
@@ -1571,6 +1576,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &linked_list_unlink_advance_order::REPAIR_META,
         &live_range_split_steering::REPAIR_META,
         &local_pair_struct_stack::REPAIR_META,
+        &loop_bound_inner_own::REPAIR_META,
         &loop_chain_cursor_split::REPAIR_META,
         &loop_constant_pin::REPAIR_META,
         &loop_dec_after_tail_call::REPAIR_META,
@@ -1885,6 +1891,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("clamp_barrier_repairs.") { clamp_barrier_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_call_arms.") { clamp_call_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_chain_expression.") { clamp_chain_expression::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("clamp_copy_locals.") { clamp_copy_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_narrow_store.") { clamp_narrow_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_overshoot_subtract.") { clamp_overshoot_subtract::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_result_operand_reuse.") { clamp_result_operand_reuse::dispatch(name, args) } else { None })
@@ -2298,6 +2305,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("jal_sequence_order.") { jal_sequence_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_call_into_arms.") { join_call_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_clamp_sum_repairs.") { join_clamp_sum_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("join_command_into_arms.") { join_command_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_copy_arm_anchor.") { join_copy_arm_anchor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_copy_sink_repairs.") { join_copy_sink_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_skip_width_conflict.") { join_skip_width_conflict::dispatch(name, args) } else { None })
@@ -2365,6 +2373,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_address_inline_repairs.") { loop_address_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_argument_inline.") { loop_argument_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_argument_scope.") { loop_argument_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_bound_inner_own.") { loop_bound_inner_own::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_bound_pointer.") { loop_bound_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_bound_pointer_local.") { loop_bound_pointer_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_bound_record_read.") { loop_bound_record_read::dispatch(name, args) } else { None })
