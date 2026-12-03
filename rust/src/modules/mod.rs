@@ -599,6 +599,7 @@ pub mod global_read_store_copy;
 pub mod global_read_via_base;
 pub mod global_record_copy_repairs;
 pub mod global_site_forms;
+pub mod global_store_counter_stage;
 pub mod global_store_forward;
 pub mod global_store_repairs;
 pub mod global_test_value_local;
@@ -2385,6 +2386,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_read_via_base.") { global_read_via_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_record_copy_repairs.") { global_record_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_site_forms.") { global_site_forms::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_store_counter_stage.") { global_store_counter_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_store_forward.") { global_store_forward::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_store_repairs.") { global_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_test_value_local.") { global_test_value_local::dispatch(name, args) } else { None })
