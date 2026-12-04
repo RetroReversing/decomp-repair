@@ -40,7 +40,7 @@ fn fullre(s: &str) -> Regex {
     re(&format!(r"(?:{s})\Z"), 0)
 }
 
-fn close(text: &[char], start: usize, left: char, right: char) -> Option<usize> {
+pub fn close(text: &[char], start: usize, left: char, right: char) -> Option<usize> {
     let mut depth = 0i64;
     for i in start..text.len() {
         depth += (text[i] == left) as i64 - (text[i] == right) as i64;
@@ -55,7 +55,7 @@ fn find_from(t: &[char], ch: char, from: usize) -> Option<usize> {
     (from..t.len()).find(|&i| t[i] == ch)
 }
 
-fn jumps_out(body: &[char]) -> bool {
+pub fn jumps_out(body: &[char]) -> bool {
     let kw = re(r"\b(for|while|do|switch)\b", 0);
     for m in re(r"\b(break|continue)\b", 0).find_all(body) {
         let nest = &body[..m[0].unwrap()];

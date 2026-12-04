@@ -19,11 +19,11 @@ const WINDOW: usize = 12;
 const TYPE: &str = r"[A-Za-z_][\w ]*?(?:\s*\*+)?";
 
 #[derive(Clone, PartialEq)]
-enum Off {
+pub enum Off {
     N(i128),
     S(Text),
 }
-type Field = (Text, Option<Text>, Off);
+pub type Field = (Text, Option<Text>, Off);
 
 fn esc(t: &[char]) -> String {
     escape(t).iter().collect()
@@ -43,7 +43,7 @@ fn truthy(t: &Option<Text>) -> bool {
     t.as_ref().is_some_and(|x| !x.is_empty())
 }
 
-fn field(clean: &[char], opening: usize, text: &[char]) -> R<Option<Field>> {
+pub fn field(clean: &[char], opening: usize, text: &[char]) -> R<Option<Field>> {
     let mut text = strip(text).to_vec();
     while text.first() == Some(&'(') && close(&text, 0, '(', ')') == Some(text.len()) {
         text = strip(&text[1..text.len() - 1]).to_vec();
@@ -70,7 +70,7 @@ fn field(clean: &[char], opening: usize, text: &[char]) -> R<Option<Field>> {
     Ok(Some((base, if declared.len() == 1 { Some(spelled(&declared[0])) } else { None }, Off::S(member))))
 }
 
-fn apart(stored: &Field, other: &Option<Field>) -> bool {
+pub fn apart(stored: &Field, other: &Option<Field>) -> bool {
     let Some(other) = other else { return false };
     if stored.0 != other.0 {
         return false;
