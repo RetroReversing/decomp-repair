@@ -747,6 +747,7 @@ pub mod halfword_sign_repairs;
 pub mod halfword_store_copy;
 pub mod halfword_store_scheduling;
 pub mod halved_halfword_one_word;
+pub mod hand_found_support;
 pub mod hardware_operation_repairs;
 pub mod heap_span_drafts;
 pub mod held_mask_constant;
@@ -2744,6 +2745,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("halfword_store_copy.") { halfword_store_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_store_scheduling.") { halfword_store_scheduling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halved_halfword_one_word.") { halved_halfword_one_word::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("hand_found_support.") { hand_found_support::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hardware_operation_repairs.") { hardware_operation_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("heap_span_drafts.") { heap_span_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("held_mask_constant.") { held_mask_constant::dispatch(name, args) } else { None })
