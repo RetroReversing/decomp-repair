@@ -751,6 +751,7 @@ pub mod loop_vector_shapes;
 pub mod loop_zero_call_argument;
 pub mod lost_store_restore;
 pub mod low_field_step;
+pub mod luvdis_label_symbol;
 pub mod lwc1_cvt_int_table_load;
 pub mod m2c_cursor_chain;
 pub mod m2c_field_addr_to_extern;
@@ -1631,6 +1632,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &loop_head_volatile_ptr_reload::REPAIR_META,
         &loop_pointer_index_split::REPAIR_META,
         &loop_statement_bound_fence::REPAIR_META,
+        &luvdis_label_symbol::REPAIR_META,
         &lwc1_cvt_int_table_load::REPAIR_META,
         &m2c_field_addr_to_extern::REPAIR_META,
         &m2c_field_offset_pointer_fold::REPAIR_META,
@@ -2498,6 +2500,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_zero_call_argument.") { loop_zero_call_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("lost_store_restore.") { lost_store_restore::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("low_field_step.") { low_field_step::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("luvdis_label_symbol.") { luvdis_label_symbol::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("lwc1_cvt_int_table_load.") { lwc1_cvt_int_table_load::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_cursor_chain.") { m2c_cursor_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("m2c_field_addr_to_extern.") { m2c_field_addr_to_extern::dispatch(name, args) } else { None })
