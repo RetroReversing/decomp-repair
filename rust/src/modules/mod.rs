@@ -594,6 +594,7 @@ pub mod index_2d_flatten;
 pub mod index_addend_regroup;
 pub mod index_shift_spelling;
 pub mod index_slot_addresses_first;
+pub mod index_store_offset_order;
 pub mod index_sum_order;
 pub mod index_zero_in_declaration;
 pub mod indexed_member_store_swap;
@@ -1595,6 +1596,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &hoist_rmw_load_before_zero_stores::REPAIR_META,
         &hold_global_addr_across_calls::REPAIR_META,
         &index_addend_regroup::REPAIR_META,
+        &index_store_offset_order::REPAIR_META,
         &indexed_member_store_swap::REPAIR_META,
         &indirect_call_passthrough::REPAIR_META,
         &indirect_list_unlink_order::REPAIR_META,
@@ -2333,6 +2335,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("index_addend_regroup.") { index_addend_regroup::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_shift_spelling.") { index_shift_spelling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_slot_addresses_first.") { index_slot_addresses_first::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("index_store_offset_order.") { index_store_offset_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_sum_order.") { index_sum_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_zero_in_declaration.") { index_zero_in_declaration::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indexed_member_store_swap.") { indexed_member_store_swap::dispatch(name, args) } else { None })
