@@ -1,0 +1,251 @@
+//! disjoint_local_merge_repairs.py: two locals of one type whose lives never overlap, written as one variable. Complete.
+use super::integer_repair_support::{address_taken, locals_for, view, Decl, View, IDENT};
+use super::line_scan::{apply, lines, loops};
+use super::pattern_repairs::{group, re, rstrip, slice, slice_from, span, Edit};
+use super::wave3_m_util::finditer;
+use super::{cs, escape};
+use std::collections::HashMap;
+
+type Text = Vec<char>;
+
+const FAMILY: &str = "disjoint_local_merge";
+const SWAP_FAMILY: &str = "disjoint_local_merge_swap";
+const LIMIT: usize = 12;
+const HOIST_LIMIT: usize = 8;
+const LOOP_LIMIT: usize = 8;
+const LOOP_TOTAL: usize = 24;
+const WIDTH_LIMIT: usize = 6;
+const WORD: &[&str] = &["s32", "u32", "int", "unsigned", "unsigned int", "signed int"];
+const LONG: &[&str] = &["long", "unsigned long", "long int", "unsigned long int"];
+const NARROW: &[&str] = &["char", "signed char", "unsigned char", "s8", "u8", "s16", "u16", "short", "unsigned short"];
+
+fn esc(t: &[char]) -> String {
+    escape(t).iter().collect()
+}
+
+fn among(list: &[&str], t: &[char]) -> bool {
+    list.iter().any(|k| cs(k) == t)
+}
+
+fn long_locals(part: &View) -> Vec<Decl> {
+    let mut found = vec![];
+    let decl = re(&format!(r"\b((?:unsigned\s+)?long(?:\s+int)?)\s+({IDENT})\s*;"));
+    for m in finditer(&decl, &part.clean, part.opening + 1, part.end) {
+        let (s, e) = span(&m, 0);
+        let prefix = rstrip(slice(&part.clean, part.opening + 1, s));
+        if let Some(&last) = prefix.last() {
+            if !";{}".contains(last) {
+                continue;
+            }
+        }
+        let name = group(&part.clean, &m, 2);
+        let mentions = re(&format!(
+            r"\b(?:unsigned\s+)?(?:long|char|short|int|float|double|void)\s*\**\s*{}\s*(?=[;=,\[])",
+            esc(name)
+        ))
+        .find_all(part.body())
+        .len();
+        if mentions == 1 && !address_taken(part.body(), name) {
+            found.push(Decl { start: s, end: e, type_span: span(&m, 1), name_span: span(&m, 2) });
+        }
+    }
+    found
+}
+
+fn assigned_first(part: &View, name: &[char], start: usize) -> bool {
+    let Some(first) = re(&format!(r"(?<![\w.>]){}\b", esc(name))).search(slice(&part.clean, start, part.end), 0) else { return false };
+    let at = start + first[0].unwrap();
+    let before = rstrip(slice(&part.clean, part.opening + 1, at));
+    let ok = before.last().is_none_or(|c| ";{}:".contains(*c));
+    ok && re(&format!(r"{}\s*=(?!=)", esc(name))).match_at(slice(&part.clean, at, at + name.len() + 6), 0).is_some()
+}
+
+/// `_python_block(clean, at, opening)`: (open, close) offsets of the innermost brace block around `at`.
+fn block(clean: &[char], at: usize, opening: usize) -> (usize, usize) {
+    let (mut depth, mut index) = (0i64, at);
+    while index > opening {
+        index -= 1;
+        if clean[index] == '}' {
+            depth += 1;
+        } else if clean[index] == '{' {
+            if depth == 0 {
+                break;
+            }
+            depth -= 1;
+        }
+    }
+    let mut level = 0i64;
+    for c in index..clean.len() {
+        if clean[c] == '{' {
+            level += 1;
+        }
+        if clean[c] == '}' {
+            level -= 1;
+        }
+        if level == 0 {
+            return (index, c);
+        }
+    }
+    (index, clean.len())
+}
+
+fn tie_operand(part: &View, name: &[char]) -> bool {
+    let region = slice(&part.clean, part.opening, part.end);
+    let n = esc(name);
+    if re(&format!(r"(?<![\w.>]){n}\b")).find_all(region).len() != 3 {
+        return false;
+    }
+    re(&format!(r"(?<![=!<>])=(?!=)\s*(?:{IDENT}\s*[&|^+*]\s*{n}|{n}\s*[&|^+*]\s*{IDENT})\s*;")).search(region, 0).is_some()
+}
+
+fn swapped(source: &[char], name: &[char], start: usize, end: usize) -> Vec<Edit> {
+    let pattern = re(&format!(r"((?<![=!<>])=(?!=)\s*)({IDENT})(\s*)([&|^+*])(\s*){}(\s*;)", esc(name)));
+    let region = slice(source, start, end);
+    let mut out = vec![];
+    for m in finditer(&pattern, region, 0, region.len()) {
+        if group(region, &m, 2) == name {
+            continue;
+        }
+        let mut r: Text = group(region, &m, 1).to_vec();
+        r.extend_from_slice(name);
+        for k in [3usize, 4, 5] {
+            r.extend_from_slice(group(region, &m, k));
+        }
+        r.extend_from_slice(group(region, &m, 2));
+        r.extend_from_slice(group(region, &m, 6));
+        out.push((start + m[0].unwrap(), start + m[1].unwrap(), r));
+    }
+    out
+}
+
+#[derive(PartialEq, Eq, Hash, Clone, Copy)]
+enum Kind {
+    Plain,
+    Hoist,
+    Loop,
+    Width,
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let mut decls = locals_for(&part);
+    decls.extend(long_locals(&part));
+    decls.sort_by_key(|d| d.start);
+    if decls.len() < 2 {
+        return vec![];
+    }
+    let body = lines(&part, source);
+    let spans: Vec<(usize, usize)> = loops(&body).iter().map(|&(d, _, _, w)| (body[d].start, body[w].end)).collect();
+    let mut usage: HashMap<Text, (usize, usize)> = HashMap::new();
+    for d in &decls {
+        let n = d.name(&part);
+        let hits = re(&format!(r"(?<![\w.>]){}\b", esc(n))).find_all(slice(&part.clean, d.end, part.end));
+        if let (Some(f), Some(l)) = (hits.first(), hits.last()) {
+            usage.insert(n.to_vec(), (d.end + f[0].unwrap(), d.end + l[0].unwrap()));
+        }
+    }
+    struct Ranked<'a> {
+        dist: usize,
+        a: Text,
+        b: Text,
+        early: &'a Decl,
+        late: &'a Decl,
+        width: bool,
+    }
+    let mut ranked: Vec<Ranked> = vec![];
+    for early in &decls {
+        for late in &decls {
+            let (a, b) = (early.name(&part), late.name(&part));
+            let (et, lt) = (early.type_(&part), late.type_(&part));
+            let same = et == lt;
+            let in_word = among(WORD, et) && among(WORD, lt);
+            let mixed = (among(LONG, et) || among(LONG, lt)) && [et, lt].iter().all(|t| among(LONG, t) || among(NARROW, t) || among(WORD, t));
+            if a == b || !(same || in_word || mixed) {
+                continue;
+            }
+            let (Some(ua), Some(ub)) = (usage.get(a), usage.get(b)) else { continue };
+            if ua.1 >= ub.0 {
+                continue;
+            }
+            if spans.iter().any(|&(s, e)| s <= ua.1 && ub.0 <= e) && !(assigned_first(&part, a, early.end) && assigned_first(&part, b, late.end)) {
+                continue;
+            }
+            ranked.push(Ranked { dist: ub.0 - ua.1, a: a.to_vec(), b: b.to_vec(), early, late, width: !same && !in_word });
+        }
+    }
+    ranked.sort_by(|x, y| (x.dist, &x.a, &x.b).cmp(&(y.dist, &y.a, &y.b)));
+    let tie: Vec<bool> = ranked.iter().map(|r| tie_operand(&part, &r.a)).collect();
+    let mut order: Vec<usize> = (0..ranked.len()).collect();
+    order.sort_by_key(|&i| !tie[i]);
+    let mut out: Vec<(String, Text)> = vec![];
+    let mut taken: HashMap<Kind, usize> = HashMap::new();
+    let mut per_loop: HashMap<Text, usize> = HashMap::new();
+    for i in order {
+        let r = &ranked[i];
+        let (a, b, early, late) = (&r.a, &r.b, r.early, r.late);
+        let (ua, ub) = (usage[a], usage[b]);
+        let (opening, closing) = block(&part.clean, early.start, part.opening);
+        let hoist = opening != part.opening && ub.1 > closing;
+        let is_loop = !hoist && spans.iter().any(|&(s, e)| s <= ua.0 && ua.1 <= e && e < ub.0);
+        let kind = if r.width { Kind::Width } else if is_loop { Kind::Loop } else if hoist { Kind::Hoist } else { Kind::Plain };
+        let limit = match kind {
+            Kind::Width => WIDTH_LIMIT,
+            Kind::Loop => LOOP_TOTAL,
+            Kind::Hoist => HOIST_LIMIT,
+            Kind::Plain => LIMIT,
+        };
+        if *taken.get(&kind).unwrap_or(&0) >= limit || (is_loop && *per_loop.get(a).unwrap_or(&0) >= LOOP_LIMIT) {
+            continue;
+        }
+        *taken.entry(kind).or_insert(0) += 1;
+        if is_loop {
+            *per_loop.entry(a.clone()).or_insert(0) += 1;
+        }
+        let mut edits: Vec<Edit> = vec![(late.start, late.end, vec![])];
+        for m in re(&format!(r"(?<![\w.>]){}\b", esc(b))).find_all(slice(&part.clean, late.end, part.end)) {
+            edits.push((late.end + m[0].unwrap(), late.end + m[1].unwrap(), a.clone()));
+        }
+        if hoist {
+            let rest = slice_from(source, part.opening + 1);
+            let m = re(r"\n?([ \t]*)").match_at(rest, 0).unwrap();
+            let mut indent = group(rest, &m, 1).to_vec();
+            if indent.is_empty() {
+                indent = cs("    ");
+            }
+            edits.push((early.start, early.end, vec![]));
+            let mut ins = vec!['\n'];
+            ins.extend(indent);
+            ins.extend_from_slice(early.type_(&part));
+            ins.push(' ');
+            ins.extend_from_slice(a);
+            ins.push(';');
+            edits.push((part.opening + 1, part.opening + 1, ins));
+            out.push((FAMILY.to_string(), apply(source, &edits)));
+            let swap = swapped(source, a, opening, closing);
+            if !swap.is_empty() {
+                let mut all = edits.clone();
+                all.extend(swap);
+                out.push((SWAP_FAMILY.to_string(), apply(source, &all)));
+            }
+            continue;
+        }
+        out.push((FAMILY.to_string(), apply(source, &edits)));
+        if early.type_(&part) != late.type_(&part) {
+            let mut all = edits.clone();
+            all.push((early.type_span.0, early.type_span.1, late.type_(&part).to_vec()));
+            out.push((FAMILY.to_string(), apply(source, &all)));
+        }
+    }
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "disjoint_local_merge_repairs.variants" => {
+            let r = variants(&text(a[0]), &text(a[1]));
+            Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
+        }
+        _ => None,
+    }
+}

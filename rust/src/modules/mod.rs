@@ -438,6 +438,7 @@ pub mod difflib;
 pub mod direct_mapped_address;
 pub mod direct_relocated_call_base;
 pub mod discarded_result_void;
+pub mod disjoint_local_merge_repairs;
 pub mod disjoint_scalar_merge;
 pub mod dispatch_byte_local;
 pub mod dispatch_fallthrough_switch;
@@ -2431,6 +2432,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("direct_mapped_address.") { direct_mapped_address::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("direct_relocated_call_base.") { direct_relocated_call_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("discarded_result_void.") { discarded_result_void::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("disjoint_local_merge_repairs.") { disjoint_local_merge_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("disjoint_scalar_merge.") { disjoint_scalar_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dispatch_byte_local.") { dispatch_byte_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dispatch_fallthrough_switch.") { dispatch_fallthrough_switch::dispatch(name, args) } else { None })
