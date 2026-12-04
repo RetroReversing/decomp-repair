@@ -484,6 +484,7 @@ pub mod element_pointer_direct_index;
 pub mod element_read_stage;
 pub mod element_update_repairs;
 pub mod else_arm_copy_split;
+pub mod else_arm_symbol_pointer;
 pub mod else_case_arm_lift;
 pub mod else_chain_compare_zero;
 pub mod else_if_arm_swap;
@@ -643,6 +644,7 @@ pub mod frame_slot_read_back;
 pub mod frame_struct_unwrap;
 pub mod frame_tail_spill_unwrap;
 pub mod frame_view_locals;
+pub mod frame_write_alias_split;
 pub mod gbi_block_cursor;
 pub mod gbi_loop_cursor;
 pub mod gbi_macro_commands;
@@ -1684,6 +1686,7 @@ pub mod shifted_factor_product;
 pub mod shifted_operand_locals;
 pub mod short_counter_loop_repairs;
 pub mod short_leaf_drafts;
+pub mod sibling_arm_scope;
 pub mod sibling_block_locals;
 pub mod sibling_constant_holder;
 pub mod sibling_return_store;
@@ -1704,6 +1707,7 @@ pub mod slot_helper_repairs;
 pub mod slot_loop_scaffold;
 pub mod slot_row_index;
 pub mod slot_scalar_records;
+pub mod slot_value_return;
 pub mod small_data_global_local;
 pub mod smoothing_call_before_read;
 pub mod source_variable_reuse_repairs;
@@ -1857,6 +1861,7 @@ pub mod switch_range_repairs;
 pub mod switch_range_trim;
 pub mod switch_selector_inline;
 pub mod switch_selector_phase_reuse;
+pub mod switch_shared_error_label;
 pub mod switch_shared_tail_chain;
 pub mod switch_table_density;
 pub mod switch_tables;
@@ -2557,6 +2562,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("element_read_stage.") { element_read_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("element_update_repairs.") { element_update_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_arm_copy_split.") { else_arm_copy_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("else_arm_symbol_pointer.") { else_arm_symbol_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_case_arm_lift.") { else_case_arm_lift::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_chain_compare_zero.") { else_chain_compare_zero::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_if_arm_swap.") { else_if_arm_swap::dispatch(name, args) } else { None })
@@ -2716,6 +2722,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("frame_struct_unwrap.") { frame_struct_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_tail_spill_unwrap.") { frame_tail_spill_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_view_locals.") { frame_view_locals::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("frame_write_alias_split.") { frame_write_alias_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_block_cursor.") { gbi_block_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_loop_cursor.") { gbi_loop_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_macro_commands.") { gbi_macro_commands::dispatch(name, args) } else { None })
@@ -3754,6 +3761,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shifted_operand_locals.") { shifted_operand_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("short_counter_loop_repairs.") { short_counter_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("short_leaf_drafts.") { short_leaf_drafts::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("sibling_arm_scope.") { sibling_arm_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_block_locals.") { sibling_block_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_constant_holder.") { sibling_constant_holder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_return_store.") { sibling_return_store::dispatch(name, args) } else { None })
@@ -3774,6 +3782,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("slot_loop_scaffold.") { slot_loop_scaffold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("slot_row_index.") { slot_row_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("slot_scalar_records.") { slot_scalar_records::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("slot_value_return.") { slot_value_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("small_data_global_local.") { small_data_global_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("smoothing_call_before_read.") { smoothing_call_before_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("source_variable_reuse_repairs.") { source_variable_reuse_repairs::dispatch(name, args) } else { None })
@@ -3927,6 +3936,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("switch_range_trim.") { switch_range_trim::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_selector_inline.") { switch_selector_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_selector_phase_reuse.") { switch_selector_phase_reuse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("switch_shared_error_label.") { switch_shared_error_label::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_shared_tail_chain.") { switch_shared_tail_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_table_density.") { switch_table_density::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("switch_tables.") { switch_tables::dispatch(name, args) } else { None })
