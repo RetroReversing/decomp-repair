@@ -10,6 +10,9 @@ SRC = pathlib.Path(registry.__file__).parent
 RUST_ONLY_MODULES = (
     "arm_frame_stack_object",
     "base_offset_member_index",
+    "constant_store_local",
+    "constant_operand_local",
+    "indirect_call_passthrough",
     "else_single_arm_swap",
     "constant_condition_local",
     "compound_compare_constant_local",
