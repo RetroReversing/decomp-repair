@@ -187,6 +187,22 @@ def _unescape_utf8(raw: str) -> str:
     return _RAW_DEC_RE.sub(lambda m: _RAW_DEC_MAP.get(m.group(1), "\\" + m.group(1)), raw)
 
 
+_ESCAPE_REST = tuple((chr(k), v) for k, v in _RAW_ENC.items() if k != ord("\\"))
+
+
+@lru_cache(maxsize=512)
+def _escape(text: str) -> str:
+    """`text` with the characters the wire reserves escaped. `str.translate` with a dict raises and drops a `KeyError` for every
+    distinct character it leaves alone (tens of them a call), so this replaces only what is present, and remembers the answer:
+    the same source goes to many modules in a row."""
+    if "\\" in text:
+        text = text.replace("\\", "\\\\")
+    for char, escaped in _ESCAPE_REST:
+        if char in text:
+            text = text.replace(char, escaped)
+    return text
+
+
 def _enc(a) -> str:
     if a is None:
         return "none"
@@ -195,7 +211,7 @@ def _enc(a) -> str:
     if isinstance(a, int):
         return str(a)
     if isinstance(a, str):
-        return "u:" + a.translate(_RAW_ENC)
+        return "u:" + _escape(a)
     if isinstance(a, (bytes, bytearray)):
         return "[" + ",".join(str(x) for x in a) + "]"
     if isinstance(a, (list, tuple)):
