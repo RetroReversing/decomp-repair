@@ -2,29 +2,34 @@
 //!
 //! agbcc and old_agbcc compile `callback(self)` for a Thumb function as `bl _call_via_rN`, where the thunk is one
 //! `bx rN`. A disassembler that names a branch target after its address writes `bl sub_08020D3C`, so the decompiler
-//! drafts a direct call to a function of that name and the pointer is only tested or stored, never called. The draft is
-//! a few points off: the pointer lands in r0 where the target keeps it in the thunk's register, or the parameter is not
-//! kept for the call.
+//! drafts a direct call to a function of that name and the pointer is only tested, stored or passed along.
 //!
-//! The evidence is in the target: the call comes right after the tested value (`cmp rT, #0; beq`) or a store
-//! (`str rS, [..]`) that leaves a pointer in a register the call doesn't set. The pointer in the source is the condition
-//! of the `if` the call opens, or what the statements just before the call assigned. A call through it that isn't the
-//! thunk the target calls links elsewhere, so the judge rejects a wrong guess.
+//! The pointer is never guessed: it is the value the target holds in rN at that call. The register is followed back
+//! through the target to what put it there (a word load, a word store of the same register, a literal, a parameter),
+//! and a C expression is only called through when its offset, address or parameter is that value. For a callee the
+//! assembly spells `_call_via_rN`, N is the name's. For a `sub_X` callee the target has to show a thunk: right before
+//! the call (argument setup below rN aside) either rN is compared with zero and branched on, or a code address in rN
+//! is stored as a word. The compared value is a parameter or a word read (read for the test, in r4 and up), not a
+//! high register copied down to compare it. A byte or halfword is never a pointer, a name without that evidence is an
+//! ordinary call, and so is a callee whose matched C is known. An ordinary `if (a->x) f(a);` looks the same as a
+//! thunk call in the target, so such a child is a hypothesis the judge decides.
 //!
-//! A GBA game (old_agbcc, `-mthumb-interwork -O2`): five functions of 8 to 22 instructions, saved at 10, are exact
-//! with `if (self->cb != 0) { sub_08020D3C(self); }` written as `((void (*)()) (self->cb))(self);` (one passes its
-//! parameter where the draft passed nothing; one calls what the statement before stored).
+//! The arguments are what the draft passed below rN (the pointer taken out when the draft passes it as argument N), or,
+//! for a call with none, the parameters that are still in r0.. at the call, offered before the call without arguments.
 //!
-//! One child writes every such call through its first pointer; then the same with leading parameters passed to a call
-//! that had no argument, the second pointer, and each call on its own.
-use super::integer_repair_support::{edit, view};
+//! A GBA game (old_agbcc, `-mthumb-interwork -O2`): functions of 8 to 26 instructions, saved at 10 to 285, are exact
+//! with `if (self->cb != 0) { sub_08020D3C(self); }` written as `((void (*)()) (self->cb))(self);`.
+//!
+//! One child writes every such call through its best pointer with the arguments above; then without the added
+//! arguments, through the next pointer that holds the same value, and each call on its own.
+use super::integer_repair_support::{edit, split_args, view};
 use super::pattern_repairs::{group, re, re_m, Edit};
 use super::{cs, escape, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "arm_call_veneer_indirect",
     families: &["arm_call_veneer_indirect"],
-    needs: &["source", "name", "asm"],
+    needs: &["source", "name", "asm", "callees"],
     order: 21,
     lanes: &["draft", "beam", "local"],
     archs: &["arm", "thumb"],
@@ -34,68 +39,453 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAMILY: &str = "arm_call_veneer_indirect";
 const LIMIT: usize = 12;
-const PASSED: usize = 2;
-const STORED: usize = 2;
+/// Assignments before a call that are read as pointers.
+const STORED: usize = 4;
+/// Pointers offered per call.
+const CHOICES: usize = 3;
 type Text = Vec<char>;
 
 fn s(t: &[char]) -> String {
     t.iter().collect()
 }
 
-/// The names the target calls with a pointer left in a register just before: after `cmp rT, #0` and its branch, or
-/// after a store, with at most argument moves between.
-fn veneer_names(asm: &[char]) -> Vec<String> {
-    let text = s(asm);
-    let lines: Vec<Vec<String>> = text
-        .lines()
-        .map(|l| {
-            let code = l.split('@').next().unwrap_or("").replace(',', " ");
-            code.split_whitespace().map(str::to_string).collect::<Vec<_>>()
-        })
-        .filter(|w| !w.is_empty() && !w[0].ends_with(':') && !w[0].starts_with('.'))
-        .collect();
-    let mut names: Vec<String> = vec![];
-    for (at, words) in lines.iter().enumerate() {
-        if words[0] != "bl" || words.len() != 2 || words[1].starts_with("_call_via_") {
-            continue;
-        }
-        let mut written: Vec<&str> = vec![];
-        let mut k = at;
-        while k > 0 {
-            k -= 1;
-            let w = &lines[k];
-            let op = w[0].as_str();
-            if matches!(op, "adds" | "add" | "movs" | "mov") && w.len() >= 3 {
-                written.push(w[1].as_str());
-                continue;
-            }
-            let held = if op.starts_with("str") && w.len() >= 3 {
-                Some(w[1].as_str())
-            } else if matches!(op, "beq" | "bne") && k > 0 && lines[k - 1][0] == "cmp" && lines[k - 1].len() == 3
-                && lines[k - 1][2].trim_start_matches('#').trim_start_matches("0x").chars().all(|c| c == '0')
-            {
-                Some(lines[k - 1][1].as_str())
-            } else {
-                None
-            };
-            if held.is_some_and(|r| !written.contains(&r)) && !names.contains(&words[1]) {
-                names.push(words[1].clone());
-            }
-            break;
-        }
-    }
-    names
+struct Insn {
+    op: String,
+    args: Vec<String>,
+    /// the literal a pool load puts in its register
+    literal: Option<String>,
+    /// a label precedes it: control may arrive from elsewhere
+    joined: bool,
 }
 
-/// The parameters' names, read from the definition's list; stops at one that can't be named (a function type).
+/// What a register holds.
+#[derive(Clone, PartialEq, Debug)]
+enum Origin {
+    Param(usize),
+    /// a word read at base + offset
+    Load(Box<Origin>, i64),
+    Literal(String),
+    /// a byte or halfword: never a pointer
+    Narrow,
+    Unknown,
+}
+
+fn register(word: &str) -> Option<usize> {
+    let word = word.trim_matches(|c| matches!(c, '[' | ']' | '{' | '}' | '!'));
+    match word {
+        "sb" => Some(9),
+        "sl" => Some(10),
+        "fp" => Some(11),
+        "ip" => Some(12),
+        "sp" => Some(13),
+        "lr" => Some(14),
+        "pc" => Some(15),
+        _ => word.strip_prefix('r')?.parse().ok().filter(|&n| n < 16),
+    }
+}
+
+fn number(word: &str) -> Option<i64> {
+    let word = word.trim().trim_start_matches('#').trim_end_matches([']', 'u', 'U', 'l', 'L']);
+    let (sign, word) = word.strip_prefix('-').map_or((1, word), |w| (-1, w));
+    let value = match word.strip_prefix("0x").or_else(|| word.strip_prefix("0X")) {
+        Some(hex) => i64::from_str_radix(hex, 16).ok()?,
+        None => word.parse().ok()?,
+    };
+    Some(sign * value)
+}
+
+fn parse(asm: &[char]) -> Vec<Insn> {
+    let text = s(asm);
+    let mut pool: Vec<(String, String)> = vec![];
+    for line in text.lines() {
+        if let Some((label, value)) = line.split_once(": .4byte") {
+            pool.push((label.trim().to_string(), value.split('@').next().unwrap_or("").trim().to_string()));
+        }
+    }
+    let mut out: Vec<Insn> = vec![];
+    let mut joined = false;
+    for line in text.lines() {
+        let (code, comment) = line.split_once('@').unwrap_or((line, ""));
+        let mut words: Vec<String> = code.replace(',', " ").split_whitespace().map(str::to_string).collect();
+        if words.first().is_some_and(|w| w.ends_with(':')) {
+            words.remove(0);
+            // the function's own label, before any instruction, is not a join; a pool word is not code
+            joined |= !out.is_empty() && !words.first().is_some_and(|w| w.starts_with('.'));
+        }
+        if words.is_empty() || words[0].starts_with('.') || words[0].contains("func_start") {
+            continue;
+        }
+        let op = words.remove(0);
+        let mut literal = None;
+        if op == "ldr" && words.len() == 2 && !words[1].starts_with('[') {
+            let value = comment.trim().strip_prefix('=').or_else(|| words[1].strip_prefix('='));
+            literal = value
+                .map(|v| v.trim().to_string())
+                .or_else(|| pool.iter().find(|(l, _)| *l == words[1]).map(|(_, v)| v.clone()));
+        }
+        out.push(Insn { op, args: words, literal, joined });
+        joined = false;
+    }
+    out
+}
+
+fn is_branch(op: &str) -> bool {
+    matches!(
+        op,
+        "b" | "bx" | "beq" | "bne" | "bcs" | "bcc" | "bhs" | "blo" | "bmi" | "bpl" | "bvs" | "bvc" | "bhi" | "bls" | "bge" | "blt" | "bgt" | "ble" | "bal"
+    )
+}
+
+fn writes(i: &Insn, r: usize) -> bool {
+    let op = i.op.as_str();
+    if op == "bl" || op == "blx" {
+        return r < 4 || r == 12 || r == 14;
+    }
+    if op.starts_with("str") || matches!(op, "cmp" | "cmn" | "tst" | "nop" | "push") || is_branch(op) {
+        return false;
+    }
+    if op.starts_with("pop") || op.starts_with("ldm") {
+        return i.args.iter().any(|a| register(a) == Some(r));
+    }
+    i.args.first().and_then(|a| register(a)) == Some(r)
+}
+
+/// `[rB, #off]`: the base register and the offset.
+fn address(args: &[String]) -> Option<(usize, i64)> {
+    let base = register(args.get(1)?)?;
+    match args.get(2) {
+        None => Some((base, 0)),
+        Some(off) => Some((base, number(off)?)),
+    }
+}
+
+/// What the instruction at `k`, which writes `r`, puts there.
+fn result(insns: &[Insn], k: usize, r: usize, depth: usize) -> Origin {
+    let i = &insns[k];
+    match i.op.as_str() {
+        "ldr" => match (&i.literal, address(&i.args)) {
+            (Some(v), _) => Origin::Literal(v.clone()),
+            (None, Some((base, off))) if base < 13 => Origin::Load(Box::new(origin(insns, k, base, depth + 1)), off),
+            _ => Origin::Unknown,
+        },
+        "ldrb" | "ldrh" | "ldsb" | "ldsh" | "ldrsb" | "ldrsh" => Origin::Narrow,
+        "mov" | "movs" | "add" | "adds" => {
+            let copied = i.args.get(1).and_then(|a| register(a));
+            let zero = i.args.get(2).is_none_or(|a| number(a) == Some(0));
+            match copied {
+                Some(from) if zero && from != r && from < 13 => origin(insns, k, from, depth + 1),
+                _ => Origin::Unknown,
+            }
+        }
+        _ => Origin::Unknown,
+    }
+}
+
+/// What register `r` holds just before instruction `at`.
+fn origin(insns: &[Insn], at: usize, r: usize, depth: usize) -> Origin {
+    if depth > 8 {
+        return Origin::Unknown;
+    }
+    let mut k = at;
+    while k > 0 && !insns.get(k).is_some_and(|i| i.joined) {
+        k -= 1;
+        if writes(&insns[k], r) {
+            return if insns[k].op.starts_with('b') && !insns[k].op.starts_with("bic") { Origin::Unknown } else { result(insns, k, r, depth) };
+        }
+    }
+    // the start, or a join: still the entry value if nothing before wrote it, and a saved register written once keeps it
+    let writers: Vec<usize> = (0..at).filter(|&j| writes(&insns[j], r)).collect();
+    match writers[..] {
+        [] if r < 4 => Origin::Param(r),
+        [one] if (4..12).contains(&r) => result(insns, one, r, depth),
+        _ => Origin::Unknown,
+    }
+}
+
+/// The words rN was stored to since it was last written: (base, offset), nearest first.
+fn stores(insns: &[Insn], at: usize, r: usize) -> Vec<(Origin, i64)> {
+    let mut out = vec![];
+    let mut k = at;
+    while k > 0 && !insns.get(k).is_some_and(|i| i.joined) {
+        k -= 1;
+        let i = &insns[k];
+        if writes(i, r) {
+            break;
+        }
+        if i.op == "str" && i.args.first().and_then(|a| register(a)) == Some(r) {
+            if let Some((base, off)) = address(&i.args) {
+                if base < 13 {
+                    out.push((origin(insns, k, base, 0), off));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn code_address(value: &str) -> bool {
+    if ["sub_", "func_", "_08"].iter().any(|p| value.starts_with(p)) {
+        return true;
+    }
+    number(value).is_some_and(|n| n & 1 == 1 && (0x0200_0000..0x0A00_0000).contains(&n))
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Evidence {
+    Guard,
+    Stored,
+}
+
+/// The register a `bl` at `at` to an unnamed callee shows to be its pointer, and how.
+fn thunk_evidence(insns: &[Insn], at: usize) -> Option<(usize, Evidence)> {
+    let mut written: Vec<usize> = vec![];
+    let mut k = at;
+    while k > 0 && !insns[k].joined {
+        k -= 1;
+        let i = &insns[k];
+        let op = i.op.as_str();
+        if op == "str" {
+            let r = register(i.args.first()?)?;
+            let code = matches!(origin(insns, k, r, 0), Origin::Literal(v) if code_address(&v));
+            return (code && r > 0 && written.iter().all(|&w| w < r)).then_some((r, Evidence::Stored));
+        }
+        if matches!(op, "beq" | "bne") {
+            let test = &insns[k.checked_sub(1)?];
+            if test.op != "cmp" || test.args.len() != 2 || number(&test.args[1]) != Some(0) {
+                return None;
+            }
+            let r = register(&test.args[0])?;
+            // a parameter or a word read; a high register copied down only to be compared is not the call's
+            let pointer = matches!(origin(insns, k - 1, r, 0), Origin::Param(_) | Origin::Load(..) | Origin::Literal(_));
+            let defined = (0..k - 1).rev().take_while(|&j| !insns[j + 1].joined).find(|&j| writes(&insns[j], r));
+            let from_high = defined.is_some_and(|j| insns[j].op.starts_with("mov") && insns[j].args.get(1).and_then(|a| register(a)).is_some_and(|m| m >= 8));
+            // a saved register carries a thunk's pointer when it was read for the test; a long-lived one is a variable
+            let fresh = r < 4 || (k >= 2 && insns[k - 2].op == "ldr" && writes(&insns[k - 2], r));
+            return (pointer && !from_high && fresh && r > 0 && written.iter().all(|&w| w < r)).then_some((r, Evidence::Guard));
+        }
+        if op.starts_with("str") || op == "bl" || is_branch(op) {
+            return None;
+        }
+        written.extend((0..16).filter(|&r| writes(i, r)));
+    }
+    None
+}
+
+/// One call in the target to a thunk: what its register holds.
+#[derive(Clone, Debug)]
+struct Call {
+    at: usize,
+    register: usize,
+    value: Origin,
+    stored: Vec<(Origin, i64)>,
+    evidence: Option<Evidence>,
+}
+
+fn named_register(callee: &str) -> Option<usize> {
+    let rest = callee.strip_prefix("_call_via_")?;
+    register(rest.split('_').next()?).filter(|&r| r < 13)
+}
+
+/// Whether the callees' matched C defines `name`: a function with a body is no thunk.
+fn defined(callees: &str, name: &str) -> bool {
+    re(&format!(r"\b{}\s*\([^(){{}};]*\)\s*\{{", escape(&cs(name)).iter().collect::<String>())).search(&cs(callees), 0).is_some()
+}
+
+/// The thunks the target calls: name -> its calls, in order.
+fn thunk_calls(insns: &[Insn], callees: &str) -> Vec<(String, Vec<Call>)> {
+    let mut names: Vec<String> = vec![];
+    for i in insns {
+        if i.op == "bl" && i.args.len() == 1 && !names.contains(&i.args[0]) {
+            names.push(i.args[0].clone());
+        }
+    }
+    let mut out = vec![];
+    for name in names {
+        let sites: Vec<usize> = (0..insns.len()).filter(|&k| insns[k].op == "bl" && insns[k].args == [name.clone()]).collect();
+        let shown: Vec<Option<(usize, Evidence)>> = sites.iter().map(|&k| thunk_evidence(insns, k)).collect();
+        let r = match named_register(&name) {
+            Some(r) => r,
+            None if defined(callees, &name) => continue,
+            None => {
+                // one thunk has one register: calls that disagree are ordinary calls
+                let mut found: Vec<usize> = shown.iter().flatten().map(|(r, _)| *r).collect();
+                found.dedup();
+                match found[..] {
+                    [r] => r,
+                    _ => continue,
+                }
+            }
+        };
+        let calls = sites
+            .iter()
+            .zip(&shown)
+            .map(|(&at, e)| Call {
+                at,
+                register: r,
+                value: origin(insns, at, r, 0),
+                stored: stores(insns, at, r),
+                evidence: e.filter(|(found, _)| *found == r).map(|(_, e)| e),
+            })
+            .filter(|c| c.value != Origin::Narrow)
+            .collect::<Vec<_>>();
+        if !calls.is_empty() {
+            out.push((name, calls));
+        }
+    }
+    out
+}
+
+/// What a C expression reads.
+#[derive(Debug, PartialEq)]
+enum Read {
+    Parameter(usize),
+    /// a word at an offset from a base expression
+    Offset(String, i64),
+    Address(i64),
+    Symbol,
+    /// a call's result: not a value a register held before the call
+    Result,
+    Unknown,
+}
+
+fn unwrapped(mut e: &str) -> &str {
+    loop {
+        e = e.trim();
+        let Some(inner) = e.strip_prefix('(').and_then(|x| x.strip_suffix(')')) else { return e };
+        let mut depth = 0i64;
+        for c in inner.chars() {
+            depth += match c {
+                '(' => 1,
+                ')' => -1,
+                _ => 0,
+            };
+            if depth < 0 {
+                return e;
+            }
+        }
+        e = inner;
+    }
+}
+
+/// The top-level comma-separated pieces of an argument list.
+fn arguments(t: &[char]) -> Vec<String> {
+    split_args(t).iter().map(|&(a, b)| s(&t[a..b]).trim().to_string()).filter(|p| !p.is_empty()).collect()
+}
+
+/// `e` without the casts in front of it.
+fn uncast(mut e: &str) -> &str {
+    let cast = re(r"^\(\s*(?:const\s+|volatile\s+|struct\s+|unsigned\s+|signed\s+)*[A-Za-z_]\w*[\s*]*\)\s*(?=[A-Za-z_(0-9*&])");
+    loop {
+        e = unwrapped(e);
+        let t = cs(e);
+        match cast.search(&t, 0) {
+            Some(m) => e = &e[t[..m[1].unwrap_or(0)].iter().map(|c| c.len_utf8()).sum::<usize>()..],
+            None => return e,
+        }
+    }
+}
+
+fn read(expression: &str, names: &[String]) -> Read {
+    let e = uncast(expression);
+    if let Some(i) = names.iter().position(|n| n == e) {
+        return Read::Parameter(i);
+    }
+    let t = cs(e);
+    let calls = re(r"(?<![\w.>])(?!M2C_FIELD\b|sizeof\b)[A-Za-z_]\w*\s*\(|\)\s*\)\s*\(");
+    if calls.search(&t, 0).is_some() {
+        return Read::Result;
+    }
+    if let Some(inner) = e.strip_prefix("M2C_FIELD(").and_then(|x| x.strip_suffix(')')) {
+        let parts = arguments(&cs(inner));
+        if let [base, _, off] = &parts[..] {
+            return number(off).map_or(Read::Unknown, |k| Read::Offset(base.clone(), k));
+        }
+        return Read::Unknown;
+    }
+    let member = re(r"(?s)^(?P<base>.*?)(?:->|\.)\s*(?:m|unk_?)(?P<off>[0-9A-F]+)$");
+    if let Some(m) = member.search(&t, 0) {
+        if let Ok(k) = i64::from_str_radix(&s(group(&t, &m, 2)), 16) {
+            return Read::Offset(s(group(&t, &m, 1)), k);
+        }
+    }
+    if let Some(rest) = e.strip_prefix('*') {
+        let inner = uncast(rest);
+        if let Some(k) = number(inner) {
+            return Read::Address(k);
+        }
+        let bytes = cs(inner);
+        let sum = re(r"^\(\s*(?:u8|s8|char|unsigned\s+char)\s*\*\s*\)\s*(?P<base>[A-Za-z_]\w*)\s*\+\s*(?P<off>0[xX][0-9A-Fa-f]+|\d+)$");
+        if let Some(m) = sum.search(&bytes, 0) {
+            if let Some(k) = number(&s(group(&bytes, &m, 2))) {
+                return Read::Offset(s(group(&bytes, &m, 1)), k);
+            }
+        }
+        // only a parameter's place is known: a local may point anywhere into the object
+        if names.iter().any(|n| n == inner) {
+            return Read::Offset(inner.to_string(), 0);
+        }
+        return Read::Unknown;
+    }
+    if e.starts_with('&') || number(e).is_some() {
+        return Read::Symbol;
+    }
+    Read::Unknown
+}
+
+/// The value last assigned to the local `name` before `end`.
+fn assigned(t: &[char], top: usize, end: usize, name: &str) -> Option<String> {
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || name.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    let set = re(&format!(r"(?<![\w.>*]){name}\s*=(?!=)\s*(?P<v>[^;{{}}]+);"));
+    let hit = set.find_all(&t[top..end]).pop()?;
+    Some(s(group(&t[top..end], &hit, 1)).trim().to_string())
+}
+
+/// Whether calling through `expression` calls what the register held. `primary`: it is the expression the evidence
+/// itself points at (the tested condition, the stored field, argument N), accepted when its place can't be read.
+fn holds(expression: &str, call: &Call, names: &[String], t: &[char], top: usize, site: usize, primary: bool) -> bool {
+    let mut what = read(expression, names);
+    if what == Read::Unknown {
+        if let Some(value) = assigned(t, top, site, uncast(expression)) {
+            what = read(&value, names);
+        }
+    }
+    let places: Vec<(&Origin, i64)> = match &call.value {
+        Origin::Load(base, off) => std::iter::once((base.as_ref(), *off)).chain(call.stored.iter().map(|(b, o)| (b, *o))).collect(),
+        _ => call.stored.iter().map(|(b, o)| (b, *o)).collect(),
+    };
+    match what {
+        Read::Parameter(i) => call.value == Origin::Param(i),
+        Read::Offset(base, k) => {
+            let own = names.iter().position(|n| n == uncast(&base));
+            places.iter().any(|(b, off)| {
+                *off == k
+                    && match (own, b) {
+                        (Some(i), Origin::Param(j)) => i == *j,
+                        _ => true,
+                    }
+            })
+        }
+        Read::Address(a) => places.iter().any(|(b, off)| matches!(b, Origin::Literal(v) if number(v).is_some_and(|n| n + off == a))),
+        Read::Symbol => matches!(call.value, Origin::Literal(_)),
+        Read::Result => false,
+        Read::Unknown => primary && !matches!(call.value, Origin::Param(_)),
+    }
+}
+
+/// The parameters' names, read from the definition's list; stops at one that can't be named.
 fn parameters(t: &[char], opening: usize) -> Vec<String> {
-    let head = s(&t[..opening]);
-    let Some(close) = head.rfind(')') else { return vec![] };
-    let Some(open) = head[..close].rfind('(') else { return vec![] };
+    let Some(close) = (0..opening).rev().find(|&i| t[i] == ')') else { return vec![] };
+    let Some(open) = opener(t, close, 0, ('(', ')')) else { return vec![] };
     let mut names = vec![];
-    for piece in head[open + 1..close].split(',') {
-        let word = piece.trim().rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next().unwrap_or("");
-        if word.is_empty() || word == "void" || piece.contains(')') {
+    for piece in arguments(&t[open + 1..close]) {
+        // a function pointer is named inside `(*name)`
+        let word = match piece.split_once("(*") {
+            Some((_, rest)) => rest.split(')').next().unwrap_or("").trim(),
+            None => piece.rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next().unwrap_or(""),
+        };
+        if word.is_empty() || word == "void" {
             break;
         }
         names.push(word.to_string());
@@ -197,57 +587,111 @@ fn stored_pointers(t: &[char], top: usize, call: usize) -> Vec<String> {
 struct Site {
     start: usize,
     end: usize,
-    arguments: String,
+    /// argument lists to offer, the best first
+    arguments: Vec<String>,
     pointers: Vec<String>,
     used: bool,
 }
 
-fn written(site: &Site, choice: usize, passed: usize, names: &[String]) -> Edit {
+fn written(site: &Site, choice: usize, list: usize) -> Edit {
     let pointer = &site.pointers[choice.min(site.pointers.len() - 1)];
     let kind = if site.used { "s32" } else { "void" };
-    let arguments = if site.arguments.is_empty() && passed > 0 { names[..passed].join(", ") } else { site.arguments.clone() };
+    let arguments = &site.arguments[list.min(site.arguments.len() - 1)];
     (site.start, site.end, cs(&format!("(({kind} (*)()) ({pointer}))({arguments})")))
 }
 
-pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+/// The pointers and argument lists for one call in the source, from the target calls it may be.
+fn site(source: &[char], t: &[char], top: usize, names: &[String], insns: &[Insn], calls: &[&Call], start: usize, open: usize, close: usize) -> Option<Site> {
+    let inside = &source[open + 1..close];
+    let passed = arguments(inside);
+    for call in calls {
+        let n = call.register;
+        let mut pointers: Vec<String> = vec![];
+        let mut offer = |e: String, primary: bool| {
+            if !pointers.contains(&e) && holds(&e, call, names, t, top, start, primary) {
+                pointers.push(e);
+            }
+        };
+        if passed.len() == n + 1 {
+            offer(passed[n].clone(), true);
+        }
+        if let Some(condition) = guard_pointer(t, top, start) {
+            offer(condition, call.evidence == Some(Evidence::Guard) || call.evidence.is_none() && call.stored.is_empty());
+        }
+        for (k, stored) in stored_pointers(t, top, start).into_iter().enumerate() {
+            offer(stored, k == 0 && call.evidence == Some(Evidence::Stored));
+        }
+        if let Origin::Param(i) = call.value {
+            if let Some(p) = names.get(i) {
+                offer(p.clone(), true);
+            }
+        }
+        pointers.truncate(CHOICES);
+        if pointers.is_empty() {
+            continue;
+        }
+        // thunks below r4 take every argument in a register under the pointer's
+        let mut arguments = vec![];
+        if passed.is_empty() {
+            let held: Vec<&str> = (0..n.min(4))
+                .map_while(|r| match origin(insns, call.at, r, 0) {
+                    Origin::Param(i) => names.get(i).map(String::as_str),
+                    _ => None,
+                })
+                .collect();
+            for count in (1..=held.len()).rev() {
+                arguments.push(held[..count].join(", "));
+            }
+            arguments.push(String::new());
+        } else if n < 4 && passed.len() > n {
+            arguments.push(passed[..n].join(", "));
+        } else if n >= 4 && passed.len() == n + 1 && pointers.first() == Some(&passed[n]) {
+            arguments.push(passed[..n].join(", "));
+        } else {
+            arguments.push(s(inside).trim().to_string());
+        }
+        let before = back_space(t, start);
+        let statement = before > 0 && matches!(t[before - 1], ';' | '{' | '}' | ')' | ':');
+        return Some(Site { start, end: close + 1, arguments, pointers, used: !statement });
+    }
+    None
+}
+
+pub fn variants(source: &[char], name: &[char], asm: &[char], callees: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let t = &part.clean;
     let (top, end) = (part.opening, part.end.saturating_sub(1));
     let names = parameters(t, part.opening);
     let own = s(name);
+    let insns = parse(asm);
     let mut sites: Vec<Site> = vec![];
-    for callee in veneer_names(asm) {
+    for (callee, calls) in thunk_calls(&insns, &s(callees)) {
         if callee == own {
             continue;
         }
         let call = re_m(&format!(r"(?<![\w.>])\b{}\s*\(", escape(&cs(&callee)).iter().collect::<String>()));
-        for hit in call.find_all(&t[top..end]) {
-            let start = top + hit[0].unwrap_or(0);
-            let open = top + hit[1].unwrap_or(0) - 1;
-            let mut depth = 0i64;
-            let Some(close) = (open..end).find(|&i| {
-                match t[i] {
-                    '(' => depth += 1,
-                    ')' => depth -= 1,
-                    _ => {}
-                }
-                depth == 0
-            }) else {
-                continue;
-            };
-            let before = back_space(t, start);
-            let statement = before > 0 && matches!(t[before - 1], ';' | '{' | '}' | ')' | ':');
-            let mut pointers: Vec<String> = guard_pointer(t, top, start).into_iter().collect();
-            for p in stored_pointers(t, top, start) {
-                if !pointers.contains(&p) {
-                    pointers.push(p);
-                }
-            }
-            if pointers.is_empty() {
-                continue;
-            }
-            let arguments = s(&source[open + 1..close]).trim().to_string();
-            sites.push(Site { start, end: close + 1, arguments, pointers, used: !statement });
+        let hits: Vec<(usize, usize, usize)> = call
+            .find_all(&t[top..end])
+            .iter()
+            .filter_map(|hit| {
+                let start = top + hit[0].unwrap_or(0);
+                let open = top + hit[1].unwrap_or(0) - 1;
+                let mut depth = 0i64;
+                let close = (open..end).find(|&i| {
+                    match t[i] {
+                        '(' => depth += 1,
+                        ')' => depth -= 1,
+                        _ => {}
+                    }
+                    depth == 0
+                })?;
+                Some((start, open, close))
+            })
+            .collect();
+        for (k, &(start, open, close)) in hits.iter().enumerate() {
+            // as many calls in the source as in the target: they pair in order
+            let candidates: Vec<&Call> = if hits.len() == calls.len() { vec![&calls[k]] } else { calls.iter().collect() };
+            sites.extend(site(source, t, top, &names, &insns, &candidates, start, open, close));
         }
     }
     sites.sort_by_key(|x| x.start);
@@ -261,20 +705,19 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
             out.push((cs(FAMILY), next));
         }
     };
-    let bare = sites.iter().any(|x| x.arguments.is_empty());
-    let passes = if bare { names.len().min(PASSED) } else { 0 };
-    for choice in 0..=STORED {
-        if choice > 0 && sites.iter().all(|x| x.pointers.len() <= choice) {
-            break;
-        }
-        for passed in 0..=passes {
-            add(sites.iter().map(|x| written(x, choice, passed, &names)).collect());
+    let lists = sites.iter().map(|x| x.arguments.len()).max().unwrap_or(1);
+    let choices = sites.iter().map(|x| x.pointers.len()).max().unwrap_or(1);
+    for choice in 0..choices {
+        // the held arguments first, then the call without them, then the shorter prefixes
+        let order = [0, lists - 1].into_iter().chain(1..lists.saturating_sub(1));
+        for list in order {
+            add(sites.iter().map(|x| written(x, choice, list)).collect());
         }
     }
     if sites.len() > 1 {
-        for site in &sites {
-            for passed in 0..=passes.min(1) {
-                add(vec![written(site, 0, passed, &names)]);
+        for one in &sites {
+            for list in [0, one.arguments.len() - 1] {
+                add(vec![written(one, 0, list)]);
             }
         }
     }
@@ -285,7 +728,8 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "arm_call_veneer_indirect.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]), &text(a[2]));
+            let callees = a.get(3).map(|c| text(c)).unwrap_or_default();
+            let v = variants(&text(a[0]), &text(a[1]), &text(a[2]), &callees);
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -298,34 +742,93 @@ mod tests {
 
     const GUARDED: &str = "push {lr}\n\tldr r1, [r0, #0x24]\n\tcmp r1, #0x00\n\tbeq _0800726C\n\tbl sub_08020D3C\n_0800726C:\n\tpop {r0}\n";
 
+    fn children(src: &str, asm: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &cs(asm), &[]).iter().map(|(_, t)| s(t)).collect()
+    }
+
     #[test]
-    fn calls_the_tested_pointer() {
+    fn calls_the_tested_pointer_passing_what_r0_holds_first() {
         let src = "M2C_UNK sub_08020D3C();\n\nvoid f(void *arg0) {\n    if (M2C_FIELD(arg0, s32 *, 0x24) != 0) {\n        sub_08020D3C();\n    }\n}\n";
-        let out = variants(&cs(src), &cs("f"), &cs(GUARDED));
+        let out = children(src, GUARDED);
         assert_eq!(out.len(), 2);
-        assert_eq!(s(&out[0].1), src.replace("        sub_08020D3C();", "        ((void (*)()) (M2C_FIELD(arg0, s32 *, 0x24)))();"));
-        assert_eq!(s(&out[1].1), src.replace("        sub_08020D3C();", "        ((void (*)()) (M2C_FIELD(arg0, s32 *, 0x24)))(arg0);"));
+        assert_eq!(out[0], src.replace("        sub_08020D3C();", "        ((void (*)()) (M2C_FIELD(arg0, s32 *, 0x24)))(arg0);"));
+        assert_eq!(out[1], src.replace("        sub_08020D3C();", "        ((void (*)()) (M2C_FIELD(arg0, s32 *, 0x24)))();"));
+    }
+
+    #[test]
+    fn takes_the_pointer_the_draft_passes_as_argument_n() {
+        let src = "s32 f(void *arg0) {\n    s32 temp_r1 = M2C_FIELD(arg0, s32 *, 0x20);\n\n    if (temp_r1 != 0) {\n        sub_08020D3C(arg0, temp_r1);\n    }\n    return -1;\n}\n";
+        let asm = "ldr r1, [r0, #0x20]\n\tcmp r1, #0x00\n\tbeq _1\n\tbl sub_08020D3C\n_1:\n";
+        assert_eq!(children(src, asm), [src.replace("sub_08020D3C(arg0, temp_r1)", "((void (*)()) (temp_r1))(arg0)")]);
+        let three = "void f(Obj *self, s32 a, s32 b) {\n    if (self->unk8 != 0) {\n        sub_08020D44(self, a, b, self->unk8);\n    }\n}\n";
+        let asm = "ldr r3, [r0, #0x8]\n\tcmp r3, #0\n\tbeq _1\n\tbl sub_08020D44\n_1:\n";
+        assert_eq!(children(three, asm), [three.replace("sub_08020D44(self, a, b, self->unk8)", "((void (*)()) (self->unk8))(self, a, b)")]);
+        // spelled by the thunk's name, a plain load is enough
+        let src = "void f(Obj *self) {\n    _call_via_r1(self, self->unk4);\n}\n";
+        let out = children(src, "push {lr}\n\tldr r1, [r0, #0x4]\n\tbl _call_via_r1\n");
+        assert_eq!(out, [src.replace("_call_via_r1(self, self->unk4)", "((void (*)()) (self->unk4))(self)")]);
+    }
+
+    #[test]
+    fn calls_only_through_what_the_register_holds() {
+        // two fields stored from r1 one after the other: the call is through the second, never the first or a guard
+        let src = "void f(void *arg0) {\n    if (g() != 0) {\n        M2C_FIELD(arg0, s32 *, 0x24) = &sub_0800BD7C;\n        M2C_FIELD(arg0, s32 *, 0x20) = &sub_08009A10;\n        sub_08020D3C(arg0);\n    }\n}\n";
+        let asm = "push {r4, lr}\n\tadds r4, r0, #0x0\n\tbl g\n\tcmp r0, #0x00\n\tbeq _2\n\tldr r0, _3 @ =0x0800BD7D\n\tstr r0, [r4, #0x24]\n\tldr r1, _4 @ =0x08009A11\n\tstr r1, [r4, #0x20]\n\tadds r0, r4, #0x0\n\tbl sub_08020D3C\n_2:\n";
+        assert_eq!(children(src, asm), [src.replace("sub_08020D3C(arg0)", "((void (*)()) (M2C_FIELD(arg0, s32 *, 0x20)))(arg0)")]);
+        // the condition tests another field than the register holds
+        let other = "void f(void *arg0) {\n    if (M2C_FIELD(arg0, s32 *, 0x28) != 0) {\n        sub_08020D3C(arg0);\n    }\n}\n";
+        assert!(children(other, GUARDED).is_empty());
     }
 
     #[test]
     fn calls_what_the_statement_before_stored() {
         let src = "void f(Rec *self) {\n    if (g() != 0) {\n        self->a = &x;\n        self->b = &y;\n        sub_08020D3C(self);\n    }\n}\n";
-        let asm = "bl g\n\tcmp r0, #0x00\n\tbeq _1\n\tstr r0, [r4, #0x24]\n\tstr r1, [r4, #0x20]\n\tadds r0, r4, #0x0\n\tbl sub_08020D3C\n_1:\n";
-        let out = variants(&cs(src), &cs("f"), &cs(asm));
-        assert_eq!(out.len(), 2);
-        assert!(s(&out[0].1).contains("((void (*)()) (self->b))(self);"));
-        assert!(s(&out[1].1).contains("((void (*)()) (self->a))(self);"));
+        let asm = "adds r4, r0, #0\n\tbl g\n\tcmp r0, #0x00\n\tbeq _1\n\tstr r0, [r4, #0x24]\n\tldr r1, =sub_08000100\n\tstr r1, [r4, #0x20]\n\tadds r0, r4, #0x0\n\tbl sub_08020D3C\n_1:\n";
+        assert_eq!(children(src, asm), [src.replace("sub_08020D3C(self)", "((void (*)()) (self->b))(self)")]);
     }
 
     #[test]
-    fn keeps_a_used_result_and_needs_the_evidence() {
-        let src = "s32 f(void *p) {\n    s32 r = 0;\n    if (*(s32 *)p) r = sub_08020D40(p);\n    return r;\n}\n";
-        let asm = "ldr r2, [r0]\n\tcmp r2, #0\n\tbeq _1\n\tbl sub_08020D40\n_1:\n";
-        // an assignment is not the first statement of the `if`, and nothing is stored before it
-        assert!(variants(&cs(src), &cs("f"), &cs(asm)).iter().all(|(_, t)| s(t).contains("(s32 (*)())")));
-        let plain = "adds r0, r4, #0x0\n\tbl sub_08020D40\n";
-        assert!(variants(&cs(src), &cs("f"), &cs(plain)).is_empty());
-        let overwritten = "ldr r0, [r4]\n\tcmp r0, #0\n\tbeq _1\n\tadds r0, r4, #0x0\n\tbl sub_08020D40\n_1:\n";
-        assert!(variants(&cs(src), &cs("f"), &cs(overwritten)).is_empty());
+    fn leaves_ordinary_calls_alone() {
+        let src = "void f(Rec *self) {\n    self->m10 = 8;\n    sub_08000200(self);\n}\n";
+        assert!(children(src, "movs r1, #8\n\tstrb r1, [r0, #0x10]\n\tbl sub_08000200\n").is_empty());
+        // a word that is no code address, copied from field to field
+        assert!(children(src, "ldr r1, [r0, #4]\n\tstr r1, [r0, #0x10]\n\tbl sub_08000200\n").is_empty());
+        // a byte tested before the call
+        assert!(children(src, "ldrb r1, [r0, #4]\n\tcmp r1, #0\n\tbeq _1\n\tbl sub_08000200\n_1:\n").is_empty());
+        let plain = "adds r0, r4, #0x0\n\tbl sub_08000200\n";
+        assert!(children(src, plain).is_empty());
+        let overwritten = "ldr r0, [r4]\n\tcmp r0, #0\n\tbeq _1\n\tadds r0, r4, #0x0\n\tbl sub_08000200\n_1:\n";
+        assert!(children(src, overwritten).is_empty());
+    }
+
+    #[test]
+    fn tells_a_guarded_ordinary_call_from_a_guarded_thunk() {
+        let src = "void f(void *arg0) {\n    if (arg0 != 0) {\n        sub_08000200(arg0, 0x38);\n    }\n}\n";
+        // a variable kept in a saved register, a high register copied down to compare, a shifted bit
+        assert!(children(src, "adds r4, r0, #0\n\tcmp r4, #0\n\tbeq _1\n\tmovs r1, #0x38\n\tbl sub_08000200\n_1:\n").is_empty());
+        assert!(children(src, "mov r1, r8\n\tcmp r1, #0\n\tbeq _1\n\tbl sub_08000200\n_1:\n").is_empty());
+        assert!(children(src, "lsls r3, r3, #0x1f\n\tcmp r3, #0\n\tbeq _1\n\tbl sub_08000200\n_1:\n").is_empty());
+        // a saved register read for the test carries the pointer
+        let four = "void f(Obj *self) {\n    if (self->unk0 != 0) {\n        sub_08020D48(self);\n    }\n}\n";
+        let asm = "adds r5, r0, #0\n\tldr r4, [r5, #0]\n\tcmp r4, #0\n\tbeq _1\n\tadds r0, r5, #0\n\tbl sub_08020D48\n_1:\n";
+        assert_eq!(children(four, asm), [four.replace("sub_08020D48(self)", "((void (*)()) (self->unk0))(self)")]);
+        // a callee whose matched C is known is a function, whatever stands before the call
+        let src = "void f(void *arg0) {\n    M2C_FIELD(arg0, s32 *, 0x20) = &sub_08007244;\n    sub_08002D34();\n}\n";
+        let asm = "ldr r1, _2 @ =0x08007245\n\tstr r1, [r0, #0x20]\n\tbl sub_08002D34\n";
+        assert!(!children(src, asm).is_empty());
+        assert!(variants(&cs(src), &cs("f"), &cs(asm), &cs("void sub_08002D34(void) {\n}")).is_empty());
+    }
+
+    #[test]
+    fn keeps_a_used_result_and_reads_a_fixed_address() {
+        let src = "s32 f(void *p) {\n    s32 r = 0;\n    if (*(s32 *)0x03000B40 != 0) {\n        r = sub_08020D3C(p);\n    }\n    return r;\n}\n";
+        let asm = "ldr r1, _2 @ =0x03000B40\n\tldr r1, [r1, #0x00]\n\tcmp r1, #0\n\tbeq _1\n\tbl sub_08020D3C\n_1:\n";
+        // an assignment is not the first statement of the `if`
+        assert!(children(src, asm).is_empty());
+        let first = "void f(void *p) {\n    if (*(s32 *)0x03000B40 != 0) {\n        sub_08020D3C(p);\n    }\n}\n";
+        assert_eq!(children(first, asm), [first.replace("sub_08020D3C(p)", "((void (*)()) (*(s32 *)0x03000B40))(p)")]);
+        // a callback parameter in r0
+        let src = "s32 f(void (*cb)(void)) {\n    return _call_via_r0(cb);\n}\n";
+        assert_eq!(children(src, "push {lr}\n\tbl _call_via_r0\n"), [src.replace("_call_via_r0(cb)", "((s32 (*)()) (cb))()")]);
     }
 }

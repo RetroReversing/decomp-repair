@@ -43,6 +43,10 @@ pub fn find_ident(line: &str, v: &str) -> Vec<usize> {
     let mut out = vec![];
     let b = line.as_bytes();
     let mut from = 0;
+    // an empty name (a declaration line ending in `*`) is nowhere: it matches at every offset, past the end too
+    if v.is_empty() {
+        return out;
+    }
     while let Some(k) = line[from..].find(v) {
         let at = from + k;
         let before = at == 0 || !word(b[at - 1] as char);
@@ -51,7 +55,7 @@ pub fn find_ident(line: &str, v: &str) -> Vec<usize> {
         if before && after {
             out.push(at);
         }
-        from = at + v.len().max(1);
+        from = at + v.len();
     }
     out
 }
@@ -153,4 +157,16 @@ pub fn fresh(lines: &[String], stem: &str) -> String {
 
 pub fn indent(line: &str) -> String {
     line.chars().take_while(|c| c.is_whitespace()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_name_is_nowhere() {
+        assert!(find_ident("    s32 value *;", "").is_empty());
+        assert!(declared(&["    s32 value *;".to_string()], "").is_none());
+        assert_eq!(find_ident("a = ab + a;", "a"), [0, 9]);
+    }
 }
