@@ -15,6 +15,7 @@ RUST_ONLY_MODULES = (
     "constant_store_local",
     "constant_operand_local",
     "indirect_call_passthrough",
+    "arm_call_veneer_indirect",
     "else_single_arm_swap",
     "constant_condition_local",
     "compound_compare_constant_local",
