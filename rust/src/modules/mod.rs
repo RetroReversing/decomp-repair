@@ -1271,6 +1271,7 @@ pub mod parameter_copy_drop_repairs;
 pub mod parameter_mask_drop_repairs;
 pub mod parameter_shape_repairs;
 pub mod parameter_test_scope;
+pub mod passthrough_argument_repairs;
 pub mod path_copy_hoist;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
@@ -3132,6 +3133,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("parameter_mask_drop_repairs.") { parameter_mask_drop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("parameter_shape_repairs.") { parameter_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("parameter_test_scope.") { parameter_test_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("passthrough_argument_repairs.") { passthrough_argument_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("path_copy_hoist.") { path_copy_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pattern_repairs.") { pattern_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("permuter_focus_lines.") { permuter_focus_lines::dispatch(name, args) } else { None })
