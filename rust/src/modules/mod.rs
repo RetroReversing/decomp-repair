@@ -642,6 +642,7 @@ pub mod global_identity_repairs;
 pub mod global_index_staged;
 pub mod global_offset_records;
 pub mod global_offset_symbol;
+pub mod global_pointer_local_repairs;
 pub mod global_pointer_record;
 pub mod global_pointer_run_repairs;
 pub mod global_pointer_site_local;
@@ -2644,6 +2645,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_index_staged.") { global_index_staged::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_offset_records.") { global_offset_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_offset_symbol.") { global_offset_symbol::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_pointer_local_repairs.") { global_pointer_local_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_pointer_record.") { global_pointer_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_pointer_run_repairs.") { global_pointer_run_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_pointer_site_local.") { global_pointer_site_local::dispatch(name, args) } else { None })
