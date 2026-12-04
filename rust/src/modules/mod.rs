@@ -1515,6 +1515,7 @@ pub mod scoped_cursor_entry;
 pub mod scoped_global_reset;
 pub mod scoped_phase_initializer;
 pub mod scoped_slot_base;
+pub mod scratch_frame_array;
 pub mod scratch_frame_records;
 pub mod sdk_audio_driver_calls;
 pub mod sdk_io_repairs;
@@ -3460,6 +3461,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("scoped_global_reset.") { scoped_global_reset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scoped_phase_initializer.") { scoped_phase_initializer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scoped_slot_base.") { scoped_slot_base::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("scratch_frame_array.") { scratch_frame_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("scratch_frame_records.") { scratch_frame_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sdk_audio_driver_calls.") { sdk_audio_driver_calls::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sdk_io_repairs.") { sdk_io_repairs::dispatch(name, args) } else { None })
