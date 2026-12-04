@@ -1,0 +1,200 @@
+//! Rust-only repair: a value just stored to a field, used again in a later computation, written as a read of that
+//! field (`W(h,8) = n0; ... b = a + n0 * 0x58;` -> `b = a + W(h,8) * 0x58;`).
+//!
+//! Both read the same value, but GCC's CSE (2.8.1: every store through a varying address drops the memory
+//! equivalences of other pointer-based fields) turns the field read into a load or a fresh copy of the stored
+//! register, a pseudo of its own, where the variable spelling adds one more reference to the long-lived variable. Its
+//! priority, and so which saved register it gets, moves with that reference: a 1,440-instruction SN GCC 2.8.1 N64
+//! byte-swapping loader kept its record counts in $s0/$s2 and copied them (`move $v1, $s0`) for the record-size
+//! multiplies only when the multiplies read the header fields (1175 -> 925 with both, 985 with one). Offered for
+//! each later top-level assignment to a local that reads the variable, and once with every such read rewritten,
+//! when neither the variable nor the field is written in between. Proposals; the byte judge decides.
+use super::{cs, RustRepairMeta};
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "stored_field_reread",
+    families: &["stored_field_reread"],
+    needs: &["source", "name"],
+    order: 94,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+type Text = Vec<char>;
+const FAMILY: &str = "stored_field_reread";
+const LIMIT: usize = 8;
+
+fn ok(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || c == b'_'
+}
+
+fn word_at(s: &str, i: usize, w: &str) -> bool {
+    let b = s.as_bytes();
+    s[i..].starts_with(w) && (i == 0 || !ok(b[i - 1])) && (i + w.len() >= b.len() || !ok(b[i + w.len()]))
+}
+
+fn positions(s: &str, w: &str) -> Vec<usize> {
+    (0..s.len()).filter(|&i| s.is_char_boundary(i) && word_at(s, i, w)).collect()
+}
+
+fn is_ident(s: &str) -> bool {
+    let mut c = s.chars();
+    matches!(c.next(), Some(ch) if ch.is_ascii_alphabetic() || ch == '_') && c.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+}
+
+/// `lhs = rhs;` split at the top-level `=` (not `==`, `<=`, `+=` ...).
+fn assignment(t: &str) -> Option<(&str, &str)> {
+    let t = t.strip_suffix(';')?;
+    let b = t.as_bytes();
+    let mut depth = 0i32;
+    for i in 0..b.len() {
+        match b[i] {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth -= 1,
+            b'=' if depth == 0 => {
+                let prev = if i > 0 { b[i - 1] } else { b' ' };
+                let next = if i + 1 < b.len() { b[i + 1] } else { b' ' };
+                if next == b'=' || b"=!<>+-*/%&|^".contains(&prev) {
+                    return None;
+                }
+                return Some((t[..i].trim(), t[i + 1..].trim()));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn is_field(lhs: &str) -> bool {
+    !is_ident(lhs) && (lhs.contains('(') || lhs.contains('[') || lhs.contains("->") || lhs.starts_with('*'))
+}
+
+pub fn variants(source: &[char], _name: &[char]) -> Vec<(Text, Text)> {
+    let text: String = source.iter().collect();
+    let lines: Vec<String> = text.split('\n').map(str::to_string).collect();
+    let mut depth = 0i32;
+    let mut dep = Vec::new();
+    for l in &lines {
+        dep.push(depth);
+        depth += l.matches('{').count() as i32 - l.matches('}').count() as i32;
+    }
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for s in 0..lines.len() {
+        if dep[s] != 1 {
+            continue;
+        }
+        let Some((lhs, v)) = assignment(lines[s].trim()) else { continue };
+        if !is_field(lhs) || !is_ident(v) || seen.iter().any(|x| x == v) {
+            continue;
+        }
+        seen.push(v.to_string());
+        let mut uses: Vec<usize> = Vec::new();
+        for u in s + 1..lines.len() {
+            let l = lines[u].trim();
+            if dep[u] != 1 || l.contains('{') || l.contains('}') {
+                break;
+            }
+            let Some((dst, rhs)) = assignment(l) else { continue };
+            if dst == v || dst == lhs || dst.contains(v) && !is_ident(dst) {
+                break;
+            }
+            if l.contains(&format!("{v}++")) || l.contains(&format!("{v} +=")) || l.contains(&format!("{v} -=")) {
+                break;
+            }
+            if is_ident(dst) && !positions(rhs, v).is_empty() && rhs != v {
+                uses.push(u);
+            }
+        }
+        let rewrite = |chosen: &[usize]| -> String {
+            let mut new = lines.clone();
+            for &u in chosen {
+                let l = &new[u];
+                let eq = l.find('=').unwrap();
+                let mut tail = String::new();
+                let r = &l[eq..];
+                let mut i = 0;
+                while i < r.len() {
+                    if r.is_char_boundary(i) && word_at(r, i, v) {
+                        tail.push_str(lhs);
+                        i += v.len();
+                    } else {
+                        let ch = r[i..].chars().next().unwrap();
+                        tail.push(ch);
+                        i += ch.len_utf8();
+                    }
+                }
+                new[u] = format!("{}{}", &l[..eq], tail);
+            }
+            new.join("\n")
+        };
+        for &u in &uses {
+            out.push((cs(FAMILY), cs(&rewrite(&[u]))));
+        }
+        if uses.len() > 1 {
+            out.push((cs(FAMILY), cs(&rewrite(&uses))));
+        }
+        if out.len() >= LIMIT {
+            break;
+        }
+    }
+    // one child with every variable's reads rewritten together (the loader needed two variables at once)
+    let mut all = text.clone();
+    let mut any = 0;
+    for (_, child) in out.iter() {
+        let c: String = child.iter().collect();
+        if c.lines().count() == all.lines().count() {
+            let merged: Vec<String> = all
+                .split('\n')
+                .zip(c.split('\n'))
+                .zip(text.split('\n'))
+                .map(|((a, b), o)| if b != o { b.to_string() } else { a.to_string() })
+                .collect();
+            all = merged.join("\n");
+            any += 1;
+        }
+    }
+    if any > 1 && !out.iter().any(|(_, c)| c.iter().collect::<String>() == all) {
+        out.push((cs(FAMILY), cs(&all)));
+    }
+    out.truncate(LIMIT + 1);
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    if name != "stored_field_reread.variants" || a.len() < 2 {
+        return None;
+    }
+    let v = variants(&text(a[0]), &text(a[1]));
+    Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = "void func(u8 *h) {\n    u32 n0, n1;\n    u8 *a, *b, *c;\n    n0 = swap(W(h,8));\n    n1 = swap(W(h,0xC));\n    W(h,8) = n0;\n    W(h,0xC) = n1;\n    W(h,0x10) = n0;\n    a = h + 0x20;\n    b = a + n0 * 0x58;\n    c = b + n1 * 0x58;\n    if (n0) {\n        g(n0);\n    }\n}\n";
+
+    fn children(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("func")).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn reads_the_stored_field_back() {
+        let found = children(SOURCE);
+        assert!(found.iter().any(|c| c.contains("    b = a + W(h,8) * 0x58;\n    c = b + n1 * 0x58;")));
+        assert!(found.iter().any(|c| c.contains("    b = a + n0 * 0x58;\n    c = b + W(h,0xC) * 0x58;")));
+        assert!(found.iter().any(|c| c.contains("    b = a + W(h,8) * 0x58;\n    c = b + W(h,0xC) * 0x58;")));
+        // the loop test and the other stores keep the variable
+        assert!(found.iter().all(|c| c.contains("W(h,0x10) = n0;") && c.contains("if (n0) {")));
+    }
+
+    #[test]
+    fn not_after_the_variable_changes() {
+        let changed = SOURCE.replace("    a = h + 0x20;\n", "    n0 = 3;\n    n1 = 4;\n    a = h + 0x20;\n");
+        assert!(children(&changed).is_empty());
+    }
+}

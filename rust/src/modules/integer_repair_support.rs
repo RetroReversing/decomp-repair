@@ -61,6 +61,52 @@ pub fn view(source: &[char], name: &[char]) -> Option<View> {
     Some(View { source: source.to_vec(), clean, opening, end: span_.1 })
 }
 
+/// `view` that also takes a body holding one-line `#define`s and `#undef`s (an agent's `#define spA0 (&img)` beside
+/// its locals):
+/// those lines are blanked in `clean`, so a rewrite matching statements never sees them, and their texts come back
+/// so a rewrite that removes or retypes a local can decline when a macro reads it. Any other directive, or a
+/// continued (`\\`) define, still declines like `view`.
+pub fn view_with_defines(source: &[char], name: &[char]) -> Option<(View, Vec<String>)> {
+    if let Some(part) = view(source, name) {
+        return Some((part, vec![]));
+    }
+    let span_ = find(source, name)?;
+    let mut clean = blank(source);
+    let region = slice(&clean, span_.0, span_.1);
+    let definition = re(&format!(r"\b{}\s*\([^{{}};]*\)\s*{{", escape(name).iter().collect::<String>())).search(region, 0)?;
+    let opening = span_.0 + definition[1].unwrap() - 1;
+    if re(r"::|\b(?:class|template|namespace)\b").search(&clean, 0).is_some() {
+        return None;
+    }
+    let mut defines = Vec::new();
+    let mut at = opening;
+    while at < span_.1 {
+        let stop = (at..span_.1).find(|&k| clean[k] == '\n').unwrap_or(span_.1);
+        let line: String = clean[at..stop].iter().collect();
+        if line.contains('#') {
+            let text: String = source[at..stop].iter().collect();
+            let t = text.trim_start();
+            let plain = t.starts_with("#define ") || t.starts_with("#undef ");
+            if at == opening || !plain || t.trim_end().ends_with('\\') {
+                return None;
+            }
+            defines.push(t.trim_end().to_string());
+            for c in clean[at..stop].iter_mut() {
+                *c = ' ';
+            }
+        }
+        at = stop + 1;
+    }
+    Some((View { source: source.to_vec(), clean, opening, end: span_.1 }, defines))
+}
+
+/// Whether `word` appears as a whole identifier in any of `defines`.
+pub fn defines_mention(defines: &[String], word: &str) -> bool {
+    defines.iter().any(|d| {
+        d.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).skip(2).any(|w| w == word)
+    })
+}
+
 /// `plain_repair_view(source, name, header)`: only source whose lexical reads and names are visible to the rewrite.
 pub fn plain_repair_view(source: &[char], name: &[char], header: &[char]) -> Option<View> {
     let part = view(source, name)?;

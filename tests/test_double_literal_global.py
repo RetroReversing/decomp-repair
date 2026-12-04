@@ -106,3 +106,15 @@ def test_a_global_read_into_a_register_pair_or_an_indexed_table_is_not_a_literal
                                '/* 2 80001002 00220821 */  addu       $at, $at, $v0\n')
     assert not dlg._double_loads('D_800D47F8', indexed)
     assert dlg._double_loads('D_800D47F8', PAIR_ASM)
+
+
+def test_the_combination_takes_every_pool_double_past_the_per_symbol_children():
+    names = [f'D_8000{0x18D8 + 8 * i:04X}' for i in range(12)]
+    source = ''.join(f'extern f64 {n};\n' for n in names) + 'void f(f32 *out) {\n' + ''.join(
+        f'    out[{i}] = (f32) ((f64) out[{i}] * {n});\n' for i, n in enumerate(names)) + '}\n'
+    asm = 'glabel f\n' + ''.join(f'/* 0 0 0 */  lui $at, %hi({n})\n/* 0 0 0 */  ldc1 $fv1, %lo({n})($at)\n'
+                                 for n in names)
+    out = dlg.variants(source, 'f', asm=asm, words={n: HALF for n in names})
+    assert len(out) == dlg.LIMIT + 1
+    combined = out[-1][1]
+    assert all(f'out[{i}] = (f32) ((f64) out[{i}] * 0.5);' in combined for i in range(12))

@@ -1,0 +1,175 @@
+//! pointer_update_load_first: a compound update through a pointer local, with an unrelated statement between the
+//! pointer's assignment and the update, written with the old value read right after the pointer is set:
+//!
+//! ```text
+//! p = &T[i];                   p = &T[i];
+//! G = 1;               ->      old = *p;
+//! *p -= 1;                     G = 1;
+//!                              *p = old - 1;
+//! ```
+//!
+//! The target loads the element before the store in between (`lw` above the `sw` of the global, the decrement after
+//! it). Written as `*p -= 1` after the store, GCC 2.8.1 keeps the load where the source has it: a store to a global
+//! may alias `*p`, so neither cse nor the scheduler lifts the load above it. A 2011-instruction N64 player update (SN
+//! GCC 2.8.1, `-G0 -mips3 -O2 ... -mfp32`) went 480 -> 350 with it (its weapon-count decrement after a flag store).
+//! The new local takes the pointer's pointee type (`s32` when the pointer's declaration is not a plain `T *p;`).
+//! A pointer local that is assigned elsewhere too is first offered with a pointer of its own (`own_ptr`): the
+//! measured step needed both (425 with the shared pointer). Offered for each update with one to four statements between, none of which mentions the pointer or the new local.
+//! Proposals; the byte judge decides.
+use super::integer_repair_support::view;
+use super::{cs, RustRepairMeta};
+
+const FAMILY: &str = "pointer_update_load_first";
+const LOCAL: &str = "old_value";
+const OWN: &str = "own_ptr";
+const LOOKBACK: usize = 4;
+const LIMIT: usize = 12;
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name"],
+    order: 181,
+    lanes: &["beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+fn is_ident(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !s.starts_with(|c: char| c.is_ascii_digit())
+}
+
+fn mentions(s: &str, w: &str) -> bool {
+    let b = s.as_bytes();
+    let wordc = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    s.match_indices(w).any(|(k, _)| (k == 0 || !wordc(b[k - 1])) && (k + w.len() >= b.len() || !wordc(b[k + w.len()])))
+}
+
+/// `*p OP= e;`: (p, OP, e).
+fn update(line: &str) -> Option<(&str, &str, &str)> {
+    let t = line.trim().strip_prefix('*')?.strip_suffix(';')?;
+    for op in ["+", "-", "|", "&", "^"] {
+        if let Some((p, e)) = t.split_once(&format!(" {op}= ")) {
+            if is_ident(p) {
+                return Some((p, op, e));
+            }
+        }
+    }
+    None
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let body: String = part.body().iter().collect();
+    let original: String = source[part.opening + 1..part.end - 1].iter().collect();
+    let lines: Vec<&str> = original.split('\n').collect();
+    let clean: Vec<&str> = body.split('\n').collect();
+    if lines.len() != clean.len() || mentions(&body, LOCAL) {
+        return vec![];
+    }
+    let mut output = Vec::new();
+    for (u, line) in clean.iter().enumerate() {
+        let Some((p, op, e)) = update(line) else { continue };
+        if lines[u].trim() != line.trim() || mentions(e, p) {
+            continue;
+        }
+        let assign = format!("{p} = ");
+        let Some(a) = (u.saturating_sub(LOOKBACK + 1)..u).rev().find(|&k| clean[k].trim().starts_with(&assign)) else { continue };
+        let between: Vec<usize> = (a + 1..u).filter(|&k| !clean[k].trim().is_empty()).collect();
+        if between.is_empty()
+            || between.iter().any(|&k| {
+                let t = clean[k].trim();
+                mentions(t, p) || t.contains('{') || t.contains('}') || !t.ends_with(';') || t.starts_with("goto ") || t.starts_with("return")
+            })
+        {
+            continue;
+        }
+        // the pointee type from `T *p;`
+        let pointee = clean
+            .iter()
+            .filter_map(|l| l.trim().strip_suffix(&format!(" *{p};")).map(str::trim))
+            .find(|t| t.split_whitespace().all(is_ident))
+            .unwrap_or("s32")
+            .to_string();
+        // a pointer local assigned elsewhere too gets one of its own first: its other live range shares its register
+        let shared = clean.iter().enumerate().any(|(k, l)| k != a && l.trim().starts_with(&assign));
+        let mut names = vec![p.to_string()];
+        if shared && !mentions(&body, OWN) {
+            names.insert(0, OWN.to_string());
+        }
+        for q in names {
+            let mut out: Vec<String> = Vec::new();
+            for (k, l) in lines.iter().enumerate() {
+                if k == 1 {
+                    out.push(format!("    {pointee} {LOCAL};"));
+                    if q != p {
+                        out.push(format!("    {pointee} *{q};"));
+                    }
+                }
+                let indent: String = l.chars().take_while(|c| c.is_whitespace()).collect();
+                if k == u {
+                    out.push(format!("{indent}*{q} = {LOCAL} {op} {e};"));
+                    continue;
+                }
+                if k == a {
+                    out.push(l.replacen(&assign, &format!("{q} = "), 1));
+                    out.push(format!("{indent}{LOCAL} = *{q};"));
+                    continue;
+                }
+                out.push(l.to_string());
+            }
+            let mut child: Vec<char> = source[..part.opening + 1].to_vec();
+            child.extend(out.join("\n").chars());
+            child.extend(source[part.end - 1..].iter());
+            output.push((cs(FAMILY), child));
+        }
+        if output.len() >= LIMIT {
+            break;
+        }
+    }
+    output
+}
+
+pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "pointer_update_load_first.variants" if args.len() == 2 => {
+            let children = variants(&text(args[0]), &text(args[1]));
+            Some(list(&children, |(family, child)| tuple(&[s(family), s(child)])))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn texts(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).iter().map(|(_, c)| c.iter().collect()).collect()
+    }
+
+    #[test]
+    fn reads_the_old_value_before_the_store_in_between() {
+        let src = "void f(s32 i) {\n    s16 *p;\n    if (S[i] != 0xD) {\n        p = &C[i];\n        G = 1;\n        *p -= 1;\n    }\n}\n";
+        let t = texts(src);
+        assert_eq!(t, vec!["void f(s32 i) {\n    s16 old_value;\n    s16 *p;\n    if (S[i] != 0xD) {\n        p = &C[i];\n        old_value = *p;\n        G = 1;\n        *p = old_value - 1;\n    }\n}\n".to_string()]);
+    }
+
+    #[test]
+    fn declines_adjacent_updates_and_statements_using_the_pointer() {
+        assert!(texts("void f(s32 i) {\n    s32 *p;\n    p = &C[i];\n    *p += 1;\n}\n").is_empty());
+    }
+
+    #[test]
+    fn gives_a_shared_pointer_its_own_first() {
+        let src = "void f(s32 i) {\n    s32 *p;\n    p = &D[i];\n    *p += 1;\n    p = &C[i];\n    G = 1;\n    *p -= 1;\n}\n";
+        let t = texts(src);
+        assert_eq!(t.len(), 2, "{}", t.join("\n--\n"));
+        assert!(t[0].contains("    s32 old_value;\n    s32 *own_ptr;\n"), "{}", t[0]);
+        assert!(t[0].contains("    own_ptr = &C[i];\n    old_value = *own_ptr;\n    G = 1;\n    *own_ptr = old_value - 1;\n"), "{}", t[0]);
+        assert!(t[1].contains("    p = &C[i];\n    old_value = *p;\n"), "{}", t[1]);
+        assert!(texts("void f(s32 i) {\n    s32 *p;\n    p = &C[i];\n    G = *p;\n    *p += 1;\n}\n").is_empty());
+    }
+}

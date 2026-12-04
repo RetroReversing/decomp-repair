@@ -65,6 +65,29 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
 
         let elem_ty = local_types.get(&temp).map(|s| s.as_str()).unwrap_or("s32");
         if elem_ty == "void" {
+            // Handle `void *temp = *arg; *arg = temp + 4;` with `M2C_FIELD(temp, s32 *, 0)` or `*(s32 *)temp`.
+            let mf0_re = re(&format!(r"(?:M2C_FIELD\(\s*{temp}\s*,\s*s32\s*\*\s*,\s*0\s*\)|\*\s*\(\s*s32\s*\*\s*\)\s*{temp}\b)"));
+            let after_uses: Vec<(usize, usize)> = finditer(&mf0_re, clean, pair_end, part.end)
+                .into_iter()
+                .map(|u| (u[0].unwrap(), u[1].unwrap()))
+                .collect();
+            if !after_uses.is_empty() {
+                let val_name = "__cursor_val";
+                let mut edits: Vec<(usize, usize, Vec<char>)> = vec![
+                    (part.opening + 1, part.opening + 1, cs(&format!("\n    s32 {val_name};"))),
+                    (
+                        pair_start,
+                        pair_end,
+                        cs(&format!(
+                            "{indent}{temp} = *{arg};\n{indent}{val_name} = *(s32 *){temp};\n{indent}*{arg} = {adv_rhs};"
+                        )),
+                    ),
+                ];
+                for (us, ue) in &after_uses {
+                    edits.push((*us, *ue, cs(val_name)));
+                }
+                push(edit(source, &edits));
+            }
             continue;
         }
         // Check that `*temp` or `M2C_FIELD(temp, ..., 0)` is read after `pair_end`.

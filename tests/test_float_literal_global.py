@@ -223,3 +223,15 @@ def test_a_local_assigned_again_is_not_a_holder():
     source = HELD.replace('    return 0;', '    k = 2.0f;\n    return 0;')
     out = [s for _, s in flg.variants(source, 'f', '', HELD_ASM, {'D_80008274': 0x3727C5AC})]
     assert out and not any('o->x100 > 1e-05f' in s for s in out)
+
+
+def test_the_combination_takes_every_pool_float_past_the_per_symbol_children():
+    names = [f'D_8000{0x1880 + 4 * i:04X}' for i in range(12)]
+    source = ''.join(f'extern f32 {n};\n' for n in names) + 'void f(f32 *out) {\n' + ''.join(
+        f'    out[{i}] = {n};\n' for i, n in enumerate(names)) + '}\n'
+    asm = 'glabel f\n' + ''.join(f'/* 0 0 0 */  lui $at, %hi({n})\n/* 0 0 0 */  lwc1 $fv0, %lo({n})($at)\n'
+                                 for n in names)
+    out = flg.variants(source, 'f', asm=asm, words={n: HUNDRED for n in names})
+    assert len(out) == flg.LIMIT + 1
+    combined = out[-1][1]
+    assert all(f'out[{i}] = 100.0f;' in combined for i in range(12))
