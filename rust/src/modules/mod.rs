@@ -36,6 +36,7 @@ pub mod aligned_allocator_request;
 pub mod aligned_relocation_names;
 pub mod aligned_stack_read;
 pub mod allocation_lever_repairs;
+pub mod allocation_repairs;
 pub mod allocation_weight_combination;
 pub mod allocator_call_guards;
 pub mod allocator_shape_repairs;
@@ -382,6 +383,7 @@ pub mod counter_append_scope_repairs;
 pub mod counter_array_push;
 pub mod counter_companion_repairs;
 pub mod counter_derived_loop_offset;
+pub mod counter_derived_offset;
 pub mod counter_increment_split;
 pub mod counter_loop_repairs;
 pub mod counter_offset_local;
@@ -439,6 +441,7 @@ pub mod difflib;
 pub mod direct_mapped_address;
 pub mod direct_relocated_call_base;
 pub mod discarded_result_void;
+pub mod disjoint_local_merge_repairs;
 pub mod disjoint_scalar_merge;
 pub mod dispatch_byte_local;
 pub mod dispatch_fallthrough_switch;
@@ -723,6 +726,7 @@ pub mod guarded_do_to_for;
 pub mod guarded_do_while_for;
 pub mod guarded_do_while_loop;
 pub mod guarded_empty_switch_case;
+pub mod guarded_exit_for_loop;
 pub mod guarded_goto_loop;
 pub mod guarded_increment_sink;
 pub mod guarded_leaf_switch;
@@ -748,6 +752,7 @@ pub mod halfword_sign_repairs;
 pub mod halfword_store_copy;
 pub mod halfword_store_scheduling;
 pub mod halved_halfword_one_word;
+pub mod hand_found_support;
 pub mod hardware_operation_repairs;
 pub mod heap_span_drafts;
 pub mod held_mask_constant;
@@ -1141,6 +1146,7 @@ pub mod measured_kmc_record_reads;
 pub mod measured_kmc_relocated_fields;
 pub mod measured_kmc_relocated_pool;
 pub mod measured_kmc_repeated_reads;
+pub mod measured_kmc_scalar_shapes;
 pub mod measured_kmc_second_call_argument;
 pub mod measured_kmc_split_table_index;
 pub mod measured_kmc_stack_and_call;
@@ -1636,12 +1642,14 @@ pub mod sink_float_constant_past_call;
 pub mod skip_join_loop_wrapper;
 pub mod skipped_register_parameter;
 pub mod slot_helper_repairs;
+pub mod slot_loop_scaffold;
 pub mod slot_row_index;
 pub mod slot_scalar_records;
 pub mod small_data_global_local;
 pub mod smoothing_call_before_read;
 pub mod source_variable_reuse_repairs;
 pub mod spill_array_scalars;
+pub mod spill_shape_repairs;
 pub mod spilled_invariant_repairs;
 pub mod split_accumulator;
 pub mod split_dispatch_zero_case;
@@ -1687,6 +1695,7 @@ pub mod stale_load_reread;
 pub mod stale_symbol_pointer;
 pub mod statement_across_call;
 pub mod statement_fence;
+pub mod statement_group_orders;
 pub mod statement_interleave;
 pub mod statement_macro_expand;
 pub mod statement_scope_weight;
@@ -2035,6 +2044,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("aligned_relocation_names.") { aligned_relocation_names::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aligned_stack_read.") { aligned_stack_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocation_lever_repairs.") { allocation_lever_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("allocation_repairs.") { allocation_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocation_weight_combination.") { allocation_weight_combination::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocator_call_guards.") { allocator_call_guards::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocator_shape_repairs.") { allocator_shape_repairs::dispatch(name, args) } else { None })
@@ -2381,6 +2391,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("counter_array_push.") { counter_array_push::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_companion_repairs.") { counter_companion_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_derived_loop_offset.") { counter_derived_loop_offset::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("counter_derived_offset.") { counter_derived_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_increment_split.") { counter_increment_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_loop_repairs.") { counter_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_offset_local.") { counter_offset_local::dispatch(name, args) } else { None })
@@ -2437,6 +2448,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("direct_mapped_address.") { direct_mapped_address::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("direct_relocated_call_base.") { direct_relocated_call_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("discarded_result_void.") { discarded_result_void::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("disjoint_local_merge_repairs.") { disjoint_local_merge_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("disjoint_scalar_merge.") { disjoint_scalar_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dispatch_byte_local.") { dispatch_byte_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dispatch_fallthrough_switch.") { dispatch_fallthrough_switch::dispatch(name, args) } else { None })
@@ -2721,6 +2733,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guarded_do_while_for.") { guarded_do_while_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_do_while_loop.") { guarded_do_while_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_empty_switch_case.") { guarded_empty_switch_case::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guarded_exit_for_loop.") { guarded_exit_for_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_goto_loop.") { guarded_goto_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_increment_sink.") { guarded_increment_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guarded_leaf_switch.") { guarded_leaf_switch::dispatch(name, args) } else { None })
@@ -2746,6 +2759,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("halfword_store_copy.") { halfword_store_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_store_scheduling.") { halfword_store_scheduling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halved_halfword_one_word.") { halved_halfword_one_word::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("hand_found_support.") { hand_found_support::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hardware_operation_repairs.") { hardware_operation_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("heap_span_drafts.") { heap_span_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("held_mask_constant.") { held_mask_constant::dispatch(name, args) } else { None })
@@ -3137,6 +3151,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_relocated_fields.") { measured_kmc_relocated_fields::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_relocated_pool.") { measured_kmc_relocated_pool::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_repeated_reads.") { measured_kmc_repeated_reads::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_scalar_shapes.") { measured_kmc_scalar_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_second_call_argument.") { measured_kmc_second_call_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_split_table_index.") { measured_kmc_split_table_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_stack_and_call.") { measured_kmc_stack_and_call::dispatch(name, args) } else { None })
@@ -3631,12 +3646,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("skip_join_loop_wrapper.") { skip_join_loop_wrapper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("skipped_register_parameter.") { skipped_register_parameter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("slot_helper_repairs.") { slot_helper_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("slot_loop_scaffold.") { slot_loop_scaffold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("slot_row_index.") { slot_row_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("slot_scalar_records.") { slot_scalar_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("small_data_global_local.") { small_data_global_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("smoothing_call_before_read.") { smoothing_call_before_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("source_variable_reuse_repairs.") { source_variable_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("spill_array_scalars.") { spill_array_scalars::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("spill_shape_repairs.") { spill_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("spilled_invariant_repairs.") { spilled_invariant_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("split_accumulator.") { split_accumulator::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("split_dispatch_zero_case.") { split_dispatch_zero_case::dispatch(name, args) } else { None })
@@ -3682,6 +3699,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stale_symbol_pointer.") { stale_symbol_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_across_call.") { statement_across_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_fence.") { statement_fence::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("statement_group_orders.") { statement_group_orders::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_interleave.") { statement_interleave::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_macro_expand.") { statement_macro_expand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("statement_scope_weight.") { statement_scope_weight::dispatch(name, args) } else { None })
