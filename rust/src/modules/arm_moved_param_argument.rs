@@ -48,7 +48,7 @@ struct Site {
     held: [Option<(usize, bool)>; REGISTERS],
 }
 
-fn register(word: &str) -> Option<usize> {
+pub(super) fn register(word: &str) -> Option<usize> {
     match word {
         "sb" => Some(9),
         "sl" => Some(10),
@@ -62,7 +62,7 @@ fn register(word: &str) -> Option<usize> {
 }
 
 /// The registers of a `{r4-r6, lr}` list.
-fn listed(operands: &str) -> Vec<usize> {
+pub(super) fn listed(operands: &str) -> Vec<usize> {
     let Some(inner) = operands.split_once('{').and_then(|(_, rest)| rest.split_once('}')).map(|p| p.0) else {
         return vec![];
     };
@@ -81,7 +81,7 @@ fn listed(operands: &str) -> Vec<usize> {
 }
 
 /// (op, operands) of an instruction line; `None` for a blank, a directive or the macro that opens the function.
-fn instruction(line: &str) -> Option<(String, String)> {
+pub(super) fn instruction(line: &str) -> Option<(String, String)> {
     let mut code = line.split('@').next().unwrap_or("");
     while let Some(start) = code.find("/*") {
         let end = code[start..].find("*/")?;
@@ -218,7 +218,7 @@ fn widened(kind: &str) -> Option<&'static str> {
 }
 
 /// The number of top-level arguments between a call's parentheses.
-fn arguments(inner: &[char]) -> usize {
+pub(super) fn arguments(inner: &[char]) -> usize {
     if inner.iter().all(|c| c.is_whitespace()) {
         return 0;
     }
