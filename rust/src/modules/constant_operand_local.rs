@@ -6,10 +6,18 @@
 //! of one GBA game it made 10 exact on its own, more with `constant_store_local`.
 //!
 //! One child per `K op x` or `x op K` that is a whole parenthesised expression or right-hand side (x a name, a cast, a
-//! field or a dereference), then one with all of them in a shared local. A result that goes on to a shift, division or
-//! ordered compare is left alone, since the local's signedness would show there.
-use super::integer_repair_support::{edit, view};
-use super::{cs, RustRepairMeta};
+//! field or a dereference), then one with all of them in a shared local. A result that goes on to a right shift,
+//! division or ordered compare is left alone, since the local's signedness would show there.
+//!
+//! In a packed word, `v = (a << 8) | ((K & x) << 10);`, the target loads `a` and shifts it before it builds `K`. The
+//! local alone puts the whole right side in one statement and scores worse than the draft, so each such site also gets
+//! one child with the word written in two steps (`v = (a << 8); v |= ((k = K, k &= x) << 10);`). A 32-instruction
+//! GBA function (`old_agbcc -mthumb-interwork -O2`): 15 as drafted, 90 with the local alone, exact with both.
+use super::integer_repair_support::{edit, view, IDENT};
+use super::or_compound_steps::top_or;
+use super::pattern_repairs::{re, re_m, slice};
+use super::wave3_m_util::{finditer, grp};
+use super::{cs, escape, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "constant_operand_local",
@@ -111,7 +119,7 @@ fn sites(source: &[char], t: &[char], top: usize, end: usize) -> Vec<Site> {
         let (Some(stop), [k]) = (stop, operators.as_slice()) else { continue };
         let after: String = t[stop + 1..end.min(stop + 4)].iter().collect();
         let after = after.trim_start();
-        if !assigned && (after.starts_with(['/', '%', '<', '>'])) {
+        if !assigned && after.starts_with(['/', '%', '<', '>']) && !after.starts_with("<<") {
             continue;
         }
         let (left, right) = (s(&source[open + 1..*k]), s(&source[*k + 1..stop]));
@@ -128,15 +136,69 @@ fn sites(source: &[char], t: &[char], top: usize, end: usize) -> Vec<Site> {
     found
 }
 
+/// The site rewritten to build its result in `name`.
+fn staged(source: &[char], name: &str, site: &Site) -> Text {
+    let body = format!("{name} = {}, {name} {}= {}", site.constant, site.op, site.other);
+    // A parenthesised site keeps its own brackets; a bare right-hand side needs them.
+    cs(&if source[site.at.1] == ')' { body } else { format!("({body})") })
+}
+
+fn declaration(top: usize, name: &str) -> (usize, usize, Text) {
+    (top, top, cs(&format!("\n    s32 {name};")))
+}
+
 fn rewrite(source: &[char], top: usize, name: &str, sites: &[&Site]) -> Text {
-    let mut edits = vec![(top, top, cs(&format!("\n    s32 {name};")))];
+    let mut edits = vec![declaration(top, name)];
     for site in sites {
-        let body = format!("{name} = {}, {name} {}= {}", site.constant, site.op, site.other);
-        // A parenthesised site keeps its own brackets; a bare right-hand side needs them.
-        let wrapped = if source[site.at.1] == ')' { body } else { format!("({body})") };
-        edits.push((site.at.0, site.at.1, cs(&wrapped)));
+        edits.push((site.at.0, site.at.1, staged(source, name, site)));
     }
     edit(source, &edits)
+}
+
+/// The site staged, and the `v = a | b;` statement around it written as `v = other; v |= side;`, the side holding the
+/// site last, so the other operand is computed before the constant is loaded.
+fn in_two_steps(source: &[char], t: &[char], top: usize, end: usize, name: &str, site: &Site) -> Option<Text> {
+    let statement = re_m(&format!(r"^([ \t]*)({IDENT})\s*=(?!=)\s*([^;{{}}]+);"));
+    let found = finditer(&statement, t, top, end)
+        .into_iter()
+        .find(|m| m[6].unwrap() <= site.at.0 && site.at.1 <= m[7].unwrap())?;
+    let (start, stop) = (found[0].unwrap(), found[1].unwrap());
+    // Only a statement of its own: the body of an unbraced `if` cannot become two.
+    if !matches!(t[..start].iter().rev().find(|c| !c.is_whitespace()), Some(';' | '{' | '}')) {
+        return None;
+    }
+    let (es, ee) = (found[6].unwrap(), found[7].unwrap());
+    let (left, right) = top_or(&t[es..ee])?;
+    let variable = grp(t, &found, 2).unwrap();
+    if re(&format!(r"\b{}\b", escape(variable).iter().collect::<String>())).search(&t[es..ee], 0).is_some() {
+        return None;
+    }
+    let bar = es + (es..ee).map(|k| k - es).find(|&k| {
+        t[es + k] == '|' && t[es..es + k].iter().filter(|&&c| c == '(' || c == '[').count()
+            == t[es..es + k].iter().filter(|&&c| c == ')' || c == ']').count()
+    })?;
+    let left_at = es + t[es..bar].iter().position(|c| !c.is_whitespace())?;
+    let right_at = bar + 1 + t[bar + 1..ee].iter().position(|c| !c.is_whitespace())?;
+    let (left_span, right_span) = ((left_at, left_at + left.len()), (right_at, right_at + right.len()));
+    let holds = |span: (usize, usize)| span.0 <= site.at.0 && site.at.1 <= span.1;
+    let (side, other) = if holds(right_span) {
+        (right_span, left_span)
+    } else if holds(left_span) {
+        (left_span, right_span)
+    } else {
+        return None;
+    };
+    let mut built = slice(source, side.0, site.at.0).to_vec();
+    built.extend(staged(source, name, site));
+    built.extend_from_slice(slice(source, site.at.1, side.1));
+    let indent: String = grp(t, &found, 1).unwrap().iter().collect();
+    let variable: String = variable.iter().collect();
+    let text = format!(
+        "{indent}{variable} = {};\n{indent}{variable} |= {};",
+        s(slice(source, other.0, other.1)),
+        s(&built)
+    );
+    Some(edit(source, &[declaration(top, name), (start, stop, cs(&text))]))
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
@@ -152,6 +214,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     if found.len() > 1 && !nested {
         out.push((cs(FAMILY), rewrite(source, top, &local, &found.iter().collect::<Vec<_>>())));
     }
+    out.extend(found.iter().take(LIMIT).filter_map(|site| in_two_steps(source, t, top, end, &local, site)).map(|child| (cs(FAMILY), child)));
     out
 }
 
@@ -186,6 +249,26 @@ mod tests {
     fn brackets_a_bare_right_hand_side_over_a_field() {
         let out = run("void f(void *p) {\n    s32 x;\n    x = -9 & M2C_FIELD(p, u8 *, 0x28);\n}\n");
         assert_eq!(out, vec!["void f(void *p) {\n    s32 opk0_;\n    s32 x;\n    x = (opk0_ = -9, opk0_ &= M2C_FIELD(p, u8 *, 0x28));\n}\n".to_string()]);
+    }
+
+    #[test]
+    fn writes_a_packed_word_in_two_steps_with_the_constants_side_last() {
+        let want = "void f(u8 *p, s32 *o, u8 t) {\n    s32 opk0_;\n    s32 v;\n    v = (p[7] << 8);\n    v |= ((opk0_ = 0xC0, opk0_ &= t) << 0xA);\n    o[0] = v;\n}\n";
+        for packed in ["(p[7] << 8) | ((0xC0 & t) << 0xA)", "((0xC0 & t) << 0xA) | (p[7] << 8)"] {
+            let src = format!("void f(u8 *p, s32 *o, u8 t) {{\n    s32 v;\n    v = {packed};\n    o[0] = v;\n}}\n");
+            let out = run(&src);
+            assert_eq!(out.len(), 2, "{out:?}");
+            assert_eq!(out[1], want);
+        }
+    }
+
+    #[test]
+    fn splits_neither_an_unbraced_body_nor_a_word_that_reads_itself() {
+        for body in ["if (t)\n        v = (t << 8) | ((3 & t) << 2);", "v = (v << 8) | ((3 & t) << 2);"] {
+            let out = run(&format!("void f(u8 t) {{\n    s32 v;\n    {body}\n}}\n"));
+            assert_eq!(out.len(), 1, "{out:?}");
+            assert!(!out[0].contains("|="));
+        }
     }
 
     #[test]
