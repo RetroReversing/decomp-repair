@@ -1599,6 +1599,8 @@ pub mod row_loop_param_copies;
 pub mod row_major_table;
 pub mod row_pointer_inline;
 pub mod row_subscript_repairs;
+pub mod rule_mining;
+pub mod rules;
 pub mod run_weight_scope;
 pub mod running_total_cursor;
 pub mod sampled_phase_axis_stage;
@@ -3678,6 +3680,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("row_major_table.") { row_major_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_pointer_inline.") { row_pointer_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_subscript_repairs.") { row_subscript_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("rule_mining.") { rule_mining::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("rules.") { rules::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("run_weight_scope.") { run_weight_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("running_total_cursor.") { running_total_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sampled_phase_axis_stage.") { sampled_phase_axis_stage::dispatch(name, args) } else { None })
