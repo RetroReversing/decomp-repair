@@ -1,9 +1,0 @@
-measured_byte_loop_key
-direct_relocated_call_base
-measured_case_float_sign
-short_counter_loop_repairs
-signed_switch
-negative_offset_base
-measured_record_pointer_update
-block_local_share
-mips_entry_loops

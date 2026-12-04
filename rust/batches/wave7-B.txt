@@ -1,9 +1,0 @@
-staged_float_negation
-square_in_place
-guard_return_copy_hoist
-or_constant_stage_repairs
-ternary_argument_repairs
-switch_range_trim
-element_update_repairs
-guard_reread_getter
-guarded_pointer_copy
