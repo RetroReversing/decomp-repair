@@ -951,6 +951,7 @@ pub mod loop_global_base;
 pub mod loop_global_bound_member_store;
 pub mod loop_goto_form;
 pub mod loop_goto_form_repairs;
+pub mod loop_guard_counter_compare;
 pub mod loop_guard_pointer_sink;
 pub mod loop_guard_storage_repairs;
 pub mod loop_head_base_set;
@@ -2958,6 +2959,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_global_bound_member_store.") { loop_global_bound_member_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_goto_form.") { loop_goto_form::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_goto_form_repairs.") { loop_goto_form_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_guard_counter_compare.") { loop_guard_counter_compare::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_guard_pointer_sink.") { loop_guard_pointer_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_guard_storage_repairs.") { loop_guard_storage_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_head_base_set.") { loop_head_base_set::dispatch(name, args) } else { None })
