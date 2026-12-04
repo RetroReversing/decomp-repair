@@ -256,6 +256,7 @@ pub mod cast_reads_narrow;
 pub mod chain_arm_check_goto;
 pub mod chain_load_scope;
 pub mod chain_value_stage;
+pub mod chain_weight_scope;
 pub mod chained_assignment_split;
 pub mod chained_identical_arm_flip;
 pub mod channel_status_drafts;
@@ -2284,6 +2285,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("chain_arm_check_goto.") { chain_arm_check_goto::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chain_load_scope.") { chain_load_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chain_value_stage.") { chain_value_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("chain_weight_scope.") { chain_weight_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chained_assignment_split.") { chained_assignment_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chained_identical_arm_flip.") { chained_identical_arm_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("channel_status_drafts.") { channel_status_drafts::dispatch(name, args) } else { None })
