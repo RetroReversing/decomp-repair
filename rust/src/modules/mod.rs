@@ -839,6 +839,7 @@ pub mod leaf_frame_repairs;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
 pub mod likely_branch_cursor;
+pub mod line_scan;
 pub mod linear_subscript_view;
 pub mod linked_list_early_return;
 pub mod list_search_while;
@@ -2773,6 +2774,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("lifetime_donor_ranking.") { lifetime_donor_ranking::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("lifetime_repairs.") { lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("likely_branch_cursor.") { likely_branch_cursor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("line_scan.") { line_scan::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("linear_subscript_view.") { linear_subscript_view::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("linked_list_early_return.") { linked_list_early_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("list_search_while.") { list_search_while::dispatch(name, args) } else { None })
