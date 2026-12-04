@@ -1,1 +1,0 @@
-gbi_macro_commands
