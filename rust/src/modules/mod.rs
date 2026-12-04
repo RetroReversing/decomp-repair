@@ -1023,6 +1023,7 @@ pub mod measured_control_repairs;
 pub mod measured_coordinate_staging;
 pub mod measured_cursor_loop_tail;
 pub mod measured_cursor_publish;
+pub mod measured_cursor_schedule;
 pub mod measured_draft_shapes;
 pub mod measured_event_frame_capture;
 pub mod measured_expression_repairs;
@@ -1595,6 +1596,7 @@ pub mod stack_extent_repairs;
 pub mod stack_io_drafts;
 pub mod stack_locals_one_array;
 pub mod stack_object_size_repairs;
+pub mod stack_read_retry;
 pub mod stack_record_repairs;
 pub mod stack_run_array_repairs;
 pub mod stack_slot_record_copy;
@@ -2944,6 +2946,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_coordinate_staging.") { measured_coordinate_staging::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_cursor_loop_tail.") { measured_cursor_loop_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_cursor_publish.") { measured_cursor_publish::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_cursor_schedule.") { measured_cursor_schedule::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_draft_shapes.") { measured_draft_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_event_frame_capture.") { measured_event_frame_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_expression_repairs.") { measured_expression_repairs::dispatch(name, args) } else { None })
@@ -3515,6 +3518,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stack_io_drafts.") { stack_io_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_locals_one_array.") { stack_locals_one_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_object_size_repairs.") { stack_object_size_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_read_retry.") { stack_read_retry::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_record_repairs.") { stack_record_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_run_array_repairs.") { stack_run_array_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_slot_record_copy.") { stack_slot_record_copy::dispatch(name, args) } else { None })
