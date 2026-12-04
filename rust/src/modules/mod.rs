@@ -1389,6 +1389,7 @@ pub mod postinc_copy_split;
 pub mod postincrement_after_test;
 pub mod preheader_order_repairs;
 pub mod preincrement_before_test;
+pub mod prelude_pointer_inline_repairs;
 pub mod prepared_call_repairs;
 pub mod priority_tie_declaration_order;
 pub mod private_record_padding;
@@ -3337,6 +3338,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("postincrement_after_test.") { postincrement_after_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("preheader_order_repairs.") { preheader_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("preincrement_before_test.") { preincrement_before_test::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("prelude_pointer_inline_repairs.") { prelude_pointer_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("prepared_call_repairs.") { prepared_call_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("priority_tie_declaration_order.") { priority_tie_declaration_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("private_record_padding.") { private_record_padding::dispatch(name, args) } else { None })
