@@ -30,6 +30,7 @@ pub mod adjacent_halfword_fields;
 pub mod affine_operand_repairs;
 pub mod aliased_global_volatile;
 pub mod align_up_steps;
+pub mod aligned_allocator_request;
 pub mod aligned_relocation_names;
 pub mod aligned_stack_read;
 pub mod allocation_lever_repairs;
@@ -1031,6 +1032,7 @@ pub mod measured_ido_byte_cursor;
 pub mod measured_ido_callback_offset;
 pub mod measured_ido_index_update;
 pub mod measured_immediate_repairs;
+pub mod measured_indexed_allocations;
 pub mod measured_indexed_clear;
 pub mod measured_indexed_mode_tail;
 pub mod measured_indirect_self_call;
@@ -1922,6 +1924,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("affine_operand_repairs.") { affine_operand_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aliased_global_volatile.") { aliased_global_volatile::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("align_up_steps.") { align_up_steps::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("aligned_allocator_request.") { aligned_allocator_request::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aligned_relocation_names.") { aligned_relocation_names::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aligned_stack_read.") { aligned_stack_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocation_lever_repairs.") { allocation_lever_repairs::dispatch(name, args) } else { None })
@@ -2920,6 +2923,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_ido_callback_offset.") { measured_ido_callback_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_ido_index_update.") { measured_ido_index_update::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_immediate_repairs.") { measured_immediate_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_indexed_allocations.") { measured_indexed_allocations::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indexed_clear.") { measured_indexed_clear::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indexed_mode_tail.") { measured_indexed_mode_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indirect_self_call.") { measured_indirect_self_call::dispatch(name, args) } else { None })
