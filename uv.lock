@@ -31,7 +31,7 @@ wheels = [
 
 [[package]]
 name = "decomprepair"
-version = "0.6.715"
+version = "0.6.716"
 source = { editable = "." }
 dependencies = [
     { name = "capstone" },
