@@ -227,6 +227,7 @@ pub mod call_tail_store_label;
 pub mod call_temp_load_reuse;
 pub mod call_test_argument_stage;
 pub mod callback_call_through_field;
+pub mod callback_pointer_local;
 pub mod callee_arity_trim;
 pub mod callee_contracts;
 pub mod callee_layout;
@@ -348,6 +349,7 @@ pub mod constant_initializer_staging;
 pub mod constant_into_reading_arm;
 pub mod constant_local_narrow;
 pub mod constant_local_restore;
+pub mod constant_minuend_split;
 pub mod constant_pointer_repairs;
 pub mod constant_store_bracket;
 pub mod constant_store_chain;
@@ -2239,6 +2241,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_temp_load_reuse.") { call_temp_load_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_test_argument_stage.") { call_test_argument_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callback_call_through_field.") { callback_call_through_field::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("callback_pointer_local.") { callback_pointer_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callee_arity_trim.") { callee_arity_trim::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callee_contracts.") { callee_contracts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callee_layout.") { callee_layout::dispatch(name, args) } else { None })
@@ -2360,6 +2363,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("constant_into_reading_arm.") { constant_into_reading_arm::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_local_narrow.") { constant_local_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_local_restore.") { constant_local_restore::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("constant_minuend_split.") { constant_minuend_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_pointer_repairs.") { constant_pointer_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_store_bracket.") { constant_store_bracket::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_store_chain.") { constant_store_chain::dispatch(name, args) } else { None })
