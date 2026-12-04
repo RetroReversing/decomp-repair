@@ -1046,6 +1046,7 @@ pub mod measured_indexed_clear;
 pub mod measured_indexed_mode_tail;
 pub mod measured_indexed_record_layout;
 pub mod measured_indexed_setup;
+pub mod measured_indexed_storage;
 pub mod measured_indirect_command_records;
 pub mod measured_indirect_self_call;
 pub mod measured_interpolation_calls;
@@ -2953,6 +2954,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_indexed_mode_tail.") { measured_indexed_mode_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indexed_record_layout.") { measured_indexed_record_layout::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indexed_setup.") { measured_indexed_setup::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_indexed_storage.") { measured_indexed_storage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indirect_command_records.") { measured_indirect_command_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indirect_self_call.") { measured_indirect_self_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_interpolation_calls.") { measured_interpolation_calls::dispatch(name, args) } else { None })
