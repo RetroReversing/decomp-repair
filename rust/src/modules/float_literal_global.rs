@@ -1,0 +1,334 @@
+//! float_literal_global.py: a float global the function only reads, written as the literal its pool word encodes. Complete.
+//! `literal` formats with Rust's correctly rounded `{:e}` digits to reproduce Python's `%g` and `repr(float)`.
+use super::csource::{blank, splitlines, strip};
+use super::integer_repair_support::{edit, view, View, IDENT};
+use super::pattern_repairs::{finditer, group, re, re_m, rstrip, lstrip, slice, slice_from, Edit};
+use super::wave3_m_util::fullmatch;
+use super::{cs, escape, rx};
+use crate::pyre::IGNORECASE;
+
+type Text = Vec<char>;
+type Spans = Vec<(usize, usize)>;
+
+const FAMILY: &str = "float_literal_global";
+const LIMIT: usize = 8; // symbols with a child of their own; the combination takes every qualifying symbol
+const SCAN: usize = 256; // symbols looked at per function
+const WORD_TYPES: [&str; 6] = ["s32", "u32", "int", "unsigned", "M2C_UNK", "M2C_UNK32"];
+
+fn esc(t: &[char]) -> String {
+    escape(t).iter().collect()
+}
+
+fn txt(t: &[char]) -> String {
+    t.iter().collect()
+}
+
+fn ends_with_any(t: &[char], any: &[&str]) -> bool {
+    any.iter().any(|s| {
+        let s = cs(s);
+        t.len() >= s.len() && t[t.len() - s.len()..] == s[..]
+    })
+}
+
+/// Python `'%.{p}g' % value` for a finite value.
+fn fmt_g(value: f64, p: usize) -> String {
+    let neg = value.is_sign_negative();
+    let abs = value.abs();
+    let sci = format!("{:.*e}", p - 1, abs);
+    let (mant, exp) = sci.split_once('e').unwrap();
+    let x: i32 = exp.parse().unwrap();
+    let body = if x < -4 || x >= p as i32 {
+        let mut m = mant.to_string();
+        if m.contains('.') {
+            m = m.trim_end_matches('0').trim_end_matches('.').to_string();
+        }
+        format!("{m}e{}{:02}", if x < 0 { '-' } else { '+' }, x.abs())
+    } else {
+        let mut f = format!("{:.*}", (p as i32 - 1 - x) as usize, abs);
+        if f.contains('.') {
+            f = f.trim_end_matches('0').trim_end_matches('.').to_string();
+        }
+        f
+    };
+    if neg { format!("-{body}") } else { body }
+}
+
+/// Python `repr(float)`.
+pub fn py_repr(value: f64) -> String {
+    let neg = value.is_sign_negative();
+    let sci = format!("{:e}", value.abs());
+    let (mant, exp) = sci.split_once('e').unwrap();
+    let x: i32 = exp.parse().unwrap();
+    let digits: String = mant.chars().filter(|c| *c != '.').collect();
+    let n = digits.len() as i32;
+    let body = if x < -4 || x >= 16 {
+        let rest = &digits[1..];
+        format!("{}{}{}e{}{:02}", &digits[..1], if rest.is_empty() { "" } else { "." }, rest, if x < 0 { '-' } else { '+' }, x.abs())
+    } else if x >= 0 {
+        if n <= x + 1 {
+            format!("{}{}.0", digits, "0".repeat((x + 1 - n) as usize))
+        } else {
+            format!("{}.{}", &digits[..(x + 1) as usize], &digits[(x + 1) as usize..])
+        }
+    } else {
+        format!("0.{}{}", "0".repeat((-x - 1) as usize), digits)
+    };
+    if neg { format!("-{body}") } else { body }
+}
+
+/// `literal(word)`: the C literal whose f32 has exactly the bits `word`, or `None` when it is not a plausible literal.
+pub fn literal(word: i128) -> Option<String> {
+    if !(0..=0xFFFF_FFFF).contains(&word) {
+        return None;
+    }
+    let word = word as u32;
+    let exponent = ((word >> 23) & 0xFF) as i32;
+    if exponent == 0 || exponent == 0xFF || !(-32 <= exponent - 127 && exponent - 127 < 32) {
+        return None;
+    }
+    let value = f32::from_bits(word) as f64;
+    if !value.is_finite() {
+        return None;
+    }
+    let mut found = None;
+    for digits in 1..10 {
+        let text = fmt_g(value, digits);
+        let back: f64 = text.parse().ok()?;
+        if (back as f32).to_bits() == word {
+            found = Some(text);
+            break;
+        }
+    }
+    let text: f64 = found?.parse().ok()?;
+    let mut text = py_repr(text);
+    if !text.contains('e') && !text.contains('.') {
+        text.push_str(".0");
+    }
+    text.push('f');
+    Some(if text.starts_with('-') { format!("({text})") } else { text })
+}
+
+pub fn declared_float(symbol: &[char], texts: &[&[char]]) -> bool {
+    let mut found = false;
+    let pattern = re_m(&format!(
+        r"^[ \t]*((?:(?:extern|static|const|volatile)[ \t]+)*)({IDENT})[ \t]*(\**)[ \t]*{}[ \t]*(\[[^\]]*\])?[ \t]*(?:=[^;]*)?;", esc(symbol)));
+    for text in texts {
+        let clean = blank(text);
+        for m in finditer(&pattern, &clean, 0, clean.len()) {
+            let ty = txt(group(&clean, &m, 2));
+            let flags = group(&clean, &m, 1);
+            let volatile = flags.split(|c| crate::scan::py_isspace(*c)).any(|w| w == &cs("volatile")[..]);
+            found = (ty == "f32" || ty == "float" || WORD_TYPES.contains(&ty.as_str())) && group(&clean, &m, 3).is_empty() && m[8].is_none() && !volatile;
+        }
+    }
+    found
+}
+
+pub fn float_loads(symbol: &[char], asm: &[char]) -> bool {
+    let mut loads = 0;
+    let s = esc(symbol);
+    let pattern = re(&format!(r"%(?:hi|lo|gp_rel)\(\s*{s}\s*(?:[+-][^)]*)?\)"));
+    let comment = re(r"/\*.*?\*/");
+    let hi = re(r"lui\s+\$at\s*,\s*%hi\(");
+    let at = re(&format!(r"lwc1\s+\$\w+\s*,\s*%lo\(\s*{s}\s*\)\s*\(\s*\$at\s*\)"));
+    let gp = re(&format!(r"lwc1\s+\$\w+\s*,\s*%gp_rel\(\s*{s}\s*\)\s*\(\s*\$gp\s*\)"));
+    for line in splitlines(asm) {
+        if pattern.search(line, 0).is_none() {
+            continue;
+        }
+        let code = strip(&super::wave3_m_util::sub(&comment, &cs(" "), line, 0)).to_vec();
+        if hi.match_at(&code, 0).is_some() {
+            continue;
+        }
+        if at.match_at(&code, 0).is_some() || gp.match_at(&code, 0).is_some() {
+            loads += 1;
+            continue;
+        }
+        return false;
+    }
+    loads > 0
+}
+
+fn ends_amp(before: &[char]) -> bool {
+    before.last() == Some(&'&') && !(before.len() >= 2 && before[before.len() - 2..] == ['&', '&'])
+}
+
+pub fn reads(part: &View, symbol: &[char]) -> Option<Spans> {
+    let mut spans = vec![];
+    let body = &part.clean;
+    let region = slice(body, part.opening, part.end);
+    let after_re = re(r"(?:\+\+|--|\[|\(|\.|->|(?:[-+*/%&|^]|<<|>>)?=(?!=))");
+    for m in re(&format!(r"(?<![\w.]){}\b", esc(symbol))).find_all(region) {
+        let (start, end) = (part.opening + m[0].unwrap(), part.opening + m[1].unwrap());
+        let before = rstrip(slice(body, 0, start));
+        let after = lstrip(slice_from(body, end));
+        if ends_amp(before) {
+            return None;
+        }
+        if ends_with_any(before, &["->", ".", "++", "--"]) {
+            return None;
+        }
+        if after_re.match_at(after, 0).is_some() {
+            return None;
+        }
+        spans.push((start, end));
+    }
+    if spans.is_empty() { None } else { Some(spans) }
+}
+
+fn address_reads(part: &View, symbol: &[char]) -> Option<Spans> {
+    let auto = fullmatch(&[&cs(r"D_([0-9A-Fa-f]{8})")], 0, symbol)?;
+    let hexd: Text = group(symbol, &auto, 1).iter().copied().skip_while(|c| *c == '0').collect();
+    let mut spans = vec![];
+    let body = &part.clean;
+    let pattern = rx(&[&cs(&format!(r"\*\s*\(\s*(?:const\s+)?(?:f32|float)\s*\*\s*\)\s*\(?\s*0[xX]0*{}\b[uU]?\s*\)?", txt(&hexd)))], IGNORECASE);
+    let after_re = re(r"(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))");
+    for m in finditer(&pattern, body, part.opening, part.end) {
+        let (start, mut end) = (m[0].unwrap(), m[1].unwrap());
+        let mut text = body[start..end].to_vec();
+        let count = |t: &[char], c: char| t.iter().filter(|x| **x == c).count();
+        if count(&text, '(') != count(&text, ')') {
+            if text.last() == Some(&')') {
+                end -= 1;
+                text.pop();
+            }
+            if count(&text, '(') != count(&text, ')') {
+                continue;
+            }
+        }
+        let before = rstrip(slice(body, 0, start));
+        let after = lstrip(slice_from(body, end));
+        if ends_amp(before) {
+            return None;
+        }
+        if after_re.match_at(after, 0).is_some() || ends_with_any(before, &["++", "--"]) {
+            return None;
+        }
+        spans.push((start, end));
+    }
+    if spans.is_empty() { None } else { Some(spans) }
+}
+
+fn holder(part: &View, spans: &[(usize, usize)], text: &[char]) -> Option<Vec<Edit>> {
+    let body = &part.clean;
+    let after_re = re(r"(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))");
+    for &(start, end) in spans {
+        let before = slice(body, 0, start);
+        let assign = re(&format!(r"(?:^|[;{{}}])\s*({IDENT})\s*=\s*$")).search(before, 0);
+        let stop = re(r"\s*;").match_at(slice_from(body, end), 0);
+        let (Some(assign), Some(stop)) = (assign, stop) else { continue };
+        let local = group(before, &assign, 1).to_vec();
+        let statement = (assign[2].unwrap(), end + stop[1].unwrap());
+        let region = slice(body, part.opening, part.end);
+        let l = esc(&local);
+        let Some(declaration) = re_m(&format!(r"^[ \t]*(?:f32|float)[ \t]+{l}[ \t]*;[ \t]*\n")).search(region, 0) else { continue };
+        let (dstart, dend) = (part.opening + declaration[0].unwrap(), part.opening + declaration[1].unwrap());
+        let mut reads = vec![];
+        for m in re(&format!(r"(?<![\w.>]){l}\b")).find_all(region) {
+            let at = part.opening + m[0].unwrap();
+            if at == statement.0 {
+                continue;
+            }
+            if dstart <= at && at < dend {
+                continue;
+            }
+            let after = lstrip(slice_from(body, at + local.len()));
+            let prior = rstrip(slice(body, 0, at));
+            if after_re.match_at(after, 0).is_some() || ends_with_any(prior, &["&", "++", "--"]) {
+                return None;
+            }
+            reads.push((at, at + local.len(), text.to_vec()));
+        }
+        if reads.is_empty() {
+            continue;
+        }
+        let src = &part.source;
+        let line = src[..statement.0.min(src.len())].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1);
+        let tail: isize = src.iter().skip(statement.1).position(|c| *c == '\n').map_or(-1, |p| (statement.1 + p) as isize);
+        // `source[a:tail]` with tail == -1 stops one short of the end, as Python's slice does
+        let stop_at = if tail < 0 { src.len().saturating_sub(1) } else { tail as usize };
+        let whole = strip(slice(src, line, statement.0)).is_empty() && strip(slice(src, statement.1, stop_at)).is_empty();
+        let cut = if whole { (line, (tail + 1) as usize) } else { statement };
+        let mut out = reads;
+        out.push((cut.0, cut.1, vec![]));
+        out.push((dstart, dend, vec![]));
+        return Some(out);
+    }
+    None
+}
+
+/// `variants(source, name, header='', asm='', words=None)`; `words` is the caller's dict as ordered pairs.
+pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], words: &[(Text, i128)]) -> Vec<(String, Text)> {
+    if words.is_empty() || asm.is_empty() {
+        return vec![];
+    }
+    let Some(part) = view(source, name) else { return vec![] };
+    let mut outside = blank(slice(source, 0, part.opening));
+    outside.push(' ');
+    outside.extend(blank(slice_from(source, part.end)));
+    let (mut edits, mut holders): (Vec<Vec<Edit>>, Vec<Vec<Edit>>) = (vec![], vec![]);
+    let mut sorted: Vec<&(Text, i128)> = words.iter().collect();
+    sorted.sort_by(|a, b| a.0.cmp(&b.0));
+    sorted.truncate(SCAN);
+    for (symbol, word) in sorted {
+        if fullmatch(&[&cs(IDENT)], 0, symbol).is_none() || symbol == name {
+            continue;
+        }
+        let Some(text) = literal(*word) else { continue };
+        let text = cs(&text);
+        if !float_loads(symbol, asm) {
+            continue;
+        }
+        let cast = address_reads(&part, symbol);
+        let spans = if declared_float(symbol, &[header, source]) { reads(&part, symbol) } else { None };
+        let Some(mut spans) = spans else {
+            if let Some(cast) = cast {
+                edits.push(cast.iter().map(|&(s, e)| (s, e, text.clone())).collect());
+                if let Some(held) = holder(&part, &cast, &text) {
+                    holders.push(held);
+                }
+            }
+            continue;
+        };
+        spans.extend(cast.unwrap_or_default());
+        if let Some(held) = holder(&part, &spans, &text) {
+            holders.push(held);
+        }
+        let uses = re(&format!(r"(?<![\w.]){}\b", esc(symbol))).find_all(&outside).len();
+        let declarations = re_m(&format!(r"^[ \t]*(?:(?:extern|static|const)[ \t]+)*{IDENT}[ \t]+{}[ \t]*;", esc(symbol))).find_all(&outside).len();
+        if uses > declarations {
+            continue;
+        }
+        edits.push(spans.iter().map(|&(s, e)| (s, e, text.clone())).collect());
+    }
+    let mut out: Vec<(String, Text)> = vec![];
+    let mut all: Vec<Text> = edits.iter().take(LIMIT).map(|one| edit(source, one)).collect();
+    all.extend(holders.iter().take(LIMIT).map(|one| edit(source, one)));
+    if edits.len() > 1 {
+        let flat: Vec<Edit> = edits.iter().flatten().cloned().collect();
+        all.push(edit(source, &flat));
+    }
+    for t in all {
+        let item = (FAMILY.to_string(), t);
+        if !out.contains(&item) {
+            out.push(item);
+        }
+    }
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "float_literal_global.variants" => {
+            let words: Vec<(Text, i128)> = if a[4] == "none" {
+                vec![]
+            } else {
+                items(a[4]).iter().map(|p| { let kv = items(p); (text(kv[0]), kv[1].parse().unwrap()) }).collect()
+            };
+            let r = variants(&text(a[0]), &text(a[1]), &text(a[2]), &text(a[3]), &words);
+            Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
+        }
+        _ => None,
+    }
+}

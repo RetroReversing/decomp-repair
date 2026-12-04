@@ -3,7 +3,6 @@ with its flags, so rust/ can be checked against Python's `re` on the library's o
 Writes tools/patterns.tsv: flags<TAB>pattern-as-hex-code-points. Run: python tools/harvest_patterns.py"""
 import ast
 import re
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent

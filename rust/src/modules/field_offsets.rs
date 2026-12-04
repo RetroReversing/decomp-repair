@@ -489,3 +489,53 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         _ => None,
     }
 }
+
+/// `Types(source, header)` for modules that only read a struct's members (statement_slide): `members(name)` is
+/// `Types.struct(name)` as `(member name, has array dimensions, byte size, byte offset)`; `Some(None)` is Python's
+/// `None` (no such or unsizable struct), `None` is "leave to Python" (a dimension this twin does not decide).
+pub struct Layouts(Types);
+
+impl Layouts {
+    pub fn new(source: &[char], header: &[char]) -> Layouts {
+        Layouts(Types::new(source, header))
+    }
+    pub fn members(&mut self, name: &[char]) -> Option<Option<Vec<(Text, bool, i128, i128)>>> {
+        let id = self.0.structure(name, 0)?;
+        Some(id.map(|i| self.0.arena[i].members.iter().map(|m| (m.name.clone(), !m.dims.is_empty(), m.size, m.offset)).collect()))
+    }
+}
+
+/// One member of a struct as `typed_run_slide` reads it: name, array dimensions present, byte size, byte offset.
+pub struct PointerMember { pub name: Text, pub has_dims: bool, pub size: i128, pub offset: i128 }
+
+/// One member of a struct as `stored_constant_operand` reads it.
+pub struct MemberInfo { pub name: Text, pub ctype: Text, pub stars: usize, pub has_dims: bool, pub size: i128 }
+
+impl Layouts {
+    /// `{var: record for var, (record, pointer, array) in _declarations(source, types).items() if pointer and not array}` in
+    /// first-seen order, the records as their members; `None` is "leave to Python".
+    pub fn pointer_records(&mut self, source: &[char]) -> Option<Vec<(Text, Vec<PointerMember>)>> {
+        let found = declarations(source, &mut self.0)?;
+        let mut out = vec![];
+        for (name, (id, pointer, array)) in found {
+            if !pointer || array { continue; }
+            let members = self.0.arena[id].members.iter().map(|m| PointerMember { name: m.name.clone(), has_dims: !m.dims.is_empty(), size: m.size, offset: m.offset }).collect();
+            out.push((name, members));
+        }
+        Some(out)
+    }
+    /// `Types.resolve(ctype)`.
+    pub fn resolve(&self, ctype: &[char]) -> Text { self.0.resolve(ctype) }
+    /// `{var: record for var, (record, _, array) in _declarations(source, types).items() if not array}` in first-seen order;
+    /// `None` is "leave to Python".
+    pub fn pointers(&mut self, source: &[char]) -> Option<Vec<(Text, Vec<MemberInfo>)>> {
+        let found = declarations(source, &mut self.0)?;
+        let mut out = vec![];
+        for (name, (id, _, array)) in found {
+            if array { continue; }
+            let members = self.0.arena[id].members.iter().map(|m| MemberInfo { name: m.name.clone(), ctype: m.ctype.clone(), stars: m.stars, has_dims: !m.dims.is_empty(), size: m.size }).collect();
+            out.push((name, members));
+        }
+        Some(out)
+    }
+}

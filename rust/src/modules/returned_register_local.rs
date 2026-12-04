@@ -20,6 +20,10 @@ fn tx(t: &[char]) -> String {
 fn inset(set: &str, w: &str) -> bool {
     set.split(' ').any(|x| x == w)
 }
+/// `op in flow.CALLS`.
+pub fn is_call(op: &str) -> bool {
+    inset(CALLS, op)
+}
 fn flow(op: &str) -> bool {
     inset(CALLS, op) || inset(CONDITIONAL, op) || inset(JUMPS, op)
 }
@@ -35,7 +39,7 @@ fn qualifier() -> &'static str {
 }
 
 /// `_instructions(asm)`: `(op, args)` rows.
-fn instructions(asm: &[char]) -> Vec<(String, String)> {
+pub fn instructions(asm: &[char]) -> Vec<(String, String)> {
     let line_rx = re(r"^\s*(?:/\*.*?\*/)?\s*(?P<op>[a-z][\w.]*)\s*(?P<args>[^\n]*)$");
     let (gop, gargs) = (line_rx.names["op"], line_rx.names["args"]);
     let mut out = vec![];
@@ -86,7 +90,7 @@ pub fn returned_register(asm: &[char]) -> Option<String> {
     None
 }
 
-fn copied_parameter(asm: &[char], register: &str) -> Option<u32> {
+pub fn copied_parameter(asm: &[char], register: &str) -> Option<u32> {
     let copy = re(&format!(r"\${register}\s*,\s*\$(a[0-3])(?:\s*,\s*\$zero)?"));
     let start = re(&format!(r"\${register}\b"));
     for (op, args) in instructions(asm) {
@@ -108,13 +112,13 @@ fn copied_parameter(asm: &[char], register: &str) -> Option<u32> {
     None
 }
 
-type Vars = Vec<(String, Option<(String, Option<usize>)>)>;
+pub type Vars = Vec<(String, Option<(String, Option<usize>)>)>;
 
 fn join_words(t: &[char]) -> String {
     t.split(|&c| py_isspace(c)).filter(|w| !w.is_empty()).map(tx).collect::<Vec<_>>().join(" ")
 }
 
-fn variables(part: &View, params: &[Text]) -> Vars {
+pub fn variables(part: &View, params: &[Text]) -> Vars {
     let mut found: Vars = vec![];
     let put = |found: &mut Vars, k: String, v: Option<(String, Option<usize>)>| match found.iter_mut().find(|e| e.0 == k) {
         Some(e) => e.1 = v,
@@ -122,7 +126,7 @@ fn variables(part: &View, params: &[Text]) -> Vars {
     };
     let q = qualifier();
     let prx = format!(r"\s*(?P<type>{q}*{IDENT}(?:\s+|\s*(?:\*\s*)+))(?P<name>{IDENT})\s*");
-    let pnames = re(&prx).names;
+    let pnames = re(&prx).names.clone();
     for (index, param) in params.iter().enumerate() {
         if let Some(m) = fullmatch(&[&cs(&prx)], 0, param) {
             put(&mut found, tx(grp(param, &m, pnames["name"]).unwrap()), Some((join_words(grp(param, &m, pnames["type"]).unwrap()), Some(index))));

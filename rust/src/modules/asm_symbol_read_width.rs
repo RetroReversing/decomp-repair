@@ -143,7 +143,7 @@ fn asm_res() -> AsmRes {
 }
 
 /// `_address_widths` (`table_mode` false) and `_table_widths` (`table_mode` true).
-fn register_widths(asm: &[char], table_mode: bool) -> BTreeMap<Text, Text> {
+pub fn register_widths(asm: &[char], table_mode: bool) -> BTreeMap<Text, Text> {
     let r = asm_res();
     let (mut found, mut held): (BTreeMap<Text, Vec<Text>>, Held) = (BTreeMap::new(), Held(vec![]));
     for line in splitlines(asm) {

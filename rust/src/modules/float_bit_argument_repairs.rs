@@ -26,6 +26,9 @@ fn st(t: &[char]) -> String {
 
 /// Python's `repr(float)` for a positive finite value.
 fn py_repr(x: f64) -> String {
+    if x < 0.0 {
+        return format!("-{}", py_repr(-x));
+    }
     let sci = format!("{x:e}");
     let (mant, exp) = sci.split_once('e').unwrap();
     let exp: i64 = exp.parse().unwrap();
@@ -67,7 +70,7 @@ pub fn float_text(bits: u128) -> Option<String> {
 }
 
 /// `_prototypes(clean, span)`.
-fn prototypes(clean: &[char], span: (usize, usize)) -> Vec<(Text, (usize, usize))> {
+pub fn prototypes(clean: &[char], span: (usize, usize)) -> Vec<(Text, (usize, usize))> {
     let mut found: Vec<(Text, Vec<(usize, usize)>)> = vec![];
     let p = re_m(&format!(r"^[ \t]*(?:extern\s+)?(?:{IDENT}[\s*]+)+({IDENT})\s*\(([^;{{}}()]*)\)\s*;"));
     for h in p.find_all(clean) {

@@ -7,19 +7,19 @@ use super::{cs, escape};
 
 type Text = Vec<char>;
 const FAMILY: &str = "parameter_copy_drop";
-const TYPE: &str = r"(?:(?:unsigned|signed|const)\s+)*[A-Za-z_]\w*";
+pub const TYPE: &str = r"(?:(?:unsigned|signed|const)\s+)*[A-Za-z_]\w*";
 
 fn g(t: &[char]) -> String { t.iter().collect() }
 fn strip(t: &[char]) -> &[char] { rstrip(lstrip(t)) }
 
 /// `_norm`.
-fn norm(t: &[char]) -> Text {
+pub fn norm(t: &[char]) -> Text {
     let s = sub(&re(r"\s+"), &cs(" "), t, 0);
     strip(&s).to_vec()
 }
 
 /// `_parameters`: name -> normalised type, a later duplicate replacing the earlier.
-fn parameters(part: &View) -> Vec<(Text, Text)> {
+pub fn parameters(part: &View) -> Vec<(Text, Text)> {
     let head = slice(&part.clean, 0, part.opening);
     let Some(sig) = re(r"\(([^()]*)\)\s*$").search(head, 0) else { return vec![] };
     let mut found: Vec<(Text, Text)> = vec![];

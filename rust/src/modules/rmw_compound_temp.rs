@@ -92,7 +92,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         r"(?P<t>{IDENT})\s*=(?!=)\s*\(\s*(?P=t)\s*&\s*(?P<mask>[^;{{}}|&]+?)\s*\)\s*\|\s*(?P<k>[^;{{}}|&]+?)\s*;"
     ));
     let m3_rx = cs(&format!(r"(?P<lv>[^;{{}}=]+?)\s*=(?!=)\s*(?P<t>{IDENT})\s*;"));
-    let names_of = |p: &Text| crate::pyre::Regex::new(p, 0).unwrap().names;
+    let names_of = |p: &Text| crate::pyre::Regex::new(p, 0).unwrap().names.clone();
     let (nw, no, n1, n2, n3) = (names_of(&word_rx), names_of(&or_rx), names_of(&m1_rx), names_of(&m2_rx), names_of(&m3_rx));
     let mut sites: Vec<Site> = vec![];
     for (block_open, block_close) in pairs {

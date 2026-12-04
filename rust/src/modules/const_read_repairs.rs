@@ -26,7 +26,7 @@ pub fn early_load(asm: &[char]) -> bool {
 }
 
 /// `_written(body, var)`.
-fn written(body: &[char], var: &[char]) -> bool {
+pub fn written(body: &[char], var: &[char]) -> bool {
     let v = txt(&escape(var));
     let s = |p: String| re(&p).search(body, 0).is_some();
     if s(format!(r"M2C_FIELD\(\s*{v}\s*,[^;]*?\)\s*(?:[-+*/|&^]|<<|>>)?=(?!=)")) { return true; }

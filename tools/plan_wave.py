@@ -31,7 +31,7 @@ for m in mods:
     deps[m] = {x for x in d if x in mods and x != m}
 done = {os.path.basename(f)[:-3] for f in glob.glob("../../rust/src/modules/*.rs")} & mods
 stay = {"permuter_clone", "propose", "repair_tokens", "__main__", "__init__", "native_build", "_native_guard", "permuter", "permuter_gen",
-        "permuter_capture", "permuter_dependencies", "permuter_formatting", "permuter_initialization", "permuter_local"}
+        "permuter_capture", "permuter_dependencies", "permuter_formatting", "permuter_initialization", "permuter_local", "_rust_core"}
 assigned = set()  # modules already in a batch file: an agent has them
 for f in (ROOT / "rust" / "batches").glob("*.txt"):
     if not f.name.startswith(wave + "-"):

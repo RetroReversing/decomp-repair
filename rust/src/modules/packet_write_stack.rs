@@ -125,7 +125,7 @@ pub fn rewrite(part: &View, name: &[char], context: &[char], loc: &[(Text, Text)
     if !evidence(&rows) {
         return Ok(None);
     }
-    let names = crate::pyre::Regex::new(&pattern, 0).map_err(|_| ())?.names;
+    let names = crate::pyre::Regex::new(&pattern, 0).map_err(|_| ())?.names.clone();
     let g = |k: &str| grp(body, &m, names[k]).unwrap().to_vec();
     let (queue, channel, data, order, stream) = (g("queue"), g("channel"), g("data"), g("order"), g("stream"));
     let mut types: BTreeMap<Text, Text> = BTreeMap::new();

@@ -13,6 +13,7 @@ import ctypes
 import functools
 import hashlib
 import inspect
+import json
 import os
 import re
 import sys
@@ -144,9 +145,30 @@ def _lib():
     if scan_dispatch is not None:
         scan_dispatch.argtypes = argtypes
         scan_dispatch.restype = ctypes.c_void_p
+    # A library that answers in JSON is read by the C `json` module instead of the character-by-character decoder below,
+    # which took ten times as long as the Rust call on a large result. Older libraries keep the old wire and decoder.
+    json_dispatch = getattr(lib, "decomprepair_dispatch_json", None)
+    if json_dispatch is not None:
+        json_dispatch.argtypes = argtypes
+        json_dispatch.restype = ctypes.c_void_p
+        dispatch = json_dispatch
+        json_scan = getattr(lib, "decomprepair_scan_dispatch_json", None)
+        if json_scan is not None:
+            json_scan.argtypes = argtypes
+            json_scan.restype = ctypes.c_void_p
+            scan_dispatch = json_scan
+        _wire["json"] = True
     free.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
     free.restype = None
     return dispatch, scan_dispatch, free
+
+
+_wire = {"json": False}  # set by `_lib` when the library answers in JSON
+
+
+def _tuple(obj: dict):
+    """`json` object hook: Rust writes a tuple as `{"t": [...]}`, and no list or string becomes an object."""
+    return tuple(obj["t"])
 
 
 def available() -> bool:
@@ -165,6 +187,22 @@ def _unescape_utf8(raw: str) -> str:
     return _RAW_DEC_RE.sub(lambda m: _RAW_DEC_MAP.get(m.group(1), "\\" + m.group(1)), raw)
 
 
+_ESCAPE_REST = tuple((chr(k), v) for k, v in _RAW_ENC.items() if k != ord("\\"))
+
+
+@lru_cache(maxsize=512)
+def _escape(text: str) -> str:
+    """`text` with the characters the wire reserves escaped. `str.translate` with a dict raises and drops a `KeyError` for every
+    distinct character it leaves alone (tens of them a call), so this replaces only what is present, and remembers the answer:
+    the same source goes to many modules in a row."""
+    if "\\" in text:
+        text = text.replace("\\", "\\\\")
+    for char, escaped in _ESCAPE_REST:
+        if char in text:
+            text = text.replace(char, escaped)
+    return text
+
+
 def _enc(a) -> str:
     if a is None:
         return "none"
@@ -173,7 +211,7 @@ def _enc(a) -> str:
     if isinstance(a, int):
         return str(a)
     if isinstance(a, str):
-        return "u:" + a.translate(_RAW_ENC)
+        return "u:" + _escape(a)
     if isinstance(a, (bytes, bytearray)):
         return "[" + ",".join(str(x) for x in a) + "]"
     if isinstance(a, (list, tuple)):
@@ -237,6 +275,8 @@ def _call_fn(fn, free, name: str, args: tuple):
         free(ptr, out_len.value)
     if raw == "ni":
         return NotImplemented
+    if _wire["json"]:
+        return json.loads(raw, object_hook=_tuple)
     return _dec(raw)
 
 

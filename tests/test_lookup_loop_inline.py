@@ -1,5 +1,7 @@
 """A table search that m2c unrolled into goto copies, written once as an inline helper."""
 
+import inspect
+
 from decomprepair import registry
 from decomprepair.lookup_loop_inline import HELPER, PRIVATE, variants
 
@@ -152,4 +154,5 @@ def test_a_name_already_used_gets_another_helper_name():
 
 
 def test_the_family_declares_itself_for_every_caller():
-    assert any(r.variants is variants for r in registry.declared())
+    # the Rust core, when it is built, wraps a declared `variants`: it is still this function underneath
+    assert any(inspect.unwrap(r.variants) is variants for r in registry.declared())

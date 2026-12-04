@@ -10,7 +10,7 @@ type Text = Vec<char>;
 
 const FAMILY: &str = "nonvoid_no_return";
 
-const BRANCHES: [&str; 10] = ["beq", "bne", "beqz", "bnez", "bgez", "bgtz", "blez", "bltz", "bc1f", "bc1t"];
+pub const BRANCHES: [&str; 10] = ["beq", "bne", "beqz", "bnez", "bgez", "bgtz", "blez", "bltz", "bc1f", "bc1t"];
 const WRITERS: [&str; 26] = [
     "lui", "addiu", "addi", "ori", "addu", "add", "or", "move", "li", "andi", "xori", "slti", "sltiu", "slt", "sltu", "subu", "sub", "sll",
     "srl", "sra", "negu", "nor", "and", "xor", "daddiu", "daddu",
@@ -21,9 +21,9 @@ fn in_flow(op: &str) -> bool {
     FLOW_EXTRA.contains(&op) || BRANCHES.contains(&op)
 }
 
-type Item = (String, String);
+pub type Item = (String, String);
 
-fn items(asm: &[char]) -> Vec<Item> {
+pub fn items(asm: &[char]) -> Vec<Item> {
     let row = re(r"^\s*(?:/\*.*?\*/)?\s*([a-z][\w.]*)\s*([^\n]*)$");
     let label = re(r"^\s*([.\w$]+):\s*$");
     let mut out = vec![];
@@ -57,7 +57,7 @@ fn v0_start(args: &str) -> bool {
     re(r"\$v0\b").match_at(&a, 0).is_some()
 }
 
-fn writes_v0(op: &str, args: &str) -> bool {
+pub fn writes_v0(op: &str, args: &str) -> bool {
     WRITERS.contains(&op) && v0_start(args)
 }
 

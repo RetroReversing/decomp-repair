@@ -9,12 +9,13 @@ PRE=$(git rev-parse HEAD)
 git fetch -q ~/RR/dr-agent-$X feat/rust-modules-$X:feat/rust-modules-$X || exit 1
 git merge --no-ff --no-edit feat/rust-modules-$X >/tmp/merge-$X.log 2>&1
 if git status --short | grep -qE "^(UU|AA|DU|UD)"; then
-  git checkout --ours rust/src/modules/mod.rs 2>/dev/null
-  conflicts=$(git status --short | grep -E "^(UU|AA|DU|UD)" | grep -v "rust/src/modules/mod.rs")
-  if [ -n "$conflicts" ]; then echo "UNRESOLVED CONFLICTS:"; echo "$conflicts"; exit 2; fi
+  git checkout --ours rust/src/modules/mod.rs src/decomprepair/bin/rust-modules.txt 2>/dev/null
+  conflicts=$(git status --short | grep -E "^(UU|AA|DU|UD)" | grep -v -e "rust/src/modules/mod.rs" -e "bin/rust-modules.txt")
+  if [ -n "$conflicts" ]; then echo "UNRESOLVED CONFLICTS (merge left in progress; resolve, build, then commit): "; echo "$conflicts"; git merge --abort 2>/dev/null; echo "merge aborted: nothing was committed"; exit 2; fi
 fi
 $PY tools/register_modules.py >/dev/null
 (cd rust && cargo build --offline --release 2>&1 | grep -E "^error" -A6 | head -20)
+if grep -rIl --include=*.rs --include=*.py --include=*.sh "^<<<<<<< " rust/src tests tools src >/dev/null 2>&1; then echo "CONFLICT MARKERS in the tree: refusing to commit"; exit 3; fi
 git add -A && git commit -qm "Merge feat/rust-modules-$X" 2>/dev/null
 # Test the modules this branch added (FULL=1 re-runs everything: do that once per wave).
 if [ "${FULL:-0}" = "1" ]; then
