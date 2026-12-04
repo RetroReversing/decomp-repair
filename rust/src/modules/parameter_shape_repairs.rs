@@ -12,15 +12,15 @@ const MASK_HOIST: &str = "parameter_mask_hoist";
 const FLOAT_PARAM: &str = "float_register_parameter";
 const IDENT: &str = r"[A-Za-z_]\w*";
 
-struct Signature {
-    clean: Text,
-    opening: usize,
-    end: usize,
-    start: usize,
-    paren: usize,
+pub struct Signature {
+    pub clean: Text,
+    pub opening: usize,
+    pub end: usize,
+    pub start: usize,
+    pub paren: usize,
 }
 
-fn signature(source: &[char], name: &[char]) -> Option<Signature> {
+pub fn signature(source: &[char], name: &[char]) -> Option<Signature> {
     let span = find(source, name)?;
     let clean = blank(source);
     let opening = clean[span.0..span.1.min(clean.len())].iter().position(|&c| c == '{').map(|p| p + span.0)?;
@@ -45,7 +45,7 @@ fn signature(source: &[char], name: &[char]) -> Option<Signature> {
 }
 
 /// `(begin, end, type text, name)` of each parameter.
-fn params(clean: &[char], start: usize, paren: usize) -> Vec<(usize, usize, Text, Text)> {
+pub fn params(clean: &[char], start: usize, paren: usize) -> Vec<(usize, usize, Text, Text)> {
     let pr = re(&format!(r"\s*(.*?[\s*])({IDENT})\s*"));
     let mut out = vec![];
     let mut at = start + 1;
