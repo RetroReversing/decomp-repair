@@ -580,6 +580,7 @@ pub mod float_matrix_identity;
 pub mod float_negation_branch_order;
 pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
+pub mod float_prefix_stage;
 pub mod float_product_retarget;
 pub mod float_prototype_repairs;
 pub mod float_pun_depun;
@@ -2579,6 +2580,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_negation_branch_order.") { float_negation_branch_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_cast_order.") { float_negation_cast_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_prefix_stage.") { float_prefix_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_product_retarget.") { float_product_retarget::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_prototype_repairs.") { float_prototype_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pun_depun.") { float_pun_depun::dispatch(name, args) } else { None })
