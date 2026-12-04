@@ -520,6 +520,7 @@ pub mod flag_counter_split;
 pub mod flag_default_else;
 pub mod flag_exit_repairs;
 pub mod flag_local_negated_mask;
+pub mod flag_pair_narrow;
 pub mod flag_positive_and;
 pub mod flag_predicate_inline;
 pub mod flag_returns_repairs;
@@ -616,6 +617,7 @@ pub mod global_byte_run_struct;
 pub mod global_command_run;
 pub mod global_copy_forward;
 pub mod global_element_load_stage;
+pub mod global_field_load_stage;
 pub mod global_guard_load_early;
 pub mod global_identity_repairs;
 pub mod global_index_staged;
@@ -2476,6 +2478,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("flag_default_else.") { flag_default_else::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_exit_repairs.") { flag_exit_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_local_negated_mask.") { flag_local_negated_mask::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("flag_pair_narrow.") { flag_pair_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_positive_and.") { flag_positive_and::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_predicate_inline.") { flag_predicate_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_returns_repairs.") { flag_returns_repairs::dispatch(name, args) } else { None })
@@ -2572,6 +2575,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_command_run.") { global_command_run::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_copy_forward.") { global_copy_forward::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_element_load_stage.") { global_element_load_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_field_load_stage.") { global_field_load_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_guard_load_early.") { global_guard_load_early::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_identity_repairs.") { global_identity_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_index_staged.") { global_index_staged::dispatch(name, args) } else { None })
