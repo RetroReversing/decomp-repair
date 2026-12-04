@@ -1372,6 +1372,7 @@ pub mod ternary_min_max_orientation;
 pub mod ternary_result_branches;
 pub mod tested_load_else_copy;
 pub mod tested_pointer_argument;
+pub mod thunk_call_through_pointer;
 pub mod track_copy_repairs;
 pub mod trailing_call_into_arms;
 pub mod triangle_arm_calls;
@@ -1716,6 +1717,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &swap_temp_batch::REPAIR_META,
         &switch_case_break_to_return::REPAIR_META,
         &table_scan_indexed_for::REPAIR_META,
+        &thunk_call_through_pointer::REPAIR_META,
         &track_copy_repairs::REPAIR_META,
         &trailing_call_into_arms::REPAIR_META,
         &typed_global_array_promote::REPAIR_META,
@@ -3114,6 +3116,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("ternary_result_branches.") { ternary_result_branches::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tested_load_else_copy.") { tested_load_else_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("tested_pointer_argument.") { tested_pointer_argument::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("thunk_call_through_pointer.") { thunk_call_through_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("track_copy_repairs.") { track_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("trailing_call_into_arms.") { trailing_call_into_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("triangle_arm_calls.") { triangle_arm_calls::dispatch(name, args) } else { None })
