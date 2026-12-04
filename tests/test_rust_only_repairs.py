@@ -10,6 +10,7 @@ SRC = pathlib.Path(registry.__file__).parent
 RUST_ONLY_MODULES = (
     "countdown_loop_count_up",
     "ram_address_symbol_inline",
+    "branch_value_loop_test",
     "goto_constant_arm_unmerge",
     "address_store_value_read",
     "arm_moved_param_argument",

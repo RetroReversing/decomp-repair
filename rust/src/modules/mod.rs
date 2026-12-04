@@ -1256,6 +1256,7 @@ pub mod staged_constant_index;
 pub mod staged_countdown_in_place;
 pub mod countdown_loop_count_up;
 pub mod ram_address_symbol_inline;
+pub mod branch_value_loop_test;
 pub mod staged_float_negation;
 pub mod staged_narrow_clamp;
 pub mod staged_narrow_store_repairs;
@@ -1719,6 +1720,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &staged_countdown_in_place::REPAIR_META,
         &countdown_loop_count_up::REPAIR_META,
         &ram_address_symbol_inline::REPAIR_META,
+        &branch_value_loop_test::REPAIR_META,
         &staged_swap32_expression::REPAIR_META,
         &statement_into_next_block::REPAIR_META,
         &statement_shape_repairs::REPAIR_META,
@@ -3015,6 +3017,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("staged_countdown_in_place.") { staged_countdown_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("countdown_loop_count_up.") { countdown_loop_count_up::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ram_address_symbol_inline.") { ram_address_symbol_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("branch_value_loop_test.") { branch_value_loop_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_float_negation.") { staged_float_negation::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_narrow_clamp.") { staged_narrow_clamp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_narrow_store_repairs.") { staged_narrow_store_repairs::dispatch(name, args) } else { None })
