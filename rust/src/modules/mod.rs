@@ -479,6 +479,8 @@ pub mod entry_default_constant_returns;
 pub mod entry_guard_sink;
 pub mod entry_parameter_copy_repairs;
 pub mod entry_pointer_capture;
+pub mod entry_scheduling_scope;
+pub mod entry_scope_split;
 pub mod entry_value_while;
 pub mod entry_web_split;
 pub mod epsilon_predicate_order;
@@ -1200,6 +1202,7 @@ pub mod measured_word_byte_packing;
 pub mod measured_word_drafts;
 pub mod measured_zero_record_pairs;
 pub mod member_address_respell;
+pub mod member_alias_pair;
 pub mod member_array_rows;
 pub mod member_immediate_signedness;
 pub mod member_read_local;
@@ -1384,6 +1387,7 @@ pub mod permuter_macro_effects;
 pub mod phantom_local_repairs;
 pub mod phantom_param_read;
 pub mod phantom_wide_drop;
+pub mod phase_donor_repairs;
 pub mod phase_projection_holders;
 pub mod phase_storage_split_repairs;
 pub mod phase_union_repairs;
@@ -2470,6 +2474,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("entry_guard_sink.") { entry_guard_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_parameter_copy_repairs.") { entry_parameter_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_pointer_capture.") { entry_pointer_capture::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("entry_scheduling_scope.") { entry_scheduling_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("entry_scope_split.") { entry_scope_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_value_while.") { entry_value_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("entry_web_split.") { entry_web_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("epsilon_predicate_order.") { epsilon_predicate_order::dispatch(name, args) } else { None })
@@ -3189,6 +3195,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_word_drafts.") { measured_word_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_zero_record_pairs.") { measured_zero_record_pairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_address_respell.") { member_address_respell::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("member_alias_pair.") { member_alias_pair::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_array_rows.") { member_array_rows::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_immediate_signedness.") { member_immediate_signedness::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_read_local.") { member_read_local::dispatch(name, args) } else { None })
@@ -3373,6 +3380,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("phantom_local_repairs.") { phantom_local_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phantom_param_read.") { phantom_param_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phantom_wide_drop.") { phantom_wide_drop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("phase_donor_repairs.") { phase_donor_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phase_projection_holders.") { phase_projection_holders::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phase_storage_split_repairs.") { phase_storage_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phase_union_repairs.") { phase_union_repairs::dispatch(name, args) } else { None })
