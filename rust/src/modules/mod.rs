@@ -381,6 +381,7 @@ pub mod counter_append_scope_repairs;
 pub mod counter_array_push;
 pub mod counter_companion_repairs;
 pub mod counter_derived_loop_offset;
+pub mod counter_derived_offset;
 pub mod counter_increment_split;
 pub mod counter_loop_repairs;
 pub mod counter_offset_local;
@@ -2372,6 +2373,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("counter_array_push.") { counter_array_push::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_companion_repairs.") { counter_companion_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_derived_loop_offset.") { counter_derived_loop_offset::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("counter_derived_offset.") { counter_derived_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_increment_split.") { counter_increment_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_loop_repairs.") { counter_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counter_offset_local.") { counter_offset_local::dispatch(name, args) } else { None })
