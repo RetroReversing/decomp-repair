@@ -29,6 +29,7 @@ pub mod adjacent_array_store_order;
 pub mod adjacent_cast_store_swap;
 pub mod adjacent_halfword_fields;
 pub mod adjacent_init_swap;
+pub mod adjacent_store_swap;
 pub mod affine_operand_repairs;
 pub mod aliased_global_volatile;
 pub mod align_up_steps;
@@ -2039,6 +2040,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("adjacent_cast_store_swap.") { adjacent_cast_store_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_halfword_fields.") { adjacent_halfword_fields::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_init_swap.") { adjacent_init_swap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("adjacent_store_swap.") { adjacent_store_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("affine_operand_repairs.") { affine_operand_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aliased_global_volatile.") { aliased_global_volatile::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("align_up_steps.") { align_up_steps::dispatch(name, args) } else { None })
