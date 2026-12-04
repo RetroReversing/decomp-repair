@@ -1895,6 +1895,7 @@ pub mod word_low_byte_read;
 pub mod word_pair_doubleword_store;
 pub mod word_symbol_array_index;
 pub mod word_symbol_byte_offset;
+pub mod word_symbol_loop_bases;
 pub mod word_table_pointer_sum;
 pub mod word_temp_block_copy;
 pub mod wrap_reread_member;
@@ -3811,6 +3812,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("word_pair_doubleword_store.") { word_pair_doubleword_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("word_symbol_array_index.") { word_symbol_array_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("word_symbol_byte_offset.") { word_symbol_byte_offset::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("word_symbol_loop_bases.") { word_symbol_loop_bases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("word_table_pointer_sum.") { word_table_pointer_sum::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("word_temp_block_copy.") { word_temp_block_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("wrap_reread_member.") { wrap_reread_member::dispatch(name, args) } else { None })
