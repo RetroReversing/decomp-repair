@@ -395,6 +395,7 @@ pub mod dead_narrow_counter;
 pub mod dead_operand_accumulate;
 pub mod dead_pointer_address_reuse;
 pub mod dead_scratch_reuse;
+pub mod dead_stack_clear_array;
 pub mod debris;
 pub mod debug_assembler_layout;
 pub mod debug_boundary_repairs;
@@ -2326,6 +2327,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("dead_operand_accumulate.") { dead_operand_accumulate::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_pointer_address_reuse.") { dead_pointer_address_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_scratch_reuse.") { dead_scratch_reuse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("dead_stack_clear_array.") { dead_stack_clear_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("debris.") { debris::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("debug_assembler_layout.") { debug_assembler_layout::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("debug_boundary_repairs.") { debug_boundary_repairs::dispatch(name, args) } else { None })
