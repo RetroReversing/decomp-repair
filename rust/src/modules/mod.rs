@@ -855,6 +855,7 @@ pub mod join_skip_width_conflict;
 pub mod join_store_else_copy;
 pub mod join_store_into_leaves;
 pub mod join_store_split_repairs;
+pub mod join_tail_arm_split_repairs;
 pub mod joined_call_arm_split;
 pub mod jutil;
 pub mod kmc_buffer_drafts;
@@ -2883,6 +2884,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("join_store_else_copy.") { join_store_else_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_store_into_leaves.") { join_store_into_leaves::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_store_split_repairs.") { join_store_split_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("join_tail_arm_split_repairs.") { join_tail_arm_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("joined_call_arm_split.") { joined_call_arm_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_buffer_drafts.") { kmc_buffer_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_cartridge_io.") { kmc_cartridge_io::dispatch(name, args) } else { None })
