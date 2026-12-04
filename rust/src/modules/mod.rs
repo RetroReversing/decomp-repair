@@ -1482,6 +1482,7 @@ pub mod register_repairs;
 pub mod register_reuse_repairs;
 pub mod rejected_branch_default;
 pub mod relay_copy_fold;
+pub mod reload_temp_inline;
 pub mod reloaded_global_repairs;
 pub mod relocated_byte_table;
 pub mod relocated_global_update;
@@ -3480,6 +3481,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("register_reuse_repairs.") { register_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rejected_branch_default.") { rejected_branch_default::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relay_copy_fold.") { relay_copy_fold::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reload_temp_inline.") { reload_temp_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reloaded_global_repairs.") { reloaded_global_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relocated_byte_table.") { relocated_byte_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relocated_global_update.") { relocated_global_update::dispatch(name, args) } else { None })
