@@ -742,6 +742,7 @@ pub mod ido_indirect_event;
 pub mod ido_matrix_copy;
 pub mod ido_packed_stack_word;
 pub mod ido_strided_cursor;
+pub mod ido_typed_loops;
 pub mod if_tree_switch_repairs;
 pub mod immediate_scratch_inline;
 pub mod implied_loop_guard;
@@ -2656,6 +2657,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("ido_matrix_copy.") { ido_matrix_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_packed_stack_word.") { ido_packed_stack_word::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_strided_cursor.") { ido_strided_cursor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ido_typed_loops.") { ido_typed_loops::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("if_tree_switch_repairs.") { if_tree_switch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("immediate_scratch_inline.") { immediate_scratch_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("implied_loop_guard.") { implied_loop_guard::dispatch(name, args) } else { None })
