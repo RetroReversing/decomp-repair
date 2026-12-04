@@ -727,6 +727,7 @@ pub mod halfword_store_copy;
 pub mod halfword_store_scheduling;
 pub mod halved_halfword_one_word;
 pub mod hardware_operation_repairs;
+pub mod heap_span_drafts;
 pub mod held_mask_constant;
 pub mod held_symbol_pointer;
 pub mod held_symbol_store_pointer;
@@ -747,9 +748,12 @@ pub mod identity_lifetime_repairs;
 pub mod idle_arm_local_merge;
 pub mod ido_cursor_drafts;
 pub mod ido_indirect_event;
+pub mod ido_mapped_poll;
 pub mod ido_matrix_copy;
 pub mod ido_packed_stack_word;
+pub mod ido_stack_iterators;
 pub mod ido_strided_cursor;
+pub mod ido_switch_reply;
 pub mod ido_typed_loops;
 pub mod if_tree_switch_repairs;
 pub mod immediate_scratch_inline;
@@ -813,6 +817,7 @@ pub mod join_store_split_repairs;
 pub mod joined_call_arm_split;
 pub mod jutil;
 pub mod kmc_buffer_drafts;
+pub mod kmc_cartridge_io;
 pub mod kmc_cast_repairs;
 pub mod kmc_operand_repairs;
 pub mod kmc_type_repairs;
@@ -842,6 +847,7 @@ pub mod leaf_frame_repairs;
 pub mod lifetime_donor_ranking;
 pub mod lifetime_repairs;
 pub mod likely_branch_cursor;
+pub mod line_scan;
 pub mod linear_subscript_view;
 pub mod linked_list_early_return;
 pub mod list_search_while;
@@ -1080,6 +1086,7 @@ pub mod measured_kmc_byte_stride;
 pub mod measured_kmc_call_counter;
 pub mod measured_kmc_call_setup;
 pub mod measured_kmc_call_stores;
+pub mod measured_kmc_carriers;
 pub mod measured_kmc_command;
 pub mod measured_kmc_event_field_order;
 pub mod measured_kmc_event_record;
@@ -1609,7 +1616,9 @@ pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
 pub mod stack_call_output_repairs;
 pub mod stack_extent_repairs;
+pub mod stack_fill_drafts;
 pub mod stack_gap_padding;
+pub mod stack_header_buffer;
 pub mod stack_io_drafts;
 pub mod stack_locals_one_array;
 pub mod stack_object_size_repairs;
@@ -2671,6 +2680,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("halfword_store_scheduling.") { halfword_store_scheduling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halved_halfword_one_word.") { halved_halfword_one_word::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hardware_operation_repairs.") { hardware_operation_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("heap_span_drafts.") { heap_span_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("held_mask_constant.") { held_mask_constant::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("held_symbol_pointer.") { held_symbol_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("held_symbol_store_pointer.") { held_symbol_store_pointer::dispatch(name, args) } else { None })
@@ -2691,9 +2701,12 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("idle_arm_local_merge.") { idle_arm_local_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_cursor_drafts.") { ido_cursor_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_indirect_event.") { ido_indirect_event::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ido_mapped_poll.") { ido_mapped_poll::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_matrix_copy.") { ido_matrix_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_packed_stack_word.") { ido_packed_stack_word::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ido_stack_iterators.") { ido_stack_iterators::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_strided_cursor.") { ido_strided_cursor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ido_switch_reply.") { ido_switch_reply::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_typed_loops.") { ido_typed_loops::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("if_tree_switch_repairs.") { if_tree_switch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("immediate_scratch_inline.") { immediate_scratch_inline::dispatch(name, args) } else { None })
@@ -2756,6 +2769,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("join_store_split_repairs.") { join_store_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("joined_call_arm_split.") { joined_call_arm_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_buffer_drafts.") { kmc_buffer_drafts::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("kmc_cartridge_io.") { kmc_cartridge_io::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_cast_repairs.") { kmc_cast_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_operand_repairs.") { kmc_operand_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_type_repairs.") { kmc_type_repairs::dispatch(name, args) } else { None })
@@ -2785,6 +2799,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("lifetime_donor_ranking.") { lifetime_donor_ranking::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("lifetime_repairs.") { lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("likely_branch_cursor.") { likely_branch_cursor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("line_scan.") { line_scan::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("linear_subscript_view.") { linear_subscript_view::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("linked_list_early_return.") { linked_list_early_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("list_search_while.") { list_search_while::dispatch(name, args) } else { None })
@@ -3022,6 +3037,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_call_counter.") { measured_kmc_call_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_call_setup.") { measured_kmc_call_setup::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_call_stores.") { measured_kmc_call_stores::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_carriers.") { measured_kmc_carriers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_command.") { measured_kmc_command::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_event_field_order.") { measured_kmc_event_field_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_event_record.") { measured_kmc_event_record::dispatch(name, args) } else { None })
@@ -3550,7 +3566,9 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stack_byte_loop_base.") { stack_byte_loop_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_call_output_repairs.") { stack_call_output_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_extent_repairs.") { stack_extent_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_fill_drafts.") { stack_fill_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_gap_padding.") { stack_gap_padding::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_header_buffer.") { stack_header_buffer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_io_drafts.") { stack_io_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_locals_one_array.") { stack_locals_one_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_object_size_repairs.") { stack_object_size_repairs::dispatch(name, args) } else { None })
