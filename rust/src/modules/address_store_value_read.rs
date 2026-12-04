@@ -10,6 +10,11 @@
 //! for a word scalar T: one child per such statement and one with all of them. An array, a pointer or a byte or
 //! halfword global is never rewritten: its address is the value. Neither is a code label (`sub_08016398`), which m2c
 //! declares `extern M2C_UNK` because it only knows the address: reading it would store instructions.
+//!
+//! The reverse for code: m2c declares a function it only sees an address of `extern M2C_UNK sub_08015DD4;`, so a bare
+//! `LV = sub_08015DD4;` stores the first instructions where the game stored the address. Family `code_label_address`
+//! writes `&` there, and on a bare code label passed as a call argument: one child each and one with all. A
+//! 34-instruction GBA function (`old_agbcc -mthumb-interwork -O2`): 200 -> 0.
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, re, slice, Edit};
 use super::wave3_m_util::{grp, rfind_ch, span};
@@ -19,7 +24,7 @@ type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "address_store_value_read",
-    families: &["stored_address_value_read"],
+    families: &["stored_address_value_read", "code_label_address"],
     needs: &["source", "name", "header"],
     order: 1000,
     lanes: &["draft", "beam", "local"],
@@ -37,6 +42,7 @@ fn code_label(symbol: &[char]) -> bool {
 }
 
 const FAMILY: &str = "stored_address_value_read";
+const CODE_FAMILY: &str = "code_label_address";
 const LIMIT: usize = 6;
 const WORD: &str = r"(?:s32|u32|int|unsigned\s+int|M2C_UNK|M2C_UNK32)";
 
@@ -46,6 +52,31 @@ fn is_word(source: &[char], header: &[char], symbol: &[char]) -> bool {
     both.extend_from_slice(header);
     let e: String = escape(symbol).iter().collect();
     re(&format!(r"\bextern\s+{WORD}\s+{e}\s*;")).search(&both, 0).is_some()
+}
+
+/// A bare code label declared as a word, stored or passed where its address belongs: `&` written before it.
+fn code_addresses(source: &[char], clean: &[char], body: (usize, usize), header: &[char]) -> Vec<(Text, Text)> {
+    let store = re(&format!(r"(?<![=!<>+\-*/%&|^])=(?!=)\s*(?:\(\s*{WORD}\s*\)\s*)?(?P<s>{IDENT})\s*;"));
+    let argument = re(&format!(r"(?<=[(,])\s*(?P<s>{IDENT})\s*(?=[,)])"));
+    let mut edits: Vec<Edit> = vec![];
+    for pattern in [&store, &argument] {
+        for hit in finditer(pattern, clean, body.0, body.1) {
+            let (a, b) = span(&hit, 1);
+            let symbol = clean[a..b].to_vec();
+            if !code_label(&symbol) || !is_word(source, header, &symbol) {
+                continue;
+            }
+            let mut taken = vec!['&'];
+            taken.extend(&symbol);
+            edits.push((a, b, taken));
+        }
+    }
+    edits.sort();
+    let mut children: Vec<(Text, Text)> = edits.iter().take(LIMIT).map(|e| (cs(CODE_FAMILY), edit(source, std::slice::from_ref(e)))).collect();
+    if edits.len() > 1 {
+        children.push((cs(CODE_FAMILY), edit(source, &edits)));
+    }
+    children
 }
 
 /// `variants(source, name, header='')`.
@@ -71,6 +102,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     if edits.len() > 1 {
         children.push((cs(FAMILY), edit(source, &edits)));
     }
+    children.extend(code_addresses(source, &part.clean, (part.opening + 1, part.end), header));
     children
 }
 
@@ -113,6 +145,16 @@ mod tests {
             let source = SOURCE.replace("D_800B2FE0", label).replace("extern s32", "extern M2C_UNK");
             assert!(children(&source, "").is_empty());
         }
+    }
+
+    #[test]
+    fn a_bare_code_label_takes_its_address() {
+        let source = "extern M2C_UNK sub_08015DD4;\nvoid push(void **p) {\n    p[0] = sub_08015DD4;\n    g(p, sub_08015DD4);\n    sub_08015DD4(p);\n}\n";
+        let kids = children(source, "");
+        assert_eq!(kids.len(), 3);
+        assert_eq!(kids[0], source.replace("= sub_08015DD4;", "= &sub_08015DD4;"));
+        assert!(kids[2].contains("= &sub_08015DD4;") && kids[2].contains("g(p, &sub_08015DD4);") && kids[2].contains("    sub_08015DD4(p);"));
+        assert!(children(&source.replace("extern M2C_UNK sub_08015DD4;", "void sub_08015DD4(void **);"), "").is_empty());
     }
 
     #[test]
