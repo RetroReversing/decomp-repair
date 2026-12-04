@@ -1580,6 +1580,7 @@ pub mod sdk_shape_repairs;
 pub mod search_exit_loop_repairs;
 pub mod search_loop_field_reload;
 pub mod search_loop_repairs;
+pub mod second_field_read;
 pub mod selected_argument_call_split;
 pub mod self_mask_split;
 pub mod sentinel_countdown_postdec;
@@ -1742,6 +1743,7 @@ pub mod stored_address_write;
 pub mod stored_compare_repairs;
 pub mod stored_constant_operand;
 pub mod stored_field_local_value;
+pub mod stored_field_readback_index;
 pub mod stored_float_zero_repairs;
 pub mod stored_narrow_readback;
 pub mod stored_pointer_read_repairs;
@@ -3590,6 +3592,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("search_exit_loop_repairs.") { search_exit_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("search_loop_field_reload.") { search_loop_field_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("search_loop_repairs.") { search_loop_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("second_field_read.") { second_field_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("selected_argument_call_split.") { selected_argument_call_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("self_mask_split.") { self_mask_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sentinel_countdown_postdec.") { sentinel_countdown_postdec::dispatch(name, args) } else { None })
@@ -3752,6 +3755,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stored_compare_repairs.") { stored_compare_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_constant_operand.") { stored_constant_operand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_field_local_value.") { stored_field_local_value::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stored_field_readback_index.") { stored_field_readback_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_float_zero_repairs.") { stored_float_zero_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_narrow_readback.") { stored_narrow_readback::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_pointer_read_repairs.") { stored_pointer_read_repairs::dispatch(name, args) } else { None })
