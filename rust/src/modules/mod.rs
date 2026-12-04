@@ -121,6 +121,7 @@ pub mod bit_predicate_repairs;
 pub mod bit_role_repairs;
 pub mod bitfield_member_clear;
 pub mod bitwise_condition_local;
+pub mod block_accumulator_repairs;
 pub mod block_extract_sink;
 pub mod block_held_pointer;
 pub mod block_local_share;
@@ -2148,6 +2149,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("bit_role_repairs.") { bit_role_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bitfield_member_clear.") { bitfield_member_clear::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bitwise_condition_local.") { bitwise_condition_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("block_accumulator_repairs.") { block_accumulator_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_extract_sink.") { block_extract_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_held_pointer.") { block_held_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_local_share.") { block_local_share::dispatch(name, args) } else { None })
