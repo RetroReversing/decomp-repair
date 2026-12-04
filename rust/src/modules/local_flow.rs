@@ -548,7 +548,7 @@ fn has_ident(t: &[char]) -> bool {
     t.iter().any(|&c| c.is_ascii_alphabetic() || c == '_')
 }
 
-fn function_volatile(part: &View) -> Text {
+pub fn function_volatile(part: &View) -> Text {
     let region = &part.clean[part.opening..part.end.min(part.clean.len())];
     let cast = rx(&[&cs(r"\(\s*volatile\s+(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\*+\s*\)")], 0);
     let mut out = vec![];

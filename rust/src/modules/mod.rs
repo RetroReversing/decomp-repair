@@ -673,6 +673,7 @@ pub mod global_store_counter_stage;
 pub mod global_store_forward;
 pub mod global_store_repairs;
 pub mod global_test_value_local;
+pub mod goto_arm_label_copy;
 pub mod goto_arm_tail_inline;
 pub mod goto_end_tail_copy;
 pub mod goto_found_walk;
@@ -859,6 +860,7 @@ pub mod join_skip_width_conflict;
 pub mod join_store_else_copy;
 pub mod join_store_into_leaves;
 pub mod join_store_split_repairs;
+pub mod join_tail_arm_inline;
 pub mod join_tail_arm_split_repairs;
 pub mod joined_call_arm_split;
 pub mod jutil;
@@ -1347,6 +1349,7 @@ pub mod nested_row_pointer_local;
 pub mod nested_test_switch;
 pub mod no_input_call_join;
 pub mod nonvoid_no_return;
+pub mod normalized_phase_split;
 pub mod null_result_fence;
 pub mod o1_register_forms;
 pub mod observed_arithmetic_repairs;
@@ -1486,6 +1489,7 @@ pub mod raw_address_repairs;
 pub mod read_before_assign_repairs;
 pub mod readback_store_barrier;
 pub mod readonly_global_arg;
+pub mod real_loop_unreduced;
 pub mod reassigned_local_inline;
 pub mod reassociation_repairs;
 pub mod rebase_identity_strip;
@@ -1552,6 +1556,7 @@ pub mod returns_to_result_local;
 pub mod reuse_coordinate_address;
 pub mod reuse_measured_index;
 pub mod reused_local_entry_copy;
+pub mod reused_temp_split_repairs;
 pub mod rmw_compound_temp;
 pub mod rmw_read_fence;
 pub mod rmw_result_local;
@@ -2711,6 +2716,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_store_forward.") { global_store_forward::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_store_repairs.") { global_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_test_value_local.") { global_test_value_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_arm_label_copy.") { goto_arm_label_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_arm_tail_inline.") { goto_arm_tail_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_end_tail_copy.") { goto_end_tail_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_found_walk.") { goto_found_walk::dispatch(name, args) } else { None })
@@ -2897,6 +2903,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("join_store_else_copy.") { join_store_else_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_store_into_leaves.") { join_store_into_leaves::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_store_split_repairs.") { join_store_split_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("join_tail_arm_inline.") { join_tail_arm_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_tail_arm_split_repairs.") { join_tail_arm_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("joined_call_arm_split.") { joined_call_arm_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_buffer_drafts.") { kmc_buffer_drafts::dispatch(name, args) } else { None })
@@ -3383,6 +3390,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("nested_test_switch.") { nested_test_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("no_input_call_join.") { no_input_call_join::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nonvoid_no_return.") { nonvoid_no_return::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("normalized_phase_split.") { normalized_phase_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("null_result_fence.") { null_result_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("o1_register_forms.") { o1_register_forms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("observed_arithmetic_repairs.") { observed_arithmetic_repairs::dispatch(name, args) } else { None })
@@ -3521,6 +3529,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("read_before_assign_repairs.") { read_before_assign_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("readback_store_barrier.") { readback_store_barrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("readonly_global_arg.") { readonly_global_arg::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("real_loop_unreduced.") { real_loop_unreduced::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reassigned_local_inline.") { reassigned_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reassociation_repairs.") { reassociation_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rebase_identity_strip.") { rebase_identity_strip::dispatch(name, args) } else { None })
@@ -3587,6 +3596,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("reuse_coordinate_address.") { reuse_coordinate_address::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reuse_measured_index.") { reuse_measured_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reused_local_entry_copy.") { reused_local_entry_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reused_temp_split_repairs.") { reused_temp_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_compound_temp.") { rmw_compound_temp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_read_fence.") { rmw_read_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_result_local.") { rmw_result_local::dispatch(name, args) } else { None })
