@@ -67,14 +67,14 @@ enum Key {
     Member(Text),
 }
 #[derive(Clone, Debug)]
-struct Field {
+pub(crate) struct Field {
     base: Text,
     key: Key,
     size: Option<i128>,
 }
 
 /// `_field(text)`: `(base, offset or member, size or None)` when the whole expression is one field; `Ok(None)`: not a field.
-fn field(text: &[char]) -> R<Option<Field>> {
+pub(crate) fn field(text: &[char]) -> R<Option<Field>> {
     let t = unwrap(text);
     let (hit, base_i, type_i) = match cast_field(&t) {
         Some(h) => (Some(h), 2, 1),
@@ -94,7 +94,7 @@ fn field(text: &[char]) -> R<Option<Field>> {
     Ok(full(&format!(r"({IDENT})\s*->\s*({IDENT})"), &t).map(|h| Field { base: gr(&t, &h, 1).to_vec(), key: Key::Member(gr(&t, &h, 2).to_vec()), size: None }))
 }
 
-fn may_touch(stored: &Field, f: &Field) -> bool {
+pub(crate) fn may_touch(stored: &Field, f: &Field) -> bool {
     if stored.base != f.base {
         return true;
     }

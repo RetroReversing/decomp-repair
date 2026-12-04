@@ -1747,6 +1747,7 @@ pub mod stored_compare_repairs;
 pub mod stored_constant_operand;
 pub mod stored_field_local_value;
 pub mod stored_float_zero_repairs;
+pub mod stored_member_readback;
 pub mod stored_narrow_readback;
 pub mod stored_pointer_read_repairs;
 pub mod stored_return_value_repairs;
@@ -3761,6 +3762,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stored_constant_operand.") { stored_constant_operand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_field_local_value.") { stored_field_local_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_float_zero_repairs.") { stored_float_zero_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stored_member_readback.") { stored_member_readback::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_narrow_readback.") { stored_narrow_readback::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_pointer_read_repairs.") { stored_pointer_read_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_return_value_repairs.") { stored_return_value_repairs::dispatch(name, args) } else { None })
