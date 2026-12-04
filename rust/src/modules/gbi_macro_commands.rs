@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 type Text = Vec<char>;
 type Span = (usize, usize);
 type R<T> = Result<T, ()>;
-type Rec = BTreeMap<Text, (Text, i128)>;
+pub(crate) type Rec = BTreeMap<Text, (Text, i128)>;
 type Cmd = (&'static str, Vec<Text>);
 type Masked<'a> = &'a dyn Fn(&[char], i128) -> R<bool>;
 
@@ -1090,7 +1090,7 @@ fn distribute(source: &[char], name: &[char], cursor: &[char], records: &Rec) ->
     Ok(source.to_vec())
 }
 
-fn arm_stores(source: &[char], name: &[char], records: &Rec) -> R<Text> {
+pub(crate) fn arm_stores(source: &[char], name: &[char], records: &Rec) -> R<Text> {
     let Some(part) = view(source, name) else { return Ok(source.to_vec()) };
     let clean = &part.clean;
     let arm = re(r"\bif\s*\(([^{};]*)\)\s*\{([^{};]*;)\s*\}\s*else\s*\{([^{};]*;)\s*\}");
@@ -1138,7 +1138,7 @@ fn changes_cursor(text: &[char], cursor: &[char]) -> bool {
     assign.find_all(text).iter().any(|m| !rstrip(&text[..m[0].unwrap()]).ends_with(&['*']))
 }
 
-fn explicit_reads(source: &[char], name: &[char], cursor: &[char], kind: &[char]) -> R<Text> {
+pub(crate) fn explicit_reads(source: &[char], name: &[char], cursor: &[char], kind: &[char]) -> R<Text> {
     let Some(part) = view(source, name) else { return Ok(source.to_vec()) };
     let clean = &part.clean;
     let (start, end) = (part.opening + 1, part.end - 1);

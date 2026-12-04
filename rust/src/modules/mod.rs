@@ -632,6 +632,7 @@ pub mod gbi_macro_commands;
 pub mod gbi_opcode_first;
 pub mod gbi_post_increment;
 pub mod gbi_texture_load;
+pub mod gbi_value_cursor;
 pub mod global_argument_address_stage;
 pub mod global_array_cast_form;
 pub mod global_array_repairs;
@@ -2647,6 +2648,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("gbi_opcode_first.") { gbi_opcode_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_post_increment.") { gbi_post_increment::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_texture_load.") { gbi_texture_load::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("gbi_value_cursor.") { gbi_value_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_argument_address_stage.") { global_argument_address_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_array_cast_form.") { global_array_cast_form::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_array_repairs.") { global_array_repairs::dispatch(name, args) } else { None })
