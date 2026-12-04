@@ -5,8 +5,10 @@
 //! structure member builds `(base + K)` first and adds the scaled index to it, so the target adds `K` to the register
 //! holding `base`. A cast element pointer (`((T *)(base + K))[i]`) stays pointer arithmetic; only a member does this.
 //!
-//!     struct __table_C_s32 { char pad[0xC]; s32 a[1]; };
-//!     x = ((struct __table_C_s32 *)(base))->a[i];
+//! ```text
+//! struct __table_C_s32 { char pad[0xC]; s32 a[1]; };
+//! x = ((struct __table_C_s32 *)(base))->a[i];
+//! ```
 //!
 //! Measured with a GBA game's `old_agbcc -mthumb-interwork -O2`: a 39-instruction leaf whose only row was
 //! `adds r0, #0xc` for the target's `adds r1, #0xc` went 5 -> 0.
