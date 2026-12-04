@@ -768,6 +768,7 @@ pub mod identical_statement_comove;
 pub mod identical_tail_store_mode;
 pub mod identity_lifetime_repairs;
 pub mod idle_arm_local_merge;
+pub mod ido_buffer_drafts;
 pub mod ido_cursor_drafts;
 pub mod ido_indirect_event;
 pub mod ido_mapped_poll;
@@ -2766,6 +2767,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("identical_tail_store_mode.") { identical_tail_store_mode::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("identity_lifetime_repairs.") { identity_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("idle_arm_local_merge.") { idle_arm_local_merge::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ido_buffer_drafts.") { ido_buffer_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_cursor_drafts.") { ido_cursor_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_indirect_event.") { ido_indirect_event::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_mapped_poll.") { ido_mapped_poll::dispatch(name, args) } else { None })
