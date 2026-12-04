@@ -611,6 +611,7 @@ pub mod gbi_post_increment;
 pub mod gbi_texture_load;
 pub mod global_argument_address_stage;
 pub mod global_array_cast_form;
+pub mod global_array_repairs;
 pub mod global_base_before_index;
 pub mod global_byte_run_struct;
 pub mod global_command_run;
@@ -2563,6 +2564,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("gbi_texture_load.") { gbi_texture_load::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_argument_address_stage.") { global_argument_address_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_array_cast_form.") { global_array_cast_form::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_array_repairs.") { global_array_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_base_before_index.") { global_base_before_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_byte_run_struct.") { global_byte_run_struct::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_command_run.") { global_command_run::dispatch(name, args) } else { None })
