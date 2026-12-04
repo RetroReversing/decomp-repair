@@ -19,6 +19,8 @@ RUST_ONLY_MODULES = (
     "constant_condition_local",
     "compound_compare_constant_local",
     "induction_step_fences",
+    "stepped_giv_unreduce",
+    "parallel_loop_role_share",
     "global_store_pointer_fence",
     "statement_into_next_block",
     "reused_temp_own_local",
