@@ -671,6 +671,7 @@ pub mod guard_member_copy;
 pub mod guard_over_for;
 pub mod guard_reread_getter;
 pub mod guard_reset_scheduling;
+pub mod guard_retest_join;
 pub mod guard_return_copy_hoist;
 pub mod guard_shape_repairs;
 pub mod guard_symbol_pointer;
@@ -2581,6 +2582,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guard_over_for.") { guard_over_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_reread_getter.") { guard_reread_getter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_reset_scheduling.") { guard_reset_scheduling::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guard_retest_join.") { guard_retest_join::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_return_copy_hoist.") { guard_return_copy_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_shape_repairs.") { guard_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_symbol_pointer.") { guard_symbol_pointer::dispatch(name, args) } else { None })
