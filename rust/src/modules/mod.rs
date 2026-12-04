@@ -777,6 +777,7 @@ pub mod inferred_layout_repairs;
 pub mod init_placement_repairs;
 pub mod init_store_before_loads;
 pub mod initializer_clusters;
+pub mod initializer_single_use_inline;
 pub mod inline_float_vector_scale;
 pub mod inline_narrow_param_copy;
 pub mod inline_param_byte_copy;
@@ -2724,6 +2725,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("init_placement_repairs.") { init_placement_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("init_store_before_loads.") { init_store_before_loads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("initializer_clusters.") { initializer_clusters::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("initializer_single_use_inline.") { initializer_single_use_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_float_vector_scale.") { inline_float_vector_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_narrow_param_copy.") { inline_narrow_param_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("inline_param_byte_copy.") { inline_param_byte_copy::dispatch(name, args) } else { None })
