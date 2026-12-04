@@ -171,6 +171,7 @@ pub mod branch_shape_repairs;
 pub mod branch_slot_scope;
 pub mod branch_tail_distribution;
 pub mod branch_value_loop_test;
+pub mod kmc_expr_shape_repairs;
 pub mod branch_value_run_sink;
 pub mod break_as_return;
 pub mod buffer_address_repairs;
@@ -2366,6 +2367,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &bool_neg_mask_fill_loop::REPAIR_META,
         &branch_shape_repairs::REPAIR_META,
         &branch_value_loop_test::REPAIR_META,
+        &kmc_expr_shape_repairs::REPAIR_META,
         &byte_local_compare_widen::REPAIR_META,
         &byte_mask_bitfield::REPAIR_META,
         &byte_spill_declaration_order::REPAIR_META,
@@ -2789,6 +2791,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("branch_slot_scope.") { branch_slot_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_tail_distribution.") { branch_tail_distribution::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_value_loop_test.") { branch_value_loop_test::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("kmc_expr_shape_repairs.") { kmc_expr_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_value_run_sink.") { branch_value_run_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("break_as_return.") { break_as_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("buffer_address_repairs.") { buffer_address_repairs::dispatch(name, args) } else { None })
