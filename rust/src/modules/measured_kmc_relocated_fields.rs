@@ -217,7 +217,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
                     (text(p[0]), text(p[1]), text(p[2]))
                 })
                 .collect();
-            let table: Option<Vec<(Text, i128)>> = (a[4] != "none").then(|| {
+            let table: Option<Vec<(Text, i128)>> = (a[4] != "none" && a[4] != "[]").then(|| {
                 items(a[4])
                     .iter()
                     .map(|p| {

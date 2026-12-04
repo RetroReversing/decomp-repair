@@ -1075,6 +1075,7 @@ pub mod measured_kmc_relocated_pool;
 pub mod measured_kmc_repeated_reads;
 pub mod measured_kmc_second_call_argument;
 pub mod measured_kmc_split_table_index;
+pub mod measured_kmc_stack_and_call;
 pub mod measured_kmc_stack_pointer;
 pub mod measured_kmc_two_byte_reader;
 pub mod measured_kmc_unsigned_indexed_byte;
@@ -2973,6 +2974,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_repeated_reads.") { measured_kmc_repeated_reads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_second_call_argument.") { measured_kmc_second_call_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_split_table_index.") { measured_kmc_split_table_index::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_stack_and_call.") { measured_kmc_stack_and_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_stack_pointer.") { measured_kmc_stack_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_two_byte_reader.") { measured_kmc_two_byte_reader::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_unsigned_indexed_byte.") { measured_kmc_unsigned_indexed_byte::dispatch(name, args) } else { None })
