@@ -1009,6 +1009,7 @@ pub mod pair_const_float_field_swap;
 pub mod pair_pointer_struct;
 pub mod paired_call_argument_inline_repairs;
 pub mod paired_store_chain;
+pub mod parallel_loop_role_share;
 pub mod param_address_local_repairs;
 pub mod param_copy_halfword;
 pub mod param_in_place_update;
@@ -1265,6 +1266,7 @@ pub mod step_into_definition;
 pub mod step_placement;
 pub mod stepped_counter_addend_split;
 pub mod stepped_cursor_index;
+pub mod stepped_giv_unreduce;
 pub mod stepped_induction_index;
 pub mod storage_scope_repairs;
 pub mod store_across_step;
@@ -1650,6 +1652,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &overwritten_store_pointer::REPAIR_META,
         &packed_s16_param_widen_to_s32::REPAIR_META,
         &pair_const_float_field_swap::REPAIR_META,
+        &parallel_loop_role_share::REPAIR_META,
         &param_ptr_dual_base_local::REPAIR_META,
         &param_void_ptr_alias_local::REPAIR_META,
         &pointer_site_local_split::REPAIR_META,
@@ -1703,6 +1706,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &statement_into_next_block::REPAIR_META,
         &statement_shape_repairs::REPAIR_META,
         &step_initializer_split::REPAIR_META,
+        &stepped_giv_unreduce::REPAIR_META,
         &store_group_constant_fence::REPAIR_META,
         &store_run_fence_base::REPAIR_META,
         &store_target_order::REPAIR_META,
@@ -2748,6 +2752,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("pair_pointer_struct.") { pair_pointer_struct::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("paired_call_argument_inline_repairs.") { paired_call_argument_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("paired_store_chain.") { paired_store_chain::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("parallel_loop_role_share.") { parallel_loop_role_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_address_local_repairs.") { param_address_local_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_copy_halfword.") { param_copy_halfword::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("param_in_place_update.") { param_in_place_update::dispatch(name, args) } else { None })
@@ -3003,6 +3008,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("step_placement.") { step_placement::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stepped_counter_addend_split.") { stepped_counter_addend_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stepped_cursor_index.") { stepped_cursor_index::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stepped_giv_unreduce.") { stepped_giv_unreduce::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stepped_induction_index.") { stepped_induction_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("storage_scope_repairs.") { storage_scope_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_across_step.") { store_across_step::dispatch(name, args) } else { None })
