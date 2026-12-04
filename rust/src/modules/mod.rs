@@ -1137,6 +1137,7 @@ pub mod measured_kmc_record_reads;
 pub mod measured_kmc_relocated_fields;
 pub mod measured_kmc_relocated_pool;
 pub mod measured_kmc_repeated_reads;
+pub mod measured_kmc_scalar_shapes;
 pub mod measured_kmc_second_call_argument;
 pub mod measured_kmc_split_table_index;
 pub mod measured_kmc_stack_and_call;
@@ -3130,6 +3131,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_relocated_fields.") { measured_kmc_relocated_fields::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_relocated_pool.") { measured_kmc_relocated_pool::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_repeated_reads.") { measured_kmc_repeated_reads::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_scalar_shapes.") { measured_kmc_scalar_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_second_call_argument.") { measured_kmc_second_call_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_split_table_index.") { measured_kmc_split_table_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_stack_and_call.") { measured_kmc_stack_and_call::dispatch(name, args) } else { None })
