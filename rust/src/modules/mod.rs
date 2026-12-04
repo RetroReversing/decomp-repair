@@ -1039,6 +1039,7 @@ pub mod measured_forward_entry_pointer;
 pub mod measured_forwarded_counter;
 pub mod measured_forwarded_pointer;
 pub mod measured_frameless_padding;
+pub mod measured_global_offset_reuse;
 pub mod measured_global_rebase;
 pub mod measured_guarded_byte;
 pub mod measured_guarded_flag_value;
@@ -2964,6 +2965,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_forwarded_counter.") { measured_forwarded_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_forwarded_pointer.") { measured_forwarded_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_frameless_padding.") { measured_frameless_padding::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_global_offset_reuse.") { measured_global_offset_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_global_rebase.") { measured_global_rebase::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_guarded_byte.") { measured_guarded_byte::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_guarded_flag_value.") { measured_guarded_flag_value::dispatch(name, args) } else { None })
