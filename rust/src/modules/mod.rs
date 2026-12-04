@@ -1432,6 +1432,7 @@ pub mod pointer_table_deref;
 pub mod pointer_value_split;
 pub mod pointer_walk_index;
 pub mod pointer_walk_index_repairs;
+pub mod pointer_walk_to_index;
 pub mod pointer_weight_ladder;
 pub mod pool_word_literal_swap;
 pub mod post_call_capture_repairs;
@@ -3451,6 +3452,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("pointer_value_split.") { pointer_value_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_walk_index.") { pointer_walk_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_walk_index_repairs.") { pointer_walk_index_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("pointer_walk_to_index.") { pointer_walk_to_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_weight_ladder.") { pointer_weight_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pool_word_literal_swap.") { pool_word_literal_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("post_call_capture_repairs.") { post_call_capture_repairs::dispatch(name, args) } else { None })
