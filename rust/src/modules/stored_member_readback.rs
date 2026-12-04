@@ -145,7 +145,7 @@ fn reads_of(clean: &[char], lo: usize, hi: usize, local: &[char], same_type: boo
     found
 }
 
-fn readbacks(source: &[char], name: &[char]) -> R<Vec<Text>> {
+pub fn readbacks(source: &[char], name: &[char]) -> R<Vec<Text>> {
     let Some(part) = view(source, name) else { return Ok(vec![]) };
     let clean = &part.clean;
     let allow = vec![cs("M2C_FIELD"), cs("sizeof")];
@@ -226,7 +226,7 @@ fn readbacks(source: &[char], name: &[char]) -> R<Vec<Text>> {
     Ok(out)
 }
 
-fn unfence(source: &[char], name: &[char]) -> Option<Text> {
+pub fn unfence(source: &[char], name: &[char]) -> Option<Text> {
     let mut text = source.to_vec();
     for _ in 0..64 {
         let fs = match view(&text, name) {

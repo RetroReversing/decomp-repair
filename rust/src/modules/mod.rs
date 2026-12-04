@@ -885,6 +885,7 @@ pub mod late_load_store_hoist;
 pub mod late_param_copy_drop;
 pub mod late_param_narrow;
 pub mod late_pointer_load_in_store;
+pub mod late_store_increment;
 pub mod later_arm_tail_else;
 pub mod later_local_operations;
 pub mod later_local_phases;
@@ -1775,6 +1776,7 @@ pub mod stored_field_readback_index;
 pub mod stored_float_zero_repairs;
 pub mod stored_member_readback;
 pub mod stored_narrow_readback;
+pub mod stored_pair_slide;
 pub mod stored_pointer_read_repairs;
 pub mod stored_return_value_repairs;
 pub mod stored_stack_run;
@@ -2928,6 +2930,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("late_param_copy_drop.") { late_param_copy_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("late_param_narrow.") { late_param_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("late_pointer_load_in_store.") { late_pointer_load_in_store::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("late_store_increment.") { late_store_increment::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_arm_tail_else.") { later_arm_tail_else::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_local_operations.") { later_local_operations::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("later_local_phases.") { later_local_phases::dispatch(name, args) } else { None })
@@ -3816,6 +3819,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stored_float_zero_repairs.") { stored_float_zero_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_member_readback.") { stored_member_readback::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_narrow_readback.") { stored_narrow_readback::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stored_pair_slide.") { stored_pair_slide::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_pointer_read_repairs.") { stored_pointer_read_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_return_value_repairs.") { stored_return_value_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_stack_run.") { stored_stack_run::dispatch(name, args) } else { None })
