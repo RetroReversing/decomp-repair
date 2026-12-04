@@ -1,5 +1,5 @@
 """Generators for phase_donor_repairs (tests/module_diff.py): the module's own two-phase clamp source mutated."""
-from common import mutate, test_constants
+from modgen.common import mutate, test_constants
 
 SOURCE = test_constants("phase_donor_repairs")["SOURCE"]
 EDITS = [("+= phase.value;", "+= phase.value + var_a0;"), ("  var_a1 = limit", "  while (arg2) { arg2 -= 1; }\n  var_a1 = limit"),

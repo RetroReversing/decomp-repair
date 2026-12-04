@@ -1,5 +1,5 @@
 """Generators for entry_scheduling_scope (tests/module_diff.py): the ray test's head from the module's own test, mutated."""
-from common import mutate, test_constants
+from modgen.common import mutate, test_constants
 
 SOURCE = test_constants("entry_scheduling_scope")["SOURCE"]
 EDITS = [("    cursor = list;\n", "    cursor = pick(list);\n    end.y = 0;\n"), ("    cursor = list;\n", ""),

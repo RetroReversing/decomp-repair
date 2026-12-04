@@ -1,5 +1,5 @@
 """Generators for member_alias_pair (tests/module_diff.py): the module's own sources (raw-offset stores, member stores) mutated."""
-from common import mutate, test_constants
+from modgen.common import mutate, test_constants
 
 C = test_constants("member_alias_pair")
 SOURCE, MEMBER = C["SOURCE"], C["MEMBER_SOURCE"]

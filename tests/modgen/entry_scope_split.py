@@ -1,6 +1,6 @@
 """Generators for entry_scope_split (tests/module_diff.py): the module's own source (a wrapped run with a pointer chain and a
 product sum beside a copy) mutated."""
-from common import mutate, test_constants
+from modgen.common import mutate, test_constants
 
 SOURCE = test_constants("entry_scope_split")["SOURCE"]
 EDITS = [("    walk = list;\n", ""), ("    cursor = walk;\n", ""), ("    } while (0);\n", "    } while (1);\n"), ("    do {\n    dist", "    dist"),

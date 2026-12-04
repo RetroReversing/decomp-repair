@@ -1,5 +1,4 @@
 """Generators for default_else_repairs (tests/module_diff.py): `x = 0; if (c) { x = f(); }` and its `else` inverse."""
-from common import c_text
 
 
 def variants(rng):

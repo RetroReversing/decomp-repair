@@ -172,6 +172,7 @@ pub mod byte_table_record_locals;
 pub mod byte_test_index_split;
 pub mod byte_update_copy;
 pub mod c_scan;
+pub mod call_arg_late_update;
 pub mod call_arg_postinc_statement;
 pub mod call_arg_register_locals;
 pub mod call_arg_result_hoist;
@@ -504,6 +505,7 @@ pub mod extern_size_widen;
 pub mod far_record_members;
 pub mod fence_break_unwrap;
 pub mod fence_edge_move;
+pub mod fence_regroup;
 pub mod fence_unwrap_slide;
 pub mod field_array_base_local;
 pub mod field_chain_local_nest;
@@ -843,6 +845,7 @@ pub mod kmc_cast_repairs;
 pub mod kmc_operand_repairs;
 pub mod kmc_type_repairs;
 pub mod known_bit_repairs;
+pub mod label_block_switch;
 pub mod label_entry_initializer_repairs;
 pub mod labeled_store_scope;
 pub mod ladder_result_narrow;
@@ -2168,6 +2171,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_test_index_split.") { byte_test_index_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_update_copy.") { byte_update_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("c_scan.") { c_scan::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_arg_late_update.") { call_arg_late_update::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_arg_postinc_statement.") { call_arg_postinc_statement::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_arg_register_locals.") { call_arg_register_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_arg_result_hoist.") { call_arg_result_hoist::dispatch(name, args) } else { None })
@@ -2499,6 +2503,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("far_record_members.") { far_record_members::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("fence_break_unwrap.") { fence_break_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("fence_edge_move.") { fence_edge_move::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("fence_regroup.") { fence_regroup::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("fence_unwrap_slide.") { fence_unwrap_slide::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_array_base_local.") { field_array_base_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_chain_local_nest.") { field_chain_local_nest::dispatch(name, args) } else { None })
@@ -2837,6 +2842,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("kmc_operand_repairs.") { kmc_operand_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_type_repairs.") { kmc_type_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("known_bit_repairs.") { known_bit_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("label_block_switch.") { label_block_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("label_entry_initializer_repairs.") { label_entry_initializer_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("labeled_store_scope.") { labeled_store_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ladder_result_narrow.") { ladder_result_narrow::dispatch(name, args) } else { None })
