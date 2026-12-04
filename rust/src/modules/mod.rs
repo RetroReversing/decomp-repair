@@ -36,6 +36,7 @@ pub mod aligned_allocator_request;
 pub mod aligned_relocation_names;
 pub mod aligned_stack_read;
 pub mod allocation_lever_repairs;
+pub mod allocation_repairs;
 pub mod allocation_weight_combination;
 pub mod allocator_call_guards;
 pub mod allocator_shape_repairs;
@@ -2033,6 +2034,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("aligned_relocation_names.") { aligned_relocation_names::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aligned_stack_read.") { aligned_stack_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocation_lever_repairs.") { allocation_lever_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("allocation_repairs.") { allocation_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocation_weight_combination.") { allocation_weight_combination::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocator_call_guards.") { allocator_call_guards::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("allocator_shape_repairs.") { allocator_shape_repairs::dispatch(name, args) } else { None })
