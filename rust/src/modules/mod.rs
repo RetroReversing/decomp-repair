@@ -239,6 +239,7 @@ pub mod callee_narrow_return;
 pub mod callee_prototype_evidence;
 pub mod callee_prototype_repairs;
 pub mod caller_save_slot_drop;
+pub mod cancelled_constant_local;
 pub mod captured_control_repairs;
 pub mod captured_index_repairs;
 pub mod captured_repairs;
@@ -376,6 +377,7 @@ pub mod copy_back_repairs;
 pub mod copy_compare_fence;
 pub mod copy_lifetime_repairs;
 pub mod copy_load_hoist;
+pub mod copy_nested_goto_tail;
 pub mod copy_pair_read_switch;
 pub mod copy_sink_after_call_repairs;
 pub mod copy_sink_to_clobber;
@@ -1906,6 +1908,7 @@ pub mod tv_type_switch;
 pub mod twin_store_hoist_unwrap;
 pub mod typed_draft_repairs;
 pub mod typed_run_slide;
+pub mod typeof_goto_web_split;
 pub mod u64_pair_libcall;
 pub mod unaligned_stack_drafts;
 pub mod unaligned_stack_struct_copy;
@@ -2275,6 +2278,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("callee_prototype_evidence.") { callee_prototype_evidence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callee_prototype_repairs.") { callee_prototype_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("caller_save_slot_drop.") { caller_save_slot_drop::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("cancelled_constant_local.") { cancelled_constant_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("captured_control_repairs.") { captured_control_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("captured_index_repairs.") { captured_index_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("captured_repairs.") { captured_repairs::dispatch(name, args) } else { None })
@@ -2412,6 +2416,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("copy_compare_fence.") { copy_compare_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_lifetime_repairs.") { copy_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_load_hoist.") { copy_load_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("copy_nested_goto_tail.") { copy_nested_goto_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_pair_read_switch.") { copy_pair_read_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_sink_after_call_repairs.") { copy_sink_after_call_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copy_sink_to_clobber.") { copy_sink_to_clobber::dispatch(name, args) } else { None })
@@ -3938,6 +3943,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("twin_store_hoist_unwrap.") { twin_store_hoist_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("typed_draft_repairs.") { typed_draft_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("typed_run_slide.") { typed_run_slide::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("typeof_goto_web_split.") { typeof_goto_web_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("u64_pair_libcall.") { u64_pair_libcall::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unaligned_stack_drafts.") { unaligned_stack_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unaligned_stack_struct_copy.") { unaligned_stack_struct_copy::dispatch(name, args) } else { None })

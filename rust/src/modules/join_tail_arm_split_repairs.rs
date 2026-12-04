@@ -1194,9 +1194,19 @@ fn declaration_like(text: &[char]) -> bool {
 
 /// `web_split(source, name, extra=(), only=None)` with the defaults the module uses: `(text, names)` or `None`.
 pub fn web_split(source: &[char], name: &[char]) -> R<Option<(Text, Vec<Text>)>> {
+    web_split_with(source, name, &[], None)
+}
+
+/// `web_split(source, name, *, extra=(), only=None)`: `extra` declarations are appended to the local ones and `only`
+/// keeps the declarations of that name.
+pub fn web_split_with(source: &[char], name: &[char], extra: &[Decl], only: Option<&[char]>) -> R<Option<(Text, Vec<Text>)>> {
     let Some((part, _)) = body(source, name) else { return Ok(None) };
     let clean = &part.clean;
-    let decls = declarations(&part);
+    let mut decls = declarations(&part);
+    decls.extend_from_slice(extra);
+    if let Some(only) = only {
+        decls.retain(|d| d.name(&part) == only);
+    }
     let Some(flow) = analyze_checked(source, name, Some(&decls), false)? else { return Ok(None) };
     let reachable: BTreeSet<usize> = dominators(&flow).keys().copied().collect();
     let mut edits: Vec<Edit> = vec![];
