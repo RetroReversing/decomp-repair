@@ -28,7 +28,7 @@ fn contains(t: &[char], s: &str) -> bool {
 }
 
 /// `_shape(template, numbers=())`: each `@role` is captured once and tied to the same token later.
-fn shape(template: &str, numbers: &[&str]) -> Regex {
+pub fn shape(template: &str, numbers: &[&str]) -> Regex {
     let text: String = template.split(|c: char| py_isspace(c)).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();

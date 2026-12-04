@@ -1015,6 +1015,7 @@ pub mod measured_field_base_lifetimes;
 pub mod measured_flag_reload;
 pub mod measured_float_argument_pair;
 pub mod measured_float_grid_stores;
+pub mod measured_forward_entry_pointer;
 pub mod measured_forwarded_pointer;
 pub mod measured_frameless_padding;
 pub mod measured_global_rebase;
@@ -1101,6 +1102,7 @@ pub mod measured_storage_repairs;
 pub mod measured_temporary_repairs;
 pub mod measured_thread_addresses;
 pub mod measured_two_list_allocation;
+pub mod measured_varbyte_lookup;
 pub mod measured_wide_division_stride;
 pub mod measured_word_drafts;
 pub mod measured_zero_record_pairs;
@@ -2885,6 +2887,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_flag_reload.") { measured_flag_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_float_argument_pair.") { measured_float_argument_pair::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_float_grid_stores.") { measured_float_grid_stores::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_forward_entry_pointer.") { measured_forward_entry_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_forwarded_pointer.") { measured_forwarded_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_frameless_padding.") { measured_frameless_padding::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_global_rebase.") { measured_global_rebase::dispatch(name, args) } else { None })
@@ -2971,6 +2974,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_temporary_repairs.") { measured_temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_thread_addresses.") { measured_thread_addresses::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_two_list_allocation.") { measured_two_list_allocation::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_varbyte_lookup.") { measured_varbyte_lookup::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_wide_division_stride.") { measured_wide_division_stride::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_word_drafts.") { measured_word_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_zero_record_pairs.") { measured_zero_record_pairs::dispatch(name, args) } else { None })
