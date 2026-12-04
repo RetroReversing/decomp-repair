@@ -215,6 +215,7 @@ pub mod call_tail_store_label;
 pub mod call_temp_load_reuse;
 pub mod call_test_argument_stage;
 pub mod callback_call_through_field;
+pub mod callee_arity_trim;
 pub mod callee_contracts;
 pub mod callee_layout;
 pub mod callee_name_repairs;
@@ -2120,6 +2121,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_temp_load_reuse.") { call_temp_load_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_test_argument_stage.") { call_test_argument_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callback_call_through_field.") { callback_call_through_field::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("callee_arity_trim.") { callee_arity_trim::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callee_contracts.") { callee_contracts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callee_layout.") { callee_layout::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callee_name_repairs.") { callee_name_repairs::dispatch(name, args) } else { None })
