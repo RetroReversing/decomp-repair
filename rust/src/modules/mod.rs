@@ -232,6 +232,7 @@ pub mod comparison_sides_repairs;
 pub mod compiler_shape_repairs;
 pub mod complement_late;
 pub mod compose;
+pub mod arm_frame_stack_object;
 pub mod compound_compare_constant_local;
 pub mod compound_operand_split;
 pub mod compound_or_goto_ladder;
@@ -1510,6 +1511,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &clamp_signed_bitmask_to_if::REPAIR_META,
         &comma_flag_plain::REPAIR_META,
         &commute_float_sum_before_integer_store::REPAIR_META,
+        &arm_frame_stack_object::REPAIR_META,
         &compound_compare_constant_local::REPAIR_META,
         &compound_test_arm_swap::REPAIR_META,
         &consecutive_f32_field_copies_to_s32::REPAIR_META,
@@ -1960,6 +1962,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("compiler_shape_repairs.") { compiler_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("complement_late.") { complement_late::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compose.") { compose::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_frame_stack_object.") { arm_frame_stack_object::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_compare_constant_local.") { compound_compare_constant_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_operand_split.") { compound_operand_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("compound_or_goto_ladder.") { compound_or_goto_ladder::dispatch(name, args) } else { None })
