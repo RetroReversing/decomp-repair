@@ -583,6 +583,7 @@ pub mod float_matrix_identity;
 pub mod float_negation_branch_order;
 pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
+pub mod float_prefix_stage;
 pub mod float_product_retarget;
 pub mod float_prototype_repairs;
 pub mod float_pun_depun;
@@ -645,6 +646,7 @@ pub mod global_identity_repairs;
 pub mod global_index_staged;
 pub mod global_offset_records;
 pub mod global_offset_symbol;
+pub mod global_pointer_local_repairs;
 pub mod global_pointer_record;
 pub mod global_pointer_run_repairs;
 pub mod global_pointer_site_local;
@@ -774,6 +776,7 @@ pub mod identical_statement_comove;
 pub mod identical_tail_store_mode;
 pub mod identity_lifetime_repairs;
 pub mod idle_arm_local_merge;
+pub mod ido_buffer_drafts;
 pub mod ido_cursor_drafts;
 pub mod ido_indirect_event;
 pub mod ido_mapped_poll;
@@ -1123,6 +1126,7 @@ pub mod measured_kmc_call_setup;
 pub mod measured_kmc_call_stores;
 pub mod measured_kmc_carriers;
 pub mod measured_kmc_command;
+pub mod measured_kmc_cursor_switch;
 pub mod measured_kmc_event_field_order;
 pub mod measured_kmc_event_record;
 pub mod measured_kmc_event_timestamp;
@@ -1486,6 +1490,7 @@ pub mod register_repairs;
 pub mod register_reuse_repairs;
 pub mod rejected_branch_default;
 pub mod relay_copy_fold;
+pub mod reload_temp_inline;
 pub mod reloaded_global_repairs;
 pub mod relocated_byte_table;
 pub mod relocated_global_update;
@@ -1655,6 +1660,7 @@ pub mod spilled_invariant_repairs;
 pub mod split_accumulator;
 pub mod split_dispatch_zero_case;
 pub mod split_multiple_rejoin;
+pub mod split_store_chain;
 pub mod sqrtf_nan_fallback;
 pub mod square_in_place;
 pub mod square_sum_steps;
@@ -2591,6 +2597,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_negation_branch_order.") { float_negation_branch_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_cast_order.") { float_negation_cast_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_prefix_stage.") { float_prefix_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_product_retarget.") { float_product_retarget::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_prototype_repairs.") { float_prototype_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pun_depun.") { float_pun_depun::dispatch(name, args) } else { None })
@@ -2653,6 +2660,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_index_staged.") { global_index_staged::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_offset_records.") { global_offset_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_offset_symbol.") { global_offset_symbol::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_pointer_local_repairs.") { global_pointer_local_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_pointer_record.") { global_pointer_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_pointer_run_repairs.") { global_pointer_run_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_pointer_site_local.") { global_pointer_site_local::dispatch(name, args) } else { None })
@@ -2782,6 +2790,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("identical_tail_store_mode.") { identical_tail_store_mode::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("identity_lifetime_repairs.") { identity_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("idle_arm_local_merge.") { idle_arm_local_merge::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ido_buffer_drafts.") { ido_buffer_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_cursor_drafts.") { ido_cursor_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_indirect_event.") { ido_indirect_event::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_mapped_poll.") { ido_mapped_poll::dispatch(name, args) } else { None })
@@ -3129,6 +3138,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_call_stores.") { measured_kmc_call_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_carriers.") { measured_kmc_carriers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_command.") { measured_kmc_command::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_cursor_switch.") { measured_kmc_cursor_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_event_field_order.") { measured_kmc_event_field_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_event_record.") { measured_kmc_event_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_event_timestamp.") { measured_kmc_event_timestamp::dispatch(name, args) } else { None })
@@ -3491,6 +3501,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("register_reuse_repairs.") { register_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rejected_branch_default.") { rejected_branch_default::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relay_copy_fold.") { relay_copy_fold::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reload_temp_inline.") { reload_temp_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reloaded_global_repairs.") { reloaded_global_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relocated_byte_table.") { relocated_byte_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relocated_global_update.") { relocated_global_update::dispatch(name, args) } else { None })
@@ -3660,6 +3671,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("split_accumulator.") { split_accumulator::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("split_dispatch_zero_case.") { split_dispatch_zero_case::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("split_multiple_rejoin.") { split_multiple_rejoin::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("split_store_chain.") { split_store_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sqrtf_nan_fallback.") { sqrtf_nan_fallback::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("square_in_place.") { square_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("square_sum_steps.") { square_sum_steps::dispatch(name, args) } else { None })
