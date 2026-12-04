@@ -766,6 +766,26 @@ pub struct RegexData {
     pub groups: usize,
     pub names: HashMap<String, usize>,
     regs: usize,
+    /// the characters a match can begin with, when the pattern cannot match the empty string (see `first_set`)
+    first: Option<FirstSet>,
+}
+
+/// ASCII characters a match can start with (bit per code point), and whether a non-ASCII character might.
+#[derive(Clone, Copy)]
+struct FirstSet {
+    ascii: u128,
+    other: bool,
+}
+
+impl FirstSet {
+    #[inline]
+    fn has(&self, c: char) -> bool {
+        if (c as u32) < 128 {
+            (self.ascii >> (c as u32)) & 1 == 1
+        } else {
+            self.other
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -841,7 +861,7 @@ impl RegexData {
         c.node(&node)?;
         c.emit(Inst::Save(1));
         c.emit(Inst::Match);
-        let mut data = RegexData { prog: c.prog, classes: c.classes, groups: p.groups, names: p.names, regs: c.regs };
+        let mut data = RegexData { prog: c.prog, classes: c.classes, groups: p.groups, names: p.names, regs: c.regs, first: None };
         for k in 0..data.classes.len() {
             let mut bits = 0u128;
             for code in 0..128u32 {
@@ -851,7 +871,88 @@ impl RegexData {
             }
             data.classes[k].ascii = bits;
         }
+        data.first = data.first_set();
         Ok(data)
+    }
+
+    /// The set of characters a match can begin with, found by following the program from its first instruction through
+    /// everything that consumes nothing. `None` (no filtering) when the pattern can match the empty string, or uses a
+    /// construct this does not follow. A superset is fine: it only decides which start positions are worth trying.
+    fn first_set(&self) -> Option<FirstSet> {
+        let mut set = FirstSet { ascii: 0, other: false };
+        let mut seen = vec![false; self.prog.len()];
+        let mut todo = vec![1usize];
+        while let Some(pc) = todo.pop() {
+            if pc >= self.prog.len() || seen[pc] {
+                continue;
+            }
+            seen[pc] = true;
+            match &self.prog[pc] {
+                Inst::Match => return None, // can match nothing at all
+                Inst::Split(a, b) => {
+                    todo.push(*a);
+                    todo.push(*b);
+                }
+                Inst::Jmp(a) => todo.push(*a),
+                Inst::Save(_) | Inst::Mark(_) | Inst::Bol | Inst::BolM | Inst::Eol | Inst::EolM | Inst::TextStart
+                | Inst::TextEnd | Inst::WordB | Inst::NotWordB => todo.push(pc + 1),
+                Inst::Look { end, .. } => todo.push(*end), // zero width: the main path goes on at `end`
+                Inst::NoProgress { exit, .. } => {
+                    todo.push(pc + 1);
+                    todo.push(*exit);
+                }
+                Inst::Backref(..) | Inst::Atomic { .. } | Inst::CondGroup { .. } => return None,
+                Inst::SimpleStar { inner, min, .. } => {
+                    if !self.add_first(inner, &mut set) {
+                        return None;
+                    }
+                    if *min == 0 {
+                        todo.push(pc + 1);
+                    }
+                }
+                one => {
+                    if !self.add_first(one, &mut set) {
+                        return None;
+                    }
+                }
+            }
+        }
+        Some(set)
+    }
+
+    /// Add the characters a one-character instruction can match to `set`; false for anything else.
+    fn add_first(&self, inst: &Inst, set: &mut FirstSet) -> bool {
+        match inst {
+            Inst::Char(x) => {
+                if (*x as u32) < 128 {
+                    set.ascii |= 1u128 << (*x as u32);
+                } else {
+                    set.other = true;
+                }
+            }
+            Inst::CharI(x) => {
+                // `lower(c) == x`: the ASCII letter in both cases, and non-ASCII characters (the Kelvin sign lowers to `k`)
+                if (*x as u32) < 128 {
+                    set.ascii |= 1u128 << (*x as u32);
+                    set.ascii |= 1u128 << (x.to_ascii_uppercase() as u32);
+                }
+                set.other = true;
+            }
+            Inst::Any => {
+                set.ascii |= !(1u128 << ('\n' as u32));
+                set.other = true;
+            }
+            Inst::AnyNl => {
+                set.ascii = u128::MAX;
+                set.other = true;
+            }
+            Inst::Class(k) => {
+                set.ascii |= self.classes[*k].ascii;
+                set.other = true;
+            }
+            _ => return false,
+        }
+        true
     }
 
     #[inline]
@@ -918,6 +1019,15 @@ impl RegexData {
         // CPython's `re` skips ahead to a literal prefix. Only a pattern that *begins* with such an instruction is filtered.
         let first = self.prog.get(1);
         for start in pos..=t.len() {
+            if let Some(fs) = &self.first {
+                // a pattern that cannot match the empty string cannot start at the end, or on a character outside its first set
+                if start == t.len() {
+                    break;
+                }
+                if !fs.has(t[start]) {
+                    continue;
+                }
+            }
             match first {
                 Some(Inst::Bol) if start != 0 => break, // `^` (no re.M) matches only at 0, and start only grows
                 Some(Inst::BolM) if !(start == 0 || t[start - 1] == '\n') => continue,
