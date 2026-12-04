@@ -537,6 +537,7 @@ pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_increment_reread;
 pub mod field_load_hoist_repairs;
+pub mod field_load_repairs;
 pub mod field_mask_defer;
 pub mod field_offsets;
 pub mod field_order_repairs;
@@ -1912,6 +1913,7 @@ pub mod target_guard_width_repairs;
 pub mod target_guarded_switch_cases;
 pub mod target_indexed_base_reread;
 pub mod target_inline_storage_repairs;
+pub mod target_local_repairs;
 pub mod target_memory_repairs;
 pub mod target_memory_schedule_repairs;
 pub mod target_pointer_record_index;
@@ -2611,6 +2613,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("field_extract_signed_cast.") { field_extract_signed_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_increment_reread.") { field_increment_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_load_hoist_repairs.") { field_load_hoist_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("field_load_repairs.") { field_load_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_mask_defer.") { field_mask_defer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_offsets.") { field_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_order_repairs.") { field_order_repairs::dispatch(name, args) } else { None })
@@ -3983,6 +3986,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("target_guarded_switch_cases.") { target_guarded_switch_cases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_indexed_base_reread.") { target_indexed_base_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_inline_storage_repairs.") { target_inline_storage_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_local_repairs.") { target_local_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_memory_repairs.") { target_memory_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_memory_schedule_repairs.") { target_memory_schedule_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_pointer_record_index.") { target_pointer_record_index::dispatch(name, args) } else { None })
