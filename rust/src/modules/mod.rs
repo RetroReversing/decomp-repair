@@ -11,6 +11,7 @@ pub mod absent_call_drop;
 pub mod accumulate_separate_dest;
 pub mod accumulated_temporary_inline;
 pub mod accumulation_run_scope;
+pub mod accumulator_chain_repairs;
 pub mod adapted_body_refresh;
 pub mod add_helper_operand_swap;
 pub mod added_term_halfword;
@@ -172,6 +173,7 @@ pub mod c_scan;
 pub mod call_arg_postinc_statement;
 pub mod call_arg_register_locals;
 pub mod call_arg_result_hoist;
+pub mod call_arg_stage_before_guard;
 pub mod call_argument_carrier;
 pub mod call_argument_in_place;
 pub mod call_argument_result_local;
@@ -420,6 +422,7 @@ pub mod deferred_store_undo;
 pub mod delay_slot_duplicate_repairs;
 pub mod deleted_guard_keepalive;
 pub mod deref_compound_store;
+pub mod deref_member_store;
 pub mod deref_postinc_split;
 pub mod deref_sum_locals;
 pub mod derived_pointer_fold_repairs;
@@ -520,6 +523,7 @@ pub mod flag_counter_split;
 pub mod flag_default_else;
 pub mod flag_exit_repairs;
 pub mod flag_local_negated_mask;
+pub mod flag_pair_narrow;
 pub mod flag_positive_and;
 pub mod flag_predicate_inline;
 pub mod flag_returns_repairs;
@@ -617,6 +621,7 @@ pub mod global_byte_run_struct;
 pub mod global_command_run;
 pub mod global_copy_forward;
 pub mod global_element_load_stage;
+pub mod global_field_load_stage;
 pub mod global_guard_load_early;
 pub mod global_identity_repairs;
 pub mod global_index_staged;
@@ -1183,6 +1188,7 @@ pub mod measured_zero_record_pairs;
 pub mod member_address_respell;
 pub mod member_array_rows;
 pub mod member_immediate_signedness;
+pub mod member_read_local;
 pub mod member_slot_pointer_local;
 pub mod member_store_declaration_order;
 pub mod member_store_global_load;
@@ -1404,6 +1410,7 @@ pub mod priority_tie_declaration_order;
 pub mod private_record_padding;
 pub mod product_negation_move;
 pub mod product_operand_reuse_repairs;
+pub mod product_shift_stage_repairs;
 pub mod product_split_sum;
 pub mod product_temporary_repairs;
 pub mod projection_argument_before_store;
@@ -1690,6 +1697,7 @@ pub mod store_tail_into_arms;
 pub mod store_temp_inline;
 pub mod store_value_first_repairs;
 pub mod stored_address_write;
+pub mod stored_compare_repairs;
 pub mod stored_constant_operand;
 pub mod stored_field_local_value;
 pub mod stored_float_zero_repairs;
@@ -1882,6 +1890,7 @@ pub mod volatile_busy_wait_or_loop;
 pub mod volatile_cast_unpin;
 pub mod volatile_compare_sides;
 pub mod volatile_global_plain_repairs;
+pub mod volatile_local_drop_repairs;
 pub mod volatile_member_pin;
 pub mod volatile_operand_hoist;
 pub mod volatile_output_parameter_plain;
@@ -1974,6 +1983,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("accumulate_separate_dest.") { accumulate_separate_dest::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulated_temporary_inline.") { accumulated_temporary_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulation_run_scope.") { accumulation_run_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("accumulator_chain_repairs.") { accumulator_chain_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adapted_body_refresh.") { adapted_body_refresh::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("add_helper_operand_swap.") { add_helper_operand_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("added_term_halfword.") { added_term_halfword::dispatch(name, args) } else { None })
@@ -2135,6 +2145,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_arg_postinc_statement.") { call_arg_postinc_statement::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_arg_register_locals.") { call_arg_register_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_arg_result_hoist.") { call_arg_result_hoist::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_arg_stage_before_guard.") { call_arg_stage_before_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_argument_carrier.") { call_argument_carrier::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_argument_in_place.") { call_argument_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_argument_result_local.") { call_argument_result_local::dispatch(name, args) } else { None })
@@ -2383,6 +2394,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("delay_slot_duplicate_repairs.") { delay_slot_duplicate_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("deleted_guard_keepalive.") { deleted_guard_keepalive::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("deref_compound_store.") { deref_compound_store::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("deref_member_store.") { deref_member_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("deref_postinc_split.") { deref_postinc_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("deref_sum_locals.") { deref_sum_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("derived_pointer_fold_repairs.") { derived_pointer_fold_repairs::dispatch(name, args) } else { None })
@@ -2482,6 +2494,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("flag_default_else.") { flag_default_else::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_exit_repairs.") { flag_exit_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_local_negated_mask.") { flag_local_negated_mask::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("flag_pair_narrow.") { flag_pair_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_positive_and.") { flag_positive_and::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_predicate_inline.") { flag_predicate_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("flag_returns_repairs.") { flag_returns_repairs::dispatch(name, args) } else { None })
@@ -2579,6 +2592,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_command_run.") { global_command_run::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_copy_forward.") { global_copy_forward::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_element_load_stage.") { global_element_load_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("global_field_load_stage.") { global_field_load_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_guard_load_early.") { global_guard_load_early::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_identity_repairs.") { global_identity_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_index_staged.") { global_index_staged::dispatch(name, args) } else { None })
@@ -3143,6 +3157,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("member_address_respell.") { member_address_respell::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_array_rows.") { member_array_rows::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_immediate_signedness.") { member_immediate_signedness::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("member_read_local.") { member_read_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_slot_pointer_local.") { member_slot_pointer_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_store_declaration_order.") { member_store_declaration_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("member_store_global_load.") { member_store_global_load::dispatch(name, args) } else { None })
@@ -3364,6 +3379,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("private_record_padding.") { private_record_padding::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_negation_move.") { product_negation_move::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_operand_reuse_repairs.") { product_operand_reuse_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("product_shift_stage_repairs.") { product_shift_stage_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_split_sum.") { product_split_sum::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("product_temporary_repairs.") { product_temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("projection_argument_before_store.") { projection_argument_before_store::dispatch(name, args) } else { None })
@@ -3649,6 +3665,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("store_temp_inline.") { store_temp_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_value_first_repairs.") { store_value_first_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_address_write.") { stored_address_write::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stored_compare_repairs.") { stored_compare_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_constant_operand.") { stored_constant_operand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_field_local_value.") { stored_field_local_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_float_zero_repairs.") { stored_float_zero_repairs::dispatch(name, args) } else { None })
@@ -3841,6 +3858,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("volatile_cast_unpin.") { volatile_cast_unpin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_compare_sides.") { volatile_compare_sides::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_global_plain_repairs.") { volatile_global_plain_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("volatile_local_drop_repairs.") { volatile_local_drop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_member_pin.") { volatile_member_pin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_operand_hoist.") { volatile_operand_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_output_parameter_plain.") { volatile_output_parameter_plain::dispatch(name, args) } else { None })
