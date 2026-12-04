@@ -93,6 +93,7 @@ pub mod array_index_from_one;
 pub mod array_pointer_local_inline;
 pub mod array_row_guard_pointer;
 pub mod array_stride_repairs;
+pub mod asm_cursor_commands;
 pub mod asm_member_view;
 pub mod asm_symbol_access_type;
 pub mod asm_symbol_read_width;
@@ -2141,6 +2142,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("array_pointer_local_inline.") { array_pointer_local_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_row_guard_pointer.") { array_row_guard_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_stride_repairs.") { array_stride_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("asm_cursor_commands.") { asm_cursor_commands::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("asm_member_view.") { asm_member_view::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("asm_symbol_access_type.") { asm_symbol_access_type::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("asm_symbol_read_width.") { asm_symbol_read_width::dispatch(name, args) } else { None })
