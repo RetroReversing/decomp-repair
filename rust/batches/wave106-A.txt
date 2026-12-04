@@ -1,4 +1,0 @@
-halfword_store_repairs
-normalization_repairs
-field_load_repairs
-target_local_repairs
