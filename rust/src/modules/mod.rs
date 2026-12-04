@@ -141,6 +141,7 @@ pub mod branch_pointer_repairs;
 pub mod branch_polarity_repairs;
 pub mod branch_scalar_repairs;
 pub mod branch_slot_scope;
+pub mod branch_tail_distribution;
 pub mod branch_value_run_sink;
 pub mod break_as_return;
 pub mod buffer_address_repairs;
@@ -1303,6 +1304,7 @@ pub mod narrow_shift_mask;
 pub mod narrow_shift_repairs;
 pub mod narrow_sign_clamp_shift_test;
 pub mod narrow_step_test;
+pub mod narrow_store_repairs;
 pub mod narrow_store_width;
 pub mod narrow_sum_operand_cast;
 pub mod narrow_sum_unsigned_constant;
@@ -1429,6 +1431,7 @@ pub mod pointer_pair_loop;
 pub mod pointer_pair_repairs;
 pub mod pointer_relay_copy;
 pub mod pointer_reload_web_split;
+pub mod pointer_result_repairs;
 pub mod pointer_run_helper;
 pub mod pointer_scale_all_repairs;
 pub mod pointer_scale_repairs;
@@ -1485,12 +1488,14 @@ pub mod recomputed_offset_for_loop;
 pub mod record_field_array;
 pub mod record_first_field_width;
 pub mod record_init_shapes;
+pub mod record_lifetime_recovery;
 pub mod record_lifetime_repairs;
 pub mod record_member_plain;
 pub mod record_row_member;
 pub mod record_slot_repairs;
 pub mod record_slot_rows;
 pub mod record_slot_stores;
+pub mod record_store_bundles;
 pub mod record_store_run_order;
 pub mod record_store_swap;
 pub mod region_local_split;
@@ -2168,6 +2173,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("branch_polarity_repairs.") { branch_polarity_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_scalar_repairs.") { branch_scalar_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_slot_scope.") { branch_slot_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("branch_tail_distribution.") { branch_tail_distribution::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_value_run_sink.") { branch_value_run_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("break_as_return.") { break_as_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("buffer_address_repairs.") { buffer_address_repairs::dispatch(name, args) } else { None })
@@ -3327,6 +3333,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("narrow_shift_repairs.") { narrow_shift_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_sign_clamp_shift_test.") { narrow_sign_clamp_shift_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_step_test.") { narrow_step_test::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("narrow_store_repairs.") { narrow_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_store_width.") { narrow_store_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_sum_operand_cast.") { narrow_sum_operand_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_sum_unsigned_constant.") { narrow_sum_unsigned_constant::dispatch(name, args) } else { None })
@@ -3453,6 +3460,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("pointer_pair_repairs.") { pointer_pair_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_relay_copy.") { pointer_relay_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_reload_web_split.") { pointer_reload_web_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("pointer_result_repairs.") { pointer_result_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_run_helper.") { pointer_run_helper::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_scale_all_repairs.") { pointer_scale_all_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pointer_scale_repairs.") { pointer_scale_repairs::dispatch(name, args) } else { None })
@@ -3508,12 +3516,14 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("record_field_array.") { record_field_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_first_field_width.") { record_first_field_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_init_shapes.") { record_init_shapes::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("record_lifetime_recovery.") { record_lifetime_recovery::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_lifetime_repairs.") { record_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_member_plain.") { record_member_plain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_row_member.") { record_row_member::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_slot_repairs.") { record_slot_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_slot_rows.") { record_slot_rows::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_slot_stores.") { record_slot_stores::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("record_store_bundles.") { record_store_bundles::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_store_run_order.") { record_store_run_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("record_store_swap.") { record_store_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("region_local_split.") { region_local_split::dispatch(name, args) } else { None })
