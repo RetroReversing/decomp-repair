@@ -140,11 +140,17 @@ pub type Indirect<'a> = &'a [(usize, Vec<isize>)];
 
 /// `_entry_arguments_reach(asm, callee, slots, first_only=False, indirect=None, site=None)` with `site=None`.
 fn entry_arguments_reach(asm: &[char], callee: &[char], slots: &[usize], indirect: Indirect) -> R<bool> {
+    entry_arguments_reach_site(asm, callee, slots, indirect, None)
+}
+
+/// `_entry_arguments_reach(asm, callee, slots, indirect=indirect, site=site)` (`first_only=False`): `site` selects the
+/// callee's n-th `jal`, so a callee called from several places is proved one call at a time.
+pub fn entry_arguments_reach_site(asm: &[char], callee: &[char], slots: &[usize], indirect: Indirect, site: Option<usize>) -> R<bool> {
     let ins = instructions(asm);
     let incoming = incoming_calls(asm);
     let known: BTreeSet<usize> = incoming.iter().find(|(k, _)| k == callee).map(|(_, s)| s.clone()).unwrap_or_default();
     let slot_set: BTreeSet<usize> = slots.iter().cloned().collect();
-    if slot_set.is_subset(&known) && !ins.iter().any(|(op, _)| inn(CONDITIONAL, op) || op == "b" || op == "j") {
+    if site.is_none() && slot_set.is_subset(&known) && !ins.iter().any(|(op, _)| inn(CONDITIONAL, op) || op == "b" || op == "j") {
         return Ok(true);
     }
     let Some((rows, destinations)) = graph(asm, indirect)? else { return Ok(false) };
@@ -158,10 +164,12 @@ fn entry_arguments_reach(asm: &[char], callee: &[char], slots: &[usize], indirec
         })
         .map(|(i, _)| i)
         .collect();
-    if sites.len() != 1 {
-        return Ok(false);
+    match site {
+        Some(n) if n >= sites.len() => return Ok(false),
+        None if sites.len() != 1 => return Ok(false),
+        _ => {}
     }
-    let call = sites[0];
+    let call = sites[site.unwrap_or(0)];
     let expected: Vec<(String, usize)> = slots.iter().map(|&s| (ARGUMENTS[s].to_string(), s)).collect();
     let preserves = |row: &Text| -> bool {
         let mut registers = expected.clone();
