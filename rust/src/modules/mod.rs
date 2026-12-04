@@ -131,6 +131,7 @@ pub mod block_register_repairs;
 pub mod block_temp_role_merge;
 pub mod boolean_guard_operands;
 pub mod boot_variable_literal;
+pub mod bounded_float_zero_scope;
 pub mod bounded_sentinel_while;
 pub mod branch_call_support;
 pub mod branch_choice_ternary;
@@ -814,6 +815,7 @@ pub mod implied_loop_guard;
 pub mod increment_expression_repairs;
 pub mod increment_old_value_copy;
 pub mod independent_address_repairs;
+pub mod independent_statement_swap;
 pub mod index_2d_flatten;
 pub mod index_shift_spelling;
 pub mod index_slot_addresses_first;
@@ -914,6 +916,7 @@ pub mod linked_list_early_return;
 pub mod list_search_while;
 pub mod list_walk_ladder_unwrap;
 pub mod literal_mask_conjunction;
+pub mod literal_weight_depth;
 pub mod live_range_retarget_repairs;
 pub mod live_return_address_repairs;
 pub mod load_above_global_store;
@@ -959,6 +962,7 @@ pub mod loop_bound_pointer;
 pub mod loop_bound_pointer_local;
 pub mod loop_bound_record_read;
 pub mod loop_carried_temp_copy;
+pub mod loop_chain_cache;
 pub mod loop_condition_invariant_set;
 pub mod loop_condition_literal_local;
 pub mod loop_constant_holder;
@@ -2200,6 +2204,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("block_temp_role_merge.") { block_temp_role_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("boolean_guard_operands.") { boolean_guard_operands::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("boot_variable_literal.") { boot_variable_literal::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("bounded_float_zero_scope.") { bounded_float_zero_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bounded_sentinel_while.") { bounded_sentinel_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_call_support.") { branch_call_support::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_choice_ternary.") { branch_choice_ternary::dispatch(name, args) } else { None })
@@ -2882,6 +2887,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("increment_expression_repairs.") { increment_expression_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("increment_old_value_copy.") { increment_old_value_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("independent_address_repairs.") { independent_address_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("independent_statement_swap.") { independent_statement_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_2d_flatten.") { index_2d_flatten::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_shift_spelling.") { index_shift_spelling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("index_slot_addresses_first.") { index_slot_addresses_first::dispatch(name, args) } else { None })
@@ -2981,6 +2987,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("list_search_while.") { list_search_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("list_walk_ladder_unwrap.") { list_walk_ladder_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("literal_mask_conjunction.") { literal_mask_conjunction::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("literal_weight_depth.") { literal_weight_depth::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("live_range_retarget_repairs.") { live_range_retarget_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("live_return_address_repairs.") { live_return_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("load_above_global_store.") { load_above_global_store::dispatch(name, args) } else { None })
@@ -3026,6 +3033,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_bound_pointer_local.") { loop_bound_pointer_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_bound_record_read.") { loop_bound_record_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_carried_temp_copy.") { loop_carried_temp_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_chain_cache.") { loop_chain_cache::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_condition_invariant_set.") { loop_condition_invariant_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_condition_literal_local.") { loop_condition_literal_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_constant_holder.") { loop_constant_holder::dispatch(name, args) } else { None })
