@@ -15,8 +15,8 @@ type Text = Vec<char>;
 type Span = (usize, usize);
 type R<T> = Result<T, ()>;
 pub(crate) type Rec = BTreeMap<Text, (Text, i128)>;
-type Cmd = (&'static str, Vec<Text>);
-type Masked<'a> = &'a dyn Fn(&[char], i128) -> R<bool>;
+pub(crate) type Cmd = (&'static str, Vec<Text>);
+pub(crate) type Masked<'a> = &'a dyn Fn(&[char], i128) -> R<bool>;
 
 const FAMILY: &str = "gbi_macro_commands";
 const RAW_FAMILY: &str = "gbi_raw_commands";
@@ -251,7 +251,7 @@ fn paren(e: &[char]) -> Text {
     }
 }
 
-fn ors(e: &[char]) -> Vec<Text> {
+pub(crate) fn ors(e: &[char]) -> Vec<Text> {
     let mut out = vec![];
     for part in split(&cstrip(e), "|") {
         let inner = cstrip(&part);
@@ -576,7 +576,7 @@ fn definition(name: &str) -> &'static str {
     DEFINITIONS.iter().find(|d| d.0 == name).unwrap().1
 }
 
-fn prelude(used: &[&'static str], header: &[char], source: &[char]) -> Text {
+pub(crate) fn prelude(used: &[&'static str], header: &[char], source: &[char]) -> Text {
     let mut names: Vec<&'static str> = vec!["_SHIFTL"];
     let mut seen: BTreeSet<&'static str> = BTreeSet::new();
     fn add(name: &'static str, names: &mut Vec<&'static str>, seen: &mut BTreeSet<&'static str>) {
@@ -609,7 +609,7 @@ fn prelude(used: &[&'static str], header: &[char], source: &[char]) -> Text {
     fm(format!("{}\n", lines.join("\n")))
 }
 
-fn macros(commands: &[(Text, Text)], masked: Masked, raw: bool) -> R<Vec<Cmd>> {
+pub(crate) fn macros(commands: &[(Text, Text)], masked: Masked, raw: bool) -> R<Vec<Cmd>> {
     let (mut out, mut i) = (vec![], 0);
     while i < commands.len() {
         let (w0, w1) = &commands[i];
@@ -949,7 +949,7 @@ fn width(e: &[char], assigned: &dyn Fn(&[char]) -> Vec<Text>, seen: &[Text]) -> 
     Ok(None)
 }
 
-fn whole_line(source: &[char], start: usize, end: usize) -> Span {
+pub(crate) fn whole_line(source: &[char], start: usize, end: usize) -> Span {
     let line = (rfind_to(source, '\n', start) + 1) as usize;
     let stop = source[end.min(source.len())..].iter().position(|&c| c == '\n').map_or(source.len(), |p| p + end);
     if !strip(slice(source, line, start)).is_empty() || !strip(slice(source, end, stop)).is_empty() {
@@ -1025,7 +1025,7 @@ fn inline(clean: &[char], spans: &[Span], run: &Resolved, others: &BTreeSet<usiz
     Ok((commands, removed))
 }
 
-fn masked_for(clean_body: &[char]) -> impl Fn(&[char], i128) -> R<bool> + '_ {
+pub(crate) fn masked_for(clean_body: &[char]) -> impl Fn(&[char], i128) -> R<bool> + '_ {
     move |text: &[char], size: i128| {
         let assigned = |name: &[char]| -> Vec<Text> {
             let r = re(&format!(r"(?<![\w.>]){}\s*=(?!=)\s*([^;]+);", esc(name)));
