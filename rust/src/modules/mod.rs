@@ -1489,6 +1489,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
     &[
         &add_assign_operand_order::REPAIR_META,
         &add_base_after_offset_const::REPAIR_META,
+        &address_store_value_read::REPAIR_META,
         &adjacent_byte_load_swap::REPAIR_META,
         &adjacent_word_load_swap::REPAIR_META,
         &alloc_store_then_reload_local::REPAIR_META,
@@ -1497,9 +1498,9 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &arm_frame_stack_object::REPAIR_META,
         &arm_goto_tail_outline::REPAIR_META,
         &arm_moved_param_argument::REPAIR_META,
-        &arm_untouched_param_argument::REPAIR_META,
         &arm_scratch_repairs::REPAIR_META,
         &arm_tail_into_else_if::REPAIR_META,
+        &arm_untouched_param_argument::REPAIR_META,
         &array_element_scalar_split::REPAIR_META,
         &array_scan_cursor_reuse::REPAIR_META,
         &array_store_pointer_fence::REPAIR_META,
@@ -1815,7 +1816,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_label_share_repairs.") { arm_label_share_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_local_parameter_default.") { arm_local_parameter_default::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_moved_param_argument.") { arm_moved_param_argument::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("arm_untouched_param_argument.") { arm_untouched_param_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_pointer_parameter_copy.") { arm_pointer_parameter_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_pointer_split_repairs.") { arm_pointer_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_pointer_update_inline.") { arm_pointer_update_inline::dispatch(name, args) } else { None })
@@ -1825,6 +1825,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_scratch_repairs.") { arm_scratch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_store_sink.") { arm_store_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_tail_into_else_if.") { arm_tail_into_else_if::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_untouched_param_argument.") { arm_untouched_param_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_value_sink.") { arm_value_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_variable_share.") { arm_variable_share::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("array_address_rebase.") { array_address_rebase::dispatch(name, args) } else { None })
