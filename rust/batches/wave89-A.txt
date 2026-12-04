@@ -1,0 +1,9 @@
+param_mask_repairs
+collapsed_guard_fence_inline
+stack_buffer_frame_fit
+initializer_single_use_inline
+scratch_frame_array
+loop_param_reuse_repairs
+prelude_pointer_inline_repairs
+loop_index_inline_repairs
+global_array_repairs
