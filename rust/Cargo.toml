@@ -9,3 +9,10 @@ license = "AGPL-3.0-only"
 [lib]
 name = "decomprepair_core"
 crate-type = ["rlib", "cdylib"]
+
+# The library the app ships is built with `--profile dist`: whole-crate optimisation makes the regex engine's hot loop
+# and the small helpers it calls one unit, at the price of a much slower build, so day-to-day work keeps `--release`.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
