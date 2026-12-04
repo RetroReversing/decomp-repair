@@ -155,6 +155,7 @@ pub mod byte_index_shift;
 pub mod byte_mask_halfword_local;
 pub mod byte_mask_local;
 pub mod byte_offset_on_pointer;
+pub mod byte_pointer_record_view;
 pub mod byte_pointer_sum_int_first;
 pub mod byte_pointer_sum_staged;
 pub mod byte_read_casts;
@@ -2081,6 +2082,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_mask_halfword_local.") { byte_mask_halfword_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_mask_local.") { byte_mask_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_offset_on_pointer.") { byte_offset_on_pointer::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("byte_pointer_record_view.") { byte_pointer_record_view::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_pointer_sum_int_first.") { byte_pointer_sum_int_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_pointer_sum_staged.") { byte_pointer_sum_staged::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_read_casts.") { byte_read_casts::dispatch(name, args) } else { None })
