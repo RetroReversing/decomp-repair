@@ -538,6 +538,7 @@ pub mod field_extract_scale_split;
 pub mod field_extract_signed_cast;
 pub mod field_increment_reread;
 pub mod field_load_hoist_repairs;
+pub mod field_load_repairs;
 pub mod field_mask_defer;
 pub mod field_offsets;
 pub mod field_order_repairs;
@@ -778,6 +779,7 @@ pub mod halfword_position_shift;
 pub mod halfword_sign_local_hoist;
 pub mod halfword_sign_repairs;
 pub mod halfword_store_copy;
+pub mod halfword_store_repairs;
 pub mod halfword_store_scheduling;
 pub mod halved_halfword_one_word;
 pub mod hand_found_support;
@@ -1373,6 +1375,7 @@ pub mod nested_row_pointer_local;
 pub mod nested_test_switch;
 pub mod no_input_call_join;
 pub mod nonvoid_no_return;
+pub mod normalization_repairs;
 pub mod normalized_phase_split;
 pub mod null_result_fence;
 pub mod o1_register_forms;
@@ -1916,6 +1919,7 @@ pub mod target_guard_width_repairs;
 pub mod target_guarded_switch_cases;
 pub mod target_indexed_base_reread;
 pub mod target_inline_storage_repairs;
+pub mod target_local_repairs;
 pub mod target_memory_repairs;
 pub mod target_memory_schedule_repairs;
 pub mod target_pointer_record_index;
@@ -2616,6 +2620,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("field_extract_signed_cast.") { field_extract_signed_cast::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_increment_reread.") { field_increment_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_load_hoist_repairs.") { field_load_hoist_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("field_load_repairs.") { field_load_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_mask_defer.") { field_mask_defer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_offsets.") { field_offsets::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("field_order_repairs.") { field_order_repairs::dispatch(name, args) } else { None })
@@ -2856,6 +2861,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("halfword_sign_local_hoist.") { halfword_sign_local_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_sign_repairs.") { halfword_sign_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_store_copy.") { halfword_store_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("halfword_store_repairs.") { halfword_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_store_scheduling.") { halfword_store_scheduling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halved_halfword_one_word.") { halved_halfword_one_word::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hand_found_support.") { hand_found_support::dispatch(name, args) } else { None })
@@ -3449,6 +3455,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("nested_test_switch.") { nested_test_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("no_input_call_join.") { no_input_call_join::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nonvoid_no_return.") { nonvoid_no_return::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("normalization_repairs.") { normalization_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("normalized_phase_split.") { normalized_phase_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("null_result_fence.") { null_result_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("o1_register_forms.") { o1_register_forms::dispatch(name, args) } else { None })
@@ -3991,6 +3998,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("target_guarded_switch_cases.") { target_guarded_switch_cases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_indexed_base_reread.") { target_indexed_base_reread::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_inline_storage_repairs.") { target_inline_storage_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_local_repairs.") { target_local_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_memory_repairs.") { target_memory_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_memory_schedule_repairs.") { target_memory_schedule_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("target_pointer_record_index.") { target_pointer_record_index::dispatch(name, args) } else { None })

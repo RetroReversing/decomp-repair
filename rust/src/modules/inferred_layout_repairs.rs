@@ -16,7 +16,7 @@ const NUMBER: &str = r"(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)";
 const TYPE: &str = r"(?:unsigned\s+(?:char|short|int)|signed\s+char|void\s*\*|char|short|int|float|[su](?:8|16|32)|f32)";
 
 /// One access: `(start, end, base, type, offset)`.
-type Access = (usize, usize, Text, String, u128);
+pub type Access = (usize, usize, Text, String, u128);
 
 fn e(t: &[char]) -> String {
     escape(t).iter().collect()
@@ -86,7 +86,7 @@ fn field_macros(body: &[char]) -> Vec<Access> {
 }
 
 /// `accesses(body, implicit_bases)`: complete cast-and-byte-offset dereferences, with m2c's extra parentheses and `M2C_FIELD`.
-fn accesses(body: &[char], implicit_bases: &[Text]) -> Vec<Access> {
+pub fn accesses(body: &[char], implicit_bases: &[Text]) -> Vec<Access> {
     let mut found = field_macros(body);
     let cast_re = re(&format!(r"\s*\(\s*({TYPE})\s*\*\s*\)\s*"));
     let prefix_re = re(r"\s*\(");
