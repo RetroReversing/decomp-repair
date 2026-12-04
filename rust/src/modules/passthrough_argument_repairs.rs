@@ -136,7 +136,7 @@ fn incoming_calls(asm: &[char]) -> Vec<(Text, BTreeSet<usize>)> {
     result
 }
 
-type Indirect<'a> = &'a [(usize, Vec<isize>)];
+pub type Indirect<'a> = &'a [(usize, Vec<isize>)];
 
 /// `_entry_arguments_reach(asm, callee, slots, first_only=False, indirect=None, site=None)` with `site=None`.
 fn entry_arguments_reach(asm: &[char], callee: &[char], slots: &[usize], indirect: Indirect) -> R<bool> {
@@ -218,7 +218,7 @@ fn entry_arguments_reach(asm: &[char], callee: &[char], slots: &[usize], indirec
     Ok(reached)
 }
 
-fn entry_a0_reaches(asm: &[char], callee: &[char], indirect: Indirect) -> R<bool> {
+pub fn entry_a0_reaches(asm: &[char], callee: &[char], indirect: Indirect) -> R<bool> {
     entry_arguments_reach(asm, callee, &[0], indirect)
 }
 
