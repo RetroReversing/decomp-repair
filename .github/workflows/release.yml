@@ -1,7 +1,7 @@
 # Releases are made here, not by whoever merged last: agents used to tag and bump the version themselves and raced each
 # other for the next number. Every merge to main (and a half-hourly check, in case a run was missed) looks for changes
-# since the last tag; if there are some, the checks run, the patch version is bumped in pyproject.toml and uv.lock, the
-# commit and tag are pushed together, and the GitHub release is created from the changes' subjects. scripts/release.py
+# since the last tag; if there are some, the checks run, the patch version is bumped in Cargo.toml and Cargo.lock, the
+# commit and tag are pushed together, and the GitHub release is created from the changes' subjects. scripts/release.sh
 # has the rules. decompdecomp's library-pin workflow then moves its pin to the new tag.
 # The workflow's own token pushes (main isn't protected) and creates the release. The last step also starts
 # decompdecomp's library-pin right away, so the pin doesn't wait for GitHub's scheduled runs (which are delayed and
@@ -29,17 +29,26 @@ jobs:
           ref: main
           fetch-depth: 0
       - id: plan
-        run: python3 scripts/release.py plan
+        run: bash scripts/release.sh plan
       - if: steps.plan.outputs.version != ''
-        uses: astral-sh/setup-uv@v6
+        uses: dtolnay/rust-toolchain@stable
       - if: steps.plan.outputs.version != ''
-        run: uv sync --locked && uv run ruff check src tests && uv run pytest -q
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-ubuntu-latest-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-ubuntu-latest-
+      - if: steps.plan.outputs.version != ''
+        run: cargo build --locked --release && cargo test --locked --release
       - id: rel
         if: steps.plan.outputs.version != ''
         run: |
           git config user.name "decomp-repair release"
           git config user.email "actions@users.noreply.github.com"
-          python3 scripts/release.py release
+          bash scripts/release.sh release
       - if: steps.rel.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
