@@ -1018,6 +1018,7 @@ pub mod measured_field_base_lifetimes;
 pub mod measured_flag_reload;
 pub mod measured_float_argument_pair;
 pub mod measured_float_grid_stores;
+pub mod measured_forwarded_counter;
 pub mod measured_forwarded_pointer;
 pub mod measured_frameless_padding;
 pub mod measured_global_rebase;
@@ -1025,6 +1026,7 @@ pub mod measured_guarded_byte;
 pub mod measured_guarded_flag_value;
 pub mod measured_guarded_index;
 pub mod measured_guarded_zero;
+pub mod measured_halfword_stores;
 pub mod measured_halfword_switch;
 pub mod measured_ido_byte_cursor;
 pub mod measured_ido_callback_offset;
@@ -1032,6 +1034,8 @@ pub mod measured_ido_index_update;
 pub mod measured_immediate_repairs;
 pub mod measured_indexed_clear;
 pub mod measured_indexed_mode_tail;
+pub mod measured_indexed_record_layout;
+pub mod measured_indirect_command_records;
 pub mod measured_indirect_self_call;
 pub mod measured_interpolation_calls;
 pub mod measured_kmc_boolean_loop_flag;
@@ -1088,6 +1092,7 @@ pub mod measured_mmio_polling;
 pub mod measured_narrow_use;
 pub mod measured_nibble_tables;
 pub mod measured_null_iteration_store;
+pub mod measured_packed_quad;
 pub mod measured_packing_stage;
 pub mod measured_parameter_clock_load;
 pub mod measured_pointer_scale;
@@ -1109,6 +1114,7 @@ pub mod measured_stack_drafts;
 pub mod measured_stack_records;
 pub mod measured_staged_float_order;
 pub mod measured_storage_repairs;
+pub mod measured_strided_halfword_copy;
 pub mod measured_temporary_repairs;
 pub mod measured_thread_addresses;
 pub mod measured_two_list_allocation;
@@ -2900,6 +2906,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_flag_reload.") { measured_flag_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_float_argument_pair.") { measured_float_argument_pair::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_float_grid_stores.") { measured_float_grid_stores::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_forwarded_counter.") { measured_forwarded_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_forwarded_pointer.") { measured_forwarded_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_frameless_padding.") { measured_frameless_padding::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_global_rebase.") { measured_global_rebase::dispatch(name, args) } else { None })
@@ -2907,6 +2914,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_guarded_flag_value.") { measured_guarded_flag_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_guarded_index.") { measured_guarded_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_guarded_zero.") { measured_guarded_zero::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_halfword_stores.") { measured_halfword_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_halfword_switch.") { measured_halfword_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_ido_byte_cursor.") { measured_ido_byte_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_ido_callback_offset.") { measured_ido_callback_offset::dispatch(name, args) } else { None })
@@ -2914,6 +2922,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_immediate_repairs.") { measured_immediate_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indexed_clear.") { measured_indexed_clear::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indexed_mode_tail.") { measured_indexed_mode_tail::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_indexed_record_layout.") { measured_indexed_record_layout::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_indirect_command_records.") { measured_indirect_command_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indirect_self_call.") { measured_indirect_self_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_interpolation_calls.") { measured_interpolation_calls::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_boolean_loop_flag.") { measured_kmc_boolean_loop_flag::dispatch(name, args) } else { None })
@@ -2970,6 +2980,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_narrow_use.") { measured_narrow_use::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_nibble_tables.") { measured_nibble_tables::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_null_iteration_store.") { measured_null_iteration_store::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_packed_quad.") { measured_packed_quad::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_packing_stage.") { measured_packing_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_parameter_clock_load.") { measured_parameter_clock_load::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_pointer_scale.") { measured_pointer_scale::dispatch(name, args) } else { None })
@@ -2991,6 +3002,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_stack_records.") { measured_stack_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_staged_float_order.") { measured_staged_float_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_storage_repairs.") { measured_storage_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_strided_halfword_copy.") { measured_strided_halfword_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_temporary_repairs.") { measured_temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_thread_addresses.") { measured_thread_addresses::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_two_list_allocation.") { measured_two_list_allocation::dispatch(name, args) } else { None })
