@@ -748,6 +748,7 @@ pub mod ido_indirect_event;
 pub mod ido_mapped_poll;
 pub mod ido_matrix_copy;
 pub mod ido_packed_stack_word;
+pub mod ido_stack_iterators;
 pub mod ido_strided_cursor;
 pub mod ido_switch_reply;
 pub mod ido_typed_loops;
@@ -813,6 +814,7 @@ pub mod join_store_split_repairs;
 pub mod joined_call_arm_split;
 pub mod jutil;
 pub mod kmc_buffer_drafts;
+pub mod kmc_cartridge_io;
 pub mod kmc_cast_repairs;
 pub mod kmc_operand_repairs;
 pub mod kmc_type_repairs;
@@ -2687,6 +2689,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("ido_mapped_poll.") { ido_mapped_poll::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_matrix_copy.") { ido_matrix_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_packed_stack_word.") { ido_packed_stack_word::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ido_stack_iterators.") { ido_stack_iterators::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_strided_cursor.") { ido_strided_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_switch_reply.") { ido_switch_reply::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_typed_loops.") { ido_typed_loops::dispatch(name, args) } else { None })
@@ -2751,6 +2754,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("join_store_split_repairs.") { join_store_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("joined_call_arm_split.") { joined_call_arm_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_buffer_drafts.") { kmc_buffer_drafts::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("kmc_cartridge_io.") { kmc_cartridge_io::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_cast_repairs.") { kmc_cast_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_operand_repairs.") { kmc_operand_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_type_repairs.") { kmc_type_repairs::dispatch(name, args) } else { None })
