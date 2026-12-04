@@ -24,6 +24,7 @@ RUST_ONLY_MODULES = (
     "base_offset_member_index",
     "constant_store_local",
     "constant_operand_local",
+    "shared_store_early_return",
     "indirect_call_passthrough",
     "arm_call_veneer_indirect",
     "luvdis_label_symbol",

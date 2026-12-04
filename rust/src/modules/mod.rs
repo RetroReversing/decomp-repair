@@ -277,6 +277,7 @@ pub mod constant_local_narrow;
 pub mod constant_local_restore;
 pub mod constant_local_weight_scope;
 pub mod constant_operand_local;
+pub mod shared_store_early_return;
 pub mod constant_pointer_repairs;
 pub mod constant_store_chain;
 pub mod constant_store_early_local;
@@ -1547,6 +1548,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &constant_init_past_exit_arm::REPAIR_META,
         &constant_local_weight_scope::REPAIR_META,
         &constant_operand_local::REPAIR_META,
+        &shared_store_early_return::REPAIR_META,
         &constant_store_local::REPAIR_META,
         &constant_test_loop_fence::REPAIR_META,
         &copy_chain_fence::REPAIR_META,
@@ -2045,6 +2047,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("constant_local_narrow.") { constant_local_narrow::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_local_restore.") { constant_local_restore::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_local_weight_scope.") { constant_local_weight_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("shared_store_early_return.") { shared_store_early_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_operand_local.") { constant_operand_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_pointer_repairs.") { constant_pointer_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("constant_store_chain.") { constant_store_chain::dispatch(name, args) } else { None })
