@@ -1,0 +1,9 @@
+volatile_local_drop_repairs
+stored_compare_repairs
+accumulator_chain_repairs
+flag_pair_narrow
+global_field_load_stage
+member_read_local
+call_arg_stage_before_guard
+deref_member_store
+product_shift_stage_repairs
