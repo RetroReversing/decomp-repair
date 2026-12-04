@@ -631,6 +631,7 @@ pub mod frame_view_locals;
 pub mod gbi_block_cursor;
 pub mod gbi_macro_commands;
 pub mod gbi_opcode_first;
+pub mod gbi_param_shapes;
 pub mod gbi_post_increment;
 pub mod gbi_stale_draft;
 pub mod gbi_texture_load;
@@ -2651,6 +2652,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("gbi_block_cursor.") { gbi_block_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_macro_commands.") { gbi_macro_commands::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_opcode_first.") { gbi_opcode_first::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("gbi_param_shapes.") { gbi_param_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_post_increment.") { gbi_post_increment::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_stale_draft.") { gbi_stale_draft::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_texture_load.") { gbi_texture_load::dispatch(name, args) } else { None })

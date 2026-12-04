@@ -143,7 +143,7 @@ fn store(text: &[char], records: &Rec) -> R<Option<(Text, i128, Text)>> {
 
 // ---- expressions ------------------------------------------------------------------------------------------------
 
-fn wrapped(e: &[char]) -> bool {
+pub(crate) fn wrapped(e: &[char]) -> bool {
     if e.first() != Some(&'(') {
         return false;
     }
@@ -158,7 +158,7 @@ fn wrapped(e: &[char]) -> bool {
     false
 }
 
-fn primary(e: &[char]) -> bool {
+pub(crate) fn primary(e: &[char]) -> bool {
     let mut depth = 0i64;
     for (i, &c) in e.iter().enumerate() {
         if c == '(' || c == '[' {
@@ -175,7 +175,7 @@ fn primary(e: &[char]) -> bool {
     true
 }
 
-fn cstrip(e: &[char]) -> Text {
+pub(crate) fn cstrip(e: &[char]) -> Text {
     let mut e = strip(e).to_vec();
     let cast = re(r"^\(\s*(?:(?:unsigned|signed)\s+)?(?:s32|u32|int|long|unsigned|s16|u16|short)\s*\)\s*");
     loop {
