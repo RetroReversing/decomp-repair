@@ -208,6 +208,7 @@ pub mod call_pair_order_load_sink;
 pub mod call_pair_order_peers;
 pub mod call_pointer_argument_precompute;
 pub mod call_pointer_dead_temp;
+pub mod call_preparation_repairs;
 pub mod call_product_stage;
 pub mod call_result_argument_reuse;
 pub mod call_result_arm_local;
@@ -1062,6 +1063,7 @@ pub mod measured_after_call_reload;
 pub mod measured_arithmetic_repairs;
 pub mod measured_be16_cursor;
 pub mod measured_branch_byte_stores;
+pub mod measured_branch_byte_tail;
 pub mod measured_branch_halfword_store;
 pub mod measured_branch_shapes;
 pub mod measured_byte_clamp;
@@ -1106,6 +1108,7 @@ pub mod measured_guarded_byte;
 pub mod measured_guarded_flag_value;
 pub mod measured_guarded_index;
 pub mod measured_guarded_zero;
+pub mod measured_halfword_index;
 pub mod measured_halfword_stores;
 pub mod measured_halfword_switch;
 pub mod measured_ido_byte_cursor;
@@ -1129,6 +1132,7 @@ pub mod measured_kmc_byte_cursor_return;
 pub mod measured_kmc_byte_global_pointer;
 pub mod measured_kmc_byte_index_local;
 pub mod measured_kmc_byte_operations;
+pub mod measured_kmc_byte_or;
 pub mod measured_kmc_byte_stride;
 pub mod measured_kmc_call_counter;
 pub mod measured_kmc_call_setup;
@@ -1155,6 +1159,7 @@ pub mod measured_kmc_list_append;
 pub mod measured_kmc_list_count;
 pub mod measured_kmc_masked_rank_counter;
 pub mod measured_kmc_message_thread;
+pub mod measured_kmc_null_table_loop;
 pub mod measured_kmc_packed_bits;
 pub mod measured_kmc_pointer_table_guard;
 pub mod measured_kmc_record_reads;
@@ -1194,6 +1199,7 @@ pub mod measured_null_iteration_store;
 pub mod measured_packed_quad;
 pub mod measured_packing_stage;
 pub mod measured_parameter_clock_load;
+pub mod measured_pointer_displacement;
 pub mod measured_pointer_scale;
 pub mod measured_record_byte_offset;
 pub mod measured_record_layouts;
@@ -2240,6 +2246,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_pair_order_peers.") { call_pair_order_peers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_pointer_argument_precompute.") { call_pointer_argument_precompute::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_pointer_dead_temp.") { call_pointer_dead_temp::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_preparation_repairs.") { call_preparation_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_product_stage.") { call_product_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_result_argument_reuse.") { call_result_argument_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_result_arm_local.") { call_result_arm_local::dispatch(name, args) } else { None })
@@ -3091,6 +3098,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_arithmetic_repairs.") { measured_arithmetic_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_be16_cursor.") { measured_be16_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_branch_byte_stores.") { measured_branch_byte_stores::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_branch_byte_tail.") { measured_branch_byte_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_branch_halfword_store.") { measured_branch_halfword_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_branch_shapes.") { measured_branch_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_byte_clamp.") { measured_byte_clamp::dispatch(name, args) } else { None })
@@ -3135,6 +3143,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_guarded_flag_value.") { measured_guarded_flag_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_guarded_index.") { measured_guarded_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_guarded_zero.") { measured_guarded_zero::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_halfword_index.") { measured_halfword_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_halfword_stores.") { measured_halfword_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_halfword_switch.") { measured_halfword_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_ido_byte_cursor.") { measured_ido_byte_cursor::dispatch(name, args) } else { None })
@@ -3158,6 +3167,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_byte_global_pointer.") { measured_kmc_byte_global_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_index_local.") { measured_kmc_byte_index_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_operations.") { measured_kmc_byte_operations::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_byte_or.") { measured_kmc_byte_or::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_stride.") { measured_kmc_byte_stride::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_call_counter.") { measured_kmc_call_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_call_setup.") { measured_kmc_call_setup::dispatch(name, args) } else { None })
@@ -3184,6 +3194,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_list_count.") { measured_kmc_list_count::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_masked_rank_counter.") { measured_kmc_masked_rank_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_message_thread.") { measured_kmc_message_thread::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_null_table_loop.") { measured_kmc_null_table_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_packed_bits.") { measured_kmc_packed_bits::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_pointer_table_guard.") { measured_kmc_pointer_table_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_record_reads.") { measured_kmc_record_reads::dispatch(name, args) } else { None })
@@ -3223,6 +3234,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_packed_quad.") { measured_packed_quad::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_packing_stage.") { measured_packing_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_parameter_clock_load.") { measured_parameter_clock_load::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_pointer_displacement.") { measured_pointer_displacement::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_pointer_scale.") { measured_pointer_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_byte_offset.") { measured_record_byte_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_layouts.") { measured_record_layouts::dispatch(name, args) } else { None })
