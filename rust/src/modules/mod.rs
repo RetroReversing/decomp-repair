@@ -776,6 +776,7 @@ pub mod halfword_position_shift;
 pub mod halfword_sign_local_hoist;
 pub mod halfword_sign_repairs;
 pub mod halfword_store_copy;
+pub mod halfword_store_repairs;
 pub mod halfword_store_scheduling;
 pub mod halved_halfword_one_word;
 pub mod hand_found_support;
@@ -1371,6 +1372,7 @@ pub mod nested_row_pointer_local;
 pub mod nested_test_switch;
 pub mod no_input_call_join;
 pub mod nonvoid_no_return;
+pub mod normalization_repairs;
 pub mod normalized_phase_split;
 pub mod null_result_fence;
 pub mod o1_register_forms;
@@ -2848,6 +2850,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("halfword_sign_local_hoist.") { halfword_sign_local_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_sign_repairs.") { halfword_sign_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_store_copy.") { halfword_store_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("halfword_store_repairs.") { halfword_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halfword_store_scheduling.") { halfword_store_scheduling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("halved_halfword_one_word.") { halved_halfword_one_word::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("hand_found_support.") { hand_found_support::dispatch(name, args) } else { None })
@@ -3441,6 +3444,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("nested_test_switch.") { nested_test_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("no_input_call_join.") { no_input_call_join::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("nonvoid_no_return.") { nonvoid_no_return::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("normalization_repairs.") { normalization_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("normalized_phase_split.") { normalized_phase_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("null_result_fence.") { null_result_fence::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("o1_register_forms.") { o1_register_forms::dispatch(name, args) } else { None })
