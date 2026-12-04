@@ -1079,6 +1079,7 @@ pub mod measured_kmc_indexed_byte_table;
 pub mod measured_kmc_indirect_byte_table;
 pub mod measured_kmc_inferred_table_widths;
 pub mod measured_kmc_invariant_row;
+pub mod measured_kmc_lifetimes;
 pub mod measured_kmc_list_append;
 pub mod measured_kmc_list_count;
 pub mod measured_kmc_masked_rank_counter;
@@ -2998,6 +2999,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_indirect_byte_table.") { measured_kmc_indirect_byte_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_inferred_table_widths.") { measured_kmc_inferred_table_widths::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_invariant_row.") { measured_kmc_invariant_row::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_lifetimes.") { measured_kmc_lifetimes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_list_append.") { measured_kmc_list_append::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_list_count.") { measured_kmc_list_count::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_masked_rank_counter.") { measured_kmc_masked_rank_counter::dispatch(name, args) } else { None })
