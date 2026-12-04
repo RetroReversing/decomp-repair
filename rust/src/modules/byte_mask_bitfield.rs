@@ -9,6 +9,13 @@
 //!
 //! Children, per masked byte: with the nearest literal byte store ahead of it written through a one-member struct, then
 //! the bit-field alone. Then every masked byte at once.
+//!
+//! A struct's `u8` member counts as a byte too, and so does the staged form `lv = (u8) (k = -5, k &= lv)` that
+//! `constant_operand_local` writes. agbcc builds the byte's address first and the negated mask after it for a bit-field
+//! (`adds r1, r3, #0; adds r1, #0x29; movs r0, #5; negs r0, r0`), where the plain member builds the mask first or loads
+//! `movs r0, #0xfb`. For those two shapes there are two more children: the member declared as three bit-fields and the
+//! run assigned (when nothing else names it), and the byte's address held in a pointer local ahead of the constant's.
+//! Two GBA functions (`old_agbcc -mthumb-interwork -O2`, 32 and 42 instructions) went 120 -> 0 with each of the three.
 use super::constant_store_local::{assignment, literal};
 use super::integer_repair_support::{edit, view};
 use super::{cs, RustRepairMeta};
@@ -97,6 +104,40 @@ fn byte_lvalue(text: &str, lv: &str) -> bool {
     kind.strip_suffix('*').is_some_and(byte_type) && whole
 }
 
+/// The name of the `u8` struct member `lv` ends in (`p->m`, `(((T *) p)->m)`), when the source declares it.
+fn byte_member<'a>(text: &str, lv: &'a str) -> Option<&'a str> {
+    if lv.contains("++") || lv.contains("--") || lv.contains('?') {
+        return None;
+    }
+    let lv = bare(lv);
+    let at = lv.rfind("->").map(|i| i + 2).into_iter().chain(lv.rfind('.').map(|i| i + 1)).max()?;
+    let name = lv[at..].trim();
+    if name.is_empty() || !name.chars().all(ident_char) || name.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    declaration(text, name).map(|_| name)
+}
+
+/// The byte range of the one `u8 name;` declaration in `text`, without its `;`.
+fn declaration(text: &str, name: &str) -> Option<(usize, usize)> {
+    let mut found = vec![];
+    let mut start = 0;
+    for (i, c) in text.char_indices() {
+        if matches!(c, ';' | '{' | '}') {
+            let piece = &text[start..i];
+            let words: Vec<&str> = piece.split_whitespace().collect();
+            if c == ';' && matches!(words.as_slice(), [kind, member] if *member == name && matches!(*kind, "u8")) {
+                found.push((start + piece.len() - piece.trim_start().len(), i));
+            }
+            start = i + 1;
+        }
+    }
+    match found.as_slice() {
+        [one] => Some(*one),
+        _ => None,
+    }
+}
+
 /// An integer literal, `-K` or `~K`.
 fn mask(text: &str) -> Option<i64> {
     let text = squeeze(text);
@@ -175,47 +216,99 @@ struct Rewrite {
     text: String,
 }
 
-/// The bit-field store a masked byte update is: `lv &= K`, or `lv = (u8) (K & lv)`.
-fn field(body: &str, statement: &str) -> Option<String> {
-    let (lv, clears, constant) = compound(statement).or_else(|| spelled_out(statement))?;
-    if !byte_lvalue(body, lv) {
-        return None;
-    }
-    let (low, width) = run(constant, clears)?;
-    let mut members = String::new();
-    if low > 0 {
-        members.push_str(&format!("u8 lo_:{low}; "));
-    }
-    members.push_str(&format!("u8 f_:{width}; "));
-    if low + width < 8 {
-        members.push_str(&format!("u8 hi_:{}; ", 8 - low - width));
-    }
-    let value = if clears { 0 } else { (1u32 << width) - 1 };
-    Some(format!("((struct {{ {members}}} *) &{lv})->f_ = {value}"))
+/// A masked byte update: `lv &= K`, `lv = (u8) (K & lv)` or `lv = (u8) (k = K, k &= lv)`.
+struct Mask<'a> {
+    lv: &'a str,
+    clears: bool,
+    constant: &'a str,
+    value: i64,
+    low: u32,
+    width: u32,
+    /// The staged form's own local.
+    local: Option<&'a str>,
 }
 
-fn compound(statement: &str) -> Option<(&str, bool, i64)> {
+fn masked<'a>(body: &str, statement: &'a str) -> Option<Mask<'a>> {
+    let (lv, clears, constant, local) = match staged(statement) {
+        Some(found) => found,
+        None => {
+            let (lv, clears, constant) = compound(statement).or_else(|| spelled_out(statement))?;
+            (lv, clears, constant, None)
+        }
+    };
+    if !byte_lvalue(body, lv) && byte_member(body, lv).is_none() {
+        return None;
+    }
+    let value = mask(constant)?;
+    let (low, width) = run(value, clears)?;
+    Some(Mask { lv, clears, constant, value, low, width, local })
+}
+
+fn members(names: [&str; 3], low: u32, width: u32) -> String {
+    [(names[0], low), (names[1], width), (names[2], 8 - low - width)]
+        .iter()
+        .filter(|(_, w)| *w != 0)
+        .map(|(n, w)| format!("u8 {n}:{w}; "))
+        .collect()
+}
+
+fn assigned(site: &Mask) -> u32 {
+    if site.clears { 0 } else { (1u32 << site.width) - 1 }
+}
+
+/// The bit-field store a masked byte update is, through a cast of the byte's address.
+fn field(site: &Mask) -> String {
+    let fields = members(["lo_", "f_", "hi_"], site.low, site.width);
+    format!("((struct {{ {fields}}} *) &{})->f_ = {}", site.lv, assigned(site))
+}
+
+fn compound(statement: &str) -> Option<(&str, bool, &str)> {
     for (token, clears) in [("&=", true), ("|=", false)] {
         if let Some((lv, k)) = statement.split_once(token) {
-            return Some((lv.trim(), clears, mask(bare(k))?));
+            let k = bare(k);
+            mask(k)?;
+            return Some((lv.trim(), clears, k));
         }
     }
     None
 }
 
-fn spelled_out(statement: &str) -> Option<(&str, bool, i64)> {
-    let chars: Vec<char> = statement.chars().collect();
-    let eq = assignment(&chars)?;
-    let byte = statement.char_indices().nth(eq)?.0;
-    let (lv, value) = (statement[..byte].trim(), bare(&statement[byte + 1..]));
+fn spelled_out(statement: &str) -> Option<(&str, bool, &str)> {
+    let (lv, value) = sides(statement)?;
     for (op, clears) in [('&', true), ('|', false)] {
         if let Some((a, b)) = operands(value, op) {
             for (k, read) in [(a, b), (b, a)] {
-                if squeeze(bare(read)) == squeeze(lv) {
-                    if let Some(k) = mask(bare(k)) {
-                        return Some((lv, clears, k));
-                    }
+                if squeeze(bare(read)) == squeeze(bare(lv)) && mask(bare(k)).is_some() {
+                    return Some((lv, clears, bare(k)));
                 }
+            }
+        }
+    }
+    None
+}
+
+/// The two sides of a plain assignment, the right one without casts and outer parentheses.
+fn sides(statement: &str) -> Option<(&str, &str)> {
+    let chars: Vec<char> = statement.chars().collect();
+    let eq = assignment(&chars)?;
+    let byte = statement.char_indices().nth(eq)?.0;
+    Some((statement[..byte].trim(), bare(&statement[byte + 1..])))
+}
+
+type Staged<'a> = (&'a str, bool, &'a str, Option<&'a str>);
+
+fn staged(statement: &str) -> Option<Staged<'_>> {
+    let (lv, value) = sides(statement)?;
+    let (load, apply) = operands(value, ',')?;
+    let (local, constant) = load.split_once('=')?;
+    let (local, constant) = (local.trim(), bare(constant));
+    if local.is_empty() || !local.chars().all(ident_char) || mask(constant).is_none() {
+        return None;
+    }
+    for (token, clears) in [("&=", true), ("|=", false)] {
+        if let Some((target, read)) = apply.split_once(token) {
+            if target.trim() == local && squeeze(bare(read)) == squeeze(bare(lv)) {
+                return Some((lv, clears, constant, Some(local)));
             }
         }
     }
@@ -230,6 +323,71 @@ fn member(body: &str, statement: &str) -> Option<String> {
     let (lv, rhs) = (statement[..byte].trim(), &statement[byte + 1..]);
     let value = rhs[literal(rhs)?..].trim();
     byte_lvalue(body, lv).then(|| format!("((struct {{ u8 v_; }} *) &{lv})->v_ = {value}"))
+}
+
+/// Byte offsets of the whole word `word` in `text`.
+fn mentions(text: &str, word: &str) -> Vec<usize> {
+    text.match_indices(word)
+        .map(|(i, _)| i)
+        .filter(|&i| {
+            !text[..i].chars().next_back().is_some_and(ident_char)
+                && !text[i + word.len()..].chars().next().is_some_and(ident_char)
+        })
+        .collect()
+}
+
+/// The child with the staged form's local dropped once only its declaration names it.
+fn without_local(child: Text, local: Option<&str>) -> Text {
+    let Some(local) = local else { return child };
+    let text: String = child.iter().collect();
+    if mentions(&text, local).len() != 1 {
+        return child;
+    }
+    let line = format!("s32 {local};");
+    let kept: String = text.split_inclusive('\n').filter(|l| l.trim() != line).collect();
+    cs(&kept)
+}
+
+/// The member's declaration rewritten as three bit-fields and the statement as an assignment to the run, when the
+/// statement is the only use of the member.
+fn declared(source: &[char], body: &str, top: usize, at: (usize, usize), site: &Mask) -> Option<Text> {
+    let name = byte_member(body, site.lv)?;
+    let (from, to) = (body.char_indices().nth(top)?.0, body.len());
+    let here: String = body.chars().skip(at.0).take(at.1 - at.0).collect();
+    let uses = |text: &str| {
+        mentions(text, name).iter().filter(|&&i| {
+            let before = text[..i].trim_end();
+            before.ends_with("->") || before.ends_with('.')
+        }).count()
+    };
+    if uses(&body[from..to]) != uses(&here) {
+        return None;
+    }
+    let (start, stop) = declaration(&body[..from], name)?;
+    let (start, stop) = (body[..start].chars().count(), body[..stop].chars().count());
+    let bit = format!("{name}_bit{}", site.low);
+    let fields = members([&format!("{name}_lo"), &bit, &format!("{name}_hi")], site.low, site.width);
+    let lv = site.lv.trim();
+    let tail = lv.rfind(name)?;
+    let access = format!("{}{bit}{} = {}", &lv[..tail], &lv[tail + name.len()..], assigned(site));
+    // The `;` of the last field is the declaration's own.
+    let fields = fields.trim_end().trim_end_matches(';');
+    Some(without_local(edit(source, &[(start, stop, cs(fields)), (at.0, at.1, cs(&access))]), site.local))
+}
+
+/// The byte's address in a pointer local, then the constant in its own.
+fn pointer_first(source: &[char], body: &str, at: (usize, usize), site: &Mask) -> Option<Text> {
+    let n = (0..64).find(|n| mentions(body, &format!("bytep{n}_")).is_empty() && mentions(body, &format!("bytek{n}_")).is_empty())?;
+    let (pointer, constant) = (format!("bytep{n}_"), format!("bytek{n}_"));
+    let line = source[..at.0].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+    let indent: String = source[line..at.0].iter().take_while(|c| c.is_whitespace()).collect();
+    let op = if site.clears { '&' } else { '|' };
+    let block = format!(
+        "{{\n{indent}    u8 *{pointer} = &{};\n{indent}    s32 {constant} = {};\n{indent}    *{pointer} = (u8) ({constant} {op}= *{pointer});\n{indent}}}",
+        site.lv, site.constant
+    );
+    // The block takes the statement's `;` with it.
+    Some(without_local(edit(source, &[(at.0, at.1 + 1, cs(&block))]), site.local))
 }
 
 /// The statements of `top..end` that end in `;`, without their leading space.
@@ -266,31 +424,44 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let (top, end) = (part.opening + 1, part.end.saturating_sub(1));
     // Declarations of the parameters and the locals alike.
     let body: String = t.iter().collect();
-    let mut fields: Vec<(usize, Rewrite)> = vec![];
+    let mut fields: Vec<((usize, usize), Mask, Rewrite)> = vec![];
     let mut members: Vec<Rewrite> = vec![];
     let found = statements(t, top, end);
-    for &(a, b) in &found {
+    let texts: Vec<String> = found.iter().map(|&(a, b)| t[a..b].iter().collect()).collect();
+    for (&(a, b), statement) in found.iter().zip(&texts) {
         // A comment or a literal inside the statement would be lost in the rewrite.
         if t[a..b] != source[a..b] {
             continue;
         }
-        let statement: String = t[a..b].iter().collect();
-        if let Some(text) = field(&body, &statement) {
-            fields.push((a, Rewrite { start: a, end: b, text }));
-        } else if let Some(text) = member(&body, &statement) {
+        if let Some(site) = masked(&body, statement) {
+            let text = field(&site);
+            fields.push(((a, b), site, Rewrite { start: a, end: b, text }));
+        } else if let Some(text) = member(&body, statement) {
             members.push(Rewrite { start: a, end: b, text });
         }
     }
     fields.truncate(SITES);
     let mut out: Vec<(Text, Text)> = vec![];
-    for (at, rewrite) in &fields {
-        if let Some(store) = members.iter().rev().find(|m| m.start < *at) {
-            out.push((cs(FAMILY), apply(source, &[store, rewrite])));
+    for (at, site, rewrite) in &fields {
+        // A byte reached as a struct's member, or already staged in the constant's local.
+        let named = byte_member(&body, site.lv).is_some() && !byte_lvalue(&body, site.lv);
+        if named {
+            if let Some(child) = declared(source, &body, top, *at, site) {
+                out.push((cs(FAMILY), child));
+            }
         }
-        out.push((cs(FAMILY), apply(source, &[rewrite])));
+        if let Some(store) = members.iter().rev().find(|m| m.start < at.0) {
+            out.push((cs(FAMILY), without_local(apply(source, &[store, rewrite]), site.local)));
+        }
+        out.push((cs(FAMILY), without_local(apply(source, &[rewrite]), site.local)));
+        if (named || site.local.is_some()) && (!site.clears || site.value < 0) {
+            if let Some(child) = pointer_first(source, &body, *at, site) {
+                out.push((cs(FAMILY), child));
+            }
+        }
     }
     if fields.len() > 1 {
-        let all: Vec<&Rewrite> = fields.iter().map(|(_, r)| r).collect();
+        let all: Vec<&Rewrite> = fields.iter().map(|(_, _, r)| r).collect();
         out.push((cs(FAMILY), apply(source, &all)));
     }
     out
@@ -328,6 +499,22 @@ mod tests {
         assert_eq!(out[0], "void f(u8 *p) {\n    ((struct { u8 lo_:3; u8 f_:1; u8 hi_:4; } *) &M2C_FIELD(p, u8 *, 0xC))->f_ = 0;\n    *(u8 *)(p + 1) |= 0xF0;\n}\n");
         assert_eq!(out[1], "void f(u8 *p) {\n    M2C_FIELD(p, u8 *, 0xC) = (u8) (0xF7 & M2C_FIELD(p, u8 *, 0xC));\n    ((struct { u8 lo_:4; u8 f_:4; } *) &*(u8 *)(p + 1))->f_ = 15;\n}\n");
         assert_eq!(out.len(), 3);
+    }
+
+    #[test]
+    fn a_staged_mask_on_a_struct_member_is_declared_as_a_bit_field() {
+        let out = run("typedef struct {\n    char pad0[0x29];\n    u8 m29;\n} R;\nvoid f(void *p) {\n    s32 opk0_;\n    (((R *) p)->m29) = (u8) (opk0_ = -5, opk0_ &= (((R *) p)->m29));\n}\n");
+        assert_eq!(out[0], "typedef struct {\n    char pad0[0x29];\n    u8 m29_lo:2; u8 m29_bit2:1; u8 m29_hi:5;\n} R;\nvoid f(void *p) {\n    (((R *) p)->m29_bit2) = 0;\n}\n");
+        assert_eq!(out[1], "typedef struct {\n    char pad0[0x29];\n    u8 m29;\n} R;\nvoid f(void *p) {\n    ((struct { u8 lo_:2; u8 f_:1; u8 hi_:5; } *) &(((R *) p)->m29))->f_ = 0;\n}\n");
+        assert!(out[2].contains("    {\n        u8 *bytep0_ = &(((R *) p)->m29);\n        s32 bytek0_ = -5;\n        *bytep0_ = (u8) (bytek0_ &= *bytep0_);\n    }\n}"), "{}", out[2]);
+        assert_eq!(out.len(), 3);
+    }
+
+    #[test]
+    fn a_member_read_elsewhere_keeps_its_declaration() {
+        let out = run("typedef struct {\n    u8 m1;\n} R;\nvoid f(R *p) {\n    p->m1 &= -9;\n    g(p->m1);\n}\n");
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert!(out.iter().all(|child| child.contains("    u8 m1;\n")));
     }
 
     #[test]
