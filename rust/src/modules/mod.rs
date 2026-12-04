@@ -483,6 +483,7 @@ pub mod element_pointer_direct_index;
 pub mod element_read_stage;
 pub mod element_update_repairs;
 pub mod else_arm_copy_split;
+pub mod else_arm_symbol_pointer;
 pub mod else_case_arm_lift;
 pub mod else_chain_compare_zero;
 pub mod else_if_arm_swap;
@@ -2554,6 +2555,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("element_read_stage.") { element_read_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("element_update_repairs.") { element_update_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_arm_copy_split.") { else_arm_copy_split::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("else_arm_symbol_pointer.") { else_arm_symbol_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_case_arm_lift.") { else_case_arm_lift::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_chain_compare_zero.") { else_chain_compare_zero::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("else_if_arm_swap.") { else_if_arm_swap::dispatch(name, args) } else { None })

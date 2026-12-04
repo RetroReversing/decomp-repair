@@ -30,7 +30,7 @@ fn balanced(text: &[char], at: usize) -> isize {
 }
 
 /// `_split_top(expr, op)`; `Err` where the Python raises IndexError (the operator ends the expression).
-fn split_top(expr: &[char], op: &[char]) -> Result<Option<(Text, Text)>, ()> {
+pub fn split_top(expr: &[char], op: &[char]) -> Result<Option<(Text, Text)>, ()> {
     let n = expr.len();
     let mut depth = 0i64;
     for i in 0..n {
