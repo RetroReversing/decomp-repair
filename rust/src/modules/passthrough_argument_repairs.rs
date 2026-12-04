@@ -218,6 +218,7 @@ fn entry_arguments_reach(asm: &[char], callee: &[char], slots: &[usize], indirec
     Ok(reached)
 }
 
+/// `_entry_a0_reaches(asm, callee, indirect=...)`.
 pub fn entry_a0_reaches(asm: &[char], callee: &[char], indirect: Indirect) -> R<bool> {
     entry_arguments_reach(asm, callee, &[0], indirect)
 }
