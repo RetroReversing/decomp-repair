@@ -642,6 +642,7 @@ pub mod frame_slot_read_back;
 pub mod frame_struct_unwrap;
 pub mod frame_tail_spill_unwrap;
 pub mod frame_view_locals;
+pub mod frame_write_alias_split;
 pub mod gbi_block_cursor;
 pub mod gbi_loop_cursor;
 pub mod gbi_macro_commands;
@@ -2712,6 +2713,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("frame_struct_unwrap.") { frame_struct_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_tail_spill_unwrap.") { frame_tail_spill_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_view_locals.") { frame_view_locals::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("frame_write_alias_split.") { frame_write_alias_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_block_cursor.") { gbi_block_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_loop_cursor.") { gbi_loop_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("gbi_macro_commands.") { gbi_macro_commands::dispatch(name, args) } else { None })

@@ -11,7 +11,7 @@ type Text = Vec<char>;
 
 const FAMILY: &str = "frame_slot_alias_split";
 
-fn size_of(t: &[char]) -> Option<i128> {
+pub fn size_of(t: &[char]) -> Option<i128> {
     let t: String = t.iter().collect();
     Some(match t.as_str() {
         "s8" | "u8" | "char" | "signed char" | "unsigned char" => 1,
@@ -25,14 +25,14 @@ fn split_ws(t: &[char]) -> Vec<&[char]> {
     t.split(|&c| py_isspace(c)).filter(|w| !w.is_empty()).collect()
 }
 
-fn join_ws(t: &[char]) -> Text {
+pub fn join_ws(t: &[char]) -> Text {
     let mut out = vec![];
     for w in split_ws(t) { if !out.is_empty() { out.push(' '); } out.extend_from_slice(w); }
     out
 }
 
 /// `_members(body)`: `{member: (type, offset)}` as a list; outer `None`: Python raises/hands over; inner `None`: not plain.
-fn members(body: &[char]) -> Option<Option<Vec<(Text, (Text, i128))>>> {
+pub fn members(body: &[char]) -> Option<Option<Vec<(Text, (Text, i128))>>> {
     let mut found: Vec<(Text, (Text, i128))> = vec![];
     let mut at: i128 = 0;
     let decl = re(&format!(r"((?:unsigned\s+|signed\s+)?{IDENT}(?:\s+int)?)\s+(.+)$"));
