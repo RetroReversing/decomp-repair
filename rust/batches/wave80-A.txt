@@ -1,9 +1,0 @@
-measured_kmc_byte_global_pointer
-measured_word_byte_packing
-measured_kmc_event_record
-measured_kmc_two_byte_reader
-measured_kmc_variable_byte_cursor
-measured_kmc_vector_square
-measured_command_record_cursor
-measured_guarded_byte
-measured_nibble_tables
