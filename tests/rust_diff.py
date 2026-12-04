@@ -118,6 +118,10 @@ def cython(name, text, args):
         raise
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import golden_dump  # noqa: E402  (with GOLDEN_OUT set, keeps agreeing cases for the pure-Rust tests)
+
+
 def main():
     cases = int(sys.argv[1]) if len(sys.argv) > 1 else 20000
     rng = random.Random(1)
@@ -134,12 +138,14 @@ def main():
             continue
         answers = got.stdout.split("\n")
         wrong = 0
-        for (t, args), a in zip(rows, answers):
+        for (t, args), a, line in zip(rows, answers, lines):
             want = fmt(cython(name, t, args))
             if want != a:
                 wrong += 1
                 if wrong <= 3:
                     print(f"  {name}({t!r}, {args}): cython {want} rust {a}")
+            elif a != "ni":
+                golden_dump.offer("kernels", name, "kernels", line, a, "fire" if golden_dump.firing(a) else "idle")
         print(f"{name}: {cases - wrong}/{cases} agree")
         bad += bool(wrong)
     sys.exit(1 if bad else 0)

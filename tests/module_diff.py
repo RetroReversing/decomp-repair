@@ -65,6 +65,9 @@ def fmt(v, top=True):
     raise TypeError(v)
 
 
+import golden_dump  # noqa: E402  (with GOLDEN_OUT set, keeps agreeing cases for the pure-Rust tests)
+
+
 def main():
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 2000
     only = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -93,9 +96,13 @@ def main():
             bad += 1
             continue
         wrong = left = 0
-        for c, a in zip(cases, got.stdout.split("\n")):
+        for c, a, line in zip(cases, got.stdout.split("\n"), lines.split("\n")):
             if a == "ni":
                 left += 1
+                try:
+                    fmt(py(*c))
+                except Exception:  # the Python raises too: a case the pure-Rust tests keep
+                    golden_dump.offer("modules", name, mod, line, "ni", "raises")
                 continue
             try:
                 want = fmt(py(*c))
@@ -105,6 +112,8 @@ def main():
                 wrong += 1
                 if wrong <= 3:
                     print(f"  {name}{tuple(c)!r}: python {want} rust {a}")
+            else:
+                golden_dump.offer("modules", name, mod, line, a, "fire" if golden_dump.firing(a) else "idle")
         print(f"{name}: {count - wrong - left}/{count - left} agree ({left} left to Python)"
               + ("   <-- EVERY CASE HANDED BACK: a missing dispatch arm?" if left == count else ""))
         bad += bool(wrong)

@@ -126,6 +126,10 @@ def py_answer(rx, text, pos):
     return "m:" + " ".join("-" if m.span(g)[0] < 0 else "%d,%d" % m.span(g) for g in range(rx.groups + 1))
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import golden_dump  # noqa: E402  (with GOLDEN_OUT set, keeps agreeing cases for the pure-Rust tests)
+
+
 def main():
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 12
     only = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -166,6 +170,7 @@ def main():
                 bad += 1
                 print(f"MISMATCH {pattern!r} flags={flags} text={t!r} pos={pos}: python {want} rust {a}")
                 break
+            golden_dump.offer("regex", ph, "regex", f"{flags}\t{ph}\t{hexs(t)}\t{pos}", a, "idle" if a == "none" else "fire")
     print(f"{hits}/{total} compared cases matched in Python")
     print(f"{checked} patterns agree or were checked, {bad} mismatching, {refused} refused by the engine")
     if refusals:

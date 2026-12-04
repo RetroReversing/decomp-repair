@@ -227,6 +227,10 @@ CASES = {"symbols.run": (symbols_gen, symbols_py), "mips_stack.layout": (stack_g
          "mips_callback_flow.trace": (callback_gen, callback_py)}
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import golden_dump  # noqa: E402  (with GOLDEN_OUT set, keeps agreeing cases for the pure-Rust tests)
+
+
 def main():
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 2000
     only = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -243,9 +247,13 @@ def main():
             bad += 1
             continue
         wrong = left = 0
-        for c, a in zip(cases, got.stdout.split("\n")):
+        for c, a, line in zip(cases, got.stdout.split("\n"), lines.split("\n")):
             if a == "ni":
                 left += 1
+                try:
+                    py(*c)
+                except Exception:
+                    golden_dump.offer("stateful", name, name.split(".")[0], line, "ni", "raises")
                 continue
             try:
                 want = py(*c)
@@ -255,6 +263,8 @@ def main():
                 wrong += 1
                 if wrong <= 3:
                     print(f"  {name}{tuple(c)!r}:\n   python {want}\n   rust   {a}")
+            else:
+                golden_dump.offer("stateful", name, name.split(".")[0], line, a, "fire" if golden_dump.firing(a) else "idle")
         print(f"{name}: {count - wrong - left}/{count - left} agree ({left} left to Python)")
         bad += bool(wrong)
     sys.exit(1 if bad else 0)
