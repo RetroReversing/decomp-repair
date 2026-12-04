@@ -42,6 +42,7 @@ pub mod arm_argument_copy_join;
 pub mod arm_block_support;
 pub mod arm_byte_copy_split;
 pub mod arm_call_result_inline;
+pub mod arm_call_veneer_indirect;
 pub mod arm_constant_fence_local;
 pub mod arm_constant_pair;
 pub mod arm_constant_run_shift;
@@ -1488,6 +1489,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &adjacent_word_load_swap::REPAIR_META,
         &alloc_store_then_reload_local::REPAIR_META,
         &and_or_arm_labels::REPAIR_META,
+        &arm_call_veneer_indirect::REPAIR_META,
         &arm_frame_stack_object::REPAIR_META,
         &arm_goto_tail_outline::REPAIR_META,
         &arm_scratch_repairs::REPAIR_META,
@@ -1792,6 +1794,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("arm_block_support.") { arm_block_support::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_byte_copy_split.") { arm_byte_copy_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_call_result_inline.") { arm_call_result_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arm_call_veneer_indirect.") { arm_call_veneer_indirect::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_constant_fence_local.") { arm_constant_fence_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_constant_pair.") { arm_constant_pair::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_constant_run_shift.") { arm_constant_run_shift::dispatch(name, args) } else { None })
