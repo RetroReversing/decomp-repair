@@ -690,6 +690,7 @@ pub mod goto_load_weight;
 pub mod goto_loop_exit_scope;
 pub mod goto_loop_invariants;
 pub mod goto_loop_repairs;
+pub mod goto_loop_sibling_shape;
 pub mod goto_or_loop;
 pub mod goto_paths_written_out;
 pub mod goto_selector_call_split;
@@ -2736,6 +2737,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("goto_loop_exit_scope.") { goto_loop_exit_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_loop_invariants.") { goto_loop_invariants::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_loop_repairs.") { goto_loop_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_loop_sibling_shape.") { goto_loop_sibling_shape::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_or_loop.") { goto_or_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_paths_written_out.") { goto_paths_written_out::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_selector_call_split.") { goto_selector_call_split::dispatch(name, args) } else { None })

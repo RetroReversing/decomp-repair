@@ -81,7 +81,7 @@ fn only_apart(part: &View, text: &[char], stored: &Field) -> R<bool> {
 
 /// `_plain`.
 fn plain(part: &View, text: &[char], stored: &Field, local: &[char]) -> R<bool> {
-    if !simple(text) || !calls_in(text, &[]).is_empty() || re(r"\+\+|--").search(text, 0).is_some() {
+    if !simple(text) || !calls(text).is_empty() || re(r"\+\+|--").search(text, 0).is_some() {
         return Ok(false);
     }
     let compound = re(r"\s*([^;=]+?)\s*(?:<<|>>|[-+*/%&|^])=(?!=)").match_at(text, 0);
@@ -127,7 +127,7 @@ fn site(part: &View, source: &[char], decl: &Decl) -> R<Option<Site>> {
     let Some(total) = fullmatch(&[&pat], 0, &clean[start..end]) else { return Ok(None) };
     let stmt = &clean[start..end];
     let place_raw = grp(stmt, &total, 1).unwrap();
-    if !calls_in(place_raw, &[]).is_empty() {
+    if !calls(place_raw).is_empty() {
         return Ok(None);
     }
     let place = strip(place_raw);
@@ -174,7 +174,7 @@ fn site(part: &View, source: &[char], decl: &Decl) -> R<Option<Site>> {
             if let Some(head) = re(r"\s*if\s*\(").match_at(text, 0) {
                 let Some(stop) = close(clean, a + head[1].unwrap() - 1, '(', ')') else { return Ok(None) };
                 if last >= stop
-                    || !calls_in(&clean[a + head[1].unwrap()..stop - 1], &[]).is_empty()
+                    || !calls(&clean[a + head[1].unwrap()..stop - 1]).is_empty()
                     || re(r"\+\+|--").search(&clean[a..stop], 0).is_some()
                 {
                     return Ok(None);
@@ -315,4 +315,9 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "late_store_increment.variants" => Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))),
         _ => None,
     }
+}
+
+/// `calls_in(text)` with its default `allow=('M2C_FIELD', 'sizeof')`.
+fn calls(text: &[char]) -> Vec<Text> {
+    calls_in(text, &[cs("M2C_FIELD"), cs("sizeof")])
 }
