@@ -1149,6 +1149,7 @@ pub mod measured_stack_drafts;
 pub mod measured_stack_records;
 pub mod measured_staged_float_order;
 pub mod measured_storage_repairs;
+pub mod measured_storage_shapes;
 pub mod measured_strided_halfword_copy;
 pub mod measured_teardown_pointer_order;
 pub mod measured_temporary_repairs;
@@ -3080,6 +3081,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_stack_records.") { measured_stack_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_staged_float_order.") { measured_staged_float_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_storage_repairs.") { measured_storage_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_storage_shapes.") { measured_storage_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_strided_halfword_copy.") { measured_strided_halfword_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_teardown_pointer_order.") { measured_teardown_pointer_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_temporary_repairs.") { measured_temporary_repairs::dispatch(name, args) } else { None })
