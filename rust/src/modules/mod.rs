@@ -1000,6 +1000,7 @@ pub mod measured_byte_global_branch;
 pub mod measured_byte_loop_key;
 pub mod measured_byte_search_loop;
 pub mod measured_byte_signature;
+pub mod measured_call_slot_setup;
 pub mod measured_call_stride;
 pub mod measured_callback_loop;
 pub mod measured_callback_repairs;
@@ -2904,6 +2905,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_byte_loop_key.") { measured_byte_loop_key::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_byte_search_loop.") { measured_byte_search_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_byte_signature.") { measured_byte_signature::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_call_slot_setup.") { measured_call_slot_setup::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_call_stride.") { measured_call_stride::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_callback_loop.") { measured_callback_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_callback_repairs.") { measured_callback_repairs::dispatch(name, args) } else { None })
