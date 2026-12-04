@@ -420,6 +420,7 @@ pub mod decrement_use_hoist;
 pub mod default_alias_label_reset;
 pub mod default_arm_goto;
 pub mod default_before_test;
+pub mod default_else_repairs;
 pub mod default_label_fallthrough;
 pub mod default_neighbour_case;
 pub mod default_nest_ladder;
@@ -2410,6 +2411,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("default_alias_label_reset.") { default_alias_label_reset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_arm_goto.") { default_arm_goto::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_before_test.") { default_before_test::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("default_else_repairs.") { default_else_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_label_fallthrough.") { default_label_fallthrough::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_neighbour_case.") { default_neighbour_case::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("default_nest_ladder.") { default_nest_ladder::dispatch(name, args) } else { None })
