@@ -506,6 +506,7 @@ pub mod global_struct_wrap;
 pub mod global_test_value_local;
 pub mod global_update_weight_split;
 pub mod goto_arm_statement_copy;
+pub mod goto_constant_arm_unmerge;
 pub mod goto_exit_tail_copy;
 pub mod goto_exit_tail_flip_copy;
 pub mod goto_increment_store_inline;
@@ -1589,6 +1590,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &global_struct_wrap::REPAIR_META,
         &global_update_weight_split::REPAIR_META,
         &goto_arm_statement_copy::REPAIR_META,
+        &goto_constant_arm_unmerge::REPAIR_META,
         &goto_exit_tail_copy::REPAIR_META,
         &goto_exit_tail_flip_copy::REPAIR_META,
         &goto_ladder_joined_if::REPAIR_META,
@@ -2259,6 +2261,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_test_value_local.") { global_test_value_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_update_weight_split.") { global_update_weight_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_arm_statement_copy.") { goto_arm_statement_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_constant_arm_unmerge.") { goto_constant_arm_unmerge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_exit_tail_copy.") { goto_exit_tail_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_exit_tail_flip_copy.") { goto_exit_tail_flip_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_increment_store_inline.") { goto_increment_store_inline::dispatch(name, args) } else { None })
