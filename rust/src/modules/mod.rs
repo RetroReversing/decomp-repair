@@ -1873,6 +1873,7 @@ pub mod volatile_busy_wait_or_loop;
 pub mod volatile_cast_unpin;
 pub mod volatile_compare_sides;
 pub mod volatile_global_plain_repairs;
+pub mod volatile_local_drop_repairs;
 pub mod volatile_member_pin;
 pub mod volatile_operand_hoist;
 pub mod volatile_output_parameter_plain;
@@ -3823,6 +3824,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("volatile_cast_unpin.") { volatile_cast_unpin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_compare_sides.") { volatile_compare_sides::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_global_plain_repairs.") { volatile_global_plain_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("volatile_local_drop_repairs.") { volatile_local_drop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_member_pin.") { volatile_member_pin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_operand_hoist.") { volatile_operand_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("volatile_output_parameter_plain.") { volatile_output_parameter_plain::dispatch(name, args) } else { None })
