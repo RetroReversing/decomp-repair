@@ -33,7 +33,7 @@ fn owns_jump(clean: &[char], brace: usize, at: usize) -> bool {
 }
 
 /// `_fences(part)`: `(start, brace, end, stop)` of each `do { S } while (0);`.
-fn fences(part: &View) -> Vec<(usize, usize, usize, usize)> {
+pub(crate) fn fences(part: &View) -> Vec<(usize, usize, usize, usize)> {
     let clean = &part.clean;
     let fence = re(r"\bdo\s*\{");
     let fence_end = re(r"\s*while\s*\(\s*0\s*\)\s*;");

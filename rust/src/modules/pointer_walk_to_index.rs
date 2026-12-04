@@ -1,0 +1,504 @@
+//! pointer_walk_to_index.py: a loop that steps a record pointer beside a counter, written as the counter indexing the base (and
+//! the reverse). Complete; `Err` (answered `ni`) where the Python raises (`int(k, 0)` of a suffixed or zero-padded step, a scan
+//! past the text, `declare` finding no place).
+use super::c_scan::{close as c_close, enclosing_block};
+use super::csource::blank;
+use super::hand_found_support::{declare, declaring, fresh, local_type};
+use super::integer_repair_support::{edit, view, View, IDENT, NUMBER};
+use super::pattern_repairs::{finditer, re, re_m, slice};
+use super::wave3_m_util::{grp, int0, rstrip, strip};
+use super::{cs, escape};
+use std::collections::BTreeSet;
+
+type Text = Vec<char>;
+type R<T> = Result<T, ()>;
+type Edit = (usize, usize, Text);
+
+const FAMILY: &str = "pointer_walk_to_index";
+const REVERSE_FAMILY: &str = "index_to_pointer_walk";
+const MAX_CHILDREN: usize = 8;
+
+fn esc(t: &[char]) -> String {
+    escape(t).iter().collect()
+}
+fn sx(t: &[char]) -> String {
+    t.iter().collect()
+}
+fn size_of(base: &str) -> Option<usize> {
+    Some(match base {
+        "s8" | "u8" | "char" | "void" | "M2C_UNK" => 1,
+        "s16" | "u16" | "short" => 2,
+        "s32" | "u32" | "f32" | "int" | "float" | "unsigned" => 4,
+        "f64" => 8,
+        _ => return None,
+    })
+}
+fn full(p: &str, t: &[char]) -> Option<Vec<Option<usize>>> {
+    re(&format!(r"(?:{p})\Z")).match_at(t, 0)
+}
+/// `c_scan.close(clean, opening, left, right)` as the Python callers use it: the index of the closing bracket or -1.
+fn close_at(clean: &[char], opening: usize, left: char, right: char) -> R<isize> {
+    c_close(clean, opening as isize, &[left], &[right]).ok_or(())
+}
+
+fn stride(kind: &[char], text: &[char]) -> Option<usize> {
+    let hit = full(&format!(r"(?:(?:const|volatile)\s+)*({IDENT})\s*\*"), strip(kind))?;
+    let k = strip(kind);
+    let mut base = sx(grp(k, &hit, 1).unwrap());
+    if base == "M2C_UNK" {
+        if let Some(alias) = re_m(&format!(r"^[ \t]*typedef[ \t]+({IDENT})[ \t]+M2C_UNK[ \t]*;")).search(text, 0) {
+            base = sx(grp(text, &alias, 1).unwrap());
+        }
+    }
+    size_of(&base)
+}
+
+fn field_macros(source: &[char], header: &[char]) -> Vec<Text> {
+    let r = re_m(&format!(
+        r"^[ \t]*#[ \t]*define[ \t]+({IDENT})\([ \t]*({IDENT})[ \t]*,[ \t]*({IDENT})[ \t]*,[ \t]*({IDENT})[ \t]*\)[ \t]*\(\*\([ \t]*\3[ \t]*\)\(\(s8 \*\)[ \t]*\(?[ \t]*\2[ \t]*\)?[ \t]*\+[ \t]*\(?[ \t]*\4[ \t]*\)?\)\)"
+    ));
+    let mut text = header.to_vec();
+    text.push('\n');
+    text.extend_from_slice(source);
+    let mut out = vec![cs("M2C_FIELD")];
+    for m in r.find_all(&text) {
+        let n = grp(&text, &m, 1).unwrap().to_vec();
+        if !out.contains(&n) {
+            out.push(n);
+        }
+    }
+    out
+}
+
+fn dereference(before: &[char]) -> bool {
+    let before = rstrip(before);
+    match before.last() {
+        None => true,
+        Some(c) => "=(,;{}!&|<>+-*/%?:".contains(*c) && !(before.ends_with(&['+', '+']) || before.ends_with(&['-', '-'])),
+    }
+}
+
+fn arguments(clean: &[char], opening: usize) -> R<(Option<Vec<(usize, usize)>>, isize)> {
+    let end = close_at(clean, opening, '(', ')')?;
+    if end < 0 {
+        return Ok((None, -1));
+    }
+    let end = end as usize;
+    let (mut spans, mut depth, mut start) = (vec![], 0i64, opening + 1);
+    for i in opening + 1..end {
+        let c = clean[i];
+        depth += "([{".contains(c) as i64;
+        depth -= ")]}".contains(c) as i64;
+        if c == ',' && depth == 0 {
+            spans.push((start, i));
+            start = i + 1;
+        }
+    }
+    spans.push((start, end));
+    Ok((Some(spans), end as isize))
+}
+
+fn loop_body(clean: &[char], opening: usize, lo: usize) -> bool {
+    let before = rstrip(&clean[lo..opening]);
+    if re(r"(?<![\w.])do$").search(before, 0).is_some() {
+        return true;
+    }
+    if before.last() != Some(&')') {
+        return false;
+    }
+    let mut depth = 0i64;
+    for i in (0..before.len()).rev() {
+        depth += (before[i] == ')') as i64;
+        depth -= (before[i] == '(') as i64;
+        if depth == 0 {
+            return re(r"(?<![\w.])(?:for|while)\s*$").search(&before[..i], 0).is_some();
+        }
+    }
+    false
+}
+
+fn pointer_type(part: &View, name: &[char]) -> Option<Text> {
+    if let Some(kind) = local_type(part, name).filter(|k| !k.is_empty()) {
+        return Some(kind);
+    }
+    let head = &part.clean[..part.opening];
+    let from = head.iter().rposition(|&c| c == '(').unwrap_or(head.len().saturating_sub(1));
+    let r = re(&format!(r"[(,]\s*((?:(?:const|volatile)\s+)*{IDENT}\s*\*+)\s*{}\s*[,)]", esc(name)));
+    let seg = &head[from..];
+    let hit = r.search(seg, 0)?;
+    let t = grp(seg, &hit, 1).unwrap();
+    let mut out = vec![];
+    let mut ws = false;
+    for &c in t {
+        if crate::scan::py_isspace(c) {
+            if !ws {
+                out.push(' ');
+            }
+            ws = true;
+        } else {
+            out.push(c);
+            ws = false;
+        }
+    }
+    Some(out)
+}
+
+fn counter_steps(clean: &[char], lo: usize, hi: usize) -> Vec<(Text, usize, usize)> {
+    let seg = &clean[lo..hi];
+    re(&format!(r"(?<![\w.>])({IDENT})\s*(?:\+=\s*1|\+\+|=\s*\1\s*\+\s*1)\s*;"))
+        .find_all(seg)
+        .iter()
+        .map(|m| (grp(seg, m, 1).unwrap().to_vec(), lo + m[0].unwrap(), lo + m[1].unwrap()))
+        .collect()
+}
+
+fn pointer_steps(clean: &[char], lo: usize, hi: usize) -> R<Vec<(Text, u128, usize, usize)>> {
+    let seg = &clean[lo..hi];
+    let r = re(&format!(r"(?<![\w.>])({IDENT})\s*(?:\+=\s*({NUMBER})|=\s*\1\s*\+\s*({NUMBER})|(\+\+))\s*;"));
+    let mut out = vec![];
+    for m in r.find_all(seg) {
+        let k = if m[8].is_some() {
+            1
+        } else {
+            let t = grp(seg, &m, 2).or_else(|| grp(seg, &m, 3)).unwrap();
+            int0(t)?.ok_or(())?
+        };
+        out.push((grp(seg, &m, 1).unwrap().to_vec(), k, lo + m[0].unwrap(), lo + m[1].unwrap()));
+    }
+    Ok(out)
+}
+
+fn depth_one(clean: &[char], lo: usize, at: usize) -> bool {
+    clean[lo..at].iter().filter(|&&c| c == '{').count() == clean[lo..at].iter().filter(|&&c| c == '}').count()
+}
+
+fn line_of(source: &[char], start: usize, end: usize) -> (usize, usize) {
+    let a = source[..start].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+    let b = match source[end..].iter().position(|&c| c == '\n') {
+        Some(p) => end + p + 1,
+        None => source.len(),
+    };
+    if strip(&source[a..start]).is_empty() && strip(&source[end..b]).is_empty() { (a, b) } else { (start, end) }
+}
+
+fn plan(source: &[char], part: &View, macros: &[Text], step: &(Text, u128, usize, usize), counters: &[(Text, usize, usize)], mv: bool, header: &[char]) -> R<Option<Vec<Edit>>> {
+    let (p, k, s_start, s_end) = (&step.0, step.1, step.2, step.3);
+    let clean = &part.clean;
+    let opening = enclosing_block(clean, s_start as isize, part.opening as isize + 1).ok_or(())?;
+    if opening < 0 {
+        return Ok(None);
+    }
+    let opening = opening as usize;
+    let ending = close_at(clean, opening, '{', '}')?;
+    if ending < 0 {
+        return Ok(None);
+    }
+    let ending = ending as usize;
+    if !loop_body(clean, opening, part.opening) || !depth_one(clean, opening + 1, s_start) {
+        return Ok(None);
+    }
+    let body = &clean[opening + 1..ending];
+    if re(r"(?<![\w.])(?:continue|goto)\b").search(body, 0).is_some() || re_m(r"^\s*\w+\s*:(?!:)").search(body, 0).is_some() {
+        return Ok(None);
+    }
+    let kind = pointer_type(part, p);
+    let mut context = header.to_vec();
+    context.push('\n');
+    context.extend_from_slice(source);
+    let stride_n = kind.as_ref().and_then(|k| stride(k, &context));
+    let typed = stride_n.is_none()
+        && k == 1
+        && kind.as_ref().is_some_and(|kd| !kd.is_empty() && full(&format!(r"(?:struct\s+)?{IDENT}\s*\*"), strip(kd)).is_some());
+    if stride_n.is_none() && !typed {
+        return Ok(None);
+    }
+    let mut chosen: Option<(Text, usize, usize)> = None;
+    for (n, c_start, c_end) in counters {
+        if opening < *c_start && *c_start < ending && depth_one(clean, opening + 1, *c_start) && n != p {
+            let ne = esc(n);
+            if re(&format!(r"(?<![\w.>]){ne}\s*(?:\+=|\+\+|=\s*{ne}\s*\+)")).find_all(body).len() != 1 {
+                continue;
+            }
+            let region = &clean[part.opening..opening];
+            let inits: Vec<Text> = re(&format!(r"(?<![\w.>]){ne}\s*=\s*([^;=]+?)\s*;")).find_all(region).iter().map(|m| grp(region, m, 1).unwrap().to_vec()).collect();
+            if let Some(last) = inits.last() {
+                if full(r"0[uUlL]*", last).is_some() && re(&format!(r"(?<![\w.>]){ne}\s*=(?!=)")).search(body, 0).is_none() {
+                    chosen = Some((n.clone(), *c_start, *c_end));
+                    break;
+                }
+            }
+        }
+    }
+    let Some((n, mut c_start, c_end)) = chosen else { return Ok(None) };
+    let rest = slice(clean, ending + 1, part.end);
+    if let Some(later) = re(&format!(r"(?<![\w.>]){}\b(\s*=(?!=))?", esc(p))).search(rest, 0) {
+        if later[2].is_none() {
+            return Ok(None);
+        }
+    }
+    let (la, lb) = line_of(source, s_start, s_end);
+    let mut edits: Vec<Edit> = vec![(la, lb, vec![])];
+    if mv {
+        let mut elsewhere = clean[opening + 1..c_start].to_vec();
+        elsewhere.push(' ');
+        elsewhere.extend_from_slice(&clean[c_end..ending]);
+        let end_line = source[..ending].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+        if re(&format!(r"(?<![\w.>]){}\b", esc(&n))).search(&elsewhere, 0).is_some() || !strip(&source[end_line..ending]).is_empty() || ending < s_end {
+            return Ok(None);
+        }
+        let pl = source[..c_start].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+        let pad: Text = source[pl..c_start].iter().take_while(|&&c| c == ' ' || c == '\t').copied().collect();
+        let (ca, cb) = line_of(source, c_start, c_end);
+        let mut moved = pad;
+        moved.extend_from_slice(&source[c_start..c_end]);
+        moved.push('\n');
+        edits.push((ca, cb, vec![]));
+        edits.push((end_line, end_line, moved));
+        c_start = ending;
+    }
+    let pe = esc(p);
+    let ident_before_paren = re(&format!(r"(?<![\w.>])({IDENT})\s*$"));
+    for m in re(&format!(r"(?<![\w.>]){pe}\b")).find_all(body) {
+        let at = opening + 1 + m[0].unwrap();
+        if s_start <= at && at < s_end {
+            continue;
+        }
+        let after: &[char] = {
+            let t = &clean[at + p.len()..];
+            &t[t.iter().position(|&c| !crate::scan::py_isspace(c)).unwrap_or(t.len())..]
+        };
+        let before = rstrip(&clean[..at]);
+        let moved = (at > s_start) as i32 - (at > c_start) as i32;
+        let index: Text = if moved == 0 { n.clone() } else { cs(&format!("({} {} 1)", sx(&n), if moved > 0 { "+" } else { "-" })) };
+        if typed {
+            if after.starts_with(&['-', '>']) {
+                let arrow = (at..clean.len() - 1).find(|&i| clean[i] == '-' && clean[i + 1] == '>').ok_or(())?;
+                let mut r = p.clone();
+                r.push('[');
+                r.extend_from_slice(&index);
+                r.extend(cs("]."));
+                edits.push((at, arrow + 2, r));
+            } else if before.last() == Some(&'*') && dereference(&before[..before.len() - 1]) {
+                let mut r = p.clone();
+                r.push('[');
+                r.extend_from_slice(&index);
+                r.push(']');
+                edits.push((before.len() - 1, at + p.len(), r));
+            } else {
+                return Ok(None);
+            }
+            continue;
+        }
+        let paren: isize = if before.last() == Some(&'(') { before.iter().rposition(|&c| c == '(').map_or(-1, |q| q as isize) } else { -1 };
+        let call = if paren >= 0 { ident_before_paren.search(&clean[..paren as usize], 0) } else { None };
+        let Some(call) = call else { return Ok(None) };
+        let callee = grp(&clean[..paren as usize], &call, 1).unwrap().to_vec();
+        if !macros.contains(&callee) {
+            return Ok(None);
+        }
+        let (spans, _) = arguments(clean, paren as usize)?;
+        let Some(spans) = spans else { return Ok(None) };
+        if spans.len() != 3 || strip(&clean[spans[0].0..spans[0].1]) != &p[..] {
+            return Ok(None);
+        }
+        let offset = spans[2];
+        let text = strip(&clean[offset.0..offset.1]).to_vec();
+        let bytes = stride_n.unwrap() as u128 * k;
+        let term = if bytes > 9 { format!("{} * 0x{:X}", sx(&index), bytes) } else { format!("{} * {}", sx(&index), bytes) };
+        let repl = if text == cs("0") {
+            format!(" {term}")
+        } else if text.first() == Some(&'-') {
+            format!(" {term} - {}", sx(strip(&text[1..])))
+        } else {
+            format!(" {term} + {}", sx(&text))
+        };
+        edits.push((offset.0, offset.1, cs(&repl)));
+    }
+    Ok(if edits.len() > 1 + 2 * mv as usize { Some(edits) } else { None })
+}
+
+fn forward(source: &[char], name: &[char], header: &[char]) -> R<Vec<(String, Text)>> {
+    let Some(part) = view(source, name) else { return Ok(vec![]) };
+    let macros = field_macros(source, header);
+    let counters = counter_steps(&part.clean, part.opening, part.end);
+    let mut out = vec![];
+    for step in pointer_steps(&part.clean, part.opening, part.end)? {
+        for mv in [false, true] {
+            if let Some(edits) = plan(source, &part, &macros, &step, &counters, mv, header)? {
+                out.push((FAMILY.to_string(), edit(source, &edits)));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn every_walk(source: &[char], name: &[char], header: &[char], first: bool) -> R<Vec<(String, Text)>> {
+    let (mut text, mut taken) = (source.to_vec(), 0);
+    while first && taken < 12 {
+        let Some(part) = view(&text, name) else { break };
+        let macros = field_macros(&text, header);
+        let counters = counter_steps(&part.clean, part.opening, part.end);
+        let mut progressed = false;
+        for step in pointer_steps(&part.clean, part.opening, part.end)? {
+            if let Some(edits) = plan(&text, &part, &macros, &step, &counters, false, header)? {
+                text = edit(&text, &edits);
+                taken += 1;
+                progressed = true;
+                break;
+            }
+        }
+        if !progressed {
+            break;
+        }
+    }
+    Ok(if taken > 1 { vec![(FAMILY.to_string(), text)] } else { vec![] })
+}
+
+fn element_type(source: &[char], part: &View, x: &[char]) -> Option<Text> {
+    let pattern = re(&format!(r"(?:^|[\s(,;]|extern\s)((?:struct\s+)?{IDENT})\s*(\*)?\s*{}\s*(\[[^\]]*\])?\s*[;,)=]", esc(x)));
+    let texts = [part.clean[..part.opening].to_vec(), part.clean[part.opening..part.end].to_vec(), blank(source)];
+    for text in &texts {
+        for m in pattern.find_all(text) {
+            let kind = grp(text, &m, 1).unwrap();
+            let k = sx(kind);
+            if ["return", "else", "sizeof"].contains(&k.as_str()) || (m[4].is_none() && m[6].is_none()) || size_of(&k).is_some() || k == "void" {
+                continue;
+            }
+            return Some(kind.to_vec());
+        }
+    }
+    None
+}
+
+fn reverse(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
+    let Some(part) = view(source, name) else { return Ok(vec![]) };
+    let clean = &part.clean;
+    let taken: BTreeSet<Text> = re(IDENT).find_all(source).iter().map(|m| source[m[0].unwrap()..m[1].unwrap()].to_vec()).collect();
+    let taken: Vec<Text> = taken.into_iter().collect();
+    let for_re = re(&format!(
+        r"(?<![\w.])for\s*\(\s*({IDENT})\s*=\s*([^;{{}}]+?)\s*;\s*([^;{{}}]+?)\s*;\s*(\1\s*\+\+|\+\+\s*\1|\1\s*\+=\s*1)\s*\)\s*\{{"
+    ));
+    let mut out = vec![];
+    for lp in finditer(&for_re, clean, part.opening, part.end) {
+        let opening = lp[1].unwrap() - 1;
+        let ending = close_at(clean, opening, '{', '}')?;
+        let (i, init) = (grp(clean, &lp, 1).unwrap().to_vec(), grp(clean, &lp, 2).unwrap().to_vec());
+        if ending < 0 {
+            continue;
+        }
+        let body = &clean[opening + 1..ending as usize];
+        let ie = esc(&i);
+        if re(&format!(r"(?<![\w.>])(?:{ie}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{ie}\b|{ie}\s*(?:\+\+|--)|&\s*{ie}\b)")).search(body, 0).is_some() {
+            continue;
+        }
+        let mut indexed: Vec<Text> = re(&format!(r"(?<![\w.>])({IDENT})\s*\[\s*{ie}\s*\]")).find_all(body).iter().map(|m| grp(body, m, 1).unwrap().to_vec()).collect();
+        indexed.sort();
+        indexed.dedup();
+        for x in indexed {
+            let xe = esc(&x);
+            if x == cs("D") || x == i || re(&format!(r"(?<![\w.>]){xe}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{xe}\b|{xe}\s*(?:\+\+|--)|&\s*{xe}\b(?!\s*\[)")).search(body, 0).is_some() {
+                continue;
+            }
+            let kind = element_type(source, &part, &x);
+            let head = &clean[..part.opening];
+            let local = local_type(&part, &x).is_some() || re(&format!(r"[(,]\s*[\w\s*]*\b{xe}\s*[,)]")).search(head, 0).is_some();
+            let stripped = {
+                let kw = re(r"\b(?:if|while|for|switch|sizeof)\b");
+                let (mut o, mut last) = (vec![], 0);
+                for m in kw.find_all(body) {
+                    o.extend_from_slice(&body[last..m[0].unwrap()]);
+                    last = m[1].unwrap();
+                }
+                o.extend_from_slice(&body[last..]);
+                o
+            };
+            let Some(kind) = kind else { continue };
+            if !local && re(&format!(r"(?<![\w.>]){IDENT}\s*\(")).search(&stripped, 0).is_some() {
+                continue;
+            }
+            let cursor = fresh(&cs("cur"), &taken, &x);
+            let sub = {
+                let r = re(&format!(r"(?<![\w.>]){xe}\s*\[\s*{ie}\s*\]"));
+                let (mut o, mut last) = (vec![], 0);
+                for m in r.find_all(body) {
+                    o.extend_from_slice(&body[last..m[0].unwrap()]);
+                    o.push(' ');
+                    last = m[1].unwrap();
+                }
+                o.extend_from_slice(&body[last..]);
+                o
+            };
+            if re(&format!(r"(?<![\w.>]){ie}\b(?!\s*\])")).search(&sub, 0).is_some() || re(&format!(r"(?<![\w.>])(?!{xe}\b){IDENT}\s*\[\s*{ie}\s*\]")).search(body, 0).is_some() {
+                continue;
+            }
+            let mut edits: Vec<Edit> = vec![];
+            for m in re(&format!(r"(?<![\w.>]){xe}\s*\[\s*{ie}\s*\](\s*\.)?")).find_all(body) {
+                let a = opening + 1 + m[0].unwrap();
+                let mut r = vec![];
+                if m[2].is_some() {
+                    r.extend_from_slice(&cursor);
+                    r.extend(cs("->"));
+                } else {
+                    r.extend(cs("(*"));
+                    r.extend_from_slice(&cursor);
+                    r.push(')');
+                }
+                edits.push((a, opening + 1 + m[1].unwrap(), r));
+            }
+            let init_s = strip(&init);
+            let pointer: Text = if full(r"0[uUlL]*", init_s).is_some() {
+                x.clone()
+            } else {
+                let mut r = cs("&");
+                r.extend_from_slice(&x);
+                r.push('[');
+                r.extend_from_slice(init_s);
+                r.push(']');
+                r
+            };
+            let ls = source[..lp[0].unwrap()].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+            let pad: Text = source[ls..lp[0].unwrap()].iter().take_while(|&&c| c == ' ' || c == '\t').copied().collect();
+            let mut head_text = cursor.clone();
+            head_text.extend(cs(" = "));
+            head_text.extend_from_slice(&pointer);
+            head_text.extend(cs(";\n"));
+            head_text.extend_from_slice(&pad);
+            edits.push((lp[0].unwrap(), lp[0].unwrap(), head_text));
+            let step_t = strip(grp(clean, &lp, 4).unwrap());
+            let mut r = step_t.to_vec();
+            r.extend(cs(", "));
+            r.extend_from_slice(&cursor);
+            r.extend(cs("++"));
+            edits.push((lp[8].unwrap(), lp[9].unwrap(), r));
+            let mut kind_ptr = kind.clone();
+            kind_ptr.extend(cs(" *"));
+            edits.push(declare(source, &part, &[declaring(&kind_ptr, &cursor)]).ok_or(())?);
+            out.push((REVERSE_FAMILY.to_string(), edit(source, &edits)));
+        }
+    }
+    Ok(out)
+}
+
+/// `variants(source, name, header='')`: `[(family, new_source)]`.
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Vec<(String, Text)>> {
+    let one = forward(source, name, header)?;
+    let mut all = every_walk(source, name, header, !one.is_empty())?;
+    all.extend(one);
+    all.extend(reverse(source, name)?);
+    let mut out: Vec<(String, Text)> = vec![];
+    for x in all {
+        if !out.contains(&x) {
+            out.push(x);
+        }
+    }
+    out.truncate(MAX_CHILDREN);
+    Ok(out)
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "pointer_walk_to_index.variants" => Some(variants(&text(a[0]), &text(a[1]), &text(a[2])).map_or("ni".into(), |v| list(&v, |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])))),
+        _ => None,
+    }
+}

@@ -14,9 +14,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 type Text = Vec<char>;
 type Span = (usize, usize);
 type R<T> = Result<T, ()>;
-type Rec = BTreeMap<Text, (Text, i128)>;
-type Cmd = (&'static str, Vec<Text>);
-type Masked<'a> = &'a dyn Fn(&[char], i128) -> R<bool>;
+pub(crate) type Rec = BTreeMap<Text, (Text, i128)>;
+pub(crate) type Cmd = (&'static str, Vec<Text>);
+pub(crate) type Masked<'a> = &'a dyn Fn(&[char], i128) -> R<bool>;
 
 const FAMILY: &str = "gbi_macro_commands";
 const RAW_FAMILY: &str = "gbi_raw_commands";
@@ -143,7 +143,7 @@ fn store(text: &[char], records: &Rec) -> R<Option<(Text, i128, Text)>> {
 
 // ---- expressions ------------------------------------------------------------------------------------------------
 
-fn wrapped(e: &[char]) -> bool {
+pub(crate) fn wrapped(e: &[char]) -> bool {
     if e.first() != Some(&'(') {
         return false;
     }
@@ -158,7 +158,7 @@ fn wrapped(e: &[char]) -> bool {
     false
 }
 
-fn primary(e: &[char]) -> bool {
+pub(crate) fn primary(e: &[char]) -> bool {
     let mut depth = 0i64;
     for (i, &c) in e.iter().enumerate() {
         if c == '(' || c == '[' {
@@ -175,7 +175,7 @@ fn primary(e: &[char]) -> bool {
     true
 }
 
-fn cstrip(e: &[char]) -> Text {
+pub(crate) fn cstrip(e: &[char]) -> Text {
     let mut e = strip(e).to_vec();
     let cast = re(r"^\(\s*(?:(?:unsigned|signed)\s+)?(?:s32|u32|int|long|unsigned|s16|u16|short)\s*\)\s*");
     loop {
@@ -251,7 +251,7 @@ fn paren(e: &[char]) -> Text {
     }
 }
 
-fn ors(e: &[char]) -> Vec<Text> {
+pub(crate) fn ors(e: &[char]) -> Vec<Text> {
     let mut out = vec![];
     for part in split(&cstrip(e), "|") {
         let inner = cstrip(&part);
@@ -576,7 +576,7 @@ fn definition(name: &str) -> &'static str {
     DEFINITIONS.iter().find(|d| d.0 == name).unwrap().1
 }
 
-fn prelude(used: &[&'static str], header: &[char], source: &[char]) -> Text {
+pub(crate) fn prelude(used: &[&'static str], header: &[char], source: &[char]) -> Text {
     let mut names: Vec<&'static str> = vec!["_SHIFTL"];
     let mut seen: BTreeSet<&'static str> = BTreeSet::new();
     fn add(name: &'static str, names: &mut Vec<&'static str>, seen: &mut BTreeSet<&'static str>) {
@@ -609,7 +609,7 @@ fn prelude(used: &[&'static str], header: &[char], source: &[char]) -> Text {
     fm(format!("{}\n", lines.join("\n")))
 }
 
-fn macros(commands: &[(Text, Text)], masked: Masked, raw: bool) -> R<Vec<Cmd>> {
+pub(crate) fn macros(commands: &[(Text, Text)], masked: Masked, raw: bool) -> R<Vec<Cmd>> {
     let (mut out, mut i) = (vec![], 0);
     while i < commands.len() {
         let (w0, w1) = &commands[i];
@@ -949,7 +949,7 @@ fn width(e: &[char], assigned: &dyn Fn(&[char]) -> Vec<Text>, seen: &[Text]) -> 
     Ok(None)
 }
 
-fn whole_line(source: &[char], start: usize, end: usize) -> Span {
+pub(crate) fn whole_line(source: &[char], start: usize, end: usize) -> Span {
     let line = (rfind_to(source, '\n', start) + 1) as usize;
     let stop = source[end.min(source.len())..].iter().position(|&c| c == '\n').map_or(source.len(), |p| p + end);
     if !strip(slice(source, line, start)).is_empty() || !strip(slice(source, end, stop)).is_empty() {
@@ -1025,7 +1025,7 @@ fn inline(clean: &[char], spans: &[Span], run: &Resolved, others: &BTreeSet<usiz
     Ok((commands, removed))
 }
 
-fn masked_for(clean_body: &[char]) -> impl Fn(&[char], i128) -> R<bool> + '_ {
+pub(crate) fn masked_for(clean_body: &[char]) -> impl Fn(&[char], i128) -> R<bool> + '_ {
     move |text: &[char], size: i128| {
         let assigned = |name: &[char]| -> Vec<Text> {
             let r = re(&format!(r"(?<![\w.>]){}\s*=(?!=)\s*([^;]+);", esc(name)));
@@ -1090,7 +1090,7 @@ fn distribute(source: &[char], name: &[char], cursor: &[char], records: &Rec) ->
     Ok(source.to_vec())
 }
 
-fn arm_stores(source: &[char], name: &[char], records: &Rec) -> R<Text> {
+pub(crate) fn arm_stores(source: &[char], name: &[char], records: &Rec) -> R<Text> {
     let Some(part) = view(source, name) else { return Ok(source.to_vec()) };
     let clean = &part.clean;
     let arm = re(r"\bif\s*\(([^{};]*)\)\s*\{([^{};]*;)\s*\}\s*else\s*\{([^{};]*;)\s*\}");
@@ -1138,7 +1138,7 @@ fn changes_cursor(text: &[char], cursor: &[char]) -> bool {
     assign.find_all(text).iter().any(|m| !rstrip(&text[..m[0].unwrap()]).ends_with(&['*']))
 }
 
-fn explicit_reads(source: &[char], name: &[char], cursor: &[char], kind: &[char]) -> R<Text> {
+pub(crate) fn explicit_reads(source: &[char], name: &[char], cursor: &[char], kind: &[char]) -> R<Text> {
     let Some(part) = view(source, name) else { return Ok(source.to_vec()) };
     let clean = &part.clean;
     let (start, end) = (part.opening + 1, part.end - 1);

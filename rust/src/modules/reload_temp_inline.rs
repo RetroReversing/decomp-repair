@@ -47,7 +47,7 @@ const DECL: &str = r"(?:[A-Za-z_]\w*[ \t]+)+\**[ \t]*[A-Za-z_]\w*(?:[ \t]*,[ \t]
 const LOOP_HEAD: &str = r"do|(?:while|for)\s*\(.*\)";
 
 /// `_DEF.fullmatch(s)`: `(t, e)`.
-fn def(s: &[char]) -> Option<(Text, Text)> {
+pub(crate) fn def(s: &[char]) -> Option<(Text, Text)> {
     let r = re(&format!("(?:{DEF})\\Z"));
     let m = r.match_at(s, 0)?;
     Some((grp(s, &m, 1)?.to_vec(), grp(s, &m, 2)?.to_vec()))
@@ -57,7 +57,7 @@ fn plain(x: &[char]) -> bool {
     full(r"[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*|-?(?:0[xX][0-9A-Fa-f]+|\d+)[uUlL]*", strip(x))
 }
 
-fn pure(x: &[char]) -> bool {
+pub(crate) fn pure(x: &[char]) -> bool {
     re(EFFECT).search(x, 0).is_none()
 }
 
@@ -80,14 +80,14 @@ fn pure_helpers(text: &[char]) -> Vec<Text> {
     out
 }
 
-struct Func {
-    ok: bool,
-    part: Option<View>,
-    helpers: Vec<Text>,
-    body: Vec<Line>,
-    locals: Set,
-    declarations: BTreeSet<usize>,
-    assigned: Set,
+pub(crate) struct Func {
+    pub(crate) ok: bool,
+    pub(crate) part: Option<View>,
+    pub(crate) helpers: Vec<Text>,
+    pub(crate) body: Vec<Line>,
+    pub(crate) locals: Set,
+    pub(crate) declarations: BTreeSet<usize>,
+    pub(crate) assigned: Set,
 }
 
 fn rstrip_chars<'a>(t: &'a [char], c: char) -> &'a [char] {
@@ -107,7 +107,7 @@ fn idents(s: &[char]) -> Vec<Text> {
 }
 
 impl Func {
-    fn new(source: &[char], name: &[char]) -> Func {
+    pub(crate) fn new(source: &[char], name: &[char]) -> Func {
         let mut f = Func { ok: false, part: None, helpers: vec![], body: vec![], locals: Set::new(), declarations: BTreeSet::new(), assigned: Set::new() };
         let Some(part) = view(source, name) else { return f };
         f.ok = true;
@@ -175,7 +175,7 @@ impl Func {
         full(HEADER, &t) && pure(&header_condition(s))
     }
 
-    fn local_set(&self, s: &[char], avoid: &Set) -> bool {
+    pub(crate) fn local_set(&self, s: &[char], avoid: &Set) -> bool {
         let p = format!(
             r"(?P<t>[A-Za-z_]\w*) (?:[-+*/%&|^]|<<|>>)?= (?P<e>[^;]*);|(?P<u>[A-Za-z_]\w*)(?:\+\+|--);|(?:\+\+|--)(?P<v>[A-Za-z_]\w*);"
         );
