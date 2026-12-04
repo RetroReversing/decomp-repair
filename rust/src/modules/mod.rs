@@ -106,6 +106,7 @@ pub mod branch_float_call_inline;
 pub mod branch_join_address_local;
 pub mod branch_shape_repairs;
 pub mod branch_slot_scope;
+pub mod branch_value_loop_test;
 pub mod break_as_return;
 pub mod buffer_address_repairs;
 pub mod buffer_read_for_param_compare;
@@ -116,6 +117,7 @@ pub mod byte_cursor_retype;
 pub mod byte_field_macros;
 pub mod byte_index_shift;
 pub mod byte_local_compare_widen;
+pub mod byte_mask_bitfield;
 pub mod byte_offset_on_pointer;
 pub mod byte_pointer_sum_int_first;
 pub mod byte_pointer_sum_staged;
@@ -294,6 +296,7 @@ pub mod copy_sink_after_call_repairs;
 pub mod copy_sink_to_clobber;
 pub mod copyback_float_negation;
 pub mod countdown_guard_repairs;
+pub mod countdown_loop_count_up;
 pub mod countdown_pre_decrement_guard;
 pub mod counted_call_loop_repairs;
 pub mod counted_for_guarded_do;
@@ -672,6 +675,7 @@ pub mod linked_list_node_match_walk;
 pub mod linked_list_unlink_advance_order;
 pub mod list_search_while;
 pub mod list_walk_ladder_unwrap;
+pub mod literal_local_before_call;
 pub mod literal_mask_conjunction;
 pub mod live_range_split_steering;
 pub mod live_return_address_repairs;
@@ -1073,6 +1077,7 @@ pub mod pure_inline_literal;
 pub mod q_util;
 pub mod queue_cursor_index_repairs;
 pub mod quotient_chain_stage;
+pub mod ram_address_symbol_inline;
 pub mod range_bound_locals;
 pub mod raw_addr_deref_to_extern_symbol;
 pub mod raw_address_repairs;
@@ -1254,9 +1259,6 @@ pub mod stage_negation_stack_store;
 pub mod stage_signed_shift_count;
 pub mod staged_constant_index;
 pub mod staged_countdown_in_place;
-pub mod countdown_loop_count_up;
-pub mod ram_address_symbol_inline;
-pub mod branch_value_loop_test;
 pub mod staged_float_negation;
 pub mod staged_narrow_clamp;
 pub mod staged_narrow_store_repairs;
@@ -1515,7 +1517,9 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &bogus_base_ptr_deref_strip::REPAIR_META,
         &bool_neg_mask_fill_loop::REPAIR_META,
         &branch_shape_repairs::REPAIR_META,
+        &branch_value_loop_test::REPAIR_META,
         &byte_local_compare_widen::REPAIR_META,
+        &byte_mask_bitfield::REPAIR_META,
         &byte_spill_declaration_order::REPAIR_META,
         &call_arg_neg1_to_u8_ff::REPAIR_META,
         &call_argument_scratch_local::REPAIR_META,
@@ -1546,6 +1550,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &constant_store_local::REPAIR_META,
         &constant_test_loop_fence::REPAIR_META,
         &copy_chain_fence::REPAIR_META,
+        &countdown_loop_count_up::REPAIR_META,
         &countdown_pre_decrement_guard::REPAIR_META,
         &cpp_ctor_malloc_this_collapse::REPAIR_META,
         &cross_jump_tail_copy::REPAIR_META,
@@ -1632,6 +1637,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &linked_list_early_return::REPAIR_META,
         &linked_list_node_match_walk::REPAIR_META,
         &linked_list_unlink_advance_order::REPAIR_META,
+        &literal_local_before_call::REPAIR_META,
         &live_range_split_steering::REPAIR_META,
         &local_pair_struct_stack::REPAIR_META,
         &loop_bound_inner_own::REPAIR_META,
@@ -1679,6 +1685,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &ptr_int_addu_cast_swap::REPAIR_META,
         &ptr_preinc_before_call_to_index::REPAIR_META,
         &ptr_stride_scale_halve::REPAIR_META,
+        &ram_address_symbol_inline::REPAIR_META,
         &raw_addr_deref_to_extern_symbol::REPAIR_META,
         &redundant_cvt_s_w_drop::REPAIR_META,
         &refcount_predec_and_guard::REPAIR_META,
@@ -1718,9 +1725,6 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &stage_negation_stack_store::REPAIR_META,
         &stage_signed_shift_count::REPAIR_META,
         &staged_countdown_in_place::REPAIR_META,
-        &countdown_loop_count_up::REPAIR_META,
-        &ram_address_symbol_inline::REPAIR_META,
-        &branch_value_loop_test::REPAIR_META,
         &staged_swap32_expression::REPAIR_META,
         &statement_into_next_block::REPAIR_META,
         &statement_shape_repairs::REPAIR_META,
@@ -1871,6 +1875,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("branch_join_address_local.") { branch_join_address_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_shape_repairs.") { branch_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_slot_scope.") { branch_slot_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("branch_value_loop_test.") { branch_value_loop_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("break_as_return.") { break_as_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("buffer_address_repairs.") { buffer_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("buffer_read_for_param_compare.") { buffer_read_for_param_compare::dispatch(name, args) } else { None })
@@ -1881,6 +1886,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("byte_field_macros.") { byte_field_macros::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_index_shift.") { byte_index_shift::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_local_compare_widen.") { byte_local_compare_widen::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("byte_mask_bitfield.") { byte_mask_bitfield::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_offset_on_pointer.") { byte_offset_on_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_pointer_sum_int_first.") { byte_pointer_sum_int_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("byte_pointer_sum_staged.") { byte_pointer_sum_staged::dispatch(name, args) } else { None })
@@ -2059,6 +2065,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("copy_sink_to_clobber.") { copy_sink_to_clobber::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("copyback_float_negation.") { copyback_float_negation::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("countdown_guard_repairs.") { countdown_guard_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("countdown_loop_count_up.") { countdown_loop_count_up::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("countdown_pre_decrement_guard.") { countdown_pre_decrement_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counted_call_loop_repairs.") { counted_call_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("counted_for_guarded_do.") { counted_for_guarded_do::dispatch(name, args) } else { None })
@@ -2435,6 +2442,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("linked_list_unlink_advance_order.") { linked_list_unlink_advance_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("list_search_while.") { list_search_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("list_walk_ladder_unwrap.") { list_walk_ladder_unwrap::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("literal_local_before_call.") { literal_local_before_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("literal_mask_conjunction.") { literal_mask_conjunction::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("live_range_split_steering.") { live_range_split_steering::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("live_return_address_repairs.") { live_return_address_repairs::dispatch(name, args) } else { None })
@@ -2834,6 +2842,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("pure_inline_literal.") { pure_inline_literal::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("queue_cursor_index_repairs.") { queue_cursor_index_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("quotient_chain_stage.") { quotient_chain_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ram_address_symbol_inline.") { ram_address_symbol_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("range_bound_locals.") { range_bound_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("raw_addr_deref_to_extern_symbol.") { raw_addr_deref_to_extern_symbol::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("raw_address_repairs.") { raw_address_repairs::dispatch(name, args) } else { None })
@@ -3015,9 +3024,6 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stage_signed_shift_count.") { stage_signed_shift_count::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_constant_index.") { staged_constant_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_countdown_in_place.") { staged_countdown_in_place::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("countdown_loop_count_up.") { countdown_loop_count_up::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("ram_address_symbol_inline.") { ram_address_symbol_inline::dispatch(name, args) } else { None })
-        .or_else(|| if name.starts_with("branch_value_loop_test.") { branch_value_loop_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_float_negation.") { staged_float_negation::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_narrow_clamp.") { staged_narrow_clamp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_narrow_store_repairs.") { staged_narrow_store_repairs::dispatch(name, args) } else { None })

@@ -39,14 +39,14 @@ fn ident_char(c: char) -> bool {
 }
 
 /// A store `LHS = (casts) LITERAL;`: the statement's start, the literal's span and its text.
-struct Store {
-    start: usize,
-    at: (usize, usize),
-    value: String,
+pub(super) struct Store {
+    pub(super) start: usize,
+    pub(super) at: (usize, usize),
+    pub(super) value: String,
 }
 
 /// The literal at the end of a right-hand side, after any casts: its offset in `rhs`.
-fn literal(rhs: &str) -> Option<usize> {
+pub(super) fn literal(rhs: &str) -> Option<usize> {
     let mut rest = rhs.trim_start();
     while rest.starts_with('(') {
         let close = rest.find(')')?;
@@ -66,7 +66,7 @@ fn literal(rhs: &str) -> Option<usize> {
 }
 
 /// Whether `lhs` writes memory (a dereference, a field or an element), not a variable or a declaration.
-fn memory(lhs: &str) -> bool {
+pub(super) fn memory(lhs: &str) -> bool {
     if lhs.starts_with('*') || lhs.starts_with('(') || lhs.starts_with("M2C_FIELD") {
         return !lhs.contains('?');
     }
@@ -79,7 +79,7 @@ fn memory(lhs: &str) -> bool {
 }
 
 /// Where the assignment's single `=` is in a statement, outside every bracket.
-fn assignment(statement: &[char]) -> Option<usize> {
+pub(super) fn assignment(statement: &[char]) -> Option<usize> {
     let mut depth = 0i64;
     for (i, &c) in statement.iter().enumerate() {
         match c {
@@ -98,7 +98,7 @@ fn assignment(statement: &[char]) -> Option<usize> {
     None
 }
 
-fn stores(t: &[char], top: usize, end: usize) -> Vec<Store> {
+pub(super) fn stores(t: &[char], top: usize, end: usize) -> Vec<Store> {
     let mut found = vec![];
     let (mut depth, mut start) = (0i64, top);
     let mut i = top;
@@ -140,7 +140,7 @@ fn stores(t: &[char], top: usize, end: usize) -> Vec<Store> {
 
 /// Whether a local assigned just before `first` is assigned on every way to the stores up to `last`: `last` lies in
 /// `first`'s block (or one inside it) and no label stands between them.
-fn reaches(t: &[char], first: &Store, last: &Store) -> bool {
+pub(super) fn reaches(t: &[char], first: &Store, last: &Store) -> bool {
     let mut depth = 0i64;
     for &c in &t[first.start..last.start] {
         match c {
@@ -161,7 +161,7 @@ fn reaches(t: &[char], first: &Store, last: &Store) -> bool {
     })
 }
 
-fn indent(t: &[char], at: usize) -> String {
+pub(super) fn indent(t: &[char], at: usize) -> String {
     let line = (0..at).rev().find(|&k| t[k] == '\n').map(|k| k + 1).unwrap_or(0);
     let lead: String = t[line..at].iter().collect();
     if lead.chars().all(char::is_whitespace) {
