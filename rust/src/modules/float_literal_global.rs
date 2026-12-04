@@ -11,7 +11,8 @@ type Text = Vec<char>;
 type Spans = Vec<(usize, usize)>;
 
 const FAMILY: &str = "float_literal_global";
-const LIMIT: usize = 8;
+const LIMIT: usize = 8; // symbols with a child of their own; the combination takes every qualifying symbol
+const SCAN: usize = 256; // symbols looked at per function
 const WORD_TYPES: [&str; 6] = ["s32", "u32", "int", "unsigned", "M2C_UNK", "M2C_UNK32"];
 
 fn esc(t: &[char]) -> String {
@@ -268,7 +269,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     let (mut edits, mut holders): (Vec<Vec<Edit>>, Vec<Vec<Edit>>) = (vec![], vec![]);
     let mut sorted: Vec<&(Text, i128)> = words.iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(&b.0));
-    sorted.truncate(64);
+    sorted.truncate(SCAN);
     for (symbol, word) in sorted {
         if fullmatch(&[&cs(IDENT)], 0, symbol).is_none() || symbol == name {
             continue;
@@ -299,13 +300,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
             continue;
         }
         edits.push(spans.iter().map(|&(s, e)| (s, e, text.clone())).collect());
-        if edits.len() >= LIMIT {
-            break;
-        }
     }
     let mut out: Vec<(String, Text)> = vec![];
-    let mut all: Vec<Text> = edits.iter().map(|one| edit(source, one)).collect();
-    all.extend(holders.iter().map(|one| edit(source, one)));
+    let mut all: Vec<Text> = edits.iter().take(LIMIT).map(|one| edit(source, one)).collect();
+    all.extend(holders.iter().take(LIMIT).map(|one| edit(source, one)));
     if edits.len() > 1 {
         let flat: Vec<Edit> = edits.iter().flatten().cloned().collect();
         all.push(edit(source, &flat));

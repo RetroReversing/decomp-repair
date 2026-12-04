@@ -11,6 +11,8 @@ def stmt(rng, depth=0):
     if r < .5 and depth < 2:
         return rng.choice([f"for (j = 0; j < 4; j++) {{ {stmt(rng, depth + 1)} }}", f"while (m) {{ m--; {stmt(rng, depth + 1)} }}",
                            f"do {{ m--; }} while (m);", "switch (x) { case 1: g(); break; default: break; }"])
+    if r < .55:
+        return rng.choice(["ROW88(p)", "COPY_BLOCK(a, b)", "STEP4()"])
     return rng.choice(["flag = temp < (u32) n;", "low = i & 0xFFFF;", "do { t = i & 1; } while (0);", "temp = low + 1;"])
 
 
@@ -34,7 +36,9 @@ def loop(rng, ind="    "):
         return f"{ind}while (more()) step();"
     if kind == "forever":
         first = rng.choice(["if (done()) break;", "if (i >= n) { break; }", "if (c) goto done;", "if (c) { x = 1; } else { break; }", "g();"])
-        return f"{ind}for (;;) {{\n{ind}    {first}\n{ind}    {b}\n{ind}}}" + (f"\n{ind}done:" if "goto done" in first else "")
+        # `for (init;; step)`: the step goes to the arm's foot, unless a free `continue` would skip it
+        head = rng.choice(["for (;;)"] * 5 + ["for (i = 0;; p += 4)", "for (;; i++)", "for (i = 0;; i += 2)", "for (i = 0;;)"])
+        return f"{ind}{head} {{\n{ind}    {first}\n{ind}    {b}\n{ind}}}" + (f"\n{ind}done:" if "goto done" in first else "")
     if kind == "m2c":
         pre = rng.choice(["", "temp = i & 0xFFFF;\n" + ind + "    ", "do { flag = temp < n; } while (0);\n" + ind + "    ", "{ g(); }\n" + ind + "    "])
         tail = rng.choice(["continue;"] * 5 + ["g();"])

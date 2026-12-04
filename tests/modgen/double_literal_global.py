@@ -4,10 +4,11 @@ WORDS = [0x3FE0000000000000, 0x3FF0000000000000, 0x4009000000000000, 0xC00000000
          0x3F50624DD2F1A9FC, 0x43E0000000000000, 0x7FF0000000000000, 0x0000000000000001, 0x8000000000000000, 0x3FD5555555555555, 0x40C3880000000000,
          0x3BF0000000000000, 0x4330000000000000, 0xBFE0000000000000, 0x41D0000000000000, 0x12345678]
 SYMS = ["D_800D2EF0", "D_800D2F00", "gHalf", "D_00001234", "dbl_x", "D_800AB000"]
+SYMS = SYMS + ["D_800D3%03X" % i for i in range(10)]
 
 
 def args(rng):
-    syms = rng.sample(SYMS, rng.randint(1, 3))
+    syms = rng.sample(SYMS, rng.choice([1, 2, 3] * 8 + [9, 10, 12, 14]))
     words = {s: rng.choice(WORDS[:7] + WORDS) if rng.random() < .95 else rng.choice([-5, 2 ** 70, rng.getrandbits(64), 0]) for s in syms}
     decls, body, asm = [], [], []
     for s in syms:

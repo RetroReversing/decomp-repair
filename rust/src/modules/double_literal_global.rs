@@ -10,7 +10,8 @@ use super::{cs, escape};
 type Text = Vec<char>;
 
 const FAMILY: &str = "double_literal_global";
-const LIMIT: usize = 8;
+const LIMIT: usize = 8; // symbols with a child of their own; the combination takes every qualifying symbol
+const SCAN: usize = 256; // symbols looked at per function
 
 fn esc(t: &[char]) -> String { escape(t).iter().collect() }
 fn txt(t: &[char]) -> String { t.iter().collect() }
@@ -77,7 +78,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     let mut edits: Vec<Vec<Edit>> = vec![];
     let mut sorted: Vec<&(Text, i128)> = words.iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(&b.0));
-    sorted.truncate(64);
+    sorted.truncate(SCAN);
     for (symbol, word) in sorted {
         if fullmatch(&[&cs(IDENT)], 0, symbol).is_none() || symbol == name { continue; }
         let Some(text) = literal(*word) else { continue };
@@ -88,9 +89,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
         if uses > declarations { continue; }
         let text = cs(&text);
         edits.push(spans.iter().map(|&(s, e)| (s, e, text.clone())).collect());
-        if edits.len() >= LIMIT { break; }
     }
-    let mut all: Vec<Text> = edits.iter().map(|one| edit(source, one)).collect();
+    let mut all: Vec<Text> = edits.iter().take(LIMIT).map(|one| edit(source, one)).collect();
     if edits.len() > 1 {
         let flat: Vec<Edit> = edits.iter().flatten().cloned().collect();
         all.push(edit(source, &flat));

@@ -5,10 +5,11 @@ import struct
 WORDS = [0x3F800000, 0x40490FDB, 0xC1200000, 0x3DCCCCCD, 0x42C80000, 0x358637BD, 0x7F800000, 0x00000001, 0x80000000,
          0x44800000, 0x3F000000, 0x4B000000, 0x2F800000, 0x4F800000, 0xBF800000, 0x41A00000, 0x3E99999A, 0x80008274, 0x12345678, 0x5F3759DF]
 SYMS = ["D_80001000", "D_80008274", "gScale", "D_00001234", "flt_x", "D_800AB000"]
+SYMS = SYMS + ["D_8000A%03X" % i for i in range(10)]
 
 
 def args(rng):
-    syms = rng.sample(SYMS, rng.randint(1, 3))
+    syms = rng.sample(SYMS, rng.choice([1, 2, 3] * 8 + [9, 10, 12, 14]))
     words = {s: rng.choice(WORDS) if rng.random() < .85 else rng.choice([-5, 2 ** 33, rng.getrandbits(32)]) for s in syms}
     decls, body, asm = [], [], []
     for s in syms:

@@ -6,7 +6,7 @@ use super::csource::{blank, find};
 use super::goto_structure_repairs::{Arena, Part};
 use super::integer_repair_support::IDENT;
 use super::local_load_widths;
-use super::pattern_repairs::{close, lstrip, negate, re, rstrip, slice};
+use super::pattern_repairs::{close, lstrip, negate, re, re_m, rstrip, slice};
 use super::wave21a_util::esc;
 use super::wave24a_util::fullmatch;
 use crate::scan::py_isspace;
@@ -255,7 +255,12 @@ fn loop_edit(a: &Arena, source: &[char], clean: &[char], lp: usize) -> Option<Op
         }
         text = build(&indent, &[], &condition, &inner, &step);
     } else {
-        if !init.is_empty() || !step.is_empty() || !body.block || stmts.is_empty() {
+        if !body.block || stmts.is_empty() {
+            return Some(None);
+        }
+        // `for (init;; step) { if (c) break; ... }`: the step goes to the arm's foot, which a free `continue` would skip,
+        // so that shape is declined
+        if !step.is_empty() && free(a, clean, &stmts, "continue") {
             return Some(None);
         }
         let first = stmts[0];
@@ -269,8 +274,11 @@ fn loop_edit(a: &Arena, source: &[char], clean: &[char], lp: usize) -> Option<Op
             if strip(rest).is_empty() {
                 return Some(None);
             }
-            text = build(&indent, &[], &not_(&text_of(source, f.cond?)), rest, &[]);
+            text = build(&indent, &[], &not_(&text_of(source, f.cond?)), rest, &step);
         } else {
+            if !step.is_empty() {
+                return Some(None);
+            }
             let lastst = &a.sts[*stmts.last()?];
             if stmts.len() < 2 || !(lastst.kind == "jump" && word(a, clean, *stmts.last()?) == cs("break")) {
                 return Some(None);
@@ -370,14 +378,31 @@ struct Parsed {
 /// `_edits(source, name)`: `None` when the function cannot be located or parsed.
 fn edits(source: &[char], name: &[char]) -> Option<Parsed> {
     let span = find(source, name)?;
-    let clean = blank(source);
+    let mut clean = blank(source);
     let opening = (span.0..span.1.min(clean.len())).find(|&i| clean[i] == '{')?;
     let end = close(&clean, opening, '{', '}').filter(|&e| e != 0)?;
     if re(r"\b(?:setjmp|longjmp|asm|__asm__)\b").search(slice(&clean, opening, end), 0).is_some() {
         return None;
     }
     let mut arena = Arena::empty();
-    let Ok(root) = arena.parse(&clean, opening + 1, end - 1) else { return None };
+    let root = match arena.parse(&clean, opening + 1, end - 1) {
+        Ok(root) => root,
+        Err(_) => {
+            // a statement macro written without its `;` (`ROW88(p)` on a line of its own, as a saved best spells a repeated
+            // block): read the line's newline as the `;` it stands for, which keeps every offset
+            let lines = re_m(r"^([ \t]*[A-Z][A-Z0-9_]*[ \t]*\((?:[^;{}\n])*\)[ \t]*)\n").find_all(&clean);
+            for m in lines {
+                if let Some(stop) = m[1] {
+                    clean[stop - 1] = ';';
+                }
+            }
+            arena = Arena::empty();
+            match arena.parse(&clean, opening + 1, end - 1) {
+                Ok(root) => root,
+                Err(_) => return None,
+            }
+        }
+    };
     let mut found: Vec<Edit> = vec![];
     for (s, _) in arena.walked(&arena.lists[root].clone()) {
         if matches!(arena.sts[s].kind, "for" | "while") {
