@@ -835,6 +835,7 @@ pub mod integer_chain_stage;
 pub mod integer_constant_repairs;
 pub mod integer_cursor_for_loop;
 pub mod integer_first_call_address;
+pub mod integer_lifetime_repairs;
 pub mod integer_repair_support;
 pub mod integer_sum_repairs;
 pub mod interpreter_arm_steps;
@@ -1410,6 +1411,7 @@ pub mod phantom_local_repairs;
 pub mod phantom_param_read;
 pub mod phantom_wide_drop;
 pub mod phase_donor_repairs;
+pub mod phase_lifetime_repairs;
 pub mod phase_projection_holders;
 pub mod phase_storage_split_repairs;
 pub mod phase_union_repairs;
@@ -2859,6 +2861,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("integer_constant_repairs.") { integer_constant_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_cursor_for_loop.") { integer_cursor_for_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_first_call_address.") { integer_first_call_address::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("integer_lifetime_repairs.") { integer_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_repair_support.") { integer_repair_support::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("integer_sum_repairs.") { integer_sum_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("interpreter_arm_steps.") { interpreter_arm_steps::dispatch(name, args) } else { None })
@@ -3432,6 +3435,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("phantom_param_read.") { phantom_param_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phantom_wide_drop.") { phantom_wide_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phase_donor_repairs.") { phase_donor_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("phase_lifetime_repairs.") { phase_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phase_projection_holders.") { phase_projection_holders::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phase_storage_split_repairs.") { phase_storage_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("phase_union_repairs.") { phase_union_repairs::dispatch(name, args) } else { None })
