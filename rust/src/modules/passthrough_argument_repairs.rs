@@ -20,9 +20,9 @@ type Hit = Vec<Option<usize>>;
 type R<T> = Result<T, ()>;
 const FAMILY: &str = "passthrough_argument";
 const ARGUMENTS: [&str; 4] = ["a0", "a1", "a2", "a3"];
-const CALLER_SAVED: [&str; 14] = ["a0", "a1", "a2", "a3", "at", "v0", "v1", "ra", "t0", "t1", "t2", "t3", "t4", "t5"];
-const CALLER_SAVED_MORE: [&str; 4] = ["t6", "t7", "t8", "t9"];
-const NO_GPR_WRITE: [&str; 14] = ["nop", "sw", "sb", "sh", "sd", "swc1", "sdc1", "mult", "multu", "div", "divu", "mtlo", "mthi", "mtc1"];
+pub const CALLER_SAVED: [&str; 14] = ["a0", "a1", "a2", "a3", "at", "v0", "v1", "ra", "t0", "t1", "t2", "t3", "t4", "t5"];
+pub const CALLER_SAVED_MORE: [&str; 4] = ["t6", "t7", "t8", "t9"];
+pub const NO_GPR_WRITE: [&str; 14] = ["nop", "sw", "sb", "sh", "sd", "swc1", "sdc1", "mult", "multu", "div", "divu", "mtlo", "mthi", "mtc1"];
 const GPR_WRITE: &str = "addiu addi addu daddiu daddu subu add sub and andi or ori xor xori nor lui sll srl sra sllv srlv srav slt slti sltu sltiu mflo mfhi mfc1 lb lbu lh lhu lw lwu ld lwl lwr move li la neg negu";
 const CONDITIONAL: &str = "beq bne beqz bnez bgtz blez bltz bgez beql bnel beqzl bnezl bgtzl blezl bltzl bgezl bc1t bc1f bc1tl bc1fl";
 const CALLS: &str = "jal jalr bal bgezal bltzal bgezall bltzall";
@@ -66,7 +66,7 @@ fn contains(hay: &[char], needle: &str) -> bool {
 }
 
 /// `_transfer(registers, op, operands)`: origins of the argument registers through one instruction.
-fn transfer(registers: &mut Vec<(String, usize)>, op: &str, operands: &[char]) -> bool {
+pub fn transfer(registers: &mut Vec<(String, usize)>, op: &str, operands: &[char]) -> bool {
     if NO_GPR_WRITE.contains(&op) {
         return true;
     }

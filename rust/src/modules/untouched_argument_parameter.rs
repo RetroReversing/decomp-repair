@@ -25,7 +25,7 @@ fn join(parts: &[Text]) -> Text {
 }
 
 /// `_params(text)`.
-fn params(text: &[char]) -> Vec<Text> {
+pub fn params(text: &[char]) -> Vec<Text> {
     let text = strip(text);
     if text.is_empty() || text == cs("void").as_slice() {
         return vec![];
@@ -34,7 +34,7 @@ fn params(text: &[char]) -> Vec<Text> {
 }
 
 /// `_param_name(param)`.
-fn param_name(param: &[char]) -> Option<Text> {
+pub fn param_name(param: &[char]) -> Option<Text> {
     let hit = re(&format!(r"({IDENT})\s*$")).search(param, 0)?;
     let name = group(param, &hit, 1).to_vec();
     if re(r"(?:void|[su](?:8|16|32)|int|char|short|long|float|double|f32|f64)\Z").match_at(&name, 0).is_some() {
@@ -57,7 +57,7 @@ fn type_only(param: &[char]) -> Text {
 }
 
 /// `_definition(callees, callee)`.
-fn definition(callees: &[char], callee: &[char]) -> Option<Vec<Text>> {
+pub fn definition(callees: &[char], callee: &[char]) -> Option<Vec<Text>> {
     let clean = blank(callees);
     let hits = finditer(&re(&format!(r"(?<![\w.>]){}\s*\(([^(){{}};]*)\)\s*{{", e(callee))), &clean, 0, clean.len());
     if hits.len() == 1 {
@@ -68,7 +68,7 @@ fn definition(callees: &[char], callee: &[char]) -> Option<Vec<Text>> {
 }
 
 /// `_header_counts(header, name)`.
-fn header_counts(header: &[char], name: &[char]) -> BTreeSet<i64> {
+pub fn header_counts(header: &[char], name: &[char]) -> BTreeSet<i64> {
     let clean = blank(header);
     let mut counts = BTreeSet::new();
     let pat = re_m(&format!(r"^[^\n;{{}}#]*\b{}\s*\(([^()]*)\)\s*;", e(name)));

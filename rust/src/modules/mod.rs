@@ -588,6 +588,7 @@ pub mod for_init_to_declaration;
 pub mod for_step_order;
 pub mod formatted_stack_draft;
 pub mod formatter_repairs;
+pub mod forwarded_trailing_argument;
 pub mod found_value_return;
 pub mod frame_array_block_copy;
 pub mod frame_block_init_order;
@@ -2506,6 +2507,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("for_step_order.") { for_step_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("formatted_stack_draft.") { formatted_stack_draft::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("formatter_repairs.") { formatter_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("forwarded_trailing_argument.") { forwarded_trailing_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("found_value_return.") { found_value_return::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_array_block_copy.") { frame_array_block_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_block_init_order.") { frame_block_init_order::dispatch(name, args) } else { None })
