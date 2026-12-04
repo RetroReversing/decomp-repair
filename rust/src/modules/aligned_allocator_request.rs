@@ -80,7 +80,7 @@ pub fn applies(asm: &[char]) -> R<bool> {
     let mut bad = false;
     let text = sub_with(&hex, &text, |t, m| {
         let (a, b) = span(m, 0);
-        match py_int(&t[a..b], 0) {
+        match py_int(&t[a..b], 16) {
             Some(v) => cs(&v.to_string()),
             None => {
                 bad = true;
