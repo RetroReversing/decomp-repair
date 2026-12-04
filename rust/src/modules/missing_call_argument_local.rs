@@ -357,7 +357,7 @@ fn type_only(param: &[char]) -> Text {
     joined(param)
 }
 
-fn definition(callees: &[char], callee: &[char]) -> Option<Vec<Text>> {
+pub fn definition(callees: &[char], callee: &[char]) -> Option<Vec<Text>> {
     let clean = blank(callees);
     let r = re(&format!(r"(?<![\w.>]){}\s*\(((?:[^(){{}};]|\([^(){{}};]*\))*)\)\s*{{", esc(callee)));
     let hits = finditer(&r, &clean, 0, clean.len());

@@ -16,7 +16,7 @@ fn e(t: &[char]) -> String {
 }
 
 /// `_arguments(text)`: `(start, end)` of each top-level argument inside a call's parentheses.
-fn arguments(text: &[char]) -> Vec<(usize, usize)> {
+pub fn arguments(text: &[char]) -> Vec<(usize, usize)> {
     let (mut out, mut depth, mut start) = (vec![], 0i64, 0usize);
     for (index, &c) in text.iter().enumerate() {
         if c == '(' || c == '[' {

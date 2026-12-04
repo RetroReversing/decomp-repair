@@ -45,6 +45,7 @@ pub mod argument_mask_repairs;
 pub mod argument_passthrough_to_callees;
 pub mod argument_spill_tail;
 pub mod argument_weight_scope;
+pub mod arity_drop_store_step;
 pub mod arm_accumulate_join;
 pub mod arm_argument_copy_join;
 pub mod arm_block_support;
@@ -1965,6 +1966,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("argument_passthrough_to_callees.") { argument_passthrough_to_callees::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_spill_tail.") { argument_spill_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("argument_weight_scope.") { argument_weight_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("arity_drop_store_step.") { arity_drop_store_step::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_accumulate_join.") { arm_accumulate_join::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_argument_copy_join.") { arm_argument_copy_join::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("arm_block_support.") { arm_block_support::dispatch(name, args) } else { None })
