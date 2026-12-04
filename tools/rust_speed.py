@@ -2,12 +2,20 @@
 
 usage: PYTHONPATH=src:tests python tools/rust_speed.py [cases-per-function] [name-filter]
 Prints the total ratio (rust/python; below 1 is faster), the `variants`-only ratio, and the functions that lose the most time."""
-import importlib, os, pkgutil, random, sys, time
+import importlib
+import os
+import pkgutil
+import random
+import sys
+import time
+
 sys.path.insert(0, "tests"); sys.path.insert(0, "src")
 os.environ.pop("DECOMP_RUST_CORE", None)
 from decomprepair import _rust_core as rc
+
 assert rc.available(), "cdylib not found"
 import modgen
+
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 60
 only = sys.argv[2] if len(sys.argv) > 2 else ""
 functions, wrappers = {}, {}

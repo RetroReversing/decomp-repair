@@ -12,6 +12,7 @@ import sysconfig
 import zipfile
 from pathlib import Path
 
+from uv_build import build_editable as _uv_build_editable
 from uv_build import (  # noqa: F401
     build_sdist,
     get_requires_for_build_editable,
@@ -20,7 +21,6 @@ from uv_build import (  # noqa: F401
     prepare_metadata_for_build_editable,
     prepare_metadata_for_build_wheel,
 )
-from uv_build import build_editable as _uv_build_editable
 from uv_build import build_wheel as _uv_build_wheel
 
 ROOT = Path(__file__).resolve().parent
