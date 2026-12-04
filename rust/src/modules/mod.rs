@@ -986,6 +986,7 @@ pub mod matched_prototype_repairs;
 pub mod matrix_index_locals;
 pub mod measured_address_repairs;
 pub mod measured_adjacent_field_stores;
+pub mod measured_after_call_reload;
 pub mod measured_arithmetic_repairs;
 pub mod measured_be16_cursor;
 pub mod measured_branch_byte_stores;
@@ -2865,6 +2866,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("matrix_index_locals.") { matrix_index_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_address_repairs.") { measured_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_adjacent_field_stores.") { measured_adjacent_field_stores::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_after_call_reload.") { measured_after_call_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_arithmetic_repairs.") { measured_arithmetic_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_be16_cursor.") { measured_be16_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_branch_byte_stores.") { measured_branch_byte_stores::dispatch(name, args) } else { None })
