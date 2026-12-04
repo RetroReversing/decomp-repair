@@ -1567,6 +1567,7 @@ pub mod returned_register_local;
 pub mod returns_to_result_local;
 pub mod reuse_coordinate_address;
 pub mod reuse_measured_index;
+pub mod reused_counter_split_scope;
 pub mod reused_local_entry_copy;
 pub mod reused_temp_split_repairs;
 pub mod rmw_compound_temp;
@@ -3622,6 +3623,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("returns_to_result_local.") { returns_to_result_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reuse_coordinate_address.") { reuse_coordinate_address::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reuse_measured_index.") { reuse_measured_index::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("reused_counter_split_scope.") { reused_counter_split_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reused_local_entry_copy.") { reused_local_entry_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reused_temp_split_repairs.") { reused_temp_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("rmw_compound_temp.") { rmw_compound_temp::dispatch(name, args) } else { None })
