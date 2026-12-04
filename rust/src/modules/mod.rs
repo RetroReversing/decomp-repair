@@ -1651,6 +1651,7 @@ pub mod spilled_invariant_repairs;
 pub mod split_accumulator;
 pub mod split_dispatch_zero_case;
 pub mod split_multiple_rejoin;
+pub mod split_store_chain;
 pub mod sqrtf_nan_fallback;
 pub mod square_in_place;
 pub mod square_sum_steps;
@@ -3651,6 +3652,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("split_accumulator.") { split_accumulator::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("split_dispatch_zero_case.") { split_dispatch_zero_case::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("split_multiple_rejoin.") { split_multiple_rejoin::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("split_store_chain.") { split_store_chain::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sqrtf_nan_fallback.") { sqrtf_nan_fallback::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("square_in_place.") { square_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("square_sum_steps.") { square_sum_steps::dispatch(name, args) } else { None })
