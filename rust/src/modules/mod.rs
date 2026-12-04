@@ -1284,6 +1284,7 @@ pub mod outer_cursor_entry_copy_repairs;
 pub mod override_store_split;
 pub mod packed_fixed_matrix_to_float;
 pub mod packed_layout_repairs;
+pub mod packed_matrix_conversion;
 pub mod packed_word_scheduling;
 pub mod packet_write_stack;
 pub mod pair_pointer_struct;
@@ -3183,6 +3184,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("override_store_split.") { override_store_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_fixed_matrix_to_float.") { packed_fixed_matrix_to_float::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_layout_repairs.") { packed_layout_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("packed_matrix_conversion.") { packed_matrix_conversion::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packed_word_scheduling.") { packed_word_scheduling::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("packet_write_stack.") { packet_write_stack::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pair_pointer_struct.") { pair_pointer_struct::dispatch(name, args) } else { None })
