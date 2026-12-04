@@ -11,6 +11,7 @@ pub mod absent_call_drop;
 pub mod accumulate_separate_dest;
 pub mod accumulated_temporary_inline;
 pub mod accumulation_run_scope;
+pub mod accumulator_chain_repairs;
 pub mod adapted_body_refresh;
 pub mod add_helper_operand_swap;
 pub mod added_term_halfword;
@@ -1681,6 +1682,7 @@ pub mod store_tail_into_arms;
 pub mod store_temp_inline;
 pub mod store_value_first_repairs;
 pub mod stored_address_write;
+pub mod stored_compare_repairs;
 pub mod stored_constant_operand;
 pub mod stored_field_local_value;
 pub mod stored_float_zero_repairs;
@@ -1966,6 +1968,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("accumulate_separate_dest.") { accumulate_separate_dest::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulated_temporary_inline.") { accumulated_temporary_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("accumulation_run_scope.") { accumulation_run_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("accumulator_chain_repairs.") { accumulator_chain_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adapted_body_refresh.") { adapted_body_refresh::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("add_helper_operand_swap.") { add_helper_operand_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("added_term_halfword.") { added_term_halfword::dispatch(name, args) } else { None })
@@ -3632,6 +3635,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("store_temp_inline.") { store_temp_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_value_first_repairs.") { store_value_first_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_address_write.") { stored_address_write::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stored_compare_repairs.") { stored_compare_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_constant_operand.") { stored_constant_operand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_field_local_value.") { stored_field_local_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_float_zero_repairs.") { stored_float_zero_repairs::dispatch(name, args) } else { None })
