@@ -848,6 +848,7 @@ pub mod load_stage_before_store;
 pub mod load_store_order_repairs;
 pub mod load_sum_split;
 pub mod loaded_byte_repairs;
+pub mod loaded_call_argument;
 pub mod loaded_pointee_width;
 pub mod loaded_pointer_reuse_repairs;
 pub mod loaded_search_fold;
@@ -2762,6 +2763,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("load_store_order_repairs.") { load_store_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("load_sum_split.") { load_sum_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loaded_byte_repairs.") { loaded_byte_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loaded_call_argument.") { loaded_call_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loaded_pointee_width.") { loaded_pointee_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loaded_pointer_reuse_repairs.") { loaded_pointer_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loaded_search_fold.") { loaded_search_fold::dispatch(name, args) } else { None })

@@ -364,7 +364,7 @@ fn definition(callees: &[char], callee: &[char]) -> Option<Vec<Text>> {
     if hits.len() == 1 { Some(params(&gt(&clean, &hits[0], 1).unwrap())) } else { None }
 }
 
-fn declared_count(header: &[char], callee: &[char]) -> Vec<i64> {
+pub fn declared_count(header: &[char], callee: &[char]) -> Vec<i64> {
     let clean = blank(header);
     let r = super::pattern_repairs::re_m(&format!(r"^[^\n;{{}}#]*\b{}\s*\(([^()]*)\)\s*;", esc(callee)));
     let mut counts: Vec<i64> = vec![];
