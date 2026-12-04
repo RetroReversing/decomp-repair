@@ -598,6 +598,7 @@ pub mod indexed_record_stores;
 pub mod indexed_store_width;
 pub mod indirect_list_unlink_order;
 pub mod induction_step_fences;
+pub mod target_frame_buffer_extent;
 pub mod init_pair_role_swap;
 pub mod init_placement_repairs;
 pub mod init_store_before_loads;
@@ -1589,6 +1590,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &index_addend_regroup::REPAIR_META,
         &indirect_list_unlink_order::REPAIR_META,
         &induction_step_fences::REPAIR_META,
+        &target_frame_buffer_extent::REPAIR_META,
         &init_pair_role_swap::REPAIR_META,
         &inline_global_loop_bound::REPAIR_META,
         &inplace_scratch_param_alias::REPAIR_META,
@@ -2327,6 +2329,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("indexed_store_width.") { indexed_store_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("indirect_list_unlink_order.") { indirect_list_unlink_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("induction_step_fences.") { induction_step_fences::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("target_frame_buffer_extent.") { target_frame_buffer_extent::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("init_pair_role_swap.") { init_pair_role_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("init_placement_repairs.") { init_placement_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("init_store_before_loads.") { init_store_before_loads::dispatch(name, args) } else { None })
