@@ -390,6 +390,7 @@ pub mod cursor_record_postfix;
 pub mod dead_counter_cast_copy;
 pub mod dead_local_constant_compare;
 pub mod dead_local_stage_repairs;
+pub mod dead_multiply_high;
 pub mod dead_narrow_counter;
 pub mod dead_operand_accumulate;
 pub mod dead_pointer_address_reuse;
@@ -2308,6 +2309,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("dead_counter_cast_copy.") { dead_counter_cast_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_local_constant_compare.") { dead_local_constant_compare::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_local_stage_repairs.") { dead_local_stage_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("dead_multiply_high.") { dead_multiply_high::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_narrow_counter.") { dead_narrow_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_operand_accumulate.") { dead_operand_accumulate::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_pointer_address_reuse.") { dead_pointer_address_reuse::dispatch(name, args) } else { None })
