@@ -1054,6 +1054,7 @@ pub mod measured_indexed_setup;
 pub mod measured_indirect_command_records;
 pub mod measured_indirect_self_call;
 pub mod measured_interpolation_calls;
+pub mod measured_kmc_addresses;
 pub mod measured_kmc_boolean_loop_flag;
 pub mod measured_kmc_branch_pointer;
 pub mod measured_kmc_byte_and_message;
@@ -2972,6 +2973,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_indirect_command_records.") { measured_indirect_command_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indirect_self_call.") { measured_indirect_self_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_interpolation_calls.") { measured_interpolation_calls::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_addresses.") { measured_kmc_addresses::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_boolean_loop_flag.") { measured_kmc_boolean_loop_flag::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_branch_pointer.") { measured_kmc_branch_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_and_message.") { measured_kmc_byte_and_message::dispatch(name, args) } else { None })
