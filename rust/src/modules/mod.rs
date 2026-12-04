@@ -1004,6 +1004,7 @@ pub mod measured_callback_loop;
 pub mod measured_callback_repairs;
 pub mod measured_carried_loop_test;
 pub mod measured_case_float_sign;
+pub mod measured_child_slot_update;
 pub mod measured_command_record_cursor;
 pub mod measured_command_word_schedule;
 pub mod measured_conditional_call_stage;
@@ -2905,6 +2906,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_callback_repairs.") { measured_callback_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_carried_loop_test.") { measured_carried_loop_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_case_float_sign.") { measured_case_float_sign::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_child_slot_update.") { measured_child_slot_update::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_command_record_cursor.") { measured_command_record_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_command_word_schedule.") { measured_command_word_schedule::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_conditional_call_stage.") { measured_conditional_call_stage::dispatch(name, args) } else { None })
