@@ -860,6 +860,7 @@ pub mod loaded_stack_arguments;
 pub mod loaded_value_compound;
 pub mod local_element_read_sign;
 pub mod local_flow;
+pub mod local_inline_repairs;
 pub mod local_load_widths;
 pub mod local_pointer_web_split;
 pub mod local_read_fence;
@@ -2793,6 +2794,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loaded_value_compound.") { loaded_value_compound::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_element_read_sign.") { local_element_read_sign::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_flow.") { local_flow::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("local_inline_repairs.") { local_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_load_widths.") { local_load_widths::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_pointer_web_split.") { local_pointer_web_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_read_fence.") { local_read_fence::dispatch(name, args) } else { None })
