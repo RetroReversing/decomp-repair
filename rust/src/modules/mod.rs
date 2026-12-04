@@ -1808,6 +1808,7 @@ pub mod unsigned_minus_one;
 pub mod unsigned_rate_division_scope;
 pub mod unsigned_shift_repairs;
 pub mod unsigned_switch_repairs;
+pub mod untouched_argument_parameter;
 pub mod unused_parameter_insert;
 pub mod update_run_scope;
 pub mod value_range_repairs;
@@ -3712,6 +3713,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("unsigned_rate_division_scope.") { unsigned_rate_division_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unsigned_shift_repairs.") { unsigned_shift_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unsigned_switch_repairs.") { unsigned_switch_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("untouched_argument_parameter.") { untouched_argument_parameter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("unused_parameter_insert.") { unused_parameter_insert::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("update_run_scope.") { update_run_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("value_range_repairs.") { value_range_repairs::dispatch(name, args) } else { None })

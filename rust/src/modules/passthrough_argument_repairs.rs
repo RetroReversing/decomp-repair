@@ -103,7 +103,7 @@ fn reg_get(registers: &[(String, usize)], k: &str) -> Option<usize> {
 }
 
 /// `_incoming_calls(asm)`: callee -> the argument slots that still hold the caller's own at its only call.
-fn incoming_calls(asm: &[char]) -> Vec<(Text, BTreeSet<usize>)> {
+pub fn incoming_calls(asm: &[char]) -> Vec<(Text, BTreeSet<usize>)> {
     let ins = instructions(asm);
     let count = |a: &Text| ins.iter().filter(|(op, args)| op == "jal" && args == a).count();
     let mut registers: Vec<(String, usize)> = ARGUMENTS.iter().enumerate().map(|(i, r)| (r.to_string(), i)).collect();
