@@ -24,7 +24,7 @@ fn has(pattern: &str, t: &[char]) -> bool {
     re(pattern).search(t, 0).is_some()
 }
 
-fn plain(expression: &[char]) -> bool {
+pub fn plain(expression: &[char]) -> bool {
     re(r"[\w\s()+\-*/%&|^~<>!.\[\]]+\Z").match_at(expression, 0).is_some()
         && !has(
             r"\w\s*\(|\+\+|--|(?:^|[(+\-*/%&|^~<>!\[])\s*&(?!\s*D_[0-9A-Fa-f]+\b)|&(?=[A-Za-z_(])(?!D_[0-9A-Fa-f]+\b)",
@@ -32,7 +32,7 @@ fn plain(expression: &[char]) -> bool {
         )
 }
 
-fn changed(name: &str, text: &[char]) -> bool {
+pub fn changed(name: &str, text: &[char]) -> bool {
     has(
         &format!(r"(?<![*\w]){name}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\b{name}\s*(?:\+\+|--)|(?:\+\+|--)\s*{name}\b|&\s*{name}\b"),
         text,
@@ -64,7 +64,7 @@ fn index_from(t: &[char], needle: &[char], from: usize) -> Option<usize> {
     (from..t.len()).find(|&i| t[i..].starts_with(needle))
 }
 
-fn adjacent(source: &[char], part: &View) -> Vec<(Text, Text)> {
+pub fn adjacent(source: &[char], part: &View) -> Vec<(Text, Text)> {
     let (clean, base) = (&part.clean, part.opening + 1);
     let region = &clean[base..part.end.min(clean.len())];
     let pat = re_m(r"((?:^[ \t]*|(?<=;)[ \t]+))(\w+)\s*=\s*([^;{}=][^;{}]*);[ \t]*\n([ \t]*[^;{}\n]+;)");
@@ -108,7 +108,7 @@ fn adjacent(source: &[char], part: &View) -> Vec<(Text, Text)> {
     result
 }
 
-fn block_end(clean: &[char], base: usize, start: usize, end: usize) -> Option<usize> {
+pub fn block_end(clean: &[char], base: usize, start: usize, end: usize) -> Option<usize> {
     let seg = &clean[base..start];
     let depth = seg.iter().filter(|&&c| c == '{').count() as i64 - seg.iter().filter(|&&c| c == '}').count() as i64;
     if depth == 0 {
