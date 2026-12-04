@@ -1742,6 +1742,7 @@ pub mod store_tail_into_arms;
 pub mod store_temp_inline;
 pub mod store_value_first_repairs;
 pub mod stored_address_write;
+pub mod stored_compare_readback;
 pub mod stored_compare_repairs;
 pub mod stored_constant_operand;
 pub mod stored_field_local_value;
@@ -3755,6 +3756,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("store_temp_inline.") { store_temp_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("store_value_first_repairs.") { store_value_first_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_address_write.") { stored_address_write::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stored_compare_readback.") { stored_compare_readback::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_compare_repairs.") { stored_compare_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_constant_operand.") { stored_constant_operand::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stored_field_local_value.") { stored_field_local_value::dispatch(name, args) } else { None })
