@@ -1,5 +1,5 @@
 //! Regex differential runner: per line `flags<TAB>pattern-hex<TAB>text-hex<TAB>pos`, prints `err`, `none`, or
-//! `m:s,e s,e -` (one `s,e` per group, `-` for a group that did not take part). tests/regex_diff.py drives it.
+//! `m:s,e s,e -` (one `s,e` per group, `-` for a group that did not take part). tests/golden.rs replays the recorded corpus (tests/golden/regex) through it.
 use decomprepair_core::pyre::Regex;
 use std::io::{BufRead, Write};
 

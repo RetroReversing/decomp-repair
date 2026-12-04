@@ -1,4 +1,4 @@
-//! C ABI entry point for in-process calls from Python (`_rust_core.py`).
+//! C ABI entry points for in-process calls from other languages (see docs/INTERFACE.md).
 use std::slice;
 
 /// Dispatch `name` with tab-separated `fmt`-encoded `args`.

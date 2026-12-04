@@ -1,6 +1,6 @@
 //! Registers the repair modules: scans src/modules/*.rs and writes `modules_generated.rs` into OUT_DIR (one `pub mod`
 //! per file, `rust_only_repairs()`, and `dispatch`, which routes `module.function` by its prefix). Replaces the old
-//! Python generator tools/register_modules.py; nothing is checked in, so merged branches need no regeneration.
+//! generator that used to be written in Python; nothing is checked in, so merged branches need no regeneration.
 use std::env;
 use std::fs;
 use std::path::PathBuf;

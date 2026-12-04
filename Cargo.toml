@@ -1,11 +1,11 @@
 [package]
 name = "decomprepair-core"
-version = "0.1.0"
+version = "0.6.716"
 edition = "2021"
 license = "AGPL-3.0-only"
 
-# std only on purpose: the core builds and tests offline. The PyO3 binding (bindings/pyo3_lib.rs.txt)
-# is added once crates.io is reachable.
+# std only on purpose: the library builds and tests offline, with nothing from crates.io. Other languages reach it through
+# the C ABI of the cdylib (src/ffi.rs, docs/INTERFACE.md) or the `decomprepair` command.
 [lib]
 name = "decomprepair_core"
 crate-type = ["rlib", "cdylib"]

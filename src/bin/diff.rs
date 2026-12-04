@@ -1,7 +1,7 @@
 //! Differential runner: reads one case per line from stdin, prints one answer per line.
 //! Line: `name<TAB>arg<TAB>arg...`; a text/string arg is its code points in hex joined by `.` (`-` is empty), an int is
 //! decimal, a bool is 0/1. Answer: `ni` (use the Python twin), `none`, `i:N`, `s:<hex>`, `[a,b]`, `(a,b)`.
-//! tests/rust_diff.py compares it with the Cython kernels.
+//! tests/golden.rs replays the kernels' recorded answers (tests/golden/kernels) through it.
 use decomprepair_core::scan::*;
 use std::io::{BufRead, Write};
 

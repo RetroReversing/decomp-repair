@@ -6,7 +6,7 @@ differential tests (random inputs from per-module generators, the regex engine a
 against their Cython originals), and new repair families were written in Rust only. When every module was ported and
 verified, the Python was removed and the library became pure Rust.
 
-The last commit that still has the Python is the one before the removal: `<commit>`. Check it out to see the Python
+The last commit that still has the Python is the one before the removal: the tag `python-final` (67d8721a). Check it out to see the Python
 modules, the generators in `tests/modgen/` and the differential scripts.
 
 `tests/golden/` keeps the answers the Python gave, recorded before it was removed, so the Rust is still tested
