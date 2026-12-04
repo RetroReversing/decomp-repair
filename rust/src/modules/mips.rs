@@ -214,7 +214,7 @@ pub fn py_int(text: &[char], base: u32) -> PyInt {
 }
 
 /// Decimal digits of the hexadecimal number `hex` (ASCII hex digits), as `str(int(hex, 16))` writes them (no sign).
-fn hex_to_decimal(hex: &[char]) -> String {
+pub fn hex_to_decimal(hex: &[char]) -> String {
     let mut limbs: Vec<u32> = vec![0]; // base 1e9, little endian
     for c in hex {
         let d = c.to_digit(16).unwrap() as u64;
