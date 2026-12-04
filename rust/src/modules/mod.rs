@@ -1031,6 +1031,7 @@ pub mod measured_interpolation_calls;
 pub mod measured_kmc_boolean_loop_flag;
 pub mod measured_kmc_byte_and_message;
 pub mod measured_kmc_byte_cursor_return;
+pub mod measured_kmc_byte_global_pointer;
 pub mod measured_kmc_byte_index_local;
 pub mod measured_kmc_byte_operations;
 pub mod measured_kmc_byte_stride;
@@ -2893,6 +2894,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_boolean_loop_flag.") { measured_kmc_boolean_loop_flag::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_and_message.") { measured_kmc_byte_and_message::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_cursor_return.") { measured_kmc_byte_cursor_return::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_byte_global_pointer.") { measured_kmc_byte_global_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_index_local.") { measured_kmc_byte_index_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_operations.") { measured_kmc_byte_operations::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_byte_stride.") { measured_kmc_byte_stride::dispatch(name, args) } else { None })
