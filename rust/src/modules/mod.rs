@@ -590,6 +590,7 @@ pub mod found_value_return;
 pub mod frame_array_block_copy;
 pub mod frame_block_init_order;
 pub mod frame_fence_strip;
+pub mod frame_padding_repairs;
 pub mod frame_slot_alias_split;
 pub mod frame_slot_read_back;
 pub mod frame_struct_unwrap;
@@ -2498,6 +2499,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("frame_array_block_copy.") { frame_array_block_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_block_init_order.") { frame_block_init_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_fence_strip.") { frame_fence_strip::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("frame_padding_repairs.") { frame_padding_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_slot_alias_split.") { frame_slot_alias_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_slot_read_back.") { frame_slot_read_back::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_struct_unwrap.") { frame_struct_unwrap::dispatch(name, args) } else { None })

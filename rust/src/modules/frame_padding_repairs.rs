@@ -1,0 +1,206 @@
+//! frame_padding_repairs.py: stack the target reserves that no local of the draft explains.
+//! `forwarded_variants` composes `passthrough_argument_repairs.shifted_call_variants`, which is not ported: it answers
+//! `ni` (keep the Python). `padding` answers `ni` when a saved offset is a decimal with leading zeros (`int(x, 0)` raises).
+use super::integer_repair_support::{edit, view, View};
+use super::pattern_repairs::{finditer, re, slice};
+use super::{cs, escape};
+
+type Text = Vec<char>;
+
+pub const FAMILY: &str = "unused_frame_padding";
+pub const DROP_FAMILY: &str = "unused_frame_padding_drop";
+pub const POSITIONED_FAMILY: &str = "inferred_frame_reservation";
+pub const SHRINK_FAMILY: &str = "unused_frame_padding_shrink";
+
+/// `int(text, 0)` for the `0x[0-9a-fA-F]+|\d+` spellings the patterns allow; `None` where Python raises.
+fn int0(t: &[char]) -> Option<i128> {
+    let s: String = t.iter().collect();
+    if let Some(h) = s.strip_prefix("0x") {
+        return i128::from_str_radix(h, 16).ok();
+    }
+    if s.len() > 1 && s.starts_with('0') && s.chars().any(|c| c != '0') {
+        return None;
+    }
+    s.parse::<i128>().ok()
+}
+
+/// `padding(asm)`: bytes of local storage between the target's argument area and its saved registers, or 0.
+/// `None`: Python would raise.
+pub fn padding(asm: &[char]) -> Option<i128> {
+    let frame = re(r"\baddiu\s+\$sp\s*,\s*\$sp\s*,\s*-(0x[0-9a-fA-F]+|\d+)").search(asm, 0);
+    let mut saves = vec![];
+    let save = re(r"\b(?:sw|sd|swc1|sdc1)\s+\$(?:s[0-8]|ra|fp|f2[0-9]|f3[01]|fs\d)\s*,\s*(0x[0-9a-fA-F]+|\d+)\(\$sp\)");
+    for m in save.find_all(asm) {
+        saves.push(int0(&asm[m[2].unwrap()..m[3].unwrap()])?);
+    }
+    if frame.is_none() || saves.is_empty() {
+        return Some(0);
+    }
+    let lowest = *saves.iter().min().unwrap();
+    let mut arguments: i128 = if re(r"\bjalr?\b").search(asm, 0).is_some() { 16 } else { 0 };
+    let arg = re(r"\b(?:sw|sd|swc1|sdc1|sh|sb)\s+\$\w+\s*,\s*(0x[0-9a-fA-F]+|\d+)\(\$sp\)");
+    for m in arg.find_all(asm) {
+        let offset = int0(&asm[m[2].unwrap()..m[3].unwrap()])?;
+        if offset < lowest && offset + 4 > arguments {
+            arguments = (offset + 4 + 7).div_euclid(8) * 8;
+        }
+    }
+    Some(if lowest - arguments >= 4 { lowest - arguments } else { 0 })
+}
+
+fn declarations(size: i128) -> Vec<String> {
+    if size % 8 == 0 {
+        return if size == 8 { vec!["volatile u64 scratch;".into()] } else { vec![format!("volatile u64 scratch[{}];", size / 8)] };
+    }
+    if size > 8 {
+        let mut v = vec!["volatile u64 scratch;".to_string(); (size / 8) as usize];
+        v.push("volatile s32 scratch_word;".into());
+        v
+    } else {
+        vec!["volatile s32 scratch;".into()]
+    }
+}
+
+/// `variants(source, name, asm)`. `None`: `padding` would raise.
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Text, Text)>> {
+    let part = view(source, name);
+    let size = padding(asm)?;
+    let Some(part) = part else { return Some(vec![]) };
+    if size == 0 || size > 64 {
+        return Some(vec![]);
+    }
+    if re(r"\bsp[0-9A-Fa-f]+\b|\bvolatile\b|\bscratch\b").search(slice(&part.clean, part.opening, part.end), 0).is_some() {
+        return Some(vec![]);
+    }
+    let mut lines = vec![];
+    for d in declarations(size) {
+        lines.extend(cs(&format!("\n    {d}")));
+    }
+    Some(vec![(cs(FAMILY), edit(source, &[(part.opening + 1, part.opening + 1, lines)]))])
+}
+
+const SCALAR: &str = r"(?:unsigned[ \t]+|signed[ \t]+)?(?:char|short|int|long|[su](?:8|16|32|64))";
+
+fn count_word(text: &[char], n: &[char]) -> usize {
+    re(&format!(r"\b{}\b", escape(n).iter().collect::<String>())).find_all(text).len()
+}
+
+/// `drop_variants(source, name)`.
+pub fn drop_variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let text = slice(&part.clean, part.opening, part.end);
+    let pat = super::pattern_repairs::re_m(&format!(r"^[ \t]*volatile[ \t]+{SCALAR}[ \t]+([A-Za-z_]\w*)(?:\[[^\];]*\])?[ \t]*;[ \t]*\n"));
+    let mut out = vec![];
+    for m in pat.find_all(text) {
+        if count_word(text, &text[m[2].unwrap()..m[3].unwrap()]) == 1 {
+            let start = part.opening + m[0].unwrap();
+            out.push((cs(DROP_FAMILY), edit(source, &[(start, part.opening + m[1].unwrap(), vec![])])));
+        }
+    }
+    out.truncate(2);
+    out
+}
+
+/// `shrink_variants(source, name)`. `None`: an array size too large for `i128` (keep the Python).
+pub fn shrink_variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
+    let Some(part) = view(source, name) else { return Some(vec![]) };
+    let text = slice(&part.clean, part.opening, part.end);
+    let pat = super::pattern_repairs::re_m(&format!(r"^([ \t]*volatile[ \t]+{SCALAR}[ \t]+([A-Za-z_]\w*)\[)(\d+)(\][ \t]*;)"));
+    let mut out = vec![];
+    for m in pat.find_all(text) {
+        let size: i128 = text[m[6].unwrap()..m[7].unwrap()].iter().collect::<String>().parse().ok()?;
+        if count_word(text, &text[m[4].unwrap()..m[5].unwrap()]) != 1 || size < 2 {
+            continue;
+        }
+        let start = part.opening + m[6].unwrap();
+        let end = start + (m[7].unwrap() - m[6].unwrap());
+        let mut s = size - 1;
+        while s > 0 {
+            out.push((cs(SHRINK_FAMILY), edit(source, &[(start, end, cs(&s.to_string()))])));
+            if out.len() >= 4 {
+                return Some(out);
+            }
+            s -= 1;
+        }
+    }
+    out.truncate(4);
+    Some(out)
+}
+
+/// `declaration_ends(part)`.
+pub fn declaration_ends(part: &View) -> Vec<usize> {
+    let decl = re(r"[ \t]*(?:(?:unsigned|signed|const|register|static|struct|union)\s+)*[A-Za-z_]\w*(?:[ \t]+[A-Za-z_]\w*)*[ \t]+\**[ \t]*[A-Za-z_]\w*(?:\[[^\]\n;]*\])*[ \t]*(?:=[^;\n]*)?;");
+    let not = re(r"\s*(?:return|goto|break|continue|else|case|default|do|if|for|while|switch|typedef)\b");
+    let mut ends = vec![];
+    let mut pos = part.opening + 1;
+    while pos < part.end.saturating_sub(1) {
+        while pos < part.end.saturating_sub(1) && crate::scan::py_isspace(part.clean[pos]) {
+            pos += 1;
+        }
+        if not.match_at(&part.clean, pos).is_some() {
+            break;
+        }
+        let Some(hit) = decl.match_at(&part.clean, pos) else { break };
+        ends.push(hit[1].unwrap());
+        pos = hit[1].unwrap();
+    }
+    ends
+}
+
+/// `positioned_variants(source, name, frame_delta)`.
+pub fn positioned_variants(source: &[char], name: &[char], frame_delta: isize) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    if !(4..=32).contains(&frame_delta) || frame_delta % 4 != 0 {
+        return vec![];
+    }
+    let fresh = "__repair_unused_frame";
+    if re(r"\b(?:volatile|__repair_unused_frame)\w*\b").search(slice(&part.clean, part.opening, part.end), 0).is_some() {
+        return vec![];
+    }
+    let ends = declaration_ends(&part);
+    if ends.is_empty() {
+        return vec![];
+    }
+    let mut gaps = ends.clone();
+    if !gaps.contains(&(part.opening + 1)) {
+        gaps.push(part.opening + 1);
+    }
+    let tail = re(r"\]\s*;$");
+    let mut arrays: Vec<usize> = ends.iter().copied().filter(|&e| tail.search(slice(&part.clean, 0, e), 0).is_some()).collect();
+    arrays.reverse();
+    let mut order = arrays.clone();
+    order.extend(gaps.iter().copied().filter(|g| !arrays.contains(g)));
+    let words = (frame_delta / 4) as usize;
+    let mut counts = vec![1usize];
+    if words != 1 {
+        counts.push(words);
+    }
+    let mut result = vec![];
+    for count in counts {
+        for &gap in order.iter().take(8) {
+            let mut lines = vec![];
+            for i in 0..count {
+                lines.extend(cs(&format!("\n    s32 {fresh}_{i};")));
+            }
+            result.push((cs(POSITIONED_FAMILY), edit(source, &[(gap, gap, lines)])));
+        }
+    }
+    result.truncate(12);
+    result
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    let pairs = |v: Vec<(Text, Text)>| list(&v, |(f, t)| tuple(&[s(f), s(t)]));
+    let t = |x: &str| if x == "none" { vec![] } else { text(x) };
+    let _ = finditer;
+    match name {
+        "frame_padding_repairs.padding" => Some(padding(&t(a[0])).map_or("ni".into(), i)),
+        "frame_padding_repairs.variants" => Some(variants(&text(a[0]), &text(a[1]), &t(a[2])).map_or("ni".into(), pairs)),
+        "frame_padding_repairs.drop_variants" => Some(pairs(drop_variants(&text(a[0]), &text(a[1])))),
+        "frame_padding_repairs.shrink_variants" => Some(shrink_variants(&text(a[0]), &text(a[1])).map_or("ni".into(), pairs)),
+        "frame_padding_repairs.positioned_variants" => Some(pairs(positioned_variants(&text(a[0]), &text(a[1]), int(a[2])))),
+        "frame_padding_repairs.forwarded_variants" => Some("ni".into()),
+        _ => None,
+    }
+}
