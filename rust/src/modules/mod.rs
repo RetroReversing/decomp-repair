@@ -1248,6 +1248,7 @@ pub mod stage_multiply_sign_extension;
 pub mod stage_negation_stack_store;
 pub mod stage_signed_shift_count;
 pub mod staged_constant_index;
+pub mod staged_countdown_in_place;
 pub mod staged_float_negation;
 pub mod staged_narrow_clamp;
 pub mod staged_narrow_store_repairs;
@@ -1702,6 +1703,7 @@ pub fn rust_only_repairs() -> &'static [&'static RustRepairMeta] {
         &stage_multiply_sign_extension::REPAIR_META,
         &stage_negation_stack_store::REPAIR_META,
         &stage_signed_shift_count::REPAIR_META,
+        &staged_countdown_in_place::REPAIR_META,
         &staged_swap32_expression::REPAIR_META,
         &statement_into_next_block::REPAIR_META,
         &statement_shape_repairs::REPAIR_META,
@@ -2990,6 +2992,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stage_negation_stack_store.") { stage_negation_stack_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stage_signed_shift_count.") { stage_signed_shift_count::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_constant_index.") { staged_constant_index::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("staged_countdown_in_place.") { staged_countdown_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_float_negation.") { staged_float_negation::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_narrow_clamp.") { staged_narrow_clamp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("staged_narrow_store_repairs.") { staged_narrow_store_repairs::dispatch(name, args) } else { None })

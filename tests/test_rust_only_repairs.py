@@ -8,6 +8,7 @@ from decomprepair import _rust_core, registry
 SRC = pathlib.Path(registry.__file__).parent
 
 RUST_ONLY_MODULES = (
+    "staged_countdown_in_place",
     "index_store_offset_order",
     "indexed_member_store_swap",
     "arm_frame_stack_object",
