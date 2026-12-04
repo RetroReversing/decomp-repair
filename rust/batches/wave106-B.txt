@@ -1,3 +1,0 @@
-rules
-rule_mining
-registry
