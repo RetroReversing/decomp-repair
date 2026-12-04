@@ -64,7 +64,7 @@ fn index_from(t: &[char], needle: &[char], from: usize) -> Option<usize> {
     (from..t.len()).find(|&i| t[i..].starts_with(needle))
 }
 
-fn adjacent(source: &[char], part: &View) -> Vec<(Text, Text)> {
+pub fn adjacent(source: &[char], part: &View) -> Vec<(Text, Text)> {
     let (clean, base) = (&part.clean, part.opening + 1);
     let region = &clean[base..part.end.min(clean.len())];
     let pat = re_m(r"((?:^[ \t]*|(?<=;)[ \t]+))(\w+)\s*=\s*([^;{}=][^;{}]*);[ \t]*\n([ \t]*[^;{}\n]+;)");
