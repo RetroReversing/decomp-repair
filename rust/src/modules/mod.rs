@@ -920,6 +920,7 @@ pub mod loop_guard_storage_repairs;
 pub mod loop_head_base_set;
 pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
+pub mod loop_index_inline_repairs;
 pub mod loop_invariance;
 pub mod loop_invariant_expression_hoist;
 pub mod loop_invariant_key_copy;
@@ -2870,6 +2871,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_head_base_set.") { loop_head_base_set::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_index_cast_strip.") { loop_index_cast_strip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_index_inline_guard.") { loop_index_inline_guard::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_index_inline_repairs.") { loop_index_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_invariant_expression_hoist.") { loop_invariant_expression_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_invariant_key_copy.") { loop_invariant_key_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_invariant_sum_stage.") { loop_invariant_sum_stage::dispatch(name, args) } else { None })
