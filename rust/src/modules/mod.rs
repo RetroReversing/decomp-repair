@@ -251,6 +251,7 @@ pub mod clamp_arm_stores;
 pub mod clamp_barrier_repairs;
 pub mod clamp_call_arms;
 pub mod clamp_chain_expression;
+pub mod clamp_default_scope_repairs;
 pub mod clamp_narrow_store;
 pub mod clamp_overshoot_subtract;
 pub mod clamp_result_operand_reuse;
@@ -910,6 +911,7 @@ pub mod loop_depth_tie_repairs;
 pub mod loop_edge_repairs;
 pub mod loop_else_break;
 pub mod loop_entry_reload;
+pub mod loop_entry_reset_repairs;
 pub mod loop_exit_assign_sink;
 pub mod loop_exit_cse_forms;
 pub mod loop_exit_value_block;
@@ -922,6 +924,7 @@ pub mod loop_goto_form_repairs;
 pub mod loop_guard_pointer_sink;
 pub mod loop_guard_storage_repairs;
 pub mod loop_head_base_set;
+pub mod loop_head_giv_repairs;
 pub mod loop_index_cast_strip;
 pub mod loop_index_inline_guard;
 pub mod loop_invariance;
@@ -2205,6 +2208,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("clamp_barrier_repairs.") { clamp_barrier_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_call_arms.") { clamp_call_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_chain_expression.") { clamp_chain_expression::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("clamp_default_scope_repairs.") { clamp_default_scope_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_narrow_store.") { clamp_narrow_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_overshoot_subtract.") { clamp_overshoot_subtract::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("clamp_result_operand_reuse.") { clamp_result_operand_reuse::dispatch(name, args) } else { None })
@@ -2862,6 +2866,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_edge_repairs.") { loop_edge_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_else_break.") { loop_else_break::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_entry_reload.") { loop_entry_reload::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_entry_reset_repairs.") { loop_entry_reset_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_exit_assign_sink.") { loop_exit_assign_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_exit_cse_forms.") { loop_exit_cse_forms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_exit_value_block.") { loop_exit_value_block::dispatch(name, args) } else { None })
@@ -2874,6 +2879,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_guard_pointer_sink.") { loop_guard_pointer_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_guard_storage_repairs.") { loop_guard_storage_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_head_base_set.") { loop_head_base_set::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_head_giv_repairs.") { loop_head_giv_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_index_cast_strip.") { loop_index_cast_strip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_index_inline_guard.") { loop_index_inline_guard::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_invariant_expression_hoist.") { loop_invariant_expression_hoist::dispatch(name, args) } else { None })
