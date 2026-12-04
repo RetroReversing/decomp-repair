@@ -591,6 +591,7 @@ pub mod found_value_return;
 pub mod frame_array_block_copy;
 pub mod frame_block_init_order;
 pub mod frame_fence_strip;
+pub mod frame_padding_repairs;
 pub mod frame_slot_alias_split;
 pub mod frame_slot_read_back;
 pub mod frame_struct_unwrap;
@@ -671,6 +672,7 @@ pub mod guard_member_copy;
 pub mod guard_over_for;
 pub mod guard_reread_getter;
 pub mod guard_reset_scheduling;
+pub mod guard_retest_join;
 pub mod guard_return_copy_hoist;
 pub mod guard_shape_repairs;
 pub mod guard_symbol_pointer;
@@ -736,9 +738,12 @@ pub mod identical_statement_comove;
 pub mod identical_tail_store_mode;
 pub mod identity_lifetime_repairs;
 pub mod idle_arm_local_merge;
+pub mod ido_cursor_drafts;
 pub mod ido_indirect_event;
 pub mod ido_matrix_copy;
 pub mod ido_packed_stack_word;
+pub mod ido_strided_cursor;
+pub mod ido_typed_loops;
 pub mod if_tree_switch_repairs;
 pub mod immediate_scratch_inline;
 pub mod implied_loop_guard;
@@ -844,6 +849,7 @@ pub mod load_stage_before_store;
 pub mod load_store_order_repairs;
 pub mod load_sum_split;
 pub mod loaded_byte_repairs;
+pub mod loaded_call_argument;
 pub mod loaded_pointee_width;
 pub mod loaded_pointer_reuse_repairs;
 pub mod loaded_search_fold;
@@ -1048,6 +1054,7 @@ pub mod measured_indexed_clear;
 pub mod measured_indexed_mode_tail;
 pub mod measured_indexed_record_layout;
 pub mod measured_indexed_setup;
+pub mod measured_indexed_storage;
 pub mod measured_indirect_command_records;
 pub mod measured_indirect_self_call;
 pub mod measured_interpolation_calls;
@@ -1074,6 +1081,7 @@ pub mod measured_kmc_halfword_flag_table;
 pub mod measured_kmc_indexed_byte_table;
 pub mod measured_kmc_indirect_byte_table;
 pub mod measured_kmc_inferred_table_widths;
+pub mod measured_kmc_input;
 pub mod measured_kmc_invariant_row;
 pub mod measured_kmc_list_append;
 pub mod measured_kmc_list_count;
@@ -1119,6 +1127,7 @@ pub mod measured_packing_stage;
 pub mod measured_parameter_clock_load;
 pub mod measured_pointer_scale;
 pub mod measured_record_byte_offset;
+pub mod measured_record_layouts;
 pub mod measured_record_pointer_update;
 pub mod measured_record_ramp;
 pub mod measured_region_search;
@@ -2508,6 +2517,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("frame_array_block_copy.") { frame_array_block_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_block_init_order.") { frame_block_init_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_fence_strip.") { frame_fence_strip::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("frame_padding_repairs.") { frame_padding_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_slot_alias_split.") { frame_slot_alias_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_slot_read_back.") { frame_slot_read_back::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_struct_unwrap.") { frame_struct_unwrap::dispatch(name, args) } else { None })
@@ -2588,6 +2598,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("guard_over_for.") { guard_over_for::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_reread_getter.") { guard_reread_getter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_reset_scheduling.") { guard_reset_scheduling::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("guard_retest_join.") { guard_retest_join::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_return_copy_hoist.") { guard_return_copy_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_shape_repairs.") { guard_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("guard_symbol_pointer.") { guard_symbol_pointer::dispatch(name, args) } else { None })
@@ -2653,9 +2664,12 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("identical_tail_store_mode.") { identical_tail_store_mode::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("identity_lifetime_repairs.") { identity_lifetime_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("idle_arm_local_merge.") { idle_arm_local_merge::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ido_cursor_drafts.") { ido_cursor_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_indirect_event.") { ido_indirect_event::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_matrix_copy.") { ido_matrix_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("ido_packed_stack_word.") { ido_packed_stack_word::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ido_strided_cursor.") { ido_strided_cursor::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("ido_typed_loops.") { ido_typed_loops::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("if_tree_switch_repairs.") { if_tree_switch_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("immediate_scratch_inline.") { immediate_scratch_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("implied_loop_guard.") { implied_loop_guard::dispatch(name, args) } else { None })
@@ -2760,6 +2774,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("load_store_order_repairs.") { load_store_order_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("load_sum_split.") { load_sum_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loaded_byte_repairs.") { loaded_byte_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loaded_call_argument.") { loaded_call_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loaded_pointee_width.") { loaded_pointee_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loaded_pointer_reuse_repairs.") { loaded_pointer_reuse_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loaded_search_fold.") { loaded_search_fold::dispatch(name, args) } else { None })
@@ -2963,6 +2978,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_indexed_mode_tail.") { measured_indexed_mode_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indexed_record_layout.") { measured_indexed_record_layout::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indexed_setup.") { measured_indexed_setup::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_indexed_storage.") { measured_indexed_storage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indirect_command_records.") { measured_indirect_command_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indirect_self_call.") { measured_indirect_self_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_interpolation_calls.") { measured_interpolation_calls::dispatch(name, args) } else { None })
@@ -2989,6 +3005,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_indexed_byte_table.") { measured_kmc_indexed_byte_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_indirect_byte_table.") { measured_kmc_indirect_byte_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_inferred_table_widths.") { measured_kmc_inferred_table_widths::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_input.") { measured_kmc_input::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_invariant_row.") { measured_kmc_invariant_row::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_list_append.") { measured_kmc_list_append::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_list_count.") { measured_kmc_list_count::dispatch(name, args) } else { None })
@@ -3034,6 +3051,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_parameter_clock_load.") { measured_parameter_clock_load::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_pointer_scale.") { measured_pointer_scale::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_byte_offset.") { measured_record_byte_offset::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_record_layouts.") { measured_record_layouts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_pointer_update.") { measured_record_pointer_update::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_record_ramp.") { measured_record_ramp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_region_search.") { measured_region_search::dispatch(name, args) } else { None })

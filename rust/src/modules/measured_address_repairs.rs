@@ -579,9 +579,9 @@ fn contains(hay: &[char], needle: &str) -> bool {
     hay.windows(n.len()).any(|w| w == n.as_slice())
 }
 
-type Pair = (Text, Text, i128);
+pub type Pair = (Text, Text, i128);
 
-fn offset_pairs(asm: &[char]) -> R<(Vec<Text>, Vec<Pair>)> {
+pub fn offset_pairs(asm: &[char]) -> R<(Vec<Text>, Vec<Pair>)> {
     if !contains(asm, "%hi(") || !contains(asm, "%lo(") || !contains(asm, " + ") {
         return Ok((vec![], vec![]));
     }

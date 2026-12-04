@@ -28,7 +28,8 @@ fn contains(t: &[char], s: &str) -> bool {
 }
 
 /// `_shape(template, numbers=())`: each `@role` is captured once and tied to the same token later.
-pub fn shape(template: &str, numbers: &[&str]) -> Regex {
+/// The pattern text of `shape` before it is anchored (for `match`/`search`/`finditer` uses of the compiled shape).
+pub fn shape_pattern(template: &str, numbers: &[&str]) -> String {
     let text: String = template.split(|c: char| py_isspace(c)).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
@@ -57,7 +58,12 @@ pub fn shape(template: &str, numbers: &[&str]) -> Regex {
         }
     }
     out.push_str(&st(&escape(&lit)));
-    rx(&[&cs("(?:"), &cs(&out), &cs(r")\Z")], 0)
+    out
+}
+
+/// `_shape(template, numbers=())`: the compiled shape, anchored at the end (use with `fullmatch`).
+pub fn shape(template: &str, numbers: &[&str]) -> Regex {
+    rx(&[&cs("(?:"), &cs(&shape_pattern(template, numbers)), &cs(r")\Z")], 0)
 }
 
 fn copy_fields(offsets: &[i32], kinds: &[&str]) -> String {
