@@ -28,6 +28,7 @@ pub mod address_taken_snapshot_split;
 pub mod adjacent_array_store_order;
 pub mod adjacent_cast_store_swap;
 pub mod adjacent_halfword_fields;
+pub mod adjacent_init_swap;
 pub mod affine_operand_repairs;
 pub mod aliased_global_volatile;
 pub mod align_up_steps;
@@ -215,6 +216,7 @@ pub mod call_scope_repairs;
 pub mod call_site_prototype_repairs;
 pub mod call_span_locals;
 pub mod call_statement_expression;
+pub mod call_store_swap;
 pub mod call_sum_address_split;
 pub mod call_table_stage;
 pub mod call_tail_store_label;
@@ -1249,6 +1251,7 @@ pub mod narrow_coordinate_record;
 pub mod narrow_copy_reuse;
 pub mod narrow_copy_source_swap;
 pub mod narrow_copy_web;
+pub mod narrow_count_copy_repairs;
 pub mod narrow_expression_repairs;
 pub mod narrow_negate_multiply;
 pub mod narrow_param_clamp_repairs;
@@ -1403,6 +1406,7 @@ pub mod postinc_copy_merge;
 pub mod postinc_copy_split;
 pub mod postincrement_after_test;
 pub mod preheader_order_repairs;
+pub mod preheader_run_order;
 pub mod preincrement_before_test;
 pub mod prelude_pointer_inline_repairs;
 pub mod prepared_call_repairs;
@@ -2000,6 +2004,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("adjacent_array_store_order.") { adjacent_array_store_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_cast_store_swap.") { adjacent_cast_store_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("adjacent_halfword_fields.") { adjacent_halfword_fields::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("adjacent_init_swap.") { adjacent_init_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("affine_operand_repairs.") { affine_operand_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("aliased_global_volatile.") { aliased_global_volatile::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("align_up_steps.") { align_up_steps::dispatch(name, args) } else { None })
@@ -2187,6 +2192,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_site_prototype_repairs.") { call_site_prototype_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_span_locals.") { call_span_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_statement_expression.") { call_statement_expression::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_store_swap.") { call_store_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_sum_address_split.") { call_sum_address_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_table_stage.") { call_table_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_tail_store_label.") { call_tail_store_label::dispatch(name, args) } else { None })
@@ -3218,6 +3224,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("narrow_copy_reuse.") { narrow_copy_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_copy_source_swap.") { narrow_copy_source_swap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_copy_web.") { narrow_copy_web::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("narrow_count_copy_repairs.") { narrow_count_copy_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_expression_repairs.") { narrow_expression_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_negate_multiply.") { narrow_negate_multiply::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("narrow_param_clamp_repairs.") { narrow_param_clamp_repairs::dispatch(name, args) } else { None })
@@ -3372,6 +3379,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("postinc_copy_split.") { postinc_copy_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("postincrement_after_test.") { postincrement_after_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("preheader_order_repairs.") { preheader_order_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("preheader_run_order.") { preheader_run_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("preincrement_before_test.") { preincrement_before_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("prelude_pointer_inline_repairs.") { prelude_pointer_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("prepared_call_repairs.") { prepared_call_repairs::dispatch(name, args) } else { None })
