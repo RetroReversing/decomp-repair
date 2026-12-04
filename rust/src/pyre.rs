@@ -29,6 +29,8 @@ struct Class {
     negate: bool,
     items: Vec<ClassItem>,
     ci: bool,
+    /// bit `c` is set when ASCII character `c` is in the class (filled in once, when the pattern is compiled)
+    ascii: u128,
 }
 
 #[derive(Clone, Debug)]
@@ -424,7 +426,7 @@ impl<'a> Parser<'a> {
                 items.push(ClassItem::Range(lo, lo));
             }
         }
-        Ok(Class { negate, items, ci: self.ci() })
+        Ok(Class { negate, items, ci: self.ci(), ascii: 0 })
     }
 
     fn class_escape(&mut self) -> PResult<Left> {
@@ -481,7 +483,7 @@ impl<'a> Parser<'a> {
     fn escape(&mut self, _in_class: bool) -> PResult<Node> {
         let c = self.peek().ok_or("bad escape (end of pattern)")?;
         self.i += 1;
-        let cls = |it| Node::Class(Class { negate: false, items: vec![it], ci: false });
+        let cls = |it| Node::Class(Class { negate: false, items: vec![it], ci: false, ascii: 0 });
         Ok(match c {
             'd' => cls(ClassItem::Digit(true)),
             'D' => cls(ClassItem::Digit(false)),
@@ -766,12 +768,46 @@ pub struct RegexData {
     regs: usize,
 }
 
+#[derive(Clone, Copy)]
 enum Frame {
     Branch(usize, usize),
     /// the position range left to try for a one-character loop: continue at `pc` with each position in `lo..=hi` (greedy: hi down)
     Range { pc: usize, lo: usize, hi: usize, down: bool },
     Cap(usize, Option<usize>),
     Reg(usize, usize),
+}
+
+
+/// After a sub-run that matched, drop its alternatives (a lookaround or atomic group is not backtracked into) but keep the
+/// capture-restore frames, in order, so an outer backtrack still undoes the captures it set. A lookaround's register changes
+/// are reverted (`undo_regs`); an atomic group's stay, as they always have.
+fn keep_captures(stack: &mut Vec<Frame>, mark: usize, regs: &mut [usize], undo_regs: bool) {
+    if undo_regs {
+        for i in (mark..stack.len()).rev() {
+            if let Frame::Reg(r, old) = stack[i] {
+                regs[r] = old;
+            }
+        }
+    }
+    let mut w = mark;
+    for r in mark..stack.len() {
+        if matches!(stack[r], Frame::Cap(..)) {
+            stack.swap(w, r);
+            w += 1;
+        }
+    }
+    stack.truncate(w);
+}
+
+/// Pop every frame above `mark`, restoring the captures and registers they saved.
+fn undo_to(stack: &mut Vec<Frame>, mark: usize, caps: &mut [Option<usize>], regs: &mut [usize]) {
+    while stack.len() > mark {
+        match stack.pop().unwrap() {
+            Frame::Cap(slot, old) => caps[slot] = old,
+            Frame::Reg(r, old) => regs[r] = old,
+            _ => {}
+        }
+    }
 }
 
 /// A compiled pattern. Cloning is a reference-count bump, so compiled patterns can be cached and shared (see `modules::rx`).
@@ -805,10 +841,28 @@ impl RegexData {
         c.node(&node)?;
         c.emit(Inst::Save(1));
         c.emit(Inst::Match);
-        Ok(RegexData { prog: c.prog, classes: c.classes, groups: p.groups, names: p.names, regs: c.regs })
+        let mut data = RegexData { prog: c.prog, classes: c.classes, groups: p.groups, names: p.names, regs: c.regs };
+        for k in 0..data.classes.len() {
+            let mut bits = 0u128;
+            for code in 0..128u32 {
+                if data.class_has_slow(k, char::from_u32(code).unwrap()) {
+                    bits |= 1u128 << code;
+                }
+            }
+            data.classes[k].ascii = bits;
+        }
+        Ok(data)
     }
 
+    #[inline]
     fn class_has(&self, k: usize, c: char) -> bool {
+        if (c as u32) < 128 {
+            return (self.classes[k].ascii >> (c as u32)) & 1 == 1;
+        }
+        self.class_has_slow(k, c)
+    }
+
+    fn class_has_slow(&self, k: usize, c: char) -> bool {
         let cl = &self.classes[k];
         let test = |c: char| {
             cl.items.iter().any(|it| match it {
@@ -915,20 +969,23 @@ impl RegexData {
     /// `run` with the caller's backtrack stack (`search_from` keeps one for the whole scan instead of allocating per start).
     #[allow(clippy::too_many_arguments)]
     fn run_with(&self, t: &[char], pc0: usize, pos0: usize, caps: &mut Vec<Option<usize>>, regs: &mut Vec<usize>, sub: bool, no_empty: bool, stack: &mut Vec<Frame>) -> Option<usize> {
-        stack.clear();
+        // frames below `base` belong to an enclosing run (a lookaround runs on its caller's stack and captures, in place)
+        let base = stack.len();
         let (mut pc, mut pos) = (pc0, pos0);
         let n = t.len();
         macro_rules! fail {
             () => {{
                 loop {
-                    match stack.pop() {
-                        None => return None,
-                        Some(Frame::Branch(p, q)) => {
+                    if stack.len() == base {
+                        return None;
+                    }
+                    match stack.pop().unwrap() {
+                        Frame::Branch(p, q) => {
                             pc = p;
                             pos = q;
                             break;
                         }
-                        Some(Frame::Range { pc: p, lo, hi, down }) => {
+                        Frame::Range { pc: p, lo, hi, down } => {
                             // `lo..=hi` are the positions not yet tried: greedy takes the highest next, lazy the lowest
                             pc = p;
                             if down {
@@ -944,8 +1001,8 @@ impl RegexData {
                             }
                             break;
                         }
-                        Some(Frame::Cap(slot, old)) => caps[slot] = old,
-                        Some(Frame::Reg(r, old)) => regs[r] = old,
+                        Frame::Cap(slot, old) => caps[slot] = old,
+                        Frame::Reg(r, old) => regs[r] = old,
                     }
                 }
                 continue;
@@ -1012,40 +1069,33 @@ impl RegexData {
                 }
                 Inst::Look { ahead, neg, width, end } => {
                     let (end, neg, at) = (*end, *neg, if *ahead { Some(pos) } else { pos.checked_sub(*width) });
-                    let mut inner_caps = caps.clone();
-                    let mut inner_regs = regs.clone();
-                    let ok = match at {
-                        Some(p) => match self.run(t, pc + 1, p, &mut inner_caps, &mut inner_regs, true, false) {
-                            Some(e) => *ahead || e == pos,
-                            None => false,
-                        },
+                    let mark = stack.len();
+                    let found = match at {
+                        Some(p) => self.run_with(t, pc + 1, p, caps, regs, true, false, stack),
+                        None => None,
+                    };
+                    let ok = match found {
+                        Some(e) => *ahead || e == pos,
                         None => false,
                     };
-                    if ok != neg {
-                        if !neg {
-                            for (slot, v) in inner_caps.iter().enumerate() {
-                                if caps[slot] != *v {
-                                    stack.push(Frame::Cap(slot, caps[slot]));
-                                    caps[slot] = *v;
-                                }
-                            }
+                    if found.is_some() {
+                        if ok && !neg {
+                            keep_captures(stack, mark, regs, true); // a positive lookaround keeps what it captured
+                        } else {
+                            undo_to(stack, mark, caps, regs); // anything else leaves no trace
                         }
+                    }
+                    if ok != neg {
                         pc = end;
                     } else {
                         fail!();
                     }
                 }
                 Inst::Atomic { end } => {
-                    let end = *end;
-                    let mut inner_caps = caps.clone();
-                    match self.run(t, pc + 1, pos, &mut inner_caps, regs, true, false) {
+                    let (end, mark) = (*end, stack.len());
+                    match self.run_with(t, pc + 1, pos, caps, regs, true, false, stack) {
                         Some(e) => {
-                            for (slot, v) in inner_caps.iter().enumerate() {
-                                if caps[slot] != *v {
-                                    stack.push(Frame::Cap(slot, caps[slot]));
-                                    caps[slot] = *v;
-                                }
-                            }
+                            keep_captures(stack, mark, regs, false);
                             pos = e;
                             pc = end;
                         }
