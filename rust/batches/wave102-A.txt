@@ -1,0 +1,2 @@
+reused_counter_split_scope
+goto_arm_label_tail_copy
