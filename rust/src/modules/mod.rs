@@ -280,6 +280,7 @@ pub mod code_symbol_declaration;
 pub mod coincident_constant_local;
 pub mod collapsed_guard_fence_inline;
 pub mod collapsed_guard_inplace_step;
+pub mod collapsed_guard_lifetime_merge;
 pub mod combined_store_repairs;
 pub mod comma_decrement_test;
 pub mod comma_flag_condition_repairs;
@@ -2315,6 +2316,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("coincident_constant_local.") { coincident_constant_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("collapsed_guard_fence_inline.") { collapsed_guard_fence_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("collapsed_guard_inplace_step.") { collapsed_guard_inplace_step::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("collapsed_guard_lifetime_merge.") { collapsed_guard_lifetime_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("combined_store_repairs.") { combined_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("comma_decrement_test.") { comma_decrement_test::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("comma_flag_condition_repairs.") { comma_flag_condition_repairs::dispatch(name, args) } else { None })
