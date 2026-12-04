@@ -378,6 +378,7 @@ pub mod csource;
 pub mod cursor_advance_first;
 pub mod cursor_base_index_loop;
 pub mod cursor_deref_index;
+pub mod cursor_field_postincrement;
 pub mod cursor_join_word_arms;
 pub mod cursor_load_before_advance;
 pub mod cursor_lockstep_fold;
@@ -983,6 +984,7 @@ pub mod match_shape_repairs;
 pub mod matched_callee_staged_args;
 pub mod matched_prototype_repairs;
 pub mod matrix_index_locals;
+pub mod measured_address_repairs;
 pub mod measured_adjacent_field_stores;
 pub mod measured_arithmetic_repairs;
 pub mod measured_be16_cursor;
@@ -1148,6 +1150,7 @@ pub mod mips_tail_dispatch;
 pub mod mips_templates;
 pub mod mirror_local_drop;
 pub mod mirrored_return_value;
+pub mod missing_call_argument_local;
 pub mod mmio_repairs;
 pub mod multiply_shift_add;
 pub mod mutable_parameter_local;
@@ -1274,6 +1277,7 @@ pub mod parameter_copy_drop_repairs;
 pub mod parameter_mask_drop_repairs;
 pub mod parameter_shape_repairs;
 pub mod parameter_test_scope;
+pub mod passthrough_argument_repairs;
 pub mod path_copy_hoist;
 pub mod pattern_repairs;
 pub mod permuter_focus_lines;
@@ -1366,6 +1370,7 @@ pub mod rejected_branch_default;
 pub mod relay_copy_fold;
 pub mod reloaded_global_repairs;
 pub mod relocated_byte_table;
+pub mod relocated_global_update;
 pub mod relocated_pointer_reloads;
 pub mod remainder_in_place;
 pub mod remask_volatile;
@@ -1528,6 +1533,7 @@ pub mod split_accumulator;
 pub mod split_multiple_rejoin;
 pub mod sqrtf_nan_fallback;
 pub mod square_in_place;
+pub mod square_sum_steps;
 pub mod stack_argument_tail;
 pub mod stack_argument_value;
 pub mod stack_array_access_width;
@@ -1570,6 +1576,7 @@ pub mod step_into_both_arms;
 pub mod step_into_definition;
 pub mod step_placement;
 pub mod stepped_array_reads;
+pub mod stepped_byte_counter;
 pub mod stepped_constant_row_giv;
 pub mod stepped_counter_addend_split;
 pub mod stepped_cursor_index;
@@ -1671,6 +1678,7 @@ pub mod symbol_field_array;
 pub mod symbol_high_half_read;
 pub mod symbol_low_half_offset;
 pub mod symbol_offset_base_inline;
+pub mod symbol_record_loop;
 pub mod symbol_row_arrays;
 pub mod symbol_run_array;
 pub mod symbol_run_pointer;
@@ -2243,6 +2251,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("cursor_advance_first.") { cursor_advance_first::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_base_index_loop.") { cursor_base_index_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_deref_index.") { cursor_deref_index::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("cursor_field_postincrement.") { cursor_field_postincrement::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_join_word_arms.") { cursor_join_word_arms::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_load_before_advance.") { cursor_load_before_advance::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("cursor_lockstep_fold.") { cursor_lockstep_fold::dispatch(name, args) } else { None })
@@ -2845,6 +2854,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("matched_callee_staged_args.") { matched_callee_staged_args::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("matched_prototype_repairs.") { matched_prototype_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("matrix_index_locals.") { matrix_index_locals::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_address_repairs.") { measured_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_adjacent_field_stores.") { measured_adjacent_field_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_arithmetic_repairs.") { measured_arithmetic_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_be16_cursor.") { measured_be16_cursor::dispatch(name, args) } else { None })
@@ -3010,6 +3020,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("mips_templates.") { mips_templates::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mirror_local_drop.") { mirror_local_drop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mirrored_return_value.") { mirrored_return_value::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("missing_call_argument_local.") { missing_call_argument_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mmio_repairs.") { mmio_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("multiply_shift_add.") { multiply_shift_add::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("mutable_parameter_local.") { mutable_parameter_local::dispatch(name, args) } else { None })
@@ -3136,6 +3147,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("parameter_mask_drop_repairs.") { parameter_mask_drop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("parameter_shape_repairs.") { parameter_shape_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("parameter_test_scope.") { parameter_test_scope::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("passthrough_argument_repairs.") { passthrough_argument_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("path_copy_hoist.") { path_copy_hoist::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("pattern_repairs.") { pattern_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("permuter_focus_lines.") { permuter_focus_lines::dispatch(name, args) } else { None })
@@ -3227,6 +3239,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("relay_copy_fold.") { relay_copy_fold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("reloaded_global_repairs.") { reloaded_global_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relocated_byte_table.") { relocated_byte_table::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("relocated_global_update.") { relocated_global_update::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("relocated_pointer_reloads.") { relocated_pointer_reloads::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("remainder_in_place.") { remainder_in_place::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("remask_volatile.") { remask_volatile::dispatch(name, args) } else { None })
@@ -3389,6 +3402,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("split_multiple_rejoin.") { split_multiple_rejoin::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sqrtf_nan_fallback.") { sqrtf_nan_fallback::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("square_in_place.") { square_in_place::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("square_sum_steps.") { square_sum_steps::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_argument_tail.") { stack_argument_tail::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_argument_value.") { stack_argument_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_array_access_width.") { stack_array_access_width::dispatch(name, args) } else { None })
@@ -3431,6 +3445,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("step_into_definition.") { step_into_definition::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("step_placement.") { step_placement::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stepped_array_reads.") { stepped_array_reads::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stepped_byte_counter.") { stepped_byte_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stepped_constant_row_giv.") { stepped_constant_row_giv::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stepped_counter_addend_split.") { stepped_counter_addend_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stepped_cursor_index.") { stepped_cursor_index::dispatch(name, args) } else { None })
@@ -3532,6 +3547,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("symbol_high_half_read.") { symbol_high_half_read::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_low_half_offset.") { symbol_low_half_offset::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_offset_base_inline.") { symbol_offset_base_inline::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("symbol_record_loop.") { symbol_record_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_row_arrays.") { symbol_row_arrays::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_run_array.") { symbol_run_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("symbol_run_pointer.") { symbol_run_pointer::dispatch(name, args) } else { None })
