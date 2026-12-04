@@ -124,9 +124,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[Row]) -
         r"lw \$a3, {}\(\$t2\)\nlhu \$v1, {}\(\$a0\)\nlhu \$v0, {}\(\$a3\)\nlhu \$a0, {}\(\$a0\)\nlhu \$a3, {}\(\$a3\)",
         off["originoff"], off["srcx"], off["origx"], off["srcy"], off["origy"]
     );
+    if re(&first).search(&target, 0).is_none() {
+        return none;
+    }
     let shift = integer(&g("shift"))?;
     let second = format!(r"lw \$a3, {}\(\$a1\)\nsra \$v0, \$v0, {}", off["objectoff"], shift);
-    if re(&first).search(&target, 0).is_none() || re(&second).search(&target, 0).is_none() {
+    if re(&second).search(&target, 0).is_none() {
         return none;
     }
     let mut ctx_in = header.to_vec();

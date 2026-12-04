@@ -552,6 +552,7 @@ pub mod float_literal_local_stage;
 pub mod float_literal_locals;
 pub mod float_local_merge;
 pub mod float_local_safety;
+pub mod float_matrix_identity;
 pub mod float_negation_branch_order;
 pub mod float_negation_cast_order;
 pub mod float_pair_vec3;
@@ -1018,6 +1019,7 @@ pub mod measured_draft_shapes;
 pub mod measured_event_frame_capture;
 pub mod measured_expression_repairs;
 pub mod measured_field_base_lifetimes;
+pub mod measured_flag_count_loop;
 pub mod measured_flag_reload;
 pub mod measured_float_argument_pair;
 pub mod measured_float_grid_stores;
@@ -1037,6 +1039,7 @@ pub mod measured_immediate_repairs;
 pub mod measured_indexed_allocations;
 pub mod measured_indexed_clear;
 pub mod measured_indexed_mode_tail;
+pub mod measured_indexed_setup;
 pub mod measured_indirect_self_call;
 pub mod measured_interpolation_calls;
 pub mod measured_kmc_boolean_loop_flag;
@@ -1119,6 +1122,7 @@ pub mod measured_stack_drafts;
 pub mod measured_stack_records;
 pub mod measured_staged_float_order;
 pub mod measured_storage_repairs;
+pub mod measured_teardown_pointer_order;
 pub mod measured_temporary_repairs;
 pub mod measured_thread_addresses;
 pub mod measured_two_list_allocation;
@@ -2447,6 +2451,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("float_literal_locals.") { float_literal_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_local_merge.") { float_local_merge::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_local_safety.") { float_local_safety::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("float_matrix_identity.") { float_matrix_identity::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_branch_order.") { float_negation_branch_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_negation_cast_order.") { float_negation_cast_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("float_pair_vec3.") { float_pair_vec3::dispatch(name, args) } else { None })
@@ -2911,6 +2916,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_event_frame_capture.") { measured_event_frame_capture::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_expression_repairs.") { measured_expression_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_field_base_lifetimes.") { measured_field_base_lifetimes::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_flag_count_loop.") { measured_flag_count_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_flag_reload.") { measured_flag_reload::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_float_argument_pair.") { measured_float_argument_pair::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_float_grid_stores.") { measured_float_grid_stores::dispatch(name, args) } else { None })
@@ -2930,6 +2936,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_indexed_allocations.") { measured_indexed_allocations::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indexed_clear.") { measured_indexed_clear::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indexed_mode_tail.") { measured_indexed_mode_tail::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_indexed_setup.") { measured_indexed_setup::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_indirect_self_call.") { measured_indirect_self_call::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_interpolation_calls.") { measured_interpolation_calls::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_boolean_loop_flag.") { measured_kmc_boolean_loop_flag::dispatch(name, args) } else { None })
@@ -3012,6 +3019,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_stack_records.") { measured_stack_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_staged_float_order.") { measured_staged_float_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_storage_repairs.") { measured_storage_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_teardown_pointer_order.") { measured_teardown_pointer_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_temporary_repairs.") { measured_temporary_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_thread_addresses.") { measured_thread_addresses::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_two_list_allocation.") { measured_two_list_allocation::dispatch(name, args) } else { None })
