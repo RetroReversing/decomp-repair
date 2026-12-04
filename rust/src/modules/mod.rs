@@ -1119,6 +1119,7 @@ pub mod measured_kmc_call_setup;
 pub mod measured_kmc_call_stores;
 pub mod measured_kmc_carriers;
 pub mod measured_kmc_command;
+pub mod measured_kmc_cursor_switch;
 pub mod measured_kmc_event_field_order;
 pub mod measured_kmc_event_record;
 pub mod measured_kmc_event_timestamp;
@@ -3117,6 +3118,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_call_stores.") { measured_kmc_call_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_carriers.") { measured_kmc_carriers::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_command.") { measured_kmc_command::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_cursor_switch.") { measured_kmc_cursor_switch::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_event_field_order.") { measured_kmc_event_field_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_event_record.") { measured_kmc_event_record::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_event_timestamp.") { measured_kmc_event_timestamp::dispatch(name, args) } else { None })
