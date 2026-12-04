@@ -680,6 +680,7 @@ pub mod global_store_forward;
 pub mod global_store_repairs;
 pub mod global_test_value_local;
 pub mod goto_arm_label_copy;
+pub mod goto_arm_label_tail_copy;
 pub mod goto_arm_tail_inline;
 pub mod goto_end_tail_copy;
 pub mod goto_found_walk;
@@ -2739,6 +2740,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("global_store_repairs.") { global_store_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("global_test_value_local.") { global_test_value_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_arm_label_copy.") { goto_arm_label_copy::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("goto_arm_label_tail_copy.") { goto_arm_label_tail_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_arm_tail_inline.") { goto_arm_tail_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_end_tail_copy.") { goto_end_tail_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("goto_found_walk.") { goto_found_walk::dispatch(name, args) } else { None })
