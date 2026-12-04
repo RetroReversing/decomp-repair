@@ -1681,6 +1681,7 @@ pub mod shifted_factor_product;
 pub mod shifted_operand_locals;
 pub mod short_counter_loop_repairs;
 pub mod short_leaf_drafts;
+pub mod sibling_arm_scope;
 pub mod sibling_block_locals;
 pub mod sibling_constant_holder;
 pub mod sibling_return_store;
@@ -3750,6 +3751,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("shifted_operand_locals.") { shifted_operand_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("short_counter_loop_repairs.") { short_counter_loop_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("short_leaf_drafts.") { short_leaf_drafts::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("sibling_arm_scope.") { sibling_arm_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_block_locals.") { sibling_block_locals::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_constant_holder.") { sibling_constant_holder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sibling_return_store.") { sibling_return_store::dispatch(name, args) } else { None })
