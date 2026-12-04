@@ -1,5 +1,4 @@
 """Generators for stack_repairs (tests/module_diff.py): functions with leading scalar locals, parameters and some unused or address-taken ones."""
-import itertools
 
 TYPES = ["s32", "u8", "s16", "f32", "int", "unsigned char", "char *", "u32 *", "void *", "float", "register s32", "Foo *", "long", "signed short", "unsigned  int"]
 NAMES = ["a", "b", "c", "d", "e", "f1", "g_", "x2", "tmp", "i"]
