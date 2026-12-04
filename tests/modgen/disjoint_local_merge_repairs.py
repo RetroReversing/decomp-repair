@@ -10,7 +10,21 @@ def stmt(rng, names):
                        f"{a} = tmp & mask;", f"if ({a} > 3) {{", "}"])
 
 
+def hoisted(rng):
+    t1, t2 = rng.choice([("s32", "s32"), ("s32", "u32"), ("u32", "u32"), ("long", "char")])
+    op = rng.choice(["&", "|", "+", "^", "*", "-"])
+    inner = rng.choice([f"temp = start + mask;\n        start = temp {op} inverse;", f"start = inverse {op} temp;", f"temp = arg0;\n        start = temp {op} mask;",
+                        f"temp = mask;\n        start = mask {op} temp;\n        h(temp);"])
+    L = ["void f(s32 arg0, s32 mask)", "{", f"    {t2} extra;", "    s32 start;", "    s32 inverse;", "    if (arg0) {", f"        {t1} temp;", "        " + inner, "    }"]
+    if rng.random() < .5:
+        L += ["    else {", "        start = 1;", "    }"]
+    L += [rng.choice(["    extra = start & mask;", "    extra = inverse | start;"]), "    g(extra);", "}"]
+    return "\n".join(L) + "\n"
+
+
 def args(rng):
+    if rng.random() < .35:
+        return [hoisted(rng), "f"]
     names = rng.sample(["a", "b", "c", "d", "i", "j", "temp", "extra", "flag", "start"], rng.randint(2, 5))
     types = {n: rng.choice(INTS) for n in names}
     if rng.random() < .5:
