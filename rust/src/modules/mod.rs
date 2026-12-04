@@ -231,6 +231,7 @@ pub mod call_table_stage;
 pub mod call_tail_store_label;
 pub mod call_temp_load_reuse;
 pub mod call_test_argument_stage;
+pub mod call_weight_ladder;
 pub mod callback_call_through_field;
 pub mod callback_pointer_local;
 pub mod callee_arity_trim;
@@ -1020,6 +1021,7 @@ pub mod loop_top_label_repairs;
 pub mod loop_top_test_scope;
 pub mod loop_vector_shapes;
 pub mod loop_weight_repairs;
+pub mod loop_weight_set_repairs;
 pub mod loop_zero_call_argument;
 pub mod lost_store_restore;
 pub mod low_field_step;
@@ -1587,6 +1589,7 @@ pub mod row_loop_param_copies;
 pub mod row_major_table;
 pub mod row_pointer_inline;
 pub mod row_subscript_repairs;
+pub mod run_weight_scope;
 pub mod running_total_cursor;
 pub mod sampled_phase_axis_stage;
 pub mod saved_range_probe;
@@ -2297,6 +2300,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("call_tail_store_label.") { call_tail_store_label::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_temp_load_reuse.") { call_temp_load_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("call_test_argument_stage.") { call_test_argument_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("call_weight_ladder.") { call_weight_ladder::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callback_call_through_field.") { callback_call_through_field::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callback_pointer_local.") { callback_pointer_local::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("callee_arity_trim.") { callee_arity_trim::dispatch(name, args) } else { None })
@@ -3083,6 +3087,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loop_top_test_scope.") { loop_top_test_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_vector_shapes.") { loop_vector_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_weight_repairs.") { loop_weight_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("loop_weight_set_repairs.") { loop_weight_set_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("loop_zero_call_argument.") { loop_zero_call_argument::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("lost_store_restore.") { lost_store_restore::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("low_field_step.") { low_field_step::dispatch(name, args) } else { None })
@@ -3649,6 +3654,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("row_major_table.") { row_major_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_pointer_inline.") { row_pointer_inline::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("row_subscript_repairs.") { row_subscript_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("run_weight_scope.") { run_weight_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("running_total_cursor.") { running_total_cursor::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("sampled_phase_axis_stage.") { sampled_phase_axis_stage::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("saved_range_probe.") { saved_range_probe::dispatch(name, args) } else { None })
