@@ -872,6 +872,7 @@ pub mod linked_list_early_return;
 pub mod list_search_while;
 pub mod list_walk_ladder_unwrap;
 pub mod literal_mask_conjunction;
+pub mod live_range_retarget_repairs;
 pub mod live_return_address_repairs;
 pub mod load_above_global_store;
 pub mod load_add_in_place;
@@ -2861,6 +2862,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("list_search_while.") { list_search_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("list_walk_ladder_unwrap.") { list_walk_ladder_unwrap::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("literal_mask_conjunction.") { literal_mask_conjunction::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("live_range_retarget_repairs.") { live_range_retarget_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("live_return_address_repairs.") { live_return_address_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("load_above_global_store.") { load_above_global_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("load_add_in_place.") { load_add_in_place::dispatch(name, args) } else { None })
