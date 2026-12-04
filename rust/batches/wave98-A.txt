@@ -1,6 +1,0 @@
-measured_kmc_byte_or
-measured_pointer_displacement
-measured_kmc_null_table_loop
-measured_halfword_index
-measured_branch_byte_tail
-call_preparation_repairs
