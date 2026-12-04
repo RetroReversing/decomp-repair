@@ -1057,6 +1057,7 @@ pub mod measured_kmc_event_record;
 pub mod measured_kmc_event_timestamp;
 pub mod measured_kmc_field_pointer;
 pub mod measured_kmc_flag_update;
+pub mod measured_kmc_global_stores;
 pub mod measured_kmc_halfword_count_loop;
 pub mod measured_kmc_halfword_flag_table;
 pub mod measured_kmc_indexed_byte_table;
@@ -2957,6 +2958,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_kmc_event_timestamp.") { measured_kmc_event_timestamp::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_field_pointer.") { measured_kmc_field_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_flag_update.") { measured_kmc_flag_update::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_kmc_global_stores.") { measured_kmc_global_stores::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_halfword_count_loop.") { measured_kmc_halfword_count_loop::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_halfword_flag_table.") { measured_kmc_halfword_flag_table::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_kmc_indexed_byte_table.") { measured_kmc_indexed_byte_table::dispatch(name, args) } else { None })
