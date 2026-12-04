@@ -123,6 +123,7 @@ pub mod block_local_share;
 pub mod block_move_struct_assign;
 pub mod block_register_repairs;
 pub mod block_temp_role_merge;
+pub mod boolean_guard_operands;
 pub mod boot_variable_literal;
 pub mod bounded_sentinel_while;
 pub mod branch_call_support;
@@ -397,6 +398,7 @@ pub mod dead_narrow_counter;
 pub mod dead_operand_accumulate;
 pub mod dead_pointer_address_reuse;
 pub mod dead_scratch_reuse;
+pub mod dead_stack_clear_array;
 pub mod debris;
 pub mod debug_assembler_layout;
 pub mod debug_boundary_repairs;
@@ -595,6 +597,7 @@ pub mod found_value_return;
 pub mod frame_array_block_copy;
 pub mod frame_block_init_order;
 pub mod frame_fence_strip;
+pub mod frame_gap_scaffold;
 pub mod frame_padding_repairs;
 pub mod frame_slot_alias_split;
 pub mod frame_slot_read_back;
@@ -861,6 +864,7 @@ pub mod loaded_stack_arguments;
 pub mod loaded_value_compound;
 pub mod local_element_read_sign;
 pub mod local_flow;
+pub mod local_inline_repairs;
 pub mod local_load_widths;
 pub mod local_pointer_web_split;
 pub mod local_read_fence;
@@ -1043,6 +1047,7 @@ pub mod measured_forward_entry_pointer;
 pub mod measured_forwarded_counter;
 pub mod measured_forwarded_pointer;
 pub mod measured_frameless_padding;
+pub mod measured_global_offset_reuse;
 pub mod measured_global_rebase;
 pub mod measured_guarded_byte;
 pub mod measured_guarded_flag_value;
@@ -1152,6 +1157,7 @@ pub mod measured_stack_drafts;
 pub mod measured_stack_records;
 pub mod measured_staged_float_order;
 pub mod measured_storage_repairs;
+pub mod measured_storage_shapes;
 pub mod measured_strided_halfword_copy;
 pub mod measured_teardown_pointer_order;
 pub mod measured_temporary_repairs;
@@ -1603,11 +1609,13 @@ pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
 pub mod stack_call_output_repairs;
 pub mod stack_extent_repairs;
+pub mod stack_gap_padding;
 pub mod stack_io_drafts;
 pub mod stack_locals_one_array;
 pub mod stack_object_size_repairs;
 pub mod stack_read_retry;
 pub mod stack_record_repairs;
+pub mod stack_repairs;
 pub mod stack_run_array_repairs;
 pub mod stack_slot_record_copy;
 pub mod stack_slots_one_buffer;
@@ -1899,6 +1907,7 @@ pub mod word_low_byte_read;
 pub mod word_pair_doubleword_store;
 pub mod word_symbol_array_index;
 pub mod word_symbol_byte_offset;
+pub mod word_symbol_loop_bases;
 pub mod word_table_pointer_sum;
 pub mod word_temp_block_copy;
 pub mod wrap_reread_member;
@@ -2059,6 +2068,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("block_move_struct_assign.") { block_move_struct_assign::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_register_repairs.") { block_register_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_temp_role_merge.") { block_temp_role_merge::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("boolean_guard_operands.") { boolean_guard_operands::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("boot_variable_literal.") { boot_variable_literal::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bounded_sentinel_while.") { bounded_sentinel_while::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("branch_call_support.") { branch_call_support::dispatch(name, args) } else { None })
@@ -2333,6 +2343,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("dead_operand_accumulate.") { dead_operand_accumulate::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_pointer_address_reuse.") { dead_pointer_address_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("dead_scratch_reuse.") { dead_scratch_reuse::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("dead_stack_clear_array.") { dead_stack_clear_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("debris.") { debris::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("debug_assembler_layout.") { debug_assembler_layout::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("debug_boundary_repairs.") { debug_boundary_repairs::dispatch(name, args) } else { None })
@@ -2530,6 +2541,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("frame_array_block_copy.") { frame_array_block_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_block_init_order.") { frame_block_init_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_fence_strip.") { frame_fence_strip::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("frame_gap_scaffold.") { frame_gap_scaffold::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_padding_repairs.") { frame_padding_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_slot_alias_split.") { frame_slot_alias_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("frame_slot_read_back.") { frame_slot_read_back::dispatch(name, args) } else { None })
@@ -2795,6 +2807,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("loaded_value_compound.") { loaded_value_compound::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_element_read_sign.") { local_element_read_sign::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_flow.") { local_flow::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("local_inline_repairs.") { local_inline_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_load_widths.") { local_load_widths::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_pointer_web_split.") { local_pointer_web_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("local_read_fence.") { local_read_fence::dispatch(name, args) } else { None })
@@ -2976,6 +2989,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_forwarded_counter.") { measured_forwarded_counter::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_forwarded_pointer.") { measured_forwarded_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_frameless_padding.") { measured_frameless_padding::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_global_offset_reuse.") { measured_global_offset_reuse::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_global_rebase.") { measured_global_rebase::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_guarded_byte.") { measured_guarded_byte::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_guarded_flag_value.") { measured_guarded_flag_value::dispatch(name, args) } else { None })
@@ -3085,6 +3099,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("measured_stack_records.") { measured_stack_records::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_staged_float_order.") { measured_staged_float_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_storage_repairs.") { measured_storage_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("measured_storage_shapes.") { measured_storage_shapes::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_strided_halfword_copy.") { measured_strided_halfword_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_teardown_pointer_order.") { measured_teardown_pointer_order::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("measured_temporary_repairs.") { measured_temporary_repairs::dispatch(name, args) } else { None })
@@ -3535,11 +3550,13 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stack_byte_loop_base.") { stack_byte_loop_base::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_call_output_repairs.") { stack_call_output_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_extent_repairs.") { stack_extent_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_gap_padding.") { stack_gap_padding::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_io_drafts.") { stack_io_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_locals_one_array.") { stack_locals_one_array::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_object_size_repairs.") { stack_object_size_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_read_retry.") { stack_read_retry::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_record_repairs.") { stack_record_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_repairs.") { stack_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_run_array_repairs.") { stack_run_array_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_slot_record_copy.") { stack_slot_record_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_slots_one_buffer.") { stack_slots_one_buffer::dispatch(name, args) } else { None })
@@ -3819,6 +3836,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("word_pair_doubleword_store.") { word_pair_doubleword_store::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("word_symbol_array_index.") { word_symbol_array_index::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("word_symbol_byte_offset.") { word_symbol_byte_offset::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("word_symbol_loop_bases.") { word_symbol_loop_bases::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("word_table_pointer_sum.") { word_table_pointer_sum::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("word_temp_block_copy.") { word_temp_block_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("wrap_reread_member.") { wrap_reread_member::dispatch(name, args) } else { None })
