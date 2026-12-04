@@ -1,0 +1,9 @@
+frame_gap_scaffold
+measured_global_offset_reuse
+stack_gap_padding
+boolean_guard_operands
+dead_stack_clear_array
+word_symbol_loop_bases
+stack_repairs
+measured_storage_shapes
+local_inline_repairs
