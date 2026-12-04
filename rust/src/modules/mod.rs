@@ -1606,6 +1606,7 @@ pub mod stack_argument_tail;
 pub mod stack_argument_value;
 pub mod stack_array_access_width;
 pub mod stack_array_extent;
+pub mod stack_buffer_frame_fit;
 pub mod stack_buffers_one_matrix;
 pub mod stack_byte_init_repairs;
 pub mod stack_byte_loop_base;
@@ -3549,6 +3550,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("stack_argument_value.") { stack_argument_value::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_array_access_width.") { stack_array_access_width::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_array_extent.") { stack_array_extent::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("stack_buffer_frame_fit.") { stack_buffer_frame_fit::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_buffers_one_matrix.") { stack_buffers_one_matrix::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_byte_init_repairs.") { stack_byte_init_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("stack_byte_loop_base.") { stack_byte_loop_base::dispatch(name, args) } else { None })
