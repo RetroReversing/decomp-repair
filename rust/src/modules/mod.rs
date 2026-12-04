@@ -121,6 +121,7 @@ pub mod bit_predicate_repairs;
 pub mod bit_role_repairs;
 pub mod bitfield_member_clear;
 pub mod bitwise_condition_local;
+pub mod block_accumulator_repairs;
 pub mod block_extract_sink;
 pub mod block_held_pointer;
 pub mod block_local_share;
@@ -256,6 +257,7 @@ pub mod cast_reads_narrow;
 pub mod chain_arm_check_goto;
 pub mod chain_load_scope;
 pub mod chain_value_stage;
+pub mod chain_weight_scope;
 pub mod chained_assignment_split;
 pub mod chained_identical_arm_flip;
 pub mod channel_status_drafts;
@@ -854,6 +856,7 @@ pub mod join_skip_width_conflict;
 pub mod join_store_else_copy;
 pub mod join_store_into_leaves;
 pub mod join_store_split_repairs;
+pub mod join_tail_arm_split_repairs;
 pub mod joined_call_arm_split;
 pub mod jutil;
 pub mod kmc_buffer_drafts;
@@ -2153,6 +2156,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("bit_role_repairs.") { bit_role_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bitfield_member_clear.") { bitfield_member_clear::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("bitwise_condition_local.") { bitwise_condition_local::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("block_accumulator_repairs.") { block_accumulator_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_extract_sink.") { block_extract_sink::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_held_pointer.") { block_held_pointer::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("block_local_share.") { block_local_share::dispatch(name, args) } else { None })
@@ -2288,6 +2292,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("chain_arm_check_goto.") { chain_arm_check_goto::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chain_load_scope.") { chain_load_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chain_value_stage.") { chain_value_stage::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("chain_weight_scope.") { chain_weight_scope::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chained_assignment_split.") { chained_assignment_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("chained_identical_arm_flip.") { chained_identical_arm_flip::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("channel_status_drafts.") { channel_status_drafts::dispatch(name, args) } else { None })
@@ -2885,6 +2890,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         .or_else(|| if name.starts_with("join_store_else_copy.") { join_store_else_copy::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_store_into_leaves.") { join_store_into_leaves::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("join_store_split_repairs.") { join_store_split_repairs::dispatch(name, args) } else { None })
+        .or_else(|| if name.starts_with("join_tail_arm_split_repairs.") { join_tail_arm_split_repairs::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("joined_call_arm_split.") { joined_call_arm_split::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_buffer_drafts.") { kmc_buffer_drafts::dispatch(name, args) } else { None })
         .or_else(|| if name.starts_with("kmc_cartridge_io.") { kmc_cartridge_io::dispatch(name, args) } else { None })
