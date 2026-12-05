@@ -38,6 +38,10 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         "guarded_clamp_ternary_store",
         "f32_mul_before_f64_stage",
         "arg_indexed_load_stmt_expr",
+        "branch_chained_store_sink",
+        "signed_bias_shift_to_div",
+        "bitwise_or_zero_stage_swap",
+        "define_addr_to_extern_array",
     ],
     needs: &["source", "name"],
     order: 98,
@@ -1325,15 +1329,300 @@ fn run_arg_indexed_load_stmt_expr(
     }
 }
 
+// 17. branch_chained_store_sink:
+//     `var = A; if (cond) { var = B; } d1 = var; d2 = var; ...`
+//     -> `if (cond) { dN = ... = d1 = B; } else { dN = ... = d1 = A; }`
+fn run_branch_chained_store_sink(
+    source: &[char],
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    let mut idx = 0;
+    while idx + 3 < stmts.len() && count < PER_FAMILY_LIMIT {
+        let (st1, en1) = stmts[idx];
+        let (st2, en2) = stmts[idx + 1];
+        let s1 = text(&source[st1..en1]);
+        let s2 = text(&source[st2..en2]);
+        let (Some((var, val_a)), Some((var2, val_b))) =
+            (parse_simple_assign(&s1), parse_simple_assign(&s2))
+        else {
+            idx += 1;
+            continue;
+        };
+        if var != var2 {
+            idx += 1;
+            continue;
+        }
+        let between = text(&source[en1..st2]);
+        let Some(after_if) = between.trim().strip_prefix("if") else {
+            idx += 1;
+            continue;
+        };
+        let after_if_chars: Vec<char> = after_if.trim_start().chars().collect();
+        if after_if_chars.first() != Some(&'(') {
+            idx += 1;
+            continue;
+        }
+        let Some(close_p) = match_delim(&after_if_chars, 0) else {
+            idx += 1;
+            continue;
+        };
+        let cond = text(&after_if_chars[1..close_p]);
+        // Collect consecutive `<dst> = var;` statements starting at idx + 2
+        let mut dsts = Vec::new();
+        let mut end_pos = en2;
+        let mut k = idx + 2;
+        while k < stmts.len() {
+            let (sk, ek) = stmts[k];
+            let sk_str = text(&source[sk..ek]);
+            let Some(body) = sk_str.trim().strip_suffix(';') else {
+                break;
+            };
+            let Some(eq_pos) = body.rfind('=') else {
+                break;
+            };
+            if body[eq_pos + 1..].trim() != var {
+                break;
+            }
+            let dst = body[..eq_pos].trim();
+            if dst.is_empty() || dst.ends_with(['=', '!', '<', '>']) {
+                break;
+            }
+            dsts.push(dst.to_string());
+            end_pos = ek;
+            k += 1;
+        }
+        if dsts.len() >= 2 {
+            let indent = line_indent(source, st1);
+            let mut chain_b = String::new();
+            let mut chain_a = String::new();
+            for d in dsts.iter().rev() {
+                chain_b.push_str(d);
+                chain_b.push_str(" = ");
+                chain_a.push_str(d);
+                chain_a.push_str(" = ");
+            }
+            chain_b.push_str(val_b);
+            chain_a.push_str(val_a);
+            let rep = format!(
+                "if ({cond}) {{\n{indent}    {chain_b};\n{indent}}} else {{\n{indent}    {chain_a};\n{indent}}}"
+            );
+            push_unique(
+                out,
+                seen,
+                "branch_chained_store_sink",
+                replace_span(source, st1, end_pos, &rep),
+                &mut count,
+            );
+        }
+        idx += 1;
+    }
+}
+
+// 18. signed_bias_shift_to_div:
+//     `if (v < 0) v += (2^k - 1); <stmt using (v >> k)>` -> `<stmt using v / 2^k>`
+fn run_signed_bias_shift_to_div(
+    source: &[char],
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for w in stmts.windows(2) {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let (st1, en1) = w[0];
+        let (st2, en2) = w[1];
+        if !source[en1..st2].iter().all(|c| c.is_whitespace()) {
+            continue;
+        }
+        let s1 = text(&source[st1..en1]);
+        let s2 = text(&source[st2..en2]);
+        let Some(after_if) = s1.trim().strip_prefix("if") else {
+            continue;
+        };
+        let chars: Vec<char> = after_if.trim_start().chars().collect();
+        if chars.first() != Some(&'(') {
+            continue;
+        }
+        let Some(close_p) = match_delim(&chars, 0) else {
+            continue;
+        };
+        let cond = text(&chars[1..close_p]);
+        let Some(var) = cond.trim().strip_suffix("< 0").map(|x| x.trim()) else {
+            continue;
+        };
+        if !is_ident(var) {
+            continue;
+        }
+        let rest = text(&chars[close_p + 1..]);
+        let rest = rest.trim().strip_suffix(';').unwrap_or(rest.trim()).trim();
+        let Some(after_var) = rest.strip_prefix(var) else {
+            continue;
+        };
+        let Some(bias_str) = after_var.trim().strip_prefix("+=").map(|x| x.trim()) else {
+            continue;
+        };
+        let Some(bias) = parse_int_literal(bias_str) else {
+            continue;
+        };
+        let pow2 = bias.wrapping_add(1);
+        if pow2 < 2 || !pow2.is_power_of_two() {
+            continue;
+        }
+        let shift = pow2.trailing_zeros();
+        let pat_paren = format!("({var} >> {shift})");
+        let div_str = if bias_str.starts_with("0x") || bias_str.starts_with("0X") {
+            format!("{var} / 0x{pow2:X}")
+        } else {
+            format!("{var} / {pow2}")
+        };
+        if s2.contains(&pat_paren) {
+            let mut new_s2 = s2.replacen(&pat_paren, &div_str, 1);
+            // Also try swapping `div_str + rhs` -> `rhs + div_str` on RHS of `=`
+            push_unique(
+                out,
+                seen,
+                "signed_bias_shift_to_div",
+                replace_span(source, st1, en2, &new_s2),
+                &mut count,
+            );
+            if let Some(eq_pos) = new_s2.find('=') {
+                let rhs = new_s2[eq_pos + 1..].trim().trim_end_matches(';').trim();
+                if let Some((a, b)) = split_top_level_binop(rhs, '+') {
+                    if a == div_str {
+                        new_s2 = format!("{} = {b} + {a};", new_s2[..eq_pos].trim());
+                        push_unique(
+                            out,
+                            seen,
+                            "signed_bias_shift_to_div",
+                            replace_span(source, st1, en2, &new_s2),
+                            &mut count,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 19. bitwise_or_zero_stage_swap:
+//     `if ((lhs | rhs) == 0) { ... }` -> `{ u16 __or_x = lhs; u16 __or_y = rhs; if ((__or_y | __or_x) == 0) { ... } }`
+fn run_bitwise_or_zero_stage_swap(
+    source: &[char],
+    clean: &[char],
+    body_start: usize,
+    body_end: usize,
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    let mut i = body_start;
+    while i + 3 < body_end && count < PER_FAMILY_LIMIT {
+        if clean[i] == 'i'
+            && clean[i + 1] == 'f'
+            && (i == body_start || !word(clean[i - 1]))
+            && !word(clean[i + 2])
+        {
+            let p = skip_ws(clean, i + 2);
+            if p < body_end && clean[p] == '(' {
+                if let Some(close_p) = match_delim(clean, p) {
+                    let cond = text(&source[p + 1..close_p]);
+                    if let Some(lhs_eq) = cond.trim().strip_suffix("== 0").map(|x| x.trim()) {
+                        let inner = lhs_eq
+                            .strip_prefix('(')
+                            .and_then(|x| x.strip_suffix(')'))
+                            .unwrap_or(lhs_eq)
+                            .trim();
+                        if let Some((a, b)) = split_top_level_binop(inner, '|') {
+                            let brace = skip_ws(clean, close_p + 1);
+                            if brace < body_end && clean[brace] == '{' {
+                                if let Some(close_b) = match_delim(clean, brace) {
+                                    let ty = if a.contains("u16 *") && b.contains("u16 *") {
+                                        "u16"
+                                    } else {
+                                        "u32"
+                                    };
+                                    let body_block = text(&source[brace..=close_b]);
+                                    let rep = format!(
+                                        "{{ {ty} __or_x = {a}; {ty} __or_y = {b}; if ((__or_y | __or_x) == 0) {body_block} }}"
+                                    );
+                                    push_unique(
+                                        out,
+                                        seen,
+                                        "bitwise_or_zero_stage_swap",
+                                        replace_span(source, i, close_b + 1, &rep),
+                                        &mut count,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+}
+
+// 20. define_addr_to_extern_array:
+//     `#define D_XXXXXXXX ((T *)0xXXXXXXXX)` -> `extern T D_XXXXXXXX[];`
+fn run_define_addr_to_extern_array(
+    source: &[char],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    let src_str = text(source);
+    let mut char_offset = 0usize;
+    for line in src_str.split_inclusive('\n') {
+        let line_len = line.chars().count();
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("#define ") {
+            let parts: Vec<&str> = rest.splitn(2, char::is_whitespace).collect();
+            if parts.len() == 2 {
+                let sym = parts[0].trim();
+                let val = parts[1].trim();
+                if sym.starts_with("D_") && is_ident(sym) {
+                    if let Some(inner) = val.strip_prefix("((").and_then(|x| x.strip_suffix(')')) {
+                        if let Some(ptr_pos) = inner.find("*)0x") {
+                            let ty = inner[..ptr_pos].trim();
+                            if !ty.is_empty() && ty.chars().all(|c| word(c) || c == ' ') {
+                                let nl = if line.ends_with('\n') { "\n" } else { "" };
+                                let rep = format!("extern {ty} {sym}[];{nl}");
+                                push_unique(
+                                    out,
+                                    seen,
+                                    "define_addr_to_extern_array",
+                                    replace_span(source, char_offset, char_offset + line_len, &rep),
+                                    &mut count,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        char_offset += line_len;
+    }
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    run_define_addr_to_extern_array(source, &mut out, &mut seen);
     let Some(v) = view(source, name) else {
-        return Vec::new();
+        return out;
     };
     let body_start = v.opening + 1;
     let body_end = v.end.saturating_sub(1);
     let stmts = simple_statements(&v.clean, body_start, body_end);
-    let mut out = Vec::new();
-    let mut seen = HashSet::new();
 
     run_bitwise_and_self_stage(&v.source, &stmts, &mut out, &mut seen);
     run_const_mul_shift_factor(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
@@ -1351,6 +1640,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     run_guarded_clamp_ternary_store(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
     run_f32_mul_before_f64_stage(&v.source, &stmts, &mut out, &mut seen);
     run_arg_indexed_load_stmt_expr(&v.source, &stmts, &mut out, &mut seen);
+    run_branch_chained_store_sink(&v.source, &stmts, &mut out, &mut seen);
+    run_signed_bias_shift_to_div(&v.source, &stmts, &mut out, &mut seen);
+    run_bitwise_or_zero_stage_swap(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
 
     out
 }
@@ -1507,5 +1799,39 @@ mod tests {
         let out = by_family(src, "arg_indexed_load_stmt_expr");
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("foo(({ u8 *__b = g; __b += i << 3; *(s32 *)(__b + 0x510); }), p);"));
+    }
+
+    #[test]
+    fn branch_chained_store_sink_sinks_into_else() {
+        let src = "void f(s32 *sp, s32 m) {\n    s32 v;\n    v = 0x1333;\n    if (m == 2) {\n        v = 0xC00;\n    }\n    sp[1] = v;\n    sp[2] = v;\n    sp[3] = v;\n}\n";
+        let out = by_family(src, "branch_chained_store_sink");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("sp[3] = sp[2] = sp[1] = 0xC00;"));
+        assert!(out[0].contains("sp[3] = sp[2] = sp[1] = 0x1333;"));
+    }
+
+    #[test]
+    fn signed_bias_shift_to_div_folds_div() {
+        let src = "void f(s32 *p, s32 *q, s32 v) {\n    if (v < 0) v += 0xFFF;\n    *p = (v >> 12) + *q;\n}\n";
+        let out = by_family(src, "signed_bias_shift_to_div");
+        assert_eq!(out.len(), 2);
+        assert!(out[0].contains("*p = v / 0x1000 + *q;"));
+        assert!(out[1].contains("*p = *q + v / 0x1000;"));
+    }
+
+    #[test]
+    fn bitwise_or_zero_stage_swap_stages_u16_loads() {
+        let src = "void f(u8 *p) {\n    if (((*(u16 *)(p + 0)) | (*(u16 *)(p + 2))) == 0) {\n        p[0] = 0;\n    }\n}\n";
+        let out = by_family(src, "bitwise_or_zero_stage_swap");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("{ u16 __or_x = (*(u16 *)(p + 0)); u16 __or_y = (*(u16 *)(p + 2)); if ((__or_y | __or_x) == 0) {"));
+    }
+
+    #[test]
+    fn define_addr_to_extern_array_converts_macro() {
+        let src = "#define D_802288C0 ((u8 *)0x802288C0)\nvoid f(void) { D_802288C0[0] = 1; }\n";
+        let out = by_family(src, "define_addr_to_extern_array");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("extern u8 D_802288C0[];\n"));
     }
 }
