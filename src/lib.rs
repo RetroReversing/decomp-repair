@@ -19,4 +19,5 @@ pub mod rule_files;
 pub mod rule_registry;
 pub mod search;
 pub mod search_rows;
+pub mod search_regions;
 mod search_rows_tables;

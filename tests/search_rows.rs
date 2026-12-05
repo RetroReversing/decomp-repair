@@ -1,6 +1,7 @@
 //! `search_rows` (the row readers the search engine ranks with) against decompdecomp's Python on tests/golden/search/rows.json,
 //! recorded by tools/gen_rows_golden.py: hand-written rows for every case the readers name and seeded random mutations of MIPS
 //! sequences. Every field of every reader is compared; a difference names the case and the field.
+use decomprepair_core::search_regions;
 use decomprepair_core::search_rows::*;
 use decomprepair_core::value::Value;
 use std::collections::BTreeSet;
@@ -139,6 +140,7 @@ fn the_frontier_features_agree_with_the_python_on_every_recorded_pair() {
     let golden = golden();
     let pairs = golden.get("pairs").unwrap().items().unwrap();
     let mut flags = 0;
+    let mut regions = 0;
     for (number, pair) in pairs.iter().enumerate() {
         let (parent, child) = (rows(pair.get("parent").unwrap()), rows(pair.get("child").unwrap()));
         let want = pair.get("features").unwrap();
@@ -162,9 +164,23 @@ fn the_frontier_features_agree_with_the_python_on_every_recorded_pair() {
         assert_eq!(structure_recovery(&parent, &normal, mips), flag("structure_recovery"), "{}", say("structure_recovery"));
         assert_eq!(mismatch_positions(&parent).difference(&mismatch_positions(&child)).count() as i64, want.get("repaired_len").unwrap().as_int().unwrap(), "{}", say("repaired_len"));
         assert_eq!(frame_plateau_gap(&normal, mips), want.get("frame_gap").and_then(Value::as_int), "{}", say("frame_gap"));
+        for (key, arch) in [("regions_none", None), ("regions_mips", mips)] {
+            let want = want.get(key).unwrap();
+            let (before, after) = (search_regions::snapshot(&parent, arch), search_regions::snapshot(&normal, arch));
+            assert_eq!(search_regions::gain(&before, &after), want.get("gain").unwrap().as_int().unwrap(), "{}", say(&format!("{key} gain")));
+            assert_eq!(search_regions::damage(&before, &after), want.get("damage").unwrap().as_int().unwrap(), "{}", say(&format!("{key} damage")));
+            let shape = want.get("shape").and_then(|v| v.items()).map(|items| {
+                items.iter().map(|item| { let pair = item.items().unwrap(); format!("{}:{}", pair[0].as_str().unwrap(), pair[1].as_int().unwrap()) }).collect::<Vec<_>>().join(",")
+            });
+            assert_eq!(after.as_ref().map(|snapshot| snapshot.shape()), shape, "{}", say(&format!("{key} shape")));
+            let scheme = after.as_ref().map(|snapshot| if snapshot.scheme == search_regions::Scheme::ControlFlow { "control-flow" } else { "fixed" });
+            assert_eq!(scheme, want.get("scheme").and_then(Value::as_str), "{}", say(&format!("{key} scheme")));
+            regions += (search_regions::gain(&before, &after) > 0) as usize;
+        }
         flags += ["mask_recovery", "pipeline_recovery", "allocation_bridge", "structure_recovery", "unhelpful"].iter().filter(|f| flag(f)).count();
     }
     assert!(flags >= 1, "the corpus reaches at least one recovery flag");
+    assert!(regions >= 100, "the corpus recovers regions in both schemes");
 }
 
 fn node(score: i64, output: &str) -> FrontierNode {

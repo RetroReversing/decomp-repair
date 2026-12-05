@@ -15,7 +15,7 @@ import sys
 from collections import Counter
 
 from decompnet import diff_summary
-from decompnet.app import allocation_evidence, frame_plateau, permuter_focus, repair_ranking, residual_followups, row_coverage, search_frontier
+from decompnet.app import allocation_evidence, frame_plateau, permuter_focus, region_repairs, repair_ranking, residual_followups, row_coverage, search_frontier
 from decompnet.app.snapshot_branch_repairs import missing_masks
 
 REGISTERS = ['$v0', '$v1', '$a0', '$a1', '$a2', '$t0', '$t1', '$t2', '$s0', '$s1', '$s2', '$s3']
@@ -144,7 +144,7 @@ FAMILIES = sorted({name for block in re.findall(r'"([a-z_0-9]+)"', open(__import
 
 
 def features(parent, child):
-    """What `Frontier.offer` computes for a child of `parent` (the parts that read rows; the regional ones need app/region_repairs)."""
+    """What `Frontier.offer` computes for a child of `parent` (the parts that read rows, and the recovered-region ones)."""
     p, c = [tuple(r) for r in parent], [tuple(r) for r in child]
     normal = permuter_focus.normalized(c)
     mips = 'mips'
@@ -157,6 +157,11 @@ def features(parent, child):
            'allocation_bridge': search_frontier.allocation_bridge(p, normal, mips), 'structure_recovery': search_frontier.structure_recovery(p, normal, mips),
            'repaired_len': len(search_frontier.mismatch_positions(p) - search_frontier.mismatch_positions(c)),
            'frame_gap': frame_plateau.gap(normal, mips)}
+    for arch in (None, 'mips'):  # the recovered-region features (app/region_repairs.py), as `Frontier.offer` computes them
+        before, after = region_repairs.snapshot(p, arch), region_repairs.snapshot(normal, arch)
+        shape = sorted(after['losses'].items()) if after else None
+        out[f'regions_{arch or "none"}'] = {'gain': region_repairs.gain(before, after), 'damage': region_repairs.damage(before, after),
+                                          'shape': shape, 'scheme': after.get('scheme') if after else None}
     return out
 
 
@@ -209,6 +214,25 @@ def main(path):
          [['o', 'addu $v0, $a0, $a1', 'subu $v1, $a0, $a1'], ['o', 'subu $v1, $a0, $a1', 'addu $v0, $a0, $a1'], [' ', 'li $t0, 4', 'li $t0, 4']]),
         ([['i', 'li $t0, 4', 'li $t0, 8'], ['i', 'li $t1, 4', 'li $t1, 8']], [[' ', 'li $t0, 4', 'li $t0, 4'], ['i', 'li $t1, 4', 'li $t1, 8']]),
     ]:
+        parent_t, child_t = [tuple(r) for r in parent], [tuple(r) for r in child]
+        cover = row_coverage.coverage(row_coverage.bad(parent_t), child_t)
+        pairs.append({'parent': parent, 'child': child, 'residual_kind_none': residual_followups.kind(parent_t, child_t),
+                      'residual_kind_mips': residual_followups.kind(parent_t, child_t, 'mips'),
+                      'fixed': sorted(list(k) + [0] * (3 - len(k)) if k[0] == 't' else list(k) for k in map(tuple, cover[0])),
+                      'broken': sorted(list(k) + [0] * (3 - len(k)) if k[0] == 't' else list(k) for k in map(tuple, cover[1])),
+                      'features': features(parent, child)})
+    # long sequences (18-47 target instructions): the fixed 16-instruction windows of the region snapshots, which the short cases never reach
+    # (a separate generator, so the cases above are unchanged)
+    long_rng = random.Random(20260507)
+    for _ in range(60):
+        target = [instruction(long_rng) for _ in range(long_rng.randrange(18, 48))]
+        parent = [['i', t, instruction(long_rng)] if long_rng.random() < .25 else [' ', t, t] for t in target]
+        child = [list(r) for r in parent]
+        for r in child:
+            if r[0] != ' ' and long_rng.random() < .5:
+                r[0], r[2] = ' ', r[1]
+            elif r[0] == ' ' and long_rng.random() < .08:
+                r[0], r[2] = 'i', instruction(long_rng)
         parent_t, child_t = [tuple(r) for r in parent], [tuple(r) for r in child]
         cover = row_coverage.coverage(row_coverage.bad(parent_t), child_t)
         pairs.append({'parent': parent, 'child': child, 'residual_kind_none': residual_followups.kind(parent_t, child_t),

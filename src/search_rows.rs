@@ -1094,8 +1094,8 @@ pub fn pipeline_recovery(before: &[Row], after: &[Row], arch: Option<&str>) -> b
 }
 
 /// One candidate's row-derived features for `select_frontier` (the fields the Python `Frontier.offer` computes, and the gateway's
-/// `deep-frontier` takes). The regional features (`region_gain`, `damage`, `region_shape`) need the recovered-region snapshots of
-/// app/region_repairs.py, which are not read here: they are zero, so those slots stay empty.
+/// `deep-frontier` takes). The regional features (`region_gain`, `damage`, `region_shape`) are `search_regions`' recovered-region
+/// snapshots (app/region_repairs.py): the candidate's against its parent's.
 #[derive(Clone, Debug, Default)]
 pub struct FrontierNode {
     pub score: i64,
@@ -1132,11 +1132,12 @@ pub fn frontier_node(layout: [usize; 7], rows: &[Row], baseline: &[Row], score: 
     let normal = normalized(rows);
     let within = |factor: i64| baseline_score.is_some_and(|b| score <= b.saturating_mul(factor));
     let diagnosis = diagnose(&normal, arch);
+    let (before_regions, after_regions) = (crate::search_regions::snapshot(baseline, arch), crate::search_regions::snapshot(&normal, arch));
     Some(FrontierNode {
         score,
         fitness: structure(&normal),
         frame_distance: stack_distance(&normal),
-        damage: 0,
+        damage: crate::search_regions::damage(&before_regions, &after_regions),
         layout: layout.iter().map(|&n| n as i64).collect(),
         axes: shape_axes(&normal, arch),
         frame_gap: frame_plateau_gap(&normal, arch),
@@ -1147,8 +1148,8 @@ pub fn frontier_node(layout: [usize; 7], rows: &[Row], baseline: &[Row], score: 
         missing_operations: missing_operations(&normal),
         repaired_len: repaired,
         structure_recovery: within(2) && structure_recovery(baseline, &normal, arch),
-        region_gain: 0,
-        region_shape: None,
+        region_gain: crate::search_regions::gain(&before_regions, &after_regions),
+        region_shape: after_regions.as_ref().map(|snapshot| snapshot.shape()),
         kind: classify(&normal, None).to_string(),
         allocation: format!("{:?}", (classify(&normal, None), diagnosis.target_frame, diagnosis.candidate_frame, &diagnosis.spill_offsets, &diagnosis.register_map, diagnosis.scheduling)),
         output,
