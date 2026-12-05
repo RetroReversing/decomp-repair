@@ -8,7 +8,7 @@
 //! The family list is `propose.modules()` as the last Python commit had it (`registry_data::PROPOSE_MODULES`: the `*_repairs`
 //! modules, with their `FAMILY` and the signature of `variants`). Families that exist only in Rust (`REPAIR_META`) were never
 //! part of it, so they are not run here; use `registry::declared()` and `registry::run` for those.
-use crate::registry::{call, propose_rows, Kind, RunError};
+use crate::registry::{self, call, Context, propose_rows, Kind, RunError};
 use crate::value::Value;
 use std::collections::HashSet;
 use std::time::Instant;
@@ -173,6 +173,41 @@ pub fn propose_excluding(given: &Given, only: Option<&[String]>, exclude: &HashS
             }
         }
         report.timings.push(timing);
+    }
+    // `--only` naming a declared module that is not a `propose_rows` family (every Rust-only module, rules): the registry
+    // runs it, otherwise the filter above leaves nothing and the report says "0 of 0 families".
+    if let Some(only) = only {
+        for module in only {
+            if propose_rows().iter().any(|r| r.module == module.as_str()) {
+                continue;
+            }
+            let mut timing = Timing { module: module.clone(), ..Timing::default() };
+            let ctx = Context::new(&given.source, &given.name)
+                .with("header", Value::str(&*given.header))
+                .with("arch", given.arch.as_deref().map_or(Value::Null, Value::str))
+                .with("asm", given.asm.as_deref().map_or(Value::Null, Value::str))
+                .with("flags", Value::strs(given.flags.as_deref().unwrap_or(&[])))
+                .with("callees", given.callees.as_deref().map_or(Value::str(""), Value::str));
+            let started = Instant::now();
+            match registry::run(module, &ctx) {
+                Ok(pairs) => {
+                    for (family, text) in pairs {
+                        if !exclude.contains(&hash64(&text)) && seen.insert(text.clone()) {
+                            report.proposals.push(Proposal { family, module: module.clone(), source: text });
+                            timing.proposals += 1;
+                        }
+                    }
+                }
+                Err(RunError::HandedBack) => {
+                    timing.skipped = "handed back: the library has no answer for these arguments".into();
+                    timing.handed_back = true;
+                }
+                Err(RunError::Missing(key)) => timing.skipped = format!("needs {key}"),
+                Err(error) => timing.error = error.to_string(),
+            }
+            timing.ms = started.elapsed().as_secs_f64() * 1000.0;
+            report.timings.push(timing);
+        }
     }
     report
 }
