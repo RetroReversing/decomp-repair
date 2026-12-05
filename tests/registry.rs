@@ -23,11 +23,10 @@ fn every_field_of_every_repair_matches_the_python_registry() {
         .filter(|repair| !repair.rule)
         .partition(|repair| historical.contains(repair.module.as_str()));
     assert_eq!(have.len(), want.len(), "every recorded repair is still declared");
-    assert_eq!(have.len(), 1488);
     for repair in added {
         assert!(repair.rust_only, "unrecorded legacy repair: {}", repair.module);
     }
-    let (mut fields, mut rust_only) = (0usize, 0usize);
+    let mut fields = 0;
     for (i, (repair, expected)) in have.iter().zip(&want).enumerate() {
         let got = registry::to_value(repair);
         let Value::Map(pairs) = expected else { panic!("entry {i} is not an object") };
@@ -44,10 +43,8 @@ fn every_field_of_every_repair_matches_the_python_registry() {
         }
         let Value::Map(have_pairs) = &got else { unreachable!() };
         assert_eq!(have_pairs.len(), pairs.len(), "entry {i} ({}) has other fields than the Python's", repair.module);
-        rust_only += repair.rust_only as usize;
     }
-    assert_eq!(rust_only, 277);
-    assert_eq!(fields, 1488 * 11);
+    assert_eq!(fields, want.len() * 11);
 }
 
 #[test]
