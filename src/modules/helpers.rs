@@ -18,23 +18,31 @@ use std::sync::{Mutex, OnceLock};
 
 /// Compiled patterns by (text, flags): Python caches `re.compile` results the same way (`re._cache`), and compiling dominated the
 /// Rust twins' time (a module compiled several patterns on every call).
-static COMPILED: OnceLock<Mutex<HashMap<(String, u32), Regex>>> = OnceLock::new();
+thread_local! {
+    static LOCAL: std::cell::RefCell<HashMap<(String, u32), Regex>> = std::cell::RefCell::new(HashMap::new());
+}
 
 /// Compile a pattern the module wrote as a literal: it is known to compile, so a failure is a bug in the engine.
 /// The result is shared and cached: patterns built from a name (`re.escape(name)` pieces) are cached per distinct text.
 pub fn rx(parts: &[&[char]], flags: u32) -> Regex {
     let p: String = parts.iter().flat_map(|x| x.iter().copied()).collect();
-    let cache = COMPILED.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(found) = cache.lock().unwrap().get(&(p.clone(), flags)) {
-        return found.clone();
+    // Each thread compiles and keeps its own patterns, with no lock and no shared object: every module asks for its patterns
+    // on every call, and a table behind one mutex made threads wait for each other (8 threads ran only 1.6x faster than one),
+    // while handing every thread clones of the same `Arc` made them fight over its reference count instead. A pattern costs
+    // microseconds to compile, once per thread.
+    let key = (p, flags);
+    if let Some(found) = LOCAL.with(|c| c.borrow().get(&key).cloned()) {
+        return found;
     }
-    let chars: Vec<char> = p.chars().collect();
-    let compiled = Regex::new(&chars, flags).unwrap_or_else(|e| panic!("pattern {:?}: {e}", p));
-    let mut guard = cache.lock().unwrap();
-    if guard.len() > 4096 {
-        guard.clear(); // patterns built from source names are unbounded: keep the table small
-    }
-    guard.insert((p, flags), compiled.clone());
+    let chars: Vec<char> = key.0.chars().collect();
+    let compiled = Regex::new(&chars, flags).unwrap_or_else(|e| panic!("pattern {:?}: {e}", key.0));
+    LOCAL.with(|c| {
+        let mut local = c.borrow_mut();
+        if local.len() > 4096 {
+            local.clear(); // patterns built from source names are unbounded: keep the table small
+        }
+        local.insert(key, compiled.clone());
+    });
     compiled
 }
 
