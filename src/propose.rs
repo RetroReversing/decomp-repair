@@ -73,7 +73,7 @@ impl Given {
         Given { source: source.into(), name: name.into(), ..Given::default() }
     }
 
-    fn value(&self, key: &str) -> Option<Value> {
+    pub fn value(&self, key: &str) -> Option<Value> {
         let text = |o: &Option<String>| o.as_deref().map(Value::str);
         match key {
             "source" => Some(Value::str(&*self.source)),
