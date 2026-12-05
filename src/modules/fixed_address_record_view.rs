@@ -12,7 +12,8 @@
 //!
 //! Children: every such access through the record (one record per base); the same without the `do { } while (0)`
 //! fences a search added and with each run of constant stores to the record in the target's store order; the reorder
-//! alone; and, with several bases, each record on its own.
+//! alone; both of the first two with a code symbol that is declared as data stored by address; and, with several bases,
+//! each record on its own.
 //!
 //! A GBA game (old_agbcc, `-mthumb-interwork -O2`), from the saved bests in one step: a 24-instruction script check
 //! 1010 -> 0, an 84-instruction fade step 1050 -> 0, two 38-instruction record initialisers 1970 -> 0, and three
@@ -470,7 +471,7 @@ fn unfenced(source: &[char], name: &[char]) -> Text {
 /// `source` with each run of constant stores to a record in the order the target makes them.
 fn ordered(source: &[char], name: &[char], seen: &[Access]) -> Text {
     let Some(part) = view(source, name) else { return source.to_vec() };
-    let store = re(r"\(\(\(struct FixedRec_(?P<b>[0-9A-F]{8}) \*\)0x[0-9A-F]{8}\)->m(?P<k>[0-9A-F]+)\)\s*=\s*(?:\([\w\s]+\**\)\s*)?(?:-?\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?|&\s*[A-Za-z_]\w*)\s*;");
+    let store = re(r"\(*\(\(\(struct FixedRec_(?P<b>[0-9A-F]{8}) \*\)0x[0-9A-F]{8}\)->m(?P<k>[0-9A-F]+)(?:\s*\))+\s*=\s*(?:\([\w\s]+\**\)\s*)?(?:-?\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?|&\s*[A-Za-z_]\w*)\s*;");
     let body = &part.clean[part.opening..part.end];
     // (start, end, place in the target)
     let mut runs: Vec<Vec<(usize, usize, usize)>> = vec![];
@@ -513,6 +514,23 @@ fn ordered(source: &[char], name: &[char], seen: &[Access]) -> Text {
     edit(source, &edits)
 }
 
+/// `source` with each record store of a code symbol declared as data (`->mK) = sub_X`) storing its address, as the
+/// target does with the pool word: reading the word at the symbol is a load the target does not make.
+fn addressed(source: &[char]) -> Text {
+    let stored = re(r"\(\(struct FixedRec_[0-9A-F]{8} \*\)0x[0-9A-F]{8}\)->m[0-9A-F]+(?:\s*\))+\s*=\s*(?:\(\s*(?:[A-Za-z_]\w*\s*=\s*)?)?(?P<sym>sub_[0-9A-F]{8})\b(?=\s*\)?\s*;)");
+    let edits: Vec<Edit> = stored
+        .find_all(source)
+        .iter()
+        .filter_map(|m| {
+            let (a, b) = (m[2].unwrap(), m[3].unwrap());
+            let word = s(&source[a..b]);
+            let data = re(&format!(r"\bextern\s+[A-Za-z_]\w*[\s*]+{word}\s*;"));
+            data.search(source, 0).map(|_| (a, a, vec!['&']))
+        })
+        .collect();
+    edit(source, &edits)
+}
+
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     let seen = target(&s(asm));
     if seen.iter().all(|a| a.offset == 0) || s(source).contains("FixedRec_") {
@@ -539,6 +557,8 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
         ordered(&unfenced(&whole, name), name, &seen),
         ordered(&whole, name, &seen),
     ];
+    // the same with a stored code symbol's address, which the target takes from its pool
+    texts.extend([addressed(&whole), addressed(&texts[1])]);
     if all.len() > 1 {
         texts.extend(all.iter().map(|r| write(&[r])));
     }
@@ -596,6 +616,16 @@ mod tests {
             run(src, asm)[0],
             "struct FixedRec_03002C18 { u8 pad0[0x10]; u16 m10; u16 m12; };\nvoid f(void) {\n    (((struct FixedRec_03002C18 *)0x03002C18)->m12) = (((struct FixedRec_03002C18 *)0x03002C18)->m10);\n}\n"
         );
+    }
+
+    #[test]
+    fn stores_the_address_of_a_code_symbol_declared_as_data() {
+        let src = "extern s32 sub_0800BD7C;\nvoid f(void) {\n    s32 t;\n    M2C_FIELD((void *)0x03005240, s32 *, 4) = (t = sub_0800BD7C);\n}\n";
+        let out = run(src, "ldr r4, _1 @ =0x03005240\n\tldr r0, _2 @ =sub_0800BD7C\n\tstr r0, [r4, #0x04]\n");
+        assert!(out.iter().any(|t| t.contains("->m4) = (t = &sub_0800BD7C);")));
+        // a draft's own parentheses around the member
+        let src = src.replace("M2C_FIELD((void *)0x03005240, s32 *, 4) =", "((*(s32 *)0x03005244)) =");
+        assert!(run(&src, "ldr r4, _1 @ =0x03005240\n\tldr r0, _2 @ =sub_0800BD7C\n\tstr r0, [r4, #0x04]\n").iter().any(|t| t.contains("&sub_0800BD7C")));
     }
 
     #[test]
