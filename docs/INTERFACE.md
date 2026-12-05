@@ -193,13 +193,27 @@ another round on the best source follows when a round improved it. A chain of fo
 `best_source()` with `stats().handoff_budget` candidates. When `random` is on, the last quarter of the budget (at most 64 candidates) is
 kept for it. A search that ends with a match hands nothing back.
 
-**Not ported.** The Python also ranks, limits and prunes with the judge's instruction-difference rows: `repair_ranking.evidence_priority`
-and `weak_limits`, the frontier's structural slots, `feedback.order`, residual and layout follow-ups, the regional pairs, the deep-switch
-loop, the profile and compiler passes, and saved-draft restarts. A report here carries only the score, so none of these are in this
-engine; a caller that has the rows can reorder what `next_batch` returns. The pool of candidates is this library's `propose` families
-and declared repairs in this library's module order, not `draft_repairs.variants`' hand-wired order. The three-way merge uses the
-library's `SequenceMatcher` twin; the helpers (`round_robin_pairs`, `guarded_first`, `family_first`, `neutral_frontier`, `hunks`,
-`merge`, `select`, `compose`) are recorded against the Python in `tests/golden/search/helpers.json` (`tools/gen_search_golden.py`).
+**Rows.** A report may carry the judge's difference rows of the candidate (`"rows": [[marker, target, candidate], ...]`, the rows the
+judge prints: `r` register, `s` stack, `i` operand, `|` replaced, `<` only in the target, `>` only in the candidate, `o` moved). With them
+the search reads what the difference says, as the Python does (`src/search_rows.rs`, recorded against the Python in
+`tests/golden/search/rows.json` by `tools/gen_rows_golden.py`): the pool is ordered by `repair_ranking.order` and `evidence_priority`
+(the families the difference supports go first in each lap), `weak_limits` caps the exploratory families, a candidate that repaired
+an original mismatch earns a residual follow-up burst (`residual_followups`), and the frontier keeps the structural slots
+(`Frontier.offer`: a recovered frame, a repaired target location, order and register recoveries, a different kind of failure).
+The rows of the baseline report are the root's; an improving candidate's become the new root's. A report without rows is as before.
+
+**Order of reports.** Reports are applied in the order the candidates were handed out, and a new candidate is proposed only from the
+state after the reports `window` places back (`Config.window`, `"window"` in the JSON: the number of compile slots; default 8). The
+candidates are therefore the same whatever order the reports arrive in; `best()` and `stats()` show the reports applied so far (a
+full window applies them at once, otherwise the next `next_batch` does).
+
+**Not ported.** The regional features of the frontier (`region_repairs`: recovered-region gain and damage), the pair search's row-coverage
+ranking (off by default in the Python too), `feedback.order` (output-fingerprint rotation), layout follow-ups, the deep-switch loop,
+the profile and compiler passes, and saved-draft restarts. The random C rewriter and `LineGroups` need a C parser and are handed back.
+The pool of candidates is this library's `propose` families and declared repairs in this library's module order, not
+`draft_repairs.variants`' hand-wired order. The three-way merge uses the library's `SequenceMatcher` twin; the helpers
+(`round_robin_pairs`, `guarded_first`, `family_first`, `neutral_frontier`, `hunks`, `merge`, `select`, `compose`) are recorded against
+the Python in `tests/golden/search/helpers.json` (`tools/gen_search_golden.py`).
 
 **C ABI** (all JSON; free every returned buffer with `decomprepair_free(ptr, out_len)`; the calls run on the library's large-stack workers):
 
@@ -208,7 +222,7 @@ uint8_t *decomprepair_search_new_json(const uint8_t *config, size_t len, size_t 
 uint8_t *decomprepair_search_next_json(size_t handle, size_t n, size_t *out_len);
 // {"candidates": [{"id": "<16 hex>", "family", "source", "parent": "<16 hex>"|null}], "done": bool, "handoff": [...], "stats": {...}, "best_source": "..." (only once done)}
 uint8_t *decomprepair_search_report_json(size_t handle, const uint8_t *report, size_t len, size_t *out_len);
-// report: {"id": "<hex>", "score": int|null, "matched": bool} or an array of them
+// report: {"id": "<hex>", "score": int|null, "matched": bool[, "rows": [[marker, target, candidate], ...]]} or an array of them
 // answer: {"done", "best": {"id", "score"}|null, "unknown": <reports for ids not outstanding>, "stats": {...}}
 void     decomprepair_search_free(size_t handle);
 ```
