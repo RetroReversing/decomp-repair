@@ -36,6 +36,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         "u16_local_widen_u32",
         "loop_shared_diff_scratch",
         "guarded_clamp_ternary_store",
+        "f32_mul_before_f64_stage",
+        "arg_indexed_load_stmt_expr",
     ],
     needs: &["source", "name"],
     order: 98,
@@ -887,6 +889,14 @@ fn run_add_self_stage_expr(
             replace_span(source, st, en, &rep_b),
             &mut count,
         );
+        let rep_c = format!("{lhs} = {other} - -{lhs};");
+        push_unique(
+            out,
+            seen,
+            "add_self_stage_expr",
+            replace_span(source, st, en, &rep_c),
+            &mut count,
+        );
     }
 }
 
@@ -1171,6 +1181,150 @@ fn run_guarded_clamp_ternary_store(
     }
 }
 
+// 15. f32_mul_before_f64_stage: `(f64)(expr * k)` -> `{ f32 __f32_tmp = expr; __f32_tmp *= k; ... (f64)__f32_tmp ... }`
+fn run_f32_mul_before_f64_stage(
+    source: &[char],
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for &(st, en) in stmts {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let raw = text(&source[st..en]);
+        let Some(pos) = raw.find("(f64)(") else {
+            continue;
+        };
+        let after = &raw[pos + 5..];
+        let after_chars: Vec<char> = after.chars().collect();
+        let Some(close_p) = match_delim(&after_chars, 0) else {
+            continue;
+        };
+        let inner = text(&after_chars[1..close_p]);
+        let Some((lhs, rhs)) = split_top_level_binop(&inner, '*') else {
+            continue;
+        };
+        if lhs.is_empty() || rhs.is_empty() {
+            continue;
+        }
+        let close_bytes: usize = after_chars[..=close_p].iter().map(|c| c.len_utf8()).sum();
+        let mut replaced_stmt = String::with_capacity(raw.len() + 16);
+        replaced_stmt.push_str(&raw[..pos + 5]);
+        replaced_stmt.push_str("__f32_tmp");
+        replaced_stmt.push_str(&after[close_bytes..]);
+        let rep = format!("{{ f32 __f32_tmp = {lhs}; __f32_tmp *= {rhs}; {replaced_stmt} }}");
+        push_unique(
+            out,
+            seen,
+            "f32_mul_before_f64_stage",
+            replace_span(source, st, en, &rep),
+            &mut count,
+        );
+    }
+}
+
+// 16. arg_indexed_load_stmt_expr: `*(T *)((u8 *)base + off + (i << k))` or `*(T *)(base + off + stride * i)`
+//     inside a call argument -> `({ u8 *__b = base; __b += i << k; *(T *)(__b + off); })`
+fn run_arg_indexed_load_stmt_expr(
+    source: &[char],
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for &(st, en) in stmts {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let raw = text(&source[st..en]);
+        let Some(body) = raw.trim().strip_suffix(';') else {
+            continue;
+        };
+        let Some(open_p) = body.find('(') else {
+            continue;
+        };
+        if !body.ends_with(')') || !is_ident(body[..open_p].trim()) {
+            continue;
+        }
+        let inner = &body[open_p + 1..body.len() - 1];
+        let args = split_top_level_args(inner);
+        for &(a_st, a_en) in &args {
+            let arg = inner[a_st..a_en].trim();
+            // Match `*(<type> *)(<addr>)`
+            let Some(after_star) = arg.strip_prefix("*(") else {
+                continue;
+            };
+            let Some(ptr_end) = after_star.find("*)(") else {
+                continue;
+            };
+            let ty = after_star[..ptr_end].trim();
+            let addr_part = &after_star[ptr_end + 2..];
+            if !addr_part.starts_with('(') || !addr_part.ends_with(')') {
+                continue;
+            }
+            let addr = &addr_part[1..addr_part.len() - 1];
+            let Some((left, right)) = split_top_level_binop(addr, '+') else {
+                continue;
+            };
+            // Support both `base + off + stride` (splits as `base` and `off + stride`)
+            // and `(base + off) + stride`
+            let (base_raw, off, index_part) = if let Some((o, r)) = split_top_level_binop(right, '+') {
+                (left, o, r)
+            } else if let Some((b, o)) = split_top_level_binop(left, '+') {
+                (b, o, right)
+            } else {
+                continue;
+            };
+            let base = strip_cast_prefix(base_raw);
+            if !is_ident(base) || parse_int_literal(off).is_none() {
+                continue;
+            }
+            let shift_expr = if let Some((s_lhs, s_rhs)) = split_top_level_binop(index_part, '*') {
+                if let Some(v) = parse_int_literal(s_lhs) {
+                    if v.is_power_of_two() && v >= 2 && is_ident(s_rhs) {
+                        format!("{s_rhs} << {}", v.trailing_zeros())
+                    } else {
+                        continue;
+                    }
+                } else if let Some(v) = parse_int_literal(s_rhs) {
+                    if v.is_power_of_two() && v >= 2 && is_ident(s_lhs) {
+                        format!("{s_lhs} << {}", v.trailing_zeros())
+                    } else {
+                        continue;
+                    }
+                } else {
+                    continue;
+                }
+            } else if index_part.contains("<<") {
+                index_part.trim_matches(|c| c == '(' || c == ')').to_string()
+            } else {
+                continue;
+            };
+            let staged = format!(
+                "({{ u8 *__b = {base}; __b += {shift_expr}; *({ty} *)(__b + {off}); }})"
+            );
+            let leading_ws =
+                &inner[a_st..a_en][..inner[a_st..a_en].len() - inner[a_st..a_en].trim_start().len()];
+            let mut new_inner = String::new();
+            new_inner.push_str(&inner[..a_st]);
+            new_inner.push_str(leading_ws);
+            new_inner.push_str(&staged);
+            new_inner.push_str(&inner[a_en..]);
+            let rep = format!("{}({});", &body[..open_p], new_inner);
+            push_unique(
+                out,
+                seen,
+                "arg_indexed_load_stmt_expr",
+                replace_span(source, st, en, &rep),
+                &mut count,
+            );
+            break;
+        }
+    }
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(v) = view(source, name) else {
         return Vec::new();
@@ -1195,6 +1349,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     run_u16_local_widen_u32(&v.source, &stmts, &mut out, &mut seen);
     run_loop_shared_diff_scratch(&v.source, &stmts, &mut out, &mut seen);
     run_guarded_clamp_ternary_store(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
+    run_f32_mul_before_f64_stage(&v.source, &stmts, &mut out, &mut seen);
+    run_arg_indexed_load_stmt_expr(&v.source, &stmts, &mut out, &mut seen);
 
     out
 }
@@ -1284,8 +1440,9 @@ mod tests {
     fn add_self_stage_expr_stages_self_add() {
         let src = "void f(s32 temp_a0, s32 temp_s0_3) {\n    temp_a0 = temp_s0_3 + temp_a0;\n}\n";
         let out = by_family(src, "add_self_stage_expr");
-        assert_eq!(out.len(), 2);
+        assert_eq!(out.len(), 3);
         assert!(out[0].contains("temp_a0 = ({ s32 __add_tmp = temp_s0_3; __add_tmp += temp_a0; __add_tmp; });"));
+        assert!(out[2].contains("temp_a0 = temp_s0_3 - -temp_a0;"));
     }
 
     #[test]
@@ -1334,5 +1491,21 @@ mod tests {
         let out = by_family(src, "guarded_clamp_ternary_store");
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("p[0x6E] = (x < lo) ? (lo) : (x);"));
+    }
+
+    #[test]
+    fn f32_mul_before_f64_stage_splits_product() {
+        let src = "void f(s32 *rot, f32 rx, f32 k, f64 d) {\n    rot[0] = (s32)((f64)(rx * k) / d);\n}\n";
+        let out = by_family(src, "f32_mul_before_f64_stage");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("{ f32 __f32_tmp = rx; __f32_tmp *= k; rot[0] = (s32)((f64)__f32_tmp / d); }"));
+    }
+
+    #[test]
+    fn arg_indexed_load_stmt_expr_stages_arg_load() {
+        let src = "void f(u8 *g, s32 i, void *p) {\n    foo(*(s32 *)((u8 *)g + 0x510 + 8 * i), p);\n}\n";
+        let out = by_family(src, "arg_indexed_load_stmt_expr");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("foo(({ u8 *__b = g; __b += i << 3; *(s32 *)(__b + 0x510); }), p);"));
     }
 }
