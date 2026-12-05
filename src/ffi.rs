@@ -136,6 +136,15 @@ pub unsafe extern "C" fn decomprepair_run_json(request_ptr: *const u8, request_l
     }
 }
 
+/// Every declared repair as a JSON array (see `service::registry_json`). Free the answer with `decomprepair_free`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_registry_json(out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    into_buffer(crate::service::registry_json(), out_len)
+}
+
 /// Many `decomprepair_run_json` requests (a JSON array) on `threads` workers (0: one per core), the answers in the same order.
 #[no_mangle]
 pub unsafe extern "C" fn decomprepair_run_many_json(request_ptr: *const u8, request_len: usize, threads: usize, out_len: *mut usize) -> *mut u8 {

@@ -229,3 +229,19 @@ fn run_json_names_why_it_did_not_answer() {
     let bad = run_one_call(&Value::from_json(r#"{"context": {}}"#).unwrap());
     assert_eq!(bad.get("kind").and_then(Value::as_str), Some("request"));
 }
+
+#[test]
+fn registry_json_lists_every_declared_repair() {
+    let mut len = 0usize;
+    let ptr = unsafe { decomprepair_core::ffi::decomprepair_registry_json(&mut len) };
+    assert!(!ptr.is_null());
+    let raw = String::from_utf8(unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec()).unwrap();
+    unsafe { decomprepair_free(ptr, len) };
+    let Some(Value::List(all)) = Value::from_json(&raw) else { panic!("not an array") };
+    assert_eq!(all.len(), decomprepair_core::registry::declared().len());
+    assert!(all.len() >= 1489, "{} repairs", all.len());
+    let first = &all[0];
+    for key in ["module", "families", "needs", "order", "lanes", "archs", "directives", "sdk", "rule", "rust_only"] {
+        assert!(first.get(key).is_some(), "{key}");
+    }
+}

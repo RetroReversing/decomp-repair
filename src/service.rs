@@ -359,3 +359,9 @@ pub fn run_many_json(requests: &str, threads: usize) -> String {
         .collect();
     Value::List(answers).to_json(None)
 }
+
+/// Every declared repair (modules and JSON rules) as one JSON array of objects, as `decomprepair registry` prints them one per line:
+/// module, families, needs, order, lanes, archs, directives, sdk, rule, rust_only, params.
+pub fn registry_json() -> String {
+    Value::List(registry::declared().iter().map(registry::to_value).collect()).to_json(None)
+}

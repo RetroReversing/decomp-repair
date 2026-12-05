@@ -137,7 +137,7 @@ When it did not answer, `{"tag", "error", "kind"}` with `kind` one of `unknown` 
 key was not given), `handed_back` (the library declines these arguments: keep your own answer), `malformed`, `panic`, `request`.
 A `null` context value is passed as none, as the old Python registry passed `arch=None`. `decomprepair_run_many_json` takes an
 array of such requests and `threads` and answers them in order on the worker pool: one call for a whole pass over a function.
-Which repairs exist, with their lanes, needs and order, is `__registry__.all` through `decomprepair_dispatch_json`.
+Which repairs exist, with their lanes, needs and order, is `decomprepair_registry_json(&out_len)`: one JSON array of objects (module, families, needs, order, lanes, archs, directives, sdk, rule, rust_only, params).
 
 **Stacks and threads.** Requests run on the library's own worker threads, each with a 256 MB stack (reserved, committed as used), so
 a deeply nested source cannot overflow the caller's thread, and the workers keep their compiled patterns between requests (a
