@@ -96,6 +96,59 @@ themselves with `REPAIR_META`. JSON rule repairs are not in the table: an implem
 with a function returning `Repair`s (`rule: true`, a `custom` function that produces their children) and `declared()` then
 includes them, sorted with the rest.
 
+## Driving a search: `propose` as a service
+
+The library never compiles or judges. One request returns one pass over the repair families for one function; the loop "compile
+every candidate, keep the best, ask again on it" is the caller's, and these entry points make that loop cheap.
+
+```c
+uint8_t *decomprepair_propose_json(const uint8_t *request, size_t len, size_t *out_len);
+uint8_t *decomprepair_propose_many_json(const uint8_t *requests, size_t len, size_t threads, size_t *out_len);
+void     decomprepair_set_stack_mb(size_t mb);
+```
+
+Free every returned buffer with `decomprepair_free(ptr, out_len)`. A null is returned only for a null or non-UTF-8 request.
+
+**A request** is a JSON object:
+
+| field | meaning |
+|---|---|
+| `source`, `name` | the function (required) |
+| `header`, `arch`, `asm`, `flags`, `callees`, `language`, `int_bits` | what the families may read, as for `decomprepair propose` |
+| `only` | limit the pass to these modules |
+| `seen` | ids of candidates already tried (see below): they are left out |
+| `timing` | `true`: also return each family's time |
+| `tag` | anything; returned unchanged, to pair answers with requests |
+
+**The answer** is `{"tag", "proposals": [{"id", "family", "module", "source"}], "ms", "skipped": [{"module", "reason"}]}`, or
+`{"tag", "error": "..."}` for a bad request. `id` is 16 hex digits, a hash of the candidate's exact text (FNV-1a, stable across
+runs and machines). Keep the ids of what you compiled and send them as `seen` next round: the library returns only candidates you
+have not tried, in the same order. Candidates equal to the given source are never returned. Dedupe is by exact text on purpose:
+old compilers can schedule by line, so a candidate that differs only in spacing is a different candidate.
+
+**Many functions at once.** `decomprepair_propose_many_json` takes a JSON array of requests and returns a JSON array of answers in
+the same order, computed on up to `threads` workers (0: one per core) inside the one call, so the caller holds no interpreter lock
+meanwhile. Send as many functions as you have cores to feed, and compile the answers as they come back.
+
+**One declared repair.** `decomprepair_run_json` is `registry.run(module, **context)`: the request is
+`{"module": "clean_rewrite", "context": {"source": ..., "name": ..., "header": ..., "arch": ..., "asm": ..., "flags": [...],
+"words": {symbol: word}, "callees": ..., "tables": [...]}, "tag": ...}`, the answer `{"tag", "children": [{"family", "source"}]}`.
+When it did not answer, `{"tag", "error", "kind"}` with `kind` one of `unknown` (not a declared repair), `missing` (a needed context
+key was not given), `handed_back` (the library declines these arguments: keep your own answer), `malformed`, `panic`, `request`.
+A `null` context value is passed as none, as the old Python registry passed `arch=None`. `decomprepair_run_many_json` takes an
+array of such requests and `threads` and answers them in order on the worker pool: one call for a whole pass over a function.
+Which repairs exist, with their lanes, needs and order, is `decomprepair_registry_json(&out_len)`: one JSON array of objects (module, families, needs, order, lanes, archs, directives, sdk, rule, rust_only, params).
+
+**Stacks and threads.** Requests run on the library's own worker threads, each with a 256 MB stack (reserved, committed as used), so
+a deeply nested source cannot overflow the caller's thread, and the workers keep their compiled patterns between requests (a
+request on a warm worker is several times cheaper than on a cold one). The plain `dispatch` entry points run on the caller's thread
+by default (about 2 microseconds a call); `decomprepair_set_stack_mb(n)` with `n > 0` sends them to the same workers too (about
+12 microseconds a call).
+
+Measured on a 16-core Mac, small functions (median 146 characters), 1,288 proposals in 176 functions: one request at a time 144
+functions/s; one batch call on 16 workers about 1,070 functions/s. The floor of a request is about 14 microseconds. A compile costs
+tens of milliseconds, so generation is rarely what limits compiles per second: dedupe with `seen`, and keep every core compiling.
+
 ## Python (ctypes) example
 
 Documentation only; nothing in this repository runs it.

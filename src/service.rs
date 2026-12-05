@@ -1,0 +1,367 @@
+//! The library's service layer for a caller that drives a search: ask for every proposal for one function, or for many
+//! functions at once on a pool of threads, and say which candidates it has already tried so the next round returns only new ones.
+//!
+//! The library never compiles or judges. One request returns one pass over the repair families for one function; the loop
+//! "compile each candidate, keep the best, ask again on it" belongs to the caller, and `seen` is what makes asking again cheap.
+//!
+//! A request is a JSON object:
+//!   source, name                 the function (required)
+//!   header, arch, asm, flags, callees, language, int_bits   what the families may read (as `decomprepair propose`)
+//!   only                         limit the pass to these modules
+//!   seen                         ids (16 hex digits, as returned in `id`) of candidates already tried: they are left out
+//!   timing                       true: also return each family's time
+//!   tag                          anything: returned unchanged, to pair answers with requests
+//! The answer is `{"tag", "proposals": [{"id", "family", "module", "source"}], "ms", "skipped": [{"module","reason"}]}`, or
+//! `{"tag", "error": "..."}`. Every call runs on a thread with a large stack: a deeply nested source cannot overflow the host's.
+use crate::propose::{self, Given};
+use crate::registry::{self, Context, RunError};
+use crate::value::Value;
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
+
+/// Stack of the threads that run a request (virtual memory, committed only as used).
+const STACK_BYTES: usize = 256 * 1024 * 1024;
+
+static DISPATCH_STACK_MB: AtomicUsize = AtomicUsize::new(0);
+
+type Job = Box<dyn FnOnce() + Send + 'static>;
+
+/// Persistent worker threads, each with a large stack. A worker keeps what it has compiled (every thread has its own regex cache),
+/// so the second request on it is much cheaper than the first: a thread made for one request would start cold every time.
+struct Pool {
+    jobs: Mutex<mpsc::Sender<Job>>,
+    queue: Arc<Mutex<mpsc::Receiver<Job>>>,
+    workers: AtomicUsize,
+}
+
+fn pool() -> &'static Pool {
+    static POOL: OnceLock<Pool> = OnceLock::new();
+    POOL.get_or_init(|| {
+        let (jobs, queue) = mpsc::channel::<Job>();
+        Pool { jobs: Mutex::new(jobs), queue: Arc::new(Mutex::new(queue)), workers: AtomicUsize::new(0) }
+    })
+}
+
+impl Pool {
+    /// At least `n` workers exist.
+    fn ensure(&self, n: usize) {
+        while self.workers.load(Ordering::Acquire) < n {
+            let queue = Arc::clone(&self.queue);
+            let started = std::thread::Builder::new().stack_size(STACK_BYTES).spawn(move || loop {
+                let job = queue.lock().unwrap().recv();
+                match job {
+                    Ok(job) => {
+                        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+                    }
+                    Err(_) => break,
+                }
+            });
+            if started.is_err() {
+                break;
+            }
+            self.workers.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+
+    fn submit(&self, job: Job) -> bool {
+        self.ensure(1);
+        self.jobs.lock().unwrap().send(job).is_ok()
+    }
+
+    /// Run `work` on a worker and wait for its answer (`None` if it panicked or no thread could be made).
+    fn call<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        let (answer, wait) = mpsc::channel();
+        let sent = self.submit(Box::new(move || {
+            let _ = answer.send(work());
+        }));
+        if sent { wait.recv().ok() } else { None }
+    }
+}
+
+fn cores() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get())
+}
+
+/// With a non-zero `mb`, the C ABI's `dispatch` entry points run on one of the library's large-stack workers (whose stack is
+/// `STACK_BYTES`, whatever `mb` says) instead of the caller's own thread, which is a few microseconds faster per call: the default,
+/// 0, keeps them on the caller's thread.
+pub fn set_dispatch_stack_mb(mb: usize) {
+    DISPATCH_STACK_MB.store(mb, Ordering::Relaxed);
+}
+
+/// `modules::dispatch`, answered the way the C ABI does (raw UTF-8 mode, a panic is `None`), on a big stack when asked.
+pub fn dispatch_guarded(name: &str, args: &str, scan: bool) -> Option<String> {
+    let (name, args) = (name.to_string(), args.to_string());
+    let work = move || {
+        let parts: Vec<&str> = if args.is_empty() { vec![] } else { args.split('\t').collect() };
+        let prev = crate::modules::fmt::set_raw_utf8(true);
+        let answer = std::panic::catch_unwind(|| if scan { crate::scan_dispatch::dispatch(&name, &parts) } else { crate::modules::dispatch(&name, &parts) });
+        crate::modules::fmt::set_raw_utf8(prev);
+        answer.ok().flatten()
+    };
+    if DISPATCH_STACK_MB.load(Ordering::Relaxed) == 0 {
+        return work();
+    }
+    pool().call(work).flatten()
+}
+
+/// The id of a candidate source, as it appears in `id` and goes into `seen`.
+pub fn id_of(source: &str) -> String {
+    format!("{:016x}", propose::hash64(source))
+}
+
+struct Request {
+    tag: Option<Value>,
+    given: Given,
+    only: Option<Vec<String>>,
+    seen: HashSet<u64>,
+    timing: bool,
+}
+
+fn string(request: &Value, key: &str) -> Option<String> {
+    request.get(key).and_then(Value::as_str).map(String::from)
+}
+
+fn parse(request: &Value) -> Result<Request, String> {
+    if !matches!(request, Value::Map(_)) {
+        return Err("a request is a JSON object".into());
+    }
+    let source = string(request, "source").ok_or("a request needs a string `source`")?;
+    let name = string(request, "name").ok_or("a request needs a string `name`")?;
+    let list = |key: &str| -> Option<Vec<String>> {
+        request.get(key).and_then(Value::items).map(|items| items.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+    };
+    let mut seen = HashSet::new();
+    for id in list("seen").unwrap_or_default() {
+        seen.insert(u64::from_str_radix(&id, 16).map_err(|_| format!("`seen` holds ids of 16 hex digits, not {id:?}"))?);
+    }
+    Ok(Request {
+        tag: request.get("tag").cloned(),
+        given: Given {
+            source,
+            name,
+            header: string(request, "header").unwrap_or_default(),
+            arch: string(request, "arch"),
+            asm: string(request, "asm"),
+            flags: list("flags"),
+            callees: string(request, "callees"),
+            language: string(request, "language"),
+            int_bits: request.get("int_bits").and_then(Value::as_int),
+        },
+        only: list("only"),
+        seen,
+        timing: request.get("timing").and_then(Value::as_bool).unwrap_or(false),
+    })
+}
+
+fn answer(tag: &Option<Value>, mut fields: Vec<(String, Value)>) -> Value {
+    if let Some(tag) = tag {
+        fields.insert(0, ("tag".into(), tag.clone()));
+    }
+    Value::Map(fields)
+}
+
+fn run(request: &Request) -> Value {
+    let report = propose::propose_excluding(&request.given, request.only.as_deref(), &request.seen);
+    let proposals = report
+        .proposals
+        .iter()
+        .map(|p| {
+            Value::Map(vec![
+                ("id".into(), Value::str(id_of(&p.source))),
+                ("family".into(), Value::str(&*p.family)),
+                ("module".into(), Value::str(&*p.module)),
+                ("source".into(), Value::str(&*p.source)),
+            ])
+        })
+        .collect();
+    let skipped = report
+        .timings
+        .iter()
+        .filter(|t| !t.skipped.is_empty())
+        .map(|t| Value::Map(vec![("module".into(), Value::str(&*t.module)), ("reason".into(), Value::str(&*t.skipped))]))
+        .collect();
+    let mut fields = vec![
+        ("proposals".into(), Value::List(proposals)),
+        ("ms".into(), Value::Float(report.ms())),
+        ("skipped".into(), Value::List(skipped)),
+    ];
+    if request.timing {
+        let timings = report
+            .timings
+            .iter()
+            .map(|t| Value::Map(vec![("module".into(), Value::str(&*t.module)), ("ms".into(), Value::Float(t.ms)), ("proposals".into(), Value::Int(t.proposals as i64))]))
+            .collect();
+        fields.push(("timings".into(), Value::List(timings)));
+    }
+    answer(&request.tag, fields)
+}
+
+/// One request, run (a panic becomes an `error` answer).
+fn run_guarded(value: &Value) -> Value {
+    let tag = value.get("tag").cloned();
+    match parse(value) {
+        Err(error) => answer(&tag, vec![("error".into(), Value::str(error))]),
+        Ok(request) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&request))) {
+            Ok(done) => done,
+            Err(_) => answer(&tag, vec![("error".into(), Value::str("the library panicked on this function"))]),
+        },
+    }
+}
+
+/// One request (a JSON object) in, one answer (a JSON object) out.
+pub fn propose_json(request: &str) -> String {
+    let Some(value) = Value::from_json(request) else {
+        return Value::Map(vec![("error".into(), Value::str("the request is not valid JSON"))]).to_json(None);
+    };
+    let tag = value.get("tag").cloned();
+    match pool().call(move || run_guarded(&value)) {
+        Some(done) => done.to_json(None),
+        None => answer(&tag, vec![("error".into(), Value::str("could not run the request on a worker"))]).to_json(None),
+    }
+}
+
+/// Many requests (a JSON array) in, the answers (a JSON array, same order) out, run on up to `threads` workers at once (0: one per
+/// core). The workers are the library's persistent ones, so a long search keeps their compiled patterns warm.
+pub fn propose_many_json(requests: &str, threads: usize) -> String {
+    let Some(Value::List(list)) = Value::from_json(requests) else {
+        return Value::Map(vec![("error".into(), Value::str("the requests are a JSON array of objects"))]).to_json(None);
+    };
+    let count = list.len();
+    let drivers = (if threads == 0 { cores() } else { threads }).min(count).max(1);
+    let list = Arc::new(list);
+    let next = Arc::new(AtomicUsize::new(0));
+    let done: Arc<Mutex<Vec<Option<Value>>>> = Arc::new(Mutex::new(vec![None; count]));
+    let (finished, wait) = mpsc::channel::<()>();
+    pool().ensure(drivers);
+    let mut started = 0;
+    for _ in 0..drivers {
+        let (list, next, done, finished) = (Arc::clone(&list), Arc::clone(&next), Arc::clone(&done), finished.clone());
+        let sent = pool().submit(Box::new(move || {
+            loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                let Some(request) = list.get(index) else { break };
+                let result = run_guarded(request);
+                done.lock().unwrap()[index] = Some(result);
+            }
+            let _ = finished.send(());
+        }));
+        started += sent as usize;
+    }
+    drop(finished);
+    for _ in 0..started {
+        if wait.recv().is_err() {
+            break; // a worker died: its requests get the error answer below
+        }
+    }
+    let results = std::mem::take(&mut *done.lock().unwrap());
+    let answers = results
+        .into_iter()
+        .zip(list.iter())
+        .map(|(result, request)| result.unwrap_or_else(|| answer(&request.get("tag").cloned(), vec![("error".into(), Value::str("no worker could run the request"))])))
+        .collect();
+    Value::List(answers).to_json(None)
+}
+
+// ------------------------------------------------------------------------------------------------ run one declared repair
+
+/// The registry context of a JSON object: strings, numbers, lists as they are; `null` is given as `None` (a family that asks for
+/// `arch` and is handed none gets none, as the Python's `registry.run(module, arch=None)` passed it); a JSON object (the `words`
+/// of the float constants: `{symbol: word}`) becomes the list of `[symbol, word]` pairs a dict is on the wire.
+fn context_of(fields: &Value) -> Result<Context, String> {
+    let Value::Map(pairs) = fields else { return Err("`context` is a JSON object".into()) };
+    let mut ctx = Context::default();
+    for (key, value) in pairs {
+        let wire = match value {
+            Value::Map(entries) => Value::List(entries.iter().map(|(k, v)| Value::List(vec![Value::str(k.clone()), v.clone()])).collect()),
+            other => other.clone(),
+        };
+        ctx.set(key, wire);
+    }
+    Ok(ctx)
+}
+
+fn run_one(request: &Value) -> Value {
+    let tag = request.get("tag").cloned();
+    let fail = |kind: &str, message: String| answer(&tag, vec![("error".into(), Value::str(message)), ("kind".into(), Value::str(kind))]);
+    let Some(module) = request.get("module").and_then(Value::as_str) else { return fail("request", "a request needs a string `module`".into()) };
+    let ctx = match context_of(request.get("context").unwrap_or(&Value::Map(vec![]))) {
+        Ok(ctx) => ctx,
+        Err(message) => return fail("request", message),
+    };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| registry::run(module, &ctx))) {
+        Ok(Ok(children)) => {
+            let children = children.into_iter().map(|(family, source)| Value::Map(vec![("family".into(), Value::str(family)), ("source".into(), Value::str(source))])).collect();
+            answer(&tag, vec![("children".into(), Value::List(children))])
+        }
+        Ok(Err(RunError::Unknown(m))) => fail("unknown", format!("{m} is not a declared repair")),
+        Ok(Err(RunError::Missing(k))) => fail("missing", format!("needs {k}")),
+        Ok(Err(RunError::HandedBack)) => fail("handed_back", "no answer from the library for these arguments".into()),
+        Ok(Err(RunError::Malformed(raw))) => fail("malformed", format!("answer not in the wire format: {raw}")),
+        Err(_) => fail("panic", "the library panicked on this input".into()),
+    }
+}
+
+/// `registry.run(module, **context)`: `{"module", "context": {...}, "tag"}` in, `{"tag", "children": [{"family","source"}]}` or
+/// `{"tag", "error", "kind"}` out, where `kind` is `unknown`, `missing`, `handed_back` (the caller keeps its own answer), `malformed`,
+/// `panic` or `request`.
+pub fn run_json(request: &str) -> String {
+    let Some(value) = Value::from_json(request) else {
+        return Value::Map(vec![("error".into(), Value::str("the request is not valid JSON")), ("kind".into(), Value::str("request"))]).to_json(None);
+    };
+    let tag = value.get("tag").cloned();
+    match pool().call(move || run_one(&value)) {
+        Some(done) => done.to_json(None),
+        None => answer(&tag, vec![("error".into(), Value::str("could not run the request on a worker")), ("kind".into(), Value::str("panic"))]).to_json(None),
+    }
+}
+
+/// Many `run_json` requests (a JSON array), answered in order on up to `threads` workers (0: one per core): all the repairs of a
+/// pass over one function, or one pass over many functions, in a single call.
+pub fn run_many_json(requests: &str, threads: usize) -> String {
+    let Some(Value::List(list)) = Value::from_json(requests) else {
+        return Value::Map(vec![("error".into(), Value::str("the requests are a JSON array of objects")), ("kind".into(), Value::str("request"))]).to_json(None);
+    };
+    let count = list.len();
+    let drivers = (if threads == 0 { cores() } else { threads }).min(count).max(1);
+    let list = Arc::new(list);
+    let next = Arc::new(AtomicUsize::new(0));
+    let done: Arc<Mutex<Vec<Option<Value>>>> = Arc::new(Mutex::new(vec![None; count]));
+    let (finished, wait) = mpsc::channel::<()>();
+    pool().ensure(drivers);
+    let mut started = 0;
+    for _ in 0..drivers {
+        let (list, next, done, finished) = (Arc::clone(&list), Arc::clone(&next), Arc::clone(&done), finished.clone());
+        started += pool().submit(Box::new(move || {
+            loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                let Some(request) = list.get(index) else { break };
+                let result = run_one(request);
+                done.lock().unwrap()[index] = Some(result);
+            }
+            let _ = finished.send(());
+        })) as usize;
+    }
+    drop(finished);
+    for _ in 0..started {
+        if wait.recv().is_err() {
+            break;
+        }
+    }
+    let results = std::mem::take(&mut *done.lock().unwrap());
+    let answers = results
+        .into_iter()
+        .zip(list.iter())
+        .map(|(result, request)| {
+            result.unwrap_or_else(|| answer(&request.get("tag").cloned(), vec![("error".into(), Value::str("no worker could run the request")), ("kind".into(), Value::str("panic"))]))
+        })
+        .collect();
+    Value::List(answers).to_json(None)
+}
+
+/// Every declared repair (modules and JSON rules) as one JSON array of objects, as `decomprepair registry` prints them one per line:
+/// module, families, needs, order, lanes, archs, directives, sdk, rule, rust_only, params.
+pub fn registry_json() -> String {
+    Value::List(registry::declared().iter().map(registry::to_value).collect()).to_json(None)
+}
