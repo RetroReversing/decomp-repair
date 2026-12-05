@@ -192,6 +192,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(String, Ve
         let minimum = text(group(body, &test, 2));
         let snapshot = group(body, &test, 4);
         if current == snapshot
+            || re(&format!(r"\b{minimum}\b"))
+                .find_all(&part.clean[..part.end])
+                .len()
+                != 3
             || re(&format!(r"\bextern\s+s16\s+{minimum}\s*;"))
                 .search(&part.clean[..part.opening], 0)
                 .is_none()
@@ -353,6 +357,12 @@ void traverse(void) {
         let proposals = variants(&cs(SOURCE), &cs("traverse"), &cs(TARGET));
         assert_eq!(proposals.len(), 1);
         assert!(text(&proposals[0].1).contains("low = current;"));
+    }
+
+    #[test]
+    fn declines_a_shadowed_minimum() {
+        let shadowed = SOURCE.replace("traverse(void)", "traverse(s16 low)");
+        assert!(variants(&cs(&shadowed), &cs("traverse"), &cs(TARGET)).is_empty());
     }
 
     #[test]
