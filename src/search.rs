@@ -61,6 +61,8 @@ pub const RANDOM_TRIAL_WINDOW: usize = 64;
 /// A search with no stated limit (the Python's `ALL_REPAIRS_VARIANTS`).
 pub const ALL_REPAIRS_VARIANTS: usize = 100_000_000;
 const DEFAULT_VARIANTS: usize = 2000;
+/// `Config::window` when the caller names none.
+pub const DEFAULT_WINDOW: usize = 8;
 /// `repair_ranking.GUARDED`: finite target-backed proposals go before generic ones.
 pub const GUARDED: [&str; 11] = [
     "matched_zero_argument_call",
@@ -105,6 +107,10 @@ pub struct Config {
     pub baseline_score: Option<i64>,
     /// `(index, count)`: of several searches on one function, this one tries only the candidates whose hash is `index` modulo `count`
     pub shard: Option<(usize, usize)>,
+    /// How many candidates may be out at once, reported or not. Reports are applied in the order the candidates were handed out, and
+    /// a new candidate is proposed only from the state after the reports `window` places back, so the candidates are the same
+    /// whatever order the reports arrive in. Set it to the number of compile slots; the default suits a handful.
+    pub window: usize,
 }
 
 impl Config {
@@ -121,6 +127,7 @@ impl Config {
             stalled_passes: 0,
             baseline_score: None,
             shard: None,
+            window: DEFAULT_WINDOW,
         }
     }
 
@@ -178,6 +185,9 @@ impl Config {
         }
         config.stalled_passes = value.get("stalled_passes").and_then(Value::as_int).unwrap_or(0).max(0) as usize;
         config.baseline_score = value.get("baseline_score").and_then(Value::as_int);
+        if let Some(window) = value.get("window").and_then(Value::as_int) {
+            config.window = window.max(1) as usize;
+        }
         if let Some(Value::List(shard)) = value.get("shard") {
             if let [Value::Int(index), Value::Int(count)] = shard.as_slice() {
                 if *count > 0 && *index >= 0 && index < count {
@@ -318,6 +328,10 @@ pub struct Searcher {
     epoch: u64,
     need_expand: bool,
     pending: HashMap<u64, Item>,
+    /// the ids handed out and not yet applied, oldest first; their reports are applied in this order
+    order: VecDeque<u64>,
+    /// reports that have come in and wait for their turn
+    arrived: HashMap<u64, (Option<i64>, bool)>,
     expanded: HashSet<u64>,
     frontier: Vec<Node>,
     detours_used: HashSet<u64>,
@@ -361,6 +375,8 @@ impl Searcher {
             epoch: 0,
             need_expand: true,
             pending: HashMap::new(),
+            order: VecDeque::new(),
+            arrived: HashMap::new(),
             expanded: HashSet::new(),
             frontier: vec![],
             detours_used: HashSet::new(),
@@ -488,16 +504,32 @@ impl Searcher {
     pub fn next_batch(&mut self, n: usize) -> Vec<Candidate> {
         let mut out = vec![];
         while out.len() < n && !self.done() {
-            if self.tested >= self.limit.min(self.local_cap_for_phase()) {
-                if self.pending.is_empty() || self.tested >= self.limit {
-                    let reason = if self.tested >= self.limit { "variant_limit" } else { "exhausted" };
-                    self.finish(reason);
+            // The window is full: nothing more is proposed until the oldest report has been applied.
+            if self.order.len() >= self.cfg.window.max(1) {
+                if self.commit_front() {
+                    continue;
                 }
+                break;
+            }
+            if self.tested >= self.limit.min(self.local_cap_for_phase()) {
+                // the end is decided on everything handed out: a report not yet applied may still improve the best and earn more
+                if !self.pending.is_empty() {
+                    if self.commit_front() {
+                        continue;
+                    }
+                    break;
+                }
+                let reason = if self.tested >= self.limit { "variant_limit" } else { "exhausted" };
+                self.finish(reason);
                 break;
             }
             let item = match self.phase {
                 Phase::Baseline => {
                     if self.baseline_out {
+                        // the baseline's score decides everything after it: apply it as soon as it has come in
+                        if self.commit_front() {
+                            continue;
+                        }
                         break;
                     }
                     self.baseline_out = true;
@@ -510,6 +542,10 @@ impl Searcher {
             };
             let Some(item) = item else {
                 if self.waiting() {
+                    // the next step needs reports: apply the oldest one that has come in, or wait for it
+                    if self.commit_front() {
+                        continue;
+                    }
                     break;
                 }
                 continue;
@@ -525,6 +561,7 @@ impl Searcher {
                 self.head_out += 1;
             }
             out.push(Candidate { id: item.id, family: item.family.clone(), source: item.source.clone(), parent: item.parent });
+            self.order.push_back(item.id);
             self.pending.insert(item.id, item);
         }
         out
@@ -813,6 +850,26 @@ impl Searcher {
     /// What a candidate scored: `score` is the instruction difference (lower is better), none when it did not compile; `matched`
     /// says the judge found it byte-identical (a score of 0 means the same).
     pub fn report(&mut self, id: u64, score: Option<i64>, matched: bool) {
+        if !self.pending.contains_key(&id) || self.arrived.contains_key(&id) {
+            return;
+        }
+        self.arrived.insert(id, (score, matched));
+        // With the window full, the next thing `next_batch` does is apply the oldest report, so it is applied here and `best()` is
+        // current; otherwise the report waits for `next_batch`, which applies it at the point the strategy needs it, whenever it came.
+        while self.order.len() >= self.cfg.window.max(1) && self.commit_front() {}
+    }
+
+    /// Apply the oldest handed-out candidate's report, if it has come in. The reports are applied in hand-out order and the next
+    /// candidates are proposed from the state after exactly the reports the window demands, so arrival order changes nothing.
+    fn commit_front(&mut self) -> bool {
+        let Some(&id) = self.order.front() else { return false };
+        let Some((score, matched)) = self.arrived.remove(&id) else { return false };
+        self.order.pop_front();
+        self.apply_report(id, score, matched);
+        true
+    }
+
+    fn apply_report(&mut self, id: u64, score: Option<i64>, matched: bool) {
         let Some(item) = self.pending.remove(&id) else { return };
         let current = item.epoch == self.epoch;
         if item.single && current && self.head_out > 0 {
