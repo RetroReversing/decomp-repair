@@ -175,7 +175,8 @@ fn a_search_ends_at_its_limit_and_names_what_it_hands_back() {
     let (searcher, order) = drive(cfg, &"unreachable".repeat(3), 3);
     let _ = target;
     let stats = searcher.stats();
-    assert!(searcher.done() && order.len() <= 12, "{stats:?}");
+    // an improvement earns the budget again (the limit grows by what the improvement cost), so the end is the limit the search ended with
+    assert!(searcher.done() && order.len() <= stats.limit, "{stats:?}");
     assert!(searcher.handoff().contains(&"random".to_string()), "random rewriting follows");
     assert!(stats.handoff_budget <= 12);
 }
@@ -208,10 +209,14 @@ fn shards_of_one_function_try_disjoint_candidates() {
 fn a_candidate_that_did_not_compile_is_counted_and_never_best() {
     let mut cfg = config();
     cfg.baseline_score = Some(500);
+    cfg.window = 1; // one candidate out at a time: its report is applied the moment it comes in
     let mut searcher = Searcher::new(cfg);
-    let batch = searcher.next_batch(4);
-    for candidate in &batch {
-        searcher.report(candidate.id, None, false);
+    let mut batch = vec![];
+    for _ in 0..4 {
+        let next = searcher.next_batch(4);
+        assert_eq!(next.len(), 1, "a window of one hands out one candidate");
+        searcher.report(next[0].id, None, false);
+        batch.extend(next);
     }
     let stats = searcher.stats();
     assert_eq!(stats.compile_failed, batch.len());
@@ -223,6 +228,7 @@ fn an_improvement_earns_the_budget_again() {
     let mut cfg = config();
     cfg.baseline_score = Some(500);
     cfg.max_candidates = 20;
+    cfg.window = 10;
     let mut searcher = Searcher::new(cfg);
     let batch = searcher.next_batch(10);
     assert_eq!(batch.len(), 10);
@@ -262,7 +268,7 @@ fn json_entry_points_round_trip() {
         decomprepair_free(ptr, len);
         text
     }
-    let request = format!("{{\"source\": {:?}, \"name\": \"func_80001234\", \"arch\": \"mips\", \"max_candidates\": 30, \"baseline_score\": 90}}", SOURCE);
+    let request = format!("{{\"source\": {:?}, \"name\": \"func_80001234\", \"arch\": \"mips\", \"max_candidates\": 30, \"baseline_score\": 90, \"window\": 3}}", SOURCE);
     unsafe {
         let mut len = 0usize;
         let ptr = decomprepair_search_new_json(request.as_ptr(), request.len(), &mut len);
@@ -323,4 +329,105 @@ fn exhausting_a_source_tries_retained_alternatives_then_the_plateau_and_ends_wit
     assert!(stats.expansions >= 2, "at least one retained alternative was expanded after the first source: {stats:?}");
     assert_eq!(stats.improvements, 0);
     assert_eq!(searcher.handoff(), ["random".to_string()]);
+}
+
+/// A tiny deterministic generator for the shuffles below (no crates).
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self, below: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as usize) % below.max(1)
+    }
+}
+
+/// Drive a search the way parallel judges do: candidates come back in any order and in any grouping, and `next_batch` is asked for
+/// a random number of slots at random moments. Returns the ids in hand-out order and the best.
+fn drive_shuffled(cfg: Config, target: &str, seed: u64) -> (Vec<u64>, Option<(u64, i64)>, usize) {
+    let mut searcher = Searcher::new(cfg);
+    let mut rng = Lcg(seed);
+    let mut order = vec![];
+    let mut inflight: Vec<(u64, String)> = vec![];
+    let mut guard = 0;
+    while guard < 5000 {
+        guard += 1;
+        if !searcher.done() {
+            let wanted = 1 + rng.next(6);
+            for candidate in searcher.next_batch(wanted) {
+                order.push(candidate.id);
+                inflight.push((candidate.id, candidate.source));
+            }
+        }
+        if inflight.is_empty() {
+            if searcher.done() {
+                break;
+            }
+            continue;
+        }
+        // report a random few of what is out, in a random order
+        for _ in 0..1 + rng.next(inflight.len()) {
+            let (id, source) = inflight.remove(rng.next(inflight.len()));
+            let score = score_against(target, &source);
+            searcher.report(id, Some(score), score == 0);
+            if inflight.is_empty() {
+                break;
+            }
+        }
+    }
+    (order, searcher.best(), searcher.stats().tested)
+}
+
+#[test]
+fn the_candidates_do_not_depend_on_the_order_the_reports_arrive_in() {
+    let target = target();
+    let mut cfg = config();
+    cfg.max_candidates = 600;
+    for window in [1usize, 2, 4, 6] {
+        cfg.window = window;
+        let (reference, best, tested) = drive_shuffled(cfg.clone(), &target, 1);
+        assert!(reference.len() > 1, "window {window}: a search ran");
+        for seed in 2..40u64 {
+            let (order, found, count) = drive_shuffled(cfg.clone(), &target, seed);
+            assert_eq!(order, reference, "window {window}, seed {seed}: the candidates changed with the arrival order");
+            assert_eq!((found, count), (best, tested), "window {window}, seed {seed}");
+        }
+    }
+}
+
+#[test]
+fn the_pair_search_does_not_depend_on_the_order_the_singles_came_back_in() {
+    let mut cfg = config();
+    cfg.baseline_score = Some(1000);
+    cfg.max_candidates = 400;
+    cfg.window = 5;
+    // every single scores by a hash of its source, with many ties: the picked pairs must still be the same whatever came back first
+    let judged = |source: &str| -> i64 { 1100 + (decomprepair_core::propose::hash64(source) % 7) as i64 * 10 };
+    let run = |seed: u64| -> Vec<u64> {
+        let mut searcher = Searcher::new(cfg.clone());
+        let mut rng = Lcg(seed);
+        let mut out = vec![];
+        let mut inflight: Vec<(u64, String)> = vec![];
+        for _ in 0..800 {
+            for candidate in searcher.next_batch(1 + rng.next(5)) {
+                out.push(candidate.id);
+                inflight.push((candidate.id, candidate.source));
+            }
+            if inflight.is_empty() && searcher.done() {
+                break;
+            }
+            for _ in 0..1 + rng.next(inflight.len().max(1)) {
+                if inflight.is_empty() {
+                    break;
+                }
+                let (id, source) = inflight.remove(rng.next(inflight.len()));
+                searcher.report(id, Some(judged(&source)), false);
+            }
+        }
+        out
+    };
+    let reference = run(1);
+    assert!(reference.len() > 100, "pairs were composed: {}", reference.len());
+    for seed in 2..25 {
+        assert_eq!(run(seed), reference, "seed {seed}");
+    }
 }
