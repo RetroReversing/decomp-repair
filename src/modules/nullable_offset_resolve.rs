@@ -21,7 +21,8 @@
 //! that is not live across another call.
 //!
 //! The address helper also comes with the offset's load parted from the add (`fenced`): under `-O2` that is what leaves
-//! the halfword in the pointer's own register. The test that parts them is a fence, not the game's C.
+//! the halfword in the pointer's own register. The test that parts them is a fence, not the game's C. One caller needed
+//! the base read plainly and the fence clearing the base instead.
 //!
 //! Measured with a GBA game's `old_agbcc -mthumb-interwork -O2`: a family of small callers went from 100-605 to 20-270 with the value
 //! helpers; the address helper took the 20s and a 225 on to 10, and the fence took the 10s to exact.
@@ -43,7 +44,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 const FAMILY: &str = "nullable_offset_resolve";
-const LIMIT: usize = 32;
+const LIMIT: usize = 40;
 
 /// How the helper is written.
 #[derive(Clone, Copy, PartialEq)]
@@ -52,6 +53,8 @@ enum Form {
     Weighted(bool),
     /// The address helper with the offset's load parted from the add.
     Fenced(bool),
+    /// The address helper with a plain read of the base, and the fence clearing the base instead of the pointer.
+    Cleared,
     /// A conditional expression.
     Conditional,
     /// An `if` that reassigns the parameter.
@@ -548,10 +551,13 @@ fn rewrite(source: &[char], start: usize, sites: &[&Site], form: Form, unstaged:
             helper = format!("resolve_entry{n}");
         }
         let (parameters, body) = match form {
-            Form::Weighted(_) | Form::Fenced(_) => {
+            Form::Weighted(_) | Form::Fenced(_) | Form::Cleared => {
                 let written = weighted(element, &helper);
                 helpers.push_str(&match form {
                     Form::Fenced(_) => written.replace(&format!("if (entry) entry = ({element} *)(*entry + base);"), &fenced(element, "entry", "base")),
+                    Form::Cleared => written
+                        .replace("do { base = *anchor; } while (0);", "base = *anchor;")
+                        .replace(&format!("if (entry) entry = ({element} *)(*entry + base);"), &fenced(element, "entry", "base").replace("entry = 0;", "base = 0;")),
                     _ => written,
                 });
                 names.push((*element, helper));
@@ -567,7 +573,7 @@ fn rewrite(source: &[char], start: usize, sites: &[&Site], form: Form, unstaged:
     for s in sites {
         let helper = &names.iter().find(|(e, _)| *e == s.element).unwrap().1;
         let (table, base) = match form {
-            Form::Weighted(_) | Form::Fenced(_) => (addressed(&s.pointer, &format!("{} **", s.element)), addressed(&s.base, "u32 *")),
+            Form::Weighted(_) | Form::Fenced(_) | Form::Cleared => (addressed(&s.pointer, &format!("{} **", s.element)), addressed(&s.base, "u32 *")),
             _ => (s.pointer.clone(), s.base.clone()),
         };
         // A result that dies at the next call keeps the helper's register only when it was set before.
@@ -634,8 +640,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             // The addresses are only of storage: a base held in a local, or an address itself, stays a value.
             let stored = set.iter().all(|s| !s.base.starts_with('&') && function.declared(&s.base).is_none());
             let short = set.iter().all(|s| narrow(&s.element));
-            for form in [Form::Weighted(false), Form::Weighted(true), Form::Fenced(false), Form::Fenced(true), Form::Conditional, Form::Guarded] {
-                if matches!(form, Form::Weighted(_) | Form::Fenced(_)) && !stored || matches!(form, Form::Fenced(_)) && !short {
+            for form in [Form::Weighted(false), Form::Weighted(true), Form::Fenced(false), Form::Fenced(true), Form::Cleared, Form::Conditional, Form::Guarded] {
+                if matches!(form, Form::Weighted(_) | Form::Fenced(_) | Form::Cleared) && !stored || matches!(form, Form::Fenced(_) | Form::Cleared) && !short {
                     continue;
                 }
                 let child = rewrite(source, start, set, form, unstaged);
@@ -682,17 +688,18 @@ mod tests {
     #[test]
     fn rebases_a_result_seeded_with_the_base() {
         let out = children("extern s32 D_BASE;\nvoid f(s32 a) {\n    u16 *p;\n    s32 v;\n\n    p = *(u16 **)0x03000010;\n    v = D_BASE;\n    if ((*(u16 **)0x03000010) != NULL) {\n        v = *(*(u16 **)0x03000010) + v;\n    }\n    g((u16 *)v);\n    h(a);\n}\n");
-        assert_eq!(out.len(), 12);
+        assert_eq!(out.len(), 14);
+        assert!(out[8].contains("    base = *anchor;\n") && out[8].contains("if ((u32)entry & 0x10000) base = 0;"), "{}", out[8]);
         assert!(out[4].contains("        if ((u32)entry & 0x10000) entry = 0;\n"), "{}", out[4]);
         assert!(out[0].contains("v = (s32)resolve_entry((u16 **)&(D_03000010), (u32 *)&D_BASE);") && out[0].contains("extern u16 *D_03000010;"), "{}", out[0]);
         assert!(out[0].contains("    do { base = *anchor; } while (0);\n"), "{}", out[0]);
         assert!(out[2].contains("    v = 0;\n    v = (s32)resolve_entry("), "{}", out[2]);
-        assert!(out[8].contains("v = (s32)resolve_entry(D_03000010, D_BASE);"), "{}", out[8]);
+        assert!(out[10].contains("v = (s32)resolve_entry(D_03000010, D_BASE);"), "{}", out[10]);
         assert_eq!(
-            out[9],
+            out[11],
             format!("extern s32 D_BASE;\n{HELPER}void f(s32 a) {{\n    u16 *p;\n    s32 v;\n\n    v = (s32)resolve_entry(*(u16 **)0x03000010, D_BASE);\n    g((u16 *)v);\n    h(a);\n}}\n")
         );
-        assert!(out[11].contains("    if (entry) entry = (u16 *)(*entry + base);\n    return entry;\n"));
+        assert!(out[13].contains("    if (entry) entry = (u16 *)(*entry + base);\n    return entry;\n"));
     }
 
     #[test]
@@ -701,7 +708,7 @@ mod tests {
         assert!(out[0].contains("    g(q, &D_OTHER);\n"), "{}", out[0]);
         assert!(out[0].contains("q = resolve_entry((u16 **)&D_TABLE, (u32 *)&D_BASE);"), "{}", out[0]);
         assert_eq!(
-            out[10],
+            out[12],
             format!("{HELPER}void f(void) {{\n    u16 *q;\n    s32 *s;\n    u16 *t;\n\n    s = &D_OTHER;\n\n    q = resolve_entry((u16 *)(D_TABLE), D_BASE);\n    g(q, s);\n}}\n")
         );
     }
@@ -717,9 +724,9 @@ mod tests {
     #[test]
     fn writes_a_staged_address_at_its_read_and_names_the_table() {
         let out = children("void f(Rec *r) {\n    u16 *p;\n    s32 *cb;\n    u16 *t;\n    t = *(u16 **)0x03000010;\n    cb = &D_CALLBACK;\n    p = t;\n    if (p != NULL) {\n        p = *p + D_BASE;\n    }\n    g(r, p);\n    r->m20 = cb;\n}\n");
-        assert_eq!(out.len(), 24);
+        assert_eq!(out.len(), 28);
         assert_eq!(
-            out[8],
+            out[10],
             format!("{HELPER}extern u16 *D_03000010;\n\nvoid f(Rec *r) {{\n    u16 *p;\n    s32 *cb;\n    u16 *t;\n    p = resolve_entry(D_03000010, D_BASE);\n    g(r, p);\n    r->m20 = &D_CALLBACK;\n}}\n")
         );
     }
@@ -744,7 +751,7 @@ mod tests {
     fn declines_other_guards() {
         // The load cannot move past a call.
         let out = children("void f(void) {\n    u16 *p;\n    p = D_TABLE;\n    g();\n    if (p != NULL) {\n        p = *p + D_BASE;\n    }\n    g(p);\n}\n");
-        assert!(out[4].contains("    p = D_TABLE;\n    g();\n    p = resolve_entry(p, D_BASE);\n"), "{}", out[4]);
+        assert!(out[5].contains("    p = D_TABLE;\n    g();\n    p = resolve_entry(p, D_BASE);\n"), "{}", out[5]);
         // Another variable takes the sum and keeps its old value when the pointer is null.
         assert!(children("void f(u16 *p, s32 v) {\n    if (p) {\n        v = *p + D_BASE;\n    }\n    g(v);\n}\n").is_empty());
         // An else arm, or no read of the tested pointer.
