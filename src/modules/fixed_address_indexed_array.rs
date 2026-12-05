@@ -19,7 +19,7 @@
 //! state change reading a 12-byte record table 220 -> 0, a 44-instruction one 220 -> 0 and a 28-instruction one reading
 //! a byte through an `s32` cast 865 -> 0.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::csource::find;
 use super::integer_repair_support::{edit, view};
@@ -206,14 +206,68 @@ fn accesses(clean: &[char], from: usize, to: usize) -> BTreeMap<u64, Vec<Access>
     tables
 }
 
-/// The element types the target's loads allow in place of the written one.
-fn narrower(written: &str, asm: &str) -> Vec<&'static str> {
-    let loads = |names: &str| !re(&format!(r"\b(?:{names})\b")).find_all(&asm.chars().collect::<Vec<_>>()).is_empty();
-    [("u8", "ldrb"), ("s8", "ldrsb|ldsb"), ("u16", "ldrh"), ("s16", "ldrsh|ldsh")]
-        .into_iter()
-        .filter(|(kind, names)| size(kind) < size(written) && loads(names))
-        .map(|(kind, _)| kind)
-        .collect()
+/// The kinds of load the target makes through the table's address: from each literal-pool load of `address`, the
+/// registers derived from it, up to the first load through one of them. A read the target makes as a word (a pointer
+/// table) must not become a byte read because the function loads a byte somewhere else.
+fn loaded(address: u64, asm: &str) -> BTreeSet<&'static str> {
+    let pool = re(&format!(r"=\s*0[xX]0*{address:X}\b|=\s*D_{address:08X}\b"));
+    let instruction = re(r"^\s*([a-z]+)\s+(.*)$");
+    let register = re(r"\b(?:r\d+|ip|sl|sb|fp|lr)\b");
+    let lines: Vec<Vec<char>> = asm.lines().map(|l| l.to_ascii_lowercase().chars().collect()).collect();
+    let originals: Vec<Vec<char>> = asm.lines().map(|l| l.chars().collect()).collect();
+    let names = |t: &[char]| -> Vec<String> { finditer(&register, t, 0, t.len()).iter().map(|m| t[m[0].unwrap()..m[1].unwrap()].iter().collect()).collect() };
+    let mut found = BTreeSet::new();
+    for (at, original) in originals.iter().enumerate() {
+        if pool.search(original, 0).is_none() {
+            continue;
+        }
+        let Some(first) = names(&lines[at]).first().cloned() else { continue };
+        let mut tainted: BTreeSet<String> = BTreeSet::from([first]);
+        for line in lines.iter().skip(at + 1).take(40) {
+            let Some(m) = instruction.search(line, 0) else { continue };
+            let op = text(group(line, &m, 1));
+            let operands = text(group(line, &m, 2));
+            let code: Vec<char> = operands.split('@').next().unwrap_or("").chars().collect();
+            let used = names(&code);
+            if op.starts_with("ldr") || op.starts_with("lds") {
+                if used.len() > 1 && used[1..].iter().any(|r| tainted.contains(r)) {
+                    found.insert(match op.as_str() {
+                        "ldrb" => "u8",
+                        "ldrsb" | "ldsb" => "s8",
+                        "ldrh" => "u16",
+                        "ldrsh" | "ldsh" => "s16",
+                        _ => "s32",
+                    });
+                    break;
+                }
+                if let Some(rd) = used.first() {
+                    tainted.remove(rd);
+                }
+            } else if op == "bl" {
+                for r in ["r0", "r1", "r2", "r3"] {
+                    tainted.remove(r);
+                }
+            } else if !(op.starts_with("str") || op.starts_with("cmp") || op.starts_with("push")) {
+                let Some(rd) = used.first().cloned() else { continue };
+                // `adds r1, r2` and `adds r1, #4` read their destination too; `movs` and three operands do not.
+                let reads_first = !op.starts_with("mov") && code.iter().filter(|&&c| c == ',').count() == 1;
+                if used.iter().skip(usize::from(!reads_first)).any(|r| tainted.contains(r)) {
+                    tainted.insert(rd);
+                } else {
+                    tainted.remove(&rd);
+                }
+            }
+            if tainted.is_empty() {
+                break;
+            }
+        }
+    }
+    found
+}
+
+/// The element types the target's loads of this table allow in place of the written one.
+fn narrower(written: &str, loads: &BTreeSet<&'static str>) -> Vec<&'static str> {
+    ["u8", "s8", "u16", "s16"].into_iter().filter(|kind| size(kind) < size(written) && loads.contains(kind)).collect()
 }
 
 /// (declaration, edits) writing one table's accesses as array elements of `element` (None: each at its written type,
@@ -237,6 +291,10 @@ fn bytes(address: u64, found: &[Access]) -> (String, Vec<Edit>) {
     let symbol = format!("D_{address:08X}");
     let edits = found.iter().map(|a| (a.base_from, a.base_to, cs(&symbol))).collect();
     (format!("extern u8 {symbol}[];\n"), edits)
+}
+
+fn widest(found: &[Access]) -> &str {
+    found.iter().max_by_key(|a| size(&a.kind)).map_or("s32", |a| a.kind.as_str())
 }
 
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
@@ -266,11 +324,15 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
         if typed.len() > 1 {
             out.push(child(&typed));
         }
-        for kind in narrower("s32", &asm) {
-            let narrow: Vec<_> = tables.iter().filter_map(|(&a, f)| subscripts(a, f, Some(kind))).collect();
-            if narrow.len() > 1 {
-                out.push(child(&narrow));
-            }
+        let own: Vec<_> = tables
+            .iter()
+            .filter_map(|(&a, f)| {
+                let loads = loaded(a, &asm);
+                narrower(widest(f), &loads).first().map_or_else(|| subscripts(a, f, None), |kind| subscripts(a, f, Some(kind)))
+            })
+            .collect();
+        if own.len() > 1 && own != typed {
+            out.push(child(&own));
         }
         let raw: Vec<_> = tables.iter().map(|(&a, f)| bytes(a, f)).collect();
         out.push(child(&raw));
@@ -279,8 +341,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
         if let Some(typed) = subscripts(address, found, None) {
             out.push(child(std::slice::from_ref(&typed)));
         }
-        let widest = found.iter().max_by_key(|a| size(&a.kind)).map_or("s32", |a| a.kind.as_str());
-        for kind in narrower(widest, &asm) {
+        for kind in narrower(widest(found), &loaded(address, &asm)) {
             if let Some(narrow) = subscripts(address, found, Some(kind)) {
                 out.push(child(std::slice::from_ref(&narrow)));
             }
@@ -319,9 +380,17 @@ mod tests {
         assert_eq!(out[1], "extern u8 D_030053C0[];\n\nvoid f(u8 *p) {\n    p[8] = (s8) (*(s32 *)(D_030053C0 + (p[5] * 0xC)) + 7);\n}\n");
     }
 
+    const BYTE_LOAD: &str = "ldr r2, _08000048 @ =0x030053C0\nldrb r3, [r0, #0x05]\nlsls r1, r3, #0x01\nadds r1, r1, r3\nlsls r1, r1, #0x02\nadds r1, r1, r2\nldrb r3, [r1, #0x00]\n";
+
+    #[test]
+    fn a_word_read_of_the_table_is_not_narrowed_by_another_load() {
+        let asm = "ldr r2, _08000048 @ =0x030053C0\nldrb r3, [r0, #0x05]\nlsls r1, r3, #0x01\nadds r1, r1, r2\nldr r3, [r1, #0x00]\nldrb r0, [r3, #0x16]\n";
+        assert_eq!(children(RECORDS, asm).len(), 2);
+    }
+
     #[test]
     fn a_narrower_element_needs_the_targets_load() {
-        let out = children(RECORDS, "ldrb r3, [r1, #0x00]\n");
+        let out = children(RECORDS, BYTE_LOAD);
         assert!(out.iter().any(|t| t.contains("extern u8 D_030053C0[][12];") && t.contains("D_030053C0[p[5]][0] + 7")));
         assert!(!out.iter().any(|t| t.contains("extern u16") || t.contains("extern s16")));
     }
@@ -330,7 +399,7 @@ mod tests {
     fn a_byte_offset_is_a_byte_table_only_at_byte_width() {
         let source = "void f(u8 *p) {\n    g(*(s32 *)(0x083C5293 + *(u8 *)0x03003C88));\n}\n";
         assert_eq!(children(source, "").len(), 1);
-        let out = children(source, "ldrb r2, [r0, #0x00]\n");
+        let out = children(source, "ldr r0, _08000020 @ =0x083C5293\nldrb r1, [r2, #0x00]\nadds r0, r1, r0\nldrb r2, [r0, #0x00]\n");
         assert!(out[0].contains("extern u8 D_083C5293[];") && out[0].contains("g(D_083C5293[*(u8 *)0x03003C88]);"));
     }
 
