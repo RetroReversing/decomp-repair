@@ -19,7 +19,7 @@ fn every_field_of_every_repair_matches_the_python_registry() {
     assert_eq!(have.len(), want.len(), "the number of declared repairs");
     // 1,487 as the last Python commit listed them, plus the Rust-only repairs upstream added after it (no Python original exists for
     // those: their entries in the golden file are what REPAIR_META says, checked here only for the wire encoding)
-    assert_eq!(have.len(), 1488);
+    assert_eq!(have.len(), 1489);
     let (mut fields, mut rust_only) = (0usize, 0usize);
     for (i, (repair, expected)) in have.iter().zip(&want).enumerate() {
         let got = registry::to_value(repair);
@@ -32,8 +32,8 @@ fn every_field_of_every_repair_matches_the_python_registry() {
         assert_eq!(have_pairs.len(), pairs.len(), "entry {i} ({}) has other fields than the Python's", repair.module);
         rust_only += repair.rust_only as usize;
     }
-    assert_eq!(rust_only, 277);
-    assert_eq!(fields, 1488 * 11);
+    assert_eq!(rust_only, 278);
+    assert_eq!(fields, 1489 * 11);
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn the_dispatch_entries_list_the_same_repairs() {
     assert_eq!(all.len(), registry::declared().len());
     let raw = decomprepair_core::modules::dispatch("__registry__.rust_only", &[]).expect("__registry__.rust_only");
     let Some(Value::List(only)) = Value::parse_wire(&raw) else { panic!("not a wire list") };
-    assert_eq!(only.len(), 277);
+    assert_eq!(only.len(), 278);
 }
 
 #[test]
