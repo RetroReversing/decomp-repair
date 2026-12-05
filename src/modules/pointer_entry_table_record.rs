@@ -64,7 +64,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         for term in terms {
             if let Some(m) = re(&format!(r"^\(\s*(?:s8|u8|char)\s*\*\s*\)\s*({IDENT})$")).search(term, 0) {
                 base = Some(group(term, &m, 1).to_vec());
-            } else if let Some(number) = integer(term) { prefix = Some(number); }
+            } else if let Some(number) = integer(term) {
+                if term.len() > 1 && term[0] == '0' && term[1].is_ascii_digit() { continue; }
+                prefix = Some(number);
+            }
             else {
                 let factors = split(term, '*');
                 if factors.len() == 2 && integer(peel(factors[1])) == Some(4) { index = Some(peel(factors[0]).to_vec()); }
@@ -75,7 +78,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         // Remove only a literal zero comma wrapper, never an effectful expression.
         let index = sub_with(&re(&format!(r"\(\(\s*0\s*,\s*({IDENT})\s*\)\)")), &index,
             |t, m| group(t, m, 1).to_vec());
-        if re(&format!(r"\b{IDENT}\s*\(|\+\+|--|[=,;{{}}?:\[\]]")).search(&index, 0).is_some() { continue; }
+        if re(&format!(r"\b{IDENT}\s*\(|\)\s*\(|\+\+|--|[=,;{{}}?:\[\]]")).search(&index, 0).is_some() { continue; }
         let b: String = escape(&base).iter().collect();
         let word = re(&format!(r"\b{b}\b"));
         // Retyping the declaration must not change another use of the global.
@@ -121,8 +124,9 @@ mod tests {
     }
     #[test]
     fn declines_other_uses_effectful_indices_and_bad_offsets() {
-        for source in [SOURCE.replace("use(p);", "use(p, table);"), SOURCE.replace("((0, r))", "((next(), r))"), SOURCE.replace("+ 8)", "+ 7)"), SOURCE.replace("* 4)", "* 2)"), SOURCE.replace("extern s32", "extern volatile s32")] {
+        for source in [SOURCE.replace("use(p);", "use(p, table);"), SOURCE.replace("((0, r))", "((next(), r))"), SOURCE.replace("+ 8)", "+ 7)"), SOURCE.replace("+ 8)", "+ 020)"), SOURCE.replace("* 4)", "* 2)"), SOURCE.replace("extern s32", "extern volatile s32")] {
             assert!(variants(&cs(&source), &cs("select")).is_empty(), "{source}");
         }
+        assert!(variants(&cs(&SOURCE.replace("((0, r))->column", "(*next)()")), &cs("select")).is_empty());
     }
 }
