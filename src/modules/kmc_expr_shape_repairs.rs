@@ -42,6 +42,11 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         "signed_bias_shift_to_div",
         "bitwise_or_zero_stage_swap",
         "define_addr_to_extern_array",
+        "nested_if_and_chain",
+        "nonvoid_bare_return",
+        "param_tail_copy_split",
+        "param_copy_local_elim",
+        "indexed_struct_array_addu_flip",
     ],
     needs: &["source", "name"],
     order: 98,
@@ -1613,6 +1618,321 @@ fn run_define_addr_to_extern_array(
     }
 }
 
+// 21. nested_if_and_chain: `if (A && B && C) { ... }` -> `if (A) { if (B) { if (C) { ... } } }`
+fn split_top_level_and_chain(expr: &str) -> Vec<&str> {
+    let chars: Vec<char> = expr.chars().collect();
+    let mut parts = Vec::new();
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
+    let mut start = 0usize;
+    let mut byte_idx = 0usize;
+    let mut i = 0usize;
+    while i < chars.len() {
+        let c = chars[i];
+        match c {
+            '(' => paren += 1,
+            ')' => paren = paren.saturating_sub(1),
+            '[' => bracket += 1,
+            ']' => bracket = bracket.saturating_sub(1),
+            '&' if paren == 0 && bracket == 0 && i + 1 < chars.len() && chars[i + 1] == '&' => {
+                parts.push(expr[start..byte_idx].trim());
+                byte_idx += 2;
+                i += 2;
+                start = byte_idx;
+                continue;
+            }
+            _ => {}
+        }
+        byte_idx += c.len_utf8();
+        i += 1;
+    }
+    if start <= expr.len() {
+        parts.push(expr[start..].trim());
+    }
+    parts
+}
+
+fn run_nested_if_and_chain(
+    source: &[char],
+    clean: &[char],
+    body_start: usize,
+    body_end: usize,
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    let mut i = body_start;
+    while i + 3 < body_end && count < PER_FAMILY_LIMIT {
+        if clean[i] == 'i'
+            && clean[i + 1] == 'f'
+            && (i == body_start || !word(clean[i - 1]))
+            && !word(clean[i + 2])
+        {
+            let p = skip_ws(clean, i + 2);
+            if p < body_end && clean[p] == '(' {
+                if let Some(close_p) = match_delim(clean, p) {
+                    let cond = text(&source[p + 1..close_p]);
+                    let parts = split_top_level_and_chain(&cond);
+                    if parts.len() >= 2 && parts.iter().all(|x| !x.is_empty()) {
+                        let brace = skip_ws(clean, close_p + 1);
+                        if brace < body_end && clean[brace] == '{' {
+                            if let Some(close_b) = match_delim(clean, brace) {
+                                // Skip if followed by `else`
+                                let after_b = skip_ws(clean, close_b + 1);
+                                let has_else = after_b + 4 <= body_end
+                                    && text(&clean[after_b..after_b + 4]) == "else"
+                                    && (after_b + 4 == body_end || !word(clean[after_b + 4]));
+                                if !has_else {
+                                    let body_block = text(&source[brace..=close_b]);
+                                    let mut nested = String::new();
+                                    for (idx, part) in parts.iter().enumerate() {
+                                        if idx > 0 {
+                                            nested.push(' ');
+                                        }
+                                        nested.push_str("if (");
+                                        nested.push_str(part);
+                                        nested.push(')');
+                                    }
+                                    nested.push(' ');
+                                    nested.push_str(&body_block);
+                                    push_unique(
+                                        out,
+                                        seen,
+                                        "nested_if_and_chain",
+                                        replace_span(source, i, close_b + 1, &nested),
+                                        &mut count,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+}
+
+// 22. nonvoid_bare_return: `return var;` -> `return;` in non-void functions
+fn run_nonvoid_bare_return(
+    source: &[char],
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for &(st, en) in stmts {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let raw = text(&source[st..en]);
+        let trimmed = raw.trim();
+        let Some(rest) = trimmed.strip_prefix("return ") else {
+            continue;
+        };
+        let Some(expr) = rest.strip_suffix(';').map(|x| x.trim()) else {
+            continue;
+        };
+        if is_ident(expr) {
+            push_unique(
+                out,
+                seen,
+                "nonvoid_bare_return",
+                replace_span(source, st, en, "return;"),
+                &mut count,
+            );
+        } else if let Some(inner) = expr
+            .strip_prefix('(')
+            .and_then(|x| x.strip_suffix(") - 0x100"))
+        {
+            if let Some(eq_pos) = inner.find('=') {
+                let dst = inner[..eq_pos].trim();
+                let val = inner[eq_pos + 1..].trim();
+                if val == "0xFF" && !dst.is_empty() {
+                    let rep = format!("{dst} = -1; return;");
+                    push_unique(
+                        out,
+                        seen,
+                        "nonvoid_bare_return",
+                        replace_span(source, st, en, &rep),
+                        &mut count,
+                    );
+                }
+            }
+        }
+    }
+}
+
+// 23. param_tail_copy_split: copy `argN` into `s32 __p_tail = argN;` at function entry and use `__p_tail` in a late `if` block
+fn run_param_tail_copy_split(
+    source: &[char],
+    clean: &[char],
+    body_start: usize,
+    body_end: usize,
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    // Find last `if (...) { ... }` block that references `arg0`..`arg3`
+    let mut last_if: Option<(usize, usize)> = None;
+    let mut i = body_start;
+    while i + 3 < body_end {
+        if clean[i] == 'i'
+            && clean[i + 1] == 'f'
+            && (i == body_start || !word(clean[i - 1]))
+            && !word(clean[i + 2])
+        {
+            let p = skip_ws(clean, i + 2);
+            if p < body_end && clean[p] == '(' {
+                if let Some(close_p) = match_delim(clean, p) {
+                    let brace = skip_ws(clean, close_p + 1);
+                    if brace < body_end && clean[brace] == '{' {
+                        if let Some(close_b) = match_delim(clean, brace) {
+                            last_if = Some((i, close_b + 1));
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    let Some((if_st, if_en)) = last_if else {
+        return;
+    };
+    let before_if = text(&source[body_start..if_st]);
+    let if_text = text(&source[if_st..if_en]);
+    let after_if = text(&source[if_en..body_end]);
+    for arg in ["arg0", "arg1", "arg2", "arg3"] {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        if contains_ident(&before_if, arg)
+            && contains_ident(&if_text, arg)
+            && !contains_ident(&after_if, arg)
+        {
+            let new_if = replace_all_ident(&if_text, arg, "__p_tail");
+            let mut out_src = String::with_capacity(source.len() + 32);
+            out_src.push_str(&text(&source[..body_start]));
+            out_src.push_str(&format!("\n    s32 __p_tail = {arg};"));
+            out_src.push_str(&text(&source[body_start..if_st]));
+            out_src.push_str(&new_if);
+            out_src.push_str(&text(&source[if_en..]));
+            push_unique(
+                out,
+                seen,
+                "param_tail_copy_split",
+                out_src.chars().collect(),
+                &mut count,
+            );
+        }
+    }
+}
+
+// 24. param_copy_local_elim: `local = argN;` -> use `argN` directly in the rest of the body
+fn run_param_copy_local_elim(
+    source: &[char],
+    body_start: usize,
+    body_end: usize,
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for &(st, en) in stmts {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let raw = text(&source[st..en]);
+        let Some((lhs, rhs)) = parse_simple_assign(&raw) else {
+            continue;
+        };
+        if !matches!(rhs, "arg0" | "arg1" | "arg2" | "arg3") || lhs == rhs {
+            continue;
+        }
+        let after = text(&source[en..body_end]);
+        if !contains_ident(&after, lhs) || contains_ident(&after, rhs) {
+            continue;
+        }
+        let before = text(&source[body_start..st]);
+        let new_after = replace_all_ident(&after, lhs, rhs);
+        let mut out_src = String::with_capacity(source.len());
+        out_src.push_str(&text(&source[..body_start]));
+        out_src.push_str(&before);
+        out_src.push_str(&new_after);
+        out_src.push_str(&text(&source[body_end..]));
+        push_unique(
+            out,
+            seen,
+            "param_copy_local_elim",
+            out_src.chars().collect(),
+            &mut count,
+        );
+    }
+}
+
+// 25. indexed_struct_array_addu_flip:
+//     `base[idx * STRIDE + OFF]` -> `((struct { struct { u8 _p0[OFF]; u8 f; u8 _p1[STRIDE - OFF - 1]; } items[1]; } *)base)->items[idx].f`
+fn run_indexed_struct_array_addu_flip(
+    source: &[char],
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for &(st, en) in stmts {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let stmt_chars = &source[st..en];
+        for i in 0..stmt_chars.len() {
+            if stmt_chars[i] != '[' {
+                continue;
+            }
+            let Some(close) = match_delim(stmt_chars, i) else {
+                continue;
+            };
+            let mut b_start = i;
+            while b_start > 0 && word(stmt_chars[b_start - 1]) {
+                b_start -= 1;
+            }
+            let base = text(&stmt_chars[b_start..i]);
+            if !is_ident(&base) {
+                continue;
+            }
+            let inside = text(&stmt_chars[i + 1..close]);
+            let Some((lhs, rhs)) = split_top_level_binop(&inside, '+') else {
+                continue;
+            };
+            let Some(off) = parse_int_literal(rhs) else {
+                continue;
+            };
+            let Some((idx_expr, stride_str)) = split_top_level_binop(lhs, '*') else {
+                continue;
+            };
+            let Some(stride) = parse_int_literal(stride_str) else {
+                continue;
+            };
+            if !is_ident(idx_expr) || off == 0 || stride <= off + 1 {
+                continue;
+            }
+            let tail = stride - off - 1;
+            let member = format!(
+                "((struct {{ struct {{ u8 _p0[0x{off:X}]; u8 f; u8 _p1[0x{tail:X}]; }} items[1]; }} *){base})->items[{idx_expr}].f"
+            );
+            let abs_start = st + b_start;
+            let abs_end = st + close + 1;
+            push_unique(
+                out,
+                seen,
+                "indexed_struct_array_addu_flip",
+                replace_span(source, abs_start, abs_end, &member),
+                &mut count,
+            );
+            break;
+        }
+    }
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
@@ -1643,6 +1963,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     run_branch_chained_store_sink(&v.source, &stmts, &mut out, &mut seen);
     run_signed_bias_shift_to_div(&v.source, &stmts, &mut out, &mut seen);
     run_bitwise_or_zero_stage_swap(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
+    run_nested_if_and_chain(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
+    run_nonvoid_bare_return(&v.source, &stmts, &mut out, &mut seen);
+    run_param_tail_copy_split(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
+    run_param_copy_local_elim(&v.source, body_start, body_end, &stmts, &mut out, &mut seen);
+    run_indexed_struct_array_addu_flip(&v.source, &stmts, &mut out, &mut seen);
 
     out
 }
@@ -1833,5 +2158,47 @@ mod tests {
         let out = by_family(src, "define_addr_to_extern_array");
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("extern u8 D_802288C0[];\n"));
+    }
+
+    #[test]
+    fn nested_if_and_chain_splits_three_way_and() {
+        let src = "void f(s32 a, s32 b) {\n    if (a == 0 && b != 2 && b >= 3) {\n        g();\n    }\n}\n";
+        let out = by_family(src, "nested_if_and_chain");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("if (a == 0) if (b != 2) if (b >= 3) {"));
+    }
+
+    #[test]
+    fn nonvoid_bare_return_drops_return_expr() {
+        let src = "s32 f(s32 v) {\n    return v;\n}\n";
+        let out = by_family(src, "nonvoid_bare_return");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("return;"));
+    }
+
+    #[test]
+    fn param_tail_copy_split_copies_arg1_for_tail_if() {
+        let src = "void f(s32 arg0, s32 arg1) {\n    g(arg1);\n    if (arg1 < 0) {\n        h(arg1);\n    }\n}\n";
+        let out = by_family(src, "param_tail_copy_split");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("s32 __p_tail = arg1;"));
+        assert!(out[0].contains("if (__p_tail < 0)"));
+    }
+
+    #[test]
+    fn param_copy_local_elim_uses_arg0_directly() {
+        let src = "void f(char *arg0) {\n    char *s1;\n    s1 = arg0;\n    g(*s1);\n}\n";
+        let out = by_family(src, "param_copy_local_elim");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("g(*arg0);"));
+        assert!(!out[0].contains("s1 = arg0;"));
+    }
+
+    #[test]
+    fn indexed_struct_array_addu_flip_rewrites_stride_offset() {
+        let src = "u8 f(u8 *saved, s32 j) {\n    return saved[j * 0x510 + 0xB3];\n}\n";
+        let out = by_family(src, "indexed_struct_array_addu_flip");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("->items[j].f"));
     }
 }
