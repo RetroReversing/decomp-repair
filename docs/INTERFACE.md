@@ -79,6 +79,16 @@ Four subcommands take ordinary arguments instead of the line protocol:
   `ms` as `python -m decomprepair --json` did). Families whose input is missing are skipped (`needs asm`); a family the
   library has no answer for (`ni`: the original read those arguments its own way) is reported as `handed back`.
 
+## A caller's router: `diff_gated_repairs`
+
+`diff_gated_repairs.proposals(source, name, header, arch, toolchain, rows, asm, flags[, max_bytes])` is decompdecomp's
+router from a measured MIPS difference (`rows`, `[marker, target, candidate]` triples) to the families worth compiling,
+as its Deep Permuter's saved-draft and draft-restart passes call it (no jump tables, resolver or game data). It moves here
+path by path: it answers `[(family, source)]` where the whole path is here (non-MIPS, an ungated toolchain, IDO 7.1) and
+`ni` where it is not yet, so the caller keeps its own router there. `diff_gated_repairs.covers(arch, toolchain)` says
+which without rows; `diff_gated_repairs.measured_prefix(...)` (same arguments) is the part every gated toolchain shares
+(the three measured families and the KMC block), for differential tests.
+
 ## The registry
 
 `registry::declared()` (Rust) lists every repair with the fields of the Python `registry.declared()`: `needs` are the
