@@ -24,6 +24,10 @@
 //! the halfword in the pointer's own register. The test that parts them is a fence, not the game's C. One caller needed
 //! the base read plainly and the fence clearing the base instead.
 //!
+//! An address helper already written (a saved best stepped from this family) whose result is not seeded gets the seed,
+//! alone and with the fence: a caller that keeps the rebased pointer across a run of field copies took the seed to put
+//! it in a register before the copies' address temporaries (55 to 0 with the fence).
+//!
 //! Measured with a GBA game's `old_agbcc -mthumb-interwork -O2`: a family of small callers went from 100-605 to 20-270 with the value
 //! helpers; the address helper took the 20s and a 225 on to 10, and the fence took the 10s to exact.
 
@@ -500,6 +504,67 @@ fn parted(source: &[char], clean: &[char]) -> Option<Vec<char>> {
     Some(edit(source, &[(found[0].unwrap(), found[1].unwrap(), cs(&fenced(&element, &pointer, &base)))]))
 }
 
+/// An address helper already in the source (an earlier child, or a saved best) whose result is assigned to a local
+/// that nothing seeds: the same calls with `v = 0;` first. The local is then referenced before the block that holds
+/// the call's join, so cse keeps it as the canonical copy of the helper's result (cse.c `make_regs_eqv`), and once flow
+/// drops the dead seed it lives in that block alone: local-alloc gives it a register before the block's address
+/// temporaries, where the unseeded result is a global pseudo coloured after them. Measured on a GBA game's
+/// `old_agbcc -mthumb-interwork -O2` caller that copies twelve words after the rebase: 55 to 10 seeded, and 0 with the
+/// fence (`parted`) as well. With `open`, the caller's one-statement `do { } while (0);` fences (an earlier search's
+/// weights for the unseeded allocation) are opened in the same child: with the seed and the fence the one around the first copy cost the match (95, 0 opened).
+fn reseeded(source: &[char], clean: &[char], open: bool) -> Option<Vec<char>> {
+    let helper = re(r"static\s+inline\s+(\w+)\s*\*\s*(\w+)\s*\(\s*\1\s*\*\s*\*\s*\w+\s*,\s*u32\s*\*\s*\w+\s*\)\s*\{");
+    let found = finditer(&helper, clean, 0, clean.len()).into_iter().next()?;
+    let name = text(group(clean, &found, 2));
+    let calls = re(&format!(r"\b([A-Za-z_]\w*)\s*=\s*(?:\(\s*[A-Za-z_]\w*\s*\**\s*\)\s*)?\b{name}\s*\("));
+    let mut edits: Vec<Edit> = vec![];
+    for m in finditer(&calls, clean, found[1].unwrap(), clean.len()) {
+        let target = text(group(clean, &m, 1));
+        let at = m[0].unwrap();
+        // Only a call that starts its statement, and whose local is not seeded on the statement before.
+        let before = tight(&text(&clean[..at]));
+        if !(before.ends_with(';') || before.ends_with('{') || before.ends_with('}')) {
+            continue;
+        }
+        if before.ends_with(&format!(";{target}=0;")) || before.ends_with(&format!("{{{target}=0;")) {
+            continue;
+        }
+        edits.push((at, at, cs(&format!("{target} = 0;\n    "))));
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    if open {
+        // After the helper's body: its own weighted read of the base stays.
+        let mut depth = 0i32;
+        let mut body_end = None;
+        for (i, c) in clean.iter().enumerate().skip(found[1].unwrap() - 1) {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        body_end = Some(i + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let fences = re(r"do\s*\{\s*([^{};]*;)\s*\}\s*while\s*\(\s*0\s*\)\s*;");
+        let opened: Vec<Edit> = finditer(&fences, clean, body_end?, clean.len())
+            .iter()
+            .filter(|m| edits.iter().all(|(at, _, _)| *at < m[0].unwrap() || *at >= m[1].unwrap()))
+            .map(|m| (m[0].unwrap(), m[1].unwrap(), source[m[2].unwrap()..m[3].unwrap()].to_vec()))
+            .collect();
+        if opened.is_empty() {
+            return None;
+        }
+        edits.extend(opened);
+    }
+    Some(edit(source, &edits))
+}
+
 /// The two arguments of a call, split at the top-level comma.
 fn split_arguments(s: &str) -> Option<(&str, &str)> {
     let mut depth = 0i32;
@@ -660,6 +725,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             out.push(child);
         }
     }
+    for open in [false, true] {
+        if let Some(child) = reseeded(source, clean, open) {
+            out.extend(parted(&child, &blank(&child)));
+            out.push(child);
+        }
+    }
     out.truncate(LIMIT);
     out.into_iter().map(|child| (cs(FAMILY), child)).collect()
 }
@@ -739,6 +810,28 @@ mod tests {
         assert!(out[1].contains("static inline u16 *resolve_entry(u16 **slot, u32 *anchor) {\n"), "{}", out[1]);
         assert!(out[1].contains("    x = resolve_entry((u16 **)&D_TABLE, (u32 *)&D_BASE);\n"), "{}", out[1]);
         assert!(out[3].contains("    x = 0;\n    x = resolve_entry("), "{}", out[3]);
+    }
+
+    #[test]
+    fn seeds_an_address_helper_already_written() {
+        let helper = weighted("u16", "resolve_entry");
+        let body = "void f(Rec *r) {\n    u16 *e;\n\n    e = resolve_entry((u16 **)&D_TABLE, (u32 *)&D_BASE);\n    r->m0 = e->m5C;\n}\n";
+        let out = children(&format!("{helper}{body}"));
+        assert_eq!(out.len(), 3, "{out:?}");
+        // The fence alone, then the seed with the fence, then the seed alone.
+        assert!(out[0].contains("if ((u32)entry & 0x10000) entry = 0;") && !out[0].contains("e = 0;"), "{}", out[0]);
+        assert!(out[1].contains("if ((u32)entry & 0x10000) entry = 0;") && out[1].contains("    e = 0;\n    e = resolve_entry("), "{}", out[1]);
+        assert_eq!(out[2], format!("{helper}{}", body.replace("    e = resolve", "    e = 0;\n    e = resolve")));
+        // Already seeded: nothing to add.
+        let seeded = body.replace("    e = resolve", "    e = 0;\n    e = resolve");
+        assert_eq!(children(&format!("{helper}{seeded}")).len(), 1);
+        // A search's one-statement fence in the caller is opened in a child of its own; the helper's weight stays.
+        let fenced = body.replace("    r->m0 = e->m5C;\n", "    do { r->m4 = r->m8; } while (0);\n    r->m0 = e->m5C;\n");
+        let out = children(&format!("{helper}{fenced}"));
+        assert_eq!(out.len(), 5, "{out:?}");
+        assert!(out[3].contains("    e = 0;\n") && out[3].contains("    r->m4 = r->m8;\n") && !out[3].contains("do { r->m4"), "{}", out[3]);
+        assert!(out[3].contains("if ((u32)entry & 0x10000) entry = 0;") && out[3].contains("do { base = *anchor; } while (0);"), "{}", out[3]);
+        assert!(out[4].contains("    e = 0;\n") && !out[4].contains("do { r->m4") && !out[4].contains("0x10000"), "{}", out[4]);
     }
 
     #[test]
