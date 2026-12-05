@@ -10,8 +10,12 @@
 //! because without symbols the plain store is folded into an add and scores far worse (550 against 25): the two edits
 //! only pay off together.
 //!
+//! The cast's pointee may itself be a pointer (`*(u16 **)0x03003E1C`, m2c's spelling of a table pointer the game kept
+//! in work RAM): the symbol is declared with that pointer type, so the same word is read the same way.
+//!
 //! Children: every work-RAM address (`0x02xxxxxx`, `0x03xxxxxx`) read or written through `*(T *)` as its symbol; and the
-//! same with each single-use copy stored to one of them written into the store.
+//! same with each single-use copy stored to one of them written into the store. An address the source reads at two types,
+//! or already declares at another, is not one declared global and stays as it was.
 //!
 //! Measured with a GBA game's `old_agbcc -mthumb-interwork -O2`: a 32-instruction leaf setting two work-RAM words before
 //! six calls went 25 -> 0 with the second child (symbols alone 25; the copy inlined alone 550).
@@ -128,12 +132,18 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         return vec![];
     };
     let clean = &part.clean;
-    let pattern = re(r"\*\s*\(\s*((?:volatile\s+)?(?:s32|u32|s16|u16|s8|u8|int|short|char|f32))\s*\*\s*\)\s*0x(0[23][0-9A-Fa-f]{6})\b");
+    // The cast: `T *` with `T` a scalar (or m2c's unknown words), or any named type behind at least one more star.
+    let pattern = re(concat!(
+        r"\*\s*\(\s*((?:volatile\s+)?(?:(?:s32|u32|s16|u16|s8|u8|int|short|char|f32|M2C_UNK(?:8|16|32)?)\b",
+        r"|(?:(?:struct|union|unsigned|signed|const)\s+)?[A-Za-z_]\w*\b(?=\s*(?:(?:volatile|const)\s*)?\*\s*(?:(?:volatile|const)\s*)?\*))",
+        r"(?:\s*\*(?:\s*(?:volatile|const)\b)?)*?)\s*\*\s*\)\s*0x(0[23][0-9A-Fa-f]{6})\b",
+    ));
+    let whole = text(source);
     let mut symbols: BTreeMap<String, String> = BTreeMap::new();
     let mut clash = vec![];
-    let mut swaps: Vec<Edit> = vec![];
+    let mut found: Vec<(String, Edit)> = vec![];
     for m in finditer(&pattern, clean, part.opening, part.end) {
-        let kind = text(group(clean, &m, 1));
+        let kind = text(group(clean, &m, 1)).trim().to_string();
         let sym = format!("D_{}", text(group(clean, &m, 2)).to_uppercase());
         if let Some(seen) = symbols.get(&sym) {
             if tight(seen) != tight(&kind) {
@@ -141,21 +151,34 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
         }
         symbols.entry(sym.clone()).or_insert(kind);
-        swaps.push((m[0].unwrap(), m[1].unwrap(), cs(&sym)));
+        found.push((sym.clone(), (m[0].unwrap(), m[1].unwrap(), cs(&sym))));
     }
-    // An address read at two types is not one declared global.
-    if swaps.is_empty() || !clash.is_empty() {
+    // An address read at two types is not one declared global, and neither is one the source declares otherwise.
+    let mut declared = vec![];
+    for (sym, kind) in &symbols {
+        let existing = re(&format!(r"\bextern\s+([^;(){{}}]*?)\b{sym}\b\s*([^;]*);"));
+        let all: Vec<char> = whole.chars().collect();
+        for m in finditer(&existing, &all, 0, all.len()) {
+            if tight(&text(group(&all, &m, 1))) == tight(kind) && text(group(&all, &m, 2)).trim().is_empty() {
+                declared.push(sym.clone());
+            } else {
+                clash.push(sym.clone());
+            }
+        }
+    }
+    symbols.retain(|sym, _| !clash.contains(sym));
+    let swaps: Vec<Edit> = found.into_iter().filter(|(sym, _)| symbols.contains_key(sym)).map(|(_, e)| e).collect();
+    if swaps.is_empty() {
         return vec![];
     }
     let mut line = start;
     while line > 0 && source[line - 1] != '\n' {
         line -= 1;
     }
-    let whole = text(source);
     let declarations: String = symbols
         .iter()
-        .filter(|(sym, _)| !whole.contains(&format!(" {sym};")) && !whole.contains(&format!("*{sym};")))
-        .map(|(sym, kind)| format!("extern {kind} {sym};\n"))
+        .filter(|(sym, _)| !declared.contains(sym))
+        .map(|(sym, kind)| format!("extern {kind}{}{sym};\n", if kind.ends_with('*') { "" } else { " " }))
         .collect();
     let mut first = swaps.clone();
     if !declarations.is_empty() {
@@ -216,6 +239,31 @@ mod tests {
     fn keeps_declared_symbols_and_copies_read_again() {
         let out = children("extern u16 D_02001234;\nvoid f(u16 *p) {\n    u16 t;\n    t = *p;\n    *(u16 *)0x02001234 = t;\n    p[1] = t;\n}\n");
         assert_eq!(out, vec!["extern u16 D_02001234;\nvoid f(u16 *p) {\n    u16 t;\n    t = *p;\n    D_02001234 = t;\n    p[1] = t;\n}\n"]);
+    }
+
+    #[test]
+    fn names_pointer_words_with_their_pointer_type() {
+        let out = children("struct Node;\nvoid f(s32 x) {\n    u16 *p;\n    p = *(u16 **)0x03003E1C;\n    if (*(u16 **)0x03003E1C != 0) {\n        g(**(u16 **)0x03003E1C, p);\n    }\n    *(void * *)0x03000010 = p;\n    h(*(struct Node ***)0x02000020, *(M2C_UNK **)0x03000024, x);\n}\n");
+        assert_eq!(
+            out,
+            vec!["struct Node;\nextern struct Node **D_02000020;\nextern void *D_03000010;\nextern M2C_UNK *D_03000024;\nextern u16 *D_03003E1C;\n\nvoid f(s32 x) {\n    u16 *p;\n    p = D_03003E1C;\n    if (D_03003E1C != 0) {\n        g(*D_03003E1C, p);\n    }\n    D_03000010 = p;\n    h(D_02000020, D_03000024, x);\n}\n"]
+        );
+    }
+
+    #[test]
+    fn writes_a_staged_pointer_into_its_store() {
+        let out = children("void f(u16 **q) {\n    u16 *t;\n    t = *q;\n    *(u16 **)0x03003E1C = t;\n}\n");
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[1], "extern u16 *D_03003E1C;\n\nvoid f(u16 **q) {\n    D_03003E1C = *q;\n}\n");
+    }
+
+    #[test]
+    fn keeps_an_address_read_two_ways_and_names_the_others() {
+        // The clashing address stays a cast; a symbol the source declares at another type does too.
+        let out = children("extern s32 D_03000040;\nvoid f(void) {\n    g(*(s32 *)0x03000000, *(u16 **)0x03000000);\n    h(*(u16 **)0x03000040, *(u16 **)0x03000044);\n}\n");
+        assert_eq!(out, vec!["extern s32 D_03000040;\nextern u16 *D_03000044;\n\nvoid f(void) {\n    g(*(s32 *)0x03000000, *(u16 **)0x03000000);\n    h(*(u16 **)0x03000040, D_03000044);\n}\n"]);
+        // A named type read by value is not a scalar word.
+        assert!(children("void f(void) {\n    g(*(Pair *)0x03000000);\n}\n").is_empty());
     }
 
     #[test]
