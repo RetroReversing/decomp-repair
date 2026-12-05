@@ -1,0 +1,36 @@
+{
+ "origin": "modgen:volatile_slot_demotion_repairs:0",
+ "function": "f",
+ "source": "void f(s32 n)\n{\n    struct {\n        f32 a, b;\n        u8 pad8[8];\n        volatile u8 result;\n        u8 padD0[4];\n        u8 volatile buffer;\n        s32 stray;\n    } L;\n    s32 i;\n    L.result = ;\n    L.buffer = &L.b;\n    use(L.buffer);\n}\n",
+ "header": "",
+ "arch": null,
+ "asm": null,
+ "flags": null,
+ "expected": [
+  {
+   "family": "allocation_lever",
+   "module": "allocation_lever_repairs",
+   "source": "void f(s32 n)\n{\n    struct {\n        f32 a, b;\n        u8 pad8[8];\n        s32 stray;\n        volatile u8 result;\n        u8 padD0[4];\n        u8 volatile buffer;\n    } L;\n    s32 i;\n    L.result = ;\n    L.buffer = &L.b;\n    use(L.buffer);\n}\n"
+  },
+  {
+   "family": "allocation_lever",
+   "module": "allocation_lever_repairs",
+   "source": "void f(s32 n)\n{\n    struct {\n        f32 a, b;\n        u8 pad8[8];\n    s32 i;\n        volatile u8 result;\n        u8 padD0[4];\n        u8 volatile buffer;\n        s32 stray;\n    } L;\n    L.result = ;\n    L.buffer = &L.b;\n    use(L.buffer);\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "void f(s32 n)\n{\n    { long long phantom_wide = n; }\n    struct {\n        f32 a, b;\n        u8 pad8[8];\n        volatile u8 result;\n        u8 padD0[4];\n        u8 volatile buffer;\n        s32 stray;\n    } L;\n    s32 i;\n    L.result = ;\n    L.buffer = &L.b;\n    use(L.buffer);\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "void f(s32 n)\n{\n    { unsigned long long phantom_wide = n; }\n    struct {\n        f32 a, b;\n        u8 pad8[8];\n        volatile u8 result;\n        u8 padD0[4];\n        u8 volatile buffer;\n        s32 stray;\n    } L;\n    s32 i;\n    L.result = ;\n    L.buffer = &L.b;\n    use(L.buffer);\n}\n"
+  },
+  {
+   "family": "void_tail_call",
+   "module": "scheduling_repairs",
+   "source": "void f(s32 n)\n{\n    struct {\n        f32 a, b;\n        u8 pad8[8];\n        volatile u8 result;\n        u8 padD0[4];\n        u8 volatile buffer;\n        s32 stray;\n    } L;\n    s32 i;\n    L.result = ;\n    L.buffer = &L.b;\n    \nreturn (void)use(L.buffer);\n}\n"
+  }
+ ]
+}

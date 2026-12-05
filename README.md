@@ -44,7 +44,11 @@ command line. Both take a function name and its arguments in one wire format; [d
 describes it, the ABI and a Python `ctypes` example.
 
 ```bash
-decomprepair list                      # the registered repair modules
+decomprepair list                      # the modules with REPAIR_META (Rust-only repairs)
+decomprepair registry                  # every declared repair as JSON, one object per line (1,487)
+decomprepair registry --problems       # what would stop a caller from running one (none today)
+decomprepair propose f.c --function f [--header h.h] [--arch mips] [--asm f.s] [--flags "-O2 -g"] [--out DIR] [--json]
+decomprepair run abs_idiom f.c --function f --asm f.s   # one declared repair
 decomprepair --version
 printf 'abs_idiom.negates\tu:/* 1 */ negu $v0, $a0\n' | decomprepair
 # true
@@ -52,6 +56,13 @@ printf 'abs_idiom.negates\tu:/* 1 */ negu $v0, $a0\n' | decomprepair
 
 The command line reads `name<TAB>arg<TAB>arg...` lines on stdin and writes one JSON line per input, `null` when the
 function has no answer.
+
+`registry` lists what a caller can run and what each repair needs; `propose` calls every `*_repairs` family with only the
+inputs it asks for and prints one proposal per file or as JSON (`python -m decomprepair` did this). It never compiles.
+From Rust: `registry::declared()`, `registry::run(module, &Context)` and `propose::propose(&Given, only)`; the ABI answers
+`__registry__.all` (every repair) and `__registry__.rust_only`. The repairs ported from Python are described by
+`src/registry_data.rs`, generated once from the last Python commit (tag `python-final`); a Rust-only module describes itself
+with `REPAIR_META`. Repairs from other sources (the JSON rules) join the list with `registry::register_extra`.
 
 From Rust, call a module directly (`decomprepair_core::modules::abs_idiom::variants(...)`) or through
 `decomprepair_core::modules::dispatch(name, args)`.

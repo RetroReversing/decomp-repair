@@ -1,0 +1,1110 @@
+[
+ {
+  "module": "clean_rewrite",
+  "function": "count",
+  "source": "s32 count(s32 n)\n{\n  s32 i;\n  i = 0;\n  if (i < n)\n  {\n    do\n    {\n      i += 1;\n    }\n    while (i < n);\n  }\n  return i;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "clean_rewrite_structure",
+    "source": "s32 count(s32 n)\n{\n  s32 i;\n  i = 0;\n  while (i < n)\n  {\n      i += 1;\n    \n  }\n  return i;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "deref_compound_store",
+  "function": "f",
+  "source": "void f(int *p) {\n    s->f[2] = -2 - s->f[2];\n    (*p) = q->y ^ (*p);\n    *p = (*p << x) << 1;\n    *p = (s32)*p & -2;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "deref_compound_store",
+    "source": "void f(int *p) {\n    s->f[2] = -2 - s->f[2];\n    (*p) = q->y ^ (*p);\n    *p = (*p << x) << 1;\n    *p &= -2;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "scan_loop_while",
+  "function": "find_range",
+  "source": "\nvoid find_range(u32 address, s32 *out)\n{\n  s32 found;\n  u32 i;\n  void *entry;\n  i = 0;\n  if ((address < ((u32) (*((u32 *) (((char *) (&gRanges)) + 0x0))))) || ((found = 0U < 0x20, ((((u32) (*((u32 *) (((char *) (&gRanges)) + 8)))) < address) != 0))))\n  {\n    do\n    {\n      for (;;)\n      {\n        i += 1;\n        entry = (void *) (i * 0x10);\n        entry = (void *) (((char *) entry) + ((s32) (&gRanges)));\n        if (address <= (((u32) (*((u32 *) (((char *) entry) + 0x0)))) - 1))\n        {\n          continue;\n        }\n        break;\n      }\n    }\n    while (((u32) (*((u32 *) (((char *) entry) + 8)))) < address);\n    found = i < 0x20;\n  }\n  *out = found;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "scan_loop_while",
+    "source": "\ntypedef struct { u32 f0; u8 pad4[4]; u32 f8; u8 padC[4]; } ScanEntry;\nvoid find_range(u32 address, s32 *out)\n{\n  s32 found;\n  u32 i;\n  void *entry;\n  i = 0;\n  while (address < ((ScanEntry *) &gRanges)[i].f0 || ((ScanEntry *) &gRanges)[i].f8 < address)\n  {\n      i++;\n  }\n  found = i < 0x20;\n  *out = found;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "word_symbol_array_index",
+  "function": "func_80011000",
+  "source": "extern s32 D_A;\nextern s32 D_B;\nextern M2C_UNK D_C;\nvoid func_80011000(s32 i) {\n    s32 t;\n    t = i * 4;\n    v = *(u8 *)((i << 2) + &D_A);\n    w = *((t * 4) + &D_B);\n    use((i * 4) + &D_A);\n    report((i * 0x32) + &D_C);\n}\n",
+  "header": "/* hdr */",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "word_symbol_array_index",
+    "source": "extern s32 D_A[];\nextern s32 D_B[];\nextern M2C_UNK D_C;\nvoid func_80011000(s32 i) {\n    s32 t;\n    t = i * 4;\n    v = *(u8 *)&D_A[i];\n    w = D_B[t];\n    use(&D_A[i]);\n    report(((i * 0x32) + (u8 *)&D_C));\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "later_arm_tail_else",
+  "function": "f",
+  "source": "s32 f(struct P *p, s32 *out, s32 size, s32 total) {\n    s32 kind;\n    s32 dead2;\n    s32 ret;\n    s32 live;\n    s32 b;\n    setup();\n    do {\n    kind = p->kind;\n    if (kind == 0) {\n        goto block_4;\n    }\n    \n    } while (0);\n    live = 5;\n    if (kind == 1) {\n        B();\nblock_4:\n    ;\n    }\n    return 0;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "later_arm_tail_else",
+    "source": "s32 f(struct P *p, s32 *out, s32 size, s32 total) {\n    s32 kind;\n    s32 dead2;\n    s32 ret;\n    s32 live;\n    s32 b;\n    setup();\n    \n    kind = p->kind;\n    if (kind == 0) {\n        ;\n    } else\n    \n    \n    if (kind == 1) {\n        B();\n    ;\n    }\n    return 0;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "loaded_pointee_width",
+  "function": "f",
+  "source": "s32 f(u8 *rec, s32 i) {\n    s32 n;\n    return *(int *)(*(int *)rec);\n    n += 2 * *(s32 *)*(s32 *)rec;\n    return *(s32 *)(*(s16 *)rec);\n    g(*((s32 *) (*((s32 *) (rec + 0x14)))));\n}",
+  "header": "",
+  "arch": null,
+  "asm": "lw $v0, 0x14($a0)\nlw $v1, 0($v0)\nlb $s1, 0x0($v0)",
+  "flags": [],
+  "expected": [
+   {
+    "family": "loaded_pointee_width",
+    "source": "s32 f(u8 *rec, s32 i) {\n    s32 n;\n    return *(s8 *)(*(int *)rec);\n    n += 2 * *(s8 *)*(s32 *)rec;\n    return *(s8 *)(*(s16 *)rec);\n    g(*((s8 *) (*((s32 *) (rec + 0x14)))));\n}"
+   },
+   {
+    "family": "loaded_pointee_width",
+    "source": "s32 f(u8 *rec, s32 i) {\n    s32 n;\n    return *(s8 *)(*(int *)rec);\n    n += 2 * *(s32 *)*(s32 *)rec;\n    return *(s32 *)(*(s16 *)rec);\n    g(*((s32 *) (*((s32 *) (rec + 0x14)))));\n}"
+   },
+   {
+    "family": "loaded_pointee_width",
+    "source": "s32 f(u8 *rec, s32 i) {\n    s32 n;\n    return *(int *)(*(int *)rec);\n    n += 2 * *(s8 *)*(s32 *)rec;\n    return *(s32 *)(*(s16 *)rec);\n    g(*((s32 *) (*((s32 *) (rec + 0x14)))));\n}"
+   },
+   {
+    "family": "loaded_pointee_width",
+    "source": "s32 f(u8 *rec, s32 i) {\n    s32 n;\n    return *(int *)(*(int *)rec);\n    n += 2 * *(s32 *)*(s32 *)rec;\n    return *(s8 *)(*(s16 *)rec);\n    g(*((s32 *) (*((s32 *) (rec + 0x14)))));\n}"
+   },
+   {
+    "family": "loaded_pointee_width",
+    "source": "s32 f(u8 *rec, s32 i) {\n    s32 n;\n    return *(int *)(*(int *)rec);\n    n += 2 * *(s32 *)*(s32 *)rec;\n    return *(s32 *)(*(s16 *)rec);\n    g(*((s8 *) (*((s32 *) (rec + 0x14)))));\n}"
+   }
+  ]
+ },
+ {
+  "module": "shared_result_scratch",
+  "function": "f",
+  "source": "void f(void) {\n    Obj* second;\n    Obj * third;\n    first = alloc();\n    if (first != NULL) {\n        use(&first);\n    }\n    second = make();\n    if (second) {\n        second->kind = 1;\n    }\n    third = alloc();\n    if (third != 0) {\n        third->kind = 1;\n    }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "shared_result_scratch",
+    "source": "void f(void) {\n    Obj*shared_result;\n    first = alloc();\n    if (first != NULL) {\n        use(&first);\n    }\n    shared_result = make();\n    if (shared_result) {\n        shared_result->kind = 1;\n    }\n    shared_result = alloc();\n    if (shared_result != 0) {\n        shared_result->kind = 1;\n    }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "masked_while_counter_for",
+  "function": "f",
+  "source": "void f(void) {\n    s32 i;\n    i = 0;\n    while (1) {\n        x = (u32) (i & 0xff);\n        foo(T[i]);\n        i++;\n        if ((s32) (u32) (i & 0xff) >= 6) { break; }\n    }\n    if (x >= 2) { foo(); }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "masked_while_counter_for",
+    "source": "void f(void) {\n    u8 i;\n    for (i = 0; i < 6; i++)\n    {\n        foo(T[i]);\n    }\n    if (i >= 2) { foo(); }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "fence_edge_move",
+  "function": "f",
+  "source": "void f(char *p, int c)\n{\n    int x;\n    do { x = y + 1; *((int *) (p + 0x34)) = 0; *((short *) (p + 0x10)) = 0x1000; } while (1);\n    h(p, 2);\n    a[i] = b;\n    do{ *((short *) (p + 0x10)) = 0x1000;\n    { g(3); }\n    if (c) { g(1); } else { g(2); }\n    g(1); }while (0);\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "fence_edge_out",
+    "source": "void f(char *p, int c)\n{\n    int x;\n    do { x = y + 1; *((int *) (p + 0x34)) = 0; *((short *) (p + 0x10)) = 0x1000; } while (1);\n    h(p, 2);\n    a[i] = b;\n    do{ *((short *) (p + 0x10)) = 0x1000;\n    { g(3); }\n    if (c) { g(1); } else { g(2); } }while (0); g(1);\n}\n"
+   },
+   {
+    "family": "fence_edge_out",
+    "source": "void f(char *p, int c)\n{\n    int x;\n    do { x = y + 1; *((int *) (p + 0x34)) = 0; *((short *) (p + 0x10)) = 0x1000; } while (1);\n    h(p, 2);\n    a[i] = b;\n    *((short *) (p + 0x10)) = 0x1000; do{\n    { g(3); }\n    if (c) { g(1); } else { g(2); }\n    g(1); }while (0);\n}\n"
+   },
+   {
+    "family": "fence_edge_in",
+    "source": "void f(char *p, int c)\n{\n    int x;\n    do { x = y + 1; *((int *) (p + 0x34)) = 0; *((short *) (p + 0x10)) = 0x1000; } while (1);\n    h(p, 2);\n    do{ a[i] = b; *((short *) (p + 0x10)) = 0x1000;\n    { g(3); }\n    if (c) { g(1); } else { g(2); }\n    g(1); }while (0);\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "flag_local_negated_mask",
+  "function": "f",
+  "source": "void f(int a, int b) {\n    a0->flags &= -(a[i] != b[j]);\n    v &= - (a) ;\n    a0->flags &=- (x == 3);\n    a0->flags &= -(i++ < 4)\n\n    int flag;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "flag_local_negated_mask",
+    "source": "void f(int a, int b) {\n    a0->{ s32 flag2 = a[i] != b[j]; flags &= -flag2; }\n    v &= - (a) ;\n    a0->flags &=- (x == 3);\n    a0->flags &= -(i++ < 4)\n\n    int flag;\n}\n"
+   },
+   {
+    "family": "flag_local_negated_mask",
+    "source": "void f(int a, int b) {\n    a0->flags &= -(a[i] != b[j]);\n    v &= - (a) ;\n    a0->{ s32 flag2 = x == 3; flags &= -flag2; }\n    a0->flags &= -(i++ < 4)\n\n    int flag;\n}\n"
+   },
+   {
+    "family": "flag_local_negated_mask",
+    "source": "void f(int a, int b) {\n    a0->{ s32 flag2 = a[i] != b[j]; flags &= -flag2; }\n    v &= - (a) ;\n    a0->{ s32 flag2 = x == 3; flags &= -flag2; }\n    a0->flags &= -(i++ < 4)\n\n    int flag;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "guard_load_before_overwrite",
+  "function": "func_80001234",
+  "source": "void func_80001234(s32 arg0) {\n\n\t++self->rec->age;\n    self->rec->age = 0x10;\n    if (self->rec->wait > 3) {\n        bar();\n    }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "guard_load_before_overwrite",
+    "source": "void func_80001234(s32 arg0) {\n    int guard_value0;\n\n\t++self->rec->age;\n    guard_value0 = (int) self->rec->wait;\n    self->rec->age = 0x10;\n    if (guard_value0 > 3) {\n        bar();\n    }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "pointer_walk_to_index",
+  "function": "func_80021060",
+  "source": "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))\nextern s32 count;\nextern void *table;\n\ns32 func_80021060(s32 arg0, f32 arg1) {\n    s32 var_a2;\n    s32 var_a1;\n    void *var_v1;\n\n    var_a2 = 0;\n    var_a1 = 0;\n    if (count > 0) {\n        var_v1 = table;\n        do {\n            var_a2 += 1;\n            if (M2C_FIELD(var_v1, s32 *, 0x14) == arg0) {\n                var_a1 += 1;\n                M2C_FIELD(var_v1, f32 *, 0) = arg1 + M2C_FIELD(var_v1, f32 *, 0x60);\n            }\n            var_v1 += 0x13C;\n        } while (var_a2 < count);\n    }\n    return var_a1;\n}\n",
+  "header": "typedef s32 M2C_UNK;",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "pointer_walk_to_index",
+    "source": "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))\nextern s32 count;\nextern void *table;\n\ns32 func_80021060(s32 arg0, f32 arg1) {\n    s32 var_a2;\n    s32 var_a1;\n    void *var_v1;\n\n    var_a2 = 0;\n    var_a1 = 0;\n    if (count > 0) {\n        var_v1 = table;\n        do {\n            var_a2 += 1;\n            if (M2C_FIELD(var_v1, s32 *, (var_a2 - 1) * 0x13C + 0x14) == arg0) {\n                var_a1 += 1;\n                M2C_FIELD(var_v1, f32 *, (var_a2 - 1) * 0x13C) = arg1 + M2C_FIELD(var_v1, f32 *, (var_a2 - 1) * 0x13C + 0x60);\n            }\n        } while (var_a2 < count);\n    }\n    return var_a1;\n}\n"
+   },
+   {
+    "family": "pointer_walk_to_index",
+    "source": "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))\nextern s32 count;\nextern void *table;\n\ns32 func_80021060(s32 arg0, f32 arg1) {\n    s32 var_a2;\n    s32 var_a1;\n    void *var_v1;\n\n    var_a2 = 0;\n    var_a1 = 0;\n    if (count > 0) {\n        var_v1 = table;\n        do {\n            if (M2C_FIELD(var_v1, s32 *, var_a2 * 0x13C + 0x14) == arg0) {\n                var_a1 += 1;\n                M2C_FIELD(var_v1, f32 *, var_a2 * 0x13C) = arg1 + M2C_FIELD(var_v1, f32 *, var_a2 * 0x13C + 0x60);\n            }\n            var_a2 += 1;\n        } while (var_a2 < count);\n    }\n    return var_a1;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "shared_decrement_in_place",
+  "function": "func_80001234",
+  "source": "void func_80001234(s32 arg0)\n{\n    s32 n;\n    s32 m;\n    u32 t[8];\n    n = foo();\n    t[0] = n - 1 + 0x20U;\n    t[2] = n - 1 + 0x80000000;\n    t[4] = n - 1 + 4;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "shared_decrement_in_place",
+    "source": "void func_80001234(s32 arg0)\n{\n    s32 n;\n    s32 m;\n    u32 t[8];\n    n = foo();\n    n--;\n        t[0] = n + 0x20U;\n    t[2] = n + 0x80000000;\n    t[4] = n + 4;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "float_literal_call_inline",
+  "function": "func",
+  "source": "void func(s32 a, s32 b) {\n    f32 f_0;\n    f32 f_1;\n    f_0 =\n        -2.25f;\n    func_80001000(f_0, arg0);\n    f_0 = 1.0f;\n    gfx_cmd(f_0);\n    f_1 = -2.25f;\n    gfx_cmd(f_1);\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "float_literal_call_inline",
+    "source": "void func(s32 a, s32 b) {\n    f32 f_0;\n    f32 f_1;\n    func_80001000(-2.25f, arg0);\n    f_0 = 1.0f;\n    gfx_cmd(f_0);\n    f_1 = -2.25f;\n    gfx_cmd(f_1);\n}\n"
+   },
+   {
+    "family": "float_literal_call_inline",
+    "source": "void func(s32 a, s32 b) {\n    f32 f_0;\n    f32 f_1;\n    f_0 =\n        -2.25f;\n    func_80001000(f_0, arg0);\n    gfx_cmd(1.0f);\n    f_1 = -2.25f;\n    gfx_cmd(f_1);\n}\n"
+   },
+   {
+    "family": "float_literal_call_inline",
+    "source": "void func(s32 a, s32 b) {\n    f32 f_0;\n    f32 f_1;\n    f_0 =\n        -2.25f;\n    func_80001000(f_0, arg0);\n    f_0 = 1.0f;\n    gfx_cmd(f_0);\n    gfx_cmd(-2.25f);\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "repeated_run_scopes",
+  "function": "func_80001234",
+  "source": "s32 func_80001234(s32 arg0) {\n    if (c) {\n    slot = get_slot();\n    slot = get_slot();\n    obj->f = 0xFF;\n    y = 2;\n    slot = get_slot();\n    y = 2;\n    obj->f = 0xFF;\n    k(1);\n    z = 9;\n    slot = get_slot();\n    }\n    else {\n    slot = get_slot();\n    slot = get_slot();\n    obj->f = 0xFF;\n    y = 2;\n    slot = get_slot();\n    y = 2;\n    obj->f = 0xFF;\n    k(1);\n    z = 9;\n    slot = get_slot();\n    }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "repeated_run_scopes",
+    "source": "s32 func_80001234(s32 arg0) {\n    if (c) {\n    do {\nslot = get_slot();\n} while (0);\n    do {\nslot = get_slot();\n    obj->f = 0xFF;\n    y = 2;\n} while (0);\n    do {\nslot = get_slot();\n    y = 2;\n    obj->f = 0xFF;\n    k(1);\n    z = 9;\n} while (0);\n    do {\nslot = get_slot();\n} while (0);\n    }\n    else {\n    slot = get_slot();\n    slot = get_slot();\n    obj->f = 0xFF;\n    y = 2;\n    slot = get_slot();\n    y = 2;\n    obj->f = 0xFF;\n    k(1);\n    z = 9;\n    slot = get_slot();\n    }\n}\n"
+   },
+   {
+    "family": "repeated_run_scopes",
+    "source": "s32 func_80001234(s32 arg0) {\n    if (c) {\n    slot = get_slot();\n    slot = get_slot();\n    obj->f = 0xFF;\n    y = 2;\n    slot = get_slot();\n    y = 2;\n    obj->f = 0xFF;\n    k(1);\n    z = 9;\n    slot = get_slot();\n    }\n    else {\n    do {\nslot = get_slot();\n} while (0);\n    do {\nslot = get_slot();\n    obj->f = 0xFF;\n    y = 2;\n} while (0);\n    do {\nslot = get_slot();\n    y = 2;\n    obj->f = 0xFF;\n    k(1);\n    z = 9;\n} while (0);\n    do {\nslot = get_slot();\n} while (0);\n    }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "cursor_deref_index",
+  "function": "fn",
+  "source": "void fn(s32 count, void *a0) {\n    void **p;\n    char *t4;\n    s32 *t5;\n    s32 i;\n    t4 = ((char *) &flags) - 1;\n    t5 = (s32 *) &other; t5 = 0;\n    p = (void **) (((char *) &table4) - 0x10);\n    i = 0;\n    do {\n        if (*p == NULL) { make(i); use(*p); t4[0] &= ~(1 << i); t4[-1] &= ~(1 << i); }\n        r = *t5;\n        i += 1;\n        p += 1;\n    } while (count > i);\n    p = NULL;\n}\n",
+  "header": "s32 table4;\n",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "cursor_deref_index",
+    "source": "void fn(s32 count, void *a0) {\n    void **p;\n    s32 *t5;\n    s32 i;\n    t5 = (s32 *) &other; t5 = 0;\n    p = (void **) (((char *) &table4) - 0x10);\n    i = 0;\n    do {\n        if (p[i] == NULL) { make(i); use(p[i]); (((char *) &flags) - 1)[0] &= ~(1 << i); (((char *) &flags) - 1)[-1] &= ~(1 << i); }\n        r = *t5;\n        i += 1;\n    } while (count > i);\n    p = NULL;\n}\n"
+   },
+   {
+    "family": "cursor_deref_index",
+    "source": "void fn(s32 count, void *a0) {\n    void **p;\n    char *t4;\n    s32 *t5;\n    s32 i;\n    t4 = ((char *) &flags) - 1;\n    t5 = (s32 *) &other; t5 = 0;\n    p = (void **) (((char *) &table4) - 0x10);\n    i = 0;\n    do {\n        if (p[i] == NULL) { make(i); use(p[i]); t4[0] &= ~(1 << i); t4[-1] &= ~(1 << i); }\n        r = *t5;\n        i += 1;\n    } while (count > i);\n    p = NULL;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "narrow_return_compare",
+  "function": "spawn",
+  "source": "signed char *h();\n\nvoid spawn(void) {\n  signed int b;\n  if (10 < (b - 2)) go();\n  \n  g(b - 1);\n  if ((temp_a0 + 1) < 0x5EU) go();\n}\n\nvoid func_80001000(void) {\n  int b, a;\n  arg0 return - <  \n}\n\nchar randomIntBelow();\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "narrow_return_compare",
+    "source": "signed char *h();\n\nvoid spawn(void) {\n  signed int b;\n  if (b >= 13) go();\n  \n  g(b - 1);\n  if ((temp_a0 + 1) < 0x5EU) go();\n}\n\nvoid func_80001000(void) {\n  int b, a;\n  arg0 return - <  \n}\n\nchar randomIntBelow();\n"
+   }
+  ]
+ },
+ {
+  "module": "join_tail_arm_inline",
+  "function": "f",
+  "source": "extern s32 gTable[];\nextern s32 D_a;\nextern s32 D_b;\nextern void *gState;\nvoid f(void *p, s32 i, s32 flag)\n{\n  void *row;\n  s32 value;\n  s32 low;\n  if (i != 0) {\n    row = *(void **)((s8 *)p + 8);\n    value = gTable[i];\n    low = *(u8 *)((s8 *)gState + 0x30);\n  } else {\n    if (flag & 1) {\n      row = *(void **)((s8 *)p + 8);\n      value = sizeof(D_a);\n      low = *(u8 *)((s8 *)row + 0x13);\n    } else {\n      row = *(void **)((s8 *)p + 8);\n      value = D_b;\n      low = *(u8 *)((s8 *)row + 0x13);\n    }\n  }\n  *(s32 *)((s8 *)row + 0x10) = (value & ~0xFF) | low;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "join_tail_arm_inline",
+    "source": "extern s32 gTable[];\nextern s32 D_a;\nextern s32 D_b;\nextern void *gState;\nvoid f(void *p, s32 i, s32 flag)\n{\n  void *row;\n  if (i != 0) {\n    row = *(void **)((s8 *)p + 8);\n    *(s32 *)((s8 *)row + 0x10) = ((gTable[i]) & ~0xFF) | (*(u8 *)((s8 *)gState + 0x30));\n  } else {\n    if (flag & 1) {\n      row = *(void **)((s8 *)p + 8);\n      *(s32 *)((s8 *)row + 0x10) = ((sizeof(D_a)) & ~0xFF) | (*(u8 *)((s8 *)row + 0x13));\n    } else {\n      row = *(void **)((s8 *)p + 8);\n      *(s32 *)((s8 *)row + 0x10) = (D_b & ~0xFF) | (*(u8 *)((s8 *)row + 0x13));\n    }\n  }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "stack_argument_value",
+  "function": "func_80001234",
+  "source": "s32 g(s32, void *, f32, f32);\nvoid func_80001234(void *p, s32 i) {\n    s32 sp10;\n\n    if (cond) {\n    sp10 = arg1 + 2;\n    g(i, p, x, y);\n    }\n    sp10 = 0.0f;\n    g(i, p, x, y);\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": "/* 10 */  sw  $t0, 0x10($sp)\n  j 4\n/* 14 */  jal        g\n/* 18 */  nop\n/* 10 */  sw  $t0, 16($sp)\n/* 14 */  jal        g\n/* 18 */  nop\n/* 10 */  sw  $t0, 0x10($sp)\n  nop\n/* 14 */  jal        g\n/* 18 */  nop\n",
+  "flags": [],
+  "expected": [
+   {
+    "family": "stack_argument_value",
+    "source": "s32 g(s32, void *, f32, f32, s32);\nvoid func_80001234(void *p, s32 i) {\n\n    if (cond) {\n    g(i, p, x, y, arg1 + 2);\n    }\n    g(i, p, x, y, 0.0f);\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "switch_if_chain",
+  "function": "func_80001234",
+  "source": "void func_80001234(s32 a) {\n    // switch (a)\n    switch (obj->state)\n{\n        case -1:\n            for (;;) { break; }\n            break;\n        case 3:\n            foo();\n            break;\n        case 0x10:\n            { z = 1; }\n            break;\n    }\n    x = 1;\n    switch(tbl[i]){\n        case 0x10:\n            { z = 1; }\n            break;\n        case 1:\n            foo();\n            break;\n    }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "switch_if_chain",
+    "source": "void func_80001234(s32 a) {\n    // switch (a)\n    switch (obj->state)\n{\n        case -1:\n            for (;;) { break; }\n            break;\n        case 3:\n            foo();\n            break;\n        case 0x10:\n            { z = 1; }\n            break;\n    }\n    x = 1;\n    if (tbl[i] == 0x10) { { z = 1; } } else if (tbl[i] == 1) { foo(); }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "guard_loop_table_pointer",
+  "function": "f",
+  "source": "extern struct Foo tab[];\nextern s32 D_80107040;\ns32 f(Obj *o, Rec *p, s32 *a)\n{\n    if (a) {\n        s32 i;\n        u8 *p;\n        if (D_80107040 & 0x4000) {\n            while (i < 4) {\n                a[i] = xtab[i];\n                a[i] = tab[i].x;\n                a[i] = tab[j];\n            }\n        } else {\n            while (i < 4) {\n                a[i] = tab[i];\n            }\n        }\n    }\n    return a[0];\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "guard_loop_table_pointer",
+    "source": "extern struct Foo tab[];\nextern s32 D_80107040;\ns32 f(Obj *o, Rec *p, s32 *a)\n{\n    if (a) {\n        s32 i;\n        u8 *p;\n        struct Foo *tp = tab;\n        if (D_80107040 & 0x4000) {\n            while (i < 4) {\n                a[i] = xtab[i];\n                a[i] = tp[i].x;\n                a[i] = tp[j];\n            }\n        } else {\n            while (i < 4) {\n                a[i] = tab[i];\n            }\n        }\n    }\n    return a[0];\n}\n"
+   },
+   {
+    "family": "guard_loop_table_pointer",
+    "source": "extern struct Foo tab[];\nextern s32 D_80107040;\ns32 f(Obj *o, Rec *p, s32 *a)\n{\n    if (a) {\n        struct Foo *tp = tab;\n        s32 i;\n        u8 *p;\n        if (D_80107040 & 0x4000) {\n            while (i < 4) {\n                a[i] = xtab[i];\n                a[i] = tp[i].x;\n                a[i] = tp[j];\n            }\n        } else {\n            while (i < 4) {\n                a[i] = tab[i];\n            }\n        }\n    }\n    return a[0];\n}\n"
+   },
+   {
+    "family": "guard_loop_table_pointer",
+    "source": "extern struct Foo tab[];\nextern s32 D_80107040;\ns32 f(Obj *o, Rec *p, s32 *a)\n{\n    if (a) {\n        s32 i;\n        u8 *p;\n        struct Foo *tp = tab;\n        if (D_80107040 & 0x4000) {\n            while (i < 4) {\n                a[i] = xtab[i];\n                a[i] = tab[i].x;\n                a[i] = tab[j];\n            }\n        } else {\n            while (i < 4) {\n                a[i] = tp[i];\n            }\n        }\n    }\n    return a[0];\n}\n"
+   },
+   {
+    "family": "guard_loop_table_pointer",
+    "source": "extern struct Foo tab[];\nextern s32 D_80107040;\ns32 f(Obj *o, Rec *p, s32 *a)\n{\n    if (a) {\n        struct Foo *tp = tab;\n        s32 i;\n        u8 *p;\n        if (D_80107040 & 0x4000) {\n            while (i < 4) {\n                a[i] = xtab[i];\n                a[i] = tab[i].x;\n                a[i] = tab[j];\n            }\n        } else {\n            while (i < 4) {\n                a[i] = tp[i];\n            }\n        }\n    }\n    return a[0];\n}\n"
+   },
+   {
+    "family": "guard_loop_table_pointer",
+    "source": "extern struct Foo tab[];\nextern s32 D_80107040;\ns32 f(Obj *o, Rec *p, s32 *a)\n{\n    if (a) {\n        s32 i;\n        u8 *p;\n        if (D_80107040 & 0x4000) {\n            struct Foo *tp = tab;\n            while (i < 4) {\n                a[i] = xtab[i];\n                a[i] = tp[i].x;\n                a[i] = tp[j];\n            }\n        } else {\n            while (i < 4) {\n                a[i] = tab[i];\n            }\n        }\n    }\n    return a[0];\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "repeated_block_order_swap",
+  "function": "func_80001234",
+  "source": "#define FOO 1\nvoid func_80001234(void) {\n    x = y * 2; \n    c = 1;\n    x == x + 1;\n    b = b;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "repeated_block_order_swap_one",
+    "source": "#define FOO 1\nvoid func_80001234(void) {\n    c = 1;\n    x = y * 2; \n    x == x + 1;\n    b = b;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "m2c_value_temporaries",
+  "function": "func_80018000",
+  "source": "void func_80018000(S *p, int *counts, int w, int flag) {\n    s32 temp_a0;\n    s32 temp_v1;\n    temp_a0 = w;\n    temp_v1 = counts[temp_a0];\n    use(temp_v1);\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "m2c_value_temporaries_readback",
+    "source": "void func_80018000(S *p, int *counts, int w, int flag) {\n    use(counts[w]);\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "shared_value_inline",
+  "function": "f",
+  "source": "void f(s32 i, s32 a, s32 *p) {\n    u32 temp_v0;\n    s32 temp_a0;\n    s32 temp_v1;\n    int temp_t0;\n    u8 temp_t1;\n    s32 other;\n    s32 x;\n    s32 y;\n    temp_v0 = 0x10;\n    temp_a0 = i;\n    temp_v1 = i << 2;\n    temp_t0 = i >> 1;\n    temp_t1 = i;\n    x = *(s32 *)(temp_v0 + names);\n    x = *(s32 *)(temp_a0 + names);\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "shared_value_inline",
+    "source": "void f(s32 i, s32 a, s32 *p) {\n    s32 temp_v1;\n    int temp_t0;\n    u8 temp_t1;\n    s32 other;\n    s32 x;\n    s32 y;\n    temp_v1 = i << 2;\n    temp_t0 = i >> 1;\n    temp_t1 = i;\n    x = *(s32 *)(0x10 + names);\n    x = *(s32 *)(i + names);\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "consecutive_postincrement",
+  "function": "f",
+  "source": "int z;\nvoid f(u8 *q) {\n    y = *q;\n    q[1] = z; q += 2;\n    q[0] = v0;\n    q += 1;\n}",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "consecutive_postincrement",
+    "source": "int z;\nvoid f(u8 *q) {\n    y = *q++;\n    *q++ = z;\n    q[0] = v0;\n    q += 1;\n}"
+   },
+   {
+    "family": "consecutive_postincrement",
+    "source": "int z;\nvoid f(u8 *q) {\n    y = *q;\n    q[1] = z; q += 2;\n    *q++ = v0;\n}"
+   }
+  ]
+ },
+ {
+  "module": "stride_typed_arrays",
+  "function": "func_8000C000",
+  "source": "/* \u00e9 */\nextern M2C_UNK gTotals;\nextern M2C_UNK gFlags;\nextern M2C_UNK gExtra;\nextern M2C_UNK gColors;\nextern char gChars[];\nextern s32 gWords;\nvoid func_8000C000(void *self) {\n    M2C_UNK *var_v0;\n    s32 *temp_v1;\n    s32 index;\n\n    index = M2C_FIELD(self, u8 *, 2);\n    M2C_FIELD(self, u8 *, 4) = *(u8 *)(index + &gColors);\n    M2C_FIELD(self, u8 *, 5) = M2C_FIELD((index + &gColors), u8 *, 1);\n    *((index * 4) + &gWords) = *(index + gChars);\n    switch (index) {\n    case 0:\n        *((M2C_FIELD(self, u8 *, 0) * 4) + &gTotals) = 6;\n        var_v0 = &gFlags;\nblock_1:\n        *(M2C_FIELD(self, u8 *, 0) + var_v0) = 1;\n        break;\n    case 1:\n        temp_v1 = (M2C_FIELD(self, u8 *, 0) * 4) + &gTotals;\n        *temp_v1 += 0x64;\n        var_v0 = &gExtra;\n        goto block_1;\n    }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "stride_typed_symbol_arrays",
+    "source": "/* \u00e9 */\nextern s32 gTotals[];\nextern u8 gFlags[];\nextern u8 gExtra[];\nextern u8 gColors[];\nextern u8 gChars[];\nextern s32 gWords[];\nvoid func_8000C000(void *self) {\n    s32 *temp_v1;\n    s32 index;\n\n    index = M2C_FIELD(self, u8 *, 2);\n    M2C_FIELD(self, u8 *, 4) = gColors[index];\n    M2C_FIELD(self, u8 *, 5) = gColors[index + 1];\n    gWords[index] = gChars[index];\n    switch (index) {\n    case 0:\n        gTotals[M2C_FIELD(self, u8 *, 0)] = 6;\n        gFlags[M2C_FIELD(self, u8 *, 0)] = 1;\n        break;\n    case 1:\n        gTotals[M2C_FIELD(self, u8 *, 0)] += 0x64;\n        gExtra[M2C_FIELD(self, u8 *, 0)] = 1; break;\n    }\n}\n"
+   },
+   {
+    "family": "stride_typed_symbol_arrays",
+    "source": "/* \u00e9 */\nextern s32 gTotals[];\nextern s8 gFlags[];\nextern s8 gExtra[];\nextern s8 gColors[];\nextern s8 gChars[];\nextern s32 gWords[];\nvoid func_8000C000(void *self) {\n    s32 *temp_v1;\n    s32 index;\n\n    index = M2C_FIELD(self, u8 *, 2);\n    M2C_FIELD(self, u8 *, 4) = *(u8 *)(&gColors[index]);\n    M2C_FIELD(self, u8 *, 5) = M2C_FIELD((&gColors[index]), u8 *, 1);\n    gWords[index] = gChars[index];\n    switch (index) {\n    case 0:\n        gTotals[M2C_FIELD(self, u8 *, 0)] = 6;\n        gFlags[M2C_FIELD(self, u8 *, 0)] = 1;\n        break;\n    case 1:\n        gTotals[M2C_FIELD(self, u8 *, 0)] += 0x64;\n        gExtra[M2C_FIELD(self, u8 *, 0)] = 1; break;\n    }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "load_sum_split",
+  "function": "func_80001000",
+  "source": "void func_80001000(void) {\np = s->field;\n\nv = p + off;\n    unsigned int idx;\n    u8 *v;\n    v = *(s32 *)(base + 0x3C);\n    q = v + off;\n    q = *(s32 *)(base + 0x3C);     p = q + 0x20;\n    register int p;\n    temp_v0 = a->b->c + p;\n}\nvoid other(void) {\nq = s->field + q + 4;\n}\n",
+  "header": "",
+  "arch": "mips",
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "load_sum_split",
+    "source": "void func_80001000(void) {\np = s->field;\n\nv = p + off;\n    unsigned int idx;\n    u8 *v;\n    q = *(s32 *)(base + 0x3C);\n    q += off;\n    q = *(s32 *)(base + 0x3C);     p = q + 0x20;\n    register int p;\n    temp_v0 = a->b->c + p;\n}\nvoid other(void) {\nq = s->field + q + 4;\n}\n"
+   },
+   {
+    "family": "load_sum_split",
+    "source": "void func_80001000(void) {\np = s->field;\n\nv = p + off;\n    unsigned int idx;\n    u8 *v;\n    v = *(s32 *)(base + 0x3C);\n    q = v + off;\n    p = *(s32 *)(base + 0x3C);\n    p += 0x20;\n    register int p;\n    temp_v0 = a->b->c + p;\n}\nvoid other(void) {\nq = s->field + q + 4;\n}\n"
+   },
+   {
+    "family": "load_sum_split",
+    "source": "void func_80001000(void) {\np = s->field;\n\nv = p + off;\n    unsigned int idx;\n    u8 *v;\n    q = *(s32 *)(base + 0x3C);\n    q += off;\n    p = *(s32 *)(base + 0x3C);\n    p += 0x20;\n    register int p;\n    temp_v0 = a->b->c + p;\n}\nvoid other(void) {\nq = s->field + q + 4;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "literal_weight_depth",
+  "function": "tick",
+  "source": "void tick(u8 *arg0, s32 arg1) {\n    s32 i;\n    u8 *p;\n\n    for (i = 0; i < 7; i++) {\n        p = arg0 + i * 16;\n        if (arg1 != 0) {\n            *(f32 *)(p + 4) = (1.0f - *(f32 *)(p + 4)) * *(f32 *)(p + 8) + *(f32 *)(p + 4);\n        }\n        *(f32 *)(p + 12) = 0.0f;\n    }\n    *(f32 *)(arg0 + 4) = 2.0f;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "literal_weight_depth",
+    "source": "void tick(u8 *arg0, s32 arg1) {\n    s32 i;\n    u8 *p;\n\n    for (i = 0; i < 7; i++) {\n        p = arg0 + i * 16;\n        if (arg1 != 0) {\n            do { do { *(f32 *)(p + 4) = (1.0f - *(f32 *)(p + 4)) * *(f32 *)(p + 8) + *(f32 *)(p + 4); } while (0); } while (0);\n        }\n        *(f32 *)(p + 12) = 0.0f;\n    }\n    *(f32 *)(arg0 + 4) = 2.0f;\n}\n"
+   },
+   {
+    "family": "literal_weight_depth",
+    "source": "void tick(u8 *arg0, s32 arg1) {\n    s32 i;\n    u8 *p;\n\n    for (i = 0; i < 7; i++) {\n        p = arg0 + i * 16;\n        if (arg1 != 0) {\n            do { do { do { *(f32 *)(p + 4) = (1.0f - *(f32 *)(p + 4)) * *(f32 *)(p + 8) + *(f32 *)(p + 4); } while (0); } while (0); } while (0);\n        }\n        *(f32 *)(p + 12) = 0.0f;\n    }\n    *(f32 *)(arg0 + 4) = 2.0f;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "byte_flag_chain",
+  "function": "update",
+  "source": "void update(Out *out, s32 idx, s32 on, s32 n)\n{\n  u8 v;\n  int bonus;\n  s32 s1;\n  s32 t2;\n  s32 one;\n  s1 = 0;\n  bonus = 0;\n  if (n) {\n    bonus = bonus_table[n].first;\n  }\n  s1 = (u16) bonus != 0;\n  v = out[idx].a;\n  if (on + 1) v |= 8;\n  if (on) one = 1; else if (!on) one = 1; else one = 0;\n  out[(unsigned long long) idx].a = v;\n  if (!one) return;\n  v = out[idx].b;\n  s1 = (v >> 2) & 1; t2 = s1 ^ ((v >> 3) & 1);\n  out[idx].b = t2;\n}\n",
+  "header": "typedef unsigned char u8;\ntypedef unsigned short u16;\ntypedef signed int s32;\ntypedef struct { u8 first; u8 pad[3]; } Bonus;\ntypedef struct { u8 a; u8 b; } Out;\nextern Bonus bonus_table[];\n",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "guarded_or_compound",
+    "source": "void update(Out *out, s32 idx, s32 on, s32 n)\n{\n  u8 v;\n  int bonus;\n  s32 s1;\n  s32 t2;\n  s32 one;\n  s1 = 0;\n  bonus = 0;\n  if (n) {\n    bonus = bonus_table[n].first;\n  }\n  s1 = (u16) bonus != 0;\n  out[idx].a |= (on + 1) ? 8 : 0;\n  if (on) one = 1; else if (!on) one = 1; else one = 0;\n  if (!one) return;\n  v = out[idx].b;\n  s1 = (v >> 2) & 1; t2 = s1 ^ ((v >> 3) & 1);\n  out[idx].b = t2;\n}\n"
+   },
+   {
+    "family": "cast_read_narrow",
+    "source": "void update(Out *out, s32 idx, s32 on, s32 n)\n{\n  u8 v;\n  u16 bonus;\n  s32 s1;\n  s32 t2;\n  s32 one;\n  s1 = 0;\n  bonus = 0;\n  if (n) {\n    bonus = bonus_table[n].first;\n  }\n  s1 = (u16) bonus != 0;\n  v = out[idx].a;\n  if (on + 1) v |= 8;\n  if (on) one = 1; else if (!on) one = 1; else one = 0;\n  out[(unsigned long long) idx].a = v;\n  if (!one) return;\n  v = out[idx].b;\n  s1 = (v >> 2) & 1; t2 = s1 ^ ((v >> 3) & 1);\n  out[idx].b = t2;\n}\n"
+   },
+   {
+    "family": "dead_scratch_web_split",
+    "source": "void update(Out *out, s32 idx, s32 on, s32 n)\n{\n  u8 v;\n  u8 v_web;\n  int bonus;\n  s32 s1;\n  s32 t2;\n  s32 one;\n  s1 = 0;\n  bonus = 0;\n  if (n) {\n    bonus = bonus_table[n].first;\n  }\n  s1 = (u16) bonus != 0;\n  v = out[idx].a;\n  if (on + 1) v |= 8;\n  if (on) one = 1; else if (!on) one = 1; else one = 0;\n  out[(unsigned long long) idx].a = v;\n  if (!one) return;\n  v_web = out[idx].b;\n  s1 = (v_web >> 2) & 1; t2 = s1 ^ ((v_web >> 3) & 1);\n  out[idx].b = t2;\n}\n"
+   },
+   {
+    "family": "dead_scratch_web_split",
+    "source": "void update(Out *out, s32 idx, s32 on, s32 n)\n{\n  u8 v;\n  int bonus;\n  s32 s1;\n  s32 s1_web;\n  s32 t2;\n  s32 one;\n  s1 = 0;\n  bonus = 0;\n  if (n) {\n    bonus = bonus_table[n].first;\n  }\n  s1 = (u16) bonus != 0;\n  v = out[idx].a;\n  if (on + 1) v |= 8;\n  if (on) one = 1; else if (!on) one = 1; else one = 0;\n  out[(unsigned long long) idx].a = v;\n  if (!one) return;\n  v = out[idx].b;\n  s1_web = (v >> 2) & 1; t2 = s1_web ^ ((v >> 3) & 1);\n  out[idx].b = t2;\n}\n"
+   },
+   {
+    "family": "byte_flag_chain",
+    "source": "void update(Out *out, s32 idx, s32 on, s32 n)\n{\n  u8 v;\n  u8 v_web;\n  u16 bonus;\n  s32 s1;\n  s32 s1_web;\n  s32 t2;\n  s32 one;\n  s1 = 0;\n  bonus = 0;\n  if (n) {\n    bonus = bonus_table[n].first;\n  }\n  s1 = (u16) bonus != 0;\n  out[idx].a |= (on + 1) ? 8 : 0;\n  if (on) one = 1; else if (!on) one = 1; else one = 0;\n  if (!one) return;\n  v_web = out[idx].b;\n  s1_web = (v_web >> 2) & 1; t2 = s1_web ^ ((v_web >> 3) & 1);\n  out[idx].b = t2;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "scan_postinc_while",
+  "function": "func_80004000",
+  "source": "s32 func_80004000(const unsigned char *p0, u8 *p1) {\n    s32 i = 0, n = 0, m = 0;\n    while (*(signed char *)p0 != 0) {\n        p0++;\n        n += 1;\n\n\n        m += 1;\n    }\n    while (*(char *)p1 != 0) {\n        p1 = p1 + 1;\n        n += 1;\n\n\n        m += 1;\n    }\n    end: return n;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "scan_postinc_while",
+    "source": "s32 func_80004000(const unsigned char *p0, u8 *p1) {\n    s32 i = 0, n = 0, m = 0;\n    while (*(signed char *)p0++ != 0) {\n        n += 1;\n\n        m += 1;\n    }\n    while (*(char *)p1 != 0) {\n        p1 = p1 + 1;\n        n += 1;\n\n\n        m += 1;\n    }\n    end: return n;\n}\n"
+   },
+   {
+    "family": "scan_postinc_while",
+    "source": "s32 func_80004000(const unsigned char *p0, u8 *p1) {\n    s32 i = 0, n = 0, m = 0;\n    while (*(signed char *)p0 != 0) {\n        p0++;\n        n += 1;\n\n\n        m += 1;\n    }\n    while (*(char *)p1++ != 0) {\n        n += 1;\n\n        m += 1;\n    }\n    end: return n;\n}\n"
+   },
+   {
+    "family": "scan_postinc_while",
+    "source": "s32 func_80004000(const unsigned char *p0, u8 *p1) {\n    s32 i = 0, n = 0, m = 0;\n    while (*(signed char *)p0++ != 0) {\n        n += 1;\n\n        m += 1;\n    }\n    while (*(char *)p1++ != 0) {\n        n += 1;\n\n        m += 1;\n    }\n    end: return n;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "stepped_cursor_index",
+  "function": "f",
+  "source": "extern u32 D_800B283C[];\nvoid f(u32 c, u32 *out)\n{\n  u32 *q;\n  u32 i;\n  u32 k;\n  i = 0;\n  k = 0;\n  if (c != 0) {\n    u32 off = 0;\n    q = D_800B283C;\n    do {\n      if (*q == c) {\n        do {\n          out[k] = i;\n          i++;\n          off += 4;\n          q++;\n          k++;\n        } while (D_800B283C[k] == c);\n      }\n      i *= 2;\n      c++;\n    } while (*(s16 *)((char *)D_800B283C + off) != 0);\n  }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "stepped_cursor_index",
+    "source": "extern u32 D_800B283C[];\nvoid f(u32 c, u32 *out)\n{\n  u32 *q;\n  u32 i;\n  u32 k;\n  i = 0;\n  k = 0;\n  if (c != 0) {\n    do {\n      if (D_800B283C[k] == c) {\n        do {\n          out[k] = i;\n          i++;\n          k++;\n        } while (D_800B283C[k] == c);\n      }\n      i *= 2;\n      c++;\n    } while (*(s16 *)((char *)D_800B283C + (k << 2)) != 0);\n  }\n}\n"
+   },
+   {
+    "family": "stepped_cursor_index",
+    "source": "extern u32 D_800B283C[];\nvoid f(u32 c, u32 *out)\n{\n  u32 *q;\n  u32 i;\n  u32 k;\n  i = 0;\n  k = 0;\n  if (c != 0) {\n    u32 off = 0;\n    do {\n      if (D_800B283C[k] == c) {\n        do {\n          out[k] = i;\n          i++;\n          off += 4;\n          k++;\n        } while (D_800B283C[k] == c);\n      }\n      i *= 2;\n      c++;\n    } while (*(s16 *)((char *)D_800B283C + off) != 0);\n  }\n}\n"
+   },
+   {
+    "family": "stepped_cursor_index",
+    "source": "extern u32 D_800B283C[];\nvoid f(u32 c, u32 *out)\n{\n  u32 *q;\n  u32 i;\n  u32 k;\n  i = 0;\n  k = 0;\n  if (c != 0) {\n    q = D_800B283C;\n    do {\n      if (*q == c) {\n        do {\n          out[k] = i;\n          i++;\n          q++;\n          k++;\n        } while (D_800B283C[k] == c);\n      }\n      i *= 2;\n      c++;\n    } while (*(s16 *)((char *)D_800B283C + (k << 2)) != 0);\n  }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "stack_locals_one_array",
+  "function": "f",
+  "source": "void f(s32 arg0, s32 arg1) {\n    u32 sp1C[3];\n    s32 sp28;\n    M2C_UNK32 sp2C;\n\n    sp1C[2] = arg0;\n    sp28 = 0x40;\n    k(sp28);\n    sp2C = 0x40;\n    k(sp2C);\n    g(sp1C);\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "stack_locals_one_array",
+    "source": "void f(s32 arg0, s32 arg1) {\n    s32 sp1C[5];\n\n    sp1C[2] = arg0;\n    sp1C[3] = 0x40;\n    k(sp1C[3]);\n    sp1C[4] = 0x40;\n    k(sp1C[4]);\n    g(sp1C);\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "stack_array_access_width",
+  "function": "func_80001234",
+  "source": "void func_80001234(void) {\n    s8 sp20[0x98];\n    x = *( sp20 + (i * 4));\n    x = *(sp20 + (a + b) + 1);\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": "lw $v0, 0x10($sp)\nsw $v0, 0x10($sp)\nlw$ $v0, 0x10($sp)\nlw $v0, 0x10($sp)",
+  "flags": [],
+  "expected": [
+   {
+    "family": "stack_array_access_width",
+    "source": "void func_80001234(void) {\n    s8 sp20[0x98];\n    x = *(s32 *)( sp20 + (i * 4));\n    x = *(sp20 + (a + b) + 1);\n}\n"
+   },
+   {
+    "family": "stack_array_access_width",
+    "source": "void func_80001234(void) {\n    s8 sp20[0x98];\n    x = *( sp20 + (i * 4));\n    x = *(s32 *)(sp20 + (a + b) + 1);\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "split_store_chain",
+  "function": "h",
+  "source": "typedef short s16;\ntypedef unsigned short u16;\ntypedef signed char s8;\ntypedef int s32;\ns32 h(void *voice, s32 a) {\n    s32 value;\n    s32 result;\n\n    { value = a + 1; }\n    { value = M2C_FIELD((a * 8), s32 *, 0x18); }\n    { result = M2C_FIELD(voice, s32 *, 0x44); }\n    { M2C_FIELD(voice, s32 *, 0x80) = value; }\n    { M2C_FIELD(voice, s32 *, 4) = value; }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "split_store_chain",
+    "source": "typedef short s16;\ntypedef unsigned short u16;\ntypedef signed char s8;\ntypedef int s32;\ns32 h(void *voice, s32 a) {\n    s32 value;\n    s32 result;\n\n    value = a + 1;\n    value = M2C_FIELD((a * 8), s32 *, 0x18);\n    result = M2C_FIELD(voice, s32 *, 0x44);\n    M2C_FIELD(voice, s32 *, 4) = M2C_FIELD(voice, s32 *, 0x80) = value;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "switch_arm_tail_hoist",
+  "function": "dispatch",
+  "source": "void dispatch(Ent *e) {\n    s32 i;\n    do {\n        if (e->kind != 0) {\n            switch (e->kind) {\n            case 2:\n                two(e);\n                return;\n                break;\n            case 4: case 104: break;\n            case 418:\n                last(e);\n                goto block_0;\n            }\n        } else {\nblock_0:\n            return;\n        }\n        if (e->kind != 0) {\n            switch (e->kind) {\n            case 2:\n                two(e);\n                i += 1;\n                break;\n            case 4: case 104: break;\n            case 418:\n                last(e);\n                goto block_1;\n            }\n        } else {\nblock_1:\n            i += 1;\n        }\n        if (e->kind != 0) {\n            switch (e->kind) {\n            case 2:\n                two(e);\n                i += 1;\n                break;\n            case 4: case 104: break;\n            case 418:\n                last(e);\n                goto block_2;\n            for (;;) { break; }\n            }\n        } else {\nblock_2:\n            i += 1;\n        }\n        if (e->kind != 0) {\n            switch (e->kind) {\n            case 2:\n                two(e);\n                return;\n                break;\n            case 4: case 104: break;\n            }\n        } else {\n            return;\n        }\n        e++;\n    } while (i != 100);\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": "    beqz $v1, .L80000200\n    slti $v0, $v1, 0x407\n    addiu $v1, $v0, -0x1\n    sltiu $v0, $v1, 0x419\n    beqz $v0, .L80000200\n    jr $v0\n",
+  "flags": [],
+  "expected": [
+   {
+    "family": "switch_arm_tail_hoist",
+    "source": "void dispatch(Ent *e) {\n    s32 i;\n    do {\n        if (e->kind != 0) {\n            switch (e->kind) {\n            case 2:\n                two(e);\n                return;\n                break;\n            case 4: case 104: break;\n            case 418:\n                last(e);\n                goto block_0;\n            }\n        } else {\nblock_0:\n            return;\n        }\n        if (e->kind != 0) {\n            switch (e->kind) {\n            case 2:\n                two(e);\n                break;\n            case 4: case 104: break;\n            case 418:\n                last(e);\n                break;\n            }\n        }\n        i += 1;\n        if (e->kind != 0) {\n            switch (e->kind) {\n            case 2:\n                two(e);\n                i += 1;\n                break;\n            case 4: case 104: break;\n            case 418:\n                last(e);\n                goto block_2;\n            for (;;) { break; }\n            }\n        } else {\nblock_2:\n            i += 1;\n        }\n        if (e->kind != 0) {\n            switch (e->kind) {\n            case 2:\n                two(e);\n                return;\n                break;\n            case 4: case 104: break;\n            }\n        } else {\n            return;\n        }\n        e++;\n    } while (i != 100);\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "identical_run_goto",
+  "function": "func_80001000",
+  "source": "void func_80001000(void) {\n  switch (state) {\n  case 0:\n    state->count = state->count + 1;\n    func_80002000(a, b);\n    flags |= 0x10;\n    gTable[idx] = 0;\n    tmp = *(u8 *) ptr;\n    break;\n    /* x */\n  case 1:\n    if (a == b) {\n      state->count = state->count + 1;\n      func_80002000(a, b);\n      flags |= 0x10;\n      gTable[idx] = 0;\n        tmp = *(u8 *) ptr;\n    }\n    break;\n  }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "identical_run_goto",
+    "source": "void func_80001000(void) {\n  switch (state) {\n  case 0:\n    goto shared_run_1;\n    break;\n    /* x */\n  case 1:\n    if (a == b) {\n      shared_run_1:\n      state->count = state->count + 1;\n      func_80002000(a, b);\n      flags |= 0x10;\n      gTable[idx] = 0;\n        tmp = *(u8 *) ptr;\n    }\n    break;\n  }\n}\n"
+   },
+   {
+    "family": "identical_run_goto",
+    "source": "void func_80001000(void) {\n  switch (state) {\n  case 0:\n    shared_run_1:\n    state->count = state->count + 1;\n    func_80002000(a, b);\n    flags |= 0x10;\n    gTable[idx] = 0;\n    tmp = *(u8 *) ptr;\n    break;\n    /* x */\n  case 1:\n    if (a == b) {\n      goto shared_run_1;\n    }\n    break;\n  }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "gbi_post_increment",
+  "function": "f",
+  "source": "void f(void **arg0, s32 arg1) {\n\tGfx *t;\n\ts32 t1;\n\ts32 t2;\n\ts32 v;\n\ttemp_v0 = *arg0;\n\t*arg0 = temp_v0 + 8;\n\tx = arg1 + 2;\n\tt2 = *arg0;\n\tM2C_FIELD(temp_v0, M2C_UNK **, 4) = (u32) D_80001000;\n\tM2C_FIELD(temp_v0, u32 *, 0) = (s32) (a + 1);\n\tt = *arg0;\n\t*arg0 = t + 8;\n\tv = t1;\n\tM2C_FIELD(t, u32 *, 0) = arg1;\n\tt2 = t1 + 1;\n\tM2C_FIELD(t, s32 *, 4) = (u32) D_80001000;\n\tt1 = arg1;\n\tt = *arg0;\n\t*arg0 = t + 8;\n\tx = (t1) * 3;\n\tv = t1;\n\tM2C_FIELD(t, s32 *, 0) = var_a2 << 2;\n\tM2C_FIELD(t, u32 *, 4) = (s32) (a + 1);\n\tt1 = arg1 + 4;\n\tt = *arg0;\n\t*arg0 = t + 8;\n\tv = t + 1;\n\tx = *arg0;\n\tM2C_FIELD(t, M2C_UNK **, 0) = t2;\n\tM2C_FIELD(t, s32 *, 4) = 0xDE000000;\n}",
+  "header": "} Gfx ;",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "gbi_post_increment",
+    "source": "void f(void **arg0, s32 arg1) {\n\tGfx *t;\n\ts32 t1;\n\ts32 t2;\n\ts32 v;\n\ttemp_v0 = *arg0;\n\t*arg0 = temp_v0 + 8;\n\tx = arg1 + 2;\n\tt2 = *arg0;\n\tM2C_FIELD(temp_v0, M2C_UNK **, 4) = (u32) D_80001000;\n\tM2C_FIELD(temp_v0, u32 *, 0) = (s32) (a + 1);\n\tv = t1;\n\tt2 = t1 + 1;\n\t{ Gfx *_g = (Gfx *)((*(Gfx **)arg0)++); _g->words.w0 = (arg1); _g->words.w1 = (unsigned int)((u32) D_80001000); }\n\tt1 = arg1;\n\tx = (t1) * 3;\n\tv = t1;\n\t{ Gfx *_g = (Gfx *)((*(Gfx **)arg0)++); _g->words.w0 = (var_a2 << 2); _g->words.w1 = (unsigned int)((s32) (a + 1)); }\n\tt1 = arg1 + 4;\n\tt = *arg0;\n\t*arg0 = t + 8;\n\tv = t + 1;\n\tx = *arg0;\n\tM2C_FIELD(t, M2C_UNK **, 0) = t2;\n\tM2C_FIELD(t, s32 *, 4) = 0xDE000000;\n}"
+   }
+  ]
+ },
+ {
+  "module": "address_alias_spelling",
+  "function": "menu",
+  "source": "void menu(void *a, void *b)\n{\n    s32 *p;\n    p = &sFmtName;\n    fmt(a, &D_800D2864->x, 1);\n    s32 *w = &D_800D2858;\n    fmt(a, &D_800D2864, 1);\n    return &D_800D2864;\n    fmt(&D_800D2864, a);\n    fmt(a, &D_800D2864->x, 1);\n    fmt(a, &D_800D2864, look(8));\n}\n",
+  "header": "unsigned  char sFmtName[];\nextern union U D_800D2864;\nextern void D_800D2858[4];\n",
+  "arch": null,
+  "asm": "glabel menu\n lui $a1, %hi(D_800D2864)\n lui $a1, %hi(D_800D28A0)\n lui $a1, %hi(D_800D2858)",
+  "flags": [],
+  "expected": [
+   {
+    "family": "address_alias_spelling",
+    "source": "void menu(void *a, void *b)\n{\n    s32 *p;\n    p = &sFmtName;\n    fmt(a, &D_800D2864->x, 1);\n    s32 *w = &D_800D2858;\n    fmt(a, ((void *) ((u8 *) &D_800D2858 + 0xC)), 1);\n    return &D_800D2864;\n    fmt(((void *) ((u8 *) &D_800D2858 + 0xC)), a);\n    fmt(a, &D_800D2864->x, 1);\n    fmt(a, &D_800D2864, look(8));\n}\n"
+   },
+   {
+    "family": "address_alias_spelling",
+    "source": "void menu(void *a, void *b)\n{\n    s32 *p;\n    p = &sFmtName;\n    fmt(a, &D_800D2864->x, 1);\n    s32 *w = &D_800D2858;\n    fmt(a, &D_800D2864, 1);\n    return &D_800D2864;\n    fmt(((void *) ((u8 *) &D_800D2858 + 0xC)), a);\n    fmt(a, &D_800D2864->x, 1);\n    fmt(a, ((void *) ((u8 *) &D_800D2858 + 0xC)), look(8));\n}\n"
+   },
+   {
+    "family": "address_alias_spelling",
+    "source": "void menu(void *a, void *b)\n{\n    s32 *p;\n    p = &sFmtName;\n    fmt(a, &D_800D2864->x, 1);\n    s32 *w = &D_800D2858;\n    fmt(a, ((void *) ((u8 *) &D_800D2858 + 0xC)), 1);\n    return &D_800D2864;\n    fmt(&D_800D2864, a);\n    fmt(a, &D_800D2864->x, 1);\n    fmt(a, &D_800D2864, look(8));\n}\n"
+   },
+   {
+    "family": "address_alias_spelling",
+    "source": "void menu(void *a, void *b)\n{\n    s32 *p;\n    p = &sFmtName;\n    fmt(a, &D_800D2864->x, 1);\n    s32 *w = &D_800D2858;\n    fmt(a, &D_800D2864, 1);\n    return &D_800D2864;\n    fmt(((void *) ((u8 *) &D_800D2858 + 0xC)), a);\n    fmt(a, &D_800D2864->x, 1);\n    fmt(a, &D_800D2864, look(8));\n}\n"
+   },
+   {
+    "family": "address_alias_spelling",
+    "source": "void menu(void *a, void *b)\n{\n    s32 *p;\n    p = &sFmtName;\n    fmt(a, &D_800D2864->x, 1);\n    s32 *w = &D_800D2858;\n    fmt(a, &D_800D2864, 1);\n    return &D_800D2864;\n    fmt(&D_800D2864, a);\n    fmt(a, &D_800D2864->x, 1);\n    fmt(a, ((void *) ((u8 *) &D_800D2858 + 0xC)), look(8));\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "unaligned_tail_struct_copy",
+  "function": "func_80013000",
+  "source": "extern M2C_UNK D_80001000;\nvoid func_80013000(s32 index) {\n    M2C_UNK32 sp28;\n    s16 sp2C;\n    s8 sp2E;\n\n    sp28 = (s32) M2C_UNALIGNED32(M2C_FIELD(&D_80001000, s32 *, 0));\n    sp2C = M2C_FIELD(&D_80001000, s16 *, 4);\n    take(*(&sp28 + index));\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "unaligned_tail_struct_copy",
+    "source": "extern M2C_UNK D_80001000;\ntypedef struct { char data[6]; } __repair_bytes6;\nvoid func_80013000(s32 index) {\n    __repair_bytes6 sp28;\n    s8 sp2E;\n\n    sp28 = *(__repair_bytes6 *) &D_80001000;\n    take(*((u8 *) &sp28 + index));\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "address_taken_local",
+  "function": "blit",
+  "source": "s32 blit(Img *img, s32 x0)\n{\n    f32 texw;\n    int dtdy;\n    int step;\n\n    texw = img->w + 3;\n    dtdy = img->w + 5;\n    dtdy++;\n    step = img->w + 6;\n    setup(0);\n    switch (img->fmt) {\n    case 16:\n        while (x0 > 0) {\n            GFX(texw, step);\n            GFX(step, texw);\n            GFX(texw, texw);\n            x0 -= 8;\n        }\n        break;\n    case 32:\n        while (x0 > 0) {\n            GFX(texw, step);\n            GFX(step, texw);\n            GFX(texw, texw);\n            x0 -= 4;\n        }\n        break;\n    }\n    return texw;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "address_taken_local",
+    "source": "s32 blit(Img *img, s32 x0)\n{\n    f32 texw;\n    int dtdy;\n    int step;\n\n    (void)&texw;\n    texw = img->w + 3;\n    dtdy = img->w + 5;\n    dtdy++;\n    step = img->w + 6;\n    setup(0);\n    switch (img->fmt) {\n    case 16:\n        while (x0 > 0) {\n            GFX(texw, step);\n            GFX(step, texw);\n            GFX(texw, texw);\n            x0 -= 8;\n        }\n        break;\n    case 32:\n        while (x0 > 0) {\n            GFX(texw, step);\n            GFX(step, texw);\n            GFX(texw, texw);\n            x0 -= 4;\n        }\n        break;\n    }\n    return texw;\n}\n"
+   },
+   {
+    "family": "address_taken_local",
+    "source": "s32 blit(Img *img, s32 x0)\n{\n    f32 texw;\n    int dtdy;\n    int step;\n\n    texw = img->w + 3;\n    dtdy = img->w + 5;\n    dtdy++;\n    (void)&step;\n    step = img->w + 6;\n    setup(0);\n    switch (img->fmt) {\n    case 16:\n        while (x0 > 0) {\n            GFX(texw, step);\n            GFX(step, texw);\n            GFX(texw, texw);\n            x0 -= 8;\n        }\n        break;\n    case 32:\n        while (x0 > 0) {\n            GFX(texw, step);\n            GFX(step, texw);\n            GFX(texw, texw);\n            x0 -= 4;\n        }\n        break;\n    }\n    return texw;\n}\n"
+   },
+   {
+    "family": "address_taken_local",
+    "source": "s32 blit(Img *img, s32 x0)\n{\n    f32 texw;\n    int dtdy;\n    int step;\n\n    (void)&texw;\n    texw = img->w + 3;\n    dtdy = img->w + 5;\n    dtdy++;\n    (void)&step;\n    step = img->w + 6;\n    setup(0);\n    switch (img->fmt) {\n    case 16:\n        while (x0 > 0) {\n            GFX(texw, step);\n            GFX(step, texw);\n            GFX(texw, texw);\n            x0 -= 8;\n        }\n        break;\n    case 32:\n        while (x0 > 0) {\n            GFX(texw, step);\n            GFX(step, texw);\n            GFX(texw, texw);\n            x0 -= 4;\n        }\n        break;\n    }\n    return texw;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "constant_flag_hoist",
+  "function": "func_80001234",
+  "source": "void func_80001234(s32 arg0, s32 arg1)\n{\n    int v;\n    while (n) {\n        if (a) {\n        foo();\n    }\n        while (n) { n--; }\n        if (arg0) v = 2; else if (!arg0) v = 2; else v = 0x10;\n        if (!v) goto L;\n    }\n    return 1;\nL:\n    return 0;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "constant_flag_hoist",
+    "source": "void func_80001234(s32 arg0, s32 arg1)\n{\n    int v;\n    while (n) {\n        if (arg0) v = 2; else if (!arg0) v = 2; else v = 0x10;\n        if (a) {\n        foo();\n    }\n        while (n) { n--; }\n        if (!v) goto L;\n    }\n    return 1;\nL:\n    return 0;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "switch_label_arms",
+  "function": "arms",
+  "source": "typedef int s32;\ntypedef unsigned int u32;\ntypedef unsigned char u8;\ntypedef struct { unsigned char pad[136]; int value; } Rec;\nextern s32 gHits;\nextern s32 gKeep;\n\nvoid arms(void *p, s32 kind, s32 n, s32 on)\n{\n    u32 v;\n    u32 mask;\n    u8 code;\n    s32 flag;\n    s32 kept;\n    kept = 0;\n    switch (kind) {\n    case 1:\n        v = ((Rec *) p)->value;\n        mask = 0xFE1FFFFF;\n        code = 0x2F;\n        goto set_code;\n    case 2:\n        v = ((Rec *) p)->value;\n        mask = 0xFE1FFFFF;\n        code = 0x2C;\n        goto set_code;\n    case 3:\n        v = ((Rec *) p)->value;\n        mask = 0xFE1FFFFF;\n        code = 0x30;\n        set_code:\n        *(u8 *) ((char *) p + 0x82) = code;\n        flag = 0x600000;\n        apply:\n        v &= mask;\n        v |= flag;\n        ((Rec *) p)->value = v;\n        break;\n    case 4:\n        v = ((Rec *) p)->value;\n        mask = 0xFE1FFFFF;\n        kept = 5;\n        *(u8 *) ((char *) p + 0x82) = 0x1E;\n        do {\n            flag = 0x800000;\n            goto apply;\n        } while (0);\n    case 5:\n        *(u8 *) ((char *) p + 0x82) = 9;\n        break;\n    }\n    gKeep = kept;\n    if ((n << 0x18) != 0) {\n        gHits = on;\n    }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "switch_label_arms",
+    "source": "typedef int s32;\ntypedef unsigned int u32;\ntypedef unsigned char u8;\ntypedef struct { unsigned char pad[136]; int value; } Rec;\nextern s32 gHits;\nextern s32 gKeep;\n\nvoid arms(void *p, s32 kind, s32 n, s32 on)\n{\n    u32 v;\n    u32 mask;\n    u8 code;\n    s32 flag;\n    s32 kept;\n    kept = 0;\n    switch (kind) {\n    case 1:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        *(u8 *) ((char *) p + 0x82) = 0x2F;\n        v &= 0xFE1FFFFF;\n        v |= 0x600000;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 2:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        *(u8 *) ((char *) p + 0x82) = 0x2C;\n        v &= 0xFE1FFFFF;\n        v |= 0x600000;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 3:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        *(u8 *) ((char *) p + 0x82) = 0x30;\n        v &= 0xFE1FFFFF;\n        v |= 0x600000;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 4:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        kept = 5;\n        *(u8 *) ((char *) p + 0x82) = 0x1E;\n        v &= 0xFE1FFFFF;\n        v |= 0x800000;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 5:\n        *(u8 *) ((char *) p + 0x82) = 9;\n        break;\n\n}\n    gKeep = kept;\n    if ((n << 0x18) != 0) {\n        gHits = on;\n    }\n}\n"
+   },
+   {
+    "family": "switch_label_arms_scoped",
+    "source": "typedef int s32;\ntypedef unsigned int u32;\ntypedef unsigned char u8;\ntypedef struct { unsigned char pad[136]; int value; } Rec;\nextern s32 gHits;\nextern s32 gKeep;\n\nvoid arms(void *p, s32 kind, s32 n, s32 on)\n{\n    int n_flag;\n    u32 v;\n    u32 mask;\n    u8 code;\n    s32 flag;\n    s32 kept;\n    kept = 0;\n    switch (kind) {\n    case 1:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        *(u8 *) ((char *) p + 0x82) = 0x2F;\n        v &= 0xFE1FFFFF;\n        v |= 0x600000;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 2:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        *(u8 *) ((char *) p + 0x82) = 0x2C;\n        v &= 0xFE1FFFFF;\n        v |= 0x600000;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 3:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        *(u8 *) ((char *) p + 0x82) = 0x30;\n        v &= 0xFE1FFFFF;\n        v |= 0x600000;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 4:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        kept = 5;\n        *(u8 *) ((char *) p + 0x82) = 0x1E;\n        v &= 0xFE1FFFFF;\n        v |= 0x800000;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 5:\n        *(u8 *) ((char *) p + 0x82) = 9;\n        break;\n\n}\n    gKeep = kept;\n    do { n_flag = n << 0x18; } while (0);\n    if (n_flag != 0) {\n        gHits = on;\n    }\n}\n"
+   },
+   {
+    "family": "switch_label_arms_mixed",
+    "source": "typedef int s32;\ntypedef unsigned int u32;\ntypedef unsigned char u8;\ntypedef struct { unsigned char pad[136]; int value; } Rec;\nextern s32 gHits;\nextern s32 gKeep;\n\nvoid arms(void *p, s32 kind, s32 n, s32 on)\n{\n    u32 v;\n    u32 mask;\n    u8 code;\n    s32 flag;\n    s32 kept;\n    kept = 0;\n    switch (kind) {\n    case 1:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        v &= 0xFE1FFFFF;\n        v |= 0x600000;\n        *(u8 *) ((char *) p + 0x82) = 0x2F;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 2:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        v &= 0xFE1FFFFF;\n        v |= 0x600000;\n        *(u8 *) ((char *) p + 0x82) = 0x2C;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 3:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        v &= 0xFE1FFFFF;\n        v |= 0x600000;\n        *(u8 *) ((char *) p + 0x82) = 0x30;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 4:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        v &= 0xFE1FFFFF;\n        v |= 0x800000;\n        kept = 5;\n        *(u8 *) ((char *) p + 0x82) = 0x1E;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 5:\n        *(u8 *) ((char *) p + 0x82) = 9;\n        break;\n\n}\n    gKeep = kept;\n    if ((n << 0x18) != 0) {\n        gHits = on;\n    }\n}\n"
+   },
+   {
+    "family": "switch_label_arms_scoped",
+    "source": "typedef int s32;\ntypedef unsigned int u32;\ntypedef unsigned char u8;\ntypedef struct { unsigned char pad[136]; int value; } Rec;\nextern s32 gHits;\nextern s32 gKeep;\n\nvoid arms(void *p, s32 kind, s32 n, s32 on)\n{\n    int n_flag;\n    u32 v;\n    u32 mask;\n    u8 code;\n    s32 flag;\n    s32 kept;\n    kept = 0;\n    switch (kind) {\n    case 1:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        v &= 0xFE1FFFFF;\n        v |= 0x600000;\n        *(u8 *) ((char *) p + 0x82) = 0x2F;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 2:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        v &= 0xFE1FFFFF;\n        v |= 0x600000;\n        *(u8 *) ((char *) p + 0x82) = 0x2C;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 3:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        v &= 0xFE1FFFFF;\n        v |= 0x600000;\n        *(u8 *) ((char *) p + 0x82) = 0x30;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 4:\n    {\n        u32 v;\n        v = ((Rec *) p)->value;\n        v &= 0xFE1FFFFF;\n        v |= 0x800000;\n        kept = 5;\n        *(u8 *) ((char *) p + 0x82) = 0x1E;\n        ((Rec *) p)->value = v;\n        break;\n    }\n\n    case 5:\n        *(u8 *) ((char *) p + 0x82) = 9;\n        break;\n\n}\n    gKeep = kept;\n    do { n_flag = n << 0x18; } while (0);\n    if (n_flag != 0) {\n        gHits = on;\n    }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "hold_field_ladder",
+  "function": "state",
+  "source": "\ntypedef struct { unsigned int err; s32 ok; } Entry;\nextern Entry tbl[];\n\nvoid state(s32 idx) {\n    if (tbl[idx].err == 0) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n    if (tbl[/*c*/idx].err == 0x10) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n    if (tbl[idx].err == 0) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n    if (tbl[idx].err == 0x10) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "hold_field_ladder",
+    "source": "\ntypedef struct { unsigned int err; s32 ok; } Entry;\nextern Entry tbl[];\n\nvoid state(s32 idx) {\n    unsigned int __repair_held_err;\n    __repair_held_err = tbl[idx].err;\nif (__repair_held_err == 0) {\n        handle();\n    } else if (__repair_held_err != 0) {\n        other();\n    }\n    if (tbl[/*c*/idx].err == 0x10) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n    if (tbl[idx].err == 0) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n    if (tbl[idx].err == 0x10) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n}\n"
+   },
+   {
+    "family": "hold_field_ladder",
+    "source": "\ntypedef struct { unsigned int err; s32 ok; } Entry;\nextern Entry tbl[];\n\nvoid state(s32 idx) {\n    unsigned int __repair_held_err;\n    if (tbl[idx].err == 0) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n    __repair_held_err = tbl[/*c*/idx].err;\nif (__repair_held_err == 0x10) {\n        handle();\n    } else if (__repair_held_err != 0) {\n        other();\n    }\n    if (tbl[idx].err == 0) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n    if (tbl[idx].err == 0x10) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n}\n"
+   },
+   {
+    "family": "hold_field_ladder",
+    "source": "\ntypedef struct { unsigned int err; s32 ok; } Entry;\nextern Entry tbl[];\n\nvoid state(s32 idx) {\n    unsigned int __repair_held_err;\n    if (tbl[idx].err == 0) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n    if (tbl[/*c*/idx].err == 0x10) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n    __repair_held_err = tbl[idx].err;\nif (__repair_held_err == 0) {\n        handle();\n    } else if (__repair_held_err != 0) {\n        other();\n    }\n    if (tbl[idx].err == 0x10) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n}\n"
+   },
+   {
+    "family": "hold_field_ladder",
+    "source": "\ntypedef struct { unsigned int err; s32 ok; } Entry;\nextern Entry tbl[];\n\nvoid state(s32 idx) {\n    unsigned int __repair_held_err;\n    if (tbl[idx].err == 0) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n    if (tbl[/*c*/idx].err == 0x10) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n    if (tbl[idx].err == 0) {\n        handle();\n    } else if (tbl[idx].err != 0) {\n        other();\n    }\n    __repair_held_err = tbl[idx].err;\nif (__repair_held_err == 0x10) {\n        handle();\n    } else if (__repair_held_err != 0) {\n        other();\n    }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "cast_offset_records",
+  "function": "f",
+  "source": "extern char D_80300004[];\nextern char D_80200000[];\nextern char D_80200004[];\n\nvoid f(s32 n) {\n    s32 i;\n    s32 t;\n    s32 v0;\n    s32 off;\n    u16 v;\n\n    i = 0;\n    v0 = 0 * 4;\n    do {\n        t = (v0 + i) * 8;\n        *(u16 *)(D_80300000 + 0x2108 + t) = n;\n        if (n != 2) {\n            if (n >= 3) {\n                if (n != 3) { goto other; }\n                v = *(u16 *)(D_80200000 + i * 2);\n            } else {\nother:\n                v = *(u16 *)(D_80200004 + i * 2);\n            }\n        } else {\n            v = *(u16 *)(D_80200000 + i * 2);\n        }\n        *((u16 *) ((D_80300000 + 0x210A) + t)) = v;\n        i += 1;\n        v0 = i * 4;\n    } while (i < n);\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "cast_offset_records",
+    "source": "extern char D_80300004[];\nextern u16 D_80200000[];\nextern u16 D_80200004[];\n\nvoid f(s32 n) {\n    s32 i;\n    s32 t;\n    s32 v0;\n    s32 off;\n    u16 v;\n\n    i = 0;\n    v0 = 0 * 4;\n    do {\n        t = (v0 + i) * 8;\n        *(u16 *)(D_80300000 + 0x2108 + t) = n;\n        if (n != 2) {\n            if (n >= 3) {\n                if (n != 3) { goto other; }\n                v = D_80200000[i];\n            } else {\nother:\n                v = D_80200004[i];\n            }\n        } else {\n            v = D_80200000[i];\n        }\n        *((u16 *) ((D_80300000 + 0x210A) + t)) = v;\n        i += 1;\n        v0 = i * 4;\n    } while (i < n);\n}\n"
+   },
+   {
+    "family": "cast_offset_records",
+    "source": "extern char D_80300004[];\nextern u16 D_80200000[];\nextern u16 D_80200004[];\n\nvoid f(s32 n) {\n    s32 i;\n    s32 t;\n    s32 v0;\n    s32 off;\n\n    i = 0;\n    v0 = 0 * 4;\n    do {\n        t = (v0 + i) * 8;\n        *(u16 *)(D_80300000 + 0x2108 + t) = n;\n        switch (n) {\n        case 3:\n            {\n                *((u16 *) ((D_80300000 + 0x210A) + t)) = D_80200000[i];\n            }\n            break;\n        case 2:\n            {\n                *((u16 *) ((D_80300000 + 0x210A) + t)) = D_80200000[i];\n            }\n            break;\n        default:\n            {\n                *((u16 *) ((D_80300000 + 0x210A) + t)) = D_80200004[i];\n            }\n            break;\n        }\n        i += 1;\n        v0 = i * 4;\n    } while (i < n);\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "real_loop_unreduced",
+  "function": "f",
+  "source": "extern u8 gTable[];\nextern u8 gCount;\ns32 f(s32 a, s32 b) {\n    u32 i;\n    s32 prev;\n    i = 0;\n    if (gCount != 0) {\n        loop: {\n            if (*(s32 *)(gTable + i * 8) != -1) {\n                *(s32 *)(gTable + ((prev & 0xFF) * 0x1A0)) = *(s32 *)(gTable + 4);\n                store_ptr = 1;\n            }\n            i += 1;\n        }\n        if (i < (u8) gCount) goto loop;\n    }\n    return prev;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "goto_label_do_while",
+    "source": "extern u8 gTable[];\nextern u8 gCount;\ns32 f(s32 a, s32 b) {\n    u32 i;\n    s32 prev;\n    i = 0;\n    if (gCount != 0) {\n        do {\n            if (*(s32 *)(gTable + i * 8) != -1) {\n                *(s32 *)(gTable + ((prev & 0xFF) * 0x1A0)) = *(s32 *)(gTable + 4);\n                store_ptr = 1;\n            }\n            i += 1;\n        } while (i < (u8) gCount);\n    }\n    return prev;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "goto_join_result_return",
+  "function": "func_80001234",
+  "source": "s32 func_80001234(s32 arg0, s32 arg1) {\n    u16 ret;\n    if (a < b) {\n        A0();\n        goto block_6;\n    }\n    if ((c)) {\n        A1();\n        goto block_6;\n    }\n    if (a < b) {\n        A2();\n        goto block_6;\n    }\n    ret = 0;\n    if (kind == 8) {\n        ret = 1;\n        if (a == b) {\nblock_6:\n            ret = 0;\n        }\n    }\n    return ret;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "goto_join_result_return",
+    "source": "s32 func_80001234(s32 arg0, s32 arg1) {\n    if (a < b) {\n        A0();\n    } else if ((c)) {\n        A1();\n    } else if (a < b) {\n        A2();\n    } else if (kind == 8) {\n        if (a != b) {\n            return 1;\n        }\n    }\n    return 0;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "for_continue_do_while",
+  "function": "f",
+  "source": "void f(void) {\n    s32 i, j, k;\n    for (; i < n; i++) {\n        while (w) { if (v) continue; w--; }\n        x++;\n        for (j = 0; j < 4; j++) { a[j] = 0; }\n    }\n    for (; i < n; i++) {\n        x++;\n        if (z) { continue; }\n    }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "for_continue_do_while",
+    "source": "void f(void) {\n    s32 i, j, k;\n    if (i < n)\n    {\n    do\n    {\n        while (w) { if (v) continue; w--; }\n        x++;\n        for (j = 0; j < 4; j++) { a[j] = 0; }\n    next_i:\n      i++;\n    }\n    while (i < n);\n    }\n    for (; i < n; i++) {\n        x++;\n        if (z) { continue; }\n    }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "field_copy_group",
+  "function": "f",
+  "source": "s32 f(void *arg0) {\n    void *o;\n    void *tmp;\n    void *p2;\n    void *q;\n    s32 r;\n    o = alloc(1, 2);\n    p2 = alloc(5);\n    M2C_FIELD(o, s16 *, 0x14) = 0;\n    M2C_FIELD(o, s32 *, 0x18) = M2C_FIELD(arg0, s32 *, 0x18);\n    M2C_FIELD(o, s32 *, 0x14) = M2C_FIELD(q, s32 *, 0x14);\n    M2C_FIELD(o, s32 *, 4) = -3;\n    M2C_FIELD(o, s32 *, 8) = M2C_FIELD(arg0, s32 *, 0x18);\n    M2C_FIELD(o, s16 *, 0xC) = 7;\n    M2C_FIELD(o, s32 *, 0) = M2C_FIELD(o, s32 *, 0x14);\n    M2C_FIELD(o, s32 *, 0x10) = 0xC8;\n    g(o);\n    return (s32) o;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "field_copy_group",
+    "source": "s32 f(void *arg0) {\n    void *o;\n    void *tmp;\n    void *p2;\n    void *q;\n    s32 r;\n    o = alloc(1, 2);\n    p2 = alloc(5);\n    M2C_FIELD(o, s32 *, 0x18) = M2C_FIELD(arg0, s32 *, 0x18);\n    M2C_FIELD(o, s16 *, 0x14) = 0;\n    M2C_FIELD(o, s32 *, 0x14) = M2C_FIELD(q, s32 *, 0x14);\n    M2C_FIELD(o, s32 *, 4) = -3;\n    M2C_FIELD(o, s32 *, 8) = M2C_FIELD(arg0, s32 *, 0x18);\n    M2C_FIELD(o, s16 *, 0xC) = 7;\n    M2C_FIELD(o, s32 *, 0) = M2C_FIELD(o, s32 *, 0x14);\n    M2C_FIELD(o, s32 *, 0x10) = 0xC8;\n    g(o);\n    return (s32) o;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "volatile_stack_struct_drop",
+  "function": "func_80001234",
+  "source": "void func_80001234(s32 arg0, s32 arg1)\n{\n    volatile struct { u8 b;\n        s32 a; } s;\n    #define filt s.b\n    filt++;\n    x = sp18 + sp1C;\n    x = sp18 + sp1C;\n    sp14 = arg2;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "volatile_stack_struct_drop",
+    "source": "void func_80001234(s32 arg0, s32 arg1)\n{\n    u8 filt;\n    filt++;\n    x = sp18 + sp1C;\n    x = sp18 + sp1C;\n    sp14 = arg2;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "loop_constant_holder",
+  "function": "func_80001234",
+  "source": "void func_80001234(void) {\n    s32 i;\n    unsigned int k;\n    int cnt;\n    for (cnt = 0; cnt < 4; cnt++) { a(); }\n    {\n    const s32 *p0 = D_80000;\n    struct Foo *p1 = gTable1;\n    const s32 *p2 = sym2;\n    while (c) { if (i == 3) { x++; } if (i != 3) { x++; } }\n    }\n    return cnt;\n\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "loop_constant_holder",
+    "source": "void func_80001234(void) {\n    s32 i;\n    unsigned int k;\n    int cnt;\n    for (cnt = 0; cnt < 4; cnt++) { a(); }\n    {\n    const s32 *p0;\n    struct Foo *p1;\n    const s32 *p2;\n    k = 3;\n    p0 = D_80000;\n    p1 = gTable1;\n    p2 = sym2;\n    while (c) { if (i == k) { x++; } if (i != k) { x++; } }\n    }\n    return cnt;\n\n}\n"
+   },
+   {
+    "family": "loop_constant_holder",
+    "source": "void func_80001234(void) {\n    s32 i;\n    unsigned int k;\n    int cnt;\n    for (cnt = 0; cnt < 4; cnt++) { a(); }\n    {\n    const s32 *p0;\n    struct Foo *p1;\n    const s32 *p2;\n    k = 3;\n    p0 = D_80000;\n    p2 = sym2;\n    p1 = gTable1;\n    while (c) { if (i == k) { x++; } if (i != k) { x++; } }\n    }\n    return cnt;\n\n}\n"
+   },
+   {
+    "family": "loop_constant_holder",
+    "source": "void func_80001234(void) {\n    s32 i;\n    unsigned int k;\n    int cnt;\n    for (cnt = 0; cnt < 4; cnt++) { a(); }\n    {\n    const s32 *p0;\n    struct Foo *p1;\n    const s32 *p2;\n    k = 3;\n    p1 = gTable1;\n    p0 = D_80000;\n    p2 = sym2;\n    while (c) { if (i == k) { x++; } if (i != k) { x++; } }\n    }\n    return cnt;\n\n}\n"
+   },
+   {
+    "family": "loop_constant_holder",
+    "source": "void func_80001234(void) {\n    s32 i;\n    unsigned int k;\n    int cnt;\n    for (cnt = 0; cnt < 4; cnt++) { a(); }\n    {\n    const s32 *p0;\n    struct Foo *p1;\n    const s32 *p2;\n    k = 3;\n    p1 = gTable1;\n    p2 = sym2;\n    p0 = D_80000;\n    while (c) { if (i == k) { x++; } if (i != k) { x++; } }\n    }\n    return cnt;\n\n}\n"
+   },
+   {
+    "family": "loop_constant_holder",
+    "source": "void func_80001234(void) {\n    s32 i;\n    unsigned int k;\n    int cnt;\n    for (cnt = 0; cnt < 4; cnt++) { a(); }\n    {\n    const s32 *p0;\n    struct Foo *p1;\n    const s32 *p2;\n    k = 3;\n    p2 = sym2;\n    p0 = D_80000;\n    p1 = gTable1;\n    while (c) { if (i == k) { x++; } if (i != k) { x++; } }\n    }\n    return cnt;\n\n}\n"
+   },
+   {
+    "family": "loop_constant_holder",
+    "source": "void func_80001234(void) {\n    s32 i;\n    unsigned int k;\n    int cnt;\n    for (cnt = 0; cnt < 4; cnt++) { a(); }\n    {\n    const s32 *p0;\n    struct Foo *p1;\n    const s32 *p2;\n    k = 3;\n    p2 = sym2;\n    p1 = gTable1;\n    p0 = D_80000;\n    while (c) { if (i == k) { x++; } if (i != k) { x++; } }\n    }\n    return cnt;\n\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "entry_argument_restore",
+  "function": "update",
+  "source": "s32 other();\nextern s32 func_8004904C(s32);\nextern u8 *gOther;\n\nvoid update(u8 arg0_in) {\n    void * arg0;\n    s32 temp_a1_2;\n    arg0 = arg0_in;\n    temp_a1_2 = *gOther;\n    other(gOther);\n    func_8004904C();\n}\n",
+  "header": "",
+  "arch": "mips",
+  "asm": "glabel update\naddiu      $sp, $sp, -0x18\nsw         $ra, 0x10($sp)\nlui        $v1, %hi(gOther)\nlw         $v1, %lo(gOther)($v1)\nlbu        $a1, 0($v1)\nnop\nnop\njal        other\nnop\nlbu        $a1, 0($v1)\nbeqz $a0, .L1\nnop\njal        func_8004904C\nnop\n.L1:\nlw         $ra, 0x10($sp)\njr         $ra\naddiu      $sp, $sp, 0x18\nendlabel update",
+  "flags": [],
+  "expected": [
+   {
+    "family": "entry_argument_restore",
+    "source": "s32 other();\nextern s32 func_8004904C(s32);\nextern u8 *gOther;\n\nvoid update(u8 arg0_in) {\n    void * arg0;\n    s32 temp_a1_2;\n    arg0 = arg0_in;\n    temp_a1_2 = *gOther;\n    other(u8);\n    func_8004904C();\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "byte_pointer_sum_int_first",
+  "function": "func_80001234",
+  "source": "void func_80001234(void) {\n    extern char base[];\n    int idx, i, a, b;\n    int *q;\n    int v, temp_s5;\n    x = *(char*) ( base + idx * 4 );\n    v = *q + (base + i++);\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "byte_pointer_sum_int_first",
+    "source": "void func_80001234(void) {\n    extern char base[];\n    int idx, i, a, b;\n    int *q;\n    int v, temp_s5;\n    x = *(char*) ( idx * 4 + (s32) base);\n    v = *q + (base + i++);\n}\n"
+   },
+   {
+    "family": "byte_pointer_sum_int_first",
+    "source": "void func_80001234(void) {\n    extern char base[];\n    int idx, i, a, b;\n    int *q;\n    int v, temp_s5;\n    x = *(char*) ( (s32) base + idx * 4);\n    v = *q + (base + i++);\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "integer_argument_early_local",
+  "function": "func",
+  "source": "void func(s32 arg0, s32 b, s32 c, s32 d) {\n    s32 temp_s2;\n    s32 a;\n    return f(7);\n    {\n    obj->y = f(a, b, c, d, 0x46, 0x30);\n    f(0, 1, 0x1F, 2, 0x77);\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": "li $a0, 85\nli $a1, 99\nli $a0, 0x46\nli $t0, 100",
+  "flags": [],
+  "expected": [
+   {
+    "family": "integer_argument_early_local",
+    "source": "void func(s32 arg0, s32 b, s32 c, s32 d) {\n    s32 temp_s2;\n    s32 a;\n    s32 k_0x46;\n    return f(7);\n    {\n    k_0x46 = 0x46;\n    obj->y = f(a, b, c, d, k_0x46, 0x30);\n    f(0, 1, 0x1F, 2, 0x77);\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "goto_selector_call_split",
+  "function": "f",
+  "source": "void f(void *arg0) {\n    M2C_UNK var_a2;\n\n    if (D_two != 0) {\n        if (D_a != 0) {\n            var_a2 = 0xCA;\n            goto block_22;\n        }\n        if (D_b != 0) {\n            g(arg0, 0xC8, 0xCB);\n            if (D_c == 0) {\n                var_a2 = 0xCC;\n                goto block_22;\n            }\n        }\n    } else {\n        var_a2 = 0xC8;\nblock_22:\n        g(arg0, 0xC8, var_a2);\n    }\n    h(arg0);\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "goto_selector_call_split",
+    "source": "void f(void *arg0) {\n\n    if (D_two != 0) {\n        if (D_a != 0) {\n            g(arg0, 0xC8, 0xCA);\n        } else if (D_b != 0) {\n            g(arg0, 0xC8, 0xCB);\n            if (D_c == 0) {\n                g(arg0, 0xC8, 0xCC);\n            }\n        }\n    } else {\n        g(arg0, 0xC8, 0xC8);\n    }\n    h(arg0);\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "case_guard_arm_swap",
+  "function": "f",
+  "source": "void f(Rec *p, s32 k) {\n    switch (k)\n    {\n    case 1:\n        if (a != b) {\n            p->phase = next;\n            return;\n        }\n        goto done;\n    case 3:\n        if ((a) < (b)) {\n            p->x = 1;\n            x = 1;\n        }\n        else { z = 1; }\n        p->level = p->top + (s32) (p->rate * n);\n        return 1;\n    }\n    p->z = 0;\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "case_guard_arm_swap",
+    "source": "void f(Rec *p, s32 k) {\n    switch (k)\n    {\n    case 1:\n        if (a == b) {\n            goto done;\n        }\n            p->phase = next;\n            return;\n    case 3:\n        if ((a) < (b)) {\n            p->x = 1;\n            x = 1;\n        }\n        else { z = 1; }\n        p->level = p->top + (s32) (p->rate * n);\n        return 1;\n    }\n    p->z = 0;\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "guarded_do_while_loop",
+  "function": "f",
+  "source": "void f(int c, int k, int x, int n, int a, int b) {\n  if (T[k] == c) {\n    unsigned int * tp = g();\n    do {\n      h |= hb;\n    } while (T[k]==c);\n  }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "guarded_do_while_loop",
+    "source": "void f(int c, int k, int x, int n, int a, int b) {\n  while (T[k] == c) {\n    h |= hb;\n  }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "chain_arm_check_goto",
+  "function": "f",
+  "source": "int f(int p, int ok) { int a, b, c, flag, count, total, x;\nif (p == 0) { t = p; b = c; q = p + 2; if (ok) { goto done; } } else if (p == 1) { b = c; t = p; a = 1; step(); step2(); } else if (p == 2) { work(p); work(p); b = c; if (ok) { goto done; } } else {  if (ok) { goto done; } }\ndone: return 0; }",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "chain_arm_check_goto",
+    "source": "int f(int p, int ok) { int a, b, c, flag, count, total, x;\nif (p == 0) { t = p; b = c; q = p + 2; check_0: if (ok) { goto done; } } else if (p == 1) { b = c; t = p; a = 1; step(); step2(); } else if (p == 2) { work(p); work(p); b = c; goto check_0; } else {  if (ok) { goto done; } }\ndone: return 0; }"
+   },
+   {
+    "family": "chain_arm_check_goto",
+    "source": "int f(int p, int ok) { int a, b, c, flag, count, total, x;\nif (p == 0) { t = p; b = c; q = p + 2; goto check_0; } else if (p == 1) { b = c; t = p; a = 1; step(); step2(); } else if (p == 2) { work(p); work(p); b = c; check_0: if (ok) { goto done; } } else {  if (ok) { goto done; } }\ndone: return 0; }"
+   }
+  ]
+ },
+ {
+  "module": "guarded_leaf_switch",
+  "function": "func_80000000",
+  "source": "extern u8 D_80001000;\nextern M2C_UNK D_80002000;\nextern s16 D_80003000;\n\nvoid func_80000000(s32 x) {\n    s32 i;\n    s32 y;\n    s32 z;\n\n    i = 0;\n    if (D_80003000 != 3) {\n    if (D_80003000 >= 6) {\n    if (D_80003000 != 6) return;\n    M2C_FIELD(&D_80002000, s8 *, 6) = 3;\n    } else {\n    if (D_80003000 >= 4) {\n    if (D_80003000 != 4) return;\n    foo(4);\n    } else {\n    if (D_80003000 != 2) { return; }\n    M2C_FIELD(&D_80002000, u8 *, 2) = 2;\n    }\n    }\n    } else {\n    break;\n    }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "unknown_byte_array",
+    "source": "extern u8 D_80001000;\nextern u8 D_80002000[];\nextern s16 D_80003000;\n\nvoid func_80000000(s32 x) {\n    s32 i;\n    s32 y;\n    s32 z;\n\n    i = 0;\n    if (D_80003000 != 3) {\n    if (D_80003000 >= 6) {\n    if (D_80003000 != 6) return;\n    D_80002000[6] = 3;\n    } else {\n    if (D_80003000 >= 4) {\n    if (D_80003000 != 4) return;\n    foo(4);\n    } else {\n    if (D_80003000 != 2) { return; }\n    D_80002000[2] = 2;\n    }\n    }\n    } else {\n    break;\n    }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "switch_table_density",
+  "function": "func_80010000",
+  "source": "void func_80010000(s32 k, s32 m) {\n    switch (k) {\n    case 2: f0(); break;\n    case 4: f1(); break;\n    case 5: f2(); break;\n    case 22: f3(); break;\n    case 47: f4(); break;\n    case 82: f5(); break;\n    }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": "    addiu $v1, $v0, -2\n    sltiu $v0, $v1, 120\n    beqz $v0, .L1\n    jr $v0\n",
+  "flags": [],
+  "expected": [
+   {
+    "family": "switch_table_density",
+    "source": "void func_80010000(s32 k, s32 m) {\n    switch (k) {\n    case 2: f0(); break;\n    case 4: f1(); break;\n    case 5: f2(); break;\n    case 22: f3(); break;\n    case 47: f4(); break;\n    case 82: f5(); break;\n    case 3: case 6: case 8: case 23: case 48: case 121: break; }\n}\n"
+   }
+  ]
+ },
+ {
+  "module": "invariant_shift_local",
+  "function": "f",
+  "source": "void f(u32 *a, u32 *b, u32 bits, u32 n) {\n    u32 i;\n    u32 c;\n    c = 1;\n    n++;\n    while (c < 16) {\n        u32 j = 0;\n        for (; j < n;) {\n            a[j] = b[j] & x[1 << bits]; j++;\n        }\n        c++;\n    }\n}\n",
+  "header": "",
+  "arch": null,
+  "asm": null,
+  "flags": [],
+  "expected": [
+   {
+    "family": "invariant_shift_local",
+    "source": "void f(u32 *a, u32 *b, u32 bits, u32 n) { u32 inv_bit = 1 << bits;\n    u32 i;\n    u32 c;\n    c = 1;\n    n++;\n    while (c < 16) {\n        u32 j = 0;\n        for (; j < n;) {\n            a[j] = b[j] & x[inv_bit]; j++;\n        }\n        c++;\n    }\n}\n"
+   }
+  ]
+ }
+]

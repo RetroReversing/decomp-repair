@@ -1,0 +1,56 @@
+{
+ "origin": "modgen:independent_address_repairs:3",
+ "function": "f",
+ "source": "void f(void) {\n    u8 *base;\n    base = (u8 *)&D_80012340;\n    base = (u8 *)&D_80012340;\n    use(base + 32767);\n    goto out;\n    use(base + 0x100);\n    if (x) {\n    use(base + 0xffffu);\n}\n",
+ "header": "#define ADD(x) ((x) + 1)\n",
+ "arch": "mips",
+ "asm": null,
+ "flags": null,
+ "expected": [
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "void f(void) {\n    u8 *base;\n    u8 *temp;\n    temp = (u8 *)&D_80012340;\n    base = temp;\n    base = (u8 *)&D_80012340;\n    use(base + 32767);\n    goto out;\n    use(base + 0x100);\n    if (x) {\n    use(base + 0xffffu);\n}\n"
+  },
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "void f(void) {\n    u8 *base;\n    u8 *temp;\n    temp = (u8 *)&D_80012340;\n    base = temp;\n    base = temp;\n    use(base + 32767);\n    goto out;\n    use(base + 0x100);\n    if (x) {\n    use(base + 0xffffu);\n}\n"
+  },
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "void f(void) {\n    u8 *base;\n    u8 *temp;\n    base = (u8 *)&D_80012340;\n    temp = (u8 *)&D_80012340;\n    base = temp;\n    use(base + 32767);\n    goto out;\n    use(base + 0x100);\n    if (x) {\n    use(base + 0xffffu);\n}\n"
+  },
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "void f(void) {\n    u8 *base;\n    u8 *temp;\n    temp = (u8 *)&D_80012340;\n    base = (u8 *)&D_80012340;\n    base = temp;\n    use(base + 32767);\n    goto out;\n    use(base + 0x100);\n    if (x) {\n    use(base + 0xffffu);\n}\n"
+  },
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "void f(void) {\n    u8 *base;\n    u8 *temp;\n    base = (u8 *)&D_80012340;\n    base = (u8 *)&D_80012340;\n    temp = base + 32767;\n    use(temp);\n    goto out;\n    use(base + 0x100);\n    if (x) {\n    use(base + 0xffffu);\n}\n"
+  },
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "void f(void) {\n    u8 *base;\n    u8 *temp;\n    base = (u8 *)&D_80012340;\n    base = (u8 *)&D_80012340;\n    use(base + 32767);\n    goto out;\n    temp = base + 0x100;\n    use(temp);\n    if (x) {\n    use(base + 0xffffu);\n}\n"
+  },
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "void f(void) {\n    u8 *base;\n    u8 *temp;\n    base = (u8 *)&D_80012340;\n    base = (u8 *)&D_80012340;\n    temp = base + 0x100;\n    use(base + 32767);\n    goto out;\n    use(temp);\n    if (x) {\n    use(base + 0xffffu);\n}\n"
+  },
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "void f(void) {\n    u8 *base;\n    u8 *temp;\n    base = (u8 *)&D_80012340;\n    base = (u8 *)&D_80012340;\n    use(base + 32767);\n    goto out;\n    use(base + 0x100);\n    if (x) {\n    temp = base + 0xffffu;\n    use(temp);\n}\n"
+  },
+  {
+   "family": "temporary_hoist_block",
+   "module": "temporary_hoist_repairs",
+   "source": "void f(void) {\n    u8 *base;\n    base = (u8 *)&D_80012340;\n    base = (u8 *)&D_80012340;\n    use(base + 32767);\n    goto out;\n    use(base + 0x100);\n    if (x) {\n    u8 *temp;\n    temp = base + 0xffffu;\n    use(temp);\n}\n"
+  }
+ ]
+}

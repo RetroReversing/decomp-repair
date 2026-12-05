@@ -1,0 +1,61 @@
+{
+ "origin": "modgen:array_stride_repairs:1",
+ "function": "f",
+ "source": "int f(unsigned char *p, int i) {\n    s32 a = M2C_FIELD(p + (i * 12), s32 *, 0);\n    s16 b = M2C_FIELD(p + (i * 12), s16 *, 0x8);\n    return a + b;\n}\n",
+ "header": "#pragma once\n",
+ "arch": null,
+ "asm": null,
+ "flags": null,
+ "expected": [
+  {
+   "family": "const_read",
+   "module": "const_read_repairs",
+   "source": "int f(const unsigned char *p, int i) {\n    s32 a = M2C_FIELD(p + (i * 12), s32 *, 0);\n    s16 b = M2C_FIELD(p + (i * 12), s16 *, 0x8);\n    return a + b;\n}\n"
+  },
+  {
+   "family": "entry_parameter_copy",
+   "module": "entry_parameter_copy_repairs",
+   "source": "int f(unsigned char *p_in, int i) {\n  unsigned char * p;\n  p = p_in;\n    s32 a = M2C_FIELD(p + (i * 12), s32 *, 0);\n    s16 b = M2C_FIELD(p + (i * 12), s16 *, 0x8);\n    return a + b;\n}\n"
+  },
+  {
+   "family": "entry_parameter_copy",
+   "module": "entry_parameter_copy_repairs",
+   "source": "int f(unsigned char *p, int i_in) {\n  int i;\n  i = i_in;\n    s32 a = M2C_FIELD(p + (i * 12), s32 *, 0);\n    s16 b = M2C_FIELD(p + (i * 12), s16 *, 0x8);\n    return a + b;\n}\n"
+  },
+  {
+   "family": "entry_parameter_clobber",
+   "module": "entry_parameter_copy_repairs",
+   "source": "int f(unsigned char *p_in, int i) {\n  unsigned char * p;\n  p = p_in;\n  p_in = 0;\n    s32 a = M2C_FIELD(p + (i * 12), s32 *, 0);\n    s16 b = M2C_FIELD(p + (i * 12), s16 *, 0x8);\n    return a + b;\n}\n"
+  },
+  {
+   "family": "entry_parameter_clobber",
+   "module": "entry_parameter_copy_repairs",
+   "source": "int f(unsigned char *p, int i_in) {\n  int i;\n  i = i_in;\n  i_in = 0;\n    s32 a = M2C_FIELD(p + (i * 12), s32 *, 0);\n    s16 b = M2C_FIELD(p + (i * 12), s16 *, 0x8);\n    return a + b;\n}\n"
+  },
+  {
+   "family": "address_temporary",
+   "module": "pattern_repairs",
+   "source": "int f(unsigned char *p, int i) {\nchar *__repair_addr;\n\n    s32 a = M2C_FIELD((__repair_addr = (char *)(p + (i * 12))), s32 *, 0);\n    s16 b = M2C_FIELD(p + (i * 12), s16 *, 0x8);\n    return a + b;\n}\n"
+  },
+  {
+   "family": "address_temporary",
+   "module": "pattern_repairs",
+   "source": "int f(unsigned char *p, int i) {\nchar *__repair_addr;\n\n    s32 a = M2C_FIELD(p + (i * 12), s32 *, 0);\n    s16 b = M2C_FIELD((__repair_addr = (char *)(p + (i * 12))), s16 *, 0x8);\n    return a + b;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "int f(unsigned char *p, int i) {\n    s32 a = M2C_FIELD(p + (i * 12), s32 *, 0);\n    s16 b = M2C_FIELD(p + (i * 12), s16 *, 0x8);\n    { long long phantom_wide = i; }\n    return a + b;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "int f(unsigned char *p, int i) {\n    s32 a = M2C_FIELD(p + (i * 12), s32 *, 0);\n    s16 b = M2C_FIELD(p + (i * 12), s16 *, 0x8);\n    { unsigned long long phantom_wide = i; }\n    return a + b;\n}\n"
+  },
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "int f(unsigned char *p, int i) {\n    s32 a = M2C_FIELD(p + (i * 12), s32 *, 0);\n    s16 b = M2C_FIELD(p + (i * 12), s16 *, 0x8);\n    s32 temp;\n    temp = a + b;\n    return temp;\n}\n"
+  }
+ ]
+}

@@ -1,0 +1,68 @@
+{
+ "origin": "modgen:macro_address_repairs:3",
+ "function": "func_80001234",
+ "source": "#if X\n#define LOAD(b, o) (*(u32*)((char*)(b) + (o)))\n#define PTR(b, o) (*(char**)((char*)(b)+(o)))\n#define FOO 1\nstatic void func_80001234(void) {\n    u8 *base;\n    unsigned int idx;\n    int r;\n    r = LOAD(PTR(base, 4), idx);\n}\n",
+ "header": "typedef unsigned char u8;\ntypedef signed char s8;\ntypedef short s16;\ntypedef int s32;\n",
+ "arch": "mips",
+ "asm": null,
+ "flags": [
+  "-mgp32"
+ ],
+ "expected": [
+  {
+   "family": "allocation_lever",
+   "module": "allocation_lever_repairs",
+   "source": "#if X\n#define LOAD(b, o) (*(u32*)((char*)(b) + (o)))\n#define PTR(b, o) (*(char**)((char*)(b)+(o)))\n#define FOO 1\nstatic void func_80001234(void) {\n    unsigned int idx;\n    u8 *base;\n    int r;\n    r = LOAD(PTR(base, 4), idx);\n}\n"
+  },
+  {
+   "family": "allocation_lever",
+   "module": "allocation_lever_repairs",
+   "source": "#if X\n#define LOAD(b, o) (*(u32*)((char*)(b) + (o)))\n#define PTR(b, o) (*(char**)((char*)(b)+(o)))\n#define FOO 1\nstatic void func_80001234(void) {\n    int r;\n    u8 *base;\n    unsigned int idx;\n    r = LOAD(PTR(base, 4), idx);\n}\n"
+  },
+  {
+   "family": "spill_declaration_order",
+   "module": "allocation_repairs",
+   "source": "#if X\n#define LOAD(b, o) (*(u32*)((char*)(b) + (o)))\n#define PTR(b, o) (*(char**)((char*)(b)+(o)))\n#define FOO 1\nstatic void func_80001234(void) {\n    unsigned int idx;\n    int r;\n    u8 *base;\n    r = LOAD(PTR(base, 4), idx);\n}\n"
+  },
+  {
+   "family": "disjoint_local_merge",
+   "module": "disjoint_local_merge_repairs",
+   "source": "#if X\n#define LOAD(b, o) (*(u32*)((char*)(b) + (o)))\n#define PTR(b, o) (*(char**)((char*)(b)+(o)))\n#define FOO 1\nstatic void func_80001234(void) {\n    u8 *base;\n    \n    int r;\n    r = LOAD(PTR(base, 4), r);\n}\n"
+  },
+  {
+   "family": "disjoint_local_merge",
+   "module": "disjoint_local_merge_repairs",
+   "source": "#if X\n#define LOAD(b, o) (*(u32*)((char*)(b) + (o)))\n#define PTR(b, o) (*(char**)((char*)(b)+(o)))\n#define FOO 1\nstatic void func_80001234(void) {\n    u8 *base;\n    \n    unsigned int r;\n    r = LOAD(PTR(base, 4), r);\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "#if X\n#define LOAD(b, o) (*(u32*)((char*)(b) + (o)))\n#define PTR(b, o) (*(char**)((char*)(b)+(o)))\n#define FOO 1\nstatic void func_80001234(void) {\n    u8 *base;\n    unsigned int idx;\n    int r;\n    { long long phantom_wide = idx; }\n    r = LOAD(PTR(base, 4), idx);\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "#if X\n#define LOAD(b, o) (*(u32*)((char*)(b) + (o)))\n#define PTR(b, o) (*(char**)((char*)(b)+(o)))\n#define FOO 1\nstatic void func_80001234(void) {\n    u8 *base;\n    unsigned int idx;\n    int r;\n    { unsigned long long phantom_wide = idx; }\n    r = LOAD(PTR(base, 4), idx);\n}\n"
+  },
+  {
+   "family": "local_declaration_order",
+   "module": "stack_repairs",
+   "source": "#if X\n#define LOAD(b, o) (*(u32*)((char*)(b) + (o)))\n#define PTR(b, o) (*(char**)((char*)(b)+(o)))\n#define FOO 1\nstatic void func_80001234(void) {\n    u8 *base;\n    int r;\n    unsigned int idx;\n    r = LOAD(PTR(base, 4), idx);\n}\n"
+  },
+  {
+   "family": "local_storage",
+   "module": "stack_repairs",
+   "source": "#if X\n#define LOAD(b, o) (*(u32*)((char*)(b) + (o)))\n#define PTR(b, o) (*(char**)((char*)(b)+(o)))\n#define FOO 1\nstatic void func_80001234(void) {\n    register u8 *base;\n    unsigned int idx;\n    int r;\n    r = LOAD(PTR(base, 4), idx);\n}\n"
+  },
+  {
+   "family": "local_storage",
+   "module": "stack_repairs",
+   "source": "#if X\n#define LOAD(b, o) (*(u32*)((char*)(b) + (o)))\n#define PTR(b, o) (*(char**)((char*)(b)+(o)))\n#define FOO 1\nstatic void func_80001234(void) {\n    u8 *base;\n    register unsigned int idx;\n    int r;\n    r = LOAD(PTR(base, 4), idx);\n}\n"
+  },
+  {
+   "family": "local_storage",
+   "module": "stack_repairs",
+   "source": "#if X\n#define LOAD(b, o) (*(u32*)((char*)(b) + (o)))\n#define PTR(b, o) (*(char**)((char*)(b)+(o)))\n#define FOO 1\nstatic void func_80001234(void) {\n    u8 *base;\n    unsigned int idx;\n    register int r;\n    r = LOAD(PTR(base, 4), idx);\n}\n"
+  }
+ ]
+}

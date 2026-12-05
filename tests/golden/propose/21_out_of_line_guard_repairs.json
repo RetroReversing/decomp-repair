@@ -1,0 +1,56 @@
+{
+ "origin": "modgen:out_of_line_guard_repairs:0",
+ "function": "f",
+ "source": "/* asm */\nvoid f(int fail) {\n    stuff();\n    if (fail) { call(); goto clean; } else { x = 1; }\n    \nclean:\n    pending = 0;\n}\n",
+ "header": "",
+ "arch": null,
+ "asm": null,
+ "flags": null,
+ "expected": [
+  {
+   "family": "branch_polarity",
+   "module": "branch_polarity_repairs",
+   "source": "/* asm */\nvoid f(int fail) {\n    stuff();\n    if (!(fail)) { x = 1; } else { call(); goto clean; }\n    \nclean:\n    pending = 0;\n}\n"
+  },
+  {
+   "family": "call_one_shot_scope",
+   "module": "call_scope_repairs",
+   "source": "/* asm */\nvoid f(int fail) {\n    do { stuff(); } while (0);\n    if (fail) { call(); goto clean; } else { x = 1; }\n    \nclean:\n    pending = 0;\n}\n"
+  },
+  {
+   "family": "call_one_shot_scope",
+   "module": "call_scope_repairs",
+   "source": "/* asm */\nvoid f(int fail) {\n    stuff();\n    if (fail) { do { call(); } while (0); goto clean; } else { x = 1; }\n    \nclean:\n    pending = 0;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "/* asm */\nvoid f(int fail) {\n    { long long phantom_wide = fail; }\n    stuff();\n    if (fail) { call(); goto clean; } else { x = 1; }\n    \nclean:\n    pending = 0;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "/* asm */\nvoid f(int fail) {\n    { unsigned long long phantom_wide = fail; }\n    stuff();\n    if (fail) { call(); goto clean; } else { x = 1; }\n    \nclean:\n    pending = 0;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "/* asm */\nvoid f(int fail) {\n    stuff();\n    if (fail) { { long long phantom_wide = fail; } call(); goto clean; } else { x = 1; }\n    \nclean:\n    pending = 0;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "/* asm */\nvoid f(int fail) {\n    stuff();\n    if (fail) { { unsigned long long phantom_wide = fail; } call(); goto clean; } else { x = 1; }\n    \nclean:\n    pending = 0;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "/* asm */\nvoid f(int fail) {\n    stuff();\n    if (fail) { call(); goto clean; } else { { long long phantom_wide = fail; } x = 1; }\n    \nclean:\n    pending = 0;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "/* asm */\nvoid f(int fail) {\n    stuff();\n    if (fail) { call(); goto clean; } else { { unsigned long long phantom_wide = fail; } x = 1; }\n    \nclean:\n    pending = 0;\n}\n"
+  }
+ ]
+}

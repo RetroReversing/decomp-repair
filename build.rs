@@ -51,6 +51,9 @@ fn main() {
          \x20   if name == \"__registry__.rust_only\" {\n\
          \x20       return Some(fmt::list(rust_only_repairs(), |m| encode_repair_meta(m)));\n\
          \x20   }\n\
+         \x20   if name == \"__registry__.all\" {\n\
+         \x20       return Some(crate::registry::encode_all());\n\
+         \x20   }\n\
          \x20   let (module, _) = name.split_once('.')?;\n\
          \x20   match module {\n",
     );
