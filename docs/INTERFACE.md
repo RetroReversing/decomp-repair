@@ -102,3 +102,10 @@ def call(name, *args):
 
 Only the three escapes shown are needed when sending text: commas and brackets inside a `u:`
 argument are read as written. Results come back as JSON; a tuple is `{"t": [...]}`.
+
+## Rules
+
+`rules.problems` takes a rule as JSON text and answers the list of sentences that say what is wrong (empty when valid);
+`ni` for text that is not JSON. `rules.json_repr`, `rules.compile_summary`, `rules.run` (JSON rule, source, name, asm, header)
+and `rules.load_files` (folder label, `[[file name, text], ...]`) exist for the differential tests. The command line adds
+`decomprepair rules check FILE.json...` and `decomprepair rules list` (folders from `DECOMP_REPAIR_RULES`).

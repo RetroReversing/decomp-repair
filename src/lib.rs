@@ -9,3 +9,5 @@ pub mod ffi;
 pub mod modules;
 pub mod unicode;
 pub mod unicode_tables;
+pub mod json;
+pub mod rule_files;

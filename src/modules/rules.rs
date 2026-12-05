@@ -1,8 +1,7 @@
 //! rules.py: declarative repair rules (a repair written as JSON). Ported: the matching engine (`apply`: gate, sites, `where`
 //! guards, templates, the prepended prototype, the child list), `_asm_has`, `_fail_on_repeated_group` and `_expand`.
-//! Left to Python (and why): loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`,
-//! `repairs`, `repair`: they read JSON, the file system and the environment, and build `inspect.Signature` objects for the
-//! registry), and the error sentences of `problems` (they quote Python's `re.error` text).
+//! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
+//! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
 //! (`pattern` is the *unexpanded* `match`, `@IDENT@`/`@INTEGER@` are expanded here as `_expand` does). The Python generator's
 //! WRAPPERS build the real `Rule` from the same fields. A pattern pyre cannot compile hands the call back (`None`).
@@ -288,6 +287,74 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             let spec = spec_from(&a[4..9]);
             let got = apply(&spec, &text(a[0]), &text(a[1]), &text(a[2]), &text(a[3]))?;
             Some(list(&got, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
+        }
+        _ => dispatch_files(name, a),
+    }
+}
+
+// ---- rule files (crate::rule_files) --------------------------------------------------------------------------------
+
+fn string(a: &str) -> String {
+    super::fmt::text(a).iter().collect()
+}
+
+/// The functions of rules.py that read rule files, in a plain form: a rule travels as its JSON text.
+/// `None` where the Python raises (a JSON text it refuses, or a guard it cannot hash).
+fn dispatch_files(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    use crate::json;
+    use crate::rule_files as files;
+    match name {
+        // problems(json text) -> [sentence]
+        "rules.problems" => {
+            let found = files::problems_checked(&json::parse(&string(a[0])).ok()?)?;
+            Some(list(&found, |p| s(&cs(p))))
+        }
+        // json_repr(text): `repr(json.loads(text))`, or `error: <JSONDecodeError>`; checks the reader and its sentences
+        "rules.json_repr" => Some(s(&cs(&match json::parse(&string(a[0])) {
+            Ok(v) => v.repr(),
+            Err(e) => format!("error: {e}"),
+        }))),
+        // compile_summary(json text): ("ok", id, families, archs, lanes, order, needs) or ("error", sentences joined with "; ")
+        "rules.compile_summary" => {
+            let v = json::parse(&string(a[0])).ok()?;
+            if files::problems_checked(&v)?.is_empty() {
+                let r = files::compile_rule(&v, "").ok()?;
+                let strs = |l: &[String]| list(l, |x| s(&cs(x)));
+                Some(tuple(&[s(&cs("ok")), s(&cs(&r.id)), strs(&r.families), strs(&r.archs), strs(&r.lanes), i(r.order).replacen("i:", "", 1), strs(&r.needs)]))
+            } else {
+                let e = files::compile_rule(&v, "").err()?;
+                Some(tuple(&[s(&cs("error")), s(&cs(&e))]))
+            }
+        }
+        // run(json text, source, name, asm, header): the children of the rule written as JSON, as `apply` of its `compile_rule`
+        "rules.run" => {
+            let v = json::parse(&string(a[0])).ok()?;
+            files::problems_checked(&v)?;
+            let rule = files::compile_rule(&v, "").ok()?;
+            let got = rule.apply(&string(a[1]), &string(a[2]), &string(a[3]), &string(a[4]));
+            Some(list(&got, |(f, t)| tuple(&[s(&cs(f)), s(&cs(t))])))
+        }
+        // load_files(folder, [[file name, text], ...]) -> ([ids], [[path, sentence], ...]): what a folder of rule files loads
+        // beside the shipped rules; the shipped files are labelled `builtin:rules/<name>`
+        "rules.load_files" => {
+            let folder = string(a[0]);
+            let mut found: Vec<(String, String)> = items(a[1])
+                .into_iter()
+                .map(|f| {
+                    let p = items(f);
+                    (string(p[0]), files::universal_newlines(&string(p[1])))
+                })
+                .filter(|(n, _)| n.ends_with(".json"))
+                .collect();
+            found.sort();
+            let mut all = files::bundled();
+            all.extend(found.into_iter().map(|(n, t)| files::RuleFile { path: format!("{folder}/{n}"), text: Ok(t) }));
+            let loaded = files::load_files(&all);
+            Some(tuple(&[
+                list(&loaded.rules, |r| s(&cs(&r.id))),
+                list(&loaded.skipped, |(p, w)| list(&[p.clone(), w.clone()], |x| s(&cs(x)))),
+            ]))
         }
         _ => None,
     }
