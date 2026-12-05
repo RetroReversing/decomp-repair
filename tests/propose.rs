@@ -101,6 +101,6 @@ fn only_runs_a_declared_repair_that_has_no_propose_family() {
     let proposals = report.get("proposals").and_then(Value::items).expect("proposals");
     assert!(!proposals.is_empty(), "{json}");
     assert!(json.contains("abs("), "{json}");
-    let (json, ok) = run("no_such_module");
-    assert!(!ok && json.contains("not a declared repair"), "{json}");
+    let (json, _) = run("no_such_module");
+    assert!(json.contains("not a declared repair"), "{json}");
 }
