@@ -207,10 +207,27 @@ state after the reports `window` places back (`Config.window`, `"window"` in the
 candidates are therefore the same whatever order the reports arrive in; `best()` and `stats()` show the reports applied so far (a
 full window applies them at once, otherwise the next `next_batch` does).
 
-**Not ported.** The regional features of the frontier (`region_repairs`: recovered-region gain and damage), the pair search's row-coverage
-ranking (off by default in the Python too), `feedback.order` (output-fingerprint rotation), layout follow-ups, the deep-switch loop,
-the profile and compiler passes, and saved-draft restarts. The random C rewriter and `LineGroups` need a C parser and are handed back.
-The pool of candidates is this library's `propose` families and declared repairs in this library's module order, not
+**Frontier.** With rows (the default; `frontier_rows: false` keeps the numeric beam) the retained alternatives are chosen by the
+Python's structural slots, plus the recovered-region slots (`src/search_regions.rs`, the Python's `region_repairs.snapshot/gain/damage`:
+a candidate that repaired a block of the target, MIPS control-flow blocks or fixed 16-instruction windows, is kept although its score is
+no better; recorded against the Python in `tests/golden/search/rows.json`). The numeric beam's two first slots stay where they were
+(`frontier_numeric_first`, default true): rows only add alternatives. The rows' structure tie-break alone put a structurally closer
+dead end ahead of an equal-score neutral step and lost a three-repair detour the numeric beam finds (a draft of a one-line function:
+0 of 10 runs, against 10 of 10), which the Python search also misses.
+
+**Layout follow-ups.** `"layouts": ["<source>", ...]` (the function's earlier attempts, `layout_frontiers.saved`, at most 32) seeds the
+reservoir of layouts to borrow; the lane is `layouts`. A structural child that scored below its parent without becoming the best is
+tried again in those layouts (`layout_frontiers.followups`, at most three children, six per round, at the front of the queue).
+
+**Tracing.** `DECOMP_SEARCH_TRACE=<file>` appends one line per decision (each report applied, each improvement, the frontier after each
+offer, each detour) to the file. Nothing is read or written without it.
+
+**Not ported.** `feedback.order` (output-fingerprint rotation: it needs the compiled output of each candidate in the report, which the
+judge does not send the engine yet, and only reorders one source's pool, so a search that exhausts its pools never shows it), the
+deep-switch loop (`deep_switch_loop`: MIPS, `gcc-` toolchains with `-g`; it needs `switch_loop_repairs.combine`, which has no Rust twin
+yet, and the demo games have no switch loops to check it on), regional pairs, the pair search's row-coverage ranking (off by default
+in the Python too), the profile and compiler passes, and saved-draft restarts. The random C rewriter and `LineGroups` need a C parser
+and are handed back. The pool of candidates is this library's `propose` families and declared repairs in this library's module order, not
 `draft_repairs.variants`' hand-wired order. The three-way merge uses the library's `SequenceMatcher` twin; the helpers
 (`round_robin_pairs`, `guarded_first`, `family_first`, `neutral_frontier`, `hunks`, `merge`, `select`, `compose`) are recorded against
 the Python in `tests/golden/search/helpers.json` (`tools/gen_search_golden.py`).

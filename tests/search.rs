@@ -537,11 +537,11 @@ fn rows_do_not_make_the_candidates_depend_on_the_order_the_reports_arrive_in() {
 }
 
 #[test]
-fn the_structural_frontier_is_opt_in_and_only_changes_what_a_report_with_rows_keeps() {
+fn the_structural_frontier_is_the_default_and_only_changes_what_a_report_with_rows_keeps() {
     let cfg = Config::from_json(&format!("{{\"source\": {:?}, \"name\": \"f\"}}", SOURCE)).unwrap();
-    assert!(!cfg.frontier_rows, "the numeric beam is the default");
-    let cfg = Config::from_json(&format!("{{\"source\": {:?}, \"name\": \"f\", \"frontier_rows\": true, \"window\": 3}}", SOURCE)).unwrap();
-    assert!(cfg.frontier_rows && cfg.window == 3);
+    assert!(cfg.frontier_rows && cfg.frontier_numeric_first, "rows add alternatives to the numeric beam by default");
+    let cfg = Config::from_json(&format!("{{\"source\": {:?}, \"name\": \"f\", \"frontier_rows\": false, \"window\": 3}}", SOURCE)).unwrap();
+    assert!(!cfg.frontier_rows && cfg.window == 3, "the numeric beam on request");
     // with it on, a search driven with rows still runs to its end and is deterministic
     let target = target();
     let mut cfg = config();

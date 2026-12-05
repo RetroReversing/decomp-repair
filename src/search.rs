@@ -26,21 +26,41 @@
 //!                   `handoff()` for the caller to run on `best_source()` with the budget left over (`Stats::handoff_budget`).
 //!
 //! Differences from the Python, on purpose or by necessity (docs/INTERFACE.md, "Driving a search"): the Python ranks and prunes with
-//! the judge's instruction-difference rows (`repair_ranking.evidence_priority`, `weak_limits`, `Frontier`'s structural slots,
-//! `feedback.order`, `residual_followups`, `layout_frontiers`); a report here carries only the score, so those are not ported, and
-//! the frontier keeps the numeric winner plus one structurally different layout. The Python's one `draft_repairs.variants` pool is
-//! this crate's `propose` families plus the declared repairs, in this crate's module order.
+//! the judge's instruction-difference rows; a report may carry them (`search_rows`: `evidence_priority`, `weak_limits`, the frontier's
+//! structural and recovered-region slots, `residual_followups`), and `layout_frontiers` follow-ups borrow a saved attempt's layout.
+//! Not ported: `feedback.order` (it needs the compiled output of each candidate), the deep-switch loop, regional pairs, the profile and
+//! compiler passes and saved-draft restarts. The Python's one `draft_repairs.variants` pool is this crate's `propose` families plus
+//! the declared repairs, in this crate's module order.
 use crate::modules::difflib::Matcher;
+use crate::modules::layout_frontiers;
 use crate::search_rows::{self, Row};
 use crate::propose::{hash64, propose_excluding, Given};
 use crate::registry::{self, Context};
 use crate::value::Value;
 use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 
+/// `DECOMP_SEARCH_TRACE=<file>`: one line per decision (a report applied, an improvement, the frontier after an offer, a detour), appended to
+/// the file, for finding out why a search did or did not reach a source. Nothing is read or written without it.
+fn trace_file() -> Option<&'static str> {
+    static FILE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    FILE.get_or_init(|| std::env::var("DECOMP_SEARCH_TRACE").ok().filter(|p| !p.is_empty())).as_deref()
+}
+
+fn trace(line: impl FnOnce() -> String) {
+    use std::io::Write;
+    if let Some(path) = trace_file() {
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(file, "{}", line());
+        }
+    }
+}
+
 /// Longest chain of repairs applied to one source before it is not expanded further (`repair_sequences.MAX_STEPS`).
 pub const MAX_STEPS: usize = 4;
 /// Alternatives kept (`search_frontier.WIDTH`).
 pub const WIDTH: usize = 6;
+/// `Search.local_repairs`: layout follow-ups tried per round (`layout_probes`).
+pub const LAYOUT_PROBES: usize = 6;
 /// Retained alternatives that may be expanded in one round (`detours_used`).
 pub const MAX_DETOURS: usize = 3;
 /// `pair_search`: single children judged to make the list, how many of the best are paired, of them per family, pairs judged.
@@ -69,7 +89,7 @@ pub const DEFAULT_WINDOW: usize = 8;
 /// `repair_ranking.GUARDED`: finite target-backed proposals go before generic ones (the list lives with the row readers).
 pub use crate::search_rows::GUARDED;
 /// Lanes the library runs itself, and the ones it hands back to the caller (they need a C parser).
-pub const OWN_LANES: [&str; 4] = ["local", "registry", "pairs", "plateau"];
+pub const OWN_LANES: [&str; 5] = ["local", "registry", "pairs", "plateau", "layouts"];
 pub const EXTERNAL_LANES: [&str; 2] = ["random", "line_groups"];
 
 // ---- configuration ---------------------------------------------------------------------------------------------------------
@@ -102,10 +122,15 @@ pub struct Config {
     /// a new candidate is proposed only from the state after the reports `window` places back, so the candidates are the same
     /// whatever order the reports arrive in. Set it to the number of compile slots; the default suits a handful.
     pub window: usize,
-    /// Select the frontier by what the rows say (`search_rows::select_frontier`, the Python's structural slots) rather than by score and
-    /// layout alone. Off by default: on the demo functions it kept distinct failure kinds ahead of near-best siblings and lost a
-    /// three-repair detour the numeric beam finds (abs_s32: 0 of 8 runs against 7 of 8).
+    /// Select the frontier by what the rows say (`search_rows::select_frontier`, the Python's structural slots) as well as by score and
+    /// layout (default; it needs the judge's rows, and without them the beam is the numeric one). With `frontier_numeric_first` the numeric
+    /// beam's two first slots stay where they were, so rows only add alternatives: the Python-faithful order alone lost a three-repair
+    /// detour the numeric beam finds (an `abs_s32` draft: 0 of 10 runs against 10 of 10), which the Python search also misses.
     pub frontier_rows: bool,
+    /// With `frontier_rows`: pin the numeric beam's two first slots, and let the structural slots fill the rest (default).
+    pub frontier_numeric_first: bool,
+    /// Earlier attempts of the function whose layout may be borrowed (`layout_frontiers.saved`: at most 32 private attempts, read by the caller).
+    pub saved_layouts: Vec<String>,
 }
 
 impl Config {
@@ -117,13 +142,15 @@ impl Config {
             seed: 0,
             max_candidates: DEFAULT_VARIANTS,
             minutes_hint: 0.0,
-            lanes: ["local", "registry", "pairs", "plateau", "random"].iter().map(|s| s.to_string()).collect(),
+            lanes: ["local", "registry", "pairs", "plateau", "layouts", "random"].iter().map(|s| s.to_string()).collect(),
             profile: "default".into(),
             stalled_passes: 0,
             baseline_score: None,
             shard: None,
             window: DEFAULT_WINDOW,
-            frontier_rows: false,
+            frontier_rows: true,
+            frontier_numeric_first: true,
+            saved_layouts: vec![],
         }
     }
 
@@ -184,7 +211,11 @@ impl Config {
         if let Some(window) = value.get("window").and_then(Value::as_int) {
             config.window = window.max(1) as usize;
         }
-        config.frontier_rows = value.get("frontier_rows").and_then(Value::as_bool).unwrap_or(false);
+        config.frontier_rows = value.get("frontier_rows").and_then(Value::as_bool).unwrap_or(true);
+        config.frontier_numeric_first = value.get("frontier_numeric_first").and_then(Value::as_bool).unwrap_or(true);
+        if let Some(Value::List(layouts)) = value.get("layouts") {
+            config.saved_layouts = layouts.iter().filter_map(|l| l.as_str().map(String::from)).collect();
+        }
         if let Some(Value::List(shard)) = value.get("shard") {
             if let [Value::Int(index), Value::Int(count)] = shard.as_slice() {
                 if *count > 0 && *index >= 0 && index < count {
@@ -283,6 +314,8 @@ struct Node {
     layout: [usize; 7],
     /// the row-derived features the structural slots select on (default when the judge gave no rows)
     features: search_rows::FrontierNode,
+    /// the order nodes were first offered in (the detours of a structural frontier are taken in it)
+    seq: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -343,6 +376,12 @@ pub struct Searcher {
     expanded: HashSet<u64>,
     frontier: Vec<Node>,
     detours_used: HashSet<u64>,
+    node_seq: u64,
+    /// `layout_frontiers`: the reservoir of source layouts to borrow, the follow-ups spent, and the source of every judged candidate (a parent's)
+    layout_pool: Vec<Vec<char>>,
+    layout_probes: usize,
+    layout_seeded: bool,
+    known_sources: HashMap<u64, String>,
     depth_stop: bool,
     tested: usize,
     limit: usize,
@@ -393,6 +432,11 @@ impl Searcher {
             expanded: HashSet::new(),
             frontier: vec![],
             detours_used: HashSet::new(),
+            node_seq: 0,
+            layout_pool: vec![],
+            layout_probes: 0,
+            layout_seeded: false,
+            known_sources: HashMap::new(),
             depth_stop: false,
             tested: 0,
             limit,
@@ -656,6 +700,7 @@ impl Searcher {
             .cloned();
         match pick {
             Some(node) if self.detours_used.len() < MAX_DETOURS => {
+                trace(|| format!("DETOUR {:016x} score {} {}", node.id, node.score, node.path.join("+")));
                 self.detours_used.insert(node.id);
                 self.root = Root { source: node.source, id: node.id, path: node.path };
                 self.bump_epoch();
@@ -710,6 +755,9 @@ impl Searcher {
             self.detours_used.clear();
             self.frontier.clear();
             self.pairs_done.clear();
+            self.layout_pool.clear();
+            self.layout_probes = 0;
+            self.layout_seeded = false;
             self.plateau = None;
             self.plateau_ran = false;
             self.depth_stop = false;
@@ -724,6 +772,9 @@ impl Searcher {
     // ---- generating -------------------------------------------------------------------------------------------------------
 
     fn expand_root(&mut self) {
+        if !self.layout_seeded {
+            self.seed_layouts();
+        }
         self.expanded.insert(self.root.id);
         if self.root.path.len() >= MAX_STEPS {
             // the Python goes on only for a chain the output feedback proves worth a loan (`feedback.eligible`), which needs rows
@@ -924,7 +975,12 @@ impl Searcher {
             self.compile_failed += 1;
             return;
         };
+        trace(|| format!("report {:016x} {} score {} parent {:?} depth {} single {} kind {:?}", id, item.path.join("+"), score, item.parent.map(|p| format!("{p:016x}")), item.path.len(), item.single, item.kind));
         self.scores.insert(id, score);
+        if self.known_sources.len() >= MAX_ROWS_KEPT * 4 {
+            self.known_sources.clear();
+        }
+        self.known_sources.insert(id, item.source.clone());
         if let Some(rows) = rows {
             if self.rows.len() >= MAX_ROWS_KEPT {
                 self.rows.clear();
@@ -953,6 +1009,7 @@ impl Searcher {
         if item.kind == Kind::Local {
             self.offer(&item, score);
             self.prefer_siblings(&item, score);
+            self.layout_followups(&item, score);
             self.residual_followups(&item, score, best);
         }
     }
@@ -1010,6 +1067,7 @@ impl Searcher {
 
     fn improved(&mut self, item: Item, score: i64) {
         self.improvements += 1;
+        trace(|| format!("IMPROVED {:016x} {} score {}", item.id, item.path.join("+"), score));
         if item.kind == Kind::Local && item.single && item.epoch == self.epoch {
             self.singles.push((score, item.family.clone(), item.source.clone()));
         }
@@ -1049,16 +1107,93 @@ impl Searcher {
             },
             _ => search_rows::FrontierNode { score, layout: layout.iter().map(|&n| n as i64).collect(), output: format!("{:016x}", item.id), ..Default::default() },
         };
-        let node = Node { source: item.source.clone(), id: item.id, score, path: item.path.clone(), layout, features };
+        let seq = match self.frontier.iter().find(|n| n.id == item.id) {
+            Some(known) => known.seq,
+            None => {
+                self.node_seq += 1;
+                self.node_seq
+            }
+        };
+        let node = Node { source: item.source.clone(), id: item.id, score, path: item.path.clone(), layout, features, seq };
         let mut pool: Vec<Node> = self.frontier.iter().filter(|n| n.id != node.id).cloned().collect();
         pool.push(node);
         let features: Vec<search_rows::FrontierNode> = pool.iter().map(|n| n.features.clone()).collect();
         let baseline_axes = parent_rows.as_deref().and_then(|rows| search_rows::shape_axes(rows, arch.as_deref()));
         let baseline_missing = parent_rows.as_deref().map_or(0, search_rows::missing_operations);
-        let selected = search_rows::select_frontier(&features, search_rows::FRONTIER_WIDTH, search_rows::REGIONAL_SLOTS, baseline_score.or(Some(score)), baseline_axes, baseline_missing);
+        // Rows add alternatives; they never reorder what the numeric beam would have kept. The beam's two first slots (the lowest score, earliest
+        // found, and the lowest-scoring alternative layout) are pinned, and the structural slots (`select_frontier`) fill the rest of the width.
+        // Without this the rows' structure tie-break put a structurally closer dead end ahead of an equal-score neutral step that led to
+        // an improvement (`abs_s32`, a draft whose way down is two neutral detours in a row).
+        let pinned: Vec<usize> = if self.cfg.frontier_rows && self.cfg.frontier_numeric_first && baseline_score.is_some() {
+            let first = (0..pool.len()).min_by_key(|&i| (pool[i].score, pool[i].seq));
+            let alternative = first.and_then(|f| {
+                (0..pool.len())
+                    .filter(|&i| pool[i].layout != pool[f].layout && baseline_score.is_some_and(|base| pool[i].score <= base * 4))
+                    .min_by_key(|&i| (pool[i].score, pool[i].seq))
+            });
+            first.into_iter().chain(alternative).collect()
+        } else {
+            vec![]
+        };
+        let selected: Vec<usize> = if pinned.is_empty() {
+            search_rows::select_frontier(&features, search_rows::FRONTIER_WIDTH, search_rows::REGIONAL_SLOTS, baseline_score.or(Some(score)), baseline_axes, baseline_missing)
+        } else {
+            let rest: Vec<usize> = (0..pool.len()).filter(|i| !pinned.contains(i)).collect();
+            let rest_features: Vec<search_rows::FrontierNode> = rest.iter().map(|&i| features[i].clone()).collect();
+            let chosen = search_rows::select_frontier(&rest_features, search_rows::FRONTIER_WIDTH - pinned.len(), search_rows::REGIONAL_SLOTS, baseline_score.or(Some(score)), baseline_axes, baseline_missing);
+            pinned.iter().copied().chain(chosen.into_iter().map(|j| rest[j])).collect()
+        };
         let kept: Vec<Node> = selected.iter().map(|&i| pool[i].clone()).collect();
         self.frontier_pruned += pool.len() - kept.len();
         self.frontier = kept;
+        trace(|| format!("frontier [{}]", self.frontier.iter().map(|n| format!("{:08x}:{}:{}", n.id as u32, n.score, n.path.join("+"))).collect::<Vec<_>>().join(" | ")));
+    }
+
+    /// `local_repairs`' start: the function's saved layouts, then the source being repaired, offered to the reservoir (`layout_frontiers.offer`).
+    fn seed_layouts(&mut self) {
+        self.layout_seeded = true;
+        if !self.cfg.lane("layouts") {
+            return;
+        }
+        let header: Vec<char> = self.cfg.given.header.chars().collect();
+        for saved in self.cfg.saved_layouts.clone().into_iter().chain([self.root.source.clone()]) {
+            let source: Vec<char> = saved.chars().collect();
+            self.layout_pool = layout_frontiers::offer(&self.layout_pool, &source, &header);
+        }
+    }
+
+    /// A structural child that scored below its parent borrows the layout of a saved attempt (`layout_frontiers.followups`: at most three
+    /// children, the donors newest first), tried at once at the front of the queue; at most `LAYOUT_PROBES` per round.
+    fn layout_followups(&mut self, item: &Item, score: i64) {
+        if item.epoch != self.epoch || self.layout_probes >= LAYOUT_PROBES || !self.cfg.lane("layouts") || score <= 0 || self.layout_pool.is_empty() {
+            return;
+        }
+        let Some(parent) = item.parent else { return };
+        if !self.scores.get(&parent).is_some_and(|&p| score < p) {
+            return;
+        }
+        let parent_source = if parent == self.root.id { Some(self.root.source.clone()) } else { self.known_sources.get(&parent).cloned() };
+        let Some(parent_source) = parent_source else { return };
+        let (before, after, family, header): (Vec<char>, Vec<char>, Vec<char>, Vec<char>) =
+            (parent_source.chars().collect(), item.source.chars().collect(), item.family.chars().collect(), self.cfg.given.header.chars().collect());
+        let found = layout_frontiers::followups(&self.layout_pool, &before, &after, &family, &header);
+        let queued: HashSet<u64> = self.head.iter().chain(self.tail.iter()).map(|i| i.id).collect();
+        let epoch = self.epoch;
+        for (family, child) in found {
+            if self.layout_probes >= LAYOUT_PROBES {
+                break;
+            }
+            let (family, source): (String, String) = (family.into_iter().collect(), child.into_iter().collect());
+            let id = hash64(&source);
+            if self.seen.contains(&id) || queued.contains(&id) {
+                continue;
+            }
+            let mut path = item.path.clone();
+            path.push(family.clone());
+            let queue = if self.head.is_empty() { &mut self.tail } else { &mut self.head };
+            queue.push_front(Item { id, family, source, parent: Some(item.id), path, single: false, epoch, kind: Kind::Local });
+            self.layout_probes += 1;
+        }
     }
 
     /// A family whose child scored below its parent's has its next siblings tried at once (the follow-up lane of the Python's
@@ -1669,5 +1804,91 @@ impl Searcher {
             ("stats".into(), stats_value(&self.stats())),
         ])
         .to_json(None)
+    }
+}
+
+#[cfg(test)]
+mod layout_followup_tests {
+    use super::*;
+
+    const SOURCE: &str = "extern int g_total;\nint func_80001234(int a) {\n    int i;\n    int sum;\n    sum = 0;\n    for (i = 0; i < a; i++) {\n        sum = sum + i;\n    }\n    g_total = sum;\n    return sum;\n}\n";
+
+    fn searcher(layouts: &[&str]) -> Searcher {
+        let mut cfg = Config::new(SOURCE, "func_80001234");
+        cfg.given.header = "extern int g_total;\n".into();
+        cfg.saved_layouts = layouts.iter().map(|s| s.to_string()).collect();
+        Searcher::new(cfg)
+    }
+
+    fn item(parent: u64, family: &str, source: &str, epoch: u64) -> Item {
+        Item { family: family.into(), source: source.into(), id: hash64(source), parent: Some(parent), path: vec![family.into()], single: false, epoch, kind: Kind::Local }
+    }
+
+    /// A structural child that scored below its parent borrows a saved attempt's layout, at the front of the queue, at most `LAYOUT_PROBES`.
+    #[test]
+    fn a_structural_child_that_improved_on_its_parent_borrows_a_saved_layout() {
+        let donor = SOURCE.replace("for (i = 0; i < a; i++) {", "for (i = 0;\n         i < a;\n         i++) {");
+        let child = SOURCE.replace("sum = 0;", "sum = 1 - 1;");
+        let mut search = searcher(&[&donor]);
+        search.seed_layouts();
+        assert_eq!(search.layout_pool.len(), 2, "the saved layout and the source are offered");
+        let parent = search.root.id;
+        search.scores.insert(parent, 100);
+        let epoch = search.epoch;
+        search.layout_followups(&item(parent, "loop_test_snapshot", &child, epoch), 80);
+        let queue = if search.head.is_empty() { &search.tail } else { &search.head };
+        assert!(!queue.is_empty(), "a follow-up was queued");
+        assert!(queue.iter().all(|i| i.family == "saved_layout_followup" && i.parent == Some(hash64(&child)) && i.path.len() == 2));
+        assert!(queue.iter().any(|i| i.source.contains("i < a;\n")), "the donor's layout is on a child: {:?}", queue.front().map(|i| &i.source));
+        assert_eq!(search.layout_probes, queue.len());
+    }
+
+    #[test]
+    fn nothing_is_borrowed_for_a_child_that_did_not_improve_on_its_parent_or_for_another_family() {
+        let donor = SOURCE.replace("for (i = 0; i < a; i++) {", "for (i = 0;\n         i < a;\n         i++) {");
+        let child = SOURCE.replace("sum = 0;", "sum = 1 - 1;");
+        let mut search = searcher(&[&donor]);
+        search.seed_layouts();
+        let parent = search.root.id;
+        search.scores.insert(parent, 100);
+        let epoch = search.epoch;
+        search.layout_followups(&item(parent, "loop_test_snapshot", &child, epoch), 100);
+        search.layout_followups(&item(parent, "clean_rewrite", &child, epoch), 80);
+        search.layout_followups(&item(parent, "loop_test_snapshot", &child, epoch + 1), 80);
+        assert!(search.head.is_empty() && search.tail.is_empty() && search.layout_probes == 0);
+        let mut off = searcher(&[&donor]);
+        off.cfg.lanes.retain(|l| l != "layouts");
+        off.seed_layouts();
+        assert!(off.layout_pool.is_empty());
+    }
+
+    fn rows_of(items: &[(&str, &str, &str)]) -> Vec<search_rows::Row> {
+        items.iter().map(|(m, t, c)| [m.to_string(), t.to_string(), c.to_string()]).collect()
+    }
+
+    /// The numeric beam's first slot is the lowest score found first. The rows' structure tie-break would put a structurally closer
+    /// equal-score node ahead of it (and the detours are taken in frontier order), which lost an improvement two neutral steps away.
+    #[test]
+    fn rows_add_alternatives_without_reordering_the_numeric_beams_first_slots() {
+        let first_found = SOURCE.replace("sum = 0;", "sum = 1 - 1;");
+        let closer = SOURCE.replace("sum = 0;", "sum = 0 + 0;");
+        let order = |numeric_first: bool| {
+            let mut cfg = Config::new(SOURCE, "func_80001234");
+            cfg.given.header = "extern int g_total;\n".into();
+            cfg.frontier_numeric_first = numeric_first;
+            let mut search = Searcher::new(cfg);
+            let root = search.root.id;
+            search.best = Some((root, 405));
+            search.root_rows = Some(rows_of(&[("i", "li $t0, 4", "li $t0, 8"), ("i", "li $t1, 4", "li $t1, 8")]));
+            let (a, b) = (item(root, "entry_parameter_copy", &first_found, search.epoch), item(root, "entry_parameter_clobber", &closer, search.epoch));
+            // the first found differs in two instructions the structure score counts three each; the second only in register names (one each)
+            search.rows.insert(a.id, rows_of(&[("i", "li $t0, 4", "li $t0, 8"), ("i", "li $t1, 4", "li $t1, 8")]));
+            search.rows.insert(b.id, rows_of(&[("r", "li $t0, 4", "li $t1, 4"), ("r", "li $t1, 4", "li $t0, 4")]));
+            search.offer(&a, 405);
+            search.offer(&b, 405);
+            search.frontier.iter().map(|n| n.id).collect::<Vec<u64>>().into_iter().zip([hash64(&first_found), hash64(&closer)]).map(|(got, want)| got == want).collect::<Vec<bool>>()
+        };
+        assert_eq!(order(true), vec![true, true], "the first found stays first, the closer one is kept after it");
+        assert_ne!(order(false), vec![true, true], "without the pin the structurally closer node leads");
     }
 }
