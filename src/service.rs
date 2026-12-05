@@ -33,13 +33,18 @@ struct Pool {
     jobs: Mutex<mpsc::Sender<Job>>,
     queue: Arc<Mutex<mpsc::Receiver<Job>>>,
     workers: AtomicUsize,
+    /// Requests submitted through `call` and not yet answered: the pool grows to this (up to the cores), so callers on
+    /// many threads at once (a Deep Permuter process runs a search per lane) each get a worker instead of queueing
+    /// behind one. With one worker, a deep pass on 18 cores ran every lane's generation on a single thread while the
+    /// lanes, judges and compilers waited idle.
+    calls: AtomicUsize,
 }
 
 fn pool() -> &'static Pool {
     static POOL: OnceLock<Pool> = OnceLock::new();
     POOL.get_or_init(|| {
         let (jobs, queue) = mpsc::channel::<Job>();
-        Pool { jobs: Mutex::new(jobs), queue: Arc::new(Mutex::new(queue)), workers: AtomicUsize::new(0) }
+        Pool { jobs: Mutex::new(jobs), queue: Arc::new(Mutex::new(queue)), workers: AtomicUsize::new(0), calls: AtomicUsize::new(0) }
     })
 }
 
@@ -71,11 +76,15 @@ impl Pool {
 
     /// Run `work` on a worker and wait for its answer (`None` if it panicked or no thread could be made).
     fn call<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        let waiting = self.calls.fetch_add(1, Ordering::AcqRel) + 1;
+        self.ensure(waiting.min(cores()));
         let (answer, wait) = mpsc::channel();
         let sent = self.submit(Box::new(move || {
             let _ = answer.send(work());
         }));
-        if sent { wait.recv().ok() } else { None }
+        let result = if sent { wait.recv().ok() } else { None };
+        self.calls.fetch_sub(1, Ordering::AcqRel);
+        result
     }
 }
 
@@ -370,4 +379,39 @@ pub fn run_many_json(requests: &str, threads: usize) -> String {
 /// module, families, needs, order, lanes, archs, directives, sdk, rule, rust_only, params.
 pub fn registry_json() -> String {
     Value::List(registry::declared().iter().map(registry::to_value).collect()).to_json(None)
+}
+
+#[cfg(test)]
+mod pool_width_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// Callers on several threads at once run side by side: each waits inside its work until all of them are in. With the
+    /// pool held at one worker (a deep pass's every lane queued behind one thread), they could never all be in at once.
+    #[test]
+    fn concurrent_callers_each_get_a_worker() {
+        let width = cores().min(4);
+        if width < 2 {
+            return;
+        }
+        let inside = Arc::new(AtomicUsize::new(0));
+        let callers: Vec<_> = (0..width)
+            .map(|_| {
+                let inside = Arc::clone(&inside);
+                std::thread::spawn(move || {
+                    on_worker(move || {
+                        inside.fetch_add(1, Ordering::AcqRel);
+                        let deadline = Instant::now() + Duration::from_secs(10);
+                        while inside.load(Ordering::Acquire) < width && Instant::now() < deadline {
+                            std::thread::sleep(Duration::from_millis(1));
+                        }
+                        inside.load(Ordering::Acquire) >= width
+                    })
+                })
+            })
+            .collect();
+        for caller in callers {
+            assert_eq!(caller.join().unwrap(), Some(true), "the callers' work ran one after another");
+        }
+    }
 }
