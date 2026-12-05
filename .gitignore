@@ -1,19 +1,2 @@
-__pycache__/
-.venv/
-dist/
-*.egg-info/
-.pytest_cache/
-.ruff_cache/
-
-# compiled modules from scripts/build_native.py
-*.so
-*.pyd
-build/
-*.so.source
-*.pyd.source
-_compiled*
-_objects/
-rust/target
-src/decomprepair/bin/*.dylib
-src/decomprepair/bin/*.so
-src/decomprepair/bin/*.dll
+/target
+.DS_Store

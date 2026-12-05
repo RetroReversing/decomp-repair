@@ -1,0 +1,41 @@
+{
+ "origin": "modgen:hardware_operation_repairs:3",
+ "function": "func_80001000",
+ "source": "void func_80001000(s32 arg0) {\n    M2C_BREAK( 0x9u );\n    M2C_BREAK(0x09U) ;\n}\n\nvoid func_80002000(s32 arg0) {\n    temp_v0\n}\n",
+ "header": "",
+ "arch": "mips",
+ "asm": "break 9",
+ "flags": null,
+ "expected": [
+  {
+   "family": "call_one_shot_scope",
+   "module": "call_scope_repairs",
+   "source": "void func_80001000(s32 arg0) {\n    do { M2C_BREAK( 0x9u ); } while (0);\n    M2C_BREAK(0x09U) ;\n}\n\nvoid func_80002000(s32 arg0) {\n    temp_v0\n}\n"
+  },
+  {
+   "family": "call_one_shot_scope",
+   "module": "call_scope_repairs",
+   "source": "void func_80001000(s32 arg0) {\n    M2C_BREAK( 0x9u );\n    do { M2C_BREAK(0x09U) ; } while (0);\n}\n\nvoid func_80002000(s32 arg0) {\n    temp_v0\n}\n"
+  },
+  {
+   "family": "mips_debug_break",
+   "module": "hardware_operation_repairs",
+   "source": "void func_80001000(s32 arg0) {\n    __builtin_mips_debug_break();\n    __builtin_mips_debug_break();\n}\n\nvoid func_80002000(s32 arg0) {\n    temp_v0\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "void func_80001000(s32 arg0) {\n    { long long phantom_wide = arg0; }\n    M2C_BREAK( 0x9u );\n    M2C_BREAK(0x09U) ;\n}\n\nvoid func_80002000(s32 arg0) {\n    temp_v0\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "void func_80001000(s32 arg0) {\n    { unsigned long long phantom_wide = arg0; }\n    M2C_BREAK( 0x9u );\n    M2C_BREAK(0x09U) ;\n}\n\nvoid func_80002000(s32 arg0) {\n    temp_v0\n}\n"
+  },
+  {
+   "family": "void_tail_call",
+   "module": "scheduling_repairs",
+   "source": "void func_80001000(s32 arg0) {\n    M2C_BREAK( 0x9u );\n    \nreturn (void)M2C_BREAK(0x09U) ;\n}\n\nvoid func_80002000(s32 arg0) {\n    temp_v0\n}\n"
+  }
+ ]
+}

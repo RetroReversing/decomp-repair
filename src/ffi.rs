@@ -1,0 +1,286 @@
+//! C ABI entry points for in-process calls from other languages (see docs/INTERFACE.md).
+use std::slice;
+
+/// Dispatch `name` with tab-separated `fmt`-encoded `args`.
+/// Returns a newly allocated UTF-8 buffer (length in `*out_len`), or null on `ni` / panic.
+/// Caller must free non-null pointers with `decomprepair_free(ptr, len)`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_dispatch(
+    name_ptr: *const u8,
+    name_len: usize,
+    args_ptr: *const u8,
+    args_len: usize,
+    out_len: *mut usize,
+) -> *mut u8 {
+    if !out_len.is_null() {
+        *out_len = 0;
+    }
+    if name_ptr.is_null() || out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    let name_bytes = slice::from_raw_parts(name_ptr, name_len);
+    let Ok(name) = std::str::from_utf8(name_bytes) else {
+        return std::ptr::null_mut();
+    };
+    let args_str = if args_ptr.is_null() || args_len == 0 {
+        ""
+    } else {
+        let args_bytes = slice::from_raw_parts(args_ptr, args_len);
+        let Ok(s) = std::str::from_utf8(args_bytes) else {
+            return std::ptr::null_mut();
+        };
+        s
+    };
+    let args: Vec<&str> = if args_str.is_empty() {
+        vec![]
+    } else {
+        args_str.split('\t').collect()
+    };
+    let prev = crate::modules::fmt::set_raw_utf8(true);
+    let res = std::panic::catch_unwind(|| crate::modules::dispatch(name, &args));
+    crate::modules::fmt::set_raw_utf8(prev);
+    match res {
+        Ok(Some(s)) if s != "ni" => {
+            let boxed = s.into_bytes().into_boxed_slice();
+            *out_len = boxed.len();
+            Box::into_raw(boxed) as *mut u8
+        }
+        _ => std::ptr::null_mut(),
+    }
+}
+
+/// Dispatch a `_scan` kernel by `name` with tab-separated `fmt`-encoded `args`.
+/// Returns a newly allocated UTF-8 buffer (length in `*out_len`), or null on `ni` / unknown / panic.
+/// Caller must free non-null pointers with `decomprepair_free(ptr, len)`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_scan_dispatch(
+    name_ptr: *const u8,
+    name_len: usize,
+    args_ptr: *const u8,
+    args_len: usize,
+    out_len: *mut usize,
+) -> *mut u8 {
+    if !out_len.is_null() {
+        *out_len = 0;
+    }
+    if name_ptr.is_null() || out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    let name_bytes = slice::from_raw_parts(name_ptr, name_len);
+    let Ok(name) = std::str::from_utf8(name_bytes) else {
+        return std::ptr::null_mut();
+    };
+    let args_str = if args_ptr.is_null() || args_len == 0 {
+        ""
+    } else {
+        let args_bytes = slice::from_raw_parts(args_ptr, args_len);
+        let Ok(s) = std::str::from_utf8(args_bytes) else {
+            return std::ptr::null_mut();
+        };
+        s
+    };
+    let args: Vec<&str> = if args_str.is_empty() {
+        vec![]
+    } else {
+        args_str.split('\t').collect()
+    };
+    let prev = crate::modules::fmt::set_raw_utf8(true);
+    let res = std::panic::catch_unwind(|| crate::scan_dispatch::dispatch(name, &args));
+    crate::modules::fmt::set_raw_utf8(prev);
+    match res {
+        Ok(Some(s)) if s != "ni" => {
+            let boxed = s.into_bytes().into_boxed_slice();
+            *out_len = boxed.len();
+            Box::into_raw(boxed) as *mut u8
+        }
+        _ => std::ptr::null_mut(),
+    }
+}
+
+/// Free a buffer returned by `decomprepair_dispatch` or `decomprepair_scan_dispatch`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_free(ptr: *mut u8, len: usize) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)));
+    }
+}
+
+
+/// Convert a result in the `fmt` wire format (as `_rust_core._dec` reads it) to JSON: lists stay arrays, tuples become
+/// `{"t":[...]}`, `u:`/`s:` strings are unescaped and JSON-quoted, `b:` is a boolean. `None` when the text isn't in the
+/// wire format, so the caller keeps the legacy decoder (and its errors).
+pub fn wire_to_json(raw: &str) -> Option<String> {
+    let bytes = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len() + raw.len() / 8 + 16);
+    let mut at = 0usize;
+    wire_value(raw, bytes, &mut at, &mut out, true)?;
+    if at != bytes.len() {
+        return None;
+    }
+    Some(out)
+}
+
+fn wire_value(raw: &str, b: &[u8], at: &mut usize, out: &mut String, top: bool) -> Option<()> {
+    match b.get(*at)? {
+        b'[' | b'(' => {
+            let (close, open_json, close_json) = if b[*at] == b'[' { (b']', "[", "]") } else { (b')', "{\"t\":[", "]}") };
+            *at += 1;
+            out.push_str(open_json);
+            if b.get(*at) == Some(&close) {
+                *at += 1;
+            } else {
+                loop {
+                    wire_value(raw, b, at, out, false)?;
+                    match b.get(*at)? {
+                        b',' => {
+                            *at += 1;
+                            out.push(',');
+                        }
+                        c if *c == close => {
+                            *at += 1;
+                            break;
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+            out.push_str(close_json);
+            Some(())
+        }
+        _ => {
+            let start = *at;
+            while *at < b.len() && !matches!(b[*at], b',' | b']' | b')') {
+                *at += 1;
+            }
+            wire_atom(&raw[start..*at], out, top)
+        }
+    }
+}
+
+fn json_int(text: &str, out: &mut String) -> Option<()> {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) || (digits.len() > 1 && digits.starts_with('0')) {
+        return None;
+    }
+    out.push_str(text);
+    Some(())
+}
+
+fn json_quote(text: &str, out: &mut String) {
+    out.push('"');
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+/// The escapes `fmt` writes in raw mode, undone; an unknown `\X` stays as the two characters, as `_rust_core` leaves it.
+pub(crate) fn unescape_raw(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            plain.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('\\') => plain.push('\\'),
+            Some('T') => plain.push('\t'),
+            Some('N') => plain.push('\n'),
+            Some('C') => plain.push(','),
+            Some('L') => plain.push('['),
+            Some('R') => plain.push(']'),
+            Some('P') => plain.push('('),
+            Some('Q') => plain.push(')'),
+            Some('E') => plain.push('='),
+            Some('B') => plain.push('{'),
+            Some('D') => plain.push('}'),
+            Some(other) => {
+                plain.push('\\');
+                plain.push(other);
+            }
+            None => plain.push('\\'),
+        }
+    }
+    plain
+}
+
+/// `s:` text: code points in hex joined by `.` (`-` is empty).
+pub(crate) fn unhex(hex: &str) -> Option<String> {
+    let mut plain = String::new();
+    if hex != "-" {
+        for h in hex.split('.') {
+            plain.push(char::from_u32(u32::from_str_radix(h, 16).ok()?)?);
+        }
+    }
+    Some(plain)
+}
+
+fn wire_atom(atom: &str, out: &mut String, top: bool) -> Option<()> {
+    if atom == "none" {
+        out.push_str("null");
+    } else if let Some(text) = atom.strip_prefix("u:") {
+        json_quote(&unescape_raw(text), out);
+    } else if let Some(hex) = atom.strip_prefix("s:") {
+        json_quote(&unhex(hex)?, out);
+    } else if let Some(flag) = atom.strip_prefix("b:") {
+        out.push_str(if flag == "1" { "true" } else { "false" });
+    } else if let Some(number) = atom.strip_prefix("i:") {
+        json_int(number, out)?;
+    } else if !top {
+        json_int(atom, out)?;
+    } else {
+        return None;
+    }
+    Some(())
+}
+
+/// Like `decomprepair_dispatch`, but the result buffer is JSON (see `wire_to_json`), which Python reads with the C `json`
+/// module instead of a character-by-character decoder. Null on `ni`, a panic, or a result that isn't in the wire format.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_dispatch_json(
+    name_ptr: *const u8,
+    name_len: usize,
+    args_ptr: *const u8,
+    args_len: usize,
+    out_len: *mut usize,
+) -> *mut u8 {
+    json_of(decomprepair_dispatch(name_ptr, name_len, args_ptr, args_len, out_len), out_len)
+}
+
+/// `decomprepair_scan_dispatch` with the JSON result of `decomprepair_dispatch_json`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_scan_dispatch_json(
+    name_ptr: *const u8,
+    name_len: usize,
+    args_ptr: *const u8,
+    args_len: usize,
+    out_len: *mut usize,
+) -> *mut u8 {
+    json_of(decomprepair_scan_dispatch(name_ptr, name_len, args_ptr, args_len, out_len), out_len)
+}
+
+unsafe fn json_of(ptr: *mut u8, out_len: *mut usize) -> *mut u8 {
+    if ptr.is_null() {
+        return ptr;
+    }
+    let len = *out_len;
+    let converted = std::str::from_utf8(slice::from_raw_parts(ptr, len)).ok().and_then(wire_to_json);
+    decomprepair_free(ptr, len);
+    match converted {
+        Some(json) => {
+            let boxed = json.into_bytes().into_boxed_slice();
+            *out_len = boxed.len();
+            Box::into_raw(boxed) as *mut u8
+        }
+        None => {
+            *out_len = 0;
+            std::ptr::null_mut()
+        }
+    }
+}

@@ -1,9 +1,0 @@
-scoped_cursor_entry
-scoped_global_reset
-void_pointer_drafts
-inline_float_vector_scale
-record_store_swap
-global_read_record
-narrow_value_in_counter
-loop_carried_temp_copy
-indexed_record_stores

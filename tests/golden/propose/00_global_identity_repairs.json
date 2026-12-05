@@ -1,0 +1,26 @@
+{
+ "origin": "modgen:global_identity_repairs:4",
+ "function": "func_80001234",
+ "source": "#define ALIAS0 (*(Foo **)(D_800A0000 + 0x8))\n#define ALIAS1 (*(volatile **)0x800A0000)\nvoid func_80001234(s32 arg0) {\n    foo((*(Foo **)(D_800A0000 + 0x8)));\n    foo((*(Foo **)(D_800A0000 + 0x8)));\n    bar(ALIAS0);\n    bar(ALIAS0);\n    foo((*(volatile **)0x800A0000));\n    foo((*(volatile **)0x800A0000));\n    foo((*(volatile **)0x800A0000));\n    bar(ALIAS1);\n    bar(ALIAS1);\n}\n",
+ "header": "extern u8 D_800A0000[];\n#define ALIAS0 (*(Foo **)(D_800A0000 + 0x8))\n#define ALIAS1 (*(volatile **)0x800A0000)",
+ "arch": "mips",
+ "asm": "/* 0 80001000 3C0A800A */  op\n/* 4 80001004 AD420010 */  op\n/* 8 80001008 3C09800A */  op\n/* C 8000100C AD240000 */  op",
+ "flags": null,
+ "expected": [
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "#define ALIAS0 (*(Foo **)(D_800A0000 + 0x8))\n#define ALIAS1 (*(volatile **)0x800A0000)\nvoid func_80001234(s32 arg0) {\n    { long long phantom_wide = arg0; }\n    foo((*(Foo **)(D_800A0000 + 0x8)));\n    foo((*(Foo **)(D_800A0000 + 0x8)));\n    bar(ALIAS0);\n    bar(ALIAS0);\n    foo((*(volatile **)0x800A0000));\n    foo((*(volatile **)0x800A0000));\n    foo((*(volatile **)0x800A0000));\n    bar(ALIAS1);\n    bar(ALIAS1);\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "#define ALIAS0 (*(Foo **)(D_800A0000 + 0x8))\n#define ALIAS1 (*(volatile **)0x800A0000)\nvoid func_80001234(s32 arg0) {\n    { unsigned long long phantom_wide = arg0; }\n    foo((*(Foo **)(D_800A0000 + 0x8)));\n    foo((*(Foo **)(D_800A0000 + 0x8)));\n    bar(ALIAS0);\n    bar(ALIAS0);\n    foo((*(volatile **)0x800A0000));\n    foo((*(volatile **)0x800A0000));\n    foo((*(volatile **)0x800A0000));\n    bar(ALIAS1);\n    bar(ALIAS1);\n}\n"
+  },
+  {
+   "family": "void_tail_call",
+   "module": "scheduling_repairs",
+   "source": "#define ALIAS0 (*(Foo **)(D_800A0000 + 0x8))\n#define ALIAS1 (*(volatile **)0x800A0000)\nvoid func_80001234(s32 arg0) {\n    foo((*(Foo **)(D_800A0000 + 0x8)));\n    foo((*(Foo **)(D_800A0000 + 0x8)));\n    bar(ALIAS0);\n    bar(ALIAS0);\n    foo((*(volatile **)0x800A0000));\n    foo((*(volatile **)0x800A0000));\n    foo((*(volatile **)0x800A0000));\n    bar(ALIAS1);\n    \nreturn (void)bar(ALIAS1);\n}\n"
+  }
+ ]
+}

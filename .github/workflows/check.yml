@@ -6,16 +6,27 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  CARGO_TERM_COLOR: always
 jobs:
   check:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
       - uses: dtolnay/rust-toolchain@stable
-      - run: uv sync --locked
-      - run: uv run ruff check src tests
-      - run: cargo test --offline --manifest-path rust/Cargo.toml
-      - run: uv run python src/decomprepair/native_build.py --rust-only
-      - run: uv run pytest -q
-      - run: uv run --python 3.12 --with cython==3.3.2 --with setuptools pytest -q tests/test_typed_run_slide.py -k native
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ matrix.os }}-
+      # The library and its cdylib (the file decompdecomp loads), both from the locked dependencies.
+      - run: cargo build --locked --release
+      # The integration tests replay the recorded corpus under tests/golden/ and take a few minutes.
+      - run: cargo test --locked --release

@@ -1,0 +1,26 @@
+{
+ "origin": "modgen:live_return_address_repairs:5",
+ "function": "f",
+ "source": "extern int a, D_800B2000, b;\nint f(void) {\n  volatile int unknown;\n  asm(\"\");\n  D_800B2004 = unknown;\n  D_800B2000 = __builtin_mips_live_return_address();\n  return 0;\n}\n",
+ "header": "#define s32 short",
+ "arch": "mips",
+ "asm": "",
+ "flags": null,
+ "expected": [
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "extern int a, D_800B2000, b;\nint f(void) {\n  volatile int unknown;\n    { long long phantom_wide = unknown; }\n  asm(\"\");\n  D_800B2004 = unknown;\n  D_800B2000 = __builtin_mips_live_return_address();\n  return 0;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "extern int a, D_800B2000, b;\nint f(void) {\n  volatile int unknown;\n    { unsigned long long phantom_wide = unknown; }\n  asm(\"\");\n  D_800B2004 = unknown;\n  D_800B2000 = __builtin_mips_live_return_address();\n  return 0;\n}\n"
+  },
+  {
+   "family": "volatile_local_drop",
+   "module": "volatile_local_drop_repairs",
+   "source": "extern int a, D_800B2000, b;\nint f(void) {\n  int unknown;\n  asm(\"\");\n  D_800B2004 = unknown;\n  D_800B2000 = __builtin_mips_live_return_address();\n  return 0;\n}\n"
+  }
+ ]
+}

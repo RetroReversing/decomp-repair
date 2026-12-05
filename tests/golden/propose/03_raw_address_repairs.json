@@ -1,0 +1,66 @@
+{
+ "origin": "modgen:raw_address_repairs:2",
+ "function": "f",
+ "source": "void f(void) {\n    s32 x;\n    x += *(s32 *)0x80369D18u;\n    x += D_A3FF32BC[0];\n}\n",
+ "header": "extern unsigned char D_A3FF32BC[];\n",
+ "arch": "mips",
+ "asm": "/* 1000 80001000 3C028036 */ x\n/* 1004 80001004 8C439D18 */ x\n/* 1008 80001008 3C02A400 */ x\n/* 100C 8000100C 8C4332CC */ x\n",
+ "flags": null,
+ "expected": [
+  {
+   "family": "allocation_lever",
+   "module": "allocation_lever_repairs",
+   "source": "void f(void) {\n    s32 x;\n    x = x + (*(s32 *)0x80369D18u);\n    x += D_A3FF32BC[0];\n}\n"
+  },
+  {
+   "family": "allocation_lever",
+   "module": "allocation_lever_repairs",
+   "source": "void f(void) {\n    s32 x;\n    x = (*(s32 *)0x80369D18u) + x;\n    x += D_A3FF32BC[0];\n}\n"
+  },
+  {
+   "family": "allocation_lever",
+   "module": "allocation_lever_repairs",
+   "source": "void f(void) {\n    s32 x;\n    x += *(s32 *)0x80369D18u;\n    x = x + (D_A3FF32BC[0]);\n}\n"
+  },
+  {
+   "family": "allocation_lever",
+   "module": "allocation_lever_repairs",
+   "source": "void f(void) {\n    s32 x;\n    x += *(s32 *)0x80369D18u;\n    x = (D_A3FF32BC[0]) + x;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "void f(void) {\n    s32 x;\n    { long long phantom_wide = x; }\n    x += *(s32 *)0x80369D18u;\n    x += D_A3FF32BC[0];\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "void f(void) {\n    s32 x;\n    { unsigned long long phantom_wide = x; }\n    x += *(s32 *)0x80369D18u;\n    x += D_A3FF32BC[0];\n}\n"
+  },
+  {
+   "family": "raw_address_correction",
+   "module": "raw_address_repairs",
+   "source": "void f(void) {\n    s32 x;\n    x += *(s32 *)0x80359d18u;\n    x += D_A3FF32BC[0];\n}\n"
+  },
+  {
+   "family": "local_storage",
+   "module": "stack_repairs",
+   "source": "void f(void) {\n    register s32 x;\n    x += *(s32 *)0x80369D18u;\n    x += D_A3FF32BC[0];\n}\n"
+  },
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "void f(void) {\n    s32 x;\n    s32 temp;\n    temp = *(s32 *)0x80369D18u;\n    x += temp;\n    x += D_A3FF32BC[0];\n}\n"
+  },
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "void f(void) {\n    s32 x;\n    unsigned char temp;\n    x += *(s32 *)0x80369D18u;\n    temp = D_A3FF32BC[0];\n    x += temp;\n}\n"
+  },
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "void f(void) {\n    s32 x;\n    unsigned char temp;\n    temp = D_A3FF32BC[0];\n    x += *(s32 *)0x80369D18u;\n    x += temp;\n}\n"
+  }
+ ]
+}
