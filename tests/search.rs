@@ -431,3 +431,107 @@ fn the_pair_search_does_not_depend_on_the_order_the_singles_came_back_in() {
         assert_eq!(run(seed), reference, "seed {seed}");
     }
 }
+
+fn rows(items: &[(&str, &str, &str)]) -> Vec<decomprepair_core::search_rows::Row> {
+    items.iter().map(|(m, t, c)| [m.to_string(), t.to_string(), c.to_string()]).collect()
+}
+
+/// A register-only difference with a closed cycle: `order` puts the lifetime families first.
+fn register_cycle_rows() -> Vec<decomprepair_core::search_rows::Row> {
+    rows(&[("r", "addu $s0, $s1, $a0", "addu $s1, $s0, $a0"), ("r", "lw $s1, 0($s0)", "lw $s0, 0($s1)")])
+}
+
+/// A scheduling-only difference (the same instructions moved).
+fn scheduling_rows() -> Vec<decomprepair_core::search_rows::Row> {
+    rows(&[("o", "addu $v0, $a0, $a1", "subu $v1, $a0, $a1"), ("o", "subu $v1, $a0, $a1", "addu $v0, $a0, $a1")])
+}
+
+#[test]
+fn the_judges_rows_order_the_pool_as_the_python_orders_it() {
+    use decomprepair_core::search_rows;
+    let cfg = config();
+    let plain = search::generate(&cfg, SOURCE, &HashSet::new());
+    let first_appearance = |pairs: &[(String, String)]| -> Vec<String> {
+        let mut families: Vec<String> = vec![];
+        for (family, _) in pairs {
+            if !families.contains(family) {
+                families.push(family.clone());
+            }
+        }
+        families
+    };
+    for rows in [register_cycle_rows(), scheduling_rows()] {
+        let ranked = search::generate_ranked(&cfg, SOURCE, &HashSet::new(), Some(&rows));
+        assert_eq!(ranked.iter().map(|p| &p.1).collect::<HashSet<_>>(), plain.iter().map(|p| &p.1).collect::<HashSet<_>>(), "the same candidates, in another order");
+        assert_ne!(ranked, plain, "{rows:?} must change the order");
+        // the families come in the order `order` gives them (the round robin keeps the first appearance)
+        let expected = search_rows::order(&first_appearance(&plain), &rows, None);
+        assert_eq!(first_appearance(&ranked), expected);
+    }
+}
+
+#[test]
+fn a_baseline_report_with_rows_steers_the_first_candidates() {
+    use decomprepair_core::search_rows;
+    let rows = register_cycle_rows();
+    let mut cfg = config();
+    cfg.window = 1;
+    let mut searcher = Searcher::new(cfg.clone());
+    let baseline = searcher.next_batch(1);
+    searcher.report_rows(baseline[0].id, Some(500), false, Some(rows.clone()));
+    let next = searcher.next_batch(1);
+    assert_eq!(next.len(), 1);
+    let ranked = search::generate_ranked(&cfg, SOURCE, &HashSet::new(), Some(&rows));
+    assert_eq!(next[0].family, ranked[0].0, "the first candidate is the first the rows rank");
+    // without rows the first family is another one
+    let mut plain = Searcher::new(cfg);
+    let baseline = plain.next_batch(1);
+    plain.report(baseline[0].id, Some(500), false);
+    let other = plain.next_batch(1);
+    assert_ne!(other[0].family, next[0].family);
+    let _ = search_rows::GUARDED;
+}
+
+#[test]
+fn rows_do_not_make_the_candidates_depend_on_the_order_the_reports_arrive_in() {
+    use decomprepair_core::propose::hash64;
+    let target = target();
+    let mut cfg = config();
+    cfg.max_candidates = 400;
+    cfg.window = 4;
+    let run = |seed: u64| -> (Vec<u64>, Option<(u64, i64)>) {
+        let mut searcher = Searcher::new(cfg.clone());
+        let mut rng = Lcg(seed);
+        let mut order = vec![];
+        let mut inflight: Vec<(u64, String)> = vec![];
+        for _ in 0..3000 {
+            if !searcher.done() {
+                for candidate in searcher.next_batch(1 + rng.next(5)) {
+                    order.push(candidate.id);
+                    inflight.push((candidate.id, candidate.source));
+                }
+            }
+            if inflight.is_empty() {
+                if searcher.done() {
+                    break;
+                }
+                continue;
+            }
+            for _ in 0..1 + rng.next(inflight.len()) {
+                if inflight.is_empty() {
+                    break;
+                }
+                let (id, source) = inflight.remove(rng.next(inflight.len()));
+                let score = score_against(&target, &source);
+                let rows = if hash64(&source) % 2 == 0 { register_cycle_rows() } else { scheduling_rows() };
+                searcher.report_rows(id, Some(score), score == 0, Some(rows));
+            }
+        }
+        (order, searcher.best())
+    };
+    let reference = run(1);
+    assert!(reference.0.len() > 5, "{}", reference.0.len());
+    for seed in 2..25 {
+        assert_eq!(run(seed), reference, "seed {seed}");
+    }
+}

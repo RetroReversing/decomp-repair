@@ -31,6 +31,7 @@
 //! the frontier keeps the numeric winner plus one structurally different layout. The Python's one `draft_repairs.variants` pool is
 //! this crate's `propose` families plus the declared repairs, in this crate's module order.
 use crate::modules::difflib::Matcher;
+use crate::search_rows::{self, Row};
 use crate::propose::{hash64, propose_excluding, Given};
 use crate::registry::{self, Context};
 use crate::value::Value;
@@ -61,22 +62,12 @@ pub const RANDOM_TRIAL_WINDOW: usize = 64;
 /// A search with no stated limit (the Python's `ALL_REPAIRS_VARIANTS`).
 pub const ALL_REPAIRS_VARIANTS: usize = 100_000_000;
 const DEFAULT_VARIANTS: usize = 2000;
+/// How many candidates' difference rows are kept for ranking before the oldest are dropped.
+const MAX_ROWS_KEPT: usize = 4096;
 /// `Config::window` when the caller names none.
 pub const DEFAULT_WINDOW: usize = 8;
-/// `repair_ranking.GUARDED`: finite target-backed proposals go before generic ones.
-pub const GUARDED: [&str; 11] = [
-    "matched_zero_argument_call",
-    "zero_argument_parameter_alias",
-    "matched_integer_prototype",
-    "mips_debug_break",
-    "live_return_address",
-    "live_return_address_initializers",
-    "kmc_address_operand_order",
-    "kmc_float_comparison_order",
-    "callee_array_extent",
-    "callee_buffer_extent",
-    "loop_sentinel_placement",
-];
+/// `repair_ranking.GUARDED`: finite target-backed proposals go before generic ones (the list lives with the row readers).
+pub use crate::search_rows::GUARDED;
 /// Lanes the library runs itself, and the ones it hands back to the caller (they need a C parser).
 pub const OWN_LANES: [&str; 4] = ["local", "registry", "pairs", "plateau"];
 pub const EXTERNAL_LANES: [&str; 2] = ["random", "line_groups"];
@@ -284,6 +275,8 @@ struct Node {
     score: i64,
     path: Vec<String>,
     layout: [usize; 7],
+    /// the row-derived features the structural slots select on (default when the judge gave no rows)
+    features: search_rows::FrontierNode,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -331,7 +324,16 @@ pub struct Searcher {
     /// the ids handed out and not yet applied, oldest first; their reports are applied in this order
     order: VecDeque<u64>,
     /// reports that have come in and wait for their turn
-    arrived: HashMap<u64, (Option<i64>, bool)>,
+    arrived: HashMap<u64, (Option<i64>, bool, Option<Vec<Row>>)>,
+    /// the judge's difference rows of the candidates judged so far (what the row readers rank with), by candidate id
+    rows: HashMap<u64, Vec<Row>>,
+    /// the rows of the source the search is expanding
+    root_rows: Option<Vec<Row>>,
+    /// `repair_ranking.weak_limits` of the root's rows, and the trials each family has had
+    weak_limits: HashMap<String, usize>,
+    weak_trials: HashMap<String, usize>,
+    /// residual follow-up bursts so far (`residual_followups.BURSTS`)
+    residual_bursts: usize,
     expanded: HashSet<u64>,
     frontier: Vec<Node>,
     detours_used: HashSet<u64>,
@@ -377,6 +379,11 @@ impl Searcher {
             pending: HashMap::new(),
             order: VecDeque::new(),
             arrived: HashMap::new(),
+            rows: HashMap::new(),
+            root_rows: None,
+            weak_limits: HashMap::new(),
+            weak_trials: HashMap::new(),
+            residual_bursts: 0,
             expanded: HashSet::new(),
             frontier: vec![],
             detours_used: HashSet::new(),
@@ -580,6 +587,17 @@ impl Searcher {
         !self.pending.is_empty() && !self.done()
     }
 
+    /// `repair_ranking.weak_limits`: a family with an exploration allowance is skipped once it has had it. Counts the trial it allows.
+    fn weak_spent(&mut self, item: &Item) -> bool {
+        let Some(limit) = self.weak_limits.get(&item.family).copied() else { return false };
+        let trials = self.weak_trials.entry(item.family.clone()).or_insert(0);
+        if *trials >= limit {
+            return true;
+        }
+        *trials += 1;
+        false
+    }
+
     fn next_local(&mut self) -> Option<Item> {
         loop {
             if self.need_expand {
@@ -590,7 +608,7 @@ impl Searcher {
                 self.expand_root();
             }
             if let Some(item) = self.head.pop_front() {
-                if self.seen.contains(&item.id) {
+                if self.seen.contains(&item.id) || self.weak_spent(&item) {
                     continue;
                 }
                 return Some(item);
@@ -602,7 +620,7 @@ impl Searcher {
                 continue;
             }
             if let Some(item) = self.tail.pop_front() {
-                if self.seen.contains(&item.id) {
+                if self.seen.contains(&item.id) || self.weak_spent(&item) {
                     continue;
                 }
                 return Some(item);
@@ -708,7 +726,12 @@ impl Searcher {
             return;
         }
         self.expansions += 1;
-        let pairs = generate(&self.cfg, &self.root.source, &self.seen);
+        let rows = self.root_rows.clone();
+        self.weak_limits = match (&rows, self.cfg.all_repairs()) {
+            (Some(rows), false) => search_rows::weak_limits(rows, self.cfg.given.arch.as_deref()).into_iter().map(|(f, n)| (f.to_string(), n)).collect(),
+            _ => HashMap::new(),
+        };
+        let pairs = generate_ranked(&self.cfg, &self.root.source, &self.seen, rows.as_deref());
         self.generated += pairs.len();
         let singles_limit = (MAX_SINGLES as f64 * self.cfg.pair_scale()) as usize;
         let want_pairs = self.cfg.lane("pairs") && !self.pairs_done.contains(&self.root.id);
@@ -738,7 +761,8 @@ impl Searcher {
         let root = self.root.clone();
         let cfg = self.cfg.clone();
         let seen = self.seen.clone();
-        let regenerate = |parent: &str| generate(&cfg, parent, &seen);
+        let rows = self.root_rows.clone();
+        let regenerate = |parent: &str| generate_ranked(&cfg, parent, &seen, rows.as_deref());
         let composed = compose(&root.source, &singles, (TOP_K as f64 * scale) as usize, PER_FAMILY, (PAIR_BUDGET as f64 * scale) as usize, Some(&regenerate), &seen);
         let mut any = false;
         for (family, source) in composed {
@@ -850,10 +874,16 @@ impl Searcher {
     /// What a candidate scored: `score` is the instruction difference (lower is better), none when it did not compile; `matched`
     /// says the judge found it byte-identical (a score of 0 means the same).
     pub fn report(&mut self, id: u64, score: Option<i64>, matched: bool) {
+        self.report_rows(id, score, matched, None);
+    }
+
+    /// `report` with the judge's difference rows of the candidate (`[marker, target, candidate]` per instruction): the search ranks
+    /// its next candidates by what the difference says (`search_rows`). A report without rows is as before.
+    pub fn report_rows(&mut self, id: u64, score: Option<i64>, matched: bool, rows: Option<Vec<Row>>) {
         if !self.pending.contains_key(&id) || self.arrived.contains_key(&id) {
             return;
         }
-        self.arrived.insert(id, (score, matched));
+        self.arrived.insert(id, (score, matched, rows));
         // With the window full, the next thing `next_batch` does is apply the oldest report, so it is applied here and `best()` is
         // current; otherwise the report waits for `next_batch`, which applies it at the point the strategy needs it, whenever it came.
         while self.order.len() >= self.cfg.window.max(1) && self.commit_front() {}
@@ -863,13 +893,13 @@ impl Searcher {
     /// candidates are proposed from the state after exactly the reports the window demands, so arrival order changes nothing.
     fn commit_front(&mut self) -> bool {
         let Some(&id) = self.order.front() else { return false };
-        let Some((score, matched)) = self.arrived.remove(&id) else { return false };
+        let Some((score, matched, rows)) = self.arrived.remove(&id) else { return false };
         self.order.pop_front();
-        self.apply_report(id, score, matched);
+        self.apply_report(id, score, matched, rows);
         true
     }
 
-    fn apply_report(&mut self, id: u64, score: Option<i64>, matched: bool) {
+    fn apply_report(&mut self, id: u64, score: Option<i64>, matched: bool, rows: Option<Vec<Row>>) {
         let Some(item) = self.pending.remove(&id) else { return };
         let current = item.epoch == self.epoch;
         if item.single && current && self.head_out > 0 {
@@ -889,7 +919,14 @@ impl Searcher {
             return;
         };
         self.scores.insert(id, score);
+        if let Some(rows) = rows {
+            if self.rows.len() >= MAX_ROWS_KEPT {
+                self.rows.clear();
+            }
+            self.rows.insert(id, rows);
+        }
         if item.kind == Kind::Baseline {
+            self.root_rows = self.rows.get(&id).cloned();
             self.baseline_reported(&item, score);
             return;
         }
@@ -910,6 +947,53 @@ impl Searcher {
         if item.kind == Kind::Local {
             self.offer(&item, score);
             self.prefer_siblings(&item, score);
+            self.residual_followups(&item, score, best);
+        }
+    }
+
+    /// `Search.local_repairs`' residual burst: a candidate that repaired an original mismatch (at most twice the best, a chain still
+    /// short of the limit) leaves a new difference of one kind; the repairs for that kind, up to `PROBES`, are tried next, behind
+    /// the candidate's own family's next siblings. Needs the rows of the candidate and of its parent.
+    fn residual_followups(&mut self, item: &Item, score: i64, best: i64) {
+        if item.epoch != self.epoch || self.residual_bursts >= search_rows::RESIDUAL_BURSTS || item.path.len() >= MAX_STEPS || score > best.saturating_mul(2) {
+            return;
+        }
+        let arch = self.cfg.given.arch.clone();
+        let (Some(after), Some(parent)) = (self.rows.get(&item.id).cloned(), item.parent) else { return };
+        let before = if parent == self.root.id { self.root_rows.clone() } else { self.rows.get(&parent).cloned() };
+        let Some(before) = before else { return };
+        if search_rows::residual_kind(&before, &after, arch.as_deref()).is_none() {
+            return;
+        }
+        let children = generate(&self.cfg, &item.source, &self.seen);
+        let queued: HashSet<u64> = self.head.iter().chain(self.tail.iter()).map(|i| i.id).collect();
+        let fresh: Vec<(String, String)> = children.into_iter().filter(|(_, text)| !queued.contains(&hash64(text))).collect();
+        let selected = search_rows::residual_select(&fresh, &before, &after, arch.as_deref());
+        if selected.is_empty() {
+            return;
+        }
+        self.residual_bursts += 1;
+        let queue = if self.head.is_empty() { &mut self.tail } else { &mut self.head };
+        let mut siblings = vec![];
+        let mut index = 0;
+        while index < queue.len() && siblings.len() < 3 {
+            if queue[index].family == item.family && queue[index].parent == Some(self.root.id) {
+                siblings.push(queue.remove(index).unwrap());
+            } else {
+                index += 1;
+            }
+        }
+        let epoch = self.epoch;
+        let followups: Vec<Item> = selected
+            .into_iter()
+            .map(|(family, source)| {
+                let mut path = item.path.clone();
+                path.push(family.clone());
+                Item { id: hash64(&source), family, source, parent: Some(item.id), path, single: false, epoch, kind: Kind::Local }
+            })
+            .collect();
+        for entry in siblings.into_iter().chain(followups).rev() {
+            queue.push_front(entry);
         }
     }
 
@@ -929,6 +1013,7 @@ impl Searcher {
         self.grant();
         if self.phase == Phase::Local && item.kind == Kind::Local {
             // the search goes on from the new source; what was queued for the old one is dropped
+            self.root_rows = self.rows.get(&item.id).cloned();
             self.root = Root { source: item.source, id: item.id, path: item.path };
             self.need_expand = true;
             self.bump_epoch();
@@ -939,25 +1024,32 @@ impl Searcher {
         }
     }
 
-    /// `Frontier.offer` without the judge's rows: the numeric winner, plus one candidate whose layout differs from it.
+    /// `Frontier.offer`: keep the numeric winner, an alternative layout, and what the rows say is worth keeping (a recovered frame,
+    /// a repaired target location, a different kind of failure; `search_rows::select_frontier`). Without rows a node has no features
+    /// and the beam is the numeric winner plus one candidate whose layout differs from it.
     fn offer(&mut self, item: &Item, score: i64) {
-        let node = Node { source: item.source.clone(), id: item.id, score, path: item.path.clone(), layout: source_layout(&item.source) };
+        let layout = source_layout(&item.source);
+        let arch = self.cfg.given.arch.clone();
+        let baseline_score = self.best.map(|b| b.1);
+        let parent_rows = match item.parent {
+            Some(parent) if parent == self.root.id => self.root_rows.clone(),
+            Some(parent) => self.rows.get(&parent).cloned(),
+            None => None,
+        };
+        let features = match (self.rows.get(&item.id), &parent_rows) {
+            (Some(rows), Some(baseline)) => match search_rows::frontier_node(layout, rows, baseline, score, baseline_score, arch.as_deref(), format!("{:016x}", hash64(&format!("{rows:?}")))) {
+                Some(node) => node,
+                None => return, // an unhelpful detour: not kept
+            },
+            _ => search_rows::FrontierNode { score, layout: layout.iter().map(|&n| n as i64).collect(), output: format!("{:016x}", item.id), ..Default::default() },
+        };
+        let node = Node { source: item.source.clone(), id: item.id, score, path: item.path.clone(), layout, features };
         let mut pool: Vec<Node> = self.frontier.iter().filter(|n| n.id != node.id).cloned().collect();
         pool.push(node);
-        let baseline = self.best.map_or(score, |b| b.1);
-        let mut numeric: Vec<usize> = (0..pool.len()).collect();
-        numeric.sort_by_key(|&i| pool[i].score); // stable: equal scores keep the order they were found in
-        let mut selected = vec![numeric[0]];
-        let layouts: Vec<usize> = (0..pool.len()).filter(|&i| pool[i].layout != pool[selected[0]].layout && pool[i].score <= baseline * 4).collect();
-        if let Some(&pick) = layouts.iter().min_by_key(|&&i| pool[i].score) {
-            selected.push(pick);
-        }
-        for &i in &numeric {
-            if !selected.contains(&i) {
-                selected.push(i);
-            }
-        }
-        selected.truncate(WIDTH);
+        let features: Vec<search_rows::FrontierNode> = pool.iter().map(|n| n.features.clone()).collect();
+        let baseline_axes = parent_rows.as_deref().and_then(|rows| search_rows::shape_axes(rows, arch.as_deref()));
+        let baseline_missing = parent_rows.as_deref().map_or(0, search_rows::missing_operations);
+        let selected = search_rows::select_frontier(&features, search_rows::FRONTIER_WIDTH, search_rows::REGIONAL_SLOTS, baseline_score.or(Some(score)), baseline_axes, baseline_missing);
         let kept: Vec<Node> = selected.iter().map(|&i| pool[i].clone()).collect();
         self.frontier_pruned += pool.len() - kept.len();
         self.frontier = kept;
@@ -1140,6 +1232,12 @@ fn context_for(cfg: &Config, given: &Given) -> Context {
 /// permuter's explicit local calls, one source once (the first label wins), the unchanged source and what is already `seen` left
 /// out, interleaved one per family (`round_robin_pairs`) and the finite target-backed families first (`guarded_first`).
 pub fn generate(cfg: &Config, source: &str, seen: &HashSet<u64>) -> Vec<(String, String)> {
+    generate_ranked(cfg, source, seen, None)
+}
+
+/// `generate`, ordered by what the judge's rows say about `source` when they are known (`search_rows::order`, `evidence_priority`):
+/// the families the difference supports go first in each lap of the round robin, as `prepare_choices` does in the Python.
+pub fn generate_ranked(cfg: &Config, source: &str, seen: &HashSet<u64>, rows: Option<&[Row]>) -> Vec<(String, String)> {
     let mut given = cfg.given.clone();
     given.source = source.to_string();
     let mut found: Vec<(String, String)> = vec![];
@@ -1194,7 +1292,24 @@ pub fn generate(cfg: &Config, source: &str, seen: &HashSet<u64>) -> Vec<(String,
             out.push((family, text));
         }
     }
-    let out = round_robin_pairs(&out);
+    let mut out = out;
+    if let Some(rows) = rows {
+        // sort by family rank first, so the round robin visits the supported families first; then the evidence priority, then the guarded
+        let mut families: Vec<String> = vec![];
+        for (family, _) in &out {
+            if !families.contains(family) {
+                families.push(family.clone());
+            }
+        }
+        let ranked = search_rows::order(&families, rows, None);
+        let position: HashMap<&str, usize> = ranked.iter().enumerate().map(|(i, f)| (f.as_str(), i)).collect();
+        out.sort_by_key(|(family, _)| position.get(family.as_str()).copied().unwrap_or(usize::MAX));
+    }
+    let mut out = round_robin_pairs(&out);
+    if let Some(rows) = rows {
+        let priority = search_rows::evidence_priority(rows);
+        out.sort_by_key(|(family, _)| priority.get(family.as_str()).copied().unwrap_or(priority.len()));
+    }
     let out = guarded_first(out);
     if cfg.all_repairs() {
         family_first(out, 4)
@@ -1535,8 +1650,9 @@ impl Searcher {
             let id = report.get("id").and_then(Value::as_str).and_then(parse_id);
             let score = report.get("score").and_then(Value::as_int);
             let matched = report.get("matched").and_then(Value::as_bool).unwrap_or(false);
+            let rows = report.get("rows").and_then(search_rows::rows_from_value);
             match id {
-                Some(id) if self.pending.contains_key(&id) => self.report(id, score, matched),
+                Some(id) if self.pending.contains_key(&id) => self.report_rows(id, score, matched, rows),
                 _ => unknown += 1,
             }
         }
