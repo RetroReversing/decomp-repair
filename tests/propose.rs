@@ -80,3 +80,27 @@ fn skipped_families_say_what_they_need() {
     assert!(String::from_utf8_lossy(&out.stdout).contains(" proposals from "));
     let _ = std::fs::remove_dir_all(scratch);
 }
+
+/// `--only` names a declared repair that is not one of the old Python families (rules, Rust-only modules): it runs through
+/// the registry instead of leaving "0 of 0 families".
+#[test]
+fn only_runs_a_declared_repair_that_has_no_propose_family() {
+    let scratch = std::env::temp_dir().join(format!("decomprepair-only-{}", std::process::id()));
+    std::fs::create_dir_all(&scratch).unwrap();
+    let source = scratch.join("f.c");
+    let asm = scratch.join("f.s");
+    std::fs::write(&source, "void f(void *arg0) {\n    s32 var_v0;\n\n    var_v0 = (s32) (M2C_FIELD(arg0, f32 *, 4) - M2C_FIELD(arg0, f32 *, 8));\n    if (var_v0 < 0) {\n        var_v0 = -var_v0;\n    }\n}\n").unwrap();
+    std::fs::write(&asm, "glabel f\n/* 0 80001000 04420001 */  bltzl      $v0, .L80001008\n/* 4 80001004 00021023 */  negu       $v0, $v0\n.L80001008:\n/* 8 80001008 03E00008 */  jr         $ra\nendlabel f\n").unwrap();
+    let run = |module: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_decomprepair"))
+            .arg("propose").arg(&source).args(["--function", "f", "--json", "--asm"]).arg(&asm).args(["--only", module]).output().unwrap();
+        (String::from_utf8(out.stdout).unwrap(), out.status.success())
+    };
+    let (json, _) = run("rule:abs_idiom");
+    let report = Value::from_json(&json).expect("JSON");
+    let proposals = report.get("proposals").and_then(Value::items).expect("proposals");
+    assert!(!proposals.is_empty(), "{json}");
+    assert!(json.contains("abs("), "{json}");
+    let (json, ok) = run("no_such_module");
+    assert!(!ok && json.contains("not a declared repair"), "{json}");
+}
