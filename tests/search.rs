@@ -535,3 +535,35 @@ fn rows_do_not_make_the_candidates_depend_on_the_order_the_reports_arrive_in() {
         assert_eq!(run(seed), reference, "seed {seed}");
     }
 }
+
+#[test]
+fn the_structural_frontier_is_opt_in_and_only_changes_what_a_report_with_rows_keeps() {
+    let cfg = Config::from_json(&format!("{{\"source\": {:?}, \"name\": \"f\"}}", SOURCE)).unwrap();
+    assert!(!cfg.frontier_rows, "the numeric beam is the default");
+    let cfg = Config::from_json(&format!("{{\"source\": {:?}, \"name\": \"f\", \"frontier_rows\": true, \"window\": 3}}", SOURCE)).unwrap();
+    assert!(cfg.frontier_rows && cfg.window == 3);
+    // with it on, a search driven with rows still runs to its end and is deterministic
+    let target = target();
+    let mut cfg = config();
+    cfg.max_candidates = 300;
+    cfg.window = 4;
+    cfg.frontier_rows = true;
+    let run = || {
+        let mut searcher = Searcher::new(cfg.clone());
+        let mut order = vec![];
+        for _ in 0..2000 {
+            if searcher.done() {
+                break;
+            }
+            for candidate in searcher.next_batch(4) {
+                order.push(candidate.id);
+                let score = score_against(&target, &candidate.source);
+                searcher.report_rows(candidate.id, Some(score), score == 0, Some(register_cycle_rows()));
+            }
+        }
+        (order, searcher.best())
+    };
+    let first = run();
+    assert!(first.0.len() > 5);
+    assert_eq!(first, run());
+}

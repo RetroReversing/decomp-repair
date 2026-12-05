@@ -102,6 +102,10 @@ pub struct Config {
     /// a new candidate is proposed only from the state after the reports `window` places back, so the candidates are the same
     /// whatever order the reports arrive in. Set it to the number of compile slots; the default suits a handful.
     pub window: usize,
+    /// Select the frontier by what the rows say (`search_rows::select_frontier`, the Python's structural slots) rather than by score and
+    /// layout alone. Off by default: on the demo functions it kept distinct failure kinds ahead of near-best siblings and lost a
+    /// three-repair detour the numeric beam finds (abs_s32: 0 of 8 runs against 7 of 8).
+    pub frontier_rows: bool,
 }
 
 impl Config {
@@ -119,6 +123,7 @@ impl Config {
             baseline_score: None,
             shard: None,
             window: DEFAULT_WINDOW,
+            frontier_rows: false,
         }
     }
 
@@ -179,6 +184,7 @@ impl Config {
         if let Some(window) = value.get("window").and_then(Value::as_int) {
             config.window = window.max(1) as usize;
         }
+        config.frontier_rows = value.get("frontier_rows").and_then(Value::as_bool).unwrap_or(false);
         if let Some(Value::List(shard)) = value.get("shard") {
             if let [Value::Int(index), Value::Int(count)] = shard.as_slice() {
                 if *count > 0 && *index >= 0 && index < count {
@@ -1036,7 +1042,7 @@ impl Searcher {
             Some(parent) => self.rows.get(&parent).cloned(),
             None => None,
         };
-        let features = match (self.rows.get(&item.id), &parent_rows) {
+        let features = match (self.rows.get(&item.id).filter(|_| self.cfg.frontier_rows), &parent_rows) {
             (Some(rows), Some(baseline)) => match search_rows::frontier_node(layout, rows, baseline, score, baseline_score, arch.as_deref(), format!("{:016x}", hash64(&format!("{rows:?}")))) {
                 Some(node) => node,
                 None => return, // an unhelpful detour: not kept
