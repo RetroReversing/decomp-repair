@@ -211,6 +211,13 @@ pub fn declared() -> Vec<Repair> {
 
 /// The declared repair of `module`.
 pub fn get(module: &str) -> Option<Repair> {
+    // A module of the built-in table is found without rebuilding `declared()` (which re-reads the rule files and re-sorts every
+    // repair): a pass over one function asks for hundreds of them, and each lookup cost about a millisecond.
+    if !module.starts_with(RULE_PREFIX) {
+        if let Some(found) = base().iter().find(|r| r.module == module) {
+            return Some(found.clone());
+        }
+    }
     declared().into_iter().find(|r| r.module == module)
 }
 
