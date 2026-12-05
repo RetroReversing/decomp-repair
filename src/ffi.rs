@@ -351,3 +351,91 @@ unsafe fn json_of(ptr: *mut u8, out_len: *mut usize) -> *mut u8 {
         }
     }
 }
+
+// ---- the search engine (src/search.rs) ---------------------------------------------------------------------------------------
+
+mod search_handles {
+    use crate::search::Searcher;
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex, OnceLock};
+
+    type Table = Mutex<HashMap<usize, Arc<Mutex<Searcher>>>>;
+
+    fn table() -> &'static Table {
+        static TABLE: OnceLock<Table> = OnceLock::new();
+        TABLE.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    pub fn insert(searcher: Searcher) -> usize {
+        static NEXT: AtomicUsize = AtomicUsize::new(1);
+        let handle = NEXT.fetch_add(1, Ordering::Relaxed);
+        table().lock().unwrap().insert(handle, Arc::new(Mutex::new(searcher)));
+        handle
+    }
+
+    pub fn get(handle: usize) -> Option<Arc<Mutex<Searcher>>> {
+        table().lock().unwrap().get(&handle).cloned()
+    }
+
+    pub fn remove(handle: usize) {
+        table().lock().unwrap().remove(&handle);
+    }
+}
+
+fn search_error(message: &str) -> String {
+    crate::value::Value::Map(vec![("error".into(), crate::value::Value::str(message))]).to_json(None)
+}
+
+/// Start a search. `request` is the JSON configuration (see `search::Config::from_json`); the answer is `{"handle": N}` or
+/// `{"error": "..."}`. Free the answer with `decomprepair_free`, the search with `decomprepair_search_free`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_search_new_json(request_ptr: *const u8, request_len: usize, out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    *out_len = 0;
+    let Some(request) = request_text(request_ptr, request_len) else { return std::ptr::null_mut() };
+    let answer = match crate::search::Config::from_json(request) {
+        Ok(config) => {
+            let handle = search_handles::insert(crate::search::Searcher::new(config));
+            crate::value::Value::Map(vec![("handle".into(), crate::value::Value::Int(handle as i64))]).to_json(None)
+        }
+        Err(message) => search_error(&message),
+    };
+    into_buffer(answer, out_len)
+}
+
+/// The next candidates of search `handle`: up to `n`, as `{"candidates": [{"id", "family", "source", "parent"}], "done", "handoff",
+/// "stats"}`. Runs on one of the library's large-stack workers. Free the answer with `decomprepair_free`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_search_next_json(handle: usize, n: usize, out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    *out_len = 0;
+    let Some(searcher) = search_handles::get(handle) else { return into_buffer(search_error("no such search"), out_len) };
+    let answer = crate::service::on_worker(move || searcher.lock().map(|mut s| s.batch_json(n)).unwrap_or_else(|_| search_error("the search panicked earlier")));
+    into_buffer(answer.unwrap_or_else(|| search_error("the search panicked")), out_len)
+}
+
+/// Tell search `handle` what candidates scored: `{"id": "<hex>", "score": N|null, "matched": bool}` or an array of them. The answer is
+/// `{"done", "best": {"id", "score"}|null, "unknown", "stats"}`. Free it with `decomprepair_free`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_search_report_json(handle: usize, report_ptr: *const u8, report_len: usize, out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    *out_len = 0;
+    let Some(report) = request_text(report_ptr, report_len) else { return std::ptr::null_mut() };
+    let Some(searcher) = search_handles::get(handle) else { return into_buffer(search_error("no such search"), out_len) };
+    let report = report.to_string();
+    let answer = crate::service::on_worker(move || searcher.lock().map(|mut s| s.report_json(&report)).unwrap_or_else(|_| search_error("the search panicked earlier")));
+    into_buffer(answer.unwrap_or_else(|| search_error("the search panicked")), out_len)
+}
+
+/// End search `handle` and release it. Unknown handles are ignored.
+#[no_mangle]
+pub extern "C" fn decomprepair_search_free(handle: usize) {
+    search_handles::remove(handle);
+}

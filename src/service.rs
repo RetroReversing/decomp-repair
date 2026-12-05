@@ -79,6 +79,12 @@ impl Pool {
     }
 }
 
+/// Run `work` on one of the library's large-stack workers and wait for its answer (`None` if it panicked): what a caller that holds
+/// state between requests (a `search::Searcher`) uses so generation never overflows the caller's own stack.
+pub(crate) fn on_worker<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    pool().call(work)
+}
+
 fn cores() -> usize {
     std::thread::available_parallelism().map_or(1, |n| n.get())
 }
