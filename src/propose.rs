@@ -92,6 +92,22 @@ impl Given {
 
 /// Every family's proposals for function `name` in `source`, with a timing per family. `only` limits the run to those modules.
 pub fn propose(given: &Given, only: Option<&[String]>) -> Report {
+    propose_excluding(given, only, &HashSet::new())
+}
+
+/// A stable 64-bit id of a source text (FNV-1a over its bytes): what a caller keeps to say "I have already tried this one".
+pub fn hash64(text: &str) -> u64 {
+    let mut hash = 0xcbf29ce484222325u64;
+    for byte in text.bytes() {
+        hash ^= byte as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+/// `propose`, leaving out every candidate whose `hash64` is in `exclude`: the next round of a search asks for what it has not
+/// compiled yet. A proposal equal to the given source is never returned, as before.
+pub fn propose_excluding(given: &Given, only: Option<&[String]>, exclude: &HashSet<u64>) -> Report {
     let mut report = Report::default();
     let mut seen: HashSet<String> = HashSet::from([given.source.clone()]);
     for row in propose_rows() {
@@ -150,7 +166,7 @@ pub fn propose(given: &Given, only: Option<&[String]>) -> Report {
                 _ => (row.family.to_string(), item.as_str()),
             };
             if let Some(text) = text {
-                if seen.insert(text.to_string()) {
+                if !exclude.contains(&hash64(text)) && seen.insert(text.to_string()) {
                     report.proposals.push(Proposal { family: label, module: row.module.into(), source: text.to_string() });
                     timing.proposals += 1;
                 }

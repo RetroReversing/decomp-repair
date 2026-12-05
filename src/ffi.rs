@@ -31,16 +31,8 @@ pub unsafe extern "C" fn decomprepair_dispatch(
         };
         s
     };
-    let args: Vec<&str> = if args_str.is_empty() {
-        vec![]
-    } else {
-        args_str.split('\t').collect()
-    };
-    let prev = crate::modules::fmt::set_raw_utf8(true);
-    let res = std::panic::catch_unwind(|| crate::modules::dispatch(name, &args));
-    crate::modules::fmt::set_raw_utf8(prev);
-    match res {
-        Ok(Some(s)) if s != "ni" => {
+    match crate::service::dispatch_guarded(name, args_str, false) {
+        Some(s) if s != "ni" => {
             let boxed = s.into_bytes().into_boxed_slice();
             *out_len = boxed.len();
             Box::into_raw(boxed) as *mut u8
@@ -79,22 +71,61 @@ pub unsafe extern "C" fn decomprepair_scan_dispatch(
         };
         s
     };
-    let args: Vec<&str> = if args_str.is_empty() {
-        vec![]
-    } else {
-        args_str.split('\t').collect()
-    };
-    let prev = crate::modules::fmt::set_raw_utf8(true);
-    let res = std::panic::catch_unwind(|| crate::scan_dispatch::dispatch(name, &args));
-    crate::modules::fmt::set_raw_utf8(prev);
-    match res {
-        Ok(Some(s)) if s != "ni" => {
+    match crate::service::dispatch_guarded(name, args_str, true) {
+        Some(s) if s != "ni" => {
             let boxed = s.into_bytes().into_boxed_slice();
             *out_len = boxed.len();
             Box::into_raw(boxed) as *mut u8
         }
         _ => std::ptr::null_mut(),
     }
+}
+
+fn into_buffer(text: String, out_len: *mut usize) -> *mut u8 {
+    let boxed = text.into_bytes().into_boxed_slice();
+    unsafe { *out_len = boxed.len() };
+    Box::into_raw(boxed) as *mut u8
+}
+
+unsafe fn request_text<'a>(ptr: *const u8, len: usize) -> Option<&'a str> {
+    if ptr.is_null() {
+        return None;
+    }
+    std::str::from_utf8(slice::from_raw_parts(ptr, len)).ok()
+}
+
+/// Every proposal for one function. `request` is a JSON object (see src/service.rs); the answer is a JSON object. The call runs
+/// on a thread with a large stack. Null only for a null or non-UTF-8 request; free the answer with `decomprepair_free`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_propose_json(request_ptr: *const u8, request_len: usize, out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    *out_len = 0;
+    match request_text(request_ptr, request_len) {
+        Some(request) => into_buffer(crate::service::propose_json(request), out_len),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// Many functions at once: `requests` is a JSON array of requests, the answer a JSON array in the same order, computed on `threads`
+/// threads (0: one per core) inside this one call, so the caller holds no GIL while they run.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_propose_many_json(request_ptr: *const u8, request_len: usize, threads: usize, out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    *out_len = 0;
+    match request_text(request_ptr, request_len) {
+        Some(requests) => into_buffer(crate::service::propose_many_json(requests, threads), out_len),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// Run the `dispatch` entry points on a thread with this many MB of stack (0 = the caller's own thread, the default).
+#[no_mangle]
+pub extern "C" fn decomprepair_set_stack_mb(mb: usize) {
+    crate::service::set_dispatch_stack_mb(mb);
 }
 
 /// Free a buffer returned by `decomprepair_dispatch` or `decomprepair_scan_dispatch`.
