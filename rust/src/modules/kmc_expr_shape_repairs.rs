@@ -29,6 +29,13 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         "flag_one_reset_decrement",
         "binary_add_operands_stage_swap",
         "argument_comma_multi_store",
+        "add_self_stage_expr",
+        "pointer_sum_u32_swap",
+        "inline_two_use_ptr_temp",
+        "adjacent_local_assign_swap",
+        "u16_local_widen_u32",
+        "loop_shared_diff_scratch",
+        "guarded_clamp_ternary_store",
     ],
     needs: &["source", "name"],
     order: 98,
@@ -814,6 +821,356 @@ fn run_argument_comma_multi_store(
     }
 }
 
+fn replace_all_ident(haystack: &str, ident: &str, replacement: &str) -> String {
+    let chars: Vec<char> = haystack.chars().collect();
+    let needle: Vec<char> = ident.chars().collect();
+    if needle.is_empty() || needle.len() > chars.len() {
+        return haystack.to_string();
+    }
+    let mut out = String::with_capacity(haystack.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if i + needle.len() <= chars.len() && chars[i..i + needle.len()] == needle[..] {
+            let left_ok = i == 0 || !word(chars[i - 1]);
+            let right_ok = i + needle.len() == chars.len() || !word(chars[i + needle.len()]);
+            if left_ok && right_ok {
+                out.push_str(replacement);
+                i += needle.len();
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+// 8. add_self_stage_expr: `a = b + a;` -> `a = ({ s32 __add_tmp = b; __add_tmp += a; __add_tmp; });`
+fn run_add_self_stage_expr(
+    source: &[char],
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for &(st, en) in stmts {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let raw = text(&source[st..en]);
+        let Some((lhs, rhs)) = parse_simple_assign(&raw) else {
+            continue;
+        };
+        let Some((a, b)) = split_top_level_binop(rhs, '+') else {
+            continue;
+        };
+        let other = if b == lhs && is_ident(a) && a != lhs {
+            a
+        } else if a == lhs && is_ident(b) && b != lhs {
+            b
+        } else {
+            continue;
+        };
+        let rep_a = format!("{lhs} = ({{ s32 __add_tmp = {other}; __add_tmp += {lhs}; __add_tmp; }});");
+        push_unique(
+            out,
+            seen,
+            "add_self_stage_expr",
+            replace_span(source, st, en, &rep_a),
+            &mut count,
+        );
+        let rep_b = format!("{{ s32 __add_tmp = {other}; __add_tmp += {lhs}; {lhs} = __add_tmp; }}");
+        push_unique(
+            out,
+            seen,
+            "add_self_stage_expr",
+            replace_span(source, st, en, &rep_b),
+            &mut count,
+        );
+    }
+}
+
+// 9. pointer_sum_u32_swap: `dst = base + expr;` -> `dst = (void *)((u32)(expr) + (u32)base);`
+//    and `dst = (s8 *)base + expr;` -> `dst = (s8 *)((expr) + (u32)base);`
+fn run_pointer_sum_u32_swap(
+    source: &[char],
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for &(st, en) in stmts {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let raw = text(&source[st..en]);
+        let Some((lhs, rhs)) = parse_simple_assign(&raw) else {
+            continue;
+        };
+        let Some((a, b)) = split_top_level_binop(rhs, '+') else {
+            continue;
+        };
+        // Only fire when `b` is a non-trivial expression (contains an operator)
+        if is_ident(b) || parse_int_literal(b).is_some() {
+            continue;
+        }
+        if is_ident(a) {
+            let rep = format!("{lhs} = (void *)((u32)({b}) + (u32){a});");
+            push_unique(
+                out,
+                seen,
+                "pointer_sum_u32_swap",
+                replace_span(source, st, en, &rep),
+                &mut count,
+            );
+        } else if let Some(rest) = a.strip_prefix("(s8 *)").or_else(|| a.strip_prefix("(u8 *)")) {
+            let cast = &a[..6];
+            let base = rest.trim();
+            if is_ident(base) {
+                let rep = format!("{lhs} = {cast}(({b}) + (u32){base});");
+                push_unique(
+                    out,
+                    seen,
+                    "pointer_sum_u32_swap",
+                    replace_span(source, st, en, &rep),
+                    &mut count,
+                );
+            }
+        }
+    }
+}
+
+// 10. inline_two_use_ptr_temp: `tmp = base + offset; <stmt using tmp twice>` -> inline `tmp` when dead afterwards
+fn run_inline_two_use_ptr_temp(
+    source: &[char],
+    body_end: usize,
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for w in stmts.windows(2) {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let (st1, en1) = w[0];
+        let (st2, en2) = w[1];
+        if !source[en1..st2].iter().all(|c| c.is_whitespace()) {
+            continue;
+        }
+        let s1 = text(&source[st1..en1]);
+        let s2 = text(&source[st2..en2]);
+        let Some((var, rhs)) = parse_simple_assign(&s1) else {
+            continue;
+        };
+        if !rhs.contains('+') || contains_ident(rhs, var) {
+            continue;
+        }
+        if count_ident(&s2, var) != 2 {
+            continue;
+        }
+        let after = text(&source[en2..body_end]);
+        if contains_ident(&after, var) {
+            continue;
+        }
+        let inlined = replace_all_ident(&s2, var, &format!("({rhs})"));
+        push_unique(
+            out,
+            seen,
+            "inline_two_use_ptr_temp",
+            replace_span(source, st1, en2, &inlined),
+            &mut count,
+        );
+    }
+}
+
+// 11. adjacent_local_assign_swap: `a = e1; b = e2; goto L;` -> `b = e2; a = e1; goto L;`
+fn run_adjacent_local_assign_swap(
+    source: &[char],
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for w in stmts.windows(3) {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let (st1, en1) = w[0];
+        let (st2, en2) = w[1];
+        let (st3, en3) = w[2];
+        if !source[en1..st2].iter().all(|c| c.is_whitespace())
+            || !source[en2..st3].iter().all(|c| c.is_whitespace())
+        {
+            continue;
+        }
+        let s3 = text(&source[st3..en3]);
+        if !s3.trim_start().starts_with("goto ") {
+            continue;
+        }
+        let s1 = text(&source[st1..en1]);
+        let s2 = text(&source[st2..en2]);
+        let Some((v1, e1)) = parse_simple_assign(&s1) else {
+            continue;
+        };
+        let Some((v2, e2)) = parse_simple_assign(&s2) else {
+            continue;
+        };
+        if v1 == v2 || contains_ident(e1, v2) || contains_ident(e2, v1) {
+            continue;
+        }
+        let sep = text(&source[en1..st2]);
+        let rep = format!("{s2}{sep}{s1}");
+        push_unique(
+            out,
+            seen,
+            "adjacent_local_assign_swap",
+            replace_span(source, st1, en2, &rep),
+            &mut count,
+        );
+    }
+}
+
+// 12. u16_local_widen_u32: `u16 var;` -> `u32 var;`
+fn run_u16_local_widen_u32(
+    source: &[char],
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for &(st, en) in stmts {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let raw = text(&source[st..en]);
+        let trimmed = raw.trim();
+        if let Some(rest) = trimmed.strip_prefix("u16 ") {
+            if let Some(name) = rest.strip_suffix(';') {
+                let name = name.trim();
+                if is_ident(name) {
+                    let rep = format!("u32 {name};");
+                    push_unique(
+                        out,
+                        seen,
+                        "u16_local_widen_u32",
+                        replace_span(source, st, en, &rep),
+                        &mut count,
+                    );
+                }
+            }
+        }
+    }
+}
+
+// 13. loop_shared_diff_scratch: `acc += a - b;` -> `{ s32 __diff_tmp = a - b; acc += __diff_tmp; }`
+//     and `x = a - b; acc += x;` -> `{ s32 __diff_tmp = a - b; acc += __diff_tmp; }`
+fn run_loop_shared_diff_scratch(
+    source: &[char],
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for &(st, en) in stmts {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let raw = text(&source[st..en]);
+        let Some(body) = raw.trim().strip_suffix(';') else {
+            continue;
+        };
+        if let Some(pos) = body.find("+=") {
+            let acc = body[..pos].trim();
+            let rhs = body[pos + 2..].trim();
+            if is_ident(acc) && split_top_level_binop(rhs, '-').is_some() {
+                let rep = format!("{{ s32 __diff_tmp = {rhs}; {acc} += __diff_tmp; }}");
+                push_unique(
+                    out,
+                    seen,
+                    "loop_shared_diff_scratch",
+                    replace_span(source, st, en, &rep),
+                    &mut count,
+                );
+            }
+        }
+    }
+}
+
+// 14. guarded_clamp_ternary_store: `var = a; if (cond) { var = b; } dst = var;` -> `dst = (cond) ? (b) : (a);`
+fn run_guarded_clamp_ternary_store(
+    source: &[char],
+    clean: &[char],
+    body_start: usize,
+    body_end: usize,
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    let body_str = text(&source[body_start..body_end]);
+    let stmts = simple_statements(clean, body_start, body_end);
+    for w in stmts.windows(3) {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let (st1, en1) = w[0];
+        let (st2, en2) = w[1];
+        let (st3, en3) = w[2];
+        let s1 = text(&source[st1..en1]);
+        let s2 = text(&source[st2..en2]);
+        let s3 = text(&source[st3..en3]);
+        let Some((var, init_val)) = parse_simple_assign(&s1) else {
+            continue;
+        };
+        let Some((var2, clamped_val)) = parse_simple_assign(&s2) else {
+            continue;
+        };
+        if var != var2 {
+            continue;
+        }
+        // Check that between en1 and st2 there is `if (<cond>) {`
+        let between = text(&source[en1..st2]);
+        let between_trim = between.trim();
+        let Some(after_if) = between_trim.strip_prefix("if") else {
+            continue;
+        };
+        let after_if_chars: Vec<char> = after_if.trim_start().chars().collect();
+        if after_if_chars.first() != Some(&'(') {
+            continue;
+        }
+        let Some(close_p) = match_delim(&after_if_chars, 0) else {
+            continue;
+        };
+        let cond = text(&after_if_chars[1..close_p]);
+        // Check that s3 is `<dst> = var;`
+        let Some(s3_body) = s3.trim().strip_suffix(';') else {
+            continue;
+        };
+        let Some(eq_pos) = s3_body.rfind('=') else {
+            continue;
+        };
+        if s3_body[eq_pos + 1..].trim() != var {
+            continue;
+        }
+        let dst = s3_body[..eq_pos].trim();
+        if dst.is_empty() || dst.ends_with(['=', '!', '<', '>']) {
+            continue;
+        }
+        // Make sure `var` is not used outside this 3-statement cluster
+        if count_ident(&body_str, var) > 4 {
+            continue;
+        }
+        let rep = format!("{dst} = ({cond}) ? ({clamped_val}) : ({init_val});");
+        push_unique(
+            out,
+            seen,
+            "guarded_clamp_ternary_store",
+            replace_span(source, st1, en3, &rep),
+            &mut count,
+        );
+    }
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(v) = view(source, name) else {
         return Vec::new();
@@ -831,6 +1188,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     run_flag_one_reset_decrement(&v.source, &stmts, &mut out, &mut seen);
     run_binary_add_operands_stage_swap(&v.source, &stmts, &mut out, &mut seen);
     run_argument_comma_multi_store(&v.source, &stmts, &mut out, &mut seen);
+    run_add_self_stage_expr(&v.source, &stmts, &mut out, &mut seen);
+    run_pointer_sum_u32_swap(&v.source, &stmts, &mut out, &mut seen);
+    run_inline_two_use_ptr_temp(&v.source, body_end, &stmts, &mut out, &mut seen);
+    run_adjacent_local_assign_swap(&v.source, &stmts, &mut out, &mut seen);
+    run_u16_local_widen_u32(&v.source, &stmts, &mut out, &mut seen);
+    run_loop_shared_diff_scratch(&v.source, &stmts, &mut out, &mut seen);
+    run_guarded_clamp_ternary_store(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
 
     out
 }
@@ -914,5 +1278,61 @@ mod tests {
         let out = by_family(src, "argument_comma_multi_store");
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("EMIT(s, (a2 = t + 0x10, a1 = (a2 * 4) & 0xFFF, a1 | 0x07000000));"));
+    }
+
+    #[test]
+    fn add_self_stage_expr_stages_self_add() {
+        let src = "void f(s32 temp_a0, s32 temp_s0_3) {\n    temp_a0 = temp_s0_3 + temp_a0;\n}\n";
+        let out = by_family(src, "add_self_stage_expr");
+        assert_eq!(out.len(), 2);
+        assert!(out[0].contains("temp_a0 = ({ s32 __add_tmp = temp_s0_3; __add_tmp += temp_a0; __add_tmp; });"));
+    }
+
+    #[test]
+    fn pointer_sum_u32_swap_handles_plain_and_byte_cast() {
+        let src = "void *f(u8 *base, s32 i) {\n    void *p;\n    p = base + (i * 0x10);\n    return p;\n}\n";
+        let out = by_family(src, "pointer_sum_u32_swap");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("p = (void *)((u32)((i * 0x10)) + (u32)base);"));
+    }
+
+    #[test]
+    fn inline_two_use_ptr_temp_inlines_both_uses() {
+        let src = "s32 f(u8 *g, s32 s2) {\n    u8 *t;\n    t = g + (s2 << 6);\n    return *(u16 *)(t + 0x3AA) + *(u16 *)(t + 0x3AE);\n}\n";
+        let out = by_family(src, "inline_two_use_ptr_temp");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("*(u16 *)((g + (s2 << 6)) + 0x3AA) + *(u16 *)((g + (s2 << 6)) + 0x3AE)"));
+    }
+
+    #[test]
+    fn adjacent_local_assign_swap_before_goto() {
+        let src = "void f(u8 *g) {\n    u8 *p;\n    u8 n;\n    p = g; n = 1; goto save7;\nsave7:\n    return;\n}\n";
+        let out = by_family(src, "adjacent_local_assign_swap");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("n = 1; p = g; goto save7;"));
+    }
+
+    #[test]
+    fn u16_local_widen_u32_widens_decl() {
+        let src = "s32 f(s32 x) {\n    u16 v;\n    v = x;\n    return v;\n}\n";
+        let out = by_family(src, "u16_local_widen_u32");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("u32 v;"));
+    }
+
+    #[test]
+    fn loop_shared_diff_scratch_stages_diff_add() {
+        let src = "s32 f(s32 *p) {\n    s32 s0 = 0;\n    s0 += p[2] - p[1];\n    return s0;\n}\n";
+        let out = by_family(src, "loop_shared_diff_scratch");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("{ s32 __diff_tmp = p[2] - p[1]; s0 += __diff_tmp; }"));
+    }
+
+    #[test]
+    fn guarded_clamp_ternary_store_folds_clamp() {
+        let src = "void f(u8 *p, s32 x, s32 lo) {\n    s32 v;\n    v = x;\n    if (x < lo) {\n        v = lo;\n    }\n    p[0x6E] = v;\n}\n";
+        let out = by_family(src, "guarded_clamp_ternary_store");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("p[0x6E] = (x < lo) ? (lo) : (x);"));
     }
 }
