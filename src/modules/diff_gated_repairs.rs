@@ -5,7 +5,8 @@
 //!
 //! What is here: the rows' normalisation (`permuter_focus.normalized`, automatic names only), the three measured families
 //! every gated toolchain runs, the KMC GCC block and the whole IDO 7.1 path (its three measured families and the frame-word
-//! candidates of a frame the target made bigger). Each call is bound positionally to the Python signature it replaces, its
+//! candidates of a frame the target made bigger), and the EGCS path (the prefix, then squared terms when only float
+//! registers differ). Each call is bound positionally to the Python signature it replaces, its
 //! defaults filled in, exactly as `_rust_core.wrap_variants` sent it (decompdecomp's tests/test_diff_gated_rust.py compares
 //! the answers with the Python router's). A family that hands back (`ni`) makes the whole answer `ni`: a partial list would
 //! drop candidates the Python router makes.
@@ -302,7 +303,58 @@ pub fn proposals(given: &Inputs) -> Result<Vec<(String, String)>, Ni> {
         out.extend(frame_word_candidates(given, &rows)?);
         return Ok(out);
     }
-    Err(Ni) // the target/candidate half of the router is still the app's
+    if given.toolchain.starts_with("gcc-egcs") {
+        // EGCS stops after the prefix: only a difference in nothing but float register numbers stages squared terms
+        if floating_only(&rows)? {
+            run(EGCS, given, &rows_value(&rows), &mut out)?;
+        }
+        return Ok(out);
+    }
+    Err(Ni) // the target/candidate half of the router is still the app's (KMC GCC, IDO 5.3)
+}
+
+/// EGCS (gcc-egcs), when only float registers differ.
+const EGCS: &[(&str, &[A])] = &[("observed_arithmetic_repairs.squared_terms", &[Source, Name, Header])];
+
+/// `allocation_search.floating_only(rows, 'mips')`: every changed row is a replaced or inserted line (`r`, `i`) whose two
+/// sides differ and read the same once each float register (`$f12`, `$fv0`, `$fa1`, ...) is spelled `$f`. `Ni` for
+/// rows with other than ASCII text, where Python's `\d` and `\b` read more than this does.
+fn floating_only(rows: &[search_rows::Row]) -> Result<bool, Ni> {
+    if rows.iter().any(|row| row.iter().any(|cell| !cell.is_ascii())) {
+        return Err(Ni);
+    }
+    let changed: Vec<&search_rows::Row> = rows.iter().filter(|row| row[0] != " ").collect();
+    Ok(!changed.is_empty()
+        && changed.iter().all(|row| (row[0] == "r" || row[0] == "i") && row[1] != row[2]
+            && float_registers_spelled_f(&row[1]) == float_registers_spelled_f(&row[2])))
+}
+
+/// `re.sub(r'\$(?:f\d+|f[astv]\d+)\b', '$f', text)` for ASCII text.
+fn float_registers_spelled_f(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let (mut out, mut i) = (String::with_capacity(text.len()), 0);
+    while i < bytes.len() {
+        if bytes[i] == b'$' && bytes.get(i + 1) == Some(&b'f') {
+            let mut j = i + 2;
+            if matches!(bytes.get(j), Some(b'a' | b's' | b't' | b'v')) {
+                j += 1;
+            }
+            let digits = j;
+            while bytes.get(j).is_some_and(u8::is_ascii_digit) {
+                j += 1;
+            }
+            // shorter digit runs end between two digits, never at a boundary, so only the longest can match
+            if j > digits && !bytes.get(j).copied().is_some_and(word) {
+                out.push_str("$f");
+                i = j;
+                continue;
+            }
+        }
+        out.push(bytes[i] as char);
+        i += 1;
+    }
+    out
 }
 
 fn measured_prefix_rows(given: &Inputs, rows: &[search_rows::Row]) -> Result<Vec<(String, String)>, Ni> {
@@ -331,6 +383,7 @@ pub fn measured_prefix(given: &Inputs) -> Result<Vec<(String, String)>, Ni> {
 /// Whether `proposals` answers for this toolchain whatever the rows (the rest of the router is not here yet).
 pub fn covers(arch: &str, toolchain: &str) -> bool {
     arch != "mips" || !GATED.iter().any(|prefix| toolchain.starts_with(prefix)) || toolchain.starts_with("ido-7.1")
+        || toolchain.starts_with("gcc-egcs")
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -399,12 +452,28 @@ mod tests {
     #[test]
     fn the_paths_not_moved_yet_hand_back() {
         let grown = [row("i", "addiu $sp, $sp, -32", "addiu $sp, $sp, -24")];
-        for toolchain in ["gcc-2.7.2-kmc", "gcc-egcs-1.1.2", "ido-5.3"] {
+        for toolchain in ["gcc-2.7.2-kmc", "ido-5.3"] {
             assert_eq!(proposals(&inputs(toolchain, &grown)), Err(Ni), "{toolchain}");
             assert!(measured_prefix(&inputs(toolchain, &grown)).is_ok(), "{toolchain}");
             assert!(!covers("mips", toolchain));
         }
-        assert!(covers("mips", "ido-7.1") && covers("mips", "gcc-2.8.1") && covers("arm", "gcc-2.7.2-kmc"));
+        assert!(covers("mips", "ido-7.1") && covers("mips", "gcc-egcs-1.1.2") && covers("mips", "gcc-2.8.1")
+            && covers("arm", "gcc-2.7.2-kmc"));
+    }
+
+    #[test]
+    fn egcs_stages_squared_terms_only_when_float_registers_alone_differ() {
+        let source = "float f(float *p) {\n    float x;\n    float y;\n    x = p[0];\n    y = p[1];\n    return x * x + y * y;\n}\n";
+        let float_only = [row("r", "mul.s $f0, $f12, $f12", "mul.s $f2, $f12, $f12"), row("r", "add.s $fv0, $f0, $f4", "add.s $fv0, $f2, $f4")];
+        let given = Inputs { source, ..inputs("gcc-egcs-1.1.2", &float_only) };
+        let answer = proposals(&given).unwrap();
+        let squares = super::super::observed_arithmetic_repairs::squared_terms(&source.chars().collect::<Vec<_>>(), &['f'], &[]);
+        assert!(!squares.is_empty());
+        assert!(answer.ends_with(&squares.iter().map(|(f, s)| (f.clone(), s.iter().collect())).collect::<Vec<(String, String)>>()));
+        let other = [row("r", "mul.s $f0, $f12, $f12", "add.s $f0, $f12, $f12")];
+        assert_eq!(proposals(&Inputs { source, ..inputs("gcc-egcs-1.1.2", &other) }), measured_prefix(&Inputs { source, ..inputs("gcc-egcs-1.1.2", &other) }));
+        assert_eq!(float_registers_spelled_f("lwc1 $f12x, $fa1 $ft10 $f"), "lwc1 $f12x, $f $f $f");
+        assert_eq!(floating_only(&[row("d", "mov.s $f0, $f2", "")]), Ok(false));
     }
 
     #[test]
