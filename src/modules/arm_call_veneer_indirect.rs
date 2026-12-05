@@ -20,6 +20,11 @@
 //! A GBA game (old_agbcc, `-mthumb-interwork -O2`): functions of 8 to 26 instructions, saved at 10 to 285, are exact
 //! with `if (self->cb != 0) { sub_08020D3C(self); }` written as `((void (*)()) (self->cb))(self);`.
 //!
+//! The call may sit inside `do { } while (0)` fences, its result may be assigned (`r = sub_X(p);`), and the tested
+//! pointer may be the last test of an `a && b`. A thunk through r0 is accepted only for a word just read from a
+//! global and compared with zero. In the same game, after `fixed_address_indexed_array` a 55-instruction dispatch
+//! loop saved at 425 (two guarded callbacks, one stored result, one `&&`) is exact.
+//!
 //! One child writes every such call through its best pointer with the arguments above; then without the added
 //! arguments, through the next pointer that holds the same value, and each call on its own.
 use super::integer_repair_support::{edit, split_args, view};
@@ -261,7 +266,11 @@ fn thunk_evidence(insns: &[Insn], at: usize) -> Option<(usize, Evidence)> {
             let from_high = defined.is_some_and(|j| insns[j].op.starts_with("mov") && insns[j].args.get(1).and_then(|a| register(a)).is_some_and(|m| m >= 8));
             // a saved register carries a thunk's pointer when it was read for the test; a long-lived one is a variable
             let fresh = r < 4 || (k >= 2 && insns[k - 2].op == "ldr" && writes(&insns[k - 2], r));
-            return (pointer && !from_high && fresh && r > 0 && written.iter().all(|&w| w < r)).then_some((r, Evidence::Guard));
+            // r0 carries a thunk's pointer only when it is a word read from a global with nothing set up after the
+            // test: a tested parameter or object is far more often the argument of an ordinary call
+            let global = matches!(origin(insns, k - 1, r, 0), Origin::Load(base, _) if matches!(*base, Origin::Literal(_)));
+            let carries = r > 0 && written.iter().all(|&w| w < r) || r == 0 && global && written.is_empty();
+            return (pointer && !from_high && fresh && carries).then_some((r, Evidence::Guard));
         }
         if op.starts_with("str") || op == "bl" || is_branch(op) {
             return None;
@@ -516,9 +525,46 @@ fn back_space(t: &[char], mut at: usize) -> usize {
     at
 }
 
-/// The condition's pointer when `call` is the first statement of an `if` (braced or not).
+/// `at` moved back over the `do {` openers of fences before it, which hold no code.
+fn before_fences(t: &[char], top: usize, mut at: usize) -> usize {
+    loop {
+        at = back_space(t, at);
+        if at <= top || t[at - 1] != '{' {
+            return at;
+        }
+        let keyword = back_space(t, at - 1);
+        if keyword < top + 2 || s(&t[keyword - 2..keyword]) != "do" {
+            return at;
+        }
+        at = keyword - 2;
+    }
+}
+
+/// Where the statement that holds `call` starts: before `x = ` and a cast of the result.
+fn statement_head(t: &[char], top: usize, call: usize) -> usize {
+    let assigned = re(r"(?<![\w.>*])[A-Za-z_]\w*\s*=\s*(?:\(\s*\w+[\s*]*\)\s*)?$");
+    assigned.search(&t[top..call], 0).map_or(call, |m| top + m[0].unwrap_or(0))
+}
+
+/// The last test of `a && b && c`: the one the target branches on right before the call. `None` with a `||`.
+fn last_test(condition: &str) -> Option<&str> {
+    let (mut depth, mut from) = (0i64, 0);
+    let bytes = condition.as_bytes();
+    for i in 0..bytes.len() {
+        match bytes[i] {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth -= 1,
+            b'|' if depth == 0 && bytes.get(i + 1) == Some(&b'|') => return None,
+            b'&' if depth == 0 && bytes.get(i + 1) == Some(&b'&') => from = i + 2,
+            _ => {}
+        }
+    }
+    Some(if from == 0 { condition.trim() } else { unwrapped(&condition[from..]) })
+}
+
+/// The condition's pointer when `call` is the first statement of an `if` (braced or not), its result stored or not.
 fn guard_pointer(t: &[char], top: usize, call: usize) -> Option<String> {
-    let mut at = back_space(t, call);
+    let mut at = before_fences(t, top, statement_head(t, top, call));
     if at > top && t[at - 1] == '{' {
         at = back_space(t, at - 1);
     }
@@ -530,11 +576,8 @@ fn guard_pointer(t: &[char], top: usize, call: usize) -> Option<String> {
     if keyword < top + 2 || s(&t[keyword - 2..keyword]) != "if" {
         return None;
     }
-    let condition = s(&t[open + 1..at - 1]);
-    if condition.contains("&&") || condition.contains("||") {
-        return None;
-    }
-    let condition = condition.trim();
+    let whole = s(&t[open + 1..at - 1]);
+    let condition = last_test(&whole)?;
     let mut value = condition;
     for tail in ["!=", "=="] {
         if let Some((left, right)) = condition.rsplit_once(tail) {
@@ -549,11 +592,23 @@ fn guard_pointer(t: &[char], top: usize, call: usize) -> Option<String> {
     (!value.is_empty() && !value.starts_with('!')).then(|| value.to_string())
 }
 
+/// `end` moved back over fences: `do {` openers and `} while (0);` closers.
+fn through_fences(t: &[char], top: usize, mut end: usize) -> usize {
+    let closer = re(r"\}\s*while\s*\(\s*0\s*\)\s*;$");
+    loop {
+        end = before_fences(t, top, end);
+        match closer.search(&t[top..end], 0) {
+            Some(m) => end = top + m[0].unwrap_or(0),
+            None => return end,
+        }
+    }
+}
+
 /// What the statements just before `call` (in its block) assigned, nearest first.
 fn stored_pointers(t: &[char], top: usize, call: usize) -> Vec<String> {
     let plain = re(r"(?s)^\s*(?P<left>[^=;{}]*?[^=!<>+\-*/%&|^\s])\s*=(?!=)\s*[^;{}]+$");
     let mut out = vec![];
-    let mut end = back_space(t, call);
+    let mut end = through_fences(t, top, statement_head(t, top, call));
     while out.len() < STORED && end > top && t[end - 1] == ';' {
         let mut start = end - 1;
         let mut depth = 0i64;
@@ -579,7 +634,7 @@ fn stored_pointers(t: &[char], top: usize, call: usize) -> Vec<String> {
         if !left.is_empty() && !out.contains(&left) {
             out.push(left);
         }
-        end = back_space(t, start);
+        end = through_fences(t, top, start);
     }
     out
 }
@@ -650,7 +705,7 @@ fn site(source: &[char], t: &[char], top: usize, names: &[String], insns: &[Insn
         } else {
             arguments.push(s(inside).trim().to_string());
         }
-        let before = back_space(t, start);
+        let before = before_fences(t, top, start);
         let statement = before > 0 && matches!(t[before - 1], ';' | '{' | '}' | ')' | ':');
         return Some(Site { start, end: close + 1, arguments, pointers, used: !statement });
     }
@@ -788,6 +843,24 @@ mod tests {
     }
 
     #[test]
+    fn reads_through_fences_assigned_results_and_compound_tests() {
+        // the pointer stored before a fence, the call inside it
+        let src = "void f(void *arg0) {\n    do { M2C_FIELD(arg0, s32 *, 0x20) = &sub_08009A10; } while (0);\n    do { do { sub_08020D3C(arg0); } while (0); } while (0);\n}\n";
+        let asm = "adds r4, r0, #0\n\tldr r1, _4 @ =0x08009A11\n\tstr r1, [r4, #0x20]\n\tadds r0, r4, #0x0\n\tbl sub_08020D3C\n";
+        assert_eq!(children(src, asm), [src.replace("sub_08020D3C(arg0)", "((void (*)()) (M2C_FIELD(arg0, s32 *, 0x20)))(arg0)")]);
+        // a result stored by the first statement of the guard
+        let src = "void f(void *p) {\n    s32 r = 0;\n    if (T[M2C_FIELD(p, u8 *, 1)][0] != 0) {\n        r = sub_08020D3C(p);\n    }\n    g(r);\n}\n";
+        let asm = "adds r4, r0, #0\n\tldr r1, [r0]\n\tcmp r1, #0x00\n\tbeq _1\n\tadds r0, r4, #0x0\n\tbl sub_08020D3C\n_1:\n";
+        assert_eq!(children(src, asm), [src.replace("sub_08020D3C(p)", "((s32 (*)()) (T[M2C_FIELD(p, u8 *, 1)][0]))(p)")]);
+        // the pointer is the last of two tests
+        let src = "void f(s32 a) {\n    if ((a == 0) && (*(s32 *)0x03002C5C != 0)) {\n        sub_08020D38();\n    }\n}\n";
+        let asm = "ldr r0, _1 @ =0x03002C5C\n\tldr r0, [r0, #0x00]\n\tcmp r0, #0x00\n\tbeq _2\n\tbl sub_08020D38\n_2:\n";
+        assert_eq!(children(src, asm)[0], src.replace("sub_08020D38()", "((void (*)()) (*(s32 *)0x03002C5C))()"));
+        let either = src.replace("&&", "||");
+        assert!(children(&either, asm).is_empty());
+    }
+
+    #[test]
     fn leaves_ordinary_calls_alone() {
         let src = "void f(Rec *self) {\n    self->m10 = 8;\n    sub_08000200(self);\n}\n";
         assert!(children(src, "movs r1, #8\n\tstrb r1, [r0, #0x10]\n\tbl sub_08000200\n").is_empty());
@@ -823,8 +896,8 @@ mod tests {
     fn keeps_a_used_result_and_reads_a_fixed_address() {
         let src = "s32 f(void *p) {\n    s32 r = 0;\n    if (*(s32 *)0x03000B40 != 0) {\n        r = sub_08020D3C(p);\n    }\n    return r;\n}\n";
         let asm = "ldr r1, _2 @ =0x03000B40\n\tldr r1, [r1, #0x00]\n\tcmp r1, #0\n\tbeq _1\n\tbl sub_08020D3C\n_1:\n";
-        // an assignment is not the first statement of the `if`
-        assert!(children(src, asm).is_empty());
+        // the stored result is still the first thing the `if` does
+        assert_eq!(children(src, asm), [src.replace("sub_08020D3C(p)", "((s32 (*)()) (*(s32 *)0x03000B40))(p)")]);
         let first = "void f(void *p) {\n    if (*(s32 *)0x03000B40 != 0) {\n        sub_08020D3C(p);\n    }\n}\n";
         assert_eq!(children(first, asm), [first.replace("sub_08020D3C(p)", "((void (*)()) (*(s32 *)0x03000B40))(p)")]);
         // a callback parameter in r0
