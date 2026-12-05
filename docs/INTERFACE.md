@@ -206,7 +206,7 @@ library's `SequenceMatcher` twin; the helpers (`round_robin_pairs`, `guarded_fir
 ```c
 uint8_t *decomprepair_search_new_json(const uint8_t *config, size_t len, size_t *out_len);        // {"handle": N} or {"error": "..."}
 uint8_t *decomprepair_search_next_json(size_t handle, size_t n, size_t *out_len);
-// {"candidates": [{"id": "<16 hex>", "family", "source", "parent": "<16 hex>"|null}], "done": bool, "handoff": [...], "stats": {...}}
+// {"candidates": [{"id": "<16 hex>", "family", "source", "parent": "<16 hex>"|null}], "done": bool, "handoff": [...], "stats": {...}, "best_source": "..." (only once done)}
 uint8_t *decomprepair_search_report_json(size_t handle, const uint8_t *report, size_t len, size_t *out_len);
 // report: {"id": "<hex>", "score": int|null, "matched": bool} or an array of them
 // answer: {"done", "best": {"id", "score"}|null, "unknown": <reports for ids not outstanding>, "stats": {...}}
@@ -214,8 +214,8 @@ void     decomprepair_search_free(size_t handle);
 ```
 
 `stats` is `{tested, limit, compile_failed, improvements, frontier_pruned, depth_limit, expansions, generated, phase, best_score, reason,
-handoff_budget}`; `reason` is empty while the search runs, then `matched`, `exhausted` or `variant_limit`. The best source's text is
-the candidate whose id `best` names: keep the sources you were handed (the engine does not repeat them).
+handoff_budget}`; `reason` is empty while the search runs, then `matched`, `exhausted` or `variant_limit`. The best source's text comes with the answer that
+says `done`; before then, keep the sources you were handed (the engine does not repeat them).
 
 ## Python (ctypes) example
 

@@ -1452,13 +1452,16 @@ impl Searcher {
     /// The answer to a `next` request: the candidates, whether the search has ended, and the lanes handed back.
     pub fn batch_json(&mut self, n: usize) -> String {
         let batch = self.next_batch(n);
-        Value::Map(vec![
+        let mut answer = vec![
             ("candidates".into(), Value::List(batch.iter().map(candidate_value).collect())),
             ("done".into(), Value::Bool(self.done())),
             ("handoff".into(), Value::strs(self.handoff())),
             ("stats".into(), stats_value(&self.stats())),
-        ])
-        .to_json(None)
+        ];
+        if self.done() {
+            answer.push(("best_source".into(), Value::str(self.best_source())));
+        }
+        Value::Map(answer).to_json(None)
     }
 
     /// The answer to a `report` request: `{"id", "score", "matched"}` or a list of them.
