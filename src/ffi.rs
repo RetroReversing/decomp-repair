@@ -122,6 +122,33 @@ pub unsafe extern "C" fn decomprepair_propose_many_json(request_ptr: *const u8, 
     }
 }
 
+/// `registry.run` for one declared repair: `{"module", "context": {...}}` in, `{"children": [{"family","source"}]}` or `{"error","kind"}`
+/// out (see src/service.rs). Free the answer with `decomprepair_free`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_run_json(request_ptr: *const u8, request_len: usize, out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    *out_len = 0;
+    match request_text(request_ptr, request_len) {
+        Some(request) => into_buffer(crate::service::run_json(request), out_len),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// Many `decomprepair_run_json` requests (a JSON array) on `threads` workers (0: one per core), the answers in the same order.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_run_many_json(request_ptr: *const u8, request_len: usize, threads: usize, out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    *out_len = 0;
+    match request_text(request_ptr, request_len) {
+        Some(requests) => into_buffer(crate::service::run_many_json(requests, threads), out_len),
+        None => std::ptr::null_mut(),
+    }
+}
+
 /// Run the `dispatch` entry points on a thread with this many MB of stack (0 = the caller's own thread, the default).
 #[no_mangle]
 pub extern "C" fn decomprepair_set_stack_mb(mb: usize) {

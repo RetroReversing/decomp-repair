@@ -141,3 +141,91 @@ fn a_caller_on_a_tiny_stack_is_safe() {
     assert!(answer.get("error").is_none(), "{:?}", answer.get("error"));
     assert!(answer.get("proposals").is_some());
 }
+
+// ------------------------------------------------------------------------------------------------ registry.run over the C ABI
+
+use decomprepair_core::ffi::{decomprepair_run_json, decomprepair_run_many_json};
+
+fn run_requests() -> Vec<(Value, Value)> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/run.json");
+    let Some(Value::List(cases)) = Value::from_json(&std::fs::read_to_string(path).unwrap()) else { panic!("run.json") };
+    cases
+        .into_iter()
+        .enumerate()
+        .map(|(i, case)| {
+            let mut context = vec![("name".to_string(), case.get("function").unwrap().clone())];
+            for key in ["source", "header", "arch", "asm", "flags"] {
+                if let Some(value) = case.get(key) {
+                    context.push((key.to_string(), value.clone()));
+                }
+            }
+            let request = Value::Map(vec![("module".into(), case.get("module").unwrap().clone()), ("tag".into(), Value::Int(i as i64)), ("context".into(), Value::Map(context))]);
+            (request, case.get("expected").unwrap().clone())
+        })
+        .collect()
+}
+
+fn children(answer: &Value) -> Vec<(String, String)> {
+    answer.get("children").unwrap_or_else(|| panic!("no children: {}", answer.to_json(None))).items().unwrap().iter().map(|c| (c.get("family").and_then(Value::as_str).unwrap().to_string(), c.get("source").and_then(Value::as_str).unwrap().to_string())).collect()
+}
+
+fn pairs_of(expected: &Value) -> Vec<(String, String)> {
+    expected.items().unwrap().iter().map(|c| (c.get("family").and_then(Value::as_str).unwrap().to_string(), c.get("source").and_then(Value::as_str).unwrap().to_string())).collect()
+}
+
+fn run_one_call(request: &Value) -> Value {
+    let text = request.to_json(None);
+    let mut len = 0usize;
+    let ptr = unsafe { decomprepair_run_json(text.as_ptr(), text.len(), &mut len) };
+    assert!(!ptr.is_null());
+    let answer = String::from_utf8(unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec()).unwrap();
+    unsafe { decomprepair_free(ptr, len) };
+    Value::from_json(&answer).unwrap()
+}
+
+#[test]
+fn run_json_gives_the_children_the_pythons_registry_run_recorded() {
+    let cases = run_requests();
+    assert!(cases.len() >= 60);
+    let (mut compared, mut handed_back) = (0, 0);
+    for (i, (request, expected)) in cases.iter().enumerate() {
+        let answer = run_one_call(request);
+        assert_eq!(answer.get("tag").and_then(Value::as_int), Some(i as i64));
+        if answer.get("kind").and_then(Value::as_str) == Some("handed_back") {
+            handed_back += 1; // a case the library declines: the caller keeps its own answer
+            continue;
+        }
+        assert_eq!(children(&answer), pairs_of(expected), "case {i} ({})", request.get("module").and_then(Value::as_str).unwrap());
+        compared += 1;
+    }
+    assert!(compared >= 55, "{compared} compared, {handed_back} handed back");
+}
+
+#[test]
+fn run_many_json_equals_one_by_one_and_keeps_the_order() {
+    let cases = run_requests();
+    let requests: Vec<Value> = cases.iter().map(|(r, _)| r.clone()).collect();
+    let text = Value::List(requests.clone()).to_json(None);
+    for threads in [1usize, 4, 0] {
+        let mut len = 0usize;
+        let ptr = unsafe { decomprepair_run_many_json(text.as_ptr(), text.len(), threads, &mut len) };
+        assert!(!ptr.is_null());
+        let raw = String::from_utf8(unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec()).unwrap();
+        unsafe { decomprepair_free(ptr, len) };
+        let Some(Value::List(batch)) = Value::from_json(&raw) else { panic!("{raw}") };
+        assert_eq!(batch.len(), requests.len());
+        for (i, (b, r)) in batch.iter().zip(&requests).enumerate() {
+            assert_eq!(b, &run_one_call(r), "threads={threads} case {i}");
+        }
+    }
+}
+
+#[test]
+fn run_json_names_why_it_did_not_answer() {
+    let unknown = run_one_call(&Value::from_json(r#"{"module": "no_such_repair", "context": {"source": "x", "name": "f"}}"#).unwrap());
+    assert_eq!(unknown.get("kind").and_then(Value::as_str), Some("unknown"));
+    let missing = run_one_call(&Value::from_json(r#"{"module": "clean_rewrite", "context": {"name": "f"}}"#).unwrap());
+    assert_eq!(missing.get("kind").and_then(Value::as_str), Some("missing"), "{}", missing.to_json(None));
+    let bad = run_one_call(&Value::from_json(r#"{"context": {}}"#).unwrap());
+    assert_eq!(bad.get("kind").and_then(Value::as_str), Some("request"));
+}

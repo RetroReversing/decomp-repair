@@ -14,6 +14,7 @@
 //! The answer is `{"tag", "proposals": [{"id", "family", "module", "source"}], "ms", "skipped": [{"module","reason"}]}`, or
 //! `{"tag", "error": "..."}`. Every call runs on a thread with a large stack: a deeply nested source cannot overflow the host's.
 use crate::propose::{self, Given};
+use crate::registry::{self, Context, RunError};
 use crate::value::Value;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -259,6 +260,102 @@ pub fn propose_many_json(requests: &str, threads: usize) -> String {
         .into_iter()
         .zip(list.iter())
         .map(|(result, request)| result.unwrap_or_else(|| answer(&request.get("tag").cloned(), vec![("error".into(), Value::str("no worker could run the request"))])))
+        .collect();
+    Value::List(answers).to_json(None)
+}
+
+// ------------------------------------------------------------------------------------------------ run one declared repair
+
+/// The registry context of a JSON object: strings, numbers, lists as they are; `null` is given as `None` (a family that asks for
+/// `arch` and is handed none gets none, as the Python's `registry.run(module, arch=None)` passed it); a JSON object (the `words`
+/// of the float constants: `{symbol: word}`) becomes the list of `[symbol, word]` pairs a dict is on the wire.
+fn context_of(fields: &Value) -> Result<Context, String> {
+    let Value::Map(pairs) = fields else { return Err("`context` is a JSON object".into()) };
+    let mut ctx = Context::default();
+    for (key, value) in pairs {
+        let wire = match value {
+            Value::Map(entries) => Value::List(entries.iter().map(|(k, v)| Value::List(vec![Value::str(k.clone()), v.clone()])).collect()),
+            other => other.clone(),
+        };
+        ctx.set(key, wire);
+    }
+    Ok(ctx)
+}
+
+fn run_one(request: &Value) -> Value {
+    let tag = request.get("tag").cloned();
+    let fail = |kind: &str, message: String| answer(&tag, vec![("error".into(), Value::str(message)), ("kind".into(), Value::str(kind))]);
+    let Some(module) = request.get("module").and_then(Value::as_str) else { return fail("request", "a request needs a string `module`".into()) };
+    let ctx = match context_of(request.get("context").unwrap_or(&Value::Map(vec![]))) {
+        Ok(ctx) => ctx,
+        Err(message) => return fail("request", message),
+    };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| registry::run(module, &ctx))) {
+        Ok(Ok(children)) => {
+            let children = children.into_iter().map(|(family, source)| Value::Map(vec![("family".into(), Value::str(family)), ("source".into(), Value::str(source))])).collect();
+            answer(&tag, vec![("children".into(), Value::List(children))])
+        }
+        Ok(Err(RunError::Unknown(m))) => fail("unknown", format!("{m} is not a declared repair")),
+        Ok(Err(RunError::Missing(k))) => fail("missing", format!("needs {k}")),
+        Ok(Err(RunError::HandedBack)) => fail("handed_back", "no answer from the library for these arguments".into()),
+        Ok(Err(RunError::Malformed(raw))) => fail("malformed", format!("answer not in the wire format: {raw}")),
+        Err(_) => fail("panic", "the library panicked on this input".into()),
+    }
+}
+
+/// `registry.run(module, **context)`: `{"module", "context": {...}, "tag"}` in, `{"tag", "children": [{"family","source"}]}` or
+/// `{"tag", "error", "kind"}` out, where `kind` is `unknown`, `missing`, `handed_back` (the caller keeps its own answer), `malformed`,
+/// `panic` or `request`.
+pub fn run_json(request: &str) -> String {
+    let Some(value) = Value::from_json(request) else {
+        return Value::Map(vec![("error".into(), Value::str("the request is not valid JSON")), ("kind".into(), Value::str("request"))]).to_json(None);
+    };
+    let tag = value.get("tag").cloned();
+    match pool().call(move || run_one(&value)) {
+        Some(done) => done.to_json(None),
+        None => answer(&tag, vec![("error".into(), Value::str("could not run the request on a worker")), ("kind".into(), Value::str("panic"))]).to_json(None),
+    }
+}
+
+/// Many `run_json` requests (a JSON array), answered in order on up to `threads` workers (0: one per core): all the repairs of a
+/// pass over one function, or one pass over many functions, in a single call.
+pub fn run_many_json(requests: &str, threads: usize) -> String {
+    let Some(Value::List(list)) = Value::from_json(requests) else {
+        return Value::Map(vec![("error".into(), Value::str("the requests are a JSON array of objects")), ("kind".into(), Value::str("request"))]).to_json(None);
+    };
+    let count = list.len();
+    let drivers = (if threads == 0 { cores() } else { threads }).min(count).max(1);
+    let list = Arc::new(list);
+    let next = Arc::new(AtomicUsize::new(0));
+    let done: Arc<Mutex<Vec<Option<Value>>>> = Arc::new(Mutex::new(vec![None; count]));
+    let (finished, wait) = mpsc::channel::<()>();
+    pool().ensure(drivers);
+    let mut started = 0;
+    for _ in 0..drivers {
+        let (list, next, done, finished) = (Arc::clone(&list), Arc::clone(&next), Arc::clone(&done), finished.clone());
+        started += pool().submit(Box::new(move || {
+            loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                let Some(request) = list.get(index) else { break };
+                let result = run_one(request);
+                done.lock().unwrap()[index] = Some(result);
+            }
+            let _ = finished.send(());
+        })) as usize;
+    }
+    drop(finished);
+    for _ in 0..started {
+        if wait.recv().is_err() {
+            break;
+        }
+    }
+    let results = std::mem::take(&mut *done.lock().unwrap());
+    let answers = results
+        .into_iter()
+        .zip(list.iter())
+        .map(|(result, request)| {
+            result.unwrap_or_else(|| answer(&request.get("tag").cloned(), vec![("error".into(), Value::str("no worker could run the request")), ("kind".into(), Value::str("panic"))]))
+        })
         .collect();
     Value::List(answers).to_json(None)
 }

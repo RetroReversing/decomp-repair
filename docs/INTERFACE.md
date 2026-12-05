@@ -130,6 +130,15 @@ old compilers can schedule by line, so a candidate that differs only in spacing 
 the same order, computed on up to `threads` workers (0: one per core) inside the one call, so the caller holds no interpreter lock
 meanwhile. Send as many functions as you have cores to feed, and compile the answers as they come back.
 
+**One declared repair.** `decomprepair_run_json` is `registry.run(module, **context)`: the request is
+`{"module": "clean_rewrite", "context": {"source": ..., "name": ..., "header": ..., "arch": ..., "asm": ..., "flags": [...],
+"words": {symbol: word}, "callees": ..., "tables": [...]}, "tag": ...}`, the answer `{"tag", "children": [{"family", "source"}]}`.
+When it did not answer, `{"tag", "error", "kind"}` with `kind` one of `unknown` (not a declared repair), `missing` (a needed context
+key was not given), `handed_back` (the library declines these arguments: keep your own answer), `malformed`, `panic`, `request`.
+A `null` context value is passed as none, as the old Python registry passed `arch=None`. `decomprepair_run_many_json` takes an
+array of such requests and `threads` and answers them in order on the worker pool: one call for a whole pass over a function.
+Which repairs exist, with their lanes, needs and order, is `__registry__.all` through `decomprepair_dispatch_json`.
+
 **Stacks and threads.** Requests run on the library's own worker threads, each with a 256 MB stack (reserved, committed as used), so
 a deeply nested source cannot overflow the caller's thread, and the workers keep their compiled patterns between requests (a
 request on a warm worker is several times cheaper than on a cold one). The plain `dispatch` entry points run on the caller's thread
