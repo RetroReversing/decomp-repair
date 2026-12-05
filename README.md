@@ -41,7 +41,9 @@ regex hot loop. Day-to-day work keeps `--release`.
 From any language, through the C ABI of the cdylib (`decomprepair_dispatch`, `decomprepair_dispatch_json`,
 `decomprepair_scan_dispatch`, `decomprepair_scan_dispatch_json`, `decomprepair_free`), or from a shell through the
 command line. Both take a function name and its arguments in one wire format; [docs/INTERFACE.md](docs/INTERFACE.md)
-describes it, the ABI and a Python `ctypes` example.
+describes it, the ABI and a Python `ctypes` example. To drive a search (every proposal for a function, many functions at once on a
+thread pool, `seen` ids so the next round returns only new candidates) use `decomprepair_propose_json` and
+`decomprepair_propose_many_json`: see "Driving a search" in the same document.
 
 ```bash
 decomprepair list                      # the modules with REPAIR_META (Rust-only repairs)
@@ -91,6 +93,7 @@ From Rust: `rule_files::load()`, `rule_files::repairs()` (`RuleRepair` with `run
 Cargo.toml          package decomprepair-core, lib decomprepair_core (rlib + cdylib)
 src/lib.rs          the crate root
 src/ffi.rs          the C ABI and the wire-to-JSON converter
+src/service.rs      `propose` as a service: one request, or many on a worker pool, with `seen` ids for the next round
 src/json.rs         a JSON reader and writer (std only), in Python's words for what it refuses
 src/rule_files.rs   declarative rules: validation, loading, listing
 src/pyre.rs         the regex engine (a backtracking engine with Python re semantics)
