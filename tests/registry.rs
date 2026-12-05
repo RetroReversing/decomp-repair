@@ -32,7 +32,14 @@ fn every_field_of_every_repair_matches_the_python_registry() {
         let got = registry::to_value(repair);
         let Value::Map(pairs) = expected else { panic!("entry {i} is not an object") };
         for (key, value) in pairs {
-            assert_eq!(got.get(key), Some(value), "entry {i} ({}) field {key}", repair.module);
+            if key == "families" && repair.rust_only {
+                // A Rust-only module can grow new families. Keep its recorded families and their order.
+                let actual = got.get(key).and_then(Value::items).unwrap();
+                let recorded = value.items().unwrap();
+                assert!(actual.starts_with(recorded), "entry {i} ({}) lost or reordered recorded families", repair.module);
+            } else {
+                assert_eq!(got.get(key), Some(value), "entry {i} ({}) field {key}", repair.module);
+            }
             fields += 1;
         }
         let Value::Map(have_pairs) = &got else { unreachable!() };
