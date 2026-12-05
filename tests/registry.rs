@@ -1,7 +1,8 @@
-//! The registry against `registry.declared()` as the last Python commit listed it (tests/golden/registry.json, written once by a
-//! script outside this repository from the Python registry with the library loaded, JSON rules left out).
+//! Historical registry metadata as recorded in tests/golden/registry.json, with later Rust-only entries checked against
+//! the live registry. The snapshot excludes JSON rules.
 use decomprepair_core::registry::{self, Context};
 use decomprepair_core::value::Value;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn golden() -> Vec<Value> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/registry.json");
@@ -15,11 +16,17 @@ fn golden() -> Vec<Value> {
 #[test]
 fn every_field_of_every_repair_matches_the_python_registry() {
     let want = golden();
-    let have: Vec<_> = registry::declared().into_iter().filter(|r| !r.rule).collect();
-    assert_eq!(have.len(), want.len(), "the number of declared repairs");
-    // 1,487 as the last Python commit listed them, plus the Rust-only repairs upstream added after it (no Python original exists for
-    // those: their entries in the golden file are what REPAIR_META says, checked here only for the wire encoding)
+    let historical: BTreeSet<_> = want.iter().map(|value| value.get("module").and_then(Value::as_str).unwrap()).collect();
+    assert_eq!(historical.len(), want.len(), "each recorded repair has a unique module name");
+    let (have, added): (Vec<_>, Vec<_>) = registry::declared()
+        .into_iter()
+        .filter(|repair| !repair.rule)
+        .partition(|repair| historical.contains(repair.module.as_str()));
+    assert_eq!(have.len(), want.len(), "every recorded repair is still declared");
     assert_eq!(have.len(), 1488);
+    for repair in added {
+        assert!(repair.rust_only, "unrecorded legacy repair: {}", repair.module);
+    }
     let (mut fields, mut rust_only) = (0usize, 0usize);
     for (i, (repair, expected)) in have.iter().zip(&want).enumerate() {
         let got = registry::to_value(repair);
@@ -100,10 +107,26 @@ fn run_needs_its_context_and_a_declared_repair() {
 fn the_dispatch_entries_list_the_same_repairs() {
     let raw = decomprepair_core::modules::dispatch("__registry__.all", &[]).expect("__registry__.all");
     let Some(Value::List(all)) = Value::parse_wire(&raw) else { panic!("not a wire list") };
-    assert_eq!(all.len(), registry::declared().len());
+    let declared = registry::declared();
+    assert_eq!(all.len(), declared.len());
+    let mut rust_only = BTreeMap::new();
+    for (entry, repair) in all.iter().zip(&declared) {
+        let fields = entry.items().expect("a registry metadata tuple");
+        assert_eq!(fields[0].as_str(), Some(repair.module.as_str()));
+        assert_eq!(fields[8].as_bool(), Some(repair.rust_only));
+        if repair.rust_only {
+            rust_only.insert(repair.module.as_str(), &fields[..8]);
+        }
+    }
     let raw = decomprepair_core::modules::dispatch("__registry__.rust_only", &[]).expect("__registry__.rust_only");
     let Some(Value::List(only)) = Value::parse_wire(&raw) else { panic!("not a wire list") };
-    assert_eq!(only.len(), 277);
+    assert_eq!(only.len(), rust_only.len());
+    for entry in &only {
+        let fields = entry.items().expect("a Rust-only metadata tuple");
+        let module = fields[0].as_str().expect("a module name");
+        assert_eq!(rust_only.remove(module), Some(fields), "{module}");
+    }
+    assert!(rust_only.is_empty());
 }
 
 #[test]
