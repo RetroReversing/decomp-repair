@@ -1,0 +1,61 @@
+{
+ "origin": "modgen:guard_inversion_repairs:3",
+ "function": "f",
+ "source": "s32 f(s32 arg0, s32 arg1) {\n\tvar_v0 = 0;\n\tif () {\n\t    return 0;\n\t}\n\tif (a2) {\n\t    return 3;\n\t}\n\treturn var_v0;\n}\n",
+ "header": "",
+ "arch": null,
+ "asm": null,
+ "flags": null,
+ "expected": [
+  {
+   "family": "guard_inversion",
+   "module": "guard_inversion_repairs",
+   "source": "s32 f(s32 arg0, s32 arg1) {\n\tvar_v0 = 0;\n\tif (!()) {\n    \tif (a2) {\n    \t    return 3;\n    \t}\n    \treturn var_v0;\n\t}\n\treturn 0;\n}\n"
+  },
+  {
+   "family": "guard_shape",
+   "module": "guard_shape_repairs",
+   "source": "s32 f(s32 arg0, s32 arg1) {\n\tvar_v0 = 0;\n\tif () {\n\t    return 0;\n\t}\n\tif (!a2) {\n        return var_v0;\n    }\n\t    return 3;\n}\n"
+  },
+  {
+   "family": "guard_shape",
+   "module": "guard_shape_repairs",
+   "source": "s32 f(s32 arg0, s32 arg1) {\n    s32 ret;\n\tvar_v0 = 0;\n\tif () {\n\t    return 0;\n\t}\n\tif (a2) {\n        ret = 3;\n    } else {\n        ret = var_v0;\n    }\n    return ret;\n}\n"
+  },
+  {
+   "family": "guard_shape",
+   "module": "guard_shape_repairs",
+   "source": "s32 f(s32 arg0, s32 arg1) {\n    s32 ret;\n\tvar_v0 = 0;\n\tif () {\n\t    return 0;\n\t}\n\tif (!a2) {\n        ret = var_v0;\n    } else {\n        ret = 3;\n    }\n    return ret;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "s32 f(s32 arg0, s32 arg1) {\n    { long long phantom_wide = arg0; }\n\tvar_v0 = 0;\n\tif () {\n\t    return 0;\n\t}\n\tif (a2) {\n\t    return 3;\n\t}\n\treturn var_v0;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "s32 f(s32 arg0, s32 arg1) {\n    { unsigned long long phantom_wide = arg0; }\n\tvar_v0 = 0;\n\tif () {\n\t    return 0;\n\t}\n\tif (a2) {\n\t    return 3;\n\t}\n\treturn var_v0;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "s32 f(s32 arg0, s32 arg1) {\n\tvar_v0 = 0;\n\tif () {\n\t    { long long phantom_wide = arg0; }\n\t    return 0;\n\t}\n\tif (a2) {\n\t    return 3;\n\t}\n\treturn var_v0;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "s32 f(s32 arg0, s32 arg1) {\n\tvar_v0 = 0;\n\tif () {\n\t    { unsigned long long phantom_wide = arg0; }\n\t    return 0;\n\t}\n\tif (a2) {\n\t    return 3;\n\t}\n\treturn var_v0;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "s32 f(s32 arg0, s32 arg1) {\n\tvar_v0 = 0;\n\tif () {\n\t    return 0;\n\t}\n\tif (a2) {\n\t    { long long phantom_wide = arg0; }\n\t    return 3;\n\t}\n\treturn var_v0;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "s32 f(s32 arg0, s32 arg1) {\n\tvar_v0 = 0;\n\tif () {\n\t    return 0;\n\t}\n\tif (a2) {\n\t    { unsigned long long phantom_wide = arg0; }\n\t    return 3;\n\t}\n\treturn var_v0;\n}\n"
+  }
+ ]
+}

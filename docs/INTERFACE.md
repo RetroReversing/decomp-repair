@@ -65,6 +65,37 @@ void decomprepair_free(uint8_t *ptr, size_t len);
 else a scan kernel; `null` for no result; an empty line is skipped). `decomprepair list` prints the registered
 repair modules (those with `REPAIR_META`); `decomprepair --version` prints the version.
 
+Four subcommands take ordinary arguments instead of the line protocol:
+
+- `decomprepair registry` prints every declared repair as a JSON array, one object per line, with `module`, `families`,
+  `needs`, `order`, `lanes`, `archs`, `directives`, `sdk`, `rule`, `rust_only` and `params` (the signature of
+  `<module>.variants`: `name`, `kind` `pos`/`kw`, `default` in the argument encoding or null when required).
+  `registry --problems` prints what would stop a caller from running a repair (nothing, when the registry is sound).
+- `decomprepair run MODULE FILE.c --function NAME [--header F] [--asm F] [--arch A] [--flags "..."]` runs one declared
+  repair and prints `[{"family":..,"source":..},...]`; exit 1 with a message when it cannot run.
+- `decomprepair propose FILE.c --function NAME [--header F] [--asm F] [--arch mips|ppc|x86|arm] [--flags "..."]
+  [--only MODULE]... [--out DIR] [--json] [--timing]` runs every `*_repairs` family that has the inputs it needs and prints
+  `N proposals from M of K families in T ms` (`--out`: one `NNN_family.c` per proposal; `--json`: `proposals`, `timings`,
+  `ms` as `python -m decomprepair --json` did). Families whose input is missing are skipped (`needs asm`); a family the
+  library has no answer for (`ni`: the original read those arguments its own way) is reported as `handed back`.
+
+## The registry
+
+`registry::declared()` (Rust) lists every repair with the fields of the Python `registry.declared()`: `needs` are the
+`variants` parameters the caller supplies, a subset of `source name header arch asm flags words callees tables`, where
+`words`, `callees` and `tables` are optional (the parameter's default is used when the caller has none); `order` (lower
+first, ties by module name), `lanes` (`draft`, `beam`, `local`), `archs` (empty: any), `directives` (reads the function's
+own `#define` lines), `sdk` (also useful on imported SDK source). `registry::run(module, &Context)` calls
+`<module>.variants` with every parameter in signature order (keyword-only ones included): the context's value for a need,
+else the parameter's default. A caller over the ABI does the same from `__registry__.all`, which answers a list of tuples
+`(module, families, needs, order, lanes, archs, directives, sdk, rust_only, rule, params)` with `params` a list of
+`(name, kind, default text or none)`. `__registry__.rust_only` keeps its original eight-field form.
+
+The table behind it, `src/registry_data.rs`, was generated once from the last Python commit; the Rust-only modules declare
+themselves with `REPAIR_META`. JSON rule repairs are not in the table: an implementation calls `registry::register_extra`
+with a function returning `Repair`s (`rule: true`, a `custom` function that produces their children) and `declared()` then
+includes them, sorted with the rest.
+
 ## Python (ctypes) example
 
 Documentation only; nothing in this repository runs it.

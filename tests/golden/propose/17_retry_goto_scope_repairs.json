@@ -1,0 +1,61 @@
+{
+ "origin": "modgen:retry_goto_scope_repairs:5",
+ "function": "f",
+ "source": "void f(void)\n{\n    zzz:\n    do {\n        if V == cur { T = V * 2; goto next; }\n        T = V * 2;\n        if (g(v)) goto retry;\n        next:\n        V = T;\n        if (T >= 8) break;\n    } while (c);\n    do goto retry; while (0);\n}\n",
+ "header": "",
+ "arch": "mips",
+ "asm": null,
+ "flags": null,
+ "expected": [
+  {
+   "family": "allocation_lever",
+   "module": "allocation_lever_repairs",
+   "source": "void f(void)\n{\n    zzz:\n    do {\n        if V == cur { T = V * 2; goto next; }\n        T = 2 * V;\n        if (g(v)) goto retry;\n        next:\n        V = T;\n        if (T >= 8) break;\n    } while (c);\n    do goto retry; while (0);\n}\n"
+  },
+  {
+   "family": "loop_goto_form",
+   "module": "loop_goto_form_repairs",
+   "source": "void f(void)\n{\n    zzz:\n    do {\n        if V == cur { T = V * 2; goto next; }\n        T = V * 2;\n        if (g(v)) goto retry;\n        next:\n        V = T;\n        if (T >= 8) break;\n    } while (c);\n    loop_goto_1:\n    {\n        goto retry;\n    }\n    if (0)\n    {\n        goto loop_goto_1;\n    }\n}\n"
+  },
+  {
+   "family": "comparison_operand_order",
+   "module": "operand_order_repairs",
+   "source": "void f(void)\n{\n    zzz:\n    do {\n        if cur == V { T = V * 2; goto next; }\n        T = V * 2;\n        if (g(v)) goto retry;\n        next:\n        V = T;\n        if (T >= 8) break;\n    } while (c);\n    do goto retry; while (0);\n}\n"
+  },
+  {
+   "family": "constant_local",
+   "module": "pattern_repairs",
+   "source": "void f(void)\n{\nint __repair_literal;\n\n    zzz:\n    do {\n        if V == cur {\n__repair_literal = 2;\n T = V * __repair_literal; goto next; }\n        T = V * 2;\n        if (g(v)) goto retry;\n        next:\n        V = T;\n        if (T >= 8) break;\n    } while (c);\n    do goto retry; while (0);\n}\n"
+  },
+  {
+   "family": "constant_local",
+   "module": "pattern_repairs",
+   "source": "void f(void)\n{\nint __repair_literal;\n\n    zzz:\n    do {\n        if V == cur { T = V * 2; goto next; }\n__repair_literal = 2;\n\n        T = V * __repair_literal;\n        if (g(v)) goto retry;\n        next:\n        V = T;\n        if (T >= 8) break;\n    } while (c);\n    do goto retry; while (0);\n}\n"
+  },
+  {
+   "family": "constant_local",
+   "module": "pattern_repairs",
+   "source": "void f(void)\n{\nint __repair_literal;\n\n    zzz:\n    do {\n        if V == cur { T = V * 2; goto next; }\n        T = V * 2;\n        if (g(v)) goto retry;\n        next:\n        V = T;\n__repair_literal = 8;\n\n        if (T >= __repair_literal) break;\n    } while (c);\n    do goto retry; while (0);\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "void f(void)\n{\n    { long long phantom_wide = 0; }\n    zzz:\n    do {\n        if V == cur { T = V * 2; goto next; }\n        T = V * 2;\n        if (g(v)) goto retry;\n        next:\n        V = T;\n        if (T >= 8) break;\n    } while (c);\n    do goto retry; while (0);\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "void f(void)\n{\n    { unsigned long long phantom_wide = 0; }\n    zzz:\n    do {\n        if V == cur { T = V * 2; goto next; }\n        T = V * 2;\n        if (g(v)) goto retry;\n        next:\n        V = T;\n        if (T >= 8) break;\n    } while (c);\n    do goto retry; while (0);\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "void f(void)\n{\n    zzz:\n    do {\n        { long long phantom_wide = 0; }\n        if V == cur { T = V * 2; goto next; }\n        T = V * 2;\n        if (g(v)) goto retry;\n        next:\n        V = T;\n        if (T >= 8) break;\n    } while (c);\n    do goto retry; while (0);\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "void f(void)\n{\n    zzz:\n    do {\n        { unsigned long long phantom_wide = 0; }\n        if V == cur { T = V * 2; goto next; }\n        T = V * 2;\n        if (g(v)) goto retry;\n        next:\n        V = T;\n        if (T >= 8) break;\n    } while (c);\n    do goto retry; while (0);\n}\n"
+  }
+ ]
+}

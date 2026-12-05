@@ -1,0 +1,31 @@
+{
+ "origin": "modgen:target_string_repairs:0",
+ "function": "func_80001000",
+ "source": "void func_80001000(void) {\n    puts(\"tab\\t\", x);\n}\n",
+ "header": "",
+ "arch": null,
+ "asm": "lui $a0, %hi(D_800D2AC0)\naddiu $a0, $a0, %lo(D_800D2AC0)\nlui $a0, %hi(str_1)\naddiu $a0, $a0, %lo(str_1)",
+ "flags": null,
+ "expected": [
+  {
+   "family": "call_one_shot_scope",
+   "module": "call_scope_repairs",
+   "source": "void func_80001000(void) {\n    do { puts(\"tab\\t\", x); } while (0);\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "void func_80001000(void) {\n    { long long phantom_wide = 0; }\n    puts(\"tab\\t\", x);\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "void func_80001000(void) {\n    { unsigned long long phantom_wide = 0; }\n    puts(\"tab\\t\", x);\n}\n"
+  },
+  {
+   "family": "void_tail_call",
+   "module": "scheduling_repairs",
+   "source": "void func_80001000(void) {\n    \nreturn (void)puts(\"tab\\t\", x);\n}\n"
+  }
+ ]
+}

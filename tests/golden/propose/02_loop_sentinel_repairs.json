@@ -1,0 +1,66 @@
+{
+ "origin": "modgen:loop_sentinel_repairs:5",
+ "function": "func_80001234",
+ "source": "static void func_80001234(void) {\n    if (a != 4096) {\n                x = 1;\ndo {\n            *p++ = 0;\n        } while (n != 4096);\n    }\n}\n",
+ "header": "volatile int z;\n",
+ "arch": "mips",
+ "asm": "",
+ "flags": null,
+ "expected": [
+  {
+   "family": "do_while_goto_loop",
+   "module": "loop_depth_tie_repairs",
+   "source": "static void func_80001234(void) {\n    if (a != 4096) {\n                x = 1;\nloop_0: {\n            *p++ = 0;\n        } if (n != 4096) { goto loop_0; }\n    }\n}\n"
+  },
+  {
+   "family": "loop_goto_form",
+   "module": "loop_goto_form_repairs",
+   "source": "static void func_80001234(void) {\n    if (a != 4096) {\n                x = 1;\nloop_goto_1:\n{\n            *p++ = 0;\n}\nif (n != 4096)\n{\n    goto loop_goto_1;\n}\n    }\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "static void func_80001234(void) {\n    { long long phantom_wide = 0; }\n    if (a != 4096) {\n                x = 1;\ndo {\n            *p++ = 0;\n        } while (n != 4096);\n    }\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "static void func_80001234(void) {\n    { unsigned long long phantom_wide = 0; }\n    if (a != 4096) {\n                x = 1;\ndo {\n            *p++ = 0;\n        } while (n != 4096);\n    }\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "static void func_80001234(void) {\n    if (a != 4096) {\n        { long long phantom_wide = 0; }\n                x = 1;\ndo {\n            *p++ = 0;\n        } while (n != 4096);\n    }\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "static void func_80001234(void) {\n    if (a != 4096) {\n        { unsigned long long phantom_wide = 0; }\n                x = 1;\ndo {\n            *p++ = 0;\n        } while (n != 4096);\n    }\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "static void func_80001234(void) {\n    if (a != 4096) {\n                x = 1;\ndo {\n    { long long phantom_wide = 0; }\n            *p++ = 0;\n        } while (n != 4096);\n    }\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "static void func_80001234(void) {\n    if (a != 4096) {\n                x = 1;\ndo {\n    { unsigned long long phantom_wide = 0; }\n            *p++ = 0;\n        } while (n != 4096);\n    }\n}\n"
+  },
+  {
+   "family": "sentinel_constant_local",
+   "module": "sentinel_local_repairs",
+   "source": "static void func_80001234(void) {\n  s32 sentinel_const0 = 4096;\n    if (a != sentinel_const0) {\n                x = 1;\ndo {\n            *p++ = 0;\n        } while (n != sentinel_const0);\n    }\n}\n"
+  },
+  {
+   "family": "sentinel_constant_split",
+   "module": "sentinel_local_repairs",
+   "source": "static void func_80001234(void) {\n  s32 sentinel_const0 = 4096;\n  s32 sentinel_const1 = 4096;\n    if (a != sentinel_const1) {\n                x = 1;\ndo {\n            *p++ = 0;\n        } while (n != sentinel_const0);\n    }\n}\n"
+  },
+  {
+   "family": "sentinel_constant_split",
+   "module": "sentinel_local_repairs",
+   "source": "static void func_80001234(void) {\n  s32 sentinel_const0 = 4096;\n  s32 sentinel_const1 = 4096;\n    if (a != sentinel_const0) {\n                x = 1;\ndo {\n            *p++ = 0;\n        } while (n != sentinel_const1);\n    }\n}\n"
+  }
+ ]
+}

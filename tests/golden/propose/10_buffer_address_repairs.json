@@ -1,0 +1,41 @@
+{
+ "origin": "modgen:buffer_address_repairs:3",
+ "function": "func_80001234",
+ "source": "extern s8 D_80010800[];\nextern u32 D_8012a340[ 16 ];\nvoid func_80001234(void) {\n    x = *(unsigned char *)0x8000D800;\n    func_80002000((unsigned char *)0x80010800);\n    u8 *D_80010800;\n    (u32 *)0x8012A340; y = (u32 *)0x8012A340; z = (u32 *)0x8012A340;\n}\n",
+ "header": "",
+ "arch": "mips",
+ "asm": "/* 0 80000000 3C048013 */ nop\n/* 4 80000004 2484A340 */ nop",
+ "flags": null,
+ "expected": [
+  {
+   "family": "call_one_shot_scope",
+   "module": "call_scope_repairs",
+   "source": "extern s8 D_80010800[];\nextern u32 D_8012a340[ 16 ];\nvoid func_80001234(void) {\n    x = *(unsigned char *)0x8000D800;\n    do { func_80002000((unsigned char *)0x80010800); } while (0);\n    u8 *D_80010800;\n    (u32 *)0x8012A340; y = (u32 *)0x8012A340; z = (u32 *)0x8012A340;\n}\n"
+  },
+  {
+   "family": "byte_table_signedness",
+   "module": "global_array_repairs",
+   "source": "extern u8 D_80010800[];\nextern u32 D_8012a340[ 16 ];\nvoid func_80001234(void) {\n    x = *(unsigned char *)0x8000D800;\n    func_80002000((unsigned char *)0x80010800);\n    u8 *D_80010800;\n    (u32 *)0x8012A340; y = (u32 *)0x8012A340; z = (u32 *)0x8012A340;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "extern s8 D_80010800[];\nextern u32 D_8012a340[ 16 ];\nvoid func_80001234(void) {\n    { long long phantom_wide = 0; }\n    x = *(unsigned char *)0x8000D800;\n    func_80002000((unsigned char *)0x80010800);\n    u8 *D_80010800;\n    (u32 *)0x8012A340; y = (u32 *)0x8012A340; z = (u32 *)0x8012A340;\n}\n"
+  },
+  {
+   "family": "phantom_wide_local",
+   "module": "phantom_local_repairs",
+   "source": "extern s8 D_80010800[];\nextern u32 D_8012a340[ 16 ];\nvoid func_80001234(void) {\n    { unsigned long long phantom_wide = 0; }\n    x = *(unsigned char *)0x8000D800;\n    func_80002000((unsigned char *)0x80010800);\n    u8 *D_80010800;\n    (u32 *)0x8012A340; y = (u32 *)0x8012A340; z = (u32 *)0x8012A340;\n}\n"
+  },
+  {
+   "family": "temporary_hoist",
+   "module": "temporary_hoist_repairs",
+   "source": "extern s8 D_80010800[];\nextern u32 D_8012a340[ 16 ];\nvoid func_80001234(void) {\n    unsigned char temp;\n    temp = *(unsigned char *)0x8000D800;\n    x = temp;\n    func_80002000((unsigned char *)0x80010800);\n    u8 *D_80010800;\n    (u32 *)0x8012A340; y = (u32 *)0x8012A340; z = (u32 *)0x8012A340;\n}\n"
+  },
+  {
+   "family": "store_run_move",
+   "module": "walk_shape_repairs",
+   "source": "extern s8 D_80010800[];\nextern u32 D_8012a340[ 16 ];\nvoid func_80001234(void) {\n    x = *(unsigned char *)0x8000D800;\n    func_80002000((unsigned char *)0x80010800);\n    u8 *D_80010800;\n    (u32 *)0x8012A340; z = (u32 *)0x8012A340; y = (u32 *)0x8012A340;\n}\n"
+  }
+ ]
+}

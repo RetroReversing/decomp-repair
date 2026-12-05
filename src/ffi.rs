@@ -179,46 +179,55 @@ fn json_quote(text: &str, out: &mut String) {
     out.push('"');
 }
 
+/// The escapes `fmt` writes in raw mode, undone; an unknown `\X` stays as the two characters, as `_rust_core` leaves it.
+pub(crate) fn unescape_raw(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            plain.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('\\') => plain.push('\\'),
+            Some('T') => plain.push('\t'),
+            Some('N') => plain.push('\n'),
+            Some('C') => plain.push(','),
+            Some('L') => plain.push('['),
+            Some('R') => plain.push(']'),
+            Some('P') => plain.push('('),
+            Some('Q') => plain.push(')'),
+            Some('E') => plain.push('='),
+            Some('B') => plain.push('{'),
+            Some('D') => plain.push('}'),
+            Some(other) => {
+                plain.push('\\');
+                plain.push(other);
+            }
+            None => plain.push('\\'),
+        }
+    }
+    plain
+}
+
+/// `s:` text: code points in hex joined by `.` (`-` is empty).
+pub(crate) fn unhex(hex: &str) -> Option<String> {
+    let mut plain = String::new();
+    if hex != "-" {
+        for h in hex.split('.') {
+            plain.push(char::from_u32(u32::from_str_radix(h, 16).ok()?)?);
+        }
+    }
+    Some(plain)
+}
+
 fn wire_atom(atom: &str, out: &mut String, top: bool) -> Option<()> {
     if atom == "none" {
         out.push_str("null");
     } else if let Some(text) = atom.strip_prefix("u:") {
-        // the escapes `fmt` writes in raw mode; an unknown `\X` stays as the two characters, as `_rust_core` leaves it
-        let mut plain = String::with_capacity(text.len());
-        let mut chars = text.chars();
-        while let Some(c) = chars.next() {
-            if c != '\\' {
-                plain.push(c);
-                continue;
-            }
-            match chars.next() {
-                Some('\\') => plain.push('\\'),
-                Some('T') => plain.push('\t'),
-                Some('N') => plain.push('\n'),
-                Some('C') => plain.push(','),
-                Some('L') => plain.push('['),
-                Some('R') => plain.push(']'),
-                Some('P') => plain.push('('),
-                Some('Q') => plain.push(')'),
-                Some('E') => plain.push('='),
-                Some('B') => plain.push('{'),
-                Some('D') => plain.push('}'),
-                Some(other) => {
-                    plain.push('\\');
-                    plain.push(other);
-                }
-                None => plain.push('\\'),
-            }
-        }
-        json_quote(&plain, out);
+        json_quote(&unescape_raw(text), out);
     } else if let Some(hex) = atom.strip_prefix("s:") {
-        let mut plain = String::new();
-        if hex != "-" {
-            for h in hex.split('.') {
-                plain.push(char::from_u32(u32::from_str_radix(h, 16).ok()?)?);
-            }
-        }
-        json_quote(&plain, out);
+        json_quote(&unhex(hex)?, out);
     } else if let Some(flag) = atom.strip_prefix("b:") {
         out.push_str(if flag == "1" { "true" } else { "false" });
     } else if let Some(number) = atom.strip_prefix("i:") {
