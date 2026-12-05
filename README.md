@@ -144,3 +144,5 @@ the case that motivated it. Do not put game data in the repository, only small m
 
 AGPL-3.0-only (`LICENSE`), like decompdecomp, which this code comes from. Some readers began in decomp.wtf
 (`LICENSE-decomp.wtf`).
+
+**Driving a whole search.** `search::Searcher` (docs/INTERFACE.md, "The search engine") is the deep permuter's strategy as a state machine: it hands out candidates, takes back their scores and decides what to try next; the caller still compiles and judges.

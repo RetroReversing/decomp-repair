@@ -1,0 +1,326 @@
+//! The search engine (src/search.rs): a toy judge drives it, so what is checked is the strategy, not any one repair family.
+use decomprepair_core::modules::difflib::Matcher;
+use decomprepair_core::search::{self, Config, Searcher};
+use std::collections::HashSet;
+
+const SOURCE: &str = "extern int g_total;\nextern int helper(int a);\nint func_80001234(int a, int b) {\n    int i;\n    int sum;\n    sum = 0;\n    for (i = 0; i < a; i++) {\n        if (b != 0) {\n            sum = sum + helper(i);\n        } else {\n            sum = sum - 1;\n        }\n    }\n    g_total = sum;\n    return sum * 2;\n}\n";
+
+fn config() -> Config {
+    let mut config = Config::new(SOURCE, "func_80001234");
+    config.given.header = "extern int g_total;\nextern int helper(int a);\n".into();
+    config.given.arch = Some("mips".into());
+    config.given.asm = Some("".into());
+    config.given.flags = Some(vec![]);
+    config
+}
+
+/// Score = lines that differ from `target` (a line-level diff), so a candidate closer to the target scores lower.
+fn score_against(target: &str, source: &str) -> i64 {
+    let (a, b): (Vec<&str>, Vec<&str>) = (search::splitlines_keep(target), search::splitlines_keep(source));
+    let ops = Matcher::new(&a, &b).opcodes();
+    ops.iter().filter(|op| op.0 != "equal").map(|op| ((op.2 - op.1).max(op.4 - op.3)) as i64).sum::<i64>() * 10
+}
+
+
+fn tup(v: &decomprepair_core::value::Value) -> (String, String) {
+    let items = v.items().expect("a pair");
+    (items[0].as_str().unwrap().to_string(), items[1].as_str().unwrap().to_string())
+}
+
+fn golden() -> decomprepair_core::value::Value {
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/search/helpers.json")).unwrap();
+    decomprepair_core::value::Value::from_json(&text).unwrap()
+}
+
+fn pairs_of(v: &decomprepair_core::value::Value) -> Vec<(String, String)> {
+    v.items().unwrap().iter().map(tup).collect()
+}
+
+#[test]
+fn ranking_helpers_equal_the_python() {
+    let g = golden();
+    let rr = g.get("round_robin_pairs").unwrap();
+    assert_eq!(search::round_robin_pairs(&pairs_of(rr.get("input").unwrap())), pairs_of(rr.get("output").unwrap()));
+    let gf = g.get("guarded_first").unwrap();
+    assert_eq!(search::guarded_first(pairs_of(gf.get("input").unwrap())), pairs_of(gf.get("output").unwrap()));
+    for case in g.get("family_first").unwrap().items().unwrap() {
+        let fast = case.get("fast").unwrap().as_int().unwrap() as usize;
+        assert_eq!(search::family_first(pairs_of(case.get("input").unwrap()), fast), pairs_of(case.get("output").unwrap()), "fast {fast}");
+    }
+    for case in g.get("neutral_frontier").unwrap().items().unwrap() {
+        let width = case.get("width").unwrap().as_int().unwrap() as usize;
+        let input = pairs_of(case.get("input").unwrap());
+        assert_eq!(search::neutral_frontier(&input, width), pairs_of(case.get("output").unwrap()), "width {width}");
+    }
+}
+
+#[test]
+fn line_splitting_and_hunks_equal_the_python() {
+    let g = golden();
+    let Some(decomprepair_core::value::Value::Map(cases)) = g.get("splitlines") else { panic!() };
+    for (text, lines) in cases {
+        let want: Vec<String> = lines.items().unwrap().iter().map(|l| l.as_str().unwrap().to_string()).collect();
+        let got: Vec<String> = search::splitlines_keep(text).iter().map(|s| s.to_string()).collect();
+        assert_eq!(got, want, "{text:?}");
+    }
+    let base = g.get("base").unwrap().as_str().unwrap();
+    let Some(decomprepair_core::value::Value::Map(children)) = g.get("children") else { panic!() };
+    let Some(decomprepair_core::value::Value::Map(hunks)) = g.get("hunks") else { panic!() };
+    for (name, want) in hunks {
+        let child = children.iter().find(|(k, _)| k == name).unwrap().1.as_str().unwrap();
+        let got: Vec<(usize, usize, Vec<String>)> = search::hunks(base, child);
+        let want: Vec<(usize, usize, Vec<String>)> = want
+            .items()
+            .unwrap()
+            .iter()
+            .map(|h| {
+                let h = h.items().unwrap();
+                (h[0].as_int().unwrap() as usize, h[1].as_int().unwrap() as usize, h[2].items().unwrap().iter().map(|l| l.as_str().unwrap().to_string()).collect())
+            })
+            .collect();
+        assert_eq!(got, want, "hunks of {name}");
+    }
+}
+
+#[test]
+fn merge_select_and_compose_equal_the_python() {
+    let g = golden();
+    let base = g.get("base").unwrap().as_str().unwrap().to_string();
+    let Some(decomprepair_core::value::Value::Map(children)) = g.get("children") else { panic!() };
+    let child = |name: &str| children.iter().find(|(k, _)| k == name).unwrap().1.as_str().unwrap().to_string();
+    for case in g.get("merge").unwrap().items().unwrap() {
+        let (a, b) = (case.get("first").unwrap().as_str().unwrap(), case.get("second").unwrap().as_str().unwrap());
+        let want = case.get("output").unwrap().as_str().map(String::from);
+        assert_eq!(search::merge(&base, &child(a), &child(b)), want, "merge {a} {b}");
+    }
+    let singles = |v: &decomprepair_core::value::Value| -> Vec<(i64, String, String)> {
+        v.items().unwrap().iter().map(|s| { let s = s.items().unwrap(); (s[0].as_int().unwrap(), s[1].as_str().unwrap().to_string(), s[2].as_str().unwrap().to_string()) }).collect()
+    };
+    for case in g.get("select").unwrap().items().unwrap() {
+        let (top, per) = (case.get("top").unwrap().as_int().unwrap() as usize, case.get("per_family").unwrap().as_int().unwrap() as usize);
+        assert_eq!(search::select(&singles(case.get("singles").unwrap()), top, per), singles(case.get("output").unwrap()), "select {top} {per}");
+    }
+    for case in g.get("compose").unwrap().items().unwrap() {
+        let (top, per, budget) = (case.get("top").unwrap().as_int().unwrap() as usize, case.get("per_family").unwrap().as_int().unwrap() as usize, case.get("budget").unwrap().as_int().unwrap() as usize);
+        let got = search::compose(&base, &singles(case.get("singles").unwrap()), top, per, budget, None, &HashSet::new());
+        assert_eq!(got, pairs_of(case.get("output").unwrap()), "compose {top} {per} {budget}");
+    }
+}
+
+/// The toy judge: the target is two repairs deep, so a search that follows improvements reaches it in two steps.
+fn target() -> String {
+    let cfg = config();
+    let first = search::generate(&cfg, SOURCE, &HashSet::new());
+    let c1 = first.iter().find(|(_, text)| text.contains("for (") && text != SOURCE).expect("a child").1.clone();
+    let second = search::generate(&cfg, &c1, &HashSet::new());
+    second.into_iter().map(|p| p.1).find(|t| *t != c1 && *t != SOURCE).unwrap_or(c1)
+}
+
+/// Drive a search to its end with `slots` candidates in flight; returns the ids in the order they were handed out.
+fn drive(cfg: Config, target: &str, slots: usize) -> (Searcher, Vec<u64>) {
+    let mut searcher = Searcher::new(cfg);
+    let mut order = vec![];
+    let mut guard = 0;
+    while !searcher.done() && guard < 400 {
+        guard += 1;
+        let batch = searcher.next_batch(slots);
+        for candidate in &batch {
+            order.push(candidate.id);
+        }
+        for candidate in batch {
+            let score = score_against(target, &candidate.source);
+            searcher.report(candidate.id, Some(score), score == 0);
+        }
+    }
+    (searcher, order)
+}
+
+#[test]
+fn a_search_follows_improvements_to_a_match_and_is_deterministic() {
+    let target = target();
+    let mut cfg = config();
+    cfg.max_candidates = 600;
+    let (first, order_a) = drive(cfg.clone(), &target, 4);
+    let (_, order_b) = drive(cfg, &target, 4);
+    assert_eq!(order_a, order_b, "same configuration and reports, same candidates in the same order");
+    let stats = first.stats();
+    assert_eq!(first.best().map(|b| b.1), Some(0), "{stats:?}");
+    assert_eq!(first.best_source(), target);
+    assert_eq!(stats.reason, "matched");
+    assert!(stats.improvements >= 1 && stats.tested < 600, "{stats:?}");
+    assert!(first.handoff().is_empty(), "a match needs no hand-off");
+}
+
+#[test]
+fn the_baseline_is_judged_first_unless_its_score_is_known() {
+    let mut searcher = Searcher::new(config());
+    let batch = searcher.next_batch(5);
+    assert_eq!(batch.len(), 1, "nothing else is asked before the baseline's score is known");
+    assert_eq!((batch[0].family.as_str(), batch[0].parent, batch[0].source.as_str()), ("baseline", None, SOURCE));
+    searcher.report(batch[0].id, Some(100), false);
+    assert!(!searcher.next_batch(3).is_empty());
+    let mut cfg = config();
+    cfg.baseline_score = Some(100);
+    let mut known = Searcher::new(cfg);
+    let batch = known.next_batch(3);
+    assert!(batch.iter().all(|c| c.family != "baseline" && c.parent.is_some()));
+}
+
+#[test]
+fn a_search_ends_at_its_limit_and_names_what_it_hands_back() {
+    let target = target();
+    let mut cfg = config();
+    cfg.max_candidates = 12;
+    cfg.baseline_score = Some(1000);
+    let (searcher, order) = drive(cfg, &"unreachable".repeat(3), 3);
+    let _ = target;
+    let stats = searcher.stats();
+    assert!(searcher.done() && order.len() <= 12, "{stats:?}");
+    assert!(searcher.handoff().contains(&"random".to_string()), "random rewriting follows");
+    assert!(stats.handoff_budget <= 12);
+}
+
+#[test]
+fn all_repairs_has_no_random_rewrites_and_no_small_limit() {
+    let cfg = Config::from_json(&format!("{{\"source\": {:?}, \"name\": \"f\", \"profile\": \"all_repairs\"}}", SOURCE)).unwrap();
+    assert_eq!(cfg.max_candidates, search::ALL_REPAIRS_VARIANTS);
+    assert!(!cfg.lanes.iter().any(|l| l == "random"));
+    assert!(Config::from_json("{\"source\": \"x\", \"name\": \"f\", \"lanes\": [\"nope\"]}").is_err());
+    assert!(Config::from_json("{\"name\": \"f\"}").is_err());
+}
+
+#[test]
+fn shards_of_one_function_try_disjoint_candidates() {
+    let mut seen = vec![];
+    for index in 0..2 {
+        let mut cfg = config();
+        cfg.baseline_score = Some(1000);
+        cfg.max_candidates = 40;
+        cfg.shard = Some((index, 2));
+        let (_, order) = drive(cfg, "nothing like it", 5);
+        seen.push(order.into_iter().collect::<HashSet<_>>());
+    }
+    assert!(!seen[0].is_empty() && !seen[1].is_empty());
+    assert!(seen[0].is_disjoint(&seen[1]));
+}
+
+#[test]
+fn a_candidate_that_did_not_compile_is_counted_and_never_best() {
+    let mut cfg = config();
+    cfg.baseline_score = Some(500);
+    let mut searcher = Searcher::new(cfg);
+    let batch = searcher.next_batch(4);
+    for candidate in &batch {
+        searcher.report(candidate.id, None, false);
+    }
+    let stats = searcher.stats();
+    assert_eq!(stats.compile_failed, batch.len());
+    assert_eq!(stats.best_score, Some(500));
+}
+
+#[test]
+fn an_improvement_earns_the_budget_again() {
+    let mut cfg = config();
+    cfg.baseline_score = Some(500);
+    cfg.max_candidates = 20;
+    let mut searcher = Searcher::new(cfg);
+    let batch = searcher.next_batch(10);
+    assert_eq!(batch.len(), 10);
+    searcher.report(batch[0].id, Some(400), false);
+    let stats = searcher.stats();
+    assert_eq!(stats.limit, stats.tested + 20, "the candidates spent reaching the improvement are added back: {stats:?}");
+}
+
+#[test]
+fn the_pair_search_composes_judged_singles_into_one_candidate() {
+    let mut cfg = config();
+    cfg.baseline_score = Some(1000);
+    cfg.max_candidates = 400;
+    let mut searcher = Searcher::new(cfg);
+    // judge every single the same, so none improves and the pairs are composed from them
+    let mut paired = false;
+    for _ in 0..40 {
+        let batch = searcher.next_batch(8);
+        if batch.is_empty() {
+            break;
+        }
+        for candidate in batch {
+            paired |= candidate.family.contains('+');
+            searcher.report(candidate.id, Some(1200), false);
+        }
+    }
+    assert!(paired, "{:?}", searcher.stats());
+}
+
+#[test]
+fn json_entry_points_round_trip() {
+    use decomprepair_core::ffi::*;
+    unsafe fn call(handle: usize, n: usize) -> String {
+        let mut len = 0usize;
+        let ptr = decomprepair_search_next_json(handle, n, &mut len);
+        let text = String::from_utf8(std::slice::from_raw_parts(ptr, len).to_vec()).unwrap();
+        decomprepair_free(ptr, len);
+        text
+    }
+    let request = format!("{{\"source\": {:?}, \"name\": \"func_80001234\", \"arch\": \"mips\", \"max_candidates\": 30, \"baseline_score\": 90}}", SOURCE);
+    unsafe {
+        let mut len = 0usize;
+        let ptr = decomprepair_search_new_json(request.as_ptr(), request.len(), &mut len);
+        let made = decomprepair_core::value::Value::from_json(std::str::from_utf8(std::slice::from_raw_parts(ptr, len)).unwrap()).unwrap();
+        decomprepair_free(ptr, len);
+        let handle = made.get("handle").and_then(|h| h.as_int()).expect("a handle") as usize;
+        let batch = decomprepair_core::value::Value::from_json(&call(handle, 3)).unwrap();
+        let candidates = batch.get("candidates").unwrap().items().unwrap();
+        assert_eq!(candidates.len(), 3);
+        let id = candidates[0].get("id").unwrap().as_str().unwrap().to_string();
+        assert_eq!(id.len(), 16);
+        let report = format!("[{{\"id\": \"{id}\", \"score\": 40, \"matched\": false}}, {{\"id\": \"ffffffffffffffff\", \"score\": 1}}]");
+        let ptr = decomprepair_search_report_json(handle, report.as_ptr(), report.len(), &mut len);
+        let answer = decomprepair_core::value::Value::from_json(std::str::from_utf8(std::slice::from_raw_parts(ptr, len)).unwrap()).unwrap();
+        decomprepair_free(ptr, len);
+        assert_eq!(answer.get("best").unwrap().get("score").unwrap().as_int(), Some(40));
+        assert_eq!(answer.get("unknown").unwrap().as_int(), Some(1));
+        decomprepair_search_free(handle);
+        let gone = call(handle, 1);
+        assert!(gone.contains("no such search"), "{gone}");
+        let bad = "{\"name\": \"f\"}";
+        let ptr = decomprepair_search_new_json(bad.as_ptr(), bad.len(), &mut len);
+        let error = String::from_utf8(std::slice::from_raw_parts(ptr, len).to_vec()).unwrap();
+        decomprepair_free(ptr, len);
+        assert!(error.contains("error"), "{error}");
+    }
+}
+
+#[test]
+fn the_layout_counts_keywords_outside_comments_and_strings() {
+    assert_eq!(search::source_layout("if (a) { goto x; } else { /* if goto */ s = \"if\"; } do { } while (0); short s16 u16"), [1, 1, 1, 1, 1, 1, 1]);
+}
+
+#[test]
+fn exhausting_a_source_tries_retained_alternatives_then_the_plateau_and_ends_with_a_hand_off() {
+    let mut cfg = config();
+    cfg.baseline_score = Some(1000);
+    cfg.max_candidates = 2000;
+    cfg.lanes = ["local", "registry", "plateau", "random"].iter().map(|s| s.to_string()).collect();
+    let mut searcher = Searcher::new(cfg);
+    let mut phases = vec![];
+    let mut guard = 0;
+    while !searcher.done() && guard < 3000 {
+        guard += 1;
+        let batch = searcher.next_batch(16);
+        let phase = searcher.stats().phase;
+        if phases.last() != Some(&phase) {
+            phases.push(phase);
+        }
+        for candidate in batch {
+            // every candidate scores the same as the baseline: nothing improves, everything is neutral
+            searcher.report(candidate.id, Some(1000), false);
+        }
+    }
+    let stats = searcher.stats();
+    assert!(searcher.done(), "{stats:?} {phases:?}");
+    assert!(phases.iter().any(|p| p == "neutral steps"), "the plateau pass ran: {phases:?}");
+    assert!(stats.expansions >= 2, "at least one retained alternative was expanded after the first source: {stats:?}");
+    assert_eq!(stats.improvements, 0);
+    assert_eq!(searcher.handoff(), ["random".to_string()]);
+}

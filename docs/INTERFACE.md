@@ -149,6 +149,74 @@ Measured on a 16-core Mac, small functions (median 146 characters), 1,288 propos
 functions/s; one batch call on 16 workers about 1,070 functions/s. The floor of a request is about 14 microseconds. A compile costs
 tens of milliseconds, so generation is rarely what limits compiles per second: dedupe with `seen`, and keep every core compiling.
 
+## The search engine: `search::Searcher`
+
+`propose` gives every candidate for one source; the loop that decides which to compile next, what to build on, and when to stop is the
+deep permuter's strategy, and `search` is that strategy as a state machine the caller drives. The library still never compiles or
+judges: the caller compiles each candidate, scores it, and reports the score.
+
+```text
+searcher = new(config)
+while not done:
+    batch = next_batch(n)          # as many as there are compile slots; fewer (or none) while it needs reports
+    compile and judge each; report(id, score, matched)   # score: instruction difference, lower is better, none = did not compile
+best_source(), handoff(), stats()
+```
+
+**Contract.** Every candidate handed out must be reported (a candidate that was abandoned is reported with no score): the search
+waits for the reports of the source it is working on before it starts on another, and an unreported candidate is waited for forever.
+The same configuration and the same reports always give the same candidates in the same order. The library reads no clock: the
+configuration's `minutes_hint` is advisory and the caller stops the search when its time is up.
+
+**Configuration** (`search::Config::from_json`; JSON object): `source`, `name` (required); `header`, `arch`, `asm`, `flags`, `callees`,
+`language`, `int_bits` as for `propose`; `words` (`{symbol: 32-bit word}` of the function's float constants) and `tables` (the target's
+jump tables, `[[low, [targets]]]`) as for the declared repairs; `seed`; `max_candidates` (default 2,000); `minutes_hint`;
+`lanes` (default all but `line_groups`); `profile` (`default`, or `all_repairs`: no random rewrites, no limit but 100,000,000, every
+family before any family's second child); `stalled_passes` (earlier passes that left the function unimproved: the pair search is
+wider by half a pass's width each, at most four); `baseline_score` (the score of `source` when the caller already knows it: without it
+the first candidate is `source` itself, family `baseline`); `shard` (`[index, count]`: of several searches on one function, this one
+tries only the candidates whose id is `index` modulo `count`).
+
+**What it does, in order.** The baseline; then for the current source every candidate from the `propose` families, the declared repairs
+of the draft, beam and local lanes and the permuter's list of explicit local calls (lane `local` and `registry`), one per family in turn
+(`round_robin`) with the finite target-backed families first (`guarded_first`); a candidate that beats the best becomes the new
+source, the search starts again on it and the budget is granted again (the candidates spent reaching it are added back); one that
+compiled and did not improve is offered to a frontier of six alternatives (the numeric best plus one of a different layout). After
+the first 150 singles of a source are judged, the best from different families are composed in pairs (lane `pairs`: a line-level
+three-way merge, 30 singles, three per family, 120 pairs, and the second family's repair asked again on the first three). A source whose
+candidates are used up is followed by up to three retained alternatives, then by the score-neutral pass (lane `plateau`: from every
+state that improved, children of the same score are expanded for up to three levels, one per family first, 240 candidates at most);
+another round on the best source follows when a round improved it. A chain of four repairs is not expanded further.
+
+**Hand-off.** The permuter's random C rewriter and `LineGroups` need a C parser, which this library does not have. The lanes `random` and
+`line_groups` are therefore named in `handoff()` (and the answer's `handoff`) when the search ends without a match: run them on
+`best_source()` with `stats().handoff_budget` candidates. When `random` is on, the last quarter of the budget (at most 64 candidates) is
+kept for it. A search that ends with a match hands nothing back.
+
+**Not ported.** The Python also ranks, limits and prunes with the judge's instruction-difference rows: `repair_ranking.evidence_priority`
+and `weak_limits`, the frontier's structural slots, `feedback.order`, residual and layout follow-ups, the regional pairs, the deep-switch
+loop, the profile and compiler passes, and saved-draft restarts. A report here carries only the score, so none of these are in this
+engine; a caller that has the rows can reorder what `next_batch` returns. The pool of candidates is this library's `propose` families
+and declared repairs in this library's module order, not `draft_repairs.variants`' hand-wired order. The three-way merge uses the
+library's `SequenceMatcher` twin; the helpers (`round_robin_pairs`, `guarded_first`, `family_first`, `neutral_frontier`, `hunks`,
+`merge`, `select`, `compose`) are recorded against the Python in `tests/golden/search/helpers.json` (`tools/gen_search_golden.py`).
+
+**C ABI** (all JSON; free every returned buffer with `decomprepair_free(ptr, out_len)`; the calls run on the library's large-stack workers):
+
+```c
+uint8_t *decomprepair_search_new_json(const uint8_t *config, size_t len, size_t *out_len);        // {"handle": N} or {"error": "..."}
+uint8_t *decomprepair_search_next_json(size_t handle, size_t n, size_t *out_len);
+// {"candidates": [{"id": "<16 hex>", "family", "source", "parent": "<16 hex>"|null}], "done": bool, "handoff": [...], "stats": {...}, "best_source": "..." (only once done)}
+uint8_t *decomprepair_search_report_json(size_t handle, const uint8_t *report, size_t len, size_t *out_len);
+// report: {"id": "<hex>", "score": int|null, "matched": bool} or an array of them
+// answer: {"done", "best": {"id", "score"}|null, "unknown": <reports for ids not outstanding>, "stats": {...}}
+void     decomprepair_search_free(size_t handle);
+```
+
+`stats` is `{tested, limit, compile_failed, improvements, frontier_pruned, depth_limit, expansions, generated, phase, best_score, reason,
+handoff_budget}`; `reason` is empty while the search runs, then `matched`, `exhausted` or `variant_limit`. The best source's text comes with the answer that
+says `done`; before then, keep the sources you were handed (the engine does not repeat them).
+
 ## Python (ctypes) example
 
 Documentation only; nothing in this repository runs it.

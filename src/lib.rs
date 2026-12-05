@@ -17,3 +17,4 @@ pub mod service;
 pub mod json;
 pub mod rule_files;
 pub mod rule_registry;
+pub mod search;

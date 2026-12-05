@@ -1,0 +1,1490 @@
+{
+ "base": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n",
+ "children": {
+  "crlf": "int f(int a, int b) {\r\n    int i;\r\n    int s;\r\n    s = 0;\r\n    for (i = 0; i < a; i++) {\r\n        s += b;\r\n        s ^= i;\r\n    }\r\n    g_total = s;\r\n    return s;\r\n}\r\n",
+  "five": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n",
+  "four": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n",
+  "one": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n",
+  "overlap": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n",
+  "three": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n",
+  "two": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+ },
+ "compose": [
+  {
+   "base": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n",
+   "budget": 120,
+   "output": [
+    [
+     "fa+fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     "fa+fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     "fa+fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     "fb+fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     "fb+fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     "fb+fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     "fa+fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     "fb+fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     "fb+fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     "fc+fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     "fb+fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     "fc+fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n}\n"
+    ],
+    [
+     "fa+fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ]
+   ],
+   "per_family": 3,
+   "singles": [
+    [
+     30,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     10,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     20,
+     "fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     40,
+     "fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     5,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     15,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     25,
+     "fa",
+     "int f(int a, int b) {\r\n    int i;\r\n    int s;\r\n    s = 0;\r\n    for (i = 0; i < a; i++) {\r\n        s += b;\r\n        s ^= i;\r\n    }\r\n    g_total = s;\r\n    return s;\r\n}\r\n"
+    ],
+    [
+     35,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n "
+    ]
+   ],
+   "top": 30
+  },
+  {
+   "base": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n",
+   "budget": 120,
+   "output": [
+    [
+     "fa+fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     "fa+fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ]
+   ],
+   "per_family": 3,
+   "singles": [
+    [
+     30,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     10,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     20,
+     "fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     40,
+     "fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     5,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     15,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     25,
+     "fa",
+     "int f(int a, int b) {\r\n    int i;\r\n    int s;\r\n    s = 0;\r\n    for (i = 0; i < a; i++) {\r\n        s += b;\r\n        s ^= i;\r\n    }\r\n    g_total = s;\r\n    return s;\r\n}\r\n"
+    ],
+    [
+     35,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n "
+    ]
+   ],
+   "top": 3
+  },
+  {
+   "base": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n",
+   "budget": 2,
+   "output": [
+    [
+     "fa+fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     "fa+fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ]
+   ],
+   "per_family": 3,
+   "singles": [
+    [
+     30,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     10,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     20,
+     "fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     40,
+     "fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     5,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     15,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     25,
+     "fa",
+     "int f(int a, int b) {\r\n    int i;\r\n    int s;\r\n    s = 0;\r\n    for (i = 0; i < a; i++) {\r\n        s += b;\r\n        s ^= i;\r\n    }\r\n    g_total = s;\r\n    return s;\r\n}\r\n"
+    ],
+    [
+     35,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n "
+    ]
+   ],
+   "top": 30
+  },
+  {
+   "base": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n",
+   "budget": 120,
+   "output": [
+    [
+     "fa+fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     "fa+fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     "fb+fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     "fa+fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     "fb+fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     "fc+fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n}\n"
+    ]
+   ],
+   "per_family": 1,
+   "singles": [
+    [
+     30,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     10,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     20,
+     "fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     40,
+     "fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     5,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     15,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     25,
+     "fa",
+     "int f(int a, int b) {\r\n    int i;\r\n    int s;\r\n    s = 0;\r\n    for (i = 0; i < a; i++) {\r\n        s += b;\r\n        s ^= i;\r\n    }\r\n    g_total = s;\r\n    return s;\r\n}\r\n"
+    ],
+    [
+     35,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n "
+    ]
+   ],
+   "top": 30
+  }
+ ],
+ "family_first": [
+  {
+   "fast": 0,
+   "input": [
+    [
+     "a",
+     "a1"
+    ],
+    [
+     "b",
+     "b1"
+    ],
+    [
+     "a",
+     "a2"
+    ],
+    [
+     "c",
+     "c1"
+    ],
+    [
+     "b",
+     "b2"
+    ],
+    [
+     "a",
+     "a3"
+    ],
+    [
+     "callee_array_extent",
+     "g1"
+    ],
+    [
+     "mips_debug_break",
+     "g2"
+    ],
+    [
+     "d",
+     "d1"
+    ],
+    [
+     "loop_sentinel_placement",
+     "g3"
+    ]
+   ],
+   "output": [
+    [
+     "a",
+     "a1"
+    ],
+    [
+     "b",
+     "b1"
+    ],
+    [
+     "c",
+     "c1"
+    ],
+    [
+     "callee_array_extent",
+     "g1"
+    ],
+    [
+     "mips_debug_break",
+     "g2"
+    ],
+    [
+     "d",
+     "d1"
+    ],
+    [
+     "loop_sentinel_placement",
+     "g3"
+    ],
+    [
+     "a",
+     "a2"
+    ],
+    [
+     "b",
+     "b2"
+    ],
+    [
+     "a",
+     "a3"
+    ]
+   ]
+  },
+  {
+   "fast": 2,
+   "input": [
+    [
+     "a",
+     "a1"
+    ],
+    [
+     "b",
+     "b1"
+    ],
+    [
+     "a",
+     "a2"
+    ],
+    [
+     "c",
+     "c1"
+    ],
+    [
+     "b",
+     "b2"
+    ],
+    [
+     "a",
+     "a3"
+    ],
+    [
+     "callee_array_extent",
+     "g1"
+    ],
+    [
+     "mips_debug_break",
+     "g2"
+    ],
+    [
+     "d",
+     "d1"
+    ],
+    [
+     "loop_sentinel_placement",
+     "g3"
+    ]
+   ],
+   "output": [
+    [
+     "a",
+     "a1"
+    ],
+    [
+     "b",
+     "b1"
+    ],
+    [
+     "c",
+     "c1"
+    ],
+    [
+     "callee_array_extent",
+     "g1"
+    ],
+    [
+     "mips_debug_break",
+     "g2"
+    ],
+    [
+     "d",
+     "d1"
+    ],
+    [
+     "loop_sentinel_placement",
+     "g3"
+    ],
+    [
+     "a",
+     "a2"
+    ],
+    [
+     "b",
+     "b2"
+    ],
+    [
+     "a",
+     "a3"
+    ]
+   ]
+  },
+  {
+   "fast": 4,
+   "input": [
+    [
+     "a",
+     "a1"
+    ],
+    [
+     "b",
+     "b1"
+    ],
+    [
+     "a",
+     "a2"
+    ],
+    [
+     "c",
+     "c1"
+    ],
+    [
+     "b",
+     "b2"
+    ],
+    [
+     "a",
+     "a3"
+    ],
+    [
+     "callee_array_extent",
+     "g1"
+    ],
+    [
+     "mips_debug_break",
+     "g2"
+    ],
+    [
+     "d",
+     "d1"
+    ],
+    [
+     "loop_sentinel_placement",
+     "g3"
+    ]
+   ],
+   "output": [
+    [
+     "a",
+     "a1"
+    ],
+    [
+     "b",
+     "b1"
+    ],
+    [
+     "a",
+     "a2"
+    ],
+    [
+     "c",
+     "c1"
+    ],
+    [
+     "callee_array_extent",
+     "g1"
+    ],
+    [
+     "mips_debug_break",
+     "g2"
+    ],
+    [
+     "d",
+     "d1"
+    ],
+    [
+     "loop_sentinel_placement",
+     "g3"
+    ],
+    [
+     "b",
+     "b2"
+    ],
+    [
+     "a",
+     "a3"
+    ]
+   ]
+  },
+  {
+   "fast": 20,
+   "input": [
+    [
+     "a",
+     "a1"
+    ],
+    [
+     "b",
+     "b1"
+    ],
+    [
+     "a",
+     "a2"
+    ],
+    [
+     "c",
+     "c1"
+    ],
+    [
+     "b",
+     "b2"
+    ],
+    [
+     "a",
+     "a3"
+    ],
+    [
+     "callee_array_extent",
+     "g1"
+    ],
+    [
+     "mips_debug_break",
+     "g2"
+    ],
+    [
+     "d",
+     "d1"
+    ],
+    [
+     "loop_sentinel_placement",
+     "g3"
+    ]
+   ],
+   "output": [
+    [
+     "a",
+     "a1"
+    ],
+    [
+     "b",
+     "b1"
+    ],
+    [
+     "a",
+     "a2"
+    ],
+    [
+     "c",
+     "c1"
+    ],
+    [
+     "b",
+     "b2"
+    ],
+    [
+     "a",
+     "a3"
+    ],
+    [
+     "callee_array_extent",
+     "g1"
+    ],
+    [
+     "mips_debug_break",
+     "g2"
+    ],
+    [
+     "d",
+     "d1"
+    ],
+    [
+     "loop_sentinel_placement",
+     "g3"
+    ]
+   ]
+  }
+ ],
+ "guarded_first": {
+  "input": [
+   [
+    "a",
+    "a1"
+   ],
+   [
+    "b",
+    "b1"
+   ],
+   [
+    "a",
+    "a2"
+   ],
+   [
+    "c",
+    "c1"
+   ],
+   [
+    "b",
+    "b2"
+   ],
+   [
+    "a",
+    "a3"
+   ],
+   [
+    "callee_array_extent",
+    "g1"
+   ],
+   [
+    "mips_debug_break",
+    "g2"
+   ],
+   [
+    "d",
+    "d1"
+   ],
+   [
+    "loop_sentinel_placement",
+    "g3"
+   ]
+  ],
+  "output": [
+   [
+    "mips_debug_break",
+    "g2"
+   ],
+   [
+    "callee_array_extent",
+    "g1"
+   ],
+   [
+    "loop_sentinel_placement",
+    "g3"
+   ],
+   [
+    "a",
+    "a1"
+   ],
+   [
+    "b",
+    "b1"
+   ],
+   [
+    "a",
+    "a2"
+   ],
+   [
+    "c",
+    "c1"
+   ],
+   [
+    "b",
+    "b2"
+   ],
+   [
+    "a",
+    "a3"
+   ],
+   [
+    "d",
+    "d1"
+   ]
+  ]
+ },
+ "hunks": {
+  "crlf": [
+   [
+    0,
+    11,
+    [
+     "int f(int a, int b) {\r\n",
+     "    int i;\r\n",
+     "    int s;\r\n",
+     "    s = 0;\r\n",
+     "    for (i = 0; i < a; i++) {\r\n",
+     "        s += b;\r\n",
+     "        s ^= i;\r\n",
+     "    }\r\n",
+     "    g_total = s;\r\n",
+     "    return s;\r\n",
+     "}\r\n"
+    ]
+   ]
+  ],
+  "five": [
+   [
+    6,
+    7,
+    [
+     "        s = s ^ i;\n",
+     "        s++;\n"
+    ]
+   ]
+  ],
+  "four": [
+   [
+    9,
+    10,
+    []
+   ]
+  ],
+  "one": [
+   [
+    3,
+    4,
+    [
+     "    s = 0; /* a */\n"
+    ]
+   ]
+  ],
+  "overlap": [
+   [
+    5,
+    6,
+    [
+     "        s += b + 1;\n"
+    ]
+   ]
+  ],
+  "three": [
+   [
+    9,
+    9,
+    [
+     "    g_other = s;\n"
+    ]
+   ]
+  ],
+  "two": [
+   [
+    5,
+    6,
+    [
+     "        s = s + b;\n"
+    ]
+   ]
+  ]
+ },
+ "merge": [
+  {
+   "first": "one",
+   "output": null,
+   "second": "one"
+  },
+  {
+   "first": "one",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n",
+   "second": "two"
+  },
+  {
+   "first": "one",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n",
+   "second": "three"
+  },
+  {
+   "first": "one",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n",
+   "second": "four"
+  },
+  {
+   "first": "one",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n",
+   "second": "five"
+  },
+  {
+   "first": "one",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n",
+   "second": "overlap"
+  },
+  {
+   "first": "one",
+   "output": null,
+   "second": "crlf"
+  },
+  {
+   "first": "two",
+   "output": null,
+   "second": "two"
+  },
+  {
+   "first": "two",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n",
+   "second": "three"
+  },
+  {
+   "first": "two",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n}\n",
+   "second": "four"
+  },
+  {
+   "first": "two",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n",
+   "second": "five"
+  },
+  {
+   "first": "two",
+   "output": null,
+   "second": "overlap"
+  },
+  {
+   "first": "two",
+   "output": null,
+   "second": "crlf"
+  },
+  {
+   "first": "three",
+   "output": null,
+   "second": "three"
+  },
+  {
+   "first": "three",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n}\n",
+   "second": "four"
+  },
+  {
+   "first": "three",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n",
+   "second": "five"
+  },
+  {
+   "first": "three",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n",
+   "second": "overlap"
+  },
+  {
+   "first": "three",
+   "output": null,
+   "second": "crlf"
+  },
+  {
+   "first": "four",
+   "output": null,
+   "second": "four"
+  },
+  {
+   "first": "four",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n}\n",
+   "second": "five"
+  },
+  {
+   "first": "four",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n}\n",
+   "second": "overlap"
+  },
+  {
+   "first": "four",
+   "output": null,
+   "second": "crlf"
+  },
+  {
+   "first": "five",
+   "output": null,
+   "second": "five"
+  },
+  {
+   "first": "five",
+   "output": "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n",
+   "second": "overlap"
+  },
+  {
+   "first": "five",
+   "output": null,
+   "second": "crlf"
+  },
+  {
+   "first": "overlap",
+   "output": null,
+   "second": "overlap"
+  },
+  {
+   "first": "overlap",
+   "output": null,
+   "second": "crlf"
+  },
+  {
+   "first": "crlf",
+   "output": null,
+   "second": "crlf"
+  }
+ ],
+ "neutral_frontier": [
+  {
+   "input": [
+    [
+     "x",
+     "x1"
+    ],
+    [
+     "x",
+     "x2"
+    ],
+    [
+     "y",
+     "y1"
+    ],
+    [
+     "z",
+     "z1"
+    ],
+    [
+     "x",
+     "x3"
+    ],
+    [
+     "y",
+     "y2"
+    ]
+   ],
+   "output": [
+    [
+     "x",
+     "x1"
+    ]
+   ],
+   "width": 1
+  },
+  {
+   "input": [
+    [
+     "x",
+     "x1"
+    ],
+    [
+     "x",
+     "x2"
+    ],
+    [
+     "y",
+     "y1"
+    ],
+    [
+     "z",
+     "z1"
+    ],
+    [
+     "x",
+     "x3"
+    ],
+    [
+     "y",
+     "y2"
+    ]
+   ],
+   "output": [
+    [
+     "x",
+     "x1"
+    ],
+    [
+     "y",
+     "y1"
+    ],
+    [
+     "z",
+     "z1"
+    ]
+   ],
+   "width": 3
+  },
+  {
+   "input": [
+    [
+     "x",
+     "x1"
+    ],
+    [
+     "x",
+     "x2"
+    ],
+    [
+     "y",
+     "y1"
+    ],
+    [
+     "z",
+     "z1"
+    ],
+    [
+     "x",
+     "x3"
+    ],
+    [
+     "y",
+     "y2"
+    ]
+   ],
+   "output": [
+    [
+     "x",
+     "x1"
+    ],
+    [
+     "y",
+     "y1"
+    ],
+    [
+     "z",
+     "z1"
+    ],
+    [
+     "x",
+     "x2"
+    ],
+    [
+     "x",
+     "x3"
+    ],
+    [
+     "y",
+     "y2"
+    ]
+   ],
+   "width": 6
+  }
+ ],
+ "round_robin_pairs": {
+  "input": [
+   [
+    "a",
+    "a1"
+   ],
+   [
+    "b",
+    "b1"
+   ],
+   [
+    "a",
+    "a2"
+   ],
+   [
+    "c",
+    "c1"
+   ],
+   [
+    "b",
+    "b2"
+   ],
+   [
+    "a",
+    "a3"
+   ],
+   [
+    "callee_array_extent",
+    "g1"
+   ],
+   [
+    "mips_debug_break",
+    "g2"
+   ],
+   [
+    "d",
+    "d1"
+   ],
+   [
+    "loop_sentinel_placement",
+    "g3"
+   ]
+  ],
+  "output": [
+   [
+    "a",
+    "a1"
+   ],
+   [
+    "b",
+    "b1"
+   ],
+   [
+    "c",
+    "c1"
+   ],
+   [
+    "callee_array_extent",
+    "g1"
+   ],
+   [
+    "mips_debug_break",
+    "g2"
+   ],
+   [
+    "d",
+    "d1"
+   ],
+   [
+    "loop_sentinel_placement",
+    "g3"
+   ],
+   [
+    "a",
+    "a2"
+   ],
+   [
+    "b",
+    "b2"
+   ],
+   [
+    "a",
+    "a3"
+   ]
+  ]
+ },
+ "select": [
+  {
+   "output": [
+    [
+     5,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     10,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     15,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     20,
+     "fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     25,
+     "fa",
+     "int f(int a, int b) {\r\n    int i;\r\n    int s;\r\n    s = 0;\r\n    for (i = 0; i < a; i++) {\r\n        s += b;\r\n        s ^= i;\r\n    }\r\n    g_total = s;\r\n    return s;\r\n}\r\n"
+    ],
+    [
+     30,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     40,
+     "fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ]
+   ],
+   "per_family": 3,
+   "singles": [
+    [
+     30,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     10,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     20,
+     "fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     40,
+     "fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     5,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     15,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     25,
+     "fa",
+     "int f(int a, int b) {\r\n    int i;\r\n    int s;\r\n    s = 0;\r\n    for (i = 0; i < a; i++) {\r\n        s += b;\r\n        s ^= i;\r\n    }\r\n    g_total = s;\r\n    return s;\r\n}\r\n"
+    ],
+    [
+     35,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n "
+    ]
+   ],
+   "top": 30
+  },
+  {
+   "output": [
+    [
+     5,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     10,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     15,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ]
+   ],
+   "per_family": 3,
+   "singles": [
+    [
+     30,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     10,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     20,
+     "fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     40,
+     "fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     5,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     15,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     25,
+     "fa",
+     "int f(int a, int b) {\r\n    int i;\r\n    int s;\r\n    s = 0;\r\n    for (i = 0; i < a; i++) {\r\n        s += b;\r\n        s ^= i;\r\n    }\r\n    g_total = s;\r\n    return s;\r\n}\r\n"
+    ],
+    [
+     35,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n "
+    ]
+   ],
+   "top": 3
+  },
+  {
+   "output": [
+    [
+     5,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     10,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     20,
+     "fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     40,
+     "fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ]
+   ],
+   "per_family": 1,
+   "singles": [
+    [
+     30,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     10,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     20,
+     "fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     40,
+     "fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     5,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     15,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     25,
+     "fa",
+     "int f(int a, int b) {\r\n    int i;\r\n    int s;\r\n    s = 0;\r\n    for (i = 0; i < a; i++) {\r\n        s += b;\r\n        s ^= i;\r\n    }\r\n    g_total = s;\r\n    return s;\r\n}\r\n"
+    ],
+    [
+     35,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n "
+    ]
+   ],
+   "top": 30
+  },
+  {
+   "output": [
+    [
+     5,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     10,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     15,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     20,
+     "fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ]
+   ],
+   "per_family": 2,
+   "singles": [
+    [
+     30,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     10,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s = s + b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     20,
+     "fc",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    g_other = s;\n    return s;\n}\n"
+    ],
+    [
+     40,
+     "fd",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n}\n"
+    ],
+    [
+     5,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b;\n        s = s ^ i;\n        s++;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     15,
+     "fb",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0;\n    for (i = 0; i < a; i++) {\n        s += b + 1;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n"
+    ],
+    [
+     25,
+     "fa",
+     "int f(int a, int b) {\r\n    int i;\r\n    int s;\r\n    s = 0;\r\n    for (i = 0; i < a; i++) {\r\n        s += b;\r\n        s ^= i;\r\n    }\r\n    g_total = s;\r\n    return s;\r\n}\r\n"
+    ],
+    [
+     35,
+     "fa",
+     "int f(int a, int b) {\n    int i;\n    int s;\n    s = 0; /* a */\n    for (i = 0; i < a; i++) {\n        s += b;\n        s ^= i;\n    }\n    g_total = s;\n    return s;\n}\n "
+    ]
+   ],
+   "top": 4
+  }
+ ],
+ "splitlines": {
+  "": [],
+  "\n": [
+   "\n"
+  ],
+  "a\nb": [
+   "a\n",
+   "b"
+  ],
+  "a\r\nb\r\n": [
+   "a\r\n",
+   "b\r\n"
+  ],
+  "a\rb\u000bc\fd\u001cef g h": [
+   "a\r",
+   "b\u000b",
+   "c\f",
+   "d\u001c",
+   "e",
+   "f ",
+   "g ",
+   "h"
+  ],
+  "x": [
+   "x"
+  ]
+ }
+}
