@@ -18,7 +18,7 @@ const NUMBER: &str = r"(?:-?\d+|0x[0-9A-Fa-f]+)[uUlL]*";
 const GAP: usize = 400;
 const AT_MOST: usize = 6;
 
-fn width(kind: &str) -> Option<&'static str> {
+pub(crate) fn width(kind: &str) -> Option<&'static str> {
     Some(match kind {
         "u8" | "s8" | "char" | "unsigned char" | "signed char" => "byte",
         "u16" | "s16" | "short" | "unsigned short" | "signed short" => "half",
@@ -29,12 +29,20 @@ fn width(kind: &str) -> Option<&'static str> {
 
 fn unsigned_of(w: &str) -> &'static str { match w { "byte" => "u8", "half" => "u16", _ => "u32" } }
 
-struct Info { kind: String, decl: Span, regions: Vec<Region> }
+pub(crate) struct Info { pub(crate) kind: String, pub(crate) decl: Span, pub(crate) regions: Vec<Region> }
 
 fn st(t: &[char]) -> String { t.iter().collect() }
 fn esc(t: &[char]) -> String { escape(t).iter().collect() }
 
-fn scan(source: &[char], name: &[char]) -> Option<(Vec<(Text, Info)>, Text)> {
+pub(crate) fn scan(source: &[char], name: &[char]) -> Option<(Vec<(Text, Info)>, Text)> { scan_with(source, name, false) }
+
+/// m2c's step through a temporary, `t = i + 1; i = t;`, counted as a step when `temp_steps` (loop_counter_chain).
+fn temp_stepped(clean: &[char], var: &[char], lp: Span) -> bool {
+    let v = esc(var);
+    re(&format!(r"{IDENT}\s*=\s*(?<![\w.>]){v}\s*[+-]\s*\w+\s*;\s*(?<![\w.>]){v}\s*=\s*{IDENT}\s*;")).search(slice(clean, lp.0, lp.1), 0).is_some()
+}
+
+pub(crate) fn scan_with(source: &[char], name: &[char], temp_steps: bool) -> Option<(Vec<(Text, Info)>, Text)> {
     let sp = find(source, name)?;
     let clean = blank(source);
     let opening = (sp.0..sp.1.min(clean.len())).find(|&i| clean[i] == '{')?;
@@ -60,12 +68,12 @@ fn scan(source: &[char], name: &[char]) -> Option<(Vec<(Text, Info)>, Text)> {
             let Some(&lp) = loops.iter().find(|l| l.0 >= at) else { continue };
             let between = slice(&clean, at, lp.0);
             let far = lp.0 - at > GAP || between.iter().filter(|&&c| c == ';').count() > AT_MOST;
-            if mention.search(between, 0).is_some() || (far && braces.search(between, 0).is_some()) || bad_between.search(between, 0).is_some() || !stepped(&clean, &var, lp) { continue; }
+            if mention.search(between, 0).is_some() || (far && braces.search(between, 0).is_some()) || bad_between.search(between, 0).is_some() || !(stepped(&clean, &var, lp) || (temp_steps && temp_stepped(&clean, &var, lp))) { continue; }
             regions.push((opening + hit[0].unwrap(), lp.1));
         }
         let for_re = re(&format!(r"for\s*\(\s*{v}\s*=\s*{NUMBER}\s*;"));
         for &lp in &loops {
-            if for_re.match_at(slice(&clean, lp.0, lp.1), 0).is_some() && stepped(&clean, &var, lp) { regions.push(lp); }
+            if for_re.match_at(slice(&clean, lp.0, lp.1), 0).is_some() && (stepped(&clean, &var, lp) || (temp_steps && temp_stepped(&clean, &var, lp))) { regions.push(lp); }
         }
         regions.sort(); regions.dedup();
         if regions.is_empty() || regions.windows(2).any(|w| w[0].1 > w[1].0) { continue; }
@@ -79,7 +87,7 @@ fn scan(source: &[char], name: &[char]) -> Option<(Vec<(Text, Info)>, Text)> {
     Some((found, clean))
 }
 
-fn widest(found: &[(Text, Info)], names: &[Text]) -> String {
+pub(crate) fn widest(found: &[(Text, Info)], names: &[Text]) -> String {
     let info = |v: &Text| &found.iter().find(|(k, _)| k == v).unwrap().1;
     let mut kinds: Vec<String> = vec![];
     for n in names { let k = info(n).kind.clone(); if !kinds.contains(&k) { kinds.push(k); } }
