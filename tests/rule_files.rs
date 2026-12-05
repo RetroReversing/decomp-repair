@@ -1,0 +1,346 @@
+//! Declarative rule files: reading, validating, listing and running them (src/rule_files.rs, src/json.rs). The cases are
+//! the assertions of the Python library's tests/test_rules.py, as behaviour; the sentences are Python's.
+use decomprepair_core::json::{self, Json};
+use decomprepair_core::modules::abs_idiom;
+use decomprepair_core::rule_files::{self as rf, RuleContext, RuleFile};
+use std::sync::Mutex;
+
+const ASM: &str = "glabel f\n/* 0 80001000 04420001 */  bltzl      $v0, .L80001008\n/* 4 80001004 00021023 */  negu       $v0, $v0\n.L80001008:\n/* 8 80001008 03E00008 */  jr         $ra\nendlabel f\n";
+const TWO: &str = "void f(void *arg0) {\n    s32 var_v0;\n    s32 var_v0_2;\n    s32 temp_ft1;\n\n    var_v0 = (s32) (M2C_FIELD(arg0, f32 *, 4) - M2C_FIELD(arg0, f32 *, 8));\n    if (var_v0 < 0) {\n        var_v0 = -var_v0;\n    }\n    temp_ft1 = (s32) M2C_FIELD(arg0, f32 *, 0xC);\n    var_v0_2 = temp_ft1;\n    if (temp_ft1 < 0) {\n        var_v0_2 = -var_v0_2;\n    }\n}\n";
+const BARE: &str = "void f(s32 a) {\n    if (a < 0) {\n        a = -a;\n    }\n    g(a);\n}\n";
+const PLUS_ONE: &str = r#"{"schema": 1, "id": "plus_one", "families": ["plus_one"],
+  "sites": [{"match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P=v)\\s*\\+\\s*1\\s*;", "replace": "{lead}{v}++;"}],
+  "children": {"all": "plus_one"}}"#;
+const SOURCE: &str = "void f(void)\n{\n    i = i + 1;\n}\n";
+
+/// The one test that reads DECOMP_REPAIR_RULES: environment variables are shared by every test thread.
+static ENV: Mutex<()> = Mutex::new(());
+
+fn file(path: &str, text: &str) -> RuleFile {
+    RuleFile { path: path.into(), text: Ok(text.into()) }
+}
+
+fn shipped(id: &str) -> rf::Rule {
+    rf::load_files(&rf::bundled()).get(id).unwrap().clone()
+}
+
+fn temp_folder(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("decomprepair-rules-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn rule_with(change: impl Fn(&mut Vec<(String, Json)>)) -> Json {
+    let Json::Object(mut members) = json::parse(PLUS_ONE).unwrap() else { unreachable!() };
+    change(&mut members);
+    Json::Object(members)
+}
+
+fn set(members: &mut Vec<(String, Json)>, key: &str, value: &str) {
+    let value = json::parse(value).unwrap();
+    match members.iter_mut().find(|(k, _)| k == key) {
+        Some(slot) => slot.1 = value,
+        None => members.push((key.into(), value)),
+    }
+}
+
+fn site_with(change: &str) -> Json {
+    // the plus_one site with some of its keys replaced by the members of `change`
+    let Json::Object(mut site) = json::parse(r#"{"match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P=v)\\s*\\+\\s*1\\s*;", "replace": "{lead}{v}++;"}"#).unwrap() else { unreachable!() };
+    let Json::Object(more) = json::parse(change).unwrap() else { unreachable!() };
+    for (k, v) in more {
+        match site.iter_mut().find(|(key, _)| *key == k) {
+            Some(slot) => slot.1 = v,
+            None => site.push((k, v)),
+        }
+    }
+    Json::Array(vec![Json::Object(site)])
+}
+
+// the shipped rules
+
+#[test]
+fn the_abs_idiom_rule_makes_what_the_module_made() {
+    let rule = shipped("abs_idiom");
+    let abs_in_source = format!("int abs(int);\n{TWO}");
+    let cases: Vec<(String, String, &str)> = vec![
+        (TWO.into(), ASM.into(), ""),
+        (BARE.into(), ASM.into(), "int abs(int);\n"),
+        (BARE.into(), ASM.into(), ""),
+        (TWO.into(), ASM.replace("negu", "addu"), ""),
+        (TWO.into(), ASM.replace("negu       $v0, $v0", "subu       $v0, $zero, $v0"), ""),
+        (TWO.into(), ASM.replace("negu       $v0, $v0", "subu       $v0, $v1, $v0"), ""),
+        (TWO.replace("s32 var_v0;", "f32 var_v0;"), ASM.into(), ""),
+        (BARE.replace("< 0", "< 1"), ASM.into(), ""),
+        (BARE.replace("}\n    g(a)", "} else {\n        g();\n    }\n    g(a)"), ASM.into(), ""),
+        (BARE.replace("s32 a", "void *a"), ASM.into(), ""),
+        (format!("void f(s32 a) {{\n{}}}\n", (0..10).map(|i| format!("    if (a < 0) {{\n        a = -a;\n    }}\n    g{i}(a);\n")).collect::<String>()), ASM.into(), ""),
+        (abs_in_source, ASM.into(), ""),
+    ];
+    let mut fired = 0;
+    for (source, asm, header) in &cases {
+        let c = |s: &str| s.chars().collect::<Vec<char>>();
+        let want: Vec<(String, String)> =
+            abs_idiom::variants(&c(source), &c("f"), &c(asm), &c(header)).into_iter().map(|(f, t)| (f.into_iter().collect(), t.into_iter().collect())).collect();
+        assert_eq!(rule.apply(source, "f", asm, header), want, "{source}");
+        fired += !want.is_empty() as usize;
+    }
+    assert!(fired >= 4, "the cases must include ones where the rule fires");
+}
+
+#[test]
+fn the_registry_runs_a_rule_by_name_with_labelled_children() {
+    let rule = shipped("abs_idiom");
+    let out = rule.apply(TWO, "f", ASM, "");
+    let families: Vec<&str> = out.iter().map(|(f, _)| f.as_str()).collect();
+    assert_eq!(families, ["abs_idiom", "abs_idiom_one", "abs_idiom_one"]);
+}
+
+#[test]
+fn the_abs_idiom_rule_has_the_modules_facts() {
+    let rule = shipped("abs_idiom");
+    let repair = rf::RuleRepair::new(&rule);
+    assert_eq!(repair.module, "rule:abs_idiom");
+    assert_eq!(repair.families, ["abs_idiom", "abs_idiom_one"]);
+    assert_eq!((repair.order, repair.archs.as_slice()), (63, &["mips".to_string()][..]));
+    assert_eq!(repair.needs, ["source", "name", "asm", "header"]);
+    assert_eq!(repair.lanes, ["draft", "beam", "local"]);
+    let ctx = RuleContext { source: TWO, name: "f", asm: ASM, header: "" };
+    assert_eq!(repair.run(&ctx).len(), 3);
+}
+
+#[test]
+fn every_shipped_rule_is_valid() {
+    assert_eq!(rf::bundled().len(), 2);
+    for f in rf::bundled() {
+        let parsed = json::parse(f.text.as_ref().unwrap()).unwrap();
+        assert_eq!(rf::problems(&parsed), Vec::<String>::new(), "{}", f.path);
+    }
+    assert!(rf::load_files(&rf::bundled()).skipped.is_empty());
+}
+
+#[test]
+fn a_rule_with_a_gate_and_a_prototype_asks_for_the_context_it_reads() {
+    assert_eq!(shipped("abs_idiom").needs, ["source", "name", "asm", "header"]);
+    assert_eq!(rf::parse_rule(PLUS_ONE, "x").unwrap().needs, ["source", "name"]);
+}
+
+// rules from a folder
+
+#[test]
+fn a_rule_file_in_the_folder_is_loaded_and_run() {
+    let loaded = rf::load_files(&[file("a/plus_one.json", PLUS_ONE)]);
+    let rule = loaded.get("plus_one").unwrap();
+    assert_eq!(rule.apply(SOURCE, "f", "", ""), [("plus_one".to_string(), "void f(void)\n{\n    i++;\n}\n".to_string())]);
+    assert_eq!(rule.module(), "rule:plus_one");
+    assert_eq!((rule.order, rule.lanes.len(), rule.archs.len()), (1000, 3, 0));
+}
+
+#[test]
+fn a_bad_file_is_skipped_with_a_reason_and_the_others_still_load() {
+    let second = PLUS_ONE.replace("\"plus_one\"]", "\"nope\"]").replace("\"id\": \"plus_one\"", "\"id\": \"second\"").replace("\"sites\": [", "\"sites\": [], \"x\": [");
+    let loaded = rf::load_files(&[file("d/plus_one.json", PLUS_ONE), file("d/broken.json", "{not json"), file("d/second.json", &second)]);
+    assert!(loaded.get("plus_one").is_some() && loaded.get("second").is_none());
+    let why: std::collections::HashMap<_, _> = loaded.skipped.iter().cloned().collect();
+    assert_eq!(why["d/broken.json"], "not a valid repair rule: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)");
+    assert!(why["d/second.json"].contains("sites"), "{}", why["d/second.json"]);
+}
+
+#[test]
+fn a_rule_cannot_take_the_id_of_one_already_loaded() {
+    let mine = PLUS_ONE.replace("\"plus_one\", \"families", "\"abs_idiom\", \"families");
+    let mut files = rf::bundled();
+    files.push(file("d/mine.json", &mine));
+    let loaded = rf::load_files(&files);
+    assert_eq!(loaded.skipped, [("d/mine.json".to_string(), "the rule id \"abs_idiom\" is already used by builtin:rules/abs_idiom.json".to_string())]);
+    assert!(loaded.get("abs_idiom").unwrap().path.ends_with("rules/abs_idiom.json"));
+}
+
+#[test]
+fn an_unreadable_file_is_listed_with_its_sentence() {
+    let loaded = rf::load_files(&[RuleFile { path: "d/x.json".into(), text: Err("[Errno 13] Permission denied: 'd/x.json'".into()) }]);
+    assert_eq!(loaded.skipped[0].1, "not a valid repair rule: [Errno 13] Permission denied: 'd/x.json'");
+}
+
+#[test]
+fn a_folder_on_disk_is_read_in_file_order_and_listed_beside_the_shipped_rules() {
+    let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
+    let one = temp_folder("one");
+    let two = temp_folder("two");
+    std::fs::write(one.join("b_plus.json"), PLUS_ONE).unwrap();
+    std::fs::write(one.join("a_broken.json"), "{not json").unwrap();
+    std::fs::write(one.join("notes.txt"), "not a rule").unwrap();
+    std::fs::write(two.join("again.json"), PLUS_ONE).unwrap(); // the same id in a later folder: reported, not run
+    let value = std::env::join_paths([&one, &two, std::path::Path::new("/no/such/folder")]).unwrap();
+    std::env::set_var(rf::ENVIRONMENT, &value);
+    let loaded = rf::load();
+    let ids: Vec<&str> = loaded.rules.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, ["abs_idiom", "struct_field_copy_fold", "plus_one"]);
+    let skipped: Vec<(&str, &str)> = loaded.skipped.iter().map(|(p, w)| (p.rsplit('/').next().unwrap(), w.as_str())).collect();
+    assert_eq!(skipped.len(), 2);
+    assert_eq!(skipped[0].0, "a_broken.json");
+    assert!(skipped[0].1.starts_with("not a valid repair rule: Expecting property name"));
+    assert_eq!(skipped[1].0, "again.json");
+    assert!(skipped[1].1.starts_with("the rule id \"plus_one\" is already used by ") && skipped[1].1.ends_with("b_plus.json"));
+    // a rule is run by name, like registry.run
+    let ctx = RuleContext { source: SOURCE, name: "f", asm: "", header: "" };
+    assert_eq!(rf::run("rule:plus_one", &ctx).unwrap()[0].1, "void f(void)\n{\n    i++;\n}\n");
+    assert!(rf::run("rule:missing", &ctx).is_none());
+    // the abs_idiom rule applied through the loaded listing gives what the module gives
+    let abs = rf::repairs().into_iter().find(|r| r.module == "rule:abs_idiom").unwrap();
+    assert_eq!(abs.run(&RuleContext { source: TWO, name: "f", asm: ASM, header: "" }).len(), 3);
+    // a changed file is read again, a removed one goes
+    std::fs::write(one.join("b_plus.json"), PLUS_ONE.replace("{lead}{v}++;", "{lead}{v} += 1;")).unwrap();
+    assert!(rf::run("rule:plus_one", &ctx).unwrap()[0].1.contains("i += 1;"));
+    std::fs::remove_file(one.join("b_plus.json")).unwrap();
+    assert!(rf::run("rule:plus_one", &ctx).unwrap()[0].1.contains("i += 1;") || rf::load().get("plus_one").is_some()); // `again.json` now owns the id
+    assert!(rf::load().skipped.iter().all(|(_, w)| !w.contains("already used")));
+    // list and check, as the command line prints them
+    let listing = rf::listing(&rf::load());
+    assert_eq!(listing.get("rules").unwrap().as_array().unwrap().len(), 3);
+    assert_eq!(listing.get("skipped").unwrap().as_array().unwrap().len(), 1);
+    std::env::remove_var(rf::ENVIRONMENT);
+    assert_eq!(rf::load().rules.len(), 2);
+    assert_eq!(rf::check_file(&two.join("again.json")), Vec::<String>::new());
+    assert_eq!(rf::check_file(&one.join("a_broken.json")).len(), 1);
+    assert_eq!(rf::check_file(&one.join("nothing.json")).len(), 1);
+    let _ = std::fs::remove_dir_all(&one);
+    let _ = std::fs::remove_dir_all(&two);
+}
+
+#[test]
+fn a_file_that_is_not_utf8_is_skipped_with_the_decoders_words() {
+    let dir = temp_folder("utf8");
+    std::fs::write(dir.join("bad.json"), b"{\"a\": \"\xff\"}").unwrap();
+    assert_eq!(rf::check_file(&dir.join("bad.json")), ["not a valid repair rule: 'utf-8' codec can't decode byte 0xff in position 7: invalid start byte"]);
+    std::fs::write(dir.join("crlf.json"), "{\r\n  \"a\" 1}").unwrap();
+    // text mode reads \r\n as \n: the position counts one character for it
+    assert_eq!(rf::check_file(&dir.join("crlf.json")), ["not a valid repair rule: Expecting ':' delimiter: line 2 column 7 (char 8)"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// what a rule may not be
+
+fn refused(rule: &Json, word: &str) {
+    let found = rf::problems(rule);
+    assert!(found.iter().any(|s| s.contains(word)), "{word}: {found:?}");
+    assert!(rf::compile_rule(rule, "").is_err());
+}
+
+#[test]
+fn what_a_rule_may_not_be_is_refused_with_a_sentence() {
+    let top = |key: &str, value: &str| rule_with(|m| set(m, key, value));
+    let with_site = |change: &str| rule_with(|m| match site_with(change) {
+        site => {
+            m.retain(|(k, _)| k != "sites");
+            m.push(("sites".into(), site));
+        }
+    });
+    refused(&top("schema", "2"), "schema");
+    refused(&top("id", "\"Not A Name\""), "id");
+    refused(&top("extra", "1"), "unknown keys");
+    refused(&top("families", "[]"), "families");
+    refused(&top("archs", "[\"z80\"]"), "archs");
+    refused(&top("lanes", "[\"nowhere\"]"), "lanes");
+    refused(&top("order", "\"first\""), "order");
+    refused(&top("gate", "[{\"asm_has\": []}]"), "gate");
+    refused(&top("gate", "[{\"run\": \"rm -rf\"}]"), "gate");
+    refused(&top("sites", "[]"), "sites");
+    let site = r#"{"match": "a", "replace": "b"}"#;
+    refused(&top("sites", &format!("[{}]", vec![site; 9].join(","))), "sites");
+    refused(&with_site(r#"{"match": "("}"#), "regular expression");
+    refused(&with_site(r#"{"match": "(?P<v>a+)+b"}"#), "repeats");
+    refused(&with_site(r#"{"match": "((?:ab)+)*c"}"#), "repeats");
+    refused(&with_site(r#"{"match": "x*"}"#), "empty");
+    refused(&with_site(&format!("{{\"match\": \"{}\"}}", "a".repeat(2001))), "longer");
+    refused(&with_site(r#"{"replace": "{nope}"}"#), "no group");
+    refused(&with_site(r#"{"where": [{"run": "x"}]}"#), "unknown guard");
+    refused(&with_site(r#"{"where": [{"declared_type": {"group": "nope", "kind": "integer"}}]}"#), "declared_type");
+    refused(&with_site(r#"{"where": [{"declared_type": {"group": "v", "kind": "pointer"}}]}"#), "declared_type");
+    refused(&top("prepend_unless_declared", r#"{"pattern": "(", "text": "x"}"#), "prepend");
+    refused(&top("children", "{}"), "children");
+    refused(&top("children", r#"{"all": "other"}"#), "children.all");
+    refused(&top("children", r#"{"each": {"family": "plus_one", "max": 99}}"#), "max");
+    refused(&Json::Str("a string".into()), "object");
+}
+
+#[test]
+fn a_guard_that_names_a_group_with_a_list_is_a_sentence_where_python_raised() {
+    let rule = rule_with(|m| {
+        m.retain(|(k, _)| k != "sites");
+        m.push(("sites".into(), site_with(r#"{"where": [{"declared_type": {"group": ["v"], "kind": "integer"}}]}"#)));
+    });
+    assert_eq!(rf::problems_checked(&rule), None);
+    assert_eq!(rf::problems(&rule), ["a \"where\" guard names a group that is not a string"]);
+}
+
+#[test]
+fn the_sentences_are_pythons() {
+    let p = |text: &str| rf::problems(&json::parse(text).unwrap());
+    assert_eq!(p("[]"), ["a rule is a JSON object"]);
+    assert_eq!(
+        p(r#"{"schema": 1, "id": "x", "families": ["a"], "extra": 1, "Zed": 2, "sites": [{"match": "a", "replace": "b", "where": []}], "children": {"all": "a"}}"#),
+        ["unknown keys ['Zed', 'extra']: a rule has only ['archs', 'children', 'description', 'families', 'gate', 'id', 'lanes', 'order', 'prepend_unless_declared', 'schema', 'sites']"]
+    );
+    assert_eq!(
+        p(r#"{"schema": 1, "id": "x", "families": ["a"], "gate": [{"asm_has": [{"op": "it's", "z": 1}, 3, "Bad"]}], "sites": [{"match": "a", "replace": "b"}], "children": {"all": "a"}}"#),
+        [
+            "\"asm_has\" entry {'op': \"it's\", 'z': 1} needs \"op\" (a mnemonic or a list) and only \"argc\", ['arg0', 'arg1', 'arg2', 'arg3']",
+            "\"asm_has\" entry 3 must be a mnemonic or an object",
+            "\"asm_has\" instruction 'Bad' must be a lower-case mnemonic"
+        ]
+    );
+    // 1, 1.0 and true all equal the schema number in Python
+    for schema in ["1", "1.0", "true"] {
+        assert_eq!(p(&format!(r#"{{"schema": {schema}, "id": "x", "families": ["a"], "sites": [{{"match": "a", "replace": "b"}}], "children": {{"all": "a"}}}}"#)), Vec::<String>::new());
+    }
+    assert_eq!(
+        p(r#"{"schema": 1, "id": "x", "families": ["a"], "sites": [{"match": "(?P<q>a)", "replace": "{q}{zz}{1}"}], "children": {"each": {"family": "a", "max": 16}, "all": "a"}}"#),
+        ["site 1: \"replace\" names {1}, which \"match\" has no group for", "site 1: \"replace\" names {zz}, which \"match\" has no group for"]
+    );
+}
+
+#[test]
+fn patterns_that_repeat_a_repeat_are_found_and_plain_ones_are_not() {
+    use decomprepair_core::modules::rules::fail_on_repeated_group as bad;
+    let c = |s: &str| s.chars().collect::<Vec<char>>();
+    assert!(bad(&c(r"(a+)+")));
+    assert!(bad(&c(r"(?:\s*x*)*")));
+    assert!(bad(&c(r"(a|b*){2,}")));
+    assert!(!bad(&c(r"(?P<v>[a-z_]\w*)\s*=\s*(?P=v)\s*\+\s*1")));
+    assert!(!bad(&c(r"(?!\s*else\b)")));
+    assert!(!bad(&c(r"[(+*]+x")));
+    assert!(!bad(&c(r"\(a+\)+")));
+}
+
+#[test]
+fn a_giant_function_is_left_alone() {
+    let rule = rf::parse_rule(PLUS_ONE, "").unwrap();
+    let huge = format!("void f(void)\n{{\n    i = i + 1;\n{}}}\n", "    g();\n".repeat(60_000));
+    assert!(huge.len() > 400_000);
+    assert!(rule.apply(&huge, "f", "", "").is_empty());
+}
+
+#[test]
+fn the_gate_reads_odd_operand_values_as_python_compared_them() {
+    // `argc: 3.0` equals 3 in Python; a text count or a non-text operand equals nothing
+    let make = |item: &str| format!(r#"{{"schema": 1, "id": "g", "families": ["a"], "gate": [{{"asm_has": [{item}]}}], "sites": [{{"match": "i = i", "replace": "j"}}], "children": {{"all": "a"}}}}"#);
+    let asm = "/* 1 */ subu $v0, $zero, $a0";
+    let src = "void f(void)\n{\n    i = i + 1;\n}\n";
+    let runs = |item: &str| !rf::parse_rule(&make(item), "").unwrap().apply(src, "f", asm, "").is_empty();
+    assert!(runs(r#"{"op": "subu", "argc": 3.0}"#));
+    assert!(runs(r#"{"op": "subu", "argc": 3, "arg1": "$zero"}"#));
+    assert!(!runs(r#"{"op": "subu", "argc": "3"}"#));
+    assert!(!runs(r#"{"op": "subu", "arg1": 5}"#));
+    assert!(!runs(r#"{"op": "subu", "arg1": null}"#));
+    assert!(!runs(r#"{"op": "subu", "argc": 2}"#));
+}
+
+#[test]
+fn compile_rule_makes_the_defaults_python_made() {
+    let rule = rf::compile_rule(&json::parse(r#"{"schema": 1, "id": "d", "families": ["a", "b"], "sites": [{"match": "x", "replace": "y"}], "children": {"each": {"family": "b"}}}"#).unwrap(), "p").unwrap();
+    assert_eq!((rule.order, rule.needs.as_slice(), rule.lanes.as_slice()), (1000, &["source".to_string(), "name".to_string()][..], &["draft".to_string(), "beam".to_string(), "local".to_string()][..]));
+    assert_eq!(rule.spec.each.as_ref().map(|(f, over, most)| (f.iter().collect::<String>(), *over, *most)), Some(("b".into(), 0, 16)));
+    assert_eq!(rule.spec.all_family, Vec::<char>::new());
+}

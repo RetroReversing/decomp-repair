@@ -71,12 +71,28 @@ Some families need more than the C: the header, the processor (`arch`), the targ
 flags. Each module's `REPAIR_META.needs` lists the inputs it takes; the caller leaves out what it does not have and
 skips the families that need it.
 
+## Rules
+
+A repair can be a JSON file instead of a module (`rules/abs_idiom.json` is one; the schema is in `src/modules/rules.rs` and
+`src/rule_files.rs`). The two shipped rules are compiled into the library; every folder in `DECOMP_REPAIR_RULES` (separated
+like PATH) is read too, the first rule with an id wins, and a file that is not a valid rule is skipped with a sentence.
+
+```bash
+decomprepair rules check FILE.json...   # each file's problems, or ok (exit 1 if any)
+decomprepair rules list                 # JSON: the rules loaded (id, families, archs, lanes, order, source) and the skipped files
+```
+
+From Rust: `rule_files::load()`, `rule_files::repairs()` (`RuleRepair` with `run`), `rule_files::problems`. The reader is
+`src/json.rs`. Through the wire format: `rules.problems` takes the rule's JSON text.
+
 ## Layout
 
 ```
 Cargo.toml          package decomprepair-core, lib decomprepair_core (rlib + cdylib)
 src/lib.rs          the crate root
 src/ffi.rs          the C ABI and the wire-to-JSON converter
+src/json.rs         a JSON reader and writer (std only), in Python's words for what it refuses
+src/rule_files.rs   declarative rules: validation, loading, listing
 src/pyre.rs         the regex engine (a backtracking engine with Python re semantics)
 src/scan.rs         the scan kernels: text walking by code point (matching brackets, statement ends, block depth)
 src/scan_dispatch.rs  the kernels by name, for the ABI and the CLI

@@ -8,6 +8,8 @@
 //!   decomprepair propose FILE.c --function NAME [--header FILE] [--asm FILE] [--arch A] [--flags "..."] [--only MODULE]
 //!                        [--out DIR] [--json] [--timing]   every family's proposals for one function (never compiles)
 //!   decomprepair run MODULE FILE.c --function NAME [...]   one declared repair, a JSON list of {family, source}
+//!   decomprepair rules check FILE.json...   each file's problems, or `ok`; exit 1 when a file has any
+//!   decomprepair rules list                 the rules loaded (the shipped ones and every DECOMP_REPAIR_RULES folder), as JSON
 //!   decomprepair --version   the crate version
 use decomprepair_core::{ffi::wire_to_json, modules, propose, registry, scan_dispatch};
 use std::io::{BufRead, Write};
@@ -24,9 +26,42 @@ fn answer(name: &str, args: &[&str]) -> String {
     }
 }
 
+/// `decomprepair rules check FILE...` and `decomprepair rules list`; returns the exit code.
+fn rules_command(args: &[String]) -> i32 {
+    use decomprepair_core::rule_files;
+    match args.first().map(String::as_str) {
+        Some("check") if args.len() > 1 => {
+            let mut bad = false;
+            for file in &args[1..] {
+                let found = rule_files::check_file(std::path::Path::new(file));
+                if found.is_empty() {
+                    println!("{file}: ok");
+                }
+                for sentence in &found {
+                    println!("{file}: {sentence}");
+                }
+                bad |= !found.is_empty();
+            }
+            i32::from(bad)
+        }
+        Some("list") if args.len() == 1 => {
+            println!("{}", rule_files::listing(&rule_files::load()).to_string_pretty(2));
+            0
+        }
+        _ => {
+            eprintln!("usage: decomprepair rules check FILE.json...\n       decomprepair rules list   (folders from DECOMP_REPAIR_RULES, separated like PATH)");
+            2
+        }
+    }
+}
+
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("--version") => return println!("decomprepair {}", env!("CARGO_PKG_VERSION")),
+        Some("rules") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            std::process::exit(rules_command(&args));
+        }
         Some("list") => {
             for m in modules::rust_only_repairs() {
                 println!("{}", m.module);
@@ -37,7 +72,7 @@ fn main() {
         Some("run") => std::process::exit(run_command(std::env::args().skip(2).collect())),
         Some("propose") => std::process::exit(propose_command(std::env::args().skip(2).collect())),
         Some(other) => {
-            eprintln!("usage: decomprepair [list | registry | run MODULE FILE.c --function NAME | propose FILE.c --function NAME | --version]   (no argument: read `name<TAB>args...` lines from stdin)\nunknown argument: {other}");
+            eprintln!("usage: decomprepair [list | registry | run MODULE FILE.c --function NAME | propose FILE.c --function NAME | rules check FILE... | rules list | --version]   (no argument: read `name<TAB>args...` lines from stdin)\nunknown argument: {other}");
             std::process::exit(2);
         }
         None => {}

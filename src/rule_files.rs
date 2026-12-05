@@ -1,0 +1,777 @@
+//! Declarative repair rules, the part that reads them: a repair written as a JSON file instead of a module. The matching
+//! engine is `modules::rules::apply`; this file reads, validates and lists the files (rules.py's `problems`, `compile_rule`,
+//! `directories`, `files`, `_load`, `loaded`, `skipped`, `repairs`), so a rule an agent writes into a folder is a repair.
+//!
+//! Where rules come from (the first file with an id wins; a second file with the same id is reported, not run):
+//! - the two rules shipped with the library (`rules/*.json`, compiled into the binary, labelled `builtin:rules/<name>.json`);
+//! - every folder in the `DECOMP_REPAIR_RULES` environment variable (separated like PATH).
+//! A file that is not a valid rule is skipped and listed by `Loaded::skipped` with a sentence saying why; it never stops the
+//! others. The sentences are Python's, word for word, and the tests compare them with the recorded Python answers. The
+//! differences, all in text a rule author reads: a pattern the regex engine refuses is described with `pyre`'s words (Python's
+//! `re.error` adds ` at position N`), and a `where` guard naming a group with a list or an object (Python raised `TypeError`
+//! and stopped the whole load) is a sentence here.
+//!
+//! The rule (schema 1) is documented in `rules/abs_idiom.json` and in the module doc of `modules/rules.rs`. Limits, so a rule
+//! from an agent cannot hang or flood a caller: a match pattern is at most 2,000 characters and has no repeated repeating
+//! group (`(a+)+`), a rule has at most 8 sites, 4 `where` guards a site and 24 children, and a function longer than 400,000
+//! characters is left alone.
+use crate::json::{self, Json};
+use crate::modules::pattern_repairs::{finditer, re};
+use crate::modules::rules::{self, AsmItem, Guard, RuleSpec, SiteSpec};
+use crate::pyre::{Regex, MULTILINE};
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex};
+
+pub const SCHEMA: i64 = 1;
+pub const ENVIRONMENT: &str = "DECOMP_REPAIR_RULES";
+pub const PREFIX: &str = "rule:";
+pub const LANES: [&str; 3] = ["draft", "beam", "local"];
+pub const ARCHS: [&str; 4] = ["mips", "ppc", "x86", "arm"];
+pub const MAX_PATTERN: usize = 2000;
+pub const MAX_SITES: usize = 8;
+pub const MAX_WHERE: usize = 4;
+pub const MAX_CHILDREN: usize = 24;
+pub const MAX_EACH: usize = 16;
+const OPERANDS: [&str; 4] = ["arg0", "arg1", "arg2", "arg3"];
+/// Sorted, as Python's `sorted(KEYS)` lists them in the sentence about unknown keys.
+const KEYS: [&str; 11] = [
+    "archs", "children", "description", "families", "gate", "id", "lanes", "order", "prepend_unless_declared", "schema", "sites",
+];
+
+/// The rules shipped with the library, by file name (sorted).
+const BUNDLED: [(&str, &str); 2] = [
+    ("abs_idiom.json", include_str!("../rules/abs_idiom.json")),
+    ("struct_field_copy_fold.json", include_str!("../rules/struct_field_copy_fold.json")),
+];
+
+/// The label of a shipped rule's file in `source` fields and sentences.
+pub const BUILTIN_PREFIX: &str = "builtin:rules/";
+
+fn repr_list(items: &[&str]) -> String {
+    format!("[{}]", items.iter().map(|s| json::str_repr(s)).collect::<Vec<_>>().join(", "))
+}
+
+fn is_name(s: &str) -> bool {
+    // NAME = [a-z][a-z0-9_]{0,63}\Z
+    let n = s.chars().count();
+    let mut chars = s.chars();
+    matches!(chars.next(), Some('a'..='z')) && n <= 64 && chars.all(|c| matches!(c, 'a'..='z' | '0'..='9' | '_'))
+}
+
+fn is_mnemonic(s: &str) -> bool {
+    // [a-z][a-z0-9.]* , fullmatch
+    let mut chars = s.chars();
+    matches!(chars.next(), Some('a'..='z')) && chars.all(|c| matches!(c, 'a'..='z' | '0'..='9' | '.'))
+}
+
+fn keys(v: &Json) -> BTreeSet<&str> {
+    v.as_object().map(|o| o.iter().map(|(k, _)| k.as_str()).collect()).unwrap_or_default()
+}
+
+fn compile(pattern: &str) -> Result<Regex, String> {
+    Regex::new(&pattern.chars().collect::<Vec<_>>(), MULTILINE)
+}
+
+/// What is wrong with `rule` (a parsed JSON value), as sentences a rule's author can act on; empty when it is fine.
+/// `None` where the Python raised (a guard group that is a list or an object): `problems` makes a sentence of that.
+pub fn problems_checked(rule: &Json) -> Option<Vec<String>> {
+    let Json::Object(members) = rule else { return Some(vec!["a rule is a JSON object".into()]) };
+    let mut out: Vec<String> = vec![];
+    let unknown: Vec<&str> = {
+        let mut u: Vec<&str> = members.iter().map(|(k, _)| k.as_str()).filter(|k| !KEYS.contains(k)).collect();
+        u.sort();
+        u
+    };
+    if !unknown.is_empty() {
+        out.push(format!("unknown keys {}: a rule has only {}", repr_list(&unknown), repr_list(&KEYS)));
+    }
+    // `rule.get('schema') != 1`: 1, 1.0 and true all equal 1 in Python
+    let schema_ok = match rule.get("schema") {
+        Some(Json::Int(1)) | Some(Json::Bool(true)) => true,
+        Some(Json::Float(f)) => *f == 1.0,
+        _ => false,
+    };
+    if !schema_ok {
+        out.push(format!("\"schema\" must be {SCHEMA}"));
+    }
+    if !rule.get("id").and_then(Json::as_str).map_or(false, is_name) {
+        out.push("\"id\" must be a lower-case name (letters, digits and underscores, starting with a letter)".into());
+    }
+    let mut families: Vec<&str> = vec![];
+    match rule.get("families").and_then(Json::as_array) {
+        Some(list) if !list.is_empty() && list.iter().all(|f| f.as_str().map_or(false, is_name)) => {
+            families = list.iter().filter_map(Json::as_str).collect();
+        }
+        _ => out.push("\"families\" must list the lower-case family names the children are labelled with".into()),
+    }
+    for (key, allowed) in [("archs", &ARCHS[..]), ("lanes", &LANES[..])] {
+        let good = match rule.get(key) {
+            None => true,
+            Some(Json::Array(items)) => items.iter().all(|i| i.as_str().map_or(false, |s| allowed.contains(&s))),
+            Some(_) => false,
+        };
+        if !good {
+            out.push(format!("\"{key}\" must be a list with only {}", repr_list(allowed)));
+        }
+    }
+    if let Some(order) = rule.get("order") {
+        if !order.is_int() {
+            out.push("\"order\" must be an integer".into());
+        }
+    }
+    match rule.get("gate") {
+        None => {}
+        Some(Json::Array(entries)) => entries.iter().for_each(|e| out.extend(gate_problems(Some(e)))),
+        Some(_) => out.extend(gate_problems(None)),
+    }
+    let mut site_count = 0;
+    match rule.get("sites") {
+        Some(Json::Array(sites)) if (1..=MAX_SITES).contains(&sites.len()) => {
+            site_count = sites.len();
+            for (number, site) in sites.iter().enumerate() {
+                for text in site_problems(site)? {
+                    out.push(format!("site {}: {text}", number + 1));
+                }
+            }
+        }
+        _ => out.push(format!("\"sites\" must list 1 to {MAX_SITES} sites")),
+    }
+    let _ = site_count;
+    match rule.get("prepend_unless_declared") {
+        None | Some(Json::Null) => {}
+        Some(p) => out.extend(prepend_problems(p)),
+    }
+    out.extend(children_problems(rule.get("children"), &families));
+    Some(out)
+}
+
+/// `problems`, with a sentence where the Python raised.
+pub fn problems(rule: &Json) -> Vec<String> {
+    problems_checked(rule).unwrap_or_else(|| vec!["a \"where\" guard names a group that is not a string".into()])
+}
+
+fn gate_problems(entry: Option<&Json>) -> Vec<String> {
+    let bad = || vec!["each \"gate\" entry must be {\"asm_has\": [instruction, ...]}".to_string()];
+    let Some(entry @ Json::Object(_)) = entry else { return bad() };
+    let (true, Some(Json::Array(items))) = (keys(entry) == BTreeSet::from(["asm_has"]), entry.get("asm_has")) else { return bad() };
+    if items.is_empty() {
+        return bad();
+    }
+    let mut out = vec![];
+    for item in items {
+        match item {
+            Json::Str(s) => {
+                if !is_mnemonic(s) {
+                    out.push(format!("\"asm_has\" instruction {} must be a lower-case mnemonic", json::str_repr(s)));
+                }
+            }
+            Json::Object(_) => {
+                let op = item.get("op");
+                let ops: Vec<Option<&Json>> = match op {
+                    Some(Json::Array(list)) => list.iter().map(Some).collect(),
+                    other => vec![other],
+                };
+                let extra = keys(item).iter().any(|k| *k != "op" && *k != "argc" && !OPERANDS.contains(k));
+                let all_mnemonics = ops.iter().all(|o| o.and_then(|j| j.as_str()).map_or(false, is_mnemonic));
+                if ops.is_empty() || !all_mnemonics || extra {
+                    out.push(format!(
+                        "\"asm_has\" entry {} needs \"op\" (a mnemonic or a list) and only \"argc\", {}",
+                        item.repr(),
+                        repr_list(&OPERANDS)
+                    ));
+                }
+            }
+            other => out.push(format!("\"asm_has\" entry {} must be a mnemonic or an object", other.repr())),
+        }
+    }
+    out
+}
+
+/// Python's `TEMPLATE.finditer(template)` names: the `{name}` and `{name:strip}` slots of a replacement.
+fn template_names(template: &[char]) -> BTreeSet<String> {
+    let slot = re(r"\{(\w+)(?::(strip))?\}");
+    finditer(&slot, template, 0, template.len())
+        .iter()
+        .map(|m| template[m[2].unwrap()..m[3].unwrap()].iter().collect())
+        .collect()
+}
+
+fn site_problems(site: &Json) -> Option<Vec<String>> {
+    let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
+    let k = keys(site);
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace"])) || !(k.contains("match") && k.contains("replace")) {
+        return Some(vec![shape]);
+    }
+    let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
+        return Some(vec!["\"match\" and \"replace\" must be strings".into()]);
+    };
+    if pattern.is_empty() {
+        return Some(vec!["\"match\" and \"replace\" must be strings".into()]);
+    }
+    if pattern.chars().count() > MAX_PATTERN {
+        return Some(vec![format!("\"match\" is longer than {MAX_PATTERN} characters")]);
+    }
+    let expanded = rules::expand(pattern);
+    let compiled = match compile(&expanded) {
+        Ok(c) => c,
+        Err(error) => return Some(vec![format!("\"match\" is not a valid regular expression: {error}")]),
+    };
+    let chars: Vec<char> = expanded.chars().collect();
+    if rules::fail_on_repeated_group(&chars) {
+        return Some(vec!["\"match\" repeats a group that itself repeats (like (a+)+), which can run for ever: write it without".into()]);
+    }
+    if compiled.match_at(&[], 0).is_some() {
+        return Some(vec!["\"match\" matches the empty text".into()]);
+    }
+    let template: Vec<char> = template.chars().collect();
+    let mut out: Vec<String> = template_names(&template)
+        .into_iter()
+        .filter(|name| !compiled.names.contains_key(name))
+        .map(|name| format!("\"replace\" names {{{name}}}, which \"match\" has no group for"))
+        .collect();
+    let guards: &[Json] = match site.get("where") {
+        None => &[],
+        Some(Json::Array(g)) if g.len() <= MAX_WHERE => g,
+        Some(_) => {
+            out.push(format!("\"where\" must be a list of at most {MAX_WHERE} guards"));
+            return Some(out);
+        }
+    };
+    for guard in guards {
+        out.extend(guard_problems(guard, &compiled)?);
+    }
+    Some(out)
+}
+
+/// A group name Python would put in a set: lists and objects cannot be (`TypeError`, so `None`).
+fn hashable(v: &Json) -> bool {
+    !matches!(v, Json::Array(_) | Json::Object(_))
+}
+
+fn group_known(v: &Json, compiled: &Regex) -> bool {
+    v.as_str().map_or(false, |g| compiled.names.contains_key(g))
+}
+
+fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
+    let k = keys(guard);
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["group_equals_any"]) {
+        let spec = guard.get("group_equals_any").unwrap();
+        let bad = || Some(vec!["\"group_equals_any\" is {\"group\": g, \"of\": [g, ...]} with groups the pattern has".to_string()]);
+        if !matches!(spec, Json::Object(_)) || keys(spec) != BTreeSet::from(["group", "of"]) {
+            return bad();
+        }
+        let (group, Some(Json::Array(of))) = (spec.get("group").unwrap(), spec.get("of")) else { return bad() };
+        if !hashable(group) || !of.iter().all(hashable) {
+            return None;
+        }
+        return if group_known(group, compiled) && of.iter().all(|g| group_known(g, compiled)) { Some(vec![]) } else { bad() };
+    }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["declared_type"]) {
+        let spec = guard.get("declared_type").unwrap();
+        let bad = || Some(vec!["\"declared_type\" is {\"group\": g, \"kind\": \"integer\"} with a group the pattern has".to_string()]);
+        if !matches!(spec, Json::Object(_)) || keys(spec) != BTreeSet::from(["group", "kind"]) {
+            return bad();
+        }
+        let group = spec.get("group").unwrap();
+        if !hashable(group) {
+            return None;
+        }
+        return if group_known(group, compiled) && spec.get("kind").and_then(Json::as_str) == Some("integer") { Some(vec![]) } else { bad() };
+    }
+    Some(vec![format!("unknown guard {}: one of group_equals_any, declared_type", guard.repr())])
+}
+
+fn prepend_problems(prepend: &Json) -> Vec<String> {
+    let (Some(Json::Str(pattern)), Some(Json::Str(_))) = (prepend.get("pattern"), prepend.get("text")) else {
+        return vec![PREPEND_SHAPE.into()];
+    };
+    if keys(prepend) != BTreeSet::from(["pattern", "text"]) {
+        return vec![PREPEND_SHAPE.into()];
+    }
+    if let Err(error) = compile(pattern) {
+        return vec![format!("\"prepend_unless_declared\" pattern is not a valid regular expression: {error}")];
+    }
+    let chars: Vec<char> = pattern.chars().collect();
+    if chars.len() > MAX_PATTERN || rules::fail_on_repeated_group(&chars) {
+        return vec!["\"prepend_unless_declared\" pattern is too long or repeats a repeated group".into()];
+    }
+    vec![]
+}
+
+const PREPEND_SHAPE: &str = "\"prepend_unless_declared\" is {\"pattern\": regex, \"text\": the text to put before the function}";
+
+fn children_problems(children: Option<&Json>, families: &[&str]) -> Vec<String> {
+    let shape = vec!["\"children\" is {\"all\": family, \"each\": {...}}".to_string()];
+    let Some(children @ Json::Object(members)) = children else { return shape };
+    if members.is_empty() || !keys(children).is_subset(&BTreeSet::from(["all", "each"])) {
+        return shape;
+    }
+    let mut out = vec![];
+    let in_families = |v: Option<&Json>| v.and_then(Json::as_str).map_or(false, |s| families.contains(&s));
+    if let Some(all) = children.get("all") {
+        if !in_families(Some(all)) {
+            out.push("\"children.all\" must be one of \"families\"".into());
+        }
+    }
+    match children.get("each") {
+        None | Some(Json::Null) => {}
+        Some(each) => {
+            let ok_shape = matches!(each, Json::Object(_))
+                && keys(each).is_subset(&BTreeSet::from(["family", "when_sites_over", "max"]))
+                && in_families(each.get("family"));
+            if !ok_shape {
+                out.push("\"children.each\" is {\"family\": one of \"families\", \"when_sites_over\": n, \"max\": n}".into());
+            } else {
+                let over = each.get("when_sites_over").unwrap_or(&Json::Int(0));
+                let most = each.get("max").cloned().unwrap_or(Json::Int(MAX_EACH as i64));
+                let non_negative = |n: &Json| match n {
+                    Json::Int(v) => *v >= 0,
+                    Json::Big(s) => !s.starts_with('-'),
+                    _ => false,
+                };
+                let most_in_range = matches!(most, Json::Int(m) if (1..=MAX_EACH as i64).contains(&m));
+                if !non_negative(over) || !non_negative(&most) || !most_in_range {
+                    out.push(format!("\"when_sites_over\" must be a count and \"max\" between 1 and {MAX_EACH}"));
+                } else if let Json::Int(m) = most {
+                    if children.get("all").is_some() as i64 + m > MAX_CHILDREN as i64 {
+                        out.push(format!("a rule makes at most {MAX_CHILDREN} children"));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A validated rule, its patterns still as text (the engine compiles them; `compile_rule` has checked that they compile).
+#[derive(Clone, Debug)]
+pub struct Rule {
+    pub id: String,
+    pub description: String,
+    pub families: Vec<String>,
+    pub archs: Vec<String>,
+    pub lanes: Vec<String>,
+    pub order: i128,
+    /// The context `run` reads, in the registry's names: `source`, `name`, then `asm` when there is a gate and `header` when
+    /// there is a prototype to prepend.
+    pub needs: Vec<String>,
+    pub spec: RuleSpec,
+    /// The file it came from.
+    pub path: String,
+}
+
+impl Rule {
+    /// `rule:<id>`, the registry name.
+    pub fn module(&self) -> String {
+        format!("{PREFIX}{}", self.id)
+    }
+
+    /// `[(family, source)]` for one function: what `variants` of a module returns.
+    pub fn apply(&self, source: &str, name: &str, asm: &str, header: &str) -> Vec<(String, String)> {
+        let c = |s: &str| s.chars().collect::<Vec<char>>();
+        rules::apply(&self.spec, &c(source), &c(name), &c(asm), &c(header))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(family, text)| (family, text.into_iter().collect()))
+            .collect()
+    }
+}
+
+fn texts(list: &Json) -> Vec<String> {
+    list.as_array().unwrap_or(&[]).iter().filter_map(|s| s.as_str().map(str::to_string)).collect()
+}
+
+fn chars(s: &str) -> Vec<char> {
+    s.chars().collect()
+}
+
+/// A count the way `_asm_has` compares it (`item.get('argc', len(args)) == len(args)`): a value that equals no operand
+/// count (a string, a negative number) is one nothing matches.
+fn argc_of(v: &Json) -> usize {
+    match v {
+        Json::Int(n) if *n >= 0 => *n as usize,
+        Json::Bool(b) => *b as usize,
+        Json::Float(f) if *f >= 0.0 && f.fract() == 0.0 && *f < 1e9 => *f as usize,
+        _ => usize::MAX,
+    }
+}
+
+fn asm_item(item: &Json) -> AsmItem {
+    match item {
+        Json::Str(s) => AsmItem { ops: vec![chars(s)], argc: None, args: [None, None, None, None] },
+        _ => {
+            let ops = match item.get("op") {
+                Some(Json::Array(list)) => list.iter().filter_map(Json::as_str).map(chars).collect(),
+                Some(Json::Str(s)) => vec![chars(s)],
+                _ => vec![],
+            };
+            // an operand that is not text equals no operand text; an operand never contains a newline
+            let arg = |k: usize| item.get(OPERANDS[k]).map(|v| v.as_str().map_or(vec!['\n'], chars));
+            AsmItem { ops, argc: item.get("argc").map(argc_of), args: [arg(0), arg(1), arg(2), arg(3)] }
+        }
+    }
+}
+
+fn count(v: Option<&Json>, default: usize) -> usize {
+    match v {
+        Some(Json::Int(n)) => *n as usize,
+        Some(Json::Big(_)) => usize::MAX,
+        _ => default,
+    }
+}
+
+/// The `Rule` for a parsed JSON value, or the sentences that list what is wrong, joined with `; ` as Python's `ValueError`.
+pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
+    let found = problems(rule);
+    if !found.is_empty() {
+        return Err(found.join("; "));
+    }
+    let sites = rule.get("sites").and_then(Json::as_array).unwrap_or(&[]);
+    let spec_sites: Vec<SiteSpec> = sites
+        .iter()
+        .map(|site| SiteSpec {
+            pattern: site.get("match").and_then(Json::as_str).unwrap_or("").to_string(),
+            guards: site
+                .get("where")
+                .and_then(Json::as_array)
+                .unwrap_or(&[])
+                .iter()
+                .map(|g| {
+                    let equals_any = g.get("group_equals_any").is_some();
+                    let spec = g.get("group_equals_any").or_else(|| g.get("declared_type")).unwrap();
+                    Guard {
+                        equals_any,
+                        group: spec.get("group").and_then(Json::as_str).unwrap_or("").to_string(),
+                        others: texts(spec.get("of").unwrap_or(&Json::Null)),
+                    }
+                })
+                .collect(),
+            template: chars(site.get("replace").and_then(Json::as_str).unwrap_or("")),
+        })
+        .collect();
+    let gate: Vec<Vec<AsmItem>> = rule
+        .get("gate")
+        .and_then(Json::as_array)
+        .unwrap_or(&[])
+        .iter()
+        .map(|entry| entry.get("asm_has").and_then(Json::as_array).unwrap_or(&[]).iter().map(asm_item).collect())
+        .collect();
+    let prepend = match rule.get("prepend_unless_declared") {
+        Some(p @ Json::Object(_)) => Some((
+            chars(p.get("pattern").and_then(Json::as_str).unwrap_or("")),
+            chars(p.get("text").and_then(Json::as_str).unwrap_or("")),
+        )),
+        _ => None,
+    };
+    let children = rule.get("children").unwrap();
+    let each = match children.get("each") {
+        Some(e @ Json::Object(_)) => Some((
+            chars(e.get("family").and_then(Json::as_str).unwrap_or("")),
+            count(e.get("when_sites_over"), 0),
+            count(e.get("max"), MAX_EACH),
+        )),
+        _ => None,
+    };
+    let mut needs = vec!["source".to_string(), "name".to_string()];
+    if !gate.is_empty() {
+        needs.push("asm".into());
+    }
+    if prepend.is_some() {
+        needs.push("header".into());
+    }
+    let order = match rule.get("order") {
+        Some(Json::Int(n)) => *n as i128,
+        Some(Json::Big(s)) => s.parse().unwrap_or(if s.starts_with('-') { i128::MIN } else { i128::MAX }),
+        _ => 1000,
+    };
+    Ok(Rule {
+        id: rule.get("id").and_then(Json::as_str).unwrap_or("").to_string(),
+        description: rule.get("description").and_then(Json::as_str).unwrap_or("").to_string(),
+        families: texts(rule.get("families").unwrap_or(&Json::Null)),
+        archs: texts(rule.get("archs").unwrap_or(&Json::Null)),
+        lanes: match rule.get("lanes") {
+            Some(l) => texts(l),
+            None => LANES.iter().map(|s| s.to_string()).collect(),
+        },
+        order,
+        needs,
+        spec: RuleSpec {
+            gate,
+            sites: spec_sites,
+            prepend,
+            all_family: chars(children.get("all").and_then(Json::as_str).unwrap_or("")),
+            each,
+        },
+        path: path.to_string(),
+    })
+}
+
+/// `json.loads` then `compile_rule`, with the sentence a skipped file is listed under.
+pub fn parse_rule(text: &str, path: &str) -> Result<Rule, String> {
+    let parsed = json::parse(text).map_err(|e| format!("not a valid repair rule: {e}"))?;
+    compile_rule(&parsed, path).map_err(|e| format!("not a valid repair rule: {e}"))
+}
+
+// ---- where the files are ---------------------------------------------------------------------------------------------
+
+/// One rule file as read: its path (or `builtin:` label) and its text, or the sentence Python's `OSError` or
+/// `UnicodeDecodeError` gave.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RuleFile {
+    pub path: String,
+    pub text: Result<String, String>,
+}
+
+/// The folders rules are read from: the shipped ones first (`None`), then each folder of `DECOMP_REPAIR_RULES`.
+pub fn directories() -> Vec<Option<std::path::PathBuf>> {
+    let mut out = vec![None];
+    if let Some(value) = std::env::var_os(ENVIRONMENT) {
+        out.extend(std::env::split_paths(&value).filter(|p| !p.as_os_str().is_empty()).map(Some));
+    }
+    out
+}
+
+/// `[(path, text)]` of the shipped rules, in file order.
+pub fn bundled() -> Vec<RuleFile> {
+    BUNDLED.iter().map(|(name, text)| RuleFile { path: format!("{BUILTIN_PREFIX}{name}"), text: Ok(text.to_string()) }).collect()
+}
+
+/// The paths of the `*.json` entries of `folder`, sorted.
+pub fn json_paths(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let Ok(entries) = std::fs::read_dir(folder) else { return vec![] };
+    let mut paths: Vec<std::path::PathBuf> = entries
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).map_or(false, |n| n.ends_with(".json")))
+        .collect();
+    paths.sort();
+    paths
+}
+
+/// `[Errno 21] Is a directory: 'path'`, as Python's `OSError` reads.
+fn os_error(path: &std::path::Path, error: &std::io::Error) -> String {
+    let message = error.to_string();
+    let message = message.rsplit_once(" (os error").map_or(message.clone(), |(m, _)| m.to_string());
+    match error.raw_os_error() {
+        Some(n) => format!("[Errno {n}] {message}: {}", json::str_repr(&path.to_string_lossy())),
+        None => message,
+    }
+}
+
+/// Text mode reads `\r\n` and a lone `\r` as `\n`.
+pub fn universal_newlines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Python's text-mode read: UTF-8, with `\r\n` and `\r` read as `\n`. A decoding failure is worded as `UnicodeDecodeError`.
+pub fn read_text(path: &std::path::Path) -> Result<String, String> {
+    let bytes = std::fs::read(path).map_err(|e| os_error(path, &e))?;
+    match String::from_utf8(bytes) {
+        Ok(text) => Ok(universal_newlines(&text)),
+        Err(e) => {
+            let at = e.utf8_error().valid_up_to();
+            let bytes = e.as_bytes();
+            let first = bytes[at];
+            Err(match e.utf8_error().error_len() {
+                Some(n) if n > 1 => format!("'utf-8' codec can't decode bytes in position {}-{}: invalid continuation byte", at, at + n - 1),
+                Some(_) => format!(
+                    "'utf-8' codec can't decode byte 0x{first:02x} in position {at}: {}",
+                    if (0x80..0xc2).contains(&first) || first >= 0xf5 { "invalid start byte" } else { "invalid continuation byte" }
+                ),
+                None => format!("'utf-8' codec can't decode byte 0x{first:02x} in position {at}: unexpected end of data"),
+            })
+        }
+    }
+}
+
+/// Every rule file now on disk, shipped ones first.
+pub fn files() -> Vec<RuleFile> {
+    let mut out = vec![];
+    for folder in directories() {
+        match folder {
+            None => out.extend(bundled()),
+            Some(dir) if dir.is_dir() => {
+                for path in json_paths(&dir) {
+                    out.push(RuleFile { path: path.to_string_lossy().into_owned(), text: read_text(&path) });
+                }
+            }
+            Some(_) => {}
+        }
+    }
+    out
+}
+
+/// What the rule files are now (path, modification time in ns, size): `loaded` reads them again when it changes.
+pub fn signature() -> Vec<(String, u128, u64)> {
+    let mut out = vec![];
+    for folder in directories() {
+        match folder {
+            None => out.extend(BUNDLED.iter().map(|(n, t)| (format!("{BUILTIN_PREFIX}{n}"), 0, t.len() as u64))),
+            Some(dir) if dir.is_dir() => {
+                for path in json_paths(&dir) {
+                    let Ok(meta) = std::fs::metadata(&path) else { continue };
+                    let ns = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+                    out.push((path.to_string_lossy().into_owned(), ns, meta.len()));
+                }
+            }
+            Some(_) => {}
+        }
+    }
+    out
+}
+
+/// The rules that loaded, in file order, and the files that did not with their sentences (a path listed twice keeps its first
+/// place and its last sentence, as a Python dict does).
+#[derive(Clone, Debug, Default)]
+pub struct Loaded {
+    pub rules: Vec<Rule>,
+    pub skipped: Vec<(String, String)>,
+}
+
+impl Loaded {
+    pub fn get(&self, id: &str) -> Option<&Rule> {
+        self.rules.iter().find(|r| r.id == id)
+    }
+}
+
+/// Load `files`: the first file with an id wins, and a second one is skipped with a sentence naming the first.
+pub fn load_files(files: &[RuleFile]) -> Loaded {
+    let mut out = Loaded::default();
+    let mut skip = |out: &mut Loaded, path: &str, sentence: String| match out.skipped.iter_mut().find(|(p, _)| p == path) {
+        Some(slot) => slot.1 = sentence,
+        None => out.skipped.push((path.to_string(), sentence)),
+    };
+    for file in files {
+        let text = match &file.text {
+            Ok(t) => t,
+            Err(e) => {
+                skip(&mut out, &file.path, format!("not a valid repair rule: {e}"));
+                continue;
+            }
+        };
+        match parse_rule(text, &file.path) {
+            Err(sentence) => skip(&mut out, &file.path, sentence),
+            Ok(rule) => match out.get(&rule.id) {
+                Some(first) => {
+                    let sentence = format!("the rule id \"{}\" is already used by {}", rule.id, first.path);
+                    skip(&mut out, &file.path, sentence);
+                }
+                None => out.rules.push(rule),
+            },
+        }
+    }
+    out
+}
+
+static CACHE: Mutex<Option<(Vec<(String, u128, u64)>, Arc<Loaded>)>> = Mutex::new(None);
+
+/// The rules now on disk (cached until a file changes).
+pub fn load() -> Arc<Loaded> {
+    let sig = signature();
+    let mut cache = CACHE.lock().unwrap();
+    if let Some((cached, loaded)) = cache.as_ref() {
+        if *cached == sig {
+            return loaded.clone();
+        }
+    }
+    let loaded = Arc::new(load_files(&files()));
+    *cache = Some((sig, loaded.clone()));
+    loaded
+}
+
+/// A rule as the registry lists a repair: the facts of `REPAIR` plus how to run it.
+#[derive(Clone, Debug)]
+pub struct RuleRepair {
+    /// `rule:<id>`
+    pub module: String,
+    pub families: Vec<String>,
+    pub archs: Vec<String>,
+    pub lanes: Vec<String>,
+    pub order: i128,
+    /// `source`, `name`, and `asm` / `header` when the rule reads them (the caller leaves out what it lacks).
+    pub needs: Vec<String>,
+    pub description: String,
+    /// The file it came from.
+    pub path: String,
+    pub rule: Rule,
+}
+
+/// What a rule repair reads: the function's `source` and `name`, and `asm` and `header` where the caller has them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RuleContext<'a> {
+    pub source: &'a str,
+    pub name: &'a str,
+    pub asm: &'a str,
+    pub header: &'a str,
+}
+
+impl RuleRepair {
+    pub fn new(rule: &Rule) -> RuleRepair {
+        RuleRepair {
+            module: rule.module(),
+            families: rule.families.clone(),
+            archs: rule.archs.clone(),
+            lanes: rule.lanes.clone(),
+            order: rule.order,
+            needs: rule.needs.clone(),
+            description: rule.description.clone(),
+            path: rule.path.clone(),
+            rule: rule.clone(),
+        }
+    }
+
+    /// `[(family, source)]`: the children of the rule for this function.
+    pub fn run(&self, ctx: &RuleContext) -> Vec<(String, String)> {
+        self.rule.apply(ctx.source, ctx.name, ctx.asm, ctx.header)
+    }
+}
+
+/// The repairs of every rule now on disk.
+pub fn repairs() -> Vec<RuleRepair> {
+    load().rules.iter().map(RuleRepair::new).collect()
+}
+
+/// `registry.run('rule:<id>', ...)`: the children of one rule, `None` when no loaded rule has that name.
+pub fn run(module: &str, ctx: &RuleContext) -> Option<Vec<(String, String)>> {
+    let id = module.strip_prefix(PREFIX)?;
+    load().get(id).map(|rule| rule.apply(ctx.source, ctx.name, ctx.asm, ctx.header))
+}
+
+/// The listing `decomprepair rules list` prints.
+pub fn listing(loaded: &Loaded) -> Json {
+    let strings = |v: &[String]| Json::Array(v.iter().map(|s| Json::Str(s.clone())).collect());
+    let rules = loaded
+        .rules
+        .iter()
+        .map(|r| {
+            Json::Object(vec![
+                ("id".into(), Json::Str(r.id.clone())),
+                ("module".into(), Json::Str(r.module())),
+                ("families".into(), strings(&r.families)),
+                ("archs".into(), strings(&r.archs)),
+                ("lanes".into(), strings(&r.lanes)),
+                ("order".into(), match i64::try_from(r.order) { Ok(n) => Json::Int(n), Err(_) => Json::Big(r.order.to_string()) }),
+                ("needs".into(), strings(&r.needs)),
+                ("description".into(), Json::Str(r.description.clone())),
+                ("source".into(), Json::Str(r.path.clone())),
+            ])
+        })
+        .collect();
+    let skipped = loaded
+        .skipped
+        .iter()
+        .map(|(path, why)| Json::Object(vec![("source".into(), Json::Str(path.clone())), ("reason".into(), Json::Str(why.clone()))]))
+        .collect();
+    Json::Object(vec![("rules".into(), Json::Array(rules)), ("skipped".into(), Json::Array(skipped))])
+}
+
+/// What `decomprepair rules check` says of one file: its problems, one sentence each; empty when it is a valid rule.
+pub fn check_file(path: &std::path::Path) -> Vec<String> {
+    let text = match read_text(path) {
+        Ok(t) => t,
+        Err(e) => return vec![format!("not a valid repair rule: {e}")],
+    };
+    match json::parse(&text) {
+        Err(e) => vec![format!("not a valid repair rule: {e}")],
+        Ok(parsed) => problems(&parsed),
+    }
+}

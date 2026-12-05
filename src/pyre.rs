@@ -218,7 +218,7 @@ impl<'a> Parser<'a> {
     }
 
     fn atom(&mut self) -> PResult<Option<Node>> {
-        let c = self.peek().ok_or("unexpected end")?;
+        let c = self.peek().ok_or("unexpected end of pattern")?;
         self.i += 1;
         Ok(Some(match c {
             '.' => Node::Any(self.flags & DOTALL != 0),
@@ -234,7 +234,7 @@ impl<'a> Parser<'a> {
 
     fn group(&mut self) -> PResult<Option<Node>> {
         if self.eat('?') {
-            let c = self.peek().ok_or("unexpected end")?;
+            let c = self.peek().ok_or("unexpected end of pattern")?;
             self.i += 1;
             match c {
                 ':' => {
@@ -265,7 +265,7 @@ impl<'a> Parser<'a> {
                     let neg = match self.peek() {
                         Some('=') => false,
                         Some('!') => true,
-                        _ => return Err("unknown extension ?<".into()),
+                        other => return Err(format!("unknown extension ?<{}", other.map_or(String::new(), |c| c.to_string()))),
                     };
                     self.i += 1;
                     let n = self.alternation()?;
@@ -275,8 +275,13 @@ impl<'a> Parser<'a> {
                 'P' => {
                     if self.eat('<') {
                         let name = self.name('>')?;
-                        if self.names.contains_key(&name) {
-                            return Err("redefinition of group name".into());
+                        // why: Python wants an identifier (`(?P<1x>a)` is refused)
+                        let ident = name.chars().next().map_or(false, |c| c == '_' || c.is_alphabetic()) && name.chars().all(|c| c == '_' || c.is_alphanumeric());
+                        if !ident {
+                            return Err(if name.is_empty() { "missing group name".to_string() } else { format!("bad character in group name '{name}'") });
+                        }
+                        if let Some(first) = self.names.get(&name) {
+                            return Err(format!("redefinition of group name '{name}' as group {}; was group {first}", self.groups + 1));
                         }
                         self.groups += 1;
                         let idx = self.groups;
@@ -288,7 +293,7 @@ impl<'a> Parser<'a> {
                         Ok(Some(Node::Group(Box::new(n), Some(idx))))
                     } else if self.eat('=') {
                         let name = self.name(')')?;
-                        let idx = *self.names.get(&name).ok_or("unknown group name")?;
+                        let idx = *self.names.get(&name).ok_or_else(|| format!("unknown group name '{name}'"))?;
                         if self.group_open[idx - 1] {
                             return Err("cannot refer to an open group".into());
                         }
@@ -302,7 +307,7 @@ impl<'a> Parser<'a> {
                     let group = if let Ok(n) = name.parse::<usize>() {
                         n
                     } else {
-                        *self.names.get(&name).ok_or("unknown group name")?
+                        *self.names.get(&name).ok_or_else(|| format!("unknown group name '{name}'"))?
                     };
                     let yes = self.sequence()?;
                     let no = if self.eat('|') { self.sequence()? } else { Node::Empty };
@@ -346,14 +351,14 @@ impl<'a> Parser<'a> {
             }
             self.i += 1;
         }
-        Err("missing group name terminator".into())
+        Err(format!("missing {end}, unterminated name"))
     }
 
     /// `(?imsx-imsx)` for the rest of the enclosing group, or `(?imsx-imsx:...)` for a scope.
     fn flag_group(&mut self) -> PResult<Option<Node>> {
         let (mut on, mut off, mut neg) = (0u32, 0u32, false);
         loop {
-            let c = self.peek().ok_or("missing flag terminator")?;
+            let c = self.peek().ok_or("missing -, : or )")?;
             self.i += 1;
             let bit = match c {
                 'i' => IGNORECASE,
@@ -416,7 +421,7 @@ impl<'a> Parser<'a> {
                 match hi {
                     Left::Char(hc) => {
                         if hc < lo {
-                            return Err("bad character range".into());
+                            return Err(format!("bad character range {lo}-{hc}"));
                         }
                         items.push(ClassItem::Range(lo, hc));
                     }
@@ -509,7 +514,7 @@ impl<'a> Parser<'a> {
                     self.i += 1;
                 }
                 if n > self.groups {
-                    return Err("invalid group reference".into());
+                    return Err(format!("invalid group reference {n}"));
                 }
                 if self.group_open[n - 1] {
                     return Err("cannot refer to an open group".into());

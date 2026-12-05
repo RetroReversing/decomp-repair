@@ -199,10 +199,9 @@ static EXTRA: Mutex<Vec<fn() -> Vec<Repair>>> = Mutex::new(Vec::new());
 /// Every declared repair, lowest `order` first, then by module name.
 pub fn declared() -> Vec<Repair> {
     let mut all: Vec<Repair> = base().to_vec();
+    // the JSON rules on disk are repairs too (`rule:<id>`), found afresh on each call so a rule file added meanwhile shows up
+    all.extend(crate::rule_registry::repairs());
     let providers: Vec<fn() -> Vec<Repair>> = EXTRA.lock().unwrap().clone();
-    if providers.is_empty() {
-        return all;
-    }
     for provider in providers {
         all.extend(provider());
     }
