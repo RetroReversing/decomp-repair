@@ -8,7 +8,38 @@
 //! literal pattern the library uses against Python itself. Known approximation: `\d` and case folding outside ASCII.
 //! `Regex::new` answers `Err` for anything it does not take; the caller then keeps Python's `re` for that pattern.
 
+use std::cell::Cell;
 use std::collections::HashMap;
+
+/// How many backtracks one match or search may take before it gives up and answers "no match". CPython's `re` has no limit, and a
+/// nested quantifier over a long function's source backtracked for minutes inside one repair (`shared_value_inline` on a
+/// 329-instruction function), so the whole Rust deep search reported nothing until the app stopped it. A repair that cannot
+/// decide in this many steps proposes nothing for that text; every candidate is still judged, so this costs a proposal, never
+/// a wrong match. Ordinary patterns take thousands of steps.
+pub const STEP_BUDGET: u64 = 5_000_000;
+
+thread_local! {
+    static STEPS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Starts a fresh budget for one top-level match or search (nested lookaround runs share it).
+fn reset_steps() {
+    STEPS.with(|s| s.set(0));
+}
+
+/// Counts one backtrack; true once the budget is spent.
+fn spent() -> bool {
+    STEPS.with(|s| {
+        let n = s.get() + 1;
+        s.set(n);
+        n > STEP_BUDGET
+    })
+}
+
+/// Whether the last top-level match or search on this thread ran out of steps (and so answered "no match" early).
+pub fn budget_spent() -> bool {
+    STEPS.with(|s| s.get() > STEP_BUDGET)
+}
 
 pub const IGNORECASE: u32 = 2;
 pub const MULTILINE: u32 = 8;
@@ -1023,7 +1054,11 @@ impl RegexData {
         // The first real instruction (after `Save(0)`) decides which start positions can possibly match: skip the rest, as
         // CPython's `re` skips ahead to a literal prefix. Only a pattern that *begins* with such an instruction is filtered.
         let first = self.prog.get(1);
+        reset_steps();
         for start in pos..=t.len() {
+            if budget_spent() {
+                return None;
+            }
             if let Some(fs) = &self.first {
                 // a pattern that cannot match the empty string cannot start at the end, or on a character outside its first set
                 if start == t.len() {
@@ -1068,6 +1103,7 @@ impl RegexData {
     fn match_at_ne(&self, t: &[char], pos: usize, no_empty: bool) -> Option<Vec<Option<usize>>> {
         let mut caps = vec![None; 2 * (self.groups + 1)];
         let mut regs = vec![usize::MAX; self.regs];
+        reset_steps();
         if self.run(t, 0, pos, &mut caps, &mut regs, false, no_empty).is_some() {
             Some(caps)
         } else {
@@ -1090,6 +1126,10 @@ impl RegexData {
         let n = t.len();
         macro_rules! fail {
             () => {{
+                if spent() {
+                    stack.truncate(base); // give up: this run and every enclosing one answer "no match"
+                    return None;
+                }
                 loop {
                     if stack.len() == base {
                         return None;
@@ -1275,6 +1315,18 @@ mod tests {
     fn find(p: &str, f: u32, t: &str) -> Option<Vec<Option<usize>>> {
         let p: Vec<char> = p.chars().collect();
         Regex::new(&p, f).unwrap().search(&t.chars().collect::<Vec<_>>(), 0)
+    }
+    #[test]
+    fn catastrophic_backtracking_gives_up_instead_of_running_for_minutes() {
+        // (a+)+b over 40 a's is 2^40 backtracks in CPython; a repair hit this kind of pattern and stalled a whole deep search.
+        let text = "a".repeat(40);
+        let started = std::time::Instant::now();
+        assert!(find("(a+)+b", 0, &text).is_none());
+        assert!(budget_spent());
+        assert!(started.elapsed() < std::time::Duration::from_secs(20));
+        // the next call has its own budget, and ordinary patterns still match
+        assert_eq!(find("a+", 0, &text).unwrap()[..2], [Some(0), Some(40)]);
+        assert!(!budget_spent());
     }
     #[test]
     fn python_semantics() {
