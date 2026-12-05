@@ -55,17 +55,17 @@ pub fn frame_growth(rows: &[Row]) -> Option<Option<i128>> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Record { register: String, target: i128, candidate: i128, delta: i128 }
+pub struct Record { pub register: String, pub target: i128, pub candidate: i128, pub delta: i128 }
 
 #[derive(Clone, Debug)]
 pub struct Layout {
-    target_frame: Option<i128>,
-    candidate_frame: Option<i128>,
-    frame_delta: Option<i128>,
-    saved_slots: Vec<Record>,
-    local_operands: Vec<Record>,
-    saved_deltas: Vec<i128>,
-    local_deltas: Vec<i128>,
+    pub target_frame: Option<i128>,
+    pub candidate_frame: Option<i128>,
+    pub frame_delta: Option<i128>,
+    pub saved_slots: Vec<Record>,
+    pub local_operands: Vec<Record>,
+    pub saved_deltas: Vec<i128>,
+    pub local_deltas: Vec<i128>,
 }
 
 pub fn layout(rows: &[Row]) -> Option<Layout> {
@@ -189,7 +189,7 @@ pub fn frame_only_gap(rows: &[Row], well_formed: bool) -> Option<Option<i128>> {
     Some(if frames == [-1, 1] && !stores.is_empty() && stores == loads { Some(gap) } else { None })
 }
 
-pub struct Repair { layout: Layout, inferred_growth: Option<i128>, pointer_swap: bool, frame_only_gap: Option<i128> }
+pub struct Repair { pub layout: Layout, pub inferred_growth: Option<i128>, pub pointer_swap: bool, pub frame_only_gap: Option<i128> }
 
 /// `Some(None)`: Python returns `{}` (rows of the wrong shape).
 pub fn repair_layout(rows: &[Row], well_formed: bool) -> Option<Option<Repair>> {

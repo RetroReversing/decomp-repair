@@ -18,3 +18,5 @@ pub mod json;
 pub mod rule_files;
 pub mod rule_registry;
 pub mod search;
+pub mod search_rows;
+mod search_rows_tables;
