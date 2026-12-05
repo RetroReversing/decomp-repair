@@ -105,7 +105,9 @@ fn keyword(s: &[char], at: usize, kw: &str) -> bool {
 fn single_assignment(s: &[char], at: usize) -> Option<(String, (usize, usize), usize)> {
     let (from, to, end) = if s.get(at) == Some(&'{') {
         let close = closing(s, at)?;
-        (skip(s, at + 1), skip_back(s, close), close + 1)
+        let from = skip(s, at + 1);
+        // An empty arm has no assignment; trimming from both ends would cross over.
+        (from, skip_back(s, close).max(from), close + 1)
     } else {
         let semi = (at..s.len()).find(|&i| s[i] == ';')?;
         (at, semi + 1, semi + 1)
@@ -372,6 +374,15 @@ mod tests {
         let out = children("void f(s32 *p, s32 c) {\n    s32 v;\n    s32 i;\n    i = 0;\n    while (1) {\n        if (c) v = p[0]; else v = p[1];\n        if (v == i) break;\n        i++;\n    }\n}\n");
         assert_eq!(out.len(), 2);
         assert!(out[1].contains("while ((c ? p[0] : p[1]) != i) {"));
+    }
+
+    #[test]
+    fn passes_over_empty_arms() {
+        // A saved source with an empty arm panicked here: the arm's trimmed span ended before it began.
+        for arms in ["{\n    } else { v = p[1]; }", "{ v = p[0]; } else {\n    }", "{ } else { }"] {
+            let source = format!("void f(s32 *p, s32 c) {{\n    s32 v;\n    if (c) {arms}\n    if (v > 1) {{ g(); }}\n}}\n");
+            assert!(children(&source).is_empty());
+        }
     }
 
     #[test]
