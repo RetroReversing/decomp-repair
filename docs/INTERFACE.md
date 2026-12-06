@@ -62,6 +62,10 @@ void decomprepair_free(uint8_t *ptr, size_t len);
   panicked call. Additive: callers that never ask it see nothing new.
 - `decomprepair_dispatch` takes a `module.function` name; `decomprepair_scan_dispatch` a kernel name. The `_json`
   forms return JSON instead of the raw wire format.
+- The `dispatch` entry points (and `decomprepair_dispatch_many`) let one regular-expression match backtrack up to 500 million
+  steps (`service::DISPATCH_STEP_BUDGET`, env `DECOMPREPAIR_STEP_BUDGET`), where the library's own searches stop at 5 million
+  (`pyre::STEP_BUDGET`): a caller compares those answers with the Python `re` ones, which have no limit, and a repair that
+  gave up early answered nothing where Python answered something.
 
 ## Command line
 

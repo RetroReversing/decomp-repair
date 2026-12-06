@@ -115,3 +115,21 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod dispatch_tests {
+    use super::super::fmt::wire;
+
+    #[test]
+    fn blank_lines_before_the_declaration_do_not_cost_the_proposal() {
+        // The declaration pattern `^[ \t]*((?:[\w ]+?)[\s*]*?)\s*\bv\s*;` backtracked past the library's own 5 million
+        // steps on a function with a dozen whitespace-only lines before the declaration, where the Python `re` answers; the C
+        // ABI's dispatch has the larger budget (service::DISPATCH_STEP_BUDGET).
+        let blanks: String = (0..14).map(|i| format!("{}\n", " ".repeat(12 + i % 5))).collect();
+        let src = format!("void f(void) {{\n{blanks}    s32 v;\n    if (a <= b) {{\n        v = 1;\n    }} else {{\n        v = 2;\n    }}\n    g(1, v);\n}}\n");
+        let answer = crate::service::dispatch_guarded("ternary_argument_repairs.variants", &format!("{}\t{}", wire(&src), wire("f")), false).unwrap();
+        // the C ABI's raw mode escapes parentheses, commas and `=`
+        assert!(answer.contains("ternary_argument") && answer.contains(r"\Pa <\E b\Q ? \Ps32\Q \P1\Q : \Ps32\Q \P2\Q"), "{answer}");
+        assert!(!answer.contains("s32 v;"), "the declaration goes with the variable: {answer}");
+    }
+}
