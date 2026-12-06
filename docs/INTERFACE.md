@@ -251,7 +251,7 @@ whose child changed the output and lowered the score (or repaired a block of the
 diversity layer prefers measured progress, probes an untried family every fourth slot and, once a parent's output has stalled, moves the
 structural families first. The singles and the rest of a source's pool are ordered separately, so the singles still come first. The
 answer's `stats` then carries `output_feedback` (`identical`, `changed_improved`, `changed_unimproved`, `changed_unknown_score`,
-`unknown`). Older callers that send no `output` are unaffected, and a library without it ignores the key.
+`unknown`). Older callers that send no `output` are unaffected, and a library without it ignores the key. `DECOMP_SEARCH_TRACE` then also records each ordering (`feedback order N candidates, M moved, first <family>`). Measured on a real N64 project's seven functions where the Python search beat this one (14 runs each way) it changes the order of most of a queue but not one best score or one count of candidates tried; the runs ended at their time or candidate limit, not at the end of their pools, so it stays off by default.
 
 **Not ported.** The sequence lane of `feedback` (`eligible`/`continuation`: it reads the app's `repair_sequences` database), its inert-pair
 offer (`inert_pair_search`, which needs `paired_local_repairs`) and `prioritize_siblings` (the all-repairs profile only), the

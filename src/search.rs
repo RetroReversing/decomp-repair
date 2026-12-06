@@ -840,8 +840,11 @@ impl Searcher {
             }
             let waiting: Vec<Waiting> = queue.iter().map(|item| Waiting { parent: item.parent.unwrap_or(self.root.id), family: item.family.clone() }).collect();
             let mut items: Vec<Option<Item>> = queue.drain(..).map(Some).collect();
-            let mut ordered: Vec<Item> = feedback.order(&waiting).into_iter().filter_map(|i| items[i].take()).collect();
+            let permutation = feedback.order(&waiting);
+            let moved = permutation.iter().enumerate().filter(|(place, from)| place != *from).count();
+            let mut ordered: Vec<Item> = permutation.into_iter().filter_map(|i| items[i].take()).collect();
             ordered.sort_by_key(|item| GUARDED.iter().position(|g| *g == item.family).unwrap_or(GUARDED.len()));
+            trace(|| format!("feedback order {} candidates, {} moved, first {}", ordered.len(), moved, ordered.first().map_or("-", |item| item.family.as_str())));
             queue.extend(ordered);
         }
     }
