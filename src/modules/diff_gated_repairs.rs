@@ -5,8 +5,8 @@
 //!
 //! What is here: the rows' normalisation (`permuter_focus.normalized`, automatic names only), the three measured families
 //! every gated toolchain runs, the KMC GCC block and the whole IDO 7.1 path (its three measured families and the frame-word
-//! candidates of a frame the target made bigger), and the EGCS path (the prefix, then squared terms when only float
-//! registers differ). Each call is bound positionally to the Python signature it replaces, its
+//! candidates of a frame the target made bigger), the EGCS path (the prefix, then squared terms when only float
+//! registers differ) and the IDO 5.3 path (the prefix, then `ido53_diff_witnesses`' three readers and their repairs). Each call is bound positionally to the Python signature it replaces, its
 //! defaults filled in, exactly as `_rust_core.wrap_variants` sent it (decompdecomp's tests/test_diff_gated_rust.py compares
 //! the answers with the Python router's). A family that hands back (`ni`) makes the whole answer `ni`: a partial list would
 //! drop candidates the Python router makes.
@@ -310,7 +310,54 @@ pub fn proposals(given: &Inputs) -> Result<Vec<(String, String)>, Ni> {
         }
         return Ok(out);
     }
-    Err(Ni) // the target/candidate half of the router is still the app's (KMC GCC, IDO 5.3)
+    if given.toolchain.starts_with("ido-5.3") {
+        ido53(given, &rows, &mut out)?;
+        return Ok(out);
+    }
+    Err(Ni) // the target/candidate half of the router is still the app's (KMC GCC)
+}
+
+/// The router's `_instructions(rows, side)`: each side's non-empty lines, with whether the row differs.
+fn instructions(rows: &[search_rows::Row], side: usize) -> Vec<(bool, String)> {
+    rows.iter().filter(|row| !row[side].is_empty()).map(|row| (row[0] != " ", row[side].clone())).collect()
+}
+
+/// One source repair asked with its witness (`module.repair(source, name, header, witness)`), its candidates kept.
+fn witnessed(name: &str, given: &Inputs, witness: Value, out: &mut Vec<(String, String)>) -> Result<(), Ni> {
+    let args: Vec<String> = [Value::str(given.source), Value::str(given.name), Value::str(given.header), witness].iter().map(Value::to_wire).collect();
+    let answer = registry::call(name, &args).map_err(|_| Ni)?;
+    for item in answer.items().ok_or(Ni)? {
+        match item.items() {
+            Some([Value::Str(family), Value::Str(source)]) => out.push((family.clone(), source.clone())),
+            _ => return Err(Ni),
+        }
+    }
+    Ok(())
+}
+
+fn int(n: i128) -> Result<Value, Ni> {
+    i64::try_from(n).map(Value::Int).map_err(|_| Ni)
+}
+
+/// IDO 5.3 after the prefix: the IDO 5.3 branches of the memory-schedule, conversion and memory sub-routers, in that order.
+fn ido53(given: &Inputs, rows: &[search_rows::Row], out: &mut Vec<(String, String)>) -> Result<(), Ni> {
+    use super::ido53_diff_witnesses as w;
+    let (target, candidate) = (instructions(rows, 1), instructions(rows, 2));
+    let chains = w::zero_chain(&target, &candidate).ok_or(Ni)?;
+    if !chains.is_empty() {
+        let items = chains.iter().map(|(a, b, c)| Ok(Value::Tuple(vec![int(*a)?, int(*b)?, int(*c)?]))).collect::<Result<_, Ni>>()?;
+        witnessed("target_memory_schedule_repairs.zero_chain", given, Value::List(items), out)?;
+    }
+    let callees = w::ido_reload(&target, &candidate);
+    if !callees.is_empty() {
+        witnessed("target_conversion_order_repairs.ido_store", given, Value::strs(&callees.into_iter().collect::<Vec<_>>()), out)?;
+    }
+    let offsets = w::timer_fields(&target, &candidate).ok_or(Ni)?;
+    if !offsets.is_empty() {
+        let items = offsets.iter().map(|n| int(*n)).collect::<Result<_, Ni>>()?;
+        witnessed("target_memory_repairs.direct_timer", given, Value::List(items), out)?;
+    }
+    Ok(())
 }
 
 /// EGCS (gcc-egcs), when only float registers differ.
@@ -383,7 +430,7 @@ pub fn measured_prefix(given: &Inputs) -> Result<Vec<(String, String)>, Ni> {
 /// Whether `proposals` answers for this toolchain whatever the rows (the rest of the router is not here yet).
 pub fn covers(arch: &str, toolchain: &str) -> bool {
     arch != "mips" || !GATED.iter().any(|prefix| toolchain.starts_with(prefix)) || toolchain.starts_with("ido-7.1")
-        || toolchain.starts_with("gcc-egcs")
+        || toolchain.starts_with("gcc-egcs") || toolchain.starts_with("ido-5.3")
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -452,12 +499,13 @@ mod tests {
     #[test]
     fn the_paths_not_moved_yet_hand_back() {
         let grown = [row("i", "addiu $sp, $sp, -32", "addiu $sp, $sp, -24")];
-        for toolchain in ["gcc-2.7.2-kmc", "ido-5.3"] {
+        for toolchain in ["gcc-2.7.2-kmc"] {
             assert_eq!(proposals(&inputs(toolchain, &grown)), Err(Ni), "{toolchain}");
             assert!(measured_prefix(&inputs(toolchain, &grown)).is_ok(), "{toolchain}");
             assert!(!covers("mips", toolchain));
         }
-        assert!(covers("mips", "ido-7.1") && covers("mips", "gcc-egcs-1.1.2") && covers("mips", "gcc-2.8.1")
+        assert!(covers("mips", "ido-7.1") && covers("mips", "gcc-egcs-1.1.2") && covers("mips", "ido-5.3")
+            && covers("mips", "gcc-2.8.1")
             && covers("arm", "gcc-2.7.2-kmc"));
     }
 
