@@ -13,6 +13,9 @@ const FAMILY: &str = "unaligned_stack_struct_copy";
 const ID: &str = r"[A-Za-z_]\w*";
 const NUM: &str = r"(?:0[xX][0-9A-Fa-f]+|\d+)";
 const WORD: &str = r"(?:s32|u32|int|M2C_UNK|M2C_UNK32)";
+/// The first destination's declared types: m2c types the record's first word by its address's use, so a record passed
+/// as `&sp318` to a `u8 *` parameter is declared `u8 sp318;` while the words after it stay `M2C_UNK`.
+const HEAD: &str = r"(?:s32|u32|int|M2C_UNK|M2C_UNK32|u8|s8|char|u16|s16)";
 
 fn e(t: &[char]) -> String {
     escape(t).iter().collect()
@@ -67,7 +70,8 @@ fn declarations(clean: &[char], opening: usize, end: usize, run: &[Caps], same: 
     let mut found = vec![];
     for (position, c) in run.iter().enumerate() {
         let dest = e(grp(clean, c, 2).unwrap());
-        let decl = re_m(&format!(r"^[ \t]*{WORD}[ \t]+{dest}\s*;[ \t]*\n"));
+        let kind = if position == 0 { HEAD } else { WORD };
+        let decl = re_m(&format!(r"^[ \t]*{kind}[ \t]+{dest}\s*;[ \t]*\n"));
         let declared: Vec<Caps> = decl.find_all(slice(clean, 0, end)).into_iter().filter(|m| m[0].unwrap() > opening).collect();
         if declared.len() != 1 {
             return None;
@@ -165,6 +169,31 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     out.extend(typedefs);
     out.extend_from_slice(slice_from(&text, at));
     Some(vec![(FAMILY.to_string(), out)])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A save-slot loader: m2c declared the name record's first word `u8` (its address goes to a `u8 *` parameter).
+    #[test]
+    fn byte_typed_head_word_is_a_record() {
+        let src = "s32 f(void) {\n    u8 sp318;\n    M2C_UNK sp31C;\n    M2C_UNK sp320;\n    M2C_UNK sp324;\n\n    sp318 = M2C_UNALIGNED32(M2C_FIELD(&D_800017C0, M2C_UNK *, 0));\n    sp31C = M2C_UNALIGNED32(M2C_FIELD(&D_800017C0, M2C_UNK *, 4));\n    sp320 = M2C_UNALIGNED32(M2C_FIELD(&D_800017C0, M2C_UNK *, 8));\n    sp324 = M2C_UNALIGNED32(M2C_FIELD(&D_800017C0, M2C_UNK *, 0xC));\n    return g(&sp318);\n}\n";
+        let out = variants(&cs(src), &cs("f")).unwrap();
+        assert_eq!(out.len(), 1);
+        let text: String = out[0].1.iter().collect();
+        assert!(text.contains("typedef struct { char data[16]; } __repair_bytes16;"), "{text}");
+        assert!(text.contains("    __repair_bytes16 sp318;\n"), "{text}");
+        assert!(text.contains("sp318 = *(__repair_bytes16 *) &D_800017C0;"), "{text}");
+        assert!(!text.contains("sp31C"), "{text}");
+    }
+
+    /// A byte-typed word after the first is not part of a record: nothing changes.
+    #[test]
+    fn byte_typed_later_word_declines() {
+        let src = "s32 f(void) {\n    M2C_UNK sp318;\n    u8 sp31C;\n\n    sp318 = M2C_UNALIGNED32(M2C_FIELD(&D, M2C_UNK *, 0));\n    sp31C = M2C_UNALIGNED32(M2C_FIELD(&D, M2C_UNK *, 4));\n    return g(&sp318);\n}\n";
+        assert!(variants(&cs(src), &cs("f")).unwrap().is_empty());
+    }
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
