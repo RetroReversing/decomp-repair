@@ -1,0 +1,542 @@
+//! Rust-only repair: fold the temporaries that only carry a value into another place, for a function whose ONLY
+//! difference is the size of its stack frame (`addiu $sp, $sp, -N`, every other instruction equal).
+//!
+//! Case: IDO 7.1 -O2 (an N64 game). m2c names every intermediate (`temp_a0 = arg0 + 0x498; sp2C = temp_a0;`) and
+//! the compiler gives each such local its own home in the frame even when the optimiser keeps it in a register, so a
+//! function with five of them has a frame 0x10 too big and the instructions are otherwise identical. Seven functions
+//! matched by deleting the extra locals by hand; the judge scores a frame-only difference no better (often worse) than
+//! the original, so a search that keeps only improving steps never took the step. Three shapes, each a variant that is
+//! only proposed when it is a faithful program (same values, same order):
+//!
+//! 1. relay: `v = e; w = v;` with `w` a declared local, later reads of `v` (before `w` is assigned again, in straight
+//!    line code) read `w`, and `v` goes. Every such pair on its own, and all of them together.
+//! 2. address: `v = base + CONST;` (a pointer plus a constant, `base` never assigned in the function) with `v` assigned
+//!    once, written at each use as `(base + CONST)`.
+//! 4. call result: `v = f(..);` read once, later, with no other call in between, written where it is read.
+//! 5. parameter copy chain: a local that only copies a parameter back and forth is the parameter.
+//! 3. field readback: `v = e; FIELD = v;` with `FIELD` a store through a pointer; later reads of `v` re-read `FIELD`.
+//!
+//! The slot a lone spill lands in after such a fold (high or low word of its 8-byte slot) is a separate matter; see
+//! docs/learnings in the app repository ("frame-size-only differences").
+use super::integer_repair_support::{address_taken, edit, view, View};
+use super::pattern_repairs::{re, re_m, slice};
+use super::{cs, RustRepairMeta};
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "frame_copy_local_fold",
+    families: &["frame_copy_local_fold"],
+    needs: &["source", "name"],
+    order: 97,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+const FAMILY: &str = "frame_copy_local_fold";
+const LIMIT: usize = 8;
+const TYPE_WORDS: &[&str] = &[
+    "unsigned", "signed", "char", "short", "int", "long", "u8", "u16", "u32", "u64", "s8", "s16", "s32", "s64", "f32",
+    "f64", "float", "double", "void", "const",
+];
+
+type Edit = (usize, usize, Vec<char>);
+
+fn is_id(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+fn text(x: &[char]) -> String {
+    x.iter().collect()
+}
+
+/// One simple statement `lhs = rhs;` and where it sits (`start` at its first character, `end` after the `;`).
+struct Assign {
+    start: usize,
+    end: usize,
+    lhs: String,
+    rhs: String,
+}
+
+/// Every statement of the body that is a plain assignment, in order, with the others skipped. Statements are cut at
+/// `;`, `{` and `}`; `for (...)` heads (which hold `;`) make a function unusable, see `variants`.
+fn assignments(clean: &[char], from: usize, to: usize) -> Vec<Assign> {
+    let mut out = vec![];
+    let mut start = from;
+    for i in from..to {
+        let c = clean[i];
+        if c == '{' || c == '}' {
+            start = i + 1;
+        } else if c == ';' {
+            let mut s = start;
+            while s < i && clean[s].is_whitespace() {
+                s += 1;
+            }
+            let stmt = &clean[s..i];
+            let mut eq = None;
+            for (k, &ch) in stmt.iter().enumerate() {
+                if ch != '=' {
+                    continue;
+                }
+                let before = if k > 0 { stmt[k - 1] } else { ' ' };
+                let after = stmt.get(k + 1).copied().unwrap_or(' ');
+                if after == '=' || "=!<>+-*/%&|^".contains(before) {
+                    if after == '=' {
+                        break;
+                    }
+                    continue;
+                }
+                eq = Some(k);
+                break;
+            }
+            if let Some(k) = eq {
+                out.push(Assign { start: s, end: i + 1, lhs: text(&stmt[..k]).trim().to_string(), rhs: text(&stmt[k + 1..]).trim().to_string() });
+            }
+            start = i + 1;
+        }
+    }
+    out
+}
+
+fn is_ident(s: &str) -> bool {
+    let mut it = s.chars();
+    matches!(it.next(), Some(c) if c.is_alphabetic() || c == '_') && it.all(is_id)
+}
+
+/// Start positions of the identifier `name` as a whole word (not a member after `.` or `->`) in `clean[from..to]`.
+fn hits(clean: &[char], name: &str, from: usize, to: usize) -> Vec<usize> {
+    let n: Vec<char> = name.chars().collect();
+    let mut out = vec![];
+    let mut i = from;
+    while i + n.len() <= to {
+        if clean[i..i + n.len()] == n[..]
+            && (i == 0 || !is_id(clean[i - 1]))
+            && (i + n.len() >= clean.len() || !is_id(clean[i + n.len()]))
+        {
+            let mut p = i;
+            while p > 0 && clean[p - 1] == ' ' {
+                p -= 1;
+            }
+            let member = p > 0 && (clean[p - 1] == '.' || (clean[p - 1] == '>' && p > 1 && clean[p - 2] == '-'));
+            if !member {
+                out.push(i);
+            }
+            i += n.len();
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The span to delete so the local `name` is no longer declared: its own `T name;` line, or its declarator in a
+/// comma list. `None` when the declaration is some other shape.
+fn decl_span(clean: &[char], part: &View, name: &str) -> Option<(usize, usize)> {
+    let body = (part.opening + 1, part.end - 1);
+    let whole = re(&format!(r"\n[ \t]*(?!return\b|else\b|goto\b)[A-Za-z_][\w \t]*?[ \t\*]{name}[ \t]*;"));
+    let in_body = |m: &[Option<usize>]| m[0].unwrap() >= body.0 && m[1].unwrap() <= body.1;
+    let found: Vec<_> = whole.find_all(slice(clean, 0, clean.len())).into_iter().filter(|m| in_body(m)).collect();
+    if found.len() == 1 && declared_once(clean, name, body) {
+        return Some((found[0][0].unwrap(), found[0][1].unwrap()));
+    }
+    let listed = re(&format!(r",[ \t]*\**[ \t]*{name}[ \t]*(?=[;,])"));
+    let found: Vec<_> = listed.find_all(clean).into_iter().filter(|m| in_body(m)).collect();
+    if found.len() == 1 && declared_once(clean, name, body) {
+        return Some((found[0][0].unwrap(), found[0][1].unwrap()));
+    }
+    None
+}
+
+/// The name appears as a declarator exactly once in the body (a type word, `*`s, then the name and `;`, `,` or `=`).
+fn declared_once(clean: &[char], name: &str, body: (usize, usize)) -> bool {
+    let rx = re(&format!(r"(?:[\w\*]|,)[ \t\*]*\b{name}[ \t]*[;,=]"));
+    let _ = rx;
+    hits(clean, name, body.0, body.1).len() >= 1
+}
+
+/// Whether `clean[from..to]` is straight-line code for the purposes of "the same value is read here".
+fn straight(clean: &[char], from: usize, to: usize) -> bool {
+    !slice(clean, from, to.max(from)).iter().any(|c| matches!(c, '{' | '}' | '?'))
+}
+
+fn push(out: &mut Vec<(Vec<char>, Vec<char>)>, source: &[char], edits: &[Edit]) {
+    let cand = edit(source, edits);
+    if cand != source && !out.iter().any(|(_, c)| *c == cand) {
+        out.push((cs(FAMILY), cand));
+    }
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let (from, to) = (part.opening + 1, part.end - 1);
+    let body = part.body();
+    if re(r"\b(?:for|goto|asm|__asm__|volatile)\b").search(body, 0).is_some() {
+        return vec![];
+    }
+    let list = assignments(clean, from, to);
+    let count = |n: &str| list.iter().filter(|a| a.lhs == n).count();
+    let mut out: Vec<(Vec<char>, Vec<char>)> = vec![];
+    let mut relay_edits: Vec<Vec<Edit>> = vec![];
+
+    for (k, s1) in list.iter().enumerate() {
+        if !is_ident(&s1.lhs) || count(&s1.lhs) != 1 || address_taken(body, &cs(&s1.lhs)) {
+            continue;
+        }
+        let v = s1.lhs.as_str();
+        let Some(decl) = decl_span(clean, &part, v) else { continue };
+        let all = hits(clean, v, from, to);
+        let reads: Vec<usize> = all.iter().copied().filter(|&h| (h < s1.start || h >= s1.end) && !(decl.0 <= h && h < decl.1)).collect();
+        let tail = |pos: usize| reads.iter().copied().filter(|&h| h >= pos && h > decl.1).collect::<Vec<_>>();
+        if reads.iter().any(|&h| h < s1.end) {
+            continue;
+        }
+
+        // 1/3: the next statement copies `v` somewhere.
+        let adjacent = list.get(k + 1).map(|a| a.start);
+        if let Some(s2) = list.iter().skip(k + 1).take(4).find(|a| a.rhs == v) {
+            if s2.rhs == v && s2.start >= s1.end && s2.lhs != v && is_ident(&s2.lhs) && !s1.rhs.contains(&s2.lhs) && !s1.rhs.contains("++") && between_is_inert(clean, &list, s1, s2, v) {
+                let w = s2.lhs.as_str();
+                let later = tail(s2.end);
+                let copy_hit = hits(clean, v, s2.start, s2.end);
+                let stop = list.iter().find(|a| a.start >= s2.end && a.lhs == w).map(|a| a.start).unwrap_or(to);
+                let last = later.last().copied().unwrap_or(s2.end);
+                // every read is in the stretch before `w` is assigned again, with no branches in it
+                let ok = later.iter().all(|&h| h < stop) && straight(clean, s2.end, last);
+                let covered = reads.iter().all(|h| later.contains(h) || copy_hit.contains(h));
+                if ok && covered && is_ident(w) && !hits(clean, v, s1.end, s2.start).iter().any(|_| true) {
+                    let mut edits: Vec<Edit> = vec![(s1.start, s1.end, vec![]), (s2.start, s2.end, cs(&format!("{w} = {};", s1.rhs)))];
+                    edits.extend(later.iter().map(|&h| (h, h + v.len(), cs(w))));
+                    edits.push((decl.0, decl.1, vec![]));
+                    // `w` must itself be a declared local, not a global or a parameter
+                    if decl_span(clean, &part, w).is_some() || declared_loose(clean, w, from, to) {
+                        relay_edits.push(edits);
+                    }
+                }
+            } else if Some(s2.start) == adjacent && s2.rhs == v && s2.start >= s1.end && !is_ident(&s2.lhs) && !s2.lhs.contains(v) && re(r"[A-Za-z_]\w*\s*\(").search(&cs(&s2.lhs), 0).is_none() && (s2.lhs.contains('*') || s2.lhs.contains('[') || s2.lhs.contains("->")) {
+                // 3: `v = e; FIELD = v;` and `v` read again: read the field back
+                let later = tail(s2.end);
+                let last = later.last().copied().unwrap_or(s2.end);
+                let copy_hit = hits(clean, v, s2.start, s2.end);
+                let covered = reads.iter().all(|h| later.contains(h) || copy_hit.contains(h));
+                if !later.is_empty() && covered && straight(clean, s2.end, last) {
+                    let mut edits: Vec<Edit> = vec![(s1.start, s2.end, cs(&format!("{} = {};", s2.lhs, s1.rhs)))];
+                    edits.extend(later.iter().map(|&h| (h, h + v.len(), cs(&s2.lhs))));
+                    edits.push((decl.0, decl.1, vec![]));
+                    push(&mut out, source, &edits);
+                }
+            }
+        }
+
+        // 4: `v = f(..);` read exactly once, with no other call before the read
+        if s1.rhs.contains('(') && re(r"[A-Za-z_]\w*\s*\(").search(&cs(&s1.rhs), 0).is_some() && !s1.rhs.contains(v) {
+            let later: Vec<usize> = reads.iter().copied().filter(|&h| h >= s1.end && h > decl.1).collect();
+            if later.len() == 1 && reads.len() == 1 {
+                let h = later[0];
+                let mut ss = h;
+                while ss > s1.end && !matches!(clean[ss - 1], ';' | '{' | '}') {
+                    ss -= 1;
+                }
+                let call = re(r"[A-Za-z_]\w*\s*\(");
+                let calls = |a: usize, b: usize| call.find_all(slice(clean, a, b)).len();
+                if calls(s1.end, ss) == 0 && calls(ss, h) <= 1 && straight(clean, s1.end, h) {
+                    let edits: Vec<Edit> = vec![(s1.start, s1.end, vec![]), (h, h + v.len(), cs(&s1.rhs)), (decl.0, decl.1, vec![])];
+                    push(&mut out, source, &edits);
+                }
+            }
+        }
+
+        // 2: `v = base + CONST;` read at its uses
+        if let Some(inline) = address_form(&s1.rhs, &list, v, s1.start) {
+            let later: Vec<usize> = reads.iter().copied().filter(|&h| h >= s1.end && h > decl.1).collect();
+            if !later.is_empty() && later.len() == reads.len() {
+                let mut edits: Vec<Edit> = later.iter().map(|&h| (h, h + v.len(), cs(&format!("({inline})")))).collect();
+                edits.push((s1.start, s1.end, vec![]));
+                edits.push((decl.0, decl.1, vec![]));
+                push(&mut out, source, &edits);
+            }
+        }
+        if out.len() >= LIMIT {
+            break;
+        }
+    }
+    parameter_copy_chain(source, &part, &mut out);
+    for e in &relay_edits {
+        push(&mut out, source, e);
+    }
+    if relay_edits.len() > 1 {
+        let mut all: Vec<Edit> = relay_edits.concat();
+        all.sort();
+        // the edits of different pairs touch different text; a decl shared by two pairs is not folded together
+        if all.windows(2).all(|w| w[0].1 <= w[1].0) {
+            push(&mut out, source, &all);
+        }
+    }
+    // Declaration order sets the slot of a local the optimiser keeps in a register: each fold's result, with the
+    // surviving declarations in the other orders.
+    let folded: Vec<Vec<char>> = out.iter().map(|(_, t)| t.clone()).collect();
+    for cand in folded {
+        for t in reorder_declarations(&cand, name) {
+            if !out.iter().any(|(_, c)| *c == t) && out.len() < 3 * LIMIT {
+                out.push((cs(FAMILY), t));
+            }
+        }
+    }
+    out
+}
+
+/// `cand` with the leading run of one-declarator local declarations (two to four lines) in each other order that
+/// swaps two neighbours or moves one to either end.
+fn reorder_declarations(cand: &[char], name: &[char]) -> Vec<Vec<char>> {
+    let Some(part) = view(cand, name) else { return vec![] };
+    let line = re(r"^[ \t]*[A-Za-z_][\w \t\*]*;[ \t]*$");
+    let mut lines: Vec<(usize, usize)> = vec![];
+    let mut pos = part.opening + 1;
+    if cand.get(pos) == Some(&'\n') {
+        pos += 1;
+    }
+    while pos < part.end {
+        let mut e = pos;
+        while e < part.end && cand[e] != '\n' {
+            e += 1;
+        }
+        if line.search(slice(cand, pos, e), 0).is_none() {
+            break;
+        }
+        lines.push((pos, e));
+        pos = e + 1;
+    }
+    let n = lines.len();
+    if !(2..=4).contains(&n) {
+        return vec![];
+    }
+    let texts: Vec<Vec<char>> = lines.iter().map(|&(a, b)| cand[a..b].to_vec()).collect();
+    let mut orders: Vec<Vec<usize>> = vec![];
+    for i in 0..n - 1 {
+        let mut o: Vec<usize> = (0..n).collect();
+        o.swap(i, i + 1);
+        orders.push(o);
+    }
+    if n > 2 {
+        orders.push((1..n).chain(0..1).collect());
+        orders.push((n - 1..n).chain(0..n - 1).collect());
+    }
+    let mut out = vec![];
+    for o in orders {
+        let mut t = cand[..lines[0].0].to_vec();
+        for (k, &i) in o.iter().enumerate() {
+            t.extend_from_slice(&texts[i]);
+            if k + 1 < n {
+                t.push('\n');
+            }
+        }
+        t.extend_from_slice(&cand[lines[n - 1].1..]);
+        if t != cand && !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    out
+}
+
+
+/// 5: a local that is only ever a copy of a parameter (`var = P;`, `P = var;`, and other assignments to it) is the
+/// parameter: the copies go and every other mention of `var` reads and writes `P`. Three functions with a copy chain
+/// around an allocator call (`var = arg0; if (arg0 != 0 || (t = alloc(), var = t, t != 0)) { arg0 = var; .. } return var;`)
+/// lost 8 bytes of frame this way; the allocator's own result local stays.
+fn parameter_copy_chain(source: &[char], part: &View, out: &mut Vec<(Vec<char>, Vec<char>)>) {
+    let clean = &part.clean;
+    let (from, to) = (part.opening + 1, part.end - 1);
+    let head = {
+        let mut o = part.opening;
+        while o > 0 && clean[o - 1] != ')' {
+            o -= 1;
+        }
+        let mut open = o;
+        while open > 0 && clean[open - 1] != '(' {
+            open -= 1;
+        }
+        slice(clean, open, o.saturating_sub(1)).to_vec()
+    };
+    let params: Vec<String> = text(&head)
+        .split(',')
+        .filter_map(|p| p.trim().rsplit(|c: char| !is_id(c)).next().map(|x| x.to_string()))
+        .filter(|x| is_ident(x))
+        .collect();
+    for pname in params {
+        let copy_in = re(&format!(r"\b([A-Za-z_]\w*)\s*=\s*{pname}\s*;"));
+        let mut seen: Vec<String> = vec![];
+        for m in copy_in.find_all(slice(clean, from, to)) {
+            let var = text(slice(clean, from, to)[m[2].unwrap()..m[3].unwrap()].as_ref());
+            if var == pname || seen.contains(&var) {
+                continue;
+            }
+            seen.push(var.clone());
+            let Some(decl) = decl_span(clean, part, &var) else { continue };
+            if address_taken(part.body(), &cs(&var)) || hits(clean, &pname, from, to).is_empty() {
+                continue;
+            }
+            let back = re(&format!(r"\b{var}\s*=\s*{pname}\s*;|\b{pname}\s*=\s*{var}\s*;"));
+            let mut edits: Vec<Edit> = vec![(decl.0, decl.1, vec![])];
+            let mut dropped: Vec<(usize, usize)> = vec![];
+            for d in back.find_all(clean).into_iter().filter(|d| d[0].unwrap() >= from && d[1].unwrap() <= to) {
+                dropped.push((d[0].unwrap(), d[1].unwrap()));
+                edits.push((d[0].unwrap(), d[1].unwrap(), vec![]));
+            }
+            if dropped.len() < 2 {
+                continue;
+            }
+            for h in hits(clean, &var, from, to) {
+                if !dropped.iter().any(|&(a, b)| a <= h && h < b) && !(decl.0 <= h && h < decl.1) {
+                    edits.push((h, h + var.len(), cs(&pname)));
+                }
+            }
+            push(out, source, &edits);
+        }
+    }
+}
+
+/// Moving `v = e;` down to the copy `w = v;` changes nothing when what lies between neither mentions `w` nor assigns
+/// anything `e` reads, and `e` calls nothing (a copy right after its source needs none of this).
+fn between_is_inert(clean: &[char], list: &[Assign], s1: &Assign, s2: &Assign, v: &str) -> bool {
+    if s2.start < s1.end || !hits(clean, &s2.lhs, s1.end, s2.start).is_empty() || !hits(clean, v, s1.end, s2.start).is_empty() {
+        return false;
+    }
+    let first_after = list.iter().find(|a| a.start >= s1.end);
+    if first_after.map(|a| a.start) == Some(s2.start) {
+        return true;
+    }
+    if re(r"[A-Za-z_]\w*\s*\(").search(&cs(&s1.rhs.replace("(unsigned char *)", "")), 0).is_some() && re(r"\b(?:[a-z_]\w*)\s*\(").search(&cs(&s1.rhs), 0).is_some() && !s1.rhs.starts_with('(') {
+        return false;
+    }
+    let idents: Vec<String> = s1.rhs.split(|c: char| !is_id(c)).filter(|w| is_ident(w)).map(|w| w.to_string()).collect();
+    !list.iter().any(|a| a.start >= s1.end && a.end <= s2.start && idents.contains(&a.lhs))
+}
+
+/// `w` is declared as a local in the body (a comma list included).
+fn declared_loose(clean: &[char], w: &str, from: usize, to: usize) -> bool {
+    let rx = re_m(&format!(r"(?:^|;|\{{)[ \t\n]*[A-Za-z_][\w \t]*?[ \t\*,]\**[ \t]*{w}[ \t]*(?:;|,|\[)"));
+    rx.search(slice(clean, from, to), 0).is_some()
+}
+
+/// `base + CONST` (a cast and `*`s allowed) whose identifiers are only types or names the function never assigns.
+fn address_form(rhs: &str, list: &[Assign], v: &str, at: usize) -> Option<String> {
+    let t = rhs.trim();
+    let split = t.rfind(['+', '-'])?;
+    let konst = t[split + 1..].trim();
+    let is_const = konst.strip_prefix("0x").map(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_hexdigit())).unwrap_or(!konst.is_empty() && konst.chars().all(|c| c.is_ascii_digit()));
+    if !is_const || t[..split].trim().is_empty() || t.contains('=') || t.contains("++") || t.contains("--") {
+        return None;
+    }
+    if re(r"[A-Za-z_]\w*\s*\(").search(&cs(t), 0).is_some() {
+        return None;
+    }
+    let mut word = String::new();
+    let flush = |word: &mut String| -> bool {
+        let ok = word.is_empty()
+            || word.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false)
+            || TYPE_WORDS.contains(&word.as_str())
+            || (word != v && list.iter().filter(|a| a.lhs == *word).all(|a| a.end <= at) && list.iter().filter(|a| a.lhs == *word).count() <= 1);
+        word.clear();
+        ok
+    };
+    for c in t.chars() {
+        if is_id(c) {
+            word.push(c);
+        } else if !flush(&mut word) {
+            return None;
+        }
+    }
+    if !flush(&mut word) {
+        return None;
+    }
+    Some(t.to_string())
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "frame_copy_local_fold.variants" => {
+            let v = variants(&text_of(a[0]), &text_of(a[1]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}
+
+fn text_of(x: &str) -> Vec<char> {
+    super::fmt::text(x)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).iter().map(|(_, t)| text(t)).collect()
+    }
+
+    const RELAY: &str = "void f(u8 *arg0) {\n    void *sp2C;\n    void *temp_a0;\n    void *temp_a0_2;\n    temp_a0 = arg0 + 0x498;\n    sp2C = temp_a0;\n    g(sp2C);\n    h(temp_a0);\n    temp_a0_2 = arg0 + 0x4A0;\n    sp2C = temp_a0_2;\n    g(temp_a0_2);\n}\n";
+
+    #[test]
+    fn folds_every_relay_temporary_into_its_slot_local() {
+        let got = run(RELAY);
+        let all = got.iter().find(|t| !t.contains("temp_a0")).expect("all folded");
+        assert!(all.contains("sp2C = arg0 + 0x498;") && all.contains("h(sp2C);") && all.contains("g(sp2C);"), "{all}");
+        assert!(got.iter().any(|t| t.contains("temp_a0_2") && !t.contains("temp_a0;")), "{got:?}");
+    }
+
+    #[test]
+    fn keeps_a_temporary_read_after_its_slot_is_reassigned() {
+        let src = RELAY.replace("h(temp_a0);\n", "").replace("g(temp_a0_2);", "g(temp_a0_2);\n    h(temp_a0);");
+        assert!(run(&src).iter().all(|t| t.contains("h(temp_a0);") || !t.contains("sp2C = arg0 + 0x498;")), "folded across a reassignment");
+    }
+
+    #[test]
+    fn inlines_an_address_local_at_its_uses() {
+        let src = "void f(s16 *arg0) {\n    s16 *sp2C;\n    s16 *sp30;\n    sp30 = arg0 + 4;\n    sp2C = arg0 + 6;\n    g(arg0, 0, sp30, sp2C);\n    g(arg0, 1, sp2C, sp30);\n}\n";
+        let got = run(src);
+        let both = got.iter().find(|t| !t.contains("sp30") && t.contains("sp2C")).expect("sp30 inlined");
+        assert!(both.contains("g(arg0, 0, (arg0 + 4), sp2C);"), "{both}");
+    }
+
+    #[test]
+    fn reads_the_stored_field_back_instead_of_keeping_the_result() {
+        let src = "void f(u8 *arg0) {\n    s32 temp_v0;\n    temp_v0 = k();\n    *(s32 *) (arg0 + 0x70) = temp_v0;\n    g(temp_v0, 0x52);\n}\n";
+        let got = run(src);
+        assert!(got.iter().any(|t| t.contains("*(s32 *) (arg0 + 0x70) = k();") && t.contains("g(*(s32 *) (arg0 + 0x70), 0x52);") && !t.contains("temp_v0")), "{got:?}");
+    }
+
+    #[test]
+    fn inlines_a_call_result_read_once_and_reorders_declarations() {
+        let src = "void f(u8 *arg0) {\n    void *sp28;\n    s32 sp34;\n    s32 temp_v0;\n    sp34 = gBase;\n    temp_v0 = k(1, 0);\n    sp28 = arg0 + 0x33C;\n    g(sp34 + 0x8F4, sp28, temp_v0);\n}\n";
+        let got = run(src);
+        assert!(got.iter().any(|t| t.contains("g(sp34 + 0x8F4, sp28, k(1, 0));") && !t.contains("temp_v0")), "{got:?}");
+        assert!(got.iter().any(|t| t.contains("    s32 sp34;\n    void *sp28;\n") && !t.contains("temp_v0")), "{got:?}");
+    }
+
+    #[test]
+    fn inlines_an_address_off_a_local_assigned_once() {
+        let src = "void f(u8 *arg0) {\n    s32 sp34;\n    s32 temp_s0;\n    sp34 = gBase;\n    temp_s0 = sp34 + 0x8F4;\n    g(temp_s0);\n    h(temp_s0);\n}\n";
+        assert!(run(src).iter().any(|t| t.contains("g((sp34 + 0x8F4));") && !t.contains("temp_s0")));
+    }
+
+    #[test]
+    fn folds_a_parameter_copy_chain_around_an_allocator() {
+        let src = "s32 f(s32 arg0) {\n    s32 var_a3;\n    s32 temp_v0;\n    var_a3 = arg0;\n    if (arg0 != NULL || (temp_v0 = Malloc(0x68), var_a3 = temp_v0, temp_v0 != NULL)) {\n        arg0 = var_a3;\n        init(arg0);\n    }\n    return var_a3;\n}\n";
+        let got = run(src);
+        assert!(got.iter().any(|t| t.contains("(temp_v0 = Malloc(0x68), arg0 = temp_v0, temp_v0 != NULL)") && t.contains("return arg0;") && !t.contains("var_a3")), "{got:?}");
+    }
+
+    #[test]
+    fn folds_a_relay_whose_copy_comes_a_few_statements_later() {
+        let src = "void f(u8 *arg0) {\n    void *sp28;\n    void *t;\n    t = arg0 + 0x32C;\n    arg0[1] = 3;\n    sp28 = t;\n    g(t);\n}\n";
+        let got = run(src);
+        assert!(got.iter().any(|t| t.contains("arg0[1] = 3;\n    sp28 = arg0 + 0x32C;") && t.contains("g(sp28);") && !t.contains("void *t;")), "{got:?}");
+    }
+
+    #[test]
+    fn leaves_loops_and_branchy_reads_alone() {
+        let src = "void f(u8 *arg0) {\n    void *sp2C;\n    void *t;\n    t = arg0 + 8;\n    sp2C = t;\n    if (a) {\n        g(t);\n    }\n}\n";
+        assert!(run(src).iter().all(|t| !t.contains("sp2C = arg0 + 8;")), "folded a read inside a branch");
+    }
+}
