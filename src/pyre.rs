@@ -804,6 +804,145 @@ pub struct RegexData {
     regs: usize,
     /// the characters a match can begin with, when the pattern cannot match the empty string (see `first_set`)
     first: Option<FirstSet>,
+    /// a pattern the repairs use everywhere that a hand-written scanner answers exactly (see `Shape`)
+    shape: Option<Shape>,
+}
+
+/// Patterns hundreds of repairs run over whole functions, answered by a scanner instead of the backtracking machine. Each scanner
+/// gives exactly the spans the pattern would (leftmost start, the same greedy extent), checked against the machine in the tests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shape {
+    /// `[A-Za-z_]\w*`
+    Ident,
+    /// `\b[A-Za-z_]\w*\b`
+    Word,
+    /// `[A-Za-z_]\w*(?:\s*(?:\.|->)\s*[A-Za-z_]\w*|\s*\[[^\[\]]*\])*`: an operand with its members and subscripts
+    Chain,
+    /// `/\*.*?\*/`, a comment (`true`: with DOTALL, so it may span lines)
+    Comment(bool),
+    /// `[(\[{)\]};]`
+    Punct,
+    /// `(?<![\w.>])([A-Za-z_]\w*)\s*\(`: a call's name (group 1) and its opening parenthesis
+    Call,
+}
+
+impl Shape {
+    fn of(pattern: &[char], flags: u32) -> Option<Shape> {
+        // IGNORECASE and ASCII change what `[A-Za-z_]` and `\w` match, VERBOSE how the text reads; MULTILINE does not matter to
+        // these patterns, DOTALL only to the comment.
+        if flags & (IGNORECASE | ASCII | VERBOSE) != 0 {
+            return None;
+        }
+        let text: String = pattern.iter().collect();
+        match text.as_str() {
+            r"[A-Za-z_]\w*" => Some(Shape::Ident),
+            r"\b[A-Za-z_]\w*\b" => Some(Shape::Word),
+            r"[A-Za-z_]\w*(?:\s*(?:\.|->)\s*[A-Za-z_]\w*|\s*\[[^\[\]]*\])*" => Some(Shape::Chain),
+            r"/\*.*?\*/" => Some(Shape::Comment(flags & DOTALL != 0)),
+            r"[(\[{)\]};]" => Some(Shape::Punct),
+            r"(?<![\w.>])([A-Za-z_]\w*)\s*\(" => Some(Shape::Call),
+            _ => None,
+        }
+    }
+
+    /// The captures of this shape's match starting exactly at `i`, if one does.
+    fn at(self, t: &[char], i: usize) -> Option<Vec<Option<usize>>> {
+        let ident = |i: usize| -> Option<usize> {
+            if i < t.len() && (t[i].is_ascii_alphabetic() || t[i] == '_') {
+                let mut j = i + 1;
+                while j < t.len() && is_word(t[j]) {
+                    j += 1;
+                }
+                Some(j)
+            } else {
+                None
+            }
+        };
+        let span = |end: usize| Some(vec![Some(i), Some(end)]);
+        match self {
+            Shape::Ident => span(ident(i)?),
+            // the word ends where `\w*` stops, which is always a boundary; the start needs one before it
+            Shape::Word => {
+                if i > 0 && is_word(t[i - 1]) {
+                    return None;
+                }
+                span(ident(i)?)
+            }
+            Shape::Punct => {
+                if i < t.len() && matches!(t[i], '(' | '[' | '{' | ')' | ']' | '}' | ';') {
+                    span(i + 1)
+                } else {
+                    None
+                }
+            }
+            Shape::Comment(dotall) => {
+                if !(i + 1 < t.len() && t[i] == '/' && t[i + 1] == '*') {
+                    return None;
+                }
+                let mut k = i + 2;
+                while k + 1 < t.len() {
+                    if t[k] == '*' && t[k + 1] == '/' {
+                        return span(k + 2);
+                    }
+                    if t[k] == '\n' && !dotall {
+                        return None;
+                    }
+                    k += 1;
+                }
+                None
+            }
+            Shape::Call => {
+                if i > 0 && (is_word(t[i - 1]) || t[i - 1] == '.' || t[i - 1] == '>') {
+                    return None;
+                }
+                // `\w*` gives nothing back: a shorter name is followed by a word character, never by `\s*(`
+                let j = ident(i)?;
+                let mut k = j;
+                while k < t.len() && is_space(t[k]) {
+                    k += 1;
+                }
+                if k < t.len() && t[k] == '(' {
+                    Some(vec![Some(i), Some(k + 1), Some(i), Some(j)])
+                } else {
+                    None
+                }
+            }
+            Shape::Chain => {
+                let mut j = ident(i)?;
+                // `(?:...)*` with nothing after it: each repetition is tried greedily and a failed one leaves the match where it was.
+                loop {
+                    let mut k = j;
+                    while k < t.len() && is_space(t[k]) {
+                        k += 1;
+                    }
+                    if k < t.len() && t[k] == '.' || k + 1 < t.len() && t[k] == '-' && t[k + 1] == '>' {
+                        k += if t[k] == '.' { 1 } else { 2 };
+                        while k < t.len() && is_space(t[k]) {
+                            k += 1;
+                        }
+                        match ident(k) {
+                            Some(e) => {
+                                j = e;
+                                continue;
+                            }
+                            None => return span(j),
+                        }
+                    }
+                    if k < t.len() && t[k] == '[' {
+                        let mut m = k + 1;
+                        while m < t.len() && t[m] != '[' && t[m] != ']' {
+                            m += 1;
+                        }
+                        if m < t.len() && t[m] == ']' {
+                            j = m + 1;
+                            continue;
+                        }
+                    }
+                    return span(j);
+                }
+            }
+        }
+    }
 }
 
 /// ASCII characters a match can start with (bit per code point), and whether a non-ASCII character might.
@@ -897,7 +1036,7 @@ impl RegexData {
         c.node(&node)?;
         c.emit(Inst::Save(1));
         c.emit(Inst::Match);
-        let mut data = RegexData { prog: c.prog, classes: c.classes, groups: p.groups, names: p.names, regs: c.regs, first: None };
+        let mut data = RegexData { prog: c.prog, classes: c.classes, groups: p.groups, names: p.names, regs: c.regs, first: None, shape: Shape::of(pattern, flags) };
         for k in 0..data.classes.len() {
             let mut bits = 0u128;
             for code in 0..128u32 {
@@ -1046,6 +1185,11 @@ impl RegexData {
         if pos > t.len() {
             return None;
         }
+        if let Some(shape) = self.shape {
+            // neither shape matches the empty string, so `must_advance` changes nothing
+            reset_steps();
+            return (pos..t.len()).find_map(|start| shape.at(t, start));
+        }
         // One capture/register buffer for the whole scan: a failed run restores them (every write is undone through the backtrack
         // stack), so each start position reuses them instead of allocating.
         let mut caps = vec![None; 2 * (self.groups + 1)];
@@ -1101,6 +1245,10 @@ impl RegexData {
     }
 
     fn match_at_ne(&self, t: &[char], pos: usize, no_empty: bool) -> Option<Vec<Option<usize>>> {
+        if let Some(shape) = self.shape {
+            reset_steps();
+            return if pos > t.len() { None } else { shape.at(t, pos) };
+        }
         let mut caps = vec![None; 2 * (self.groups + 1)];
         let mut regs = vec![usize::MAX; self.regs];
         reset_steps();
@@ -1338,5 +1486,46 @@ mod tests {
         assert_eq!(find("^$", MULTILINE, "a\n\n").unwrap()[0], Some(2));
         assert!(find("(?i)abc", 0, "xABC").is_some());
         assert!(Regex::new(&"(?<=a+)b".chars().collect::<Vec<_>>(), 0).is_err());
+    }
+}
+
+#[cfg(test)]
+mod shape_tests {
+    use super::*;
+
+    /// Each shaped pattern answers exactly as the machine answers the same pattern wrapped so it is not recognised.
+    #[test]
+    fn shapes_answer_like_the_machine() {
+        let pairs = [
+            (r"[A-Za-z_]\w*", r"(?:[A-Za-z_]\w*)"),
+            (r"[A-Za-z_]\w*(?:\s*(?:\.|->)\s*[A-Za-z_]\w*|\s*\[[^\[\]]*\])*", r"(?:[A-Za-z_]\w*(?:\s*(?:\.|->)\s*[A-Za-z_]\w*|\s*\[[^\[\]]*\])*)"),
+            (r"\b[A-Za-z_]\w*\b", r"(?:\b[A-Za-z_]\w*\b)"),
+            (r"/\*.*?\*/", r"(?:/\*.*?\*/)"),
+            (r"[(\[{)\]};]", r"(?:[(\[{)\]};])"),
+            (r"(?<![\w.>])([A-Za-z_]\w*)\s*\(", r"(?:(?<![\w.>])([A-Za-z_]\w*)\s*\()"),
+        ];
+        let alphabet: Vec<char> = "ab_Z09 \t\n.->[]()*;éß\u{660}\u{2003}x/{}".chars().collect();
+        let mut seed: u64 = 0x9e3779b97f4a7c15;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for ((fast, slow), flags) in pairs.iter().flat_map(|p| [(*p, 0), (*p, DOTALL)]) {
+            let fast: Vec<char> = fast.chars().collect();
+            let slow: Vec<char> = slow.chars().collect();
+            let (f, s) = (Regex::new(&fast, flags).unwrap(), Regex::new(&slow, flags).unwrap());
+            assert!(f.shape.is_some() && s.shape.is_none());
+            for _ in 0..20000 {
+                let len = (next() % 24) as usize;
+                let t: Vec<char> = (0..len).map(|_| alphabet[(next() % alphabet.len() as u64) as usize]).collect();
+                assert_eq!(f.find_all(&t), s.find_all(&t), "{:?}", t.iter().collect::<String>());
+                for pos in 0..=t.len() {
+                    assert_eq!(f.match_at(&t, pos), s.match_at(&t, pos), "{:?} at {pos}", t.iter().collect::<String>());
+                    assert_eq!(f.search(&t, pos), s.search(&t, pos), "{:?} from {pos}", t.iter().collect::<String>());
+                }
+            }
+        }
     }
 }
