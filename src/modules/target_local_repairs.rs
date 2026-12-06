@@ -550,7 +550,29 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "target_local_repairs.split_results" => bail(split_results(&source, &n)),
         "target_local_repairs.value_lifetimes" => encode(&value_lifetimes(&source, &n)),
         "target_local_repairs.call_result_pass" => bail(call_result_pass(&source, &n)),
-        "target_local_repairs.variants" => bail(variants(&source, &n, arch_of(a.get(2).copied().unwrap_or("none")).as_deref(), &opt(3), &opt(4))),
+        "target_local_repairs.variants" => {
+            // the keyword-only `bundle` (default true) is the sixth argument: the Python calls itself with `bundle=False`
+            // to build each bundle's second half, and a bundle of bundles is not wanted.
+            let bundle = a.get(5).map_or(true, |b| *b != "0" && *b != "none");
+            bail(variants_inner(&source, &n, arch_of(a.get(2).copied().unwrap_or("none")).as_deref(), &opt(3), &opt(4), bundle))
+        }
         _ => "ni".into(),
     })
+}
+
+#[cfg(test)]
+mod dispatch_tests {
+    use super::super::fmt::wire;
+    use super::*;
+
+    #[test]
+    fn bundle_false_never_offers_a_bundle() {
+        let src = "int f(int x) {\n    int a;\n    int b;\n    a = g(x);\n    b = g(x);\n    return a + b;\n}\n";
+        let (s, n, arch, asm, h) = (wire(src), wire("f"), wire("mips"), wire(""), wire(""));
+        let plain = dispatch("target_local_repairs.variants", &[&s, &n, &arch, &asm, &h, "0"]).unwrap();
+        assert!(!plain.contains("target_local_bundle"), "{plain}");
+        let default = dispatch("target_local_repairs.variants", &[&s, &n, &arch, &asm, &h]).unwrap();
+        let explicit = dispatch("target_local_repairs.variants", &[&s, &n, &arch, &asm, &h, "1"]).unwrap();
+        assert_eq!(default, explicit);
+    }
 }

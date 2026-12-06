@@ -344,7 +344,10 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         },
         "compiler_shape_repairs.variants" => {
             let arch = if a[2] == "none" { None } else { Some(text(a[2])) };
-            match variants(&text(a[0]), &text(a[1]), arch.as_deref(), &header(3)) {
+            // Python's `variants(source, name, arch, flags=(), header='')` sends flags (unused) before the header; the
+            // older four-argument form had no flags.
+            let at = if a.len() >= 5 { 4 } else { 3 };
+            match variants(&text(a[0]), &text(a[1]), arch.as_deref(), &header(at)) {
                 Some(v) => list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])),
                 None => ni(),
             }
@@ -364,4 +367,25 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         }
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod dispatch_tests {
+    use super::super::fmt::wire;
+    use super::*;
+
+    #[test]
+    fn flags_before_the_header_are_skipped() {
+        // Python: variants(source, name, arch, flags=(), header=''); the older wire form had no flags.
+        let src = "void f(void) {\n    char a[4];\n    char b[4];\n    int i;\n    for (i = 0; i < 4; i++) {\n        a[i] = b[i];\n    }\n}\n";
+        let header = "extern char t[4];\n";
+        let (s, n, arch, h) = (wire(src), wire("f"), wire("mips"), wire(header));
+        let old = dispatch("compiler_shape_repairs.variants", &[&s, &n, &arch, &h]).unwrap();
+        let new = dispatch("compiler_shape_repairs.variants", &[&s, &n, &arch, "[]", &h]).unwrap();
+        assert_ne!(old, "ni");
+        assert_eq!(old, new);
+        // and a header that is not the flags: with five arguments the fifth is the header
+        let swapped = dispatch("compiler_shape_repairs.variants", &[&s, &n, &arch, &h]).unwrap();
+        assert_eq!(swapped, old);
+    }
 }

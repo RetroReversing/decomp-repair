@@ -252,10 +252,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::text;
     match name {
         "scalar_storage_reuse.variants" => {
-            if a.len() != 8 || a[..3].iter().any(|x| *x == "none") {
+            // `locations=None` travels as one `none` (the Python call's five arguments); a Locations object as its
+            // four parts (sha, available, lines, registers).
+            if !(a.len() == 5 || a.len() == 8) || a[..3].iter().any(|x| *x == "none") {
                 return Some("ni".into());
             }
-            let Some(locations) = parse_locations(&a[4..]) else { return Some("ni".into()) };
+            let locations = if a.len() == 5 {
+                if a[4] != "none" {
+                    return Some("ni".into());
+                }
+                None
+            } else {
+                let Some(locations) = parse_locations(&a[4..]) else { return Some("ni".into()) };
+                locations
+            };
             let arch = if a[3] == "none" { None } else { Some(text(a[3])) };
             Some(match variants(&text(a[0]), &text(a[1]), &text(a[2]), arch.as_deref(), locations.as_ref()) {
                 Ok(r) => encode(&r),
@@ -263,5 +273,29 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::fmt::wire;
+    use super::*;
+
+    const SRC: &str = "void f(void) {\n    int a;\n    a = 1;\n    g(a);\n}\n";
+
+    #[test]
+    fn five_argument_call_without_locations_is_answered() {
+        // The Python call `variants(source, name, header, arch)` sends `locations=None` as one `none`.
+        let (s, n, h, arch) = (wire(SRC), wire("f"), wire(""), wire("mips"));
+        let five = dispatch("scalar_storage_reuse.variants", &[&s, &n, &h, &arch, "none"]).unwrap();
+        let eight = dispatch("scalar_storage_reuse.variants", &[&s, &n, &h, &arch, "none", "none", "none", "none"]).unwrap();
+        assert_ne!(five, "ni");
+        assert_eq!(five, eight);
+    }
+
+    #[test]
+    fn a_locations_object_in_the_five_argument_form_is_declined() {
+        let (s, n, h, arch) = (wire(SRC), wire("f"), wire(""), wire("mips"));
+        assert_eq!(dispatch("scalar_storage_reuse.variants", &[&s, &n, &h, &arch, "[1]"]).unwrap(), "ni");
     }
 }
