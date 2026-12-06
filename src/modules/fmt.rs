@@ -8,6 +8,29 @@ thread_local! {
     static RAW_UTF8: Cell<bool> = const { Cell::new(false) };
 }
 
+/// A string argument as the in-process FFI sends it (`u:` and the escapes `_RAW_ENC` makes), for tests of `dispatch`.
+#[cfg(test)]
+pub fn wire(text: &str) -> String {
+    let mut out = String::from("u:");
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\T"),
+            '\n' => out.push_str("\\N"),
+            ',' => out.push_str("\\C"),
+            '[' => out.push_str("\\L"),
+            ']' => out.push_str("\\R"),
+            '(' => out.push_str("\\P"),
+            ')' => out.push_str("\\Q"),
+            '=' => out.push_str("\\E"),
+            '{' => out.push_str("\\B"),
+            '}' => out.push_str("\\D"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 pub fn set_raw_utf8(enabled: bool) -> bool {
     RAW_UTF8.with(|c| c.replace(enabled))
 }

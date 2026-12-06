@@ -4,10 +4,24 @@
 //! `integer_repair_support` and `pattern_repairs`, none of which is ported yet. `variants` only offers a child for a `do {` loop or a
 //! `goto` label, so a source with neither text answers `[]` whatever those siblings say; any other source answers `None`
 //! ("keep the Python"). `measured_copy_setup` is left to Python entirely.
+use super::allocator_call_guards::dominators;
 use super::csource::splitlines;
+use super::equal_value_flow::macros_safe;
+use super::integer_abi;
+use super::integer_repair_support::{edit, refs};
+use super::local_flow::analyze_checked;
 use super::mips::abi_register_names;
+use super::pattern_repairs::{close, re, re_m, slice, slice_from};
+use super::wave21a_util::{esc, joined, Bail, Text};
+use super::wave24a_util::fullmatch;
+use super::wave3_m_util::strip;
 use super::{cs, escape, rx};
 use crate::scan::py_isspace;
+use std::collections::BTreeSet;
+
+fn cat(parts: &[&[char]]) -> Text {
+    parts.iter().flat_map(|p| p.iter().copied()).collect()
+}
 
 /// `fresh(source, header, stem)`.
 pub fn fresh(source: &[char], header: &[char], stem: &[char]) -> Vec<char> {
@@ -17,10 +31,152 @@ pub fn fresh(source: &[char], header: &[char], stem: &[char]) -> Vec<char> {
     stem
 }
 
-/// `variants(source, name, header='', arch=None)`: `Some(vec![])` for a source with no `do {` and no `goto`, else `None`.
-pub fn variants(source: &[char]) -> Option<Vec<(Vec<char>, Vec<char>)>> {
-    let has_goto = source.windows(4).any(|w| w == ['g', 'o', 't', 'o']);
-    if !has_goto && rx(&[&cs(r"\bdo\s*\{")], 0).search(source, 0).is_none() { Some(vec![]) } else { None }
+pub const LIMIT: usize = 4;
+const FAMILIES: [&str; 2] = ["explicit_loop_backedge", "row_number_staging"];
+
+/// `variants(source, name, header='', arch=None, locations=None, *, mapped_only=False)` for `locations=None` (the repair
+/// localisation evidence is then empty, so every offer is "broad"; a Locations object cannot travel the wire and the
+/// dispatch declines it). `Err(Bail)`: a flow nested deeper than `local_flow::MAX_DEPTH`, left to the Python.
+pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[char]>, mapped_only: bool)
+    -> Result<Vec<(&'static str, Text)>, Bail> {
+    let Some(flow) = analyze_checked(source, name, None, false)? else { return Ok(vec![]) };
+    let part = &flow.part;
+    let dom = dominators(&flow);
+    let names: Vec<Text> = flow.locals.iter().map(|d| d.name(part).to_vec()).collect();
+    if !macros_safe(source, header, part.body(), &names) {
+        return Ok(vec![]);
+    }
+    let context = joined(header, source);
+    if re(r"\b(?:__LINE__|__COUNTER__|__FILE__)\b").search(&context, 0).is_some() {
+        return Ok(vec![]);
+    }
+    // (broad, family, text): with no evidence every offer is broad, so the ranking below keeps their order.
+    let mut result: Vec<(bool, &'static str, Text)> = vec![];
+    let clean = &part.clean;
+    let do_open = re(r"\bdo\s*\{");
+    let leading_while = re(r"\s*while\s*\(");
+    let semicolon = re(r"\s*;");
+    let transfers = re(r"\b(?:break|continue|goto|case|default)\b|(?<!:):(?!:)");
+    for hit in do_open.find_all(part.body()) {
+        let (h0, h1) = (hit[0].unwrap(), hit[1].unwrap());
+        let start = part.opening + 1 + h0;
+        let opening = part.opening + h1;
+        let Some(end) = close(clean, opening, '{', '}') else { continue };
+        let Some(tail) = leading_while.match_at(slice_from(clean, end), 0) else { continue };
+        let cond = end + tail[1].unwrap() - 1;
+        let Some(stop) = close(clean, cond, '(', ')') else { continue };
+        let Some(semi) = semicolon.match_at(slice_from(clean, stop), 0) else { continue };
+        let body = slice(clean, opening + 1, end - 1);
+        // Preserve the original body scope; loop-directed transfers cannot simply
+        // become transfers to an enclosing loop/switch after removing this do.
+        if transfers.search(body, 0).is_some() {
+            continue;
+        }
+        let label = fresh(source, header, &cs("__repair_rows"));
+        let text = cat(&[&label[..], &cs(": ")[..], slice(source, opening, end), &cs("\nif (")[..], slice(source, cond + 1, stop - 1), &cs(") goto ")[..], &label[..], &[';']]);
+        result.push((true, FAMILIES[0], edit(source, &[(start, stop + semi[1].unwrap(), text)])));
+    }
+    let if_open = re(r"\bif\s*\(");
+    let reserved = re(r"\b(?:goto|return|break|continue|for|while|do|switch)\b");
+    let macro_define = re_m(r"^\s*#\s*define(?:[^\n\\]|\\[^\n]|\\\n)*");
+    for (label, index) in &flow.labels {
+        let jumps: Vec<usize> = flow.gotos.iter().filter(|(_, key)| key == label).map(|(i, _)| *i).collect();
+        if jumps.len() != 1 {
+            continue;
+        }
+        let begin = flow.nodes[*index].end;
+        let jump = &flow.nodes[jumps[0]];
+        if jump.start <= begin {
+            continue;
+        }
+        // A plain conditional latch with the sole backedge. Its counter's next
+        // value is committed before evaluating this exact original condition.
+        let mut latch = None;
+        let latch_goto = format!(r"\s*goto\s+{}\s*;", esc(label));
+        for hit in if_open.find_all(slice(clean, begin, jump.start)) {
+            let start = begin + hit[0].unwrap();
+            let opening = begin + hit[1].unwrap() - 1;
+            let Some(end) = close(clean, opening, '(', ')') else { continue };
+            if fullmatch(&latch_goto, slice(clean, end, jump.end)).is_some() {
+                latch = Some((start, opening, end));
+            }
+        }
+        let Some((start, opening, end)) = latch else { continue };
+        for decl in &flow.locals {
+            let counter = decl.name(part);
+            if integer_abi::scalar(decl.type_(part), &context, arch, &[]) != Some((32, false)) {
+                continue;
+            }
+            let word = re(&format!(r"\b{}\b", esc(counter)));
+            if word.search(slice(clean, opening, end), 0).is_none() {
+                continue;
+            }
+            let updates = re(&format!(r"\b{}\s*\+\+\s*;", esc(counter))).find_all(slice(clean, begin, start));
+            if updates.len() != 1 {
+                continue;
+            }
+            let update = &updates[0];
+            let (lo, hi) = (begin + update[0].unwrap(), begin + update[1].unwrap());
+            let Some(defining) = flow.nodes.iter().position(|n| n.start <= lo && lo < n.end) else { continue };
+            let node = &flow.nodes[defining];
+            if strip(slice(clean, node.start, node.end)) != strip(slice(slice(clean, begin, start), update[0].unwrap(), update[1].unwrap())) {
+                continue;
+            }
+            let empty = BTreeSet::new();
+            let affected = flow.nodes.iter().enumerate().filter(|(_, n)| hi <= n.start && n.start <= start).map(|(i, _)| i);
+            if affected.into_iter().any(|i| !dom.get(&i).unwrap_or(&empty).contains(&defining)) {
+                continue;
+            }
+            let remainder = slice(clean, hi, start);
+            if reserved.search(remainder, 0).is_some() {
+                continue;
+            }
+            let c = esc(counter);
+            let writes = re(&format!(r"\b{c}\s*(?:\+\+|--|(?:<<|>>|[+*/%&|^\-])?=(?!=))|(?:\+\+|--)\s*\b{c}\b"));
+            if writes.search(remainder, 0).is_some() {
+                continue;
+            }
+            let both: Vec<char> = [source, &['\n'][..], header].concat();
+            if macro_define.find_all(&both).iter().any(|m| word.search(slice(&both, m[0].unwrap(), m[1].unwrap()), 0).is_some()) {
+                continue;
+            }
+            let next_value = fresh(source, header, &cs("__repair_row_number"));
+            let mut changes: Vec<(usize, usize, Text)> = vec![
+                (decl.end, decl.end, cat(&[&cs("\n  ")[..], decl.type_(part), &[' '], &next_value[..], &[';']])),
+                (lo, hi, cat(&[&next_value[..], &cs(" = ")[..], counter, &cs(" + 1;")[..]])),
+                (start, start, cat(&[counter, &cs(" = ")[..], &next_value[..], &cs(";\n        ")[..]])),
+            ];
+            for (a, b) in refs(part, decl) {
+                if hi <= a && a < start {
+                    changes.push((a, b, next_value.clone()));
+                }
+            }
+            result.push((true, FAMILIES[1], edit(source, &changes)));
+        }
+    }
+    // Rank whole loop hypotheses, never split edits or infer a match from a line.
+    // Stable sorting preserves broad order when mappings are absent or stale.
+    let mut selected: Vec<(&'static str, Text)> = vec![];
+    let mut broad_backedges = 0;
+    result.sort_by_key(|item| item.0);
+    for (broad, family, text) in result {
+        if mapped_only && broad {
+            continue;
+        }
+        if broad && family == FAMILIES[0] {
+            if broad_backedges >= 2 {
+                continue; // keep counter proposals in the unguided shortlist too
+            }
+            broad_backedges += 1;
+        }
+        if !selected.iter().any(|(f, t)| *f == family && *t == text) {
+            selected.push((family, text));
+        }
+        if selected.len() == LIMIT {
+            break;
+        }
+    }
+    Ok(selected)
 }
 
 /// `copy_setup_applies(asm)`. `None`: a numeric register the Python reads in its own way.
@@ -67,9 +223,80 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "loop_storage_shapes.fresh" => Some(s(&fresh(&text(a[0]), &text(a[1]), &text(a[2])))),
         "loop_storage_shapes.copy_setup_applies" => Some(copy_setup_applies(&text(a[0])).map_or("ni".into(), b)),
         "loop_storage_shapes.variants" => {
-            let Some(r) = variants(&text(a[0])) else { return Some("ni".into()) };
-            Some(list(&r, |(f, t)| tuple(&[s(f), s(t)])))
+            // Python: variants(source, name, header='', arch=None, locations=None, *, mapped_only=False). A Locations
+            // object cannot travel the wire (the caller keeps the Python for it).
+            if a.len() < 2 || a[0] == "none" || a[1] == "none" || a.get(4).map_or(false, |l| *l != "none") {
+                return Some("ni".into());
+            }
+            let header = a.get(2).map_or(vec![], |h| if *h == "none" { vec![] } else { text(h) });
+            let arch = a.get(3).and_then(|x| if *x == "none" { None } else { Some(text(x)) });
+            let mapped_only = a.get(5).map_or(false, |m| *m != "0" && *m != "none");
+            match variants(&text(a[0]), &text(a[1]), &header, arch.as_deref(), mapped_only) {
+                Ok(r) => list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])),
+                Err(_) => "ni".into(),
+            }
+            .into()
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod variant_tests {
+    use super::super::fmt::wire;
+    use super::*;
+
+    fn run(src: &str, mapped_only: bool) -> Vec<(&'static str, String)> {
+        let source: Vec<char> = src.chars().collect();
+        variants(&source, &cs("f"), &[], Some(&cs("mips")), mapped_only)
+            .unwrap()
+            .into_iter()
+            .map(|(f, t)| (f, t.iter().collect()))
+            .collect()
+    }
+
+    #[test]
+    fn a_do_while_becomes_a_labelled_backedge() {
+        let src = "void f(int n) {\n    int i;\n    i = 0;\n    do {\n        g(i);\n        i++;\n    } while (i < n);\n}\n";
+        let out = run(src, false);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].0, "explicit_loop_backedge");
+        assert!(out[0].1.contains("__repair_rows: {"), "{}", out[0].1);
+        assert!(out[0].1.contains("if (i < n) goto __repair_rows;"), "{}", out[0].1);
+        assert!(!out[0].1.contains("do {"));
+    }
+
+    #[test]
+    fn a_loop_body_that_transfers_control_is_left_alone() {
+        let src = "void f(int n) {\n    int i;\n    i = 0;\n    do {\n        if (i > 3) break;\n        i++;\n    } while (i < n);\n}\n";
+        assert!(run(src, false).is_empty());
+    }
+
+    #[test]
+    fn without_mapped_lines_no_broad_offer_is_made_when_mapped_only() {
+        let src = "void f(int n) {\n    int i;\n    i = 0;\n    do {\n        g(i);\n        i++;\n    } while (i < n);\n}\n";
+        assert!(run(src, true).is_empty());
+    }
+
+    #[test]
+    fn the_stem_is_made_fresh_against_the_source() {
+        let src = "void f(int n) {\n    int __repair_rows;\n    int i;\n    i = 0;\n    do {\n        g(i);\n        i++;\n    } while (i < n);\n}\n";
+        let out = run(src, false);
+        assert!(out.is_empty() || out[0].1.contains("__repair_rows_: {"), "{:?}", out);
+    }
+
+    #[test]
+    fn a_label_latch_stages_the_row_number() {
+        let src = "void f(int n) {\n    unsigned int i;\n    i = 0;\nagain:\n    g(i);\n    i++;\n    h(i);\n    if (i < n) goto again;\n}\n";
+        let out = run(src, false);
+        assert!(out.iter().any(|(f, t)| *f == "row_number_staging" && t.contains("__repair_row_number = i + 1;") && t.contains("i = __repair_row_number;")), "{:?}", out);
+    }
+
+    #[test]
+    fn dispatch_declines_a_locations_object_and_answers_none() {
+        let (s, n) = (wire("void f(void) {\n    g();\n}\n"), wire("f"));
+        let plain = dispatch("loop_storage_shapes.variants", &[&s, &n, &wire(""), &wire("mips"), "none"]).unwrap();
+        assert_eq!(plain, "[]");
+        assert_eq!(dispatch("loop_storage_shapes.variants", &[&s, &n, &wire(""), &wire("mips"), "[1]"]).unwrap(), "ni");
     }
 }
