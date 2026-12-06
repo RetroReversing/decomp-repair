@@ -1655,7 +1655,31 @@ pub fn select(singles: &[(i64, String, String)], top: usize, per_family: usize) 
     kept
 }
 
-type Regenerate<'a> = &'a dyn Fn(&str) -> Vec<(String, String)>;
+type Regenerate<'a> = &'a (dyn Fn(&str) -> Vec<(String, String)> + Sync);
+
+/// `items.iter().map(f).collect()`, each item on its own thread: for a few whole generation steps, which share nothing but the
+/// read-only configuration. The results come back in the items' order; a panic is passed on as it would have been in the loop.
+fn in_parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    if items.len() < 2 {
+        return items.iter().map(&f).collect();
+    }
+    // the caller's wire mode is per thread (`fmt::set_raw_utf8`) and changes how module answers decode: each thread takes it over
+    let raw = crate::modules::fmt::set_raw_utf8(false);
+    crate::modules::fmt::set_raw_utf8(raw);
+    std::thread::scope(|scope| {
+        let f = &f;
+        let handles: Vec<_> = items
+            .iter()
+            .map(|item| {
+                scope.spawn(move || {
+                    crate::modules::fmt::set_raw_utf8(raw);
+                    f(item)
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    })
+}
 
 /// `compose` without the row-coverage ranking: `[(label, source)]`, the pairs of the best singles from different families, the
 /// likeliest (lowest summed score) first, at most `budget`, then the second family's repair asked again on the first
@@ -1682,10 +1706,16 @@ pub fn compose(base: &str, singles: &[(i64, String, String)], top: usize, per_fa
     }
     out.sort_by_key(|o| o.0); // stable
     let mut pairs: Vec<(String, String)> = out.into_iter().map(|(_, label, text)| (label, text)).collect();
-    if let Some(regenerate) = regenerate {
+    // The regenerated grandchildren only ever come after the merged pairs, and the list is cut at `budget` once the skipped texts
+    // are gone: when the merged pairs alone fill it, regenerating (a whole generation step per parent) cannot change the answer.
+    let filled = pairs.iter().filter(|(_, text)| !skipped(text)).count() >= budget;
+    if let Some(regenerate) = regenerate.filter(|_| !filled) {
         let wanted: HashSet<&str> = chosen.iter().map(|c| c.1.as_str()).collect();
-        for (_, family_a, child_a) in chosen.iter().take(REGEN_PARENTS) {
-            for (family_b, grandchild) in regenerate(child_a) {
+        let parents: Vec<&(i64, String, String)> = chosen.iter().take(REGEN_PARENTS).collect();
+        // independent generation steps, run at once and read back in the parents' order
+        let regenerated = in_parallel(&parents, |(_, _, child_a)| regenerate(child_a));
+        for ((_, family_a, _), children) in parents.iter().map(|p| *p).zip(regenerated) {
+            for (family_b, grandchild) in children {
                 if &family_b != family_a && wanted.contains(family_b.as_str()) && !seen.contains(&grandchild) {
                     seen.insert(grandchild.clone());
                     pairs.push((format!("{family_a}+{family_b}"), grandchild));
@@ -1721,14 +1751,14 @@ pub fn neutral_frontier<T: Clone + PartialEq>(children: &[(String, T)], width: u
 /// The children of every source of the level, interleaved (`zip_longest` over the sources), in judging order.
 fn level_items(plateau: &mut Plateau, cfg: &Config) {
     let Some((_, frontier, _, _)) = plateau.level.as_ref() else { return };
-    let rows: Vec<Vec<(String, String, Vec<String>)>> = frontier
-        .iter()
-        .map(|(source, trail)| {
-            let mut local = cfg.clone();
-            local.lanes.retain(|l| l == "local" || l == "registry");
-            generate(&local, source, &HashSet::new()).into_iter().map(|(family, child)| (family, child, trail.clone())).collect()
-        })
-        .collect();
+    let mut local = cfg.clone();
+    local.lanes.retain(|l| l == "local" || l == "registry");
+    // Each source's children are a whole generation step (every repair module, about a second on a 300-instruction function), and a
+    // level has up to NEUTRAL_WIDTH sources: generated one after another they kept the lane from handing out anything for several
+    // seconds while its compile slots idled. They are independent, so they run at once; the rows are the same and in the same order.
+    let rows: Vec<Vec<(String, String, Vec<String>)>> = in_parallel(frontier, |(source, trail)| {
+        generate(&local, source, &HashSet::new()).into_iter().map(|(family, child)| (family, child, trail.clone())).collect()
+    });
     let longest = rows.iter().map(|r| r.len()).max().unwrap_or(0);
     let mut items = vec![];
     for index in 0..longest {
@@ -1899,6 +1929,40 @@ impl Searcher {
 
 #[cfg(test)]
 mod layout_followup_tests {
+    #[test]
+    fn in_parallel_keeps_the_items_order() {
+        let items: Vec<u64> = (0..12).collect();
+        let out = in_parallel(&items, |n| {
+            std::thread::sleep(std::time::Duration::from_millis(12 - n));
+            n * 10
+        });
+        assert_eq!(out, items.iter().map(|n| n * 10).collect::<Vec<_>>());
+    }
+
+    /// When the merged pairs fill the budget, `compose` does not regenerate, and its answer is the one regenerating gave.
+    #[test]
+    fn compose_skips_regenerating_when_the_pairs_fill_the_budget() {
+        let base = "a\nb\nc\nd\n";
+        let singles = vec![
+            (1, "x".to_string(), "A\nb\nc\nd\n".to_string()),
+            (2, "y".to_string(), "a\nb\nC\nd\n".to_string()),
+            (3, "z".to_string(), "a\nb\nc\nD\n".to_string()),
+        ];
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let regenerate = |parent: &str| {
+            calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            vec![("y".to_string(), format!("{parent}e\n"))]
+        };
+        let skip = HashSet::new();
+        let full = compose(base, &singles, 3, 1, 3, Some(&regenerate), &skip);
+        assert_eq!(full.len(), 3);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 0);
+        assert_eq!(full, compose(base, &singles, 3, 1, 3, None, &skip));
+        let wider = compose(base, &singles, 3, 1, 10, Some(&regenerate), &skip);
+        assert!(calls.load(std::sync::atomic::Ordering::Relaxed) > 0);
+        assert!(wider.len() > 3 && wider[..3] == full[..]);
+    }
+
     use super::*;
 
     const SOURCE: &str = "extern int g_total;\nint func_80001234(int a) {\n    int i;\n    int sum;\n    sum = 0;\n    for (i = 0; i < a; i++) {\n        sum = sum + i;\n    }\n    g_total = sum;\n    return sum;\n}\n";
