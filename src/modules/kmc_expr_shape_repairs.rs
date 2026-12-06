@@ -47,6 +47,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         "param_tail_copy_split",
         "param_copy_local_elim",
         "indexed_struct_array_addu_flip",
+        "const_global_loop_hoist",
+        "branch_local_ptr_split",
     ],
     needs: &["source", "name"],
     order: 98,
@@ -1933,6 +1935,103 @@ fn run_indexed_struct_array_addu_flip(
     }
 }
 
+// 26. const_global_loop_hoist:
+//     `extern s32 D_XXXXXXXX;` -> `extern const s32 D_XXXXXXXX;` when `D_XXXXXXXX` is read-only
+//     inside the function (lets GCC 2.7.2 `loop.c` hoist its reads/arithmetic via `RTX_UNCHANGING_P`).
+fn run_const_global_loop_hoist(
+    source: &[char],
+    body_start: usize,
+    body_end: usize,
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    let body = text(&source[body_start..body_end]);
+    let src_str = text(source);
+    let mut char_offset = 0usize;
+    for line in src_str.split_inclusive('\n') {
+        let line_len = line.chars().count();
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("extern s32 ") {
+            if let Some(sym) = rest.strip_suffix(';').map(|x| x.trim()) {
+                if is_ident(sym)
+                    && contains_ident(&body, sym)
+                    && !body.contains(&format!("{sym} ="))
+                    && !body.contains(&format!("{sym}="))
+                    && !body.contains(&format!("&{sym}"))
+                {
+                    let nl = if line.ends_with('\n') { "\n" } else { "" };
+                    let rep = format!("extern const s32 {sym};{nl}");
+                    push_unique(
+                        out,
+                        seen,
+                        "const_global_loop_hoist",
+                        replace_span(source, char_offset, char_offset + line_len, &rep),
+                        &mut count,
+                    );
+                }
+            }
+        }
+        char_offset += line_len;
+    }
+}
+
+// 27. branch_local_ptr_split:
+//     `else { p = (void *)...; ... p ... }` -> `else { void *__else_p = (void *)...; ... __else_p ... }`
+fn run_branch_local_ptr_split(
+    source: &[char],
+    clean: &[char],
+    body_start: usize,
+    body_end: usize,
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    let mut i = body_start;
+    while i + 4 < body_end && count < PER_FAMILY_LIMIT {
+        if clean[i] == 'e'
+            && clean[i + 1] == 'l'
+            && clean[i + 2] == 's'
+            && clean[i + 3] == 'e'
+            && (i == body_start || !word(clean[i - 1]))
+            && !word(clean[i + 4])
+        {
+            let brace = skip_ws(clean, i + 4);
+            if brace < body_end && clean[brace] == '{' {
+                if let Some(close_b) = match_delim(clean, brace) {
+                    let block_stmts = simple_statements(clean, brace + 1, close_b);
+                    if let Some(&(first_st, first_en)) = block_stmts.first() {
+                        let first_raw = text(&source[first_st..first_en]);
+                        if let Some((lhs, rhs)) = parse_simple_assign(&first_raw) {
+                            if rhs.starts_with("(void *)") {
+                                let after_block = text(&source[close_b + 1..body_end]);
+                                let rest_block = text(&source[first_en..close_b]);
+                                if contains_ident(&rest_block, lhs)
+                                    && !contains_ident(&after_block, lhs)
+                                {
+                                    let new_rest = replace_all_ident(&rest_block, lhs, "__else_p");
+                                    let rep = format!("void *__else_p = {rhs};{new_rest}");
+                                    push_unique(
+                                        out,
+                                        seen,
+                                        "branch_local_ptr_split",
+                                        replace_span(source, first_st, close_b, &rep),
+                                        &mut count,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
@@ -1968,6 +2067,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     run_param_tail_copy_split(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
     run_param_copy_local_elim(&v.source, body_start, body_end, &stmts, &mut out, &mut seen);
     run_indexed_struct_array_addu_flip(&v.source, &stmts, &mut out, &mut seen);
+    run_const_global_loop_hoist(&v.source, body_start, body_end, &mut out, &mut seen);
+    run_branch_local_ptr_split(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
 
     out
 }
@@ -2200,5 +2301,22 @@ mod tests {
         let out = by_family(src, "indexed_struct_array_addu_flip");
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("->items[j].f"));
+    }
+
+    #[test]
+    fn const_global_loop_hoist_marks_readonly_extern_const() {
+        let src = "extern s32 D_800B3BF0;\ns32 f(s32 n) {\n    return D_800B3BF0 / 2 + n;\n}\n";
+        let out = by_family(src, "const_global_loop_hoist");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("extern const s32 D_800B3BF0;\n"));
+    }
+
+    #[test]
+    fn branch_local_ptr_split_splits_else_void_ptr() {
+        let src = "void f(s32 c, s32 x, s32 *out) {\n    void *p;\n    if (c) {\n        p = (void *)x;\n        *out = *(s32 *)p;\n    } else {\n        p = (void *)x;\n        *out = *(s32 *)p;\n    }\n}\n";
+        let out = by_family(src, "branch_local_ptr_split");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("void *__else_p = (void *)x;"));
+        assert!(out[0].contains("*out = *(s32 *)__else_p;"));
     }
 }
