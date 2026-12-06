@@ -105,13 +105,27 @@ pub fn set_dispatch_stack_mb(mb: usize) {
     DISPATCH_STACK_MB.store(mb, Ordering::Relaxed);
 }
 
+/// Backtracks one regular-expression match may take under the C ABI's `dispatch` entry points (`pyre::STEP_BUDGET`, 5 million, is the
+/// default for the library's own searches). A caller of `dispatch` compares the answer with the Python `re` one, which has no limit:
+/// a repair whose pattern backtracked past 5 million steps answered nothing here and something there (a function with a dozen
+/// whitespace-only lines made `ternary_argument_repairs`' declaration pattern run 6 million). 500 million is a few seconds at the
+/// worst; `DECOMPREPAIR_STEP_BUDGET` overrides it.
+pub const DISPATCH_STEP_BUDGET: u64 = 500_000_000;
+
+fn dispatch_budget() -> u64 {
+    static BUDGET: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *BUDGET.get_or_init(|| std::env::var("DECOMPREPAIR_STEP_BUDGET").ok().and_then(|v| v.parse().ok()).unwrap_or(DISPATCH_STEP_BUDGET))
+}
+
 /// `modules::dispatch`, answered the way the C ABI does (raw UTF-8 mode, a panic is `None`), on a big stack when asked.
 pub fn dispatch_guarded(name: &str, args: &str, scan: bool) -> Option<String> {
     let (name, args) = (name.to_string(), args.to_string());
     let work = move || {
         let parts: Vec<&str> = if args.is_empty() { vec![] } else { args.split('\t').collect() };
         let prev = crate::modules::fmt::set_raw_utf8(true);
+        let steps = crate::pyre::set_step_budget(dispatch_budget());
         let answer = std::panic::catch_unwind(|| if scan { crate::scan_dispatch::dispatch(&name, &parts) } else { crate::modules::dispatch(&name, &parts) });
+        crate::pyre::set_step_budget(steps);
         crate::modules::fmt::set_raw_utf8(prev);
         answer.ok().flatten()
     };
@@ -153,7 +167,9 @@ pub fn dispatch_many(requests: &str, threads: usize) -> String {
                     let Some((name, args)) = calls.get(index) else { break };
                     let parts: Vec<&str> = if args.is_empty() { vec![] } else { args.split('\t').collect() };
                     let prev = crate::modules::fmt::set_raw_utf8(true);
+                    let steps = crate::pyre::set_step_budget(dispatch_budget());
                     let answer = std::panic::catch_unwind(|| crate::modules::dispatch(name, &parts)).ok().flatten();
+                    crate::pyre::set_step_budget(steps);
                     crate::modules::fmt::set_raw_utf8(prev);
                     done.lock().unwrap()[index] = answer;
                 }

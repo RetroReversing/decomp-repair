@@ -20,6 +20,13 @@ pub const STEP_BUDGET: u64 = 5_000_000;
 
 thread_local! {
     static STEPS: Cell<u64> = const { Cell::new(0) };
+    static LIMIT: Cell<u64> = const { Cell::new(STEP_BUDGET) };
+}
+
+/// Sets this thread's budget (default [`STEP_BUDGET`]) and returns the previous one. The C ABI's `dispatch` entry points raise it so
+/// that a repair answers what the Python `re` answers, however long that takes within reason (service.rs, `DISPATCH_STEP_BUDGET`).
+pub fn set_step_budget(steps: u64) -> u64 {
+    LIMIT.with(|l| l.replace(steps))
 }
 
 /// Starts a fresh budget for one top-level match or search (nested lookaround runs share it).
@@ -32,13 +39,13 @@ fn spent() -> bool {
     STEPS.with(|s| {
         let n = s.get() + 1;
         s.set(n);
-        n > STEP_BUDGET
+        n > LIMIT.with(|l| l.get())
     })
 }
 
 /// Whether the last top-level match or search on this thread ran out of steps (and so answered "no match" early).
 pub fn budget_spent() -> bool {
-    STEPS.with(|s| s.get() > STEP_BUDGET)
+    STEPS.with(|s| s.get() > LIMIT.with(|l| l.get()))
 }
 
 pub const IGNORECASE: u32 = 2;
@@ -1464,6 +1471,18 @@ mod tests {
         let p: Vec<char> = p.chars().collect();
         Regex::new(&p, f).unwrap().search(&t.chars().collect::<Vec<_>>(), 0)
     }
+    #[test]
+    fn the_budget_is_per_thread_and_settable() {
+        let text = "a".repeat(12);
+        let before = set_step_budget(10);
+        assert_eq!(before, STEP_BUDGET);
+        assert!(find("(a+)+b", 0, &text).is_none());
+        assert!(budget_spent());
+        assert_eq!(set_step_budget(before), 10);
+        assert!(find("(a+)+b", 0, &text).is_none());
+        assert!(!budget_spent(), "twelve a's take a few thousand steps, well inside the default");
+    }
+
     #[test]
     fn catastrophic_backtracking_gives_up_instead_of_running_for_minutes() {
         // (a+)+b over 40 a's is 2^40 backtracks in CPython; a repair hit this kind of pattern and stalled a whole deep search.
