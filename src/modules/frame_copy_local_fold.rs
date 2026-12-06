@@ -156,7 +156,9 @@ fn declared_once(clean: &[char], name: &str, body: (usize, usize)) -> bool {
 
 /// Whether `clean[from..to]` is straight-line code for the purposes of "the same value is read here".
 fn straight(clean: &[char], from: usize, to: usize) -> bool {
-    !slice(clean, from, to.max(from)).iter().any(|c| matches!(c, '{' | '}' | '?'))
+    // no branches, labels (`:`) or gotos in it, so nothing can jump into or back over the stretch
+    let span = slice(clean, from, to.max(from));
+    !span.iter().any(|c| matches!(c, '{' | '}' | '?' | ':')) && re(r"\bgoto\b").search(span, 0).is_none()
 }
 
 fn push(out: &mut Vec<(Vec<char>, Vec<char>)>, source: &[char], edits: &[Edit]) {
@@ -171,7 +173,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let clean = &part.clean;
     let (from, to) = (part.opening + 1, part.end - 1);
     let body = part.body();
-    if re(r"\b(?:for|goto|asm|__asm__|volatile)\b").search(body, 0).is_some() {
+    if re(r"\b(?:for|asm|__asm__|volatile)\b").search(body, 0).is_some() {
         return vec![];
     }
     let list = assignments(clean, from, to);
@@ -532,6 +534,14 @@ mod tests {
         let src = "void f(u8 *arg0) {\n    void *sp28;\n    void *t;\n    t = arg0 + 0x32C;\n    arg0[1] = 3;\n    sp28 = t;\n    g(t);\n}\n";
         let got = run(src);
         assert!(got.iter().any(|t| t.contains("arg0[1] = 3;\n    sp28 = arg0 + 0x32C;") && t.contains("g(sp28);") && !t.contains("void *t;")), "{got:?}");
+    }
+
+    #[test]
+    fn folds_before_a_goto_loop_but_not_across_one() {
+        let src = "void f(u8 *arg0) {\n    void *sp28;\n    void *t;\n    t = arg0 + 0x33C;\n    sp28 = t;\n    g(t);\n    top: {\n        h(sp28);\n    }\n    if (c) goto top;\n}\n";
+        assert!(run(src).iter().any(|t| t.contains("g(sp28);") && !t.contains("void *t;")));
+        let across = "void f(u8 *arg0) {\n    void *sp28;\n    void *t;\n    t = arg0 + 0x33C;\n    sp28 = t;\n    top: h(t);\n    if (c) goto top;\n}\n";
+        assert!(run(across).iter().all(|t| !t.contains("h(sp28);")));
     }
 
     #[test]

@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "float_inplace_stage",
+  "description": "Float locals written in place, the way KMC GCC 2.7.2 -g code keeps one register per value: a negated product as `v = a * K; v = -v;`, a scaled product as `x = x * g; d = x / K;`, and a two-step subtraction held in a temporary as updates of the local it came from (`v = K2 - v; v = K1 - v;`, the temporary's arms rewritten). Each alone leaves the registers apart; the three together matched a 172-instruction sprite-sequence handler.",
+  "families": [
+    "float_inplace_stage",
+    "float_inplace_stage_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 655,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*-\\s*\\(\\s*(?P<a>@IDENT@)\\s*\\*\\s*(?P<k>[0-9][0-9.]*[fF]?)\\s*\\)\\s*;",
+      "replace": "{lead}{var} = {a} * {k};\n{lead}{var} = -{var};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*\\(?\\s*(?P<s>@IDENT@)\\s*\\*\\s*(?P<g>@IDENT@)\\s*\\)?\\s*;\\s*\\n[ \\t]*(?P=d)\\s*/=\\s*(?P<k>[0-9][0-9.]*[fF]?)\\s*;\\s*\\n[ \\t]*(?P=s)\\s*=\\s*(?P=d)\\s*;",
+      "replace": "{lead}{s} = {s} * {g};\n{lead}{d} = {s} / {k};\n{lead}{s} = {d};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<k1>[0-9][0-9.]*[fF]?)\\s*;\\s*\\n[ \\t]*(?P=t)\\s*-=\\s*\\(\\(\\s*(?P<k2>[0-9][0-9.]*[fF]?)\\s*-\\s*(?P<v>@IDENT@)\\s*\\)\\)\\s*;\\s*\\n[ \\t]*if\\s*\\((?P<c>[^;{}]+)\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<x>[^;{}]+?)\\s*-\\s*(?P=t)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=t)\\s*\\+\\s*(?P<y>[^;{}]+?)\\s*;\\s*\\}",
+      "replace": "{lead}{v} = {k2} - {v};\n{lead}{v} = {k1} - {v};\n{lead}if ({c:strip}) {\n{lead}    {v} = {x:strip} - {v};\n{lead}} else {\n{lead}    {v} = {v} + {y:strip};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_inplace_stage",
+    "each": {
+      "family": "float_inplace_stage_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
