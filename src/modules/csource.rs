@@ -1,6 +1,6 @@
 //! csource.py: find and replace one function in a C or C++ source file (the hub module ~800 others import).
 //! Texts are `&[char]` (Python code points); every index is a code-point offset, as in Python.
-//! Python's `lru_cache`s on `_blank`, `_code_only` and `find` are not reproduced (they are pure: only speed).
+//! Python's `lru_cache`s on `_blank`, `_code_only` and `find` are the shared parse index's entries (`crate::index`).
 //! `ni`/`None` conventions: a function returning `Option<..>` whose doc says "outer `None`" hands over to the Python
 //! for arguments Python reads in its own way (negative slice indexes, a condition nested deeper than 100).
 use super::{cs, escape, rx};
@@ -112,6 +112,10 @@ pub fn sub(re: &Regex, t: &[char], repl: &[char]) -> Vec<char> {
 /// inside them don't count. Mirrors `_COMMENT_OR_STRING.sub(...)`, scanned by hand (alternatives are exclusive on the
 /// first character, so the scan is deterministic).
 pub fn blank(t: &[char]) -> Vec<char> {
+    crate::index::cached(t, "csource.blank", || blank_uncached(t))
+}
+
+fn blank_uncached(t: &[char]) -> Vec<char> {
     let n = t.len();
     let mut out = t.to_vec();
     let mut i = 0;
@@ -172,6 +176,10 @@ pub fn is_stub(code: &[char]) -> bool {
 
 /// `_code_only(text)`: `blank(text)` with preprocessor directive lines (and their `\` continuations) blanked too.
 pub fn code_only(text: &[char]) -> Vec<char> {
+    crate::index::cached(text, "csource.code_only", || code_only_uncached(text))
+}
+
+fn code_only_uncached(text: &[char]) -> Vec<char> {
     let clean = blank(text);
     if !clean.contains(&'#') { return clean; }
     let lines = splitlines_keep(&clean);
@@ -205,8 +213,14 @@ fn attribute_rx() -> &'static Regex {
     RE.get_or_init(|| rx(&[&cs(r"\b(?:__attribute__\s*\(\([^()]*(?:\([^()]*\)[^()]*)*\)\)|__declspec\s*\([^()]*(?:\([^()]*\)[^()]*)*\))")], 0))
 }
 
-/// `find(text, name)`: `(start, end)` of the definition of `name` (or of its asm stub), `None` when absent.
+/// `find(text, name)`: `(start, end)` of the definition of `name` (or of its asm stub), `None` when absent. Kept in the text's
+/// shared index (`crate::index`): a draft pass asks it about the same function from hundreds of repairs, as Python's `lru_cache` did.
 pub fn find(text: &[char], name: &[char]) -> Option<(usize, usize)> {
+    let key: String = std::iter::once("csource.find\u{0}").flat_map(|s| s.chars()).chain(name.iter().copied()).collect();
+    crate::index::cached(text, &key, || find_uncached(text, name))
+}
+
+fn find_uncached(text: &[char], name: &[char]) -> Option<(usize, usize)> {
     static HASHDIR: OnceLock<Regex> = OnceLock::new();
     static KW: OnceLock<Regex> = OnceLock::new();
     static PREV: OnceLock<Regex> = OnceLock::new();

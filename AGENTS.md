@@ -22,6 +22,10 @@ Add `--offline` when there is no network. Run one cargo command at a time: a rel
 - Comments say why, often citing the case that motivated a rule. Describe a game by its kind ("a PS2 game with 3,000
   functions"), never by its title.
 - No game data in the repository: no ROMs, executables, extracted code or assets. Tests use small made-up C.
+- Work out what a repair needs from the function text through the shared parse index (`src/index.rs`): `csource::find`,
+  `blank`, `code_only` and `integer_repair_support::view` already answer from it, and anything else derived only from the
+  text (and named arguments) goes in with `index::cached(text, "module.what\0args", ...)`, so a pass computes it once
+  instead of once per repair. The goal is that repairs read one shared parse rather than each re-scanning the text.
 - Every behaviour change gets a test: a unit test in the module, or a case in an integration test.
 - A change that alters an answer the golden corpus records is a deliberate change: say so, and regenerate the affected
   corpus lines as `tests/golden/README.md` describes. An accidental difference is a bug.

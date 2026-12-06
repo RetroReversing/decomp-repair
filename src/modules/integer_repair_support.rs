@@ -47,6 +47,11 @@ impl View {
 /// `view(source, name)`: the function's `View`, `None` when it is absent, has no plain body, contains `#` in its body,
 /// or the file has C++ markers (`::`, `class`, `template`, `namespace`).
 pub fn view(source: &[char], name: &[char]) -> Option<View> {
+    let key: String = std::iter::once("integer_repair_support.view\u{0}").flat_map(|s| s.chars()).chain(name.iter().copied()).collect();
+    crate::index::cached(source, &key, || view_uncached(source, name))
+}
+
+fn view_uncached(source: &[char], name: &[char]) -> Option<View> {
     let span_ = find(source, name)?;
     let clean = blank(source);
     let region = slice(&clean, span_.0, span_.1);
