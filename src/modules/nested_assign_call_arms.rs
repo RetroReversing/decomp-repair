@@ -177,6 +177,18 @@ fn contains(t: &[char], needle: &[char]) -> bool {
 
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
+    variants_with(source, name, NUM, FAMILY, false)
+}
+
+/// The same tree of `if`s with another literal pattern and family name (`float_select_call_arms` passes float
+/// literals). `loose_declarations`: a declaration line may declare other names too (`f32 s, t, r;`).
+pub(crate) fn variants_with(
+    source: &[char],
+    name: &[char],
+    num: &str,
+    family: &str,
+    loose_declarations: bool,
+) -> Option<Vec<(String, Text)>> {
     let Some(span) = find(source, name) else { return Some(vec![]) };
     let clean = blank(source);
     let clean = &clean[..];
@@ -194,6 +206,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let call_re = re(&format!(r"({IDENT}\s*\()([^;{{}}]*)\)\s*;\Z"));
     let ident_re = re(&format!(r"(?<![\w.>&])({IDENT})(?!\s*\()"));
     let spacing = re(r"[ \t]*");
+    let loose_decl = re(r"[ \t]*(?!return\b|goto\b|case\b|else\b|do\b)[A-Za-z_][\w \t]*[ \t*]+[\w \t,*]*;");
     for raw in opens {
         let block_open = if raw == opening { raw } else { opening + 1 + raw };
         let Some(block_close) = close(clean, block_open, '{', '}').filter(|e| *e != 0) else { continue };
@@ -224,7 +237,9 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
                         continue;
                     }
                     let line_start = clean[..at].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1);
-                    if decl_re.match_at(&clean[line_start..], 0).is_none() {
+                    let declared = decl_re.match_at(&clean[line_start..], 0).is_some()
+                        || (loose_declarations && loose_decl.match_at(&clean[line_start..], 0).is_some());
+                    if !declared {
                         outside = true;
                         break;
                     }
@@ -232,7 +247,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
                 if outside {
                     continue;
                 }
-                let assign = re(&format!(r"{vs}\s*=(?!=)\s*({NUM})\s*;"));
+                let assign = re(&format!(r"{vs}\s*=(?!=)\s*({num})\s*;"));
                 let parser = Parser { source, clean, assign };
                 let Some((node, node_end)) = parser.branch(a) else { continue };
                 if node_end != b {
@@ -275,7 +290,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
                     text.extend(body);
                     text.extend(&source[d..]);
                     if text != source && !out.iter().any(|(_, t)| *t == text) {
-                        out.push((FAMILY.to_string(), text));
+                        out.push((family.to_string(), text));
                     }
                 }
             }
