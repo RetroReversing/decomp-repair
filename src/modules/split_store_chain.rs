@@ -124,7 +124,13 @@ struct Parsed {
 }
 type Line = (usize, usize, Option<Parsed>);
 
+/// Kept in the source's shared index: each of the module's five shapes reads the same function's statements.
 fn statements(source: &[char], name: &[char]) -> R<Vec<Line>> {
+    let key: String = "split_store_chain.statements\u{0}".chars().chain(name.iter().copied()).collect();
+    crate::index::cached(source, &key, || statements_uncached(source, name))
+}
+
+fn statements_uncached(source: &[char], name: &[char]) -> R<Vec<Line>> {
     let Some(span) = find(source, name) else { return Ok(vec![]) };
     let clean = blank(source);
     if re_m(r"\bvolatile\b|(?m:^\s*#)").search(slice(&clean, span.0, span.1), 0).is_some() {

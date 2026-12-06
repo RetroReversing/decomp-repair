@@ -51,7 +51,17 @@ fn find_nl(t: &[char], from: usize) -> Option<usize> {
 }
 
 /// `lines(part, source)`: the body's lines, from the line after `{` to the line before the closing `}`.
+/// Kept in the source's shared index when `part` is that source's own view (its `clean` is then `blank(source)`): the ~30 repairs
+/// built on the line scan read the same function's lines.
 pub fn lines(part: &View, source: &[char]) -> Vec<Line> {
+    if part.source[..] != *source || part.clean != super::csource::blank(source) {
+        return lines_uncached(part, source);
+    }
+    let key = format!("line_scan.lines\u{0}{}\u{0}{}", part.opening, part.end);
+    crate::index::cached(source, &key, || lines_uncached(part, source))
+}
+
+fn lines_uncached(part: &View, source: &[char]) -> Vec<Line> {
     let mut result = vec![];
     let mut pos = find_nl(source, part.opening).map_or(0, |p| p + 1);
     let stop = part.end.wrapping_sub(1);
@@ -83,6 +93,11 @@ const ELSE: &str = r"(?P<indent>[ \t]*)\}[ \t]*(?P<else>else\b.*)";
 /// `relaid(source, name)`: the source with the function's trailing braces on lines of their own, the layout the line
 /// scan reads; a source already in that layout comes back unchanged.
 pub fn relaid(source: &[char], name: &[char]) -> Text {
+    let key: String = "line_scan.relaid\u{0}".chars().chain(name.iter().copied()).collect();
+    crate::index::cached(source, &key, || relaid_uncached(source, name))
+}
+
+fn relaid_uncached(source: &[char], name: &[char]) -> Text {
     let Some(part) = view(source, name) else { return source.to_vec() };
     let Some(p) = find_nl(source, part.opening) else { return source.to_vec() };
     let mut pos = p + 1;
@@ -247,6 +262,11 @@ fn split_ws(t: &[char]) -> Vec<&[char]> {
 /// `layout(source, name)`: the function with every statement on a line of its own and every brace on its own line, or
 /// `None` (no change, no plain function, or a comment, string or `#` in the body).
 pub fn layout(source: &[char], name: &[char]) -> Option<Text> {
+    let key: String = "line_scan.layout\u{0}".chars().chain(name.iter().copied()).collect();
+    crate::index::cached(source, &key, || layout_uncached(source, name))
+}
+
+fn layout_uncached(source: &[char], name: &[char]) -> Option<Text> {
     let part = view(source, name)?;
     let body = slice(source, part.opening + 1, part.end - 1);
     if body != slice(&part.clean, part.opening + 1, part.end - 1) || body.contains(&'#') {
@@ -316,6 +336,11 @@ pub fn layout(source: &[char], name: &[char]) -> Option<Text> {
 
 /// `packed(source, name)`: true when a line of the function holds two statements, or a brace beside a statement.
 pub fn packed(source: &[char], name: &[char]) -> bool {
+    let key: String = "line_scan.packed\u{0}".chars().chain(name.iter().copied()).collect();
+    crate::index::cached(source, &key, || packed_uncached(source, name))
+}
+
+fn packed_uncached(source: &[char], name: &[char]) -> bool {
     let Some(part) = view(source, name) else { return false };
     let paren = re(r"\([^()]*(?:\([^()]*\)[^()]*)*\)");
     for line in lines(&part, source) {

@@ -12,6 +12,27 @@ pub fn set_raw_utf8(enabled: bool) -> bool {
     RAW_UTF8.with(|c| c.replace(enabled))
 }
 
+thread_local! {
+    static DECODED: std::cell::RefCell<Vec<(String, std::rc::Rc<Vec<char>>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// `unescape_utf8(raw)`, kept for the last few long texts this thread decoded (most recent first).
+fn decoded(raw: &str) -> Vec<char> {
+    DECODED.with(|cell| {
+        let mut list = cell.borrow_mut();
+        if let Some(at) = list.iter().position(|(k, _)| k.len() == raw.len() && k == raw) {
+            let hit = list.remove(at);
+            let out = (*hit.1).clone();
+            list.insert(0, hit);
+            return out;
+        }
+        let made = std::rc::Rc::new(unescape_utf8(raw));
+        list.insert(0, (raw.to_string(), std::rc::Rc::clone(&made)));
+        list.truncate(8);
+        (*made).clone()
+    })
+}
+
 fn unescape_utf8(raw: &str) -> Vec<char> {
     let mut out = Vec::with_capacity(raw.len());
     let mut chars = raw.chars();
@@ -66,6 +87,10 @@ fn escape_utf8(v: &[char]) -> String {
 
 pub fn text(a: &str) -> Vec<char> {
     if let Some(raw) = a.strip_prefix("u:") {
+        // A batch hands every repair the same source and header: decode each long one once per thread.
+        if raw.len() >= 1024 {
+            return decoded(raw);
+        }
         return unescape_utf8(raw);
     }
     if a == "-" {

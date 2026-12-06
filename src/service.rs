@@ -355,14 +355,31 @@ fn context_of(fields: &Value) -> Result<Context, String> {
 }
 
 fn run_one(request: &Value) -> Value {
+    run_shared(request, &[])
+}
+
+/// `run_one`, where a request's `context` may be the index of one of `shared` (a batch's contexts, given once for all the
+/// repairs that run on them) instead of an object of its own.
+fn run_shared(request: &Value, shared: &[Result<Context, String>]) -> Value {
     let tag = request.get("tag").cloned();
     let fail = |kind: &str, message: String| answer(&tag, vec![("error".into(), Value::str(message)), ("kind".into(), Value::str(kind))]);
     let Some(module) = request.get("module").and_then(Value::as_str) else { return fail("request", "a request needs a string `module`".into()) };
-    let ctx = match context_of(request.get("context").unwrap_or(&Value::Map(vec![]))) {
-        Ok(ctx) => ctx,
-        Err(message) => return fail("request", message),
+    let own;
+    let ctx = match request.get("context") {
+        Some(Value::Int(at)) => match usize::try_from(*at).ok().and_then(|at| shared.get(at)) {
+            Some(Ok(ctx)) => ctx,
+            Some(Err(message)) => return fail("request", message.clone()),
+            None => return fail("request", format!("no shared context {at}")),
+        },
+        other => match context_of(other.unwrap_or(&Value::Map(vec![]))) {
+            Ok(ctx) => {
+                own = ctx;
+                &own
+            }
+            Err(message) => return fail("request", message),
+        },
     };
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| registry::run(module, &ctx))) {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| registry::run(module, ctx))) {
         Ok(Ok(children)) => {
             let children = children.into_iter().map(|(family, source)| Value::Map(vec![("family".into(), Value::str(family)), ("source".into(), Value::str(source))])).collect();
             answer(&tag, vec![("children".into(), Value::List(children))])
@@ -389,12 +406,26 @@ pub fn run_json(request: &str) -> String {
     }
 }
 
-/// Many `run_json` requests (a JSON array), answered in order on up to `threads` workers (0: one per core): all the repairs of a
-/// pass over one function, or one pass over many functions, in a single call.
+/// Many `run_json` requests, answered in order on up to `threads` workers (0: one per core): all the repairs of a pass over one
+/// function, or one pass over many functions, in a single call. `requests` is a JSON array of requests, or an object
+/// `{"contexts": [context, ...], "requests": [...]}` whose requests name their context by its index (`"context": 0`): a pass
+/// hands every repair the same source and header, and sending, parsing and encoding them once instead of once per repair is
+/// most of what the batch costs besides the repairs themselves.
 pub fn run_many_json(requests: &str, threads: usize) -> String {
-    let Some(Value::List(list)) = Value::from_json(requests) else {
-        return Value::Map(vec![("error".into(), Value::str("the requests are a JSON array of objects")), ("kind".into(), Value::str("request"))]).to_json(None);
+    let parsed = Value::from_json(requests);
+    let (list, shared): (Vec<Value>, Vec<Result<Context, String>>) = match parsed {
+        Some(Value::List(list)) => (list, vec![]),
+        Some(Value::Map(mut fields)) => {
+            let take = |fields: &mut Vec<(String, Value)>, key: &str| fields.iter().position(|(k, _)| k == key).map(|at| fields.remove(at).1);
+            match (take(&mut fields, "requests"), take(&mut fields, "contexts")) {
+                (Some(Value::List(list)), Some(Value::List(contexts))) => (list, contexts.iter().map(context_of).collect()),
+                (Some(Value::List(list)), None) => (list, vec![]),
+                _ => return Value::Map(vec![("error".into(), Value::str("`requests` is an array and `contexts` an array of objects")), ("kind".into(), Value::str("request"))]).to_json(None),
+            }
+        }
+        _ => return Value::Map(vec![("error".into(), Value::str("the requests are a JSON array of objects")), ("kind".into(), Value::str("request"))]).to_json(None),
     };
+    let shared = Arc::new(shared);
     let count = list.len();
     let drivers = (if threads == 0 { cores() } else { threads }).min(count).max(1);
     let list = Arc::new(list);
@@ -404,12 +435,12 @@ pub fn run_many_json(requests: &str, threads: usize) -> String {
     pool().ensure(drivers);
     let mut started = 0;
     for _ in 0..drivers {
-        let (list, next, done, finished) = (Arc::clone(&list), Arc::clone(&next), Arc::clone(&done), finished.clone());
+        let (list, next, done, finished, shared) = (Arc::clone(&list), Arc::clone(&next), Arc::clone(&done), finished.clone(), Arc::clone(&shared));
         started += pool().submit(Box::new(move || {
             loop {
                 let index = next.fetch_add(1, Ordering::Relaxed);
                 let Some(request) = list.get(index) else { break };
-                let result = run_one(request);
+                let result = run_shared(request, &shared);
                 done.lock().unwrap()[index] = Some(result);
             }
             let _ = finished.send(());

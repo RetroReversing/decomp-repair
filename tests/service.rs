@@ -220,6 +220,43 @@ fn run_many_json_equals_one_by_one_and_keeps_the_order() {
     }
 }
 
+/// The shared-context form (`{"contexts", "requests"}`, each request naming its context by index) answers exactly as the same
+/// requests carrying their own contexts; a missing index is a `request` error for that request alone.
+#[test]
+fn run_many_json_with_shared_contexts_answers_like_own_contexts() {
+    let cases = run_requests();
+    let requests: Vec<Value> = cases.iter().map(|(r, _)| r.clone()).collect();
+    let mut contexts: Vec<Value> = vec![];
+    let mut shared: Vec<Value> = vec![];
+    for r in &requests {
+        let ctx = r.get("context").cloned().unwrap_or(Value::Map(vec![]));
+        let at = match contexts.iter().position(|c| *c == ctx) {
+            Some(at) => at,
+            None => {
+                contexts.push(ctx);
+                contexts.len() - 1
+            }
+        };
+        let Value::Map(fields) = r else { panic!() };
+        let fields = fields.iter().map(|(k, v)| (k.clone(), if k == "context" { Value::Int(at as i64) } else { v.clone() })).collect();
+        shared.push(Value::Map(fields));
+    }
+    shared.push(Value::from_json(r#"{"module": "clean_rewrite", "context": 999}"#).unwrap());
+    let text = Value::Map(vec![("contexts".into(), Value::List(contexts)), ("requests".into(), Value::List(shared))]).to_json(None);
+    for threads in [1usize, 4] {
+        let mut len = 0usize;
+        let ptr = unsafe { decomprepair_run_many_json(text.as_ptr(), text.len(), threads, &mut len) };
+        let raw = String::from_utf8(unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec()).unwrap();
+        unsafe { decomprepair_free(ptr, len) };
+        let Some(Value::List(batch)) = Value::from_json(&raw) else { panic!("{raw}") };
+        assert_eq!(batch.len(), requests.len() + 1);
+        for (i, (b, r)) in batch.iter().zip(&requests).enumerate() {
+            assert_eq!(b, &run_one_call(r), "threads={threads} case {i}");
+        }
+        assert_eq!(batch.last().unwrap().get("kind").and_then(Value::as_str), Some("request"));
+    }
+}
+
 #[test]
 fn run_json_names_why_it_did_not_answer() {
     let unknown = run_one_call(&Value::from_json(r#"{"module": "no_such_repair", "context": {"source": "x", "name": "f"}}"#).unwrap());
