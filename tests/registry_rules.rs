@@ -7,6 +7,7 @@ fn the_shipped_rules_are_declared_beside_the_modules() {
     let rules: Vec<&str> = all.iter().filter(|r| r.rule).map(|r| r.module.as_str()).collect();
     assert!(rules.contains(&"rule:abs_idiom"), "{rules:?}");
     assert!(rules.contains(&"rule:struct_field_copy_fold"), "{rules:?}");
+    assert!(rules.contains(&"rule:float_inplace_stage"), "{rules:?}");
     assert!(all.iter().filter(|r| !r.rule).count() >= 1487, "every module repair is still listed");
     let abs = registry::get("rule:abs_idiom").unwrap();
     assert_eq!(abs.families, ["abs_idiom", "abs_idiom_one"]);
