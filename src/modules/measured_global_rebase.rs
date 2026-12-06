@@ -150,8 +150,13 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "measured_global_rebase.variants" => {
+            // The corpus's shape ends `table, present flag`; the app's sends the Python signature's `resolve` alone (`none`, or the table).
+            let shaped = a.len() > 5;
+            if a.len() < 5 || a[..4].iter().any(|x| *x == "none") || (shaped && a[4] == "none") {
+                return Some("ni".into());
+            }
             let rows: Vec<Text> = items(a[3]).into_iter().map(|row| text(items(row)[1])).collect();
-            let table: Vec<(Text, i128)> = items(a[4])
+            let table: Vec<(Text, i128)> = if a[4] == "none" { vec![] } else { items(a[4]) }
                 .into_iter()
                 .map(|p| {
                     let it = items(p);
@@ -159,12 +164,29 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
                 })
                 .collect();
             let resolver = |sym: &[char]| table.iter().find(|(k, _)| k == sym).map(|(_, v)| *v);
-            let resolve: Option<&dyn Fn(&[char]) -> Option<i128>> = if a[5] == "1" { Some(&resolver) } else { None };
+            let present = if shaped { a[5] == "1" } else { a[4] != "none" };
+            let resolve: Option<&dyn Fn(&[char]) -> Option<i128>> = if present { Some(&resolver) } else { None };
             Some(
                 variants(&text(a[0]), &text(a[1]), &text(a[2]), &rows, resolve)
                     .map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)]))),
             )
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::fmt::wire;
+    use super::dispatch;
+
+    /// The app sends the Python signature's `resolve` alone: `none` is `resolve=None`, as the corpus's `[]` table with flag 0 is.
+    #[test]
+    fn the_apps_shape_without_a_symbol_table_is_answered() {
+        let (src, name, header) = (wire("void f(void) {}"), wire("f"), wire(""));
+        let app = dispatch("measured_global_rebase.variants", &[&src, &name, &header, "[]", "none"]).unwrap();
+        let corpus = dispatch("measured_global_rebase.variants", &[&src, &name, &header, "[]", "[]", "0"]).unwrap();
+        assert_ne!(app, "ni");
+        assert_eq!(app, corpus);
     }
 }
