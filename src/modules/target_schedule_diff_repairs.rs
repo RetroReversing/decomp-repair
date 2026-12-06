@@ -109,7 +109,7 @@ fn moved(line: &str) -> Option<(String, String)> {
 }
 
 /// measured_mips_repairs._value: the register a line sets to a constant, and the constant.
-fn value(line: &str) -> Result<Option<(String, i128)>, ()> {
+pub(crate) fn value(line: &str) -> Result<Option<(String, i128)>, ()> {
     if let Some(m) = fm(&format!(r"(addiu|ori)\s+({REG}),\s*\$zero,\s*({NUM})"), line) {
         let number = if m.g(1) == "addiu" { sext16(&m.g(3)) } else { int(&m.g(3)) };
         return number.map(|n| Some((m.g(2), n))).ok_or(());
@@ -222,7 +222,7 @@ fn clamp_fallback(rows: &[Row]) -> Option<BTreeSet<i128>> {
 }
 
 /// `_branch`: an equality branch with its implicit `$zero` spelled out.
-fn branch(text: &str) -> (String, Vec<String>) {
+pub(crate) fn branch(text: &str) -> (String, Vec<String>) {
     let (op, args) = text.split_once(' ').unwrap_or((text, ""));
     let mut operands: Vec<String> = args.split(',').map(|part| part.trim().to_string()).collect();
     let op = match op { "beqz" => "beq", "bnez" => "bne", "beqzl" => "beql", "bnezl" => "bnel", other => other }.to_string();
