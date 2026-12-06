@@ -33,6 +33,7 @@
 //! the declared repairs, in this crate's module order.
 use crate::modules::difflib::Matcher;
 use crate::modules::layout_frontiers;
+use crate::search_feedback::{Feedback, Waiting};
 use crate::search_rows::{self, Row};
 use crate::propose::{hash64, propose_excluding, Given};
 use crate::registry::{self, Context};
@@ -129,6 +130,10 @@ pub struct Config {
     pub frontier_rows: bool,
     /// With `frontier_rows`: pin the numeric beam's two first slots, and let the structural slots fill the rest (default).
     pub frontier_numeric_first: bool,
+    /// Learn from what each candidate compiled to (`search_feedback`, the Python's `Feedback.order`): the caller gives every report an
+    /// `output` token, and a family whose children leave their parent's output unchanged has its remaining siblings deferred. Off
+    /// by default; without tokens it changes nothing. Not used by the `all_repairs` profile (the Python skips it there too).
+    pub feedback: bool,
     /// Earlier attempts of the function whose layout may be borrowed (`layout_frontiers.saved`: at most 32 private attempts, read by the caller).
     pub saved_layouts: Vec<String>,
 }
@@ -151,6 +156,7 @@ impl Config {
             frontier_rows: true,
             frontier_numeric_first: true,
             saved_layouts: vec![],
+            feedback: false,
         }
     }
 
@@ -213,6 +219,7 @@ impl Config {
         }
         config.frontier_rows = value.get("frontier_rows").and_then(Value::as_bool).unwrap_or(true);
         config.frontier_numeric_first = value.get("frontier_numeric_first").and_then(Value::as_bool).unwrap_or(true);
+        config.feedback = value.get("feedback").and_then(Value::as_bool).unwrap_or(false);
         if let Some(Value::List(layouts)) = value.get("layouts") {
             config.saved_layouts = layouts.iter().filter_map(|l| l.as_str().map(String::from)).collect();
         }
@@ -275,6 +282,8 @@ pub struct Stats {
     pub reason: String,
     /// candidates left for the hand-off lanes
     pub handoff_budget: usize,
+    /// `repair_effects.summary` when `Config::feedback` is on: how the judged candidates' outputs compared with their parents'
+    pub feedback: Option<crate::search_feedback::Summary>,
 }
 
 #[derive(Clone, Debug)]
@@ -363,7 +372,10 @@ pub struct Searcher {
     /// the ids handed out and not yet applied, oldest first; their reports are applied in this order
     order: VecDeque<u64>,
     /// reports that have come in and wait for their turn
-    arrived: HashMap<u64, (Option<i64>, bool, Option<Vec<Row>>)>,
+    arrived: HashMap<u64, (Option<i64>, bool, Option<Vec<Row>>, Option<String>)>,
+    /// `search_feedback`: what the judged candidates compiled to (when `Config::feedback`), and whether the queues need ordering again
+    fb: Option<Feedback>,
+    fb_dirty: bool,
     /// the judge's difference rows of the candidates judged so far (what the row readers rank with), by candidate id
     rows: HashMap<u64, Vec<Row>>,
     /// the rows of the source the search is expanding
@@ -406,6 +418,7 @@ impl Searcher {
         let source = cfg.given.source.clone();
         let id = hash64(&source);
         let limit = cfg.max_candidates;
+        let fb = (cfg.feedback && !cfg.all_repairs()).then(Feedback::default);
         let mut searcher = Searcher {
             phase: Phase::Baseline,
             seen: HashSet::from([id]),
@@ -424,6 +437,8 @@ impl Searcher {
             pending: HashMap::new(),
             order: VecDeque::new(),
             arrived: HashMap::new(),
+            fb,
+            fb_dirty: false,
             rows: HashMap::new(),
             root_rows: None,
             weak_limits: HashMap::new(),
@@ -499,6 +514,7 @@ impl Searcher {
             best_score: self.best.map(|b| b.1),
             reason: self.reason.clone(),
             handoff_budget: self.limit.saturating_sub(self.tested),
+            feedback: self.fb.as_ref().map(Feedback::summary),
         }
     }
 
@@ -657,6 +673,7 @@ impl Searcher {
                 self.need_expand = false;
                 self.expand_root();
             }
+            self.feedback_order();
             if let Some(item) = self.head.pop_front() {
                 if self.seen.contains(&item.id) || self.weak_spent(&item) {
                     continue;
@@ -805,6 +822,28 @@ impl Searcher {
             }
         }
         self.singles.clear();
+        self.fb_dirty = true;
+    }
+
+    /// `Feedback.order` on the candidates waiting for this source (`Search.local_repairs` orders its queue each time a trial or a new
+    /// batch of choices makes it dirty): the singles and the rest are ordered separately, so the singles still come first, and then
+    /// `guarded_first` puts the guarded families ahead again, as the Python does after `order`.
+    fn feedback_order(&mut self) {
+        if !self.fb_dirty {
+            return;
+        }
+        self.fb_dirty = false;
+        let Some(feedback) = self.fb.as_ref() else { return };
+        for queue in [&mut self.head, &mut self.tail] {
+            if queue.len() < 2 {
+                continue;
+            }
+            let waiting: Vec<Waiting> = queue.iter().map(|item| Waiting { parent: item.parent.unwrap_or(self.root.id), family: item.family.clone() }).collect();
+            let mut items: Vec<Option<Item>> = queue.drain(..).map(Some).collect();
+            let mut ordered: Vec<Item> = feedback.order(&waiting).into_iter().filter_map(|i| items[i].take()).collect();
+            ordered.sort_by_key(|item| GUARDED.iter().position(|g| *g == item.family).unwrap_or(GUARDED.len()));
+            queue.extend(ordered);
+        }
     }
 
     /// `pair_search.compose` on the singles judged so far: the pairs go in front of the rest of the source's candidates.
@@ -830,6 +869,7 @@ impl Searcher {
             let mut path = root.path.clone();
             path.push(family.clone());
             self.head.push_back(Item { family, source, id, parent: Some(root.id), path, single: true, epoch: self.epoch, kind: Kind::Local });
+            self.fb_dirty = true;
             any = true;
         }
         any
@@ -937,10 +977,16 @@ impl Searcher {
     /// `report` with the judge's difference rows of the candidate (`[marker, target, candidate]` per instruction): the search ranks
     /// its next candidates by what the difference says (`search_rows`). A report without rows is as before.
     pub fn report_rows(&mut self, id: u64, score: Option<i64>, matched: bool, rows: Option<Vec<Row>>) {
+        self.report_output(id, score, matched, rows, None);
+    }
+
+    /// `report_rows` with the candidate's output token: an opaque fingerprint of what it compiled to, compared for equality only
+    /// (`Config::feedback`). None: unknown, as when the judge could not say.
+    pub fn report_output(&mut self, id: u64, score: Option<i64>, matched: bool, rows: Option<Vec<Row>>, output: Option<String>) {
         if !self.pending.contains_key(&id) || self.arrived.contains_key(&id) {
             return;
         }
-        self.arrived.insert(id, (score, matched, rows));
+        self.arrived.insert(id, (score, matched, rows, output));
         // With the window full, the next thing `next_batch` does is apply the oldest report, so it is applied here and `best()` is
         // current; otherwise the report waits for `next_batch`, which applies it at the point the strategy needs it, whenever it came.
         while self.order.len() >= self.cfg.window.max(1) && self.commit_front() {}
@@ -950,15 +996,28 @@ impl Searcher {
     /// candidates are proposed from the state after exactly the reports the window demands, so arrival order changes nothing.
     fn commit_front(&mut self) -> bool {
         let Some(&id) = self.order.front() else { return false };
-        let Some((score, matched, rows)) = self.arrived.remove(&id) else { return false };
+        let Some((score, matched, rows, output)) = self.arrived.remove(&id) else { return false };
         self.order.pop_front();
-        self.apply_report(id, score, matched, rows);
+        self.apply_report(id, score, matched, rows, output);
         true
     }
 
-    fn apply_report(&mut self, id: u64, score: Option<i64>, matched: bool, rows: Option<Vec<Row>>) {
+    fn apply_report(&mut self, id: u64, score: Option<i64>, matched: bool, rows: Option<Vec<Row>>, output: Option<String>) {
         let Some(item) = self.pending.remove(&id) else { return };
         let current = item.epoch == self.epoch;
+        if let Some(feedback) = self.fb.as_mut() {
+            // `Feedback.record` after every trial of a local source (a compile failure included): the baseline is the root's proof
+            let measured = if matched { Some(0) } else { score };
+            match (item.kind, item.parent) {
+                (Kind::Baseline, _) => feedback.set_root(id, measured, rows.clone(), output.clone()),
+                (Kind::Local, Some(parent)) => {
+                    let parent_path = item.path[..item.path.len().saturating_sub(1)].to_vec();
+                    feedback.record(parent, id, &item.family, &parent_path, measured, rows.as_deref(), output.as_deref(), false);
+                    self.fb_dirty = true;
+                }
+                _ => {}
+            }
+        }
         if item.single && current && self.head_out > 0 {
             self.head_out -= 1;
         }
@@ -1750,6 +1809,33 @@ pub fn stats_value(stats: &Stats) -> Value {
         ("reason".into(), Value::str(&*stats.reason)),
         ("handoff_budget".into(), int(stats.handoff_budget)),
     ])
+    .with_feedback(stats)
+}
+
+trait WithFeedback {
+    fn with_feedback(self, stats: &Stats) -> Value;
+}
+
+impl WithFeedback for Value {
+    /// `output_feedback`: the five counts of `repair_effects.summary`, present only when the search learns from outputs.
+    fn with_feedback(self, stats: &Stats) -> Value {
+        match (self, stats.feedback) {
+            (Value::Map(mut entries), Some(summary)) => {
+                entries.push((
+                    "output_feedback".into(),
+                    Value::Map(vec![
+                        ("identical".into(), Value::Int(summary.identical)),
+                        ("changed_improved".into(), Value::Int(summary.changed_improved)),
+                        ("changed_unimproved".into(), Value::Int(summary.changed_unimproved)),
+                        ("changed_unknown_score".into(), Value::Int(summary.changed_unknown_score)),
+                        ("unknown".into(), Value::Int(summary.unknown)),
+                    ]),
+                ));
+                Value::Map(entries)
+            }
+            (other, _) => other,
+        }
+    }
 }
 
 pub fn candidate_value(candidate: &Candidate) -> Value {
@@ -1792,8 +1878,9 @@ impl Searcher {
             let score = report.get("score").and_then(Value::as_int);
             let matched = report.get("matched").and_then(Value::as_bool).unwrap_or(false);
             let rows = report.get("rows").and_then(search_rows::rows_from_value);
+            let output = report.get("output").and_then(Value::as_str).map(String::from);
             match id {
-                Some(id) if self.pending.contains_key(&id) => self.report_rows(id, score, matched, rows),
+                Some(id) if self.pending.contains_key(&id) => self.report_output(id, score, matched, rows, output),
                 _ => unknown += 1,
             }
         }

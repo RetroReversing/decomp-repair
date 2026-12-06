@@ -567,3 +567,82 @@ fn the_structural_frontier_is_the_default_and_only_changes_what_a_report_with_ro
     assert!(first.0.len() > 5);
     assert_eq!(first, run());
 }
+
+/// What a toy judge says a candidate compiled to: a candidate that scores like another compiled to the same thing, so a family whose
+/// children keep their parent's score is a family whose children leave the output unchanged.
+fn toy_output(target: &str, source: &str) -> String {
+    format!("s{}", score_against(target, source))
+}
+
+/// `drive_shuffled`, with the judge's output token in every report.
+fn drive_shuffled_outputs(cfg: Config, target: &str, seed: u64) -> (Vec<u64>, Option<(u64, i64)>, usize) {
+    let mut searcher = Searcher::new(cfg);
+    let mut rng = Lcg(seed);
+    let mut order = vec![];
+    let mut inflight: Vec<(u64, String)> = vec![];
+    let mut guard = 0;
+    while guard < 5000 {
+        guard += 1;
+        if !searcher.done() {
+            for candidate in searcher.next_batch(1 + rng.next(6)) {
+                order.push(candidate.id);
+                inflight.push((candidate.id, candidate.source));
+            }
+        }
+        if inflight.is_empty() {
+            if searcher.done() {
+                break;
+            }
+            continue;
+        }
+        for _ in 0..1 + rng.next(inflight.len()) {
+            let (id, source) = inflight.remove(rng.next(inflight.len()));
+            let score = score_against(target, &source);
+            searcher.report_output(id, Some(score), score == 0, None, Some(toy_output(target, &source)));
+            if inflight.is_empty() {
+                break;
+            }
+        }
+    }
+    (order, searcher.best(), searcher.stats().tested)
+}
+
+#[test]
+fn learning_from_outputs_does_not_make_the_candidates_depend_on_the_arrival_order() {
+    let target = target();
+    let mut cfg = config();
+    cfg.max_candidates = 600;
+    cfg.feedback = true;
+    for window in [1usize, 2, 4, 6] {
+        cfg.window = window;
+        let (reference, best, tested) = drive_shuffled_outputs(cfg.clone(), &target, 1);
+        assert!(reference.len() > 1, "window {window}: a search ran");
+        for seed in 2..30u64 {
+            let (order, found, count) = drive_shuffled_outputs(cfg.clone(), &target, seed);
+            assert_eq!(order, reference, "window {window}, seed {seed}: the candidates changed with the arrival order");
+            assert_eq!((found, count), (best, tested), "window {window}, seed {seed}");
+        }
+    }
+}
+
+#[test]
+fn output_tokens_change_nothing_unless_the_search_learns_from_them_and_never_lose_the_match() {
+    let target = target();
+    let mut cfg = config();
+    cfg.max_candidates = 600;
+    cfg.window = 1;
+    // off (the default): tokens are ignored, so the candidates are those of a search that was never given any
+    let (plain, plain_best, _) = drive_shuffled(cfg.clone(), &target, 7);
+    let (tokened, tokened_best, _) = drive_shuffled_outputs(cfg.clone(), &target, 7);
+    assert_eq!((plain, plain_best), (tokened, tokened_best));
+    // on: the same toy function is still matched, and the summary counts what the outputs said
+    cfg.feedback = true;
+    let (order, best, tested) = drive_shuffled_outputs(cfg.clone(), &target, 7);
+    assert!(order.len() > 1 && tested > 1);
+    assert_eq!(best.map(|b| b.1), Some(0), "the match is still found with feedback on");
+    let mut searcher = Searcher::new(cfg);
+    let batch = searcher.next_batch(1);
+    searcher.report_output(batch[0].id, Some(score_against(&target, &batch[0].source)), false, None, Some("root".into()));
+    let json = searcher.report_json("[]");
+    assert!(json.contains("output_feedback"), "a search that learns from outputs reports what they said: {json}");
+}

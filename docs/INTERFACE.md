@@ -240,8 +240,21 @@ tried again in those layouts (`layout_frontiers.followups`, at most three childr
 **Tracing.** `DECOMP_SEARCH_TRACE=<file>` appends one line per decision (each report applied, each improvement, the frontier after each
 offer, each detour) to the file. Nothing is read or written without it.
 
-**Not ported.** `feedback.order` (output-fingerprint rotation: it needs the compiled output of each candidate in the report, which the
-judge does not send the engine yet, and only reorders one source's pool, so a search that exhausts its pools never shows it), the
+**Output feedback.** With `"feedback": true` (`Config.feedback`, default off; the all-repairs profile never uses it, as in the Python) the
+search learns from what each candidate compiled to, as `Feedback.order` does (`src/search_feedback.rs`, recorded against the Python's
+`deep_repair_feedback`, `repair_effects` and `repair_diversity` in `tests/golden/search/feedback.json` by `tools/gen_feedback_golden.py`,
+which also writes the two tables the twin reads). A report carries `"output": "<token>"`, an opaque fingerprint of the candidate's compiled
+code that the search only compares for equality (a candidate with none is unknown, and teaches nothing, exactly as the Python treats
+missing evidence). A repair family whose children leave their parent's output unchanged is inert: after three such builds (or two for
+the same output) its remaining siblings wait behind the other families, one deferred slot in eight, and nothing is dropped. A family
+whose child changed the output and lowered the score (or repaired a block of the target without damaging another) is productive; the
+diversity layer prefers measured progress, probes an untried family every fourth slot and, once a parent's output has stalled, moves the
+structural families first. The singles and the rest of a source's pool are ordered separately, so the singles still come first. The
+answer's `stats` then carries `output_feedback` (`identical`, `changed_improved`, `changed_unimproved`, `changed_unknown_score`,
+`unknown`). Older callers that send no `output` are unaffected, and a library without it ignores the key.
+
+**Not ported.** The sequence lane of `feedback` (`eligible`/`continuation`: it reads the app's `repair_sequences` database), its inert-pair
+offer (`inert_pair_search`, which needs `paired_local_repairs`) and `prioritize_siblings` (the all-repairs profile only), the
 deep-switch loop (`deep_switch_loop`: MIPS, `gcc-` toolchains with `-g`; it needs `switch_loop_repairs.combine`, which has no Rust twin
 yet, and the demo games have no switch loops to check it on), regional pairs, the pair search's row-coverage ranking (off by default
 in the Python too), the profile and compiler passes, and saved-draft restarts. The random C rewriter and `LineGroups` need a C parser
@@ -257,7 +270,7 @@ uint8_t *decomprepair_search_new_json(const uint8_t *config, size_t len, size_t 
 uint8_t *decomprepair_search_next_json(size_t handle, size_t n, size_t *out_len);
 // {"candidates": [{"id": "<16 hex>", "family", "source", "parent": "<16 hex>"|null}], "done": bool, "handoff": [...], "stats": {...}, "best_source": "..." (only once done)}
 uint8_t *decomprepair_search_report_json(size_t handle, const uint8_t *report, size_t len, size_t *out_len);
-// report: {"id": "<hex>", "score": int|null, "matched": bool[, "rows": [[marker, target, candidate], ...]]} or an array of them
+// report: {"id": "<hex>", "score": int|null, "matched": bool[, "rows": [[marker, target, candidate], ...]][, "output": "<token>"]} or an array of them
 // answer: {"done", "best": {"id", "score"}|null, "unknown": <reports for ids not outstanding>, "stats": {...}}
 void     decomprepair_search_free(size_t handle);
 ```

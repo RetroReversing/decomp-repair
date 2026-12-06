@@ -719,3 +719,21 @@ pub fn sl(t: &[char], a: usize, b: usize) -> &[char] {
     let (a, b) = (a.min(t.len()), b.min(t.len()));
     if a >= b { &t[0..0] } else { &t[a..b] }
 }
+
+#[cfg(test)]
+mod find_cache_tests {
+    use super::*;
+
+    /// The remembered answers are per text: the same name in another text (a candidate with a line added) is looked up again.
+    #[test]
+    fn find_answers_each_text_on_its_own() {
+        let a = cs("int f(void) {\n    return 1;\n}\n");
+        let b = cs("int g;\nint f(void) {\n    return 1;\n}\n");
+        let first = find(&a, &cs("f"));
+        assert_eq!(first, find_uncached(&a, &cs("f")));
+        assert_eq!(find(&b, &cs("f")), find_uncached(&b, &cs("f")));
+        assert_ne!(find(&a, &cs("f")), find(&b, &cs("f")));
+        assert_eq!(find(&a, &cs("f")), first);
+        assert_eq!(find(&a, &cs("h")), None);
+    }
+}
