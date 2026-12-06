@@ -83,8 +83,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else {
         return vec![];
     };
-    let body = part.body();
+    let Some(body_end) = close(&part.clean, part.opening, '{', '}') else {
+        return vec![];
+    };
     let offset = part.opening + 1;
+    let body = &part.clean[offset..body_end - 1];
     let shape = re_m(&format!(
         r"^[ \t]*({IDENT})[ \t]*=[ \t]*0[ \t]*;[ \t]*\n[ \t]*if[ \t]*\([^;{{}}\n]+\)[ \t]*\{{[ \t]*\n[ \t]*(\1)[ \t]*=[ \t]*[^=;{{}}\n]+==[ \t]*0[ \t]*;[ \t]*\n[ \t]*\}}[ \t]*\n([ \t]*({IDENT})[ \t]*=[ \t]*-?[0-9]+[ \t]*;[ \t]*\n)[ \t]*if[ \t]*\([ \t]*(\1)[ \t]*==[ \t]*0[ \t]*\)[ \t]*\{{[^{{}}]*?\bgoto[ \t]+({IDENT})[ \t]*;[ \t\r\n]*\}}(?=[ \t]*\n[ \t]*\}})"
     ));
@@ -121,7 +124,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             || re(&format!(r"&\s*(?:\(\s*)*{result}\b"))
                 .search(body, 0)
                 .is_some()
-            || re(&format!(r"\b{IDENT}\s+{result}\b")).find_all(body).len() != 2
+            || re(&format!(r"\b{IDENT}\s+(?:\*\s*)*{result}\b"))
+                .find_all(body)
+                .len()
+                != 2
             || re(&format!(r",\s*{result}\s*(?:,|=|;)"))
                 .search(body, 0)
                 .is_some()
