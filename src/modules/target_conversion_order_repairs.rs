@@ -63,7 +63,13 @@ pub struct Data {
 }
 
 /// `_context(source, name, header)`.
+/// Kept in the source's shared index (`crate::index`): many repairs ask it about the same function.
 pub fn context(source: &[char], name: &[char], header: &[char]) -> Option<Data> {
+    let key: String = "target_conversion_order_repairs.context".chars().chain(std::iter::once('\u{0}')).chain(name.iter().copied()).chain(std::iter::once('\u{0}')).chain(header.iter().copied()).collect();
+    crate::index::cached(source, &key, || context_uncached(source, name, header))
+}
+
+fn context_uncached(source: &[char], name: &[char], header: &[char]) -> Option<Data> {
     let part = plain_repair_view(source, name, header)?;
     if re_m(r"\b(?:setjmp|longjmp)\b|^\s*#\s*(?:if|elif|else|undef)\b").search(part.body(), 0).is_some() {
         return None;

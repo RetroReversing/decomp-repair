@@ -262,6 +262,9 @@ fn json_quote(text: &str, out: &mut String) {
 
 /// The escapes `fmt` writes in raw mode, undone; an unknown `\X` stays as the two characters, as `_rust_core` leaves it.
 pub(crate) fn unescape_raw(text: &str) -> String {
+    if !text.contains('\\') {
+        return text.to_string();
+    }
     let mut plain = String::with_capacity(text.len());
     let mut chars = text.chars();
     while let Some(c) = chars.next() {

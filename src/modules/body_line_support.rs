@@ -5,6 +5,7 @@ use super::integer_repair_support::view;
 
 /// The source split into lines (without their `\n`) and the half-open range of line indices inside the function's
 /// body (the lines after the one holding the opening `{`, up to the one holding the closing `}`).
+#[derive(Clone)]
 pub struct Body {
     pub lines: Vec<String>,
     pub first: usize,
@@ -17,7 +18,13 @@ impl Body {
     }
 }
 
+/// Kept in the source's shared index (`crate::index`): many repairs ask it about the same function.
 pub fn body(source: &[char], name: &[char]) -> Option<Body> {
+    let key: String = "body_line_support.body".chars().chain(std::iter::once('\u{0}')).chain(name.iter().copied()).collect();
+    crate::index::cached(source, &key, || body_uncached(source, name))
+}
+
+fn body_uncached(source: &[char], name: &[char]) -> Option<Body> {
     let part = view(source, name)?;
     let text: String = source.iter().collect();
     let line_of = |k: usize| source[..k.min(source.len())].iter().filter(|&&c| c == '\n').count();

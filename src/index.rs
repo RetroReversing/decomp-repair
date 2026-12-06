@@ -5,7 +5,7 @@
 //! for C++, and so on. Python kept those answers in `lru_cache`s; the Rust twins recomputed them on every call, so a pass parsed the
 //! same function some 640 times. This module is the one place those per-text answers live.
 //!
-//! An index belongs to one text and is found by its content (length, hash, then equality), never by pointer: the repairs pass
+//! An index belongs to one text and is found by its content (length, then equality), never by pointer: the repairs pass
 //! copies of the source around. Each worker thread keeps the few texts it saw last, so a batch's workers each parse a function once
 //! and share nothing (no lock on the hot path, as with `helpers::rx`). Anything derived from the text can be kept here with
 //! `SourceIndex::cached`, under a key naming what it is and the arguments it depends on; the value must be a pure function of the
@@ -22,7 +22,6 @@ const KEEP: usize = 8;
 
 pub struct SourceIndex {
     text: Vec<char>,
-    hash: u64,
     memo: RefCell<HashMap<String, Rc<dyn Any>>>,
 }
 
@@ -43,16 +42,6 @@ impl SourceIndex {
     }
 }
 
-fn hash_of(text: &[char]) -> u64 {
-    // FNV-1a over the code points: equality is checked anyway, the hash only skips texts of the same length.
-    let mut h: u64 = 0xcbf29ce484222325;
-    for &c in text {
-        h ^= c as u64;
-        h = h.wrapping_mul(0x100000001b3);
-    }
-    h
-}
-
 /// `DECOMP_REPAIR_INDEX=0` turns the index off (every answer computed again), to compare or to rule it out.
 fn enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -68,15 +57,16 @@ pub fn of(text: &[char]) -> Option<Rc<SourceIndex>> {
     if text.len() < MIN_LEN || !enabled() {
         return None;
     }
-    let hash = hash_of(text);
     INDEXES.with(|cell| {
         let mut list = cell.borrow_mut();
-        if let Some(at) = list.iter().position(|ix| ix.hash == hash && ix.text.len() == text.len() && ix.text[..] == *text) {
+        // Compared directly: a vectorised comparison of the few kept texts (most recent first, nearly always the first) costs less
+        // than hashing the whole text on every lookup, which was 4% of a pass.
+        if let Some(at) = list.iter().position(|ix| ix.text.len() == text.len() && ix.text[..] == *text) {
             let found = list.remove(at);
             list.insert(0, Rc::clone(&found));
             return Some(found);
         }
-        let made = Rc::new(SourceIndex { text: text.to_vec(), hash, memo: RefCell::new(HashMap::new()) });
+        let made = Rc::new(SourceIndex { text: text.to_vec(), memo: RefCell::new(HashMap::new()) });
         list.insert(0, Rc::clone(&made));
         list.truncate(KEEP);
         Some(made)

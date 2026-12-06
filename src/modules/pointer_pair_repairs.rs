@@ -123,7 +123,13 @@ pub fn qualified_types(text: &[char]) -> BTreeSet<Text> {
 }
 
 /// `context(source, name, header, nested=False)`: `None` for `(None, [], {})`.
+/// Kept in the source's shared index (`crate::index`): many repairs ask it about the same function.
 pub fn context(source: &[char], name: &[char], header: &[char], nested: bool) -> Option<(View, Vec<Decl>, Macros)> {
+    let key: String = "pointer_pair_repairs.context".chars().chain(std::iter::once('\u{0}')).chain(name.iter().copied()).chain(std::iter::once('\u{0}')).chain(header.iter().copied()).chain(std::iter::once(if nested { '1' } else { '0' })).collect();
+    crate::index::cached(source, &key, || context_uncached(source, name, header, nested))
+}
+
+fn context_uncached(source: &[char], name: &[char], header: &[char], nested: bool) -> Option<(View, Vec<Decl>, Macros)> {
     let part = view(source, name)?;
     if re(r"\b(?:volatile|asm|__asm__|setjmp|longjmp)\b").search(&part.clean, 0).is_some() {
         return None;

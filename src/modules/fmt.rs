@@ -64,7 +64,8 @@ fn unescape_utf8(raw: &str) -> Vec<char> {
 }
 
 fn escape_utf8(v: &[char]) -> String {
-    let mut out = String::with_capacity(v.len() + 2);
+    // C source escapes often (`,`, `(`, `)`, `=`, braces): room for that up front instead of growing the string repeatedly.
+    let mut out = String::with_capacity(v.len() + v.len() / 4 + 8);
     out.push_str("u:");
     for &c in v {
         match c {

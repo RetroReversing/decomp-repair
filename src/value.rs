@@ -159,8 +159,21 @@ fn write_seq<'a>(
 
 /// Python's `json` string escaping with `ensure_ascii=True`.
 pub fn json_string(text: &str, out: &mut String) {
+    // Runs of printable ASCII are copied whole: a batch's answers are mostly C source, and pushing it a character at a time was
+    // a large share of a pass that returns many children.
+    out.reserve(text.len() + 2);
     out.push('"');
-    for ch in text.chars() {
+    let bytes = text.as_bytes();
+    let mut run = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if (0x20..0x7f).contains(&b) && b != b'"' && b != b'\\' {
+            i += 1;
+            continue;
+        }
+        out.push_str(&text[run..i]);
+        let ch = text[i..].chars().next().unwrap();
         match ch {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
@@ -170,7 +183,7 @@ pub fn json_string(text: &str, out: &mut String) {
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
             c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c if (c as u32) < 0x7f || c as u32 == 0x7f => out.push(c),
+            '\u{7f}' => out.push('\u{7f}'),
             c => {
                 let mut units = [0u16; 2];
                 for unit in c.encode_utf16(&mut units) {
@@ -178,7 +191,10 @@ pub fn json_string(text: &str, out: &mut String) {
                 }
             }
         }
+        i += ch.len_utf8();
+        run = i;
     }
+    out.push_str(&text[run..]);
     out.push('"');
 }
 
