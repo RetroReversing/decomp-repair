@@ -20,7 +20,7 @@ type Text = Vec<char>;
 const SAVED_FP: &str = r"\$(?:f(?:2[0-9]|3[01])|fs[0-9]+)";
 const LIKELY: [&str; 4] = ["beql", "bnel", "beqzl", "bnezl"];
 
-fn call(line: &str) -> Option<M> {
+pub(crate) fn call(line: &str) -> Option<M> {
     fm(&format!(r"jal\s+({})", super::target_schedule_diff_repairs::SYMBOL), line)
 }
 
@@ -29,12 +29,12 @@ fn opcode(line: &str) -> &str {
 }
 
 /// `text.rsplit(',', 1)[-1].strip()`: a branch's label.
-fn last_operand(text: &str) -> &str {
+pub(crate) fn last_operand(text: &str) -> &str {
     text.rsplit(',').next().unwrap_or("").trim()
 }
 
 /// `int(offset or '0', 0)` of a memory operand.
-fn offset(m: &M) -> Option<i128> {
+pub(crate) fn offset(m: &M) -> Option<i128> {
     int(&m.opt(3).unwrap_or_else(|| "0".into()))
 }
 
@@ -43,7 +43,7 @@ fn changed(row: &Row) -> bool {
 }
 
 /// The target's assembly as `(op, args)` and its labels (`target_call_constant_repairs._code`).
-fn labelled(asm: &str) -> (Vec<(String, String)>, BTreeMap<String, usize>) {
+pub(crate) fn labelled(asm: &str) -> (Vec<(String, String)>, BTreeMap<String, usize>) {
     let (code, labels) = code_of(&asm.chars().collect::<Text>());
     (code.into_iter().map(|(op, args)| (op, args.iter().collect())).collect(), labels.into_iter().map(|(k, v)| (k.iter().collect(), v)).collect())
 }
