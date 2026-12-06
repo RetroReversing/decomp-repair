@@ -5,6 +5,7 @@ pub mod scan;
 pub mod scan_dispatch;
 
 pub mod pyre;
+pub mod index;
 pub mod ffi;
 pub mod modules;
 pub mod unicode;
