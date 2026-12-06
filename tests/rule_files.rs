@@ -112,7 +112,7 @@ fn the_abs_idiom_rule_has_the_modules_facts() {
 
 #[test]
 fn every_shipped_rule_is_valid() {
-    assert_eq!(rf::bundled().len(), 2);
+    assert_eq!(rf::bundled().len(), 3);
     for f in rf::bundled() {
         let parsed = json::parse(f.text.as_ref().unwrap()).unwrap();
         assert_eq!(rf::problems(&parsed), Vec::<String>::new(), "{}", f.path);
@@ -176,7 +176,7 @@ fn a_folder_on_disk_is_read_in_file_order_and_listed_beside_the_shipped_rules() 
     std::env::set_var(rf::ENVIRONMENT, &value);
     let loaded = rf::load();
     let ids: Vec<&str> = loaded.rules.iter().map(|r| r.id.as_str()).collect();
-    assert_eq!(ids, ["abs_idiom", "struct_field_copy_fold", "plus_one"]);
+    assert_eq!(ids, ["abs_idiom", "float_inplace_stage", "struct_field_copy_fold", "plus_one"]);
     let skipped: Vec<(&str, &str)> = loaded.skipped.iter().map(|(p, w)| (p.rsplit('/').next().unwrap(), w.as_str())).collect();
     assert_eq!(skipped.len(), 2);
     assert_eq!(skipped[0].0, "a_broken.json");
@@ -198,10 +198,10 @@ fn a_folder_on_disk_is_read_in_file_order_and_listed_beside_the_shipped_rules() 
     assert!(rf::load().skipped.iter().all(|(_, w)| !w.contains("already used")));
     // list and check, as the command line prints them
     let listing = rf::listing(&rf::load());
-    assert_eq!(listing.get("rules").unwrap().as_array().unwrap().len(), 3);
+    assert_eq!(listing.get("rules").unwrap().as_array().unwrap().len(), 4);
     assert_eq!(listing.get("skipped").unwrap().as_array().unwrap().len(), 1);
     std::env::remove_var(rf::ENVIRONMENT);
-    assert_eq!(rf::load().rules.len(), 2);
+    assert_eq!(rf::load().rules.len(), 3);
     assert_eq!(rf::check_file(&two.join("again.json")), Vec::<String>::new());
     assert_eq!(rf::check_file(&one.join("a_broken.json")).len(), 1);
     assert_eq!(rf::check_file(&one.join("nothing.json")).len(), 1);
@@ -343,4 +343,22 @@ fn compile_rule_makes_the_defaults_python_made() {
     assert_eq!((rule.order, rule.needs.as_slice(), rule.lanes.as_slice()), (1000, &["source".to_string(), "name".to_string()][..], &["draft".to_string(), "beam".to_string(), "local".to_string()][..]));
     assert_eq!(rule.spec.each.as_ref().map(|(f, over, most)| (f.iter().collect::<String>(), *over, *most)), Some(("b".into(), 0, 16)));
     assert_eq!(rule.spec.all_family, Vec::<char>::new());
+}
+
+const INPLACE_ASM: &str = "glabel f\n/* 0 80001000 46001002 */  mul.s      $f0, $f2, $f0\n/* 4 80001004 46001501 */  sub.s      $f20, $f2, $f20\nendlabel f\n";
+const INPLACE: &str = "void f(void *a, f32 *p) {\n    f32 v;\n    f32 d;\n    f32 t;\n    f32 n;\n\n    n = -(v * 1.5707963f);\n    d = (n * g);\n    d /= 2.0f;\n    n = d;\n    t = 3.1415925f;\n    t -= ((1.5707963f - d));\n    if (n < 0.0f) {\n        d = p[1] - t;\n    } else {\n        d = t + p[1];\n    }\n}\n";
+
+#[test]
+fn the_float_inplace_rule_writes_the_locals_in_place() {
+    let rule = shipped("float_inplace_stage");
+    let out = rule.apply(INPLACE, "f", INPLACE_ASM, "");
+    let all = &out[0];
+    assert_eq!(all.0, "float_inplace_stage");
+    assert!(all.1.contains("n = v * 1.5707963f;\n    n = -n;"), "{}", all.1);
+    assert!(all.1.contains("n = n * g;\n    d = n / 2.0f;\n    n = d;"), "{}", all.1);
+    assert!(all.1.contains("d = 1.5707963f - d;\n    d = 3.1415925f - d;\n    if (n < 0.0f) {\n        d = p[1] - d;\n    } else {\n        d = d + p[1];\n    }"), "{}", all.1);
+    assert!(!all.1.contains("t -="), "{}", all.1);
+    let families: Vec<&str> = out.iter().map(|(f, _)| f.as_str()).collect();
+    assert_eq!(families, ["float_inplace_stage", "float_inplace_stage_one", "float_inplace_stage_one", "float_inplace_stage_one"]);
+    assert!(rule.apply(INPLACE, "f", "addu $v0, $v0, $v1\n", "").is_empty());
 }

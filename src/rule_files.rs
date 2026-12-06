@@ -39,8 +39,9 @@ const KEYS: [&str; 11] = [
 ];
 
 /// The rules shipped with the library, by file name (sorted).
-const BUNDLED: [(&str, &str); 2] = [
+const BUNDLED: [(&str, &str); 3] = [
     ("abs_idiom.json", include_str!("../rules/abs_idiom.json")),
+    ("float_inplace_stage.json", include_str!("../rules/float_inplace_stage.json")),
     ("struct_field_copy_fold.json", include_str!("../rules/struct_field_copy_fold.json")),
 ];
 
