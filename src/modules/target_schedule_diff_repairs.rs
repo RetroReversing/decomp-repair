@@ -18,22 +18,22 @@ pub type Row = [String; 3];
 pub type Code = (bool, String);
 type Caps = Vec<Option<usize>>;
 
-const REG: &str = r"\$[a-z0-9]+";
-const NUM: &str = r"-?(?:0[xX][0-9a-fA-F]+|0|[1-9][0-9]*)";
-const SYMBOL: &str = r"[A-Za-z_]\w*";
+pub(crate) const REG: &str = r"\$[a-z0-9]+";
+pub(crate) const NUM: &str = r"-?(?:0[xX][0-9a-fA-F]+|0|[1-9][0-9]*)";
+pub(crate) const SYMBOL: &str = r"[A-Za-z_]\w*";
 
 /// A compiled pattern matched against all of `text` (`re.fullmatch`).
-struct M {
-    text: Text,
-    caps: Caps,
+pub(crate) struct M {
+    pub(crate) text: Text,
+    pub(crate) caps: Caps,
 }
 
 impl M {
-    fn g(&self, k: usize) -> String {
+    pub(crate) fn g(&self, k: usize) -> String {
         group(&self.text, &self.caps, k).iter().collect()
     }
     /// An optional group: `None` when it did not take part.
-    fn opt(&self, k: usize) -> Option<String> {
+    pub(crate) fn opt(&self, k: usize) -> Option<String> {
         self.caps.get(2 * k).copied().flatten().map(|_| self.g(k))
     }
 }
@@ -42,30 +42,30 @@ fn wrap(pattern: &str, whole: bool) -> String {
     if whole { format!(r"(?:{pattern})\Z") } else { pattern.to_string() }
 }
 
-fn fm(pattern: &str, line: &str) -> Option<M> {
+pub(crate) fn fm(pattern: &str, line: &str) -> Option<M> {
     let text: Text = line.chars().collect();
     let caps = rx(&[&wrap(pattern, true).chars().collect::<Text>()], 0).match_at(&text, 0)?;
     Some(M { text, caps })
 }
 
 /// `re.match`: anchored at the start only.
-fn starts(pattern: &str, line: &str) -> bool {
+pub(crate) fn starts(pattern: &str, line: &str) -> bool {
     let text: Text = line.chars().collect();
     rx(&[&pattern.chars().collect::<Text>()], 0).match_at(&text, 0).is_some()
 }
 
-fn registers(line: &str) -> Vec<String> {
+pub(crate) fn registers(line: &str) -> Vec<String> {
     let text: Text = line.chars().collect();
     rx(&[&REG.chars().collect::<Text>()], 0).find_all(&text).iter().map(|m| group(&text, m, 0).iter().collect()).collect()
 }
 
-fn three(line: &str) -> Option<M> {
+pub(crate) fn three(line: &str) -> Option<M> {
     fm(&format!(r"(\S+)\s+({REG}),\s*({REG}),\s*({REG}|{NUM})"), line)
 }
-fn memory(line: &str) -> Option<M> {
+pub(crate) fn memory(line: &str) -> Option<M> {
     fm(&format!(r"(\w+)\s+({REG}),\s*({NUM})?\(({REG})\)"), line)
 }
-fn add(line: &str) -> Option<M> {
+pub(crate) fn add(line: &str) -> Option<M> {
     fm(&format!(r"addiu\s+({REG}),\s*({REG}),\s*({NUM})"), line)
 }
 fn mfc(line: &str) -> Option<M> {
@@ -80,15 +80,15 @@ fn float_store(line: &str) -> Option<M> {
 fn word_store(line: &str) -> Option<M> {
     fm(&format!(r"sw\s+({REG}),\s*(.+)"), line)
 }
-fn branch_like(line: &str) -> bool {
+pub(crate) fn branch_like(line: &str) -> bool {
     starts(r"b(?:eq|ne|gez|gtz|lez|ltz)(?:z|l|zl)?\s", line)
 }
-fn is_num(text: &str) -> bool {
+pub(crate) fn is_num(text: &str) -> bool {
     fm(NUM, text).is_some()
 }
 
 /// `int(text, 0)` of a `NUM`; `None` past 128 bits.
-fn int(text: &str) -> Option<i128> {
+pub(crate) fn int(text: &str) -> Option<i128> {
     let (negative, digits) = match text.strip_prefix('-') { Some(rest) => (true, rest), None => (false, text) };
     let value = match digits.strip_prefix("0x").or_else(|| digits.strip_prefix("0X")) {
         Some(hex) => i128::from_str_radix(hex, 16).ok()?,
@@ -97,7 +97,7 @@ fn int(text: &str) -> Option<i128> {
     Some(if negative { -value } else { value })
 }
 
-fn sext16(text: &str) -> Option<i128> {
+pub(crate) fn sext16(text: &str) -> Option<i128> {
     let value = int(text)?;
     Some(if (0x8000..=0xffff).contains(&value) { value - 0x10000 } else { value })
 }
@@ -121,7 +121,7 @@ fn value(line: &str) -> Result<Option<(String, i128)>, ()> {
 }
 
 /// measured_mips_repairs._written: the register an instruction writes, if it writes one.
-fn written(text: &str) -> Option<String> {
+pub(crate) fn written(text: &str) -> Option<String> {
     let (opcode, rest) = text.split_once(' ').unwrap_or((text, ""));
     if ["sw", "sh", "sb", "swc1", "sdc1", "mult", "multu", "div", "divu"].contains(&opcode) || starts(r"(?:b\w*|j\w*)\s", text) {
         return None;

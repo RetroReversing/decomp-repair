@@ -36,7 +36,7 @@ fn last_operand(t: &[char]) -> Text {
 }
 
 /// `_code(asm)`: the instructions `(op, args)` and the label -> instruction-index map.
-fn code_of(asm: &[char]) -> (Code, BTreeMap<Text, usize>) {
+pub(crate) fn code_of(asm: &[char]) -> (Code, BTreeMap<Text, usize>) {
     let line_re = re(r"^\s*(?:/\*.*?\*/)?\s*([a-z][\w.]*)\s*([^\n]*)$");
     let (mut instructions, mut labels): (Code, BTreeMap<Text, usize>) = (vec![], BTreeMap::new());
     for line in splitlines(asm) {
