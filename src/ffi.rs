@@ -158,6 +158,20 @@ pub unsafe extern "C" fn decomprepair_run_many_json(request_ptr: *const u8, requ
     }
 }
 
+/// Many `decomprepair_dispatch` calls (one per line, `name` TAB `args`) on `threads` workers (0: one per core); the answers in order,
+/// each `<byte length>\n<answer>`, `ni` where the library declines (service::dispatch_many). Null only for a null or non-UTF-8 request.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_dispatch_many(request_ptr: *const u8, request_len: usize, threads: usize, out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    *out_len = 0;
+    match request_text(request_ptr, request_len) {
+        Some(requests) => into_buffer(crate::service::dispatch_many(requests, threads), out_len),
+        None => std::ptr::null_mut(),
+    }
+}
+
 /// Run the `dispatch` entry points on a thread with this many MB of stack (0 = the caller's own thread, the default).
 #[no_mangle]
 pub extern "C" fn decomprepair_set_stack_mb(mb: usize) {

@@ -112,6 +112,63 @@ pub fn dispatch_guarded(name: &str, args: &str, scan: bool) -> Option<String> {
     pool().call(work).flatten()
 }
 
+/// Many `dispatch` calls in one, on `threads` large-stack workers (0: one per core), so a caller runs a batch of repairs without one
+/// round trip each and holds no interpreter lock while they run. `requests` is one call per line, `name` TAB `args` (the args in the
+/// same tab-separated wire format as `dispatch`, which escapes newlines, so a line is one call). The answer is each call's answer in
+/// order, every one written `<byte length>\n<answer>`, with `ni` for a call the library declines or that panicked: the caller runs
+/// its own code for those, as it does for a single `dispatch`.
+pub fn dispatch_many(requests: &str, threads: usize) -> String {
+    let calls: Vec<(String, String)> = if requests.is_empty() {
+        vec![]
+    } else {
+        requests.split('\n').map(|line| match line.split_once('\t') {
+            Some((name, args)) => (name.to_string(), args.to_string()),
+            None => (line.to_string(), String::new()),
+        }).collect()
+    };
+    let count = calls.len();
+    let mut answers: Vec<Option<String>> = vec![None; count];
+    if count > 0 {
+        let drivers = (if threads == 0 { cores() } else { threads }).min(count).max(1);
+        let calls = Arc::new(calls);
+        let next = Arc::new(AtomicUsize::new(0));
+        let done: Arc<Mutex<Vec<Option<String>>>> = Arc::new(Mutex::new(vec![None; count]));
+        let (finished, wait) = mpsc::channel::<()>();
+        pool().ensure(drivers);
+        let mut started = 0;
+        for _ in 0..drivers {
+            let (calls, next, done, finished) = (Arc::clone(&calls), Arc::clone(&next), Arc::clone(&done), finished.clone());
+            started += pool().submit(Box::new(move || {
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((name, args)) = calls.get(index) else { break };
+                    let parts: Vec<&str> = if args.is_empty() { vec![] } else { args.split('\t').collect() };
+                    let prev = crate::modules::fmt::set_raw_utf8(true);
+                    let answer = std::panic::catch_unwind(|| crate::modules::dispatch(name, &parts)).ok().flatten();
+                    crate::modules::fmt::set_raw_utf8(prev);
+                    done.lock().unwrap()[index] = answer;
+                }
+                let _ = finished.send(());
+            })) as usize;
+        }
+        drop(finished);
+        for _ in 0..started {
+            if wait.recv().is_err() {
+                break;
+            }
+        }
+        answers = std::mem::take(&mut *done.lock().unwrap());
+    }
+    let mut out = String::new();
+    for answer in answers {
+        let text = answer.unwrap_or_else(|| "ni".to_string());
+        out.push_str(&text.len().to_string());
+        out.push('\n');
+        out.push_str(&text);
+    }
+    out
+}
+
 /// The id of a candidate source, as it appears in `id` and goes into `seen`.
 pub fn id_of(source: &str) -> String {
     format!("{:016x}", propose::hash64(source))
