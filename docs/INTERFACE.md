@@ -56,6 +56,10 @@ void decomprepair_free(uint8_t *ptr, size_t len);
   result (`*out_len` is 0). `out_len` and `name` must not be null.
 - Free every non-null result with `decomprepair_free(ptr, len)`; never with `free`.
 - Panics are caught inside the call and give null. The raw-text escape mode is set per call on the calling thread.
+- `decomprepair_dispatch_many(requests, len, threads, out_len)` runs many `dispatch` calls at once on `threads` workers
+  (0: one per core) with no lock held by the caller: one call per line, `name` TAB `args` (the wire format escapes
+  newlines). The answer is each call's answer in order, written `<byte length>\n<answer>`, `ni` for a declined or
+  panicked call. Additive: callers that never ask it see nothing new.
 - `decomprepair_dispatch` takes a `module.function` name; `decomprepair_scan_dispatch` a kernel name. The `_json`
   forms return JSON instead of the raw wire format.
 

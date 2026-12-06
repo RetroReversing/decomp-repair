@@ -137,7 +137,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     if !ptr_sizes.is_empty() {
         let add_lhs_re = re(&format!(r"\b({IDENT})\s*\+\s*"));
         let add_rhs_re = re(&format!(r"\+\s*({IDENT})\b"));
-        let mut by_var: std::collections::HashMap<String, Vec<(usize, usize, Vec<char>)>> = std::collections::HashMap::new();
+        // (a BTreeMap: a HashMap gave the same children in a different order on every run)
+        let mut by_var: std::collections::BTreeMap<String, Vec<(usize, usize, Vec<char>)>> = std::collections::BTreeMap::new();
         for m in finditer(&add_lhs_re, clean, part.opening, part.end) {
             let var = to_string(group(clean, &m, 1));
             if ptr_sizes.contains_key(&var) {

@@ -245,3 +245,29 @@ fn registry_json_lists_every_declared_repair() {
         assert!(first.get(key).is_some(), "{key}");
     }
 }
+
+#[test]
+fn dispatch_many_answers_like_dispatch_in_order() {
+    use decomprepair_core::service::{dispatch_guarded, dispatch_many};
+    // Wire-encoded C (the raw escapes of `(`, `)`, `{`, `}`, `=` and newlines), as a caller's encoder writes it.
+    let source = r"u:int f\Pint a\Q\N\B\N    int b\E a + 1;\N    return b;\N\R\N";
+    let calls = [
+        ("example_lifetime_repairs.variants", format!("{source}\tu:f\tu:")),
+        ("no_such_module.variants", format!("{source}\tu:f")),
+        ("example_lifetime_repairs.variants", format!("{source}\tu:g\tu:")),
+    ];
+    let request: Vec<String> = calls.iter().map(|(name, args)| format!("{name}\t{args}")).collect();
+    for threads in [1, 3] {
+        let mut answer = dispatch_many(&request.join("\n"), threads);
+        let mut got = Vec::new();
+        while let Some((length, rest)) = answer.split_once('\n') {
+            let length: usize = length.parse().unwrap();
+            got.push(rest[..length].to_string());
+            answer = rest[length..].to_string();
+        }
+        let expected: Vec<String> = calls.iter().map(|(name, args)| dispatch_guarded(name, args, false).unwrap_or_else(|| "ni".into())).collect();
+        assert_eq!(got, expected);
+        assert_eq!(got[1], "ni");
+    }
+    assert_eq!(dispatch_many("", 2), "");
+}
