@@ -49,6 +49,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         "indexed_struct_array_addu_flip",
         "const_global_loop_hoist",
         "branch_local_ptr_split",
+        "addr_low_half_to_cast_and_read",
+        "do_while_limit_to_u8_for",
     ],
     needs: &["source", "name"],
     order: 98,
@@ -2032,6 +2034,116 @@ fn run_branch_local_ptr_split(
     }
 }
 
+// 28. addr_low_half_to_cast_and_read:
+//     `h = *(u16 *)((u8 *)&w + 2);` -> `h = (u16)w;` paired with redirecting downstream `= w` reads to `(s16)h`.
+fn run_addr_low_half_to_cast_and_read(
+    source: &[char],
+    body_end: usize,
+    stmts: &[(usize, usize)],
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    for &(st, en) in stmts {
+        if count >= PER_FAMILY_LIMIT {
+            break;
+        }
+        let raw = text(&source[st..en]);
+        let Some((h, rhs)) = parse_simple_assign(&raw) else {
+            continue;
+        };
+        let Some(inner) = rhs
+            .strip_prefix("*(u16 *)((u8 *)&")
+            .and_then(|x| x.strip_suffix(" + 2)"))
+        else {
+            continue;
+        };
+        let w = inner.trim();
+        if !is_ident(w) {
+            continue;
+        }
+        let after = text(&source[en..body_end]);
+        let rep_stmt = format!("{h} = (u16){w};");
+        // Paired rewrite: also redirect downstream `= w` to `= (s16)h`
+        let redirected = replace_all_ident(&after, w, &format!("(s16){h}"));
+        let mut out_src = String::with_capacity(source.len() + 32);
+        out_src.push_str(&text(&source[..st]));
+        out_src.push_str(&rep_stmt);
+        out_src.push_str(&redirected);
+        out_src.push_str(&text(&source[body_end..]));
+        push_unique(
+            out,
+            seen,
+            "addr_low_half_to_cast_and_read",
+            out_src.chars().collect(),
+            &mut count,
+        );
+    }
+}
+
+// 29. do_while_limit_to_u8_for:
+//     `u32 limit = 0; if (arg != 0 && (limit = arg) != 0) do { ... } while (... < limit);`
+//     -> `for (i = 0; i < arg; i++) { ... }`
+fn run_do_while_limit_to_u8_for(
+    source: &[char],
+    clean: &[char],
+    body_start: usize,
+    body_end: usize,
+    out: &mut Vec<(Vec<char>, Vec<char>)>,
+    seen: &mut HashSet<String>,
+) {
+    let mut count = 0;
+    let body = text(&source[body_start..body_end]);
+    let Some(pos) = body.find("u32 limit = 0;") else {
+        return;
+    };
+    let rest = &body[pos..];
+    let Some(do_pos) = rest.find(") do") else {
+        return;
+    };
+    // Extract `arg` from `if (arg != 0 && (limit = arg) != 0) do`
+    let header = &rest[..do_pos];
+    let Some(if_pos) = header.find("if (") else {
+        return;
+    };
+    let cond = &header[if_pos + 4..];
+    let Some(ne_pos) = cond.find(" != 0 && (limit = ") else {
+        return;
+    };
+    let arg = cond[..ne_pos].trim();
+    if !is_ident(arg) {
+        return;
+    }
+    // Find `{` after `) do` in `clean`
+    let abs_start = body_start + body[..pos].chars().count();
+    let do_char_pos = abs_start + rest[..do_pos + 4].chars().count();
+    let brace = skip_ws(clean, do_char_pos);
+    if brace >= body_end || clean[brace] != '{' {
+        return;
+    }
+    let Some(close_b) = match_delim(clean, brace) else {
+        return;
+    };
+    let after_b = skip_ws(clean, close_b + 1);
+    let tail = text(&source[after_b..body_end]);
+    if !tail.starts_with("while") {
+        return;
+    }
+    let Some(semi) = tail.find(';') else {
+        return;
+    };
+    let while_end = after_b + tail[..=semi].chars().count();
+    let loop_body = text(&source[brace..=close_b]);
+    let rep = format!("for (i = 0; i < {arg}; i++) {loop_body}");
+    push_unique(
+        out,
+        seen,
+        "do_while_limit_to_u8_for",
+        replace_span(source, abs_start, while_end, &rep),
+        &mut count,
+    );
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
@@ -2069,6 +2181,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     run_indexed_struct_array_addu_flip(&v.source, &stmts, &mut out, &mut seen);
     run_const_global_loop_hoist(&v.source, body_start, body_end, &mut out, &mut seen);
     run_branch_local_ptr_split(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
+    run_addr_low_half_to_cast_and_read(&v.source, body_end, &stmts, &mut out, &mut seen);
+    run_do_while_limit_to_u8_for(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
 
     out
 }
@@ -2318,5 +2432,22 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("void *__else_p = (void *)x;"));
         assert!(out[0].contains("*out = *(s32 *)__else_p;"));
+    }
+
+    #[test]
+    fn addr_low_half_to_cast_and_read_rewrites_pair() {
+        let src = "s32 f(s32 x) {\n    s32 sp34 = x + 0x19;\n    u16 sp2E;\n    sp2E = *(u16 *)((u8 *)&sp34 + 2);\n    return sp34 + 0x10;\n}\n";
+        let out = by_family(src, "addr_low_half_to_cast_and_read");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("sp2E = (u16)sp34;"));
+        assert!(out[0].contains("return (s16)sp2E + 0x10;"));
+    }
+
+    #[test]
+    fn do_while_limit_to_u8_for_rewrites_loop() {
+        let src = "void f(u8 arg1) {\n    u8 i;\n    u32 limit = 0;\n    if (arg1 != 0 && (limit = arg1) != 0) do {\n        g(i);\n    } while (((u32)(i & 0xFF)) < limit);\n}\n";
+        let out = by_family(src, "do_while_limit_to_u8_for");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("for (i = 0; i < arg1; i++) {"));
     }
 }
