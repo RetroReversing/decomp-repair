@@ -366,13 +366,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     let table = |x: &str| -> Vec<(Text, i128)> { items(x).iter().map(|p| { let it = items(p); (text(it[0]), it[1].parse().unwrap()) }).collect() };
     match name {
         "draft_call_recovery.variants" | "draft_call_recovery.baseline_variants" => {
-            if a[..5].iter().any(|x| *x == "none") || !a[5].starts_with('[') {
+            // Two shapes of the last arguments: the recorded corpus's (`table`, `present` flag) and the app's, which sends the
+            // Python signature's `resolve` alone: `none` (no symbol table: the Python's `resolve=None`) or the table itself.
+            let shaped = a.len() > 6;
+            let table_at = if shaped { a[5] } else { a.get(5).copied().unwrap_or("none") };
+            if a.len() < 5 || a[..5].iter().any(|x| *x == "none") || (shaped && !table_at.starts_with('[')) {
                 return Some("ni".into());
             }
-            let t = table(a[5]);
+            let t = if table_at.starts_with('[') { table(table_at) } else { vec![] };
             let f = move |n: &[char]| t.iter().find(|(k, _)| k == n).map(|(_, v)| *v);
             let (src, nm, asm, hd, tc) = (text(a[0]), text(a[1]), text(a[2]), text(a[3]), text(a[4]));
-            let resolve: Resolve = if a[6] == "1" { Some(&f) } else { None };
+            let present = if shaped { a[6] == "1" } else { table_at.starts_with('[') };
+            let resolve: Resolve = if present { Some(&f) } else { None };
             let r = if name.ends_with(".variants") { variants(&src, &nm, &asm, &hd, &tc, resolve) } else { baseline_variants(&src, &nm, &asm, &hd, &tc, resolve) };
             Some(out(r))
         }
@@ -389,5 +394,21 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(opt(rename_local_calls(&text(a[0]), &text(a[1]), &text(a[2]), &text(a[3])), |t| s(&t)))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod resolve_shape_tests {
+    use super::super::fmt::wire;
+    use super::dispatch;
+
+    /// The app sends the Python signature's `resolve` alone: `none` is `resolve=None`, as the corpus's `[]` table with flag 0 is.
+    #[test]
+    fn the_apps_shape_without_a_symbol_table_is_answered() {
+        let (src, name, asm, header, tc) = (wire("void f(void) {}"), wire("f"), wire(""), wire(""), wire("ido-7.1"));
+        let app = dispatch("draft_call_recovery.variants", &[&src, &name, &asm, &header, &tc, "none"]).unwrap();
+        let corpus = dispatch("draft_call_recovery.variants", &[&src, &name, &asm, &header, &tc, "[]", "0"]).unwrap();
+        assert_ne!(app, "ni");
+        assert_eq!(app, corpus);
     }
 }

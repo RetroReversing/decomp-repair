@@ -262,8 +262,13 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
                     (text(it[1]), text(it[2]))
                 })
                 .collect();
+            // The corpus's shape ends `table, present flag`; the app's sends the Python signature's `resolve` alone (`none`, or the table).
+            let shaped = a.len() > 6;
+            if a.len() < 6 || a[..5].iter().any(|x| *x == "none") || (shaped && a[5] == "none") {
+                return Some("ni".into());
+            }
             let flags: Vec<Text> = items(a[4]).into_iter().map(text).collect();
-            let table: Vec<(Text, i128)> = items(a[5])
+            let table: Vec<(Text, i128)> = if a[5] == "none" { vec![] } else { items(a[5]) }
                 .into_iter()
                 .map(|p| {
                     let it = items(p);
@@ -271,12 +276,29 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
                 })
                 .collect();
             let resolver = |sym: &[char]| table.iter().find(|(k, _)| k == sym).map(|(_, v)| *v);
-            let resolve: Option<&dyn Fn(&[char]) -> Option<i128>> = if a[6] == "1" { Some(&resolver) } else { None };
+            let present = if shaped { a[6] == "1" } else { a[5] != "none" };
+            let resolve: Option<&dyn Fn(&[char]) -> Option<i128>> = if present { Some(&resolver) } else { None };
             Some(match variants(&text(a[0]), &text(a[1]), &text(a[2]), &rows, &flags, resolve) {
                 Ok(r) => list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])),
                 Err(()) => "ni".to_string(),
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::fmt::wire;
+    use super::dispatch;
+
+    /// The app sends the Python signature's `resolve` alone: `none` is `resolve=None`, as the corpus's `[]` table with flag 0 is.
+    #[test]
+    fn the_apps_shape_without_a_symbol_table_is_answered() {
+        let (src, name, header) = (wire("void f(void) {}"), wire("f"), wire(""));
+        let app = dispatch("measured_loop_count_pointer.variants", &[&src, &name, &header, "[]", "[]", "none"]).unwrap();
+        let corpus = dispatch("measured_loop_count_pointer.variants", &[&src, &name, &header, "[]", "[]", "[]", "0"]).unwrap();
+        assert_ne!(app, "ni");
+        assert_eq!(app, corpus);
     }
 }
