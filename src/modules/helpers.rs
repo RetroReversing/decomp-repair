@@ -38,8 +38,11 @@ pub fn rx(parts: &[&[char]], flags: u32) -> Regex {
     let compiled = Regex::new(&chars, flags).unwrap_or_else(|e| panic!("pattern {:?}: {e}", key.0));
     LOCAL.with(|c| {
         let mut local = c.borrow_mut();
-        if local.len() > 4096 {
-            local.clear(); // patterns built from source names are unbounded: keep the table small
+        // Patterns built from source names are unbounded, so the table is emptied when full; at 4,096 a draft pass's batch
+        // (about 1,500 repairs, several patterns each, a few with the function's own names) emptied it over and over and
+        // recompiled the same patterns: 32,768 made the batch 6% faster on 20 functions of 15 MIPS games.
+        if local.len() > 32768 {
+            local.clear();
         }
         local.insert(key, compiled.clone());
     });
