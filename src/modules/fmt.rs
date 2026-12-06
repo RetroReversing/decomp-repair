@@ -125,12 +125,14 @@ pub fn text(a: &str) -> Vec<char> {
         .collect::<Option<Vec<char>>>()
         .unwrap_or_default()
 }
-pub fn int(a: &str) -> isize { a.parse().unwrap() }
+/// A malformed int (`none`, empty) reads as 0, as `text` reads a malformed string as empty: no rewrite, never a panic.
+pub fn int(a: &str) -> isize { a.parse().unwrap_or_default() }
 pub fn boolean(a: &str) -> bool { a == "1" }
 
 /// Decode `[x,y,z]` into its top-level items (not decoded further).
 pub fn items(a: &str) -> Vec<&str> {
-    let inner = a.strip_prefix('[').and_then(|x| x.strip_suffix(']')).unwrap();
+    // A list slot holding `none`, `-` or a bare value is no list: no items, so the repair finds nothing to rewrite.
+    let Some(inner) = a.strip_prefix('[').and_then(|x| x.strip_suffix(']')) else { return vec![] };
     if inner.is_empty() { return vec![]; }
     let (mut depth, mut start, mut out) = (0, 0, vec![]);
     for (i, c) in inner.char_indices() {
@@ -176,5 +178,17 @@ mod tests {
         assert_eq!(text("[u:a]"), Vec::<char>::new());
         assert_eq!(text("d800"), Vec::<char>::new());
         assert_eq!(text("110000"), Vec::<char>::new());
+    }
+
+    #[test]
+    fn items_and_int_of_malformed_wire_values_do_not_panic() {
+        assert_eq!(items("none"), Vec::<&str>::new());
+        assert_eq!(items("-"), Vec::<&str>::new());
+        assert_eq!(items(""), Vec::<&str>::new());
+        assert_eq!(items("[a"), Vec::<&str>::new());
+        assert_eq!(items("[a,[b,c]]"), vec!["a", "[b,c]"]);
+        assert_eq!(int("none"), 0);
+        assert_eq!(int(""), 0);
+        assert_eq!(int("-3"), -3);
     }
 }
