@@ -70,7 +70,7 @@ pub fn held_symbols(asm: &[char]) -> Vec<Text> {
 }
 
 /// `_statements(clean, opening, closing)`: the `(start, end)` of each statement directly inside the block.
-fn statements(clean: &[char], opening: usize, closing: usize) -> Vec<(usize, usize)> {
+pub(super) fn statements(clean: &[char], opening: usize, closing: usize) -> Vec<(usize, usize)> {
     let (mut out, mut depth, mut parens, mut start) = (vec![], 0i64, 0i64, opening + 1);
     for position in opening + 1..closing {
         let c = clean[position];
@@ -95,13 +95,13 @@ fn statements(clean: &[char], opening: usize, closing: usize) -> Vec<(usize, usi
     out
 }
 
-fn after_labels(clean: &[char], start: usize) -> usize {
+pub(super) fn after_labels(clean: &[char], start: usize) -> usize {
     let tail = &clean[start.min(clean.len())..];
     let m = re(&format!(r"(?:\s*(?:case\b[^:;]*|default\s*|{ID}\s*):)*"), 0).match_at(tail, 0).unwrap();
     start + m[1].unwrap()
 }
 
-fn innermost(clean: &[char], opening: usize, position: usize) -> Option<usize> {
+pub(super) fn innermost(clean: &[char], opening: usize, position: usize) -> Option<usize> {
     let mut stack = vec![];
     for index in opening..position {
         if clean[index] == '{' {
@@ -113,7 +113,7 @@ fn innermost(clean: &[char], opening: usize, position: usize) -> Option<usize> {
     stack.last().copied()
 }
 
-fn closing_of(clean: &[char], opening: usize) -> Option<usize> {
+pub(super) fn closing_of(clean: &[char], opening: usize) -> Option<usize> {
     let mut depth = 0i64;
     for index in opening..clean.len() {
         depth += match clean[index] { '{' => 1, '}' => -1, _ => 0 };
@@ -157,9 +157,9 @@ fn runs(clean: &[char], opening: usize, symbol: &[char]) -> Vec<(usize, usize)> 
     out
 }
 
-type Pick = (usize, usize, Text, Text);
+pub(super) type Pick = (usize, usize, Text, Text);
 
-fn build(source: &[char], picked: &[&Pick]) -> Text {
+pub(super) fn build(source: &[char], picked: &[&Pick]) -> Text {
     let mut sorted: Vec<&Pick> = picked.to_vec();
     sorted.sort();
     let mut source = source.to_vec();
