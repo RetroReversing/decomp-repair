@@ -117,10 +117,13 @@ pub fn text(a: &str) -> Vec<char> {
         }
         return unescape_utf8(raw);
     }
-    if a == "-" {
+    if a == "-" || a == "none" || a.is_empty() {
         return vec![];
     }
-    a.split('.').map(|h| char::from_u32(u32::from_str_radix(h, 16).unwrap()).unwrap()).collect()
+    a.split('.')
+        .map(|h| u32::from_str_radix(h, 16).ok().and_then(char::from_u32))
+        .collect::<Option<Vec<char>>>()
+        .unwrap_or_default()
 }
 pub fn int(a: &str) -> isize { a.parse().unwrap() }
 pub fn boolean(a: &str) -> bool { a == "1" }
@@ -151,3 +154,27 @@ pub fn list<T>(v: &[T], f: impl Fn(&T) -> String) -> String {
     format!("[{}]", v.iter().map(f).collect::<Vec<_>>().join(","))
 }
 pub fn tuple(parts: &[String]) -> String { format!("({})", parts.join(",")) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_decodes_raw_utf8_and_hex() {
+        assert_eq!(text("u:abc\\N\\T\\C"), "abc\n\t,".chars().collect::<Vec<_>>());
+        assert_eq!(text("-"), Vec::<char>::new());
+        assert_eq!(text("61.62.63"), vec!['a', 'b', 'c']);
+    }
+
+    #[test]
+    fn text_handles_none_empty_and_invalid_digits_without_panicking() {
+        assert_eq!(text("none"), Vec::<char>::new());
+        assert_eq!(text(""), Vec::<char>::new());
+        assert_eq!(text("not-hex"), Vec::<char>::new());
+        assert_eq!(text("61.zz"), Vec::<char>::new());
+        assert_eq!(text("s:61"), Vec::<char>::new());
+        assert_eq!(text("[u:a]"), Vec::<char>::new());
+        assert_eq!(text("d800"), Vec::<char>::new());
+        assert_eq!(text("110000"), Vec::<char>::new());
+    }
+}
