@@ -34,6 +34,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(at) = head.rfind(&format!("{fname}(")) else { return vec![] };
     let list_from = at + fname.len() + 1;
     let Some(list_to) = head.rfind(')') else { return vec![] };
+    if list_to < list_from {
+        return vec![];
+    }
     let params = split_top(clean, list_from, list_to, ",");
     // argN of each parameter
     let named: Vec<(i64, usize)> = params
@@ -61,19 +64,30 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let open = m[1].unwrap() - 1;
         let Some(close) = match_close(clean, open) else { continue };
         let args = split_top(clean, open + 1, close, ",");
-        if args.len() < k || args.len() == 1 && trim_span(clean, args[0].0, args[0].1).0 == trim_span(clean, args[0].0, args[0].1).1 {
+        if args.is_empty()
+            || args.len() < k
+            || (args.len() == 1 && trim_span(clean, args[0].0, args[0].1).0 == trim_span(clean, args[0].0, args[0].1).1)
+        {
             continue;
         }
         // its prototype before the function
         let proto = re(&format!(r"\b{callee}\s*\(([^()]*)\)\s*;"));
         let Some(pm) = finditer(&proto, clean, 0, at).first().cloned() else { continue };
         let tys = split_top(clean, pm[2].unwrap(), pm[3].unwrap(), ",");
-        if tys.len() != args.len() {
+        if tys.len() != args.len()
+            || (tys.len() == 1 && text(clean, tys[0].0, tys[0].1).trim() == "void")
+        {
             continue;
         }
-        let arg_at = trim_span(clean, args[k].0, args[k].1).0;
-        let ty_at = trim_span(clean, tys[k].0, tys[k].1).0;
-        sites.push(vec![(arg_at, arg_at, cs(&format!("{arg}, "))), (ty_at, ty_at, cs("s32, "))]);
+        if k < args.len() {
+            let arg_at = trim_span(clean, args[k].0, args[k].1).0;
+            let ty_at = trim_span(clean, tys[k].0, tys[k].1).0;
+            sites.push(vec![(arg_at, arg_at, cs(&format!("{arg}, "))), (ty_at, ty_at, cs("s32, "))]);
+        } else if k == args.len() && k > 0 {
+            let arg_end = trim_span(clean, args[k - 1].0, args[k - 1].1).1;
+            let ty_end = trim_span(clean, tys[k - 1].0, tys[k - 1].1).1;
+            sites.push(vec![(arg_end, arg_end, cs(&format!(", {arg}"))), (ty_end, ty_end, cs(", s32"))]);
+        }
     }
     let sig = (insert_at, insert_at, cs(&format!("s32 {arg}, ")));
     let mut out = vec![];
@@ -111,5 +125,26 @@ mod tests {
         assert_eq!(res.len(), 1);
         let t: String = res[0].1.iter().collect();
         assert!(t.contains("g(M2C_UNK *, s32, s32, s32);") && t.contains("s32 f(s32 arg0, s32 arg1, u16 *arg2)") && t.contains("g(&D, arg1, arg0 + 1, arg0);"), "{t}");
+    }
+
+    #[test]
+    fn append_when_call_has_exactly_k_arguments() {
+        let src = "void g(s32);\ns32 f(s32 arg0, u16 *arg2) {\n    g(arg0);\n    return 0;\n}\n";
+        let res = variants(&cs(src), &cs("f"));
+        assert_eq!(res.len(), 1);
+        let t: String = res[0].1.iter().collect();
+        assert!(
+            t.contains("void g(s32, s32);")
+                && t.contains("s32 f(s32 arg0, s32 arg1, u16 *arg2)")
+                && t.contains("g(arg0, arg1);"),
+            "{t}"
+        );
+    }
+
+    #[test]
+    fn ignores_void_prototype_and_zero_arg_calls() {
+        let src = "void h(void);\ns32 f(s32 arg0, u16 *arg2) {\n    h();\n    return 0;\n}\n";
+        let res = variants(&cs(src), &cs("f"));
+        assert!(res.is_empty());
     }
 }
