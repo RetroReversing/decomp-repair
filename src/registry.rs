@@ -283,21 +283,33 @@ pub fn problems(repair: &Repair) -> Vec<String> {
 /// A key present with `Value::Null` is "none"; a key left out is absent, and a repair that needs it (and it is not
 /// `OPTIONAL`, so it has no stand-in) cannot run.
 #[derive(Clone, Debug, Default)]
-pub struct Context(Vec<(String, Value)>);
+pub struct Context(Vec<(String, Value)>, Vec<std::sync::OnceLock<String>>);
 
 impl Context {
     pub fn new(source: &str, name: &str) -> Context {
-        Context(vec![]).with("source", Value::str(source)).with("name", Value::str(name))
+        Context::default().with("source", Value::str(source)).with("name", Value::str(name))
     }
     pub fn with(mut self, key: &str, value: Value) -> Context {
         self.set(key, value);
         self
     }
     pub fn set(&mut self, key: &str, value: Value) {
-        match self.0.iter_mut().find(|(k, _)| k == key) {
-            Some(slot) => slot.1 = value,
-            None => self.0.push((key.to_string(), value)),
+        match self.0.iter().position(|(k, _)| k == key) {
+            Some(at) => {
+                self.0[at].1 = value;
+                self.1[at] = std::sync::OnceLock::new();
+            }
+            None => {
+                self.0.push((key.to_string(), value));
+                self.1.push(std::sync::OnceLock::new());
+            }
         }
+    }
+    /// `key`'s value in the wire format the modules read, encoded once: a batch's repairs over one function share one context,
+    /// and encoding the same source and header for each of them was a large part of a pass.
+    pub fn wire(&self, key: &str) -> Option<String> {
+        let at = self.0.iter().position(|(k, _)| k == key)?;
+        Some(self.1[at].get_or_init(|| self.0[at].1.to_wire()).clone())
     }
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
@@ -333,9 +345,9 @@ pub fn arguments(repair: &Repair, ctx: &Context) -> Result<Vec<String>, RunError
     let mut out = vec![];
     for p in repair.params.iter().filter(|p| p.kind != Kind::Var) {
         let needed = repair.needs.iter().any(|k| *k == p.name);
-        let given = if needed { ctx.get(&p.name) } else { None };
+        let given = if needed { ctx.wire(&p.name) } else { None };
         match (given, &p.default) {
-            (Some(value), _) => out.push(value.to_wire()),
+            (Some(wire), _) => out.push(wire),
             (None, Some(default)) => out.push(default.clone()),
             (None, None) => return Err(RunError::Missing(p.name.clone())),
         }

@@ -1289,6 +1289,11 @@ fn strip_r(source: &[char], name: &[char], header: &[char]) -> R<Option<Text>> {
 
 /// `unfence(source, name)`: every `do { S } while (0);` written as the block `{ S }`, or `None` (nothing changed).
 pub fn unfence(source: &[char], name: &[char]) -> Option<Text> {
+    let key: String = "scaffold_strip.unfence\u{0}".chars().chain(name.iter().copied()).collect();
+    crate::index::cached(source, &key, || unfence_uncached(source, name))
+}
+
+fn unfence_uncached(source: &[char], name: &[char]) -> Option<Text> {
     let mut text = source.to_vec();
     let mut skip_n = 0usize;
     let fence = re(r"\bdo\s*\{");
@@ -1334,6 +1339,11 @@ pub fn unfence(source: &[char], name: &[char]) -> Option<Text> {
 
 /// `plain(source, name, header='')`; the outer `Option` is `ni`.
 pub fn plain(source: &[char], name: &[char], header: &[char]) -> Option<Option<Text>> {
+    let key: String = "scaffold_strip.plain\u{0}".chars().chain(name.iter().copied()).chain(std::iter::once('\u{0}')).chain(header.iter().copied()).collect();
+    crate::index::cached(source, &key, || plain_uncached(source, name, header))
+}
+
+fn plain_uncached(source: &[char], name: &[char], header: &[char]) -> Option<Option<Text>> {
     let text = unfence(source, name).unwrap_or_else(|| source.to_vec());
     let stripped = strip(&text, name, header)?;
     let text = stripped.unwrap_or(text);

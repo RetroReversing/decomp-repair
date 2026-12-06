@@ -52,12 +52,18 @@ fn ends_with(t: &[char], s: &str) -> bool {
 /// `brace_pairs(clean, lo, hi)`: `{index of '{': index of its '}'}` as `(open, close)` in closing order. Outer `None`:
 /// `lo < 0` or `hi` past the end (Python's kernel hands those back); inner `None`: the braces do not pair.
 pub fn brace_pairs(clean: &[char], lo: isize, hi: isize) -> Option<Option<Vec<(usize, usize)>>> {
-    crate::scan::brace_pairs_strict(clean, lo, hi)
+    // Kept in the shared index: ~80 repairs pair the same function's braces.
+    crate::index::cached(clean, &format!("arm_block_support.brace_pairs\u{0}{lo}\u{0}{hi}"), || crate::scan::brace_pairs_strict(clean, lo, hi))
 }
 
 /// `statements(clean, lo, hi)`: the top-level statements of `clean[lo:hi]` as `(start, end)` spans. `None`: `lo < 0` or `hi`
 /// past the end (Python would wrap or raise).
 pub fn statements(clean: &[char], lo: isize, hi: isize) -> Option<Vec<(usize, usize)>> {
+    // Kept in the shared index: ~80 repairs split the same function into statements.
+    crate::index::cached(clean, &format!("arm_block_support.statements\u{0}{lo}\u{0}{hi}"), || statements_uncached(clean, lo, hi))
+}
+
+fn statements_uncached(clean: &[char], lo: isize, hi: isize) -> Option<Vec<(usize, usize)>> {
     if lo < 0 || hi > clean.len() as isize {
         return None;
     }
