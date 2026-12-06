@@ -12,8 +12,10 @@
 //!
 //! Children: every such access through the record (one record per base); the same without the `do { } while (0)`
 //! fences a search added and with each run of constant stores to the record in the target's store order; the reorder
-//! alone; both of the first two with a code symbol that is declared as data stored by address; and, with several bases,
-//! each record on its own.
+//! alone; both of the first two with a code symbol that is declared as data stored by address; with several bases,
+//! each record on its own; and, where the target keeps `base + S` in a register and the source names that address,
+//! records of size S each written through a pointer derived from the first (two and three 0x2C-byte records set up by
+//! 66- and 84-instruction functions: 4950, 7895 and 8015 -> 0).
 //!
 //! A GBA game (old_agbcc, `-mthumb-interwork -O2`), from the saved bests in one step: a 24-instruction script check
 //! 1010 -> 0, an 84-instruction fade step 1050 -> 0, two 38-instruction record initialisers 1970 -> 0, and three
@@ -34,7 +36,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 const FAMILY: &str = "fixed_address_record_view";
-const LIMIT: usize = 8;
+const LIMIT: usize = 12;
 type Text = Vec<char>;
 
 fn s(t: &[char]) -> String {
@@ -62,6 +64,8 @@ struct Access {
     offset: i64,
     width: i64,
     store: bool,
+    /// how far past the pool word the register itself points
+    via: i64,
 }
 
 fn register(word: &str) -> Option<usize> {
@@ -158,7 +162,7 @@ fn target(asm: &str) -> Vec<Access> {
                 Some(o) => number(o.trim_start_matches('#').trim_end_matches(']')),
             };
             if let (Some((address, delta)), Some(offset)) = (base.and_then(|b| held[b]), offset) {
-                out.push(Access { base: address, offset: delta + offset, width: w, store: line.op.starts_with("str") });
+                out.push(Access { base: address, offset: delta + offset, width: w, store: line.op.starts_with("str"), via: delta });
             }
         }
         let next = match (line.op.as_str(), &words[..]) {
@@ -472,20 +476,27 @@ fn unfenced(source: &[char], name: &[char]) -> Text {
 fn ordered(source: &[char], name: &[char], seen: &[Access]) -> Text {
     let Some(part) = view(source, name) else { return source.to_vec() };
     let store = re(r"\(*\(\(\(struct FixedRec_(?P<b>[0-9A-F]{8}) \*\)0x[0-9A-F]{8}\)->m(?P<k>[0-9A-F]+)(?:\s*\))+\s*=\s*(?:\([\w\s]+\**\)\s*)?(?:-?\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?|&\s*[A-Za-z_]\w*)\s*;");
+    let plain = re(r"\*\s*\(\s*\w+[\s*]*\*\s*\)\s*0x(?P<b>0[23][0-9A-Fa-f]{6})\s*=\s*(?:\([\w\s]+\**\)\s*)?(?:-?\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?|&\s*[A-Za-z_]\w*)\s*;");
     let body = &part.clean[part.opening..part.end];
+    // (start, end, address in the target)
+    let mut found: Vec<(usize, usize, i64, i64)> = vec![];
+    for (pattern, member) in [(&store, true), (&plain, false)] {
+        for m in pattern.find_all(body) {
+            let hex = |k: usize| i64::from_str_radix(&s(&body[m[2 * k].unwrap()..m[2 * k + 1].unwrap()]), 16).unwrap_or(0);
+            found.push((part.opening + m[0].unwrap(), part.opening + m[1].unwrap(), hex(1), if member { hex(2) } else { 0 }));
+        }
+    }
+    found.sort();
     // (start, end, place in the target)
     let mut runs: Vec<Vec<(usize, usize, usize)>> = vec![];
     let mut last_end = None;
-    for m in store.find_all(body) {
-        let (start, end) = (part.opening + m[0].unwrap(), part.opening + m[1].unwrap());
+    for (start, end, base, offset) in found {
         // a statement of its own, not the tail of a longer one
         let before = part.clean[..start].iter().rev().find(|c| !c.is_whitespace());
         if !matches!(before, Some(';' | '{' | '}')) {
             last_end = None;
             continue;
         }
-        let base = i64::from_str_radix(&s(&body[m[2].unwrap()..m[3].unwrap()]), 16).unwrap_or(0);
-        let offset = i64::from_str_radix(&s(&body[m[4].unwrap()..m[5].unwrap()]), 16).unwrap_or(0);
         let Some(place) = seen.iter().position(|a| a.store && a.base == base && a.offset == offset) else {
             last_end = None;
             continue;
@@ -531,6 +542,125 @@ fn addressed(source: &[char]) -> Text {
     edit(source, &edits)
 }
 
+/// `source` with each word local that only holds a work-RAM constant from its declaration written as the constant.
+fn constants_inline(source: &[char], name: &[char]) -> Text {
+    let mut text = source.to_vec();
+    for _ in 0..8 {
+        let Some(part) = view(&text, name) else { break };
+        let body = &part.clean[part.opening..part.end];
+        let declared = re(r"(?<![\w.>])(?:s32|u32|int)\s+(?P<n>[A-Za-z_]\w*)\s*=\s*(?P<v>0[xX]0?[23][0-9A-Fa-f]{6})\s*;");
+        let mut edits: Vec<Edit> = vec![];
+        for m in declared.find_all(body) {
+            let local = s(&body[m[2].unwrap()..m[3].unwrap()]);
+            let word = escape(&cs(&local)).iter().collect::<String>();
+            if re(&format!(r"(?<![\w.>]){word}\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{word}\b|(?<![\w.>]){word}\s*(?:\+\+|--)|(?<!&)&\s*{word}\b")).find_all(body).len() != 1 {
+                continue;
+            }
+            let value = body[m[4].unwrap()..m[5].unwrap()].to_vec();
+            let (a, b) = whole_line(&text, part.opening + m[0].unwrap(), part.opening + m[1].unwrap());
+            edits.push((a, b, vec![]));
+            for hit in re(&format!(r"(?<![\w.>]){word}\b")).find_all(body) {
+                let at = part.opening + hit[0].unwrap();
+                if at < a || at >= b {
+                    edits.push((at, part.opening + hit[1].unwrap(), value.clone()));
+                }
+            }
+            break;
+        }
+        if edits.is_empty() {
+            break;
+        }
+        text = edit(&text, &edits);
+    }
+    text
+}
+
+/// Records at one stride from the pool word, written through a pointer each: where the target keeps `base + S` in a
+/// register of its own and the source names that address, `whole` (one long record from the base) becomes `rec0->m4`,
+/// `rec1->m4`, the pointers derived from the first and assigned before the first statement that needs one.
+fn strided(whole: &[char], source: &[char], name: &[char], record: &Record, seen: &[Access]) -> Option<Text> {
+    let base = record.base;
+    let named = |address: i64| re(&format!(r"\b0[xX]0*(?i:{address:x})\b"));
+    let mut steps: Vec<i64> = seen.iter().filter(|a| a.base == base && a.via > 0).map(|a| a.via).collect();
+    steps.sort();
+    steps.dedup();
+    steps.retain(|&d| named(base + d).search(source, 0).is_some());
+    let stride = *steps.first()?;
+    let count = steps.last()? / stride + 1;
+    if count > 8 || steps.iter().any(|d| d % stride != 0) || s(source).contains("rec0") {
+        return None;
+    }
+    let mut members: Vec<Member> = vec![];
+    for (offset, kind) in &record.members {
+        let (index, inside) = (offset / stride, offset % stride);
+        if index >= count || inside + size(kind)? > stride {
+            return None;
+        }
+        match members.iter().find(|m| m.0 == inside) {
+            Some(m) if size(&m.1) != size(kind) => return None,
+            Some(_) => {}
+            None => members.push((inside, kind.clone())),
+        }
+    }
+    members.sort_by_key(|m| m.0);
+    if members.windows(2).any(|w| w[0].0 + size(&w[0].1).unwrap_or(0) > w[1].0) {
+        return None;
+    }
+    let kind = format!("FixedStride_{base:08X}");
+    let mut layout = declaration(&Record { base, members: members.clone(), edits: vec![] }).replace(&tag(base), &kind);
+    let end = members.last().map_or(0, |m| m.0 + size(&m.1).unwrap_or(0));
+    if end < stride {
+        layout = layout.replace(" };", &format!(" u8 pad{end:X}[0x{:X}]; }};", stride - end));
+    }
+    let old = cs(&declaration(record));
+    let at = (0..whole.len().saturating_sub(old.len())).find(|&i| whole[i..i + old.len()] == old[..])?;
+    let mut text = edit(whole, &[(at, at + old.len(), cs(&layout))]);
+    // members first, then the addresses that remain
+    let part = view(&text, name)?;
+    let member = re(&format!(r"\(\(struct {} \*\)0x{base:08X}\)->m(?P<k>[0-9A-F]+)", tag(base)));
+    let edits: Vec<Edit> = member
+        .find_all(&part.clean[part.opening..part.end])
+        .iter()
+        .map(|m| {
+            let (a, b) = (part.opening + m[0].unwrap(), part.opening + m[1].unwrap());
+            let offset = i64::from_str_radix(&s(&part.clean[part.opening + m[2].unwrap()..part.opening + m[3].unwrap()]), 16).unwrap_or(0);
+            (a, b, cs(&format!("rec{}->m{:X}", offset / stride, offset % stride)))
+        })
+        .collect();
+    text = edit(&text, &edits);
+    let part = view(&text, name)?;
+    let body = &part.clean[part.opening..part.end];
+    let mut edits: Vec<Edit> = vec![];
+    for index in 0..count {
+        for hit in named(base + index * stride).find_all(body) {
+            edits.push((part.opening + hit[0].unwrap(), part.opening + hit[1].unwrap(), cs(&format!("((s32) rec{index})"))));
+        }
+    }
+    let uses = re(r"\brec[0-7]->").search(body, 0).map(|m| part.opening + m[0].unwrap());
+    let first = edits.iter().map(|e| e.0).chain(uses).min()?;
+    // the statement that holds it, which must be one of the function's own
+    let start = (part.opening..first).rev().find(|&i| matches!(part.clean[i], ';' | '{' | '}'))? + 1;
+    let depth = part.clean[part.opening..start].iter().fold(0i64, |d, &c| d + (c == '{') as i64 - (c == '}') as i64);
+    if depth != 1 {
+        return None;
+    }
+    let mut assign = format!("\n    rec0 = (struct {kind} *)0x{base:08X};");
+    let mut declare = String::new();
+    for index in 0..count {
+        declare.push_str(&format!("\n    struct {kind} *rec{index};"));
+        if index > 0 {
+            assign.push_str(&format!("\n    rec{index} = (struct {kind} *)((u8 *)rec0 + 0x{:X});", index * stride));
+        }
+    }
+    if start == part.opening + 1 {
+        edits.push((start, start, cs(&format!("{declare}{assign}"))));
+    } else {
+        edits.push((part.opening + 1, part.opening + 1, cs(&declare)));
+        edits.push((start, start, cs(&assign)));
+    }
+    Some(edit(&text, &edits))
+}
+
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     let seen = target(&s(asm));
     if seen.iter().all(|a| a.offset == 0) || s(source).contains("FixedRec_") {
@@ -559,6 +689,19 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
     ];
     // the same with a stored code symbol's address, which the target takes from its pool
     texts.extend([addressed(&whole), addressed(&texts[1])]);
+    // records one stride apart, each through its own pointer
+    let inline = constants_inline(source, name);
+    if let Some(part) = view(&inline, name) {
+        let names = aliases(&part);
+        for record in records(&uses(&part, &names), &seen) {
+            let mut edits = record.edits.clone();
+            let line = part.clean[..super::csource::find(&inline, name).map_or(0, |f| f.0)].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+            edits.push((line, line, cs(&declaration(&record))));
+            let one = drop_unread(edit(&inline, &edits), name, &names);
+            let in_order = ordered(&addressed(&unfenced(&one, name)), name, &seen);
+            texts.extend(strided(&in_order, &inline, name, &record, &seen));
+        }
+    }
     if all.len() > 1 {
         texts.extend(all.iter().map(|r| write(&[r])));
     }
@@ -616,6 +759,19 @@ mod tests {
             run(src, asm)[0],
             "struct FixedRec_03002C18 { u8 pad0[0x10]; u16 m10; u16 m12; };\nvoid f(void) {\n    (((struct FixedRec_03002C18 *)0x03002C18)->m12) = (((struct FixedRec_03002C18 *)0x03002C18)->m10);\n}\n"
         );
+    }
+
+    #[test]
+    fn writes_records_one_stride_apart_through_derived_pointers() {
+        let asm = "ldr r5, _1 @ =0x03005240\n\tadds r4, r5, #0x0\n\tadds r4, #0x2C\n\tadds r0, r5, #0x0\n\tbl g\n\tadds r0, r4, #0x0\n\tbl g\n\tstrb r0, [r5, #0x00]\n\tstr r4, [r5, #0x24]\n\tstrb r0, [r4, #0x00]\n\tstr r0, [r4, #0x24]\n\tldr r0, _2 @ =0x0300531C\n\tstr r5, [r0, #0x00]\n";
+        let src = "void f(s32 a) {\n    s32 held = 0x0300526C;\n    h(a);\n    do { g(0x03005240); } while (0);\n    g(0x0300526C);\n    M2C_FIELD((void *)0x03005240, s8 *, 0) = 1;\n    M2C_FIELD((void *)0x03005240, s32 *, 0x24) = held;\n    M2C_FIELD((void *)0x0300526C, s8 *, 0) = 2;\n    *(s32 *)0x0300531C = 0x03005240;\n    M2C_FIELD((void *)0x0300526C, s32 *, 0x24) = 0;\n}\n";
+        let out = run(src, asm).pop().unwrap();
+        assert!(out.starts_with("struct FixedStride_03005240 { s8 m0; u8 pad1[0x23]; s32 m24; u8 pad28[0x4]; };\n"), "{out}");
+        assert!(out.contains("\n    struct FixedStride_03005240 *rec1;"), "{out}");
+        assert!(out.contains("h(a);\n    rec0 = (struct FixedStride_03005240 *)0x03005240;\n    rec1 = (struct FixedStride_03005240 *)((u8 *)rec0 + 0x2C);"), "{out}");
+        assert!(out.contains("(((rec0->m24))) = ((s32) rec1);") || out.contains("rec0->m24) = ((s32) rec1);"), "{out}");
+        // the constant store to the other global moves behind the second record's last member
+        assert!(out.find("rec1->m24").unwrap() < out.find("0x0300531C").unwrap(), "{out}");
     }
 
     #[test]
