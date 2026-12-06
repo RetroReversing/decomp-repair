@@ -124,7 +124,28 @@ struct Parsed {
 }
 type Line = (usize, usize, Option<Parsed>);
 
+/// The function's lines, parsed: `variants` asks for them for the same text up to six times (each scattered and expression
+/// pass, on the source and on the chained texts), and parsing every line is most of this module's time. Remembered per thread for
+/// the last few texts; a hit compares the whole text and name.
 fn statements(source: &[char], name: &[char]) -> R<Vec<Line>> {
+    thread_local! {
+        static PARSED: std::cell::RefCell<Vec<(Text, Text, Vec<Line>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    if let Some(hit) = PARSED.with(|p| p.borrow().iter().find(|(t, n, _)| t[..] == *source && n[..] == *name).map(|e| e.2.clone())) {
+        return Ok(hit);
+    }
+    let lines = parse_statements(source, name)?;
+    PARSED.with(|p| {
+        let mut p = p.borrow_mut();
+        if p.len() >= 8 {
+            p.remove(0);
+        }
+        p.push((source.to_vec(), name.to_vec(), lines.clone()));
+    });
+    Ok(lines)
+}
+
+fn parse_statements(source: &[char], name: &[char]) -> R<Vec<Line>> {
     let Some(span) = find(source, name) else { return Ok(vec![]) };
     let clean = blank(source);
     if re_m(r"\bvolatile\b|(?m:^\s*#)").search(slice(&clean, span.0, span.1), 0).is_some() {
@@ -621,10 +642,21 @@ pub fn variants(source: &[char], name: &[char]) -> R<Vec<(Text, Text)>> {
             result.push((cs(family), text));
         }
     };
-    let every = |text: &[char], reread_: bool| -> R<Text> {
-        let t = scattered(text, name, true)?;
-        let t = scattered(&t, name, false)?;
-        let t = expression(&compound(&t, name)?, name)?;
+    // Every step is a pure function of its text, and the three starting texts are often the same text (no fence to open, no bare
+    // block): a deep search asks for these variants on every candidate it expands, and recomputing the chain for each start, each
+    // `reread` setting and once more to offer it made this module a tenth of a Rust search's candidate generation. Cache by text.
+    let mut chained: Vec<(Text, Text)> = vec![];
+    let mut every = |text: &[char], reread_: bool| -> R<Text> {
+        let t = match chained.iter().find(|(k, _)| k[..] == *text) {
+            Some((_, v)) => v.clone(),
+            None => {
+                let t = scattered(text, name, true)?;
+                let t = scattered(&t, name, false)?;
+                let t = expression(&compound(&t, name)?, name)?;
+                chained.push((text.to_vec(), t.clone()));
+                t
+            }
+        };
         if reread_ { reread(&t, name) } else { Ok(t) }
     };
     let opened = unfence(source, name);
@@ -642,7 +674,7 @@ pub fn variants(source: &[char], name: &[char]) -> R<Vec<(Text, Text)>> {
             }
             let e = every(text, reread_)?;
             if e != *text {
-                offer(TOGETHER, every(text, reread_)?, &mut result);
+                offer(TOGETHER, e, &mut result);
             }
         }
     }
@@ -661,5 +693,27 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "split_store_chain.variants" => Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |v| list(&v, |(f, t)| tuple(&[s(f), s(t)])))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    /// `variants` caches the chained text and the parsed lines per text; the answer is the same on a second call and for a
+    /// text that differs from the remembered one.
+    #[test]
+    fn variants_repeat_and_differ_by_text() {
+        let one = cs("void f(int *p, int v) {\n    int t;\n    t = v;\n    *(s32 *)((u8 *)p + 0) = t;\n    *(s32 *)((u8 *)p + 4) = t;\n}\n");
+        let two = cs("void f(int *p, int v) {\n    int t;\n    t = v + 1;\n    *(s32 *)((u8 *)p + 0) = t;\n    *(s32 *)((u8 *)p + 4) = t;\n}\n");
+        let name = cs("f");
+        let a = variants(&one, &name);
+        assert_eq!(variants(&one, &name), a);
+        let b = variants(&two, &name);
+        let spans = |l: R<Vec<Line>>| l.map(|v| v.iter().map(|(s, e, p)| (*s, *e, p.is_some())).collect::<Vec<_>>());
+        assert_eq!(spans(parse_statements(&two, &name)), spans(statements(&two, &name)));
+        if let (Ok(a), Ok(b)) = (&a, &b) {
+            assert!(a.iter().zip(b.iter()).all(|(x, y)| x.1 != y.1));
+        }
     }
 }
