@@ -66,12 +66,27 @@ fn view_uncached(source: &[char], name: &[char]) -> Option<View> {
     Some(View { source: source.to_vec(), clean, opening, end: span_.1 })
 }
 
+/// `make()` kept in the shared index of `part.source`, under `key` and the view's span, when `part` is that source's own view
+/// (its `clean` is `blank(source)`); computed directly for any other view (`view_with_defines` blanks its defines too).
+pub fn view_cached<T: Clone + 'static>(part: &View, key: &str, make: impl FnOnce() -> T) -> T {
+    if part.source.len() < crate::index::MIN_LEN || part.clean != blank(&part.source) {
+        return make();
+    }
+    crate::index::cached(&part.source, &format!("{key}\u{0}{}\u{0}{}", part.opening, part.end), make)
+}
+
 /// `view` that also takes a body holding one-line `#define`s and `#undef`s (an agent's `#define spA0 (&img)` beside
 /// its locals):
 /// those lines are blanked in `clean`, so a rewrite matching statements never sees them, and their texts come back
 /// so a rewrite that removes or retypes a local can decline when a macro reads it. Any other directive, or a
 /// continued (`\\`) define, still declines like `view`.
+/// Kept in the source's shared index (`crate::index`): many repairs ask it about the same function.
 pub fn view_with_defines(source: &[char], name: &[char]) -> Option<(View, Vec<String>)> {
+    let key: String = "integer_repair_support.view_with_defines".chars().chain(std::iter::once('\u{0}')).chain(name.iter().copied()).collect();
+    crate::index::cached(source, &key, || view_with_defines_uncached(source, name))
+}
+
+fn view_with_defines_uncached(source: &[char], name: &[char]) -> Option<(View, Vec<String>)> {
     if let Some(part) = view(source, name) {
         return Some((part, vec![]));
     }
@@ -113,7 +128,13 @@ pub fn defines_mention(defines: &[String], word: &str) -> bool {
 }
 
 /// `plain_repair_view(source, name, header)`: only source whose lexical reads and names are visible to the rewrite.
+/// Kept in the source's shared index (`crate::index`): many repairs ask it about the same function.
 pub fn plain_repair_view(source: &[char], name: &[char], header: &[char]) -> Option<View> {
+    let key: String = "integer_repair_support.plain_repair_view".chars().chain(std::iter::once('\u{0}')).chain(name.iter().copied()).chain(std::iter::once('\u{0}')).chain(header.iter().copied()).collect();
+    crate::index::cached(source, &key, || plain_repair_view_uncached(source, name, header))
+}
+
+fn plain_repair_view_uncached(source: &[char], name: &[char], header: &[char]) -> Option<View> {
     let part = view(source, name)?;
     let mut context = blank(header);
     context.push('\n');
@@ -194,7 +215,13 @@ impl Decl {
 }
 
 /// `locals_for(part)`: ordinary, unescaped scalar declarations; shadows and qualified objects are left to the compiler.
+/// Kept in the shared index of the view's source (`view_cached`): many repairs ask it about the same function.
 pub fn locals_for(part: &View) -> Vec<Decl> {
+    let key = format!("integer_repair_support.locals_for\u{0}{}", String::new());
+    view_cached(part, &key, || locals_for_uncached(part))
+}
+
+fn locals_for_uncached(part: &View) -> Vec<Decl> {
     let mut found = vec![];
     let mut records: Vec<(usize, usize)> = vec![];
     for record in re(&format!(r"\b(?:struct|union)(?:\s+{IDENT})?\s*\{{")).find_all(part.body()) {
@@ -369,7 +396,13 @@ pub fn split_args(text: &[char]) -> Vec<(usize, usize)> {
 
 /// `calls(part, name)`: for each call `name(...)` in the body (not a member, not part of a longer name) the
 /// `(start, end)` of the text between its parentheses.
+/// Kept in the shared index of the view's source (`view_cached`): many repairs ask it about the same function.
 pub fn calls(part: &View, name: &[char]) -> Vec<(usize, usize)> {
+    let key = format!("integer_repair_support.calls\u{0}{}", name.iter().collect::<String>());
+    view_cached(part, &key, || calls_uncached(part, name))
+}
+
+fn calls_uncached(part: &View, name: &[char]) -> Vec<(usize, usize)> {
     let region = slice(&part.clean, part.opening + 1, part.end.saturating_sub(1));
     let pattern = re(&format!(r"(?<![\w.>]){}\s*\(", escape(name).iter().collect::<String>()));
     let mut out = vec![];

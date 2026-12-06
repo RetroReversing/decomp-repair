@@ -302,7 +302,7 @@ pub fn ladders(found: &[Unit], limit: Option<usize>) -> Vec<(usize, Vec<(usize, 
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let mut result: Vec<(String, Text)> = vec![];
-    let mut seen: Vec<Text> = vec![];
+    let mut seen: std::collections::HashSet<Text> = std::collections::HashSet::new();
     let split = split_declarations(source, name);
     let mut bases: Vec<Text> = vec![split];
     if bases[0] != source {
@@ -320,7 +320,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 let edits: Vec<(usize, usize, Text)> = picks.iter().map(|&(i, depth)| (found[i].0, found[i].1, wrap(&found[i].2, depth))).collect();
                 let text = edit(&base, &edits);
                 if !seen.contains(&text) {
-                    seen.push(text.clone());
+                    seen.insert(text.clone());
                     result.push((FAMILY.to_string(), text));
                     if result.len() >= LIMIT {
                         return result;

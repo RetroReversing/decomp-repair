@@ -26,7 +26,13 @@ fn st(t: &[char]) -> String { t.iter().collect() }
 fn last_in(t: &[char], set: &str) -> bool { match rstrip(t).last() { None => true, Some(c) => set.contains(*c) } }
 
 /// `_visible(source, name, header)`: the view and the context text (header + function), `None` when asm/setjmp/include.
+/// Kept in the source's shared index (`crate::index`): many repairs ask it about the same function.
 pub fn visible(source: &[char], name: &[char], header: &[char]) -> Option<(View, Text)> {
+    let key: String = "operand_lifetime_repairs.visible".chars().chain(std::iter::once('\u{0}')).chain(name.iter().copied()).chain(std::iter::once('\u{0}')).chain(header.iter().copied()).collect();
+    crate::index::cached(source, &key, || visible_uncached(source, name, header))
+}
+
+fn visible_uncached(source: &[char], name: &[char], header: &[char]) -> Option<(View, Text)> {
     let part = view(source, name)?;
     let mut context = blank(header);
     context.push('\n');
@@ -36,7 +42,13 @@ pub fn visible(source: &[char], name: &[char], header: &[char]) -> Option<(View,
 }
 
 /// `_typed_locals(part, types)`: name -> (declared type text, offset), in dict insertion order.
+/// Kept in the shared index of the view's source (`view_cached`): many repairs ask it about the same function.
 pub fn typed_locals(part: &View, types: &str) -> Vec<(Text, (Text, usize))> {
+    let key = format!("operand_lifetime_repairs.typed_locals\u{0}{}", types.to_string());
+    super::integer_repair_support::view_cached(part, &key, || typed_locals_uncached(part, types))
+}
+
+fn typed_locals_uncached(part: &View, types: &str) -> Vec<(Text, (Text, usize))> {
     let mut result: Vec<(Text, (Text, usize))> = vec![];
     let body = part.body();
     for decl in re(&format!(r"\b({types})\s+({IDENT}(?:\s*,\s*{IDENT})*)\s*;")).find_all(body) {
