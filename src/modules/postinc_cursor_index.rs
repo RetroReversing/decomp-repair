@@ -53,6 +53,14 @@ fn writes(text: &[char], name: &[char]) -> Vec<(usize, usize)> {
     .collect()
 }
 
+/// `&name` as an address: not the second `&` of `&&` (`a && name`), nor a bitwise `x & name`.
+fn address_taken(text: &[char], name: &[char]) -> bool {
+    re(&format!(r"&\s*{}\b", esc(name))).find_all(text).iter().any(|m| {
+        let at = m[0].unwrap();
+        !matches!(text[..at].iter().rev().find(|c| !c.is_whitespace()), Some(c) if c.is_alphanumeric() || "_)]&".contains(*c))
+    })
+}
+
 /// Every mention of `name` in `text` that is not a member name (`.name`, `->name`).
 fn mentions(text: &[char], name: &[char]) -> Vec<usize> {
     re(&format!(r"(?<![\w.>]){}\b", esc(name))).find_all(text).iter().map(|m| m[0].unwrap()).collect()
@@ -133,7 +141,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let declared = decl.find_all(slice(source, lo, hi));
         if qw.len() != 2
             || mentions(slice(body, lo, hi), &q).len() != 2 + declared.len()
-            || re(&format!(r"&\s*{}\b", esc(&q))).search(slice(body, lo, hi), 0).is_some()
+            || address_taken(slice(body, lo, hi), &q)
         {
             continue;
         }
@@ -178,7 +186,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             at = se;
         }
         let Some((n, (ns, ne))) = found else { continue };
-        if n == base_name || re(&format!(r"&\s*{}\b", esc(&n))).search(slice(body, lo, hi), 0).is_some() {
+        if n == base_name || address_taken(slice(body, lo, hi), &n) {
             continue;
         }
         // The counter's start: `n = 0;` beside the cursor's start, straight-line code between them.
@@ -311,6 +319,12 @@ void f(Effect **list, unsigned short count) {
     #[test]
     fn leaves_a_counter_that_does_not_start_at_zero() {
         let src = SRC.replace("    launched = 0;\n", "    launched = 1;\n");
+        assert!(children(&src).is_empty());
+    }
+
+    #[test]
+    fn leaves_a_counter_whose_address_is_taken() {
+        let src = SRC.replace("        waitFrames(1);\n", "        waitFrames((int) &launched);\n");
         assert!(children(&src).is_empty());
     }
 
