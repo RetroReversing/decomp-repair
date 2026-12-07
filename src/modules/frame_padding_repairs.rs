@@ -189,6 +189,58 @@ pub fn positioned_variants(source: &[char], name: &[char], frame_delta: isize) -
     result
 }
 
+/// `forwarded_variants(source, name, header, rows, asm, frame_delta)`: compose one measured reservation and one missing incoming call argument.
+pub fn forwarded_variants(
+    source: &str,
+    name: &str,
+    header: &str,
+    rows: &[[String; 3]],
+    asm: &str,
+    frame_delta: i128,
+) -> Option<Vec<(String, Text)>> {
+    if frame_delta <= 0 || rows.iter().filter(|r| r[0] != " " && r[0] != "s").count() != 1 {
+        return Some(vec![]);
+    }
+    let frame_rows: Vec<[Text; 3]> = rows
+        .iter()
+        .map(|r| {
+            if r[0] == "s" {
+                [cs(&r[0]), cs(&r[1]), cs(&r[2])]
+            } else {
+                [cs(" "), cs(&r[1]), cs(&r[1])]
+            }
+        })
+        .collect();
+    let frame = super::mips_stack::repair_layout(&frame_rows, true)?;
+    let Some(frame) = frame else { return Some(vec![]) };
+    let asm_c = cs(asm);
+    if frame.inferred_growth != Some(frame_delta)
+        || !frame.layout.local_deltas.is_empty()
+        || padding(&asm_c)? != frame_delta
+    {
+        return Some(vec![]);
+    }
+    let call_rows: Vec<[String; 3]> = rows
+        .iter()
+        .map(|r| {
+            if r[0] != "s" {
+                r.clone()
+            } else {
+                [" ".to_string(), r[1].clone(), r[1].clone()]
+            }
+        })
+        .collect();
+    let forwarded = super::passthrough_argument_repairs::shifted_call_variants(source, name, header, asm, &call_rows).ok()?;
+    let nm_c = cs(name);
+    let mut out = vec![];
+    for (_, candidate) in forwarded {
+        for (_, padded) in variants(&candidate, &nm_c, &asm_c)? {
+            out.push(("frame_reservation_with_forwarded_argument".to_string(), padded));
+        }
+    }
+    Some(out)
+}
+
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     let pairs = |v: Vec<(Text, Text)>| list(&v, |(f, t)| tuple(&[s(f), s(t)]));
