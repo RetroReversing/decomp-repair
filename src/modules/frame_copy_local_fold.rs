@@ -180,6 +180,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let count = |n: &str| list.iter().filter(|a| a.lhs == n).count();
     let mut out: Vec<(Vec<char>, Vec<char>)> = vec![];
     let mut relay_edits: Vec<Vec<Edit>> = vec![];
+    let mut relayed: Vec<String> = vec![];
+    let mut address_edits: Vec<(String, Vec<Edit>)> = vec![];
 
     for (k, s1) in list.iter().enumerate() {
         if !is_ident(&s1.lhs) || count(&s1.lhs) != 1 || address_taken(body, &cs(&s1.lhs)) {
@@ -213,6 +215,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                     // `w` must itself be a declared local, not a global or a parameter
                     if decl_span(clean, &part, w).is_some() || declared_loose(clean, w, from, to) {
                         relay_edits.push(edits);
+                        relayed.push(v.to_string());
                     }
                 }
             } else if Some(s2.start) == adjacent && s2.rhs == v && s2.start >= s1.end && !is_ident(&s2.lhs) && !s2.lhs.contains(v) && re(r"[A-Za-z_]\w*\s*\(").search(&cs(&s2.lhs), 0).is_none() && (s2.lhs.contains('*') || s2.lhs.contains('[') || s2.lhs.contains("->")) {
@@ -256,6 +259,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 edits.push((s1.start, s1.end, vec![]));
                 edits.push((decl.0, decl.1, vec![]));
                 push(&mut out, source, &edits);
+                address_edits.push((v.to_string(), edits));
             }
         }
         if out.len() >= LIMIT {
@@ -272,6 +276,27 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         // the edits of different pairs touch different text; a decl shared by two pairs is not folded together
         if all.windows(2).all(|w| w[0].1 <= w[1].0) {
             push(&mut out, source, &all);
+        }
+    }
+    // Every relay and every address local folded at once (case: IDO 7.1 -O2, an N64 game, a function whose
+    // frame was 8 bytes too big with `temp_a1 = arg0 + 0xC; sp30 = temp_a1;` and `temp_s1 = arg0 + 0x88;` read four
+    // times). The address fold alone scored worse than the start (6 -> 8), the relay alone too (6 -> 11), and both
+    // together 3, then a declaration swap 0: a search that keeps only improving steps never had this child. It goes
+    // first so its declaration orders are not cut by the cap below.
+    let mut all: Vec<Edit> = relay_edits.concat();
+    let mut folds = relay_edits.len();
+    for (v, e) in &address_edits {
+        if !relayed.contains(v) {
+            all.extend(e.iter().cloned());
+            folds += 1;
+        }
+    }
+    all.sort();
+    if folds > 1 && !address_edits.is_empty() && all.windows(2).all(|w| w[0].1 <= w[1].0) {
+        let cand = edit(source, &all);
+        if cand != source {
+            out.retain(|(_, c)| *c != cand);
+            out.insert(0, (cs(FAMILY), cand));
         }
     }
     // Declaration order sets the slot of a local the optimiser keeps in a register: each fold's result, with the
@@ -542,6 +567,15 @@ mod tests {
         assert!(run(src).iter().any(|t| t.contains("g(sp28);") && !t.contains("void *t;")));
         let across = "void f(u8 *arg0) {\n    void *sp28;\n    void *t;\n    t = arg0 + 0x33C;\n    sp28 = t;\n    top: h(t);\n    if (c) goto top;\n}\n";
         assert!(run(across).iter().all(|t| !t.contains("h(sp28);")));
+    }
+
+    #[test]
+    fn folds_relays_and_address_locals_together_and_reorders_the_rest() {
+        let src = "u8 f(u8 *arg0, f32 arg2) {\n    void *temp_a1;\n    void *sp30;\n    u8 sp3F;\n    void *temp_s1;\n    sp3F = 1;\n    temp_a1 = arg0 + 0xC;\n    sp30 = temp_a1;\n    g(temp_a1);\n    temp_s1 = arg0 + 0x88;\n    h(temp_s1, 0);\n    k(temp_a1, temp_s1);\n    return sp3F;\n}\n";
+        let got = run(src);
+        let both = &got[0];
+        assert!(!both.contains("temp_a1") && !both.contains("temp_s1") && both.contains("k(sp30, (arg0 + 0x88));"), "{both}");
+        assert!(got.iter().any(|t| t.contains("    u8 sp3F;\n    void *sp30;\n") && !t.contains("temp_s1")), "{got:?}");
     }
 
     #[test]
