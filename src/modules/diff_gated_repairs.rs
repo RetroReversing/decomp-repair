@@ -472,7 +472,11 @@ pub fn proposals(given: &Inputs) -> Result<Vec<(String, String)>, Ni> {
         ido53(given, &rows, &mut out)?;
         return Ok(out);
     }
-    Err(Ni) // the target/candidate half of the router is still the app's (KMC GCC)
+    if given.toolchain.starts_with("gcc-2.7.2-kmc") {
+        kmc_full(given, &rows, &mut out)?;
+        return Ok(out);
+    }
+    Err(Ni)
 }
 
 /// The router's `_instructions(rows, side)`: each side's non-empty lines, with whether the row differs.
@@ -524,7 +528,7 @@ const EGCS: &[(&str, &[A])] = &[("observed_arithmetic_repairs.squared_terms", &[
 /// `allocation_search.floating_only(rows, 'mips')`: every changed row is a replaced or inserted line (`r`, `i`) whose two
 /// sides differ and read the same once each float register (`$f12`, `$fv0`, `$fa1`, ...) is spelled `$f`. `Ni` for
 /// rows with other than ASCII text, where Python's `\d` and `\b` read more than this does.
-fn floating_only(rows: &[search_rows::Row]) -> Result<bool, Ni> {
+pub(crate) fn floating_only(rows: &[search_rows::Row]) -> Result<bool, Ni> {
     if rows.iter().any(|row| row.iter().any(|cell| !cell.is_ascii())) {
         return Err(Ni);
     }
@@ -633,10 +637,299 @@ pub fn kmc_library_blocks(given: &Inputs) -> Result<[Vec<(String, String)>; 4], 
     Ok([prefix, early, mid, late])
 }
 
-/// Whether `proposals` answers for this toolchain whatever the rows (the rest of the router is not here yet).
+fn released_reload(code: &[(bool, String)]) -> std::collections::BTreeSet<isize> {
+    use super::target_schedule_diff_repairs::fm;
+    let pat = r"([ls][wd]c1)\s+\$[a-z0-9]+,\s*((?:-(?:0x[0-9a-f]+|[1-9][0-9]*|0)|(?:0x[0-9a-f]+|[1-9][0-9]*|0))?\(\$[a-z0-9]+\))";
+    let mut out = std::collections::BTreeSet::new();
+    for w in code.windows(2) {
+        let ((store_diff, store), (load_diff, load)) = (&w[0], &w[1]);
+        if !(*store_diff || *load_diff) {
+            continue;
+        }
+        let (Some(s), Some(l)) = (fm(pat, store), fm(pat, load)) else { continue };
+        let sop = s.g(1);
+        let lop = l.g(1);
+        let saddr = s.g(2);
+        let laddr = l.g(2);
+        if sop.starts_with('s') && format!("l{}", &sop[1..]) == lop && saddr == laddr && !laddr.contains("($sp)") {
+            out.insert(if sop == "swc1" { 4 } else { 8 });
+        }
+    }
+    out
+}
+
+fn entry_read(code: &[(bool, String)]) -> bool {
+    use super::target_schedule_diff_repairs::{branch_like, fm, starts};
+    let pat = r"lw\s+\$[a-z0-9]+,\s*(?:0x0|0)?\((?!\$sp\b)\$[a-z0-9]+\)";
+    for (index, (changed, text)) in code.iter().enumerate() {
+        if fm(pat, text).is_none() {
+            continue;
+        }
+        for (next_changed, address) in &code[(index + 1).min(code.len())..(index + 4).min(code.len())] {
+            if (*changed || *next_changed) && address.starts_with("lui ") {
+                return true;
+            }
+            if branch_like(address) || starts(r"j\w*\s", address) {
+                break;
+            }
+        }
+    }
+    false
+}
+
+fn delay_values(code: &[(bool, String)]) -> Option<std::collections::BTreeSet<i128>> {
+    use super::target_schedule_diff_repairs::{branch_like, fm, int};
+    let move_pat = r"move\s+(?!\$zero\b)\$[a-z0-9]+,\s*\$zero";
+    let imm_pat = r"(?:addiu|ori)\s+(?!\$zero\b)\$[a-z0-9]+,\s*\$zero,\s*(0x[0-9a-f]+|[1-9][0-9]*|0)";
+    let mut out = std::collections::BTreeSet::new();
+    for w in code.windows(2) {
+        let ((branch_diff, branch), (init_diff, init)) = (&w[0], &w[1]);
+        if !(*branch_diff || *init_diff) || !branch_like(branch) {
+            continue;
+        }
+        if fm(move_pat, init).is_some() {
+            out.insert(0);
+        } else if let Some(hit) = fm(imm_pat, init) {
+            out.insert(int(&hit.g(1))?);
+        }
+    }
+    Some(out)
+}
+
+fn has_double_conversion(code: &[(bool, String)]) -> bool {
+    use super::target_schedule_diff_repairs::{fm, starts};
+    let lui_pat = r"lui\s+\$[a-z0-9]+,\s*(?:0x8000|32768)";
+    for (i, (_, compare)) in code.iter().enumerate() {
+        if !starts(r"c\.(?:le|lt)\.d\s", compare) {
+            continue;
+        }
+        let window = &code[i.saturating_sub(6)..(i + 24).min(code.len())];
+        if window.iter().any(|(c, _)| *c)
+            && window.iter().any(|(_, op)| starts(r"trunc\.w\.d\s", op))
+            && window.iter().any(|(_, op)| fm(lui_pat, op).is_some())
+            && window.iter().any(|(_, op)| op.starts_with("or "))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn division_pairs(code: &[(bool, String)]) -> Option<Vec<(i128, i128)>> {
+    use super::target_schedule_diff_repairs::{branch_like, fm, int};
+    use std::collections::BTreeMap;
+    let imm_pat = r"(?:0x[0-9a-f]+|[1-9][0-9]*|0)";
+    let mfhi_pat = r"mfhi\s+(\$[a-z0-9]+)";
+    let srl_pat = &format!(r"srl\s+\$[a-z0-9]+,\s*(\$[a-z0-9]+),\s*({imm_pat})");
+    let mut constants: BTreeMap<String, (i128, bool)> = BTreeMap::new();
+    let mut divisors: Vec<(i128, bool)> = vec![];
+    for (index, &(mut changed, ref line)) in code.iter().enumerate() {
+        let (opcode, text) = line.split_once(' ').unwrap_or((line.as_str(), ""));
+        let args: Vec<&str> = text.split(',').map(str::trim).collect();
+        let rd = args[0];
+        let mut val: Option<i128> = None;
+        if branch_like(line) || matches!(opcode, "b" | "bc1f" | "bc1t" | "j" | "jr" | "jal" | "jalr") {
+            constants.clear();
+        }
+        if matches!(opcode, "li" | "lui") && args.len() == 2 && fm(imm_pat, args[1]).is_some() {
+            let v = int(args[1])?;
+            val = Some(if opcode == "lui" { v << 16 } else { v });
+        } else if matches!(opcode, "ori" | "addiu") && args.len() == 3 && fm(imm_pat, args[2]).is_some() {
+            let base = constants
+                .get(args[1])
+                .copied()
+                .or_else(|| (args[1] == "$zero").then_some((0, false)));
+            if let Some((bval, bchg)) = base {
+                let mut imm = int(args[2])?;
+                if opcode == "addiu" && imm >= 0x8000 {
+                    imm -= 0x10000;
+                }
+                val = Some(if opcode == "ori" { bval | imm } else { (bval + imm) & 0xffffffff });
+                changed |= bchg;
+            }
+        } else if opcode == "divu" && (args.len() == 2 || args.len() == 3) {
+            let last = *args.last().unwrap();
+            let constant = constants
+                .get(last)
+                .copied()
+                .or_else(|| fm(imm_pat, last).and_then(|_| int(last).map(|v| (v, false))));
+            if let Some((cval, cchg)) = constant {
+                if 1 < cval && cval <= 65535 {
+                    divisors.push((cval, changed || cchg));
+                }
+            }
+        } else if opcode == "multu" && args.len() == 2 {
+            let operands: Vec<(i128, bool)> = args.iter().filter_map(|r| constants.get(*r).copied()).collect();
+            let following = &code[(index + 1).min(code.len())..(index + 3).min(code.len())];
+            if operands.len() == 1 && following.len() == 2 {
+                let (magic, magic_changed) = operands[0];
+                if let (Some(mfhi), Some(shift)) = (fm(mfhi_pat, &following[0].1), fm(srl_pat, &following[1].1)) {
+                    let sh = int(&shift.g(2))?;
+                    if mfhi.g(1) == shift.g(1) && magic > 0 && 0 < sh && sh < 32 {
+                        let numerator = 1i128 << (32 + sh);
+                        let divisor = (numerator + magic - 1) / magic;
+                        if 1 < divisor && divisor <= 65535 && (numerator + divisor - 1) / divisor == magic {
+                            divisors.push((divisor, changed || magic_changed || following[0].0 || following[1].0));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(v) = val {
+            constants.insert(rd.to_string(), (v, changed));
+        } else if !matches!(opcode, "divu" | "multu" | "mult" | "sw" | "sh" | "sb" | "swc1" | "sdc1") {
+            constants.remove(rd);
+        }
+    }
+    let mut out = vec![];
+    let mut seen = std::collections::BTreeSet::new();
+    let cap = divisors.len().min(16);
+    for i in 0..cap {
+        let (first, a) = divisors[i];
+        for &(second, b) in &divisors[i + 1..(i + 17).min(divisors.len())] {
+            if (a || b) && seen.insert((first, second)) {
+                out.push((first, second));
+            }
+        }
+    }
+    Some(out)
+}
+
+fn register_only(rows: &[search_rows::Row]) -> bool {
+    use super::helpers::rx;
+    let re = rx(&[&super::cs(r"\$[A-Za-z0-9]+\b")], 0);
+    let sub = |s: &str| -> String {
+        let t: Vec<char> = s.chars().collect();
+        let mut out = String::new();
+        let mut last = 0;
+        for m in re.find_all(&t) {
+            out.extend(&t[last..m[0].unwrap()]);
+            out.push_str("$reg");
+            last = m[1].unwrap();
+        }
+        out.extend(&t[last..]);
+        out
+    };
+    let changed: Vec<&search_rows::Row> = rows.iter().filter(|r| r[0] != " ").collect();
+    !changed.is_empty() && changed.iter().all(|r| r[0] == "r" && sub(&r[1]) == sub(&r[2]))
+}
+
+fn push_chars(out: &mut Vec<(String, String)>, items: Vec<(String, Vec<char>)>) {
+    for (family, text) in items {
+        out.push((family, text.into_iter().collect()));
+    }
+}
+
+/// Complete KMC GCC path after `measured_prefix_rows`, matching `app/diff_gated_repairs.py` in exact order.
+fn kmc_full(given: &Inputs, rows: &[search_rows::Row], out: &mut Vec<(String, String)>) -> Result<(), Ni> {
+    use super::cs;
+    use super::target_schedule_diff_repairs::{branch_like, starts};
+    let value = rows_value(rows);
+    let (target, candidate) = (instructions(rows, 1), instructions(rows, 2));
+    let asm_str = given.asm.unwrap_or("");
+    let chars: Vec<[Vec<char>; 3]> = rows.iter().map(|r| [cs(&r[0]), cs(&r[1]), cs(&r[2])]).collect();
+    let frame = super::mips_stack::repair_layout(&chars, true).ok_or(Ni)?;
+
+    // 1. target_memory_schedule_diff_repairs
+    push_chars(out, super::target_memory_schedule_diff_repairs::proposals(
+        given.source, given.name, given.header, given.toolchain, rows, &target, &candidate, asm_str, given.big_endian, given.flags,
+    ).ok_or(Ni)?);
+    // 2. KMC_EARLY_TAIL
+    run(KMC_EARLY_TAIL, given, &value, out)?;
+    // 3. target_inline_storage_diff_repairs
+    push_chars(out, super::target_inline_storage_diff_repairs::proposals(
+        given.source, given.name, given.header, rows, &target, &candidate, asm_str,
+    ).ok_or(Ni)?);
+    // 4. stack_padding_repairs.layout_candidates
+    push_chars(out, super::stack_padding_repairs::layout_candidates(
+        given.source, given.name, given.header, given.arch, rows, given.flags, asm_str, frame.as_ref(),
+    ).ok_or(Ni)?);
+    // 5. KMC_MID_TAIL
+    run_steps(KMC_MID_TAIL, given, &value, out)?;
+    // 6. passthrough_argument_repairs.shifted_call_variants
+    push_chars(out, super::passthrough_argument_repairs::shifted_call_variants(
+        given.source, given.name, given.header, asm_str, rows,
+    ).map_err(|_| Ni)?);
+    // 7. loop_storage_shapes.measured_copy_setup
+    let (src_c, nm_c, hdr_c, asm_c) = (cs(given.source), cs(given.name), cs(given.header), cs(asm_str));
+    if let Some(cand) = super::loop_storage_shapes::measured_copy_setup(&src_c, &nm_c, &asm_c, &hdr_c).ok_or(Ni)? {
+        out.push(("measured_copy_loop_setup".to_string(), cand.into_iter().collect()));
+    }
+    // 8. KMC_LATE_TAIL_A + big_endian + KMC_LATE_TAIL_B + guard_width + edge + schedule
+    run_steps(KMC_LATE_TAIL_A, given, &value, out)?;
+    if given.big_endian {
+        out.extend(call("symbol_width_repairs.signed_byte_base_variants", &[Source, Name, Rows, Header], given, &value)?);
+    }
+    run(KMC_LATE_TAIL_B, given, &value, out)?;
+    push_chars(out, super::target_guard_width_diff_repairs::proposals(
+        given.source, given.name, given.header, rows, &target, &candidate, asm_str,
+    ).ok_or(Ni)?);
+    push_chars(out, super::target_edge_diff_repairs::proposals(
+        given.source, given.name, given.header, rows, &target, &candidate, asm_str, given.big_endian, given.flags,
+    ).ok_or(Ni)?);
+    push_chars(out, super::target_schedule_diff_repairs::proposals(
+        given.source, given.name, given.header, rows, &target, &candidate, given.flags,
+    ).ok_or(Ni)?);
+    // 9. target_conversion_diff_repairs
+    push_chars(out, super::target_conversion_diff_repairs::proposals(
+        given.source, given.name, given.header, given.toolchain, rows, &target, &candidate, asm_str,
+    ).ok_or(Ni)?);
+    // 10. target_memory_diff_repairs
+    push_chars(out, super::target_memory_diff_repairs::proposals(
+        given.source, given.name, given.header, rows, asm_str, &target, &candidate, given.toolchain, given.big_endian,
+    ).ok_or(Ni)?);
+    // 11. operand_and_edge_search
+    push_chars(out, super::operand_and_edge_search::proposals(
+        given.source, given.name, given.header, asm_str, &target, &candidate, given.flags,
+    ).ok_or(Ni)?);
+    // 12. measured_mips_repairs
+    push_chars(out, super::measured_mips_repairs::proposals(
+        given.source, given.name, given.header, rows, asm_str, &target, &candidate, frame.as_ref(),
+    ).ok_or(Ni)?);
+    // 13. Final storage / flow / arithmetic tail
+    let widths: Vec<isize> = released_reload(&target).difference(&released_reload(&candidate)).copied().collect();
+    if widths.len() == 1 {
+        push_chars(out, super::observed_storage_repairs::staged_reload(&src_c, &nm_c, &hdr_c, widths[0]));
+    }
+    if let Some(f) = &frame {
+        if f.layout.frame_delta == Some(0) && !f.layout.saved_deltas.iter().any(|&d| d != 0) {
+            let local_deltas: Vec<i64> = f.layout.local_deltas.iter().map(|&d| i64::try_from(d).map_err(|_| Ni)).collect::<Result<_, _>>()?;
+            push_chars(out, super::observed_storage_repairs::redistribute(&src_c, &nm_c, &hdr_c, &local_deltas).ok_or(Ni)?);
+        }
+    }
+    if entry_read(&target) && !entry_read(&candidate) {
+        push_chars(out, super::observed_flow_repairs::first_read(&src_c, &nm_c, &hdr_c));
+    }
+    if !asm_str.is_empty() && target.iter().any(|(c, t)| *c && branch_like(t)) {
+        let sentinels = super::loop_sentinel_repairs::target_sentinels(&asm_c);
+        if !sentinels.is_empty() {
+            let vals: std::collections::BTreeSet<i128> = sentinels.into_iter().map(|v| i128::try_from(v).map_err(|_| Ni)).collect::<Result<_, _>>()?;
+            push_chars(out, super::observed_flow_repairs::sentinel_loop(&src_c, &nm_c, &hdr_c, &vals).ok_or(Ni)?);
+        }
+    }
+    let dvals: std::collections::BTreeSet<i128> = delay_values(&target).ok_or(Ni)?.difference(&delay_values(&candidate).ok_or(Ni)?).copied().collect();
+    if !dvals.is_empty() {
+        push_chars(out, super::observed_flow_repairs::guarded_initializer(&src_c, &nm_c, &hdr_c, &dvals).ok_or(Ni)?);
+    }
+    if has_double_conversion(&target) && !has_double_conversion(&candidate) {
+        push_chars(out, super::observed_arithmetic_repairs::double_unsigned(&src_c, &nm_c, &hdr_c));
+    }
+    if target.iter().any(|(c, t)| *c && starts(r"(?:divu|multu|mfhi|srl)\s", t)) {
+        let pairs = division_pairs(&target).ok_or(Ni)?;
+        if !pairs.is_empty() {
+            push_chars(out, super::observed_arithmetic_repairs::separated_divisions(&src_c, &nm_c, &hdr_c, &pairs).ok_or(Ni)?);
+        }
+    }
+    if register_only(rows) && target.iter().any(|(c, t)| *c && starts(r"(?:subu?|sltu?)\s", t)) {
+        push_chars(out, super::observed_arithmetic_repairs::in_place_minmax(&src_c, &nm_c, &hdr_c));
+    }
+    Ok(())
+}
+
+/// Whether `proposals` answers for this toolchain whatever the rows (all gated MIPS toolchains are now covered in Rust).
 pub fn covers(arch: &str, toolchain: &str) -> bool {
     arch != "mips" || !GATED.iter().any(|prefix| toolchain.starts_with(prefix)) || toolchain.starts_with("ido-7.1")
-        || toolchain.starts_with("gcc-egcs") || toolchain.starts_with("ido-5.3")
+        || toolchain.starts_with("gcc-egcs") || toolchain.starts_with("ido-5.3") || toolchain.starts_with("gcc-2.7.2-kmc")
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -711,16 +1004,14 @@ mod tests {
     }
 
     #[test]
-    fn the_paths_not_moved_yet_hand_back() {
+    fn all_gated_toolchains_are_covered() {
         let grown = [row("i", "addiu $sp, $sp, -32", "addiu $sp, $sp, -24")];
-        for toolchain in ["gcc-2.7.2-kmc"] {
-            assert_eq!(proposals(&inputs(toolchain, &grown)), Err(Ni), "{toolchain}");
+        for toolchain in ["gcc-2.7.2-kmc", "ido-7.1", "gcc-egcs-1.1.2", "ido-5.3"] {
+            assert!(proposals(&inputs(toolchain, &grown)).is_ok(), "{toolchain}");
             assert!(measured_prefix(&inputs(toolchain, &grown)).is_ok(), "{toolchain}");
-            assert!(!covers("mips", toolchain));
+            assert!(covers("mips", toolchain), "{toolchain}");
         }
-        assert!(covers("mips", "ido-7.1") && covers("mips", "gcc-egcs-1.1.2") && covers("mips", "ido-5.3")
-            && covers("mips", "gcc-2.8.1")
-            && covers("arm", "gcc-2.7.2-kmc"));
+        assert!(covers("mips", "gcc-2.8.1") && covers("arm", "gcc-2.7.2-kmc"));
     }
 
     #[test]

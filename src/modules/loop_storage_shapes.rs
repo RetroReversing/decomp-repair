@@ -179,10 +179,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
     Ok(selected)
 }
 
-/// `copy_setup_applies(asm)`. `None`: a numeric register the Python reads in its own way.
-pub fn copy_setup_applies(asm: &[char]) -> Option<bool> {
+fn copy_setup(asm: &[char]) -> Option<Option<([i128; 6], i128)>> {
     let contains = |n: &str| { let n: Vec<char> = n.chars().collect(); asm.windows(n.len()).any(|w| w == n.as_slice()) };
-    if !contains("slti") || !contains("bnez") { return Some(false); }
+    if !contains("slti") || !contains("bnez") { return Some(None); }
     let named = abi_register_names(asm)?;
     let comment = rx(&[&cs(r"/\*.*?\*/|#.*")], 0);
     let lines: Vec<Vec<char>> = splitlines(&named).iter().filter_map(|raw| {
@@ -207,14 +206,98 @@ pub fn copy_setup_applies(asm: &[char]) -> Option<bool> {
     const NUM: &str = r"(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*";
     let prefix = rx(&[&cs(&format!(
         r"^move (\$t\d), \$a0\nlw \$v0, ({NUM})\(\1\)\nsw \$v0, ({NUM})\(\$a1\)\nlw \$v0, ({NUM})\(\1\)\nmove (\$t\d), \$zero\nsw \$v0, ({NUM})\(\$a1\)\nlw \$v0, ({NUM})\(\1\)\nmove \$a3, \1\nmove \$a2, \$a1\nsw \$v0, ({NUM})\(\$a1\)\n(\.L\w+):$"))], crate::pyre::MULTILINE);
-    let Some(p) = prefix.search(&text, 0) else { return Some(false) };
+    let Some(p) = prefix.search(&text, 0) else { return Some(None) };
     let g = |n: usize| -> Vec<char> { text[p[2 * n].unwrap()..p[2 * n + 1].unwrap()].to_vec() };
-    if g(1) == g(5) { return Some(false); }
+    if g(1) == g(5) { return Some(None); }
     let (count, label) = (escape(&g(5)), escape(&g(9)));
     let rest = &text[p[1].unwrap()..];
     let lp = rx(&[&cs(r"^addiu "), &count, &cs(", "), &count, &cs(&format!(r", (?:0x1|1)\naddiu \$a3, \$a3, (?:0x4|4)\nsw \$v0, {NUM}\(\$a2\)\nslti \$v0, ")), &count,
         &cs(&format!(r", ({NUM})\nbnez \$v0, ")), &label, &cs(r"\naddiu \$a2, \$a2, (?:0x4|4)$")], crate::pyre::MULTILINE);
-    Some(lp.search(rest, 0).is_some())
+    let Some(lm) = lp.search(rest, 0) else { return Some(None) };
+    let int_of = |t: &[char]| super::integer_repair_support::integer(t);
+    let offsets = [
+        int_of(&g(2))?, int_of(&g(3))?,
+        int_of(&g(4))?, int_of(&g(6))?,
+        int_of(&g(7))?, int_of(&g(8))?,
+    ];
+    let limit = int_of(&rest[lm[2].unwrap()..lm[3].unwrap()])?;
+    Some(Some((offsets, limit)))
+}
+
+/// `copy_setup_applies(asm)`. `None`: a numeric register the Python reads in its own way.
+pub fn copy_setup_applies(asm: &[char]) -> Option<bool> {
+    Some(copy_setup(asm)?.is_some())
+}
+
+/// `measured_copy_setup(source, name, asm, header='')`.
+pub fn measured_copy_setup(source: &[char], name: &[char], asm: &[char], header: &[char]) -> Option<Option<Text>> {
+    let needle: Vec<char> = "M2C_FIELD".chars().collect();
+    if !source.windows(needle.len()).any(|w| w == needle.as_slice()) {
+        return Some(None);
+    }
+    let Some((offsets, limit)) = copy_setup(asm)? else { return Some(None) };
+    let Some(part) = super::integer_repair_support::view(source, name) else { return Some(None) };
+    const IDENT: &str = r"[A-Za-z_]\w*";
+    const NUM: &str = r"(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*";
+    let pref_re = re(&format!(r"\bvoid\s+{}\(void \*({IDENT}), void \*({IDENT})\)\s*$", esc(name)));
+    let Some(pm) = pref_re.search(&part.clean[..part.opening], 0) else { return Some(None) };
+    let src_t = &part.clean[pm[2].unwrap()..pm[3].unwrap()];
+    let dst_t = &part.clean[pm[4].unwrap()..pm[5].unwrap()];
+    let (src_s, dst_s) = (esc(src_t), esc(dst_t));
+    let word = || format!(r"M2C_FIELD\({dst_s}, s32 \*, ({NUM})\) = \(s32\) M2C_FIELD\({src_s}, s32 \*, ({NUM})\);");
+    let setup_pat = format!(
+        r"^[ \t]*{}\s*({IDENT}) = (?:0|0x0);\s*{}\n([ \t]*({IDENT}) = {src_s};\n[ \t]*({IDENT}) = {dst_s};\n)([ \t]*{}\n)[ \t]*(do\s*\{{|(__repair_rows_*)\s*:\s*\{{)",
+        word(), word(), word()
+    );
+    let setup_re = re_m(&setup_pat);
+    let body_slice = &part.clean[part.opening + 1..part.end];
+    let Some(sm) = setup_re.search(body_slice, 0) else { return Some(None) };
+    let g = |k: usize| -> Option<&[char]> { Some(&body_slice[sm[2 * k]?..sm[2 * k + 1]?]) };
+    let (d0, s0, count, d1, s1) = (g(1)?, g(2)?, g(3)?, g(4)?, g(5)?);
+    let (copies_span, from, to, last_span) = ((sm[12]?, sm[13]?), g(7)?, g(8)?, (sm[18]?, sm[19]?));
+    let (d2, s2) = (g(10)?, g(11)?);
+    let label_opt = g(13);
+    if from == src_t || from == dst_t || to == src_t || to == dst_t || from == to {
+        return Some(None);
+    }
+    let int_of = |t: &[char]| super::integer_repair_support::integer(t);
+    let got_offsets = [int_of(s0)?, int_of(d0)?, int_of(s1)?, int_of(d1)?, int_of(s2)?, int_of(d2)?];
+    if got_offsets != offsets {
+        return Some(None);
+    }
+    let start = part.opening + 1;
+    let opening = start + sm[1]? - 1;
+    let Some(end) = close(&part.clean, opening, '{', '}') else { return Some(None) };
+    let count_s = esc(count);
+    let tail = &part.clean[end..part.end];
+    let latch_pat = match label_opt {
+        Some(lbl) => format!(r"\s*if \({count_s} < ({NUM})\) goto {};", esc(lbl)),
+        None => format!(r"\s*while \({count_s} < ({NUM})\);"),
+    };
+    let Some(cm) = re(&latch_pat).match_at(tail, 0) else { return Some(None) };
+    if int_of(&tail[cm[2]?..cm[3]?])? != limit {
+        return Some(None);
+    }
+    let loop_body = &part.clean[opening + 1..end - 1];
+    if re(&format!(r"\b{count_s} \+= (?:1|0x1);")).search(loop_body, 0).is_none()
+        || re(&format!(r"\b{} \+= (?:4|0x4);", esc(from))).search(loop_body, 0).is_none()
+        || re(&format!(r"\b{} \+= (?:4|0x4);", esc(to))).search(loop_body, 0).is_none()
+    {
+        return Some(None);
+    }
+    let swapped = cat(&[
+        &source[start + last_span.0..start + last_span.1],
+        &source[start + copies_span.0..start + copies_span.1],
+    ]);
+    let candidate = edit(source, &[(start + copies_span.0, start + last_span.1, swapped)]);
+    if label_opt.is_some() {
+        return Some(Some(candidate));
+    }
+    if re(r"\bdo\s*\{").find_all(part.body()).len() != 1 {
+        return Some(None);
+    }
+    let vars = variants(&candidate, name, header, Some(&cs("mips")), false).ok()?;
+    Some(vars.into_iter().find(|(f, _)| *f == "explicit_loop_backedge").map(|(_, t)| t))
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -222,6 +305,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "loop_storage_shapes.fresh" => Some(s(&fresh(&text(a[0]), &text(a[1]), &text(a[2])))),
         "loop_storage_shapes.copy_setup_applies" => Some(copy_setup_applies(&text(a[0])).map_or("ni".into(), b)),
+        "loop_storage_shapes.measured_copy_setup" => {
+            if a.len() < 3 || a[0] == "none" || a[1] == "none" || a[2] == "none" {
+                return Some("ni".into());
+            }
+            let header = a.get(3).map_or(vec![], |h| if *h == "none" { vec![] } else { text(h) });
+            Some(match measured_copy_setup(&text(a[0]), &text(a[1]), &text(a[2]), &header) {
+                Some(Some(t)) => s(&t),
+                Some(None) => "none".into(),
+                None => "ni".into(),
+            })
+        }
         "loop_storage_shapes.variants" => {
             // Python: variants(source, name, header='', arch=None, locations=None, *, mapped_only=False). A Locations
             // object cannot travel the wire (the caller keeps the Python for it).
