@@ -120,7 +120,9 @@ fn overwrites_first(arm: &[&str], x: &str) -> bool {
 fn close_of(lines: &[&str], start: usize) -> Option<usize> {
     let mut depth = 0i32;
     for (k, line) in lines.iter().enumerate().skip(start) {
-        for c in line.chars() {
+        // on the opening line, only what follows its last `{` (a `} else {` closes the arm before it)
+        let from = if k == start { line.rfind('{')? } else { 0 };
+        for c in line[from..].chars() {
             if c == '{' {
                 depth += 1;
             } else if c == '}' {
