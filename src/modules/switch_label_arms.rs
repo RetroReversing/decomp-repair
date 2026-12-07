@@ -142,9 +142,13 @@ fn words(name: &[char]) -> Regex {
     re(&format!(r"(?<![\w.>]){}\b", esc(name)))
 }
 
+/// A local's declaration: an integer type, or (#: a display-list builder whose shared texture-load tail m2c reached by
+/// `goto`) a pointer, so the cursor temporaries the copied tail reuses in every arm are declared per arm too. Shared
+/// across arms they were one global pseudo each and took the other register of the cursor pair (4880 -> 0 with
+/// the per-arm copies; 3515 when the copies kept the function-wide names).
 fn declaration_re() -> Regex {
     re_m(&format!(
-        r"^[ \t]*(?:register[ \t]+)?((?:unsigned|signed)[ \t]+(?:char|short|int|long)|long|int|short|char|[su](?:8|16|32))[ \t]+({IDENT})[ \t]*;[ \t]*$"
+        r"^[ \t]*(?:register[ \t]+)?((?:(?:unsigned|signed)[ \t]+(?:char|short|int|long)|long|int|short|char|[su](?:8|16|32))(?=[ \t])|{IDENT}[ \t]*\*+)[ \t]*({IDENT})[ \t]*;[ \t]*$"
     ))
 }
 
@@ -580,5 +584,21 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Err(_) => "ni".to_string(),
         }),
         _ => Some("ni".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copied_tail_pointer_temporaries_are_declared_per_arm() {
+        let src = "void f(s32 k) {\n    u8 *p;\n    u8 *q;\n    switch (k) {\n    case 1:\n        p = cursor;\n        cursor = p + 8;\n        *p = 1;\n        goto block_9;\n    case 2:\n        p = cursor;\n        cursor = p + 8;\n        *p = 2;\nblock_9:\n        q = cursor;\n        cursor = q + 8;\n        *q = 3;\n        break;\n    }\n}\n";
+        let src: Vec<char> = src.chars().collect();
+        let out = variants(&src, &"f".chars().collect::<Vec<_>>()).unwrap();
+        let text: String = out.iter().find(|(f, _)| *f == FAMILY).unwrap().1.iter().collect();
+        assert!(!text.contains("goto"), "{text}");
+        assert_eq!(text.matches("u8 * q;").count(), 2, "{text}");
+        assert_eq!(text.matches("u8 * p;").count(), 2, "{text}");
     }
 }
