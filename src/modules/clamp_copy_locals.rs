@@ -21,6 +21,16 @@
 //! Read: `if (v OP K) v = K;` (braces or none) where `v` is a declared integer local clamped once in the function, not
 //! address-taken, and read after the clamp in the same block before it is next assigned. Offered: each clamp alone, every
 //! clamp but the first of each block, and every clamp. The copy is declared at the head of the clamp's block.
+//!
+//! Also read: `if (COND) { v = K; }` where `COND` does not read `v` (the clamp tests the value `v` was made from, as in
+//! `red = (s16)x; out[0] = red; ... if ((s16)x >= 0x100) { red = 0xFF; } out[0] = red;`) and `v` is assigned earlier in
+//! the clamp's block. Copying `v` there ends the first value's life at the copy, so it no longer crosses what sits
+//! between (a 173-instruction N64 shading loop, SN GCC 2.7.2 -O1: `red` lived across two float-to-int conversions whose
+//! scratch register (`fix_truncsfsi2`'s clobber, given by local-alloc) was `$a0`, which pushed `red` to `$a1`; the
+//! target's `red` is block-local and its clamped copy takes `$a0`). Such a clamp is offered alone and, as one more
+//! child, with every one-statement `if` body of the function unbraced (`if_body_unbrace`): the copy costs insn UIDs
+//! that, in that loop, cost loop.c a hoist, and the braces' notes gave them back (475 -> 0; neither step improves
+//! alone).
 use super::csource::sub;
 use super::integer_repair_support::{address_taken, edit, view, IDENT, INTEGER};
 use super::pattern_repairs::{close, finditer, group, re, re_m};
@@ -55,6 +65,8 @@ fn word(name: &str) -> crate::pyre::Regex {
 struct Clamp {
     /// the `{` of the block it sits in
     block: usize,
+    /// the test reads another value than the clamped local
+    foreign: bool,
     edits: Vec<Edit>,
     decl: Edit,
 }
@@ -92,14 +104,16 @@ fn clamps(part: &super::integer_repair_support::View) -> Vec<Clamp> {
     let shape = re(&format!(
         r"\bif\s*\(\s*(?P<v>{IDENT})\s*(?P<op><=|>=|<|>)\s*(?P<k>{NUM})\s*\)\s*(?:\{{\s*(?P=v)\s*=\s*{NUM}\s*;\s*\}}|(?P=v)\s*=\s*{NUM}\s*;)"
     ));
-    let all = finditer(&shape, clean, lo, hi);
+    // (start, end, clamped local, the test reads another value)
+    let mut all: Vec<(usize, usize, String, bool)> =
+        finditer(&shape, clean, lo, hi).iter().map(|m| (m[0].unwrap(), m[1].unwrap(), s(group(clean, m, 1)), false)).collect();
+    all.extend(foreign_clamps(clean, lo, hi));
+    all.sort();
     let mut out: Vec<Clamp> = vec![];
-    for m in &all {
-        let v = s(group(clean, m, 1));
-        if all.iter().filter(|o| group(clean, o, 1) == group(clean, m, 1)).count() != 1 || address_taken(part.body(), &cs(&v)) {
+    for (a, b, v, foreign) in all.iter().cloned() {
+        if all.iter().filter(|o| o.2 == v).count() != 1 || address_taken(part.body(), &cs(&v)) {
             continue;
         }
-        let (a, b) = (m[0].unwrap(), m[1].unwrap());
         let line = clean[..a].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1);
         if !clean[line..a].iter().all(|c| *c == ' ' || *c == '\t') {
             continue;
@@ -107,6 +121,10 @@ fn clamps(part: &super::integer_repair_support::View) -> Vec<Clamp> {
         let Some(ty) = type_of(clean, lo, hi, &v) else { continue };
         let Some(block) = enclosing(clean, a, lo) else { continue };
         let Some(block_end) = close(clean, block, '{', '}') else { continue };
+        let assign_before = re_m(&format!(r"^[ \t]*{}[ \t]*=[^=]", s(&escape(&cs(&v)))));
+        if foreign && finditer(&assign_before, clean, block + 1, a).is_empty() {
+            continue;
+        }
         // the reads after the clamp, up to the next plain assignment of the local
         let assign = re_m(&format!(r"^[ \t]*{}[ \t]*=[^=]", s(&escape(&cs(&v)))));
         let stop = finditer(&assign, clean, b, block_end - 1).first().map_or(block_end - 1, |x| x[0].unwrap());
@@ -125,10 +143,33 @@ fn clamps(part: &super::integer_repair_support::View) -> Vec<Clamp> {
         for r in reads {
             edits.push((r[0].unwrap(), r[1].unwrap(), cs(&copy)));
         }
-        out.push(Clamp { block, edits, decl: (block + 1, block + 1, cs(&format!("\n{indent}{ty} {copy};"))) });
+        out.push(Clamp { block, foreign, edits, decl: (block + 1, block + 1, cs(&format!("\n{indent}{ty} {copy};"))) });
         if out.len() >= MAX_CLAMPS {
             break;
         }
+    }
+    out
+}
+
+/// `if (COND) { v = K; }` / `if (COND) v = K;` whose `COND` does not read `v`: (start, end, v, true).
+fn foreign_clamps(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize, String, bool)> {
+    let head = re(r"(?<![\w.>])if\s*\(");
+    let body = re(&format!(r"\s*(?:\{{\s*({IDENT})\s*=\s*{NUM}\s*;\s*\}}|({IDENT})\s*=\s*{NUM}\s*;)"));
+    let mut out = vec![];
+    for m in finditer(&head, clean, lo, hi) {
+        let (a, b) = (m[0].unwrap(), m[1].unwrap());
+        let Some(cond_end) = close(clean, b - 1, '(', ')') else { continue };
+        let Some(t) = body.match_at(clean, cond_end) else { continue };
+        let k = if t[2].is_some() { 1 } else { 2 };
+        let v = s(group(clean, &t, k));
+        if word(&v).search(&clean[b..cond_end - 1], 0).is_some() {
+            continue;
+        }
+        let end = t[1].unwrap();
+        if end > hi {
+            continue;
+        }
+        out.push((a, end, v, true));
     }
     out
 }
@@ -153,7 +194,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
     };
     for c in &found {
-        push(apply(source, &[c]), &mut out);
+        let text = apply(source, &[c]);
+        push(text.clone(), &mut out);
+        if c.foreign {
+            if let Some(unbraced) = super::if_body_unbrace::unbrace_all(&text, name) {
+                push(unbraced, &mut out);
+            }
+        }
     }
     if found.len() > 1 {
         let mut blocks: Vec<usize> = vec![];
@@ -223,5 +270,19 @@ mod tests {
         let src = SRC.replace("        cmd->w1 =", "        d = 1;\n        cmd->w1 =");
         let res = variants(&cs(&src), &cs("f"));
         assert!(res.iter().all(|(_, t)| !s(t).contains("d_c")), "{res:?}");
+    }
+    #[test]
+    fn copies_a_clamp_tested_on_another_value_and_offers_it_unbraced() {
+        let src = "void f(void) {\n    s16 rgb[3];\n    s32 tmp0;\n    u16 red;\n    do {\n        tmp0 = g();\n        red = (s16)tmp0; rgb[0] = red;\n        rgb[1] = h();\n        if (t < 0.0f) {\n            t = 0.0f;\n        }\n        if ((s16)tmp0 >= 0x100) { red = 0xFF; }\n        rgb[0] = red;\n        out(rgb);\n    } while (k());\n}\n";
+        let res = variants(&cs(src), &cs("f"));
+        assert_eq!(res.len(), 2, "{res:?}");
+        let copy = s(&res[0].1);
+        assert!(copy.contains("red_c = red;\n        if ((s16)tmp0 >= 0x100) { red_c = 0xFF; }\n        rgb[0] = red_c;"), "{copy}");
+        assert!(copy.contains("red = (s16)tmp0; rgb[0] = red;") && copy.contains("    do {\n        u16 red_c;"), "{copy}");
+        let unbraced = s(&res[1].1);
+        assert!(unbraced.contains("if ((s16)tmp0 >= 0x100) red_c = 0xFF;") && unbraced.contains("if (t < 0.0f) t = 0.0f;"), "{unbraced}");
+        // not a clamp: nothing set the local before the test in that block
+        let unset = src.replace("        red = (s16)tmp0; rgb[0] = red;\n", "        rgb[0] = 1;\n");
+        assert!(variants(&cs(&unset), &cs("f")).is_empty());
     }
 }
