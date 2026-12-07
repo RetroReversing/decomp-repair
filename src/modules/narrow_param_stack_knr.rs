@@ -11,7 +11,7 @@
 //! Hypothesis from the lreg dumps; SN's 2.7.2 source is not published.
 //!
 //! Children: the volatile stand-in removed (its store dropped, its member read as the parameter) with the definition
-//! made old-style; the old-style definition alone; then each of those with `guard_counter_compare`'s rewrite as well
+//! made old-style; the old-style definition alone; then each of those with `zeroed_counter_guard`'s rewrite as well
 //! (on the drawer the definition alone was worse, 10 -> 22 frame rows, and exact only with the guard: 10 -> 0).
 use super::{cs, RustRepairMeta};
 
@@ -155,10 +155,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     }
     out.push((cs(FAMILY), cs(&knr(&text))));
     // The frame slot only lines up once the loop guard leaves its own slot too: each child again with
-    // `guard_counter_compare` applied, as one child (each alone was worse on the function that taught this).
+    // `zeroed_counter_guard` applied, as one child (each alone was worse on the function that taught this).
     let firsts: Vec<Vec<char>> = out.iter().map(|(_, t)| t.clone()).collect();
     for t in firsts {
-        for (_, both) in super::guard_counter_compare::variants(&t, &cs(&name)) {
+        for (_, both) in super::zeroed_counter_guard::variants(&t, &cs(&name)) {
             out.push((cs(FAMILY), both));
         }
     }
