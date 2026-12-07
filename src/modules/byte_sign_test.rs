@@ -60,6 +60,32 @@ pub fn variants(source: &[char], name: &[char], arch: &[char]) -> Vec<(String, T
             out.push((FAMILY.to_string(), child));
         }
     }
+    // A signed byte parameter tested the same way (`s8 arg1` ... `if (arg1 & 0x80)`): a 0x48-step angle wrap,
+    // SN GCC 2.7.2 -O1, `bgez` on the shifted byte for `< 0` where `& 0x80` gave `andi` (400 -> 0).
+    let head = slice(&part.clean, 0, part.opening);
+    let params_re = re(&format!(r"[(,]\s*{SIGNED}\s+([A-Za-z_]\w*)\s*(?=[,)])"));
+    let body = slice(&part.clean, part.opening + 1, part.end - 1);
+    for param in finditer(&params_re, head, 0, head.len()) {
+        let local = group(head, &param, 1).to_vec();
+        let esc = escape(&local);
+        let tests_re = rx(&[&cs(r"\bif\s*\(\s*(!?)\s*\(?\s*"), &esc, &cs(r"\s*&\s*(?:0x80|128)\s*\)?\s*\)")], 0);
+        let tests = finditer(&tests_re, body, 0, body.len());
+        let masks_re = rx(&[&cs(r"\b"), &esc, &cs(r"\s*&\s*(?:0x80|128)\b")], 0);
+        if tests.is_empty() || finditer(&masks_re, body, 0, body.len()).len() != tests.len() {
+            continue;
+        }
+        let mut edits: Vec<Edit> = vec![];
+        for test in &tests {
+            let (ts, te) = span(test, 0);
+            let at = part.opening + 1 + ts;
+            let op = if group(body, test, 1).is_empty() { "<" } else { ">=" };
+            edits.push((from_source(source, at, '('), part.opening + 1 + te, join(&[&cs("("), &local, &cs(" "), &cs(op), &cs(" 0)")])));
+        }
+        let child = edit(source, &edits);
+        if child != source {
+            out.push((FAMILY.to_string(), child));
+        }
+    }
     let mut seen: Vec<(String, Text)> = vec![];
     for o in out {
         if !seen.contains(&o) {
@@ -107,5 +133,26 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1]), &text(a[2])), |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &cs("mips")).into_iter().map(|(_, c)| c.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn signed_byte_parameter_sign_test() {
+        let src = "void f(s16 i, s8 v) {\n    s8 w;\n    w = v;\n    if (v & 0x80) {\n        w = v + 0x48;\n    }\n    T[i] = w;\n}\n";
+        let out = run(src);
+        assert!(out.iter().any(|c| c.contains("if (v < 0) {")), "{out:?}");
+    }
+
+    #[test]
+    fn unsigned_byte_parameter_left_alone() {
+        assert!(run("void f(u8 v) {\n    if (v & 0x80) {\n        g();\n    }\n}\n").is_empty());
     }
 }
