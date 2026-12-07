@@ -5,7 +5,7 @@
 //! The word spelling reads three bytes the original never touched (and faults on an unaligned index); the compiler
 //! makes `lw`/`srl` of it, where the target has `lui $at; addu $at,$at,i; lbu %lo(G)($at)`. A search spelled it to
 //! approach the byte's register shape; every later step of a 771-instruction menu state machine needed the plain read
-//! (375 -> 385 alone, then 115 and 0 with `loop_record_pointer_unfold` and `guarded_do_while_for`).
+//! (375 -> 385 alone, then 115 and 0 with `loop_record_pointer_unfold` and `held_copy_do_while_for`).
 use super::pattern_repairs::{finditer, group, re};
 use super::{cs, RustRepairMeta};
 
