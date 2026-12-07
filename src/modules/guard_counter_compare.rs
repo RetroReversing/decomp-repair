@@ -1,218 +1,158 @@
-//! guard_counter_compare.py: a loop's entry guard written as the loop's own first test (`if (n != 0)` -> `if (n > v)`).
-//! `None` (keep the Python): nothing (every input is in domain; `arch` other than `mips` answers `[]`).
-use super::{cs, rx};
-use crate::modules::csource;
-use crate::pyre::{Regex, DOTALL, MULTILINE};
-use crate::scan::py_isspace;
+//! guard_counter_compare: the guard of a `do { } while (i < n)` loop written as the comparison of the just-zeroed
+//! counter with the bound (`i = 0; .. if (i < n) { do { .. } while (i < n2); }`) instead of `if (n > 0)`.
+//!
+//! cse folds `0 < n` into the signed `n > 0` the target branches on (`blez`), whatever `n`'s type (an unsigned byte
+//! compared `> 0` is folded to `!= 0`, a `beqz`, before RTL exists). The folded comparison leaves combine a dead
+//! condition register that it keeps alive with a `use` at the next block, and global.c gives that register a stack slot:
+//! the frame grows by eight bytes, after every other frame object. On a 775-instruction results-menu drawer (SN64 GCC
+//! 2.7.2, `-G0 -mips3 -O1`) that slot was the last difference (22 frame rows -> 0, with `narrow_param_stack_knr`).
+//! Hypothesis from the combine and greg dumps; SN's 2.7.2 source is not published.
+//!
+//! Children: one per guard `if (EXPR > 0)` (an outer cast on `EXPR` dropped) whose counter is zeroed in one of the four
+//! statements before it and is compared again in a `while (COUNTER <` inside the guarded block.
+use super::{cs, RustRepairMeta};
 
-type Text = Vec<char>;
-const LIMIT: usize = 24;
-const ID: &str = r"[A-Za-z_]\w*";
+const FAMILY: &str = "guard_counter_compare";
+const LIMIT: usize = 4;
 
-fn pat(p: &str, flags: u32) -> Regex {
-    rx(&[&cs(p)], flags)
-}
-fn st(t: &[char]) -> String {
-    t.iter().collect()
-}
-fn join(parts: &[&[char]]) -> Text {
-    parts.iter().flat_map(|p| p.iter().copied()).collect()
-}
-fn sl(t: &[char], a: usize, b: usize) -> &[char] {
-    csource::sl(t, a, b)
-}
-fn g<'a>(t: &'a [char], c: &[Option<usize>], n: usize) -> Option<&'a [char]> {
-    match (c[2 * n], c[2 * n + 1]) {
-        (Some(a), Some(b)) => Some(&t[a..b]),
-        _ => None,
-    }
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name"],
+    order: 174,
+    lanes: &["beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+fn ok(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
 }
 
-fn close(clean: &[char], start: usize, left: char, right: char) -> Option<usize> {
-    let mut depth = 0i64;
-    for pos in start..clean.len() {
-        depth += (clean[pos] == left) as i64 - (clean[pos] == right) as i64;
-        if depth == 0 {
-            return Some(pos + 1);
+/// Index just past the bracket matching `t[at]`.
+fn close(t: &[u8], at: usize, open: u8, shut: u8) -> Option<usize> {
+    let mut depth = 0;
+    for (i, &c) in t.iter().enumerate().skip(at) {
+        if c == open {
+            depth += 1;
+        } else if c == shut {
+            depth -= 1;
+            if depth == 0 {
+                return Some(i + 1);
+            }
         }
     }
     None
 }
 
-fn rstrip(t: &[char]) -> &[char] {
-    let mut n = t.len();
-    while n > 0 && py_isspace(t[n - 1]) {
-        n -= 1;
+/// `(TYPE) EXPR` -> `EXPR` for a simple type name in the cast.
+fn uncast(e: &str) -> &str {
+    let e = e.trim();
+    if let Some(rest) = e.strip_prefix('(') {
+        if let Some(p) = rest.find(')') {
+            let ty = &rest[..p];
+            let after = rest[p + 1..].trim_start();
+            if !ty.is_empty() && ty.chars().all(|c| ok(c) || c == ' ') && !after.is_empty() {
+                return after;
+            }
+        }
     }
-    &t[..n]
+    e
 }
 
-fn squash(t: &[char]) -> Text {
-    t.iter().copied().filter(|&c| !py_isspace(c)).collect()
-}
-
-fn contains(hay: &[char], needle: &[char]) -> bool {
-    needle.is_empty() || hay.windows(needle.len()).any(|w| w == needle)
-}
-
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct Found {
-    start: usize,
-    end: usize,
-    text: Text,
-    counter: Text,
-    operand: Text,
-    inner: Option<usize>,
-}
-
-fn guards(source: &[char], clean: &[char], opening: usize, closing: usize) -> Vec<Found> {
-    let mut found = vec![];
-    let region = sl(clean, opening, closing);
-    let effect = pat(r"\+\+|--|(?<![=!<>])=(?!=)|\w\s*\(", 0);
-    let compare_re = pat(r"\s*(.+?)\s*!=\s*0\s*\Z", DOTALL);
-    let brace_re = pat(r"\s*\{", 0);
-    let before_re = pat(&format!(r"({ID})\s*=\s*0\s*;\s*$"), 0);
-    let inside_re = pat(
-        &format!(
-            r"\s*(?:((?:unsigned|signed|const|[us](?:8|16|32)|int|long|short|char)(?:\s+\w+)*)\s+({ID})\s*;)?\s*({ID})\s*=\s*0\s*;"
-        ),
-        0,
-    );
-    let else_re = pat(r"\s*else\b", 0);
-    let while_re = pat(r"while\((.*?)\);", 0);
-    for guard in pat(r"\bif\s*\(", 0).find_all(region) {
-        let at = opening + guard[0].unwrap();
-        let paren = opening + guard[1].unwrap() - 1;
-        let Some(paren_end) = close(clean, paren, '(', ')') else { continue };
-        let condition = sl(clean, paren + 1, paren_end - 1);
-        let operand: Text = match compare_re.match_at(condition, 0) {
-            Some(c) => g(condition, &c, 1).unwrap().to_vec(),
-            None => csource::strip(condition).to_vec(),
-        };
-        let squashed_arrow: Text = st(&operand).replace("->", "").chars().collect();
-        if operand.is_empty()
-            || effect.search(&operand, 0).is_some()
-            || squashed_arrow.iter().any(|c| "<>=!&|".contains(*c))
-        {
+/// `(family, child)`: see the module comment.
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let text: String = source.iter().collect();
+    let name: String = name.iter().collect();
+    let mut out = vec![];
+    if !text.is_ascii() {
+        return out;
+    }
+    let b = text.as_bytes();
+    let Some(head) = text.find(&format!("{name}(")) else { return out };
+    let mut at = head;
+    while let Some(p) = text[at..].find("if (") {
+        let i = at + p;
+        at = i + 4;
+        if i > 0 && ok(b[i - 1] as char) {
             continue;
         }
-        let Some(brace) = brace_re.match_at(clean, paren_end) else { continue };
-        let brace_end = brace[1].unwrap();
-        let Some(body_end) = close(clean, brace_end - 1, '{', '}') else { continue };
-        let prior = rstrip(sl(clean, opening + 1, at));
-        let previous = before_re.search(prior, 0);
-        let mut inside: Option<Vec<Option<usize>>> = None;
-        let counter: Text;
-        if let Some(p) = previous {
-            counter = g(prior, &p, 1).unwrap().to_vec();
-        } else {
-            let Some(ins) = inside_re.match_at(clean, brace_end) else { continue };
-            let d2 = g(clean, &ins, 2);
-            let d3 = g(clean, &ins, 3).unwrap();
-            if (d2.is_some() && d2 != Some(d3)) || else_re.match_at(sl(clean, body_end, usize::MAX), 0).is_some() {
+        let paren = i + 3;
+        let Some(cend) = close(b, paren, b'(', b')') else { continue };
+        let cond = text[paren + 1..cend - 1].trim();
+        let Some(lhs) = cond.strip_suffix("> 0").map(str::trim_end) else { continue };
+        if lhs.ends_with(['>', '<', '=', '!', '-']) || lhs.contains("&&") || lhs.contains("||") {
+            continue;
+        }
+        let expr = uncast(lhs);
+        // the guarded block
+        let open = cend + text[cend..].len() - text[cend..].trim_start().len();
+        if b.get(open) != Some(&b'{') {
+            continue;
+        }
+        let Some(bend) = close(b, open, b'{', b'}') else { continue };
+        let block = &text[open..bend];
+        // the counter: `V = 0;` in the four statements before the `if`
+        let line_start = text[..i].rfind('\n').map_or(0, |p| p + 1);
+        let before: Vec<&str> = text[..line_start].lines().rev().take(4).collect();
+        for stmt in before {
+            let s = stmt.trim();
+            if s.contains(['{', '}']) {
+                break;
+            }
+            let Some(var) = s.strip_suffix(" = 0;") else { continue };
+            if var.is_empty() || !var.chars().all(ok) {
                 continue;
             }
-            counter = d3.to_vec();
-            inside = Some(ins);
-        }
-        let body = squash(sl(clean, brace_end, body_end));
-        let flat = squash(&operand);
-        let tests: Vec<Text> = while_re.find_all(&body).iter().map(|m| g(&body, m, 1).unwrap().to_vec()).collect();
-        let ok = tests.iter().any(|t| contains(t, &counter) && t.contains(&'<') && contains(t, &flat));
-        if !ok {
-            continue;
-        }
-        let stripped = csource::strip(&operand).to_vec();
-        match inside {
-            None => found.push(Found {
-                start: paren + 1,
-                end: paren_end - 1,
-                text: sl(source, paren + 1, paren_end - 1).to_vec(),
-                counter,
-                operand: stripped,
-                inner: None,
-            }),
-            Some(ins) => {
-                if pat(&format!(r"\b{}\b", st(&counter)), 0).search(&operand, 0).is_none() {
-                    found.push(Found {
-                        start: at,
-                        end: body_end,
-                        text: sl(source, brace_end, ins[1].unwrap()).to_vec(),
-                        counter,
-                        operand: stripped,
-                        inner: Some(brace_end),
-                    });
-                }
+            if !block.contains(&format!("while ({var} <")) {
+                continue;
             }
-        }
-    }
-    found
-}
-
-fn rewrite(source: &[char], chosen: &[Found]) -> Text {
-    let mut sorted: Vec<&Found> = chosen.iter().collect();
-    sorted.sort_by(|a, b| b.cmp(a));
-    let mut new = source.to_vec();
-    for f in sorted {
-        match f.inner {
-            None => {
-                new = join(&[sl(&new, 0, f.start), &f.operand, &cs(" > "), &f.counter, sl(&new, f.end, usize::MAX)]);
+            let child = format!("{}if ({var} < {expr}){}", &text[..i], &text[cend..]);
+            let item = (cs(FAMILY), cs(&child));
+            if !out.contains(&item) {
+                out.push(item);
             }
-            Some(inner) => {
-                let body = sl(&new, inner + f.text.len(), f.end).to_vec();
-                let words: Vec<String> = st(&f.text).split(|c: char| py_isspace(c)).filter(|w| !w.is_empty()).map(String::from).collect();
-                let head = format!("{{ {} if ({} > {}) {{", words.join(" "), st(&f.operand), st(&f.counter));
-                new = join(&[sl(&new, 0, f.start), &cs(&head), &body, &cs(" }"), sl(&new, f.end, usize::MAX)]);
-            }
+            break;
+        }
+        if out.len() >= LIMIT {
+            break;
         }
     }
-    new
-}
-
-/// `variants(source, name, arch='mips')`; `arch` is `None` for Python's None.
-pub fn variants(source: &[char], name: &[char], arch: Option<&[char]>) -> Option<Vec<(Text, Text)>> {
-    if arch != Some(&cs("mips")[..]) {
-        return Some(vec![]);
-    }
-    let family = cs("guard_counter_compare");
-    let Some(span) = csource::find(source, name) else { return Some(vec![]) };
-    let clean = csource::blank(source);
-    let Some(opening) = clean[span.0..span.1.min(clean.len())].iter().position(|&c| c == '{').map(|p| p + span.0) else { return Some(vec![]) };
-    let Some(closing) = clean[..span.1.min(clean.len())].iter().rposition(|&c| c == '}') else { return Some(vec![]) };
-    if closing < opening || pat(r"^\s*#", MULTILINE).search(&clean[span.0..span.1], 0).is_some() {
-        return Some(vec![]);
-    }
-    let found = guards(source, &clean, opening, closing);
-    if found.is_empty() {
-        return Some(vec![]);
-    }
-    let mut out: Vec<Text> = found.iter().map(|one| rewrite(source, std::slice::from_ref(one))).collect();
-    if found.len() > 1 {
-        out.push(rewrite(source, &found));
-        for skip in 0..found.len() {
-            let rest: Vec<Found> = found.iter().enumerate().filter(|(i, _)| *i != skip).map(|(_, f)| f.clone()).collect();
-            out.push(rewrite(source, &rest));
-        }
-    }
-    let mut unique: Vec<(Text, Text)> = vec![];
-    let mut seen: Vec<Text> = vec![];
-    for t in out {
-        if !seen.contains(&t) && t != source {
-            seen.push(t.clone());
-            unique.push((family.clone(), t));
-        }
-    }
-    unique.truncate(LIMIT);
-    Some(unique)
+    out
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "guard_counter_compare.variants" => {
-            let arch: Option<Text> = if a.len() > 2 { if a[2] == "none" { None } else { Some(text(a[2])) } } else { Some(cs("mips")) };
-            Some(variants(&text(a[0]), &text(a[1]), arch.as_deref()).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(f), s(t)]))))
+            let v = variants(&text(a[0]), &text(a[1]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn compares_the_zeroed_counter_with_the_bound() {
+        let src = "void f(void)\n{\n  i = 0;\n  n = h[6];\n  p = h;\n  if ((s16) n > 0)\n  {\n    do\n    {\n      g(i);\n      i += 1;\n    }\n    while (i < p[6]);\n  }\n}\n";
+        let out = run(src);
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("  p = h;\n  if (i < n)\n  {\n"), "{}", out[0]);
+    }
+
+    #[test]
+    fn needs_the_counter_zeroed_before_and_tested_in_the_loop() {
+        assert!(run("void f(void)\n{\n  n = h[6];\n  if (n > 0)\n  {\n    do { i++; } while (i < n);\n  }\n}\n").is_empty());
+        assert!(run("void f(void)\n{\n  i = 0;\n  if (n > 0)\n  {\n    do { j++; } while (j < n);\n  }\n}\n").is_empty());
+        assert!(run("void f(void)\n{\n  i = 0;\n  if (n >= 0)\n  {\n    do { i++; } while (i < n);\n  }\n}\n").is_empty());
     }
 }
