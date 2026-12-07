@@ -21,7 +21,7 @@
 //! enclosing loop (move_movables, "halved since already moved") and leaves that loop's triangle command constant
 //! (`0x05000000`) in the triangle loop's preheader as the target has it; the frame grew to the target's 0x1b0 and the
 //! score fell 13809 -> 7435. The float literal alone changed nothing.
-use super::integer_repair_support::{edit, view};
+use super::integer_repair_support::{defines_mention, edit, view_with_defines};
 use super::pattern_repairs::{finditer, re};
 use super::{cs, RustRepairMeta};
 
@@ -174,14 +174,16 @@ struct Site {
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
-    let Some(part) = view(source, name) else { return vec![] };
+    // A one-line `#define` beside the locals (an agent's `#define cx c[0]`) is blanked in `clean`; a local a macro reads
+    // is left alone, since its uses inside the macro text would keep the removed local.
+    let Some((part, defines)) = view_with_defines(source, name) else { return vec![] };
     let clean = &part.clean;
     let assign = re(r"(?m)^[ \t]*([A-Za-z_]\w*)\s*=\s*(&\s*[A-Za-z_]\w*|[A-Za-z_]\w*\s*&\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?|[A-Za-z_]\w*|[0-9]+\.[0-9]*(?:[eE][-+]?[0-9]+)?[fF])\s*;");
     let mut sites: Vec<Site> = vec![];
     for m in finditer(&assign, clean, part.opening, part.end) {
         let var = s(&clean[m[2].unwrap()..m[3].unwrap()]);
         let value = s(&source[m[4].unwrap()..m[5].unwrap()]).replace(' ', "");
-        if value == var {
+        if value == var || defines_mention(&defines, &var) {
             continue;
         }
         let float = value.starts_with(|c: char| c.is_ascii_digit());
@@ -363,6 +365,23 @@ mod tests {
     #[test]
     fn leaves_a_local_the_loop_writes() {
         let src = "void f(void) {\n    char buf[32];\n    char *p;\n    s32 i;\n    p = buf;\n    for (i = 0; i < 4; i++) {\n        g(p);\n        p++;\n    }\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
+    }
+    #[test]
+    fn writes_the_literal_beside_a_define_in_the_body() {
+        // A 435-instruction N64 actor-collision thread (KMC GCC 2.7.2): the saved best named two array elements with
+        // `#define`s beside its locals, which hid the whole function from this family. The float literal written at its
+        // uses was the last step to the match (3764 -> 0).
+        let src = "void f(void) {\n    f32 c[4];\n#define cx c[0]\n    f32 step;\n    s32 i;\n    while (g & 1) h(1);\n    step = 12.8f;\n    for (;;) {\n        h(1);\n        cx = cx * step;\n    }\n}\n";
+        let res = variants(&cs(src), &cs("f"));
+        assert_eq!(res.len(), 1);
+        let t = s(&res[0].1);
+        assert!(t.contains("cx = cx * 12.8f;") && !t.contains("step = 12.8f;") && t.contains("#define cx c[0]"), "{t}");
+    }
+
+    #[test]
+    fn leaves_a_local_a_define_reads() {
+        let src = "void f(void) {\n    f32 c[4];\n    f32 step;\n#define half (step * 0.5f)\n    s32 i;\n    step = 12.8f;\n    for (;;) {\n        c[0] = half;\n        c[1] = step;\n    }\n}\n";
         assert!(variants(&cs(src), &cs("f")).is_empty());
     }
 }
