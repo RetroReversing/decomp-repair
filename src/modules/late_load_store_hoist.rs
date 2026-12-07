@@ -12,11 +12,11 @@ const LIMIT: usize = 24;
 const PLACES: usize = 12;
 const NUMBER: &str = r"-?\s*(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?f?)[uUlL]*";
 
-fn split_lines(t: &[char]) -> Vec<Text> { t.split(|&c| c == '\n').map(|x| x.to_vec()).collect() }
+pub(super) fn split_lines(t: &[char]) -> Vec<Text> { t.split(|&c| c == '\n').map(|x| x.to_vec()).collect() }
 
-fn squash(x: &[char]) -> Text { x.iter().copied().filter(|&c| !crate::scan::py_isspace(c)).collect() }
+pub(super) fn squash(x: &[char]) -> Text { x.iter().copied().filter(|&c| !crate::scan::py_isspace(c)).collect() }
 
-fn is_cell(lhs: &[char]) -> bool {
+pub(super) fn is_cell(lhs: &[char]) -> bool {
     let l = strip(lhs);
     let s: String = l.iter().collect();
     s.contains("->") || s.starts_with('*') || s.starts_with("(*") || s.starts_with("( *") || s.starts_with("M2C_FIELD(")
@@ -36,7 +36,7 @@ fn calls(text: &[char]) -> bool {
 }
 
 /// `_assignments(line)`: `[(lhs, rhs)]` of a line made only of plain assignments.
-fn assignments(line: &[char]) -> Option<Vec<(Text, Text)>> {
+pub(super) fn assignments(line: &[char]) -> Option<Vec<(Text, Text)>> {
     let text = strip(line);
     if text.last() != Some(&';') || text.contains(&'{') || text.contains(&'}') || calls(text) { return None }
     let assign = re(r"^([^=;{}]+?)\s*=(?!=)\s*([^;{}]+)$");
@@ -51,7 +51,7 @@ fn assignments(line: &[char]) -> Option<Vec<(Text, Text)>> {
     Some(out)
 }
 
-fn constant_store(line: &[char]) -> Option<Text> {
+pub(super) fn constant_store(line: &[char]) -> Option<Text> {
     let c = re(&format!(r"^([^=;{{}}]+?)\s*=\s*(?:\(\s*\w+\s*\**\)\s*)*{NUMBER}\s*;$"));
     let l = strip(line);
     let m = c.match_at(l, 0)?;
