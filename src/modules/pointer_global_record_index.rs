@@ -48,13 +48,24 @@ fn close(t: &[u8], open: usize) -> Option<usize> {
     None
 }
 
-/// Without surrounding whitespace and the brackets around the whole of it.
+/// Without surrounding whitespace, the brackets around the whole of it, and m2c's `0, ` comma operand.
+///
+/// m2c sometimes writes the byte base as `(0, (char *) (G + i * S))` (an IDO audio emitter setter, 30 -> 2 with the
+/// record): a literal left of a top-level comma has no effect, so the value is the right operand.
 fn strip(s: &str) -> &str {
     let mut s = s.trim();
-    while s.starts_with('(') && close(s.as_bytes(), 0) == Some(s.len() - 1) {
-        s = s[1..s.len() - 1].trim();
+    loop {
+        if s.starts_with('(') && close(s.as_bytes(), 0) == Some(s.len() - 1) {
+            s = s[1..s.len() - 1].trim();
+            continue;
+        }
+        let parts = split_top(s, b',');
+        if parts.len() == 2 && number(parts[0]).is_some() && !parts[1].is_empty() {
+            s = parts[1];
+            continue;
+        }
+        return s;
     }
-    s
 }
 
 /// Split at a top-level operator character; `None` when another binary operator sits at the top level.
@@ -587,6 +598,19 @@ void func_8020153C(u8 arg0, u8 arg1)
         assert!(!first.contains("sp1C"), "{first}");
         // The second child keeps the local.
         assert!(out.iter().any(|c| c.contains("sp1C = ((unsigned) arg0) * 0xB4;") && c.contains("].unkB0 = 0;")));
+    }
+
+    #[test]
+    fn m2c_comma_base_is_an_access() {
+        // m2c's `(0, (char *) (G + i * S))` byte base: the record still applies (IDO, an audio emitter setter).
+        let src = "extern s32 G;\nvoid f(u8 i)\n{\n  *((s32 *) (((0, (char *) (G + ((((u32) i) & 0xFF) * 0xB4)))) + 0xA8)) = 0x10;\n}\n";
+        let out: Vec<String> = variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert!(out[0].contains("extern Record_G *G;"), "{}", out[0]);
+        assert!(out[0].contains("G[((u32) i) & 0xFF].unkA8 = 0x10;"), "{}", out[0]);
+        // A comma whose left operand is not a literal is not stripped.
+        let call = "extern s32 G;\nvoid f(u8 i)\n{\n  *((s32 *) (((g(), (char *) (G + (i * 8)))) + 4)) = 1;\n}\n";
+        assert!(variants(&cs(call), &cs("f")).is_empty());
     }
 
     #[test]
