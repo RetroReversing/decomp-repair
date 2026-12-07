@@ -103,7 +103,10 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> 
             // Only plain assignments in between, none of them writing a name the value reads.
             let reads = idents(expr);
             let between_ok = (i + 1..j).all(|k| match split_assign(lines[k]) {
-                Some((l, _)) => !reads.contains(&root(l)) && l != stored && !expr.contains(l),
+                Some((l, _)) => {
+                    let plain = l.chars().all(is_ident);
+                    !(plain && reads.contains(&root(l))) && l != stored && !expr.contains(l)
+                }
                 None => false,
             });
             if !between_ok {
