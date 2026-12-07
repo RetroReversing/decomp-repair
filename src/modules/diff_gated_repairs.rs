@@ -30,7 +30,16 @@ enum A {
     Flags,
     /// compiler.MAX_SOURCE_BYTES, decompdecomp's limit on a candidate's size
     MaxBytes,
+    /// 65536, the Python default `max_bytes=65536` for `natural_pointer_spill.variants`
+    MaxBytes64k,
+    BigEndian,
     Null,
+}
+
+/// One step in a router block: either a `[(family, source)]` call or an `Option<source>` rewrite tagged with its family.
+enum Step {
+    Vec(&'static str, &'static [A]),
+    Opt(&'static str, &'static str, &'static [A]),
 }
 
 /// The gated toolchains (`proposals` makes nothing measured for another).
@@ -203,6 +212,128 @@ const IDO71: &[(&str, &[A])] = &[
     ("measured_ido_callback_offset.variants", &[Source, Name, Header, Rows]),
 ];
 
+/// KMC GCC post-prefix block 1 (lines 578–595 of app/diff_gated_repairs.py): between `target_memory_schedule_diff_repairs`
+/// and `target_inline_storage_diff_repairs`. Families that require `read_data` (`unsigned_float_bias`, `masked_slot_dispatch`,
+/// `switch_pointer_calls`) or `resolve` (`measured_teardown_pointer_order`, `measured_loop_count_pointer`,
+/// `measured_child_slot_update`, `measured_call_slot_setup`, `measured_indexed_setup`, `measured_flag_count_loop`) return `[]`
+/// immediately when those callbacks are absent, so they are omitted here.
+const KMC_EARLY_TAIL: &[(&str, &[A])] = &[
+    ("direct_relocated_call_base.variants", &[Source, Name, Header, Rows]),
+    ("measured_loop_key_copy.variants", &[Source, Name, Header, Rows, Flags]),
+    ("measured_coordinate_staging.variants", &[Source, Name, Header, Rows]),
+    ("measured_field_base_lifetimes.variants", &[Source, Name, Header, Rows]),
+    ("fixed_blend_staging.variants", &[Source, Name, Rows, Header]),
+    ("measured_storage_shapes.variants", &[Source, Name, Header, Rows, AsmOr, BigEndian]),
+    ("short_leaf_drafts.variants", &[Source, Name, AsmOr, Header]),
+];
+
+/// KMC GCC post-prefix block 2 (lines 599–723 of app/diff_gated_repairs.py): between `stack_padding_repairs.layout_candidates`
+/// and `passthrough_argument_repairs.shifted_call_variants`. Families that return `[]`/`None` immediately when `resolve` is
+/// absent (`measured_list_key_search`, `measured_byte_loop_key`, `measured_byte_signature`, `measured_conditional_call_stage`,
+/// `measured_slot_flip_copy`, `measured_conditional_flag_owner`, `measured_zero_record_pairs`, `measured_saved_global`,
+/// `measured_callback_loop`, `relocated_byte_table`, `relocated_global_update.*`, `relocated_pointer_reloads`,
+/// `ordered_halfword_updates`) are omitted here.
+const KMC_MID_TAIL: &[Step] = &[
+    Step::Opt("uncached_read_repairs.rewrite", "measured_uncached_word_read", &[Source, Name, AsmOr, Null]),
+    Step::Vec("measured_control_flow.variants", &[Source, Name, Rows]),
+    Step::Vec("measured_cursor_loop_tail.variants", &[Source, Name, Rows]),
+    Step::Vec("measured_cursor_publish.variants", &[Source, Name, Rows]),
+    Step::Vec("shared_return_repairs.result_copy_variants", &[Source, Name, Rows]),
+    Step::Vec("guard_reset_scheduling.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("global_pointer_local_repairs.scoped_field_reads", &[Source, Name, Rows]),
+    Step::Vec("measured_global_rebase.variants", &[Source, Name, Header, Rows, Null]),
+    Step::Vec("measured_two_list_allocation.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_strided_halfword_copy.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_saved_pointer_copy.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_forward_entry_pointer.variants", &[Source, Name, Header, Rows, AsmOr]),
+    Step::Vec("measured_frameless_padding.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("frame_gap_scaffold.from_rows", &[Source, Name, Rows]),
+    Step::Vec("private_record_padding.variants", &[Source, Name, Rows, Header]),
+    Step::Vec("measured_packed_quad.variants", &[Source, Name, Header, Rows, Flags, BigEndian]),
+    Step::Vec("measured_indexed_allocations.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_guarded_zero.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_record_pointer_update.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_record_ramp.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_region_search.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_loop_delta_snapshot.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_magnitude_conversion.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_command_word_schedule.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_parameter_clock_load.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_byte_search_loop.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_indexed_mode_tail.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_byte_fallback_return.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_lookup_owner.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_branch_byte_stores.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_branch_byte_tail.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("stack_vector_call_reload.variants", &[Source, Name, AsmOr]),
+    Step::Vec("measured_word_byte_packing.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_wide_division_stride.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_packing_stage.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_loop_search_target.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_memory_order.variants", &[Source, Name, Rows, Null, Header]),
+    Step::Vec("measured_memory_order.staged_field_masks", &[Source, Name, Rows, Header]),
+    Step::Vec("search_exit_loop_repairs.sentinel_byte_guard_variants", &[Source, Name, Rows]),
+    Step::Vec("loop_counter_roles_repairs.guarded_reuse_variants", &[Source, Name, Rows]),
+    Step::Vec("measured_float_grid_stores.variants", &[Source, Name, Rows]),
+    Step::Vec("measured_staged_float_order.variants", &[Source, Name, Rows, Header]),
+    Step::Vec("natural_pointer_spill.variants", &[Source, Name, Rows, Header, MaxBytes64k]),
+    Step::Vec("native_float_spill.variants", &[Source, Name, Rows, Header, MaxBytes]),
+    Step::Vec("native_float_spill.setup_copy_variants", &[Source, Name, Rows, Header, MaxBytes]),
+    Step::Vec("native_setup_call_zeros.variants", &[Source, Name, Rows, Header, MaxBytes]),
+    Step::Vec("shared_reset_rebalance.variants", &[Source, Name, Rows, Header]),
+    Step::Vec("measured_forwarded_pointer.variants", &[Source, Name, Header, AsmOr]),
+    Step::Vec("float_intermediate_repairs.repeated_products", &[Source, Name, Rows]),
+    Step::Vec("measured_expression_repairs.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("stack_byte_init_repairs.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_temporary_repairs.variants", &[Source, Name, Rows]),
+    Step::Opt("measured_mmio_polling.rewrite", "measured_mmio_polling", &[Source, Name, AsmOr, Header]),
+    Step::Opt("likely_branch_cursor.rewrite", "likely_branch_cursor", &[Source, Name, AsmOr, Header]),
+    Step::Opt("stack_fill_drafts.rewrite", "descending_stack_fill", &[Source, Name, AsmOr, Header]),
+    Step::Opt("stack_fill_drafts.rewrite_ascending", "ascending_stack_fill", &[Source, Name, AsmOr, Header]),
+    Step::Opt("stack_header_buffer.rewrite", "stack_header_buffer", &[Source, Name, AsmOr, Header]),
+    Step::Opt("stack_read_retry.rewrite", "stack_read_retry", &[Source, Name, AsmOr, Header]),
+    Step::Opt("stack_read_retry.rewrite_inline", "stack_read_inline_compare", &[Source, Name, AsmOr, Header]),
+    Step::Opt("float_matrix_identity.rewrite", "float_matrix_identity", &[Source, Name, AsmOr, Header]),
+    Step::Opt("packed_matrix_conversion.rewrite", "packed_matrix_conversion", &[Source, Name, AsmOr, Header]),
+    Step::Opt("byte_cursor_postincrements.rewrite", "byte_cursor_postincrements", &[Source, Name, AsmOr, Header]),
+    Step::Opt("aligned_allocator_request.rewrite", "aligned_allocator_request", &[Source, Name, AsmOr, Header]),
+    Step::Opt("indexed_field_cursor.rewrite", "indexed_field_cursor", &[Source, Name, AsmOr, Header]),
+    Step::Opt("split_dispatch_zero_case.rewrite", "split_dispatch_zero_case", &[Source, Name, AsmOr, Header]),
+    Step::Opt("field_snapshot_copies.rewrite", "field_snapshot_copies", &[Source, Name, AsmOr, Header]),
+    Step::Opt("aligned_stack_read.rewrite", "aligned_stack_read", &[Source, Name, AsmOr]),
+    Step::Opt("guard_inversion_repairs.rewrite_byte_toggle", "byte_flag_branch_orientation", &[Source, Name, AsmOr, Header]),
+    Step::Opt("kmc_cast_repairs.rewrite_float_table", "direct_float_table_load", &[Source, Name, AsmOr, Header]),
+    Step::Opt("direct_mapped_address.rewrite", "direct_mapped_address", &[Source, Name, AsmOr, Header]),
+    Step::Opt("global_pointer_local_repairs.rewrite_list_transfer", "list_node_transfer", &[Source, Name, AsmOr, Header]),
+    Step::Opt("global_pointer_local_repairs.rewrite_linked_insert", "linked_insert", &[Source, Name, AsmOr, Header]),
+    Step::Opt("shared_return_repairs.rewrite_global_guard", "guarded_global_return", &[Source, Name, AsmOr]),
+    Step::Opt("passthrough_argument_repairs.missing_entry_argument", "entry_wrapper_argument", &[Source, Name, AsmOr, Header]),
+];
+
+/// KMC GCC post-prefix block 3, part A (lines 728–738): before the `big_endian`-gated `signed_byte_base_variants`.
+/// `target_string_repairs.verified_variants` returns `[]` without `read_data`, so it is omitted here.
+const KMC_LATE_TAIL_A: &[Step] = &[
+    Step::Vec("measured_callback_repairs.variants", &[Source, Name, Rows]),
+    Step::Opt("measured_address_repairs.rewrite_byte_offsets", "byte_scaled_global_offset", &[Source, Name, AsmOr, Header]),
+    Step::Vec("measured_address_repairs.variants", &[Source, Name, Header, Rows, Null]),
+    Step::Vec("measured_pointer_displacement.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_pointer_scale.variants", &[Source, Name, Header, Rows]),
+    Step::Vec("measured_immediate_repairs.variants", &[Source, Name, Rows]),
+    Step::Vec("measured_case_float_sign.variants", &[Source, Name, Rows]),
+    Step::Vec("measured_narrow_use.variants", &[Source, Name, Rows]),
+    Step::Vec("symbol_width_repairs.signed_halfword_load_variants", &[Source, Name, Rows]),
+];
+
+/// KMC GCC post-prefix block 3, part B (lines 741–745): after `signed_byte_base_variants`, before the three
+/// `target_*_diff_repairs` sub-routers.
+const KMC_LATE_TAIL_B: &[(&str, &[A])] = &[
+    ("measured_narrow_use.boolean_byte_carriers", &[Source, Name, Rows]),
+    ("measured_narrow_use.byte_backedge_variants", &[Source, Name, Rows]),
+    ("measured_narrow_use.shared_halfword_index_variants", &[Source, Name, Rows]),
+    ("kmc_cast_repairs.variants", &[Source, Name, Header, Rows, Flags]),
+    ("measured_null_iteration_store.variants", &[Source, Name, Rows]),
+];
+
 /// The router's inputs, as the passes give them.
 pub struct Inputs<'a> {
     pub source: &'a str,
@@ -214,6 +345,7 @@ pub struct Inputs<'a> {
     pub asm: Option<&'a str>,
     pub flags: &'a [String],
     pub max_bytes: i64,
+    pub big_endian: bool,
 }
 
 /// The library has no answer for these inputs yet (the caller runs its own router).
@@ -236,6 +368,8 @@ fn argument(kind: A, given: &Inputs, rows: &Value) -> Value {
         A::AsmOr => Value::str(given.asm.unwrap_or("")),
         A::Flags => Value::strs(given.flags),
         A::MaxBytes => Value::Int(given.max_bytes),
+        A::MaxBytes64k => Value::Int(65536),
+        A::BigEndian => Value::Bool(given.big_endian),
         A::Null => Value::Null,
     }
 }
@@ -257,6 +391,30 @@ fn call(name: &str, kinds: &[A], given: &Inputs, rows: &Value) -> Result<Vec<(St
 fn run(table: &[(&str, &[A])], given: &Inputs, rows: &Value, out: &mut Vec<(String, String)>) -> Result<(), Ni> {
     for (name, kinds) in table {
         out.extend(call(name, kinds, given, rows)?);
+    }
+    Ok(())
+}
+
+fn call_opt(name: &str, family: &str, kinds: &[A], given: &Inputs, rows: &Value) -> Result<Option<(String, String)>, Ni> {
+    let args: Vec<String> = kinds.iter().map(|kind| argument(*kind, given, rows).to_wire()).collect();
+    let answer = registry::call(name, &args).map_err(|_| Ni)?;
+    match answer {
+        Value::Null => Ok(None),
+        Value::Str(source) => Ok(Some((family.to_string(), source))),
+        _ => Err(Ni),
+    }
+}
+
+fn run_steps(steps: &[Step], given: &Inputs, rows: &Value, out: &mut Vec<(String, String)>) -> Result<(), Ni> {
+    for step in steps {
+        match step {
+            Step::Vec(name, kinds) => out.extend(call(name, kinds, given, rows)?),
+            Step::Opt(name, family, kinds) => {
+                if let Some(pair) = call_opt(name, family, kinds, given, rows)? {
+                    out.push(pair);
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -427,6 +585,54 @@ pub fn measured_prefix(given: &Inputs) -> Result<Vec<(String, String)>, Ni> {
     }
 }
 
+/// The four library-only blocks of KMC GCC's `diff_gated_repairs.proposals` when no callbacks (`resolve`, `read_data`,
+/// `symbols`) are given, in one pass (rows normalised once):
+/// - `[0]`: `measured_prefix` (the three generic families + the ~150-family KMC prefix block)
+/// - `[1]`: early KMC tail (lines 578–595, between `target_memory_schedule_diff_repairs` and `target_inline_storage_diff_repairs`)
+/// - `[2]`: mid KMC tail (lines 599–723, between `stack_padding_repairs` and `passthrough_argument_repairs.shifted_call_variants`)
+/// - `[3]`: late KMC tail (lines 728–750, including `target_guard_width_diff_repairs`, `target_edge_diff_repairs`, and
+///   `target_schedule_diff_repairs`).
+pub fn kmc_library_blocks(given: &Inputs) -> Result<[Vec<(String, String)>; 4], Ni> {
+    if given.arch != "mips" || !given.toolchain.starts_with("gcc-2.7.2-kmc") || given.rows.is_empty() {
+        return Ok([vec![], vec![], vec![], vec![]]);
+    }
+    let Some(rows) = measured_rows(given) else { return Ok([vec![], vec![], vec![], vec![]]) };
+    let value = rows_value(&rows);
+    let mut prefix = vec![];
+    run(GENERIC, given, &value, &mut prefix)?;
+    if given.toolchain == "gcc-2.7.2-kmc" {
+        run(KMC, given, &value, &mut prefix)?;
+    }
+    let mut early = vec![];
+    run(KMC_EARLY_TAIL, given, &value, &mut early)?;
+    let mut mid = vec![];
+    run_steps(KMC_MID_TAIL, given, &value, &mut mid)?;
+    let mut late = vec![];
+    run_steps(KMC_LATE_TAIL_A, given, &value, &mut late)?;
+    if given.big_endian {
+        late.extend(call("symbol_width_repairs.signed_byte_base_variants", &[Source, Name, Rows, Header], given, &value)?);
+    }
+    run(KMC_LATE_TAIL_B, given, &value, &mut late)?;
+    let (target, candidate) = (instructions(&rows, 1), instructions(&rows, 2));
+    let asm_str = given.asm.unwrap_or("");
+    for (family, text) in super::target_guard_width_diff_repairs::proposals(
+        given.source, given.name, given.header, &rows, &target, &candidate, asm_str,
+    ).ok_or(Ni)? {
+        late.push((family, text.into_iter().collect()));
+    }
+    for (family, text) in super::target_edge_diff_repairs::proposals(
+        given.source, given.name, given.header, &rows, &target, &candidate, asm_str, given.big_endian, given.flags,
+    ).ok_or(Ni)? {
+        late.push((family, text.into_iter().collect()));
+    }
+    for (family, text) in super::target_schedule_diff_repairs::proposals(
+        given.source, given.name, given.header, &rows, &target, &candidate, given.flags,
+    ).ok_or(Ni)? {
+        late.push((family, text.into_iter().collect()));
+    }
+    Ok([prefix, early, mid, late])
+}
+
 /// Whether `proposals` answers for this toolchain whatever the rows (the rest of the router is not here yet).
 pub fn covers(arch: &str, toolchain: &str) -> bool {
     arch != "mips" || !GATED.iter().any(|prefix| toolchain.starts_with(prefix)) || toolchain.starts_with("ido-7.1")
@@ -441,7 +647,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         let (arch, toolchain): (String, String) = (text(a.first()?).iter().collect(), text(a.get(1)?).iter().collect());
         return Some(b(covers(&arch, &toolchain)));
     }
-    // (source, name, header, arch, toolchain, rows, asm, flags, max_bytes?)
+    // (source, name, header, arch, toolchain, rows, asm, flags, max_bytes?, big_endian?)
     if a.len() < 8 || a[..6].iter().any(|x| *x == "none") {
         return Some("ni".into());
     }
@@ -456,10 +662,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     }
     let flags: Vec<String> = if a[7] == "none" { vec![] } else { items(a[7]).into_iter().map(string).collect() };
     let max_bytes = a.get(8).filter(|x| **x != "none").and_then(|x| x.parse().ok()).unwrap_or(MAX_SOURCE_BYTES);
+    let big_endian = a.get(9).is_some_and(|x| matches!(*x, "1" | "true" | "b:1"));
     let (source, nm, header, arch, toolchain) = (string(a[0]), string(a[1]), string(a[2]), string(a[3]), string(a[4]));
     let asm = (a[6] != "none").then(|| string(a[6]));
     let given = Inputs { source: &source, name: &nm, header: &header, arch: &arch, toolchain: &toolchain, rows: &rows,
-                         asm: asm.as_deref(), flags: &flags, max_bytes };
+                         asm: asm.as_deref(), flags: &flags, max_bytes, big_endian };
+    if function == "kmc_library_blocks" {
+        return Some(match kmc_library_blocks(&given) {
+            Ok(blocks) => list(&blocks, |pairs| list(pairs, |(family, source)| tuple(&[s(&cs(family)), s(&cs(source))]))),
+            Err(Ni) => "ni".into(),
+        });
+    }
     let answer = match function {
         "proposals" => proposals(&given),
         "measured_prefix" => measured_prefix(&given),
@@ -482,7 +695,8 @@ mod tests {
     }
 
     fn inputs<'a>(toolchain: &'a str, rows: &'a [search_rows::Row]) -> Inputs<'a> {
-        Inputs { source: SOURCE, name: "f", header: "", arch: "mips", toolchain, rows, asm: Some(""), flags: &[], max_bytes: MAX_SOURCE_BYTES }
+        Inputs { source: SOURCE, name: "f", header: "", arch: "mips", toolchain, rows, asm: Some(""), flags: &[],
+                 max_bytes: MAX_SOURCE_BYTES, big_endian: false }
     }
 
     #[test]
@@ -546,5 +760,47 @@ mod tests {
         assert!(registry::call("diff_gated_repairs.proposals", &odd).is_err());
         let covers = registry::call("diff_gated_repairs.covers", &[wire(Value::str("mips")), wire(Value::str("ido-7.1"))]).unwrap();
         assert_eq!(covers.as_bool(), Some(true));
+    }
+
+    #[test]
+    fn kmc_library_blocks_runs_all_four_blocks_and_dispatches() {
+        let grown = [row("i", "addiu $sp, $sp, -32", "addiu $sp, $sp, -24")];
+        let g = inputs("gcc-2.7.2-kmc", &grown);
+        let rv = rows_value(&grown);
+        for (name, kinds) in KMC_EARLY_TAIL {
+            assert!(call(name, kinds, &g, &rv).is_ok(), "KMC_EARLY_TAIL failed: {name}");
+        }
+        for step in KMC_MID_TAIL {
+            match step {
+                Step::Vec(name, kinds) => assert!(call(name, kinds, &g, &rv).is_ok(), "KMC_MID_TAIL Vec failed: {name}"),
+                Step::Opt(name, fam, kinds) => assert!(call_opt(name, fam, kinds, &g, &rv).is_ok(), "KMC_MID_TAIL Opt failed: {name}"),
+            }
+        }
+        for step in KMC_LATE_TAIL_A {
+            match step {
+                Step::Vec(name, kinds) => assert!(call(name, kinds, &g, &rv).is_ok(), "KMC_LATE_TAIL_A Vec failed: {name}"),
+                Step::Opt(name, fam, kinds) => assert!(call_opt(name, fam, kinds, &g, &rv).is_ok(), "KMC_LATE_TAIL_A Opt failed: {name}"),
+            }
+        }
+        for (name, kinds) in KMC_LATE_TAIL_B {
+            assert!(call(name, kinds, &g, &rv).is_ok(), "KMC_LATE_TAIL_B failed: {name}");
+        }
+        let blocks = kmc_library_blocks(&g).unwrap();
+        assert_eq!(blocks.len(), 4);
+        assert_eq!(blocks[0], measured_prefix(&inputs("gcc-2.7.2-kmc", &grown)).unwrap());
+        let be = kmc_library_blocks(&Inputs { big_endian: true, ..inputs("gcc-2.7.2-kmc", &grown) }).unwrap();
+        assert_eq!(be.len(), 4);
+        // Non-KMC toolchains and equal rows return four empty blocks.
+        assert_eq!(kmc_library_blocks(&inputs("ido-7.1", &grown)), Ok([vec![], vec![], vec![], vec![]]));
+        let same = [row(" ", "addiu $sp, $sp, -32", "addiu $sp, $sp, -32")];
+        assert_eq!(kmc_library_blocks(&inputs("gcc-2.7.2-kmc", &same)), Ok([vec![], vec![], vec![], vec![]]));
+        // Wire dispatch returns a 4-element list.
+        let wire = |v: Value| v.to_wire();
+        let rows = Value::List(vec![Value::Tuple(vec![Value::str("i"), Value::str("addiu $sp, $sp, -32"), Value::str("addiu $sp, $sp, -24")])]);
+        let args = vec![wire(Value::str(SOURCE)), wire(Value::str("f")), wire(Value::str("")), wire(Value::str("mips")),
+                        wire(Value::str("gcc-2.7.2-kmc")), wire(rows), wire(Value::str("")), wire(Value::List(vec![])),
+                        wire(Value::Int(MAX_SOURCE_BYTES)), wire(Value::Bool(true))];
+        let answer = registry::call("diff_gated_repairs.kmc_library_blocks", &args).unwrap();
+        assert_eq!(answer.items().unwrap().len(), 4);
     }
 }

@@ -126,13 +126,16 @@ Four subcommands take ordinary arguments instead of the line protocol:
 
 ## A caller's router: `diff_gated_repairs`
 
-`diff_gated_repairs.proposals(source, name, header, arch, toolchain, rows, asm, flags[, max_bytes])` is decompdecomp's
+`diff_gated_repairs.proposals(source, name, header, arch, toolchain, rows, asm, flags[, max_bytes[, big_endian]])` is decompdecomp's
 router from a measured MIPS difference (`rows`, `[marker, target, candidate]` triples) to the families worth compiling,
 as its Deep Permuter's saved-draft and draft-restart passes call it (no jump tables, resolver or game data). It moves here
-path by path: it answers `[(family, source)]` where the whole path is here (non-MIPS, an ungated toolchain, IDO 7.1) and
-`ni` where it is not yet, so the caller keeps its own router there. `diff_gated_repairs.covers(arch, toolchain)` says
-which without rows; `diff_gated_repairs.measured_prefix(...)` (same arguments) is the part every gated toolchain shares
-(the three measured families and the KMC block), for differential tests.
+path by path: it answers `[(family, source)]` where the whole path is here (non-MIPS, an ungated toolchain, IDO 7.1, EGCS,
+IDO 5.3) and `ni` where it is not yet, so the caller keeps its own router there. `diff_gated_repairs.covers(arch, toolchain)`
+says which without rows; `diff_gated_repairs.measured_prefix(...)` (same arguments) is the part every gated toolchain shares
+(the three measured families and the KMC prefix block). `diff_gated_repairs.kmc_library_blocks(...)` (same arguments, with
+optional `max_bytes` and `big_endian`) answers a 4-element list `[prefix, early_tail, mid_tail, late_tail]` of
+`[(family, source)]` for KMC GCC when no callbacks (`resolve`, `read_data`, `symbols`) are given, running all library
+families plus `target_guard_width_diff_repairs`, `target_edge_diff_repairs`, and `target_schedule_diff_repairs` in one pass.
 
 ## The registry
 
