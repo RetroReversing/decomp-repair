@@ -53,11 +53,12 @@ fn writes(text: &[char], name: &[char]) -> Vec<(usize, usize)> {
     .collect()
 }
 
-/// `&name` as an address: not the second `&` of `&&` (`a && name`), nor a bitwise `x & name`.
+/// `&name` as an address: not the second `&` of `&&` (`a && name`), nor a bitwise `x & name` (after `)` it may
+/// follow a cast, so it counts).
 fn address_taken(text: &[char], name: &[char]) -> bool {
     re(&format!(r"&\s*{}\b", esc(name))).find_all(text).iter().any(|m| {
         let at = m[0].unwrap();
-        !matches!(text[..at].iter().rev().find(|c| !c.is_whitespace()), Some(c) if c.is_alphanumeric() || "_)]&".contains(*c))
+        !matches!(text[..at].iter().rev().find(|c| !c.is_whitespace()), Some(c) if c.is_alphanumeric() || "_]&".contains(*c))
     })
 }
 
