@@ -67,7 +67,11 @@ fn forwards(lines: &[Text], globals: &[Text]) -> Vec<Opt> {
         if stores.len() != 1 { continue; }
         let (store, glob) = stores[0].clone();
         let g = st(&glob);
-        if has(&format!(r"\b{g}\b"), &expr, 0) { continue; }
+        // The value may read the global itself (`t = D + 1; D = t; if (t >= 5)`, a wrapping counter) as long as nothing
+        // between the two lines reads it: written as `D = D + 1;` the read still comes before the store. Case: an N64
+        // IDO 7.1 counter bump, 10 -> 0 once forwarded and m2c's `(unsigned long long)` cast dropped.
+        let mention = format!(r"\b{g}\b");
+        if has(&mention, &expr, 0) && lines[t_line + 1..store].iter().any(|l| has(&mention, l, 0)) { continue; }
         let between: Text = lines[t_line + 1..store].iter().enumerate().flat_map(|(i, l)| { let mut v = l.clone(); if i + 1 < store - t_line - 1 { v.push('\n'); } v }).collect();
         if has(&format!(r"\b{g}\s*(?:[-+*/&|^%]|<<|>>)?=(?!=)"), &between, 0) { continue; }
         found.push(Opt { local, glob, first: t_line, store, stop });
@@ -104,13 +108,23 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let options = forwards(&stripped, &names);
     if options.is_empty() { return vec![]; }
 
-    let rewrite = |chosen: &[&Opt], unsigned: bool| -> Text {
+    let rewrite = |chosen: &[&Opt], unsigned: bool, narrow: bool| -> Text {
         let mut out: Vec<Option<Text>> = lines.iter().cloned().map(Some).collect();
         let mut decls: Vec<Text> = vec![];
         for o in chosen {
             let l = st(&o.local);
             let rhs = fm(&format!(r"(\s*){l}\s*=\s*([^;]+);\s*"), &stripped[o.first]).unwrap();
-            out[o.first] = Some(cs(&format!("{}{} = {};", st(grp(&stripped[o.first], &rhs, 1).unwrap()), st(&o.glob), st(grp(&stripped[o.first], &rhs, 2).unwrap()))));
+            let mut value = st(grp(&stripped[o.first], &rhs, 2).unwrap()).trim_end().to_string();
+            if narrow {
+                // m2c's 64-bit cast on a value stored to a 32-bit global says nothing the store doesn't
+                for wide in ["(unsigned long long)", "(long long)", "(u64)", "(s64)"] {
+                    if let Some(rest) = value.strip_prefix(wide) {
+                        value = rest.trim_start().to_string();
+                        break;
+                    }
+                }
+            }
+            out[o.first] = Some(cs(&format!("{}{} = {};", st(grp(&stripped[o.first], &rhs, 1).unwrap()), st(&o.glob), value)));
             out[o.store] = None;
             if !decls.contains(&o.local) { decls.push(o.local.clone()); }
         }
@@ -152,10 +166,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut groups: Vec<Vec<&Opt>> = options.iter().map(|o| vec![o]).collect();
     if options.len() > 1 { groups.push(options.iter().collect()); }
     for chosen in &groups {
-        let base = rewrite(chosen, false);
+        let base = rewrite(chosen, false, false);
         result.push((cs(FAMILY), base.clone()));
-        let widened = rewrite(chosen, true);
+        let widened = rewrite(chosen, true, false);
         if widened != base { result.push((cs(FAMILY_UNSIGNED), widened)); }
+        let narrowed = rewrite(chosen, false, true);
+        if narrowed != base { result.push((cs(FAMILY), narrowed)); }
     }
     result.truncate(6);
     result
@@ -169,5 +185,23 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_counter_that_reads_itself_is_forwarded_and_its_wide_cast_dropped() {
+        let src = cs("extern s32 D;\nvoid f(void)\n{\n  s32 t;\n  t = (unsigned long long) (D + 1);\n  D = t;\n  if (t >= 5)\n  {\n    D = 0;\n  }\n}\n");
+        let r: Vec<String> = variants(&src, &cs("f")).into_iter().map(|(_, t)| t.into_iter().collect()).collect();
+        assert!(r.iter().any(|t| t.contains("  D = (D + 1);\n  if (D >= 5)") && !t.contains("s32 t;")), "{r:?}");
+    }
+
+    #[test]
+    fn a_read_between_keeps_the_temporary() {
+        let src = cs("extern s32 D;\nvoid f(void)\n{\n  s32 t;\n  t = D + 1;\n  g(D);\n  D = t;\n  h(t);\n}\n");
+        assert!(variants(&src, &cs("f")).is_empty());
     }
 }
