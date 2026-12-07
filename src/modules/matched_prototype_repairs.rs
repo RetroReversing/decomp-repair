@@ -121,8 +121,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char
         let def_params = group(selected_text, &definition, 2);
         let declared: Vec<&[char]> = split_args(proto_params).iter().map(|&(a, b)| slice(proto_params, a, b)).collect();
         let actual: Vec<&[char]> = split_args(def_params).iter().map(|&(a, b)| slice(def_params, a, b)).collect();
-        if !(1 <= actual.len() && actual.len() == declared.len() && declared.len() <= 8) { continue }
+        // An unprototyped declaration (`u8 f();`): only its result type can be taken from the definition; giving it
+        // the definition's parameters would add the narrowing conversions the callers never made.
+        let unprototyped = proto_params.iter().all(|&c| py_isspace(c)) && !actual.is_empty() && actual.len() <= 8
+            && !(actual.len() == 1 && actual[0].iter().copied().filter(|c| !py_isspace(*c)).eq("void".chars()));
+        if !unprototyped && !(1 <= actual.len() && actual.len() == declared.len() && declared.len() <= 8) { continue }
         if sites.iter().any(|&(a, b)| split_args(slice(clean, a, b)).len() != actual.len()) { continue }
+        let (declared, actual) = if unprototyped { (vec![], vec![]) } else { (declared, actual) };
         let mut old: Vec<Option<Scalar>> = declared.iter().map(|p| scalar(&ty, p, &context, false)).collect();
         let mut new: Vec<Option<Scalar>> = actual.iter().map(|p| scalar(&ty, p, &context, true)).collect();
         let ptr_pat = cs(&format!(r"\s*(void\s*\*)\s*({IDENT})?\s*"));
@@ -181,5 +186,29 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1]), &header, &callees), |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str = "typedef unsigned char u8;\ntypedef short s16;\ntypedef int s32;\n";
+
+    #[test]
+    fn unprototyped_declaration_takes_the_definitions_result_type_only() {
+        let source = cs("u8 probe();\nvoid grid(s32 x) {\n    u8 seen;\n    seen = probe(x, 0, x);\n    if (seen) {\n        grid(x);\n    }\n}\n");
+        let callee = cs("s32 probe(s16 x, s16 y, s16 z) {\n    return x < y;\n}\n");
+        let out = variants(&source, &cs("grid"), &cs(HEADER), &callee);
+        let texts: Vec<String> = out.into_iter().map(|(_, t)| t.into_iter().collect()).collect();
+        assert_eq!(texts.len(), 1, "{texts:?}");
+        assert!(texts[0].starts_with("int probe();\n"), "{}", texts[0]);
+    }
+
+    #[test]
+    fn unprototyped_declaration_with_the_same_result_is_left_alone() {
+        let source = cs("s32 probe();\nvoid grid(s32 x) {\n    probe(x, 0, x);\n}\n");
+        let callee = cs("s32 probe(s16 x, s16 y, s16 z) {\n    return x < y;\n}\n");
+        assert!(variants(&source, &cs("grid"), &cs(HEADER), &callee).is_empty());
     }
 }
