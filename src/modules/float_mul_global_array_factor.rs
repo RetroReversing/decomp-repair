@@ -33,7 +33,7 @@ fn is_ident(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-fn occurrences(text: &[char], name: &[char], from: usize, to: usize) -> Vec<usize> {
+pub(super) fn occurrences(text: &[char], name: &[char], from: usize, to: usize) -> Vec<usize> {
     let mut out = Vec::new();
     let n = name.len();
     let mut i = from;
@@ -51,14 +51,14 @@ fn occurrences(text: &[char], name: &[char], from: usize, to: usize) -> Vec<usiz
     out
 }
 
-fn skip_ws_back(t: &[char], mut at: usize) -> usize {
+pub(super) fn skip_ws_back(t: &[char], mut at: usize) -> usize {
     while at > 0 && t[at - 1].is_whitespace() {
         at -= 1;
     }
     at
 }
 
-fn skip_ws(t: &[char], mut at: usize) -> usize {
+pub(super) fn skip_ws(t: &[char], mut at: usize) -> usize {
     while at < t.len() && t[at].is_whitespace() {
         at += 1;
     }
@@ -83,7 +83,7 @@ fn close(t: &[char], open: usize) -> Option<usize> {
 
 /// The end of a postfix expression starting at `at` (an identifier or a parenthesised group, then `->x`, `.x`,
 /// `[..]` and `(..)`), or None when there is none.
-fn postfix_end(t: &[char], at: usize) -> Option<usize> {
+pub(super) fn postfix_end(t: &[char], at: usize) -> Option<usize> {
     let mut i = at;
     if i < t.len() && t[i] == '(' {
         i = close(t, i)?;
@@ -117,7 +117,7 @@ fn postfix_end(t: &[char], at: usize) -> Option<usize> {
 }
 
 /// The start of a postfix expression ending at `end` (exclusive), scanning back over `]`, `)`, members and a name.
-fn postfix_start(t: &[char], end: usize) -> Option<usize> {
+pub(super) fn postfix_start(t: &[char], end: usize) -> Option<usize> {
     let mut i = end;
     loop {
         if i == 0 {
@@ -166,7 +166,7 @@ fn postfix_start(t: &[char], end: usize) -> Option<usize> {
 }
 
 /// True when the `*` at `star` is a binary multiply (an operand ends right before it).
-fn binary_star(t: &[char], star: usize) -> bool {
+pub(super) fn binary_star(t: &[char], star: usize) -> bool {
     let b = skip_ws_back(t, star);
     b > 0 && (is_ident(t[b - 1]) || t[b - 1] == ']' || t[b - 1] == ')' || t[b - 1] == '.')
 }
