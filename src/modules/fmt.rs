@@ -6,6 +6,24 @@ use std::cell::Cell;
 
 thread_local! {
     static RAW_UTF8: Cell<bool> = const { Cell::new(false) };
+    static TAGGED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The tagged answer mode (`decomprepair_dispatch_json2`): an arm that answers a set writes it as `{a,b}` (`{~}` when empty) instead of
+/// a list, so the JSON can say `{"s":[...]}`. Per thread, like the raw-text mode; returns the previous setting.
+pub fn set_tagged(enabled: bool) -> bool {
+    TAGGED.with(|c| c.replace(enabled))
+}
+
+/// A set answer: `{a,b}` in the tagged mode (`{~}` for the empty set), a plain list otherwise (what every caller read before).
+pub fn wire_set<T>(v: &[T], f: impl Fn(&T) -> String) -> String {
+    if !TAGGED.with(|c| c.get()) {
+        return list(v, f);
+    }
+    if v.is_empty() {
+        return "{~}".into();
+    }
+    format!("{{{}}}", v.iter().map(f).collect::<Vec<_>>().join(","))
 }
 
 /// A string argument as the in-process FFI sends it (`u:` and the escapes `_RAW_ENC` makes), for tests of `dispatch`.
@@ -155,6 +173,19 @@ pub fn opt<T>(v: Option<T>, f: impl Fn(T) -> String) -> String { v.map_or("none"
 pub fn list<T>(v: &[T], f: impl Fn(&T) -> String) -> String {
     format!("[{}]", v.iter().map(f).collect::<Vec<_>>().join(","))
 }
+/// A record (a Python dict of fixed string keys): `{k=v,...}` in the tagged mode, where the JSON says `{"d":[[k,v],...]}`; otherwise the
+/// tuple of its values in field order, which is all the untagged wire could say (the caller rebuilt the keys from a recorded shape).
+pub fn wire_record(fields: &[(&str, String)]) -> String {
+    if !TAGGED.with(|c| c.get()) {
+        return tuple(&fields.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>());
+    }
+    format!("{{{}}}", fields.iter().map(|(k, v)| format!("{}={}", escape_key(k), v)).collect::<Vec<_>>().join(","))
+}
+
+fn escape_key(key: &str) -> String {
+    s(&key.chars().collect::<Vec<_>>())
+}
+
 pub fn tuple(parts: &[String]) -> String { format!("({})", parts.join(",")) }
 
 #[cfg(test)]

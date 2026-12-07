@@ -33,7 +33,29 @@ its own way), `none`, `i:N`, `b:0` or `b:1`, `u:<escaped text>` (same escapes), 
 
 The `_json` entry points and the CLI convert it to JSON: lists stay arrays, a tuple becomes `{"t":[...]}`, text is
 unescaped and JSON-quoted, `b:` is a boolean, `i:` a number, `none` is `null`. `ni`, an unknown name, a panic or an
-answer that is not in the wire format give no result (a null pointer from the ABI, `null` from the CLI).
+answer that is not in the wire format give no result (a null pointer from the ABI, `null` from the CLI). A dict or a set is no
+part of this form (`{}` is not in the wire format of the untagged entry points: null); see "Tagged JSON" below.
+
+### Tagged JSON: dicts and sets
+
+`decomprepair_dispatch_json2` takes the same arguments as `decomprepair_dispatch_json` and answers the same JSON, except that
+containers a Python function answers as a dict or a set are tagged, as a tuple is `{"t":[...]}`:
+
+| Python | JSON |
+|---|---|
+| tuple | `{"t":[a,b]}` |
+| dict | `{"d":[[key,value],...]}` (`{}`: `{"d":[]}`), pairs in the Python's insertion order, keys and values tagged the same way |
+| set, frozenset | `{"s":[a,b]}` (empty: `{"s":[]}`), items in sorted order |
+
+The tags are the library's own: a caller reads an object with exactly one key `t`, `d` or `s` as a tuple, dict or set (a plain
+JSON object never appears in an answer). An arm that answers a set or a record writes it as one only in this mode, so the other
+entry points (`decomprepair_dispatch`, `decomprepair_dispatch_json`, the CLI, `decomprepair_dispatch_many`) answer exactly what they
+always did: a set as a list, a record as the tuple of its values. Arms moved so far: the sets of `csource.condition_names`,
+`mips_addresses.addresses`, `mips_live_return_address.stores`, `operand_focus.offsets`, `repair_localisation.lines`,
+`loop_sentinel_repairs.target_sentinels`, the set inside `mips_arguments.evidence` and `mips_runtime.entry_context`; the record of
+`mips_local_storage.read`; and the dicts `mips_stack.layout` / `repair_layout` and `mips_source_recovery` already wrote braces
+(`{key=value,...}` in the wire form, an empty dict `{}`, an empty set `{~}`), which the untagged converter cannot read and answers
+null for. A function whose Python answer is a dict or set but whose arm has not moved still answers lists and tuples in both modes.
 
 `abs_idiom.variants` with a source, name, asm and header, for example, answers
 `[{"t":["abs_idiom","void f(s32 a) {...}"]}]` (control characters such as newline are written as `\u000a`): a list of `(family, source)` pairs.
@@ -49,6 +71,9 @@ uint8_t *decomprepair_dispatch_json(...same...);
 uint8_t *decomprepair_scan_dispatch(...same...);
 uint8_t *decomprepair_scan_dispatch_json(...same...);
 void decomprepair_free(uint8_t *ptr, size_t len);
+uint8_t *decomprepair_dispatch_json2(...same...);   // tagged JSON, see above
+uint8_t *decomprepair_functions_json(size_t *out_len);
+uint8_t *decomprepair_version(size_t *out_len);
 ```
 
 - `name` and `args` are UTF-8 (`args` the tab-joined encoded arguments; null or length 0 means none).
@@ -60,6 +85,18 @@ void decomprepair_free(uint8_t *ptr, size_t len);
   (0: one per core) with no lock held by the caller: one call per line, `name` TAB `args` (the wire format escapes
   newlines). The answer is each call's answer in order, written `<byte length>\n<answer>`, `ni` for a declined or
   panicked call. Additive: callers that never ask it see nothing new.
+- `decomprepair_functions_json(out_len)` answers every function the dispatcher serves, so a caller need not read the Rust sources: a JSON
+  array of `{"name": "module.function", "module", "function", "arity", "params", "kw_only", "prefix_stripped"}` and, for each scan kernel,
+  `{"name", "kernel": true}`. `arity` is how many arguments the arm reads (its highest `a[N]` + 1). `params` is the parameter names
+  in call order and `kw_only` those among them that are keyword-only, for the `variants` of a declared repair or a `*_repairs`
+  module (the Python signature), and `null` for the other functions, whose names the library does not know. `prefix_stripped` marks
+  a module whose arms read another shape of call than the Python function's. Built once per process.
+- `decomprepair_version(out_len)` answers the crate version (`CARGO_PKG_VERSION`) as text. Free both with `decomprepair_free`.
+- A `variants` call whose `flags` argument is a text (`flags='-O2'`) is read as the Python reads a string: one flag per character,
+  the list `[-, O, 2]`, so it no longer declines.
+- `mips_callback_flow.trace` takes its functions either positionally (`[name, rom, size, vram, handwritten]`) or as the record the
+  Python callers pass (`{'name', 'rom', 'size', 'vram'[, 'handwritten']}`, written as a dict argument: a list of `[key,value]`
+  pairs); a missing `handwritten` is false.
 - `decomprepair_dispatch` takes a `module.function` name; `decomprepair_scan_dispatch` a kernel name. The `_json`
   forms return JSON instead of the raw wire format.
 - The `dispatch` entry points (and `decomprepair_dispatch_many`) let one regular-expression match backtrack up to 500 million

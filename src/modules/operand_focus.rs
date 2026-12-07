@@ -69,7 +69,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
                     })
                     .collect()
             };
-            Some(offsets(&rows).map_or("ni".into(), |s| list(&s.into_iter().collect::<Vec<_>>(), |x| x.to_string())))
+            Some(offsets(&rows).map_or("ni".into(), |s| wire_set(&s.into_iter().collect::<Vec<_>>(), |x| x.to_string())))
         }
         "operand_focus.weight" => {
             let ev: Option<BTreeSet<i128>> = items(a[1]).iter().map(|x| x.parse::<i128>().ok()).collect();

@@ -160,9 +160,9 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
                 None => "ni".into(),
                 Some(None) => "none".into(),
                 Some(Some(Residual::Spill { old, new, register, frame })) => {
-                    tuple(&[s(&cs("spill")), old.to_string(), new.to_string(), s(&register), frame.to_string()])
+                    wire_record(&[("kind", s(&cs("spill"))), ("old", old.to_string()), ("new", new.to_string()), ("register", s(&register)), ("frame", frame.to_string())])
                 }
-                Some(Some(Residual::Register { target, candidate })) => tuple(&[s(&cs("register")), s(&target), s(&candidate)]),
+                Some(Some(Residual::Register { target, candidate })) => wire_record(&[("kind", s(&cs("register"))), ("target", s(&target)), ("candidate", s(&candidate))]),
             })
         }
         _ => None,

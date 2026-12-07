@@ -204,7 +204,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "repair_localisation.rebase" => Some(opt(rebase(&src(), &text(a[1]), &mapping(&a[2..5])), enc_mapping)),
         "repair_localisation.lines" => {
             let m = mapping(&[a[2], a[3], "none"]);
-            Some(list(&lines(&src(), sha(a[1]).as_deref(), &m).into_iter().collect::<Vec<_>>(), |x| x.to_string()))
+            Some(wire_set(&lines(&src(), sha(a[1]).as_deref(), &m).into_iter().collect::<Vec<_>>(), |x| x.to_string()))
         }
         "repair_localisation.proposals" | "repair_localisation.order" => {
             let m = mapping(&[a[3], a[4], "none"]);

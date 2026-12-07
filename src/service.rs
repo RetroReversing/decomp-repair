@@ -118,14 +118,37 @@ fn dispatch_budget() -> u64 {
 }
 
 /// `modules::dispatch`, answered the way the C ABI does (raw UTF-8 mode, a panic is `None`), on a big stack when asked.
+/// `modules::dispatch` after one loosening the Python allowed: a `variants` call whose `flags` is a text (`flags='-O2'`) instead of a
+/// list. Python iterates a string, so the repair saw one flag per character; the same list is given here, where the arms read a list
+/// and would otherwise decline the call.
+pub fn dispatch_coerced(name: &str, parts: &[&str]) -> Option<String> {
+    if let Some(at) = name.strip_suffix(".variants").and_then(crate::registry::flags_position) {
+        if let Some(text) = parts.get(at).and_then(|p| p.strip_prefix("u:")) {
+            let chars = crate::ffi::unescape_raw(text);
+            let list = format!("[{}]", chars.chars().map(|c| crate::value::Value::Str(c.to_string()).to_wire()).collect::<Vec<_>>().join(","));
+            let mut changed: Vec<&str> = parts.to_vec();
+            changed[at] = &list;
+            return crate::modules::dispatch(name, &changed);
+        }
+    }
+    crate::modules::dispatch(name, parts)
+}
+
 pub fn dispatch_guarded(name: &str, args: &str, scan: bool) -> Option<String> {
+    dispatch_guarded_mode(name, args, scan, false)
+}
+
+/// `dispatch_guarded`; `tagged` makes the arms that answer a set write it as one (`fmt::set_tagged`).
+pub fn dispatch_guarded_mode(name: &str, args: &str, scan: bool, tagged: bool) -> Option<String> {
     let (name, args) = (name.to_string(), args.to_string());
     let work = move || {
         let parts: Vec<&str> = if args.is_empty() { vec![] } else { args.split('\t').collect() };
         let prev = crate::modules::fmt::set_raw_utf8(true);
+        let prev_tagged = crate::modules::fmt::set_tagged(tagged);
         let steps = crate::pyre::set_step_budget(dispatch_budget());
-        let answer = std::panic::catch_unwind(|| if scan { crate::scan_dispatch::dispatch(&name, &parts) } else { crate::modules::dispatch(&name, &parts) });
+        let answer = std::panic::catch_unwind(|| if scan { crate::scan_dispatch::dispatch(&name, &parts) } else { dispatch_coerced(&name, &parts) });
         crate::pyre::set_step_budget(steps);
+        crate::modules::fmt::set_tagged(prev_tagged);
         crate::modules::fmt::set_raw_utf8(prev);
         answer.ok().flatten()
     };
@@ -168,7 +191,7 @@ pub fn dispatch_many(requests: &str, threads: usize) -> String {
                     let parts: Vec<&str> = if args.is_empty() { vec![] } else { args.split('\t').collect() };
                     let prev = crate::modules::fmt::set_raw_utf8(true);
                     let steps = crate::pyre::set_step_budget(dispatch_budget());
-                    let answer = std::panic::catch_unwind(|| crate::modules::dispatch(name, &parts)).ok().flatten();
+                    let answer = std::panic::catch_unwind(|| dispatch_coerced(name, &parts)).ok().flatten();
                     crate::pyre::set_step_budget(steps);
                     crate::modules::fmt::set_raw_utf8(prev);
                     done.lock().unwrap()[index] = answer;
@@ -518,4 +541,43 @@ mod pool_width_tests {
             assert_eq!(caller.join().unwrap(), Some(true), "the callers' work ran one after another");
         }
     }
+}
+
+/// Every `module.function` the dispatcher serves, as a JSON array of `{"name", "module", "function", "arity", "params", "kw_only",
+/// "prefix_stripped"}`, then the scan kernels (`"kernel": true`, no module). `arity` is how many arguments the arm reads (its highest
+/// `a[N]` + 1), `params` the parameter names where the library knows them (a declared repair's `variants`: the Python signature's
+/// names in order) else `null`, `kw_only` the keyword-only ones among them, `prefix_stripped` that the module's arms read another
+/// call shape than the Python function's (its `dispatch` strips its own prefix). Built once.
+pub fn functions_json() -> String {
+    use crate::value::Value;
+    static BUILT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BUILT
+        .get_or_init(|| {
+            let declared = crate::registry::declared();
+            let mut rows: Vec<Value> = Vec::new();
+            for (name, arity) in crate::modules::FUNCTIONS {
+                let (module, function) = name.split_once('.').unwrap_or((name, ""));
+                let named: Option<Vec<(String, bool)>> = if function != "variants" {
+                    None
+                } else if let Some(r) = declared.iter().find(|r| r.module == module) {
+                    Some(r.params.iter().map(|x| (x.name.clone(), x.kind == crate::registry::Kind::Kw)).collect())
+                } else {
+                    crate::registry::propose_rows().iter().find(|r| r.module == module).and_then(|r| r.params).map(|p| p.iter().map(|x| (x.0.to_string(), x.1 == crate::registry::Kind::Kw)).collect())
+                };
+                rows.push(Value::Map(vec![
+                    ("name".into(), Value::str(*name)),
+                    ("module".into(), Value::str(module)),
+                    ("function".into(), Value::str(function)),
+                    ("arity".into(), Value::Int(*arity as i64)),
+                    ("params".into(), named.as_ref().map_or(Value::Null, |p| Value::List(p.iter().map(|x| Value::str(x.0.clone())).collect()))),
+                    ("kw_only".into(), named.as_ref().map_or(Value::Null, |p| Value::List(p.iter().filter(|x| x.1).map(|x| Value::str(x.0.clone())).collect()))),
+                    ("prefix_stripped".into(), Value::Bool(crate::modules::PREFIX_STRIPPED.contains(&module))),
+                ]));
+            }
+            for kernel in crate::modules::KERNELS {
+                rows.push(Value::Map(vec![("name".into(), Value::str(*kernel)), ("kernel".into(), Value::Bool(true))]));
+            }
+            Value::List(rows).to_json(None)
+        })
+        .clone()
 }

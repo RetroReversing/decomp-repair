@@ -107,7 +107,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "mips_arguments.evidence" => {
             let rel: Vec<i64> = items(a[2]).iter().map(|v| v.parse().unwrap()).collect();
             Some(opt(evidence(&bytes(a[0]), &bytes(a[1]), &rel, boolean(a[3])), |(k, d, r)| {
-                tuple(&[s(&k.chars().collect::<Vec<_>>()), d.to_string(), list(&r.into_iter().collect::<Vec<_>>(), |x| x.to_string())])
+                tuple(&[s(&k.chars().collect::<Vec<_>>()), d.to_string(), wire_set(&r.into_iter().collect::<Vec<_>>(), |x| x.to_string())])
             }))
         }
         _ => None,

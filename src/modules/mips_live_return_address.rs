@@ -71,7 +71,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "mips_live_return_address.header" => Some(s(&header())),
-        "mips_live_return_address.stores" => Some(stores(&text(a[0]), boolean(a[1])).map_or("ni".into(), |v| list(&v, |x| x.to_string()))),
+        "mips_live_return_address.stores" => Some(stores(&text(a[0]), boolean(a[1])).map_or("ni".into(), |v| wire_set(&v, |x| x.to_string()))),
         _ => None,
     }
 }

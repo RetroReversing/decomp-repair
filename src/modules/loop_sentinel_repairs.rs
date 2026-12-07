@@ -164,7 +164,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
                 return Some("ni".into());
             }
             let v: Vec<u128> = target_sentinels(&fmt::text(a[0])).into_iter().collect();
-            Some(fmt::list(&v, |x| x.to_string()))
+            Some(fmt::wire_set(&v, |x| x.to_string()))
         }
         "loop_sentinel_repairs.variants" => {
             if a.len() != 5 || a[0] == "none" || a[1] == "none" || a[2] == "none" {

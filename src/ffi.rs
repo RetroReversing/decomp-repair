@@ -12,45 +12,17 @@ pub unsafe extern "C" fn decomprepair_dispatch(
     args_len: usize,
     out_len: *mut usize,
 ) -> *mut u8 {
-    if !out_len.is_null() {
-        *out_len = 0;
-    }
-    if name_ptr.is_null() || out_len.is_null() {
-        return std::ptr::null_mut();
-    }
-    let name_bytes = slice::from_raw_parts(name_ptr, name_len);
-    let Ok(name) = std::str::from_utf8(name_bytes) else {
-        return std::ptr::null_mut();
-    };
-    let args_str = if args_ptr.is_null() || args_len == 0 {
-        ""
-    } else {
-        let args_bytes = slice::from_raw_parts(args_ptr, args_len);
-        let Ok(s) = std::str::from_utf8(args_bytes) else {
-            return std::ptr::null_mut();
-        };
-        s
-    };
-    match crate::service::dispatch_guarded(name, args_str, false) {
-        Some(s) if s != "ni" => {
-            let boxed = s.into_bytes().into_boxed_slice();
-            *out_len = boxed.len();
-            Box::into_raw(boxed) as *mut u8
-        }
-        _ => std::ptr::null_mut(),
-    }
+    dispatch_with(name_ptr, name_len, args_ptr, args_len, out_len, false, false)
 }
 
-/// Dispatch a `_scan` kernel by `name` with tab-separated `fmt`-encoded `args`.
-/// Returns a newly allocated UTF-8 buffer (length in `*out_len`), or null on `ni` / unknown / panic.
-/// Caller must free non-null pointers with `decomprepair_free(ptr, len)`.
-#[no_mangle]
-pub unsafe extern "C" fn decomprepair_scan_dispatch(
+unsafe fn dispatch_with(
     name_ptr: *const u8,
     name_len: usize,
     args_ptr: *const u8,
     args_len: usize,
     out_len: *mut usize,
+    scan: bool,
+    tagged: bool,
 ) -> *mut u8 {
     if !out_len.is_null() {
         *out_len = 0;
@@ -71,7 +43,7 @@ pub unsafe extern "C" fn decomprepair_scan_dispatch(
         };
         s
     };
-    match crate::service::dispatch_guarded(name, args_str, true) {
+    match crate::service::dispatch_guarded_mode(name, args_str, scan, tagged) {
         Some(s) if s != "ni" => {
             let boxed = s.into_bytes().into_boxed_slice();
             *out_len = boxed.len();
@@ -79,6 +51,20 @@ pub unsafe extern "C" fn decomprepair_scan_dispatch(
         }
         _ => std::ptr::null_mut(),
     }
+}
+
+/// Dispatch a `_scan` kernel by `name` with tab-separated `fmt`-encoded `args`.
+/// Returns a newly allocated UTF-8 buffer (length in `*out_len`), or null on `ni` / unknown / panic.
+/// Caller must free non-null pointers with `decomprepair_free(ptr, len)`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_scan_dispatch(
+    name_ptr: *const u8,
+    name_len: usize,
+    args_ptr: *const u8,
+    args_len: usize,
+    out_len: *mut usize,
+) -> *mut u8 {
+    dispatch_with(name_ptr, name_len, args_ptr, args_len, out_len, true, false)
 }
 
 fn into_buffer(text: String, out_len: *mut usize) -> *mut u8 {
@@ -172,6 +158,25 @@ pub unsafe extern "C" fn decomprepair_dispatch_many(request_ptr: *const u8, requ
     }
 }
 
+/// Every `module.function` the dispatcher serves and every scan kernel, as JSON (`service::functions_json`): name, arity (how many
+/// arguments the arm reads), parameter names where the library knows them. Free the answer with `decomprepair_free`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_functions_json(out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    into_buffer(crate::service::functions_json(), out_len)
+}
+
+/// The crate's version (`CARGO_PKG_VERSION`) as UTF-8 text. Free the answer with `decomprepair_free`.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_version(out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    into_buffer(env!("CARGO_PKG_VERSION").to_string(), out_len)
+}
+
 /// Run the `dispatch` entry points on a thread with this many MB of stack (0 = the caller's own thread, the default).
 #[no_mangle]
 pub extern "C" fn decomprepair_set_stack_mb(mb: usize) {
@@ -191,18 +196,25 @@ pub unsafe extern "C" fn decomprepair_free(ptr: *mut u8, len: usize) {
 /// `{"t":[...]}`, `u:`/`s:` strings are unescaped and JSON-quoted, `b:` is a boolean. `None` when the text isn't in the
 /// wire format, so the caller keeps the legacy decoder (and its errors).
 pub fn wire_to_json(raw: &str) -> Option<String> {
+    wire_to_json_mode(raw, false)
+}
+
+/// `wire_to_json` with `tagged`: a map `{k=v,...}` becomes `{"d":[[k,v],...]}` (`{}` is `{"d":[]}`) and a set `{a,b}` becomes
+/// `{"s":[a,b]}` (`{~}` is `{"s":[]}`), as a tuple is `{"t":[...]}`. Untagged, braces are no wire format and give `None`, as before.
+pub fn wire_to_json_mode(raw: &str, tagged: bool) -> Option<String> {
     let bytes = raw.as_bytes();
     let mut out = String::with_capacity(raw.len() + raw.len() / 8 + 16);
     let mut at = 0usize;
-    wire_value(raw, bytes, &mut at, &mut out, true)?;
+    wire_value(raw, bytes, &mut at, &mut out, true, tagged)?;
     if at != bytes.len() {
         return None;
     }
     Some(out)
 }
 
-fn wire_value(raw: &str, b: &[u8], at: &mut usize, out: &mut String, top: bool) -> Option<()> {
+fn wire_value(raw: &str, b: &[u8], at: &mut usize, out: &mut String, top: bool, tagged: bool) -> Option<()> {
     match b.get(*at)? {
+        b'{' if tagged => wire_brace(raw, b, at, out, tagged),
         b'[' | b'(' => {
             let (close, open_json, close_json) = if b[*at] == b'[' { (b']', "[", "]") } else { (b')', "{\"t\":[", "]}") };
             *at += 1;
@@ -211,7 +223,7 @@ fn wire_value(raw: &str, b: &[u8], at: &mut usize, out: &mut String, top: bool) 
                 *at += 1;
             } else {
                 loop {
-                    wire_value(raw, b, at, out, false)?;
+                    wire_value(raw, b, at, out, false, tagged)?;
                     match b.get(*at)? {
                         b',' => {
                             *at += 1;
@@ -230,12 +242,63 @@ fn wire_value(raw: &str, b: &[u8], at: &mut usize, out: &mut String, top: bool) 
         }
         _ => {
             let start = *at;
-            while *at < b.len() && !matches!(b[*at], b',' | b']' | b')') {
+            while *at < b.len() && !matches!(b[*at], b',' | b']' | b')' | b'}' | b'=') {
                 *at += 1;
             }
             wire_atom(&raw[start..*at], out, top)
         }
     }
+}
+
+/// `{k=v,...}` (a map), `{a,b}` (a set), `{}` (the empty map) or `{~}` (the empty set), in the tagged JSON.
+fn wire_brace(raw: &str, b: &[u8], at: &mut usize, out: &mut String, tagged: bool) -> Option<()> {
+    *at += 1;
+    if b.get(*at) == Some(&b'}') {
+        *at += 1;
+        out.push_str("{\"d\":[]}");
+        return Some(());
+    }
+    if b.get(*at) == Some(&b'~') && b.get(*at + 1) == Some(&b'}') {
+        *at += 2;
+        out.push_str("{\"s\":[]}");
+        return Some(());
+    }
+    let mut item = String::new();
+    wire_value(raw, b, at, &mut item, false, tagged)?;
+    let is_map = b.get(*at) == Some(&b'=');
+    out.push_str(if is_map { "{\"d\":[" } else { "{\"s\":[" });
+    loop {
+        if is_map {
+            if b.get(*at)? != &b'=' {
+                return None;
+            }
+            *at += 1;
+            let mut value = String::new();
+            wire_value(raw, b, at, &mut value, false, tagged)?;
+            out.push('[');
+            out.push_str(&item);
+            out.push(',');
+            out.push_str(&value);
+            out.push(']');
+        } else {
+            out.push_str(&item);
+        }
+        match b.get(*at)? {
+            b',' => {
+                *at += 1;
+                out.push(',');
+                item.clear();
+                wire_value(raw, b, at, &mut item, false, tagged)?;
+            }
+            b'}' => {
+                *at += 1;
+                break;
+            }
+            _ => return None,
+        }
+    }
+    out.push_str("]}");
+    Some(())
 }
 
 fn json_int(text: &str, out: &mut String) -> Option<()> {
@@ -334,7 +397,21 @@ pub unsafe extern "C" fn decomprepair_dispatch_json(
     args_len: usize,
     out_len: *mut usize,
 ) -> *mut u8 {
-    json_of(decomprepair_dispatch(name_ptr, name_len, args_ptr, args_len, out_len), out_len)
+    json_of(decomprepair_dispatch(name_ptr, name_len, args_ptr, args_len, out_len), out_len, false)
+}
+
+/// `decomprepair_dispatch_json` with tagged containers (docs/INTERFACE.md, "Tagged JSON"): a dict is `{"d":[[k,v],...]}` (an empty one
+/// `{"d":[]}`), a set `{"s":[...]}`, a tuple `{"t":[...]}` as before. Arms that answer a set write it as one only in this mode, so
+/// `decomprepair_dispatch_json` and `decomprepair_dispatch` answer exactly what they always did.
+#[no_mangle]
+pub unsafe extern "C" fn decomprepair_dispatch_json2(
+    name_ptr: *const u8,
+    name_len: usize,
+    args_ptr: *const u8,
+    args_len: usize,
+    out_len: *mut usize,
+) -> *mut u8 {
+    json_of(dispatch_with(name_ptr, name_len, args_ptr, args_len, out_len, false, true), out_len, true)
 }
 
 /// `decomprepair_scan_dispatch` with the JSON result of `decomprepair_dispatch_json`.
@@ -346,15 +423,15 @@ pub unsafe extern "C" fn decomprepair_scan_dispatch_json(
     args_len: usize,
     out_len: *mut usize,
 ) -> *mut u8 {
-    json_of(decomprepair_scan_dispatch(name_ptr, name_len, args_ptr, args_len, out_len), out_len)
+    json_of(decomprepair_scan_dispatch(name_ptr, name_len, args_ptr, args_len, out_len), out_len, false)
 }
 
-unsafe fn json_of(ptr: *mut u8, out_len: *mut usize) -> *mut u8 {
+unsafe fn json_of(ptr: *mut u8, out_len: *mut usize, tagged: bool) -> *mut u8 {
     if ptr.is_null() {
         return ptr;
     }
     let len = *out_len;
-    let converted = std::str::from_utf8(slice::from_raw_parts(ptr, len)).ok().and_then(wire_to_json);
+    let converted = std::str::from_utf8(slice::from_raw_parts(ptr, len)).ok().and_then(|raw| wire_to_json_mode(raw, tagged));
     decomprepair_free(ptr, len);
     match converted {
         Some(json) => {

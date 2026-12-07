@@ -436,7 +436,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "mips_runtime.candidate" => Some(candidate(&text(a[0]), &text(a[1])).map_or("ni".into(), |r| opt(r, |v| s(&cs(&v))))),
         "mips_runtime.entry_context" => {
             let (saved, flag) = entry_context(&text(a[0]));
-            Some(format!("({},{})", strs(&saved), b(flag)))
+            Some(format!("({},{})", wire_set(&saved, |x| s(&cs(x))), b(flag)))
         }
         "mips_runtime.incoming_arguments" => Some(match incoming_arguments(&text(a[0])) {
             Err(()) => "ni".into(),

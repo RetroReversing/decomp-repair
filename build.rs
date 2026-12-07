@@ -63,5 +63,116 @@ fn main() {
         }
     }
     out.push_str("        _ => None,\n    }\n}\n");
+    // every `module.function` the dispatcher serves, with the number of arguments its arm reads, and the modules whose arms
+    // strip their own prefix (another call shape than the Python function's): `functions_json` in src/service.rs
+    out.push_str("\n/// (`module.function`, arguments its arm reads) for every arm of every module's `dispatch`.\npub static FUNCTIONS: &[(&str, usize)] = &[\n");
+    let mut prefix_stripped: Vec<&str> = Vec::new();
+    for (n, t) in &files {
+        if t.contains(&format!("strip_prefix(\"{n}.\")")) {
+            prefix_stripped.push(n);
+        }
+        for (name, arity) in arm_arities(n, t) {
+            out.push_str(&format!("    (\"{name}\", {arity}),\n"));
+        }
+    }
+    out.push_str("];\n\n/// Modules whose `dispatch` strips its own `module.` prefix.\npub static PREFIX_STRIPPED: &[&str] = &[");
+    for n in prefix_stripped {
+        out.push_str(&format!("\"{n}\", "));
+    }
+    out.push_str("];\n\n/// The scan kernels `decomprepair_scan_dispatch` serves.\npub static KERNELS: &[&str] = &[\n");
+    println!("cargo:rerun-if-changed=src/scan_dispatch.rs");
+    let scan = fs::read_to_string(manifest.join("src").join("scan_dispatch.rs")).expect("read scan_dispatch.rs");
+    let mut kernels: Vec<String> = Vec::new();
+    for line in scan.lines() {
+        let line = line.trim_start();
+        if !line.starts_with('"') {
+            continue;
+        }
+        let Some((names, _)) = line.split_once("=>") else { continue };
+        for name in names.split('|').map(|n| n.trim().trim_matches('"')) {
+            if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !kernels.iter().any(|k| k == name) {
+                kernels.push(name.to_string());
+            }
+        }
+    }
+    for k in kernels {
+        out.push_str(&format!("    \"{k}\",\n"));
+    }
+    out.push_str("];\n");
     fs::write(out_dir.join("modules_generated.rs"), out).expect("write modules_generated.rs");
+}
+
+/// `{module.function: arguments the arm reads}`: the highest `a[N]` / `a.get(N)` / `a[..N]` between the arm's name and the next
+/// arm's (names joined by `|` share one arm), in the order the names first appear.
+fn arm_arities(module: &str, text: &str) -> Vec<(String, usize)> {
+    let Some(start) = text.find("pub fn dispatch") else { return Vec::new() };
+    let body = &text[start..];
+    let prefix = format!("\"{module}.");
+    let mut marks: Vec<(usize, String)> = Vec::new();
+    let mut from = 0;
+    while let Some(found) = body[from..].find(&prefix) {
+        let at = from + found;
+        let rest = &body[at + 1..];
+        let close = rest.find('"').unwrap_or(0);
+        let name = &rest[..close];
+        from = at + 1;
+        let ident = &name[module.len() + 1..];
+        if ident.is_empty() || !ident.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || ident.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        marks.push((at, name.to_string()));
+    }
+    let mut out: Vec<(String, usize)> = Vec::new();
+    for (index, (at, name)) in marks.iter().enumerate() {
+        let mut end = body.len();
+        for (later, _) in &marks[index + 1..] {
+            if body[*at..*later].contains("=>") {
+                end = *later;
+                break;
+            }
+        }
+        // a literal that no `=>` follows before the next arm is a mention, not an arm
+        let segment = &body[*at..end];
+        if !body[*at..].find("=>").map_or(false, |arrow| *at + arrow <= end) {
+            continue;
+        }
+        let width = reads(segment);
+        match out.iter_mut().find(|(n, _)| n == name) {
+            Some(entry) => entry.1 = entry.1.max(width),
+            None => out.push((name.clone(), width)),
+        }
+    }
+    out
+}
+
+fn reads(segment: &str) -> usize {
+    let bytes = segment.as_bytes();
+    let mut width = 0usize;
+    let number = |from: usize| -> Option<(usize, usize)> {
+        let digits = bytes[from..].iter().take_while(|c| c.is_ascii_digit()).count();
+        if digits == 0 {
+            return None;
+        }
+        Some((segment[from..from + digits].parse().ok()?, from + digits))
+    };
+    for at in 0..bytes.len() {
+        if at > 0 && (bytes[at - 1].is_ascii_alphanumeric() || bytes[at - 1] == b'_') {
+            continue;
+        }
+        let rest = &segment[at..];
+        if let Some(tail) = rest.strip_prefix("a[..") {
+            if let Some((n, _)) = number(at + 4).filter(|_| !tail.is_empty()) {
+                width = width.max(n);
+            }
+        } else if rest.starts_with("a[") {
+            if let Some((n, _)) = number(at + 2) {
+                width = width.max(n + 1);
+            }
+        } else if rest.starts_with("a.get(") {
+            if let Some((n, _)) = number(at + 6) {
+                width = width.max(n + 1);
+            }
+        }
+    }
+    width
 }

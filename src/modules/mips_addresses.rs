@@ -121,7 +121,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         }
         "mips_addresses.addresses" => {
             let asm = if a[0] == "none" { vec![] } else { text(a[0]) };
-            Some(addresses(&asm).map_or("ni".into(), |r| list(&r.into_iter().collect::<Vec<_>>(), |x| x.to_string())))
+            Some(addresses(&asm).map_or("ni".into(), |r| wire_set(&r.into_iter().collect::<Vec<_>>(), |x| x.to_string())))
         }
         "mips_addresses.aligned" => {
             let rows: Vec<Vec<Vec<char>>> = items(a[0]).iter().map(|r| items(r).iter().map(|c| text(c)).collect()).collect();

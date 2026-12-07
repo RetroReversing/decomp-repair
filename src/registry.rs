@@ -169,6 +169,15 @@ fn from_meta(meta: &modules::RustRepairMeta) -> Repair {
     }
 }
 
+/// Where `flags` sits among the parameters of `<module>.variants` (the positions a caller sends its arguments in), if it has one.
+pub fn flags_position(module: &str) -> Option<usize> {
+    if let Some(r) = base().iter().find(|r| r.module == module) {
+        return r.params.iter().position(|p| p.name == "flags");
+    }
+    let row = propose_rows().iter().find(|r| r.module == module)?;
+    row.params?.iter().position(|p| p.0 == "flags")
+}
+
 fn sort(list: &mut [Repair]) {
     list.sort_by(|a, b| (a.order, &a.module).cmp(&(b.order, &b.module)));
 }

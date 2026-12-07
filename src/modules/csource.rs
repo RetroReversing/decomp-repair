@@ -684,7 +684,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             match opens_body(&text(a[0]), (int(sp[0]), int(sp[1])), &text(a[2])) { Some(v) => b(v), None => "ni".into() }
         }
         "csource.condition_names" => match condition_names(&text(a[0]), int(a[1])) {
-            Some(v) => list(&v.into_iter().collect::<Vec<_>>(), |x| s(x)),
+            Some(v) => wire_set(&v.into_iter().collect::<Vec<_>>(), |x| s(x)),
             None => "ni".into(),
         },
         "csource._condition" => match condition(&text(a[0]), &set(a[1])) {
