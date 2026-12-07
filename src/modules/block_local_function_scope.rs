@@ -8,12 +8,19 @@
 //! `$a1`, which only one `s8 v_;` at the top of the function (the macro writing `v_ = *p_;`) gave: 650 -> 600, and
 //! with the store in `$a0` the decrement copies then cross-jumped into the first one as in the target.
 //!
-//! Two shapes, one child per name:
+//! A macro used once whose declaration the function also writes out by hand in another block (`TYPE name = ...;`
+//! in the macro and in a nested block) counts both sites. In a 548-instruction N64 path builder (SN GCC 2.7.2 `-O1`)
+//! a prefix macro and the hand-written copy of it each declared `s32 doubled = (u8)pos * 2;`: one function-scope
+//! local took the doubled value out of the `andi` register it was tied to (60 -> 10), and the same local declared
+//! `s16` (the halfword pseudo the target allocated last) matched (10 -> 0). A name whose type is `s32`/`int` also gets
+//! that `s16` child: the field it is stored to decides, which only the judge can tell.
+//!
+//! Two shapes, one child per name (and its `s16` sibling):
 //! - a `#define` body (continued with `\`) that declares `TYPE name = ...;`, used at least twice in the function: the
 //!   macro's declaration becomes an assignment and `TYPE name;` opens the function;
 //! - inside the function, the same `TYPE name = ...;` declared in at least two blocks below the top level and never
 //!   at the top level: every such declaration becomes an assignment and `TYPE name;` opens the function.
-use super::integer_repair_support::{edit, view, IDENT, INTEGER};
+use super::integer_repair_support::{edit, view_with_defines, IDENT, INTEGER};
 use super::pattern_repairs::{finditer, re};
 use super::{cs, RustRepairMeta};
 
@@ -114,7 +121,8 @@ fn defines(source: &[char], limit: usize) -> Vec<(Text, usize, usize)> {
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
-    let Some(part) = view(source, name) else { return vec![] };
+    // A body holding one-line `#define`s (`#define rows buf.rows`) is read with those lines blanked.
+    let Some((part, _)) = view_with_defines(source, name) else { return vec![] };
     let clean = &part.clean;
     let body = &clean[part.opening + 1..part.end.saturating_sub(1)];
     let decl = re(&format!(r"\b({INTEGER}|f32|f64|float|double)[ \t]+({IDENT})[ \t]*=[^=]"));
@@ -128,11 +136,31 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if child != source {
             out.push((cs(FAMILY), child));
         }
+        if ty == "s32" || ty == "int" {
+            let last = all.len() - 1;
+            all[last].2 = cs(&format!("\n    s16 {word};"));
+            let narrow = edit(source, &all);
+            if narrow != source {
+                out.push((cs(FAMILY), narrow));
+            }
+        }
     };
 
-    // A macro body that declares a local, used at least twice in the function.
+    // Every nested-block declaration in the function.
+    let mut sites: Vec<(String, String, usize, usize)> = vec![];
+    for m in finditer(&decl, clean, part.opening + 1, part.end.saturating_sub(1)) {
+        if depth[m[0].unwrap()] < 1 {
+            continue;
+        }
+        let ty = s(&clean[m[2].unwrap()..m[3].unwrap()]);
+        let word = s(&clean[m[4].unwrap()..m[5].unwrap()]);
+        sites.push((ty, word, m[2].unwrap(), m[4].unwrap()));
+    }
+    // A macro body that declares a local, used at least twice in the function, or once beside a hand-written
+    // block declaration of the same local.
     for (macro_name, start, stop) in defines(source, part.opening) {
-        if calls(body, &macro_name) < 2 {
+        let uses = calls(body, &macro_name);
+        if uses == 0 {
             continue;
         }
         let mut seen: Vec<String> = vec![];
@@ -144,24 +172,22 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             if seen.contains(&word) || top_level_declared(clean, part.opening, part.end, &depth, &word) {
                 continue;
             }
+            let inline: Vec<&(String, String, usize, usize)> = sites.iter().filter(|x| x.1 == word).collect();
+            if uses < 2 && (inline.is_empty() || inline.iter().any(|x| x.0 != ty)) {
+                continue;
+            }
             seen.push(word.clone());
-            push(vec![(m[2].unwrap(), m[4].unwrap(), vec![])], &ty, &word, &mut out);
+            let mut edits = vec![(m[2].unwrap(), m[4].unwrap(), vec![])];
+            if inline.iter().all(|x| x.0 == ty) {
+                edits.extend(inline.iter().map(|x| (x.2, x.3, vec![])));
+            }
+            push(edits, &ty, &word, &mut out);
             if out.len() >= LIMIT {
                 return out;
             }
         }
     }
 
-    // The same declaration in two or more nested blocks of the function.
-    let mut sites: Vec<(String, String, usize, usize)> = vec![];
-    for m in finditer(&decl, clean, part.opening + 1, part.end.saturating_sub(1)) {
-        if depth[m[0].unwrap()] < 1 {
-            continue;
-        }
-        let ty = s(&clean[m[2].unwrap()..m[3].unwrap()]);
-        let word = s(&clean[m[4].unwrap()..m[5].unwrap()]);
-        sites.push((ty, word, m[2].unwrap(), m[4].unwrap()));
-    }
     let mut done: Vec<String> = vec![];
     for (ty, word, _, _) in &sites {
         if done.contains(word) {
@@ -223,6 +249,27 @@ mod tests {
         assert!(child.starts_with("void f(void) {\n    s8 v;\n    if (a) {\n        v = *p;"), "{child}");
         assert!(child.contains("    } else {\n        v = *q;"), "{child}");
         assert!(child.contains("s32 w = 1;"), "{child}");
+    }
+
+    #[test]
+    fn hoists_a_macro_used_once_beside_a_hand_written_copy() {
+        let src = "#define PRE() do { s32 d = (u8)pos * 2; r[0] = 9; r[1] = d; } while (0)\nvoid f(s16 pos) {\n    if (a) {\n        s32 d = (u8)pos * 2;\n        r[0] = 9;\n        r[1] = d;\n    }\n    if (b) PRE();\n}\n";
+        let res = variants(&cs(src), &cs("f"));
+        assert_eq!(res.len(), 2, "{res:?}");
+        let wide = s(&res[0].1);
+        assert!(wide.contains("#define PRE() do { d = (u8)pos * 2;"), "{wide}");
+        assert!(wide.contains("void f(s16 pos) {\n    s32 d;\n    if (a) {\n        d = (u8)pos * 2;"), "{wide}");
+        let narrow = s(&res[1].1);
+        assert!(narrow.contains("void f(s16 pos) {\n    s16 d;\n"), "{narrow}");
+        assert!(narrow.contains("        d = (u8)pos * 2;"), "{narrow}");
+    }
+
+    #[test]
+    fn reads_a_body_with_one_line_defines() {
+        let src = "#define PRE() do { s32 d = (u8)pos * 2; r[0] = d; } while (0)\nvoid f(s16 pos) {\n    #define r buf.r\n    if (a) {\n        s32 d = (u8)pos * 2;\n        r[0] = d;\n    }\n    if (b) PRE();\n}\n#undef r\n";
+        let res = variants(&cs(src), &cs("f"));
+        assert_eq!(res.len(), 2, "{res:?}");
+        assert!(s(&res[1].1).contains("void f(s16 pos) {\n    s16 d;\n    #define r buf.r"), "{:?}", res[1].1);
     }
 
     #[test]
