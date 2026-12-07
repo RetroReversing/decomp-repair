@@ -10,7 +10,7 @@ const FAMILY: &str = "narrow_parameter_wide_copy";
 
 type Text = Vec<char>;
 
-fn width(kind: &str) -> Option<u32> {
+pub(crate) fn width(kind: &str) -> Option<u32> {
     Some(match kind {
         "s8" | "u8" | "char" | "signed char" | "unsigned char" => 8,
         "s16" | "u16" | "short" | "signed short" | "unsigned short" => 16,
@@ -27,7 +27,7 @@ fn normalize(t: &[char]) -> String {
 }
 
 /// `_parameters(part)`: `(start, end, name, kind)` of each `type name` parameter.
-fn parameters(part: &View) -> Vec<(usize, usize, Text, String)> {
+pub(crate) fn parameters(part: &View) -> Vec<(usize, usize, Text, String)> {
     let head = slice(&part.clean, 0, part.opening);
     let Some(sig) = re(r"\(([^()]*)\)\s*$").search(head, 0) else { return vec![] };
     let (gs, ge) = span(&sig, 1);
