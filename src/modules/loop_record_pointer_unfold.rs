@@ -108,7 +108,7 @@ fn unfold(text: &str, var: &str, ty: &str, global: &str, fields: &[(String, usiz
             continue;
         }
         let (_, off, fty) = fields.iter().find(|(f, _, _)| *f == field)?;
-        let addr = out.ends_with('&');
+        let addr = bytes[..at].ends_with('&');
         let rep = if *off == 0 || addr {
             format!("(*({ty} *) &{global}).{field}")
         } else {
