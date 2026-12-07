@@ -54,7 +54,9 @@ fn join(parts: &[&[char]]) -> Text { parts.iter().flat_map(|p| p.iter().copied()
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
-    let site = rx(&[&cs(&format!(r"\(\s*[A-Za-z_][\w \t]*\*\s*\)\s*\(\s*(?P<p>{IDENT})\s*\+\s*(?!\+)"))], 0);
+    // A word-sized integer cast too: `a3 = (s32) (p + i * 0x1C);` (an IDO-built N64 game, an element address held in
+    // a `u8 *` local) only gave the target's `addu a3,base,off` as `(s32) p + i * 0x1C` (10 -> 0).
+    let site = rx(&[&cs(&format!(r"\(\s*(?:[A-Za-z_][\w \t]*\*|s32|u32|int|unsigned int|unsigned|uintptr_t|intptr_t)\s*\)\s*\(\s*(?P<p>{IDENT})\s*\+\s*(?!\+)"))], 0);
     let reject = rx(&[&cs(&format!(r"(?<![=!<>])=(?!=)|\+\+|--|\(\s*\)|\b{IDENT}\s*\("))], 0);
     let mut found: Vec<(usize, usize, Text, Text)> = vec![];
     for hit in finditer(&site, clean, part.opening, part.end) {
@@ -116,5 +118,28 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn integer_cast_sum_is_rewritten_base_first() {
+        let src = "void f(u8 *arg0, s32 i) {\n    u8 *a3;\n    a3 = (s32) (arg0 + i * 0x1C);\n    g(a3);\n}\n";
+        let out = run(src);
+        assert!(out.iter().any(|t| t.contains("a3 = (s32) ((s32) arg0 + i * 0x1C);")), "{out:?}");
+        assert!(out.iter().any(|t| t.contains("a3 = (s32) (i * 0x1C + (s32) arg0);")), "{out:?}");
+    }
+
+    #[test]
+    fn integer_cast_of_word_pointer_is_left_alone() {
+        let src = "void f(s32 *arg0, s32 i) {\n    s32 a3;\n    a3 = (s32) (arg0 + i);\n    g(a3);\n}\n";
+        assert!(run(src).is_empty());
     }
 }
