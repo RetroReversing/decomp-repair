@@ -30,7 +30,7 @@ fn operands(condition: &[char]) -> Vec<(usize, usize)> {
     spans
 }
 
-fn guarded_group(condition: &[char]) -> Option<(usize, usize, Vec<(usize, usize)>)> {
+pub(super) fn guarded_group(condition: &[char]) -> Option<(usize, usize, Vec<(usize, usize)>)> {
     let stripped = super::pattern_repairs::rstrip(condition);
     if stripped.last() != Some(&')') {
         return None;
