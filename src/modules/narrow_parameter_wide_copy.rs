@@ -50,15 +50,24 @@ fn parameters(part: &View) -> Vec<(usize, usize, Text, String)> {
 
 fn join(parts: &[&[char]]) -> Text { parts.iter().flat_map(|p| p.iter().copied()).collect() }
 
-/// `variants(source, name)`.
-pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+/// One parameter's rewrite: its declaration and the copy at the top (`head`: the declaration's edit, then the text to
+/// insert after the body's `{`, at `body_start`), and its reads cast to its own width or narrower (`casts`).
+pub(crate) struct ParameterEdit {
+    pub declaration: Edit,
+    pub body_start: usize,
+    pub copy: Text,
+    pub casts: Vec<Edit>,
+}
+
+/// Every narrow parameter this family can widen, in declaration order.
+pub(crate) fn parameter_edits(source: &[char], name: &[char]) -> Vec<ParameterEdit> {
     let Some(part) = view(source, name) else { return vec![] };
     if re_m(r"\b(?:asm|__asm__)\b|^\s*#").search(part.body(), 0).is_some() { return vec![]; }
     let cast_re = re(r"\(\s*((?:(?:un)?signed\s+)?(?:char|short|int)|[su](?:8|16|32))\s*\)\s*$");
     let assigned_after = re(r"\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\s*(?:\+\+|--)");
     let pre_inc = re(r"(?:\+\+|--)\s*$");
     let body_start = part.opening + 1;
-    let mut out: Vec<Text> = vec![];
+    let mut out: Vec<ParameterEdit> = vec![];
     for (start, end, param, kind) in parameters(&part) {
         let Some(w) = width(&kind) else { continue };
         let p: String = param.iter().collect();
@@ -70,10 +79,6 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if reads.iter().any(|hit| assigned_after.match_at(&rest(hit), 0).is_some()
             || pre_inc.search(slice(&part.clean, 0, body_start + span(hit, 0).0), 0).is_some()) { continue; }
         let wide = if kind.starts_with('u') { "u32" } else { "s32" };
-        let head: Vec<Edit> = vec![
-            (start, end, cs(&format!("{wide} {p}_in"))),
-            (body_start, body_start, cs(&format!("\n    {kind} {p} = {p}_in;"))),
-        ];
         let mut cast_reads: Vec<Edit> = vec![];
         for hit in &reads {
             let (a, b) = span(hit, 0);
@@ -82,9 +87,24 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 if cast_width(&ty) <= w { cast_reads.push((body_start + a, body_start + b, cs(&format!("{p}_in")))); }
             }
         }
-        if !cast_reads.is_empty() {
+        out.push(ParameterEdit {
+            declaration: (start, end, cs(&format!("{wide} {p}_in"))),
+            body_start,
+            copy: cs(&format!("\n    {kind} {p} = {p}_in;")),
+            casts: cast_reads,
+        });
+    }
+    out
+}
+
+/// `variants(source, name)`.
+pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let mut out: Vec<Text> = vec![];
+    for one in parameter_edits(source, name) {
+        let head: Vec<Edit> = vec![one.declaration.clone(), (one.body_start, one.body_start, one.copy.clone())];
+        if !one.casts.is_empty() {
             let mut all = head.clone();
-            all.extend(cast_reads);
+            all.extend(one.casts.iter().cloned());
             out.push(edit(source, &all));
         }
         out.push(edit(source, &head));
