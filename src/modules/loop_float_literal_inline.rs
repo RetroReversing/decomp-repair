@@ -10,7 +10,7 @@ type Text = Vec<char>;
 type Pairs = HashMap<usize, usize>;
 
 const FAMILY: &str = "loop_float_literal_inline";
-const LITERAL: &str = r"(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?[fF]?";
+const LITERAL: &str = r"-?(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?[fF]?";
 
 fn txt(t: &[char]) -> String { t.iter().collect() }
 
@@ -48,6 +48,25 @@ fn goto_loops(part: &View, pairs: &Pairs) -> Vec<GotoLoop> {
         found.push((hit[0].unwrap(), (opening + 1, closing), body, last, (body + 1 + back[0].unwrap(), body + 1 + back[1].unwrap())));
     }
     found
+}
+
+/// m2c's endless loop, `label: ... goto label;` with the label not opening an `if`: the span from
+/// the label to its only `goto` (an IDO display loop kept its four literals in m2c locals before it).
+fn endless_goto_loops(part: &View) -> Vec<(usize, usize)> {
+    let clean = &part.clean;
+    let mut spans = vec![];
+    let label = re_m(&format!(r"^[ \t]*({IDENT}):[ \t]*\n"));
+    for hit in finditer(&label, clean, part.opening, part.end) {
+        let name = txt(group(clean, &hit, 1));
+        let end = hit[1].unwrap();
+        // `label: if (...) { ... goto label; }` is goto_loops' while-shaped loop, rewritten there.
+        if re(r"[ \t]*if[ \t]*\(").match_at(clean, end).is_some() { continue; }
+        let gotos = re(&format!(r"\bgoto\s+{name}\s*;")).find_all(slice(clean, part.opening, part.end));
+        if gotos.len() != 1 { continue; }
+        let at = part.opening + gotos[0][0].unwrap();
+        if at > end { spans.push((hit[0].unwrap(), at)); }
+    }
+    spans
 }
 
 /// `_real_loops(part, pairs)`.
@@ -143,7 +162,9 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         edits.push((back.0, back.1, vec![]));
         out.push((cs(&format!("{FAMILY}_break")), edit(source, &edits)));
     }
-    let edits = inline(&real_loops(&part, &pairs));
+    let mut loops = real_loops(&part, &pairs);
+    loops.extend(endless_goto_loops(&part));
+    let edits = inline(&loops);
     if !edits.is_empty() { out.push((cs(FAMILY), edit(source, &edits))); }
     Some(out)
 }
@@ -156,5 +177,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod endless_loop_tests {
+    use super::*;
+
+    #[test]
+    fn literals_held_before_an_endless_goto_loop_are_inlined() {
+        let src = cs("void f(void) {\n    f32 lo;\n    f32 step;\n    f32 v;\n    v = 0.0f;\n    lo = -3.1415927f;\n    step = 0.06283186f;\nloop_1:\n    v += step;\n    if (v < lo) {\n        v = 1.0f;\n    }\n    g(v);\n    goto loop_1;\n}\n");
+        let res = variants(&src, &cs("f")).unwrap();
+        let got: String = res.iter().find(|(f, _)| txt(f) == FAMILY).map(|(_, t)| txt(t)).expect("a child");
+        assert!(got.contains("v += 0.06283186f;"), "{got}");
+        assert!(got.contains("if (v < -3.1415927f)"), "{got}");
+        assert!(!got.contains("f32 lo;") && !got.contains("step ="), "{got}");
     }
 }
