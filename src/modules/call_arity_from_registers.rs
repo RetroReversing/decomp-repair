@@ -37,7 +37,7 @@ const WRITERS: [&str; 30] = [
 ];
 
 /// What a call's window set in `$a0..$a3`: `None` unset, `Some(None)` set to something, `Some(Some(c))` to constant `c`.
-type Regs = [Option<Option<i64>>; 4];
+pub(super) type Regs = [Option<Option<i64>>; 4];
 
 fn reg_index(r: &str) -> Option<usize> {
     match r {
@@ -57,7 +57,7 @@ fn number(s: &str) -> Option<i64> {
 }
 
 /// The instruction text of an asm line, without its `/* ... */` address comment; `None` for blank or directive lines.
-fn instruction(line: &str) -> Option<String> {
+pub(super) fn instruction(line: &str) -> Option<String> {
     let l = match line.find("*/") {
         Some(p) if line.trim_start().starts_with("/*") => &line[p + 2..],
         _ => line,
@@ -66,7 +66,7 @@ fn instruction(line: &str) -> Option<String> {
     (!l.is_empty() && !l.starts_with('.') || l.starts_with(".L") && l.ends_with(':')).then(|| l.to_string())
 }
 
-fn note(regs: &mut Regs, ins: &str) {
+pub(super) fn note(regs: &mut Regs, ins: &str) {
     let mut parts = ins.splitn(2, char::is_whitespace);
     let (op, rest) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
     if !WRITERS.contains(&op) {
