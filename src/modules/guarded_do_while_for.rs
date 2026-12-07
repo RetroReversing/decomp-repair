@@ -1,198 +1,161 @@
-//! guarded_do_while_for.py: m2c's guarded `do { } while` with the code after it copied into the guard's `else`,
-//! written as the `for` it was. Complete for every argument.
-use super::integer_repair_support::{edit, view, IDENT, NUMBER};
-use super::pattern_repairs::{close, finditer, lstrip, re, rstrip, slice, Edit};
-use super::wave3_m_util::{grp, rfind_ch, strip, sub};
-use super::{cs, escape};
+//! m2c's guarded `do`/`while` over a held copy of a global pointer, written as the `for` loop it came from:
+//!
+//! ```c
+//! t = G; i = 0;                       for (i = 0; i != ((u8 *) G)[0x84] - 1; i++)
+//! if (i != COND(t)) {                 {
+//!   do { BODY(t); i++; t = G; }   =>     BODY(G);
+//!   while (i != COND(t));             }
+//! }
+//! ```
+//!
+//! The held copy is a second pseudo the loop reloads; the target loaded `G` into one register and copied it (`move
+//! $v1,$v0`) before the entry test, which only the `for` spelling gives. The condition's accessor
+//! (`(*((u8 *) inline_fn((char *) t, 0x84)))`) is offered both as written and as a plain index, which kept the
+//! entry test's registers (a 771-instruction menu state machine: 115 -> 0 with the plain index).
+use super::{cs, RustRepairMeta};
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "guarded_do_while_for",
+    families: &["guarded_do_while_for"],
+    needs: &["source", "name"],
+    order: 434,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
 
 const FAMILY: &str = "guarded_do_while_for";
 
-type Text = Vec<char>;
-
-fn norm(t: &[char]) -> Text {
-    t.iter().copied().filter(|&c| !crate::scan::py_isspace(c)).collect()
+fn is_ident(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
 }
 
-fn reindent(text: &[char], indent: &[char]) -> Text {
-    let mut lines: Vec<Text> = text.split(|&c| c == '\n').map(|l| rstrip(l).to_vec()).collect();
-    while lines.first().is_some_and(|l| strip(l).is_empty()) {
-        lines.remove(0);
+fn ident(t: &str) -> bool {
+    !t.is_empty() && t.chars().all(is_ident)
+}
+
+fn replace_word(text: &str, word: &str, by: &str) -> String {
+    let mut out = String::new();
+    let mut i = 0;
+    while let Some(p) = text[i..].find(word) {
+        let at = i + p;
+        let end = at + word.len();
+        let ok = (at == 0 || !is_ident(text[..at].chars().last().unwrap()))
+            && text[end..].chars().next().is_none_or(|c| !is_ident(c));
+        out.push_str(&text[i..at]);
+        out.push_str(if ok { by } else { word });
+        i = end;
     }
-    while lines.last().is_some_and(|l| strip(l).is_empty()) {
-        lines.pop();
-    }
-    let width = lines.iter().filter(|l| !strip(l).is_empty()).map(|l| l.len() - lstrip(l).len()).min().unwrap_or(0);
-    let mut out = vec![];
-    for (i, l) in lines.iter().enumerate() {
-        if i > 0 {
-            out.push('\n');
+    out.push_str(&text[i..]);
+    out
+}
+
+/// `(*((T *) inline_fn((char *) P, K)))` written `((T *) P)[K]`, everywhere in `cond`.
+fn plain_index(cond: &str) -> String {
+    let mut out = cond.to_string();
+    while let Some(at) = out.find("(*((") {
+        let rest = &out[at + 4..];
+        let Some(ty_end) = rest.find(" *) inline_fn((char *) ") else { break };
+        let ty = &rest[..ty_end];
+        let args = &rest[ty_end + " *) inline_fn((char *) ".len()..];
+        let Some((p, tail)) = args.split_once(", ") else { break };
+        let Some((k, tail)) = tail.split_once(")))") else { break };
+        if !ident(ty) || !ident(p) || k.contains('(') {
+            break;
         }
-        if !strip(l).is_empty() {
-            out.extend_from_slice(indent);
-            out.extend_from_slice(&l[width.min(l.len())..]);
+        let new = format!("(({ty} *) {p})[{k}]");
+        let consumed = out.len() - tail.len();
+        out = format!("{}{}{}", &out[..at], new, &out[consumed..]);
+    }
+    out
+}
+
+pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let src: String = source.iter().collect();
+    if !src.contains("do") || !src.contains("while (") {
+        return vec![];
+    }
+    let lines: Vec<&str> = src.split('\n').collect();
+    let tr = |i: usize| lines.get(i).map(|l| l.trim()).unwrap_or("");
+    let mut out = vec![];
+    for a in 0..lines.len().saturating_sub(4) {
+        // `t = G;` `i = 0;` `if (i != COND)`
+        let Some((t, g)) = tr(a).strip_suffix(';').and_then(|s| s.split_once(" = ")) else { continue };
+        if !ident(t) || !ident(g) {
+            continue;
+        }
+        let Some(i) = tr(a + 1).strip_suffix(" = 0;") else { continue };
+        if !ident(i) {
+            continue;
+        }
+        let Some(cond) = tr(a + 2).strip_prefix(&format!("if ({i} != ")).and_then(|c| c.strip_suffix(')')) else {
+            continue;
+        };
+        if tr(a + 3) != "{" || replace_word(cond, t, "") == cond {
+            continue;
+        }
+        let Some(d) = (a + 4..lines.len()).find(|&k| tr(k) == "do") else { continue };
+        if tr(d + 1) != "{" {
+            continue;
+        }
+        let close = format!("while ({i} != {cond});");
+        let Some(w) = (d + 2..lines.len()).find(|&k| tr(k) == close) else { continue };
+        if w < d + 5 || tr(w - 1) != "}" || tr(w - 2) != format!("{t} = {g};") || tr(w - 3) != format!("{i}++;") || tr(w + 1) != "}" {
+            continue;
+        }
+        let decls = lines[a + 4..d].join("\n");
+        let body = lines[d + 2..w - 3].join("\n");
+        if body.contains(&format!("{t} =")) && replace_word(&body, &format!("{t} ="), "") != body {
+            continue;
+        }
+        let indent: String = lines[d].chars().take_while(|c| c.is_whitespace()).collect();
+        let rest_body = replace_word(&body, t, g);
+        for c in [plain_index(&replace_word(cond, t, g)), replace_word(cond, t, g)] {
+            let mut text: Vec<String> = lines[..a].iter().map(|l| l.to_string()).collect();
+            text.push(lines[a + 3].to_string());
+            if !decls.is_empty() {
+                text.push(decls.clone());
+            }
+            text.push(format!("{indent}for ({i} = 0; {i} != {c}; {i}++)"));
+            text.push(format!("{indent}{{"));
+            text.push(rest_body.clone());
+            text.push(format!("{indent}}}"));
+            text.extend(lines[w + 1..].iter().map(|l| l.to_string()));
+            let child = cs(&text.join("\n"));
+            if !out.iter().any(|(_, x)| *x == child) {
+                out.push((cs(FAMILY), child));
+            }
         }
     }
     out
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
-    let Some(part) = view(source, name) else { return vec![] };
-    let clean = &part.clean;
-    let mut results = vec![];
-    let guard = re(&format!(
-        r"\bif\s*\(\s*(?:({IDENT})\s*(?:!=\s*0[uU]?|>\s*0)|0\s*<\s*({IDENT}))\s*\)\s*\{{"
-    ));
-    let loop_re = re(&format!(r"\s*(?:({IDENT})\s*=\s*([^;]+);\s*)?do\s*\{{"));
-    let otherwise_re = re(r"\s*else\s*\{");
-    let region = slice(clean, part.opening, part.end);
-    for hit in finditer(&guard, region, 0, region.len()) {
-        let start = part.opening + hit[0].unwrap();
-        let bound: Text = grp(region, &hit, 1).or_else(|| grp(region, &hit, 2)).unwrap().to_vec();
-        let opening = part.opening + hit[1].unwrap() - 1;
-        let block_end = match close(clean, opening, '{', '}') {
-            Some(e) if e != 0 => e,
-            _ => continue,
-        };
-        let inside = slice(clean, opening + 1, block_end - 1);
-        let Some(lp) = loop_re.match_at(inside, 0) else { continue };
-        let do_open = opening + 1 + lp[1].unwrap() - 1;
-        let do_close = match close(clean, do_open, '{', '}') {
-            Some(e) if e != 0 => e,
-            _ => continue,
-        };
-        let b: String = escape(&bound).iter().collect();
-        let cond_re = re(&format!(r"\s*while\s*\(\s*({IDENT})\s*<\s*{b}\s*\)\s*;"));
-        let Some(cond) = cond_re.match_at(clean, do_close) else { continue };
-        let counter = grp(clean, &cond, 1).unwrap().to_vec();
-        let c: String = escape(&counter).iter().collect();
-        let body = slice(clean, do_open + 1, do_close - 1);
-        let steps = format!(r"(?:\s*(?:{c}\s*\+=\s*1|{c}\s*\+\+|\+\+\s*{c})\s*;)");
-        let second = grp(inside, &lp, 1);
-        let pat = match second {
-            Some(sec) => {
-                let s2: String = escape(sec).iter().collect();
-                format!(r"{steps}(?:\s*{s2}\s*\+=\s*({NUMBER})\s*;)?\s*$")
-            }
-            None => format!(r"{steps}\s*$"),
-        };
-        let Some(tail_steps) = re(&pat).search(body, 0) else { continue };
-        if re(r"\bcontinue\b").search(body, 0).is_some() {
-            continue;
-        }
-        let stride: Option<Text> = if second.is_some() { grp(body, &tail_steps, 1).map(|s| s.to_vec()) } else { None };
-        if second.is_some() && stride.is_none() {
-            continue;
-        }
-        let ts = tail_steps[0].unwrap();
-        let loop_body = slice(source, do_open + 1, do_open + 1 + ts);
-        let modify = re(&format!(r"\b{c}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{c}"));
-        if modify.search(slice(clean, do_open + 1, do_open + 1 + ts), 0).is_some() {
-            continue;
-        }
-        let cond_end = cond[1].unwrap();
-        let tail = slice(source, cond_end, block_end - 1);
-        let mut statement_end = block_end;
-        if let Some(o) = otherwise_re.match_at(clean, block_end) {
-            let else_open = o[1].unwrap() - 1;
-            let else_close = match close(clean, else_open, '{', '}') {
-                Some(e) if e != 0 => e,
-                _ => continue,
-            };
-            let other = slice(clean, else_open + 1, else_close - 1);
-            let other = sub(&re(r"\bbreak\s*;\s*$"), &[], rstrip(other), 0);
-            if norm(&other) != norm(slice(clean, cond_end, block_end - 1)) {
-                continue;
-            }
-            statement_end = else_close;
-        } else if !norm(tail).is_empty() {
-            continue;
-        }
-        // `I = 0;` earlier in the enclosing code, with no use of `I` between it and the guard
-        let before = slice(clean, part.opening + 1, start);
-        let init = re(&format!(r"\b{c}\s*=\s*0\s*;")).find_all(before).pop();
-        let Some(init) = init else { continue };
-        if re(&format!(r"\b{c}\b")).search(slice(before, init[1].unwrap(), before.len()), 0).is_some() {
-            continue;
-        }
-        let init_start = part.opening + 1 + init[0].unwrap();
-        let init_end = part.opening + 1 + init[1].unwrap();
-        let ls = rfind_ch(source, '\n', 0, start).map_or(0, |p| p + 1);
-        let n = source[ls..].iter().take_while(|&&ch| ch == ' ' || ch == '\t').count();
-        let indent: Text = source[ls..ls + n].to_vec();
-        let mut update = counter.clone();
-        update.extend(cs("++"));
-        if let Some(sec) = second {
-            update.extend(cs(", "));
-            update.extend_from_slice(sec);
-            update.extend(cs(" += "));
-            update.extend_from_slice(stride.as_ref().unwrap());
-        }
-        let mut lines: Vec<Text> = vec![];
-        if let Some(sec) = second {
-            let mut l = sec.to_vec();
-            l.extend(cs(" = "));
-            l.extend_from_slice(strip(grp(inside, &lp, 2).unwrap()));
-            l.extend(cs(";\n"));
-            l.extend_from_slice(&indent);
-            lines.push(l);
-        }
-        let mut f = cs("for (");
-        f.extend_from_slice(&counter);
-        f.extend(cs(" = 0; "));
-        f.extend_from_slice(&counter);
-        f.extend(cs(" < "));
-        f.extend_from_slice(&bound);
-        f.extend(cs("; "));
-        f.extend_from_slice(&update);
-        f.extend(cs(")\n"));
-        f.extend_from_slice(&indent);
-        f.push('{');
-        lines.push(f);
-        let mut ind2 = indent.clone();
-        ind2.extend(cs("  "));
-        lines.push(reindent(loop_body, &ind2));
-        let mut close_line = indent.clone();
-        close_line.push('}');
-        lines.push(close_line);
-        let join = |ls_: &[Text]| -> Text {
-            let mut o = vec![];
-            for (i, l) in ls_.iter().enumerate() {
-                if i > 0 {
-                    o.push('\n');
-                }
-                o.extend_from_slice(l);
-            }
-            o
-        };
-        let mut text = if second.is_some() {
-            let mut t = lines[0].clone();
-            t.extend(join(&lines[1..]));
-            t
-        } else {
-            join(&lines)
-        };
-        if !strip(tail).is_empty() {
-            text.push('\n');
-            text.extend(reindent(tail, &indent));
-        }
-        let mut edits: Vec<Edit> = vec![(start, statement_end, text)];
-        let line_start = rfind_ch(source, '\n', 0, init_start).map_or(0, |p| p + 1);
-        let line_end: isize = source[init_end.min(source.len())..].iter().position(|&ch| ch == '\n').map_or(-1, |p| (init_end + p) as isize);
-        let after_end = if line_end < 0 { source.len().saturating_sub(1) } else { line_end as usize };
-        if strip(&source[line_start..init_start]).is_empty() && strip(slice(source, init_end, after_end)).is_empty() {
-            edits.push((line_start, (line_end + 1) as usize, vec![]));
-        } else {
-            edits.push((init_start, init_end, vec![]));
-        }
-        results.push((FAMILY.to_string(), edit(source, &edits)));
-    }
-    results
-}
-
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "guarded_do_while_for.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&cs(f)), s(t)]))),
+        "guarded_do_while_for.variants" => {
+            let v = variants(&text(a[0]), &text(a[1]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_the_for_loop() {
+        let src = cs("s32 f(void)\n{\n  void *t;\n  s32 i;\n      t = gameState;\n      i = 0;\n      if (i != ((*((u8 *) inline_fn((char *) t, 0x84))) - 1))\n    {\n      s32 r = 8;\n      do\n      {\n        x = *((u8 *) inline_fn((char *) inline_fn(t, i * 5), 0x2928));\n        if (x == r) break;\n        i++;\n        t = gameState;\n      }\n      while (i != ((*((u8 *) inline_fn((char *) t, 0x84))) - 1));\n    }\n  return 0;\n}\n");
+        let v = variants(&src, &cs("f"));
+        assert_eq!(v.len(), 2);
+        let t: String = v[0].1.iter().collect();
+        assert!(t.contains("    {\n      s32 r = 8;\n      for (i = 0; i != (((u8 *) gameState)[0x84] - 1); i++)\n      {\n        x = *((u8 *) inline_fn((char *) inline_fn(gameState, i * 5), 0x2928));"));
+        assert!(t.contains("        if (x == r) break;\n      }\n    }\n  return 0;"));
+        assert!(!t.contains("do\n"));
+        let u: String = v[1].1.iter().collect();
+        assert!(u.contains("i != ((*((u8 *) inline_fn((char *) gameState, 0x84))) - 1); i++)"));
     }
 }
