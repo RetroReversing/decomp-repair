@@ -1047,9 +1047,10 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "mips.is_frame" => Some(b(is_frame(int(a[0]) as i64))),
         "mips.jal_targets" => Some(list(&jal_targets(&words(a[0]), int(a[1]) as i64), |v| v.to_string())),
         "mips.padding_reason" => Some(opt(padding_reason(&bytes_arg(a[0])), |v| s(&cs(v)))),
-        // test-only twin of Python with `mips_handwritten.reason` stubbed to None (tests/modgen/mips.py)
+        // `mips_handwritten.reason` is the crate's own port (the trapping arithmetic, self-clears and unsaved s registers)
         "mips.asm_reason" => {
-            let r = asm_reason(&bytes_arg(a[0]), boolean(a[1]), boolean(a[2]), &text(a[3]).iter().collect::<String>(), &text(a[4]).iter().collect::<String>(), &|_| None);
+            let handwritten = |body: &[u32]| super::mips_handwritten::reason(&body.iter().map(|w| *w as i64).collect::<Vec<_>>());
+            let r = asm_reason(&bytes_arg(a[0]), boolean(a[1]), boolean(a[2]), &text(a[3]).iter().collect::<String>(), &text(a[4]).iter().collect::<String>(), &handwritten);
             Some(opt(r, |v| s(&cs(&v))))
         }
         "mips.boundary_reason" => Some(opt(boundary_reason(&bytes_arg(a[0]), boolean(a[1])), |v| s(&cs(v)))),

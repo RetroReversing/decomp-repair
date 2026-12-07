@@ -3,14 +3,13 @@
 //! Texts are `&[char]`; indexes are code points. `Err(Ni)` means "Python raises or reads this in its own way (an
 //! `int(...)` too large or with a leading zero in base 0, an absurd `argN`): keep the Python".
 //!
-//! Three Python functions call siblings that are not ported yet; they take those as closure parameters, so the caller
-//! passes the sibling's Rust twin when it exists (or a Python-backed shim):
+//! Three Python functions call siblings; they take those as closure parameters, and the ABI's `dispatch` passes each sibling's
+//! own port (`byte_field_macros::expand`, the first variant of `hardware_operation_repairs::variants(body, name, "mips", asm)`,
+//! `m2c_integer_derefs::typed_dereferences`):
 //! - `expand_macros` calls `byte_field_macros.expand(source, header)` first: parameter `expand_byte_fields`.
-//! - `refine_draft` calls `hardware_operation_repairs.variants(body, name, "mips", asm)` and uses `[0][1]` of a
-//!   non-empty answer: parameter `hardware` returns `Some(that text)` for a non-empty answer, `None` for an empty one;
-//!   and `m2c_integer_derefs.typed_dereferences(body, name)` last: parameter `typed_dereferences`.
-//! The differential test (tests/modgen/m2cfix.py) patches those three siblings to the identity / "no variants" in the
-//! Python and passes the same closures here.
+//! - `refine_draft` uses `[0][1]` of a non-empty `hardware_operation_repairs` answer: parameter `hardware` returns `Some(that text)`
+//!   for a non-empty answer, `None` for an empty one; and `m2c_integer_derefs.typed_dereferences(body, name)` last: parameter
+//!   `typed_dereferences` (`None`: the sibling reads its input its own way, so the whole call is handed back).
 use super::csource::{blank, decimal_value, find, grp, sl, starts_at, strip, sub, sub_with};
 use super::{cs, escape, rx};
 use crate::pyre::{Regex, MULTILINE, DOTALL};
@@ -402,7 +401,7 @@ pub fn float_scalar_parameter(parameters: &[char]) -> bool {
 /// `Ok(None)` when the function's header can't be read. `hardware` and `typed_dereferences`: see the module doc.
 pub fn refine_draft(draft: &[char], name: &[char], asm: &[char],
                     hardware: &dyn Fn(&[char], &[char], &[char]) -> Option<Vec<char>>,
-                    typed_dereferences: &dyn Fn(&[char], &[char]) -> Vec<char>) -> R<Option<Vec<char>>> {
+                    typed_dereferences: &dyn Fn(&[char], &[char]) -> Option<Vec<char>>) -> R<Option<Vec<char>>> {
     let mut body = byte_field_loads(&overlay_call_aliases(draft, asm), name, asm)?;
     if let Some(h) = hardware(&body, name, asm) { body = h; }
     let mut globals_: Vec<(Vec<char>, &'static str)> = vec![];
@@ -481,7 +480,7 @@ pub fn refine_draft(draft: &[char], name: &[char], asm: &[char],
     if let Some(w) = &written {
         if !w.is_empty() { body = pass_arguments_through(&body, name, w)?; }
     }
-    Ok(Some(typed_dereferences(&body, name)))
+    typed_dereferences(&body, name).map(Some).ok_or(Ni)
 }
 
 /// `text.replace(old, new, 1)`.
@@ -573,15 +572,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     let ni = || "ni".to_string();
     let ro = |r: R<Vec<char>>| match r { Ok(v) => s(&v), Err(_) => "ni".to_string() };
     let rn = |r: R<Option<Vec<char>>>| match r { Ok(v) => opt(v, |x| s(&x)), Err(_) => "ni".to_string() };
-    // the test's stand-ins for the unported siblings: the Python is patched to the same (see tests/modgen/m2cfix.py)
-    let no_hardware = |_: &[char], _: &[char], _: &[char]| -> Option<Vec<char>> { None };
-    let identity = |b: &[char], _: &[char]| -> Vec<char> { b.to_vec() };
-    let ident_header = |src: &[char], _: &[char]| -> Vec<char> { src.to_vec() };
+    // the three siblings the Python calls, each the crate's own port (`byte_field_macros.expand`, the first variant of
+    // `hardware_operation_repairs.variants(body, name, "mips", asm)`, `m2c_integer_derefs.typed_dereferences`)
+    let hardware = |body: &[char], name: &[char], asm: &[char]| -> Option<Vec<char>> {
+        super::hardware_operation_repairs::variants(body, name, &cs("mips"), asm).into_iter().next().map(|(_, t)| t)
+    };
+    let typed = |b: &[char], n: &[char]| -> Option<Vec<char>> { super::m2c_integer_derefs::typed_dereferences(b, n) };
+    let expand_byte_fields = |src: &[char], header: &[char]| -> Vec<char> { super::byte_field_macros::expand(src, header) };
     Some(match name {
         "m2cfix._split_top_level" => list(&split_top_level(&text(a[0])), |x| s(x)),
         "m2cfix._closing" => { let st = int(a[1]); if st < 0 { ni() } else { i(closing(&text(a[0]), st as usize)) } }
         "m2cfix._field_macros" => ro(field_macros(&text(a[0]), &text(a[1]))),
-        "m2cfix.expand_macros" => ro(expand_macros(&text(a[0]), &text(a[1]), &ident_header)),
+        "m2cfix.expand_macros" => ro(expand_macros(&text(a[0]), &text(a[1]), &expand_byte_fields)),
         "m2cfix.argument_registers_written" => opt(argument_registers_written(&text(a[0])), |w| list(&w.into_iter().collect::<Vec<_>>(), |x| x.to_string())),
         "m2cfix._declare_arguments" => {
             let w: Option<BTreeSet<u8>> = if a[2] == "none" { None } else { Some(items(a[2]).into_iter().map(|x| x.parse().unwrap()).collect()) };
@@ -595,7 +597,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         }
         "m2cfix.overlay_call_aliases" => s(&overlay_call_aliases(&text(a[0]), &text(a[1]))),
         "m2cfix._float_scalar_parameter" => b(float_scalar_parameter(&text(a[0]))),
-        "m2cfix.refine_draft" => rn(refine_draft(&text(a[0]), &text(a[1]), &text(a[2]), &no_hardware, &identity)),
+        "m2cfix.refine_draft" => rn(refine_draft(&text(a[0]), &text(a[1]), &text(a[2]), &hardware, &typed)),
         "m2cfix.static_helpers" => s(&static_helpers(&text(a[0]))),
         "m2cfix.stack_array" => rn(stack_array(&text(a[0]), &text(a[1]), boolean(a[2]))),
         _ => return None,

@@ -215,15 +215,38 @@ pub fn trace(image: &[u8], functions: &[Func], little: bool, max_words: i64, max
     Some((results, false))
 }
 
+/// One declared function: the positional form `[name, rom, size, vram, handwritten]`, or the record the Python callers pass
+/// (`{'name', 'rom', 'size', 'vram'[, 'handwritten']}`), which the wire carries as a list of `[key, value]` pairs. A missing
+/// `handwritten` (or `none`) is false, as `fn.get('handwritten')` is.
+fn function_of(x: &str) -> Func {
+    use super::fmt::*;
+    let f = items(x);
+    if f.first().map_or(false, |p| p.starts_with('[')) {
+        let (mut name, mut rom, mut size, mut vram, mut handwritten) = (String::new(), 0i64, 0i64, 0i64, false);
+        for pair in &f {
+            let kv = items(pair);
+            if kv.len() != 2 { continue; }
+            let key: String = text(kv[0]).iter().collect();
+            match key.as_str() {
+                "name" => name = text(kv[1]).iter().collect(),
+                "rom" => rom = int(kv[1]) as i64,
+                "size" => size = int(kv[1]) as i64,
+                "vram" => vram = int(kv[1]) as i64,
+                "handwritten" => handwritten = !matches!(kv[1], "0" | "none" | "b:0" | "i:0"),
+                _ => {}
+            }
+        }
+        return Func { name, rom, size, vram, handwritten };
+    }
+    Func { name: text(f[0]).iter().collect(), rom: int(f[1]) as i64, size: int(f[2]) as i64, vram: int(f[3]) as i64, handwritten: f[4] != "0" }
+}
+
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "mips_callback_flow.trace" => {
             let image: Vec<u8> = items(a[0]).iter().map(|x| x.parse::<u8>().unwrap()).collect();
-            let functions: Vec<Func> = items(a[1]).iter().map(|x| {
-                let f = items(x);
-                Func { name: text(f[0]).iter().collect(), rom: int(f[1]) as i64, size: int(f[2]) as i64, vram: int(f[3]) as i64, handwritten: f[4] != "0" }
-            }).collect();
+            let functions: Vec<Func> = items(a[1]).iter().map(|x| function_of(x)).collect();
             let order: String = text(a[2]).iter().collect();
             Some(match trace(&image, &functions, order == "little", int(a[3]) as i64, int(a[4]) as i64) {
                 None => "ni".into(),
