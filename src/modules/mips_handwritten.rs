@@ -50,6 +50,16 @@ pub fn reason(words: &[i64]) -> Option<String> {
                 return Some(format!("clears a register with {n} of itself: compilers load zero from $zero, so this is hand-written assembly"));
             }
         }
+        if op == 0x01 && rs == 0 && rt == 0x10 {
+            return Some("uses bltzal $zero to capture $ra (PC-relative addressing): compilers don't emit this, so this is hand-written assembly".into());
+        }
+        if op == 0x01 && rs == 0 && rt == 0x11 && (w & 0xFFFF) != 1 {
+            return Some("uses PC-relative bal (bgezal $zero) calls: compiled C calls with jal/jalr, so this is hand-written assembly".into());
+        }
+        if (op == 0x09 || op == 0x19) && rs == SP && rt == SP && (w & 0x8000) != 0 && (w & 7) != 0 {
+            let frame = 0x10000 - (w & 0xFFFF);
+            return Some(format!("adjusts $sp by -0x{frame:x} (not 8-byte aligned): MIPS ABIs keep $sp 8-byte aligned, so this is hand-written assembly"));
+        }
     }
     let mut saved: u64 = 0;
     for &w in words {

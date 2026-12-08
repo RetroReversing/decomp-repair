@@ -73,6 +73,31 @@ fn asm_reason_names_hand_written_code() {
         ask("20820001108000030000000003e000080000000003e0000800000000").as_deref(),
         Some(r#""uses addi (integer arithmetic that traps on overflow): C's + and - don't trap, and its compilers emit addiu/addu instead""#)
     );
+    // bltzal $zero, +8; nop; jr $ra; nop
+    assert_eq!(
+        ask("041000010000000003e0000800000000").as_deref(),
+        Some(r#""uses bltzal $zero to capture $ra (PC-relative addressing): compilers don't emit this, so this is hand-written assembly""#)
+    );
+    // bal +16 (bgezal $zero, +16); nop; jr $ra; nop
+    assert_eq!(
+        ask("041100030000000003e0000800000000").as_deref(),
+        Some(r#""uses PC-relative bal (bgezal $zero) calls: compiled C calls with jal/jalr, so this is hand-written assembly""#)
+    );
+    // PIC bgezal $zero, .+8 (imm == 1) is NOT flagged as bal
+    assert_eq!(
+        ask("041100010000000003e0000800000000").as_deref(),
+        Some("null")
+    );
+    // addiu $sp, $sp, -0x44 (non-8-byte-aligned frame); addiu $sp, $sp, 0x44; jr $ra; nop
+    assert_eq!(
+        ask("27bdffbc27bd004403e0000800000000").as_deref(),
+        Some(r#""adjusts $sp by -0x44 (not 8-byte aligned): MIPS ABIs keep $sp 8-byte aligned, so this is hand-written assembly""#)
+    );
+    // addiu $sp, $sp, -0x48 (8-byte-aligned frame) is NOT flagged
+    assert_eq!(
+        ask("27bdffb827bd004803e0000800000000").as_deref(),
+        Some("null")
+    );
 }
 
 // ---- 3. m2cfix ---------------------------------------------------------------------------------------------------------------
