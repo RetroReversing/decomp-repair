@@ -61,7 +61,11 @@ fn update(line: &str) -> Option<(&str, &str, &str)> {
 }
 
 fn publication_variant(part: &View, lines: &[&str], clean: &[&str]) -> Option<Vec<char>> {
-    let last = clean.iter().rposition(|line| !line.trim().is_empty())?;
+    let mut last = clean.iter().rposition(|line| !line.trim().is_empty())?;
+    // The shared function span may include the newline after the closing brace.
+    if clean[last].trim() == "}" {
+        last = clean[..last].iter().rposition(|line| !line.trim().is_empty())?;
+    }
     let update_index = last.checked_sub(1)?;
     let (pointer, op, mask) = update(clean[update_index])?;
     let (global, published) = clean[last].trim().strip_suffix(';')?.split_once(" = ")?;
