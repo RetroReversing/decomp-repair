@@ -144,7 +144,11 @@ fn patch(source: &[char], name: &[char], asm: &[char]) -> Option<Text> {
     if !usual_field_macro(&part.clean) {
         return None;
     }
-    let stmts = block_statements(&part.clean, part.opening + 1, part.end - 1);
+    let close = part.clean[part.opening..part.end]
+        .iter()
+        .rposition(|&c| c == '}')?
+        + part.opening;
+    let stmts = block_statements(&part.clean, part.opening + 1, close);
     let [(first, first_end, _), (second, second_end, _), (third, third_end, _), (fourth, end, _)] =
         stmts.get(stmts.len().checked_sub(4)?..)?
     else {
@@ -152,10 +156,7 @@ fn patch(source: &[char], name: &[char], asm: &[char]) -> Option<Text> {
     };
     // Require a complete run at the function tail, even if the statement
     // scanner stops early on a declaration or another unsupported form.
-    if !part.clean[*end..part.end - 1]
-        .iter()
-        .all(|c| c.is_whitespace())
-    {
+    if !part.clean[*end..close].iter().all(|c| c.is_whitespace()) {
         return None;
     }
     let (clear, zero) = statement(&part.clean[*first..*first_end])?;
