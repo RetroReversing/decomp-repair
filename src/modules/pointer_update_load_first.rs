@@ -15,8 +15,9 @@
 //! The new local takes the pointer's pointee type (`s32` when the pointer's declaration is not a plain `T *p;`).
 //! A pointer local that is assigned elsewhere too is first offered with a pointer of its own (`own_ptr`): the
 //! measured step needed both (425 with the shared pointer). Offered for each update with one to four statements between, none of which mentions the pointer or the new local.
-//! Proposals; the byte judge decides.
-use super::integer_repair_support::view;
+//! Also stages a word-sized bit update before publishing the pointer, with the write back after publication.
+//! The integer pointee and the pointer-valued destination are distinct under C's effective-type rules.
+use super::integer_repair_support::{view, View};
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "pointer_update_load_first";
@@ -59,6 +60,76 @@ fn update(line: &str) -> Option<(&str, &str, &str)> {
     None
 }
 
+fn publication_variant(part: &View, lines: &[&str], clean: &[&str]) -> Option<Vec<char>> {
+    let last = clean.iter().rposition(|line| !line.trim().is_empty())?;
+    let update_index = last.checked_sub(1)?;
+    let (pointer, op, mask) = update(clean[update_index])?;
+    let (global, published) = clean[last].trim().strip_suffix(';')?.split_once(" = ")?;
+    if published != pointer || !is_ident(global) || global == pointer || !matches!(op, "|" | "&" | "^") {
+        return None;
+    }
+    let digits = mask.strip_prefix("0x").or_else(|| mask.strip_prefix("0X"));
+    if !digits.map_or_else(
+        || !mask.is_empty() && mask.bytes().all(|b| b.is_ascii_digit()),
+        |hex| !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+    ) {
+        return None;
+    }
+    // A preceding standalone assignment makes the update a separate statement even in unbraced source.
+    let assignment = clean.get(update_index.checked_sub(1)?)?.trim();
+    if !assignment.starts_with(&format!("{pointer} = "))
+        || !assignment.ends_with(';')
+        || assignment[..assignment.len() - 1].contains([';', '{', '}'])
+        || (update_index..=last).any(|i| lines[i] != clean[i])
+    {
+        return None;
+    }
+
+    // Require an actual word pointer local and a visible, unqualified pointer declaration for the destination.
+    let declaration = clean.iter().position(|line| !line.trim().is_empty())?;
+    let pointee = clean[declaration].trim().strip_suffix(&format!(" *{pointer};"))?;
+    if !matches!(pointee, "s32" | "u32" | "int" | "unsigned int") {
+        return None;
+    }
+    let prior_source: String = part.clean[..part.opening].iter().collect();
+    let external = format!("extern {pointee} *{global};");
+    let (prior_declarations, signature) = prior_source.split_at(prior_source.rfind(';')? + 1);
+    if mentions(signature, global)
+        || !prior_declarations.split('\n').map(str::trim).any(|line| line == external)
+    {
+        return None;
+    }
+    // Accept earlier reads in null guards and as a sole argument. Other uses could declare a shadowing local.
+    if clean[..update_index].iter().any(|line| {
+        let line = line.trim();
+        mentions(line, global)
+            && line != format!("if ({global} != NULL)")
+            && !line.strip_suffix(&format!("({global});")).is_some_and(is_ident)
+    }) {
+        return None;
+    }
+    let all_clean: String = part.clean.iter().collect();
+    if mentions(&all_clean, "volatile") || mentions(&all_clean, "may_alias") || mentions(&all_clean, LOCAL) {
+        return None;
+    }
+
+    let decl_indent = &lines[declaration][..lines[declaration].len() - lines[declaration].trim_start().len()];
+    let indent = &lines[update_index][..lines[update_index].len() - lines[update_index].trim_start().len()];
+    let mut out = Vec::new();
+    out.extend(lines[..=declaration].iter().map(|line| line.to_string()));
+    out.push(format!("{decl_indent}{pointee} {LOCAL};"));
+    out.extend(lines[declaration + 1..update_index].iter().map(|line| line.to_string()));
+    out.push(format!("{indent}{LOCAL} = *{pointer};"));
+    out.push(lines[last].to_string());
+    out.push(format!("{indent}{LOCAL} {op}= {mask};"));
+    out.push(format!("{indent}*{pointer} = {LOCAL};"));
+    out.extend(lines[last + 1..].iter().map(|line| line.to_string()));
+    let mut child = part.source[..part.opening + 1].to_vec();
+    child.extend(out.join("\n").chars());
+    child.extend(&part.source[part.end - 1..]);
+    Some(child)
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else { return vec![] };
     let body: String = part.body().iter().collect();
@@ -68,7 +139,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     if lines.len() != clean.len() || mentions(&body, LOCAL) {
         return vec![];
     }
-    let mut output = Vec::new();
+    let mut output = publication_variant(&part, &lines, &clean)
+        .into_iter()
+        .map(|child| (cs(FAMILY), child))
+        .collect::<Vec<_>>();
     for (u, line) in clean.iter().enumerate() {
         let Some((p, op, e)) = update(line) else { continue };
         if lines[u].trim() != line.trim() || mentions(e, p) {
@@ -171,5 +245,27 @@ mod tests {
         assert!(t[0].contains("    own_ptr = &C[i];\n    old_value = *own_ptr;\n    G = 1;\n    *own_ptr = old_value - 1;\n"), "{}", t[0]);
         assert!(t[1].contains("    p = &C[i];\n    old_value = *p;\n"), "{}", t[1]);
         assert!(texts("void f(s32 i) {\n    s32 *p;\n    p = &C[i];\n    G = *p;\n    *p += 1;\n}\n").is_empty());
+    }
+
+    #[test]
+    fn stages_word_update_around_pointer_publication() {
+        let src = "extern s32 *G;\nvoid f(void) {\n  s32 *p;\n  if (G != NULL)\n    close(G);\n  p = acquire();\n  *p |= 6;\n  G = p;\n}\n";
+        let want = "extern s32 *G;\nvoid f(void) {\n  s32 *p;\n  s32 old_value;\n  if (G != NULL)\n    close(G);\n  p = acquire();\n  old_value = *p;\n  G = p;\n  old_value |= 6;\n  *p = old_value;\n}\n";
+        assert_eq!(texts(src), vec![want]);
+    }
+
+    #[test]
+    fn declines_aliasing_qualified_and_effectful_publications() {
+        let src = "extern s32 *G;\nvoid f(void) {\n  s32 *p;\n  p = acquire();\n  *p |= 6;\n  G = p;\n}\n";
+        for (from, to) in [
+            ("s32", "unsigned char"),
+            ("extern s32 *G", "extern s32 *volatile G"),
+            ("extern s32 *G;\n", ""),
+            ("p = acquire();", "s32 *G;\n  p = acquire();"),
+            ("p = acquire();", "p = acquire();\n  if (done())"),
+            ("|= 6", "|= get_mask()"),
+        ] {
+            assert!(texts(&src.replace(from, to)).is_empty(), "{from} -> {to}");
+        }
     }
 }
