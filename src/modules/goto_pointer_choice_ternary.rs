@@ -14,8 +14,8 @@
 //! GCC expands `*(c ? a : b)` as a branch around two computations of the address into one pseudo, then a load; m2c
 //! sees the first computation hoisted into the branch's delay slot and writes it as an assignment skipped by a goto.
 //! Written back as the temporary and the goto, the user variable gets its own pseudo and the join keeps a copy the
-//! target never had. An 1100-instruction N64 game-object state handler (KMC GCC 2.7.2, `-O2 -mips3`) chose its record
-//! row (`+1` or `+2` words) this way (with the next edits of that session: 5270 -> 4970 in the chain). Offered with
+//! target never had. An 1100-instruction N64 game-object state handler (SN GCC 2.8.1, `-G0 -mips3 -O2`) chose its record
+//! row (`+1` or `+2` words) this way (the app's judge on its saved source: 20920 -> 20845). Offered with
 //! the expression where the value is read, then with the value kept in its variable as `v = c ? a : b;`. Only when
 //! the variable appears nowhere else in the function and the label has no other jump. Proposals; the byte judge
 //! decides.

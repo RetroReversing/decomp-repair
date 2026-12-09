@@ -21,9 +21,9 @@
 //! m2c writes GCC's cross-jumping (jump2 merging identical insn tails of several arms into one) as assignments plus
 //! gotos through a chain of labels. `goto_shared_call_inline` copies a single call; here the shared tail runs through
 //! several labels (a store, a joining label, a jump to the shared call and its own epilogue stores). Written once per
-//! arm with literals, each arm keeps its own `li`/`sw` until jump2, so the tails the target kept separate stay
-//! separate and the ones it merged merge again. An 1100-instruction N64 game-object state handler (KMC GCC 2.7.2,
-//! `-O2 -mips3`) needed eight such arms copied out (with the next edits of that session: 5270 -> 4970 in the chain).
+//! arm with literals (a hypothesis from that function's target, not read in jump.c), each arm keeps its own `li`/`sw` until jump2, so the tails the target kept separate stay
+//! separate and the ones it merged merge again. An 1100-instruction N64 game-object state handler (SN GCC 2.8.1,
+//! `-G0 -mips3 -O2`) had eight such arms (the app's judge on its saved source: 20920 -> 19650 for its best child).
 //! The chain follows straight-line statements, labels and unconditional gotos until a `return;`; a variable the arm
 //! sets to a constant and the tail only reads is written as that constant, and its assignment dropped. Offered with
 //! every arm of every tail rewritten, then each tail's arms, then each arm alone; each also with an exit run that

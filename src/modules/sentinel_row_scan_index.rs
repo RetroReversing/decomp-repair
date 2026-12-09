@@ -22,9 +22,8 @@
 //! GCC's loop optimiser strength-reduces `tab[i][0]` into the row pointer m2c shows, and its loop inversion adds the
 //! first-row test in front. Written back as the pointer, the walk is a user variable with its own pseudo and the
 //! entry test is the source's own, so the registers and the test's layout move. The table is usually declared as
-//! one word (`extern s32 D_tab;`), hence the row view cast. An 1100-instruction N64 game-object state handler (KMC
-//! GCC 2.7.2, `-O2 -mips3`) looked up its record row this way (with the next edits of that session: 5270 -> 4970 in
-//! the chain). The rows' element type is the pointer's; the loop's test must be the negation of the guard's, the
+//! one word (`extern s32 D_tab;`), hence the row view cast. An 1100-instruction N64 game-object state handler (SN GCC
+//! 2.8.1, `-G0 -mips3 -O2`) looked up its record row this way (the app's judge on its saved source: 20920 -> 20700). The rows' element type is the pointer's; the loop's test must be the negation of the guard's, the
 //! body plain statements that read the pointer only as a value, and the pointer must appear nowhere else. A fresh
 //! `s32` index is declared. Offered with the key test as an `if`, and (for a body without one) as written.
 //! Proposals; the byte judge decides.

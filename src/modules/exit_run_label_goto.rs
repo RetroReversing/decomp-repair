@@ -16,8 +16,8 @@
 //! that store and `return;`, but writes the arms whose exit jumps to the one shared copy as `goto out;`. Which arms
 //! the original jumped decides which copies the compiler keeps: a source that writes the store in every arm lets
 //! cross-jumping merge some of them into another label's tail, and the target's own exits move. The reverse of
-//! `goto_exit_tail_copy`. An 1100-instruction N64 game-object state handler (KMC GCC 2.7.2, `-O2 -mips3`) needed two
-//! such arms jumping to its shared `0x7A = 0` exit (with the next edits of that session: 5270 -> 4970 in the chain).
+//! `goto_exit_tail_copy`. An 1100-instruction N64 game-object state handler (SN GCC 2.8.1, `-G0 -mips3 -O2`) needed two
+//! such arms jumping to its shared `0x7A = 0` exit (the app's judge on its saved source: 20920 -> 19015 with every copy rewritten).
 //! A run of at most three plain statements ending in `return;` is replaced wherever it stands as whole statements,
 //! not under a braceless `if`/`else`/loop. Offered with every copy rewritten, then each alone. Proposals; the byte
 //! judge decides.
