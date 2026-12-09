@@ -189,7 +189,22 @@ pub fn local_declaration(clean: &[char], opening: usize, name: &[char]) -> Optio
         if pos > clean.len() {
             return None;
         }
-        let m = re.match_at(clean, pos)?;
+        let Some(m) = re.match_at(clean, pos) else {
+            // A function-pointer local (`void (*fn)(void);`, m2c's `M2C_UNK (*temp_s0)();`) is a declaration too: step
+            // over it, or every local declared after it reads as undeclared and the families asking for its type
+            // decline the whole function (published_field_reread never fired on a 679-instruction N64 actor update
+            // whose callback local came first). The pointer itself stays unknown (`None`).
+            static F: OnceLock<Regex> = OnceLock::new();
+            let fp = F.get_or_init(|| {
+                rx(&[&cs(&format!(r"\s*(?:(?:unsigned|signed|const|volatile|struct|union)\s+)*{id}(?:\s+{id})*?\s*\**\s*\(\s*\*+\s*({id})\s*\)\s*\([^;{{}}()]*\)\s*;"))], 0)
+            });
+            let f = fp.match_at(clean, pos)?;
+            if &clean[f[2].unwrap()..f[3].unwrap()] == name {
+                return None;
+            }
+            pos = f[1].unwrap();
+            continue;
+        };
         let (ty, decls) = (&clean[m[2].unwrap()..m[3].unwrap()], &clean[m[4].unwrap()..m[5].unwrap()]);
         for decl in decls.split(|&c| c == ',') {
             let decl = strip(decl);
@@ -233,5 +248,29 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "arm_block_support.local_declaration" => Some(opt(local_declaration(&text(a[0]), int(a[1]) as usize, &text(a[2])), |(t, st)| format!("({},{})", s(&t), s(&st)))),
         "arm_block_support.mentions" => Some(list(&mentions(&text(a[0]), &text(a[1])), |v| v.to_string())),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn locals_after_a_function_pointer_local_are_found() {
+        let src = cs("void f(void) {\n    void (*fn)(void);\n    M2C_UNK (*temp_s0)();\n    s32 *s2;\n    u8 t;\n\n    s2 = 0;\n}\n");
+        let opening = src.iter().position(|&c| c == '{').unwrap();
+        assert_eq!(local_declaration(&src, opening, &cs("s2")), Some((cs("s32"), cs("*"))));
+        assert_eq!(local_declaration(&src, opening, &cs("t")), Some((cs("u8"), vec![])));
+        assert_eq!(local_declaration(&src, opening, &cs("fn")), None);
+        assert_eq!(local_declaration(&src, opening, &cs("temp_s0")), None);
+    }
+
+    #[test]
+    fn published_field_reread_sees_past_a_callback_local() {
+        let src = cs("void f(s32 x) {\n    void (*fn)(void);\n    s32 *s2;\n\n    s2 = 0;\n    if (x) {\n        s2 = D_8007AFF8->m114;\n        D_8007AFDC = s2;\n        s2[0x18] = 3;\n    }\n    g(*s2);\n}\n");
+        let kids = super::super::published_field_reread::variants(&src, &cs("f"));
+        assert_eq!(kids.len(), 1, "{kids:?}");
+        let text: String = kids[0].1.iter().collect();
+        assert!(text.contains("        D_8007AFDC = D_8007AFF8->m114;\n        s2 = D_8007AFF8->m114;\n"), "{text}");
     }
 }
