@@ -6,6 +6,13 @@
 //! a constant by a depth into their own local. One local set in both blocks is one pseudo with two sets and more
 //! references, which global.c ranks and colours as the target has it; `source_variable_reuse` offers reusing a name
 //! but did not pair these two.
+//!
+//! Pointer locals too (`T *name;`), and two pointer locals of different pointee types when both are set from a call to
+//! the same function (`v = func(8);` in one block, `w = func(0xC);` in a later one): the merged local keeps the first's
+//! type. An SN64 GCC 2.8.1 effect handler (1387 instructions, `-O2 -mfp64`) fetched a vertex buffer that way in two
+//! sections (`s16 *` and `void *` in m2c's draft); as one local the second section's pointer outranked the loop's
+//! address induction value in global.c and took `$s0` as in the target (the last 34 register rows -> 0, byte-identical
+//! in the app). Such pairs are offered before the plain ones, which can fill the limit in a large function.
 use super::csource::find;
 use super::{cs, RustRepairMeta};
 
@@ -84,9 +91,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     for line in text.split_inclusive('\n') {
         let t = line.trim();
         if let Some(body) = t.strip_suffix(';') {
-            let w: Vec<&str> = body.split_whitespace().collect();
-            if w.len() == 2 && is_ident(w[0]) && is_ident(w[1]) && w[0] != "return" && w[0] != "goto" {
-                decls.push((w[0].to_string(), w[1].to_string(), at, at + line.len()));
+            // `T name;` or `T *name;` (`T* name`, `T * name`): the pointer's type is written `T *`
+            let stars = body.matches('*').count();
+            let spaced = body.replace('*', " ");
+            let w: Vec<&str> = spaced.split_whitespace().collect();
+            if stars <= 1 && w.len() == 2 && is_ident(w[0]) && is_ident(w[1]) && w[0] != "return" && w[0] != "goto" {
+                let ty = if stars == 1 { format!("{} *", w[0]) } else { w[0].to_string() };
+                decls.push((ty, w[1].to_string(), at, at + line.len()));
             }
         }
         at += line.len();
@@ -102,15 +113,26 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let end = rhs.find(';')?;
         Some((first, *used.last()?, shape(&rhs[..end], &names)))
     };
-    let mut out: Vec<(Vec<char>, Vec<char>)> = vec![];
+    // a call's shape: the callee's name and its opening parenthesis
+    let callee = |shape: &str| -> Option<String> {
+        let open = shape.find('(')?;
+        let head = &shape[..open];
+        (is_ident(head) && head != "sizeof").then(|| head.to_string())
+    };
+    let mut ranked: Vec<(usize, String)> = vec![];
     for (ta, a, _, aend) in &decls {
         let Some((_, a_last, a_shape)) = first_set(a, *aend) else { continue };
         for (tb, b, bstart, bend) in &decls {
-            if a == b || ta != tb {
+            if a == b {
                 continue;
             }
             let Some((b_first, _, b_shape)) = first_set(b, *bend) else { continue };
             if b_first <= a_last || a_shape != b_shape || !a_shape.contains('$') && !a_shape.contains('#') {
+                continue;
+            }
+            // two pointers from the same callee may differ in pointee type; anything else must have one type
+            let same_call_pointers = ta.ends_with('*') && tb.ends_with('*') && callee(&a_shape).is_some();
+            if ta != tb && !same_call_pointers {
                 continue;
             }
             let mut child = text.clone();
@@ -121,15 +143,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
             child.replace_range(*bstart..*bend, "");
             let whole = format!("{pre}{child}{post}");
-            if whole != src {
-                out.push((cs(FAMILY), cs(&whole)));
-            }
-            if out.len() >= LIMIT {
-                return out;
+            if whole != src && !ranked.iter().any(|(_, t)| *t == whole) {
+                ranked.push((if same_call_pointers { 0 } else { 1 }, whole));
             }
         }
     }
-    out
+    ranked.sort_by_key(|(rank, _)| *rank);
+    ranked.into_iter().take(LIMIT).map(|(_, t)| (cs(FAMILY), cs(&t))).collect()
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -155,6 +175,18 @@ mod tests {
         let k = kids(SRC);
         assert_eq!(k.len(), 1, "{k:?}");
         assert_eq!(k[0], "void f(void) {\n    f32 a;\n    f32 x;\n    f32 y;\n    if (p) {\n        a = *(f32 *)0x2181A0 / x;\n        g(a);\n    }\n    if (q) {\n        a = *(f32 *)0x2181A8 / y;\n        g(a * a);\n    }\n}\n");
+    }
+
+    #[test]
+    fn pointer_locals_from_one_callee_merge_first() {
+        let src = "void f(void) {\n    s16 *v;\n    void *w;\n    f32 a;\n    f32 b;\n    f32 x;\n    if (p) {\n        v = alloc(8);\n        v[0] = 1;\n    }\n    if (q) {\n        a = 1.0f / x;\n        g(a);\n    }\n    if (r) {\n        b = 2.0f / x;\n        g(b);\n        w = alloc(0xC);\n        h(w);\n        w = (char *)w + 0x40;\n    }\n}\n";
+        let k = kids(src);
+        assert_eq!(k.len(), 2, "{k:?}");
+        assert!(k[0].contains("    s16 *v;\n    f32 a;") && k[0].contains("v = alloc(0xC);\n        h(v);\n        v = (char *)v + 0x40;"), "{}", k[0]);
+        assert!(k[1].contains("a = 2.0f / x;"), "{}", k[1]);
+        // pointers set from different callees, or a pointer and a scalar, are not merged
+        assert!(kids(&src.replace("w = alloc(0xC);", "w = other(0xC);")).iter().all(|t| t.contains("void *w;")));
+        assert!(kids("void f(void) {\n    s16 *v;\n    s32 w;\n    if (p) {\n        v = alloc(8);\n        g(v);\n    }\n    if (q) {\n        w = alloc(8);\n        g(w);\n    }\n}\n").is_empty());
     }
 
     #[test]
