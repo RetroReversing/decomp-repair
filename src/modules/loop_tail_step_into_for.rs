@@ -15,6 +15,11 @@
 //! counter and the first moved step. An SN64 GCC 2.8.1 display-list mesh builder (662 instructions, `-O2 -mfp64`)
 //! wanted exactly `i++, idx++, v++` in its two vertex loops (3386 -> 3346); `i++, v++, idx++` and `idx++, i++, v++`
 //! both stayed at 3386.
+//!
+//! A step is also m2c's byte step through a cast, `p = (char *)p + 0x40;`: a 1387-instruction N64 effect handler
+//! (SN64 GCC 2.8.1 `-O2 -mfp64`) stepped a vertex pointer that way after a `for (k = 3; k > 0; k--)` counter, and the
+//! target decremented the counter before the pointer's induction values (365 -> 350; with the particle loop's `p++`
+//! moved too, 330).
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
@@ -74,7 +79,8 @@ fn parts(header: &str) -> Vec<String> {
     out
 }
 
-/// The variable a step statement changes (`p++`, `++p`, `p--`, `p += k`, `p -= k`, `p = p + k`), or `None`.
+/// The variable a step statement changes (`p++`, `++p`, `p--`, `p += k`, `p -= k`, `p = p + k`, `p = (T *)p + k`), or
+/// `None`.
 fn stepped(step: &str) -> Option<String> {
     let t = cs(step.trim());
     let forms = [
@@ -82,11 +88,13 @@ fn stepped(step: &str) -> Option<String> {
         format!(r"^(?:\+\+|--)\s*({IDENT})$"),
         format!(r"^({IDENT})\s*[-+]=\s*[^=;{{}},]+$"),
         format!(r"^({IDENT})\s*=\s*({IDENT})\s*[-+]\s*[^=;{{}},]+$"),
+        // m2c's byte step of a pointer, `p = (char *)p + 0x40;`
+        format!(r"^({IDENT})\s*=\s*\([^()]*\)\s*({IDENT})\s*[-+]\s*[^=;{{}},]+$"),
     ];
     for (k, f) in forms.iter().enumerate() {
         if let Some(m) = re(f).search(&t, 0) {
             let name = st(&t[m[2].unwrap()..m[3].unwrap()]);
-            if k == 3 && st(&t[m[4].unwrap()..m[5].unwrap()]) != name {
+            if k >= 3 && st(&t[m[4].unwrap()..m[5].unwrap()]) != name {
                 return None;
             }
             return Some(name);
@@ -275,6 +283,12 @@ mod tests {
         assert!(k[0].contains("for (i = 0; i < n; i++)\n    {\n        h(p);\n    }"), "{}", k[0]);
         let k = kids("void f(u8 *p, s32 n) {\n    s32 i;\n\n    for (i = 0; i < n; i++) {\n        h(p);\n        p += 12;\n    }\n}\n");
         assert!(k[0].contains("for (i = 0; i < n; i++, p += 12)"), "{k:?}");
+        // m2c's byte step through a cast: an SN64 GCC 2.8.1 particle loop wanted it after the counter's
+        let k = kids("void f(void *p) {\n    s32 i;\n\n    for (i = 3; i > 0; i--) {\n        h(p);\n        p = (char *)p + 0x40;\n    }\n}\n");
+        assert_eq!(k.len(), 2, "{k:?}");
+        assert!(k[0].contains("for (i = 3; i > 0; i--, p = (char *)p + 0x40) {\n        h(p);\n    }"), "{}", k[0]);
+        // a cast step of another variable is not a step of this one
+        assert!(kids("void f(void *p, void *q) {\n    s32 i;\n\n    for (i = 3; i > 0; i--) {\n        h(p);\n        p = (char *)q + 0x40;\n    }\n}\n").is_empty());
     }
 
     #[test]
