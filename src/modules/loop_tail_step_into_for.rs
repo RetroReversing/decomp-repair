@@ -8,13 +8,20 @@
 //! `records++` gave `addiu $s0, ...; lhu; addiu $s1, ...` (2325 -> 2245, a 42-instruction region matching).
 //! `for_step_order` and `for_increment_ptr_before_index` swap steps already in the header; none moved one there. A
 //! body with `continue` is left alone (the moved step would then run on `continue` too).
+//!
+//! `loop_tail_step_run_into_for`: a body that ends with several steps of different variables (`...; idx++; v++; }`)
+//! moves them all, in their order, as one child (`for (i = 0; i < n; i++, idx++, v++)`). Moving them one at a time
+//! cannot reach that header: the second move puts its step before or after the whole header, never between the
+//! counter and the first moved step. An SN64 GCC 2.8.1 display-list mesh builder (662 instructions, `-O2 -mfp64`)
+//! wanted exactly `i++, idx++, v++` in its two vertex loops (3386 -> 3346); `i++, v++, idx++` and `idx++, i++, v++`
+//! both stayed at 3386.
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "loop_tail_step_into_for",
-    families: &["loop_tail_step_into_for"],
+    families: &["loop_tail_step_into_for", "loop_tail_step_run_into_for"],
     needs: &["source", "name"],
     order: 100,
     lanes: &["draft", "beam", "local"],
@@ -25,6 +32,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 type Text = Vec<char>;
 const FAMILY: &str = "loop_tail_step_into_for";
+const RUN_FAMILY: &str = "loop_tail_step_run_into_for";
 const LIMIT: usize = 8;
 
 fn st(t: &[char]) -> String {
@@ -87,7 +95,32 @@ fn stepped(step: &str) -> Option<String> {
     None
 }
 
+/// The children for the named function's loops, then for the loops of each `static inline` helper the function calls
+/// (the mesh builder's vertex loops were in two helpers it inlined, so its own body had no loop to move a step in).
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let mut out = variants_in(source, name);
+    let Some(part) = view(source, name) else { return out };
+    let body = st(&part.clean[part.opening..part.end]);
+    let whole = st(&part.clean);
+    let own = st(name);
+    for m in re(&format!(r"\bstatic\s+(?:__)?inline(?:__)?\s+[^;{{}}()=]*?\b({IDENT})\s*\(")).find_all(&cs(&whole)) {
+        let helper = st(&part.clean[m[2].unwrap()..m[3].unwrap()]);
+        if helper == own || re(&format!(r"\b{helper}\s*\(")).search(&cs(&body), 0).is_none() {
+            continue;
+        }
+        for child in variants_in(source, &cs(&helper)) {
+            if out.len() >= LIMIT {
+                return out;
+            }
+            if !out.iter().any(|(_, t)| *t == child.1) {
+                out.push(child);
+            }
+        }
+    }
+    out
+}
+
+fn variants_in(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let (lo, hi) = (part.opening + 1, part.end - 1);
@@ -152,6 +185,43 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             at
         };
         let current = st(&source[open + 1 + third_at..close]).trim().to_string();
+        // the run of steps of different variables that ends the body, the last one first
+        let counter = stepped(&header[2]);
+        let (mut run, mut vars): (Vec<(usize, usize)>, Vec<String>) = (vec![], vec![]);
+        let mut tail: &str = trimmed;
+        while tail.ends_with(';') {
+            let before = &tail[..tail.len() - 1];
+            let at = before.rfind(|c| c == ';' || c == '{' || c == '}').map_or(0, |k| k + 1);
+            let Some(name) = stepped(before[at..].trim()) else { break };
+            if counter.as_deref() == Some(name.as_str()) || vars.contains(&name) {
+                break;
+            }
+            let start = body_start + before[..at].chars().count() + (before[at..].len() - before[at..].trim_start().len());
+            run.push((start, body_start + tail.chars().count()));
+            vars.push(name);
+            if at == 0 || !before[..at].ends_with(';') {
+                break;
+            }
+            tail = before[..at].trim_end();
+        }
+        if run.len() >= 2 {
+            run.reverse();
+            let joined = run.iter().map(|&(a, b)| st(&source[a..b - 1]).trim().to_string()).collect::<Vec<_>>().join(", ");
+            let headers = if current.is_empty() { vec![joined] } else { vec![format!("{current}, {joined}"), format!("{joined}, {current}")] };
+            for new_step in headers {
+                let mut edits = vec![(open + 1 + third_at, close, cs(&format!(" {new_step}")))];
+                for &(a, b) in &run {
+                    let ls = clean[..a].iter().rposition(|&c| c == '\n').map_or(a, |p| p + 1);
+                    let le = clean[b..].iter().position(|&c| c == '\n').map_or(b, |p| b + p + 1);
+                    let alone = clean[ls..a].iter().all(|c| c.is_whitespace()) && clean[b..le].iter().all(|c| c.is_whitespace());
+                    edits.push(if alone { (ls, le, vec![]) } else { (a, b, vec![]) });
+                }
+                let child = edit(source, &edits);
+                if child != source && !out.iter().any(|(_, t)| *t == child) {
+                    out.push((RUN_FAMILY.to_string(), child));
+                }
+            }
+        }
         let mut steps = vec![];
         if current.is_empty() {
             steps.push(step.clone());
@@ -205,6 +275,31 @@ mod tests {
         assert!(k[0].contains("for (i = 0; i < n; i++)\n    {\n        h(p);\n    }"), "{}", k[0]);
         let k = kids("void f(u8 *p, s32 n) {\n    s32 i;\n\n    for (i = 0; i < n; i++) {\n        h(p);\n        p += 12;\n    }\n}\n");
         assert!(k[0].contains("for (i = 0; i < n; i++, p += 12)"), "{k:?}");
+    }
+
+    #[test]
+    fn a_run_of_steps_moves_in_order() {
+        let src = "void f(V *v, s32 n, s32 idx) {\n    s32 i;\n\n    for (i = 0; i < n; i++) {\n        v->x = g(idx);\n        idx++;\n        v++;\n    }\n}\n";
+        let all = variants(&cs(src), &cs("f"));
+        let run: Vec<String> = all.iter().filter(|(f, _)| f == RUN_FAMILY).map(|(_, t)| t.iter().collect()).collect();
+        assert_eq!(run.len(), 2, "{all:?}");
+        assert_eq!(run[0], "void f(V *v, s32 n, s32 idx) {\n    s32 i;\n\n    for (i = 0; i < n; i++, idx++, v++) {\n        v->x = g(idx);\n    }\n}\n");
+        assert!(run[1].contains("for (i = 0; i < n; idx++, v++, i++)"), "{}", run[1]);
+        // the single-step children are still there
+        assert!(all.iter().any(|(f, t)| f == FAMILY && t.iter().collect::<String>().contains("i++, v++)")));
+        // a step of the counter, or the same variable twice, ends the run
+        let k = variants(&cs("void f(V *v, s32 n) {\n    s32 i;\n\n    for (i = 0; i < n; i++) {\n        g(v);\n        v++;\n        v++;\n    }\n}\n"), &cs("f"));
+        assert!(k.iter().all(|(f, _)| f != RUN_FAMILY), "{k:?}");
+    }
+
+    #[test]
+    fn steps_in_a_called_inline_helper() {
+        let src = "static inline void put(V **vp, s32 n, s32 idx) {\n    V *v = *vp;\n    s32 i;\n\n    for (i = 0; i < n; i++) {\n        v->x = g(idx);\n        idx++;\n        v++;\n    }\n    *vp = v;\n}\n\nstatic inline void unused(V *v, s32 n) {\n    s32 i;\n\n    for (i = 0; i < n; i++) {\n        v->x = 0;\n        v++;\n    }\n}\n\nvoid f(V *v, s32 n) {\n    put(&v, n, 0);\n}\n";
+        let all = variants(&cs(src), &cs("f"));
+        let texts: Vec<String> = all.iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(texts.iter().any(|t| t.contains("for (i = 0; i < n; i++, idx++, v++)")), "{texts:?}");
+        // a helper the function never calls is left alone
+        assert!(texts.iter().all(|t| t.contains("v->x = 0;\n        v++;")), "{texts:?}");
     }
 
     #[test]
