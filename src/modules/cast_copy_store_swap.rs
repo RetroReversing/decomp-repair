@@ -1,6 +1,7 @@
 //! Transpose two nearby word copies between distinct global arrays while keeping
 //! each load paired with its original destination. A 30-instruction MIPS routine
 //! matched after this change, which let the compiler schedule its loads differently.
+use super::csource::sub;
 use super::integer_repair_support::{edit, view, view_cached, View, IDENT};
 use super::pattern_repairs::{finditer, group, re};
 use super::run_weight_scope::block_statements;
@@ -70,10 +71,12 @@ fn array_is_unshadowed(part: &View, name: &str, before: usize) -> bool {
     if declaration.search(&part.clean[..part.opening], 0).is_none() {
         return false;
     }
-    // The accepted array expressions use parenthesized bases. An earlier use
-    // with any other spelling could declare a different object with this name.
-    re(&format!(r"\b{name}\b(?!\s*\))"))
-        .search(&part.clean[part.opening + 1..before], 0)
+    // Earlier uses in this spelling are cast expressions, so they cannot be
+    // declarations. Reject other spellings to avoid accepting local aliases.
+    let cast = re(&format!(r"\(\s*{IDENT}\s*\*\s*\)\s*\(?\s*{name}\s*\)"));
+    let prefix = &part.clean[part.opening + 1..before];
+    re(&format!(r"\b{name}\b"))
+        .search(&sub(&cast, prefix, &[]), 0)
         .is_none()
 }
 
@@ -204,6 +207,7 @@ mod tests {
             format!("{FIRST} {overlapping}"),
             format!("{FIRST} {same_array}"),
             format!("char *src = dst; {FIRST} {LAST}"),
+            format!("char (*src)[16] = (void *) dst; {FIRST} {LAST}"),
             format!("{FIRST} reset(); {LAST}"),
             format!("if (ready) {FIRST} {LAST}"),
         ] {
