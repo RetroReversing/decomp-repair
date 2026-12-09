@@ -124,6 +124,70 @@ pub fn declared_float(symbol: &[char], texts: &[&[char]]) -> bool {
     found
 }
 
+/// A number as GAS or spimdisasm writes an immediate (`0x21`, `-0x1C2C`, `16`).
+fn immediate(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let (neg, body) = match text.strip_prefix('-') { Some(rest) => (true, rest), None => (false, text) };
+    let value = match body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
+        Some(hex) => i64::from_str_radix(hex, 16).ok()?,
+        None => body.parse::<i64>().ok()?,
+    };
+    Some(if neg { -value } else { value })
+}
+
+/// `raw_float_loads(symbol, asm)`: true when `symbol` is an automatic name (`D_0020E3D4`) and the target loads its
+/// address only with `lwc1` through a raw `lui $at, 0xHI` / `lwc1 $f, LO($at)` pair, the numbers left unrelocated.
+/// An N64 overlay linked without its KSEG0 bit (its literal pool at 0x0020E3D4 rather than 0x8020E3D4) is
+/// disassembled that way: a 957-instruction state function read 47 pool floats so, `float_loads` saw none of them,
+/// and its `*(f32 *)0x20E3D4` reads stayed casts that the compiler reloads at every use while the game's literals were
+/// shared, hoisted out of a loop and kept in saved registers. Any other use of the address through `$at` (a store, a
+/// word load, an `addiu`) makes it a variable, never a literal.
+pub fn raw_float_loads(symbol: &[char], asm: &[char]) -> bool {
+    let name = txt(symbol);
+    let Some(hexd) = name.strip_prefix("D_") else { return false };
+    if hexd.len() != 8 || !hexd.chars().all(|c| c.is_ascii_hexdigit()) {
+        return false;
+    }
+    let Ok(wanted) = i64::from_str_radix(hexd, 16) else { return false };
+    let asm = txt(asm);
+    let (mut high, mut loads): (Option<i64>, usize) = (None, 0);
+    for line in asm.lines() {
+        let mut code = String::new();
+        let mut rest = line;
+        while let Some(at) = rest.find("/*") {
+            code.push_str(&rest[..at]);
+            code.push(' ');
+            rest = match rest[at..].find("*/") { Some(end) => &rest[at + end + 2..], None => "" };
+        }
+        code.push_str(rest);
+        let code = code.trim();
+        let Some((op, operands)) = code.split_once(char::is_whitespace) else { continue };
+        let parts: Vec<&str> = operands.split(',').map(str::trim).collect();
+        if op == "lui" && parts.len() == 2 && parts[0] == "$at" {
+            high = immediate(parts[1]).map(|v| (v & 0xFFFF) << 16);
+            continue;
+        }
+        let Some(base) = high else { continue };
+        let Some(last) = parts.last() else { continue };
+        let offset = if let Some(inner) = last.strip_suffix("($at)") {
+            immediate(inner)
+        } else if op == "addiu" && parts.len() == 3 && parts[1] == "$at" {
+            immediate(parts[2])
+        } else {
+            None
+        };
+        let Some(offset) = offset else { continue };
+        if (base + offset) & 0xFFFF_FFFF != wanted {
+            continue;
+        }
+        if op != "lwc1" {
+            return false;
+        }
+        loads += 1;
+    }
+    loads > 0
+}
+
 pub fn float_loads(symbol: &[char], asm: &[char]) -> bool {
     let mut loads = 0;
     let s = esc(symbol);
@@ -276,7 +340,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
         }
         let Some(text) = literal(*word) else { continue };
         let text = cs(&text);
-        if !float_loads(symbol, asm) {
+        if !float_loads(symbol, asm) && !raw_float_loads(symbol, asm) {
             continue;
         }
         let cast = address_reads(&part, symbol);
@@ -330,5 +394,31 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ASM: &str = "glabel f\n    /* 1E5B768 8026BB88 3C010021 */  lui        $at, 0x21\n    /* 1E5B76C 8026BB8C C420E3D4 */  lwc1       $fv0, -0x1C2C($at)\n    /* 1E5B770 8026BB90 3C010021 */  lui        $at, 0x21\n    /* 1E5B774 8026BB94 AC20E3D8 */  sw         $zero, -0x1C28($at)\n";
+
+    #[test]
+    fn raw_pool_pairs_count_as_float_loads() {
+        assert!(raw_float_loads(&cs("D_0020E3D4"), &cs(ASM)));
+        assert!(!raw_float_loads(&cs("D_0020E3D8"), &cs(ASM)), "a store makes the word a variable");
+        assert!(!raw_float_loads(&cs("D_0020E3DC"), &cs(ASM)), "an address the code never reads");
+        assert!(!raw_float_loads(&cs("flt_x"), &cs(ASM)), "only automatic names carry their address");
+    }
+
+    #[test]
+    fn absolute_reads_become_literals_from_raw_pairs() {
+        let source = cs("void f(f32 *p) {\n    p[0] = *(f32 *)0x20E3D4 * p[1];\n    p[2] = *(f32 *)0x20E3D4;\n}\n");
+        let words = vec![(cs("D_0020E3D4"), 0x3D4CCCCD_i128)];
+        let out = variants(&source, &cs("f"), &[], &cs(ASM), &words);
+        let texts: Vec<String> = out.iter().map(|(_, t)| txt(t)).collect();
+        assert!(texts.iter().any(|t| t.contains("p[0] = 0.05f") && t.contains("p[2] = 0.05f;")), "{texts:?}");
+        let none = variants(&source, &cs("f"), &[], &cs(ASM.replace("lwc1       $fv0", "lw         $v0").as_str()), &words);
+        assert!(none.is_empty(), "a word loaded into an integer register is not a float literal");
     }
 }
