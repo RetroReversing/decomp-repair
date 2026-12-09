@@ -9,13 +9,18 @@
 //! 714-instruction N64 model loader (SN64 GCC 2.8.1 `-O2 -mfp64`) went 3395 -> 2425 with one child. The locals take
 //! the arguments' promoted types (`(a) + 0`): a `u16` local cost 760 of that where an `int` one did not. One child per
 //! number of preceding assignments moved over (the nearest first), up to three.
+//!
+//! `store_value_before_stores` does the same for a store whose value reads memory (`p->a = 0; p->b = 0; p->c = q->d;`
+//! as `{ T callArg = q->d; p->a = 0; p->b = 0; p->c = callArg; }`): the same loader's last three statements wanted the
+//! load first and the store last (2385 -> 2325). `late_load_store_hoist` moves the whole store up instead, and reads
+//! `PTR(p, 4)` macros as calls.
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "call_args_before_stores",
-    families: &["call_args_before_stores"],
+    families: &["call_args_before_stores", "store_value_before_stores"],
     needs: &["source", "name"],
     order: 100,
     lanes: &["draft", "beam", "local"],
@@ -26,7 +31,9 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 type Text = Vec<char>;
 const FAMILY: &str = "call_args_before_stores";
+const STORE_FAMILY: &str = "store_value_before_stores";
 const LIMIT: usize = 8;
+const STORE_LIMIT: usize = 24;
 const MOVED: usize = 3;
 const KEYWORDS: &[&str] = &["if", "else", "for", "while", "do", "switch", "case", "default", "return", "goto", "break", "continue", "sizeof"];
 
@@ -84,15 +91,22 @@ fn hoistable(arg: &str) -> bool {
     if arg.contains("++") || arg.contains("--") || re(r"[^=!<>]=(?!=)").search(&cs(arg), 0).is_some() {
         return false;
     }
+    !calls_function(arg)
+}
+
+/// A member, element or pointer read, or an upper-case macro (`PTR(p, 4)`): what a store before it could alias.
+fn reads_memory(text: &str) -> bool {
+    re(r"->|\[|\b[A-Z_][A-Z0-9_]*\s*\(|(?:^|[=(,+\-*/&|^!~?:])\s*\*\s*[\w(]").search(&cs(text.trim()), 0).is_some()
+}
+
+/// A lower-case name before `(` (upper-case names are taken for macros, type names for casts).
+fn calls_function(text: &str) -> bool {
     let call = re(&format!(r"\b({IDENT})\s*\("));
-    let text = cs(arg);
-    for m in call.find_all(&text) {
+    let text = cs(text);
+    call.find_all(&text).into_iter().any(|m| {
         let name = st(&text[m[2].unwrap()..m[3].unwrap()]);
-        if name.chars().any(|c| c.is_ascii_lowercase()) && !re(r"^(?:[su](?:8|16|32|64)|f32|f64|int|char|short|long|unsigned|signed|void|float|double)$").search(&cs(&name), 0).is_some() {
-            return false;
-        }
-    }
-    true
+        name.chars().any(|c| c.is_ascii_lowercase()) && !re(r"^(?:[su](?:8|16|32|64)|f32|f64|int|char|short|long|unsigned|signed|void|float|double|sizeof)$").search(&cs(&name), 0).is_some()
+    })
 }
 
 /// The written variable of a simple assignment statement (`x = e`, `x op= e`, `x++`), the left side's text, or `None`.
@@ -127,7 +141,13 @@ fn mentions(text: &str, name: &str) -> bool {
 /// The names a left side writes or reads: every identifier in it.
 fn names(text: &str) -> Vec<String> {
     let t = cs(text);
-    re(&format!(r"\b{IDENT}\b")).find_all(&t).into_iter().map(|m| st(&t[m[0].unwrap()..m[1].unwrap()])).collect()
+    re(&format!(r"\b{IDENT}\b"))
+        .find_all(&t)
+        .into_iter()
+        .map(|m| st(&t[m[0].unwrap()..m[1].unwrap()]))
+        // an upper-case name before `(` is a macro (`PTR(p, 4)`), not storage
+        .filter(|w| !(w.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') && text.contains(&format!("{w}("))))
+        .collect()
 }
 
 fn fresh(source: &str, count: usize) -> Vec<String> {
@@ -166,6 +186,90 @@ fn statement_before(clean: &[char], lo: usize, semi: usize) -> Option<usize> {
     Some(lo)
 }
 
+/// The simple assignments just before the statement at `start`, nearest first: `(their start, the left side)`.
+fn preceding(clean: &[char], lo: usize, start: usize) -> Vec<(usize, String)> {
+    let mut moved: Vec<(usize, String)> = vec![];
+    let mut end = start;
+    while moved.len() < MOVED {
+        let mut j = end;
+        while j > lo && clean[j - 1].is_whitespace() {
+            j -= 1;
+        }
+        if j <= lo || clean[j - 1] != ';' {
+            break;
+        }
+        let Some(s) = statement_before(clean, lo, j - 1) else { break };
+        let text = st(&clean[s..j - 1]);
+        let Some(lhs) = assigned(&text) else { break };
+        let mut s2 = s;
+        while s2 < j && clean[s2].is_whitespace() {
+            s2 += 1;
+        }
+        moved.push((s2, lhs));
+        end = s2;
+    }
+    moved
+}
+
+/// A store's left side: anything but a local the function declares.
+fn is_store(whole: &str, lhs: &str) -> bool {
+    let bare = re(&format!(r"^{IDENT}$")).search(&cs(lhs.trim()), 0).is_some();
+    !bare || !declared(whole, lhs.trim())
+}
+
+struct Site {
+    start: usize,
+    end: usize,
+    reads: Vec<String>,
+    family: &'static str,
+}
+
+/// One child per number of preceding assignments moved over: the reads staged into new locals first, then the moved
+/// assignments, then the statement with `rebuild(temps)`.
+fn stage(source: &[char], part_clean: &[char], lo: usize, whole: &str, site: &Site, rebuild: &dyn Fn(&[String]) -> String, out: &mut Vec<(String, Text)>) {
+    let limit = if site.family == FAMILY { LIMIT } else { STORE_LIMIT };
+    let clean = part_clean;
+    let source_text = st(source);
+    let moved = preceding(clean, lo, site.start);
+    let mut written: Vec<String> = vec![];
+    let mut stores = false;
+    for (s2, lhs) in moved.iter() {
+        stores |= is_store(whole, lhs);
+        for w in names(lhs) {
+            if !written.contains(&w) {
+                written.push(w);
+            }
+        }
+        if !stores || site.reads.iter().any(|r| written.iter().any(|w| mentions(r, w))) {
+            continue;
+        }
+        let indent: String = {
+            let line = clean[..*s2].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+            clean[line..*s2].iter().take_while(|c| **c == ' ' || **c == '\t').collect()
+        };
+        let temps = fresh(&source_text, site.reads.len());
+        let mut text = String::from("{\n");
+        for (t, r) in temps.iter().zip(&site.reads) {
+            text.push_str(&format!("{indent}  __typeof__(({r}) + 0) {t} = {r};\n"));
+        }
+        let middle = st(&source[*s2..site.start]);
+        for line in middle.trim_end().split('\n') {
+            let l = line.trim_start();
+            if !l.is_empty() {
+                text.push_str(&format!("{indent}  {l}\n"));
+            }
+        }
+        text.push_str(&format!("{indent}  {}\n{indent}}}", rebuild(&temps)));
+        let child = edit(source, &[(*s2, site.end, cs(&text))]);
+        if child != source && !out.iter().any(|(_, t)| *t == child) {
+            out.push((site.family.to_string(), child));
+        }
+        if out.len() >= limit {
+            return;
+        }
+    }
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
@@ -173,7 +277,6 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let function = st(&clean[..part.end]);
     let head_start = function[..part.opening].rfind(|c| c == ';' || c == '}').map_or(0, |k| k + 1);
     let whole = st(&clean[head_start..part.end]);
-    let source_text = st(source);
     let call = re(&format!(r"(?<=[;{{}}])(\s*)({IDENT})\s*\("));
     let mut out: Vec<(String, Text)> = vec![];
     for m in call.find_all(&clean[lo..hi]) {
@@ -194,72 +297,44 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if lift.is_empty() {
             continue;
         }
-        // the simple assignments just before the call, nearest first
-        let mut moved: Vec<(usize, String)> = vec![];
-        let mut end = start;
-        while moved.len() < MOVED {
-            let mut j = end;
-            while j > lo && clean[j - 1].is_whitespace() {
-                j -= 1;
-            }
-            if j <= lo || clean[j - 1] != ';' {
-                break;
-            }
-            let Some(s) = statement_before(clean, lo, j - 1) else { break };
-            let text = st(&clean[s..j - 1]);
-            let Some(lhs) = assigned(&text) else { break };
-            let mut s2 = s;
-            while s2 < j && clean[s2].is_whitespace() {
-                s2 += 1;
-            }
-            moved.push((s2, lhs));
-            end = s2;
-        }
-        let mut written: Vec<String> = vec![];
-        let mut stores = false;
-        for (s2, lhs) in moved.iter() {
-            let bare = re(&format!(r"^{IDENT}$")).search(&cs(lhs.trim()), 0).is_some();
-            if !bare || !declared(&whole, lhs.trim()) {
-                stores = true;
-            }
-            for w in names(lhs) {
-                if !written.contains(&w) {
-                    written.push(w);
-                }
-            }
-            if !stores || lift.iter().any(|&k| written.iter().any(|w| mentions(&args[k], w))) {
-                continue;
-            }
-            let indent: String = {
-                let line = clean[..*s2].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
-                clean[line..*s2].iter().take_while(|c| **c == ' ' || **c == '\t').collect()
-            };
-            let temps = fresh(&source_text, lift.len());
-            let mut text = String::from("{\n");
-            for (t, &k) in temps.iter().zip(&lift) {
-                text.push_str(&format!("{indent}  __typeof__(({}) + 0) {t} = {};\n", args[k], args[k]));
-            }
-            let middle = st(&source[*s2..start]);
-            for line in middle.trim_end().split('\n') {
-                let l = line.trim_start();
-                if !l.is_empty() {
-                    text.push_str(&format!("{indent}  {l}\n"));
-                }
-            }
+        let site = Site { start, end: semi + 1, reads: lift.iter().map(|&k| args[k].clone()).collect(), family: FAMILY };
+        let head = st(&source[start..open]).trim_end().to_string();
+        let rebuild = |temps: &[String]| {
             let mut new_args = args.clone();
             for (t, &k) in temps.iter().zip(&lift) {
                 new_args[k] = t.clone();
             }
-            text.push_str(&format!("{indent}  {}({});\n{indent}}}", st(&source[start..open]).trim_end(), new_args.join(", ")));
-            let child = edit(source, &[(*s2, semi + 1, cs(&text))]);
-            if child != source && !out.iter().any(|(_, t)| *t == child) {
-                out.push((FAMILY.to_string(), child));
-            }
-            if out.len() >= LIMIT {
-                return out;
-            }
+            format!("{head}({});", new_args.join(", "))
+        };
+        stage(source, clean, lo, &whole, &site, &rebuild, &mut out);
+        if out.len() >= LIMIT {
+            return out;
         }
     }
+    // a store whose value reads memory, after other stores: the value read first
+    let mut stores: Vec<(String, Text)> = vec![];
+    let store = re(r"(?<=[;{}])(\s*)([^;{}=]+?)\s*=(?!=)\s*([^;{}]+?)\s*;");
+    for m in store.find_all(&clean[lo..hi]) {
+        let start = lo + m[4].unwrap();
+        let lhs = st(&clean[start..lo + m[5].unwrap()]);
+        let rhs = st(&clean[lo + m[6].unwrap()..lo + m[7].unwrap()]);
+        if assigned(&format!("{lhs} = {rhs}")).is_none() || !is_store(&whole, &lhs) || !hoistable(&rhs) || !reads_memory(&rhs) || calls_function(&lhs) {
+            continue;
+        }
+        let depth: i32 = clean[lo..start].iter().map(|&c| if c == '(' { 1 } else if c == ')' { -1 } else { 0 }).sum();
+        if depth != 0 {
+            continue;
+        }
+        let site = Site { start, end: lo + m[1].unwrap(), reads: vec![rhs.clone()], family: STORE_FAMILY };
+        let left = st(&source[start..lo + m[5].unwrap()]);
+        let rebuild = |temps: &[String]| format!("{} = {};", left.trim_end(), temps[0]);
+        stage(source, clean, lo, &whole, &site, &rebuild, &mut stores);
+        if stores.len() >= STORE_LIMIT {
+            break;
+        }
+    }
+    stores.truncate(STORE_LIMIT);
+    out.extend(stores);
     out
 }
 
@@ -297,6 +372,20 @@ mod tests {
         let k = kids("void f(u8 *m, s32 s) {\n    *gp = s;\n    h(PTR(m, 0x14), U16(m, 0x30), s, 4);\n}\n");
         assert_eq!(k.len(), 1, "{k:?}");
         assert!(k[0].contains("callArg = PTR(m, 0x14);") && k[0].contains("h(callArg, callArg1, s, 4);"), "{}", k[0]);
+    }
+
+    #[test]
+    fn a_stored_value_is_read_before_the_stores() {
+        let k = kids("void f(u8 *skin, u8 *model) {\n    PTR(skin, 0x10) = NULL;\n    S16(skin, 4) = 0;\n    PTR(skin, 0x14) = PTR(model, 0x18);\n}\n");
+        assert_eq!(k.len(), 2, "{k:?}");
+        assert!(
+            k[1].contains("    {\n      __typeof__((PTR(model, 0x18)) + 0) callArg = PTR(model, 0x18);\n      PTR(skin, 0x10) = NULL;\n      S16(skin, 4) = 0;\n      PTR(skin, 0x14) = callArg;\n    }\n"),
+            "{}",
+            k[1]
+        );
+        // a value that reads what was just stored, or a local destination, is left alone
+        assert!(kids("void f(Rec *p, Rec *q) {\n    p->a = 0;\n    q->b = p->c;\n}\n").is_empty());
+        assert!(kids("void f(Rec *p, Rec *q) {\n    s32 x;\n\n    p->a = 0;\n    x = q->c;\n    g(x);\n}\n").is_empty());
     }
 
     #[test]
