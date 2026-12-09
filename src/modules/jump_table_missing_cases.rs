@@ -45,7 +45,7 @@ fn parse_int(t: &str) -> Option<i64> {
 }
 
 /// The `{ ... }` of each `switch (...)` in `clean[from..to]`: (open brace, close brace).
-fn switches(clean: &[char], from: usize, to: usize) -> Vec<(usize, usize)> {
+pub(crate) fn switches(clean: &[char], from: usize, to: usize) -> Vec<(usize, usize)> {
     let mut out = vec![];
     let text: Vec<char> = clean.to_vec();
     let mut i = from;
@@ -95,7 +95,7 @@ fn switches(clean: &[char], from: usize, to: usize) -> Vec<(usize, usize)> {
 }
 
 /// The switch's own `case N:` labels (not those of a nested switch): value -> offset of the line start.
-fn labels(clean: &[char], open: usize, close: usize) -> Option<BTreeMap<i64, usize>> {
+pub(crate) fn labels(clean: &[char], open: usize, close: usize) -> Option<BTreeMap<i64, usize>> {
     let mut out = BTreeMap::new();
     let mut depth = 0i64;
     let mut i = open;
@@ -199,7 +199,7 @@ pub fn variants(source: &[char], name: &[char], tables: &[(i64, Vec<i64>)]) -> V
     out
 }
 
-fn parse_tables(a: &str) -> Vec<(i64, Vec<i64>)> {
+pub(crate) fn parse_tables(a: &str) -> Vec<(i64, Vec<i64>)> {
     use super::fmt::items;
     let mut out = vec![];
     if !a.starts_with('[') {
