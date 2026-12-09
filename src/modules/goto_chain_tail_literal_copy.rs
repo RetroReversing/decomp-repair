@@ -25,7 +25,9 @@
 //! separate and the ones it merged merge again. An 1100-instruction N64 game-object state handler (SN GCC 2.8.1,
 //! `-G0 -mips3 -O2`) had eight such arms (the app's judge on its saved source: 20920 -> 19650 for its best child).
 //! The chain follows straight-line statements, labels and unconditional gotos until a `return;`; a variable the arm
-//! sets to a constant and the tail only reads is written as that constant, and its assignment dropped. Offered with
+//! sets to a constant and the tail only reads is written as that constant, and its assignment dropped. So is one set
+//! to a sum of variables and constants (`var_a0 = obj + 4;`, every arm's same first argument) when nothing between
+//! writes those variables: the same handler's eight `func(obj + 4, K)` arms went 5255 -> 4365 written out that way. Offered with
 //! every arm of every tail rewritten, then each tail's arms, then each arm alone; each also with an exit run that
 //! repeats a labelled `X; return;` elsewhere written as a jump to that label. Proposals; the byte judge decides.
 
@@ -71,10 +73,17 @@ fn words(s: &str, w: &str) -> Vec<usize> {
         .collect()
 }
 
+/// `s` with the word `w` replaced by `by`; a value with an operator is parenthesised unless it stands alone as an
+/// argument or the right side of an assignment.
 fn replace_word(s: &str, w: &str, by: &str) -> String {
     let mut out = s.to_string();
     for at in words(s, w).into_iter().rev() {
-        out.replace_range(at..at + w.len(), by);
+        let before = s[..at].trim_end();
+        let after = s[at + w.len()..].trim_start();
+        let alone = (before.ends_with('(') || before.ends_with(',') || before.ends_with('=') && !before.ends_with("==") && !before.ends_with("!="))
+            && (after.starts_with(',') || after.starts_with(')') || after.starts_with(';'));
+        let value = if by.contains(' ') && !alone { format!("({by})") } else { by.to_string() };
+        out.replace_range(at..at + w.len(), &value);
     }
     out
 }
@@ -104,6 +113,33 @@ fn constant_assignment(line: &str) -> Option<(&str, &str)> {
     let t = line.trim().strip_suffix(';')?;
     let (v, k) = t.split_once(" = ")?;
     (is_ident(v.trim()) && is_constant(k.trim())).then(|| (v.trim(), k.trim()))
+}
+
+/// `v = E;` with E a sum or difference of plain variables and constants (`temp_s1 + 4`): (v, E, E's variables).
+/// m2c writes an argument the arms all compute the same way (`var_a0 = obj + 4; goto call;`) as a variable too.
+fn pure_assignment(line: &str) -> Option<(&str, &str, Vec<String>)> {
+    let t = line.trim().strip_suffix(';')?;
+    let (v, e) = t.split_once(" = ")?;
+    let (v, e) = (v.trim(), e.trim());
+    if !is_ident(v) || e.is_empty() || !e.chars().all(|c| c.is_ascii_alphanumeric() || " _+-".contains(c)) {
+        return None;
+    }
+    let terms: Vec<&str> = e.split(|c| c == '+' || c == '-').map(|x| x.trim()).collect();
+    if terms.iter().any(|x| !(is_ident(x) || is_constant(x))) {
+        return None;
+    }
+    let vars: Vec<String> = terms.iter().filter(|x| is_ident(x)).map(|x| x.to_string()).collect();
+    (!vars.is_empty() && !vars.iter().any(|x| x == v)).then(|| (v, e, vars))
+}
+
+/// Whether `line` writes `w` (`w = `, `w += `, `w++`, `++w`, `&w` handed out).
+fn writes_word(line: &str, w: &str) -> bool {
+    words(line, w).iter().any(|&at| {
+        let after = line[at + w.len()..].trim_start();
+        let before = line[..at].trim_end();
+        (after.starts_with('=') && !after.starts_with("==")) || ["+=", "-=", "*=", "/=", "|=", "&=", "^=", "<<=", ">>=", "++", "--"].iter().any(|o| after.starts_with(o))
+            || before.ends_with("++") || before.ends_with("--") || before.ends_with('&') && !before.ends_with("&&")
+    })
 }
 
 /// The statements reached from the label at line `start` through labels and gotos up to `return;`, or None.
@@ -147,19 +183,27 @@ struct Site {
 
 /// Labels whose own statements are `X...; return;` with no other label inside: (label, normalised run).
 fn exit_runs(clean: &[&str], labels: &[(String, usize)]) -> Vec<(String, Vec<String>)> {
-    let mut out = Vec::new();
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    let mut starts: Vec<usize> = Vec::new();
     for (name, at) in labels {
         let mut run = Vec::new();
         let mut k = at + 1;
         while k < clean.len() && (clean[k].trim().is_empty() || label_of(clean[k]).is_some()) {
             k += 1;
         }
+        // of several labels on one exit (m2c's `case` labels above its block label), jump to the last
+        if let Some(i) = starts.iter().position(|&s| s == k) {
+            starts.remove(i);
+            out.remove(i);
+        }
+        let start = k;
         while k < clean.len() && run.len() < 3 {
             let t = clean[k].trim();
             if t == "return;" {
                 if !run.is_empty() {
                     run.push(t.to_string());
                     out.push((name.clone(), run));
+                    starts.push(start);
                 }
                 break;
             }
@@ -201,6 +245,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 if !later && !consts.iter().any(|(n, _, _)| n == v) {
                     consts.push((v.to_string(), c.to_string(), k));
                 }
+            } else if let Some((v, e, vars)) = pure_assignment(l) {
+                // the value is the same at the goto: neither it nor its variables are touched in between
+                let later = (k + 1..gi).any(|m| !words(clean[m], v).is_empty() || vars.iter().any(|x| writes_word(clean[m], x)));
+                if !later && !consts.iter().any(|(n, _, _)| n == v) {
+                    consts.push((v.to_string(), e.to_string(), k));
+                }
             }
         }
         let indent: String = lines[gi].chars().take_while(|c| c.is_whitespace()).collect();
@@ -210,7 +260,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         for (v, c, k) in &consts {
             let reads = copy.iter().any(|l| !words(l, v).is_empty());
             let writes = copy.iter().any(|l| l.trim_start().starts_with(&format!("{v} ")) && l.contains(" = ") && l.trim_start()[v.len()..].trim_start().starts_with('='));
-            if !reads || writes {
+            // a value's own variables must keep their value through the tail up to its use
+            let operands_written = copy.iter().any(|l| {
+                c.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')).filter(|x| is_ident(x)).any(|x| writes_word(l, x))
+            });
+            if !reads || writes || operands_written {
                 continue;
             }
             copy = copy.iter().map(|l| replace_word(l, v, c)).collect();
@@ -344,6 +398,23 @@ mod tests {
             "{}",
             t.join("\n--\n")
         );
+    }
+
+    #[test]
+    fn writes_a_shared_address_argument_in_each_arm() {
+        let src = "void f(u8 *o, s32 a) {\n    void *va0;\n    s32 va1;\n    if (a == 1) {\n        o[0x14] = 1;\n        va0 = o + 4;\n        va1 = 3;\n        goto call;\n    }\n    if (a == 2) {\n        va0 = o + 4;\n        va1 = 0;\n        o += 8;\n        goto call;\n    }\n    va0 = o + 4;\n    va1 = 2;\ncall:\n    g(va0, va1);\n    h(va0 + 1);\nout:\n    o[0x7A] = 0;\n    return;\n}\n";
+        let t = texts(src);
+        assert!(t[0].contains("        o[0x14] = 1;\n        g(o + 4, 3);\n        h((o + 4) + 1);\n        o[0x7A] = 0;\n        return;\n    }\n"), "{}", t[0]);
+        // an operand written between the value and the goto keeps the variable
+        assert!(t[0].contains("        va0 = o + 4;\n        o += 8;\n        g(va0, 0);\n"), "{}", t[0]);
+    }
+
+    #[test]
+    fn the_exit_jump_names_the_last_label_on_the_exit() {
+        let src = SOURCE.replace("done:\n", "case_a:\ndone:\n").replace("        goto done;\n", "        goto case_a;\n");
+        let t = texts(&src);
+        assert!(t.iter().any(|c| c.contains("        set_mode(p, 2);\n        goto done;\n")), "{}", t.join("\n--\n"));
+        assert!(t.iter().all(|c| !c.contains("set_mode(p, 2);\n        goto case_a;")), "{}", t.join("\n--\n"));
     }
 
     #[test]
