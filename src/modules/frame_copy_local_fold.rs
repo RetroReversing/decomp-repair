@@ -67,6 +67,8 @@ fn assignments(clean: &[char], from: usize, to: usize) -> Vec<Assign> {
         let c = clean[i];
         if c == '{' || c == '}' {
             start = i + 1;
+        } else if c == ':' && !clean[start..i].contains(&'=') && !clean[start..i].contains(&'?') {
+            start = i + 1;
         } else if c == ';' {
             let mut s = start;
             while s < i && clean[s].is_whitespace() {
@@ -315,6 +317,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         changed = true;
     }
     if let Some(next) = inline_const_and_addr_locals(&cur, name) {
+        cur = next;
+        changed = true;
+    }
+    if let Some(next) = fold_field_readback_locals(&cur, name) {
         cur = next;
         changed = true;
     }
@@ -739,6 +745,110 @@ fn inline_const_and_addr_locals(source: &[char], name: &[char]) -> Option<Vec<ch
     (cand != source).then_some(cand)
 }
 
+/// Fold locals where every assignment is immediately stored into a field lvalue (`v = expr; FIELD = v;`) and every
+/// subsequent read of `v` before its next assignment is in straight-line code with no intervening assignments.
+/// Handles multi-definition temporaries reused across switch cases or branches (e.g. `case 1: temp = f();
+/// *(s32 *)(arg0 + 0xF0) = temp; if (temp != 0) ... case 2: temp = g(); *(s32 *)(arg0 + 4) = temp; if (temp == ...)`)
+/// so the sequential clean-local pass can remove both address locals and reused call-result temporaries together.
+fn fold_field_readback_locals(source: &[char], name: &[char]) -> Option<Vec<char>> {
+    let part = view(source, name)?;
+    let clean = &part.clean;
+    let (from, to) = (part.opening + 1, part.end - 1);
+    let body = part.body();
+    let list = assignments(clean, from, to);
+    let mut seen: Vec<String> = vec![];
+    let mut edits: Vec<Edit> = vec![];
+    for a in &list {
+        if !is_ident(&a.lhs) || seen.contains(&a.lhs) {
+            continue;
+        }
+        seen.push(a.lhs.clone());
+        let v = a.lhs.as_str();
+        if address_taken(body, &cs(v)) {
+            continue;
+        }
+        let Some(decl) = decl_span(clean, &part, v) else { continue };
+        let defs: Vec<usize> = list.iter().enumerate().filter(|(_, x)| x.lhs == v).map(|(i, _)| i).collect();
+        if defs.is_empty() {
+            continue;
+        }
+        let all = hits(clean, v, from, to);
+        let non_decl: Vec<usize> = all.iter().copied().filter(|&h| !(decl.0 <= h && h < decl.1)).collect();
+        if non_decl.iter().any(|&h| h < list[defs[0]].start) {
+            continue;
+        }
+        let mut local_edits: Vec<Edit> = vec![(decl.0, decl.1, vec![])];
+        let mut any_readback = false;
+        let mut ok = true;
+        for (di, &k) in defs.iter().enumerate() {
+            let s1 = &list[k];
+            let Some(s2) = list.get(k + 1) else {
+                ok = false;
+                break;
+            };
+            if s2.rhs != v
+                || s2.start < s1.end
+                || !clean[s1.end..s2.start].iter().all(|c| c.is_whitespace())
+                || is_ident(&s2.lhs)
+                || s2.lhs.contains(v)
+                || re(r"[A-Za-z_]\w*\s*\(").search(&cs(&s2.lhs), 0).is_some()
+                || !(s2.lhs.contains('*') || s2.lhs.contains('[') || s2.lhs.contains("->"))
+            {
+                ok = false;
+                break;
+            }
+            if !hits(clean, v, s1.start + v.len(), s1.end).is_empty() {
+                ok = false;
+                break;
+            }
+            let next_def_start = defs.get(di + 1).map(|&nk| list[nk].start).unwrap_or(to);
+            let stretch: Vec<usize> = non_decl
+                .iter()
+                .copied()
+                .filter(|&h| h >= s1.start && h < next_def_start)
+                .collect();
+            let s2_hits: Vec<usize> = stretch.iter().copied().filter(|&h| h >= s2.start && h < s2.end).collect();
+            if s2_hits.len() != 1 {
+                ok = false;
+                break;
+            }
+            let later: Vec<usize> = stretch.iter().copied().filter(|&h| h >= s2.end).collect();
+            if !stretch
+                .iter()
+                .all(|&h| h == s1.start || (h >= s2.start && h < s2.end) || h >= s2.end)
+            {
+                ok = false;
+                break;
+            }
+            if let Some(&last) = later.last() {
+                if !straight(clean, s2.end, last)
+                    || list.iter().any(|x| x.start >= s2.end && x.start < last)
+                {
+                    ok = false;
+                    break;
+                }
+                any_readback = true;
+            }
+            local_edits.push((s1.start, s2.end, cs(&format!("{} = {};", s2.lhs, s1.rhs))));
+            for h in later {
+                local_edits.push((h, h + v.len(), cs(&s2.lhs)));
+            }
+        }
+        if ok && any_readback {
+            edits.extend(local_edits);
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort();
+    if !edits.windows(2).all(|w| w[0].1 <= w[1].0) {
+        return None;
+    }
+    let cand = edit(source, &edits);
+    (cand != source).then_some(cand)
+}
+
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
@@ -875,6 +985,21 @@ mod tests {
                 && t.contains("arg0 + (arg1 * 0xC) + 0xE0")
                 && t.contains("g((arg0 + 0x2C));")
                 && t.contains("if ((arg1 * 0xC) == 0xC)")),
+            "{got:#?}"
+        );
+    }
+
+    #[test]
+    fn folds_address_local_and_multi_def_switch_field_readback_together() {
+        let src = "void f(u8 *arg0, void *arg1) {\n    u8 *sp20;\n    s32 temp;\n    sp20 = arg0 + 0xC;\n    g(sp20, arg1);\n    switch (*(s16 *)(arg0 + 0x80)) {\n    case 1:\n        temp = h(sp20);\n        *(s32 *)(arg0 + 0xF0) = temp;\n        if (temp != 0) {\n            *(s32 *)(arg0 + 4) = 1;\n            return;\n        }\n        *(s32 *)(arg0 + 4) = 0xFFFF;\n        break;\n    case 2:\n        temp = k();\n        *(s32 *)(arg0 + 4) = temp;\n        if (temp == 0xFFFF) {\n            m();\n        }\n        break;\n    }\n}\n";
+        let got = run(src);
+        assert!(
+            got.iter().any(|t| !t.contains("u8 *sp20;")
+                && !t.contains("s32 temp;")
+                && t.contains("*(s32 *)(arg0 + 0xF0) = h((arg0 + 0xC));")
+                && t.contains("if (*(s32 *)(arg0 + 0xF0) != 0)")
+                && t.contains("*(s32 *)(arg0 + 4) = k();")
+                && t.contains("if (*(s32 *)(arg0 + 4) == 0xFFFF)")),
             "{got:#?}"
         );
     }
