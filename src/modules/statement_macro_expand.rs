@@ -86,7 +86,9 @@ fn expand(text: &[char], defs: &[Macro], depth: usize) -> Option<Text> {
     }
     let (mut out, mut pos) = (vec![], 0);
     let call_re = re(&format!(r"(?<![\w.>])({ID})\s*\("));
-    let word = re(&format!(r"(?<![\w.>])({ID})\b"));
+    // The preprocessor replaces a parameter wherever it is a whole token, member names after `->` or `.` included
+    // (`obj->field` with a `field` parameter); only the macro *calls* below skip member names.
+    let word = re(&format!(r"(?<!\w)({ID})\b"));
     for call in call_re.find_all(text) {
         let (cstart, cend) = (call[0].unwrap(), call[1].unwrap());
         let Some(def) = defs.iter().find(|d| d.name == group(text, &call, 1)) else { continue };
