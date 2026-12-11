@@ -72,6 +72,8 @@ fn is_word_scalar_type(ty: &str) -> bool {
             | "int"
             | "unsigned"
             | "unsigned int"
+            | "long"
+            | "unsigned long"
             | "float"
     )
 }
@@ -963,6 +965,145 @@ fn scan_declaration_block(body: &str) -> Option<(Vec<String>, usize, usize)> {
     Some((lines, a, last_decl))
 }
 
+/// Merge non-overlapping same-type straight-line non-`sp` locals (`b` defined strictly after
+/// `a`'s last use in the same flat statement region) to drop redundant IDO frame slots.
+fn merge_non_overlapping_locals(
+    decl_lines: &[String],
+    stmt_code: &str,
+    keep_names: &HashSet<String>,
+) -> (Vec<String>, String) {
+    let mut decls: Vec<(Option<Decl>, String)> = decl_lines
+        .iter()
+        .enumerate()
+        .map(|(i, l)| (parse_decl(i, l), l.clone()))
+        .collect();
+    let mut removed: HashSet<String> = HashSet::new();
+    let mut code = stmt_code.to_string();
+
+    loop {
+        let lines: Vec<String> = code.split_inclusive('\n').map(|s| s.to_string()).collect();
+        let mut ranges: Vec<(String, String, usize, usize)> = Vec::new();
+        for (d, _) in &decls {
+            let Some(decl) = d else { continue };
+            if removed.contains(&decl.name)
+                || keep_names.contains(&decl.name)
+                || decl.is_array
+                || decl.sp_off.is_some()
+                || count_writes(&code, &decl.name) != 1
+                || code.contains(&format!("&{}", decl.name))
+            {
+                continue;
+            }
+            let mut def_line = None;
+            let mut first_use = None;
+            let mut last_use = None;
+            for (idx, line) in lines.iter().enumerate() {
+                if !find_ident_positions(line, &decl.name).is_empty() {
+                    if first_use.is_none() {
+                        first_use = Some(idx);
+                    }
+                    last_use = Some(idx);
+                }
+                if def_line.is_none() {
+                    if let Some((lhs, _)) = parse_assign_line(line) {
+                        if lhs == decl.name {
+                            def_line = Some(idx);
+                        }
+                    }
+                }
+            }
+            if let (Some(def_i), Some(first_i), Some(last_i)) = (def_line, first_use, last_use) {
+                if first_i == def_i {
+                    ranges.push((decl.name.clone(), decl.ty.clone(), def_i, last_i));
+                }
+            }
+        }
+
+        let is_flat_span = |lo: usize, hi: usize| -> bool {
+            for l in &lines[lo..=hi] {
+                let t = l.trim();
+                if t.contains('{')
+                    || t.contains('}')
+                    || t.starts_with("case ")
+                    || t.starts_with("default:")
+                    || t.starts_with("goto ")
+                    || t.starts_with("for ")
+                    || t.starts_with("for(")
+                    || t.starts_with("while ")
+                    || t.starts_with("while(")
+                    || t.starts_with("if ")
+                    || t.starts_with("if(")
+                    || t.starts_with("else")
+                    || t.starts_with("switch ")
+                    || t.starts_with("switch(")
+                {
+                    return false;
+                }
+            }
+            true
+        };
+
+        let mut merged_pair: Option<(String, String)> = None;
+        'pair: for i in 0..ranges.len() {
+            for j in 0..ranges.len() {
+                if i == j {
+                    continue;
+                }
+                let (ref a_name, ref a_ty, a_def, a_last) = ranges[i];
+                let (ref b_name, ref b_ty, b_def, b_last) = ranges[j];
+                if a_ty == b_ty && a_last < b_def && is_flat_span(a_def, b_last) {
+                    merged_pair = Some((a_name.clone(), b_name.clone()));
+                    break 'pair;
+                }
+            }
+        }
+
+        let Some((keep_name, drop_name)) = merged_pair else {
+            break;
+        };
+        code = replace_ident(&code, &drop_name, &keep_name);
+        removed.insert(drop_name);
+    }
+
+    let final_decls: Vec<String> = decls
+        .into_iter()
+        .filter(|(d, _)| match d {
+            Some(decl) => !removed.contains(&decl.name),
+            None => true,
+        })
+        .map(|(_, line)| line)
+        .collect();
+    (final_decls, code)
+}
+
+/// Reorder `spXX` declarations descending by `sp_off`, placing `leading_non_sp` non-`sp`
+/// declarations above the `spXX` block and the remaining non-`sp` declarations below it.
+fn order_sp_decls_top_down(decl_lines: &[String], leading_non_sp: usize) -> Vec<String> {
+    let mut sp_decls: Vec<(usize, String)> = Vec::new();
+    let mut other_decls: Vec<String> = Vec::new();
+    for (i, line) in decl_lines.iter().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        if let Some(d) = parse_decl(i, line) {
+            if let Some(off) = d.sp_off {
+                sp_decls.push((off, line.clone()));
+                continue;
+            }
+        }
+        other_decls.push(line.clone());
+    }
+    sp_decls.sort_by(|a, b| b.0.cmp(&a.0));
+    let split = leading_non_sp.min(other_decls.len());
+    let mut out = Vec::with_capacity(other_decls.len() + sp_decls.len());
+    out.extend_from_slice(&other_decls[..split]);
+    for (_, line) in sp_decls {
+        out.push(line);
+    }
+    out.extend_from_slice(&other_decls[split..]);
+    out
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some((s, e)) = find(source, name) else {
         return Vec::new();
@@ -989,7 +1130,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         .any(|d| d.name.starts_with("__repair_unused_frame_"));
 
     // Candidate address-taken 4-byte scalar locals (`spXX` used ONLY as `&spXX`).
-    let mut targets: Vec<(Decl, Vec<usize>)> = Vec::new();
+    let mut raw_targets: Vec<(Decl, Vec<usize>)> = Vec::new();
+    let mut sibling_sizes: Vec<usize> = Vec::new();
     for d in &parsed {
         if d.is_array || d.is_ptr || !is_word_scalar_type(&d.ty) {
             continue;
@@ -1007,14 +1149,27 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         if let Some(hi) = next_off {
             let diff = hi - off;
             if diff > 4 && diff % 4 == 0 && diff <= 256 {
-                sizes.push(diff / 4);
+                let words = diff / 4;
+                sizes.push(words);
+                if !sibling_sizes.contains(&words) {
+                    sibling_sizes.push(words);
+                }
             }
         }
-        if sizes.is_empty() && has_unused_fillers {
-            sizes.extend([16, 12, 8, 4, 3]);
+        raw_targets.push((d.clone(), sizes));
+    }
+
+    let mut targets: Vec<(Decl, Vec<usize>)> = Vec::new();
+    for (d, mut sizes) in raw_targets {
+        if sizes.is_empty() {
+            if !sibling_sizes.is_empty() {
+                sizes.extend_from_slice(&sibling_sizes);
+            } else if has_unused_fillers {
+                sizes.extend([16, 12, 8, 4, 3]);
+            }
         }
         if !sizes.is_empty() {
-            targets.push((d.clone(), sizes));
+            targets.push((d, sizes));
         }
     }
 
@@ -1034,6 +1189,60 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
         out.len() >= LIMIT
     };
+
+    // When 2+ address-taken `spXX` scalars exist, promote all of them together first, clean
+    // redundant/non-overlapping locals, and sort `spXX` declarations top-down by offset.
+    if targets.len() >= 2 {
+        let mut keep_names: HashSet<String> = parsed
+            .iter()
+            .filter(|d| d.sp_off.is_some())
+            .map(|d| d.name.clone())
+            .collect();
+        let mut promoted_stmt = stmt_code.clone();
+        let mut promoted_decls = decl_lines.clone();
+        for (target, sizes) in &targets {
+            keep_names.insert(target.name.clone());
+            promoted_stmt = strip_address_of(&promoted_stmt, &target.name);
+            let nl = if promoted_decls[target.idx].ends_with('\n') {
+                "\n"
+            } else {
+                ""
+            };
+            promoted_decls[target.idx] = format!(
+                "{}{} {}[{}];{}",
+                target.indent, target.ty, target.name, sizes[0], nl
+            );
+        }
+
+        for inline_multi in [true, false] {
+            let (new_hdr, cleaned_decls, cleaned_stmt, _) = clean_ido_locals(
+                &header,
+                &promoted_decls,
+                &promoted_stmt,
+                &keep_names,
+                inline_multi,
+            );
+            let (merged_decls, merged_stmt) =
+                merge_non_overlapping_locals(&cleaned_decls, &cleaned_stmt, &keep_names);
+
+            let non_sp_count = merged_decls
+                .iter()
+                .enumerate()
+                .filter(|(i, l)| {
+                    !l.trim().is_empty()
+                        && parse_decl(*i, l).map(|d| d.sp_off.is_none()).unwrap_or(true)
+                })
+                .count();
+            for leading in 0..=non_sp_count.min(3) {
+                let ordered = order_sp_decls_top_down(&merged_decls, leading);
+                let decl_block: String = ordered.concat();
+                let new_body = format!("{}{}{}", new_hdr, decl_block, merged_stmt);
+                if push_cand(new_body) {
+                    return out;
+                }
+            }
+        }
+    }
 
     for (target, sizes) in targets {
         let mut keep_names = HashSet::new();
@@ -1220,6 +1429,75 @@ void func_802BD30C(u8 *arg0) {
         assert!(
             has_exact_shape,
             "expected sp30[16] with sp24, temp_v0, and temp_v0_2 eliminated"
+        );
+    }
+
+    #[test]
+    fn promotes_multiple_outparam_buffers_merges_locals_and_orders_sp_decls() {
+        let src = "\
+void f(void *arg0, s32 arg1, void *arg2) {
+    void *temp_v0;
+    f32 sp34;
+    u32 sp78;
+    f32 sp30;
+    f32 temp_fa0;
+    long sp38;
+
+    u8 *temp_v0_3;
+    register u8 *temp_v1;
+    u8 *temp_v1_2;
+    register void *temp_v1_3;
+
+    switch (arg1) {
+    case 5:
+        if ((*(u16 *)((char *)(arg0) + 0x10)) != 2) {
+            do { temp_v1 = (*(s32 **)((char *)(arg0) + 0xC)); } while (0);
+            temp_v0 = (*(s32 **)((char *)(temp_v1) + 0xD8));
+            temp_fa0 = -(*(f32 (**)(void *))((char *)(temp_v0) + 0x6C))((*(s16 *)((char *)(temp_v0) + 0x68)) + temp_v1) * 0.5f;
+            sp34 = temp_fa0;
+            sp30 = h(temp_fa0) * 8.0f;
+            k(arg2, sp30, -42.56f, h(sp34 + g_val) * 8.0f);
+            return;
+        }
+        return;
+    case 9:
+        temp_v1_2 = (*(s32 **)((char *)(arg0) + 0xC));
+        temp_v0 = (*(s32 **)((char *)(temp_v1_2) + 0xD8));
+        (*(s32 (**)(void *, s32 *))((char *)(temp_v0) + 0x14))((*(s16 *)((char *)(temp_v0) + 0x10)) + temp_v1_2, &sp78);
+        temp_v0_3 = m((*(s32 **)((char *)(arg0) + 0xE8)));
+        temp_v1_3 = (*(s32 **)((char *)(temp_v0_3) + 0xD8));
+        (*(s32 (**)(void *, s32 *))((char *)(temp_v1_3) + 0x14))((*(s16 *)((char *)(temp_v1_3) + 0x10)) + temp_v0_3, &sp38);
+        n(arg2, &sp78, &sp38);
+    default:
+        return;
+    }
+}
+";
+        let res = variants(&cs(src), &cs("f"));
+        assert!(!res.is_empty());
+        let has_exact_shape = res.iter().any(|(_, cand)| {
+            let s: String = cand.iter().collect();
+            let pos_sp78 = s.find("u32 sp78[16];");
+            let pos_sp38 = s.find("long sp38[16];");
+            let pos_sp34 = s.find("f32 sp34;");
+            let pos_sp30 = s.find("f32 sp30;");
+            let pos_v0 = s.find("void *temp_v0;");
+            let pos_v1 = s.find("register u8 *temp_v1;");
+            let pos_v1_2 = s.find("u8 *temp_v1_2;");
+            let pos_v1_3 = s.find("register void *temp_v1_3;");
+            matches!(
+                (pos_v0, pos_v1, pos_sp78, pos_sp38, pos_sp34, pos_sp30, pos_v1_2, pos_v1_3),
+                (Some(a), Some(b), Some(c), Some(d), Some(e), Some(f), Some(g), Some(h))
+                    if a < b && b < c && c < d && d < e && e < f && f < g && g < h
+            ) && !s.contains("temp_fa0")
+                && !s.contains("temp_v0_3")
+                && !s.contains("&sp78")
+                && !s.contains("&sp38")
+                && s.contains("n(arg2, sp78, sp38);")
+        });
+        assert!(
+            has_exact_shape,
+            "expected combined sp78[16]+sp38[16] promotion, relay+non-overlapping local merge, and top-down sp ordering"
         );
     }
 
