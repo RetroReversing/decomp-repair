@@ -1,0 +1,432 @@
+//! Rust-only repair: merge a split 4x4 float matrix on the stack (`char spX[0x30]` + `f32 spY[3]` where
+//! `Y == X + 0x30`) into `f32 spX[4][4]`, order `spXX` stack array declarations highest-offset first for IDO,
+//! and optionally stage a leading `if (call(...) <op> rhs)` return value into an `s32` local filling a 4-byte
+//! gap immediately above the matrix (`next_higher_sp == X + 0x44`).
+//!
+//! ```text
+//! f32 sp98[2];                         char spA0[0x8];
+//! f32 sp90[2];                         f32 sp98[2];
+//! char spA0[0x8];                 ->   f32 sp90[2];
+//! f32 sp7C[3];                         s32 __repair_cond_ret;
+//! char sp4C[0x30];                     f32 sp4C[4][4];
+//! ...                                  ...
+//! if (f(...) > 0) {                    __repair_cond_ret = f(...);
+//!     sp3C[2] = sp7C[0];               if (__repair_cond_ret > 0) {
+//!                                          sp3C[2] = sp4C[3][0];
+//! ```
+//!
+//! Why (N64 IDO 7.1 `-O2 -mips2`, `func_802C35B8` in Aero Fighters Assault, score 5 -> 0 from `plain.c`):
+//! m2c splits a 64-byte (`0x40`) `Mtx` (`f32[4][4]`) whose fourth row's `x, y, z` elements are copied out and
+//! restored around `math_mtx4Identity` into `char sp4C[0x30]` (rows 0..2) plus `f32 sp7C[3]` (row 3's first
+//! three floats), losing the 4 bytes of `sp4C[3][3]` at `0x88`. IDO lays out stack locals highest-offset first
+//! in declaration order, and reserves a 4-byte stack slot for each declared `s32` local even when its value
+//! stays in a register. Merging the split matrix into `f32 sp4C[4][4]`, sorting `spXX` arrays descending by
+//! hex offset, and capturing the leading `if (call(...) > 0)` return value in an `s32` local at `0x8C`
+//! reproduces the exact `0xA8` stack frame and all slot offsets.
+use super::aero_text::{match_close, text};
+use super::integer_repair_support::view;
+use super::pattern_repairs::{finditer, re};
+use super::{cs, RustRepairMeta};
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "ido_stack_matrix_merge",
+    families: &["ido_stack_matrix_merge"],
+    needs: &["source", "name"],
+    order: 97,
+    lanes: &["draft", "beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+const FAMILY: &str = "ido_stack_matrix_merge";
+const COND_LOCAL: &str = "__repair_cond_ret";
+
+fn parse_uint(s: &str) -> Option<usize> {
+    let s = s.trim().trim_end_matches(['u', 'U', 'l', 'L']);
+    if let Some(h) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        usize::from_str_radix(h, 16).ok()
+    } else {
+        s.parse().ok()
+    }
+}
+
+fn sp_offset(ident: &str) -> Option<usize> {
+    let hex = ident.strip_prefix("sp")?;
+    if hex.is_empty() || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    usize::from_str_radix(hex, 16).ok()
+}
+
+fn elem_size(ty: &str) -> Option<usize> {
+    match ty.trim() {
+        "char" | "s8" | "u8" | "signed char" | "unsigned char" => Some(1),
+        "short" | "s16" | "u16" | "signed short" | "unsigned short" => Some(2),
+        "int" | "unsigned" | "unsigned int" | "s32" | "u32" | "f32" | "float" | "long" => Some(4),
+        "f64" | "double" | "s64" | "u64" => Some(8),
+        _ => None,
+    }
+}
+
+fn is_float_ty(ty: &str) -> bool {
+    matches!(ty.trim(), "f32" | "float")
+}
+
+#[derive(Clone, Debug)]
+struct DeclLine {
+    line_idx: usize,
+    indent: String,
+    raw: String,
+    sp_name: Option<String>,
+    sp_off: Option<usize>,
+    elem_ty: Option<String>,
+    byte_size: Option<usize>,
+}
+
+fn parse_decl_line(line_idx: usize, line: &str) -> Option<DeclLine> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    // Stop scanning declarations at control flow, labels, or statements with '=' or '('.
+    if trimmed.starts_with("if")
+        || trimmed.starts_with("for")
+        || trimmed.starts_with("while")
+        || trimmed.starts_with("do")
+        || trimmed.starts_with("switch")
+        || trimmed.starts_with("return")
+        || trimmed.starts_with("goto")
+        || trimmed.contains('(')
+        || trimmed.contains('=')
+        || !trimmed.ends_with(';')
+    {
+        return None;
+    }
+    let indent: String = line.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+    let arr_re = re(r"^([A-Za-z_][A-Za-z0-9_\s]*?)\s+(sp[0-9A-Fa-f]+)\s*\[\s*(0[xX][0-9A-Fa-f]+|\d+)\s*\]\s*;$");
+    let chars = cs(trimmed);
+    if let Some(m) = arr_re.match_at(&chars, 0) {
+        let ty = text(&chars, m[2].unwrap(), m[3].unwrap());
+        let name = text(&chars, m[4].unwrap(), m[5].unwrap());
+        let count_str = text(&chars, m[6].unwrap(), m[7].unwrap());
+        let off = sp_offset(&name);
+        let esz = elem_size(&ty);
+        let count = parse_uint(&count_str);
+        let bsz = esz.and_then(|e| count.map(|c| e * c));
+        return Some(DeclLine {
+            line_idx,
+            indent,
+            raw: line.to_string(),
+            sp_name: Some(name),
+            sp_off: off,
+            elem_ty: Some(ty),
+            byte_size: bsz,
+        });
+    }
+    // Non-array local declaration (e.g. `unsigned temp_v0;`, `s32 n;`, `void *sp48;`)
+    let scalar_re = re(r"^[A-Za-z_][A-Za-z0-9_\s\*]+?\s+[A-Za-z_][A-Za-z0-9_]*\s*;$");
+    if scalar_re.match_at(&chars, 0).is_some() {
+        return Some(DeclLine {
+            line_idx,
+            indent,
+            raw: line.to_string(),
+            sp_name: None,
+            sp_off: None,
+            elem_ty: None,
+            byte_size: None,
+        });
+    }
+    None
+}
+
+fn replace_tail_indexing(body: &str, tail_name: &str, base_name: &str) -> String {
+    let chars = cs(body);
+    let pat = re(&format!(r"\b{}\s*\[", tail_name));
+    let mut out = String::with_capacity(body.len() + 32);
+    let mut last = 0;
+    for m in finditer(&pat, &chars, 0, chars.len()) {
+        let a = m[0].unwrap();
+        let b = m[1].unwrap();
+        out.extend(chars[last..a].iter());
+        out.push_str(base_name);
+        out.push_str("[3][");
+        last = b;
+    }
+    out.extend(chars[last..].iter());
+    out
+}
+
+/// Try to stage the leading `if (<call_expr> <relop> <rhs>)` in `body_after_decls` into
+/// `COND_LOCAL = <call_expr>;\n<indent>if (COND_LOCAL <relop> <rhs>)`.
+fn stage_leading_if_call(body_after_decls: &str) -> Option<String> {
+    let chars = cs(body_after_decls);
+    let if_re = re(r"\bif\s*\(");
+    let m = finditer(&if_re, &chars, 0, chars.len()).into_iter().next()?;
+    let if_start = m[0].unwrap();
+    // Ensure only whitespace/comments precede this `if`
+    if body_after_decls[..if_start].chars().any(|c| !c.is_whitespace()) {
+        return None;
+    }
+    let open = m[1].unwrap() - 1;
+    let close = match_close(&chars, open)?;
+    let cond_str = text(&chars, open + 1, close);
+    // Find a top-level relational operator (`>`, `<`, `>=`, `<=`, `==`, `!=`) at paren depth 0
+    let cond_chars = cs(&cond_str);
+    let mut depth = 0i32;
+    let mut op_pos: Option<(usize, usize)> = None;
+    let mut i = 0;
+    while i < cond_chars.len() {
+        match cond_chars[i] {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            '>' | '<' | '=' | '!' if depth == 0 => {
+                if i + 1 < cond_chars.len() && cond_chars[i + 1] == '=' {
+                    op_pos = Some((i, i + 2));
+                    break;
+                } else if cond_chars[i] == '>' || cond_chars[i] == '<' {
+                    op_pos = Some((i, i + 1));
+                    break;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    let (op_a, op_b) = op_pos?;
+    let lhs = cond_str[..op_a].trim();
+    let op = &cond_str[op_a..op_b];
+    let rhs = cond_str[op_b..].trim();
+    // Require lhs to look like a function call `ident(...)`
+    if !lhs.ends_with(')') || !lhs.contains('(') || lhs.contains('=') {
+        return None;
+    }
+    // Indentation of the `if` line
+    let line_start = body_after_decls[..if_start].rfind('\n').map_or(0, |p| p + 1);
+    let indent = &body_after_decls[line_start..if_start];
+    let mut out = String::with_capacity(body_after_decls.len() + 64);
+    out.push_str(&body_after_decls[..if_start]);
+    out.push_str(&format!("{COND_LOCAL} = {lhs};\n{indent}if ({COND_LOCAL} {op} {rhs})"));
+    out.extend(chars[close + 1..].iter());
+    Some(out)
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let body_text: String = source[part.opening + 1..part.end].iter().collect();
+    let lines: Vec<&str> = body_text.split('\n').collect();
+
+    // Parse leading local declaration lines (skipping blank lines between declarations).
+    let mut decls: Vec<DeclLine> = vec![];
+    let mut last_decl_line = 0usize;
+    for (idx, line) in lines.iter().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        if let Some(d) = parse_decl_line(idx, line) {
+            last_decl_line = idx;
+            decls.push(d);
+        } else {
+            break;
+        }
+    }
+    if decls.len() < 2 {
+        return vec![];
+    }
+
+    // Find a split 4x4 matrix pair: 48-byte `spLO` + 12-byte float `spHI` with `HI == LO + 0x30`.
+    let mut pair: Option<(usize, usize)> = None;
+    for (i, d_lo) in decls.iter().enumerate() {
+        let (Some(lo), Some(bsz_lo)) = (d_lo.sp_off, d_lo.byte_size) else { continue };
+        if bsz_lo != 0x30 {
+            continue;
+        }
+        for (j, d_hi) in decls.iter().enumerate() {
+            if i == j {
+                continue;
+            }
+            let (Some(hi), Some(bsz_hi), Some(ty_hi)) = (d_hi.sp_off, d_hi.byte_size, d_hi.elem_ty.as_deref()) else {
+                continue;
+            };
+            if hi == lo + 0x30 && bsz_hi == 0x0C && is_float_ty(ty_hi) {
+                pair = Some((i, j));
+                break;
+            }
+        }
+        if pair.is_some() {
+            break;
+        }
+    }
+    let Some((lo_idx, hi_idx)) = pair else { return vec![] };
+
+    let base_name = decls[lo_idx].sp_name.clone().unwrap();
+    let tail_name = decls[hi_idx].sp_name.clone().unwrap();
+    let base_off = decls[lo_idx].sp_off.unwrap();
+    let base_indent = decls[lo_idx].indent.clone();
+
+    // Collect remaining declarations (dropping `hi_idx`, replacing `lo_idx` with `f32 spLO[4][4];`).
+    // Keep non-spXX declarations anchored to the spXX declaration that follows them (or at the top/bottom).
+    // Specifically: sort all `spXX` array declarations descending by `sp_off`, and place each non-spXX
+    // declaration directly before the same `spXX` offset it originally preceded (or at the top if before all).
+    let mut sp_items: Vec<(usize, String)> = vec![];
+    let mut anchored_scalars: Vec<(Option<usize>, String)> = vec![];
+    for (idx, d) in decls.iter().enumerate() {
+        if idx == hi_idx {
+            continue;
+        }
+        if idx == lo_idx {
+            sp_items.push((base_off, format!("{base_indent}f32 {base_name}[4][4];")));
+        } else if let Some(off) = d.sp_off {
+            sp_items.push((off, d.raw.clone()));
+        } else {
+            // Find the next `spXX` declaration after `idx` (excluding `hi_idx`).
+            let next_sp = decls[idx + 1..]
+                .iter()
+                .enumerate()
+                .find_map(|(k, nd)| {
+                    if idx + 1 + k == hi_idx {
+                        None
+                    } else {
+                        nd.sp_off
+                    }
+                });
+            anchored_scalars.push((next_sp, d.raw.clone()));
+        }
+    }
+    sp_items.sort_by(|a, b| b.0.cmp(&a.0));
+
+    // Check if there is a 4-byte gap right above `base_off + 0x40` (i.e. next higher `spXX` is at `base_off + 0x44`).
+    let next_higher = sp_items
+        .iter()
+        .filter(|(off, _)| *off > base_off)
+        .map(|(off, _)| *off)
+        .min();
+    let has_4byte_gap = next_higher == Some(base_off + 0x44);
+
+    let rest_after_decls = if last_decl_line + 1 < lines.len() {
+        lines[last_decl_line + 1..].join("\n")
+    } else {
+        String::new()
+    };
+    let rest_rewritten = replace_tail_indexing(&rest_after_decls, &tail_name, &base_name);
+
+    let build_decls = |insert_cond_local: bool| -> String {
+        let mut out_lines: Vec<String> = vec![];
+        // Any scalars anchored to None (after all spXX) go at the end; scalars anchored to an spXX go right before it.
+        for (off, raw) in &sp_items {
+            for (anchor, sraw) in &anchored_scalars {
+                if *anchor == Some(*off) {
+                    out_lines.push(sraw.clone());
+                }
+            }
+            if insert_cond_local && *off == base_off {
+                out_lines.push(format!("{base_indent}s32 {COND_LOCAL};"));
+            }
+            out_lines.push(raw.clone());
+        }
+        for (anchor, sraw) in &anchored_scalars {
+            if anchor.is_none() {
+                out_lines.push(sraw.clone());
+            }
+        }
+        out_lines.join("\n")
+    };
+
+    let prefix: String = source[..part.opening + 1].iter().collect();
+    let suffix: String = source[part.end..].iter().collect();
+
+    let mut results: Vec<(Vec<char>, Vec<char>)> = vec![];
+
+    // Variant 1: merged matrix + descending spXX order (without extra cond local)
+    let cand1 = format!("{prefix}\n{}\n{rest_rewritten}{suffix}", build_decls(false));
+    let cand1_chars = cs(&cand1);
+    if cand1_chars != source {
+        results.push((cs(FAMILY), cand1_chars));
+    }
+
+    // Variant 2: if there is a 4-byte gap immediately above the matrix and a leading `if (call(...) <op> rhs)`,
+    // stage the condition call into `s32 __repair_cond_ret;` placed right above the matrix.
+    if has_4byte_gap && !body_text.contains(COND_LOCAL) {
+        if let Some(staged_rest) = stage_leading_if_call(&rest_rewritten) {
+            let cand2 = format!("{prefix}\n{}\n{staged_rest}{suffix}", build_decls(true));
+            let cand2_chars = cs(&cand2);
+            if cand2_chars != source && results.iter().all(|(_, r)| r != &cand2_chars) {
+                results.push((cs(FAMILY), cand2_chars));
+            }
+        }
+    }
+
+    results
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "ido_stack_matrix_merge.variants" => {
+            let v = variants(&text(a[0]), &text(a[1]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all(src: &str, func: &str) -> Vec<String> {
+        variants(&cs(src), &cs(func))
+            .iter()
+            .map(|v| v.1.iter().collect())
+            .collect()
+    }
+
+    const SAMPLE: &str = "\
+void f(void *arg0) {
+    f32 sp98[2];
+    f32 sp90[2];
+    char spA0[0x8];
+    f32 sp7C[3];
+    char sp4C[0x30];
+    unsigned temp_v0;
+    f32 sp3C[3];
+
+    if (g(arg0, spA0, sp98, sp90) > 0) {
+        h(arg0, sp4C);
+        sp3C[2] = sp7C[0];
+        sp3C[1] = sp7C[1];
+        sp3C[0] = sp7C[2];
+        id(sp4C);
+        sp7C[0] = sp3C[2];
+        sp7C[1] = sp3C[1];
+        sp7C[2] = sp3C[0];
+    }
+}
+";
+
+    #[test]
+    fn merges_split_matrix_sorts_sp_decls_and_stages_gap_cond_local() {
+        let v = all(SAMPLE, "f");
+        assert_eq!(v.len(), 2, "{v:?}");
+        // First child: merged matrix + descending spXX order, keeping temp_v0 before sp3C
+        assert!(v[0].contains("    char spA0[0x8];\n    f32 sp98[2];\n    f32 sp90[2];\n    f32 sp4C[4][4];\n    unsigned temp_v0;\n    f32 sp3C[3];"), "{}", v[0]);
+        assert!(v[0].contains("sp3C[2] = sp4C[3][0];"), "{}", v[0]);
+        assert!(v[0].contains("sp4C[3][2] = sp3C[0];"), "{}", v[0]);
+        assert!(!v[0].contains("sp7C"), "{}", v[0]);
+        // Second child: also fills the 0x8C gap with `s32 __repair_cond_ret;`
+        assert!(v[1].contains("    f32 sp90[2];\n    s32 __repair_cond_ret;\n    f32 sp4C[4][4];"), "{}", v[1]);
+        assert!(v[1].contains("    __repair_cond_ret = g(arg0, spA0, sp98, sp90);\n    if (__repair_cond_ret > 0) {"), "{}", v[1]);
+    }
+
+    #[test]
+    fn skips_when_offsets_do_not_form_split_4x4_matrix() {
+        let src = "\
+void f(void) {
+    char sp4C[0x30];
+    f32 sp80[3];
+    sp80[0] = 1.0f;
+}
+";
+        assert!(all(src, "f").is_empty());
+    }
+}
