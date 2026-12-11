@@ -133,7 +133,7 @@ fn hits(clean: &[char], name: &str, from: usize, to: usize) -> Vec<usize> {
 /// comma list. `None` when the declaration is some other shape.
 fn decl_span(clean: &[char], part: &View, name: &str) -> Option<(usize, usize)> {
     let body = (part.opening + 1, part.end - 1);
-    let whole = re(&format!(r"\n[ \t]*(?!return\b|else\b|goto\b)[A-Za-z_][\w \t]*?[ \t\*]{name}[ \t]*;"));
+    let whole = re(&format!(r"\n[ \t]*(?!return\b|else\b|goto\b)[A-Za-z_][\w \t\*]*?[ \t\*]{name}[ \t]*;"));
     let in_body = |m: &[Option<usize>]| m[0].unwrap() >= body.0 && m[1].unwrap() <= body.1;
     let found: Vec<_> = whole.find_all(slice(clean, 0, clean.len())).into_iter().filter(|m| in_body(m)).collect();
     if found.len() == 1 && declared_once(clean, name, body) {
@@ -298,6 +298,29 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             out.retain(|(_, c)| *c != cand);
             out.insert(0, (cs(FAMILY), cand));
         }
+    }
+    // Sequential clean-local fold: drop dead-store locals (`sp34 = temp_a0;`), fold one-way parameter copies
+    // (`arg0 = arg0_in;`), and inline single-assigned address and numeric-literal locals (`temp_fs1 = 0.1f;`,
+    // `temp_a0 = arg0 + 0xC24;`). On IDO 7.1 -O2, every remaining user local reserves a 4-byte stack home slot,
+    // so removing a subset still leaves the frame too large or shifts the CSE spill slot (score 2); removing all
+    // of them together closes the frame and spill slot in one step.
+    let mut cur = source.to_vec();
+    let mut changed = false;
+    if let Some(next) = drop_dead_store_locals(&cur, name) {
+        cur = next;
+        changed = true;
+    }
+    if let Some(next) = fold_one_way_param_copies(&cur, name) {
+        cur = next;
+        changed = true;
+    }
+    if let Some(next) = inline_const_and_addr_locals(&cur, name) {
+        cur = next;
+        changed = true;
+    }
+    if changed && cur != source && !out.iter().any(|(_, c)| *c == cur) {
+        let pos = usize::from(!out.is_empty());
+        out.insert(pos, (cs(FAMILY), cur));
     }
     // Declaration order sets the slot of a local the optimiser keeps in a register: each fold's result, with the
     // surviving declarations in the other orders.
@@ -492,6 +515,216 @@ fn address_form(rhs: &str, list: &[Assign], v: &str, at: usize) -> Option<String
     Some(t.to_string())
 }
 
+fn is_numeric_literal(s: &str) -> bool {
+    let t = s.trim();
+    let t = t.strip_prefix('-').or_else(|| t.strip_prefix('+')).unwrap_or(t).trim();
+    if t.is_empty() {
+        return false;
+    }
+    if let Some(hex) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+        let digits = hex.trim_end_matches(|c: char| matches!(c, 'u' | 'U' | 'l' | 'L'));
+        return !digits.is_empty() && digits.chars().all(|c| c.is_ascii_hexdigit());
+    }
+    let body = t.trim_end_matches(|c: char| matches!(c, 'f' | 'F' | 'u' | 'U' | 'l' | 'L'));
+    if body.is_empty() || !body.chars().any(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    let mut seen_dot = false;
+    let mut seen_exp = false;
+    let chars: Vec<char> = body.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_ascii_digit() {
+            i += 1;
+        } else if c == '.' && !seen_dot && !seen_exp {
+            seen_dot = true;
+            i += 1;
+        } else if matches!(c, 'e' | 'E') && !seen_exp && i > 0 && i + 1 < chars.len() {
+            seen_exp = true;
+            i += 1;
+            if i < chars.len() && matches!(chars[i], '+' | '-') {
+                i += 1;
+            }
+            if i >= chars.len() || !chars[i].is_ascii_digit() {
+                return false;
+            }
+        } else {
+            return false;
+        }
+    }
+    true
+}
+
+/// Drop locals that are assigned once to a side-effect-free expression and never read anywhere in the function.
+fn drop_dead_store_locals(source: &[char], name: &[char]) -> Option<Vec<char>> {
+    let part = view(source, name)?;
+    let clean = &part.clean;
+    let (from, to) = (part.opening + 1, part.end - 1);
+    let body = part.body();
+    let list = assignments(clean, from, to);
+    let count = |n: &str| list.iter().filter(|a| a.lhs == n).count();
+    let mut edits: Vec<Edit> = vec![];
+    for s1 in &list {
+        if !is_ident(&s1.lhs) || count(&s1.lhs) != 1 || address_taken(body, &cs(&s1.lhs)) {
+            continue;
+        }
+        if s1.rhs.contains('(') || s1.rhs.contains("++") || s1.rhs.contains("--") || s1.rhs.contains('=') {
+            continue;
+        }
+        let v = s1.lhs.as_str();
+        let Some(decl) = decl_span(clean, &part, v) else { continue };
+        let all = hits(clean, v, from, to);
+        let reads: Vec<usize> = all
+            .iter()
+            .copied()
+            .filter(|&h| (h < s1.start || h >= s1.end) && !(decl.0 <= h && h < decl.1))
+            .collect();
+        if reads.is_empty() {
+            edits.push((decl.0, decl.1, vec![]));
+            edits.push((s1.start, s1.end, vec![]));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort();
+    if !edits.windows(2).all(|w| w[0].1 <= w[1].0) {
+        return None;
+    }
+    let cand = edit(source, &edits);
+    (cand != source).then_some(cand)
+}
+
+/// Fold one-way parameter copies (`var = pname;` where `var` is assigned once and `pname` is never reassigned).
+fn fold_one_way_param_copies(source: &[char], name: &[char]) -> Option<Vec<char>> {
+    let part = view(source, name)?;
+    let clean = &part.clean;
+    let (from, to) = (part.opening + 1, part.end - 1);
+    let body = part.body();
+    let head = {
+        let mut o = part.opening;
+        while o > 0 && clean[o - 1] != ')' {
+            o -= 1;
+        }
+        let mut open = o;
+        while open > 0 && clean[open - 1] != '(' {
+            open -= 1;
+        }
+        slice(clean, open, o.saturating_sub(1)).to_vec()
+    };
+    let params: Vec<String> = text(&head)
+        .split(',')
+        .filter_map(|p| p.trim().rsplit(|c: char| !is_id(c)).next().map(|x| x.to_string()))
+        .filter(|x| is_ident(x))
+        .collect();
+    let list = assignments(clean, from, to);
+    let count = |n: &str| list.iter().filter(|a| a.lhs == n).count();
+    let mut edits: Vec<Edit> = vec![];
+    for s1 in &list {
+        if !is_ident(&s1.lhs) || !params.contains(&s1.rhs) || s1.lhs == s1.rhs {
+            continue;
+        }
+        if count(&s1.lhs) != 1 || count(&s1.rhs) != 0 || address_taken(body, &cs(&s1.lhs)) {
+            continue;
+        }
+        let v = s1.lhs.as_str();
+        let pname = s1.rhs.as_str();
+        let Some(decl) = decl_span(clean, &part, v) else { continue };
+        let all = hits(clean, v, from, to);
+        let reads: Vec<usize> = all
+            .iter()
+            .copied()
+            .filter(|&h| (h < s1.start || h >= s1.end) && !(decl.0 <= h && h < decl.1))
+            .collect();
+        if reads.is_empty() || reads.iter().any(|&h| h < s1.end) {
+            continue;
+        }
+        edits.push((decl.0, decl.1, vec![]));
+        edits.push((s1.start, s1.end, vec![]));
+        for h in reads {
+            edits.push((h, h + v.len(), cs(pname)));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort();
+    if !edits.windows(2).all(|w| w[0].1 <= w[1].0) {
+        return None;
+    }
+    let cand = edit(source, &edits);
+    (cand != source).then_some(cand)
+}
+
+/// Inline all single-assigned numeric-literal and address locals together.
+fn inline_const_and_addr_locals(source: &[char], name: &[char]) -> Option<Vec<char>> {
+    let part = view(source, name)?;
+    let clean = &part.clean;
+    let (from, to) = (part.opening + 1, part.end - 1);
+    let body = part.body();
+    let list = assignments(clean, from, to);
+    let count = |n: &str| list.iter().filter(|a| a.lhs == n).count();
+    let mut candidates: Vec<(String, String, (usize, usize), (usize, usize), Vec<usize>)> = vec![];
+    for s1 in &list {
+        if !is_ident(&s1.lhs) || count(&s1.lhs) != 1 || address_taken(body, &cs(&s1.lhs)) {
+            continue;
+        }
+        let v = s1.lhs.as_str();
+        let Some(decl) = decl_span(clean, &part, v) else { continue };
+        let all = hits(clean, v, from, to);
+        let reads: Vec<usize> = all
+            .iter()
+            .copied()
+            .filter(|&h| (h < s1.start || h >= s1.end) && !(decl.0 <= h && h < decl.1))
+            .collect();
+        if reads.is_empty() || reads.iter().any(|&h| h < s1.end) {
+            continue;
+        }
+        let replacement = if is_numeric_literal(&s1.rhs) {
+            let trimmed = s1.rhs.trim();
+            if trimmed.starts_with('-') || trimmed.starts_with('+') {
+                format!("({trimmed})")
+            } else {
+                trimmed.to_string()
+            }
+        } else if let Some(inline) = address_form(&s1.rhs, &list, v, s1.start) {
+            format!("({inline})")
+        } else {
+            continue;
+        };
+        candidates.push((v.to_string(), replacement, decl, (s1.start, s1.end), reads));
+    }
+    if candidates.is_empty() {
+        return None;
+    }
+    let inlined_names: Vec<&str> = candidates.iter().map(|(v, ..)| v.as_str()).collect();
+    let mut edits: Vec<Edit> = vec![];
+    for (v, repl, decl, stmt, reads) in &candidates {
+        // Skip if this replacement mentions another local being deleted in the same pass.
+        if inlined_names
+            .iter()
+            .any(|other| *other != v.as_str() && repl.split(|c: char| !is_id(c)).any(|w| w == *other))
+        {
+            continue;
+        }
+        edits.push((decl.0, decl.1, vec![]));
+        edits.push((stmt.0, stmt.1, vec![]));
+        for &h in reads {
+            edits.push((h, h + v.len(), cs(repl)));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort();
+    if !edits.windows(2).all(|w| w[0].1 <= w[1].0) {
+        return None;
+    }
+    let cand = edit(source, &edits);
+    (cand != source).then_some(cand)
+}
+
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
@@ -599,6 +832,21 @@ mod tests {
             got.iter().any(|t| !t.contains("__base_D_1")
                 && t.contains("err((&D_1))")
                 && t.contains("    s32 sp20;\ns32 t1;\ns32 t2;\n    s32 sp24;")),
+            "{got:#?}"
+        );
+    }
+
+    #[test]
+    fn folds_param_copy_dead_store_and_const_and_addr_locals_together() {
+        let src = "void f(u8 *arg0_in) {\n  u8 * arg0;\n    u8 *sp34;\n    f32 temp_fs1;\n    u8 *temp_a0;\n  arg0 = arg0_in;\n\n    temp_fs1 = 0.1f;\n    *(s8 *)((s8 *)arg0 + 0x968) = 1;\n    temp_a0 = arg0 + 0xC24;\n    sp34 = temp_a0;\n    g(temp_a0, 0x58, temp_fs1, 1.0f);\n    g(temp_a0, 0x51, temp_fs1, 1.0f);\n}\n";
+        let got = run(src);
+        assert!(
+            got.iter().any(|t| !t.contains("sp34")
+                && !t.contains("temp_fs1")
+                && !t.contains("temp_a0")
+                && !t.contains("u8 * arg0;")
+                && t.contains("g((arg0_in + 0xC24), 0x58, 0.1f, 1.0f);")
+                && t.contains("g((arg0_in + 0xC24), 0x51, 0.1f, 1.0f);")),
             "{got:#?}"
         );
     }
