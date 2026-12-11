@@ -4,7 +4,7 @@
 use super::cs;
 use super::csource::strip;
 use super::integer_repair_support::{edit, view, View, IDENT};
-use super::pattern_repairs::{finditer, group, py_int, re, re_m, slice, Edit};
+use super::pattern_repairs::{finditer, group, py_int, re, re_m, slice, span, Edit};
 use super::escape;
 use crate::scan::py_isspace;
 use std::collections::BTreeMap;
@@ -239,6 +239,81 @@ fn rewrite(source: &[char], part: &View, spans: &[Span], groups: &[Group], after
     Ok(if moved > 0 { Some(edits) } else { None })
 }
 
+/// Recover byte advances in generated drafts whose cursor already has the two-word Gfx type.
+/// The draft's temporary type scales its literal 8 again. Keep the original ordered writes,
+/// and only retype a temporary whose entire lifetime is one straight-line packet.
+fn typed_gfx_packet_edits(
+    part: &View, spans: &[Span], header: &[char], minimum: i128, roots: Option<&[Text]>,
+) -> Vec<Edit> {
+    let prefix = &part.clean[..part.opening];
+    let layout = re(r"\btypedef\s+union\s*\{\s*struct\s*\{\s*unsigned\s+int\s+w0\s*;\s*unsigned\s+int\s+w1\s*;\s*\}\s*words\s*;\s*long\s+long\s+\w+\s*;\s*\}\s*Gfx\s*;");
+    let field = re_m(r"^[ \t]*#\s*define[ \t]+M2C_FIELD\(expr,\s*type_ptr,\s*offset\)[ \t]+\(\*\(type_ptr\)\(\(s8\s*\*\)\(expr\)\s*\+\s*\(offset\)\)\)[ \t]*$");
+    let field_directive = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+M2C_FIELD\b");
+    let all_header = cat(&[header, &['\n'], prefix]);
+    if layout.search(&all_header, 0).is_none()
+        || field.search(&all_header, 0).is_none()
+        || field_directive.find_all(&all_header).len() != 1
+        // A pasted identifier can refer to the temporary without appearing in the source.
+        || re(r"##|%:%:|\?\?=\?\?=|\\\r?\n").search(&all_header, 0).is_some()
+        || re_m(r"^[ \t]*#[ \t]*(?:pragma\b|(?:define|undef)[ \t]+Gfx\b)")
+            .search(&all_header, 0).is_some()
+    {
+        return vec![];
+    }
+
+    let body = part.body();
+    let base = part.opening + 1;
+    let ident = re(IDENT);
+    let mut uses = BTreeMap::new();
+    for location in ident.find_all(&part.clean[..part.end]) {
+        *uses.entry(group(&part.clean, &location, 0)).or_insert(0usize) += 1;
+    }
+    for location in ident.find_all(header) {
+        *uses.entry(group(header, &location, 0)).or_insert(0usize) += 1;
+    }
+    let declarations = re_m(&format!(r"^[ \t]*(s32)\s*\*\s*({IDENT})\s*;"));
+    let mut declarations_at = BTreeMap::new();
+    for declaration in declarations.find_all(body) {
+        declarations_at.insert(group(body, &declaration, 2), span(&declaration, 1));
+    }
+    // An eligible cursor may be read, published or postincremented by the existing GBI macros.
+    // Any other function-body use leaves its binding or aliasing unclear.
+    let cursor_decl = re_m(&format!(r"^[ \t]*extern\s+Gfx\s*\*\s*({IDENT})\s*;"));
+    let mut edits = vec![];
+    for cursor in cursor_decl.find_all(prefix) {
+        let cursor = esc(group(prefix, &cursor, 1));
+        let cursor_word = re(&format!(r"\b{cursor}\b"));
+        let cursor_use = re(&format!(
+            r"\b(?:{IDENT}\s*=\s*{cursor}\s*;|{cursor}\s*=\s*{IDENT}\s*\+\s*8\s*;|{cursor}\s*\+\+)"
+        ));
+        if cursor_word.find_all(prefix).len() != 1
+            || cursor_word.find_all(body).len() != cursor_use.find_all(body).len()
+        {
+            continue;
+        }
+        let packet = re(&format!(
+            r"\b({IDENT})\s*=\s*{cursor}\s*;\s*{cursor}\s*=\s*({IDENT})\s*\+\s*(8)\s*;\s*M2C_FIELD\(\s*({IDENT})\s*,\s*(?:s32|u32)\s*\*\s*,\s*0\s*\)\s*=(?!=)[^;{{}}]+;\s*M2C_FIELD\(\s*({IDENT})\s*,\s*(?:s32|u32)\s*\*\s*,\s*4\s*\)\s*=(?!=)[^;{{}}]+;"
+        ));
+        for site in packet.find_all(body) {
+            let temp = group(body, &site, 1);
+            let site_start = site[0].unwrap();
+            if uses.get(temp) != Some(&5)
+                || spans.binary_search_by_key(&(base + site_start), |&(start, _)| start).is_err()
+                || [2, 4, 5].iter().any(|&index| group(body, &site, index) != temp)
+                || roots.is_some_and(|roots| !roots.iter().any(|root| root == temp))
+            {
+                continue;
+            }
+            let Some(&(start, end)) = declarations_at.get(temp) else { continue };
+            if end >= site_start { continue; }
+            let (advance, advance_end) = span(&site, 3);
+            edits.push((base + start, base + end, ch("Gfx")));
+            edits.push((base + advance, base + advance_end, ch("1")));
+        }
+    }
+    if (edits.len() / 2) as i128 >= minimum { edits } else { vec![] }
+}
+
 /// `variants(source, name, header='', minimum=2, roots=None)`; `Err`: keep the Python.
 pub fn variants(source: &[char], name: &[char], header: &[char], minimum: i128, roots: Option<&[Text]>) -> R<Vec<(String, Text)>> {
     let Some(part) = view(source, name) else { return Ok(vec![]) };
@@ -248,6 +323,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char], minimum: i128, 
     }
     let spans = statements(clean, part.opening + 1, part.end - 1);
     let mut result: Vec<(String, Text)> = vec![];
+    let typed = typed_gfx_packet_edits(&part, &spans, header, minimum, roots);
+    if !typed.is_empty() {
+        result.push((FAMILY.to_string(), edit(source, &typed)));
+    }
     let head = &clean[..part.opening];
     let records = records_of(head)?;
     let pointer_re = re_m(&format!(r"^[ \t]*extern\s+(void|char|s8|u8|s32|u32|int|unsigned)\s*\*\s*(?:volatile\s+)?({IDENT})\s*;"));
@@ -285,5 +364,61 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PACKETS: &str = r"
+#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
+typedef union { struct { unsigned int w0; unsigned int w1; } words; long long align; } Gfx;
+extern Gfx *cursor;
+void build(void) {
+    s32 *packetA;
+    s32 *packetB;
+    packetA = cursor;
+    cursor = packetA + 8;
+    M2C_FIELD(packetA, s32 *, 0) = 12;
+    M2C_FIELD(packetA, s32 *, 4) = 34;
+    packetB = cursor;
+    cursor = packetB + 8;
+    M2C_FIELD(packetB, u32 *, 0) = 56;
+    M2C_FIELD(packetB, u32 *, 4) = 78;
+}
+";
+
+    #[test]
+    fn corrects_gfx_packet_width_without_reordering() {
+        let children = variants(&ch(PACKETS), &ch("build"), &[], 2, None).unwrap();
+        assert_eq!(children.len(), 1);
+        assert_eq!(children[0].0, FAMILY);
+        let expected = PACKETS.replace("s32 *packet", "Gfx *packet").replace(" + 8;", " + 1;");
+        assert_eq!(st(&children[0].1), expected);
+    }
+
+    #[test]
+    fn rejects_unproven_gfx_packet_sites() {
+        for source in [
+            PACKETS.replace("M2C_FIELD(packetA, s32 *, 4) = 34;", ""),
+            PACKETS.replace("packetB = cursor;", "consume(packetA);\n    packetB = cursor;"),
+            PACKETS.replace("packetA = cursor;", "if (ready)\n        packetA = cursor;"),
+            PACKETS.replace("Gfx *cursor", "Gfx *volatile cursor"),
+            PACKETS.replace("void build(void)", "void build(Gfx *cursor)"),
+            PACKETS.replace("unsigned int w1;", "unsigned int pad; unsigned int w1;"),
+            PACKETS.replace("(offset)))", "(offset) * 2))"),
+        ] {
+            assert!(variants(&ch(&source), &ch("build"), &[], 2, None).unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn rejects_gfx_packet_uses_hidden_by_token_pasting() {
+        let source = format!(
+            "#define consumePacket(which) consume(packet ## which)\n{}",
+            PACKETS.replace("packetB = cursor;", "consumePacket(A);\n    packetB = cursor;")
+        );
+        assert!(variants(&ch(&source), &ch("build"), &[], 2, None).unwrap().is_empty());
     }
 }
