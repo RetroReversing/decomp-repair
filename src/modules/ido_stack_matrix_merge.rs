@@ -255,16 +255,70 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let body_text: String = source[part.opening + 1..part.end].iter().collect();
     let lines: Vec<&str> = body_text.split('\n').collect();
 
-    // Parse leading local declaration lines (skipping blank lines between declarations).
+    // Parse leading local declaration lines (skipping blank lines and multi-line struct/union decls).
     let mut decls: Vec<DeclLine> = vec![];
     let mut last_decl_line = 0usize;
-    for (idx, line) in lines.iter().enumerate() {
-        if line.trim().is_empty() {
+    let mut idx = 0usize;
+    while idx < lines.len() {
+        let line = lines[idx];
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            idx += 1;
+            continue;
+        }
+        if (trimmed.starts_with("struct ")
+            || trimmed.starts_with("struct{")
+            || trimmed.starts_with("union ")
+            || trimmed.starts_with("union{"))
+            && trimmed.contains('{')
+        {
+            let start_idx = idx;
+            let mut depth = 0i32;
+            let mut end_idx = None;
+            while idx < lines.len() {
+                for ch in lines[idx].chars() {
+                    if ch == '{' {
+                        depth += 1;
+                    } else if ch == '}' {
+                        depth -= 1;
+                    }
+                }
+                if depth == 0 && lines[idx].trim_end().ends_with(';') {
+                    end_idx = Some(idx);
+                    break;
+                }
+                idx += 1;
+            }
+            let Some(e) = end_idx else { break };
+            let raw = lines[start_idx..=e].join("\n");
+            let indent: String = lines[start_idx]
+                .chars()
+                .take_while(|c| *c == ' ' || *c == '\t')
+                .collect();
+            // If this is a frame struct with a hex-offset field like `fA0`, preserve its sp offset.
+            let field_off_re = re(r"\bf([0-9A-Fa-f]{2,3})\s*(?:\[|;)");
+            let raw_chars = cs(&raw);
+            let sp_off = finditer(&field_off_re, &raw_chars, 0, raw_chars.len())
+                .into_iter()
+                .filter_map(|m| usize::from_str_radix(&text(&raw_chars, m[2].unwrap(), m[3].unwrap()), 16).ok())
+                .min();
+            decls.push(DeclLine {
+                line_idx: start_idx,
+                indent,
+                raw,
+                sp_name: None,
+                sp_off,
+                elem_ty: None,
+                byte_size: Some(4),
+            });
+            last_decl_line = e;
+            idx = e + 1;
             continue;
         }
         if let Some(d) = parse_decl_line(idx, line) {
             last_decl_line = idx;
             decls.push(d);
+            idx += 1;
         } else {
             break;
         }
@@ -273,11 +327,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         return vec![];
     }
 
-    // Find a split 4x4 matrix pair: 48..60-byte `spLO` + 12-byte float `spHI` with `HI == LO + 0x30`.
+    // Find a split 4x4 matrix pair: 32..60-byte `spLO` (including shrunk `char spLO[0x28]`) +
+    // 12-byte float `spHI` with `HI == LO + 0x30`.
     let mut pair: Option<(usize, usize)> = None;
     for (i, d_lo) in decls.iter().enumerate() {
         let (Some(lo), Some(bsz_lo)) = (d_lo.sp_off, d_lo.byte_size) else { continue };
-        if !(0x30..0x40).contains(&bsz_lo) {
+        if !(0x20..0x40).contains(&bsz_lo) {
             continue;
         }
         for (j, d_hi) in decls.iter().enumerate() {
@@ -603,6 +658,44 @@ void f(u8 *arg0) {
         assert!(!v[0].contains("sp58"), "{}", v[0]);
         // Second child also sinks leading non-spXX scalars below sp28[16]
         assert!(v[1].contains("    f32 sp28[16];\n    s32 var_t0;\n    void *temp_v0;\n    u8 *temp_v1_2;"), "{}", v[1]);
+    }
+
+    #[test]
+    fn merges_shrunk_matrix_after_leading_frame_struct() {
+        let src = "\
+void f(void *arg0_in) {
+    struct {
+        s32 fA0;
+    } __repair_frame;
+    void *arg0;
+    f32 sp3C;
+    f32 sp40;
+    f32 sp44;
+    s32 sp48;
+    f32 sp90[2];
+    f32 sp7C[3];
+    f32 sp98[2];
+    char sp4C[0x28];
+    arg0 = arg0_in;
+
+    if (g(arg0, &__repair_frame, sp98, sp90) > 0) {
+        h(arg0, sp4C);
+        sp44 = sp7C[0];
+        sp40 = sp7C[1];
+        sp3C = sp7C[2];
+        id(sp4C);
+        sp7C[0] = sp44;
+        sp7C[1] = sp40;
+        sp7C[2] = sp3C;
+    }
+}
+";
+        let v = all(src, "f");
+        assert!(!v.is_empty(), "expected variants for shrunk char sp4C[0x28] after __repair_frame");
+        assert!(v[0].contains("    f32 sp4C[4][4];"), "{}", v[0]);
+        assert!(v[0].contains("sp44 = sp4C[3][0];"), "{}", v[0]);
+        assert!(v[0].contains("sp4C[3][2] = sp3C;"), "{}", v[0]);
+        assert!(!v[0].contains("sp7C"), "{}", v[0]);
     }
 
     #[test]
