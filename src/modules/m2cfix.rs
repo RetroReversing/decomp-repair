@@ -397,6 +397,71 @@ pub fn float_scalar_parameter(parameters: &[char]) -> bool {
     parameters.split(|&c| c == ',').any(|part| re.match_at(strip(part), 0).is_some())
 }
 
+/// A bare address passed as a complete argument keeps its address when
+/// spelled as decay of a byte-array label. Do not treat a parenthesized
+/// addend, subscripting, or a type/size operator as a call argument.
+fn bare_address_argument(clean: &[char], start: usize, end: usize) -> Option<usize> {
+    let amp = clean[..start].iter().rposition(|c| !c.is_whitespace())?;
+    if clean[amp] != '&'
+        || !matches!(clean[end..].iter().find(|c| !c.is_whitespace()), Some(',' | ')'))
+        || !matches!(clean[..amp].iter().rev().find(|c| !c.is_whitespace()), Some('(' | ','))
+    {
+        return None;
+    }
+    let mut depth = 0usize;
+    for i in (0..amp).rev() {
+        match clean[i] {
+            ')' | ']' => depth += 1,
+            '(' if depth == 0 => {
+                let lead = super::pattern_repairs::rstrip(&clean[..i]);
+                let function = lazy!(r"[A-Za-z_]\w*\Z", 0).search(lead, 0)?;
+                let name: String = lead[function[0].unwrap()..].iter().collect();
+                if matches!(name.as_str(), "if" | "while" | "for" | "switch" | "return" | "sizeof" | "_Alignof"
+                    | "__alignof__" | "typeof" | "__typeof__" | "_Generic" | "M2C_FIELD")
+                {
+                    return None;
+                }
+                return Some(amp);
+            }
+            '(' | '[' if depth != 0 => depth -= 1,
+            '{' | '}' | ';' if depth == 0 => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Only the old bare-argument spelling is eligible. Every use must agree
+/// before changing a scalar's declaration for the whole translation unit.
+fn byte_label_arguments(source: &[char]) -> Vec<char> {
+    let clean = blank(source);
+    let decl = lazy!(r"^extern[ \t]+(M2C_UNK|char)[ \t]+(D_\w+)(\[\])?[ \t]*;", MULTILINE);
+    let mut edits = Vec::new();
+    for hit in decl.find_all(&clean) {
+        let label = grp(&clean, &hit, 2).unwrap();
+        let already_array = grp(&clean, &hit, 1).unwrap() == cs("char").as_slice() && hit[6].is_some();
+        let scalar = grp(&clean, &hit, 1).unwrap() == cs("M2C_UNK").as_slice() && hit[6].is_none();
+        if !already_array && !scalar {
+            continue;
+        }
+        let references = rx(&[&cs(r"\b"), &escape(label), &cs(r"\b")], 0);
+        let start = hit[0].unwrap();
+        let end = hit[1].unwrap();
+        let uses: Vec<_> = references.find_all(&clean).into_iter()
+            .filter(|m| m[0].unwrap() < start || m[0].unwrap() >= end)
+            .map(|m| bare_address_argument(&clean, m[0].unwrap(), m[1].unwrap()))
+            .collect();
+        if scalar {
+            if uses.is_empty() || uses.iter().any(Option::is_none) {
+                continue;
+            }
+            edits.push((start, end, catv(&[&cs("extern char "), label, &cs("[];")])));
+        }
+        edits.extend(uses.into_iter().flatten().map(|at| (at, at + 1, vec![])));
+    }
+    super::integer_repair_support::edit(source, &edits)
+}
+
 /// `refine_draft(draft, name, asm)`: `draft` (m2c's C for `name`) with the usual mistakes undone, for MIPS GCC games;
 /// `Ok(None)` when the function's header can't be read. `hardware` and `typed_dereferences`: see the module doc.
 pub fn refine_draft(draft: &[char], name: &[char], asm: &[char],
@@ -426,15 +491,18 @@ pub fn refine_draft(draft: &[char], name: &[char], asm: &[char],
     for (label, ty) in &globals_ { decls.extend(cs(&format!("extern {ty} "))); decls.extend_from_slice(label); decls.extend(cs(";\n")); }
     decls.extend_from_slice(&body);
     body = decls;
-    body = sub_with(lazy!(r"extern M2C_UNK (D_\w+);", 0), &body, |t, m| catv(&[&cs("extern char "), grp(t, m, 1).unwrap(), &cs("[];")]));
-    let char_labels: Vec<Vec<char>> = lazy!(r"^extern char (D_\w+)\[\];", MULTILINE).find_all(&body).iter().map(|m| grp(&body, m, 1).unwrap().to_vec()).collect();
-    for label in &char_labels {
-        let re = rx(&[&cs(r"(^|[(,=+\-*/%<>!?:|^~{;]|\breturn)([ \t]*)&"), &escape(label), &cs(r"\b(?!\s*\[)")], MULTILINE);
-        body = sub_with(&re, &body, |t, m| catv(&[grp(t, m, 1).unwrap(), grp(t, m, 2).unwrap(), label]));
-    }
-    let f1 = rx(&[&cs(r"M2C_FIELD\(&(D_\w+), ([^,]+?) ?\*, ("), &cs(NUMBER), &cs(r")\)")], 0);
-    body = sub_with(&f1, &body, |t, m| catv(&[&cs("*("), grp(t, m, 2).unwrap(), &cs(" *)("), grp(t, m, 1).unwrap(), &cs(" + "), grp(t, m, 3).unwrap(), &cs(")")]));
-    body = sub_with(lazy!(r"&(D_\w+) \+ ", 0), &body, |t, m| catv(&[grp(t, m, 1).unwrap(), &cs(" + ")]));
+    body = byte_label_arguments(&body);
+    let byte_arrays: BTreeSet<Vec<char>> = lazy!(r"^extern[ \t]+char[ \t]+(D_\w+)\[\][ \t]*;", MULTILINE)
+        .find_all(&body).iter().map(|m| grp(&body, m, 1).unwrap().to_vec()).collect();
+    let field = rx(&[&cs(r"M2C_FIELD\(&(D_\w+), ([^,]+?) ?\*, ("), &cs(NUMBER), &cs(r")\)")], 0);
+    body = sub_with(&field, &body, |text, matched| {
+        let label = grp(text, matched, 1).unwrap();
+        if !byte_arrays.contains(label) {
+            return text[matched[0].unwrap()..matched[1].unwrap()].to_vec();
+        }
+        catv(&[&cs("*("), grp(text, matched, 2).unwrap(), &cs(" *)("), label, &cs(" + "),
+            grp(text, matched, 3).unwrap(), &cs(")")])
+    });
     let unproto = |t: &[char], m: &[Option<usize>]| -> Vec<char> {
         if float_scalar_parameter(grp(t, m, 2).unwrap()) { t[m[0].unwrap()..m[1].unwrap()].to_vec() } else { catv(&[grp(t, m, 1).unwrap(), &cs("();")]) }
     };
@@ -602,4 +670,46 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "m2cfix.stack_array" => rn(stack_array(&text(a[0]), &text(a[1]), boolean(a[2]))),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod address_scale_tests {
+    use super::*;
+
+    fn refined(body: &str) -> String {
+        let asm = cs("glabel func_80002000\njr $ra\nnop\nendlabel func_80002000\n");
+        let out = refine_draft(
+            &cs(body), &cs("func_80002000"), &asm,
+            &|_, _, _| None, &|source, _| Some(source.to_vec()),
+        ).unwrap().unwrap();
+        out.iter().collect()
+    }
+
+    #[test]
+    fn keeps_word_pointer_scale_for_both_operand_orders() {
+        for expression in ["(arg0 * 92) + &D_80001000", "&D_80001000 + (arg0 * 92)", "(arg0 * 92) + (&D_80001000)"] {
+            let draft = format!("extern M2C_UNK D_80001000;\nvoid func_80002000(s32 arg0) {{\n    use((s32)({expression}));\n}}\n");
+            let out = refined(&draft);
+            assert!(out.contains("extern s32 D_80001000;"), "{out}");
+            assert!(out.contains(expression), "{out}");
+        }
+    }
+
+    #[test]
+    fn a_bare_call_use_does_not_override_a_scaled_use_in_the_same_function() {
+        let draft = "extern M2C_UNK D_80001000;\nvoid func_80002000(s32 arg0) {\n    use(&D_80001000);\n    use(arg0 + (&D_80001000));\n}\n";
+        let out = refined(draft);
+        assert!(out.contains("extern s32 D_80001000;"));
+        assert!(out.contains("use(&D_80001000);"));
+        assert!(out.contains("arg0 + (&D_80001000)"));
+    }
+
+    #[test]
+    fn only_bare_arguments_use_byte_array_spelling() {
+        let draft = "extern M2C_UNK D_80001000;\nextern char D_80002000[];\nvoid func_80002000(s32 arg0) {\n    use(&D_80001000);\n    use(arg0 + (&D_80002000));\n}\n";
+        let out = refined(draft);
+        assert!(out.contains("extern char D_80001000[];"), "{out}");
+        assert!(out.contains("use(D_80001000);"), "{out}");
+        assert!(out.contains("arg0 + (&D_80002000)"), "{out}");
+    }
 }
