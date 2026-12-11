@@ -211,12 +211,24 @@ pub fn distribute(source: &[char], name: &[char]) -> R<Option<Text>> {
 
 /// `localize(source, name, header='')`.
 pub fn localize(source: &[char], name: &[char], header: &[char]) -> R<Vec<Text>> {
-    let Some((part, ds, _)) = context(source, name, header, false) else { return Ok(vec![]) };
+    let Some((part, ds, macros)) = context(source, name, header, false) else { return Ok(vec![]) };
+    let transfer = re(r"\bgoto\b|#");
+    let macro_hazard = re(r"\b(?:goto|case|default)\b|(?<!&)&(?!&)");
+    if transfer.search(part.body(), 0).is_some()
+        || macros.iter().any(|(_, _, body)| macro_hazard.search(body, 0).is_some())
+    {
+        return Ok(vec![]);
+    }
     let scopes = controls(&part);
     let mut options: Vec<(Decl, Vec<(usize, usize)>)> = vec![];
     'decls: for decl in &ds {
         let variable = decl.name(&part).to_vec();
         let hits = refs(&part, decl);
+        let spelling = esc(&variable);
+        let word = re(&format!(r"\b{spelling}\b"));
+        if word.find_all(part.body()).len() != hits.len() + 1 {
+            continue;
+        }
         let flow = flow_of(source, name, Some(std::slice::from_ref(decl)))?;
         let Some(flow) = flow else { continue };
         if hits.is_empty() || !initialized(&flow, &variable) { continue; }
@@ -235,6 +247,19 @@ pub fn localize(source: &[char], name: &[char], header: &[char]) -> R<Vec<Text>>
         let mut spans: Vec<(usize, usize)> = groups.iter().map(|g| g.0).collect();
         spans.sort();
         if spans.windows(2).any(|w| w[0].1 >= w[1].0) { continue; }
+        // Every new local starts indeterminate. An earlier sibling's definition
+        // cannot initialize it, and case dispatch can skip the first statement.
+        let starts_with_definition = re(&format!(r"\s*{spelling}\s*=(?!=)([^;{{}}]+);"));
+        let case_label = re(r"\b(?:case|default)\b");
+        if !spans.iter().all(|&(start, end)| {
+            let scope = &part.clean[start + 1..end];
+            case_label.search(scope, 0).is_none()
+                && starts_with_definition.match_at(scope, 0).is_some_and(|m| {
+                    word.search(group(scope, &m, 1), 0).is_none()
+                })
+        }) {
+            continue;
+        }
         options.push((decl.clone(), spans));
     }
     let top: Vec<&(Decl, Vec<(usize, usize)>)> = options.iter().take(3).collect();
@@ -336,5 +361,62 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Err(()) => "ni".into(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_a_pointer_shared_across_a_goto_join() {
+        let source = cs("void f(int flag, int *left, int *right) {
+    int *p;
+    if (flag) {
+        p = left;
+join:
+        use(*p);
+    } else {
+        p = right;
+        goto join;
+    }
+}");
+        assert!(localize(&source, &cs("f"), &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn keeps_a_pointer_live_across_consecutive_branches() {
+        let source = cs("void f(int flag, int *left, int *right) {
+    int *p;
+    if (flag) {
+        p = left;
+    } else {
+        p = right;
+    }
+    if (*left) {
+        use(*p);
+    }
+}");
+        assert!(localize(&source, &cs("f"), &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn splits_pointer_branches_with_independent_definitions() {
+        let source = cs("void f(int flag, int *left, int *right) {
+    int *p;
+    if (flag) {
+        p = left;
+        use(*p);
+    } else {
+        p = right;
+        use(*p);
+    }
+}");
+        let children = localize(&source, &cs("f"), &[]).unwrap();
+        assert_eq!(children.len(), 1);
+        let child: String = children[0].iter().collect();
+        assert_eq!(child.matches("int *p;").count(), 2);
+        assert!(child.contains("if (flag) {\nint *p;"));
+        assert!(child.contains("else {\nint *p;"));
     }
 }
