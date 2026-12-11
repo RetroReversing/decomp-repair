@@ -1,10 +1,11 @@
 //! Rust-only repair: strip a spurious `*` dereference on a `__base_D_...` pointer offset.
 //!
-//! When m2c or a prior rewrite produces `var = (*__base_D_801D4780) + 0x400;`, GCC emits an extra
-//! load (`lh $v1, ($v0)`) instead of byte-offset pointer addition `(char *)__base_D_801D4780 + 0x400`
-//! (exact 0-score match on A Bug's Life `func_80012488`).
-use super::integer_repair_support::{edit, view, IDENT};
+//! An integer pointee plus a literal offset is an integer expression. For a
+//! byte-pointer initializer, offer the alternative that offsets the base
+//! address. Keep real pointer loads and compound assignments intact.
+use super::integer_repair_support::{edit, view, IDENT, NUMBER};
 use super::pattern_repairs::{finditer, group, re};
+use super::csource::find;
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -30,19 +31,29 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     };
     let clean = &part.clean;
 
-    let pat = re(&format!(r"\(\s*\*\s*(__base_{IDENT})\s*\)\s*\+"));
+    let Some((start, _)) = find(source, name) else { return vec![] };
+    let pat = re(&format!(
+        r"\b(char|s8|u8)\s*\*\s*{IDENT}\s*=\s*(\(\s*\*\s*(__base_{IDENT})\s*\)\s*\+)\s*{NUMBER}\s*;"
+    ));
     let mut out = vec![];
-    let mut seen = std::collections::HashSet::new();
 
     for m in finditer(&pat, clean, part.opening, part.end) {
-        let base = to_string(group(clean, &m, 1));
-        let cand = edit(
-            source,
-            &[(m[0].unwrap(), m[1].unwrap(), cs(&format!("(char *){base} +")))],
-        );
-        if cand != source && seen.insert(cand.clone()) {
-            out.push((cs(FAMILY), cand));
+        let base = to_string(group(clean, &m, 3));
+        let declaration = re(&format!(
+            r"\b((?:{IDENT}[ \t]+)*{IDENT})\s*(\*+)\s*{base}\s*(?=[=;,)\[])"
+        ));
+        let declarations = finditer(&declaration, clean, start, part.end);
+        let [decl] = declarations.as_slice() else { continue };
+        if decl[0].unwrap() >= m[0].unwrap()
+            || group(clean, decl, 2) != ['*']
+            || !matches!(to_string(group(clean, decl, 1)).as_str(), "s8" | "u8" | "s16" | "u16" | "s32" | "u32" | "char" | "short" | "int")
+        {
+            continue;
         }
+        let destination_type = to_string(group(clean, &m, 1));
+        out.push((cs(FAMILY), edit(source, &[(
+            m[4].unwrap(), m[5].unwrap(), cs(&format!("({destination_type} *){base} +")),
+        )])));
     }
 
     out
@@ -71,4 +82,39 @@ mod tests {
         let res = variants(&src, &cs("func"));
         assert!(res.iter().any(|(_, t)| to_string(t).contains("(char *)__base_D_1 + 0x400;")));
     }
+    #[test]
+    fn compound_update_preserves_the_indirect_store() {
+        let src = cs("void f(u16 *__base_counter, int delta) {
+    (*__base_counter) += delta;
+}
+");
+        assert!(variants(&src, &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn preserves_a_pointer_loaded_through_a_pointer_to_pointer() {
+        let src = cs("void f(char **__base_slot) {
+    char *p = (*__base_slot) + 4;
+    use(p);
+}
+");
+        assert!(variants(&src, &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn preserves_integer_reads_and_handles_a_local_base() {
+        let src = cs("void f(void) {
+    s16 *__base_table = &table;
+    int count = (*__base_table) + 8;
+    u8 *p = (*__base_table) + 4;
+    consume(p, count);
+}
+");
+        let children = variants(&src, &cs("f"));
+        assert_eq!(children.len(), 1);
+        let result = to_string(&children[0].1);
+        assert!(result.contains("int count = (*__base_table) + 8;"));
+        assert!(result.contains("u8 *p = (u8 *)__base_table + 4;"));
+    }
+
 }
