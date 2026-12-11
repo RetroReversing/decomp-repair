@@ -65,6 +65,24 @@ fn leading_ws(t: &[char]) -> usize {
     t.iter().take_while(|&&c| py_isspace(c)).count()
 }
 
+/// An initializer inserted inside a branch cannot serve uses after that
+/// branch. A later case or statement label can also bypass a use-site set.
+fn covers_uses(body: &[char], at: usize, last_use: usize) -> bool {
+    let mut blocks = Vec::new();
+    for (i, &c) in body[..at].iter().enumerate() {
+        match c {
+            '{' => blocks.push(i),
+            '}' => { blocks.pop(); }
+            _ => {}
+        }
+    }
+    let Some(open) = blocks.last().copied() else { return false };
+    if !close(body, open, '{', '}').is_some_and(|end| last_use < end) {
+        return false;
+    }
+    !super::arm_flow_kit::has_label(body, at, last_use)
+}
+
 fn use_site(body: &[char], first: usize, last_use: usize) -> Option<(usize, Option<usize>)> {
     let mut at = first + leading_ws(slice_from(body, first));
     let labels = re(r"(?:(?:case\b[^:;{}?]*|default|[A-Za-z_]\w*)\s*:\s*)+").match_at(body, at);
@@ -72,12 +90,12 @@ fn use_site(body: &[char], first: usize, last_use: usize) -> Option<(usize, Opti
         at = l[1].unwrap();
     }
     if re(r"else\b").match_at(slice_from(body, at), 0).is_none() {
-        return Some((at, None));
+        return covers_uses(body, at, last_use).then_some((at, None));
     }
     at += 4;
     at += leading_ws(slice_from(body, at));
     let end = else_statement_end(body, at)?;
-    if last_use >= end { None } else { Some((at, Some(end))) }
+    (last_use < end && covers_uses(body, at, last_use)).then_some((at, Some(end)))
 }
 
 struct Use {
@@ -345,5 +363,33 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn children(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &[]).unwrap().into_iter().map(|(_, t)| st(&t)).collect()
+    }
+
+    #[test]
+    fn only_hoists_before_both_branches() {
+        let src = "extern char records[];\nvoid f(s32 flag, s32 slot) {\n    if (flag) {\n        read(records + slot);\n    } else {\n        write(records + slot);\n    }\n}\n";
+        let out = children(src);
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("__base_records = records;\n    if (flag)"));
+        assert!(out[0].contains("write(__base_records + slot);"));
+    }
+
+    #[test]
+    fn permits_a_shared_branch_but_rejects_a_later_entry_label() {
+        let src = "extern char records[];\nvoid f(s32 flag, s32 slot) {\n    if (flag) {\n        read(records + slot);\n        write(records + slot);\n    }\n}\n";
+        assert!(children(src).iter().any(|c| c.contains("if (flag) {\n        __base_records = records;")));
+        let labelled = src.replace("        write", "    entry:\n        write").replace("    if (flag)", "    if (slot) goto entry;\n    if (flag)");
+        let out = children(&labelled);
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("__base_records = records;\n    if (slot) goto entry;"));
     }
 }
