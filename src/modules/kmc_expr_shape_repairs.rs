@@ -43,7 +43,6 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         "bitwise_or_zero_stage_swap",
         "define_addr_to_extern_array",
         "nested_if_and_chain",
-        "nonvoid_bare_return",
         "param_tail_copy_split",
         "param_copy_local_elim",
         "indexed_struct_array_addu_flip",
@@ -1717,56 +1716,6 @@ fn run_nested_if_and_chain(
     }
 }
 
-// 22. nonvoid_bare_return: `return var;` -> `return;` in non-void functions
-fn run_nonvoid_bare_return(
-    source: &[char],
-    stmts: &[(usize, usize)],
-    out: &mut Vec<(Vec<char>, Vec<char>)>,
-    seen: &mut HashSet<String>,
-) {
-    let mut count = 0;
-    for &(st, en) in stmts {
-        if count >= PER_FAMILY_LIMIT {
-            break;
-        }
-        let raw = text(&source[st..en]);
-        let trimmed = raw.trim();
-        let Some(rest) = trimmed.strip_prefix("return ") else {
-            continue;
-        };
-        let Some(expr) = rest.strip_suffix(';').map(|x| x.trim()) else {
-            continue;
-        };
-        if is_ident(expr) {
-            push_unique(
-                out,
-                seen,
-                "nonvoid_bare_return",
-                replace_span(source, st, en, "return;"),
-                &mut count,
-            );
-        } else if let Some(inner) = expr
-            .strip_prefix('(')
-            .and_then(|x| x.strip_suffix(") - 0x100"))
-        {
-            if let Some(eq_pos) = inner.find('=') {
-                let dst = inner[..eq_pos].trim();
-                let val = inner[eq_pos + 1..].trim();
-                if val == "0xFF" && !dst.is_empty() {
-                    let rep = format!("{dst} = -1; return;");
-                    push_unique(
-                        out,
-                        seen,
-                        "nonvoid_bare_return",
-                        replace_span(source, st, en, &rep),
-                        &mut count,
-                    );
-                }
-            }
-        }
-    }
-}
-
 // 23. param_tail_copy_split: copy `argN` into `s32 __p_tail = argN;` at function entry and use `__p_tail` in a late `if` block
 fn run_param_tail_copy_split(
     source: &[char],
@@ -2175,7 +2124,6 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     run_signed_bias_shift_to_div(&v.source, &stmts, &mut out, &mut seen);
     run_bitwise_or_zero_stage_swap(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
     run_nested_if_and_chain(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
-    run_nonvoid_bare_return(&v.source, &stmts, &mut out, &mut seen);
     run_param_tail_copy_split(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
     run_param_copy_local_elim(&v.source, body_start, body_end, &stmts, &mut out, &mut seen);
     run_indexed_struct_array_addu_flip(&v.source, &stmts, &mut out, &mut seen);
@@ -2384,11 +2332,15 @@ mod tests {
     }
 
     #[test]
-    fn nonvoid_bare_return_drops_return_expr() {
-        let src = "s32 f(s32 v) {\n    return v;\n}\n";
-        let out = by_family(src, "nonvoid_bare_return");
-        assert_eq!(out.len(), 1);
-        assert!(out[0].contains("return;"));
+    fn keeps_nonvoid_return_values_and_their_side_effects() {
+        let input = [
+            "s32 f(s32 v) {\n    return v;\n}\n",
+            "s32 f(u8 *dst) {\n    return (*dst = 0xFF) - 0x100;\n}\n",
+        ];
+        for src in input {
+            let proposals = variants(&cs(src), &cs("f"));
+            assert!(proposals.iter().all(|(_, child)| !text(child).contains("return;")));
+        }
     }
 
     #[test]
