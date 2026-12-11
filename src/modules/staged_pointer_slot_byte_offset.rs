@@ -5,7 +5,7 @@ use super::call_lifetime_repairs::block_path;
 use super::csource::blank;
 use super::integer_repair_support::{edit, locals_for, view, View, IDENT};
 use super::jutil::named;
-use super::pattern_repairs::{re, re_m, span};
+use super::pattern_repairs::{close, re, re_m, span};
 use super::target_guarded_record_byte_offset::{assembly_lines, plain_alias};
 use super::{cs, RustRepairMeta};
 
@@ -84,7 +84,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], f
         return vec![];
     }
 
-    let body = part.body();
+    let Some(end) = close(&part.clean, part.opening, '{', '}') else { return vec![] };
+    let body = &part.clean[part.opening + 1..end - 1];
     let snippets = [
         (false, r"(?P<table>@I)\s*\[\s*(?P=index)\s*\+\+\s*\]\s*=\s*(?P<record>@I)\s*;"),
         (true, concat!(
