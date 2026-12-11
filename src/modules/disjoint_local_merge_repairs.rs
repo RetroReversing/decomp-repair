@@ -1,7 +1,9 @@
 //! disjoint_local_merge_repairs.py: two locals of one type whose lives never overlap, written as one variable. Complete.
+use super::csource::code_only;
 use super::integer_repair_support::{address_taken, locals_for, view, Decl, View, IDENT};
 use super::line_scan::{apply, lines, loops};
-use super::pattern_repairs::{group, re, rstrip, slice, slice_from, span, Edit};
+use super::pattern_repairs::{close_paren, group, re, rstrip, slice, slice_from, span, Edit};
+use super::statement_scope_weight::statement_end;
 use super::wave3_m_util::finditer;
 use super::{cs, escape};
 use std::collections::HashMap;
@@ -126,6 +128,25 @@ enum Kind {
     Width,
 }
 
+/// A top-tested loop can read its header again after the last textual use there.
+fn top_tested_ranges(part: &View) -> Vec<(usize, usize, usize)> {
+    let clean = code_only(&part.clean);
+    let start = part.opening + 1;
+    let end = part.end - 1;
+    re(r"\b(?:for|while)\s*\(").find_all(slice(&clean, start, end))
+        .into_iter()
+        .map(|matched| {
+            let head = start + matched[0].unwrap();
+            let paren = start + matched[1].unwrap() - 1;
+            let head_end = close_paren(&clean, paren).filter(|&p| p <= end).unwrap_or(end);
+            // If the nested statement cannot be read, keep the header's values live to the end.
+            let loop_end = statement_end(&clean, head_end, end).ok().flatten()
+                .filter(|&p| p <= end).unwrap_or(end);
+            (head, head_end, loop_end)
+        })
+        .collect()
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let mut decls = locals_for(&part);
@@ -136,12 +157,20 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     }
     let body = lines(&part, source);
     let spans: Vec<(usize, usize)> = loops(&body).iter().map(|&(d, _, _, w)| (body[d].start, body[w].end)).collect();
+    let top_tested = top_tested_ranges(&part);
     let mut usage: HashMap<Text, (usize, usize)> = HashMap::new();
+    let mut live_through_loop: HashMap<Text, usize> = HashMap::new();
     for d in &decls {
         let n = d.name(&part);
         let hits = re(&format!(r"(?<![\w.>]){}\b", esc(n))).find_all(slice(&part.clean, d.end, part.end));
         if let (Some(f), Some(l)) = (hits.first(), hits.last()) {
             usage.insert(n.to_vec(), (d.end + f[0].unwrap(), d.end + l[0].unwrap()));
+            let loop_end = top_tested.iter().filter(|&&(head, head_end, _)| {
+                hits.iter().any(|hit| (head..head_end).contains(&(d.end + hit[0].unwrap())))
+            }).map(|&(_, _, loop_end)| loop_end).max();
+            if let Some(loop_end) = loop_end {
+                live_through_loop.insert(n.to_vec(), loop_end);
+            }
         }
     }
     struct Ranked<'a> {
@@ -165,6 +194,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             }
             let (Some(ua), Some(ub)) = (usage.get(a), usage.get(b)) else { continue };
             if ua.1 >= ub.0 {
+                continue;
+            }
+            if live_through_loop.get(a).is_some_and(|&loop_end| ub.0 < loop_end) {
                 continue;
             }
             if spans.iter().any(|&(s, e)| s <= ua.1 && ub.0 <= e) && !(assigned_first(&part, a, early.end) && assigned_first(&part, b, late.end)) {
@@ -237,6 +269,34 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_replacing_a_loop_header_counter_with_a_body_value() {
+        for loop_ in [
+            "for (i = 0; i < n; i++) {\n        x = 7;\n        use(x);\n    }",
+            "for (i = 0; i < n; i++) {\n        use(i);\n        x = 7;\n        use(x);\n    }",
+            "for (i = 0; i < n; i++)\n        use(x = 7);",
+            "for (i = 0; i < n; i++)\n        if (n) {\n            x = 7;\n            use(x);\n        }",
+            "i = 0;\n    while (i++ < n) {\n        x = 7;\n        use(x);\n    }",
+        ] {
+            let source = cs(&format!("void f(s16 n) {{\n    s16 i;\n    s16 x;\n    {loop_}\n}}"));
+            assert!(variants(&source, &cs("f")).is_empty());
+        }
+    }
+
+    #[test]
+    fn allows_a_value_after_the_loop_to_reuse_its_counter() {
+        let source = cs("void f(s16 n) {\n    s16 i;\n    s16 x;\n    for (i = 0; i < n; i++)\n        use(n);\n    x = 7;\n    use(x);\n}");
+        let children = variants(&source, &cs("f"));
+        assert!(children.iter().any(|(family, source)| {
+            family == FAMILY && source.iter().collect::<String>().contains("i = 7;\n    use(i);")
+        }));
+    }
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
