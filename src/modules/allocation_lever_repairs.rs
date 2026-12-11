@@ -3,13 +3,12 @@
 //! `field_store_swaps(source, name)`; `None`: Python raises (`int(offset, 0)` of a leading-zero decimal offset).
 use super::csource::{blank, find};
 use super::pattern_repairs::{close, close_paren, re, re_m};
+use super::statement_slide::{effects, Key as Dependency};
 use super::wave3_m_util::{finditer, fullmatch, grp, int0, rstrip, strip};
 use super::cs;
 use crate::scan::operator_cuts;
-use std::collections::BTreeSet;
 
 type Text = Vec<char>;
-type Caps = Vec<Option<usize>>;
 
 const FAMILY: &str = "allocation_lever";
 const COMMUTATIVE: &str = "+*&|^";
@@ -91,8 +90,33 @@ fn swaps(expr: &[char]) -> Vec<Text> {
     out
 }
 
-fn names(text: &[char]) -> BTreeSet<Text> {
-    re(&format!(r"(?<![\w.>]){IDENT}")).find_all(text).iter().map(|m| text[m[0].unwrap()..m[1].unwrap()].to_vec()).collect()
+fn writes_in_expression(value: &[char]) -> bool {
+    re(r"\+\+|--|(?:<<|>>)=|(?<![=!<>])=(?!=)").search(value, 0).is_some()
+}
+
+fn independent_scalar_assignments(first: &[char], second: &[char]) -> bool {
+    let assign = assign_re();
+    let identifier = cs(IDENT);
+    for statement in [first, second] {
+        let Some(m) = assign.match_at(statement, 0) else { return false };
+        if fullmatch(&[&identifier], 0, strip(grp(statement, &m, 1).unwrap())).is_none() {
+            return false;
+        }
+        let rhs = grp(statement, &m, 3).unwrap();
+        if writes_in_expression(rhs) || re(r"\)\s*\(").search(rhs, 0).is_some() {
+            return false;
+        }
+    }
+    let (Ok(Some((first_writes, first_reads))), Ok(Some((second_writes, second_reads)))) =
+        (effects(first), effects(second))
+    else { return false };
+    // Indirect field identities do not prove independence across pointer bases.
+    if first_reads.iter().chain(&second_reads).any(|key| !matches!(key, Dependency::V(_))) {
+        return false;
+    }
+    first_writes.is_disjoint(&second_writes)
+        && first_writes.is_disjoint(&second_reads)
+        && second_writes.is_disjoint(&first_reads)
 }
 
 #[derive(PartialEq)]
@@ -200,7 +224,7 @@ pub fn field_store_swaps(source: &[char], name: &[char]) -> Option<Vec<(Text, Te
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let Some((clean, statements, decl)) = statements_of(source, name) else { return Some(vec![]) };
     let mut result: Vec<Text> = vec![];
-    let mut emit = |text: Text, result: &mut Vec<Text>| {
+    let emit = |text: Text, result: &mut Vec<Text>| {
         if text != source && !result.contains(&text) && result.len() < LIMIT {
             result.push(text);
         }
@@ -214,6 +238,9 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         let body = sl(source, m.body.0, m.body.1);
         let Some(a) = assign.match_at(body, 0) else { continue };
         let rhs = grp(body, &a, 3).unwrap();
+        if writes_in_expression(rhs) {
+            continue;
+        }
         let rhs_start = a[6].unwrap();
         for sw in swaps(rhs) {
             emit(t(&[sl(source, 0, m.body.0), sl(body, 0, rhs_start), &sw, &cs(";"), sl(source, m.body.1, source.len())]), &mut result);
@@ -233,25 +260,19 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
             }
         }
     }
-    let call = re(&format!(r"{IDENT}\s*\("));
-    for k in 0..statements.len().saturating_sub(1) {
-        let (first, second) = (&statements[k], &statements[k + 1]);
-        if decl[k] || decl[k + 1] || !strip(sl(&clean, first.end, second.start)).is_empty() {
-            continue;
+    let ordered_accesses = re(r"\b(?:volatile|_Atomic|asm|__asm|__asm__)\b").search(&clean, 0).is_some();
+    if !ordered_accesses {
+        for k in 0..statements.len().saturating_sub(1) {
+            let (first, second) = (&statements[k], &statements[k + 1]);
+            if decl[k] || decl[k + 1] || !strip(sl(&clean, first.end, second.start)).is_empty() {
+                continue;
+            }
+            let first_stmt = strip(sl(&clean, first.body.0, first.body.1));
+            let second_stmt = strip(sl(&clean, second.body.0, second.body.1));
+            if independent_scalar_assignments(first_stmt, second_stmt) {
+                emit(pair_swapped(source, first, second), &mut result);
+            }
         }
-        let (fb, sb) = (sl(&clean, first.body.0, first.body.1), sl(&clean, second.body.0, second.body.1));
-        let (fs, ss) = (strip(fb), strip(sb));
-        let (a, b): (Option<Caps>, Option<Caps>) = (assign.match_at(fs, 0), assign.match_at(ss, 0));
-        let (Some(a), Some(b)) = (a, b) else { continue };
-        if call.search(&t(&[fb, sb]), 0).is_some() {
-            continue;
-        }
-        let (wa, wb) = (names(grp(fs, &a, 1).unwrap()), names(grp(ss, &b, 1).unwrap()));
-        let (na, nb) = (names(sb), names(fb));
-        if wa.intersection(&na).next().is_some() || wb.intersection(&nb).next().is_some() {
-            continue;
-        }
-        emit(pair_swapped(source, first, second), &mut result);
     }
     let decls: Vec<&Stmt> = statements.iter().zip(&decl).filter(|(_, &d)| d).map(|(s, _)| s).collect();
     for m in decls.iter().skip(1) {
@@ -280,5 +301,60 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "allocation_lever_repairs.variants" => Some(out(variants(&text(a[0]), &text(a[1])))),
         "allocation_lever_repairs.field_store_swaps" => Some(out(field_store_swaps(&text(a[0]), &text(a[1])))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn children(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).unwrap().into_iter()
+            .map(|(_, text)| text.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn pointer_captures_keep_their_slot_order() {
+        let source = r#"
+void f(Command *cursor) {
+    Command *first;
+    Command *second;
+
+    first = cursor++;
+    second = cursor++;
+    (first)->word = 5;
+    (second)->word = 7;
+}
+"#;
+        assert!(children(source).iter().all(|s| {
+            s.contains("first = cursor++;\n    second = cursor++;")
+                && s.contains("(first)->word = 5;\n    (second)->word = 7;")
+        }));
+    }
+
+    #[test]
+    fn prefix_postfix_and_nested_writes_block_statement_swaps() {
+        for rhs in ["++cursor", "cursor--", "(cursor = next)", "(cursor += 1)", "(cursor <<= 1)"] {
+            let first = format!("first = {rhs};");
+            let second = "second = cursor;";
+            let source = format!("void f(int cursor, int next) {{\n    int first;\n    int second;\n    {first}\n    {second}\n}}");
+            let children = children(&source);
+            assert!(!children.is_empty());
+            assert!(children.iter().all(|s| s.contains(&format!("{first}\n    {second}"))), "{rhs}");
+        }
+    }
+
+    #[test]
+    fn keeps_independent_scalar_swaps_and_preserves_observable_order() {
+        let source = "void f(int *ptr) {\n    int a;\n    int b;\n    a = 1;\n    b = 2;\n}\n";
+        assert!(children(source).iter().any(|s| s.contains("b = 2;\n    a = 1;")));
+        for (source, reversed) in [
+            (source.replace("int a;", "volatile int a;"), "b = 2;\n    a = 1;"),
+            (source.replace("b = 2;", "b = *ptr;"), "b = *ptr;\n    a = 1;"),
+            (source.replace("a = 1;", "*ptr = 1;"), "b = 2;\n    *ptr = 1;"),
+            (source.replace("b = 2;", "b = a + 2;"), "b = a + 2;\n    a = 1;"),
+        ] {
+            assert!(children(&source).iter().all(|s| !s.contains(reversed)), "{source}");
+        }
     }
 }
