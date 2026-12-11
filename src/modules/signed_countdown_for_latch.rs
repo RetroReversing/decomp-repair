@@ -70,7 +70,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         return vec![];
     };
     let clean = &part.clean;
-    let Some(statements) = units(clean, part.opening + 1, part.end - 1) else {
+    let Some(function_end) = matching(clean, part.opening) else {
+        return vec![];
+    };
+    let Some(statements) = units(clean, part.opening + 1, function_end) else {
         return vec![];
     };
     if re(r"\b(?:goto|case|default)\b")
