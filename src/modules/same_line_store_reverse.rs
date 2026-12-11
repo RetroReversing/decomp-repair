@@ -13,7 +13,7 @@
 //! the 30s) was exact for all twelve.
 //!
 //! Children: for each run of 2-4 adjacent `LHS = RHS;` lines at one indent, the run joined in source order and, when
-//! no right-hand side reads another statement's left-hand side (so the reversed program computes the same values),
+//! no value or destination address depends on another statement's assignment,
 //! joined in reverse order.
 use super::{cs, RustRepairMeta};
 
@@ -80,18 +80,43 @@ fn squash(s: &str) -> String {
     s.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
-/// Reversing is safe when no statement's right-hand side mentions another's left-hand side, no left-hand side is
-/// written twice and nothing calls a function (a call could read any of them).
+fn word_byte(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || c == b'_'
+}
+
+/// Match an assigned expression without treating a short identifier as part
+/// of a longer one. Punctuation can still introduce an address dependency.
+fn mentions(expression: &str, target: &str) -> bool {
+    let bytes = expression.as_bytes();
+    expression.match_indices(target).any(|(start, _)| {
+        let end = start + target.len();
+        (start == 0 || !word_byte(target.as_bytes()[0]) || !word_byte(bytes[start - 1]))
+            && (end == bytes.len() || !word_byte(target.as_bytes()[target.len() - 1]) || !word_byte(bytes[end]))
+    })
+}
+
+fn assigned_expression(lvalue: &str) -> &str {
+    let bare = lvalue.trim_start_matches('(').trim_end_matches(')');
+    if !bare.is_empty() && bare.bytes().all(word_byte) {
+        bare
+    } else {
+        lvalue
+    }
+}
+
+/// Reversing must also preserve the computations that locate each write.
+/// A pointer or an index on the left of `=` can still be a read.
 fn reversible(run: &[(String, String, String)]) -> bool {
-    let lhs: Vec<String> = run.iter().map(|(_, l, _)| squash(l)).collect();
+    let lhs: Vec<_> = run.iter().map(|(_, l, _)| squash(l)).collect();
     for (i, l) in lhs.iter().enumerate() {
-        if lhs[i + 1..].contains(l) {
+        let target = assigned_expression(l);
+        if lhs.iter().enumerate().any(|(j, other)| i != j && mentions(other, target)) {
             return false;
         }
     }
     run.iter().all(|(_, _, r)| {
         let r = squash(r);
-        !lhs.iter().any(|l| r.contains(l.as_str())) && !looks_like_call(&r)
+        !lhs.iter().any(|l| mentions(&r, assigned_expression(l))) && !looks_like_call(&r)
     })
 }
 
@@ -176,6 +201,20 @@ mod tests {
         let out = kids(src);
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("p[0] = 1; p[1] = p[0] + 2;"));
+    }
+
+    #[test]
+    fn preserves_the_assignment_before_an_address_use() {
+        let src = "void f(void *base, int off) {\n    void *held;\n    (held) = base;\n    M2C_FIELD((off + held), int *, 4) = 0;\n}\n";
+        let out = kids(src);
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("(held) = base; M2C_FIELD((off + held), int *, 4) = 0;"));
+    }
+
+    #[test]
+    fn similar_names_do_not_create_a_dependency() {
+        let src = "void f(int *row, int offset) {\n    int off;\n    off = 3;\n    row[offset] = 1;\n}\n";
+        assert!(kids(src).iter().any(|c| c.contains("row[offset] = 1; off = 3;")));
     }
 
     #[test]
