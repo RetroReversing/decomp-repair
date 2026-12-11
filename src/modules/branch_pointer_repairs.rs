@@ -6,10 +6,11 @@ use super::call_lifetime_repairs::block_path;
 use super::integer_repair_support::{edit, locals_for, refs, split_args, view, Decl, IDENT};
 use super::local_flow;
 use super::pattern_repairs::{close, close_paren, group, re, re_m, rstrip, slice, span};
-use super::pointer_pair_repairs::{context, initialized};
+use super::pointer_pair_repairs::{context, initialized, Macros};
 use super::wave3_m_util::{fullmatch, strip};
 use super::{cs, escape};
 use crate::scan::py_isspace;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Text = Vec<char>;
 type R<T> = Result<T, ()>;
@@ -209,14 +210,34 @@ pub fn distribute(source: &[char], name: &[char]) -> R<Option<Text>> {
     Ok(Some(edit(source, &edits)))
 }
 
+fn has_unsafe_macro(body: &[char], macros: &Macros) -> bool {
+    let bodies: BTreeMap<&[char], &[char]> = macros.iter()
+        .map(|(name, _, body)| (name.as_slice(), body.as_slice()))
+        .collect();
+    let hazard = re(r"\b(?:goto|case|default)\b|(?<!&)&(?!&)");
+    let identifier = re(IDENT);
+    let mut todo = vec![body];
+    let mut seen = BTreeSet::new();
+    while let Some(text) = todo.pop() {
+        for m in identifier.find_all(text) {
+            let name = group(text, &m, 0);
+            if let Some(&expansion) = bodies.get(name) {
+                if seen.insert(name) {
+                    if hazard.search(expansion, 0).is_some() {
+                        return true;
+                    }
+                    todo.push(expansion);
+                }
+            }
+        }
+    }
+    false
+}
+
 /// `localize(source, name, header='')`.
 pub fn localize(source: &[char], name: &[char], header: &[char]) -> R<Vec<Text>> {
     let Some((part, ds, macros)) = context(source, name, header, false) else { return Ok(vec![]) };
-    let transfer = re(r"\bgoto\b|#");
-    let macro_hazard = re(r"\b(?:goto|case|default)\b|(?<!&)&(?!&)");
-    if transfer.search(part.body(), 0).is_some()
-        || macros.iter().any(|(_, _, body)| macro_hazard.search(body, 0).is_some())
-    {
+    if re(r"\bgoto\b|#").search(part.body(), 0).is_some() || has_unsafe_macro(part.body(), &macros) {
         return Ok(vec![]);
     }
     let scopes = controls(&part);
@@ -401,6 +422,23 @@ join:
     }
     if (*left) {
         use(*p);
+    }
+}");
+        assert!(localize(&source, &cs("f"), &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn keeps_pointer_storage_when_a_nested_macro_exposes_its_address() {
+        let source = cs("#define ADDRESS(x) save(&(x))
+#define ESCAPE(x) ADDRESS(x)
+void f(int flag, int *left, int *right) {
+    int *p;
+    if (flag) {
+        p = left;
+        ESCAPE(p);
+    } else {
+        p = right;
+        ESCAPE(p);
     }
 }");
         assert!(localize(&source, &cs("f"), &[]).unwrap().is_empty());
