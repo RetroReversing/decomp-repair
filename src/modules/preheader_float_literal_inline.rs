@@ -1,0 +1,257 @@
+//! Float constants m2c named after the registers the compiler hoisted them into, written back as literals inside the
+//! loop that reads them:
+//!
+//! ```c
+//! b = 10.0f;            // m2c: the preheader's `lwc1 $f23` / `lwc1 $f24`
+//! t2 = 0.2f;
+//! do { ... e = b - s * 20.0f; ... y -= v.y * t2; ... } while (...);
+//! ```
+//!
+//! is `e = 10.0f - s * 20.0f; ... y -= v.y * 0.2f;`. As assignments above the loop the two loads come first, in the
+//! order written; as literals in the body they are loop.c's movables, hoisted in the order the body first uses them, so
+//! a constant the compiler makes itself in the body (the 2^31 of a float-to-unsigned conversion) can go ahead of them.
+//! The order of those loads is also the order of the overlay's literal pool, so a wrong order costs every pool row, not
+//! only the registers: a 1003-instruction SN GCC 2.8.1 ring effect was exact once both of its preheader constants were
+//! written in the loop, and neither alone moved it (both are offered as one child).
+//!
+//! A candidate is an `f32`/`float` local assigned once, from a float literal, as a statement before a `do`/`while`/`for`
+//! whose body holds every read of it (none between the assignment and the loop, never address-taken).
+use super::integer_repair_support::{edit, view, IDENT};
+use super::pattern_repairs::{close, close_paren, re, Edit};
+use super::{cs, escape, RustRepairMeta};
+
+type Text = Vec<char>;
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "preheader_float_literal_inline",
+    families: &["preheader_float_literal_inline"],
+    needs: &["source", "name"],
+    order: 159,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+const FAMILY: &str = "preheader_float_literal_inline";
+const LITERAL: &str = r"-?(?:[0-9]+\.[0-9]*|\.[0-9]+|[0-9]+(?=[eE]))(?:[eE][-+]?[0-9]+)?[fF]?";
+const LIMIT: usize = 6;
+
+fn st(t: &[char]) -> String {
+    t.iter().collect()
+}
+
+fn esc(t: &[char]) -> String {
+    st(&escape(t))
+}
+
+/// `(start, end)` of every loop in `clean[from..to]`, the whole statement (`do { } while ( );`, `while ( ) { }`,
+/// `for ( ) { }`).
+fn loops(clean: &[char], from: usize, to: usize) -> Vec<(usize, usize)> {
+    let mut out = vec![];
+    for m in re(r"\b(do|while|for)\b").find_all(&clean[..to]) {
+        let start = m[0].unwrap();
+        if start < from {
+            continue;
+        }
+        let word: String = clean[m[2].unwrap()..m[3].unwrap()].iter().collect();
+        let mut at = m[1].unwrap();
+        if word != "do" {
+            // a `while` that ends a `do` is not a loop of its own
+            let before: String = clean[from..start].iter().rev().skip_while(|c| c.is_whitespace()).take(1).collect();
+            let Some(open) = re(r"\s*\(").match_at(clean, at) else { continue };
+            let Some(close_at) = close_paren(clean, open[1].unwrap() - 1) else { continue };
+            if word == "while" && before == "}" && re(r"\s*;").match_at(clean, close_at).is_some() {
+                continue;
+            }
+            at = close_at;
+        }
+        let Some(brace) = re(r"\s*\{").match_at(clean, at) else { continue };
+        let Some(end) = close(clean, brace[1].unwrap() - 1, '{', '}') else { continue };
+        let end = if word == "do" {
+            let Some(tail) = re(r"\s*while\s*\(").match_at(clean, end) else { continue };
+            let Some(c) = close_paren(clean, tail[1].unwrap() - 1) else { continue };
+            match re(r"\s*;").match_at(clean, c) {
+                Some(s) => s[1].unwrap(),
+                None => continue,
+            }
+        } else {
+            end
+        };
+        if end <= to {
+            out.push((start, end));
+        }
+    }
+    out
+}
+
+struct Site {
+    statement: (usize, usize),
+    /// The `{` of the block the assignment sits in: constants set together in one block are offered together.
+    block: usize,
+    reads: Vec<(usize, usize)>,
+    literal: Text,
+    loop_: (usize, usize),
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let (from, to) = (part.opening + 1, part.end.saturating_sub(1).min(clean.len()));
+    let all_loops = loops(clean, from, to);
+    if all_loops.is_empty() {
+        return vec![];
+    }
+    let body = &clean[from..to];
+    let decl = re(&format!(r"(?:^|(?<=[;{{}}]))\s*(?:f32|float)\s+({IDENT})\s*;"));
+    let mut sites: Vec<Site> = vec![];
+    for d in decl.find_all(body) {
+        let local = body[d[2].unwrap()..d[3].unwrap()].to_vec();
+        let n = esc(&local);
+        if re(&format!(r"&\s*(?:\(\s*)*{n}\b")).search(body, 0).is_some() {
+            continue;
+        }
+        let writes = re(&format!(
+            r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)"
+        ))
+        .find_all(body);
+        if writes.len() != 1 {
+            continue;
+        }
+        let assign = re(&format!(r"(?<![\w.>]){n}\s*=\s*({LITERAL})\s*;"));
+        let Some(a) = assign.match_at(body, writes[0][0].unwrap()) else { continue };
+        let line_start = body[..a[0].unwrap()].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+        if !body[line_start..a[0].unwrap()].iter().all(|c| c.is_whitespace()) {
+            continue;
+        }
+        let stmt_end = a[1].unwrap();
+        let statement = if body.get(stmt_end) == Some(&'\n') { (line_start, stmt_end + 1) } else { (a[0].unwrap(), stmt_end) };
+        let literal = body[a[2].unwrap()..a[3].unwrap()].to_vec();
+        let uses: Vec<(usize, usize)> = re(&format!(r"(?<![\w.>])\b{n}\b"))
+            .find_all(body)
+            .iter()
+            .map(|m| (m[0].unwrap(), m[1].unwrap()))
+            .filter(|&(s, _)| s != d[2].unwrap() && s != a[0].unwrap())
+            .collect();
+        if uses.is_empty() {
+            continue;
+        }
+        // the first loop after the assignment holds every read
+        let Some(&lp) = all_loops.iter().filter(|(s, _)| from + stmt_end <= *s).min_by_key(|(s, _)| *s) else { continue };
+        if !uses.iter().all(|&(s, e)| lp.0 <= from + s && from + e <= lp.1) {
+            continue;
+        }
+        let mut depth = 0i32;
+        let mut block = from;
+        for k in (0..a[0].unwrap()).rev() {
+            match body[k] {
+                '}' => depth += 1,
+                '{' if depth == 0 => {
+                    block = from + k;
+                    break;
+                }
+                '{' => depth -= 1,
+                _ => {}
+            }
+        }
+        sites.push(Site {
+            statement: (from + statement.0, from + statement.1),
+            block,
+            reads: uses.iter().map(|&(s, e)| (from + s, from + e)).collect(),
+            literal,
+            loop_: lp,
+        });
+    }
+    if sites.is_empty() {
+        return vec![];
+    }
+    let edits_of = |s: &Site| -> Vec<Edit> {
+        let lit = if s.literal.first() == Some(&'-') { cs(&format!("({})", st(&s.literal))) } else { s.literal.clone() };
+        let mut e: Vec<Edit> = vec![(s.statement.0, s.statement.1, vec![])];
+        e.extend(s.reads.iter().map(|&(a, b)| (a, b, lit.clone())));
+        e
+    };
+    let mut out: Vec<(Text, Text)> = vec![];
+    let mut push = |edits: Vec<Edit>| {
+        let text = edit(source, &edits);
+        if text != source && !out.iter().any(|(_, t)| *t == text) {
+            out.push((cs(FAMILY), text));
+        }
+    };
+    let mut groups: Vec<((usize, usize), usize)> = vec![];
+    for s in &sites {
+        if !groups.contains(&(s.loop_, s.block)) {
+            groups.push((s.loop_, s.block));
+        }
+    }
+    for g in &groups {
+        let members: Vec<&Site> = sites.iter().filter(|s| (s.loop_, s.block) == *g).collect();
+        if members.len() > 1 {
+            push(members.iter().flat_map(|s| edits_of(s)).collect());
+        }
+    }
+    for s in sites.iter().take(LIMIT) {
+        push(edits_of(s));
+    }
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "preheader_float_literal_inline.variants" => {
+            let v = variants(&text(a[0]), &text(a[1]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    const RING: &str = "void f(f32 *v, s32 n) {\n    f32 b;\n    f32 t2;\n    f32 e;\n    s32 i;\n    i = 0;\n    if (n != 0)\n    {\n        b = 10.0f;\n        t2 = 0.2f;\n        do\n        {\n            e = b - v[i] * 20.0f;\n            v[i] = e - b;\n            v[i + 1] -= v[i] * t2;\n            i++;\n        }\n        while (i < n);\n    }\n}\n";
+
+    #[test]
+    fn both_constants_in_one_child_first() {
+        let out = run(RING);
+        assert_eq!(out.len(), 3, "{out:?}");
+        let both = &out[0];
+        assert!(!both.contains("b = 10.0f;") && !both.contains("t2 = 0.2f;"), "{both}");
+        assert!(both.contains("e = 10.0f - v[i] * 20.0f;"), "{both}");
+        assert!(both.contains("v[i] = e - 10.0f;"), "{both}");
+        assert!(both.contains("v[i + 1] -= v[i] * 0.2f;"), "{both}");
+        assert!(out[1].contains("t2 = 0.2f;") && out[1].contains("e = 10.0f - v[i]"));
+        assert!(out[2].contains("b = 10.0f;") && out[2].contains("* 0.2f;"));
+    }
+
+    #[test]
+    fn keeps_locals_read_outside_the_loop_or_written_twice() {
+        let outside = RING.replace("    }\n}\n", "    }\n    v[0] = b;\n}\n");
+        let out = run(&outside);
+        assert!(out.iter().all(|t| t.contains("b = 10.0f;")), "{out:?}");
+        let twice = RING.replace("            i++;\n", "            i++;\n            t2 = 0.3f;\n");
+        let out = run(&twice);
+        assert!(out.iter().all(|t| t.contains("t2 = 0.2f;")), "{out:?}");
+        let addressed = RING.replace("            i++;\n", "            i++;\n            g(&b);\n");
+        assert!(run(&addressed).iter().all(|t| t.contains("b = 10.0f;")));
+    }
+
+    #[test]
+    fn outer_block_constant_is_its_own_child() {
+        let src = RING.replace("    i = 0;\n", "    i = 0;\n    c = 5.0f;\n").replace("    f32 e;\n", "    f32 e;\n    f32 c;\n").replace("v[i] = e - b;", "v[i] = e - b - c;");
+        let out = run(&src);
+        assert!(out[0].contains("c = 5.0f;") && !out[0].contains("b = 10.0f;") && !out[0].contains("t2 = 0.2f;"), "{out:?}");
+        assert!(out.iter().any(|t| !t.contains("c = 5.0f;") && t.contains("b = 10.0f;")));
+    }
+
+    #[test]
+    fn no_loop_no_children() {
+        assert!(run("void f(f32 *v) {\n    f32 b;\n    b = 1.5f;\n    v[0] = b;\n}\n").is_empty());
+    }
+}
