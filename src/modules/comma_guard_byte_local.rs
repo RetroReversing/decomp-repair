@@ -38,8 +38,10 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
     let mut context = blank(header);
     context.push('\n');
     context.extend_from_slice(&part.clean[..offset]);
-    // Token pasting or includes can hide references to the local.
-    if re_m(r"##|^\s*#\s*include\b").search(&context, 0).is_some() {
+    // Only built-in comparisons guarantee a 0/1 result. Includes, token
+    // pasting, and joined lines can hide overloads or references to the local.
+    let obscured = re_m(r"\boperator\b|##|\\\r?\n|^\s*#\s*include\b");
+    if obscured.search(&context, 0).is_some() || obscured.search(&part.clean, 0).is_some() {
         return vec![];
     }
     let locals = locals_for(&part);
@@ -114,6 +116,14 @@ mod tests {
             variants(&cs(SOURCE), &cs("f"), &[]),
             vec![(cs(FAMILY), cs(&SOURCE.replace("s32 ready;", "u8 ready;")))]
         );
+    }
+
+    #[test]
+    fn skips_visible_cpp_overloads() {
+        let declaration = "Result operator>(Value, int);";
+        let appended = format!("{SOURCE}\n{declaration}\n");
+        assert!(variants(&cs(&appended), &cs("f"), &[]).is_empty());
+        assert!(variants(&cs(SOURCE), &cs("f"), &cs(declaration)).is_empty());
     }
 
     #[test]
