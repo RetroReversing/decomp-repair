@@ -327,7 +327,12 @@ fn reorder_declarations(cand: &[char], name: &[char]) -> Vec<Vec<char>> {
         while e < part.end && cand[e] != '\n' {
             e += 1;
         }
-        if line.search(slice(cand, pos, e), 0).is_none() {
+        let span = slice(cand, pos, e);
+        if span.iter().all(|c| c.is_whitespace()) {
+            pos = e + 1;
+            continue;
+        }
+        if line.search(span, 0).is_none() {
             break;
         }
         lines.push((pos, e));
@@ -445,9 +450,17 @@ fn declared_loose(clean: &[char], w: &str, from: usize, to: usize) -> bool {
     rx.search(slice(clean, from, to), 0).is_some()
 }
 
-/// `base + CONST` (a cast and `*`s allowed) whose identifiers are only types or names the function never assigns.
+/// `base + CONST` (a cast and `*`s allowed) or `&SYMBOL`, whose identifiers are only types or names the function
+/// never assigns.
 fn address_form(rhs: &str, list: &[Assign], v: &str, at: usize) -> Option<String> {
     let t = rhs.trim();
+    if let Some(sym) = t.strip_prefix('&') {
+        let sym = sym.trim();
+        if is_ident(sym) && sym != v {
+            return Some(format!("&{sym}"));
+        }
+        return None;
+    }
     let split = t.rfind(['+', '-'])?;
     let konst = t[split + 1..].trim();
     let is_const = konst.strip_prefix("0x").map(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_hexdigit())).unwrap_or(!konst.is_empty() && konst.chars().all(|c| c.is_ascii_digit()));
@@ -576,6 +589,18 @@ mod tests {
         let both = &got[0];
         assert!(!both.contains("temp_a1") && !both.contains("temp_s1") && both.contains("k(sp30, (arg0 + 0x88));"), "{both}");
         assert!(got.iter().any(|t| t.contains("    u8 sp3F;\n    void *sp30;\n") && !t.contains("temp_s1")), "{got:?}");
+    }
+
+    #[test]
+    fn inlines_symbol_address_local_and_reorders_across_blank_lines() {
+        let src = "void f(void) {\n    s32 *__base_D_1;\n    s32 sp24;\n    s32 sp20;\n\n\ns32 t1;\ns32 t2;\n\n    sp20 = g0;\n    if (sp20 == 0) {\n        __base_D_1 = &D_1;\n        do { err(__base_D_1); } while (0);\n        return;\n    }\n    sp24 = sp20;\n    t1 = a();\n    if (b() == t1) {\n        t2 = sp24 + 0x10;\n        sp24 = t2;\n        c(t2);\n        d(t2);\n    }\n}\n";
+        let got = run(src);
+        assert!(
+            got.iter().any(|t| !t.contains("__base_D_1")
+                && t.contains("err((&D_1))")
+                && t.contains("    s32 sp20;\ns32 t1;\ns32 t2;\n    s32 sp24;")),
+            "{got:#?}"
+        );
     }
 
     #[test]
