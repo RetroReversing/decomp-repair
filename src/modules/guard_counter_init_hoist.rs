@@ -49,7 +49,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             continue;
         }
         let tail = slice(clean, brace + 1, part.end);
-        let Some(first) = re(&format!(r"\s*({IDENT})\s*=\s*0\s*;")).match_at(tail, 0) else { continue };
+        // The block may open with plain declarations (`u8 *base; u8 *m;`) before the counter's reset: a 319-instruction
+        // N64 loader (SN GCC 2.7.2) had its table loop's `i = 0;` there, and only the reset above the guard let the
+        // guard's `bltz` take `move $a2,$zero` into its delay slot as the target does (170 -> 160).
+        let Some(first) = re(&format!(
+            r"(?:\s*(?!(?:return|goto|break|continue|case|else|do)\b)(?:{IDENT}\s+)+\**\s*{IDENT}\s*;)*\s*({IDENT})\s*=\s*0\s*;"
+        ))
+        .match_at(tail, 0) else { continue };
         let counter = group(tail, &first, 1).to_vec();
         let cn: String = escape(&counter).iter().collect();
         let Some(declared) = re(&format!(r"(?m)^(\s*)(?:register\s+)?({WIDE})\s+{cn}\s*;")).search(body, 0) else { continue };
@@ -92,5 +98,29 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn st(t: &[char]) -> String {
+        t.iter().collect()
+    }
+
+    #[test]
+    fn hoists_a_reset_after_the_blocks_declarations() {
+        let src = "void f(void) {\n    s32 i;\n    if (t->count >= 0) {\n        u8 *base;\n        u8 *m;\n        i = 0;\n        m = p;\n        for (; i <= t->count; i++) {\n            g(m, i);\n        }\n    }\n}\n";
+        let res = variants(&cs(src), &cs("f"));
+        assert!(!res.is_empty(), "{res:?}");
+        let child = st(&res[0].1);
+        assert!(child.contains("    i = 0;\n    if (t->count >= 0) {\n        u8 *base;\n        u8 *m;\n        \n        m = p;"), "{child}");
+    }
+
+    #[test]
+    fn leaves_a_reset_after_another_statement() {
+        let src = "void f(void) {\n    s32 i;\n    if (t->count >= 0) {\n        u8 *m;\n        m = p;\n        i = 0;\n        for (; i <= t->count; i++) {\n            g(m, i);\n        }\n    }\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
     }
 }
