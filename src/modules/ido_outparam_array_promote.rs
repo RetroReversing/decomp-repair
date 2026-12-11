@@ -268,11 +268,83 @@ fn parse_assign_line(line: &str) -> Option<(&str, &str)> {
     Some((lhs, rhs))
 }
 
+/// Parse a single-line `do { lhs = rhs; } while (0);` assignment.
+fn parse_do_while_assign(line: &str) -> Option<(&str, &str)> {
+    let t = line.trim();
+    let rest = t.strip_prefix("do")?.trim_start();
+    let rest = rest.strip_prefix('{')?;
+    let brace = rest.rfind('}')?;
+    let tail = rest[brace + 1..].trim();
+    if tail != "while (0);" && tail != "while(0);" {
+        return None;
+    }
+    parse_assign_line(rest[..brace].trim())
+}
+
+/// Parse `<any_lhs> = <ident>;` where `<any_lhs>` may be a deref/field store like `(*(s32 *)...)`.
+fn parse_store_of_ident(line: &str, ident: &str) -> Option<String> {
+    let t = line.trim();
+    if !t.ends_with(';') {
+        return None;
+    }
+    let inner = &t[..t.len() - 1];
+    let bytes = inner.as_bytes();
+    let mut depth = 0i32;
+    let mut eq_idx = None;
+    for (i, &b) in bytes.iter().enumerate() {
+        match b {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth -= 1,
+            b'=' if depth == 0 => {
+                let prev = if i > 0 { bytes[i - 1] } else { b' ' };
+                let next = bytes.get(i + 1).copied().unwrap_or(b' ');
+                if next == b'=' || b"=!<>+-*/%&|^".contains(&prev) {
+                    continue;
+                }
+                eq_idx = Some(i);
+                break;
+            }
+            _ => {}
+        }
+    }
+    let eq = eq_idx?;
+    let lhs = inner[..eq].trim();
+    let rhs = inner[eq + 1..].trim();
+    if rhs == ident && !lhs.is_empty() && find_ident_positions(lhs, ident).is_empty() {
+        Some(lhs.to_string())
+    } else {
+        None
+    }
+}
+
+/// True when `rhs` is a pure `ident + CONST` expression whose base `ident` is never written in `code`.
+fn pure_ident_plus_const(rhs: &str, code: &str) -> Option<String> {
+    let rhs_stripped = rhs
+        .trim()
+        .trim_start_matches('(')
+        .trim_end_matches(')')
+        .trim();
+    let (a, b) = rhs_stripped.split_once('+')?;
+    let a = a.trim();
+    let b = b.trim();
+    if is_ident(a)
+        && !b.is_empty()
+        && (b.starts_with("0x")
+            || b.starts_with("0X")
+            || b.chars().all(|c| c.is_ascii_digit()))
+        && count_writes(code, a) == 0
+    {
+        Some(rhs_stripped.to_string())
+    } else {
+        None
+    }
+}
+
 /// Count how many times `ident` appears as the LHS of an assignment or `++`/`--` in `code`.
 fn count_writes(code: &str, ident: &str) -> usize {
     let mut count = 0;
     for line in code.lines() {
-        if let Some((lhs, _)) = parse_assign_line(line) {
+        if let Some((lhs, _)) = parse_assign_line(line).or_else(|| parse_do_while_assign(line)) {
             if lhs == ident {
                 count += 1;
             }
@@ -611,6 +683,201 @@ fn clean_ido_locals(
         }
     }
 
+    if inline_multi_use_temps {
+        // 5b. Inline multi-write spill locals whose every write is a straight-line pure
+        //     `ident + CONST` expression (e.g. m2c's reused `sp24 = arg0 + 0x1A4; ... sp24 = arg0 + 0x364;`).
+        let multi_candidates: Vec<String> = local_types.keys().cloned().collect();
+        for name in multi_candidates {
+            if removed_decls.contains(&name)
+                || keep_names.contains(&name)
+                || count_writes(&code, &name) < 2
+            {
+                continue;
+            }
+            // Must never be address-taken.
+            if code.contains(&format!("&{}", name)) {
+                continue;
+            }
+            let lines: Vec<String> = code.split_inclusive('\n').map(|s| s.to_string()).collect();
+            let mut depth = 0i32;
+            let mut active_expr: Option<String> = None;
+            let mut ok = true;
+            let mut rebuilt = String::with_capacity(code.len());
+            for l in &lines {
+                if let Some((lhs, rhs)) = parse_assign_line(l) {
+                    if lhs == name {
+                        if depth != 0 {
+                            ok = false;
+                            break;
+                        }
+                        if let Some(expr) = pure_ident_plus_const(rhs, &code) {
+                            active_expr = Some(expr);
+                            continue;
+                        } else {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+                let uses = find_ident_positions(l, &name);
+                if !uses.is_empty() {
+                    if let Some(ref expr) = active_expr {
+                        // Guard against compound/increment writes like `sp24 += ...` or `sp24++`.
+                        if l.contains(&format!("{}++", name))
+                            || l.contains(&format!("{}--", name))
+                            || l.contains(&format!("{} +=", name))
+                            || l.contains(&format!("{} -=", name))
+                        {
+                            ok = false;
+                            break;
+                        }
+                        rebuilt.push_str(&replace_ident(l, &name, expr));
+                    } else {
+                        ok = false;
+                        break;
+                    }
+                } else {
+                    rebuilt.push_str(l);
+                }
+                for ch in l.chars() {
+                    if ch == '{' {
+                        depth += 1;
+                    } else if ch == '}' {
+                        depth -= 1;
+                    }
+                }
+            }
+            if ok && find_ident_positions(&rebuilt, &name).is_empty() {
+                code = rebuilt;
+                removed_decls.insert(name.clone());
+                local_types.remove(&name);
+            }
+        }
+
+        // 5c. Fold `tmp = rhs; STORE = tmp; if (tmp <op> ...)` -> `if ((STORE = rhs) <op> ...)`
+        //     when `tmp` has no other uses.
+        loop {
+            let mut changed = false;
+            let lines: Vec<String> = code.split_inclusive('\n').map(|s| s.to_string()).collect();
+            for i in 0..lines.len() {
+                let Some((lhs, rhs)) = parse_assign_line(&lines[i]) else {
+                    continue;
+                };
+                if removed_decls.contains(lhs)
+                    || keep_names.contains(lhs)
+                    || !local_types.contains_key(lhs)
+                    || count_writes(&code, lhs) != 1
+                    || !find_ident_positions(rhs, lhs).is_empty()
+                {
+                    continue;
+                }
+                let mut j = i + 1;
+                while j < lines.len() && lines[j].trim().is_empty() {
+                    j += 1;
+                }
+                if j >= lines.len() {
+                    continue;
+                }
+                let Some(store_lhs) = parse_store_of_ident(&lines[j], lhs) else {
+                    continue;
+                };
+                let mut k = j + 1;
+                while k < lines.len() && lines[k].trim().is_empty() {
+                    k += 1;
+                }
+                if k >= lines.len() || !lines[k].trim_start().starts_with("if (") {
+                    continue;
+                }
+                if find_ident_positions(&lines[k], lhs).len() != 1 {
+                    continue;
+                }
+                let rest: String = lines[i + 1..].concat();
+                if find_ident_positions(&rest, lhs).len() != 2 {
+                    continue;
+                }
+                let lhs_name = lhs.to_string();
+                let replacement = format!("({} = {})", store_lhs, rhs);
+                let mut rebuilt = String::with_capacity(code.len());
+                for (idx, l) in lines.iter().enumerate() {
+                    if idx == i || idx == j {
+                        continue;
+                    } else if idx == k {
+                        rebuilt.push_str(&replace_ident(l, &lhs_name, &replacement));
+                    } else {
+                        rebuilt.push_str(l);
+                    }
+                }
+                if find_ident_positions(&rebuilt, &lhs_name).is_empty() {
+                    code = rebuilt;
+                    removed_decls.insert(lhs_name.clone());
+                    local_types.remove(&lhs_name);
+                    changed = true;
+                    break;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+
+        // 5d. Inline single-def `do { tmp = rhs; } while (0);` locals whose uses all appear on a
+        //     single nearby line (within 3 lines, with no calls between def and use), preserving
+        //     any `do { ... } while (0);` wrapper on the use line.
+        loop {
+            let mut changed = false;
+            let lines: Vec<String> = code.split_inclusive('\n').map(|s| s.to_string()).collect();
+            for i in 0..lines.len() {
+                let Some((lhs, rhs)) = parse_do_while_assign(&lines[i]) else {
+                    continue;
+                };
+                if removed_decls.contains(lhs)
+                    || keep_names.contains(lhs)
+                    || !local_types.contains_key(lhs)
+                    || count_writes(&code, lhs) != 1
+                    || !find_ident_positions(rhs, lhs).is_empty()
+                {
+                    continue;
+                }
+                let rest: String = lines[i + 1..].concat();
+                let rest_uses = find_ident_positions(&rest, lhs).len();
+                if rest_uses == 0 {
+                    continue;
+                }
+                let mut use_line = None;
+                let max_u = (i + 3).min(lines.len().saturating_sub(1));
+                for u in (i + 1)..=max_u {
+                    if find_ident_positions(&lines[u], lhs).len() == rest_uses {
+                        use_line = Some(u);
+                        break;
+                    }
+                }
+                let Some(u) = use_line else { continue };
+                let lhs_name = lhs.to_string();
+                let rhs_str = rhs.to_string();
+                let mut rebuilt = String::with_capacity(code.len());
+                for (idx, l) in lines.iter().enumerate() {
+                    if idx == i {
+                        continue;
+                    } else if idx == u {
+                        rebuilt.push_str(&replace_ident(l, &lhs_name, &rhs_str));
+                    } else {
+                        rebuilt.push_str(l);
+                    }
+                }
+                if find_ident_positions(&rebuilt, &lhs_name).is_empty() {
+                    code = rebuilt;
+                    removed_decls.insert(lhs_name.clone());
+                    local_types.remove(&lhs_name);
+                    changed = true;
+                    break;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+    }
+
     let final_decls: Vec<String> = decls
         .into_iter()
         .filter(|(d, _)| match d {
@@ -902,6 +1169,57 @@ void func_803169EC(s32 arg0_in, u8 arg1) {
         assert!(
             has_exact_shape,
             "expected promoted sp30[16], cleaned IDO locals, and swapped compare operand"
+        );
+    }
+
+    #[test]
+    fn promotes_sp30_and_cleans_multi_write_spill_store_if_and_do_while_temp() {
+        let src = "\
+void func_802BD30C(u8 *arg0) {
+    f32 sp30;
+    s32 __repair_unused_frame_0;
+    void *sp24;
+    s32 temp_v0;
+    void *temp_a0;
+    void *temp_v0_2;
+    void *temp_v1;
+
+    temp_v0 = func_8021BA90();
+    (*(s32 *)((s8 *)arg0 + 4)) = temp_v0;
+    if (temp_v0 == 0xFFFF) {
+        func_80231A24();
+    }
+    do { temp_v0_2 = (*(s32 **)((s8 *)arg0 + 0x27C)); } while (0);
+    temp_v1 = arg0 + 0x1A4;
+    (*(s32 **)((s8 *)arg0 + 0xC)) = temp_v1;
+    sp24 = temp_v1;
+    do { (*(s32 (**)(void *, s32))((s8 *)temp_v0_2 + 0x24))((*(s16 *)((s8 *)temp_v0_2 + 0x20)) + arg0 + 0x1A4, 1); } while (0);
+    func_802D2774(sp24, 1U);
+    math_mtx4Identity(&sp30);
+    temp_a0 = arg0 + 0x364;
+    sp24 = temp_a0;
+    func_802C49A0((arg0 + 0x364), 0x2E, &sp30, 5);
+    func_802C578C(sp24, 120.0f);
+}
+";
+        let res = variants(&cs(src), &cs("func_802BD30C"));
+        assert!(!res.is_empty());
+        let has_exact_shape = res.iter().any(|(_, cand)| {
+            let s: String = cand.iter().collect();
+            s.contains("f32 sp30[16];")
+                && !s.contains("__repair_unused_frame_")
+                && !s.contains("sp24")
+                && !s.contains("temp_v0")
+                && !s.contains("temp_a0")
+                && !s.contains("temp_v1")
+                && !s.contains("&sp30")
+                && s.contains("if (((*(s32 *)((s8 *)arg0 + 4)) = func_8021BA90()) == 0xFFFF)")
+                && s.contains("func_802D2774(arg0 + 0x1A4, 1U);")
+                && s.contains("func_802C578C(arg0 + 0x364, 120.0f);")
+        });
+        assert!(
+            has_exact_shape,
+            "expected sp30[16] with sp24, temp_v0, and temp_v0_2 eliminated"
         );
     }
 
