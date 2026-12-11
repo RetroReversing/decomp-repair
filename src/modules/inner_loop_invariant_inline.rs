@@ -1,17 +1,17 @@
 //! inner_loop_invariant_inline.py: a value m2c named once per outer pass because the inner loop only reads it, written
-//! where the inner loop uses it. Complete for every argument.
+//! where the inner loop uses it. Re-evaluation requires local, unescaped scalar operands.
 use super::cs;
 use super::csource::{strip, sub_with};
 use super::hoisted_invariant_inline::loops;
-use super::integer_repair_support::{edit, view, IDENT};
-use super::pattern_repairs::{finditer, group, re, re_m, slice, Edit};
+use super::integer_repair_support::{edit, plain_repair_view, IDENT};
+use super::pattern_repairs::{close_paren, finditer, group, re, re_m, slice, Edit};
 use super::wave3_m_util::fullmatch;
 
 type Text = Vec<char>;
 
 const FAMILY: &str = "inner_loop_invariant_inline";
 const LIMIT: usize = 6;
-const TYPES: [&str; 17] = ["s8", "u8", "s16", "u16", "s32", "u32", "f32", "f64", "int", "unsigned", "long", "short", "char", "signed", "float", "double", "sizeof"];
+const SCALAR: &str = r"(?:[su](?:8|16|32|64)|f(?:32|64)|(?:unsigned\s+|signed\s+)?(?:char|short|int|long)|unsigned|signed|float|double)";
 const CAST: &str = r"\(\s*(?:unsigned\s+|signed\s+)?(?:s8|u8|s16|u16|s32|u32|f32|f64|int|long|short|char|float|double)\s*\)";
 
 fn st(t: &[char]) -> String {
@@ -27,16 +27,38 @@ fn uncast(e: &[char]) -> Text {
 fn pure(expression: &[char]) -> bool {
     let text = uncast(expression);
     !(re(r"\w\s*\(|\+\+|--|(?<![=!<>])=(?!=)|\?|,|\[|\]|->|\.\D").search(&text, 0).is_some()
-        || re(r"(?:^|[(+\-*/%|^~<>!&])\s*&(?!&)").search(&text, 0).is_some())
+        || re(r"(?:^|[(+\-*/%|^~<>!&=])\s*(?:&(?!&)|\*)").search(&text, 0).is_some())
 }
 
 /// `_written(clean, name, start, end)`.
 fn written(clean: &[char], name: &str, start: usize, end: usize) -> bool {
     re(&format!(
-        r"(?<![\w.>]){name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>])(?:\+\+|--)\s*{name}\b|(?<![\w.>]){name}\s*(?:\+\+|--)|&\s*{name}\b"
+        r"(?<![\w.>]){name}\b(?:\s*\))*\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*(?:\(\s*)*{name}\b"
     ))
     .search(slice(clean, start, end), 0)
     .is_some()
+}
+
+/// Prove that names resolve to plain function storage. A declared global,
+/// an escaped stack slot or a pointer load can change through a loop call
+/// or an indirect store even without a textual assignment to the name.
+fn stable_scalar(operand: &str, body: &[char], parameters: &[char], before_assignment: usize) -> bool {
+    let decl = re(&format!(r"\b{SCALAR}\b\s*\**\s*{operand}\s*(?=[=;,\[])"));
+    let declarations = decl.find_all(body);
+    let parameter = re(&format!(r"(?:^|,)\s*(?:register\s+)?{SCALAR}\s+{operand}\s*(?=,|\Z)"));
+    let declared = match declarations.as_slice() {
+        [] => parameter.search(parameters, 0).is_some(),
+        [local] => {
+            let start = local[0].unwrap();
+            let prefix = &body[..start];
+            start < before_assignment
+                && prefix.iter().rev().find(|&&c| !crate::scan::py_isspace(c)).is_none_or(|&c| c == ';')
+                && prefix.iter().fold(0i32, |depth, &c| depth + (c == '{') as i32 - (c == '}') as i32) == 0
+                && re(&format!(r"^{SCALAR}\s+{operand}\s*(?=[=;])")).match_at(&body[start..], 0).is_some()
+        }
+        _ => false,
+    };
+    declared && !re(&format!(r"&\s*(?:\(\s*)*{operand}\b")).search(body, 0).is_some()
 }
 
 struct Site {
@@ -51,8 +73,16 @@ struct Site {
 
 /// `variants(source, name, header='')`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
-    let Some(part) = view(source, name) else { return vec![] };
+    variants_with_header(source, name, &[])
+}
+
+fn variants_with_header(source: &[char], name: &[char], header: &[char]) -> Vec<(String, Text)> {
+    let Some(part) = plain_repair_view(source, name, header) else { return vec![] };
     let (clean, opening, end) = (&part.clean, part.opening, part.end);
+    let body = part.body();
+    let signature = re(&format!(r"\b{}\s*\(([^(){{}}]*)\)\s*\{{", st(name)));
+    let Some(sig) = signature.search(&clean[..opening + 1], 0) else { return vec![] };
+    let parameters = group(clean, &sig, 1);
     let lps = loops(clean, opening + 1, end);
     let plain = re(&format!(r"({IDENT})\s*=(?!=)\s*([^;{{}}]+);"));
     let mut sites: Vec<Site> = vec![];
@@ -85,8 +115,16 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if reads.iter().any(|r| !(lp.0 < hb + r.0 && hb + r.0 < lp.1)) || re(&format!(r"\b{l}\b")).search(slice(clean, hb, lp.0), 0).is_some() {
             continue;
         }
-        let operands: Vec<Text> = re(IDENT).find_all(&uncast(&expression)).iter().map(|m| group(&uncast(&expression), m, 0).to_vec()).filter(|n| !TYPES.contains(&st(n).as_str())).collect();
-        if operands.contains(&local) || operands.iter().any(|n| written(clean, &st(n), hb, lp.1)) {
+        let uncast_value = uncast(&expression);
+        let operands = re(&format!(r"(?<!\w){IDENT}")).find_all(&uncast_value);
+        // A do-while test can write an operand on the back edge.
+        let loop_end = re(r"\s*while\s*\(").match_at(clean, lp.1 + 1)
+            .and_then(|m| close_paren(clean, m[1].unwrap() - 1)).unwrap_or(lp.1);
+        if operands.iter().any(|m| {
+            let n = st(group(&uncast_value, m, 0));
+            n == l || !stable_scalar(&n, body, parameters, ha - opening - 1)
+                || written(clean, &n, hb, loop_end)
+        }) {
             continue;
         }
         sites.push(Site { a: ha, b: hb, local, declaration: (decl[0].unwrap(), decl[1].unwrap()), reads, expression, lp });
@@ -151,9 +189,57 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "inner_loop_invariant_inline.variants" => {
-            let r = variants(&text(a[0]), &text(a[1]));
+            let header = a.get(2).map_or_else(Vec::new, |value| text(value));
+            let r = variants_with_header(&text(a[0]), &text(a[1]), &header);
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = "extern s32 current;
+void f(s32 input, s32 *pointer) {
+    s32 local;
+    s32 cached;
+    local = input * 2;
+    cached = local + input;
+    do {
+        consume(cached);
+        change_state();
+    } while (again());
+}
+";
+
+    #[test]
+    fn rejects_a_global_snapshot_even_if_the_loop_does_not_name_its_writer() {
+        let src = SOURCE.replace("local + input", "current");
+        assert!(variants(&cs(&src), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn keeps_dereferences_and_escaped_local_snapshots_outside_the_loop() {
+        let deref = SOURCE.replace("local + input", "*pointer");
+        let escaped = SOURCE.replace("cached = local", "escape_slot(&((local)));\n    cached = local");
+        for src in [deref, escaped] {
+            assert!(variants(&cs(&src), &cs("f")).is_empty());
+        }
+    }
+
+    #[test]
+    fn rejects_a_write_in_the_do_while_condition() {
+        let src = SOURCE.replace("again()", "(local)++");
+        assert!(variants(&cs(&src), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn accepts_unescaped_local_and_parameter_arithmetic() {
+        let children = variants(&cs(SOURCE), &cs("f"));
+        assert_eq!(children.len(), 2);
+        assert!(st(&children[0].1).contains("consume((local + input));"));
+        assert!(st(&children[1].1).contains("do { cached = local + input;"));
     }
 }
