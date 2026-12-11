@@ -4,4 +4,4 @@ version = 4
 
 [[package]]
 name = "decomprepair-core"
-version = "0.6.811"
+version = "0.6.812"
