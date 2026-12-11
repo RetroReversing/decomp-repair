@@ -777,10 +777,13 @@ fn case_exit(a: &Arena, source: &[char], trail: &[TI], tail: &[usize]) -> Option
     let l = trail[trail.len() - 1];
     t2.push(TI { list: l.list, idx: l.idx + 1, owner: None });
     let after = continuation(a, source, &t2);
-    if after.is_empty() || fullmatch(&format!(r"goto\s+{IDENT}\s*;"), &after[0]).is_none() {
+    let exit = after.first()?;
+    // A break directly after the enclosing arms exits the same switch. The
+    // caller proves each copy reaches that switch without encountering a loop.
+    if fullmatch(r"break\s*;", exit).is_none() && fullmatch(&format!(r"goto\s+{IDENT}\s*;"), exit).is_none() {
         return None;
     }
-    Some((sw, store, after[0].clone()))
+    Some((sw, store, exit.clone()))
 }
 
 fn case_scope_allows_copy(a: &Arena, source: &[char], trail: &[TI], switch: usize, store: &[char]) -> bool {
@@ -846,7 +849,14 @@ fn tail_variants(a: &Arena, source: &[char], function: &[usize], root: usize) ->
                 }
                 strip(&s).to_vec()
             };
+            let unparsed_break_predecessor = fullmatch(r"break\s*;", &jump).is_some() && lname.as_ref().is_some_and(|label| {
+                let code = blank(source);
+                let first = a.sts[function[0]].start;
+                let last = a.sts[*function.last().unwrap()].end;
+                re(&format!(r"\bgoto\s+{}\s*;", esc(label))).find_all(&code[first..last]).len() != gotos.len()
+            });
             if Some(&jtxt) == lname.as_ref()
+                || unparsed_break_predecessor
                 || sites.iter().any(|site| breakable(a, site) != Some(sw) || !case_scope_allows_copy(a, source, site, sw, &store))
             {
                 ce = None;
@@ -1032,5 +1042,87 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moves_shared_store_into_same_switch_breaks() {
+        let source = ch("void f(int mode, int flag) {
+  switch (mode) {
+    case 0:
+      if (flag == 1) {
+        start_one();
+        goto done;
+      }
+      if (flag == 2) {
+        start_two();
+        goto done;
+      }
+      if (flag == 3) {
+        start_three();
+      done:
+        state = 5;
+      }
+      break;
+  }
+}");
+        let variants = variants(&source, &ch("f"));
+        let child = variants.iter().find(|(family, _)| *family == ch("goto_shared_tail")).expect("shared exit child");
+        let code: String = child.1.iter().collect();
+        assert_eq!(code.matches("state = 5;").count(), 3);
+        assert_eq!(code.matches("state = 5; break;").count(), 2);
+        assert!(!code.contains("goto done"));
+    }
+
+    #[test]
+    fn keeps_label_with_predecessor_inside_unparsed_labeled_if_arm() {
+        let source = ch("void f(int mode, int flag) {
+  switch (mode) {
+    case 0:
+      if (flag <= 2) {
+        if (flag == 1) goto start;
+        if (flag == 2) start: {
+          first();
+        } else {
+          second();
+        }
+        goto done;
+      }
+      if (flag == 3) {
+        third();
+        goto done;
+      }
+      if (flag == 4) {
+      done:
+        state = 5;
+      }
+      break;
+  }
+}");
+        assert!(!variants(&source, &ch("f")).iter().any(|(family, _)| *family == ch("goto_shared_tail")));
+    }
+
+    #[test]
+    fn does_not_copy_switch_exit_into_loop() {
+        let source = ch("void f(int mode, int flag) {
+  switch (mode) {
+    case 0:
+      while (flag > 10) {
+        start_one();
+        goto done;
+      }
+      if (flag == 3) {
+        start_three();
+      done:
+        state = 5;
+      }
+      break;
+  }
+}");
+        assert!(!variants(&source, &ch("f")).iter().any(|(family, _)| *family == ch("goto_shared_tail")));
     }
 }
