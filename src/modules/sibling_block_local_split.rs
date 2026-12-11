@@ -21,6 +21,7 @@
 //! Offered for a function-scope `T name;` and a statement `name = value;` (value not mentioning `name`) in a block that
 //! holds every later mention of `name` and none of the earlier ones, with at least one earlier mention outside it: the
 //! block's mentions, from that statement on, become `name_2` (`_3`, ...), declared after `name`.
+//! An incoming goto must still execute the assignment that initializes the new local.
 
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{close, finditer, group, re, re_m, span, Edit};
@@ -54,6 +55,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let (lo, hi) = (part.opening + 1, part.end);
+    let goto = re(&format!(r"\bgoto\s+({IDENT})\s*;"));
+    let label = re(&format!(r"(?<![\w?:])({IDENT})\s*:(?!:)"));
+    let jumps = finditer(&goto, clean, lo, hi);
+    let labels = if jumps.is_empty() { vec![] } else { finditer(&label, clean, lo, hi) };
     let decl_re = re_m(&format!(r"^([ \t]*)((?:(?:struct|union|const|volatile|unsigned|signed)\s+)*{IDENT})\s*(\**)\s*({IDENT})\s*;[ \t]*\n"));
     let mut found: Vec<(usize, Text)> = vec![];
     for d in finditer(&decl_re, clean, lo, hi) {
@@ -96,6 +101,18 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let before: Vec<&(usize, usize)> = mentions.iter().filter(|m| m.0 < a_start).collect();
             let after: Vec<&(usize, usize)> = mentions.iter().filter(|m| m.0 >= a_start).collect();
             if before.is_empty() || before.iter().any(|m| m.0 > open) || after.iter().any(|m| m.0 >= end) || after.len() < 2 {
+                continue;
+            }
+            // Entering at a label after the write can read the original local's value.
+            let skips_initializer = labels.iter().any(|target| {
+                let (at, _) = span(target, 0);
+                (a_start..end).contains(&at) && jumps.iter().any(|jump| {
+                    let (from, _) = span(jump, 0);
+                    !(a_start..end).contains(&from)
+                        && group(clean, jump, 1) == group(clean, target, 1)
+                })
+            });
+            if skips_initializer {
                 continue;
             }
             let fresh = (2..10).map(|n| format!("{var}_{n}")).find(|c| re(&format!(r"(?<![\w.>]){}\b", esc(c))).search(clean, 0).is_none());
@@ -154,5 +171,30 @@ mod tests {
     fn leaves_two_sets_in_one_block() {
         let src = "void f(void) {\n    s32 n;\n    {\n        n = a();\n        g(n);\n        n = b();\n        h(n);\n    }\n}\n";
         assert!(variants(&cs(src), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn leaves_an_external_entry_that_skips_the_second_assignment() {
+        let src = "void f(s32 p) {
+    s32 input;
+    if (p) {
+        input = from_primary();
+        goto apply_input;
+    } else {
+        input = from_secondary();
+apply_input:
+        observe(input);
+        consume(input);
+    }
+}
+";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn allows_an_incoming_jump_to_the_assignment_itself() {
+        let src = SRC.replace("    n = b();", "before_set:\n        n = b();")
+            .replace("n -= 3;", "n -= 3;\n            if (p < 0) goto before_set;");
+        assert_eq!(variants(&cs(&src), &cs("f")).len(), 1);
     }
 }
