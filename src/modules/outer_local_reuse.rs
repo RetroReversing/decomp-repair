@@ -1,0 +1,279 @@
+//! Rust-only repair: a block-scoped local written as a function-level variable of the same type that the block
+//! never mentions and whose old value is dead after it.
+//!
+//! GCC 2.8's global allocator orders pseudos by `floor_log2(refs) * refs / live_length` and gives the first free hard
+//! register in that order, so which callee-saved register a short block-local gets depends on which other pseudos it
+//! competes with. When the original source reused one function-level variable for unrelated values in different
+//! sections of a function (a counter read in one `if` arm and again in a later block), the target keeps those values in
+//! one register, and a block-local copy of the same role loses it. In a 714-instruction N64 model loader (SN GCC 2.8.1
+//! `-O2`, three sections: two format arms and an optional skin block) three such renames moved the score:
+//! the first arm's second count written as the skin block's function-level `cnt` (1465 -> 1315), the second arm's
+//! `u8 *cursor` written as the function-level allocation pointer `aux` (100 -> 55: `aux` lives into the skin block, so
+//! cse keeps the aligned cursor canonical and its copy `start` a plain copy, as in the target), and that arm's first
+//! count written as the function-level `format` it was tested against (55 -> 1, then 0 linked). The target's register
+//! reuse across sections (the same `$s` register for the arm-1 count, the arm-2 cursor base and the skin index) was
+//! the evidence. This is one function's evidence; why the priorities fall that way is a hypothesis.
+//!
+//! Each child renames one local `L` declared without initializer in a nested block (`TYPE L;`, `TYPE *L;`) to one
+//! function-level variable `O` of the identical type when:
+//! - `O` is declared at the top level of the body, and inside the block it is mentioned only before `L`'s first use
+//!   (the allocation pointer copied into `model` before the cursor is computed);
+//! - after the block, `O` is either not mentioned again or its next mention assigns it (`O = ...`, not `==`), so the
+//!   value the block leaves in `O` is never read.
+//!
+//! The declaration of `L` is removed and every whole-word `L` in the block becomes `O`.
+use super::integer_repair_support::{edit, view_with_defines, IDENT, INTEGER};
+use super::pattern_repairs::{finditer, re};
+use super::{cs, RustRepairMeta};
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "outer_local_reuse",
+    families: &["outer_local_reuse"],
+    needs: &["source", "name"],
+    order: 62,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+const FAMILY: &str = "outer_local_reuse";
+const LIMIT: usize = 24;
+
+type Text = Vec<char>;
+
+fn s(t: &[char]) -> String {
+    t.iter().collect()
+}
+
+fn ident_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// Start positions of `word` as a whole identifier in `t[from..to]`, skipping member names (`.word`, `->word`).
+fn mentions(t: &[char], word: &[char], from: usize, to: usize) -> Vec<usize> {
+    let mut out = vec![];
+    let mut i = from;
+    while i + word.len() <= to {
+        if t[i..i + word.len()] == *word
+            && (i == 0 || !ident_char(t[i - 1]))
+            && t.get(i + word.len()).is_none_or(|c| !ident_char(*c))
+        {
+            let mut b = i;
+            while b > 0 && (t[b - 1] == ' ' || t[b - 1] == '\t') {
+                b -= 1;
+            }
+            let member = b > 0 && (t[b - 1] == '.' || (b > 1 && t[b - 1] == '>' && t[b - 2] == '-'));
+            if !member {
+                out.push(i);
+            }
+            i += word.len();
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The brace depth inside the body at each position of `clean` (0 = the function's top level).
+fn depths(clean: &[char], open: usize, end: usize) -> Vec<i64> {
+    let mut out = vec![-1i64; clean.len()];
+    let mut depth = 0i64;
+    for i in open + 1..end.saturating_sub(1) {
+        out[i] = depth;
+        match clean[i] {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The `{` and the position just past the matching `}` of the innermost block holding `at`.
+fn block_around(clean: &[char], open: usize, end: usize, at: usize) -> Option<(usize, usize)> {
+    let mut level = 0i64;
+    let mut k = at;
+    let start = loop {
+        if k <= open {
+            return None;
+        }
+        k -= 1;
+        match clean[k] {
+            '}' => level += 1,
+            '{' if level == 0 => break k,
+            '{' => level -= 1,
+            _ => {}
+        }
+    };
+    let mut level = 0i64;
+    for (j, c) in clean.iter().enumerate().take(end).skip(start) {
+        match c {
+            '{' => level += 1,
+            '}' => {
+                level -= 1;
+                if level == 0 {
+                    return Some((start, j + 1));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether the next mention of `word` from `from` is an assignment (`word =` but not `==`), or there is none.
+fn dead_after(clean: &[char], word: &[char], from: usize, to: usize) -> bool {
+    let Some(&at) = mentions(clean, word, from, to).first() else { return true };
+    let mut k = at + word.len();
+    while k < to && (clean[k] == ' ' || clean[k] == '\t') {
+        k += 1;
+    }
+    clean.get(k) == Some(&'=') && clean.get(k + 1) != Some(&'=')
+}
+
+fn norm(ty: &str) -> String {
+    ty.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let Some((part, _)) = view_with_defines(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let (open, end) = (part.opening, part.end);
+    let depth = depths(clean, open, end);
+    // `TYPE name;`, `TYPE *name;` (group 1 the base type, 2 the stars, 3 the name).
+    let local = re(&format!(r"\b({INTEGER}|f32|f64|float|double|{IDENT})[ \t]*(\**)[ \t]*({IDENT})[ \t]*;"));
+    let outer = re(&format!(r"\b({INTEGER}|f32|f64|float|double|{IDENT})[ \t]*(\**)[ \t]*({IDENT})[ \t]*[;=]"));
+    let keywords = ["return", "goto", "break", "continue", "case", "default", "else", "do", "sizeof"];
+    let is_type = |base: &str, stars: &str| {
+        !keywords.contains(&base) && (!stars.is_empty() || re(&format!(r"^{INTEGER}$|^f32$|^f64$|^float$|^double$")).search(&cs(base), 0).is_some())
+    };
+
+    let mut tops: Vec<(String, String)> = vec![];
+    for m in finditer(&outer, clean, open + 1, end.saturating_sub(1)) {
+        if depth[m[0].unwrap()] != 0 {
+            continue;
+        }
+        let base = s(&clean[m[2].unwrap()..m[3].unwrap()]);
+        let stars = s(&clean[m[4].unwrap()..m[5].unwrap()]);
+        if !is_type(&base, &stars) {
+            continue;
+        }
+        let word = s(&clean[m[6].unwrap()..m[7].unwrap()]);
+        tops.push((format!("{}{}", norm(&base), stars), word));
+    }
+
+    let mut out: Vec<(Text, Text)> = vec![];
+    let mut found: Vec<(usize, Text)> = vec![];
+    for m in finditer(&local, clean, open + 1, end.saturating_sub(1)) {
+        let at = m[0].unwrap();
+        if depth[at] < 1 || (at > 0 && ident_char(clean[at - 1])) {
+            continue;
+        }
+        // A declaration starts a statement: only blanks back to the previous `;`, `{` or `}`.
+        let mut b = at;
+        while b > 0 && clean[b - 1].is_whitespace() {
+            b -= 1;
+        }
+        if b > 0 && !matches!(clean[b - 1], ';' | '{' | '}') {
+            continue;
+        }
+        let base = s(&clean[m[2].unwrap()..m[3].unwrap()]);
+        let stars = s(&clean[m[4].unwrap()..m[5].unwrap()]);
+        if !is_type(&base, &stars) {
+            continue;
+        }
+        let ty = format!("{}{}", norm(&base), stars);
+        let word: Text = clean[m[6].unwrap()..m[7].unwrap()].to_vec();
+        let Some((bstart, bend)) = block_around(clean, open, end, at) else { continue };
+        let uses: Vec<usize> = mentions(clean, &word, m[1].unwrap(), bend);
+        if uses.is_empty() {
+            continue;
+        }
+        // The line the declaration is on, with its indentation and newline, is removed.
+        let line_start = (bstart..at).rev().find(|&k| clean[k] == '\n').map_or(at, |k| k + 1);
+        let blank_before = clean[line_start..at].iter().all(|c| *c == ' ' || *c == '\t');
+        let mut line_end = m[1].unwrap();
+        if blank_before && clean.get(line_end) == Some(&'\n') {
+            line_end += 1;
+        }
+        let decl_span = if blank_before { (line_start, line_end) } else { (at, m[1].unwrap()) };
+        for (oty, oname) in &tops {
+            if *oty != ty || cs(oname) == word {
+                continue;
+            }
+            let o = cs(oname);
+            // `O` may be read or written in the block only before `L`'s first use: from there on its value is dead.
+            if mentions(clean, &o, bstart, bend).iter().any(|&k| k >= uses[0]) || !dead_after(clean, &o, bend, end.saturating_sub(1)) {
+                continue;
+            }
+            let mut edits = vec![(decl_span.0, decl_span.1, vec![])];
+            edits.extend(uses.iter().map(|&u| (u, u + word.len(), o.clone())));
+            let child = edit(source, &edits);
+            if child != source {
+                // How long `O` has been unused when `L` takes it over: its last mention before `L`'s first use.
+                let last = mentions(clean, &o, open + 1, uses[0]).last().copied();
+                let gap = last.map_or(usize::MAX, |k| uses[0] - k);
+                found.push((gap, child));
+            }
+        }
+    }
+    // The outer variable that went unused most recently first (the arm's own `format`, the pointer it just copied):
+    // a long function offers more pairs than the cap.
+    found.sort_by_key(|x| x.0);
+    for (_, child) in found.into_iter().take(LIMIT) {
+        out.push((cs(FAMILY), child));
+    }
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "outer_local_reuse.variants" => {
+            let v = variants(&text(a[0]), &text(a[1]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SRC: &str = "void f(s32 flags) {\n    u8 *aux;\n    s32 format;\n    format = g();\n    if (format == 1) {\n        u8 *cursor;\n        s32 n0;\n        n0 = h();\n        cursor = aux + n0;\n        k(cursor, n0);\n    }\n    aux = m();\n    k(aux, 0);\n}\n";
+
+    #[test]
+    fn renames_a_block_local_to_a_dead_outer_variable() {
+        let res = variants(&cs(SRC), &cs("f"));
+        let kids: Vec<String> = res.iter().map(|x| s(&x.1)).collect();
+        // `n0` -> `format` (dead after the block); `cursor` -> `aux` is refused (the block reads `aux`).
+        assert_eq!(kids.len(), 1, "{kids:?}");
+        assert!(kids[0].contains("    if (format == 1) {\n        u8 *cursor;\n        format = h();\n        cursor = aux + format;\n        k(cursor, format);"), "{}", kids[0]);
+    }
+
+    #[test]
+    fn renames_a_pointer_when_the_outer_one_is_reassigned_later() {
+        let src = "void f(void) {\n    u8 *aux;\n    u8 *model;\n    aux = a();\n    model = aux;\n    {\n        u8 *cursor;\n        cursor = model + 4;\n        k(cursor);\n    }\n    aux = m();\n    k(aux);\n}\n";
+        let res = variants(&cs(src), &cs("f"));
+        let kids: Vec<String> = res.iter().map(|x| s(&x.1)).collect();
+        assert!(kids.iter().any(|k| k.contains("    {\n        aux = model + 4;\n        k(aux);\n    }")), "{kids:?}");
+        // `model` is read after the block (`k(aux)` does not, but nothing assigns `model` first): never offered.
+        assert!(!kids.iter().any(|k| k.contains("model = model + 4")), "{kids:?}");
+    }
+
+    #[test]
+    fn renames_into_an_outer_variable_the_block_finished_with() {
+        let src = "void f(void) {\n    u8 *aux;\n    u8 *model;\n    if (g()) {\n        u8 *cursor;\n        aux = a();\n        model = aux;\n        cursor = model + 4;\n        k(cursor);\n    }\n    aux = m();\n    k(aux, model);\n}\n";
+        let res = variants(&cs(src), &cs("f"));
+        let kids: Vec<String> = res.iter().map(|x| s(&x.1)).collect();
+        assert!(kids.iter().any(|k| k.contains("        model = aux;\n        aux = model + 4;\n        k(aux);")), "{kids:?}");
+    }
+
+    #[test]
+    fn leaves_an_outer_variable_read_after_the_block_or_of_another_type() {
+        let src = "void f(void) {\n    s32 keep;\n    s16 other;\n    keep = 1;\n    {\n        s32 t;\n        t = g();\n        h(t);\n    }\n    h(keep);\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
+    }
+}
