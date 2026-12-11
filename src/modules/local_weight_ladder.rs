@@ -66,6 +66,29 @@ fn split_lines(t: &[char]) -> Vec<(usize, Text)> {
     out
 }
 
+/// An unsupported declarator may still be part of the block's declaration prefix.
+fn possible_declaration(tail: &[char]) -> bool {
+    let tail = lstrip(tail);
+    if tail.first() == Some(&'#') {
+        return true;
+    }
+    let ident = re(IDENT);
+    let Some(first) = ident.match_at(tail, 0) else { return false };
+    let end = first[1].unwrap();
+    let word = st(&tail[..end]);
+    if matches!(word.as_str(), "struct" | "union" | "enum" | "typedef" | "extern" | "static" | "register"
+        | "const" | "volatile" | "auto" | "typeof" | "__typeof" | "__typeof__" | "__attribute__") {
+        return true;
+    }
+    if is_keyword(&word) {
+        return false;
+    }
+    let rest = lstrip(&tail[end..]);
+    ident.match_at(rest, 0).is_some()
+        || rest.first() == Some(&'*')
+        || (rest.first() == Some(&'(') && lstrip(&rest[1..]).first() == Some(&'*'))
+}
+
 /// `split_declarations(source, name)`.
 pub fn split_declarations(source: &[char], name: &[char]) -> Text {
     let Some(part) = view(source, name) else { return source.to_vec() };
@@ -87,6 +110,12 @@ pub fn split_declarations(source: &[char], name: &[char]) -> Text {
             index += 1;
         }
         if !run.iter().any(|(_, m, _)| m[10].is_some()) {
+            continue;
+        }
+        // Splitting only a prefix would put an assignment ahead of an unsplit
+        // declarator (for example, `int a, b;`). Its initializer may also use a
+        // value we would move past it. Leave the whole prefix in place.
+        if lines.get(index).is_some_and(|(start, _)| possible_declaration(slice(clean, *start, part.end))) {
             continue;
         }
         let mut pieces: Vec<Text> = vec![];
@@ -341,5 +370,30 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "local_weight_ladder.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&cs(f)), s(t)]))),
         _ => None,
+    }
+}
+
+
+#[cfg(test)]
+mod c89_declaration_tests {
+    use super::*;
+
+    fn split(source: &str) -> String {
+        st(&split_declarations(&cs(source), &cs("f")))
+    }
+
+    #[test]
+    fn leaves_initializers_before_unsupported_declarations_in_place() {
+        for tail in ["int hi, lo;", "volatile int value = *cmd;", "int words[2];", "\nint later = *cmd;"] {
+            let source = format!("void f(void) {{\n    int *cmd = next();\n    {tail}\n    emit(cmd);\n}}");
+            assert_eq!(split(&source), source);
+        }
+    }
+
+    #[test]
+    fn splits_complete_declaration_run_in_initializer_order() {
+        let before = "void f(void) {\n    int *cmd = next();\n    int word = *cmd;\n    emit(cmd, word);\n}";
+        let after = "void f(void) {\n    int *cmd;\n    int word;\n    cmd = next();\n    word = *cmd;\n    emit(cmd, word);\n}";
+        assert_eq!(split(before), after);
     }
 }
