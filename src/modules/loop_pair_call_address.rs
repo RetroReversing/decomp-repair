@@ -22,6 +22,25 @@ fn text(s: &[char]) -> String {
     s.iter().collect()
 }
 
+fn earlier_initializer(
+    clean: &[char],
+    opening: usize,
+    line: usize,
+    indent: &[char],
+) -> Option<usize> {
+    let newline = line.checked_sub(1)?;
+    let previous = clean[opening..newline].iter().rposition(|&c| c == '\n')? + opening + 1;
+    let before = rstrip(&clean[opening..previous]).last();
+    if !matches!(before, Some(';' | '{' | '}')) {
+        return None;
+    }
+    let previous_text = clean[previous..newline].strip_prefix(indent)?;
+    let assignment = re(&format!(
+        r"^{IDENT}[ \t]*=[ \t]*-?(?:0[xX][0-9a-fA-F]+|[0-9]+)[uU]?[ \t]*;[ \t]*$"
+    ));
+    assignment.match_at(previous_text, 0).map(|_| previous)
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -98,25 +117,29 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 continue;
             }
 
-            let mut edits = vec![
-                (
-                    declarations_at,
-                    declarations_at,
-                    cs(&format!("\n    {ty} *{pointer};")),
-                ),
-                (
-                    line,
-                    line,
-                    cs(&format!("{}{pointer} = &{symbol};\n", text(indent))),
-                ),
-            ];
-            for call in pair {
-                let (a, b) = span(call, 2);
-                edits.push((a, b, cs(&pointer)));
-            }
-            out.push((cs(REPAIR_META.module), edit(source, &edits)));
-            if out.len() == 8 {
-                return out;
+            let declaration = (
+                declarations_at,
+                declarations_at,
+                cs(&format!("\n    {ty} *{pointer};")),
+            );
+            let assignment = cs(&format!("{}{pointer} = &{symbol};\n", text(indent)));
+            let updates: Vec<_> = pair
+                .into_iter()
+                .map(|call| {
+                    let (a, b) = span(call, 2);
+                    (a, b, cs(&pointer))
+                })
+                .collect();
+            // Initializer order can choose which pseudos get the available
+            // saved registers. Try both sides of an independent literal set.
+            let earlier = earlier_initializer(clean, part.opening, line, indent);
+            for anchor in earlier.into_iter().chain([line]) {
+                let mut edits = vec![declaration.clone(), (anchor, anchor, assignment.clone())];
+                edits.extend(updates.iter().cloned());
+                out.push((cs(REPAIR_META.module), edit(source, &edits)));
+                if out.len() == 8 {
+                    return out;
+                }
             }
         }
     }
@@ -163,6 +186,20 @@ void f(s32 n, void *a, void *b) {
         assert!(code.contains("        held_table = &table;\n        do {"));
         assert!(code.contains("scan(a, held_table)"));
         assert!(code.contains("scan(b, held_table)"));
+    }
+
+    #[test]
+    fn tries_both_sides_of_a_plain_initializer() {
+        let src = INPUT.replace("        do {", "        n = 3;\n        do {");
+        let out = children(&src);
+        assert_eq!(out.len(), 2);
+        assert!(text(&out[0].1).contains("held_table = &table;\n        n = 3;"));
+        assert!(text(&out[1].1).contains("n = 3;\n        held_table = &table;"));
+        let src = INPUT.replace(
+            "        do {",
+            "        if (n)\n        n = 3;\n        do {",
+        );
+        assert_eq!(children(&src).len(), 1);
     }
 
     #[test]
