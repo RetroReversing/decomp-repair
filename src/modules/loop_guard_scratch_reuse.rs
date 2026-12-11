@@ -24,7 +24,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<Child> {
         return vec![];
     };
     view_cached(&part, "loop_guard_scratch_reuse", || {
-        rewrite(&part).into_iter().collect()
+        rewrite(&part)
+            .or_else(|| rewrite_local(&part))
+            .into_iter()
+            .collect()
     })
 }
 
@@ -129,6 +132,95 @@ fn rewrite(part: &View) -> Option<Child> {
     Some((cs(REPAIR_META.module), rewritten))
 }
 
+// A draft can extract the signed index into its own word before indexing a
+// typed array. Reuse that word in the first test and as the backedge sentinel.
+// A separate read at each edge can still feed the same shifted carrier.
+fn rewrite_local(part: &View) -> Option<Child> {
+    let body = part.body();
+    let head = re_m(&format!(
+        r"^([ \t]+)({IDENT})\s*=\s*(\(s32\)\s*\(\s*\(u32\)\s*{IDENT}\s*<<\s*{SHIFT}\s*\))\s*;\s*({IDENT})\s*=\s*\2\s*;\s*\2\s*>>=\s*{SHIFT}\s*;\s*if\s*\(\s*\2\s*!=\s*({NEGATIVE})\s*\)\s*\{{\s*do\s*\{{"
+    ));
+    let hit = head.search(body, 0)?;
+    let (start, head_end) = span(&hit, 0);
+    if !statement_boundary(body, start) {
+        return None;
+    }
+    let grab = |n| group(body, &hit, n).iter().collect::<String>();
+    let (indent, guard, initial, carrier, sentinel) = (grab(1), grab(2), grab(3), grab(4), grab(5));
+    let base = if sentinel.starts_with("-0x") || sentinel.starts_with("-0X") {
+        16
+    } else {
+        10
+    };
+    i16::try_from(py_int(group(body, &hit, 5), base)?).ok()?;
+    let end = close(body, head_end - 1, '{', '}')?.checked_sub(1)?;
+    let inner = &body[head_end..end];
+    let first = re(&format!(
+        r"^\s*({IDENT})\s*=\s*{carrier}\s*>>\s*{SHIFT}\s*;"
+    ));
+    let write = first.match_at(inner, 0)?;
+    let cursor = group(inner, &write, 1).iter().collect::<String>();
+    if cursor == guard || cursor == carrier || guard == carrier {
+        return None;
+    }
+
+    for var in [&cursor, &guard, &carrier] {
+        re_m(&format!(r"^[ \t]+s32\s+{var}\s*;")).search(&body[..start], 0)?;
+        if re(&format!(r"&\s*{var}\b")).search(body, 0).is_some() {
+            return None;
+        }
+    }
+    let uses = |var: &str, text: &[char]| re(&format!(r"\b{var}\b")).find_all(text).len();
+    // These totals include the declarations and the sites being rewritten.
+    if uses(&guard, body) != 7 || uses(&carrier, body) != 5 {
+        return None;
+    }
+
+    let tail = re_m(&format!(
+        r"^([ \t]+)({carrier}\s*=\s*\(s32\)\s*\(\s*\(u32\)\s*{IDENT}\s*<<\s*{SHIFT}\s*\)\s*;)\s*{guard}\s*=\s*{carrier}\s*>>\s*{SHIFT}\s*;\s*\Z"
+    ));
+    let back = tail.search(inner, 0)?;
+    let (back_start, _) = span(&back, 0);
+    if !statement_boundary(inner, back_start) {
+        return None;
+    }
+    let condition = re(&format!(
+        r"^\}}\s*while\s*\(\s*({guard}\s*!=\s*{sentinel})\s*\)\s*;\s*\}}"
+    ));
+    let test = condition.match_at(&body[end..], 0)?;
+    let (cond_start, cond_end) = span(&test, 1);
+    let (_, guarded_end) = span(&test, 0);
+    if uses(&cursor, &body[end + guarded_end..]) != 0
+        || re(r"\b(?:goto|continue|case|default|volatile|__asm__|asm)\b|(?m:^[ \t]*#)")
+            .search(body, 0)
+            .is_some()
+    {
+        return None;
+    }
+
+    let tail_indent = group(inner, &back, 1).iter().collect::<String>();
+    let insert = body[..end].iter().rposition(|&c| c == '\n')? + 1;
+    if !body[insert..end].iter().all(|c| c.is_whitespace()) {
+        return None;
+    }
+    let offset = part.opening + 1;
+    let result = edit(&part.source, &[
+        (offset + start, offset + head_end, cs(&format!(
+            "{indent}{cursor} = {initial};\n{indent}{carrier} = {cursor};\n{indent}{cursor} >>= 16;\n{indent}{guard} = {sentinel};\n{indent}if ({cursor} != {guard}) {{\n{indent}    do {{"
+        ))),
+        (offset + insert, offset + insert, cs(&format!("{tail_indent}{cursor} = {sentinel};\n"))),
+        (offset + end + cond_start, offset + end + cond_end, cs(&format!("{guard} != {cursor}"))),
+    ]);
+    Some((cs(REPAIR_META.module), result))
+}
+
+fn statement_boundary(text: &[char], start: usize) -> bool {
+    matches!(
+        text[..start].iter().rev().find(|c| !c.is_whitespace()),
+        Some(';' | '{' | '}')
+    )
+}
+
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
@@ -193,5 +285,46 @@ next:
         for source in [conditional, reused, mismatched, too_wide] {
             assert!(variants(&cs(&source), &cs("walk")).is_empty());
         }
+    }
+
+    const LOCAL_INDEX: &str = "void walk(void) {
+    s32 cursor;
+    s32 guard;
+    s32 carrier;
+    u32 first;
+    u32 next;
+    first = head();
+    guard = (s32)((u32)first << 16);
+    carrier = guard;
+    guard >>= 16;
+    if (guard != -2) {
+        do {
+            cursor = carrier >> 16;
+            visit(rows[cursor]);
+            next = links[cursor];
+            carrier = (s32)((u32)next << 16);
+            guard = carrier >> 16;
+        } while (guard != -2);
+    }
+}";
+
+    #[test]
+    fn uses_the_body_index_in_the_first_test_and_as_the_tail_sentinel() {
+        let result = variants(&cs(LOCAL_INDEX), &cs("walk"));
+        assert_eq!(result.len(), 1);
+        let child: String = result[0].1.iter().collect();
+        assert!(child.contains("cursor = (s32)((u32)first << 16);"));
+        assert!(child.contains("guard = -2;\n    if (cursor != guard)"));
+        assert!(child.contains("cursor = carrier >> 16;\n            visit(rows[cursor]);"));
+        assert!(child.contains(
+            "guard = carrier >> 16;\n            cursor = -2;\n        } while (guard != cursor);"
+        ));
+    }
+
+    #[test]
+    fn leaves_an_index_live_after_the_loop_alone() {
+        let source = LOCAL_INDEX.replace("    }\n}", "    }\n    observe(cursor);\n}");
+        assert!(variants(&cs(&source), &cs("walk")).is_empty());
+        assert!(variants(&cs(&LOCAL_INDEX.replace("-2", "-4294967298")), &cs("walk")).is_empty());
     }
 }
