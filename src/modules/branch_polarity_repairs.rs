@@ -3,7 +3,7 @@ use super::cs;
 use super::csource::{blank, find, strip, sub};
 use super::call_result_join_copy::statement_end;
 use super::goto_structure_repairs::Arena;
-use super::pattern_repairs::{close, close_paren, negate, re, re_m};
+use super::pattern_repairs::{close, close_paren, group, negate, re, re_m};
 use super::wave24a_util::fullmatch;
 use crate::scan::py_isspace;
 use std::collections::HashMap;
@@ -173,6 +173,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let goto_re = re(&format!(r"\bgoto\s+({IDENT})\s*;\s*\}}$"));
     let labels = re_m(&format!(r"^[ \t]*{IDENT}:|\bcase\b|\bdefault\b"));
     let decls = re_m(r"^[ \t]*(?:u8|s8|u16|s16|s32|u32|f32|int|char|void)\b[^;()]*;");
+    let cache_hit = re(&format!(r"^\s*(?:\(&({IDENT})\)|({IDENT}))\s*\[\s*{IDENT}\s*\]\s*!=\s*0\s*$"));
     for hit in re(r"\bif\s*\(").find_all(&clean[opening..end]) {
         let start = opening + hit[0].unwrap();
         let paren = opening + hit[1].unwrap() - 1;
@@ -186,6 +187,21 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if let Some(o) = other {
             let c = o[1].unwrap() - 1;
             let Some(d) = close(&clean, c, '{', '}').filter(|&d| d != 0) else { continue };
+            if let Some(hit) = cache_hit.search(cond, 0) {
+                let flag_index = if hit[2].is_some() { 1 } else { 2 };
+                let flag: String = group(cond, &hit, flag_index).iter().collect();
+                let publish = re(&format!(r"\b{flag}\b[^;\n]*\]\s*=\s*1\s*;"));
+                let hit_body = &clean[a + 1..b - 1];
+                if hit_body.iter().filter(|&&ch| ch == ';').count() == 1
+                    && !hit_body.contains(&'{')
+                    && publish.search(&clean[c + 1..d - 1], 0).is_some()
+                {
+                    let swap = cat(&[
+                        &flipped, &source[cond_end - 1..a], &source[c..d], &source[b..c], &source[a..b],
+                    ]);
+                    tails.push((paren + 1, d, swap, ch(&format!("cache:{flag}"))));
+                }
+            }
             if negate(cond).map_or(false, |n| !n.is_empty()) {
                 continue;
             }
@@ -259,5 +275,37 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod repeated_cache_tests {
+    use super::*;
+
+    #[test]
+    fn swaps_repeated_cache_miss_arms_together() {
+        let source = cs(concat!(
+            "void f(int i, int j) {\n",
+            "if ((&valid)[i] != 0) {\n",
+            "    x = cache[i];\n",
+            "} else {\n",
+            "    x = project(i);\n",
+            "    cache[i] = x;\n",
+            "    (&valid)[i] = 1;\n",
+            "}\n",
+            "if (valid[j] != 0) {\n",
+            "    y = cache[j];\n",
+            "} else {\n",
+            "    y = project(j);\n",
+            "    cache[j] = y;\n",
+            "    valid[j] = 1;\n",
+            "}\n",
+            "}\n",
+        ));
+        let result = variants(&source, &cs("f"));
+        assert!(result.iter().any(|(_, text)| {
+            let text: String = text.iter().collect();
+            text.contains("(&valid)[i] == 0") && text.contains("valid[j] == 0")
+        }));
     }
 }
