@@ -1,5 +1,5 @@
-//! nested_guard_repairs.py: `if ((A) && (B)) { ... }` as two nested `if`s. `None` (keep the Python): the Python's
-//! `rindex` raises (the second operand's first spelling in the condition comes before every `&&`).
+//! nested_guard_repairs.py: `if ((A) && (B)) { ... }` as two nested `if`s. A site the cut can't be found for
+//! (the second operand's first spelling in the condition comes before every `&&`) is skipped, not the function.
 use super::csource::{blank, find, strip};
 use super::pattern_repairs::{close, close_paren, finditer, re, rstrip, slice};
 
@@ -68,7 +68,9 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         let raw = &source[cond_open + 1..cond_close - 1];
         let Some(cut) = find_sub(cond, &parts.1) else { continue };
         let last = (0..=cut.saturating_sub(2)).rev().find(|&i| i + 2 <= cut && raw[i] == '&' && raw[i + 1] == '&');
-        let last = last?;
+        // A site whose second operand also spells earlier in the condition (`x && x`) can't be cut here: skip that
+        // site only, so the function's other guards still get proposals.
+        let Some(last) = last else { continue };
         let first = strip(&raw[..last]).to_vec();
         let second = strip(&raw[cut..]).to_vec();
         let lstart = hs + opening;
@@ -114,5 +116,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".into(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn t(s: &str) -> Vec<char> {
+        s.chars().collect()
+    }
+
+    #[test]
+    fn unsplittable_site_is_skipped_not_the_function() {
+        let src = "void f(int x, int y) {\n    if (x && x) {\n        g();\n    }\n    if (x && y) {\n        h();\n    }\n}\n";
+        let v = variants(&t(src), &t("f")).expect("whole function must not give up");
+        assert_eq!(v.len(), 1);
+        let out: String = v[0].1.iter().collect();
+        assert!(out.contains("if (x) {\n        if (y) {"));
+        assert!(out.contains("if (x && x)"));
     }
 }
