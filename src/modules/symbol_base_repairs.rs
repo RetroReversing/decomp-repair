@@ -231,6 +231,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String, 
         symbols.push((group(&outside, &m, 2).to_vec(), kind.to_vec(), false));
     }
     let mut result: Vec<(String, Text)> = vec![];
+    let byte_cast = re(r"\(\s*(?:s8|u8|char|(?:signed|unsigned)\s+char|void)\s*\*\s*\)\s*$");
     for (symbol, kind, array) in &symbols {
         let array = *array;
         let use_re = re(&format!(r"(?<![\w.>])(&\s*)?{}\b(?!\s*\()", esc(symbol)));
@@ -282,11 +283,23 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String, 
                             continue;
                         }
                         let at = opening + m.start;
-                        let mut new = if array || m.amp { local.clone() } else { cat(&[&ch("(*"), &local, &ch(")")]) };
+                        let array_address = array && m.amp;
+                        let mut new = if array_address {
+                            // The local holds the array's first-element pointer. An explicit address
+                            // use has pointer-to-array type, including at a call without a prototype.
+                            ch(&format!("(({} (*)[]){})", st(&kind), st(&local)))
+                        } else if array || m.amp {
+                            local.clone()
+                        } else {
+                            cat(&[&ch("(*"), &local, &ch(")")])
+                        };
                         let mut stop = opening + m.end;
+                        // A byte-pointer cast already establishes the arithmetic unit.
                         let step = match scale {
-                            Some(_) => re(r"\s*([+-])\s*(0[xX][0-9a-fA-F]+|\d+)\b").match_at(slice_from(&clean, stop), 0),
-                            None => None,
+                            Some(_) if !array_address && byte_cast.search(&body[..m.start], 0).is_none() => {
+                                re(r"\s*([+-])\s*(0[xX][0-9a-fA-F]+|\d+)\b").match_at(slice_from(&clean, stop), 0)
+                            }
+                            _ => None,
                         };
                         if let (Some(step), Some(scale)) = (&step, scale) {
                             let number = int0(group(slice_from(&clean, stop), step, 2))?;
@@ -381,6 +394,23 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("__base_records = records;\n    if (flag)"));
         assert!(out[0].contains("write(__base_records + slot);"));
+    }
+
+    #[test]
+    fn uses_the_original_pointer_to_array_type_for_an_explicit_address() {
+        let src = "extern char records[];\nvoid f(void) {\n    read((s8 *)records + 4);\n    send(&records);\n}\n";
+        let out = children(src);
+        assert!(!out.is_empty());
+        assert!(out.iter().all(|c| c.contains("send(((char (*)[])__base_records));")));
+    }
+
+    #[test]
+    fn hoisting_an_explicit_byte_pointer_cast_preserves_its_displacement() {
+        let src = "extern s32 state;\nvoid f(void) {\n    read((s8 *)state + 0x18);\n    send(&state);\n}\n";
+        let out = children(src);
+        assert!(!out.is_empty());
+        assert!(out.iter().all(|c| c.contains("+ 0x18);")));
+        assert!(out.iter().all(|c| !c.contains("+ 0x6);")));
     }
 
     #[test]
