@@ -1,5 +1,8 @@
 //! loop_address_hoist_repairs.py: a repeated `&global` argument read once into a local pointer, in several scopes.
 use super::csource::{blank, find};
+use super::integer_repair_support::view;
+use super::line_scan::declaration_end;
+use super::pattern_repairs::span;
 use super::wave3_m_util::*;
 use super::{cs, rx};
 use crate::pyre::MULTILINE;
@@ -140,8 +143,125 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             if text != source && !result.iter().any(|r| r.1 == text) { result.push((cs("loop_address_hoist"), text)); }
         }
     }
+    result.extend(packet_address_variants(source, name, start, &loops, LIMIT.saturating_sub(result.len())));
     result.truncate(LIMIT);
     result
+}
+
+fn packet_address_variants(
+    source: &[char],
+    name: &[char],
+    start: usize,
+    loops: &[Span],
+    limit: usize,
+) -> Vec<(Vec<char>, Vec<char>)> {
+    let mut out = Vec::new();
+    if limit == 0 || loops.is_empty() { return out; }
+    let Some(part) = view(source, name) else { return out };
+    let anchor = declaration_end(&part).unwrap_or(part.opening + 1);
+    let clean = &part.clean;
+    let directive = rx(&[&cs(r"^[ \t]*#")], MULTILINE);
+    if directive.search(&clean[part.opening..part.end], 0).is_some() { return out; }
+
+    // Two adjacent blocks write the command and payload of successive packets.
+    // The payload stores consume distinct, single-use external object addresses.
+    // Separate immutable pointers let GCC rematerialize each address at its store.
+    let packet = rx(&[&cs(concat!(
+        r"^[ \t]*\{[ \t]*([A-Za-z_]\w*)\s*\*\s*([A-Za-z_]\w*)\s*=\s*",
+        r"([A-Za-z_]\w*->\w*\+\+)\s*;\s*([A-Za-z_]\w*)->(\w+)\s*=\s*",
+        r"\(?[ \t]*(?:0[xX][0-9a-fA-F]+|\d+)[uU]?[ \t]*\)?\s*;\s*",
+        r"([A-Za-z_]\w*)->(\w+)\s*=\s*\(\s*(u32|uintptr_t)\s*\)\s*",
+        r"\([ \t]*(&[ \t]*([A-Za-z_]\w*))[ \t]*\)\s*;[ \t]*\}[ \t]*;?[ \t]*$",
+    ))], MULTILINE);
+    let body = &clean[part.opening..part.end];
+    let packets = packet.find_all(body);
+    for pair in packets.windows(2) {
+        let (first, second) = (&pair[0], &pair[1]);
+        let at = first[0].unwrap();
+        let stop = second[1].unwrap();
+        if !body[first[1].unwrap()..second[0].unwrap()].iter().all(|&c| py_isspace(c))
+            || !loops.iter().any(|&(lo, hi)| lo <= part.opening + at && part.opening + stop <= hi)
+            || [1, 3, 5, 7, 8].iter().any(|&g| grp(body, first, g) != grp(body, second, g))
+            || grp(body, first, 10) == grp(body, second, 10)
+        {
+            continue;
+        }
+        let mut declarations = Vec::new();
+        let mut uses = Vec::new();
+        for packet in pair {
+            let local = grp(body, packet, 2).unwrap();
+            if grp(body, packet, 4) != Some(local) || grp(body, packet, 6) != Some(local)
+                || grp(body, packet, 5) == grp(body, packet, 7)
+            {
+                break;
+            }
+            let symbol = grp(body, packet, 10).unwrap();
+            let mentions = rx(&[&cs(r"\b"), symbol, &cs(r"\b")], 0);
+            let Some(kind) = declared(clean, start, symbol) else { break };
+            let macro_name = rx(&[&cs(r"^[ \t]*#[ \t]*define[ \t]+"), symbol, &cs(r"\b")], MULTILINE);
+            if mentions.find_all(&clean[start..part.end]).len() != 1
+                || macro_name.search(&clean[..start], 0).is_some()
+            {
+                break;
+            }
+            let pointer = join(&[&cs(PREFIX), symbol]);
+            let collision = rx(&[&cs(r"\b"), &pointer, &cs(r"\b")], 0);
+            if collision.search(clean, 0).is_some() { break; }
+            let (addr, addr_end) = span(packet, 9);
+            declarations.push(join(&[&cs("\n    "), &kind, &cs(" *const "), &pointer, &cs(" = &"), symbol, &cs(";")]));
+            uses.push((part.opening + addr, part.opening + addr_end, pointer));
+        }
+        if uses.len() != 2 { continue; }
+        for chosen in [&[0usize][..], &[1][..], &[0, 1][..]] {
+            let initializers = chosen.iter().flat_map(|&i| declarations[i].iter().copied()).collect();
+            let mut edits = vec![(anchor, anchor, initializers)];
+            edits.extend(chosen.iter().map(|&i| uses[i].clone()));
+            out.push((cs("loop_address_hoist"), edit(source, edits)));
+            if out.len() == limit { return out; }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod packet_tests {
+    use super::*;
+
+    const INPUT: &str = "extern u8 lightingA;
+extern u8 lightingB;
+void f(s32 n, Queue *queue) {
+    s32 initial = seed();
+    while (n--) {
+        { Packet *p = queue->head++; p->opcode = (12); p->data = (u32)(&lightingA); };
+        { Packet *p = queue->head++; p->opcode = (14); p->data = (u32)(&lightingB); };
+    }
+    finish(initial);
+}
+";
+
+    fn children(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).into_iter()
+            .map(|(_, candidate)| candidate.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn prepares_each_address_and_both_addresses_before_the_loop() {
+        let out = children(INPUT);
+        assert_eq!(out.len(), 3);
+        assert!(out[0].contains("p->data = (u32)(&lightingB)"));
+        assert!(out[1].contains("p->data = (u32)(&lightingA)"));
+        assert!(out[2].contains("initial = seed();\n    u8 *const hoist_lightingA = &lightingA;\n    u8 *const hoist_lightingB = &lightingB;\n    while"));
+        assert!(out[2].contains("p->opcode = (12); p->data = (u32)(hoist_lightingA)"));
+        assert!(out[2].contains("p->opcode = (14); p->data = (u32)(hoist_lightingB)"));
+    }
+
+    #[test]
+    fn rejects_shadowed_shared_and_separated_addresses() {
+        assert!(children(&INPUT.replace("s32 n, Queue", "s32 n, u8 lightingA, Queue")).is_empty());
+        assert!(children(&INPUT.replace("&lightingB);", "&lightingA);")).is_empty());
+        assert!(children(&INPUT.replace("        { Packet *p = queue->head++; p->opcode = (14)", "        observe();\n        { Packet *p = queue->head++; p->opcode = (14)")).is_empty());
+        assert!(children(&INPUT.replace("while (n--) {", "if (n--) {")).is_empty());
+    }
 }
 
 fn scopes(source: &[char], clean: &[char], span: Span, loops: &[Span], symbol: &[char], kind: &[char], uses: &[Span], line_end: usize) -> Vec<Vec<char>> {
