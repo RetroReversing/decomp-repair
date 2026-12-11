@@ -15,10 +15,6 @@
 //!   type. global.c gives the merged pseudo the flag's callee-saved register (`lbu $s5, ...(D_801C7AD8)` where the
 //!   separate local took `$a0`), and the narrow type keeps the flag test a plain `sltu` on the byte. Each half alone is
 //!   worse (2120 -> 2725 narrowing, 2120 -> 4400 reuse); both pairs together 2120 -> 505.
-//! - `reread_scalar_record`: a scalar `extern T g;` read more than once in the function, declared as a one-member
-//!   record (`extern struct { T v; } g;`, every use `g.v`). A record's address is built once per extended block
-//!   (`lui $t0; addiu $t0, %lo(g)`, then `lhu $v0, 0($t0)` for each read across an intervening store) where a plain
-//!   scalar is reloaded with `lui; lhu %lo(g)`, 505 -> 0. One child per global, the closest pair of reads first.
 use super::csource::{blank, find};
 use super::integer_repair_support::edit;
 use super::pattern_repairs::re;
@@ -447,39 +443,11 @@ fn dead_flag_reuse(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec
     out
 }
 
-/// `reread_scalar_record`.
-fn scalar_record(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Text, Text)> {
-    let rx = re(r"\bextern[ \t]+((?:unsigned[ \t]+|signed[ \t]+)?[A-Za-z_]\w*)[ \t]+([A-Za-z_]\w*)[ \t]*;");
-    let mut found: Vec<(usize, Text)> = vec![];
-    let mut at = 0;
-    while let Some(m) = rx.search(&clean[..lo], at) {
-        at = m[1].unwrap();
-        let t = s(&clean[m[2].unwrap()..m[3].unwrap()]);
-        let n = s(&clean[m[4].unwrap()..m[5].unwrap()]);
-        if !INT_TYPES.contains(&t.as_str()) {
-            continue;
-        }
-        let ms = mentions(clean, &n, lo, hi);
-        if ms.len() < 2 || ms.iter().any(|&p| clean[..p].iter().rev().find(|c| !c.is_whitespace()) == Some(&'&')) {
-            continue;
-        }
-        let gap = ms.windows(2).map(|w| w[1] - w[0]).min().unwrap_or(usize::MAX);
-        let mut edits: Vec<(usize, usize, Text)> = vec![(m[2].unwrap(), m[3].unwrap(), cs(&format!("struct {{ {t} v; }}")))];
-        for p in mentions(clean, &n, lo, clean.len()) {
-            edits.push((p + n.len(), p + n.len(), cs(".v")));
-        }
-        found.push((gap, edit(source, &edits)));
-    }
-    found.sort_by_key(|f| f.0);
-    found.into_iter().take(2 * LIMIT).map(|(_, t)| (cs("reread_scalar_record"), t)).collect()
-}
-
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let clean = blank(source);
     let Some((lo, hi)) = body(source, &clean, name) else { return vec![] };
     let mut out = update_after_guard(source, &clean, lo, hi);
     out.extend(dead_flag_reuse(source, &clean, lo, hi));
-    out.extend(scalar_record(source, &clean, lo, hi));
     out
 }
 
@@ -547,12 +515,9 @@ mod tests {
     }
 
     #[test]
-    fn wraps_a_reread_scalar_global() {
+    fn retains_the_reread_scalar_object_type() {
         let src = "extern u16 g;\nextern u8 T[];\nvoid f(void) {\n    x = T[g];\n    T[1] = 2;\n    y = g;\n}\n";
-        let out = run(src, "reread_scalar_record");
-        assert_eq!(out.len(), 1, "{out:?}");
-        let t = squash(&out[0]);
-        assert!(t.contains("extern struct { u16 v; } g;") && t.contains("x = T[g.v];") && t.contains("y = g.v;"), "{t}");
+        assert!(run(src, "reread_scalar_record").is_empty());
     }
 
     #[test]
