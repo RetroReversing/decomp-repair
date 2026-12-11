@@ -1,6 +1,6 @@
 //! loop_scaled_index_local.py: a loop counter's one-off multiple (and a multiple the body reads several times) written as a
-//! local set at the top of the loop body. Keep-Python domain: `Err` where the Python raises (`int(k, 0)` on a multiplier
-//! with a `u`/`L` suffix or a leading zero), or a multiplier beyond 128 bits.
+//! local set at the top of the loop body. Unsupported multiplier spellings
+//! produce no candidates, so family discovery can continue.
 use super::integer_repair_support::{edit, view, IDENT, NUMBER};
 use super::pattern_repairs::{close, close_paren, re, rstrip, slice, slice_from};
 use super::wave3_m_util::{finditer, fullmatch, grp, int0};
@@ -118,7 +118,13 @@ fn shared(source: &[char], clean: &[char], counter: &[char], open_at: usize, bod
 }
 
 /// `variants(source, name)`.
-pub fn variants(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
+pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    // The old fallback raises on suffixed literals. Keep this family's output
+    // empty when signed staging cannot preserve the multiplier's C type.
+    variants_checked(source, name).unwrap_or_default()
+}
+
+fn variants_checked(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
     let Some(part) = view(source, name) else { return Ok(vec![]) };
     let clean = &part.clean;
     let mut out = vec![];
@@ -158,10 +164,41 @@ pub fn variants(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "loop_scaled_index_local.variants" => Some(match variants(&text(a[0]), &text(a[1])) {
-            Ok(r) => list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])),
-            Err(()) => "ni".to_string(),
-        }),
+        "loop_scaled_index_local.variants" => {
+            let out = variants(&text(a[0]), &text(a[1]));
+            Some(list(&out, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
+        }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = "void f(void) {
+    s32 i;
+    for (i = 0; i < 8; i++) {
+        use(i * 12);
+        use(i * 0xC8U);
+    }
+}";
+
+    #[test]
+    fn unsupported_literals_return_an_empty_answer_without_requesting_fallback() {
+        for literal in ["0xC8U", "200UL", "200l", "0310", "340282366920938463463374607431768211456"] {
+            let input = SOURCE.replace("0xC8U", literal);
+            let wire = input.chars().map(|c| format!("{:x}", u32::from(c))).collect::<Vec<_>>().join(".");
+            let answered = dispatch("loop_scaled_index_local.variants", &[&wire, "66"]);
+            assert_eq!(answered.as_deref(), Some("[]"), "{literal}");
+        }
+    }
+
+    #[test]
+    fn still_emits_candidates_for_supported_products() {
+        let source = cs(&SOURCE.replace("0xC8U", "0xC8"));
+        let out = variants(&source, &cs("f"));
+        assert_eq!(out.len(), 2);
+        assert!(out.iter().any(|(_, child)| child.iter().collect::<String>().contains("s32 i_x200 = i * 0xC8;")));
     }
 }
