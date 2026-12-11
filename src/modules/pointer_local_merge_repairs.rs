@@ -1,8 +1,10 @@
-//! pointer_local_merge_repairs.py: two pointer locals that take turns, written as one variable.
+//! Two pointer locals that take turns, written as one variable.
+//! Require a function-level handoff and rule out nonlocal entry or back edges
+//! that could reach earlier reads after the second pointer overwrites the first.
 //! `variants` answers `None` ("keep the Python") when no newline follows the body's `{` (Python then loops on `find` = -1).
 use super::integer_repair_support::{view, IDENT};
 use super::line_scan::apply;
-use super::pattern_repairs::{finditer, re, re_m, slice, slice_from, Edit};
+use super::pattern_repairs::{re, re_m, slice, Edit};
 use super::wave3_m_util::grp;
 use super::{cs, escape};
 
@@ -36,7 +38,29 @@ struct Decl {
     name: Text,
 }
 
-/// `variants(source, name, header='')`; the header is unused, as in Python.
+/// The second pointer must be assigned at the start of a statement in the
+/// function's outer compound. A brace depth check alone would miss an unbraced
+/// loop or a write inside a larger expression.
+fn outer_statement_start(prefix: &[char]) -> bool {
+    let Some(last) = prefix.iter().rfind(|&&c| !crate::scan::py_isspace(c)) else {
+        return true;
+    };
+    if !matches!(last, ';' | '}') {
+        return false;
+    }
+    let depth = prefix.iter().fold((0i32, 0i32, 0i32), |(b, p, s), ch| match ch {
+        '{' => (b + 1, p, s),
+        '}' => (b - 1, p, s),
+        '(' => (b, p + 1, s),
+        ')' => (b, p - 1, s),
+        '[' => (b, p, s + 1),
+        ']' => (b, p, s - 1),
+        _ => (b, p, s),
+    });
+    depth == (0, 0, 0)
+}
+
+/// `variants(source, name, header='')`; the header is unused.
 pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(part) = view(source, name) else { return Some(vec![]) };
     let clean = &part.clean;
@@ -61,12 +85,16 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Option<Vec<
         return Some(vec![]);
     }
     let body_start = at;
-    let kw = re(r"\b(?:volatile|register)\b");
+    let body = slice(clean, body_start, end);
+    if re(r"\b(?:goto|setjmp|_setjmp|sigsetjmp|__builtin_setjmp)\b").search(body, 0).is_some() {
+        return Some(vec![]);
+    }
+    let kw = re(r"\b(?:volatile|register|static|extern|_Atomic)\b");
     // (name, decl index, first mention, last mention); a repeated name keeps its first position, as a dict does
     let mut info: Vec<(Text, usize, usize, usize)> = vec![];
     for (di, d) in decls.iter().enumerate() {
         let esc: String = escape(&d.name).iter().collect();
-        if kw.search(&d.ty, 0).is_some() || re(&format!(r"&\s*{esc}\b")).search(slice(clean, body_start, end), 0).is_some() {
+        if kw.search(&d.ty, 0).is_some() || re(&format!(r"&\s*(?:\(\s*)*{esc}\b")).search(body, 0).is_some() {
             continue;
         }
         let hits = mentions(clean, &d.name, body_start, end);
@@ -83,7 +111,9 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Option<Vec<
     let mut ranked: Vec<(usize, Text, Text)> = vec![];
     for (a, da, _, last_a) in &info {
         for (b, db, first_b, _) in &info {
-            if a != b && norm(&decls[*da].ty) == norm(&decls[*db].ty) && last_a < first_b {
+            if a != b && norm(&decls[*da].ty) == norm(&decls[*db].ty) && last_a < first_b
+                && outer_statement_start(&clean[body_start..*first_b])
+            {
                 ranked.push((first_b - last_a, a.clone(), b.clone()));
             }
         }
@@ -99,7 +129,6 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Option<Vec<
         }
         out.push((FAMILY.to_string(), apply(source, &edits)));
     }
-    let _ = (slice_from, finditer, cs);
     Some(out)
 }
 
@@ -111,5 +140,84 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOOP: &str = "void update(int count) {
+    u16 *counter_ptr;
+    u16 *cell_ptr;
+
+    counter_ptr = &counter;
+    while (count--) {
+        if (*counter_ptr != 0) {
+            cell_ptr = &table[count];
+            *cell_ptr -= 1;
+        }
+    }
+}
+";
+
+    #[test]
+    fn a_loop_back_edge_can_reach_the_earlier_pointer_read() {
+        assert!(variants(&cs(LOOP), &cs("update"), &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_later_outer_statement_can_reuse_a_pointer_after_a_loop() {
+        let source = LOOP.replace(
+            "        if (*counter_ptr != 0) {\n            cell_ptr = &table[count];\n            *cell_ptr -= 1;\n        }\n    }",
+            "        use(*counter_ptr);\n    }\n    cell_ptr = &table[0];\n    *cell_ptr -= 1;",
+        );
+        let proposals = variants(&cs(&source), &cs("update"), &[]).unwrap();
+        assert_eq!(proposals.len(), 1);
+        let child: String = proposals[0].1.iter().collect();
+        assert!(child.contains("counter_ptr = &table[0];\n    *counter_ptr -= 1;"));
+    }
+
+    #[test]
+    fn an_unbraced_loop_or_a_goto_does_not_establish_a_handoff() {
+        let unbraced = "void f(int count) {
+    u16 *a;
+    u16 *b;
+
+    a = &counter;
+    while (count-- && *a)
+        b = &table[count];
+}
+";
+        let backward = "void f(int count) {
+    u16 *a;
+    u16 *b;
+
+    a = &counter;
+again:
+    use(*a);
+    b = &table[count];
+    *b -= 1;
+    if (--count) goto again;
+}
+";
+        for source in [unbraced, backward] {
+            assert!(variants(&cs(source), &cs("f"), &[]).unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_pointer_with_an_observable_slot_is_not_reused() {
+        let source = "void f(void) {
+    u16 *a;
+    u16 *b;
+
+    a = &counter;
+    save(&(a));
+    b = &table[0];
+    *b -= 1;
+}
+";
+        assert!(variants(&cs(source), &cs("f"), &[]).unwrap().is_empty());
     }
 }
