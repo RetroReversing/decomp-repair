@@ -912,8 +912,8 @@ fn run_add_self_stage_expr(
     }
 }
 
-// 9. pointer_sum_u32_swap: `dst = base + expr;` -> `dst = (void *)((u32)(expr) + (u32)base);`
-//    and `dst = (s8 *)base + expr;` -> `dst = (s8 *)((expr) + (u32)base);`
+// 9. Commute explicitly cast byte-pointer additions. The historic family
+// name remains stable, but integer casts would discard the operand's scale.
 fn run_pointer_sum_u32_swap(
     source: &[char],
     stmts: &[(usize, usize)],
@@ -929,36 +929,23 @@ fn run_pointer_sum_u32_swap(
         let Some((lhs, rhs)) = parse_simple_assign(&raw) else {
             continue;
         };
-        let Some((a, b)) = split_top_level_binop(rhs, '+') else {
+        let Some((pointer, offset)) = split_top_level_binop(rhs, '+') else {
             continue;
         };
-        // Only fire when `b` is a non-trivial expression (contains an operator)
-        if is_ident(b) || parse_int_literal(b).is_some() {
+        let Some(base) = pointer.strip_prefix("(s8 *)").or_else(|| pointer.strip_prefix("(u8 *)")) else {
+            continue;
+        };
+        if !is_ident(base.trim()) || is_ident(offset) || parse_int_literal(offset).is_some() {
             continue;
         }
-        if is_ident(a) {
-            let rep = format!("{lhs} = (void *)((u32)({b}) + (u32){a});");
-            push_unique(
-                out,
-                seen,
-                "pointer_sum_u32_swap",
-                replace_span(source, st, en, &rep),
-                &mut count,
-            );
-        } else if let Some(rest) = a.strip_prefix("(s8 *)").or_else(|| a.strip_prefix("(u8 *)")) {
-            let cast = &a[..6];
-            let base = rest.trim();
-            if is_ident(base) {
-                let rep = format!("{lhs} = {cast}(({b}) + (u32){base});");
-                push_unique(
-                    out,
-                    seen,
-                    "pointer_sum_u32_swap",
-                    replace_span(source, st, en, &rep),
-                    &mut count,
-                );
-            }
-        }
+        let replacement = format!("{lhs} = ({offset}) + {pointer};");
+        push_unique(
+            out,
+            seen,
+            "pointer_sum_u32_swap",
+            replace_span(source, st, en, &replacement),
+            &mut count,
+        );
     }
 }
 
@@ -2226,11 +2213,17 @@ mod tests {
     }
 
     #[test]
-    fn pointer_sum_u32_swap_handles_plain_and_byte_cast() {
-        let src = "void *f(u8 *base, s32 i) {\n    void *p;\n    p = base + (i * 0x10);\n    return p;\n}\n";
+    fn pointer_sum_preserves_explicit_byte_pointer_arithmetic() {
+        let src = "void *f(u32 *base, s32 i) {\n    void *p;\n    p = (u8 *)base + (i * 0x10);\n    return p;\n}\n";
         let out = by_family(src, "pointer_sum_u32_swap");
         assert_eq!(out.len(), 1);
-        assert!(out[0].contains("p = (void *)((u32)((i * 0x10)) + (u32)base);"));
+        assert!(out[0].contains("p = ((i * 0x10)) + (u8 *)base;"));
+    }
+
+    #[test]
+    fn pointer_sum_does_not_erase_the_scale_of_an_integer_array() {
+        let src = "extern s32 entries[];\nextern struct { s32 value; } index;\ns32 *f(void) {\n    s32 *p;\n    p = entries + index.value;\n    return p;\n}\n";
+        assert!(by_family(src, "pointer_sum_u32_swap").is_empty());
     }
 
     #[test]
