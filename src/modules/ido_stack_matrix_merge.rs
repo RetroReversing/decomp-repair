@@ -144,8 +144,8 @@ fn parse_decl_line(line_idx: usize, line: &str) -> Option<DeclLine> {
             });
         }
     }
-    // Non-array local declaration (e.g. `unsigned temp_v0;`, `s32 n;`)
-    let scalar_re = re(r"^([A-Za-z_][A-Za-z0-9_\s\*]+?)\s+[A-Za-z_][A-Za-z0-9_]*\s*;$");
+    // Non-array local declaration (e.g. `unsigned temp_v0;`, `s32 n;`, `void *temp_v0;`)
+    let scalar_re = re(r"^([A-Za-z_][A-Za-z0-9_\s]*?(?:\s+|\s*\*+\s*))[A-Za-z_][A-Za-z0-9_]*\s*;$");
     if let Some(m) = scalar_re.match_at(&chars, 0) {
         let ty = text(&chars, m[2].unwrap(), m[3].unwrap());
         let bsz = if ty.contains('*') { Some(4) } else { elem_size(&ty).or(Some(4)) };
@@ -162,7 +162,7 @@ fn parse_decl_line(line_idx: usize, line: &str) -> Option<DeclLine> {
     None
 }
 
-fn replace_tail_indexing(body: &str, tail_name: &str, base_name: &str) -> String {
+fn replace_tail_indexing(body: &str, tail_name: &str, base_name: &str, flat_1d: bool) -> String {
     let chars = cs(body);
     let pat = re(&format!(r"\b{}\s*\[", tail_name));
     let mut out = String::with_capacity(body.len() + 32);
@@ -172,8 +172,25 @@ fn replace_tail_indexing(body: &str, tail_name: &str, base_name: &str) -> String
         let b = m[1].unwrap();
         out.extend(chars[last..a].iter());
         out.push_str(base_name);
-        out.push_str("[3][");
-        last = b;
+        if flat_1d {
+            // Find matching ']' for `[` at b - 1
+            if let Some(close) = match_close(&chars, b - 1) {
+                let idx_str = text(&chars, b, close);
+                if let Some(n) = parse_uint(&idx_str) {
+                    out.push_str(&format!("[{}]", 12 + n));
+                    last = close + 1;
+                    continue;
+                }
+                out.push_str(&format!("[12 + ({})]", idx_str.trim()));
+                last = close + 1;
+                continue;
+            }
+            out.push_str("[12 + ");
+            last = b;
+        } else {
+            out.push_str("[3][");
+            last = b;
+        }
     }
     out.extend(chars[last..].iter());
     out
@@ -285,8 +302,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let tail_name = decls[hi_idx].sp_name.clone().unwrap();
     let base_off = decls[lo_idx].sp_off.unwrap();
     let base_indent = decls[lo_idx].indent.clone();
+    let base_is_float = decls[lo_idx].elem_ty.as_deref().map(is_float_ty).unwrap_or(false);
+    let merged_decl = if base_is_float {
+        format!("{base_indent}f32 {base_name}[16];")
+    } else {
+        format!("{base_indent}f32 {base_name}[4][4];")
+    };
 
-    // Collect remaining declarations (dropping `hi_idx`, replacing `lo_idx` with `f32 spLO[4][4];`).
+    // Collect remaining declarations (dropping `hi_idx`, replacing `lo_idx` with `f32 spLO[4][4];` or `f32 spLO[16];`).
     // Keep non-spXX declarations anchored to the spXX declaration that follows them (or at the top/bottom).
     // Specifically: sort all `spXX` declarations descending by `sp_off`, and place each non-spXX
     // declaration directly before the same `spXX` offset it originally preceded (or at the top if before all).
@@ -297,7 +320,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             continue;
         }
         if idx == lo_idx {
-            sp_items.push((base_off, 0x40, format!("{base_indent}f32 {base_name}[4][4];")));
+            sp_items.push((base_off, 0x40, merged_decl.clone()));
         } else if let Some(off) = d.sp_off {
             sp_items.push((off, d.byte_size.unwrap_or(4), d.raw.clone()));
         } else {
@@ -330,7 +353,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     } else {
         String::new()
     };
-    let rest_rewritten = replace_tail_indexing(&rest_after_decls, &tail_name, &base_name);
+    let rest_rewritten = replace_tail_indexing(&rest_after_decls, &tail_name, &base_name, base_is_float);
 
     let gap_before = |prev_off: Option<usize>, off: usize, bsz: usize, insert_cond_local: bool| -> usize {
         let Some(p_off) = prev_off else { return 0 };
@@ -366,14 +389,22 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         found
     };
 
-    let build_decls = |insert_cond_local: bool, fill_gaps: bool| -> String {
+    let top_sp_off = sp_items.first().map(|(off, _, _)| *off);
+    let has_leading_scalars = top_sp_off
+        .map(|top| anchored_scalars.iter().any(|(a, _, _)| *a == Some(top)))
+        .unwrap_or(false);
+
+    let build_decls = |insert_cond_local: bool, fill_gaps: bool, sp_first: bool| -> String {
         let mut out_lines: Vec<String> = vec![];
         let mut prev_off: Option<usize> = None;
-        // Any scalars anchored to None (after all spXX) go at the end; scalars anchored to an spXX go right before it.
+        // Any scalars anchored to None (after all spXX) go at the end; scalars anchored to an spXX go right before it
+        // unless `sp_first` sinks all non-spXX scalars below the spXX block.
         for (off, bsz, raw) in &sp_items {
-            for (anchor, _, sraw) in &anchored_scalars {
-                if *anchor == Some(*off) {
-                    out_lines.push(sraw.clone());
+            if !sp_first {
+                for (anchor, _, sraw) in &anchored_scalars {
+                    if *anchor == Some(*off) {
+                        out_lines.push(sraw.clone());
+                    }
                 }
             }
             if insert_cond_local && *off == base_off {
@@ -395,7 +426,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             prev_off = Some(*off);
         }
         for (anchor, _, sraw) in &anchored_scalars {
-            if anchor.is_none() {
+            if sp_first || anchor.is_none() {
                 out_lines.push(sraw.clone());
             }
         }
@@ -408,10 +439,20 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut results: Vec<(Vec<char>, Vec<char>)> = vec![];
 
     // Variant 1: merged matrix + descending spXX order (without extra cond local or pads)
-    let cand1 = format!("{prefix}\n{}\n{rest_rewritten}{suffix}", build_decls(false, false));
+    let cand1 = format!("{prefix}\n{}\n{rest_rewritten}{suffix}", build_decls(false, false, false));
     let cand1_chars = cs(&cand1);
     if cand1_chars != source {
         results.push((cs(FAMILY), cand1_chars));
+    }
+
+    // Variant 1b: if non-spXX scalars precede the highest spXX local, sink them below all spXX locals so IDO
+    // places the merged matrix at the top of the frame.
+    if has_leading_scalars {
+        let cand1b = format!("{prefix}\n{}\n{rest_rewritten}{suffix}", build_decls(false, false, true));
+        let cand1b_chars = cs(&cand1b);
+        if cand1b_chars != source && results.iter().all(|(_, r)| r != &cand1b_chars) {
+            results.push((cs(FAMILY), cand1b_chars));
+        }
     }
 
     // Variant 2: if there is a 4-byte gap immediately above the matrix and a leading `if (call(...) <op> rhs)`,
@@ -422,7 +463,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         None
     };
     if let Some(ref staged) = staged_rest {
-        let cand2 = format!("{prefix}\n{}\n{staged}{suffix}", build_decls(true, false));
+        let cand2 = format!("{prefix}\n{}\n{staged}{suffix}", build_decls(true, false, false));
         let cand2_chars = cs(&cand2);
         if cand2_chars != source && results.iter().all(|(_, r)| r != &cand2_chars) {
             results.push((cs(FAMILY), cand2_chars));
@@ -435,7 +476,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             Some(ref staged) => (true, staged.as_str()),
             None => (false, rest_rewritten.as_str()),
         };
-        let cand3 = format!("{prefix}\n{}\n{body_for_pad}{suffix}", build_decls(use_cond, true));
+        let cand3 = format!("{prefix}\n{}\n{body_for_pad}{suffix}", build_decls(use_cond, true, false));
         let cand3_chars = cs(&cand3);
         if cand3_chars != source && results.iter().all(|(_, r)| r != &cand3_chars) {
             results.push((cs(FAMILY), cand3_chars));
@@ -534,6 +575,34 @@ void f(void *arg0) {
         assert!(v[1].contains("sp44[2] = sp68[3][0];"), "{}", v[1]);
         assert!(v[1].contains("sp68[3][2] = sp44[0];"), "{}", v[1]);
         assert!(!v[1].contains("sp98"), "{}", v[1]);
+    }
+
+    #[test]
+    fn merges_float_1d_split_matrix_and_sinks_leading_scalars() {
+        let src = "\
+void math_mtx4Identity(f32 *);
+void f(u8 *arg0) {
+    s32 var_t0;
+    void *temp_v0;
+    f32 sp58[3];
+    f32 sp28[12];
+    u8 *temp_v1_2;
+
+    math_mtx4Identity(sp28);
+    sp58[0] = *(f32 *)(arg0 + 0x7E8);
+    sp58[1] = *(f32 *)(arg0 + 0x7EC);
+    sp58[2] = *(f32 *)(arg0 + 0x7F0);
+}
+";
+        let v = all(src, "f");
+        assert_eq!(v.len(), 2, "{v:?}");
+        // Flat 1D f32 sp28[16] keeps math_mtx4Identity(sp28) type-valid without a cast
+        assert!(v[0].contains("    f32 sp28[16];"), "{}", v[0]);
+        assert!(v[0].contains("    sp28[12] = *(f32 *)(arg0 + 0x7E8);"), "{}", v[0]);
+        assert!(v[0].contains("    sp28[14] = *(f32 *)(arg0 + 0x7F0);"), "{}", v[0]);
+        assert!(!v[0].contains("sp58"), "{}", v[0]);
+        // Second child also sinks leading non-spXX scalars below sp28[16]
+        assert!(v[1].contains("    f32 sp28[16];\n    s32 var_t0;\n    void *temp_v0;\n    u8 *temp_v1_2;"), "{}", v[1]);
     }
 
     #[test]
