@@ -253,6 +253,7 @@ fn target_matches(asm: &[char], layout: &Layout) -> bool {
 
 fn standard_types(context: &[char]) -> bool {
     for (name, canonical) in [
+        ("s8", r"^typedef\s+signed\s+char\s+s8\s*;$"),
         ("s32", r"^typedef\s+(?:signed\s+)?int\s+s32\s*;$"),
         ("M2C_UNK", r"^typedef\s+s32\s+M2C_UNK\s*;$"),
     ] {
@@ -493,5 +494,7 @@ void copy(s32 base) {
         }
         let custom = "#define M2C_UNALIGNED32(x) device_read(x)\ntypedef signed int s32;\n";
         assert!(run(SOURCE, ASM, custom).is_none());
+        let wide_byte_alias = HEADER.replace("signed char s8", "int s8");
+        assert!(run(SOURCE, ASM, &wide_byte_alias).is_none());
     }
 }
