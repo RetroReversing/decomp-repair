@@ -1,7 +1,7 @@
 //! Add a byte-array base directly to a dead scaled index at the end of a
 //! store run, so SN GCC can use the index register for the address sum.
 
-use super::arm_flow_kit::skip_ws;
+use super::arm_flow_kit::{skip_ws, units};
 use super::csource::find;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re, re_m, span, Edit};
@@ -92,8 +92,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let Some(block) = enclosing(clean, part.opening, a) else {
             continue;
         };
-        let initialized = re(&format!(r"^\s*{idx}\s*=\s*{IDENT}\s*\*\s*{NUMBER}\s*;"));
-        if initialized.match_at(&clean[block + 1..a], 0).is_none() {
+        let initialized = re(&format!(r"^{idx}\s*=\s*{IDENT}\s*\*\s*{NUMBER}\s*;$"));
+        let declaration = re(&format!(r"^{IDENT}[ \t]+(?:\*[ \t]*)*{IDENT}\s*;$"));
+        let Some(preceding) = units(clean, block + 1, a) else {
+            continue;
+        };
+        let first = preceding
+            .into_iter()
+            .find(|&(lo, hi)| declaration.match_at(&clean[lo..hi], 0).is_none());
+        if !first.is_some_and(|(lo, hi)| initialized.match_at(&clean[lo..hi], 0).is_some()) {
             continue;
         }
         let indent = text(group(clean, m, 1));
