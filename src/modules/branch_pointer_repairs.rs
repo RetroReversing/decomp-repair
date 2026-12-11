@@ -6,10 +6,11 @@ use super::call_lifetime_repairs::block_path;
 use super::integer_repair_support::{edit, locals_for, refs, split_args, view, Decl, IDENT};
 use super::local_flow;
 use super::pattern_repairs::{close, close_paren, group, re, re_m, rstrip, slice, span};
-use super::pointer_pair_repairs::{context, initialized};
+use super::pointer_pair_repairs::{context, initialized, Macros};
 use super::wave3_m_util::{fullmatch, strip};
 use super::{cs, escape};
 use crate::scan::py_isspace;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Text = Vec<char>;
 type R<T> = Result<T, ()>;
@@ -209,14 +210,46 @@ pub fn distribute(source: &[char], name: &[char]) -> R<Option<Text>> {
     Ok(Some(edit(source, &edits)))
 }
 
+fn has_unsafe_macro(body: &[char], macros: &Macros) -> bool {
+    let bodies: BTreeMap<&[char], &[char]> = macros.iter()
+        .map(|(name, _, body)| (name.as_slice(), body.as_slice()))
+        .collect();
+    let hazard = re(r"\b(?:goto|case|default)\b|(?<!&)&(?!&)");
+    let identifier = re(IDENT);
+    let mut todo = vec![body];
+    let mut seen = BTreeSet::new();
+    while let Some(text) = todo.pop() {
+        for m in identifier.find_all(text) {
+            let name = group(text, &m, 0);
+            if let Some(&expansion) = bodies.get(name) {
+                if seen.insert(name) {
+                    if hazard.search(expansion, 0).is_some() {
+                        return true;
+                    }
+                    todo.push(expansion);
+                }
+            }
+        }
+    }
+    false
+}
+
 /// `localize(source, name, header='')`.
 pub fn localize(source: &[char], name: &[char], header: &[char]) -> R<Vec<Text>> {
-    let Some((part, ds, _)) = context(source, name, header, false) else { return Ok(vec![]) };
+    let Some((part, ds, macros)) = context(source, name, header, false) else { return Ok(vec![]) };
+    if re(r"\bgoto\b|#").search(part.body(), 0).is_some() || has_unsafe_macro(part.body(), &macros) {
+        return Ok(vec![]);
+    }
     let scopes = controls(&part);
     let mut options: Vec<(Decl, Vec<(usize, usize)>)> = vec![];
     'decls: for decl in &ds {
         let variable = decl.name(&part).to_vec();
         let hits = refs(&part, decl);
+        let spelling = esc(&variable);
+        let word = re(&format!(r"\b{spelling}\b"));
+        if word.find_all(part.body()).len() != hits.len() + 1 {
+            continue;
+        }
         let flow = flow_of(source, name, Some(std::slice::from_ref(decl)))?;
         let Some(flow) = flow else { continue };
         if hits.is_empty() || !initialized(&flow, &variable) { continue; }
@@ -235,6 +268,25 @@ pub fn localize(source: &[char], name: &[char], header: &[char]) -> R<Vec<Text>>
         let mut spans: Vec<(usize, usize)> = groups.iter().map(|g| g.0).collect();
         spans.sort();
         if spans.windows(2).any(|w| w[0].1 >= w[1].0) { continue; }
+        // Every new local starts indeterminate. An earlier sibling's definition
+        // cannot initialize it, and case dispatch can skip the first statement.
+        let definition = re(&format!(r"{spelling}\s*=(?!=)([^;{{}}]+);"));
+        let straight_line = re(r"(?:[^;{}]+;)*\s*\Z");
+        let control = re(r"\b(?:if|else|while|for|do|switch|case|default)\b");
+        let case_label = re(r"\b(?:case|default)\b");
+        if !spans.iter().all(|&(start, end)| {
+            let first = hits.iter().find(|&&(pos, _)| start < pos && pos < end).unwrap().0;
+            let prefix = &part.clean[start + 1..first];
+            let tail = &part.clean[first..end];
+            case_label.search(&part.clean[start + 1..end], 0).is_none()
+                && control.search(prefix, 0).is_none()
+                && straight_line.match_at(prefix, 0).is_some()
+                && definition.match_at(tail, 0).is_some_and(|m| {
+                    word.search(group(tail, &m, 1), 0).is_none()
+                })
+        }) {
+            continue;
+        }
         options.push((decl.clone(), spans));
     }
     let top: Vec<&(Decl, Vec<(usize, usize)>)> = options.iter().take(3).collect();
@@ -336,5 +388,80 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Err(()) => "ni".into(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_a_pointer_shared_across_a_goto_join() {
+        let source = cs("void f(int flag, int *left, int *right) {
+    int *p;
+    if (flag) {
+        p = left;
+join:
+        use(*p);
+    } else {
+        p = right;
+        goto join;
+    }
+}");
+        assert!(localize(&source, &cs("f"), &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn keeps_a_pointer_live_across_consecutive_branches() {
+        let source = cs("void f(int flag, int *left, int *right) {
+    int *p;
+    if (flag) {
+        p = left;
+    } else {
+        p = right;
+    }
+    if (*left) {
+        use(*p);
+    }
+}");
+        assert!(localize(&source, &cs("f"), &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn keeps_pointer_storage_when_a_nested_macro_exposes_its_address() {
+        let source = cs("#define ADDRESS(x) save(&(x))
+#define ESCAPE(x) ADDRESS(x)
+void f(int flag, int *left, int *right) {
+    int *p;
+    if (flag) {
+        p = left;
+        ESCAPE(p);
+    } else {
+        p = right;
+        ESCAPE(p);
+    }
+}");
+        assert!(localize(&source, &cs("f"), &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn splits_pointer_branches_with_independent_definitions() {
+        let source = cs("void f(int flag, int *left, int *right) {
+    int *p;
+    if (flag) {
+        flag = 0;
+        p = left;
+        use(*p);
+    } else {
+        p = right;
+        use(*p);
+    }
+}");
+        let children = localize(&source, &cs("f"), &[]).unwrap();
+        assert_eq!(children.len(), 1);
+        let child: String = children[0].iter().collect();
+        assert_eq!(child.matches("int *p;").count(), 2);
+        assert!(child.contains("if (flag) {\nint *p;"));
+        assert!(child.contains("else {\nint *p;"));
     }
 }
