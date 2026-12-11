@@ -473,8 +473,8 @@ fn declared_loose(clean: &[char], w: &str, from: usize, to: usize) -> bool {
     rx.search(slice(clean, from, to), 0).is_some()
 }
 
-/// `base + CONST` (a cast and `*`s allowed) or `&SYMBOL`, whose identifiers are only types or names the function
-/// never assigns.
+/// `base + CONST`, `base - CONST`, `base * CONST`, `base << CONST` (a cast and `*`s allowed) or `&SYMBOL`, whose
+/// identifiers are only types or names the function never assigns.
 fn address_form(rhs: &str, list: &[Assign], v: &str, at: usize) -> Option<String> {
     let t = rhs.trim();
     if let Some(sym) = t.strip_prefix('&') {
@@ -484,10 +484,24 @@ fn address_form(rhs: &str, list: &[Assign], v: &str, at: usize) -> Option<String
         }
         return None;
     }
-    let split = t.rfind(['+', '-'])?;
-    let konst = t[split + 1..].trim();
-    let is_const = konst.strip_prefix("0x").map(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_hexdigit())).unwrap_or(!konst.is_empty() && konst.chars().all(|c| c.is_ascii_digit()));
-    if !is_const || t[..split].trim().is_empty() || t.contains('=') || t.contains("++") || t.contains("--") {
+    let (lhs_end, rhs_start, is_mul) = if let Some(split) = t.rfind(['+', '-', '*']) {
+        (split, split + 1, t.as_bytes()[split] == b'*')
+    } else if let Some(split) = t.rfind("<<") {
+        (split, split + 2, false)
+    } else {
+        return None;
+    };
+    let lhs = t[..lhs_end].trim();
+    let konst = t[rhs_start..].trim();
+    let is_const = konst
+        .strip_prefix("0x")
+        .or_else(|| konst.strip_prefix("0X"))
+        .map(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_hexdigit()))
+        .unwrap_or(!konst.is_empty() && konst.chars().all(|c| c.is_ascii_digit()));
+    if !is_const || lhs.is_empty() || t.contains('=') || t.contains("++") || t.contains("--") {
+        return None;
+    }
+    if is_mul && !lhs.ends_with(|c: char| is_id(c) || c == ')') {
         return None;
     }
     if re(r"[A-Za-z_]\w*\s*\(").search(&cs(t), 0).is_some() {
@@ -847,6 +861,20 @@ mod tests {
                 && !t.contains("u8 * arg0;")
                 && t.contains("g((arg0_in + 0xC24), 0x58, 0.1f, 1.0f);")
                 && t.contains("g((arg0_in + 0xC24), 0x51, 0.1f, 1.0f);")),
+            "{got:#?}"
+        );
+    }
+
+    #[test]
+    fn folds_scaled_index_and_address_locals_together() {
+        let src = "void f(u8 *arg0, s32 arg1, f32 arg2) {\n    f32 *temp_a2;\n    s32 temp_t0;\n    temp_t0 = arg1 * 0xC;\n    *(f32 *)(arg0 + temp_t0 + 0xE0) = arg2;\n    if (arg1 == 0) {\n        temp_a2 = arg0 + 0x2C;\n        g(temp_a2);\n        h(temp_a2, arg0);\n    }\n    if (temp_t0 == 0xC) {\n        *(s32 *)(arg0 + 0x19C) = 1;\n    }\n}\n";
+        let got = run(src);
+        assert!(
+            got.iter().any(|t| !t.contains("temp_a2")
+                && !t.contains("temp_t0")
+                && t.contains("arg0 + (arg1 * 0xC) + 0xE0")
+                && t.contains("g((arg0 + 0x2C));")
+                && t.contains("if ((arg1 * 0xC) == 0xC)")),
             "{got:#?}"
         );
     }
