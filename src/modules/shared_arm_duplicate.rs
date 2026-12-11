@@ -1,3 +1,5 @@
+//! A nested negative test joining the next arm through a goto can use the same duplication.
+//!
 //! shared_arm_duplicate: m2c's chains into one shared block written as one else-if arm per term, each with its own
 //! copy of the block (`if ((a == 0) || (b == 0)) { S }` -> `if (a == 0) { S } else if (b == 0) { S }`, and
 //! `if ((a != 0) && (b != 0)) { R } else { goto L; }` with `L: S` -> `if (a == 0) { S } else if (b == 0) { S } else { R }`).
@@ -175,6 +177,47 @@ fn label_body(ls: &[Line], label: &str) -> Option<Vec<String>> {
 /// One expansion: line index -> replacement lines (None deletes the line).
 type Edit = Vec<(usize, Option<Vec<String>>)>;
 
+/// Unfold a nested pair of tests when the inner else jumps to the next arm.
+fn nested_goto(ls: &[Line], h: usize, outer_end: usize, lead: &str, outer: &str) -> Option<Edit> {
+    let inner_start = h + 1;
+    let (inner_prefix, inner) = header(&ls.get(inner_start)?.text)?;
+    if inner_prefix != "if (" {
+        return None;
+    }
+    let inner_end = close(ls, inner_start)?;
+    if outer_end != inner_end + 3
+        || ls.get(inner_end)?.clean.trim() != "} else {"
+        || ls.get(inner_end + 2)?.clean.trim() != "}"
+        || ls.get(outer_end)?.clean.trim() != "} else {"
+    {
+        return None;
+    }
+    let name = ls.get(inner_end + 1)?.clean.trim().strip_prefix("goto ")?.strip_suffix(';')?;
+    if is_label(&ls.get(outer_end + 1)?.clean).as_deref() != Some(name)
+        || ls.iter().flat_map(|line| line.clean.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')))
+            .filter(|word| *word == name).count() != 2
+    {
+        return None;
+    }
+
+    let shared_end = close(ls, outer_end)?;
+    let shared = &ls[outer_end + 2..shared_end];
+    if shared.is_empty() || shared.len() > MAX_BODY || !shared.iter().all(|line| simple_stmt(&line.clean)) {
+        return None;
+    }
+
+    let ind = indent(&ls[h].text);
+    let mut lines = vec![format!("{ind}{lead}{}) {{", negate(outer))];
+    lines.extend(shared.iter().map(|line| line.text.clone()));
+    lines.push(format!("{ind}}} else if ({}) {{", negate(&inner)));
+    lines.extend(shared.iter().map(|line| line.text.clone()));
+    lines.push(format!("{ind}}} else {{"));
+    lines.extend(ls[inner_start + 1..inner_end].iter().map(|line| format!("{ind}    {}", line.text.trim_start())));
+    let mut edits = vec![(h, Some(lines))];
+    edits.extend((h + 1..shared_end).map(|i| (i, None)));
+    Some(edits)
+}
+
 fn expansions(ls: &[Line]) -> Vec<Edit> {
     let mut out = Vec::new();
     for h in 0..ls.len() {
@@ -183,6 +226,9 @@ fn expansions(ls: &[Line]) -> Vec<Edit> {
         let ind = indent(&ls[h].text);
         let Some(c) = close(ls, h) else { continue };
         let lead = if pre.starts_with('}') { "} else if (" } else { "if (" };
+        if let Some(nested) = nested_goto(ls, h, c, lead, &raw_cond) {
+            out.push(nested);
+        }
         if let Some(raw) = terms(&cond, &raw_cond, "||") {
             // body: optional label, then simple statements, then the close line
             let body: Vec<&Line> = ls[h + 1..c].iter().collect();
@@ -321,6 +367,41 @@ mod tests {
         assert!(!both.contains("block_9") && !both.contains("goto"));
         // the || chain alone keeps its label for the goto
         assert!(out[2].contains("} else if (cmp(a, &D) == 0) {\nblock_9:\n") && out[2].contains("goto block_9;"));
+    }
+
+    const NESTED: &str = "void f(void) {
+    if (mode == 3) {
+        output = last;
+    } else if (mode != 1) {
+        if (read_mode() != 5) {
+            output = 0;
+        } else {
+            goto shared;
+        }
+    } else {
+shared:
+        output = next_value(limit);
+    }
+}";
+
+    #[test]
+    fn expands_a_nested_goto_into_its_own_else_if_arm() {
+        let children = all(NESTED);
+        assert!(children.iter().any(|child| child.contains(
+            "} else if (!(mode != 1)) {
+        output = next_value(limit);
+    } else if (!(read_mode() != 5)) {
+        output = next_value(limit);
+    } else {
+        output = 0;"
+        ) && !child.contains("goto")));
+    }
+
+    #[test]
+    fn keeps_a_shared_label_with_other_incoming_edges() {
+        let source = NESTED.replace("    if (mode == 3)", "    if (skip) goto shared;
+    if (mode == 3)");
+        assert!(all(&source).is_empty());
     }
 
     #[test]
