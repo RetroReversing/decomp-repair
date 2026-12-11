@@ -249,13 +249,19 @@ pub fn localize(source: &[char], name: &[char], header: &[char]) -> R<Vec<Text>>
         if spans.windows(2).any(|w| w[0].1 >= w[1].0) { continue; }
         // Every new local starts indeterminate. An earlier sibling's definition
         // cannot initialize it, and case dispatch can skip the first statement.
-        let starts_with_definition = re(&format!(r"\s*{spelling}\s*=(?!=)([^;{{}}]+);"));
+        let definition = re(&format!(r"{spelling}\s*=(?!=)([^;{{}}]+);"));
+        let straight_line = re(r"(?:[^;{}]+;)*\s*\Z");
+        let control = re(r"\b(?:if|else|while|for|do|switch|case|default)\b");
         let case_label = re(r"\b(?:case|default)\b");
         if !spans.iter().all(|&(start, end)| {
-            let scope = &part.clean[start + 1..end];
-            case_label.search(scope, 0).is_none()
-                && starts_with_definition.match_at(scope, 0).is_some_and(|m| {
-                    word.search(group(scope, &m, 1), 0).is_none()
+            let first = hits.iter().find(|&&(pos, _)| start < pos && pos < end).unwrap().0;
+            let prefix = &part.clean[start + 1..first];
+            let tail = &part.clean[first..end];
+            case_label.search(&part.clean[start + 1..end], 0).is_none()
+                && control.search(prefix, 0).is_none()
+                && straight_line.match_at(prefix, 0).is_some()
+                && definition.match_at(tail, 0).is_some_and(|m| {
+                    word.search(group(tail, &m, 1), 0).is_none()
                 })
         }) {
             continue;
@@ -405,6 +411,7 @@ join:
         let source = cs("void f(int flag, int *left, int *right) {
     int *p;
     if (flag) {
+        flag = 0;
         p = left;
         use(*p);
     } else {
