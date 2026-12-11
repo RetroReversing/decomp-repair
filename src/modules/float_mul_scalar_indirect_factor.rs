@@ -14,7 +14,7 @@
 //! - a 30-instruction power-of-two scale: `return fv1 * (&D)[arg1]` with `fv1` a float local. `return (&D)[arg1] *
 //!   (&fv1)[0]`: 5 -> 0.
 use super::csource::{blank, find};
-use super::float_mul_global_array_factor::{binary_star, occurrences, postfix_end, postfix_start, skip_ws, skip_ws_back};
+use super::float_mul_global_array_factor::{binary_star, complete_product, occurrences, postfix_end, postfix_start, skip_ws, skip_ws_back};
 use super::pattern_repairs::{finditer, group, re};
 use super::{cs, RustRepairMeta};
 
@@ -79,20 +79,16 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 continue;
             }
             if after < fe && masked[after] == '*' && masked.get(after + 1) != Some(&'=') {
-                // Left factor: only when nothing binds it tighter on the left (`a * v * b` keeps `a * v`).
-                if before > 0 && masked[before - 1] == '*' && binary_star(&masked, before - 1) {
-                    continue;
-                }
                 let os = skip_ws(&masked, after + 1);
                 if let Some(oe) = postfix_end(&masked, os) {
-                    if indirect(&masked, os, oe) {
+                    if indirect(&masked, os, oe) && complete_product(&masked, u, oe) {
                         products.push((u, ue, os, oe, true));
                     }
                 }
             } else if before > 0 && masked[before - 1] == '*' && binary_star(&masked, before - 1) {
                 let oe = skip_ws_back(&masked, before - 1);
                 if let Some(os) = postfix_start(&masked, oe) {
-                    if indirect(&masked, os, oe) {
+                    if indirect(&masked, os, oe) && complete_product(&masked, os, ue) {
                         products.push((u, ue, os, oe, false));
                     }
                 }
@@ -164,6 +160,24 @@ if (arg1 >= 12) {\n        fv1 *= 2.0f;\n    }\n    return fv1 * (&D)[arg1];\n}\
         let out = texts(src);
         assert!(out.iter().any(|t| t.contains("return (&D)[arg1] * (&fv1)[0];")), "{out:?}");
         assert!(out.iter().any(|t| t.contains("return (&fv1)[0] * (&D)[arg1];")), "{out:?}");
+    }
+
+    #[test]
+    fn does_not_swap_through_a_division_or_other_multiplicative_operator() {
+        for expression in [
+            "x / w * scales[0]",
+            "x / scales[0] * w",
+            "x * scales[0] * w",
+            "x % scales[0] * w",
+            "(f64) w * scales[0]",
+            "-scales[0] * w",
+            "w * scales[0]++",
+        ] {
+            let src = format!("extern f32 scales[];\nf32 f(s32 x, f32 w) {{ return ({expression}); }}");
+            assert!(texts(&src).is_empty(), "{expression}: {:?}", texts(&src));
+        }
+        let src = "extern f32 scales[];\nf32 f(s32 x, f32 w) { return x / (w * scales[0]); }";
+        assert_eq!(texts(src).len(), 2);
     }
 
     #[test]

@@ -171,6 +171,26 @@ pub(super) fn binary_star(t: &[char], star: usize) -> bool {
     b > 0 && (is_ident(t[b - 1]) || t[b - 1] == ']' || t[b - 1] == ')' || t[b - 1] == '.')
 }
 
+/// A postfix expression on the left of `*` is a complete factor only if
+/// a preceding multiplication, division, remainder, cast or unary operator
+/// does not bind to it first. Bare unary and binary signs are ambiguous here.
+pub(super) fn complete_product(t: &[char], start: usize, end: usize) -> bool {
+    let before = skip_ws_back(t, start);
+    if before > 0 && matches!(t[before - 1], '*' | '/' | '%' | ')' | '&' | '~' | '!' | '+' | '-') {
+        return false;
+    }
+    let mut word_start = before;
+    while word_start > 0 && is_ident(t[word_start - 1]) {
+        word_start -= 1;
+    }
+    const UNARY_WORDS: &[&str] = &["sizeof", "_Alignof", "alignof", "co_await", "new", "delete"];
+    if UNARY_WORDS.iter().any(|word| word.chars().eq(t[word_start..before].iter().copied())) {
+        return false;
+    }
+    let after = skip_ws(t, end);
+    !matches!(t.get(after..after + 2), Some(['+', '+'] | ['-', '-']))
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some((fs, fe)) = find(source, name) else {
         return vec![];
@@ -200,12 +220,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
             if after < masked.len() && masked[after] == '*' && masked.get(after + 1) != Some(&'=') {
                 let os = skip_ws(&masked, after + 1);
-                if let Some(oe) = postfix_end(&masked, os) {
+                if let Some(oe) = postfix_end(&masked, os).filter(|&oe| complete_product(&masked, u, oe)) {
                     products.push((os, oe, u, true));
                 }
             } else if before > 0 && masked[before - 1] == '*' && binary_star(&masked, before - 1) {
                 let oe = skip_ws_back(&masked, before - 1);
-                if let Some(os) = postfix_start(&masked, oe) {
+                if let Some(os) = postfix_start(&masked, oe).filter(|&os| complete_product(&masked, os, u + sym.len())) {
                     products.push((os, oe, u, false));
                 }
             }
