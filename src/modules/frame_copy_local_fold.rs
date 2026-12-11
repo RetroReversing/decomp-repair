@@ -677,61 +677,167 @@ fn fold_one_way_param_copies(source: &[char], name: &[char]) -> Option<Vec<char>
     (cand != source).then_some(cand)
 }
 
-/// Inline all single-assigned numeric-literal and address locals together.
+/// Whether `clean[h..h + len]` is immediately preceded or followed by a mutating operator (`++`, `--`, `=`, `op=`).
+fn is_mutated_hit(clean: &[char], h: usize, len: usize) -> bool {
+    let mut p = h;
+    while p > 0 && clean[p - 1].is_whitespace() {
+        p -= 1;
+    }
+    if p >= 2 && ((clean[p - 2] == '+' && clean[p - 1] == '+') || (clean[p - 2] == '-' && clean[p - 1] == '-')) {
+        return true;
+    }
+    let mut q = h + len;
+    while q < clean.len() && clean[q].is_whitespace() {
+        q += 1;
+    }
+    if q >= clean.len() {
+        return false;
+    }
+    let c0 = clean[q];
+    let c1 = clean.get(q + 1).copied().unwrap_or(' ');
+    let c2 = clean.get(q + 2).copied().unwrap_or(' ');
+    if (c0 == '+' && c1 == '+') || (c0 == '-' && c1 == '-') {
+        return true;
+    }
+    if c0 == '=' && c1 != '=' {
+        return true;
+    }
+    if "+-*/%&|^".contains(c0) && c1 == '=' {
+        return true;
+    }
+    if ((c0 == '<' && c1 == '<') || (c0 == '>' && c1 == '>')) && c2 == '=' {
+        return true;
+    }
+    false
+}
+
+/// Inline all numeric-literal and address locals together, including multi-definition locals whose every assignment is
+/// a numeric literal or address expression and whose reads before the next assignment are in straight-line code.
 fn inline_const_and_addr_locals(source: &[char], name: &[char]) -> Option<Vec<char>> {
     let part = view(source, name)?;
     let clean = &part.clean;
     let (from, to) = (part.opening + 1, part.end - 1);
     let body = part.body();
     let list = assignments(clean, from, to);
-    let count = |n: &str| list.iter().filter(|a| a.lhs == n).count();
-    let mut candidates: Vec<(String, String, (usize, usize), (usize, usize), Vec<usize>)> = vec![];
-    for s1 in &list {
-        if !is_ident(&s1.lhs) || count(&s1.lhs) != 1 || address_taken(body, &cs(&s1.lhs)) {
+    let mut seen: Vec<String> = vec![];
+    // (var_name, decl_span, segments: Vec<(replacement, stmt_span, read_positions)>)
+    let mut candidates: Vec<(String, (usize, usize), Vec<(String, (usize, usize), Vec<usize>)>)> = vec![];
+    for a in &list {
+        if !is_ident(&a.lhs) || seen.contains(&a.lhs) {
             continue;
         }
-        let v = s1.lhs.as_str();
+        seen.push(a.lhs.clone());
+        let v = a.lhs.as_str();
+        if address_taken(body, &cs(v)) {
+            continue;
+        }
         let Some(decl) = decl_span(clean, &part, v) else { continue };
-        let all = hits(clean, v, from, to);
-        let reads: Vec<usize> = all
-            .iter()
-            .copied()
-            .filter(|&h| (h < s1.start || h >= s1.end) && !(decl.0 <= h && h < decl.1))
-            .collect();
-        if reads.is_empty() || reads.iter().any(|&h| h < s1.end) {
+        let defs: Vec<usize> = list.iter().enumerate().filter(|(_, x)| x.lhs == v).map(|(i, _)| i).collect();
+        if defs.is_empty() {
             continue;
         }
-        let replacement = if is_numeric_literal(&s1.rhs) {
-            let trimmed = s1.rhs.trim();
-            if trimmed.starts_with('-') || trimmed.starts_with('+') {
-                format!("({trimmed})")
-            } else {
-                trimmed.to_string()
-            }
-        } else if let Some(inline) = address_form(&s1.rhs, &list, v, s1.start) {
-            format!("({inline})")
-        } else {
+        let all = hits(clean, v, from, to);
+        let non_decl: Vec<usize> = all.iter().copied().filter(|&h| !(decl.0 <= h && h < decl.1)).collect();
+        if non_decl.iter().any(|&h| h < list[defs[0]].start) {
             continue;
-        };
-        candidates.push((v.to_string(), replacement, decl, (s1.start, s1.end), reads));
+        }
+        if defs.len() == 1 {
+            let s1 = &list[defs[0]];
+            let reads: Vec<usize> = non_decl
+                .iter()
+                .copied()
+                .filter(|&h| h < s1.start || h >= s1.end)
+                .collect();
+            if reads.is_empty()
+                || reads.iter().any(|&h| h < s1.end || is_mutated_hit(clean, h, v.len()))
+            {
+                continue;
+            }
+            let replacement = if is_numeric_literal(&s1.rhs) {
+                let trimmed = s1.rhs.trim();
+                if trimmed.starts_with('-') || trimmed.starts_with('+') {
+                    format!("({trimmed})")
+                } else {
+                    trimmed.to_string()
+                }
+            } else if let Some(inline) = address_form(&s1.rhs, &list, v, s1.start) {
+                format!("({inline})")
+            } else {
+                continue;
+            };
+            candidates.push((v.to_string(), decl, vec![(replacement, (s1.start, s1.end), reads)]));
+            continue;
+        }
+        let mut segments: Vec<(String, (usize, usize), Vec<usize>)> = vec![];
+        let mut any_read = false;
+        let mut ok = true;
+        for (di, &k) in defs.iter().enumerate() {
+            let s1 = &list[k];
+            if !hits(clean, v, s1.start + v.len(), s1.end).is_empty() {
+                ok = false;
+                break;
+            }
+            let replacement = if is_numeric_literal(&s1.rhs) {
+                let trimmed = s1.rhs.trim();
+                if trimmed.starts_with('-') || trimmed.starts_with('+') {
+                    format!("({trimmed})")
+                } else {
+                    trimmed.to_string()
+                }
+            } else if let Some(inline) = address_form(&s1.rhs, &list, v, s1.start) {
+                format!("({inline})")
+            } else {
+                ok = false;
+                break;
+            };
+            let next_def_start = defs.get(di + 1).map(|&nk| list[nk].start).unwrap_or(to);
+            let stretch: Vec<usize> = non_decl
+                .iter()
+                .copied()
+                .filter(|&h| h >= s1.start && h < next_def_start)
+                .collect();
+            if !stretch.iter().all(|&h| h == s1.start || h >= s1.end) {
+                ok = false;
+                break;
+            }
+            let reads: Vec<usize> = stretch.iter().copied().filter(|&h| h >= s1.end).collect();
+            if reads.iter().any(|&h| is_mutated_hit(clean, h, v.len())) {
+                ok = false;
+                break;
+            }
+            if let Some(&last) = reads.last() {
+                if !straight(clean, s1.end, last) {
+                    ok = false;
+                    break;
+                }
+                any_read = true;
+            }
+            segments.push((replacement, (s1.start, s1.end), reads));
+        }
+        if ok && any_read {
+            candidates.push((v.to_string(), decl, segments));
+        }
     }
     if candidates.is_empty() {
         return None;
     }
     let inlined_names: Vec<&str> = candidates.iter().map(|(v, ..)| v.as_str()).collect();
     let mut edits: Vec<Edit> = vec![];
-    for (v, repl, decl, stmt, reads) in &candidates {
-        // Skip if this replacement mentions another local being deleted in the same pass.
-        if inlined_names
-            .iter()
-            .any(|other| *other != v.as_str() && repl.split(|c: char| !is_id(c)).any(|w| w == *other))
-        {
+    for (v, decl, segments) in &candidates {
+        // Skip if any replacement mentions another local being deleted in the same pass.
+        if segments.iter().any(|(repl, ..)| {
+            inlined_names
+                .iter()
+                .any(|other| *other != v.as_str() && repl.split(|c: char| !is_id(c)).any(|w| w == *other))
+        }) {
             continue;
         }
         edits.push((decl.0, decl.1, vec![]));
-        edits.push((stmt.0, stmt.1, vec![]));
-        for &h in reads {
-            edits.push((h, h + v.len(), cs(repl)));
+        for (repl, stmt, reads) in segments {
+            edits.push((stmt.0, stmt.1, vec![]));
+            for &h in reads {
+                edits.push((h, h + v.len(), cs(repl)));
+            }
         }
     }
     if edits.is_empty() {
@@ -1002,6 +1108,26 @@ mod tests {
                 && t.contains("if (*(s32 *)(arg0 + 4) == 0xFFFF)")),
             "{got:#?}"
         );
+    }
+
+    #[test]
+    fn folds_multi_def_address_local_and_float_literal_together() {
+        let src = "void f(u8 *arg0) {\n    void *sp24;\n    f32 k_22p7;\n    f32 sp28[16];\n\n    k_22p7 = 22.7f;\n    init(sp28, k_22p7, 16.9f, 11.3f);\n    sp24 = arg0 + 0x448;\n    g(arg0 + 0x448, 0x2E, sp28, 1);\n    h(sp24, 1200.0f);\n    sp24 = arg0 + 0x5DC;\n    g(arg0 + 0x5DC, 0x2E, sp28, 1);\n    h(sp24, 1200.0f);\n}\n";
+        let got = run(src);
+        assert!(
+            got.iter().any(|t| !t.contains("sp24")
+                && !t.contains("k_22p7")
+                && t.contains("init(sp28, 22.7f, 16.9f, 11.3f);")
+                && t.contains("h((arg0 + 0x448), 1200.0f);")
+                && t.contains("h((arg0 + 0x5DC), 1200.0f);")),
+            "{got:#?}"
+        );
+    }
+
+    #[test]
+    fn keeps_multi_def_address_local_when_read_crosses_branch() {
+        let src = "void f(u8 *arg0, s32 c) {\n    void *sp24;\n    if (c) {\n        sp24 = arg0 + 0x10;\n    } else {\n        sp24 = arg0 + 0x20;\n    }\n    g(sp24);\n}\n";
+        assert!(run(src).iter().all(|t| t.contains("void *sp24;")), "folded across branch join");
     }
 
     #[test]
