@@ -1,5 +1,5 @@
-//! pointer_reload_web_split.py: a pointer local that takes a fresh load several times in one block, split into one local
-//! per load, all at once. Complete (`_scan.block_chains` and `_scan.depth_text` are the pure-Python loops).
+//! Split a pointer local that is reloaded several times in one block into one local per load.
+use super::arm_flow_kit::units;
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{finditer, group, re, re_m, rstrip, slice, Edit};
 use super::{cs, escape};
@@ -92,23 +92,6 @@ fn in_loop(clean: &[char], enclosing: &[usize]) -> bool {
     false
 }
 
-fn depth_text(clean: &[char], start: usize, end: usize) -> Text {
-    let (mut out, mut depth) = (vec![], 0i64);
-    for index in start..end {
-        let c = clean[index];
-        if c == '{' {
-            depth += 1;
-            out.push(' ');
-        } else if c == '}' {
-            depth -= 1;
-            out.push(' ');
-        } else {
-            out.push(if depth == 0 { c } else { ' ' });
-        }
-    }
-    out
-}
-
 struct Decl {
     indent: Text,
     kind: Text,
@@ -152,14 +135,25 @@ fn plans(part: &View) -> (Vec<Plan>, Vec<(Text, Decl)>) {
         if in_loop(clean, &chain) {
             continue;
         }
-        let own = depth_text(clean, opening + 1, *closing);
+        let Some(statements) = units(clean, opening + 1, *closing) else {
+            continue;
+        };
         for (di, (local, decl)) in declarations.iter().enumerate() {
-            let pattern = re(&format!(r"(?<![\w.>]){}\s*=(?!=)([^;{{}}]*);", esc(local)));
-            let sets: Vec<(usize, usize)> = pattern
-                .find_all(&own)
+            let name = esc(local);
+            let direct = re(&format!(r"^{name}\s*=(?!=)([^;{{}}]*);$"));
+            let pattern = re(&format!(r"(?<![\w.>]){name}\s*=(?!=)([^;{{}}]*);"));
+            let uses = mentions(local);
+            // Each renamed web starts with an unconditional assignment to the pointer itself.
+            // Stores through the pointer and assignments inside a larger statement do not define it.
+            let sets: Vec<(usize, usize)> = statements
                 .iter()
-                .filter(|m| mentions(local).search(group(&own, m, 1), 0).is_none())
-                .map(|m| (opening + 1 + m[0].unwrap(), opening + 1 + m[1].unwrap()))
+                .copied()
+                .filter(|&(start, stop)| {
+                    let statement = slice(clean, start, stop);
+                    direct.match_at(statement, 0).is_some_and(|m| {
+                        uses.search(group(statement, &m, 1), 0).is_none()
+                    })
+                })
                 .collect();
             if sets.is_empty() {
                 continue;
@@ -275,5 +269,68 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn proposals(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f"))
+            .into_iter()
+            .map(|(_, source)| source.into_iter().collect())
+            .collect()
+    }
+
+    #[test]
+    fn a_store_through_the_pointer_does_not_start_a_new_web() {
+        let input = r#"
+extern void *cursor;
+void f(void *next) {
+    void **slot;
+    void *previous;
+    slot = &cursor;
+    previous = *slot;
+    {
+        use(previous);
+    }
+    *slot = next;
+}
+"#;
+        assert!(proposals(input).is_empty());
+    }
+
+    #[test]
+    fn a_conditional_or_embedded_reload_does_not_start_a_new_web() {
+        for reload in [
+            "if (flag) slot = second;",
+            "flag && (slot = second);",
+            "consume(slot = second);",
+        ] {
+            let input = format!(
+                "void f(void **first, void **second, int flag) {{\n    void **slot;\n    slot = first;\n    consume(*slot);\n    {reload}\n    consume(*slot);\n}}"
+            );
+            assert!(proposals(&input).is_empty(), "{reload}");
+        }
+    }
+
+    #[test]
+    fn a_direct_reload_seeds_its_new_pointer_before_indirect_uses() {
+        let input = r#"
+void f(void **first, void **second, void *value) {
+    void **slot;
+    slot = first;
+    consume(*slot);
+    slot = second;
+    *slot = value;
+    consume(*slot);
+}
+"#;
+        let [child] = proposals(input).try_into().unwrap();
+        let child: String = child;
+        assert!(child.contains("slot = first;\n    consume(*slot);"));
+        assert!(child.contains("slot_b1 = second;\n    *slot_b1 = value;\n    consume(*slot_b1);"));
+        assert_eq!(child.matches("void **slot_b").count(), 1);
     }
 }
