@@ -91,6 +91,52 @@ fn is_constant(s: &str) -> bool {
     !s.is_empty() && s.as_bytes()[0].is_ascii_digit() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '.')
 }
 
+/// True when `line` is one or more chained constant stores (`a = 0;`, `a = b = 0.0f;`)
+/// whose destinations do not mention `var` and are not referenced by `value`.
+fn is_constant_store_line(line: &str, var: &str, value: &str) -> bool {
+    let t = line.trim();
+    let Some(body) = t.strip_suffix(';') else { return false };
+    if body.contains(';') || body.contains('{') || body.contains('}') {
+        return false;
+    }
+    let b = body.as_bytes();
+    let mut depth = 0i32;
+    let mut splits = vec![];
+    for i in 0..b.len() {
+        match b[i] {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth -= 1,
+            b'=' if depth == 0 => {
+                let prev = if i > 0 { b[i - 1] } else { b' ' };
+                let next = if i + 1 < b.len() { b[i + 1] } else { b' ' };
+                if next == b'='
+                    || matches!(
+                        prev,
+                        b'=' | b'!' | b'<' | b'>' | b'+' | b'-' | b'*' | b'/' | b'%' | b'&' | b'|' | b'^'
+                    )
+                {
+                    return false;
+                }
+                splits.push(i);
+            }
+            _ => {}
+        }
+    }
+    if splits.is_empty() {
+        return false;
+    }
+    let mut start = 0;
+    for &pos in &splits {
+        let lhs = body[start..pos].trim();
+        if lhs.is_empty() || mentions(lhs, var) != 0 || value.contains(lhs) {
+            return false;
+        }
+        start = pos + 1;
+    }
+    let rhs = body[start..].trim();
+    is_constant(rhs)
+}
+
 /// The line declaring `var` as a plain local (`T v;`, `T *v;`), if there is exactly one.
 fn declaration(lines: &[String], var: &str) -> Option<usize> {
     let mut found = None;
@@ -126,13 +172,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         if !is_identifier(var) || mentions(value, var) != 0 || mentions(&body, var) != 3 {
             continue;
         }
-        // one or more constant stores, then the store of the temporary
+        // one or more constant stores (including chained `a = b = 0.0f;`), then the store of the temporary
         let mut k = i + 1;
-        while k < lines.len() {
-            match assignment(&lines[k]) {
-                Some((_, lhs, rhs)) if is_constant(rhs) && mentions(lhs, var) == 0 && !value.contains(lhs) => k += 1,
-                _ => break,
-            }
+        while k < lines.len() && is_constant_store_line(&lines[k], var, value) {
+            k += 1;
         }
         if k == i + 1 || k >= lines.len() {
             continue;
@@ -209,5 +252,20 @@ mod tests {
     #[test]
     fn a_constant_store_the_value_reads_stays() {
         assert!(run("void f(s32 *p) {\n  s32 t;\n  t = p[1] + 1;\n  p[1] = 0;\n  p[0] = t;\n}\n").is_empty());
+    }
+
+    #[test]
+    fn chained_constant_store_between_is_crossed() {
+        let src = "void f(void *arg0) {\n    f32 temp_copy;\n    temp_copy = D_80342BB4;\n    *(s16 *)((s8 *)arg0 + 0xC4) = 0;\n    *(f32 *)((s8 *)arg0 + 0xCC) = *(f32 *)((s8 *)arg0 + 0xD0) = 0.0f;\n    *(f32 *)((s8 *)arg0 + 0xBC) = temp_copy;\n}\n";
+        assert_eq!(
+            run(src),
+            vec!["void f(void *arg0) {\n    *(f32 *)((s8 *)arg0 + 0xBC) = D_80342BB4;\n    *(s16 *)((s8 *)arg0 + 0xC4) = 0;\n    *(f32 *)((s8 *)arg0 + 0xCC) = *(f32 *)((s8 *)arg0 + 0xD0) = 0.0f;\n}\n".to_string()]
+        );
+    }
+
+    #[test]
+    fn chained_constant_store_reading_value_stays() {
+        let src = "void f(s32 *p) {\n  s32 t;\n  t = p[2] + 1;\n  p[1] = p[2] = 0;\n  p[0] = t;\n}\n";
+        assert!(run(src).is_empty());
     }
 }
