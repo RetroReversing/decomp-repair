@@ -12,11 +12,12 @@
 //! (with that tier split from an unrelated variable, 40 -> 10). The fence is scaffolding (it changes no behaviour);
 //! the counts are from the passes.py allocation table.
 //!
-//! Children: each assignment of a loop body alone, then each set of assignments to one variable together.
-use super::{cs, RustRepairMeta};
+//! Children: local assignment groups and individual assignments, followed by narrow scaled field-store candidates.
+use super::{cs, csource, RustRepairMeta};
 
 const FAMILY: &str = "loop_ref_weight_fence";
 const LIMIT: usize = 32;
+const FIELD_STORE_LIMIT: usize = 4;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
@@ -101,7 +102,18 @@ fn loop_bodies(b: &[u8], from: usize, to: usize) -> Vec<(usize, usize)> {
     out
 }
 
-/// The simple assignments in `b[open+1..end-1]`: (start, end past `;`, assigned name).
+/// A computed record-bound store can carry the narrowed count across intervening calls.
+fn scaled_field_store(stmt: &str) -> bool {
+    if !stmt.starts_with("M2C_FIELD(") {
+        return false;
+    }
+    let Some(end) = close(stmt.as_bytes(), "M2C_FIELD".len(), b'(', b')') else { return false };
+    let Some(rhs) = stmt[end..].trim_start().strip_prefix('=') else { return false };
+    !rhs.starts_with('=') && !rhs.contains(['{', '}', '?']) && rhs.contains("<<") && rhs.contains('+')
+}
+
+/// The assignments in `b[open+1..end-1]`: (start, end past `;`, assigned name).
+/// A field store has an empty name because only scalar locals participate in groups.
 fn assignments(b: &[u8], open: usize, end: usize) -> Vec<(usize, usize, String)> {
     let mut out = vec![];
     let mut i = open + 1;
@@ -130,6 +142,8 @@ fn assignments(b: &[u8], open: usize, end: usize) -> Vec<(usize, usize, String)>
                     && !stmt.contains('?')
                 {
                     out.push((s, i + 1, first));
+                } else if first == "M2C_FIELD" && scaled_field_store(stmt) {
+                    out.push((s, i + 1, String::new()));
                 }
                 start = i + 1;
             }
@@ -171,15 +185,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
         t
     };
-    let mut push = |t: String, out: &mut Vec<(Vec<char>, Vec<char>)>| {
+    let push = |t: String, out: &mut Vec<(Vec<char>, Vec<char>)>, limit: usize| {
         let item = (cs(FAMILY), cs(&t));
-        if !out.contains(&item) && out.len() < LIMIT {
+        if !out.contains(&item) && out.len() < limit {
             out.push(item);
         }
     };
     // sets of assignments to one variable first (fewer, and the ones that paid off together)
     let mut names: Vec<&String> = vec![];
-    for s in &seen {
+    for s in seen.iter().filter(|s| !s.2.is_empty()) {
         if !names.contains(&&s.2) {
             names.push(&s.2);
         }
@@ -187,11 +201,23 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     for n in names {
         let spans: Vec<(usize, usize)> = seen.iter().filter(|s| &s.2 == n).map(|s| (s.0, s.1)).collect();
         if spans.len() >= 2 {
-            push(wrap(&spans), &mut out);
+            push(wrap(&spans), &mut out, LIMIT);
         }
     }
-    for s in &seen {
-        push(wrap(&[(s.0, s.1)]), &mut out);
+    for s in seen.iter().filter(|s| !s.2.is_empty()) {
+        push(wrap(&[(s.0, s.1)]), &mut out, LIMIT);
+    }
+    if seen.iter().any(|s| s.2.is_empty()) {
+        let code: String = csource::blank(source).into_iter().collect();
+        let limit = out.len() + FIELD_STORE_LIMIT;
+        for s in seen.iter().filter(|s| s.2.is_empty()) {
+            if scaled_field_store(&code[s.0..s.1 - 1]) {
+                push(wrap(&[(s.0, s.1)]), &mut out, limit);
+            }
+            if out.len() == limit {
+                break;
+            }
+        }
     }
     out
 }
@@ -229,5 +255,15 @@ mod tests {
     fn leaves_one_shot_fences_and_code_outside_loops_alone() {
         assert!(run("void f(void)\n{\n  t = 1;\n  do\n  {\n    t = 2;\n  }\n  while (0);\n}\n").is_empty());
         assert!(run("void f(void)\n{\n  while (i < n) {\n    g(i);\n    if (x == 1) h();\n  }\n}\n").is_empty());
+    }
+
+    #[test]
+    fn wraps_scaled_field_store_without_grouping_other_fields() {
+        let store = "M2C_FIELD(state, int *, 8) = cursor + (count << 5);";
+        let src = format!(
+            "void f(void) {{ while (n--) {{ {store} M2C_FIELD(state, int *, 12) = cursor; \
+             M2C_FIELD(state, int *, 16) == cursor + (count << 5); }} }}"
+        );
+        assert_eq!(run(&src), [src.replace(store, &format!("do {{ {store} }} while (0);"))]);
     }
 }
