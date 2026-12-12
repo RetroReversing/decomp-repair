@@ -71,12 +71,15 @@ fn reuse_base(part: &View, header: &[char], typ: &str, function: &str, step: &st
         };
         let declared_at = span(declared, 0).0;
         let base_name = cs(&base);
+        let parenthesized_decl = re(&format!(
+            r"\b{IDENT}(?:\s+|[ 	]*\*+)\s*\(\s*\**\s*(?:(?:const|volatile|restrict)\s+)*{base}\s*\)\s*(?:;|=|\(|\[)"
+        ));
         let implicit_capture = re_m(&format!(r"^[ \t]*#[ \t]*define[^\n]*\b(?:{base}|{cursor})\b"));
         let body = &clean[init_end..close_brace];
         if base == cursor
             || crate::scan::brace_balance(clean, part.opening as isize, declared_at as isize) != Some(1)
             || super::loaded_byte_repairs::declarators(part.body(), &base_name).len() != 1
-            || super::loaded_byte_repairs::complex_declarator(part.body(), &base_name)
+            || parenthesized_decl.search(part.body(), 0).is_some()
             || has_macro(clean, header, typ)
             || implicit_capture.search(clean, 0).is_some()
             || implicit_capture.search(header, 0).is_some()
@@ -297,6 +300,7 @@ void f(Packet *start) {
             ("first->data = 0;", "first->data = 0;\n        entry:;"),
             ("void *base;", "static void *base;"),
             ("void *base;", "{ void *base; }"),
+            ("Packet *cursor = (Packet *)base;", "Packet *cursor = (Packet *)base;\n        void *(base);"),
         ] {
             assert!(rebased(&REUSE_INPUT.replace(old, new)).is_none(), "{new}");
         }
