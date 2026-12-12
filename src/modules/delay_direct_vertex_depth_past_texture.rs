@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 const FAMILY: &str = "delay_direct_vertex_depth_past_texture";
 const TEXTURE_ORDER: &str = "reverse_adjacent_vertex_texture_stores";
+const COLOR_ORDER: &str = "reverse_adjacent_vertex_color_stores";
 type Text = Vec<char>;
 
 struct Site {
@@ -15,7 +16,7 @@ struct Site {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TEXTURE_ORDER],
+    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -74,6 +75,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         .search(function.body(), 0)
         .is_some()
     };
+    let output_layout = |kind: &str| {
+        re(&format!(
+            r"\btypedef\s+struct\s*\{{\s*s16\s+x\s*,\s*y\s*,\s*z\s*;\s*u16\s+{IDENT}\s*;\s*s16\s+s\s*,\s*t\s*,\s*rg\s*,\s*ba\s*;\s*\}}\s*{kind}\s*;"
+        ))
+        .search(&context, 0)
+        .is_some()
+    };
     let runs = re_m(&format!(
         concat!(
             r"^[ \t]*\*\(s16 \*\)({id}) = \(u16\) \(u16\) ({id})->x;\r?\n",
@@ -124,9 +132,6 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
-        let output_layout = re(&format!(
-            r"\btypedef\s+struct\s*\{{\s*s16\s+x\s*,\s*y\s*,\s*z\s*;\s*u16\s+{IDENT}\s*;\s*s16\s+s\s*,\s*t\s*,\s*rg\s*,\s*ba\s*;\s*\}}\s*{output_kind}\s*;"
-        ));
         let screen_layout = re(&format!(
             r"\btypedef\s+struct\s*\{{\s*s16\s+{IDENT}\s*,\s*x\s*,\s*y\s*,\s*z\s*;\s*{IDENT}\s+{IDENT}\s*;\s*\}}\s*{screen_kind}\s*;"
         ));
@@ -139,7 +144,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let Some(row) = rows.last() else { continue };
         let table = spell(group(clean, row, 2));
         let table_base = re_m(&format!(r"^[ \t]*{table} = 0x[89ABab][0-9A-Fa-f]{{7}};"));
-        if output_layout.search(&context, 0).is_none()
+        if !output_layout(&output_kind)
             || screen_layout.search(&context, 0).is_none()
             || table_base
                 .search(&clean[function.opening..span(row, 0).0], 0)
@@ -229,6 +234,102 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             )
         }));
     }
+    // Each halfword write has its own packed high byte and reads only
+    // ordinary locals. Keep each calculation inside its original scope.
+    let colors = re_m(&format!(
+        concat!(
+            r"(?m)^([ \t]*\{{\r?\n",
+            r"[ \t]*s32 ({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*({id})->rg = \(s16\) \(\2 \+ ({id})\);\r?\n[ \t]*\}}\r?\n)",
+            r"([ \t]*\{{\r?\n",
+            r"[ \t]*s32 ({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*\4->ba = \(s16\) \(\7 \+ (?:\(({id}) & 0xFF\)|({id})(?:\.({id}))?)\);\r?\n",
+            r"[ \t]*\}}\r?\n)"
+        ),
+        id = IDENT,
+    ));
+    let mut color_groups: BTreeMap<Vec<String>, Vec<Edit>> = BTreeMap::new();
+    for hit in finditer(&colors, clean, function.opening + 1, function.end) {
+        let (start, end) = span(&hit, 0);
+        if source[start..end] != clean[start..end] {
+            continue;
+        }
+        let output = spell(group(clean, &hit, 4));
+        let Some(kind) = external_type(&output) else {
+            continue;
+        };
+        if !output_layout(&kind)
+            || volatile(&output)
+            || shadows_pointer(&output)
+            || address_taken(function.body(), &cs(&output))
+            || [&output, &kind].iter().any(|id| macro_named(id))
+            || ["rg", "ba", "s16", "s32"].iter().any(|id| macro_named(id))
+        {
+            continue;
+        }
+        let alpha = if hit[18].is_some() { 9 } else { 10 };
+        let mut key = vec![output.clone()];
+        if [3, 5, 8, alpha].into_iter().any(|index| {
+            let value = spell(group(clean, &hit, index));
+            let declaration = if index == 10 && hit[22].is_some() {
+                let member = spell(group(clean, &hit, 11));
+                if macro_named(&member) {
+                    return true;
+                }
+                format!(r"(?m)^[ \t]*struct\s*\{{\s*[su]8\s+{member}\s*;\s*\}}\s*{value}\s*;")
+            } else {
+                format!(r"(?m)^[ \t]*[su](?:8|16|32)[ \t]+{value}\s*;")
+            };
+            let safe = value != output
+                && !macro_named(&value)
+                && !volatile(&value)
+                && !address_taken(function.body(), &cs(&value))
+                && re(&declaration)
+                    .search(&clean[function.opening..start], 0)
+                    .is_some();
+            key.push(value);
+            !safe
+        }) {
+            continue;
+        }
+        if [2, 7]
+            .into_iter()
+            .any(|index| macro_named(&spell(group(clean, &hit, index))))
+        {
+            continue;
+        }
+        let split = span(&hit, 1).1;
+        let replacement = source[split..end]
+            .iter()
+            .chain(&source[start..split])
+            .copied()
+            .collect();
+        color_groups
+            .entry(key)
+            .or_default()
+            .push((start, end, replacement));
+    }
+    let mut color_groups: Vec<_> = color_groups.into_values().collect();
+    color_groups.sort_by_key(|edits| edits[0].0);
+    for sites in color_groups.iter().take(12) {
+        if sites.len() > 1 {
+            result.push((cs(COLOR_ORDER), edit(source, sites)));
+        }
+        if sites.len() > 2 {
+            result.extend(
+                sites
+                    .windows(2)
+                    .take(4)
+                    .map(|pair| (cs(COLOR_ORDER), edit(source, pair))),
+            );
+        }
+        result.extend(
+            sites
+                .iter()
+                .take(2)
+                .map(|site| (cs(COLOR_ORDER), edit(source, std::slice::from_ref(site)))),
+        );
+    }
     result
 }
 
@@ -299,6 +400,29 @@ mod tests {
         );
         assert_eq!(children.len(), 3);
         assert_eq!(children[0], (cs(TEXTURE_ORDER), cs(&actual)));
+    }
+
+    #[test]
+    fn keeps_packed_color_arithmetic_with_its_own_write() {
+        let initial = source().replace(
+            "s16 u;",
+            "s16 u;\nu16 red;\nu16 blue;\nu16 green;\nstruct { u8 value; } opacity;",
+        );
+        let red = "{\ns32 high = ((s32) (red << 0x10) >> 8);\nout->rg = (s16) (high + green);\n}\n";
+        let blue = "{\ns32 high = ((s32) (blue << 0x10) >> 8);\nout->ba = (s16) (high + opacity.value);\n}\n";
+        let old = format!("{red}{blue}");
+        let initial = initial.replace("out->rg = rg;\nout->ba = ba;\n", &old);
+        let ordered = initial.replace(&old, &format!("{blue}{red}"));
+        let colors = |source: &str| {
+            variants(&cs(source), &cs("draw"), &[])
+                .into_iter()
+                .filter(|(family, _)| *family == cs(COLOR_ORDER))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(colors(&initial).len(), 3);
+        assert_eq!(colors(&initial)[0], (cs(COLOR_ORDER), cs(&ordered)));
+        assert!(colors(&initial.replace("u16 green;", "volatile u16 green;")).is_empty());
+        assert!(colors(&initial.replace("s16 u;", "s16 u;\nescape(&opacity);")).is_empty());
     }
 
     #[test]
