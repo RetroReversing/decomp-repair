@@ -86,6 +86,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut used = BTreeSet::new();
     let mut switch_open = None;
     let mut refs = Vec::new();
+    let mut live_regions = Vec::new();
     for (write, read) in writes.iter().zip(&reads) {
         let (write_lo, write_hi) = span(write, 1);
         let (read_lo, read_hi) = span(read, 1);
@@ -99,6 +100,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         {
             return vec![];
         }
+        let Some(region) = initialized_region(clean, arm, write_lo, read_lo) else {
+            return vec![];
+        };
+        live_regions.push(region);
         switch_open = Some(arm.2);
         refs.extend([(write_lo, write_hi), (read_lo, read_hi)]);
     }
@@ -137,8 +142,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             continue;
         }
 
+        let last_read = span(&casts[0], 0).0.max(span(&packs[0], 0).0);
+        let Some(region) = initialized_region(clean, primary, write_pos, last_read) else {
+            continue;
+        };
+        let mut regions = live_regions.clone();
+        regions.push(region);
+
         // A cross-arm jump could overwrite a value that the old arm still needs.
-        if !jumps_stay_in_arm(clean, start, stop, &arms, &used, primary) {
+        if !jumps_stay_in_arm(clean, start, stop, &arms, &used, primary, &regions) {
             continue;
         }
         let mut changes = vec![
@@ -151,6 +163,29 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     variants
 }
 
+// The assignment has to execute on each entry to its block before either use.
+fn initialized_region(
+    clean: &[char],
+    arm: Scope,
+    write: usize,
+    read: usize,
+) -> Option<(usize, usize)> {
+    let block = enclosing_block(clean, write as isize, arm.0 as isize)? as usize;
+    let end = close(clean, block, '{', '}')?;
+    let previous = clean[block..write]
+        .iter()
+        .rev()
+        .find(|c| !c.is_whitespace())?;
+    if !matches!(previous, ';' | '{') || read >= end {
+        return None;
+    }
+    let case_entry = re(r"\b(?:case\s+[^:]+|default\s*):");
+    if case_entry.search(&clean[arm.0..arm.1], 0).is_some() {
+        return None;
+    }
+    Some((write, end))
+}
+
 fn jumps_stay_in_arm(
     clean: &[char],
     start: usize,
@@ -158,9 +193,11 @@ fn jumps_stay_in_arm(
     arms: &[Scope],
     used: &BTreeSet<Scope>,
     primary: Scope,
+    regions: &[(usize, usize)],
 ) -> bool {
     let body = &clean[start..stop];
-    let control = re(r"\b(?:goto\s*\*|asm\b|__asm__?\b)|&&\s*[A-Za-z_]\w*\s*;");
+    let control =
+        re(r"\b(?:goto\s*\*|(?:_+|sig)?setjmp\s*\(|asm\b|__asm__?\b)|&&\s*[A-Za-z_]\w*\s*;");
     if control.search(body, 0).is_some() {
         return false;
     }
@@ -168,15 +205,21 @@ fn jumps_stay_in_arm(
     let jumps = re(&format!(r"\bgoto\s+({IDENT})\s*;"));
     let labels = finditer(&labels, clean, start, stop);
     for jump in finditer(&jumps, clean, start, stop) {
-        let origin = arm_at(arms, span(&jump, 0).0);
+        let from = span(&jump, 0).0;
+        let origin = arm_at(arms, from);
         let name = group(clean, &jump, 1);
         let Some(label) = labels.iter().find(|label| group(clean, label, 1) == name) else {
             return false;
         };
-        let target = arm_at(arms, span(label, 1).0);
+        let to = span(label, 1).0;
+        let target = arm_at(arms, to);
+        let enters_live_region = regions.iter().any(|&(write, end)| {
+            let after_write = |at| write < at && at < end;
+            after_write(to) && !after_write(from)
+        });
         let affected =
             |arm: Option<Scope>| arm.is_some_and(|arm| arm == primary || used.contains(&arm));
-        if origin != target && (affected(origin) || affected(target)) {
+        if enters_live_region || (origin != target && (affected(origin) || affected(target))) {
             return false;
         }
     }
@@ -235,6 +278,12 @@ mod tests {
     fn rejects_escaping_values_and_cross_arm_jumps() {
         assert!(check(&format!("{NATIVE}share(&nativeRed);\n"), OVERLAY).is_empty());
         assert!(check(NATIVE, &format!("{OVERLAY}{OVERLAY}")).is_empty());
+        assert!(check(NATIVE, &format!("if (ready)\n{OVERLAY}")).is_empty());
+        let bypassed = format!(
+            "goto emit;\n{}",
+            OVERLAY.replace("out->rg", "emit:\nout->rg"),
+        );
+        assert!(check(NATIVE, &bypassed).is_empty());
         assert!(check(
             &format!("{NATIVE}goto other_arm;\n"),
             &format!("other_arm:\n{OVERLAY}"),
