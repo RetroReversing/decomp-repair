@@ -124,7 +124,12 @@ pub(super) fn closing_of(clean: &[char], opening: usize) -> Option<usize> {
     None
 }
 
-fn runs(clean: &[char], opening: usize, symbol: &[char]) -> Vec<(usize, usize)> {
+/// `runs(...)`: per block, the span from the first statement that names the symbol to the last; with `prefixes`,
+/// also each shorter span that stops at an earlier such statement and still names the symbol twice (longest
+/// first). The target may keep the address in its register for the first few statements only, then read the global
+/// directly again (a countdown timer's updates held, the later `&& timer == 0` test read by name): the whole run
+/// then overshoots, and only a prefix is the target's block.
+fn runs(clean: &[char], opening: usize, symbol: &[char], prefixes: bool) -> Vec<(usize, usize)> {
     let sym = s(symbol);
     let mut blocks: Vec<(usize, Vec<usize>)> = vec![];
     for hit in re(&format!(r"(?<![\w.>]){sym}\b"), 0).find_all(&clean[opening..]) {
@@ -152,9 +157,35 @@ fn runs(clean: &[char], opening: usize, symbol: &[char]) -> Vec<(usize, usize)> 
         if bad.search(sl(clean, start, end), 0).is_some() {
             continue;
         }
-        out.push((start, end));
+        if !prefixes {
+            out.push((start, end));
+            continue;
+        }
+        for last in (0..hit.len() - 1).rev() {
+            let stop = hit[last].1;
+            let named = positions.iter().filter(|&&p| start <= p && p < stop).count();
+            if named >= 2 {
+                out.push((start, stop));
+            }
+        }
     }
     out
+}
+
+/// `address_taken(mid, symbol)`: whether the function takes the symbol's address (`&sym`), telling the unary `&`
+/// from the second half of `&&` and from a bitwise and (`x & sym`): the character before a unary `&` is never an
+/// operand's end or another `&`.
+fn address_taken(mid: &[char], symbol: &[char]) -> bool {
+    let sym = s(symbol);
+    for hit in re(&format!(r"&\s*{sym}\b"), 0).find_all(mid) {
+        let at = hit[0].unwrap();
+        let before = mid[..at].iter().rev().find(|&&c| !py_isspace(c));
+        match before {
+            Some(&c) if c == '&' || c == ')' || c == ']' || c == '_' || c.is_alphanumeric() => continue,
+            _ => return true,
+        }
+    }
+    false
 }
 
 pub(super) type Pick = (usize, usize, Text, Text);
@@ -198,6 +229,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
     let Some(o) = clean[s0.min(clean.len())..s1.min(clean.len())].iter().position(|&c| c == '{') else { return vec![] };
     let opening = s0 + o;
     let mut picked: Vec<Pick> = vec![];
+    let mut shorter: Vec<Pick> = vec![];
     for symbol in held_symbols(asm) {
         let sym = s(&symbol);
         let esc = s(&escape(&symbol));
@@ -211,11 +243,16 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
             continue;
         }
         let mid = sl(&clean, opening, s1);
-        if re(&format!(r"&\s*{sym}\b|(?<![\w.>]){sym}\s*(?:\.|\[|->)"), 0).search(mid, 0).is_some() {
+        if address_taken(mid, &symbol)
+            || re(&format!(r"(?<![\w.>]){sym}\s*(?:\.|\[|->)"), 0).search(mid, 0).is_some()
+        {
             continue;
         }
-        for (start, end) in runs(&clean, opening, &symbol) {
+        for (start, end) in runs(&clean, opening, &symbol, false) {
             picked.push((start, end, symbol.clone(), kind.to_vec()));
+        }
+        for (start, end) in runs(&clean, opening, &symbol, true) {
+            shorter.push((start, end, symbol.clone(), kind.to_vec()));
         }
     }
     let mut sorted: Vec<&Pick> = picked.iter().collect();
@@ -231,6 +268,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
     if apart.len() > 1 {
         out.insert(0, (cs("block_held_pointer"), build(source, &apart)));
     }
+    out.extend(shorter.iter().take(LIMIT).map(|it| (cs("block_held_pointer"), build(source, &[it]))));
     out.into_iter().filter(|it| it.1 != source).collect()
 }
 
@@ -242,5 +280,43 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1]), &asm), |(f, t)| tuple(&[super::fmt::s(f), super::fmt::s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ASM: &str = "  .L1:\n    /* 0 */  lui        $a0, %hi(D_timer)\n    /* 4 */  addiu      $a0, $a0, %lo(D_timer)\n    /* 8 */  lh         $v0, 0x0($a0)\n    /* C */  bgez       $v0, .L2\n    /* 10 */   addu     $v1, $v0, $zero\n    /* 14 */  addiu      $v0, $v1, 0x1\n    /* 18 */  sh         $v0, 0x0($a0)\n    /* 1C */  lh         $v0, 0x0($a0)\n  .L2:\n";
+
+    fn source(test: &str) -> String {
+        format!(
+            "extern s16 D_timer;\nextern s32 D_flags;\nvoid f(s32 a) {{\n    if (D_timer < 0) {{\n        D_timer++;\n    }}\n    if (D_timer > 0) {{\n        D_timer--;\n    }}\n    if ((D_flags & 0x8000) {test} D_timer == 0) {{\n        g(a);\n    }}\n}}\n"
+        )
+    }
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &cs(ASM)).into_iter().map(|(_, t)| s(&t)).collect()
+    }
+
+    #[test]
+    fn logical_and_is_not_an_address() {
+        let out = run(&source("&&"));
+        assert!(!out.is_empty(), "`&& D_timer` read as `&D_timer` blocked every child");
+        // the whole run, and the prefix that leaves the later test reading the global by name
+        assert!(out.iter().any(|t| t.contains("(*held_D_timer) == 0")));
+        let prefix = out
+            .iter()
+            .find(|t| t.contains("&& D_timer == 0") && t.contains("(*held_D_timer)--"))
+            .expect("a prefix child that stops before the last statement");
+        assert!(prefix.contains("s16 *held_D_timer = &D_timer;"));
+    }
+
+    #[test]
+    fn taken_address_still_blocks() {
+        let src = source("&&").replace("g(a);", "g(&D_timer);");
+        assert!(run(&src).is_empty());
+        let and = source("&&").replace("(D_flags & 0x8000)", "(a & D_timer)");
+        assert!(!run(&and).is_empty(), "a bitwise and with the global is not its address");
     }
 }
