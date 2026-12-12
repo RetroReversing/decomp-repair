@@ -1,5 +1,5 @@
 //! rotated_cursor_inline.py: a cursor m2c rotated out of an index expression, written back as the expression where it is read.
-use super::csource::{find_char, rfind_str, strip, sub};
+use super::csource::{strip, sub};
 use super::integer_repair_support::{address_taken, edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re, re_m, span};
 use super::wave5_l_util::*;
@@ -49,9 +49,11 @@ fn has_start(ms: &[M], at: usize) -> bool {
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let (body, base_at) = (part.body(), part.opening + 1);
-    let start = rfind_str(&part.clean, name, part.opening);
-    let open = find_char(&part.clean, '(', start.max(0) as usize);
-    let signature: Text = part.clean[open.max(0) as usize..part.opening].to_vec();
+    // The definition's own `(`, not the next one after the name's last mention: a parameter whose name holds the
+    // function's (`func_1(s32 func_10)`) put the slice's start in the body, past its end, and panicked.
+    let definition = re(&format!(r"\b{}\s*\(", esc(name)));
+    let Some(open) = finditer(&definition, &part.clean, 0, part.opening).last().and_then(|m| m[1]) else { return vec![] };
+    let signature: Text = part.clean[open - 1..part.opening].to_vec();
     let mut result: Vec<(String, Text)> = vec![];
     let first_re = re(&format!(r"(?<![\w.>])({IDENT})\s*=(?!=)\s*({IDENT})\s*;"));
     for first in finditer(&first_re, body, 0, body.len()) {
@@ -142,5 +144,16 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "rotated_cursor_inline.variants" => Some(answer(Some(variants(&text(a[0]), &text(a[1]))))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_parameter_holding_the_functions_name_does_not_panic() {
+        let source: Text = cs("void func_1(s32 func_10) {\n    s32 n;\n    bar((n));\n}\n");
+        assert!(variants(&source, &cs("func_1")).is_empty());
     }
 }
