@@ -8,18 +8,28 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 const FAMILY: &str = "stage_integer_projection_scale";
+const INLINE_RELOAD: &str = "inline_scale_argument_with_later_reload";
 type Text = Vec<char>;
 type Group = (String, String, String, String, bool);
 
 #[derive(Default)]
 struct Plan {
     moves: Vec<Edit>,
-    calls: Vec<(Range<usize>, String)>,
+    calls: Vec<ScaleCall>,
+}
+
+struct ScaleCall {
+    span: Range<usize>,
+    capture_at: usize,
+    capture: Text,
+    camera: String,
+    depth: String,
+    direct_origin: Option<String>,
 }
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, INLINE_RELOAD],
     needs: &["source", "name", "header"],
     order: 160,
     lanes: &["beam", "local"],
@@ -100,14 +110,24 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let (_, stores_end) = span(&hit, 6);
         let (call_start, call_end) = span(&hit, 8);
         let plan = plans.entry((typ, callee, bias, scale, assignment.contains('('))).or_default();
-        plan.moves.extend([
-            (offset + capture_start, offset + capture_end, vec![]),
-            (offset + stores_end, offset + stores_end, body[capture_start..capture_end].to_vec()),
-        ]);
-        plan.calls.push((offset + call_start..offset + call_end, format!("({camera}, {pos}.z)")));
+        plan.moves.push((offset + capture_start, offset + capture_end, vec![]));
+        let reload = re(&format!(r"^\n[ \t]*{}[ \t]*=[ \t]*{};", escaped(&camera), escaped(&origin)));
+        let lvalue = &body[stores_end..call_start];
+        let only_rhs_uses_camera = re(&format!(r"\b{}\b", escaped(&camera))).search(lvalue, 0).is_none();
+        let adjacent_reload = reload.search(&body[end..], 0).is_some();
+        let source_moves_across_plain_lvalue = re(r"^[ \t]*(?:[A-Za-z_]\w*|[A-Za-z_]\w*\([A-Za-z_]\w*,[ \t]*s32[ \t]*\*,[ \t]*(?:0[xX][0-9a-fA-F]+|[0-9]+)\))[ \t]*=[ \t]*$").search(lvalue,0).is_some();
+        plan.calls.push(ScaleCall {
+            span: offset + call_start..offset + call_end,
+            capture_at: offset + stores_end,
+            capture: body[capture_start..capture_end].to_vec(),
+            camera,
+            depth: format!("{pos}.z"),
+            direct_origin: (adjacent_reload && only_rhs_uses_camera && source_moves_across_plain_lvalue).then_some(origin),
+        });
     }
-    plans.into_iter().filter_map(|((typ, callee, bias, scale, _), mut plan)| {
-        if plan.calls.len() < 3 { return None; }
+    let mut children = vec![];
+    for ((typ, callee, bias, scale, _), mut plan) in plans {
+        if plan.calls.len() < 3 { continue; }
         let signature = format!("(const {typ} *camera, s32 depth)");
         let function = format!(" {{\n    return {callee}(((depth - camera->z) + {bias}) * {scale});\n}}");
         let existing = re(&format!(r"(?m)^static __inline__ s32 ({IDENT}){}",
@@ -126,10 +146,27 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             plan.moves.push((start, start, cs(&declaration)));
             new_helper.clone()
         };
-        plan.moves.extend(plan.calls.into_iter().map(|(range, args)|
-            (range.start, range.end, cs(&format!("{helper}{args}")))));
-        Some((cs(FAMILY), edit(source, &plan.moves)))
-    }).take(4).collect()
+        let apply = |allow_direct_origin: bool| {
+            let mut edits = plan.moves.clone();
+            for call in &plan.calls {
+                let argument = match call.direct_origin.as_ref().filter(|_| allow_direct_origin) {
+                    Some(origin) => origin,
+                    None => {
+                        edits.push((call.capture_at, call.capture_at, call.capture.clone()));
+                        &call.camera
+                    }
+                };
+                edits.push((call.span.start, call.span.end, cs(&format!("{helper}({argument}, {})", call.depth))));
+            }
+            edit(source, &edits)
+        };
+        children.push((cs(FAMILY), apply(false)));
+        if plan.calls.iter().any(|call| call.direct_origin.is_some()) {
+            children.push((cs(INLINE_RELOAD), apply(true)));
+        }
+        if children.len() >= 4 { break; }
+    }
+    children
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -194,9 +231,15 @@ saved = origin;
         let input = example(&SITE.replace("adjust(work, camera);", "camera = saved;\nadjust(work, camera);"))
             .replace("void f", &format!("{existing}void f"));
         let result = run(&input);
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0].matches("static __inline__").count(), 1);
+        assert_eq!(result.len(), 2);
+        assert!(result.iter().all(|child| child.matches("static __inline__").count() == 1));
         assert_eq!(result[0].matches("output = getScale(camera, position.z);\ncamera = saved;").count(), 3);
+        assert_eq!(result[1].matches("output = getScale(saved, position.z);\ncamera = saved;").count(), 3);
+        assert_eq!(result[1].matches("camera = saved;").count(), 3);
+        let observes_camera = input.replace("output = scaleDepth", "camera->result = scaleDepth");
+        assert_eq!(run(&observes_camera).len(), 1);
+        let later_reload = input.replace("camera = saved;\nadjust(work, camera);", "observe(camera);\ncamera = saved;\nadjust(work, camera);");
+        assert_eq!(run(&later_reload).len(), 1);
     }
 
     #[test]
