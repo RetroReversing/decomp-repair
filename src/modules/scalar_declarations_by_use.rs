@@ -1,4 +1,4 @@
-//! Order scalar declarations by first use, and group simple byte records beside halfwords.
+//! Order scalar declarations by first use, group simple byte records beside halfwords, and group named spill slots.
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
@@ -212,6 +212,48 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    let after_opening = part.opening + 1;
+    if let Some(newline) = clean[after_opening..at].iter().position(|&ch| ch == '\n') {
+        let opening_line_end = after_opening + newline + 1;
+        let words = re_m(concat!(
+            r"^[ \t]*(?:(?:s32|u32|int|unsigned[ \t]+int)[ \t]+|",
+            r"(?:void|[su](?:8|16|32))[ \t]*\*[ \t]*)(sp([0-9a-fA-F]+))[ \t]*;[ \t]*\r?\n"
+        ));
+        let mut by_alignment = [Vec::new(), Vec::new()];
+        for found in finditer(&words, clean, opening_line_end, at) {
+            let name = group(clean, &found, 1);
+            let (begin, end) = span(&found, 0);
+            if macros.contains(name) || words.match_at(&source[begin..end], 0).is_none() {
+                continue;
+            }
+            let offset: String = group(clean, &found, 2).iter().collect();
+            if let Ok(offset) = usize::from_str_radix(&offset, 16) {
+                if offset % 4 == 0 {
+                    by_alignment[(offset % 8) / 4].push((offset, begin, end));
+                }
+            }
+        }
+        for slots in &mut by_alignment {
+            slots.sort_unstable();
+            // A nearby word spill run may have a missing offset when a local
+            // stayed in a register. Move the labels in slot order, preserving declarations.
+            for run in slots.chunk_by(|left, right| right.0 - left.0 <= 16).filter(|run| {
+                (3..=16).contains(&run.len()) && run.windows(2).all(|pair| pair[0].0 != pair[1].0)
+            }).take(4) {
+                let group: Text = run.iter().flat_map(|&(_, a, b)| source[a..b].iter().copied()).collect();
+                let mut edits: Vec<Edit> = run.iter().map(|&(_, a, b)| {
+                    (a, b, if a == opening_line_end { group.clone() } else { vec![] })
+                }).collect();
+                if !run.iter().any(|&(_, a, _)| a == opening_line_end) {
+                    edits.push((opening_line_end, opening_line_end, group));
+                }
+                let child = edit(source, &edits);
+                if child != source && !proposals.iter().any(|(_, saved)| *saved == child) {
+                    proposals.push((cs(FAMILY), child));
+                }
+            }
+        }
+    }
     proposals
 }
 
@@ -297,5 +339,46 @@ mod tests {
         assert!(variants(&with_goto, &cs("draw"), &[]).is_empty());
         let with_macro = cs("void draw(void) {\nu16 before;\nu16 after;\nuse(after, before);\n}\n");
         assert!(variants(&with_macro, &cs("draw"), &cs("#define after state.value")).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod spill_group_tests {
+    use super::*;
+
+    #[test]
+    fn moves_an_aligned_word_spill_run_before_other_locals() {
+        let fixture = concat!(
+            "void f(void) {\n",
+            "    struct Vec vector;\n",
+            "    u16 sp22;\n",
+            "    u32 sp34;\n",
+            "    u32 sp3C;\n",
+            "    s16 *sp24;\n",
+            "    const void *volatile sp14;\n",
+            "    void *sp1C;\n",
+            "    u32 sp5C;\n",
+            "    consume(sp1C, sp24, sp34, sp5C, sp22, sp14, vector);\n",
+            "}\n",
+        );
+        let expected = concat!(
+            "void f(void) {\n",
+            "    void *sp1C;\n",
+            "    s16 *sp24;\n",
+            "    u32 sp34;\n",
+            "    u32 sp3C;\n",
+            "    struct Vec vector;\n",
+            "    u16 sp22;\n",
+            "    const void *volatile sp14;\n",
+            "    u32 sp5C;\n",
+            "    consume(sp1C, sp24, sp34, sp5C, sp22, sp14, vector);\n",
+            "}\n",
+        );
+        let header = cs("typedef unsigned short u16; typedef short s16; typedef unsigned int u32;");
+        let children = variants(&cs(fixture), &cs("f"), &header);
+        assert!(children.iter().any(|(_, child)| child == &cs(expected)));
+        let with_macro = cs(&format!("{}\n#define sp34 renamed", header.iter().collect::<String>()));
+        assert!(!variants(&cs(fixture), &cs("f"), &with_macro).iter()
+            .any(|(_, child)| child == &cs(expected)));
     }
 }
