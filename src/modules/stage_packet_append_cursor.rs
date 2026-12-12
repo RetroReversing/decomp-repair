@@ -64,6 +64,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     ));
     let call = re(&format!(r"\b{IDENT}\s*\("));
     let mut edits: Vec<Edit> = vec![];
+    let mut delayed: Vec<Edit> = vec![];
     for matched in finditer(&site, clean, part.opening + 1, part.end) {
         let field = |n: usize| {
             if matched[2 * n].is_some() {
@@ -137,21 +138,31 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         } else {
             format!("{indent}    ")
         };
-        let mut replacement = format!(
-            "{indent}{{\n{inner}{kind} *{packet} = ({kind} *){cursor};\n\
-             {inner}{cursor} = {packet} - 1;\n{inner}{packet}->w0 = {};\n",
-            field(4),
-        );
+        let capture = format!("{indent}{{\n{inner}{kind} *{packet} = ({kind} *){cursor};\n");
+        let advance = format!("{inner}{cursor} = {packet} - 1;\n");
+        let mut publish = format!("{inner}{packet}->w0 = {};\n", field(4));
         if !field(5).is_empty() {
-            replacement.push_str(&format!("{inner}{} = {};\n", field(5), field(6)));
+            publish.push_str(&format!("{inner}{} = {};\n", field(5), field(6)));
         }
-        replacement.push_str(&format!(
-            "{inner}{packet}->w1 = {};\n{inner}{publication} = {packet};\n{inner}{count} = {};\n\
-             {inner}{bucket}[{slot}].packet = {cursor};\n{inner}{cursor} = {packet};\n{indent}}}",
+        publish.push_str(&format!(
+            "{inner}{packet}->w1 = {};\n{inner}{publication} = {packet};\n",
             field(7),
-            field(10),
         ));
-        edits.push((start, finish, cs(&replacement)));
+        let finish_packet = format!(
+            "{inner}{count} = {};\n{inner}{bucket}[{slot}].packet = {cursor};\n\
+             {inner}{cursor} = {packet};\n{indent}}}",
+            field(10),
+        );
+        edits.push((
+            start,
+            finish,
+            cs(&format!("{capture}{advance}{publish}{finish_packet}")),
+        ));
+        delayed.push((
+            start,
+            finish,
+            cs(&format!("{capture}{publish}{advance}{finish_packet}")),
+        ));
     }
     if edits.is_empty() {
         return vec![];
@@ -162,6 +173,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             edits
                 .iter()
                 .take(12)
+                .map(|one| (cs(FAMILY), edit(source, std::slice::from_ref(one)))),
+        );
+    }
+    children.push((cs(FAMILY), edit(source, &delayed)));
+    if delayed.len() > 1 {
+        children.extend(
+            delayed
+                .iter()
+                .take(4)
                 .map(|one| (cs(FAMILY), edit(source, std::slice::from_ref(one)))),
         );
     }
@@ -211,7 +231,7 @@ observed = cursor;
     #[test]
     fn stages_backward_cursor_and_preserves_store_order_and_the_following_value() {
         let result = children(BODY, "");
-        assert_eq!(result.len(), 1);
+        assert_eq!(result.len(), 2);
         assert!(text(&result[0].1).contains(concat!(
             "Command *appendPacket = (Command *)cursor;\n",
             "cursor = appendPacket - 1;\n",
@@ -223,8 +243,18 @@ observed = cursor;
             "buckets[selected].packet = cursor;\n",
             "cursor = appendPacket;\n}\nobserved = cursor;",
         )));
+        assert!(text(&result[1].1).contains(concat!(
+            "appendPacket->w0 = opcode;\n",
+            "selected = selector;\n",
+            "appendPacket->w1 = (u32)vertices;\n",
+            "published = appendPacket;\n",
+            "cursor = appendPacket - 1;\n",
+            "count = nextCount;\n",
+            "buckets[selected].packet = cursor;\n",
+            "cursor = appendPacket;\n}\nobserved = cursor;",
+        )));
         let without_selector = BODY.replace("selected = selector;\n", "");
-        assert_eq!(children(&without_selector, "").len(), 1);
+        assert_eq!(children(&without_selector, "").len(), 2);
     }
 
     #[test]
