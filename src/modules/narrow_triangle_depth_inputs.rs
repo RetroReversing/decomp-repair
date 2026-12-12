@@ -1,4 +1,4 @@
-//! Keep the first two triangle depth inputs in their signed-halfword type.
+//! Keep the first two triangle depth inputs in their signed-halfword type, or publish the average before the bounds.
 use super::csource::blank;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
@@ -119,18 +119,36 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         Some(span(decl, 1))
     };
 
+    let plain_local = |word: &str, before: usize| {
+        if macro_mentions(word)
+            || super::loaded_byte_repairs::declarators(body, &cs(word)).len() != 1
+            || super::loaded_byte_repairs::complex_declarator(&clean[part.opening + 1..before], &cs(word))
+        {
+            return false;
+        }
+        let declaration = re_m(&format!(
+            r"^[ \t]*(?:s16|s32|short|int|signed[ \t]+(?:short|int))[ \t]+{word}[ \t]*;"
+        ));
+        let escaped = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*\b{word}\b"));
+        let seen = finditer(&declaration, clean, part.opening + 1, before);
+        seen.len() == 1
+            && crate::scan::brace_balance(clean, part.opening as isize, span(&seen[0], 0).0 as isize) == Some(1)
+            && escaped.search(body, 0).is_none()
+    };
+
     let shape = re_m(&format!(
         concat!(
             r"^[ \t]*({i})\s*=\s*({i})->({i});[ \t]*\r?\n",
             r"[ \t]*({i})\s*=\s*({i})->\3;[ \t]*\r?\n",
             r"[ \t]*({i})\s*=\s*({i})->\3;[ \t]*\r?\n",
-            r"[ \t]*{i}\s*=\s*\1;[ \t]*\r?\n",
-            r"[ \t]*{i}\s*=\s*\4;[ \t]*\r?\n",
-            r"[ \t]*{i}\s*=\s*\([ \t]*\1[ \t]*\+[ \t]*\4[ \t]*\+[ \t]*\6[ \t]*\)[ \t]*/[ \t]*(?:12|0[xX][cC]);"
+            r"([ \t]*({i})\s*=\s*\1;[ \t]*\r?\n",
+            r"[ \t]*({i})\s*=\s*\4;[ \t]*\r?\n)",
+            r"([ \t]*({i})\s*=\s*\([ \t]*\1[ \t]*\+[ \t]*\4[ \t]*\+[ \t]*\6[ \t]*\)[ \t]*/[ \t]*(?:12|0[xX][cC]);)"
         ),
         i = IDENT
     ));
-    let mut edits: Vec<Edit> = Vec::new();
+    let mut narrower: Vec<Edit> = Vec::new();
+    let mut earlier: Vec<Edit> = Vec::new();
     for hit in finditer(&shape, clean, part.opening + 1, part.end) {
         let word = |n| string(group(clean, &hit, n));
         let (a, b, c, field) = (word(1), word(4), word(6), word(3));
@@ -146,18 +164,31 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         }
         let before = span(&hit, 0).0;
-        let (Some(first), Some(second)) = (binding(&a, before), binding(&b, before)) else {
-            continue;
-        };
-        for location in [first, second] {
-            edits.push((location.0, location.1, cs("s16")));
+        if let (Some(first), Some(second)) = (binding(&a, before), binding(&b, before)) {
+            for (lo, hi) in [first, second] {
+                narrower.push((lo, hi, cs("s16")));
+            }
         }
+        let locals = [&a, &b, &c, &word(9), &word(10), &word(12)];
+        if locals.iter().collect::<std::collections::BTreeSet<_>>().len() != locals.len()
+            || !locals.iter().all(|local| plain_local(local, before))
+        {
+            continue;
+        }
+        let (setup_start, setup_end) = span(&hit, 8);
+        let (average_start, average_end) = span(&hit, 11);
+        let Some(newline) = clean[average_end..part.end].iter().position(|&ch| ch == '\n') else { continue };
+        let tail = &source[average_end..average_end + newline];
+        if !tail.iter().all(|ch| ch.is_whitespace()) {
+            continue;
+        }
+        let end = average_end + newline + 1;
+        let mut moved = source[average_start..end].to_vec();
+        moved.extend_from_slice(&source[setup_start..setup_end]);
+        earlier.push((setup_start, end, moved));
     }
-    if edits.is_empty() {
-        vec![]
-    } else {
-        vec![(cs(FAMILY), edit(source, &edits))]
-    }
+    [narrower, earlier].into_iter().filter(|edits| !edits.is_empty())
+        .map(|edits| (cs(FAMILY), edit(source, &edits))).collect()
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -184,9 +215,23 @@ mod tests {
     #[test]
     fn narrows_the_two_bounds_as_one_candidate() {
         let children = variants(&cs(SOURCE), &cs("draw"), &cs(HEADER));
-        assert_eq!(children.len(), 1);
+        assert_eq!(children.len(), 2);
         let c = string(&children[0].1);
         assert!(c.contains("s16 first;") && c.contains("s16 second;") && c.contains("s32 third;"));
+    }
+
+    #[test]
+    fn publishes_the_average_before_independent_bounds() {
+        let expected = SOURCE.replace(
+            "    lo = first;\n    hi = second;\n        average = (first + second + third) / 12;",
+            "        average = (first + second + third) / 12;\n    lo = first;\n    hi = second;",
+        );
+        assert!(variants(&cs(SOURCE), &cs("draw"), &cs(HEADER)).contains(&(cs(FAMILY), cs(&expected))));
+        for (a, b) in [("lo = first;", "average = first;"), ("emit(lo", "emit(&lo")] {
+            let changed = SOURCE.replace(a, b);
+            let declined = expected.replace(a, b);
+            assert!(!variants(&cs(&changed), &cs("draw"), &cs(HEADER)).contains(&(cs(FAMILY), cs(&declined))));
+        }
     }
 
     #[test]
@@ -202,7 +247,8 @@ mod tests {
             "emit(sizeof first, hi, average);",
         ] {
             let c = SOURCE.replace("emit(lo, hi, average);", replacement);
-            assert!(variants(&cs(&c), &cs("draw"), &cs(HEADER)).is_empty());
+            let candidates = variants(&cs(&c), &cs("draw"), &cs(HEADER));
+            assert!(!candidates.iter().any(|(_, candidate)| string(candidate).contains("s16 first;")));
         }
     }
 }
