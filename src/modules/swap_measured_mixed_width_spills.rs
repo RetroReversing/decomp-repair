@@ -10,6 +10,8 @@ type Text = Vec<char>;
 type Row = (Text, Text, Text);
 type Span = (usize, usize);
 type NamedSpills = BTreeMap<(Width, usize), Option<Span>>;
+type UnlabelledSpill = (Width, Text, Span);
+type NarrowAnchors = BTreeMap<(Width, usize), Vec<Span>>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
@@ -81,16 +83,16 @@ fn declarations(
     source: &[char],
     name: &[char],
     header: &[char],
-) -> (NamedSpills, Vec<(Text, Span)>) {
+) -> (NamedSpills, NarrowAnchors, Vec<UnlabelledSpill>) {
     let Some(part) = view(source, name) else {
-        return (BTreeMap::new(), Vec::new());
+        return (BTreeMap::new(), BTreeMap::new(), Vec::new());
     };
     if re(r"\b(?:asm|__asm|__asm__)\b")
         .search(part.body(), 0)
         .is_some()
         || re_m(r"^[ \t]*#").search(part.body(), 0).is_some()
     {
-        return (BTreeMap::new(), Vec::new());
+        return (BTreeMap::new(), BTreeMap::new(), Vec::new());
     }
     let macro_decl = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)\s+({IDENT})"));
     let mut macros = BTreeSet::new();
@@ -103,7 +105,7 @@ fn declarations(
         r"^[ \t]*(?:(s8|u8|(?:unsigned |signed )?char)\s+|(s16|u16|(?:unsigned |signed )?short(?: int)?)\s+|(?:s32|u32|(?:unsigned |signed )?int)\s+|(?:void|[su](?:8|16|32))\s*\*\s*)(sp[0-9A-Fa-f]+)[ \t]*;[ \t]*\r?\n$",
     );
     let unnamed = re(&format!(
-        r"^[ \t]*(?:u16|s16|(?:unsigned |signed )?short(?: int)?)[ \t]+({IDENT})[ \t]*;[ \t]*\r?\n$"
+        r"^[ \t]*(?:(u16|s16|(?:unsigned |signed )?short(?: int)?)|(?:u32|s32|(?:unsigned |signed )?int))[ \t]+({IDENT})[ \t]*;[ \t]*\r?\n$"
     ));
     let record = re(&format!(
         r"^[ \t]*struct[ \t]+\{{[ \t]*[su](8|16)[ \t]+{IDENT}[ \t]*;[ \t]*\}}[ \t]+sp([0-9a-fA-F]+)(?:[G-Zg-z_]\w*)?[ \t]*;[ \t]*\r?\n$"
@@ -125,6 +127,7 @@ fn declarations(
     let identifier = re(IDENT);
     let mut result = BTreeMap::new();
     let mut unlabelled = Vec::new();
+    let mut narrow_anchors = NarrowAnchors::new();
     let mut start = part.opening + 1;
     while let Some(newline) = part.clean[start..part.end]
         .iter()
@@ -170,6 +173,12 @@ fn declarations(
         if let Some((width, offset)) = measured_local {
             let raw: String = offset.iter().collect();
             if let Ok(offset) = usize::from_str_radix(&raw, 16) {
+                if width != Width::Word {
+                    narrow_anchors
+                        .entry((width, offset))
+                        .or_default()
+                        .push((start, end));
+                }
                 result
                     .entry((width, offset))
                     .and_modify(|previous| *previous = None)
@@ -178,12 +187,17 @@ fn declarations(
         }
         if measured_local.is_none() {
             if let Some(m) = unnamed.match_at(original, 0) {
-                unlabelled.push((group(original, &m, 1).to_vec(), (start, end)));
+                let width = if m[2].is_some() {
+                    Width::Half
+                } else {
+                    Width::Word
+                };
+                unlabelled.push((width, group(original, &m, 2).to_vec(), (start, end)));
             }
         }
         start = end;
     }
-    (result, unlabelled)
+    (result, narrow_anchors, unlabelled)
 }
 
 // Some drafts name a narrow temporary by its register or role. Recover its
@@ -271,16 +285,16 @@ fn scaled_byte_stores(rows: &[Row]) -> BTreeMap<usize, usize> {
         .map(|row| row.2.as_slice())
         .filter(|i| !i.is_empty())
         .collect();
-    let stores = re(r"sh (\$\w+), .+\Z");
+    let stores = re(r"(?:sh|sw) (\$\w+), .+\Z");
     let shift = re(r"sll (\$\w+), \$\w+, (?:0x)?4\Z");
     let dest = re(r"([a-z0-9]+) (\$\w+),");
     let barrier = re(r"^(?:b\w*|j\w*)\b");
     let mut evidence = BTreeMap::<usize, (usize, usize)>::new();
     for (at, line) in candidate.iter().enumerate() {
-        let Some((Width::Half, op, offset)) = spill(line) else {
+        let Some((_, op, offset)) = spill(line) else {
             continue;
         };
-        if op != ['s', 'h'] {
+        if op != ['s', 'h'] && op != ['s', 'w'] {
             continue;
         }
         let Some(store) = stores.match_at(line, 0) else {
@@ -370,7 +384,7 @@ pub fn variants(
     if pairs.is_empty() && packed.is_empty() && scaled.is_empty() {
         return Vec::new();
     }
-    let (declarations, unlabelled) = declarations(source, name, header);
+    let (declarations, narrow_anchors, unlabelled) = declarations(source, name, header);
     let mut exchanges = BTreeSet::new();
     for (word, narrow_width, narrow) in pairs {
         if let (Some(Some(first)), Some(Some(second))) = (
@@ -390,28 +404,44 @@ pub fn variants(
                 declarations.get(&(Width::Word, word)),
                 word.checked_add(2).and_then(|o| packed.get(&o)),
             ) {
-                for (local, second) in &unlabelled {
-                    if assignments.get(&(local.clone(), *bits)) == Some(count) {
+                for (width, local, second) in &unlabelled {
+                    if *width == Width::Half
+                        && assignments.get(&(local.clone(), *bits)) == Some(count)
+                    {
                         exchanges.insert((*first, *second));
                     }
                 }
             }
         }
     }
+    let mut reverse = BTreeSet::new();
     if !scaled.is_empty() && !unlabelled.is_empty() {
         let assignments = scaled_byte_assignments(source, name);
         for (&(width, target), &current) in &relocations {
-            if width != Width::Half || target == current {
+            if width == Width::Word || target == current {
                 continue;
             }
-            if let (Some(Some(first)), Some(count)) = (
-                declarations.get(&(Width::Half, target)),
-                scaled.get(&target),
-            ) {
-                for (local, second) in &unlabelled {
-                    if assignments.get(local) == Some(count) {
-                        exchanges.insert((*first, *second));
+            for (local_width, local, second) in &unlabelled {
+                let occupied = match local_width {
+                    Width::Half if width == Width::Half => target,
+                    Width::Word => target / 8 * 8 + 4,
+                    _ => continue,
+                };
+                if !scaled
+                    .get(&occupied)
+                    .is_some_and(|count| assignments.get(local) == Some(count))
+                {
+                    continue;
+                }
+                if *local_width == Width::Word {
+                    if let Some(anchors) = narrow_anchors
+                        .get(&(width, target))
+                        .filter(|a| a.len() <= 2)
+                    {
+                        reverse.extend(anchors.iter().map(|first| (*first, *second)));
                     }
+                } else if let Some(Some(first)) = declarations.get(&(width, target)) {
+                    exchanges.insert((*first, *second));
                 }
             }
         }
@@ -419,6 +449,7 @@ pub fn variants(
     exchanges
         .into_iter()
         .take(12)
+        .chain(reverse.into_iter().take(16))
         .map(|((a, b), (c, d))| {
             (
                 cs(FAMILY),
@@ -556,6 +587,28 @@ mod tests {
             (cs(">"), vec![], cs("sll $t0, $t1, 4")),
             (cs(">"), vec![], cs("sh $t0, 0x46($sp)")),
             (cs("s"), cs("sh $t2, 0x46($sp)"), cs("sh $t2, 0x5e($sp)")),
+        ];
+        let rows = [group.clone(), group.clone(), group].concat();
+        assert_eq!(
+            variants(&source, &cs("f"), &rows, &[]),
+            vec![(cs(FAMILY), expected)]
+        );
+    }
+
+    #[test]
+    fn clears_a_target_byte_slot_occupied_by_a_scaled_word() {
+        let body = "word = ((packed & 0xFF) * 0x10);\n".repeat(3) + "use(word, sp47.value);\n}";
+        let head = "void f(u16 packed) {\n";
+        let source = cs(&format!(
+            "{head}struct {{ u8 value; }} sp47;\ns32 word;\n{body}"
+        ));
+        let expected = cs(&format!(
+            "{head}s32 word;\nstruct {{ u8 value; }} sp47;\n{body}"
+        ));
+        let group = [
+            (cs(">"), vec![], cs("sll $t0, $t1, 4")),
+            (cs(">"), vec![], cs("sw $t0, 0x44($sp)")),
+            (cs("s"), cs("lbu $t2, 0x47($sp)"), cs("lbu $t2, 0x5f($sp)")),
         ];
         let rows = [group.clone(), group.clone(), group].concat();
         assert_eq!(
