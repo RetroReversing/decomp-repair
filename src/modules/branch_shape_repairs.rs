@@ -23,6 +23,7 @@ use super::csource::{blank, find};
 use super::integer_repair_support::edit;
 use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
+use std::collections::BTreeMap;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "branch_shape_repairs",
@@ -287,6 +288,9 @@ fn sum_steps(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Text
     let rx = re(r"(?m)^([ \t]*)([A-Za-z_]\w*)[ \t]*=(?!=)[ \t]*([^;{}\n]+);");
     let mut out = vec![];
     let mut all: Vec<(usize, usize, Text)> = vec![];
+    let mut by_table = BTreeMap::<String, Vec<_>>::new();
+    let indexed = re(r"^([A-Za-z_]\w*)\[([A-Za-z_]\w*)\]$");
+    let selector = re(r"^\(?[A-Za-z_]\w*(?:[ \t]*>>[ \t]*(?:0[xX][0-9a-fA-F]+|[0-9]+))?\)?$");
     let mut at = lo;
     while let Some(m) = rx.search(&clean[..hi], at) {
         at = m[1].unwrap();
@@ -309,6 +313,24 @@ fn sum_steps(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Text
             text.push_str(&format!("\n{ind}{var} += {p};"));
         }
         let e = (m[4].unwrap(), m[1].unwrap(), cs(&text));
+        // Select parallel integer lookups separately from unrelated scalar and matrix sums.
+        let table = match pieces.as_slice() {
+            [first, second] if selector.search(&cs(first), 0).is_some() => indexed
+                .search(&cs(second), 0)
+                .map(|index| &second[index[2].unwrap()..index[3].unwrap()]),
+            _ => None,
+        };
+        if let Some(table) = table {
+            let declaration = re(&format!(r"(?m)^[ 	]*extern[ 	]+u16[ 	]*\*[ 	]*{table}[ 	]*;"));
+            let local = re(&format!(r"(?m)^[ 	]*s16[ 	]+{var}[ 	]*;"));
+            let address = re(&format!(r"&[ 	]*{var}\b"));
+            if declaration.search(&clean[..lo], 0).is_some()
+                && local.search(&clean[..hi], lo).is_some()
+                && address.search(&clean[..hi], lo).is_none()
+            {
+                by_table.entry(table.to_owned()).or_default().push(e.clone());
+            }
+        }
         all.push(e.clone());
         if out.len() < LIMIT {
             out.push((cs("sum_compound_steps"), edit(source, &[e])));
@@ -316,6 +338,9 @@ fn sum_steps(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Text
     }
     if all.len() > 1 {
         out.push((cs("sum_compound_steps"), edit(source, &all)));
+    }
+    for group in by_table.values().filter(|group| group.len() > 1 && group.len() < all.len()).take(LIMIT) {
+        out.push((cs("sum_compound_steps"), edit(source, group)));
     }
     out
 }
@@ -493,6 +518,38 @@ mod tests {
         assert!(out[0].contains("w = a * T[0];\n    w += b * T[1];\n    w += c * T[2];"), "{}", out[0]);
         assert!(out[1].contains("z = a * U[0];\n    z += (b + c);"), "{}", out[1]);
         assert!(out[2].contains("w += c * T[2];") && out[2].contains("z += (b + c);"));
+    }
+
+    #[test]
+    fn groups_sums_of_one_typed_halfword_table() {
+        let src = "extern u16 *palette;
+extern u16 *other;
+void f(u16 i, u16 packed, s32 selector) {
+    s16 first;
+    s16 second;
+    s16 third;
+    s32 unrelated;
+    first = (packed >> 0xC) + palette[i];
+    second = (selector) + palette[i];
+    third = selector + other[i];
+    unrelated = i + 4;
+    consume(first, second, third, unrelated);
+}
+";
+        let expected = src.replace(
+            "first = (packed >> 0xC) + palette[i];",
+            "first = (packed >> 0xC);
+    first += palette[i];",
+        ).replace(
+            "second = (selector) + palette[i];",
+            "second = (selector);
+    second += palette[i];",
+        );
+        assert!(run(src, "sum_compound_steps").contains(&expected));
+        assert!(!run(&src.replace("u16 *palette", "u32 *palette"), "sum_compound_steps")
+            .contains(&expected.replace("u16 *palette", "u32 *palette")));
+        assert!(!run(&src.replace("consume(first", "consume(&first"), "sum_compound_steps")
+            .contains(&expected.replace("consume(first", "consume(&first")));
     }
 
     #[test]
