@@ -1,4 +1,4 @@
-//! Gather the blue decode beside red and green from the same packed RGB555 word.
+//! Gather the blue decode beside red and green from the same packed RGB565 word.
 use super::c_scan::enclosing_block;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, view, IDENT};
@@ -6,9 +6,9 @@ use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
-const FAMILY: &str = "gather_rgb555_blue";
-const RED_FAMILY: &str = "stage_rgb555_red_across_texture";
-const GREEN_FAMILY: &str = "stage_rgb555_green_before_neighbor";
+const FAMILY: &str = "gather_rgb565_blue";
+const RED_FAMILY: &str = "stage_rgb565_red_across_texture";
+const GREEN_FAMILY: &str = "stage_rgb565_green_before_neighbor";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -307,7 +307,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     use super::fmt::{list, s, text, tuple};
-    if name != "gather_rgb555_blue.variants" {
+    if name != "gather_rgb565_blue.variants" {
         return None;
     }
     let [source, name, header] = args else {
