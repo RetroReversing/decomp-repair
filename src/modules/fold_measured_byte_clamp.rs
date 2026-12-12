@@ -1,4 +1,4 @@
-//! Fold the guarded halfword store at measured fixed-point clamp differences.
+//! Match measured control flow and halfword stores around fixed-point clamps.
 use super::csource::blank;
 use super::integer_repair_support::{edit, integer, view, IDENT};
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span, Edit};
@@ -30,7 +30,12 @@ fn operands(insn: &str) -> Vec<&str> {
         .collect()
 }
 
-fn clamp_branches(rows: &[Row], side: usize) -> Vec<Vec<String>> {
+struct ClampBranch {
+    kind: String,
+    stores_before_test: bool,
+}
+
+fn clamp_branches(rows: &[Row], side: usize) -> Vec<Vec<ClampBranch>> {
     let ops: Vec<_> = rows
         .iter()
         .map(|row| if side == 1 { &row.1 } else { &row.2 })
@@ -67,7 +72,7 @@ fn clamp_branches(rows: &[Row], side: usize) -> Vec<Vec<String>> {
         let mut group = Vec::new();
         for at in begin..end {
             let args = operands(&ops[at]);
-            let ["slti", test, _, "0x100" | "256"] = args.as_slice() else {
+            let ["slti", test, value, "0x100" | "256"] = args.as_slice() else {
                 continue;
             };
             let branch = ops[at + 1..end].iter().take(3).find_map(|insn| {
@@ -79,7 +84,15 @@ fn clamp_branches(rows: &[Row], side: usize) -> Vec<Vec<String>> {
                     _ => None,
                 }
             });
-            group.push(branch.unwrap_or_default());
+            let stores_before_test = at > begin
+                && matches!(
+                    operands(&ops[at - 1]).as_slice(),
+                    ["sh", stored, destination] if stored == value && destination.ends_with("($sp)")
+                );
+            group.push(ClampBranch {
+                kind: branch.unwrap_or_default(),
+                stores_before_test,
+            });
         }
         if group.len() >= 2 {
             groups.push(group);
@@ -137,22 +150,48 @@ pub fn variants(
         ),
         i = IDENT,
     ));
+    let ternary = re_m(&format!(
+        concat!(
+            r"(?x)^[ \t]*({i})[ \t]*=[ \t]*[^;\n]+/[ \t]*4096[ \t]*;[ \t]*\r?\n",
+            r"([ \t]*)({i})[ \t]*=[ \t]*\([ \t]*((?:\(s16\)[ \t]*)?\1)[ \t]*>=[ \t]*(0x100|256)[ \t]*\)",
+            r"[ \t]*\?[ \t]*(0xFF|0xff|255)[ \t]*:[ \t]*\(u16\)[ \t]*\1[ \t]*;"
+        ),
+        i = IDENT,
+    ));
     let sites = finditer(&gate, clean, part.opening + 1, part.end);
     if sites.len() != original.len() {
         return Vec::new();
     }
     let mut changes: Vec<Edit> = Vec::new();
+    let mut staged: Vec<Edit> = Vec::new();
     for ((gate, target), candidate) in sites.iter().zip(original).zip(compiled) {
         let (_, open) = span(gate, 0);
         let Some(end) = close(clean, open - 1, '{', '}') else {
             return Vec::new();
         };
-        let clamps = finditer(&clamp, clean, open, end - 1);
+        let mut clamps: Vec<_> = finditer(&clamp, clean, open, end - 1)
+            .into_iter()
+            .map(|hit| (hit, false))
+            .collect();
+        clamps.extend(
+            finditer(&ternary, clean, open, end - 1)
+                .into_iter()
+                .map(|hit| (hit, true)),
+        );
+        clamps.sort_by_key(|(hit, _)| span(hit, 0).0);
         if clamps.len() != target.len() || target.len() != candidate.len() {
             return Vec::new();
         }
-        for ((hit, expected), actual) in clamps.iter().zip(target).zip(candidate) {
-            if expected != "bnez" || actual != "beql" {
+        for (((hit, is_ternary), expected), actual) in clamps.iter().zip(&target).zip(candidate) {
+            // In four-vertex groups, prefer a separate initial store when the
+            // compared machine value is already written to its stack halfword.
+            let stage_store = *is_ternary
+                && target.len() == 12
+                && expected.stores_before_test
+                && !actual.stores_before_test
+                && actual.kind == "beqz";
+            let fold_store = !*is_ternary && actual.kind == "beql";
+            if expected.kind != "bnez" || !(stage_store || fold_store) {
                 continue;
             }
             let lhs = text(group(clean, hit, 3));
@@ -166,6 +205,25 @@ pub fn variants(
                 continue;
             }
             let indent = text(group(clean, hit, 2));
+            if stage_store {
+                if text(group(clean, hit, 4)) != tmp
+                    || re_m(&format!(r"^[ \t]*u16[ \t]+{lhs}[ \t]*;"))
+                        .search(&clean[part.opening + 1..begin], 0)
+                        .is_none()
+                {
+                    continue;
+                }
+                let limit = text(group(clean, hit, 5));
+                let cap = text(group(clean, hit, 6));
+                staged.push((
+                    begin,
+                    finish,
+                    cs(&format!(
+                        "{indent}{lhs} = (u16) {tmp};\n{indent}if ({tmp} >= {limit}) {{\n{indent}    {lhs} = {cap};\n{indent}}}"
+                    )),
+                ));
+                continue;
+            }
             let narrowed = text(group(clean, hit, 4));
             let value = text(group(clean, hit, 5));
             let limit = text(group(clean, hit, 6));
@@ -179,11 +237,11 @@ pub fn variants(
             ));
         }
     }
-    if changes.is_empty() {
-        Vec::new()
-    } else {
-        vec![(cs(FAMILY), edit(source, &changes))]
-    }
+    [changes, staged]
+        .into_iter()
+        .filter(|changes| !changes.is_empty())
+        .map(|changes| (cs(FAMILY), edit(source, &changes)))
+        .collect()
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -295,4 +353,47 @@ mod tests {
         assert!(!unmeasured.iter().any(|(family, _)| family == FAMILY));
     }
 
+    #[test]
+    fn stages_halfword_when_the_target_stores_before_the_test() {
+        let mut source = String::from("void paint(s32 gain) {\n");
+        for i in 0..12 {
+            source.push_str(&format!("    u16 channel{i};\n    s32 shade{i};\n"));
+        }
+        source.push_str("    if (gain != 4096) {\n");
+        for i in 0..12 {
+            source.push_str(&format!(
+                "        shade{i} = (channel{i} * gain) / 4096;\n        channel{i} = (shade{i} >= 256) ? 255 : (u16) shade{i};\n"
+            ));
+        }
+        source.push_str("    }\n}");
+        let mut target = vec![cs("addiu $v0, $zero, 4096"), cs("beq $s5, $v0, 0xf0")];
+        let mut candidate = target.clone();
+        for i in 0..12 {
+            let store = cs("sh $a1, 0x20($sp)");
+            let nop = cs("nop");
+            target.push(if i == 3 { store } else { nop.clone() });
+            candidate.push(nop);
+            for program in [&mut target, &mut candidate] {
+                program.push(cs("slti $v0, $a1, 256"));
+                program.push(cs("bnez $v0, 0x38"));
+            }
+            if i == 3 {
+                *candidate.last_mut().unwrap() = cs("beqz $v0, 0x38");
+            }
+        }
+        target.resize(64, cs("nop"));
+        candidate.resize(64, cs("nop"));
+        let evidence: Vec<_> = target
+            .into_iter()
+            .zip(candidate)
+            .map(|(t, c)| (Vec::new(), t, c))
+            .collect();
+        let output = variants(&cs(&source), &cs("paint"), &evidence, &[]);
+        assert_eq!(output.len(), 1);
+        let rewritten = text(&output[0].1);
+        assert!(rewritten.contains("channel3 = (u16) shade3;\n        if (shade3 >= 256)"));
+        assert!(rewritten.contains("channel4 = (shade4 >= 256) ? 255 : (u16) shade4;"));
+        let escaped = source.replace("    }\n}", "    }\n    use(&channel3);\n}");
+        assert!(variants(&cs(&escaped), &cs("paint"), &evidence, &[]).is_empty());
+    }
 }
