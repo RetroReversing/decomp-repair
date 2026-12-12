@@ -1,4 +1,4 @@
-//! Write the texture halfwords through scalar addresses in triangle runs and at the third vertex of quad runs.
+//! Write selected texture halfwords through scalar addresses in triangle and quad output runs.
 //! SN GCC can schedule these stores differently from member stores when it publishes the next vertex.
 use super::csource::{blank, find};
 use super::integer_repair_support::{edit, IDENT};
@@ -75,6 +75,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let labels = finditer(&re(r"\b(?:case\s+[^:]+|default)\s*:"), &clean, start, end);
     let arm_at = |position| labels.partition_point(|label| span(label, 0).0 < position);
     let mut out = vec![];
+    let mut first_quad_stores = vec![];
     for cursor in texture_cursors(source, &clean, header, start, end) {
         for scalar in finditer(&scalar_texture_pair(&cursor), &clean, start, end).into_iter().take(4) {
             let s_coordinate = as_string(group(&clean, &scalar, 1));
@@ -82,9 +83,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             if halfword.find_all(&clean[start..end]).len() == 1 {
                 let (lo, hi) = span(&scalar, 2);
                 let t_member = cs(&format!("{cursor}->t"));
-                out.push((cs(FAMILY), edit(source, &[(lo, hi, t_member)])));
-                if out.len() == 12 {
-                    return out;
+                if out.len() < 12 {
+                    out.push((cs(FAMILY), edit(source, &[(lo, hi, t_member)])));
                 }
             }
         }
@@ -105,9 +105,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 continue;
             }
             let s_scalar = cs(&format!("*(s16 *)((u8 *){cursor} + 8)"));
-            out.push((cs(FAMILY), edit(source, &[(lo, hi, s_scalar)])));
-            if out.len() == 12 {
-                return out;
+            if out.len() < 12 {
+                out.push((cs(FAMILY), edit(source, &[(lo, hi, s_scalar)])));
             }
         }
         let pair = re_m(&format!(concat!(
@@ -133,6 +132,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
         runs.push(&pairs[run_start..]);
+        let first_store_budget = 6usize.saturating_sub(first_quad_stores.len());
+        first_quad_stores.extend(runs.iter().filter(|run| run.len() == 4)
+            .take(first_store_budget)
+            .map(|run| {
+                let (lo, hi) = span(&run[0], 1);
+                let store = cs(&format!("*(s16 *)((u8 *){cursor} + 8)"));
+                (cs(FAMILY), edit(source, &[(lo, hi, store)]))
+            }));
         let triangles: Vec<_> = runs.iter().copied().filter(|run| run.len() == 3).collect();
         let mut groups: Vec<_> = triangles.iter().map(|run| run.to_vec()).collect();
         for adjacent in triangles.windows(2) {
@@ -143,7 +150,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
         groups.extend(runs.into_iter().filter(|run| run.len() == 4).map(|run| vec![run[2].clone()]));
-        for group in groups {
+        let remaining = 12usize.saturating_sub(out.len());
+        for group in groups.into_iter().take(remaining) {
             let edits: Vec<Edit> = group.iter().rev().flat_map(|pair| {
                 [(2, 10), (1, 8)].map(|(field, offset)| {
                     let (lo, hi) = span(pair, field);
@@ -151,11 +159,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 })
             }).collect();
             out.push((cs(FAMILY), edit(source, &edits)));
-            if out.len() == 12 {
-                return out;
-            }
         }
     }
+    out.extend(first_quad_stores);
     out
 }
 
@@ -228,14 +234,18 @@ mod tests {
     }
 
     #[test]
-    fn rewrites_only_the_third_vertex_of_a_quad() {
+    fn offers_the_first_s_store_or_the_third_texture_pair_of_a_quad() {
         let results = candidates(&VERTEX.repeat(4), DECLARATIONS);
-        assert_eq!(results.len(), 1);
-        let child = as_string(&results[0].1);
-        let pivot = child.find("*(s16 *)((u8 *)cursor + 8) = u;").unwrap();
-        assert_eq!(child[..pivot].matches("cursor->s = u;").count(), 2);
-        assert_eq!(child[pivot..].matches("cursor->s = u;").count(), 1);
-        assert_eq!(child.matches("*(s16 *)((u8 *)cursor + 10) = v;").count(), 1);
+        assert_eq!(results.len(), 2);
+        let third = results.iter().map(|(_, source)| as_string(source))
+            .find(|source| source.contains("*(s16 *)((u8 *)cursor + 10) = v;")).unwrap();
+        let pivot = third.find("*(s16 *)((u8 *)cursor + 8) = u;").unwrap();
+        assert_eq!(third[..pivot].matches("cursor->s = u;").count(), 2);
+        assert_eq!(third[pivot..].matches("cursor->s = u;").count(), 1);
+        let first = results.iter().map(|(_, source)| as_string(source))
+            .find(|source| !source.contains("*(s16 *)((u8 *)cursor + 10)")).unwrap();
+        assert!(first.find("*(s16 *)((u8 *)cursor + 8)").unwrap() < first.find("cursor->s = u;").unwrap());
+        assert_eq!(first.matches("cursor->t = v;").count(), 4);
     }
 
     #[test]
