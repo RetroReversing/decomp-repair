@@ -10,6 +10,10 @@
 //!
 //! The compiler's own divide checks (`break 6`, `break 7`) are set aside when counting, so a function that divides
 //! and also traps still pairs each written breakpoint with its own code.
+//!
+//! A `break` with both fields (`break 1, 7`, word 0x000101CD: an SN-built N64 game's hang loop after a failed file
+//! read) is `__builtin_mips_debug_break_1_7();`: the app spells those for SN's ASN64, which writes them, with the
+//! second field 1 to 7 (`MAX_LOW`). Reading only the first field gave `break 1` (0x0001000D), one word wrong for good.
 use super::csource::{blank, find};
 use super::{cs, rx, RustRepairMeta};
 
@@ -27,6 +31,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 const FAMILY: &str = "mips_break_code";
 /// The largest code the app's fixed header spells (`__builtin_mips_debug_break_<N>`).
 pub const MAX_CODE: u32 = 31;
+/// The largest second field the app spells (`__builtin_mips_debug_break_<N>_<LOW>`).
+pub const MAX_LOW: u32 = 7;
 
 fn parse_code(t: &[char]) -> Option<u32> {
     let s: String = t.iter().filter(|c| **c != 'u' && **c != 'U').collect();
@@ -36,14 +42,31 @@ fn parse_code(t: &[char]) -> Option<u32> {
     }
 }
 
-/// The codes of the `break` instructions in a function's assembly, in order.
-pub fn asm_codes(asm: &[char]) -> Vec<u32> {
-    let re = rx(&[&cs(r"\bbreak\s+(0[xX][0-9a-fA-F]+|\d+)\b")], 0);
-    re.find_all(asm).iter().filter_map(|m| parse_code(&asm[m[2]?..m[3]?])).collect()
+/// The codes of the `break` instructions in a function's assembly, in order: (first field, second field), the second
+/// 0 when the instruction has one.
+pub fn asm_codes(asm: &[char]) -> Vec<(u32, u32)> {
+    let re = rx(&[&cs(r"\bbreak\s+(0[xX][0-9a-fA-F]+|\d+)\b(?:[ \t]*,[ \t]*(0[xX][0-9a-fA-F]+|\d+)\b)?")], 0);
+    re.find_all(asm)
+        .iter()
+        .filter_map(|m| {
+            let code = parse_code(&asm[m[2]?..m[3]?])?;
+            let low = match (m[4], m[5]) {
+                (Some(s), Some(e)) => parse_code(&asm[s..e])?,
+                _ => 0,
+            };
+            Some((code, low))
+        })
+        .collect()
 }
 
-fn spelling(code: u32) -> Vec<char> {
-    if code == 9 { cs("__builtin_mips_debug_break();") } else { cs(&format!("__builtin_mips_debug_break_{code}();")) }
+fn spelling((code, low): (u32, u32)) -> Vec<char> {
+    if low != 0 {
+        cs(&format!("__builtin_mips_debug_break_{code}_{low}();"))
+    } else if code == 9 {
+        cs("__builtin_mips_debug_break();")
+    } else {
+        cs(&format!("__builtin_mips_debug_break_{code}();"))
+    }
 }
 
 pub fn variants(source: &[char], name: &[char], arch: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
@@ -59,13 +82,13 @@ pub fn variants(source: &[char], name: &[char], arch: &[char], asm: &[char]) -> 
     if rx(&[&cs(r"^\s*#\s*define\s+M2C_BREAK\b")], crate::pyre::MULTILINE).search(&clean, 0).is_some() {
         return vec![];
     }
-    let re = rx(&[&cs(r"(?:__builtin_mips_debug_break(?:_\d+)?\s*\(\s*\)|M2C_BREAK\s*\(\s*(?:0[xX][0-9a-fA-F]+|\d+)[uU]?\s*\))\s*;")], 0);
+    let re = rx(&[&cs(r"(?:__builtin_mips_debug_break(?:_\d+){0,2}\s*\(\s*\)|M2C_BREAK\s*\(\s*(?:0[xX][0-9a-fA-F]+|\d+)[uU]?\s*\))\s*;")], 0);
     let hits: Vec<(usize, usize)> = re.find_all(&clean[a..b]).iter().map(|h| (a + h[0].unwrap(), a + h[1].unwrap())).collect();
     if hits.is_empty() {
         return vec![];
     }
     // pair each written breakpoint with a code: all of them, or what is left once the compiler's divide checks go
-    let pick = |codes: &[u32]| -> Option<Vec<u32>> {
+    let pick = |codes: &[(u32, u32)]| -> Option<Vec<(u32, u32)>> {
         if codes.len() == hits.len() {
             Some(codes.to_vec())
         } else if !codes.is_empty() && codes.iter().all(|c| *c == codes[0]) {
@@ -74,9 +97,9 @@ pub fn variants(source: &[char], name: &[char], arch: &[char], asm: &[char]) -> 
             None
         }
     };
-    let own: Vec<u32> = all.iter().copied().filter(|c| *c != 6 && *c != 7).collect();
+    let own: Vec<(u32, u32)> = all.iter().copied().filter(|c| *c != (6, 0) && *c != (7, 0)).collect();
     let Some(codes) = pick(&all).or_else(|| pick(&own)) else { return vec![] };
-    if codes.iter().any(|c| *c > MAX_CODE) { return vec![]; }
+    if codes.iter().any(|(c, low)| *c > MAX_CODE || *low > MAX_LOW) { return vec![]; }
     let mut out = source.to_vec();
     for (i, (s, e)) in hits.iter().enumerate().rev() {
         let mut n = out[..*s].to_vec();
@@ -128,6 +151,27 @@ mod tests {
     #[test]
     fn a_code_the_header_does_not_spell_gets_no_variant() {
         assert!(run("void f(void) {\n    __builtin_mips_debug_break();\n}\n", "break 0x3ff\n").is_empty());
+    }
+
+    #[test]
+    fn both_fields_become_the_pair_macro() {
+        // an SN-built hang loop: `for (;;) { break 1, 7 }` twice, after a failed read and a bad unpack size
+        let src = "int f(int a) {\n    if (a) { for (;;) { __builtin_mips_debug_break_1(); } }\n    for (;;) { M2C_BREAK(1); }\n}\n";
+        let r = run(src, "L1:\nbreak      1, 7\nj L1\nnop\nL2:\nbreak 0x1, 0x7\nj L2\n");
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].matches("__builtin_mips_debug_break_1_7();").count(), 2);
+        assert!(!r[0].contains("M2C_BREAK"));
+        // already spelled: nothing more to do
+        let done = "int f(void) {\n    for (;;) { __builtin_mips_debug_break_1_7(); }\n}\n";
+        assert!(run(done, "break 1, 7\n").is_empty());
+        // a second field the header does not spell
+        assert!(run(src, "break 1, 9\nbreak 1, 9\n").is_empty());
+    }
+
+    #[test]
+    fn a_divide_check_is_not_a_pair() {
+        let r = run("void f(int a) {\n    __builtin_mips_debug_break();\n}\n", "break 7\nbreak 1, 7\n");
+        assert!(r[0].contains("__builtin_mips_debug_break_1_7();"));
     }
 
     #[test]
