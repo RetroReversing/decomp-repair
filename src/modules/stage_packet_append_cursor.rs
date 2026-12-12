@@ -60,7 +60,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let packet = fresh(source, header, "appendPacket");
     let u32_is_word = scalar(&cs("u32"), &context, Some(&cs("mips")), &[]) == Some((32, false));
     let directives = re_m(&format!(
-        r"^[ \t]*#[ \t]*define[ \t]+({IDENT})\b[^\n]*(?:\\\r?\n[^\n]*)*"
+        r"^[ \t]*#[ \t]*define[ \t]+({IDENT})\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*"
     ));
     let call = re(&format!(r"\b{IDENT}\s*\("));
     let mut edits: Vec<Edit> = vec![];
@@ -252,5 +252,14 @@ observed = cursor;
             assert!(children(&source, "").is_empty(), "{source}");
         }
         assert!(children(BODY, "#define opcode (u32)cursor").is_empty());
+        let escaped = BODY.replace(
+            "cursor = incoming;",
+            "cursor = incoming;\ninspect(CURSOR_ADDRESS);",
+        );
+        assert!(children(
+            &escaped,
+            concat!("#define CURSOR_ADDRESS \\", "\n (&cursor)")
+        )
+        .is_empty());
     }
 }
