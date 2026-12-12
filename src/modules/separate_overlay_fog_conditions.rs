@@ -122,10 +122,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         };
         if inner_close >= outer_close
-            || clean[inner_close + 1..outer_close]
+            || clean[inner_close..outer_close - 1]
                 .iter()
                 .any(|c| !c.is_whitespace())
-            || tail_else.search(&clean[outer_close + 1..stop], 0).is_some()
+            || tail_else.search(&clean[outer_close..stop], 0).is_some()
         {
             continue;
         }
