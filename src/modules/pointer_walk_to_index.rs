@@ -161,7 +161,11 @@ fn pointer_steps(clean: &[char], lo: usize, hi: usize) -> R<Vec<(Text, u128, usi
             1
         } else {
             let t = grp(seg, &m, 2).or_else(|| grp(seg, &m, 3)).unwrap();
-            int0(t)?.ok_or(())?
+            // NUMBER takes C's integer suffixes (`0x800u`), which int0 (Python's `int(t, 0)`) refuses: a single
+            // `bias += 0x800u;` anywhere in the function made the whole module answer `ni` (and, before the port,
+            // raised out of the draft pass on a 1,000-instruction N64 function). The suffix never changes the step.
+            let end = t.iter().rposition(|c| !matches!(c, 'u' | 'U' | 'l' | 'L')).map_or(0, |p| p + 1);
+            int0(&t[..end])?.ok_or(())?
         };
         out.push((grp(seg, &m, 1).unwrap().to_vec(), k, lo + m[0].unwrap(), lo + m[1].unwrap()));
     }
@@ -500,5 +504,23 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "pointer_walk_to_index.variants" => Some(variants(&text(a[0]), &text(a[1]), &text(a[2])).map_or("ni".into(), |v| list(&v, |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn suffixed_integer_step_is_read() {
+        // A suffixed literal in an unrelated `+=` used to make the whole module give up.
+        let walk = "void f(s16 *p, s32 n) {\n    s32 i;\n    s32 bias;\n    bias = 0;\n    for (i = 0; i < n; i++) {\n        *p = 0;\n        p += 1;\n    }\n    bias += 0x800u;\n}\n";
+        let plain = walk.replace("0x800u", "0x800");
+        let a = variants(&cs(walk), &cs("f"), &[]).expect("suffix must not abort the module");
+        let b = variants(&cs(&plain), &cs("f"), &[]).unwrap();
+        assert_eq!(a.len(), b.len());
+        let line = cs("x += 0x10U; y += 4ul;");
+        let steps = pointer_steps(&line, 0, line.len()).unwrap();
+        assert_eq!(steps.iter().map(|s| s.1).collect::<Vec<_>>(), vec![16, 4]);
     }
 }
