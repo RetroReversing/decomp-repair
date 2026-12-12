@@ -2,7 +2,7 @@
 //! One arm may reuse its primary-pass halfword even though sibling arms
 //! carry the same overlay coordinate separately. A separated coordinate can
 //! also use the native pass's corresponding halfword when the lifetimes are
-//! disjoint.
+//! disjoint, including when the primary pass reads it before the overlay.
 use std::collections::BTreeSet;
 
 use super::c_scan::enclosing_block;
@@ -31,41 +31,53 @@ fn spelling(chars: &[char]) -> String {
 
 // A source vertex with the same x/y loads also identifies the corresponding S
 // store in a native arm, even when its depth store moves between those writes.
+#[allow(clippy::too_many_arguments)]
 fn shared_native_s(
     clean: &[char],
     start: usize,
     end: usize,
     arms: &[(usize, usize, usize)],
     arm: (usize, usize, usize),
-    overlay: &str,
+    current: &str,
     store_pos: usize,
-    overlay_life: (usize, usize),
+    current_life: (usize, usize),
+    primary_pass: bool,
 ) -> Option<String> {
-    let vertex = |name: &str| {
-        re_m(&format!(
-            r"^[ \t]*\*\(s16 \*\)({IDENT}) = \(u16\) \(u16\) ({IDENT})->x;\r?\n[ \t]*{IDENT}->y = \(s16\) -\(s16\) \(u16\) {IDENT}->y;\r?\n(?:[^\n]*\n){{0,3}}?[ \t]*{IDENT}->s = {name};\r?$"
-        ))
+    let destination = if primary_pass {
+        format!(r"\*\(s16 \*\)\(\(u8 \*\){IDENT} \+ 8\)")
+    } else {
+        format!(r"{IDENT}->s")
     };
-    let local = vertex(&format!("({overlay})"));
-    let overlay_sites = finditer(&local, clean, arm.0, arm.1);
-    let [overlay_site] = overlay_sites.as_slice() else {
+    let local = re_m(&format!(
+        r"^[ \t]*\*\(s16 \*\)({IDENT}) = \(u16\) \(u16\) ({IDENT})->x;\r?\n[ \t]*{IDENT}->y = \(s16\) -\(s16\) \(u16\) {IDENT}->y;\r?\n(?:[^\n]*\n){{0,3}}?[ \t]*{destination} = ({current});\r?$"
+    ));
+    let current_sites = finditer(&local, clean, arm.0, arm.1);
+    let [current_site] = current_sites.as_slice() else {
         return None;
     };
-    if span(overlay_site, 3).0 != store_pos {
+    if span(current_site, 3).0 != store_pos {
         return None;
     }
-    let point = spelling(group(clean, overlay_site, 2));
-    let writer = spelling(group(clean, overlay_site, 1));
+    let point = spelling(group(clean, current_site, 2));
+    let writer = spelling(group(clean, current_site, 1));
+    let coordinates = format!(
+        r"^[ \t]*\*\(s16 \*\){writer} = \(u16\) \(u16\) {point}->x;\r?\n[ \t]*{writer}->y = \(s16\) -\(s16\) \(u16\) {point}->y;\r?\n(?:[^\n]*\n){{0,3}}?[ \t]*"
+    );
     let output = re_m(&format!(
-        r"^[ \t]*\*\(s16 \*\){writer} = \(u16\) \(u16\) {point}->x;\r?\n[ \t]*{writer}->y = \(s16\) -\(s16\) \(u16\) {point}->y;\r?\n(?:[^\n]*\n){{0,3}}?[ \t]*{writer}->s = \(s16\) ({IDENT});\r?$"
+        r"{coordinates}{writer}->s = \(s16\) ({IDENT});\r?$"
     ));
     let switch_end = close(clean, arm.2, '{', '}')?;
-    let stores = finditer(&output, clean, arm.2, switch_end);
+    let mut stores = finditer(&output, clean, arm.2, switch_end);
     let mut donors = stores.iter().map(|store| spelling(group(clean, store, 1)));
     let carrier = donors.next()?;
     if stores.len() < 2 || donors.any(|value| value != carrier) {
         return None;
     }
+    let existing_projection = re_m(&format!(
+        r"{coordinates}(?:{writer}->s|\*\(s16 \*\)\(\(u8 \*\){writer} \+ 8\)) = ({carrier});\r?$"
+    ));
+    stores.extend(finditer(&existing_projection, clean, arm.2, switch_end));
+    stores.sort_by_key(|store| span(store, 1).0);
     let declaration = re_m(&format!(r"^[ \t]*s16 {carrier};\r?$"));
     let token = re(&format!(r"\b{carrier}\b"));
     let declarations = finditer(&declaration, clean, start, arm.0);
@@ -79,7 +91,7 @@ fn shared_native_s(
         return None;
     }
     let capture = re_m(&format!(
-        r"^[ \t]*({carrier}) = \(\({IDENT} >> 8\) \* 0x10\);\r?$"
+        r"^[ \t]*({carrier}) = (?:\(\({IDENT} >> 8\) \* 0x10\)|M2C_FIELD\({IDENT}, u8 \*, 4\) \* 0x10);\r?$"
     ));
     let reads = finditer(&capture, clean, arm.2, switch_end);
     if stores.len() != reads.len() {
@@ -87,11 +99,12 @@ fn shared_native_s(
     }
 
     let mut used = BTreeSet::new();
-    let mut regions = vec![overlay_life];
+    let mut regions = vec![(current_life.0, store_pos + 1)];
     for (read, store) in reads.iter().zip(&stores) {
         let write = span(read, 1).0;
         let load = span(store, 1).0;
-        if write >= load || (arm.0..arm.1).contains(&write) || (arm.0..arm.1).contains(&load) {
+        let same_arm = (arm.0..arm.1).contains(&write);
+        if write >= load || (same_arm && (write <= store_pos && load >= current_life.0)) {
             return None;
         }
         // An unbraced case can still have a scoped loop that initializes its
@@ -101,8 +114,8 @@ fn shared_native_s(
         if block == arm.2 || load >= block_end {
             return None;
         }
-        let region = initialized_region(clean, (block, block_end, arm.2), write, load)?;
-        regions.push(region);
+        initialized_region(clean, (block, block_end, arm.2), write, load)?;
+        regions.push((write, load + 1));
         if let Some(other) = arms.iter().find(|other| other.0 < write && write < other.1) {
             used.insert(*other);
         }
@@ -176,9 +189,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let output = re_m(&format!(
             r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\){IDENT} \+ 8\) = ({primary});\r?$"
         ));
-        if finditer(&output, clean, base_capture.1, guard_pos).len() != 1 {
+        let base_stores = finditer(&output, clean, base_capture.1, guard_pos);
+        let [base_store] = base_stores.as_slice() else {
             continue;
-        }
+        };
+        let base_store = span(base_store, 1);
+        let base_site = initialized_region(clean, arm, base_capture.0, base_store.0)
+            .map(|region| (base_capture, base_store, region));
         candidates.push((
             arm,
             primary,
@@ -187,15 +204,16 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             overlay_capture,
             overlay_store,
             life,
+            base_site,
         ));
     }
 
     let mut out = Vec::new();
-    for (arm, primary, overlay, insertion, a, b, life) in &candidates {
+    for (arm, primary, overlay, insertion, a, b, life, base_site) in &candidates {
         let local = |symbol: &str| re_m(&format!(r"^[ \t]*s16 {symbol};\r?$"));
         let sibling = candidates
             .iter()
-            .any(|(other, root, distinct, _, capture, _, _)| {
+            .any(|(other, root, distinct, _, capture, _, _, _)| {
                 other.2 == arm.2
                     && other.0 != arm.0
                     && root == primary
@@ -209,7 +227,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             if let [decl] = declarations.as_slice() {
                 if finditer(&token, clean, arm.0, arm.1).len() == 3 {
                     if let Some(carrier) =
-                        shared_native_s(clean, start, end, &arms, *arm, overlay, b.0, *life)
+                        shared_native_s(clean, start, end, &arms, *arm, overlay, b.0, *life, false)
                     {
                         let (lo, hi) = span(decl, 0);
                         out.push((
@@ -227,14 +245,39 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 }
             }
         }
+        let same_switch = candidates
+            .iter()
+            .any(|(other, ..)| other.2 == arm.2 && other.0 != arm.0);
+        let kind = re_m(&format!(r"^[ \t]*[su]16 {primary};\r?$"));
+        let halfword = finditer(&kind, clean, start, arm.0).len() == 1;
+        if same_switch && halfword && overlay != primary {
+            if let Some((write, read, region)) = base_site {
+                let token = re(&format!(r"\b{primary}\b"));
+                if finditer(&token, clean, arm.0, arm.1).len() == 2 {
+                    if let Some(carrier) = shared_native_s(
+                        clean, start, end, &arms, *arm, primary, read.0, *region, true,
+                    ) {
+                        out.push((
+                            cs(FAMILY),
+                            edit(
+                                source,
+                                &[
+                                    (write.0, write.1, cs(&carrier)),
+                                    (read.0, read.1, cs(&carrier)),
+                                ],
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
         if !sibling
             || overlay != primary
             || finditer(&re(&format!(r"\b{primary}\b")), clean, arm.0, arm.1).len() != 4
         {
             continue;
         }
-        let kind = re_m(&format!(r"^[ \t]*[su]16 {primary};\r?$"));
-        if finditer(&kind, clean, start, arm.0).len() != 1
+        if !halfword
             || !jumps_stay_in_arm(clean, start, end, &arms, &BTreeSet::new(), *arm, &[*life])
         {
             continue;
@@ -339,6 +382,18 @@ mod tests {
         let child = spelling(&children[0].1);
         assert!(child.contains("nativeS = M2C_FIELD(uv, u8 *, 4) * 0x10;"));
         assert!(!child.contains("s16 overlayThirdS12;"));
+        let before = "*(s16 *)((u8 *)out + 8) = third;";
+        let after = "*(s16 *)((u8 *)out + 8) = nativeS;";
+        let primary = source.replacen(before, &format!("{vertex}{before}"), 1);
+        let already_reused = primary
+            .replace("s16 overlayThirdS12;\n", "")
+            .replace("overlayThirdS12", "nativeS");
+        let independent = variants(&cs(&already_reused), &cs("f"));
+        assert!(independent
+            .iter()
+            .any(|(_, child)| spelling(child).contains(after)));
+        let narrowed = already_reused.replace("u16 third;", "u8 third;");
+        assert!(variants(&cs(&narrowed), &cs("f")).is_empty());
         let escapes = source.replacen(
             "nativeS = ((word",
             "observe(&nativeS);\nnativeS = ((word",
