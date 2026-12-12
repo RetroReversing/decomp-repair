@@ -28,7 +28,7 @@ fn spelling(chars: &[char]) -> String {
     chars.iter().collect()
 }
 
-fn unbraced_arms(clean: &[char], start: usize, end: usize) -> Vec<Scope> {
+pub(super) fn unbraced_arms(clean: &[char], start: usize, end: usize) -> Vec<Scope> {
     let switch = re(r"\bswitch\s*\(\s*[A-Za-z_]\w*\s*\)\s*\{");
     let switches: BTreeSet<_> = finditer(&switch, clean, start, end)
         .iter().map(|hit| span(hit, 0).1 - 1).collect();
