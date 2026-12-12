@@ -23,23 +23,16 @@ fn as_string(chars: &[char]) -> String {
     chars.iter().collect()
 }
 
-pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "->s") || !contains(source, "->t") {
-        return vec![];
-    }
-    let Some((start, end)) = find(source, name) else {
-        return vec![];
-    };
-    let clean = blank(source);
+pub(super) fn texture_cursors(
+    source: &[char], clean: &[char], header: &[char], start: usize, end: usize,
+) -> Vec<String> {
     let declarations = [&clean[..start], &blank(header)].concat();
     let record = re(&format!(concat!(
         r"\btypedef\s+struct\s*\{{\s*s16\s+x\s*,\s*y\s*,\s*z\s*;",
         r"\s*u16\s+flag\s*;\s*s16\s+s\s*,\s*t\s*,\s*rg\s*,\s*ba\s*;",
         r"\s*\}}\s*({i})\s*;"
     ), i=IDENT));
-    let labels = finditer(&re(r"\b(?:case\s+[^:]+|default)\s*:"), &clean, start, end);
-    let arm_at = |position| labels.partition_point(|label| span(label, 0).0 < position);
-    let mut out = vec![];
+    let mut cursors = vec![];
     for ty in record.find_all(&declarations) {
         let kind = as_string(group(&declarations, &ty, 1));
         let extern_ptr = re(&format!(r"\bextern\s+{kind}\s*\*\s*({IDENT})\s*;"));
@@ -55,50 +48,111 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             {
                 continue;
             }
-            let pair = re_m(&format!(concat!(
-                r"^[ \t]*({p}->s)\s*=\s*{i}\s*;[ \t]*\n",
-                r"[ \t]*({p}->t)\s*=\s*{i}\s*;"
-            ), p=cursor, i=IDENT));
-            let next_vertex = re(&format!(concat!(
-                r"\A(?s:.*?\b{p}->rg\s*=.*?\b{p}->ba\s*=.*?)",
-                r"\b{p}\+\+;\s*\*\(s16\s*\*\)\s*{p}\s*=[^;]+;",
-                r"\s*{p}->y\s*=[^;]+;\s*{p}->z\s*=[^;]+;\s*\Z"
-            ), p=cursor));
-            let pairs = finditer(&pair, &clean, start, end);
-            let mut runs = vec![];
-            let mut run_start = 0;
-            for (index, window) in pairs.windows(2).enumerate() {
-                let previous_end = span(&window[0], 0).1;
-                let next_start = span(&window[1], 0).0;
-                if next_start - previous_end > 600
-                    || next_vertex.search(&clean[previous_end..next_start], 0).is_none()
-                {
-                    runs.push(&pairs[run_start..index + 1]);
-                    run_start = index + 1;
-                }
+            if !cursors.contains(&cursor) {
+                cursors.push(cursor);
             }
-            runs.push(&pairs[run_start..]);
-            let triangles: Vec<_> = runs.iter().copied().filter(|run| run.len() == 3).collect();
-            let mut groups: Vec<_> = triangles.iter().map(|run| run.to_vec()).collect();
-            for adjacent in triangles.windows(2) {
-                let first = arm_at(span(&adjacent[0][0], 0).0);
-                let second = arm_at(span(&adjacent[1][0], 0).0);
-                if first != 0 && first == second {
-                    groups.push(adjacent.concat());
-                }
-            }
-            groups.extend(runs.into_iter().filter(|run| run.len() == 4).map(|run| vec![run[2].clone()]));
-            for group in groups {
-                let edits: Vec<Edit> = group.iter().rev().flat_map(|pair| {
-                    [(2, 10), (1, 8)].map(|(field, offset)| {
-                        let (lo, hi) = span(pair, field);
-                        (lo, hi, cs(&format!("*(s16 *)((u8 *){cursor} + {offset})")))
-                    })
-                }).collect();
-                out.push((cs(FAMILY), edit(source, &edits)));
+        }
+    }
+    cursors
+}
+
+
+pub(super) fn scalar_texture_pair(cursor: &str) -> crate::pyre::Regex {
+    re_m(&format!(concat!(
+        r"^[ \t]*\*\(s16\s*\*\)\(\(u8\s*\*\){ptr}\s*\+\s*8\s*\)\s*=\s*({id})\s*;[ \t]*\n",
+        r"[ \t]*(\*\(s16\s*\*\)\(\(u8\s*\*\){ptr}\s*\+\s*10\s*\))\s*=\s*{id}\s*;"
+    ), ptr=cursor, id=IDENT))
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !contains(source, "->s") && !contains(source, " + 10)") {
+        return vec![];
+    }
+    let Some((start, end)) = find(source, name) else {
+        return vec![];
+    };
+    let clean = blank(source);
+    let labels = finditer(&re(r"\b(?:case\s+[^:]+|default)\s*:"), &clean, start, end);
+    let arm_at = |position| labels.partition_point(|label| span(label, 0).0 < position);
+    let mut out = vec![];
+    for cursor in texture_cursors(source, &clean, header, start, end) {
+        for scalar in finditer(&scalar_texture_pair(&cursor), &clean, start, end).into_iter().take(4) {
+            let s_coordinate = as_string(group(&clean, &scalar, 1));
+            let halfword = re_m(&format!(r"^[ \t]*u16\s+{s_coordinate}\s*;"));
+            if halfword.find_all(&clean[start..end]).len() == 1 {
+                let (lo, hi) = span(&scalar, 2);
+                let t_member = cs(&format!("{cursor}->t"));
+                out.push((cs(FAMILY), edit(source, &[(lo, hi, t_member)])));
                 if out.len() == 12 {
                     return out;
                 }
+            }
+        }
+        // This vertex keeps Z in a temporary while writing texture and color.
+        let delayed_depth = re_m(&format!(concat!(
+            r"^[ \t]*\*\(s16[ \t]*\*\)[ \t]*{p}\s*=[^;\n]+;[ \t]*\n",
+            r"[ \t]*{p}->y\s*=[^;\n]+;[ \t]*\n",
+            r"[ \t]*({i})\s*=[^;\n]*->z\s*;[ \t]*\n",
+            r"[ \t]*({p}->s)\s*=\s*\(s16\)\s*{i}\s*;[ \t]*\n",
+            r"[ \t]*{p}->t\s*=\s*\(s16\)\s*{i}\s*;"
+        ), p=cursor, i=IDENT));
+        for vertex in finditer(&delayed_depth, &clean, start, end) {
+            let depth = as_string(group(&clean, &vertex, 1));
+            let (lo, hi) = span(&vertex, 2);
+            let next = span(&vertex, 0).1;
+            let finish = re(&format!(r"\b{cursor}->z\s*=\s*{depth}\s*;\s*{cursor}\+\+;"));
+            if finish.search(&clean[next..(next + 420).min(end)], 0).is_none() {
+                continue;
+            }
+            let s_scalar = cs(&format!("*(s16 *)((u8 *){cursor} + 8)"));
+            out.push((cs(FAMILY), edit(source, &[(lo, hi, s_scalar)])));
+            if out.len() == 12 {
+                return out;
+            }
+        }
+        let pair = re_m(&format!(concat!(
+            r"^[ \t]*({p}->s)\s*=\s*{i}\s*;[ \t]*\n",
+            r"[ \t]*({p}->t)\s*=\s*{i}\s*;"
+        ), p=cursor, i=IDENT));
+        let next_vertex = re(&format!(concat!(
+            r"\A(?s:.*?\b{p}->rg\s*=.*?\b{p}->ba\s*=.*?)",
+            r"\b{p}\+\+;\s*\*\(s16\s*\*\)\s*{p}\s*=[^;]+;",
+            r"\s*{p}->y\s*=[^;]+;\s*{p}->z\s*=[^;]+;\s*\Z"
+        ), p=cursor));
+        let pairs = finditer(&pair, &clean, start, end);
+        let mut runs = vec![];
+        let mut run_start = 0;
+        for (index, window) in pairs.windows(2).enumerate() {
+            let previous_end = span(&window[0], 0).1;
+            let next_start = span(&window[1], 0).0;
+            if next_start - previous_end > 600
+                || next_vertex.search(&clean[previous_end..next_start], 0).is_none()
+            {
+                runs.push(&pairs[run_start..index + 1]);
+                run_start = index + 1;
+            }
+        }
+        runs.push(&pairs[run_start..]);
+        let triangles: Vec<_> = runs.iter().copied().filter(|run| run.len() == 3).collect();
+        let mut groups: Vec<_> = triangles.iter().map(|run| run.to_vec()).collect();
+        for adjacent in triangles.windows(2) {
+            let first = arm_at(span(&adjacent[0][0], 0).0);
+            let second = arm_at(span(&adjacent[1][0], 0).0);
+            if first != 0 && first == second {
+                groups.push(adjacent.concat());
+            }
+        }
+        groups.extend(runs.into_iter().filter(|run| run.len() == 4).map(|run| vec![run[2].clone()]));
+        for group in groups {
+            let edits: Vec<Edit> = group.iter().rev().flat_map(|pair| {
+                [(2, 10), (1, 8)].map(|(field, offset)| {
+                    let (lo, hi) = span(pair, field);
+                    (lo, hi, cs(&format!("*(s16 *)((u8 *){cursor} + {offset})")))
+                })
+            }).collect();
+            out.push((cs(FAMILY), edit(source, &edits)));
+            if out.len() == 12 {
+                return out;
             }
         }
     }
@@ -182,6 +236,32 @@ mod tests {
         assert_eq!(child[..pivot].matches("cursor->s = u;").count(), 2);
         assert_eq!(child[pivot..].matches("cursor->s = u;").count(), 1);
         assert_eq!(child.matches("*(s16 *)((u8 *)cursor + 10) = v;").count(), 1);
+    }
+
+    #[test]
+    fn restores_the_companion_member_when_the_first_coordinate_is_narrow() {
+        let store = "*(s16 *)((u8 *)cursor + 8) = u;\n*(s16 *)((u8 *)cursor + 10) = v;";
+        let body = format!("u16 u;\n{store}");
+        let result = candidates(&body, DECLARATIONS);
+        assert_eq!(result.len(), 1);
+        let child = as_string(&result[0].1);
+        assert!(child.contains("*(s16 *)((u8 *)cursor + 8) = u;\ncursor->t = v;"));
+        assert!(candidates(&body.replace("u16 u", "s32 u"), DECLARATIONS).is_empty());
+    }
+
+    #[test]
+    fn offers_the_first_texture_store_when_depth_is_written_last() {
+        let body = concat!(
+            "s16 depth;\n*(s16 *)cursor = p->x;\ncursor->y = -p->y;\ndepth = -p->z;\n",
+            "cursor->s = (s16) u;\ncursor->t = (s16) v;\n",
+            "cursor->rg = r;\ncursor->ba = b;\ncursor->z = depth;\ncursor++;"
+        );
+        let results = candidates(body, DECLARATIONS);
+        assert_eq!(results.len(), 1);
+        assert!(as_string(&results[0].1).contains(
+            "*(s16 *)((u8 *)cursor + 8) = (s16) u;\ncursor->t = (s16) v;"
+        ));
+        assert!(candidates(&body.replace("cursor->z = depth", "cursor->z = other"), DECLARATIONS).is_empty());
     }
 
     #[test]

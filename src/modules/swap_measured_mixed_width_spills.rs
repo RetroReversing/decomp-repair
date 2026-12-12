@@ -1,6 +1,7 @@
 //! Exchange uninitialized declarations when measured word and narrow spills compete for the same aligned stack slot.
 use super::integer_repair_support::{edit, view, IDENT};
-use super::pattern_repairs::{group, re, re_m};
+use super::pattern_repairs::{finditer, group, re, re_m, span, Edit};
+use super::vertex_texture_scalar_stores::{scalar_texture_pair, texture_cursors};
 use super::wave6m_util::decode_rows;
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
@@ -355,6 +356,69 @@ fn scaled_byte_assignments(source: &[char], name: &[char]) -> BTreeMap<Text, usi
     counts
 }
 
+
+/// The desired word slot can be occupied by a scaled byte that was drafted as a word.
+/// Its values fit in a halfword when every assignment scales a byte and every read writes a texture field.
+fn narrow_scaled_word_at_spill(
+    source: &[char],
+    name: &[char],
+    header: &[char],
+    mode: Span,
+    texture: Span,
+    local: &[char],
+    assignments: usize,
+) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else {
+        return vec![];
+    };
+    let Some((start, end)) = super::csource::find(source, name) else {
+        return vec![];
+    };
+    let texture_name: String = local.iter().collect();
+    let cursors = texture_cursors(source, &part.clean, header, start, end);
+    let mut reads = 0;
+    let mut companions: Vec<Edit> = vec![];
+    for cursor in cursors {
+        let scalar_s = format!(r"\*\(s16\s*\*\)\(\(u8\s*\*\){cursor}\s*\+\s*8\s*\)");
+        let store = re_m(&format!(
+            r"^[ \t]*(?:{cursor}->s|{scalar_s})\s*=\s*{texture_name}\s*;"
+        ));
+        reads += store.find_all(part.body()).len();
+        for candidate in finditer(&scalar_texture_pair(&cursor), &part.clean, part.opening + 1, end) {
+            if group(&part.clean, &candidate, 1) != local {
+                continue;
+            }
+            let (lo, hi) = span(&candidate, 2);
+            companions.push((lo, hi, cs(&format!("{cursor}->t"))));
+        }
+    }
+    if reads == 0 || re(&format!(r"\b{texture_name}\b")).find_all(part.body()).len()
+        != assignments + reads + 1
+    {
+        return vec![];
+    }
+    let offset = source[texture.0..texture.1]
+        .iter().position(|ch| !ch.is_whitespace()).unwrap_or(0);
+    let word_type = texture.0 + offset;
+    if !matches!(source.get(word_type..word_type + 3), Some(['s' | 'u', '3', '2'])) {
+        return vec![];
+    }
+    let narrowed = edit(
+        &source[texture.0..texture.1],
+        &[(offset, offset + 3, cs("u16"))],
+    );
+    let narrow_and_swap = [
+        (mode.0, mode.1, narrowed),
+        (texture.0, texture.1, source[mode.0..mode.1].to_vec()),
+    ];
+    let mut out = vec![(cs(FAMILY), edit(source, &narrow_and_swap))];
+    for companion in companions.into_iter().take(4) {
+        let edits = [narrow_and_swap[0].clone(), narrow_and_swap[1].clone(), companion];
+        out.push((cs(FAMILY), edit(source, &edits)));
+    }
+    out
+}
+
 /// Propose one mixed-width declaration exchange per candidate, then let the judge rank them.
 pub fn variants(
     source: &[char],
@@ -415,8 +479,26 @@ pub fn variants(
         }
     }
     let mut reverse = BTreeSet::new();
+    let mut narrowed = Vec::new();
     if !scaled.is_empty() && !unlabelled.is_empty() {
         let assignments = scaled_byte_assignments(source, name);
+        for (&(width, target), &current) in &relocations {
+            if width != Width::Word || target == current {
+                continue;
+            }
+            let (Some(Some(mode)), Some(&count)) =
+                (declarations.get(&(Width::Word, target)), scaled.get(&target))
+            else {
+                continue;
+            };
+            for (local_width, local, texture) in &unlabelled {
+                if *local_width == Width::Word && assignments.get(local) == Some(&count) {
+                    narrowed.extend(narrow_scaled_word_at_spill(
+                        source, name, header, *mode, *texture, local, count
+                    ));
+                }
+            }
+        }
         for (&(width, target), &current) in &relocations {
             if width == Width::Word || target == current {
                 continue;
@@ -459,6 +541,7 @@ pub fn variants(
                 ),
             )
         })
+        .chain(narrowed.into_iter().take(10))
         .collect()
 }
 
@@ -638,4 +721,44 @@ mod tests {
         }
         assert!(variants(&source, &cs("f"), &example_rows(), &cs("#define sp5E 3")).is_empty());
     }
+    fn texture_spill_fixture() -> (Text, Vec<Row>) {
+        let source = cs(concat!(
+            "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Vertex;\n",
+            "extern Vertex *out;\n",
+            "void f(void) {\ns32 sp44;\ns32 a;\ns32 scaled;\n",
+            "scaled = (tex & 0xFF) * 0x10;\n*(s16 *)((u8 *)out + 8) = scaled;\n",
+            "*(s16 *)((u8 *)out + 10) = t;\n",
+            "scaled = (tex & 0xFF) * 0x10;\nout->s = scaled;\n",
+            "scaled = (tex & 0xFF) * 0x10;\nout->s = scaled;\n}"
+        ));
+        let mut rows = example_rows();
+        rows.truncate(4);
+        for _ in 0..3 {
+            rows.push((cs(">"), vec![], cs("sll $t2, $t3, 4")));
+            rows.push((cs(">"), vec![], cs("sw $t2, 0x44($sp)")));
+        }
+        (source, rows)
+    }
+
+    #[test]
+    fn narrows_the_bounded_word_and_offers_the_companion_member_store() {
+        let (source, rows) = texture_spill_fixture();
+        let children = variants(&source, &cs("f"), &rows, &[]);
+        assert!(children.iter().any(|(_, child)| {
+            let text: String = child.iter().collect();
+            text.contains("u16 scaled;\ns32 a;\ns32 sp44;")
+                && text.contains("*(s16 *)((u8 *)out + 8) = scaled;\nout->t = t;")
+        }));
+    }
+
+    #[test]
+    fn does_not_narrow_a_texture_word_used_outside_the_bounded_stores() {
+        let (source, rows) = texture_spill_fixture();
+        let source: String = source.iter().collect();
+        let wider_use = source.replace(
+            "out->s = scaled;\n}", "out->s = scaled;\nobserve(scaled);\n}"
+        );
+        assert!(variants(&cs(&wider_use), &cs("f"), &rows, &[]).is_empty());
+    }
+
 }
