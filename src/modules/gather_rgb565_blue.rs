@@ -10,11 +10,18 @@ const FAMILY: &str = "gather_rgb565_blue";
 const RED_FAMILY: &str = "stage_rgb565_red_across_texture";
 const GREEN_FAMILY: &str = "stage_rgb565_green_before_neighbor";
 const NATIVE_BLUE: &str = "stage_native_rgb565_blue_after_red";
+const NATIVE_GREEN_SHIFT: &str = "shift_native_rgb565_green_before_mask";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, RED_FAMILY, GREEN_FAMILY, NATIVE_BLUE],
+    families: &[
+        FAMILY,
+        RED_FAMILY,
+        GREEN_FAMILY,
+        NATIVE_BLUE,
+        NATIVE_GREEN_SHIFT,
+    ],
     needs: &["source", "name", "header"],
     order: 115,
     lanes: &["beam", "local"],
@@ -294,6 +301,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     let mut native_blue_edits = Vec::new();
+    let mut native_green_edits = Vec::new();
     if known_texture_reader {
         let native_word = re_m(&format!(
             r"^[ \t]*({IDENT}) = M2C_FIELD\(\(\(\(({IDENT})\[-1\] & 0xFFF\) \* 8\) \+ {IDENT}\), u16 \*, 6\);\r?\n"
@@ -312,6 +320,27 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 || !locals(&word, load_start)
             {
                 continue;
+            }
+            let green_decode = re_m(&format!(
+                r"^[ \t]*({IDENT}) = \(u16\) \(((?:\(u32\)) \({word} & 0x7E0\) >> 3)\);\r?\n"
+            ));
+            if let Some(hit) = green_decode.search(clean, destination) {
+                let (green_start, _) = span(&hit, 0);
+                let (a, b) = span(&hit, 2);
+                let target = spell(group(clean, &hit, 1));
+                let enclosing =
+                    |pos| enclosing_block(clean, pos as isize, function.opening as isize);
+                if green_start - destination < 640
+                    && enclosing(load_start) == enclosing(green_start)
+                    && target != word
+                    && locals(&target, load_start)
+                    && source[a..b] == clean[a..b]
+                    && re_m(&format!(r"^[ \t]*{word}[ \t]*="))
+                        .search(&clean[destination..green_start], 0)
+                        .is_none()
+                {
+                    native_green_edits.push((a, b, cs(&format!("(((u32) {word} >> 3) & 0xFC)"))));
+                }
             }
             let blue_pattern = re_m(&format!(r"^[ \t]*({IDENT}) = \({word} & 0x1F\) \* 8;\r?\n"));
             let Some(blue) = blue_pattern.search(clean, destination) else {
@@ -378,6 +407,17 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     if !native_blue_edits.is_empty() {
         proposals.push((cs(NATIVE_BLUE), edit(source, &native_blue_edits)));
+    }
+    if !native_green_edits.is_empty() {
+        proposals.push((cs(NATIVE_GREEN_SHIFT), edit(source, &native_green_edits)));
+        if native_green_edits.len() > 1 {
+            proposals.extend(native_green_edits.iter().take(8).map(|site| {
+                (
+                    cs(NATIVE_GREEN_SHIFT),
+                    edit(source, std::slice::from_ref(site)),
+                )
+            }));
+        }
     }
     proposals
 }
@@ -553,6 +593,37 @@ mod tests {
                 .iter()
                 .any(|(family, _)| *family == cs(NATIVE_BLUE)));
         }
+    }
+
+    #[test]
+    fn shifts_the_first_native_green_before_applying_the_scaled_mask() {
+        let header = format!("{TYPES}\n#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))");
+        let source = concat!(
+            "void draw(void) {\nu16 packed;\nu16 red;\nu16 green;\n",
+            "packed = M2C_FIELD((((texture[-1] & 0xFFF) * 8) + base), u16 *, 6);\n",
+            "red = (u16) ((u32) (packed & 0xF800) >> 8);\n",
+            "green = (u16) ((u32) (packed & 0x7E0) >> 3);\ndraw_out(red, green);\n}"
+        );
+        let choices = variants(&cs(source), &cs("draw"), &cs(&header));
+        let (_, updated) = choices
+            .iter()
+            .find(|(family, _)| *family == cs(NATIVE_GREEN_SHIFT))
+            .unwrap();
+        assert!(spell(updated).contains("green = (u16) ((((u32) packed >> 3) & 0xFC));"));
+        let (declarations, statements) = source.split_once("packed = M2C_FIELD").unwrap();
+        let arm = format!("packed = M2C_FIELD{}", statements.trim_end_matches('}'));
+        let paired = format!("{declarations}{{\n{arm}}}\n{{\n{arm}}}\n}}");
+        let paired_choices = variants(&cs(&paired), &cs("draw"), &cs(&header));
+        let edits: Vec<_> = paired_choices
+            .iter()
+            .filter(|(family, _)| *family == cs(NATIVE_GREEN_SHIFT))
+            .map(|(_, child)| spell(child).matches("& 0xFC").count())
+            .collect();
+        assert_eq!(edits, vec![2, 1, 1]);
+        let changed = source.replace("green = (u16)", "packed = other;\ngreen = (u16)");
+        assert!(!variants(&cs(&changed), &cs("draw"), &cs(&header))
+            .iter()
+            .any(|(family, _)| *family == cs(NATIVE_GREEN_SHIFT)));
     }
 
     #[test]
