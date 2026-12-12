@@ -1,0 +1,314 @@
+//! Read a byte from a record member that already carries the same value.
+use super::csource::blank;
+use super::integer_repair_support::{edit, integer, view, IDENT, NUMBER};
+use super::pattern_repairs::{close, finditer, group, re, re_m, span, Edit};
+use super::{cs, RustRepairMeta};
+use std::collections::{BTreeMap, BTreeSet};
+
+const FAMILY: &str = "reuse_mirrored_byte_store";
+type Text = Vec<char>;
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header"],
+    order: 117,
+    lanes: &["draft", "beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+fn text(chars: &[char]) -> String {
+    chars.iter().collect()
+}
+
+fn declares(clean: &[char], open: usize, before: usize, spelling: &str) -> bool {
+    let matches = finditer(&re_m(spelling), clean, open + 1, before);
+    let [declaration] = matches.as_slice() else {
+        return false;
+    };
+    let start = span(declaration, 0).0;
+    crate::scan::brace_balance(clean, open as isize, start as isize) == Some(1)
+}
+
+fn unescaped(clean: &[char], body: &[char], header: &[char], local: &str) -> bool {
+    let address = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{local}\b"));
+    let define = re_m(&format!(r"^[ \t]*#[ \t]*define[^\n]*\b{local}\b"));
+    address.search(body, 0).is_none()
+        && define.search(clean, 0).is_none()
+        && define.search(header, 0).is_none()
+        && !super::loaded_byte_repairs::complex_declarator(body, &cs(local))
+}
+
+fn straight_prefix(clean: &[char], start: usize, end: usize) -> usize {
+    let statement = re(&format!(
+        r"\A\s*{IDENT}(?:\.{IDENT})?[ \t]*=[ \t]*[^;\n{{}}]+;[ \t]*\r?\n"
+    ));
+    let mut at = start;
+    while let Some(hit) = statement.match_at(&clean[at..end], 0) {
+        at += span(&hit, 0).1;
+    }
+    at
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else {
+        return Vec::new();
+    };
+    let clean = &part.clean;
+    let body = part.body();
+    let header = blank(header);
+    if re(r"\bgoto\s*\*|\b(?:asm|__asm__|__asm)\b")
+        .search(body, 0)
+        .is_some()
+    {
+        return Vec::new();
+    }
+    let copy = re_m(&format!(
+        r"^[ \t]*({IDENT})\.({IDENT})[ \t]*=[ \t]*({IDENT})[ \t]*;"
+    ));
+    let triples: BTreeSet<(String, String, String)> =
+        finditer(&copy, clean, part.opening + 1, part.end)
+            .iter()
+            .map(|m| {
+                (
+                    text(group(clean, m, 1)),
+                    text(group(clean, m, 2)),
+                    text(group(clean, m, 3)),
+                )
+            })
+            .collect();
+    let gate = re_m(&format!(
+        r"^[ \t]*if[ \t]*\([ \t]*{IDENT}[ \t]*(?:==|!=)[ \t]*{NUMBER}[ \t]*\)[ \t]*\{{"
+    ));
+    let conditionals = finditer(&gate, clean, part.opening + 1, part.end);
+    let otherwise = re(r"\s*else\s*\{");
+    let branches = re_m(&format!(r"\bgoto\s+({IDENT})\s*;"));
+    let labels = re(&format!(r"\b({IDENT})\s*:"));
+    let jumps = finditer(&branches, clean, part.opening + 1, part.end);
+    let case = re(r"\b(?:case\s+[^;{}:]+|default)\s*:");
+    let mut output = Vec::new();
+
+    for (owner, field, local) in triples {
+        if !declares(
+            clean,
+            part.opening,
+            part.end,
+            &format!(r"^[ \t]*u8[ \t]+{local}[ \t]*;"),
+        ) || !declares(
+            clean,
+            part.opening,
+            part.end,
+            &format!(r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{owner}\s*;"),
+        ) || !unescaped(clean, body, &header, &local)
+            || !unescaped(clean, body, &header, &owner)
+            || super::loaded_byte_repairs::declarators(body, &cs(&local)).len() != 1
+            || !super::loaded_byte_repairs::declarators(body, &cs(&owner)).is_empty()
+            || re(&format!(r"\}}[ \t\r\n]*{owner}\s*(?=[;=,)\[])"))
+                .find_all(body)
+                .len()
+                != 1
+        {
+            continue;
+        }
+        let member = format!("{owner}.{field}");
+        let pair = re_m(&format!(
+            r"^[ \t]*({local})[ \t]*=[ \t]*([^;\n]+);[ \t]*\r?\n[ \t]*({owner})\.{field}[ \t]*=[ \t]*({local})[ \t]*;"
+        ));
+        let writes = finditer(&pair, clean, part.opening + 1, part.end);
+        let local_word = re(&format!(r"\b{local}\b"));
+        let owner_word = re(&format!(r"\b{owner}\b"));
+        let sink = re_m(&format!(
+            r"^[ \t]*{IDENT}->ba[ \t]*=[ \t]*\(s16\)[ \t]*\(({local})[ \t]*\+[^;\n]+;"
+        ));
+        let output_vertex = re_m(&format!(r"^[ \t]*{IDENT}->ba[ \t]*="));
+        let mut bins: BTreeMap<usize, Vec<Edit>> = BTreeMap::new();
+        let mut all = Vec::new();
+
+        for branch in &conditionals {
+            let (start, first) = span(branch, 0);
+            if !matches!(
+                clean[..start].iter().rev().find(|ch| !ch.is_whitespace()),
+                Some(';' | '{' | '}')
+            ) {
+                continue;
+            }
+            let Some(then_end) = close(clean, first - 1, '{', '}') else {
+                continue;
+            };
+            let Some(other) = otherwise.match_at(clean, then_end) else {
+                continue;
+            };
+            let second = span(&other, 0).1;
+            let Some(join) = close(clean, second - 1, '{', '}') else {
+                continue;
+            };
+            let Some(block) =
+                super::c_scan::enclosing_block(clean, start as isize, part.opening as isize - 1)
+            else {
+                continue;
+            };
+            let Some(end) = close(clean, block as usize, '{', '}') else {
+                continue;
+            };
+            let then_prefix = straight_prefix(clean, first, then_end - 1);
+            let else_prefix = straight_prefix(clean, second, join - 1);
+            let known_value = |from, to| {
+                writes
+                    .iter()
+                    .find(|m| {
+                        let (lo, hi) = span(m, 0);
+                        from <= lo && hi <= to
+                    })
+                    .and_then(|m| integer(group(clean, m, 2)))
+                    .filter(|v| (0..=255).contains(v))
+            };
+            let Some(initial) = known_value(first, then_prefix) else {
+                continue;
+            };
+            if known_value(second, else_prefix) != Some(initial) {
+                continue;
+            }
+
+            // Every entry must pass the paired initialization, and every
+            // later write to either copy must keep the pair equal.
+            if case.search(&clean[first..end - 1], 0).is_some()
+                || finditer(&labels, clean, first, end - 1)
+                    .iter()
+                    .any(|label| {
+                        jumps.iter().any(|j| {
+                            !(first..end - 1).contains(&span(j, 0).0)
+                                && group(clean, j, 1) == group(clean, label, 1)
+                        })
+                    })
+            {
+                continue;
+            }
+            let paired: Vec<_> = writes
+                .iter()
+                .filter(|m| {
+                    let (lo, hi) = span(m, 0);
+                    start <= lo && hi < end
+                })
+                .collect();
+            let reads: Vec<_> = finditer(&sink, clean, join, end - 1)
+                .iter()
+                .map(|m| span(m, 1))
+                .collect();
+            if reads.is_empty()
+                || finditer(&owner_word, clean, start, end - 1)
+                    .iter()
+                    .any(|m| paired.iter().all(|w| span(w, 3) != span(m, 0)))
+                || finditer(&local_word, clean, start, end - 1)
+                    .iter()
+                    .any(|m| {
+                        let use_ = span(m, 0);
+                        !reads.contains(&use_)
+                            && paired
+                                .iter()
+                                .all(|w| span(w, 1) != use_ && span(w, 4) != use_)
+                    })
+            {
+                continue;
+            }
+            // A nested decision may have the same sink. Keep the first
+            // enclosing proof so edits never compete for that source range.
+            if all
+                .iter()
+                .any(|&(lo, _, _): &(usize, usize, Text)| reads.iter().any(|r| r.0 == lo))
+            {
+                continue;
+            }
+            let count = finditer(&output_vertex, clean, join, end - 1).len();
+            let edits: Vec<_> = reads
+                .into_iter()
+                .map(|(lo, hi)| (lo, hi, cs(&member)))
+                .collect();
+            all.extend(edits.iter().cloned());
+            bins.entry(count).or_default().extend(edits);
+        }
+
+        if !all.is_empty() {
+            output.push((cs(FAMILY), edit(source, &all)));
+            output.extend(
+                bins.values()
+                    .filter(|writes| writes.len() < all.len())
+                    .take(3)
+                    .map(|writes| (cs(FAMILY), edit(source, writes))),
+            );
+            if output.len() >= 8 {
+                break;
+            }
+        }
+    }
+    output
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    if name != "reuse_mirrored_byte_store.variants" {
+        return None;
+    }
+    Some(list(
+        &variants(&text(a[0]), &text(a[1]), &text(a[2])),
+        |(family, source)| tuple(&[s(family), s(source)]),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = "void draw(s32 mode) {
+    u8 alpha;
+    struct { u8 value; } saved;
+    if (mode == 1) {
+        left = 4;
+        alpha = 0x98;
+        saved.value = alpha;
+        project();
+    } else {
+        right = 3;
+        alpha = 0x98;
+        saved.value = alpha;
+        prepare();
+    }
+    out->ba = (s16) (alpha + blue);
+    if (fogged()) {
+        alpha = fog[index];
+        saved.value = alpha;
+    }
+    second->ba = (s16) (alpha + fadedBlue);
+}";
+
+    #[test]
+    fn reuses_the_copy_after_initialization_and_a_conditional_update() {
+        let variants = variants(&cs(SOURCE), &cs("draw"), &[]);
+        assert_eq!(variants.len(), 1);
+        let rendered = text(&variants[0].1);
+        assert!(rendered.contains("out->ba = (s16) (saved.value + blue)"));
+        assert!(rendered.contains("second->ba = (s16) (saved.value + fadedBlue)"));
+    }
+
+    #[test]
+    fn rejects_unpaired_updates_or_an_entry_that_skips_initialization() {
+        for source in [
+            SOURCE
+                .replace("        right = 3;", "        if (stale) goto skip;")
+                .replace("        prepare();", "    skip:\n        prepare();"),
+            SOURCE.replace("    if (mode", "    if (outer())\n    if (mode"),
+            SOURCE.replace("        prepare();", "        prepare(&saved);"),
+            SOURCE.replace("    if (fogged()) {", "    alpha = 1;\n    if (fogged()) {"),
+            SOURCE
+                .replace("    if (mode", "    if (skip) goto after;\n    if (mode")
+                .replace("    out->ba", "after:\n    out->ba"),
+            SOURCE.replace(
+                "        saved.value = alpha;\n        prepare();",
+                "        prepare();",
+            ),
+        ] {
+            assert!(variants(&cs(&source), &cs("draw"), &[]).is_empty());
+        }
+    }
+}
