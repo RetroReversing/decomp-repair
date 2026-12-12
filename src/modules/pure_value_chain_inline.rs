@@ -741,7 +741,156 @@ fn declaration_edits(source: &[char], clean: &[char], decls: &[((usize, usize), 
     out
 }
 
+/// A statement that declares (its first word a type, or a name followed by a name or `*`).
+fn declaration_statement(t: &[char]) -> bool {
+    let ids = identifiers(t);
+    let Some(first) = ids.first() else { return false };
+    if keyword(first) && !matches!(first.as_str(), "struct" | "union" | "enum") {
+        return false;
+    }
+    if matches!(
+        first.as_str(),
+        "struct" | "union" | "enum" | "const" | "volatile" | "static" | "register" | "unsigned" | "signed" | "int" | "char"
+            | "short" | "long" | "float" | "double" | "s8" | "u8" | "s16" | "u16" | "s32" | "u32" | "s64" | "u64" | "f32"
+            | "f64"
+    ) {
+        return true;
+    }
+    let a = next_index(t, 0, t.len());
+    let mut i = a;
+    while i < t.len() && word_char(t[i]) {
+        i += 1;
+    }
+    let n = next_index(t, i, t.len());
+    n < t.len() && (word_char(t[n]) || t[n] == '*')
+}
+
+/// The source with every block's leading `s32 v = value;` declarations split into `s32 v;` and `v = value;` after
+/// the block's last declaration: an initialized declaration hid a pure local from this family (a 1064-instruction N64
+/// HUD routine's `s32 d = a - b; s32 tens = d / 10;` in a nested block, whose target computes `a - b` twice). Only when it is the same program: every
+/// initialized declaration of the run is a lone signed 32-bit scalar (so the values are still computed in their
+/// order, now after the declarations, which compute nothing) and no initializer names a local the run declares at
+/// or after its own declaration.
+fn split_initialized(source: &[char], name: &[char]) -> Option<Text> {
+    let part = view(source, name)?;
+    let clean = &part.clean;
+    let hi = part.end.min(clean.len());
+    let mut edits: Vec<Edit> = vec![];
+    for b in part.opening..hi {
+        if clean[b] != '{' {
+            continue;
+        }
+        // the block's leading declarations: (start, end after `;`)
+        let mut run: Vec<(usize, usize)> = vec![];
+        let mut i = b + 1;
+        loop {
+            let a = next_index(clean, i, hi);
+            if a >= hi || clean[a] == '}' {
+                break;
+            }
+            let mut depth = 0i64;
+            let mut end = None;
+            for (k, &c) in clean.iter().enumerate().take(hi).skip(a) {
+                match c {
+                    '(' | '[' => depth += 1,
+                    ')' | ']' => depth -= 1,
+                    ';' if depth == 0 => {
+                        end = Some(k + 1);
+                        break;
+                    }
+                    '{' | '}' => break,
+                    _ => {}
+                }
+            }
+            let Some(e) = end else { break };
+            if !declaration_statement(&clean[a..e - 1]) {
+                break;
+            }
+            run.push((a, e));
+            i = e;
+        }
+        let names: Vec<Vec<String>> = run
+            .iter()
+            .map(|&(a, e)| {
+                let t = s(&clean[a..e - 1]);
+                let head = t.split('=').next().unwrap_or("").to_string();
+                head.split(',').filter_map(|d| identifiers(&cs(d)).last().cloned()).collect()
+            })
+            .collect();
+        let mut split: Vec<(usize, usize, String, String)> = vec![]; // start, end, name, value
+        let mut ok = true;
+        for (k, &(a, e)) in run.iter().enumerate() {
+            let t = &clean[a..e - 1];
+            let mut depth = 0i64;
+            let mut eq = None;
+            let mut comma = false;
+            for (j, &c) in t.iter().enumerate() {
+                match c {
+                    '(' | '[' => depth += 1,
+                    ')' | ']' => depth -= 1,
+                    ',' if depth == 0 => comma = true,
+                    '=' if depth == 0 && eq.is_none() => {
+                        let prev = if j > 0 { t[j - 1] } else { ' ' };
+                        let next = t.get(j + 1).copied().unwrap_or(' ');
+                        if next != '=' && !"=!<>".contains(prev) {
+                            eq = Some(j);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let Some(q) = eq else { continue };
+            let head: Vec<String> = s(&t[..q]).split_whitespace().map(str::to_string).collect();
+            if comma || head.len() < 2 || !head.last().unwrap().chars().all(word_char) || !decl_type(&head[..head.len() - 1].join(" ")) {
+                ok = false;
+                break;
+            }
+            let value = s(&source[a + q + 1..e - 1]).trim().to_string();
+            let later: Vec<&String> = names[k..].iter().flatten().collect();
+            if value.is_empty() || identifiers(&cs(&value)).iter().any(|w| later.contains(&w)) {
+                ok = false;
+                break;
+            }
+            split.push((a, e, head.last().unwrap().clone(), value));
+        }
+        if !ok || split.is_empty() {
+            continue;
+        }
+        let (first, last) = (run[0].0, run[run.len() - 1].1);
+        let mut ls = first;
+        while ls > 0 && (source[ls - 1] == ' ' || source[ls - 1] == '\t') {
+            ls -= 1;
+        }
+        let indent = s(&source[ls..first]);
+        let mut after = String::new();
+        for (a, e, var, value) in &split {
+            let kind = s(&clean[*a..*e]);
+            let kind = kind.split('=').next().unwrap_or("").trim_end();
+            edits.push((*a, *e, cs(&format!("{kind};"))));
+            after.push_str(&format!("\n{indent}{var} = {value};"));
+        }
+        edits.push((last, last, cs(&after)));
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort_by_key(|e| (e.0, e.1));
+    Some(edit(source, &edits))
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let mut out = core(source, name);
+    if let Some(split) = split_initialized(source, name) {
+        for kid in core(&split, name) {
+            if out.len() < LIMIT && !out.iter().any(|o| o.1 == kid.1) {
+                out.push(kid);
+            }
+        }
+    }
+    out
+}
+
+fn core(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let Some(closing) = clean[..part.end.min(clean.len())].iter().rposition(|&c| c == '}') else { return vec![] };
@@ -946,5 +1095,25 @@ mod tests {
         assert!(kids(narrow).is_empty());
         let address = "void f(Rec *p) {\n    s32 dx;\n\n    dx = p->x - 1;\n    g(&dx);\n}\n";
         assert!(kids(address).is_empty());
+    }
+    #[test]
+    fn splits_initialized_declarations_in_a_nested_block_first() {
+        let src = "void f(s32 k) {\n    if (k == 4) {\n        s32 d = X - Y;\n        s32 tens = d / 10;\n        Z = tens + ((d - tens * 10) << 8);\n    }\n}\n";
+        let k = kids(src);
+        assert!(
+            k.iter().any(|t| t.contains("        s32 tens;\n        tens = (X - Y) / 10;\n        Z = tens + (((X - Y) - tens * 10) << 8);\n")),
+            "{k:#?}"
+        );
+    }
+
+    #[test]
+    fn leaves_initializers_it_cannot_reorder() {
+        // a pointer initializer in the same run, a later local named by an initializer, a list
+        let pointer = "void f(s32 k) {\n    {\n        s32 d = X - Y;\n        u8 *p = g();\n        Z = d;\n    }\n}\n";
+        assert!(kids(pointer).is_empty(), "{:#?}", kids(pointer));
+        let later = "void f(s32 k) {\n    s32 e;\n    {\n        s32 d = e;\n        s32 e = 3;\n        Z = d + e;\n    }\n}\n";
+        assert!(kids(later).iter().all(|t| !t.contains("Z = e + e")), "{:#?}", kids(later));
+        let list = "void f(s32 k) {\n    s32 d = X - Y, e = 2;\n    Z = d + e;\n}\n";
+        assert!(kids(list).is_empty(), "{:#?}", kids(list));
     }
 }
