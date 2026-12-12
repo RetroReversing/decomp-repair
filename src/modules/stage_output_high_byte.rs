@@ -2,6 +2,7 @@
 //! A four-vertex run can also stage only the final two blue/alpha stores.
 use std::collections::BTreeMap;
 
+use super::compiler_phase_repairs::fresh;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
@@ -50,9 +51,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let name = re(&format!(r"\b{candidate}\b"));
         name.search(clean, 0).is_some() || name.search(header, 0).is_some()
     };
-    let Some(temporary) = ["highByte", "packedHighByte"].into_iter().find(|&name| !taken(name)) else {
-        return vec![];
+    let unused = |names: [&str; 2]| {
+        names.into_iter().find(|&name| !taken(name)).map(str::to_owned)
+            .unwrap_or_else(|| fresh(clean, header, names[1]))
     };
+    let temporary = unused(["highByte", "packedHighByte"]);
     let stores: Vec<_> = finditer(&pattern, clean, part.opening + 1, part.end)
         .into_iter()
         .filter_map(|site| {
@@ -128,9 +131,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         .chain((!final_blue_alpha.is_empty()).then_some(final_blue_alpha))
         .map(|changes| (cs(FAMILY), edit(source, &changes)))
         .collect();
-    if let Some(temporary) = ["highWord", "packedHighWord"].into_iter().find(|&name| !taken(name)) {
-        result.extend(stage_unsigned_field_bytes(source, &part, header, temporary));
-    }
+    let shifted_byte = unused(["highWord", "packedHighWord"]);
+    result.extend(stage_unsigned_field_bytes(source, &part, header, &shifted_byte));
     result
 }
 
@@ -261,6 +263,26 @@ out++;
         assert!(first.contains("s32 highWord = M2C_FIELD(colors, u8 *, 0xA) << 8;"));
         assert!(first.contains("out->ba = (s16) (highWord + opacity.value);"));
         assert!(first.contains("out->ba = (s16) (opacity2 + (M2C_FIELD(colors, u8 *, 14) << 8));"));
+    }
+
+    #[test]
+    fn stages_more_vertices_when_the_usual_temporaries_are_already_used() {
+        let byte_fields = BYTE_FIELD.replace("void put(void) {", concat!(
+            "void put(void) {\n",
+            "{ s32 highWord = 0; observe(highWord); }\n",
+            "{ s32 packedHighWord = 0; observe(packedHighWord); }"
+        ));
+        let header = cs("#define packedHighWord_ replacement");
+        let children = variants(&cs(&byte_fields), &cs("put"), &header);
+        assert_eq!(children.len(), 2);
+        assert!(text(&children[1].1).contains("s32 packedHighWord__ = M2C_FIELD(colors, u8 *, 14) << 8;"));
+
+        let shift_pair = SOURCE.replace("u16 red;", concat!(
+            "u16 red;\ns32 highByte;\ns32 packedHighByte;"
+        ));
+        let result = variants(&cs(&shift_pair), &cs("put"), &[]);
+        assert_eq!(result.len(), 1);
+        assert_eq!(text(&result[0].1).matches("s32 packedHighByte_ = ").count(), 4);
     }
 
     #[test]
