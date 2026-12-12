@@ -145,7 +145,8 @@ fn sites(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<Site> {
         let Some(plus) = rest.find('+') else { continue };
         let local = rest[..plus].to_string();
         let Some(close) = rest.find(")=") else { continue };
-        let k = &rest[plus + 1..close];
+        // No offset (`*(T *)((char *)p) = a + b;`): the first `+` is in the value, past the `)=`.
+        let Some(k) = rest.get(plus + 1..close) else { continue };
         let off = if let Some(h) = k.strip_prefix("0x").or_else(|| k.strip_prefix("0X")) { usize::from_str_radix(h, 16).ok() } else { k.parse().ok() };
         let Some(off) = off else { continue };
         if !local.chars().all(ident_char) || rest[close + 2..].starts_with('=') { continue; }
@@ -296,5 +297,16 @@ mod tests {
         assert!(texts(&written).is_empty());
         let no_pad = SRC.replace("0x2C", "0x20");
         assert!(texts(&no_pad).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod no_offset_tests {
+    use super::*;
+
+    #[test]
+    fn a_store_with_no_offset_and_a_sum_for_value_does_not_panic() {
+        let source = cs("void f(void) {\n    T *p = G;\n    *(s32 *)((char *)p) = a + b;\n}\n");
+        assert!(variants(&source, &cs("f")).is_empty());
     }
 }
