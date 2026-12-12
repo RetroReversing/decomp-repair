@@ -7,11 +7,12 @@ use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "gather_rgb555_blue";
+const RED_FAMILY: &str = "stage_rgb555_red_across_texture";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, RED_FAMILY],
     needs: &["source", "name", "header"],
     order: 115,
     lanes: &["beam", "local"],
@@ -122,6 +123,22 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
 
+    let reader = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+M2C_FIELD\b[^\r\n]*");
+    let definitions = finditer(&reader, &context, 0, context.len());
+    let known_texture_reader = definitions.len() == 1
+        && group(&context, &definitions[0], 0)
+            == cs(
+                "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))",
+            );
+    let inputs_before_texture = re(&format!(
+        concat!(
+            r"\A[ \t]*({id}) = \(\({id} \*\){id}\)->indices\[1\];\r?\n",
+            r"[ \t]*{id} = \1 >> 0xC;\r?\n",
+            r"[ \t]*{id} = M2C_FIELD\([^;{{}}\r\n]*, u16 \*, 6\);\r?\n"
+        ),
+        id = IDENT,
+    ));
+    let mut early_red_edits = Vec::new();
     let mut batches: BTreeMap<(bool, usize), Vec<Edit>> = BTreeMap::new();
     for start in finditer(&first_texture, clean, function.opening + 1, function.end) {
         let start_at = span(&start, 0).0;
@@ -165,6 +182,48 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         }
 
+        if known_texture_reader {
+            let first = start_at.saturating_sub(512).max(function.opening + 1);
+            if let Some(early) = finditer(&decodes[0].1, clean, first, start_at).last() {
+                let (lo, hi) = span(early, 0);
+                let target = spell(group(clean, early, 1));
+                let word = spell(group(clean, early, 2));
+                let local = re(&format!(r"\b(?:{target}|{word})\b"));
+                let third = block
+                    .iter()
+                    .enumerate()
+                    .find(|(_, item)| item.channel == Channel::Green && item.word == word);
+                if let Some((index, _)) = third {
+                    if let Some(previous) = index.checked_sub(3).map(|j| &block[j..index]) {
+                        let [before_red, before_green, before_blue] = previous else {
+                            unreachable!()
+                        };
+                        let anchor = before_blue.bounds.0;
+                        if before_red.channel == Channel::Red
+                            && before_green.channel == Channel::Green
+                            && before_blue.channel == Channel::Blue
+                            && before_red.word == before_green.word
+                            && before_green.word == before_blue.word
+                            && before_blue.word != word
+                            && !targets.contains(target.as_str())
+                            && !inputs.contains(target.as_str())
+                            && locals(&target, lo)
+                            && source[lo..hi] == clean[lo..hi]
+                            && inputs_before_texture
+                                .search(&clean[hi..start_at], 0)
+                                .is_some_and(|hit| span(&hit, 0).1 == start_at - hi)
+                            && local.search(&clean[hi..anchor], 0).is_none()
+                        {
+                            early_red_edits.extend([
+                                (anchor, anchor, source[lo..hi].to_vec()),
+                                (lo, hi, vec![]),
+                            ]);
+                        }
+                    }
+                }
+            }
+        }
+
         let mut ordinal = 0;
         for (index, pair) in block.windows(2).enumerate() {
             let (red, green) = (&pair[0], &pair[1]);
@@ -192,10 +251,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
-    batches
+    let mut proposals: Vec<_> = batches
         .values()
         .map(|edits| (cs(FAMILY), edit(source, edits)))
-        .collect()
+        .collect();
+    if !early_red_edits.is_empty() {
+        proposals.push((cs(RED_FAMILY), edit(source, &early_red_edits)));
+    }
+    proposals
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -266,6 +329,32 @@ mod tests {
         assert!(output
             .iter()
             .any(|(_, candidate)| spell(candidate).contains(&format!("{after}{green}"))));
+    }
+
+    #[test]
+    fn can_delay_an_early_red_past_the_first_texture_write() {
+        let header = format!("{TYPES}\n#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))");
+        let src = SEED
+            .replace("u16 a;", "u16 a;\nu16 third;\nu16 earlyRed;\nu16 thirdGreen;")
+            .replace("M2C_FIELD(cache, u16 *, 0) = tex0;", concat!(
+                "earlyRed = ((u32) (third & 0xF800) >> 8);\n",
+                "tailIndex = ((Face *)face)->indices[1];\n",
+                "palette = tailIndex >> 0xC;\n",
+                "tailColor = M2C_FIELD(table + tailIndex, u16 *, 6);\n",
+                "M2C_FIELD(cache, u16 *, 0) = tex0;",
+            ))
+            .replace("c = (left & 0x1F) * 8;\nf = (right & 0x1F) * 8;",
+                     "f = (right & 0x1F) * 8;\nthirdGreen = ((u32) (third & 0x7E0) >> 3);\nc = (left & 0x1F) * 8;");
+        let output = variants(&cs(&src), &cs("draw"), &cs(&header));
+        let red = output
+            .iter()
+            .find(|(family, _)| *family == cs(RED_FAMILY))
+            .unwrap();
+        assert!(spell(&red.1).contains("e = (u16) ((u32) (right & 0x7E0) >> 3);\nearlyRed ="));
+        let intervening_use = src.replace("palette = tailIndex", "palette = earlyRed + tailIndex");
+        assert!(variants(&cs(&intervening_use), &cs("draw"), &cs(&header))
+            .iter()
+            .all(|(family, _)| *family != cs(RED_FAMILY)));
     }
 
     #[test]
