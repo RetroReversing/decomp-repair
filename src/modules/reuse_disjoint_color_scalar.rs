@@ -6,7 +6,7 @@ use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
 
 type Text = Vec<char>;
-type Scope = (usize, usize, usize);
+pub(super) type Scope = (usize, usize, usize);
 const FAMILY: &str = "reuse_disjoint_color_scalar";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -20,22 +20,13 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     sdk: false,
 };
 
-fn arm_at(arms: &[Scope], at: usize) -> Option<Scope> {
+pub(super) fn arm_at(arms: &[Scope], at: usize) -> Option<Scope> {
     arms.iter()
         .copied()
         .find(|&(open, end, _)| open < at && at < end)
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "u16 overlayThirdRed;") {
-        return vec![];
-    }
-    let Some(function) = view(source, name) else {
-        return vec![];
-    };
-    let clean = &function.clean;
-    let start = function.opening;
-    let stop = function.end;
+pub(super) fn switch_arms(clean: &[char], start: usize, stop: usize) -> Option<Vec<Scope>> {
     let switch = re(r"\bswitch\s*\(\s*[A-Za-z_]\w*\s*\)\s*\{");
     let switches: BTreeSet<_> = finditer(&switch, clean, start, stop)
         .iter()
@@ -52,12 +43,26 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             continue;
         };
         let Some(end) = close(clean, opening, '{', '}') else {
-            return vec![];
+            return None;
         };
         if switches.contains(&parent) && after_break.search(&clean[end + 1..stop], 0).is_some() {
             arms.push((opening, end, parent));
         }
     }
+    Some(arms)
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    if !contains(source, "u16 overlayThirdRed;") {
+        return vec![];
+    }
+    let Some(function) = view(source, name) else {
+        return vec![];
+    };
+    let clean = &function.clean;
+    let start = function.opening;
+    let stop = function.end;
+    let Some(arms) = switch_arms(clean, start, stop) else { return vec![] };
 
     let overlay_decl = re_m(r"^([ \t]*)u16 overlayThirdRed;\r?\n");
     let declarations = finditer(&overlay_decl, clean, start, stop);
@@ -164,7 +169,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
 }
 
 // The assignment has to execute on each entry to its block before either use.
-fn initialized_region(
+pub(super) fn initialized_region(
     clean: &[char],
     arm: Scope,
     write: usize,
@@ -186,7 +191,7 @@ fn initialized_region(
     Some((write, end))
 }
 
-fn jumps_stay_in_arm(
+pub(super) fn jumps_stay_in_arm(
     clean: &[char],
     start: usize,
     stop: usize,
