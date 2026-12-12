@@ -23,7 +23,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "->texture[1];") || !contains(source, "->indices[1];") {
+    if !contains(source, "->texture[1];") && !contains(source, "->encoded + 3;") {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -66,7 +66,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         .filter(|name| name != "M2C_FIELD")
         .collect();
 
-    let read = re_m(&format!(
+    let quad_read = re_m(&format!(
         r"^[ \t]*({IDENT}) = \(\(({IDENT}) \*\)({IDENT})\)->texture\[1\];\r?\n"
     ));
     let word = re(&format!(r"\b{IDENT}\b"));
@@ -97,10 +97,19 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .count();
         visible == 1 && !volatile(value) && !address_taken(function.body(), &cs(value))
     };
+    let triangle_read = re_m(&format!(r"^[ \t]*({IDENT}) = ({IDENT})\[0\];\r?\n"));
     let mut groups: BTreeMap<(String, String), Vec<Edit>> = BTreeMap::new();
-    for site in finditer(&read, clean, start, stop) {
+    let sites = finditer(&quad_read, clean, start, stop)
+        .into_iter()
+        .map(|site| (site, false))
+        .chain(
+            finditer(&triangle_read, clean, start, stop)
+                .into_iter()
+                .map(|site| (site, true)),
+        );
+    for (site, triangle) in sites {
         let (from, after_read) = span(&site, 0);
-        let [raw, kind, face] = [1, 2, 3].map(|n| text(group(clean, &site, n)));
+        let raw = text(group(clean, &site, 1));
         let Some(block) = enclosing_block(clean, from as isize, start as isize)
             .and_then(|at| usize::try_from(at).ok())
         else {
@@ -109,13 +118,58 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let Some(end) = close(clean, block, '{', '}') else {
             continue;
         };
+        let (kind, face, cursor, anchor, color_minimum) = if triangle {
+            let cursor = text(group(clean, &site, 2));
+            let declaration = re_m(&format!(
+                r"^[ \t]*const u16 \*{cursor} = \(\(const ({IDENT}) \*\)({IDENT})\)->encoded \+ 3;\r?$"
+            ));
+            let declarations = finditer(&declaration, clean, start, from);
+            let Some(declaration) = declarations.iter().rev().find(|declaration| {
+                let (at, _) = span(declaration, 0);
+                enclosing_block(clean, at as isize, start as isize)
+                    .and_then(|at| usize::try_from(at).ok())
+                    .and_then(|at| close(clean, at, '{', '}'))
+                    .is_some_and(|closing| closing > from)
+            }) else {
+                continue;
+            };
+            let kind = text(group(clean, declaration, 1));
+            let face = text(group(clean, declaration, 2));
+            let layout = re(&format!(
+                r"\btypedef\s+union\s*\{{\s*struct\s*\{{\s*u16\s+indices\[3\]\s*,\s*texture\[3\]\s*;\s*\}}\s*{IDENT}\s*;\s*u16\s+encoded\[6\]\s*;\s*\}}\s*{kind}\s*;"
+            ));
+            let (_, after_declaration) = span(declaration, 0);
+            let before_read = &clean[after_declaration..from];
+            let cursor_write = re(&format!(
+                r"\b{cursor}\s*(?:(?:<<|>>|[+*/%&|^-])?=(?!=)|\+\+|--)"
+            ));
+            if layout.search(&context, 0).is_none()
+                || volatile(&cursor)
+                || address_taken(function.body(), &cs(&cursor))
+                || cursor_write.search(before_read, 0).is_some()
+                || re(&format!(r"(?:\+\+|--)\s*{cursor}\b"))
+                    .search(before_read, 0)
+                    .is_some()
+            {
+                continue;
+            }
+            let anchor = format!(r"{cursor}\[-2\]");
+            (kind, face, Some(cursor), anchor, 1)
+        } else {
+            let kind = text(group(clean, &site, 2));
+            let face = text(group(clean, &site, 3));
+            let layout = re(&format!(
+                r"\btypedef\s+struct\s*\{{\s*u16\s+indices\[4\]\s*,\s*texture\[4\]\s*;\s*\}}\s*{kind}\s*;"
+            ));
+            if layout.search(&context, 0).is_none() {
+                continue;
+            }
+            let anchor = format!(r"\(\({kind} \*\){face}\)->indices\[1\]");
+            (kind, face, None, anchor, 3)
+        };
         let face_declaration = re_m(&format!(r"^[ \t]*u8 \*{face};\r?$"));
-        let layout = re(&format!(
-            r"\btypedef\s+struct\s*\{{\s*u16\s+indices\[4\]\s*,\s*texture\[4\]\s*;\s*\}}\s*{kind}\s*;"
-        ));
         let unsigned = re_m(&format!(r"^[ \t]*u16 {raw};\r?$"));
-        if layout.search(&context, 0).is_none()
-            || finditer(&face_declaration, clean, start, from).len() != 1
+        if finditer(&face_declaration, clean, start, from).len() != 1
             || finditer(&unsigned, clean, start, from).len() != 1
             || volatile(&face)
             || !local(&raw, from)
@@ -127,13 +181,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         }
 
-        let anchor = re_m(&format!(
-            r"^[ \t]*{IDENT} = \(\({kind} \*\){face}\)->indices\[1\];\r?\n"
-        ));
+        let anchor = re_m(&format!(r"^[ \t]*{IDENT} = {anchor};\r?\n"));
         let t_coord = re_m(&format!(
-            r"^[ \t]*({IDENT}) = \({raw} & 0xFF\) \* 0x10;\r?\n"
+            r"^[ \t]*({IDENT}) = \(?(?:\({raw} & 0xFF\) \* 0x10)\)?;\r?\n"
         ));
-        let s_coord = re_m(&format!(r"^[ \t]*({IDENT}) = \({raw} >> 8\) \* 0x10;\r?\n"));
+        let s_coord = re_m(&format!(
+            r"^[ \t]*({IDENT}) = \(?(?:\({raw} >> 8\) \* 0x10)\)?;\r?\n"
+        ));
         let tails = (
             finditer(&anchor, clean, after_read, end),
             finditer(&t_coord, clean, after_read, end),
@@ -146,12 +200,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let destination = span(last_index, 0).1;
         let t_name = text(group(clean, t, 1));
         let s_name = text(group(clean, s, 1));
-        let movement = [span(&site, 0), span(t, 0), span(s, 0)];
+        let mut movement = [span(&site, 0), span(t, 0), span(s, 0)];
         let protected = [&raw, &face, &t_name, &s_name];
         if t_name == s_name
             || !local(&t_name, movement[1].0)
             || !local(&s_name, movement[2].0)
-            || movement[1].0 >= movement[2].0
+            || (!triangle && movement[1].0 >= movement[2].0)
             || movement
                 .iter()
                 .any(|&(lo, hi)| lo < destination && destination < hi)
@@ -159,6 +213,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         }
 
+        movement.sort_unstable();
         let touched = movement[2].1.max(destination);
         let mut covered = from;
         let mut color_reads = 0;
@@ -182,6 +237,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
             if !local(&lhs, lo)
                 || protected.contains(&&lhs)
+                || cursor.as_ref() == Some(&lhs)
                 || re(r"\+\+|--|=").search(rhs, 0).is_some()
                 || indirect_call.search(&sub(&cast, rhs, &[]), 0).is_some()
                 || finditer(&word, rhs, 0, rhs.len()).iter().any(|token| {
@@ -197,7 +253,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
             color_reads += usize::from(contains(rhs, "M2C_FIELD("));
         }
-        if covered != touched || color_reads < 3 {
+        if covered != touched || color_reads < color_minimum {
             continue;
         }
 
@@ -247,11 +303,24 @@ mod tests {
         "s = (word >> 8) * 0x10;\nuse(s, t);\n}\n",
     );
 
+    const TRIANGLE: &str = concat!(
+        "{\nconst u16 *cursor = ((const Triangle *)face)->encoded + 3;\n",
+        "{\nword = cursor[0];\n",
+        "s = ((word >> 8) * 0x10);\n",
+        "r = M2C_FIELD(colors, u16 *, 6);\n",
+        "packed = cursor[-2];\n",
+        "other = (r & 0xF800) >> 8;\n",
+        "t = ((word & 0xFF) * 0x10);\nuse(s, t);\n}\n}\n",
+    );
+
     fn propose(arm: &str) -> Vec<(Text, Text)> {
         let source = format!(
             "void f(void) {{\nu8 *face;\nu16 word;\nu16 r;\nu16 g;\nu16 b;\nu16 packed;\nu16 other;\ns16 s;\ns16 t;\n{arm}}}"
         );
-        variants(&cs(&source), &cs("f"), &cs(&format!("{MACRO}\n{FACE}")))
+        let header = format!(
+            "{MACRO}\n{FACE}\ntypedef union {{ struct {{ u16 indices[3], texture[3]; }} fields; u16 encoded[6]; }} Triangle;"
+        );
+        variants(&cs(&source), &cs("f"), &cs(&header))
     }
 
     #[test]
@@ -280,6 +349,25 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    #[test]
+    fn stages_both_triangular_arms_in_their_original_coordinate_order() {
+        let children = propose(&format!("{TRIANGLE}{TRIANGLE}"));
+        assert_eq!(children.len(), 1);
+        let child: String = children[0].1.iter().collect();
+        let expected = concat!(
+            "packed = cursor[-2];\nword = cursor[0];\n",
+            "s = ((word >> 8) * 0x10);\nt = ((word & 0xFF) * 0x10);\nother ="
+        );
+        assert_eq!(child.matches(expected).count(), 2);
+    }
+
+    #[test]
+    fn declines_a_rebased_or_escaped_triangle_cursor() {
+        assert!(propose(&TRIANGLE.replace("{\nword", "cursor += 1;\n{\nword")).is_empty());
+        assert!(propose(&TRIANGLE.replace("{\nword", "escape(&cursor);\n{\nword")).is_empty());
+        assert!(propose(&TRIANGLE.replace("r = M2C_FIELD", "cursor++;\nr = M2C_FIELD")).is_empty());
     }
 
     #[test]
