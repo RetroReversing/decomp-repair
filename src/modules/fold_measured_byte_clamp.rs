@@ -163,7 +163,8 @@ pub fn variants(
         return Vec::new();
     }
     let mut changes: Vec<Edit> = Vec::new();
-    let mut staged: Vec<Edit> = Vec::new();
+    let mut triangle_stores = Vec::new();
+    let mut quad_stores = Vec::new();
     for ((gate, target), candidate) in sites.iter().zip(original).zip(compiled) {
         let (_, open) = span(gate, 0);
         let Some(end) = close(clean, open - 1, '{', '}') else {
@@ -182,11 +183,16 @@ pub fn variants(
         if clamps.len() != target.len() || target.len() != candidate.len() {
             return Vec::new();
         }
+        // Keep the two group sizes independent so a register allocation change
+        // in one path can be measured without changing the other path.
+        let mut staged = match target.len() {
+            9 => Some(&mut triangle_stores),
+            12 => Some(&mut quad_stores),
+            _ => None,
+        };
         for (((hit, is_ternary), expected), actual) in clamps.iter().zip(&target).zip(candidate) {
-            // In four-vertex groups, prefer a separate initial store when the
-            // compared machine value is already written to its stack halfword.
             let stage_store = *is_ternary
-                && target.len() == 12
+                && staged.is_some()
                 && expected.stores_before_test
                 && !actual.stores_before_test
                 && actual.kind == "beqz";
@@ -205,7 +211,7 @@ pub fn variants(
                 continue;
             }
             let indent = text(group(clean, hit, 2));
-            if stage_store {
+            if let Some(stores) = staged.as_mut().filter(|_| stage_store) {
                 if text(group(clean, hit, 4)) != tmp
                     || re_m(&format!(r"^[ \t]*u16[ \t]+{lhs}[ \t]*;"))
                         .search(&clean[part.opening + 1..begin], 0)
@@ -215,7 +221,7 @@ pub fn variants(
                 }
                 let limit = text(group(clean, hit, 5));
                 let cap = text(group(clean, hit, 6));
-                staged.push((
+                stores.push((
                     begin,
                     finish,
                     cs(&format!(
@@ -237,7 +243,7 @@ pub fn variants(
             ));
         }
     }
-    [changes, staged]
+    [changes, quad_stores, triangle_stores]
         .into_iter()
         .filter(|changes| !changes.is_empty())
         .map(|changes| (cs(FAMILY), edit(source, &changes)))
@@ -353,14 +359,13 @@ mod tests {
         assert!(!unmeasured.iter().any(|(family, _)| family == FAMILY));
     }
 
-    #[test]
-    fn stages_halfword_when_the_target_stores_before_the_test() {
+    fn check_staged_group(components: usize) {
         let mut source = String::from("void paint(s32 gain) {\n");
-        for i in 0..12 {
+        for i in 0..components {
             source.push_str(&format!("    u16 channel{i};\n    s32 shade{i};\n"));
         }
         source.push_str("    if (gain != 4096) {\n");
-        for i in 0..12 {
+        for i in 0..components {
             source.push_str(&format!(
                 "        shade{i} = (channel{i} * gain) / 4096;\n        channel{i} = (shade{i} >= 256) ? 255 : (u16) shade{i};\n"
             ));
@@ -368,7 +373,7 @@ mod tests {
         source.push_str("    }\n}");
         let mut target = vec![cs("addiu $v0, $zero, 4096"), cs("beq $s5, $v0, 0xf0")];
         let mut candidate = target.clone();
-        for i in 0..12 {
+        for i in 0..components {
             let store = cs("sh $a1, 0x20($sp)");
             let nop = cs("nop");
             target.push(if i == 3 { store } else { nop.clone() });
@@ -395,5 +400,15 @@ mod tests {
         assert!(rewritten.contains("channel4 = (shade4 >= 256) ? 255 : (u16) shade4;"));
         let escaped = source.replace("    }\n}", "    }\n    use(&channel3);\n}");
         assert!(variants(&cs(&escaped), &cs("paint"), &evidence, &[]).is_empty());
+    }
+
+    #[test]
+    fn stages_quad_halfword_when_the_target_stores_before_the_test() {
+        check_staged_group(12);
+    }
+
+    #[test]
+    fn stages_triangle_halfword_when_the_target_stores_before_the_test() {
+        check_staged_group(9);
     }
 }
