@@ -1,17 +1,21 @@
 //! Group the high- and low-byte scales with each of three native texture reads.
+use std::collections::BTreeMap;
+
 use super::c_scan::enclosing_block;
 use super::integer_repair_support::{address_taken, edit, view, IDENT};
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span, Edit};
+use super::pointer_pair_repairs::qualified_types;
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "pair_packed_texture_scales";
+const ORDER: &str = "order_adjacent_packed_byte_scales";
 const FIELD: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, ORDER],
     needs: &["source", "name", "header"],
     order: 130,
     lanes: &["beam", "local"],
@@ -21,6 +25,12 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let mut candidates = pair_native_scales(source, name, header);
+    candidates.extend(order_field_scales(source, name, header));
+    candidates
+}
+
+fn pair_native_scales(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "->encoded + 3;") || !contains(source, " & 0xFF) * 0x10") {
         return vec![];
     }
@@ -229,6 +239,81 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     proposals
 }
 
+fn order_field_scales(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !contains(source, "u8 *, ") {
+        return vec![];
+    }
+    let Some(function) = view(source, name) else { return vec![] };
+    let clean = &function.clean;
+    let mut context = header.to_vec();
+    context.push('\n');
+    context.extend_from_slice(&clean[..function.opening]);
+    let text = |value: &[char]| value.iter().collect::<String>();
+    let directives = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({IDENT})\b[^\r\n]*"));
+    let macros = finditer(&directives, &context, 0, context.len());
+    let fields: Vec<_> = macros.iter().filter(|m| group(&context, m, 1) == cs("M2C_FIELD")).collect();
+    if fields.len() != 1 || text(group(&context, fields[0], 0)).trim() != FIELD
+        || contains(&context, "##") || contains(&context, "__LINE__") || contains(&context, "__COUNTER__")
+        || re(r"\b(?:asm|__asm__)\b").search(function.body(), 0).is_some()
+    {
+        return vec![];
+    }
+    let types = qualified_types(&context);
+    let defined = |word: &[char]| macros.iter().any(|m| group(&context, m, 1) == word);
+    if ["void","u8","u16","u32","s16","s32"].iter().any(|ty| {
+        let ty = cs(ty);
+        types.contains(&ty) || defined(&ty)
+    }) {
+        return vec![];
+    }
+    let scaled = re_m(&format!(
+        r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([0-7])\) \* (?:0x10|16);\r?\n"
+    ));
+    let reads = finditer(&scaled, clean, function.opening + 1, function.end);
+    let plain_local = |word: &[char], at: usize| {
+        let label = text(word);
+        let decl = re_m(&format!(r"^[ \t]*[su](?:16|32) {label};[ \t]*\r?$"));
+        let visible = finditer(&decl, clean, function.opening + 1, at).into_iter().filter(|d| {
+            enclosing_block(clean, span(d, 0).0 as isize, function.opening as isize)
+                .and_then(|p| usize::try_from(p).ok())
+                .and_then(|p| close(clean, p, '{', '}'))
+                .is_some_and(|end| end > at)
+        }).count();
+        visible == 1 && !defined(word) && !address_taken(function.body(), word)
+            && re_m(&format!(r"\b(?:volatile|_Atomic)\b[^;{{}}]*\b{label}\b"))
+                .search(clean, 0).is_none()
+    };
+    let mut choices: BTreeMap<char, Vec<Edit>> = BTreeMap::new();
+    for pair in reads.windows(2) {
+        let [first, second] = pair else { continue };
+        let (start, middle) = span(first, 0);
+        let (second_start, end) = span(second, 0);
+        let a = group(clean, first, 1);
+        let b = group(clean, second, 1);
+        let base = group(clean, first, 2);
+        let low = group(clean, first, 3)[0];
+        let high = group(clean, second, 3)[0];
+        if middle != second_start || a == b || base != group(clean, second, 2)
+            || !matches!(low, '1' | '3' | '5' | '7') || high as u32 + 1 != low as u32
+            || !matches!(clean[function.opening..start].iter().rev().find(|ch| !ch.is_whitespace()), Some(';' | '{' | '}'))
+            || !plain_local(a, start) || !plain_local(b, second_start) || defined(base)
+        {
+            continue;
+        }
+        let base = text(base);
+        let base_decl = re_m(&format!(r"^[ \t]*extern[ \t]+void[ \t]*\*[ \t]*{base};[ \t]*\r?$"));
+        if base_decl.find_all(&context).len() != 1
+            || re_m(&format!(r"\b(?:volatile|_Atomic)\b[^;{{}}]*\b{base}\b"))
+                .search(clean, 0).is_some()
+        {
+            continue;
+        }
+        let reordered = source[middle..end].iter().chain(&source[start..middle]).copied().collect();
+        choices.entry(low).or_default().push((start, end, reordered));
+    }
+    choices.into_values().map(|changes| (cs(ORDER), edit(source, &changes))).collect()
+}
+
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     use super::fmt::{list, s, text, tuple};
     if name != "pair_packed_texture_scales.variants" {
@@ -285,4 +370,41 @@ mod tests {
             propose(&SOURCE.replace("a = words[2];", "if (condition)\na = words[2];")).is_empty()
         );
     }
+
+    const ODD_FIRST: &str = "extern void *scratch;
+void f(void) {
+s16 s;
+s16 t;
+t = M2C_FIELD(scratch, u8 *, 5) * 16;
+s = M2C_FIELD(scratch, u8 *, 4) * 16;
+write(s, t);
+t = M2C_FIELD(scratch, u8 *, 5) * 0x10;
+s = M2C_FIELD(scratch, u8 *, 4) * 0x10;
+write(s, t);
+}";
+
+    #[test]
+    fn orders_both_reads_of_the_same_packed_word() {
+        let result = propose(ODD_FIRST);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].0, cs(ORDER));
+        let child: String = result[0].1.iter().collect();
+        assert!(child.contains("4) * 16;\nt = M2C_FIELD(scratch, u8 *, 5) * 16;"));
+        assert!(child.contains("4) * 0x10;\nt = M2C_FIELD(scratch, u8 *, 5) * 0x10;"));
+    }
+
+    #[test]
+    fn requires_independent_unconditional_byte_reads() {
+        let conditional = ODD_FIRST.replace("t = M2C_FIELD", "if (test)\nt = M2C_FIELD");
+        assert!(propose(&conditional).is_empty());
+        let aliased = ODD_FIRST.replace("s16 t;", "s16 t;\nsave(&s);");
+        assert!(propose(&aliased).is_empty());
+        let volatile = ODD_FIRST.replace("extern void *scratch;", "extern void *volatile scratch;");
+        assert!(propose(&volatile).is_empty());
+        let multiline_qualifier = ODD_FIRST.replace("s16 s;", "volatile\ns16 s;");
+        assert!(propose(&multiline_qualifier).is_empty());
+        let other = ODD_FIRST.replace("scratch, u8 *, 4", "other, u8 *, 4");
+        assert!(propose(&other).is_empty());
+    }
+
 }
