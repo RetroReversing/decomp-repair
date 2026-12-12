@@ -131,6 +131,28 @@ fn goto_label_re() -> crate::pyre::Regex {
     re_m(r"^[ \t]*(?!(?:case|default)\b)([A-Za-z_]\w*)[ \t]*:(?!:)")
 }
 
+fn owns_forward_labels(
+    clean: &[char], start: usize, scope_end: usize, opening: usize, end: usize,
+) -> bool {
+    let body = slice(clean, start, scope_end);
+    let labels = goto_label_re().find_all(body);
+    if labels.is_empty() {
+        return true;
+    }
+    let whole = slice(clean, opening, end);
+    if re(r"\bgoto\s*\*").search(whole, 0).is_some() {
+        return false;
+    }
+    labels.iter().all(|hit| {
+        let name = esc(group(body, hit, 1));
+        let refs = re(&format!(r"\bgoto\s+{name}\s*;")).find_all(clean);
+        let at = start + hit[0].unwrap();
+        !refs.is_empty()
+            && refs.iter().all(|m| start <= m[0].unwrap() && m[1].unwrap() <= at)
+            && re(&format!(r"&&\s*{name}\b")).search(clean, 0).is_none()
+    })
+}
+
 fn leaves_forward(clean: &[char], body: &[char], var: &[char], scope_end: usize, end: usize) -> bool {
     let names: Vec<Text> = re(r"\bgoto\s+([A-Za-z_]\w*)\s*;").find_all(body).iter().map(|m| group(body, m, 1).to_vec()).collect();
     if names.len() != re(r"\bgoto\b").find_all(body).len() {
@@ -140,6 +162,9 @@ fn leaves_forward(clean: &[char], body: &[char], var: &[char], scope_end: usize,
     let region = slice(clean, scope_end, end);
     for label in uniq {
         let pat = re_m(&format!(r"^[ \t]*{}[ \t]*:(?!:)", esc(label)));
+        if pat.search(body, 0).is_some() {
+            continue;
+        }
         let Some(where_) = pat.search(region, 0) else { return false };
         let from = scope_end + where_[0].unwrap();
         let hay = &clean[..end.min(clean.len())];
@@ -153,7 +178,7 @@ fn leaves_forward(clean: &[char], body: &[char], var: &[char], scope_end: usize,
 #[allow(clippy::too_many_arguments)]
 fn analyse(
     clean: &[char], var: &[char], decl: (usize, usize), opening: usize, end: usize, blocks: &[(usize, usize)], parens: &[i64], switches_: &[(usize, usize)],
-    labels: &[usize], chained: bool,
+    labels: &[usize], chained: bool, allow_closed_labels: bool,
 ) -> Option<Vec<Web>> {
     let pattern = mentions(var);
     if re(&format!(r"&\s*{}\b(?!\s*(?:->|\[))", esc(var))).search(slice(clean, opening, end), 0).is_some() {
@@ -273,7 +298,12 @@ fn analyse(
         for &k in &members {
             let a = &assigns[k];
             let body = slice(clean, a.stmt_end, a.scope_end);
-            if goto_label.search(body, 0).is_some() || !leaves_forward(clean, body, var, a.scope_end, end) {
+            let safe_labels = if allow_closed_labels {
+                owns_forward_labels(clean, a.stmt_end, a.scope_end, opening, end)
+            } else {
+                goto_label.search(body, 0).is_none()
+            };
+            if !safe_labels || !leaves_forward(clean, body, var, a.scope_end, end) {
                 ok = false;
             }
             for q in finditer(&label, clean, a.stmt_end, a.scope_end) {
@@ -309,6 +339,16 @@ fn declaration_re() -> crate::pyre::Regex {
 }
 
 pub fn plans_of(source: &[char], name: &[char], chained: bool) -> (Text, Vec<Plan>) {
+    plans(source, name, chained, false)
+}
+
+/// Also allow forward branches between the assignment and its uses when every
+/// jump to each label originates after that same assignment.
+pub fn plans_with_forward_labels(source: &[char], name: &[char]) -> (Text, Vec<Plan>) {
+    plans(source, name, false, true)
+}
+
+fn plans(source: &[char], name: &[char], chained: bool, allow_closed_labels: bool) -> (Text, Vec<Plan>) {
     let Some(sp) = find(source, name) else { return (source.to_vec(), vec![]) };
     let clean = blank(source);
     let opening = clean[sp.0..sp.1.min(clean.len())].iter().position(|&c| c == '{').map(|p| p + sp.0);
@@ -347,7 +387,7 @@ pub fn plans_of(source: &[char], name: &[char], chained: bool) -> (Text, Vec<Pla
             continue;
         }
         let dspan = (decl[0].unwrap(), decl[1].unwrap());
-        let Some(mut webs) = analyse(&clean, &var, dspan, opening, end, &blocks, &parens, &switches_, &labels, false) else { continue };
+        let Some(mut webs) = analyse(&clean, &var, dspan, opening, end, &blocks, &parens, &switches_, &labels, false, allow_closed_labels) else { continue };
         if webs.is_empty() {
             continue;
         }
@@ -359,7 +399,7 @@ pub fn plans_of(source: &[char], name: &[char], chained: bool) -> (Text, Vec<Pla
                 continue;
             }
             let split = webs.len();
-            webs = analyse(&clean, &var, dspan, opening, end, &blocks, &parens, &switches_, &labels, true).unwrap_or_default();
+            webs = analyse(&clean, &var, dspan, opening, end, &blocks, &parens, &switches_, &labels, true, allow_closed_labels).unwrap_or_default();
             renamed = webs.iter().filter(|w| w.2).count();
             if webs.len() >= split {
                 continue;

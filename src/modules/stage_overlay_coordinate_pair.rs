@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 
 use super::compiler_phase_repairs::fresh;
 use super::integer_repair_support::{edit, view, IDENT};
-use super::local_web_split::{blocks_of, is_loop, plans_of};
+use super::local_web_split::{blocks_of, is_loop, plans_with_forward_labels};
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
 
@@ -46,13 +46,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     let macro_directive = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+M2C_FIELD\b");
     let canonical_macro = macro_directive.find_all(clean).len() + macro_directive.find_all(header).len() == 1;
-    let bytes = re_m(&format!(r"^([ \t]*)({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([0-5])\) \* (?:0x10|16);"));
+    let header_has_jump = re(r"\b(?:goto|asm|__asm__|setjmp|longjmp)\b").search(header, 0).is_some();
+    let bytes = re_m(&format!(r"^([ \t]*)({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([0-7])\) \* (?:0x10|16);"));
     let coords = re_m(&format!(r"^[ \t]*({IDENT})->s = ({IDENT});\n[ \t]*\1->t = ({IDENT});"));
     let labels = re_m(&format!(r"^[ \t]*(?:{IDENT}|case\s+[^:\n]+)\s*:"));
     let mut seen_blocks = BTreeSet::new();
     let mut choices: [Vec<Edit>; 3] = std::array::from_fn(|_| Vec::new());
-    let mut narrow: [Vec<Edit>; 6] = std::array::from_fn(|_| Vec::new());
-    let mut declared: [BTreeSet<usize>; 6] = std::array::from_fn(|_| BTreeSet::new());
+    let mut narrow: [Vec<Edit>; 14] = std::array::from_fn(|_| Vec::new());
+    let mut declared: [BTreeSet<usize>; 14] = std::array::from_fn(|_| BTreeSet::new());
     let mut webs = None;
     for site in finditer(&bytes, clean, part.opening + 1, part.end) {
         let (start, finish) = span(&site, 0);
@@ -62,21 +63,24 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }) else {
             continue;
         };
-        if !seen_blocks.insert(open) || labels.search(&clean[open + 1..end - 1], 0).is_some() {
+        if !seen_blocks.insert(open) {
             continue;
         }
         let scratch = text(group(clean, &site, 3));
-        let publish = re_m(&format!(r"^[ \t]*M2C_FIELD\({scratch}, u16 \*, [024]\) = [^;\n]+;"));
+        let publish = re_m(&format!(r"^[ \t]*M2C_FIELD\({scratch}, u16 \*, [0246]\) = [^;\n]+;"));
         let word_writes = finditer(&publish, clean, open + 1, end - 1)
             .into_iter().filter(|m| at_block_level(clean, open, span(m, 0).0)).count();
-        if word_writes != 3 {
+        if !matches!(word_writes, 3 | 4) {
             continue;
         }
+        let is_quad = word_writes == 4;
+        let labeled = labels.search(&clean[open + 1..end - 1], 0).is_some();
+        let can_stage_pair = !is_quad && !labeled;
         let inputs: Vec<_> = finditer(&bytes, clean, open + 1, end - 1)
             .into_iter().filter(|m| at_block_level(clean, open, span(m, 0).0)).collect();
         let outputs: Vec<_> = finditer(&coords, clean, open + 1, end - 1)
             .into_iter().filter(|m| at_block_level(clean, open, span(m, 0).0)).collect();
-        if inputs.len() != 6 || outputs.len() != 3 {
+        if inputs.len() != word_writes * 2 || outputs.len() != word_writes {
             continue;
         }
         let cursor = group(clean, &outputs[0], 1);
@@ -108,13 +112,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 let local = fresh(clean, header, &format!("overlayTriCoord{slot}"));
                 let indent = text(group(clean, input, 1));
                 let wide_decl = re_m(&format!(r"^[ \t]*(?:s32|u32) {coord};"));
-                if canonical_macro && wide_decl.find_all(part.body()).len() == 1
+                if canonical_macro && (!labeled || !header_has_jump)
+                    && wide_decl.find_all(part.body()).len() == 1
                     && name_re.search(&clean[..part.opening], 0).is_none()
                     && name_re.search(header, 0).is_none()
                 {
                     let (input_start, input_end) = span(input, 2);
                     let (blocks, plans) = webs.get_or_insert_with(|| {
-                        (blocks_of(clean, part.opening, part.end), plans_of(source, name, false).1)
+                        (blocks_of(clean, part.opening, part.end), plans_with_forward_labels(source, name).1)
                     });
                     // Require the proven assignment web to consist only of the bounded
                     // byte scale and this store. Other phases keep the original local.
@@ -130,19 +135,25 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     });
                     if let Some(&(loop_open, _)) = enclosing_loop.filter(|_| isolated) {
                         let axis = if slot % 2 == 0 { "S" } else { "T" };
-                        let local = fresh(clean, header, &format!("triangleVertex{axis}"));
-                        if declared[slot].insert(loop_open) {
-                            narrow[slot].push((loop_open + 1, loop_open + 1, cs(&format!("\n{indent}s16 {local};"))));
+                        let (bank, stem) = if is_quad {
+                            let vertex = ["First", "Second", "Third", "Fourth"][ordinal];
+                            (6 + slot, format!("quadOverlay{vertex}{axis}"))
+                        } else {
+                            (slot, format!("triangleVertex{axis}"))
+                        };
+                        let local = fresh(clean, header, &stem);
+                        if declared[bank].insert(loop_open) {
+                            narrow[bank].push((loop_open + 1, loop_open + 1, cs(&format!("\n{indent}s16 {local};"))));
                         }
-                        narrow[slot].push((input_start, input_end, cs(&local)));
-                        narrow[slot].push((output_start, output_end, cs(&local)));
+                        narrow[bank].push((input_start, input_end, cs(&local)));
+                        narrow[bank].push((output_start, output_end, cs(&local)));
                     }
                 }
                 declaration.push_str(&format!("\n{indent}s16 {local};"));
                 changes.push((assigned, assigned, cs(&format!("\n{indent}{local} = {coord};"))));
                 changes.push((output_start, output_end, cs(&local)));
             }
-            if changes.len() == 4 {
+            if can_stage_pair && changes.len() == 4 {
                 choices[ordinal].push((open + 1, open + 1, cs(&declaration)));
                 choices[ordinal].extend(changes);
             }
@@ -242,6 +253,24 @@ out++;
         assert!(variants(&cs(&source), &cs("paint"), &[]).into_iter().all(|(family, child)| {
             family != cs(SPLIT) || !text(&child).contains("out->t = triangleVertexT;")
         }));
+    }
+
+
+    #[test]
+    fn narrows_a_single_quad_coordinate_and_keeps_triangle_choices_separate() {
+        let source = loop_body().replace("u32 v2;", "u32 v2;\nu32 u3;\nu32 v3;")
+            .replace("if (pass) {", "if (pass) {\nM2C_FIELD(image, u16 *, 6) = texture[3];\nu3 = M2C_FIELD(image, u8 *, 6) * 0x10;\nv3 = M2C_FIELD(image, u8 *, 7) * 0x10;")
+            .replace("out->t = v2;\nout++;", "out->t = v2;\nout++;\nout->s = u3;\nout->t = v3;\nout++;")
+            .replace("out->s = u2;", "if (skip) goto emit;\nout->flag = 0;\nemit:\nout->s = u2;");
+        let result = variants(&cs(&source), &cs("paint"), &[]);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].0, cs(SPLIT));
+        let candidate = text(&result[0].1);
+        assert!(candidate.contains("do {\ns16 quadOverlayThirdT;"));
+        assert!(candidate.contains("out->s = u2;\nout->t = quadOverlayThirdT;"));
+        assert!(candidate.contains("out->s = u3;\nout->t = v3;"));
+        let bypass = source.replace("if (pass) {", "if (pass) {\nif (skip) goto emit;");
+        assert!(variants(&cs(&bypass), &cs("paint"), &[]).is_empty());
     }
 
 }
