@@ -49,8 +49,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<Child> {
     let lowered = fresh(clean, header, "minimumDepth");
     let switches = re(r"\bswitch\s*\([^(){}]+\)\s*\{");
     let cases = re(r"\b(?:case\s+[^;{}:]+|default)\s*:");
-    let labels = re_m(&format!(r"^[ \t]*({IDENT})[ \t]*:"));
-    let jump_pattern = re(&format!(r"\bgoto[ \t]+({IDENT})[ \t]*;"));
+    let labels = re(&format!(r"\b({IDENT})\s*:"));
+    let jump_pattern = re(&format!(r"\bgoto\s+({IDENT})\s*;"));
     let jumps = finditer(&jump_pattern, clean, part.opening + 1, part.end);
     let gate = re_m(&format!(
         r"(?x)
@@ -219,6 +219,10 @@ mod tests {
                 "clipped = a;",
                 "if (mode) goto paintA;\n        clipped = a;",
             ),
+            (
+                "clipped = a;",
+                "if (mode) goto\n            paintA;\n        clipped = a;",
+            ),
             ("emit(lowerA);", "emit_pointer(&(lowerA));"),
             ("case 2:", "case 2:\n        emit(lowerA);"),
             ("first(high);", "case 3: first(high);"),
@@ -226,5 +230,9 @@ mod tests {
             let source = SOURCE.replace(before, after);
             assert!(variants(&cs(&source), &cs("f"), &[]).is_empty(), "{after}");
         }
+        let inline_label = SOURCE
+            .replace("first(high);\n    paintA:", "first(high); paintA:")
+            .replace("clipped = a;", "if (mode) goto paintA; clipped = a;");
+        assert!(variants(&cs(&inline_label), &cs("f"), &[]).is_empty());
     }
 }
