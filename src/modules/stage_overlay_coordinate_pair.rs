@@ -1,18 +1,20 @@
-//! Keep a bounded coordinate pair local to the block that publishes its texture words.
+//! Keep bounded texture coordinates local to their emission phase.
 use std::collections::BTreeSet;
 
 use super::compiler_phase_repairs::fresh;
 use super::integer_repair_support::{edit, view, IDENT};
+use super::local_web_split::{blocks_of, is_loop, plans_of};
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "stage_overlay_coordinate_pair";
+const SPLIT: &str = "split_bounded_overlay_coordinate";
 const MACRO: &str = "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, SPLIT],
     needs: &["source", "name", "header"],
     order: 121,
     lanes: &["draft", "beam", "local"],
@@ -42,11 +44,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }) {
         return vec![];
     }
+    let macro_directive = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+M2C_FIELD\b");
+    let canonical_macro = macro_directive.find_all(clean).len() + macro_directive.find_all(header).len() == 1;
     let bytes = re_m(&format!(r"^([ \t]*)({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([0-5])\) \* (?:0x10|16);"));
     let coords = re_m(&format!(r"^[ \t]*({IDENT})->s = ({IDENT});\n[ \t]*\1->t = ({IDENT});"));
     let labels = re_m(&format!(r"^[ \t]*(?:{IDENT}|case\s+[^:\n]+)\s*:"));
     let mut seen_blocks = BTreeSet::new();
     let mut choices: [Vec<Edit>; 3] = std::array::from_fn(|_| Vec::new());
+    let mut narrow: [Vec<Edit>; 6] = std::array::from_fn(|_| Vec::new());
+    let mut declared: [BTreeSet<usize>; 6] = std::array::from_fn(|_| BTreeSet::new());
+    let mut webs = None;
     for site in finditer(&bytes, clean, part.opening + 1, part.end) {
         let (start, finish) = span(&site, 0);
         let Some((open, end)) = (part.opening + 1..start).rev().find_map(|open| {
@@ -100,6 +107,37 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 }
                 let local = fresh(clean, header, &format!("overlayTriCoord{slot}"));
                 let indent = text(group(clean, input, 1));
+                let wide_decl = re_m(&format!(r"^[ \t]*(?:s32|u32) {coord};"));
+                if canonical_macro && wide_decl.find_all(part.body()).len() == 1
+                    && name_re.search(&clean[..part.opening], 0).is_none()
+                    && name_re.search(header, 0).is_none()
+                {
+                    let (input_start, input_end) = span(input, 2);
+                    let (blocks, plans) = webs.get_or_insert_with(|| {
+                        (blocks_of(clean, part.opening, part.end), plans_of(source, name, false).1)
+                    });
+                    // Require the proven assignment web to consist only of the bounded
+                    // byte scale and this store. Other phases keep the original local.
+                    let isolated = plans.iter().find(|plan| plan.var == cs(&coord)).is_some_and(|plan| {
+                        plan.webs.iter().any(|(members, refs, safe, _)| {
+                            *safe && members.len() == 1 && refs.len() == 2
+                                && refs.contains(&(input_start, input_end))
+                                && refs.contains(&(output_start, output_end))
+                        })
+                    });
+                    let enclosing_loop = blocks.iter().rev().find(|&&(start, finish)| {
+                        start < open && finish >= end && is_loop(clean, (start, finish))
+                    });
+                    if let Some(&(loop_open, _)) = enclosing_loop.filter(|_| isolated) {
+                        let axis = if slot % 2 == 0 { "S" } else { "T" };
+                        let local = fresh(clean, header, &format!("triangleVertex{axis}"));
+                        if declared[slot].insert(loop_open) {
+                            narrow[slot].push((loop_open + 1, loop_open + 1, cs(&format!("\n{indent}s16 {local};"))));
+                        }
+                        narrow[slot].push((input_start, input_end, cs(&local)));
+                        narrow[slot].push((output_start, output_end, cs(&local)));
+                    }
+                }
                 declaration.push_str(&format!("\n{indent}s16 {local};"));
                 changes.push((assigned, assigned, cs(&format!("\n{indent}{local} = {coord};"))));
                 changes.push((output_start, output_end, cs(&local)));
@@ -110,10 +148,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
-    choices.into_iter().filter(|changes| !changes.is_empty()).map(|mut changes| {
-        changes.sort_by_key(|&(start, _, _)| start);
-        (cs(FAMILY), edit(source, &changes))
-    }).collect()
+    choices.into_iter().map(|changes| (FAMILY, changes))
+        .chain(narrow.into_iter().map(|changes| (SPLIT, changes)))
+        .filter(|(_, changes)| !changes.is_empty())
+        .map(|(family, mut changes)| {
+            changes.sort_by_key(|&(start, _, _)| start);
+            (cs(family), edit(source, &changes))
+        }).collect()
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -177,4 +218,30 @@ out++;
         let source = cs(&format!("{MACRO}\n{body}"));
         assert!(variants(&source, &cs("paint"), &[]).is_empty());
     }
+
+    fn loop_body() -> String {
+        let body = BODY.replace("if (pass) {", "do {\nif (primary) {\nv2 = 0;\nout->t = v2;\n}\nif (pass) {");
+        format!("{MACRO}\n{}\n}} while (--count);\n}}", body.rsplit_once('}').unwrap().0.trim_end())
+    }
+
+    #[test]
+    fn narrows_an_isolated_coordinate_in_the_face_loop() {
+        let source = loop_body();
+        let candidate = variants(&cs(&source), &cs("paint"), &[]).into_iter().find_map(|(family, child)| {
+            (family == cs(SPLIT) && text(&child).contains("out->t = triangleVertexT;")).then(|| text(&child))
+        }).expect("isolated overlay T");
+        assert!(candidate.contains("do {\ns16 triangleVertexT;"));
+        assert!(candidate.contains("triangleVertexT = M2C_FIELD(image, u8 *, 5) * 0x10;"));
+        assert!(candidate.contains("v2 = 0;\nout->t = v2;"));
+        assert!(candidate.contains("out->s = u2;\nout->t = triangleVertexT;"));
+    }
+
+    #[test]
+    fn keeps_a_coordinate_with_an_additional_read_in_its_original_web() {
+        let source = loop_body().replace("out->t = v2;\nout++;", "out->t = v2;\nsave(v2);\nout++;");
+        assert!(variants(&cs(&source), &cs("paint"), &[]).into_iter().all(|(family, child)| {
+            family != cs(SPLIT) || !text(&child).contains("out->t = triangleVertexT;")
+        }));
+    }
+
 }
