@@ -112,8 +112,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 let local = fresh(clean, header, &format!("overlayTriCoord{slot}"));
                 let indent = text(group(clean, input, 1));
                 let wide_decl = re_m(&format!(r"^[ \t]*(?:s32|u32) {coord};"));
+                let unsigned_halfword = is_quad && re_m(&format!(r"^[ \t]*u16 {coord};"))
+                    .find_all(part.body()).len() == 1;
                 if canonical_macro && (!labeled || !header_has_jump)
-                    && wide_decl.find_all(part.body()).len() == 1
+                    && (wide_decl.find_all(part.body()).len() == 1 || unsigned_halfword)
                     && name_re.search(&clean[..part.opening], 0).is_none()
                     && name_re.search(header, 0).is_none()
                 {
@@ -136,14 +138,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     if let Some(&(loop_open, _)) = enclosing_loop.filter(|_| isolated) {
                         let axis = if slot % 2 == 0 { "S" } else { "T" };
                         let (bank, stem) = if is_quad {
-                            let vertex = ["First", "Second", "Third", "Fourth"][ordinal];
+                            let vertex = ["First", "Second", "Third", "Last"][ordinal];
                             (6 + slot, format!("quadOverlay{vertex}{axis}"))
                         } else {
                             (slot, format!("triangleVertex{axis}"))
                         };
                         let local = fresh(clean, header, &stem);
-                        if declared[bank].insert(loop_open) {
-                            narrow[bank].push((loop_open + 1, loop_open + 1, cs(&format!("\n{indent}s16 {local};"))));
+                        let scope = if unsigned_halfword { open } else { loop_open };
+                        if declared[bank].insert(scope) {
+                            narrow[bank].push((scope + 1, scope + 1, cs(&format!("\n{indent}s16 {local};"))));
                         }
                         narrow[bank].push((input_start, input_end, cs(&local)));
                         narrow[bank].push((output_start, output_end, cs(&local)));
@@ -271,6 +274,20 @@ out++;
         assert!(candidate.contains("out->s = u3;\nout->t = v3;"));
         let bypass = source.replace("if (pass) {", "if (pass) {\nif (skip) goto emit;");
         assert!(variants(&cs(&bypass), &cs("paint"), &[]).is_empty());
+    }
+
+
+    #[test]
+    fn narrows_an_unsigned_quad_coordinate_in_its_overlay_block() {
+        let source = loop_body().replace("u32 v2;", "u32 v2;\nu32 u3;\nu16 v3;")
+            .replace("out->t = v2;\n}\nif (pass)", "out->t = v2;\nv3 = 1;\nout->t = v3;\n}\nif (pass)")
+            .replace("if (pass) {", "if (pass) {\nM2C_FIELD(image, u16 *, 6) = texture[3];\nu3 = M2C_FIELD(image, u8 *, 6) * 0x10;\nv3 = M2C_FIELD(image, u8 *, 7) * 0x10;")
+            .replace("out->t = v2;\nout++;", "out->t = v2;\nout++;\nout->s = u3;\nout->t = v3;\nout++;");
+        let candidate = variants(&cs(&source), &cs("paint"), &[]).into_iter().find_map(|(family, child)| {
+            (family == cs(SPLIT) && text(&child).contains("out->t = quadOverlayLastT;")).then(|| text(&child))
+        }).expect("isolated last overlay T");
+        assert!(candidate.contains("if (pass) {\ns16 quadOverlayLastT;"));
+        assert!(candidate.contains("v3 = 1;\nout->t = v3;"));
     }
 
 }
