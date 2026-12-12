@@ -1,4 +1,4 @@
-//! Delay three quad texture scales until the packed colors have been decoded.
+//! Delay three texture scales until the packed vertex colors have been decoded.
 use super::c_scan::enclosing_block;
 use super::csource::sub;
 use super::integer_abi::scalar;
@@ -26,7 +26,9 @@ fn string(value: &[char]) -> String {
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "->texture[3]") || !contains(source, "M2C_FIELD") {
+    if !contains(source, "M2C_FIELD")
+        || (!contains(source, "->texture[3]") && !contains(source, "[2];"))
+    {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -86,16 +88,49 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ),
         id = IDENT
     ));
+    // Triangle texture words follow the index words in reverse vertex order.
+    // The measured triangle wants first S, third S and second T in that order.
+    let triangle = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = ({id})\[2\];\r?\n",
+            r"([ \t]*({id}) = \(\(\1 >> 8\) \* 0x10\);\r?\n)",
+            r"[ \t]*{id} = \(\(\1 & 0xFF\) \* 0x10\);\r?\n",
+            r"[ \t]*({id}) = \2\[1\];\r?\n",
+            r"[ \t]*{id} = \(\(\5 >> 8\) \* 0x10\);\r?\n",
+            r"([ \t]*({id}) = \(\(\5 & 0xFF\) \* 0x10\);\r?\n)",
+            r"[ \t]*({id}) = \2\[0\];\r?\n",
+            r"[ \t]*({id}) = {id};\r?\n",
+            r"([ \t]*({id}) = \(\(\8 >> 8\) \* 0x10\);\r?\n)",
+            r"[ \t]*{id} = \(\(\8 & 0xFF\) \* 0x10\);\r?\n"
+        ),
+        id = IDENT
+    ));
     let word = re(&format!(r"\b{IDENT}\b"));
     let call = re(&format!(r"\b({IDENT})\s*\("));
     let statement = re_m(&format!(r"^[ \t]*({IDENT}) = ([^;{{}}\r\n]+);\r?\n"));
     let color_load = re_m(&format!(
         r"^[ \t]*({IDENT}) = M2C_FIELD\([^;{{}}\r\n]+, u16 \*, 6\);\r?\n"
     ));
-    let mut edits = Vec::new();
-    let mut sites = 0;
-    for quad_start in finditer(&quad, clean, function.opening + 1, function.end) {
-        let (start, color_start) = span(&quad_start, 0);
+    let cast = re(&format!(
+        r"\([ \t]*(?:[su](?:8|16|32)|{IDENT}[ \t]+\*)[ \t]*\)"
+    ));
+    let indirect_call = re(r"[)\]][ \t]*\(");
+    let mut result = Vec::new();
+    let mut quad_edits = Vec::new();
+    let mut quads = 0;
+    let quad_sites = finditer(&quad, clean, function.opening + 1, function.end)
+        .into_iter()
+        .map(|site| (site, 4));
+    let triangle_sites = finditer(&triangle, clean, function.opening + 1, function.end)
+        .into_iter()
+        .map(|site| (site, 3));
+    for (site, vertices) in quad_sites.chain(triangle_sites) {
+        let (protected, moves, remaining_source) = if vertices == 4 {
+            ([4, 5, 6, 8, 10, 12], [11, 9, 7], Some(5))
+        } else {
+            ([1, 5, 8, 4, 7, 11], [3, 10, 6], None)
+        };
+        let (start, color_start) = span(&site, 0);
         let Some(block) = enclosing_block(clean, start as isize, function.opening as isize)
             .and_then(|location| usize::try_from(location).ok())
         else {
@@ -105,9 +140,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         };
 
-        let names: BTreeSet<_> = [4, 5, 6, 8, 10, 12]
+        let names: BTreeSet<_> = protected
             .into_iter()
-            .map(|group_id| string(group(clean, &quad_start, group_id)))
+            .map(|group_id| string(group(clean, &site, group_id)))
             .collect();
         if names.len() != 6 || names.iter().any(|value| macro_names.contains(value)) {
             continue;
@@ -139,19 +174,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         }
 
-        let prefix = group(clean, &quad_start, 0);
+        let prefix = group(clean, &site, 0);
         if finditer(&word, prefix, 0, prefix.len())
             .iter()
             .any(|token| macro_names.contains(&string(group(prefix, token, 0))))
         {
             continue;
         }
-        let cast = re(&format!(
-            r"\([ \t]*(?:[su](?:8|16|32)|{}[ \t]+\*)[ \t]*\)",
-            string(group(clean, &quad_start, 2))
-        ));
-        let indirect_call = re(r"[)\]][ \t]*\(");
-        let fourth_texture = string(group(clean, &quad_start, 5));
+        let remaining_texture = remaining_source.map(|id| string(group(clean, &site, id)));
         let mut at = color_start;
         let mut loads = Vec::new();
         let mut last_color = None;
@@ -169,7 +199,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 || indirect_call.search(&sub(&cast, rhs, &[]), 0).is_some()
                 || finditer(&word, rhs, 0, rhs.len()).iter().any(|token| {
                     let token = string(group(rhs, token, 0));
-                    names.contains(&token) && token != fourth_texture
+                    names.contains(&token) && remaining_texture.as_ref() != Some(&token)
                         || macro_names.contains(&token)
                 })
                 || contains(rhs, "++")
@@ -193,13 +223,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             at = span(&line, 0).1;
             if is_load {
                 loads.push(lhs);
-                if loads.len() > 4 {
+                if loads.len() > vertices {
                     break;
                 }
-            } else if loads.len() == 4 {
+            } else if loads.len() == vertices {
                 let color = loads.last().unwrap();
                 let blue = cs(&format!("({color} & 0x1F) * 8"));
-                if rhs == blue {
+                let wrapped_blue = cs(&format!("(({color} & 0x1F) * 8)"));
+                if rhs == blue || rhs == wrapped_blue {
                     last_color = Some(at);
                     break;
                 }
@@ -209,22 +240,30 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         };
 
-        // Pair the recognized decoding layouts. A one-arm move can lose the
-        // allocation change because the coordinates share locals across arms.
+        let mut edits = Vec::new();
         let mut moved = Vec::new();
-        for capture in [11, 9, 7] {
-            let (lo, hi) = span(&quad_start, capture);
+        for capture in moves {
+            let (lo, hi) = span(&site, capture);
             moved.extend_from_slice(&source[lo..hi]);
             edits.push((lo, hi, vec![]));
         }
         edits.push((destination, destination, moved));
-        sites += 1;
+        if vertices == 4 {
+            // The quad coordinates share locals across both measured arms.
+            quad_edits.extend(edits);
+            quads += 1;
+        } else {
+            // A triangle arm can improve independently of its sibling.
+            result.push((cs(FAMILY), edit(source, &edits)));
+            if result.len() >= 7 {
+                break;
+            }
+        }
     }
-    if sites >= 2 {
-        vec![(cs(FAMILY), edit(source, &edits))]
-    } else {
-        vec![]
+    if quads >= 2 {
+        result.insert(0, (cs(FAMILY), edit(source, &quad_edits)));
     }
+    result
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -275,6 +314,47 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    #[test]
+    fn delays_triangle_scales_independently() {
+        let declarations = "u16 packed0;\nu16 packed1;\nu16 packed2;\ns16 s0;\ns16 s2;\ns16 t1;";
+        let triangle = concat!(
+            "packed0 = texture[2];\n",
+            "s0 = ((packed0 >> 8) * 0x10);\n",
+            "t0 = ((packed0 & 0xFF) * 0x10);\n",
+            "packed1 = texture[1];\n",
+            "s1 = ((packed1 >> 8) * 0x10);\n",
+            "t1 = ((packed1 & 0xFF) * 0x10);\n",
+            "packed2 = texture[0];\n",
+            "palette = selector;\n",
+            "s2 = ((packed2 >> 8) * 0x10);\n",
+            "t2 = ((packed2 & 0xFF) * 0x10);\n",
+            "color0 = M2C_FIELD(row0, u16 *, 6);\n",
+            "color1 = M2C_FIELD(row1, u16 *, 6);\n",
+            "color2 = M2C_FIELD(row2, u16 *, 6);\n",
+            "blue = ((color2 & 0x1F) * 8);\n",
+            "out->s = s2;\n"
+        );
+        let children = proposals(triangle, triangle, READER, declarations);
+        assert_eq!(children.len(), 2);
+        assert_ne!(children[0], children[1]);
+        for (_, child) in children {
+            let code = string(&child);
+            assert_eq!(
+                code.matches(concat!(
+                    "blue = ((color2 & 0x1F) * 8);\n",
+                    "s0 = ((packed0 >> 8) * 0x10);\n",
+                    "s2 = ((packed2 >> 8) * 0x10);\n",
+                    "t1 = ((packed1 & 0xFF) * 0x10);\n",
+                ))
+                .count(),
+                1
+            );
+            assert_eq!(code.matches("packed0 = texture[2];\ns0 = ").count(), 1);
+        }
+        let unsafe_arm = triangle.replace("color1 =", "copy = t1;\ncolor1 =");
+        assert!(proposals(&unsafe_arm, &unsafe_arm, READER, declarations).is_empty());
     }
 
     #[test]
