@@ -9,6 +9,7 @@ const FAMILY: &str = "swap_measured_mixed_width_spills";
 type Text = Vec<char>;
 type Row = (Text, Text, Text);
 type Span = (usize, usize);
+type NamedSpills = BTreeMap<(Width, usize), Option<Span>>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
@@ -80,16 +81,16 @@ fn declarations(
     source: &[char],
     name: &[char],
     header: &[char],
-) -> BTreeMap<(Width, usize), Option<Span>> {
+) -> (NamedSpills, Vec<(Text, Span)>) {
     let Some(part) = view(source, name) else {
-        return BTreeMap::new();
+        return (BTreeMap::new(), Vec::new());
     };
     if re(r"\b(?:asm|__asm|__asm__)\b")
         .search(part.body(), 0)
         .is_some()
         || re_m(r"^[ \t]*#").search(part.body(), 0).is_some()
     {
-        return BTreeMap::new();
+        return (BTreeMap::new(), Vec::new());
     }
     let macro_decl = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)\s+({IDENT})"));
     let mut macros = BTreeSet::new();
@@ -101,6 +102,12 @@ fn declarations(
     let ordinary = re(
         r"^[ \t]*(?:(s8|u8|(?:unsigned |signed )?char)\s+|(s16|u16|(?:unsigned |signed )?short(?: int)?)\s+|(?:s32|u32|(?:unsigned |signed )?int)\s+|(?:void|[su](?:8|16|32))\s*\*\s*)(sp[0-9A-Fa-f]+)[ \t]*;[ \t]*\r?\n$",
     );
+    let unnamed = re(&format!(
+        r"^[ \t]*(?:u16|s16|(?:unsigned |signed )?short(?: int)?)[ \t]+({IDENT})[ \t]*;[ \t]*\r?\n$"
+    ));
+    let record = re(&format!(
+        r"^[ \t]*struct[ \t]+\{{[ \t]*[su](8|16)[ \t]+{IDENT}[ \t]*;[ \t]*\}}[ \t]+sp([0-9a-fA-F]+)(?:[G-Zg-z_]\w*)?[ \t]*;[ \t]*\r?\n$"
+    ));
     // Permit unrelated scalar lists and named or one-line record declarations
     // in the initial run, but stop before executable code or initializers.
     let plain = re(&format!(
@@ -117,6 +124,7 @@ fn declarations(
     );
     let identifier = re(IDENT);
     let mut result = BTreeMap::new();
+    let mut unlabelled = Vec::new();
     let mut start = part.opening + 1;
     while let Some(newline) = part.clean[start..part.end]
         .iter()
@@ -136,15 +144,31 @@ fn declarations(
         {
             break;
         }
-        if let Some(m) = ordinary.match_at(&source[start..end], 0) {
-            let width = if m[2].is_some() {
-                Width::Byte
-            } else if m[4].is_some() {
-                Width::Half
-            } else {
-                Width::Word
-            };
-            let raw: String = group(&source[start..end], &m, 3)[2..].iter().collect();
+        let original = &source[start..end];
+        let measured_local = ordinary
+            .match_at(original, 0)
+            .map(|m| {
+                let width = if m[2].is_some() {
+                    Width::Byte
+                } else if m[4].is_some() {
+                    Width::Half
+                } else {
+                    Width::Word
+                };
+                (width, &group(original, &m, 3)[2..])
+            })
+            .or_else(|| {
+                record.match_at(original, 0).map(|m| {
+                    let width = if group(original, &m, 1) == ['8'] {
+                        Width::Byte
+                    } else {
+                        Width::Half
+                    };
+                    (width, group(original, &m, 2))
+                })
+            });
+        if let Some((width, offset)) = measured_local {
+            let raw: String = offset.iter().collect();
             if let Ok(offset) = usize::from_str_radix(&raw, 16) {
                 result
                     .entry((width, offset))
@@ -152,9 +176,169 @@ fn declarations(
                     .or_insert(Some((start, end)));
             }
         }
+        if measured_local.is_none() {
+            if let Some(m) = unnamed.match_at(original, 0) {
+                unlabelled.push((group(original, &m, 1).to_vec(), (start, end)));
+            }
+        }
         start = end;
     }
-    result
+    (result, unlabelled)
+}
+
+// Some drafts name a narrow temporary by its register or role. Recover its
+// packed scalar producer from candidate assembly rather than guessing a name.
+fn packed_halfword_producers(rows: &[Row]) -> BTreeMap<usize, (usize, usize)> {
+    let candidate: Vec<&[char]> = rows
+        .iter()
+        .map(|row| row.2.as_slice())
+        .filter(|i| !i.is_empty())
+        .collect();
+    let mask = re(r"andi (\$\w+), \$\w+, 0x(f800|7e0)\Z");
+    let shift = re(r"srl (\$\w+), (\$\w+), (?:0x)?([38])\Z");
+    let stored = re(r"sh (\$\w+), .+\Z");
+    let mut uses = BTreeMap::<usize, usize>::new();
+    let mut decodes = BTreeMap::<usize, BTreeMap<usize, usize>>::new();
+    for sequence in candidate.windows(3) {
+        let [a, b, c] = sequence else { continue };
+        let Some((Width::Half, op, offset)) = spill(c) else {
+            continue;
+        };
+        if op != ['s', 'h'] {
+            continue;
+        }
+        *uses.entry(offset).or_default() += 1;
+        let (Some(m), Some(h), Some(w)) = (
+            mask.match_at(a, 0),
+            shift.match_at(b, 0),
+            stored.match_at(c, 0),
+        ) else {
+            continue;
+        };
+        if group(a, &m, 1) != group(b, &h, 2) || group(b, &h, 1) != group(c, &w, 1) {
+            continue;
+        }
+        let bits = if group(a, &m, 2) == cs("f800") {
+            0xf800
+        } else {
+            0x7e0
+        };
+        if (bits == 0xf800 && group(b, &h, 3) == ['8'])
+            || (bits == 0x7e0 && group(b, &h, 3) == ['3'])
+        {
+            *decodes.entry(offset).or_default().entry(bits).or_default() += 1;
+        }
+    }
+    decodes
+        .into_iter()
+        .filter_map(|(offset, choices)| {
+            choices.into_iter().find_map(|(mask, count)| {
+                (count >= 3 && uses[&offset] == count).then_some((offset, (mask, count)))
+            })
+        })
+        .collect()
+}
+
+fn packed_local_assignments(source: &[char], name: &[char]) -> BTreeMap<(Text, usize), usize> {
+    let Some(part) = view(source, name) else {
+        return BTreeMap::new();
+    };
+    let assignment = re_m(&format!(
+        r"^[ \t]*({IDENT})[ \t]*=[ \t]*(?:\([ \t]*)*(?:u16\)[ \t]*\(*)?(?:u32\)[ \t]*\(*)?[ \t]*{IDENT}[ \t]*&[ \t]*0[xX]([Ff]800|7[Ee]0)[ \t]*\)+[ \t]*>>[ \t]*([38])[ \t]*\)*[ \t]*;"
+    ));
+    let body = part.body();
+    let mut counts = BTreeMap::new();
+    for found in assignment.find_all(body) {
+        let local = group(body, &found, 1).to_vec();
+        let bits = if group(body, &found, 2)[0].eq_ignore_ascii_case(&'f') {
+            0xf800
+        } else {
+            0x7e0
+        };
+        if (bits == 0xf800 && group(body, &found, 3) == ['8'])
+            || (bits == 0x7e0 && group(body, &found, 3) == ['3'])
+        {
+            *counts.entry((local, bits)).or_default() += 1;
+        }
+    }
+    counts
+}
+
+// A halfword can also contain a byte coordinate scaled in fixed-point.
+fn scaled_byte_stores(rows: &[Row]) -> BTreeMap<usize, usize> {
+    let candidate: Vec<_> = rows
+        .iter()
+        .map(|row| row.2.as_slice())
+        .filter(|i| !i.is_empty())
+        .collect();
+    let stores = re(r"sh (\$\w+), .+\Z");
+    let shift = re(r"sll (\$\w+), \$\w+, (?:0x)?4\Z");
+    let dest = re(r"([a-z0-9]+) (\$\w+),");
+    let barrier = re(r"^(?:b\w*|j\w*)\b");
+    let mut evidence = BTreeMap::<usize, (usize, usize)>::new();
+    for (at, line) in candidate.iter().enumerate() {
+        let Some((Width::Half, op, offset)) = spill(line) else {
+            continue;
+        };
+        if op != ['s', 'h'] {
+            continue;
+        }
+        let Some(store) = stores.match_at(line, 0) else {
+            continue;
+        };
+        let written = group(line, &store, 1);
+        let pair = evidence.entry(offset).or_default();
+        pair.0 += 1;
+        for prev in candidate[at.saturating_sub(5)..at].iter().rev() {
+            if barrier.match_at(prev, 0).is_some() {
+                break;
+            }
+            let Some(operation) = dest.match_at(prev, 0) else {
+                continue;
+            };
+            let opcode = group(prev, &operation, 1);
+            if [cs("sb"), cs("sh"), cs("sw")]
+                .iter()
+                .any(|store| store == opcode)
+            {
+                continue;
+            }
+            if group(prev, &operation, 2) != written {
+                continue;
+            }
+            if shift.match_at(prev, 0).is_some() {
+                pair.1 += 1;
+            }
+            break;
+        }
+    }
+    evidence
+        .into_iter()
+        .filter_map(|(offset, (all, scaled))| {
+            (all >= 3 && all == scaled).then_some((offset, scaled))
+        })
+        .collect()
+}
+
+fn scaled_byte_assignments(source: &[char], name: &[char]) -> BTreeMap<Text, usize> {
+    let Some(part) = view(source, name) else {
+        return BTreeMap::new();
+    };
+    let assignment = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id})[ \t]*=[ \t]*(?:",
+            r"\(+[ \t]*{id}[ \t]*&[ \t]*0[xX][Ff][Ff][ \t]*\)",
+            r"|M2C_FIELD\([ \t]*{id}[ \t]*,[ \t]*u8[ \t]*\*[ \t]*,[ \t]*[0-9]+[ \t]*\)",
+            r")[ \t]*\*[ \t]*0[xX]10[ \t]*\)*[ \t]*;"
+        ),
+        id = IDENT,
+    ));
+    let body = part.body();
+    let mut counts = BTreeMap::new();
+    for found in assignment.find_all(body) {
+        *counts.entry(group(body, &found, 1).to_vec()).or_default() += 1;
+    }
+    counts
 }
 
 /// Propose one mixed-width declaration exchange per candidate, then let the judge rank them.
@@ -181,27 +365,69 @@ pub fn variants(
             }
         }
     }
-    if pairs.is_empty() {
+    let packed = packed_halfword_producers(rows);
+    let scaled = scaled_byte_stores(rows);
+    if pairs.is_empty() && packed.is_empty() && scaled.is_empty() {
         return Vec::new();
     }
-    let declarations = declarations(source, name, header);
-    pairs
+    let (declarations, unlabelled) = declarations(source, name, header);
+    let mut exchanges = BTreeSet::new();
+    for (word, narrow_width, narrow) in pairs {
+        if let (Some(Some(first)), Some(Some(second))) = (
+            declarations.get(&(Width::Word, word)),
+            declarations.get(&(narrow_width, narrow)),
+        ) {
+            exchanges.insert((*first, *second));
+        }
+    }
+    if !packed.is_empty() && !unlabelled.is_empty() {
+        let assignments = packed_local_assignments(source, name);
+        for (&(width, word), &current) in &relocations {
+            if width != Width::Word || word == current {
+                continue;
+            }
+            if let (Some(Some(first)), Some((bits, count))) = (
+                declarations.get(&(Width::Word, word)),
+                word.checked_add(2).and_then(|o| packed.get(&o)),
+            ) {
+                for (local, second) in &unlabelled {
+                    if assignments.get(&(local.clone(), *bits)) == Some(count) {
+                        exchanges.insert((*first, *second));
+                    }
+                }
+            }
+        }
+    }
+    if !scaled.is_empty() && !unlabelled.is_empty() {
+        let assignments = scaled_byte_assignments(source, name);
+        for (&(width, target), &current) in &relocations {
+            if width != Width::Half || target == current {
+                continue;
+            }
+            if let (Some(Some(first)), Some(count)) = (
+                declarations.get(&(Width::Half, target)),
+                scaled.get(&target),
+            ) {
+                for (local, second) in &unlabelled {
+                    if assignments.get(local) == Some(count) {
+                        exchanges.insert((*first, *second));
+                    }
+                }
+            }
+        }
+    }
+    exchanges
         .into_iter()
-        .filter_map(|(word, narrow_width, narrow)| {
-            let (a, b) = declarations.get(&(Width::Word, word)).copied().flatten()?;
-            let (c, d) = declarations
-                .get(&(narrow_width, narrow))
-                .copied()
-                .flatten()?;
-            Some((
+        .take(12)
+        .map(|((a, b), (c, d))| {
+            (
                 cs(FAMILY),
                 edit(
                     source,
                     &[(a, b, source[c..d].to_vec()), (c, d, source[a..b].to_vec())],
                 ),
-            ))
+            )
         })
-        .take(8)
         .collect()
 }
 
@@ -264,6 +490,74 @@ mod tests {
             );
             4
         ]);
+        assert_eq!(
+            variants(&source, &cs("f"), &rows, &[]),
+            vec![(cs(FAMILY), expected)]
+        );
+    }
+
+    #[test]
+    fn exchanges_a_named_single_field_spill_record() {
+        let source = cs("void f(void) {\ns32 sp44;\nstruct { u8 value; } sp5FSaved;\nuse(sp44, sp5FSaved.value);\n}");
+        let expected = cs("void f(void) {\nstruct { u8 value; } sp5FSaved;\ns32 sp44;\nuse(sp44, sp5FSaved.value);\n}");
+        let mut rows = example_rows();
+        rows.truncate(4);
+        rows.extend(vec![
+            (
+                cs("s"),
+                cs("lbu $t0, 0x5f($sp)"),
+                cs("lbu $t0, 0x47($sp)")
+            );
+            4
+        ]);
+        assert_eq!(
+            variants(&source, &cs("f"), &rows, &[]),
+            vec![(cs(FAMILY), expected)]
+        );
+        let multi = cs("void f(void) {\ns32 sp44;\nstruct { u8 value; u8 other; } sp5FSaved;\nuse(sp44, sp5FSaved.value);\n}");
+        assert!(variants(&multi, &cs("f"), &rows, &[]).is_empty());
+    }
+
+    #[test]
+    fn matches_an_unnamed_halfword_by_its_repeated_packed_producer() {
+        let header = "void f(u16 packed) {\n";
+        let body = "red = ((u32) (packed & 0xF800) >> 8);\n".repeat(3) + "use(red, sp44);\n}";
+        let source = cs(&format!("{header}s32 sp44;\nu16 red;\n{body}"));
+        let expected = cs(&format!("{header}u16 red;\ns32 sp44;\n{body}"));
+        let mut rows = example_rows();
+        rows.truncate(4);
+        let producer = [
+            (cs(">"), vec![], cs("andi $t0, $t1, 0xf800")),
+            (cs(">"), vec![], cs("srl $t0, $t0, 8")),
+            (cs(">"), vec![], cs("sh $t0, 0x46($sp)")),
+        ];
+        for _ in 0..3 {
+            rows.extend(producer.clone());
+        }
+        assert_eq!(
+            variants(&source, &cs("f"), &rows, &[]),
+            vec![(cs(FAMILY), expected)]
+        );
+        rows.push((cs(">"), vec![], cs("sh $t2, 0x46($sp)")));
+        assert!(variants(&source, &cs("f"), &rows, &[]).is_empty());
+    }
+
+    #[test]
+    fn matches_a_halfword_exchange_by_its_repeated_scaled_byte_producer() {
+        let body =
+            "coordinate = ((input & 0xFF) * 0x10);\n".repeat(3) + "use(sp46, coordinate);\n}";
+        let source = cs(&format!(
+            "void f(u16 input) {{\nu16 sp46;\ns16 coordinate;\n{body}"
+        ));
+        let expected = cs(&format!(
+            "void f(u16 input) {{\ns16 coordinate;\nu16 sp46;\n{body}"
+        ));
+        let group = [
+            (cs(">"), vec![], cs("sll $t0, $t1, 4")),
+            (cs(">"), vec![], cs("sh $t0, 0x46($sp)")),
+            (cs("s"), cs("sh $t2, 0x46($sp)"), cs("sh $t2, 0x5e($sp)")),
+        ];
+        let rows = [group.clone(), group.clone(), group].concat();
         assert_eq!(
             variants(&source, &cs("f"), &rows, &[]),
             vec![(cs(FAMILY), expected)]
