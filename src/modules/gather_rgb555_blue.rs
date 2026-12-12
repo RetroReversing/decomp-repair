@@ -122,7 +122,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
 
-    let mut batches: BTreeMap<usize, Vec<Edit>> = BTreeMap::new();
+    let mut batches: BTreeMap<(bool, usize), Vec<Edit>> = BTreeMap::new();
     for start in finditer(&first_texture, clean, function.opening + 1, function.end) {
         let start_at = span(&start, 0).0;
         let mut at = span(&start, 0).1;
@@ -182,12 +182,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 continue;
             };
             let (lo, hi) = blue.bounds;
-            let destination = green.bounds.1;
-            if lo != destination {
-                batches.entry(ordinal).or_default().extend([
-                    (destination, destination, source[lo..hi].to_vec()),
-                    (lo, hi, vec![]),
-                ]);
+            for (before_green, destination) in [(false, green.bounds.1), (true, green.bounds.0)] {
+                if lo != destination {
+                    batches.entry((before_green, ordinal)).or_default().extend([
+                        (destination, destination, source[lo..hi].to_vec()),
+                        (lo, hi, vec![]),
+                    ]);
+                }
             }
         }
     }
@@ -238,7 +239,7 @@ mod tests {
         let branch = &SEED[SEED.find("if (variant)").unwrap()..SEED.len() - 1];
         let source = SEED.strip_suffix('}').unwrap().to_string() + branch + "}";
         let output = variants(&cs(&source), &cs("draw"), &cs(TYPES));
-        assert_eq!(output.len(), 2);
+        assert_eq!(output.len(), 4);
         let second = spell(&output[1].1);
         assert_eq!(
             second
@@ -252,6 +253,19 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    #[test]
+    fn also_tests_blue_between_red_and_green_when_other_decodes_are_already_adjacent() {
+        let after = "c = (left & 0x1F) * 8;\n";
+        let green = "b = (u16) ((u32) (left & 0x7E0) >> 3);\n";
+        let source = SEED
+            .replace(after, "")
+            .replace(green, &format!("{green}{after}"));
+        let output = variants(&cs(&source), &cs("draw"), &cs(TYPES));
+        assert!(output
+            .iter()
+            .any(|(_, candidate)| spell(candidate).contains(&format!("{after}{green}"))));
     }
 
     #[test]
