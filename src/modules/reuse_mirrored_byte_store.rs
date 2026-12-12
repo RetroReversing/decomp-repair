@@ -89,6 +89,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let jumps = finditer(&branches, clean, part.opening + 1, part.end);
     let case = re(r"\b(?:case\s+[^;{}:]+|default)\s*:");
     let mut output = Vec::new();
+    let mut by_run = Vec::new();
 
     for (owner, field, local) in triples {
         if !declares(
@@ -124,6 +125,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ));
         let output_vertex = re_m(&format!(r"^[ \t]*{IDENT}->ba[ \t]*="));
         let mut bins: BTreeMap<usize, Vec<Edit>> = BTreeMap::new();
+        let mut halves: BTreeMap<(usize, bool), Vec<Edit>> = BTreeMap::new();
         let mut all = Vec::new();
 
         for branch in &conditionals {
@@ -220,12 +222,24 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             {
                 continue;
             }
-            let count = finditer(&output_vertex, clean, join, end - 1).len();
+            let vertex_stores = finditer(&output_vertex, clean, join, end - 1);
+            let count = vertex_stores.len();
             let edits: Vec<_> = reads
                 .into_iter()
                 .map(|(lo, hi)| (lo, hi, cs(&member)))
                 .collect();
             all.extend(edits.iter().cloned());
+            if count >= 4 && count % 2 == 0 {
+                // First prove all reads. Then try changing just one pass of
+                // a pair of vertex runs, in arms that emit the same count.
+                let middle = span(&vertex_stores[count / 2], 0).0;
+                for edit in &edits {
+                    halves
+                        .entry((count, edit.0 >= middle))
+                        .or_default()
+                        .push(edit.clone());
+                }
+            }
             bins.entry(count).or_default().extend(edits);
         }
 
@@ -237,9 +251,27 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     .take(3)
                     .map(|writes| (cs(FAMILY), edit(source, writes))),
             );
+            for ((count, _), reads) in halves {
+                let writes = &bins[&count];
+                if reads.len() >= writes.len() || by_run.len() >= 8 {
+                    continue;
+                }
+                let child = edit(source, &reads);
+                if !by_run.iter().any(|(_, earlier)| *earlier == child) {
+                    by_run.push((cs(FAMILY), child));
+                }
+            }
             if output.len() >= 8 {
                 break;
             }
+        }
+    }
+    for (_, child) in by_run {
+        if output.len() >= 8 {
+            break;
+        }
+        if !output.iter().any(|(_, earlier)| *earlier == child) {
+            output.push((cs(FAMILY), child));
         }
     }
     output
@@ -289,6 +321,24 @@ mod tests {
         let rendered = text(&variants[0].1);
         assert!(rendered.contains("out->ba = (s16) (saved.value + blue)"));
         assert!(rendered.contains("second->ba = (s16) (saved.value + fadedBlue)"));
+    }
+
+    #[test]
+    fn tries_each_vertex_run_independently() {
+        let paired = SOURCE
+            .replace(
+                "    if (fogged())",
+                "    out2->ba = (s16) (1 + blue);\n    if (fogged())",
+            )
+            .replace(
+                "    second->ba",
+                "    second2->ba = (s16) (1 + fadedBlue);\n    second->ba",
+            );
+        let children = variants(&cs(&paired), &cs("draw"), &[]);
+        let first = paired.replace("alpha + blue", "saved.value + blue");
+        let second = paired.replace("alpha + fadedBlue", "saved.value + fadedBlue");
+        assert!(children.iter().any(|(_, child)| *child == cs(&first)));
+        assert!(children.iter().any(|(_, child)| *child == cs(&second)));
     }
 
     #[test]
