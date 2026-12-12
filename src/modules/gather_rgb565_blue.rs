@@ -1,4 +1,4 @@
-//! Gather the blue decode beside red and green from the same packed RGB555 word.
+//! Gather the blue decode beside red and green from the same packed RGB565 word.
 use super::c_scan::enclosing_block;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, view, IDENT};
@@ -6,13 +6,14 @@ use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
-const FAMILY: &str = "gather_rgb555_blue";
-const RED_FAMILY: &str = "stage_rgb555_red_across_texture";
+const FAMILY: &str = "gather_rgb565_blue";
+const RED_FAMILY: &str = "stage_rgb565_red_across_texture";
+const GREEN_FAMILY: &str = "stage_rgb565_green_before_neighbor";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, RED_FAMILY],
+    families: &[FAMILY, RED_FAMILY, GREEN_FAMILY],
     needs: &["source", "name", "header"],
     order: 115,
     lanes: &["beam", "local"],
@@ -139,6 +140,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         id = IDENT,
     ));
     let mut early_red_edits = Vec::new();
+    let mut early_green_edits = Vec::new();
     let mut batches: BTreeMap<(bool, usize), Vec<Edit>> = BTreeMap::new();
     for start in finditer(&first_texture, clean, function.opening + 1, function.end) {
         let start_at = span(&start, 0).0;
@@ -224,15 +226,54 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
 
+        // A neighboring red can already be staged between green and blue.
+        // Try decoding its green before that triplet so both inputs stay live.
+        for window in block.windows(5) {
+            let [red, green, neighbor_red, blue, neighbor_green] = window else {
+                unreachable!()
+            };
+            if red.channel == Channel::Red
+                && green.channel == Channel::Green
+                && blue.channel == Channel::Blue
+                && red.word == green.word
+                && red.word == blue.word
+                && neighbor_red.channel == Channel::Red
+                && neighbor_green.channel == Channel::Green
+                && neighbor_red.word == neighbor_green.word
+                && neighbor_red.word != red.word
+            {
+                let anchor = red.bounds.0;
+                let (lo, hi) = neighbor_green.bounds;
+                early_green_edits
+                    .extend([(anchor, anchor, source[lo..hi].to_vec()), (lo, hi, vec![])]);
+            }
+        }
+
         let mut ordinal = 0;
         for (index, pair) in block.windows(2).enumerate() {
-            let (red, green) = (&pair[0], &pair[1]);
-            if red.channel != Channel::Red
-                || green.channel != Channel::Green
-                || green.word != red.word
-            {
+            let (red, next) = (&pair[0], &pair[1]);
+            if red.channel != Channel::Red || next.word != red.word {
                 continue;
             }
+            if next.channel == Channel::Blue {
+                if let Some(green) = block
+                    .get(index + 2)
+                    .filter(|green| green.channel == Channel::Green && green.word == red.word)
+                {
+                    ordinal += 1;
+                    let (lo, hi) = next.bounds;
+                    let destination = green.bounds.1;
+                    batches.entry((false, ordinal)).or_default().extend([
+                        (destination, destination, source[lo..hi].to_vec()),
+                        (lo, hi, vec![]),
+                    ]);
+                }
+                continue;
+            }
+            if next.channel != Channel::Green {
+                continue;
+            }
+            let green = next;
             ordinal += 1;
             let Some(blue) = block[index + 2..]
                 .iter()
@@ -258,12 +299,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     if !early_red_edits.is_empty() {
         proposals.push((cs(RED_FAMILY), edit(source, &early_red_edits)));
     }
+    if !early_green_edits.is_empty() {
+        proposals.push((cs(GREEN_FAMILY), edit(source, &early_green_edits)));
+    }
     proposals
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     use super::fmt::{list, s, text, tuple};
-    if name != "gather_rgb555_blue.variants" {
+    if name != "gather_rgb565_blue.variants" {
         return None;
     }
     let [source, name, header] = args else {
@@ -355,6 +399,50 @@ mod tests {
         assert!(variants(&cs(&intervening_use), &cs("draw"), &cs(&header))
             .iter()
             .all(|(family, _)| *family != cs(RED_FAMILY)));
+    }
+
+    #[test]
+    fn can_advance_the_green_of_an_already_staged_neighbor() {
+        let source = SEED
+            .replace(
+                "u16 a;",
+                "u16 a;\nu16 third;\nu16 thirdRed;\nu16 thirdGreen;",
+            )
+            .replace(
+                "c = (left & 0x1F) * 8;\nf = (right & 0x1F) * 8;",
+                concat!(
+                    "thirdRed = ((u32) (third & 0xF800) >> 8);\n",
+                    "f = (right & 0x1F) * 8;\n",
+                    "thirdGreen = ((u32) (third & 0x7E0) >> 3);\n",
+                    "c = (left & 0x1F) * 8;",
+                ),
+            );
+        let output = variants(&cs(&source), &cs("draw"), &cs(TYPES));
+        let green = output
+            .iter()
+            .find(|(family, _)| *family == cs(GREEN_FAMILY))
+            .unwrap();
+        assert!(spell(&green.1).contains("thirdGreen = ((u32) (third & 0x7E0) >> 3);\nd ="));
+        let unsafe_source = source.replace(
+            "f = (right & 0x1F) * 8;",
+            "consume(thirdGreen);\nf = (right & 0x1F) * 8;",
+        );
+        assert!(!variants(&cs(&unsafe_source), &cs("draw"), &cs(TYPES))
+            .iter()
+            .any(|(family, _)| *family == cs(GREEN_FAMILY)));
+    }
+
+    #[test]
+    fn restores_the_later_blue_placement_when_blue_already_precedes_green() {
+        let blue = "c = (left & 0x1F) * 8;\n";
+        let green = "b = (u16) ((u32) (left & 0x7E0) >> 3);\n";
+        let seed = SEED
+            .replace(blue, "")
+            .replace(green, &format!("{blue}{green}"));
+        let output = variants(&cs(&seed), &cs("draw"), &cs(TYPES));
+        assert!(output
+            .iter()
+            .any(|(_, source)| spell(source).contains(&format!("{green}{blue}"))));
     }
 
     #[test]
