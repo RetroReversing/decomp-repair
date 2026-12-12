@@ -90,7 +90,8 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     if name != "stage_guarded_halfword_index.variants" {
         return None;
     }
-    Some(list(&variants(&cs(args[0]), &cs(args[1])), |(family, source)| tuple(&[s(family), s(source)])))
+    let [source, function] = args else { return None };
+    Some(list(&variants(&text(source), &text(function)), |(family, source)| tuple(&[s(family), s(source)])))
 }
 
 #[cfg(test)]
@@ -110,6 +111,13 @@ use(*(u16 *)(offset + palette));
 }
 }
 }";
+
+    #[test]
+    fn encoded_registry_arguments_offer_the_repair() {
+        use super::super::fmt::wire;
+        let output = dispatch("stage_guarded_halfword_index.variants", &[&wire(SOURCE), &wire("draw")]);
+        assert!(output.is_some_and(|answer| answer != "[]"));
+    }
 
     #[test]
     fn extracts_the_index_before_the_count_guard() {
