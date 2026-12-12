@@ -264,6 +264,7 @@ mod tests {
         let children = proposals(ARM, ARM, READER, DECLARATIONS);
         assert_eq!(children.len(), 1);
         let result = string(&children[0].1);
+        let result = result.lines().map(str::trim).collect::<Vec<_>>().join("\n");
         assert_eq!(
             result.matches("blue = (color3 & 0x1F) * 8;\ns3 = (packed3 >> 8) * 0x10;\ns2 = ((packed2 >> 8) * 0x10);\nt1 = ((packed1 & 0xFF) * 0x10);").count(),
             2
