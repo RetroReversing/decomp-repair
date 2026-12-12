@@ -19,7 +19,9 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "->fields.indices[2]") || !contains(source, "->packed") {
+    if !contains(source, "->fields.indices[2]")
+        || !(contains(source, "->packed") || contains(source, "->parts.left < 0x141"))
+    {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -37,6 +39,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     ));
     let cull = re_m(&format!(
         r"^[ \t]*if \(\({IDENT}\([^\r\n;]*\) > 0\) && [^\r\n;]+\{{\r?\n"
+    ));
+    let screen_bounds = re_m(r"^[ \t]*if \([^\r\n;]+\{\r?\n");
+    let depth_bounds = re_m(&format!(
+        r"^[ \t]*if \(\({IDENT} < {IDENT}\) && \({IDENT} < {IDENT}\)\) \{{\r?\n"
     ));
     let text = |chars: &[char]| chars.iter().collect::<String>();
     let scope_end = |position| {
@@ -77,13 +83,28 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
 
         let gates = finditer(&cull, clean, initialized, end);
-        let Some(gate) = gates
+        let boundary = gates
             .iter()
             .find(|gate| text(group(clean, gate, 0)).matches("->packed").count() == 3)
-        else {
+            .map(|gate| span(gate, 0))
+            .or_else(|| {
+                let gates = finditer(&screen_bounds, clean, initialized, end);
+                let screen = gates.iter().find(|gate| {
+                    let test = text(group(clean, gate, 0));
+                    test.matches("->parts.left < 0x141").count() == 3
+                        && test.matches(".parts.top < 0xF1").count() == 3
+                })?;
+                let after_screen = span(screen, 0).1;
+                let tests = finditer(&depth_bounds, clean, after_screen, end);
+                let depth = tests.first()?;
+                if scope_end(span(depth, 0).0) != scope_end(after_screen) {
+                    return None;
+                }
+                Some((span(screen, 0).0, span(depth, 0).1))
+            });
+        let Some((guard, accepted)) = boundary else {
             continue;
         };
-        let (guard, accepted) = span(gate, 0);
         let field = re(&format!(
             r"\b{alias}(?=->fields\.(?:indices|texture)\[[012]\])"
         ));
@@ -173,5 +194,27 @@ mod tests {
         ] {
             assert!(propose(&bad).is_empty());
         }
+    }
+
+    #[test]
+    fn keeps_early_index_reads_when_the_cull_uses_screen_and_depth_bounds() {
+        let source = FUNCTION.replace(
+            "if ((visible(a->packed, b->packed, c->packed) > 0) && keep) {\n",
+            concat!(
+                "if ((p->parts.left < 0x141 || q->parts.left < 0x141 || r->parts.left < 0x141) && ",
+                "(p->screen.parts.top < 0xF1 || q->screen.parts.top < 0xF1 || r->screen.parts.top < 0xF1)) {\n",
+                "if ((near < maximum) && (minimum < far)) {\n",
+            ),
+        ).replace("base += 12;", "}\nbase += 12;");
+        let result = propose(&source);
+        assert_eq!(result.len(), 1);
+        let text: String = result[0].1.iter().collect();
+        assert!(text.contains("a = alias->fields.indices[2];"));
+        assert!(text.contains("x = ((Face *)base)->fields.texture[2];"));
+        assert!(propose(&source.replace("minimum < far", "minimum > far")).is_empty());
+        assert!(propose(
+            &source.replace("r->screen.parts.top < 0xF1", "r->screen.parts.top < 0xEF")
+        )
+        .is_empty());
     }
 }
