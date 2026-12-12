@@ -19,7 +19,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "& 0xFF") || !contains(source, "->t = ") {
+    if !contains(source, "& 0xFF") && !contains(source, "M2C_FIELD") {
         return vec![];
     }
     let Some(part) = view(source, name) else {
@@ -44,26 +44,69 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let declaration = re_m(&format!(r"^[ \t]*(s16)[ \t]+({IDENT})[ \t]*;[ \t]*\r?$"));
     let macros = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
     let macro_definitions = finditer(&macros, &context, 0, context.len());
+    let field_macro = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+\bM2C_FIELD\b");
+    let field_override = finditer(&field_macro, &context, 0, context.len())
+        .iter()
+        .any(|hit| {
+            let start = span(hit, 0).0;
+            let end = context[start..]
+                .iter()
+                .position(|&ch| ch == '\n')
+                .map_or(context.len(), |p| start + p);
+            let compact: String = context[start..end]
+                .iter()
+                .filter(|ch| !ch.is_whitespace())
+                .collect();
+            compact != "#defineM2C_FIELD(expr,type_ptr,offset)(*(type_ptr)((s8*)(expr)+(offset)))"
+        });
+    let byte_type_ok = scalar(&cs("u8"), &context, Some(&arch), &[]) == Some((8, false));
     let mut out = Vec::new();
     for decl in finditer(&declaration, clean, part.opening, part.end) {
         let local: String = group(clean, &decl, 2).iter().collect();
         let token = re(&format!(r"\b{local}\b"));
         let reads = re_m(&format!(
-            r"^[ \t]*{IDENT}->[st] = \(s16\) ({local});[ \t]*\r?$"
+            r"^[ \t]*({IDENT})->[st] = (\(s16\) )?({local});[ \t]*\r?$"
         ));
-        let writes = re_m(&format!(
-            r"^[ \t]*({local}) = \(\({IDENT} & 0xFF\) \* (?:0x10|16)\);[ \t]*\r?$"
-        ));
+        let masked = format!(r"\(\({IDENT} & 0xFF\) \* (?:0x10|16)\)");
+        let byte_load =
+            format!(r"M2C_FIELD\({IDENT}, u8 \*, (?:[0-9]+|0x[0-9a-fA-F]+)\) \* (?:0x10|16)");
+        // The app supplies M2C_FIELD when the context has no replacement.
+        let written_value = if byte_type_ok && !field_override {
+            format!(r"(?:{masked}|{byte_load})")
+        } else {
+            masked
+        };
+        let writes = re_m(&format!(r"^[ \t]*({local}) = {written_value};[ \t]*\r?$"));
         let mentions = finditer(&token, clean, part.opening, part.end);
         let loads = finditer(&writes, clean, part.opening, part.end);
         // Each definition lies in 0..4080. Any other use could observe the wider
-        // object, so require the explicit halfword store at every read.
+        // object, so require a halfword store at every read.
         if loads.len() < 2 {
             continue;
         }
         let stores = finditer(&reads, clean, part.opening, part.end);
         if stores.len() != loads.len()
             || mentions.len() != 1 + loads.len() + stores.len()
+            || stores.iter().any(|hit| {
+                if hit[4].is_some() {
+                    return false;
+                }
+                let cursor: String = group(clean, hit, 1).iter().collect();
+                let pointer = re_m(&format!(r"^[ \t]*extern[ \t]+({IDENT})[ \t]*\*[ \t]*{cursor};"));
+                let Some(declaration) = pointer.search(&context, 0) else {
+                    return true;
+                };
+                let kind: String = group(&context, &declaration, 1).iter().collect();
+                let layout = re(&format!(
+                    concat!(
+                        r"\btypedef\s+struct\s*\{{\s*s16\s+x\s*,\s*y\s*,\s*z\s*;\s*",
+                        r"[su]16\s+{id}\s*;\s*s16\s+s\s*,\s*t\s*,\s*rg\s*,\s*ba\s*;\s*\}}\s*{kind}\s*;"
+                    ),
+                    id = IDENT,
+                    kind = kind,
+                ));
+                layout.search(&context, 0).is_none()
+            })
             || macro_definitions
                 .iter()
                 .any(|m| token.search(group(&context, m, 0), 0).is_some())
@@ -111,6 +154,29 @@ mod tests {
             variants(&cs(FUNCTION), &cs("f"), &cs(HEADER)),
             vec![(cs(FAMILY), cs(&expected))]
         );
+    }
+
+    #[test]
+    fn accepts_unsigned_byte_reads_and_proven_member_types() {
+        let body = format!(
+            "extern Vertex *out;\n{}",
+            FUNCTION
+                .replace("((a & 0xFF) * 0x10)", "M2C_FIELD(coords, u8 *, 0) * 0x10")
+                .replace("((b & 0xFF) * 0x10)", "M2C_FIELD(coords, u8 *, 0) * 0x10")
+                .replace("(s16) texture", "texture")
+        );
+        let header = format!(
+            "{HEADER}typedef unsigned char u8;\ntypedef struct {{ s16 x, y, z; u16 flag; s16 s, t, rg, ba; }} Vertex;"
+        );
+        let expected = body.replace("s16 texture;", "s32 texture;");
+        assert_eq!(
+            variants(&cs(&body), &cs("f"), &cs(&header)),
+            vec![(cs(FAMILY), cs(&expected))]
+        );
+        let overridden = format!("{header}\n#define M2C_FIELD(a,b,c) 65536");
+        assert!(variants(&cs(&body), &cs("f"), &cs(&overridden)).is_empty());
+        let wide = header.replace("s16 s, t, rg, ba;", "s32 s, t, rg, ba;");
+        assert!(variants(&cs(&body), &cs("f"), &cs(&wide)).is_empty());
     }
 
     #[test]
