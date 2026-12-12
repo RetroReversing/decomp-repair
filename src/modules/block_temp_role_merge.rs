@@ -51,8 +51,31 @@ fn open_of(clean: &[char], at: usize, lo: usize) -> Option<usize> {
     None
 }
 
+/// The variable `name`, never a member of that name (`tex->clut`, `p.clut`): a member read is not a use of the local,
+/// and renaming it would rename the member.
 fn word(name: &[char]) -> Regex {
-    re(&format!(r"\b{}\b", esc(name)))
+    re(&format!(r"(?<!->)(?<!\.)\b{}\b", esc(name)))
+}
+
+/// The width of an integer type spelling, for a survivor of the other signedness (`u16 tpage` into `s16 ta`).
+fn width(t: &[char]) -> Option<u8> {
+    let t = st(t);
+    let last = t.split_whitespace().last()?;
+    Some(match last {
+        "u8" | "s8" | "char" => 1,
+        "u16" | "s16" | "short" => 2,
+        "u32" | "s32" | "int" => 4,
+        _ => return None,
+    })
+}
+
+/// Pass 0 takes a survivor of the temporary's own type; pass 1 one of the same width and the other signedness, whose
+/// children follow (a 643-instruction N64 renderer's `u16 tpage` had to become its function-level `s16 ta`).
+fn fits(pass: usize, stype: &[char], ttype: &[char]) -> bool {
+    if pass == 0 {
+        return stype == ttype;
+    }
+    stype != ttype && width(stype).is_some() && width(stype) == width(ttype)
 }
 
 fn loops(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize)> {
@@ -177,8 +200,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 if !first_is_assignment(rest, &var) || vw.search(rest, 0).is_none() {
                     return;
                 }
-                for (stype, survivor) in &survivors {
-                    if *stype != ttype || *survivor == var || word(survivor).search(slice(clean, opening, closing), 0).is_some() {
+                for (_, survivor) in [0, 1].iter().flat_map(|&p| { let ttype = &ttype; survivors.iter().filter(move |(t, _)| fits(p, t, ttype)) }) {
+                    if *survivor == var || word(survivor).search(slice(clean, opening, closing), 0).is_some() {
                         continue;
                     }
                     if !around_ok(survivor) {
@@ -195,8 +218,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 at = d[1].unwrap();
                 later.push(d);
             }
-            for (stype, survivor) in &survivors {
-                if *stype != ttype || *survivor == var {
+            for (_, survivor) in [0, 1].iter().flat_map(|&p| { let ttype = &ttype; survivors.iter().filter(move |(t, _)| fits(p, t, ttype)) }) {
+                if *survivor == var {
                     continue;
                 }
                 if word(survivor).search(slice(clean, opening, closing), 0).is_some() || !around_ok(survivor) {
@@ -263,5 +286,38 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "block_temp_role_merge.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&cs(f)), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn children(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).iter().map(|(_, t)| st(t)).collect()
+    }
+
+    const HEAD: &str = "typedef struct { s16 id; s16 clut; } Tex;\n";
+
+    #[test]
+    fn a_member_of_the_same_name_is_not_a_use() {
+        let source = format!(
+            "{HEAD}void f(Tex *tex, s16 *out) {{\n    s16 tb;\n    if (out) {{\n        s16 clut;\n        if (tex->clut != 0) clut = tex->clut; else clut = 4;\n        out[0] = clut;\n    }}\n    tb = out[1];\n    out[2] = tb;\n}}\n"
+        );
+        let out = children(&source);
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("if (tex->clut != 0) tb = tex->clut; else tb = 4;\n        out[0] = tb;"));
+    }
+
+    #[test]
+    fn the_other_signedness_of_one_width_comes_after_the_own_type() {
+        let source = "void f(s16 *out) {\n    s16 ta;\n    u16 tu;\n    if (out) {\n        u16 tpage;\n        tpage = out[3] / 16;\n        out[0] = tpage;\n    }\n    ta = out[1];\n    tu = out[2];\n    out[4] = ta + tu;\n}\n";
+        let out = children(source);
+        assert_eq!(out.len(), 2);
+        assert!(out[0].contains("tu = out[3] / 16;"));
+        assert!(out[1].contains("ta = out[3] / 16;"));
+        // A wider survivor is never offered.
+        let source = "void f(s16 *out) {\n    s32 w;\n    if (out) {\n        u16 tpage;\n        tpage = out[3];\n        out[0] = tpage;\n    }\n    w = out[1];\n    out[4] = w;\n}\n";
+        assert!(children(source).is_empty());
     }
 }
