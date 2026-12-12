@@ -1,16 +1,17 @@
 //! Read a byte from a record member that already carries the same value.
 use super::csource::blank;
 use super::integer_repair_support::{edit, integer, view, IDENT, NUMBER};
-use super::pattern_repairs::{close, finditer, group, re, re_m, span, Edit};
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "reuse_mirrored_byte_store";
+const INITIALIZE: &str = "initialize_mirrored_byte_first";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, INITIALIZE],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -91,6 +92,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut output = Vec::new();
     let mut by_run = Vec::new();
     let mut per_arm = Vec::new();
+    let mut literal_orders = Vec::new();
 
     for (owner, field, local) in triples {
         let narrow = declares(
@@ -175,6 +177,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let mut bins: BTreeMap<usize, Vec<Edit>> = BTreeMap::new();
         let mut halves: BTreeMap<(usize, bool), Vec<Edit>> = BTreeMap::new();
         let mut all = Vec::new();
+        let mut literals_by_count: BTreeMap<usize, Vec<Edit>> = BTreeMap::new();
 
         for branch in &conditionals {
             let (start, first) = span(branch, 0);
@@ -204,20 +207,18 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             };
             let then_prefix = straight_prefix(clean, first, then_end - 1);
             let else_prefix = straight_prefix(clean, second, join - 1);
-            let known_value = |from, to| {
-                writes
-                    .iter()
-                    .find(|m| {
-                        let (lo, hi) = span(m, 0);
-                        from <= lo && hi <= to
-                    })
-                    .and_then(|m| integer(group(clean, m, 2)))
-                    .filter(|v| (0..=255).contains(v))
+            let literal_pair = |from, to| {
+                writes.iter().find(|m| {
+                    let (lo, hi) = span(m, 0);
+                    from <= lo && hi <= to
+                }).and_then(|m| {
+                    integer(group(clean, m, 2)).filter(|v| (0..=255).contains(v)).map(|value| (m, value))
+                })
             };
-            let Some(initial) = known_value(first, then_prefix) else {
-                continue;
-            };
-            if known_value(second, else_prefix) != Some(initial) {
+            let (Some((then_literal, initial)), Some((else_literal, alternative))) = (
+                literal_pair(first, then_prefix), literal_pair(second, else_prefix),
+            ) else { continue };
+            if initial != alternative {
                 continue;
             }
 
@@ -242,6 +243,28 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     start <= lo && hi < end
                 })
                 .collect();
+            let vertex_stores = finditer(&output_vertex, clean, join, end - 1);
+            let count = vertex_stores.len();
+            if wide && count >= 4 && paired.iter().all(|write| byte_value(write)) {
+                // Each literal fits the byte field. Storing it there first
+                // and widening it into the scalar preserves both values.
+                let edits = [then_literal, else_literal].iter().filter_map(|site| {
+                    let (lo, hi) = span(site, 0);
+                    if contains(&source[lo..hi], "//") || contains(&source[lo..hi], "/*") {
+                        return None;
+                    }
+                    let indent: String = source[lo..hi].iter()
+                        .take_while(|&&ch| ch == ' ' || ch == '\t').collect();
+                    let literal = text(group(source, site, 2));
+                    Some((lo, hi, cs(&format!(
+                        "{indent}{member} = {};\n{indent}{local} = {member};",
+                        literal.trim()
+                    ))))
+                }).collect::<Vec<_>>();
+                if edits.len() == 2 {
+                    literals_by_count.entry(count).or_default().extend(edits);
+                }
+            }
             let reads: Vec<_> = finditer(&sink, clean, join, end - 1)
                 .iter()
                 .map(|m| span(m, 1))
@@ -271,8 +294,6 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             {
                 continue;
             }
-            let vertex_stores = finditer(&output_vertex, clean, join, end - 1);
-            let count = vertex_stores.len();
             let edits: Vec<_> = reads
                 .into_iter()
                 .map(|(lo, hi)| (lo, hi, cs(&member)))
@@ -304,6 +325,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             bins.entry(count).or_default().extend(edits);
         }
 
+        literal_orders.extend(literals_by_count.into_values().take(3)
+            .map(|changes| (cs(INITIALIZE), edit(source, &changes))));
         if !all.is_empty() {
             output.push((cs(FAMILY), edit(source, &all)));
             output.extend(
@@ -344,6 +367,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             output.push((cs(FAMILY), child));
         }
     }
+    output.extend(literal_orders.into_iter().take(8));
     output
 }
 
@@ -452,4 +476,20 @@ mod tests {
             assert!(variants(&cs(&source), &cs("draw"), &[]).is_empty());
         }
     }
+
+    #[test]
+    fn initializes_the_byte_before_widening_either_branch_default() {
+        let source = SOURCE.replace("u8 alpha;", "u32 alpha;")
+            .replace("alpha = fog[index];", "u8 *fogBytes = (u8 *)fog;\n        alpha = fogBytes[index];")
+            .replace("    if (fogged())", "    mid->ba = (s16) (alpha + blue);\n    if (fogged())")
+            .replace("    second->ba", "    last->ba = (s16) (alpha + blue);\n    second->ba");
+        let header = cs("typedef unsigned char u8;\ntypedef unsigned int u32;");
+        let children = variants(&cs(&source), &cs("draw"), &header);
+        let expected = source.replace("alpha = 0x98;\n        saved.value = alpha;", "saved.value = 0x98;\n        alpha = saved.value;");
+        assert!(children.iter().any(|(family, child)| *family == cs(INITIALIZE) && *child == cs(&expected)));
+        let outside_byte_range = source.replace("0x98", "0x100");
+        assert!(variants(&cs(&outside_byte_range), &cs("draw"), &header)
+            .iter().all(|(family, _)| *family != cs(INITIALIZE)));
+    }
+
 }
