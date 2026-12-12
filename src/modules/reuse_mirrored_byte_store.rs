@@ -7,11 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "reuse_mirrored_byte_store";
 const INITIALIZE: &str = "initialize_mirrored_byte_first";
+const RESTORE: &str = "initialize_mirrored_scalar_first";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INITIALIZE],
+    families: &[FAMILY, INITIALIZE, RESTORE],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -93,6 +94,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut by_run = Vec::new();
     let mut per_arm = Vec::new();
     let mut literal_orders = Vec::new();
+    let mut scalar_orders = Vec::new();
 
     for (owner, field, local) in triples {
         let narrow = declares(
@@ -168,6 +170,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             r"^[ \t]*({local})[ \t]*=[ \t]*([^;\n]+);[ \t]*\r?\n[ \t]*({owner})\.{field}[ \t]*=[ \t]*({local})[ \t]*;"
         ));
         let writes = finditer(&pair, clean, part.opening + 1, part.end);
+        let byte_first = re_m(&format!(
+            r"^[ \t]*{owner}\.{field}[ \t]*=[ \t]*({NUMBER});[ \t]*\r?\n[ \t]*{local}[ \t]*=[ \t]*{owner}\.{field}[ \t]*;"
+        ));
+        let byte_writes = if wide { finditer(&byte_first, clean, part.opening + 1, part.end) } else { vec![] };
         let local_word = re(&format!(r"\b{local}\b"));
         let owner_word = re(&format!(r"\b{owner}\b"));
         let sink = re_m(&format!(
@@ -215,6 +221,46 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     integer(group(clean, m, 2)).filter(|v| (0..=255).contains(v)).map(|value| (m, value))
                 })
             };
+            if !byte_writes.is_empty() && scalar_orders.len() < 8 {
+                let already_byte_first = |from, to| {
+                    byte_writes.iter().find(|m| {
+                        let (lo, hi) = span(m, 0);
+                        from <= lo && hi <= to
+                    }).and_then(|m| {
+                        integer(group(clean, m, 1)).filter(|v| (0..=255).contains(v)).map(|value| (m, value))
+                    })
+                };
+                let then_byte = already_byte_first(first, then_prefix);
+                let else_byte = already_byte_first(second, else_prefix);
+                let then_value = then_byte.as_ref().map(|(_, value)| *value)
+                    .or_else(|| literal_pair(first, then_prefix).map(|(_, value)| value));
+                let else_value = else_byte.as_ref().map(|(_, value)| *value)
+                    .or_else(|| literal_pair(second, else_prefix).map(|(_, value)| value));
+                if then_value.is_some() && then_value == else_value
+                    && finditer(&output_vertex, clean, join, end - 1).len() >= 4
+                {
+                    for (site, _) in [then_byte, else_byte].into_iter().flatten() {
+                        let (lo, hi) = span(site, 0);
+                        if contains(&source[lo..hi], "//") || contains(&source[lo..hi], "/*") {
+                            continue;
+                        }
+                        let indent: String = source[lo..hi].iter()
+                            .take_while(|&&ch| ch == ' ' || ch == '\t').collect();
+                        let literal = text(group(source, site, 1));
+                        let replacement = cs(&format!(
+                            "{indent}{local} = {};\n{indent}{member} = {local};",
+                            literal.trim()
+                        ));
+                        let child = edit(source, &[(lo, hi, replacement)]);
+                        if !scalar_orders.iter().any(|(_, earlier)| *earlier == child) {
+                            scalar_orders.push((cs(RESTORE), child));
+                        }
+                        if scalar_orders.len() >= 8 {
+                            break;
+                        }
+                    }
+                }
+            }
             let (Some((then_literal, initial)), Some((else_literal, alternative))) = (
                 literal_pair(first, then_prefix), literal_pair(second, else_prefix),
             ) else { continue };
@@ -368,6 +414,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     output.extend(literal_orders.into_iter().take(8));
+    output.extend(scalar_orders);
     output
 }
 
@@ -490,6 +537,23 @@ mod tests {
         let outside_byte_range = source.replace("0x98", "0x100");
         assert!(variants(&cs(&outside_byte_range), &cs("draw"), &header)
             .iter().all(|(family, _)| *family != cs(INITIALIZE)));
+    }
+
+
+    #[test]
+    fn lets_the_judge_reverse_one_branch_of_a_byte_first_default() {
+        let source = SOURCE.replace("u8 alpha;", "u32 alpha;")
+            .replace("alpha = 0x98;\n        saved.value = alpha;", "saved.value = 0x98;\n        alpha = saved.value;")
+            .replace("    if (fogged())", "    mid->ba = (s16) (alpha + blue);\n    if (fogged())")
+            .replace("    second->ba", "    last->ba = (s16) (alpha + blue);\n    second->ba");
+        let header = cs("typedef unsigned char u8;\ntypedef unsigned int u32;");
+        let candidates = variants(&cs(&source), &cs("draw"), &header);
+        let restored: Vec<_> = candidates.iter().filter(|(family, _)| *family == cs(RESTORE)).collect();
+        assert_eq!(restored.len(), 2);
+        for (_, child) in restored {
+            assert_eq!(text(child).matches("alpha = 0x98;").count(), 1);
+            assert_eq!(text(child).matches("saved.value = 0x98;").count(), 1);
+        }
     }
 
 }
