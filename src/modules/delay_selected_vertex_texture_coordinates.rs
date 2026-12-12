@@ -10,6 +10,14 @@ use std::collections::BTreeSet;
 type Text = Vec<char>;
 const FAMILY: &str = "delay_selected_vertex_texture_coordinates";
 
+#[derive(Clone, Copy)]
+enum Shape {
+    Quad,
+    Triangle,
+    OnePair,
+    TwoPairs,
+}
+
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
     families: &[FAMILY],
@@ -114,6 +122,17 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ),
         id = IDENT,
     ));
+    let two_texture_pairs = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = ({id})\[2\];\r?\n",
+            r"([ \t]*({id}) = \(\(\1 >> 8\) \* 0x10\);\r?\n)",
+            r"([ \t]*({id}) = \(\(\1 & 0xFF\) \* 0x10\);\r?\n)",
+            r"[ \t]*({id}) = \2\[1\];\r?\n",
+            r"([ \t]*({id}) = \(\(\7 >> 8\) \* 0x10\);\r?\n)",
+            r"([ \t]*({id}) = \(\(\7 & 0xFF\) \* 0x10\);\r?\n)"
+        ),
+        id = IDENT,
+    ));
     let word = re(&format!(r"\b{IDENT}\b"));
     let call = re(&format!(r"\b({IDENT})\s*\("));
     let statement = re_m(&format!(r"^[ \t]*({IDENT}) = ([^;{{}}\r\n]+);\r?\n"));
@@ -127,21 +146,25 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut result = Vec::new();
     let mut quad_edits = Vec::new();
     let mut quads = 0;
-    let quad_sites = finditer(&quad, clean, function.opening + 1, function.end)
-        .into_iter()
-        .map(|site| (site, 4));
-    let triangle_sites = finditer(&triangle, clean, function.opening + 1, function.end)
-        .into_iter()
-        .map(|site| (site, 3));
-    let pair_sites = finditer(&texture_pair, clean, function.opening + 1, function.end)
-        .into_iter()
-        .map(|site| (site, 2));
-    for (site, colors) in quad_sites.chain(triangle_sites).chain(pair_sites) {
-        let (protected, moves, remaining_source): (&[usize], &[usize], _) = match colors {
-            4 => (&[4, 5, 6, 8, 10, 12], &[11, 9, 7], Some(5)),
-            3 => (&[1, 5, 8, 4, 7, 11], &[3, 10, 6], None),
-            _ => (&[1, 3, 5], &[2, 4], None),
-        };
+    let shapes = [
+        (Shape::Quad, &quad),
+        (Shape::Triangle, &triangle),
+        (Shape::OnePair, &texture_pair),
+        (Shape::TwoPairs, &two_texture_pairs),
+    ];
+    let sites = shapes.iter().flat_map(|&(shape, pattern)| {
+        finditer(pattern, clean, function.opening + 1, function.end)
+            .into_iter()
+            .map(move |site| (site, shape))
+    });
+    for (site, shape) in sites {
+        let (protected, moves, remaining_source, colors): (&[usize], &[usize], _, usize) =
+            match shape {
+                Shape::Quad => (&[4, 5, 6, 8, 10, 12], &[11, 9, 7], Some(5), 4),
+                Shape::Triangle => (&[1, 5, 8, 4, 7, 11], &[3, 10, 6], None, 3),
+                Shape::OnePair => (&[1, 3, 5], &[2, 4], None, 2),
+                Shape::TwoPairs => (&[1, 4, 6, 7, 9, 11], &[3, 5, 8, 10], None, 2),
+            };
         let (start, color_start) = span(&site, 0);
         let Some(block) = enclosing_block(clean, start as isize, function.opening as isize)
             .and_then(|location| usize::try_from(location).ok())
@@ -240,7 +263,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 }
             } else if loads.len() == colors {
                 let color = loads.last().unwrap();
-                if colors == 2 {
+                if matches!(shape, Shape::OnePair | Shape::TwoPairs) {
                     let red = cs(&format!("(u16) ((u32) ({color} & 0xF800) >> 8)"));
                     if rhs == red {
                         last_color = Some(at);
@@ -269,7 +292,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             edits.push((lo, hi, vec![]));
         }
         edits.push((destination, destination, moved));
-        if colors == 4 {
+        if matches!(shape, Shape::Quad) {
             // The quad coordinates share locals across both measured arms.
             quad_edits.extend(edits);
             quads += 1;
@@ -407,6 +430,26 @@ mod tests {
             "t1 = ((packed1 & 0xFF) * 0x10);\n",
             "red1 = (u16) ((u32) (color1 & 0xF800) >> 8);",
         )));
+    }
+
+    #[test]
+    fn can_delay_two_complete_pairs_together() {
+        let arm = format!(
+            "packed0 = uv[2];\ns0 = ((packed0 >> 8) * 0x10);\nt0 = ((packed0 & 0xFF) * 0x10);\n{TEXTURE_PAIR}"
+        );
+        let locals = format!("u16 packed0;\ns16 s0;\ns16 t0;\n{PAIR_DECLARATIONS}");
+        let children = proposals(&arm, "", READER, &locals);
+        assert_eq!(children.len(), 2);
+        assert!(children
+            .iter()
+            .any(|(_, child)| string(child).contains(concat!(
+                "blue0 = (color0 & 0x1F) * 8;\n",
+                "s0 = ((packed0 >> 8) * 0x10);\n",
+                "t0 = ((packed0 & 0xFF) * 0x10);\n",
+                "s1 = ((packed1 >> 8) * 0x10);\n",
+                "t1 = ((packed1 & 0xFF) * 0x10);\n",
+                "red1 = (u16) ((u32) (color1 & 0xF800) >> 8);",
+            ))));
     }
 
     #[test]
