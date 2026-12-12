@@ -24,6 +24,77 @@ struct Declaration {
     name: Text,
 }
 
+fn spill_offset(name: &[char]) -> Option<usize> {
+    let digits: String = name.strip_prefix(&['s', 'p'])?.iter()
+        .take_while(|ch| ch.is_ascii_hexdigit()).collect();
+    usize::from_str_radix(&digits, 16).ok()
+}
+
+/// Keep a narrow halfword bank with the neighboring labeled byte records.
+/// Try including the boundary halfword or leaving that slot independent.
+fn narrow_spill_runs(
+    source: &[char],
+    declarations: &[Declaration],
+    records: &[((usize, usize), Text, Text)],
+) -> Vec<Text> {
+    let mut bytes: Vec<_> = records.iter().filter_map(|&(line, _, ref name)| {
+        spill_offset(name).filter(|offset| offset % 8 == 7).map(|offset| (offset, line))
+    }).collect();
+    if !(2..=8).contains(&bytes.len()) {
+        return vec![];
+    }
+    bytes.sort_by_key(|&(offset, _)| offset);
+    if bytes.windows(2).any(|pair| pair[1].0 - pair[0].0 != 8) {
+        return vec![];
+    }
+
+    let is_halfword = |d: &&Declaration| d.kind.ends_with(&['1', '6']);
+    let first_record = bytes.iter().map(|&(_, (start, _))| start).min().unwrap();
+    let Some(position) = declarations.iter().filter(is_halfword).find(|d| d.line.1 == first_record) else {
+        return vec![];
+    };
+    let anchor = position.line.0;
+    let before_bytes = bytes[0].0;
+    let mut halves: Vec<_> = declarations.iter().filter(is_halfword).filter_map(|d| {
+        spill_offset(&d.name)
+            .filter(|&slot| slot < before_bytes && slot % 8 == 6)
+            .map(|slot| (slot, d.line))
+    }).collect();
+    halves.sort_by_key(|&(offset, _)| offset);
+    let Some(run) = halves.chunk_by(|left, right| right.0 - left.0 <= 16).last() else {
+        return vec![];
+    };
+    if !(4..=16).contains(&run.len()) || run.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+        return vec![];
+    }
+
+    let last_byte = bytes.last().unwrap().0;
+    if let Some(next) = last_byte.checked_add(8).and_then(|offset| {
+        declarations.iter().find(|d| d.kind.ends_with(&['8']) && spill_offset(&d.name) == Some(offset))
+            .map(|d| (offset, d.line))
+    }) {
+        bytes.push(next);
+    }
+    let mut result = vec![];
+    for halves in [run, &run[..run.len() - 1]] {
+        if halves.len() < 4 || before_bytes - halves.last().unwrap().0 > 17 {
+            continue;
+        }
+        let lines: Vec<_> = halves.iter().chain(&bytes).map(|&(_, line)| line).collect();
+        if lines.iter().any(|&(start, _)| start == anchor) {
+            continue;
+        }
+        let combined = lines.iter().flat_map(|&(a, b)| source[a..b].iter().copied()).collect();
+        let mut edits: Vec<Edit> = lines.into_iter().map(|(a, b)| (a, b, vec![])).collect();
+        edits.push((anchor, anchor, combined));
+        let child = edit(source, &edits);
+        if child != source {
+            result.push(child);
+        }
+    }
+    result
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -254,6 +325,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    for child in narrow_spill_runs(source, &declarations, &records) {
+        if !proposals.iter().any(|(_, saved)| *saved == child) {
+            proposals.push((cs(FAMILY), child));
+        }
+    }
     proposals
 }
 
@@ -345,6 +421,45 @@ mod tests {
 #[cfg(test)]
 mod spill_group_tests {
     use super::*;
+
+    #[test]
+    fn groups_the_narrow_spill_banks_and_can_keep_the_boundary_halfword_separate() {
+        let source = concat!(
+            "void f(void) {\n",
+            "    u16 sp36;\n",
+            "    int mode;\n",
+            "    u16 sp3E;\n",
+            "    u16 sp46;\n",
+            "    u16 sp4E;\n",
+            "    u16 tag;\n",
+            "    struct { u8 value; } sp5FRecord;\n",
+            "    struct { u8 value; } sp67Record;\n",
+            "    u16 sp56;\n",
+            "    u8 sp6F;\n",
+            "    use(sp36, mode, sp3E, sp46, sp4E, tag, sp5FRecord.value, sp67Record.value, sp56, sp6F);\n",
+            "}\n",
+        );
+        let expected = concat!(
+            "void f(void) {\n",
+            "    int mode;\n",
+            "    u16 sp36;\n",
+            "    u16 sp3E;\n",
+            "    u16 sp46;\n",
+            "    u16 sp4E;\n",
+            "    struct { u8 value; } sp5FRecord;\n",
+            "    struct { u8 value; } sp67Record;\n",
+            "    u8 sp6F;\n",
+            "    u16 tag;\n",
+            "    u16 sp56;\n",
+            "    use(sp36, mode, sp3E, sp46, sp4E, tag, sp5FRecord.value, sp67Record.value, sp56, sp6F);\n",
+            "}\n",
+        );
+        let header = cs("typedef unsigned short u16; typedef unsigned char u8;");
+        assert!(variants(&cs(source), &cs("f"), &header).iter().any(|(_, c)| c == &cs(expected)));
+        let unaligned = source.replace("sp67Record", "sp68Record");
+        let excluded = expected.replace("sp67Record", "sp68Record");
+        assert!(!variants(&cs(&unaligned), &cs("f"), &header).iter().any(|(_, c)| c == &cs(&excluded)));
+    }
 
     #[test]
     fn moves_an_aligned_word_spill_run_before_other_locals() {
