@@ -8,10 +8,11 @@ use std::collections::BTreeMap;
 
 type Text = Vec<char>;
 const FAMILY: &str = "separate_overlay_fog_conditions";
+const REUSE_CUTOFF: &str = "reuse_overlay_fog_cutoff";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, REUSE_CUTOFF],
     needs: &["source", "name", "header"],
     order: 124,
     lanes: &["beam", "local"],
@@ -144,9 +145,110 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .or_default()
             .push((replace, end, replacement));
     }
-    groups
+    let mut result: Vec<_> = groups
         .into_values()
         .map(|edits| (cs(FAMILY), edit(source, &edits)))
+        .collect();
+    result.extend(reuse_cutoff(source, name, header));
+    result
+}
+
+fn reuse_cutoff(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !contains(source, " > (") {
+        return vec![];
+    }
+    let Some(function) = view(source, name) else {
+        return vec![];
+    };
+    let clean = &function.clean;
+    let start = function.opening;
+    let stop = function.end;
+    let mut context = header.to_vec();
+    context.push('\n');
+    context.extend_from_slice(clean);
+    let test = re_m(&format!(
+        concat!(
+            r"^([ \t]*)({id}) = (\(({id}) - ({num})\)) < ({id});(\r?\n)",
+            r"[ \t]*activePaletteBucket = ({id});\r?\n",
+            r"[ \t]*if \(\2 != 0\) \{{\r?\n",
+            r"[ \t]*activePaletteBucket = \8 \+ ({id});\r?\n",
+            r"[ \t]*\}}\r?\n",
+            r"([ \t]*\{{\r?\n[ \t]*s32 )({id}) = \6 > (\(\4 - \5\));\r?\n",
+            r"[ \t]*if \(\11 != 0\) \{{\r?\n",
+        ),
+        id = IDENT,
+        num = NUMBER,
+    ));
+    let Some(bucket) = plain_declaration(clean, start, stop, "activePaletteBucket", "s16") else {
+        return vec![];
+    };
+    if enclosing_block(clean, bucket as isize, start as isize) != Some(start as isize)
+        || address_taken(function.body(), &cs("activePaletteBucket"))
+    {
+        return vec![];
+    }
+    let cutoff = fresh(source, header, "overlayFogCutoff");
+    let text = |value: &[char]| value.iter().collect::<String>();
+    let mut groups: BTreeMap<[String; 4], Vec<Edit>> = BTreeMap::new();
+    for site in finditer(&test, clean, start, stop) {
+        let [flag, limit, bias, depth, palette, blend, shading] =
+            [2, 4, 5, 6, 8, 9, 11].map(|n| text(group(clean, &site, n)));
+        if [
+            "activePaletteBucket",
+            &flag,
+            &limit,
+            &depth,
+            &palette,
+            &blend,
+        ]
+        .contains(&shading.as_str())
+            || flag == limit
+            || flag == depth
+            || flag == "activePaletteBucket"
+            || depth == "activePaletteBucket"
+            || [&limit, &blend].iter().any(|name| {
+                plain_declaration(&context, 0, header.len() + 1 + start, name, "extern s32")
+                    .is_none()
+            })
+            || [&depth, &flag].iter().any(|name| {
+                plain_declaration(clean, start, stop, name, "s32").is_none_or(|decl| {
+                    enclosing_block(clean, decl as isize, start as isize) != Some(start as isize)
+                }) || address_taken(function.body(), &cs(name))
+            })
+        {
+            continue;
+        }
+        let (at, _) = span(&site, 0);
+        if !matches!(
+            clean[start..at].iter().rev().find(|c| !c.is_whitespace()),
+            Some(';' | '{')
+        ) {
+            continue;
+        }
+        let (before, after) = span(&site, 3);
+        let (block, decl) = span(&site, 10);
+        let (second_before, second_after) = span(&site, 12);
+        let indent = text(group(clean, &site, 1));
+        let newline = text(group(clean, &site, 7));
+        let introduction = cs(&format!(
+            "{indent}{{{newline}{indent}s32 {cutoff} = {limit} - {bias};{newline}{indent}s32 {shading};{newline}"
+        ));
+
+        // The first branch assigns a local bucket and reads a plain blend offset.
+        // Neither action can invalidate the computed cutoff before the shading guard.
+        groups
+            .entry([limit, bias, depth, blend])
+            .or_default()
+            .extend([
+                (at, at, introduction),
+                (before, after, cs(&cutoff)),
+                (block, decl, cs(&indent)),
+                (second_before, second_after, cs(&cutoff)),
+            ]);
+    }
+    groups
+        .into_values()
+        .map(|edits| (cs(REUSE_CUTOFF), edit(source, &edits)))
         .collect()
 }
 
@@ -205,6 +307,33 @@ mod tests {
             2
         );
         assert!(!candidate.contains("s32 decodedOverlayFog = backDepth"));
+    }
+
+    #[test]
+    fn shares_the_cutoff_for_independent_guards() {
+        let separated = FOG.replace(
+            "activePaletteBucket = palette + fogBank;\nif (fog != 0) {\n",
+            "activePaletteBucket = palette + fogBank;\n}\n{\ns32 decodedOverlayFog = depth > (fogLimit - 0xA0);\nif (decodedOverlayFog != 0) {\n",
+        );
+        let children = proposals(&separated, PREFIX);
+        assert_eq!(children.len(), 1);
+        assert_eq!(children[0].0, cs(REUSE_CUTOFF));
+        let child: String = children[0].1.iter().collect();
+        assert_eq!(child.matches("fogLimit - 0xA0").count(), 1);
+        assert!(child.contains("fog = overlayFogCutoff < depth;"));
+        assert!(child.contains("decodedOverlayFog = depth > overlayFogCutoff;"));
+        let guarded = format!("if (enabled)\n{separated}");
+        assert!(proposals(&guarded, PREFIX).is_empty());
+        let effect =
+            separated.replace("palette + fogBank;\n", "palette + fogBank;\nuse(&depth);\n");
+        assert!(proposals(&effect, PREFIX).is_empty());
+        let shadow = separated
+            .replace("palette + fogBank;", "decodedOverlayFog + fogBank;")
+            .replace(
+                "activePaletteBucket = palette;",
+                "activePaletteBucket = decodedOverlayFog;",
+            );
+        assert!(proposals(&shadow, PREFIX).is_empty());
     }
 
     #[test]
