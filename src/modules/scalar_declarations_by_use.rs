@@ -1,4 +1,4 @@
-//! Order scalar declarations together by first use or by type and first use.
+//! Order scalar declarations by first use, and group simple byte records beside halfwords.
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
@@ -48,6 +48,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let scalar = re(&format!(
         r"^[ \t]*([su](?:8|16|32))[ \t]+({IDENT})[ \t]*;[ \t]*\r?\n$"
     ));
+    let byte_record = re(&format!(
+        r"^[ \t]*struct[ \t]+\{{[ \t]*[su]8[ \t]+({IDENT})[ \t]*;[ \t]*\}}[ \t]+({IDENT})[ \t]*;[ \t]*\r?\n$"
+    ));
     let plain_declaration = re(&format!(
         concat!(
             r"^[ \t]*(?:(?:const|volatile|register|unsigned|signed)[ \t]+)*",
@@ -59,6 +62,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     ));
     let mut at = part.opening + 1;
     let mut declarations = Vec::new();
+    let mut records = Vec::new();
     while at < part.end {
         let Some(newline) = clean[at..part.end].iter().position(|&ch| ch == '\n') else {
             break;
@@ -78,6 +82,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                         kind,
                         name,
                     });
+                }
+            } else if let Some(found) = byte_record.match_at(line, 0) {
+                let member = group(line, &found, 1);
+                let name = group(line, &found, 2);
+                if macros.contains(member) || macros.contains(name) {
+                    break;
+                }
+                if byte_record.match_at(&source[at..end], 0).is_some() {
+                    records.push(((at, end), member.to_vec(), name.to_vec()));
                 }
             } else if let Some(found) = plain_declaration.match_at(line, 0) {
                 if found[2].is_some() {
@@ -133,6 +146,66 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    // One-field byte records keep their own slots. Move them together just past
+    // a run of halfword declarations, in their first-use order.
+    records.retain(|(_, member, name)| {
+        if !first_use.contains_key(name) {
+            return false;
+        }
+        let name: String = name.iter().collect();
+        let member: String = member.iter().collect();
+        let other_use = re(&format!(r"\b{name}\b(?!\s*\.\s*{member}\b)"));
+        finditer(&other_use, clean, at, part.end).is_empty()
+    });
+    if (2..=8).contains(&records.len()) {
+        records.sort_by_key(|(_, _, name)| first_use[name]);
+        let group: Text = records
+            .iter()
+            .flat_map(|((a, b), _, _)| source[*a..*b].iter().copied())
+            .collect();
+        let mut run = 0;
+        let mut previous_end = part.opening;
+        let mut anchors = Vec::new();
+        let mut ordered = declarations.iter().peekable();
+        while let Some(declaration) = ordered.next() {
+            let (start, end) = declaration.line;
+            if declaration.kind.ends_with(&['1', '6']) {
+                if start != previous_end {
+                    run = 0;
+                }
+                run += 1;
+            } else {
+                run = 0;
+            }
+            previous_end = end;
+            if run >= 3
+                && !ordered
+                    .peek()
+                    .is_some_and(|d| d.line.0 == end && d.kind.ends_with(&['1', '6']))
+            {
+                anchors.push(end);
+            }
+        }
+        for anchor in anchors.into_iter().take(8) {
+            let mut edits: Vec<Edit> = records
+                .iter()
+                .map(|((a, b), _, _)| {
+                    if anchor == *a {
+                        (*a, *b, group.clone())
+                    } else {
+                        (*a, *b, vec![])
+                    }
+                })
+                .collect();
+            if !records.iter().any(|((a, _), _, _)| *a == anchor) {
+                edits.push((anchor, anchor, group.clone()));
+            }
+            let child = edit(source, &edits);
+            if child != source && !proposals.iter().any(|(_, saved)| *saved == child) {
+                proposals.push((cs(FAMILY), child));
+            }
+        }
+    }
     proposals
 }
 
@@ -169,6 +242,32 @@ mod tests {
         assert!(output
             .iter()
             .all(|child| child.contains("const struct Point *volatile cursor;\nearly = 1;\n")));
+    }
+
+    #[test]
+    fn groups_byte_records_after_the_halfword_run_in_use_order() {
+        let source = cs(concat!(
+            "void draw(void) {\n",
+            "struct { u8 value; } second;\n",
+            "struct { u8 value; } first;\n",
+            "u16 a;\nu16 b;\nu16 c;\n",
+            "first.value = 1;\nsecond.value = 2;\n",
+            "use(a, b, c, first.value, second.value);\n}\n",
+        ));
+        let expected = cs(concat!(
+            "void draw(void) {\n",
+            "u16 a;\nu16 b;\nu16 c;\n",
+            "struct { u8 value; } first;\n",
+            "struct { u8 value; } second;\n",
+            "first.value = 1;\nsecond.value = 2;\n",
+            "use(a, b, c, first.value, second.value);\n}\n",
+        ));
+        assert!(variants(&source, &cs("draw"), &[])
+            .iter()
+            .any(|(_, child)| *child == expected));
+        let escaped: String = source.iter().collect();
+        let escaped = cs(&escaped.replace("first.value, second.value", "&first, second.value"));
+        assert!(variants(&escaped, &cs("draw"), &[]).is_empty());
     }
 
     #[test]
