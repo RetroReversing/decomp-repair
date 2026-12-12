@@ -124,9 +124,59 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
         start = end;
     }
-    by_count.into_values()
+    let mut result: Vec<_> = by_count.into_values()
         .chain((!final_blue_alpha.is_empty()).then_some(final_blue_alpha))
         .map(|changes| (cs(FAMILY), edit(source, &changes)))
+        .collect();
+    if let Some(temporary) = ["highWord", "packedHighWord"].into_iter().find(|&name| !taken(name)) {
+        result.extend(stage_unsigned_field_bytes(source, &part, header, temporary));
+    }
+    result
+}
+
+fn stage_unsigned_field_bytes(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    header: &[char],
+    temporary: &str,
+) -> Vec<(Text, Text)> {
+    let directive = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+M2C_FIELD\b");
+    let definition = re_m(concat!(
+        r"(?x)^[ \t]*\#[ \t]*define[ \t]+M2C_FIELD\(expr,[ \t]*type_ptr,[ \t]*offset\)[ \t]+",
+        r"\(\*\(type_ptr\)\(\(s8[ \t]*\*\)\(expr\)[ \t]*\+[ \t]*\(offset\)\)\)[ \t]*$"
+    ));
+    let clean = &part.clean;
+    if directive.find_all(clean).len() + directive.find_all(header).len() != 1
+        || (definition.search(clean, 0).is_none() && definition.search(header, 0).is_none())
+    {
+        return vec![];
+    }
+
+    let pattern = re_m(&format!(concat!(
+        r"(?x)^([ \t]*)({i})->rg[ \t]*=[^;\n]+;\n",
+        r"([ \t]*)(\2->ba)[ \t]*=[ \t]*\(s16\)[ \t]*",
+        r"\(({i}(?:\.{i})?)[ \t]*\+[ \t]*",
+        r"\((M2C_FIELD\({i},[ \t]*u8[ \t]*\*,[ \t]*(?:0[xX][0-9a-fA-F]+|[0-9]+)\)",
+        r"[ \t]*<<[ \t]*8)\)\);[ \t]*$"
+    ), i = IDENT));
+    // Keep individual vertex choices. Staging every store together also reshapes
+    // unrelated register lifetimes in renderers with several emission paths.
+    finditer(&pattern, clean, part.opening + 1, part.end)
+        .into_iter()
+        .take(24)
+        .map(|site| {
+            let start = span(&site, 3).0;
+            let end = span(&site, 0).1;
+            let indent = text(group(source, &site, 3));
+            let dest = text(group(source, &site, 4));
+            let low = text(group(source, &site, 5));
+            let high = text(group(source, &site, 6));
+            let replacement = cs(&format!(
+                "{indent}{{\n{indent}s32 {temporary} = {high};\n\
+                 {indent}{dest} = (s16) ({temporary} + {low});\n{indent}}}"
+            ));
+            (cs(FAMILY), edit(source, &[(start, end, replacement)]))
+        })
         .collect()
 }
 
@@ -192,4 +242,35 @@ out++;
         let source = SOURCE.replace("out->s = s;", "observe();\nout->s = s;");
         assert!(variants(&cs(&source), &cs("put"), &[]).is_empty());
     }
+
+    const BYTE_FIELD: &str = "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
+void put(void) {
+out->rg = (s16) (green + (red << 8));
+out->ba = (s16) (opacity.value + (M2C_FIELD(colors, u8 *, 0xA) << 8));
+out++;
+out->rg = (s16) (green2 + (red2 << 8));
+out->ba = (s16) (opacity2 + (M2C_FIELD(colors, u8 *, 14) << 8));
+out++;
+}";
+
+    #[test]
+    fn stages_a_shifted_field_byte_in_each_vertex_independently() {
+        let children = variants(&cs(BYTE_FIELD), &cs("put"), &[]);
+        assert_eq!(children.len(), 2);
+        let first = text(&children[0].1);
+        assert!(first.contains("s32 highWord = M2C_FIELD(colors, u8 *, 0xA) << 8;"));
+        assert!(first.contains("out->ba = (s16) (highWord + opacity.value);"));
+        assert!(first.contains("out->ba = (s16) (opacity2 + (M2C_FIELD(colors, u8 *, 14) << 8));"));
+    }
+
+    #[test]
+    fn rejects_unknown_field_macros_and_store_expressions() {
+        let custom = BYTE_FIELD.replace("(s8 *)(expr) + (offset)", "(s8 *)load(expr) + (offset)");
+        assert!(variants(&cs(&custom), &cs("put"), &[]).is_empty());
+        let wide = BYTE_FIELD.replace("u8 *", "s32 *");
+        assert!(variants(&cs(&wide), &cs("put"), &[]).is_empty());
+        let effectful = BYTE_FIELD.replace("M2C_FIELD(colors,", "M2C_FIELD(next_colors(),");
+        assert!(variants(&cs(&effectful), &cs("put"), &[]).is_empty());
+    }
+
 }
