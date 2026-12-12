@@ -1,0 +1,298 @@
+//! Delay three quad texture scales until the packed colors have been decoded.
+use super::c_scan::enclosing_block;
+use super::csource::sub;
+use super::integer_abi::scalar;
+use super::integer_repair_support::{edit, view, IDENT};
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span, Edit};
+use super::{cs, RustRepairMeta};
+use std::collections::BTreeSet;
+
+type Text = Vec<char>;
+const FAMILY: &str = "delay_selected_vertex_texture_coordinates";
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header"],
+    order: 114,
+    lanes: &["beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+fn string(value: &[char]) -> String {
+    value.iter().collect()
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !contains(source, "->texture[3]") || !contains(source, "M2C_FIELD") {
+        return vec![];
+    }
+    let Some(function) = view(source, name) else {
+        return vec![];
+    };
+    let clean = &function.clean;
+    let mut context = header.to_vec();
+    context.push('\n');
+    context.extend_from_slice(&clean[..function.opening]);
+    let arch = cs("mips");
+    for (kind, width, signed) in [
+        ("s16", 16, true),
+        ("u16", 16, false),
+        ("s32", 32, true),
+        ("u32", 32, false),
+    ] {
+        if scalar(&cs(kind), &context, Some(&arch), &[]) != Some((width, signed)) {
+            return vec![];
+        }
+    }
+    let macro_definition =
+        re_m(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
+    let known_reader =
+        cs("#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))");
+    let macros = finditer(&macro_definition, &context, 0, context.len());
+    let readers: Vec<_> = macros
+        .iter()
+        .filter(|definition| group(&context, definition, 1) == cs("M2C_FIELD"))
+        .collect();
+    if readers.len() != 1
+        || group(&context, readers[0], 0) != known_reader
+        || contains(&context, "##")
+    {
+        return vec![];
+    }
+    let macro_names: BTreeSet<String> = macros
+        .iter()
+        .map(|definition| string(group(&context, definition, 1)))
+        .filter(|word| word != "M2C_FIELD")
+        .collect();
+
+    // The data format puts the third output vertex's UV at index zero.
+    // Capture the second T, third S and fourth S by their source words.
+    let quad = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = \(\(({id}) \*\)({id})\)->texture\[3\];\r?\n",
+            r"[ \t]*({id}) = \(\(\2 \*\)\3\)->texture\[2\];\r?\n",
+            r"[ \t]*({id}) = \(\(\2 \*\)\3\)->texture\[1\];\r?\n",
+            r"[ \t]*{id} = \(\(\1 >> 8\) \* 0x10\);\r?\n",
+            r"[ \t]*{id} = \(\(\1 & 0xFF\) \* 0x10\);\r?\n",
+            r"[ \t]*{id} = \(\(\4 >> 8\) \* 0x10\);\r?\n",
+            r"[ \t]*({id}) = \(\(\2 \*\)\3\)->texture\[0\];\r?\n",
+            r"([ \t]*({id}) = \(\(\4 & 0xFF\) \* 0x10\);\r?\n)",
+            r"([ \t]*({id}) = \(\(\6 >> 8\) \* 0x10\);\r?\n)",
+            r"[ \t]*{id} = \(\(\6 & 0xFF\) \* 0x10\);\r?\n",
+            r"([ \t]*({id}) = \(\5 >> 8\) \* 0x10;\r?\n)"
+        ),
+        id = IDENT
+    ));
+    let word = re(&format!(r"\b{IDENT}\b"));
+    let call = re(&format!(r"\b({IDENT})\s*\("));
+    let statement = re_m(&format!(r"^[ \t]*({IDENT}) = ([^;{{}}\r\n]+);\r?\n"));
+    let color_load = re_m(&format!(
+        r"^[ \t]*({IDENT}) = M2C_FIELD\([^;{{}}\r\n]+, u16 \*, 6\);\r?\n"
+    ));
+    let mut edits = Vec::new();
+    let mut sites = 0;
+    for quad_start in finditer(&quad, clean, function.opening + 1, function.end) {
+        let (start, color_start) = span(&quad_start, 0);
+        let Some(block) = enclosing_block(clean, start as isize, function.opening as isize)
+            .and_then(|location| usize::try_from(location).ok())
+        else {
+            continue;
+        };
+        let Some(block_end) = close(clean, block, '{', '}') else {
+            continue;
+        };
+
+        let names: BTreeSet<_> = [4, 5, 6, 8, 10, 12]
+            .into_iter()
+            .map(|group_id| string(group(clean, &quad_start, group_id)))
+            .collect();
+        if names.len() != 6 || names.iter().any(|value| macro_names.contains(value)) {
+            continue;
+        }
+        // Single declarators at the function's scope exclude uses involving an
+        // addressed or volatile temporary. A write through an alias cannot move
+        // any of the selected evaluations across the color loads.
+        let local_value = |identifier: &str| {
+            let declared = re_m(&format!(r"^[ \t]*[su](?:16|32) {identifier};\r?$"));
+            let hits = finditer(&declared, clean, function.opening + 1, start);
+            let any_address = re(&format!(r"&[ \t]*(?:\([ \t]*)*{identifier}\b"));
+            let shadow = re_m(&format!(
+                r"^[ \t]*(?:[A-Za-z_]\w*[ \t]+)+\**{identifier}[ \t]*[=;\[,]"
+            ));
+            let token = re(&format!(r"\b{identifier}\b"));
+            hits.len() == 1
+                && macros
+                    .iter()
+                    .all(|m| token.search(group(&context, m, 0), 0).is_none())
+                && finditer(&shadow, clean, function.opening + 1, start).len() == 1
+                && enclosing_block(
+                    clean,
+                    span(&hits[0], 0).0 as isize,
+                    function.opening as isize,
+                ) == Some(function.opening as isize)
+                && any_address.search(function.body(), 0).is_none()
+        };
+        if names.iter().any(|identifier| !local_value(identifier)) {
+            continue;
+        }
+
+        let prefix = group(clean, &quad_start, 0);
+        if finditer(&word, prefix, 0, prefix.len())
+            .iter()
+            .any(|token| macro_names.contains(&string(group(prefix, token, 0))))
+        {
+            continue;
+        }
+        let cast = re(&format!(
+            r"\([ \t]*(?:[su](?:8|16|32)|{}[ \t]+\*)[ \t]*\)",
+            string(group(clean, &quad_start, 2))
+        ));
+        let indirect_call = re(r"[)\]][ \t]*\(");
+        let fourth_texture = string(group(clean, &quad_start, 5));
+        let mut at = color_start;
+        let mut loads = Vec::new();
+        let mut last_color = None;
+        for _ in 0..24 {
+            let Some(line) = statement
+                .search(clean, at)
+                .filter(|line| span(line, 0).0 == at)
+            else {
+                break;
+            };
+            let lhs = string(group(clean, &line, 1));
+            let rhs = group(clean, &line, 2);
+            if names.contains(&lhs)
+                || macro_names.contains(&lhs)
+                || indirect_call.search(&sub(&cast, rhs, &[]), 0).is_some()
+                || finditer(&word, rhs, 0, rhs.len()).iter().any(|token| {
+                    let token = string(group(rhs, token, 0));
+                    names.contains(&token) && token != fourth_texture
+                        || macro_names.contains(&token)
+                })
+                || contains(rhs, "++")
+                || contains(rhs, "--")
+                || contains(rhs, "=")
+            {
+                break;
+            }
+
+            let is_load = color_load
+                .search(clean, at)
+                .is_some_and(|load| span(&load, 0).0 == at);
+            let calls = finditer(&call, rhs, 0, rhs.len());
+            if calls
+                .iter()
+                .any(|callee| group(rhs, callee, 1) != cs("M2C_FIELD"))
+                || (!is_load && !calls.is_empty())
+            {
+                break;
+            }
+            at = span(&line, 0).1;
+            if is_load {
+                loads.push(lhs);
+                if loads.len() > 4 {
+                    break;
+                }
+            } else if loads.len() == 4 {
+                let color = loads.last().unwrap();
+                let blue = cs(&format!("({color} & 0x1F) * 8"));
+                if rhs == blue {
+                    last_color = Some(at);
+                    break;
+                }
+            }
+        }
+        let Some(destination) = last_color.filter(|&at| at < block_end) else {
+            continue;
+        };
+
+        // Pair the recognized decoding layouts. A one-arm move can lose the
+        // allocation change because the coordinates share locals across arms.
+        let mut moved = Vec::new();
+        for capture in [11, 9, 7] {
+            let (lo, hi) = span(&quad_start, capture);
+            moved.extend_from_slice(&source[lo..hi]);
+            edits.push((lo, hi, vec![]));
+        }
+        edits.push((destination, destination, moved));
+        sites += 1;
+    }
+    if sites >= 2 {
+        vec![(cs(FAMILY), edit(source, &edits))]
+    } else {
+        vec![]
+    }
+}
+
+pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
+    use super::fmt::{list, s, text, tuple};
+    if name != "delay_selected_vertex_texture_coordinates.variants" {
+        return None;
+    }
+    let [source, name, header] = args else {
+        return None;
+    };
+    Some(list(
+        &variants(&text(source), &text(name), &text(header)),
+        |(family, source)| tuple(&[s(family), s(source)]),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str = "typedef signed short s16;\ntypedef unsigned short u16;\ntypedef signed int s32;\ntypedef unsigned int u32;";
+    const READER: &str =
+        "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
+    const DECLARATIONS: &str =
+        "u16 packed1;\nu16 packed2;\nu16 packed3;\ns16 t1;\ns16 s2;\ns16 s3;";
+    const ARM: &str = "packed0 = ((Face *)mesh)->texture[3];\n        packed1 = ((Face *)mesh)->texture[2];\n        packed3 = ((Face *)mesh)->texture[1];\n        s0 = ((packed0 >> 8) * 0x10);\n        t0 = ((packed0 & 0xFF) * 0x10);\n        s1 = ((packed1 >> 8) * 0x10);\n        packed2 = ((Face *)mesh)->texture[0];\n        t1 = ((packed1 & 0xFF) * 0x10);\n        s2 = ((packed2 >> 8) * 0x10);\n        t2 = ((packed2 & 0xFF) * 0x10);\n        s3 = (packed3 >> 8) * 0x10;\n        color0 = M2C_FIELD(row0, u16 *, 6);\n        color1 = M2C_FIELD(row1, u16 *, 6);\n        color2 = M2C_FIELD(row2, u16 *, 6);\n        color3 = M2C_FIELD(row3, u16 *, 6);\n        blue = (color3 & 0x1F) * 8;\n        out->s = s3;\n";
+
+    fn proposals(first: &str, second: &str, reader: &str, declarations: &str) -> Vec<(Text, Text)> {
+        let source = format!(
+            "{reader}\nvoid emit(int mode) {{\n{declarations}\nif (mode) {{\n{first}}}\nelse {{\n{second}}}\n}}"
+        );
+        variants(&cs(&source), &cs("emit"), &cs(HEADER))
+    }
+
+    #[test]
+    fn delays_the_same_three_texture_scales_in_both_arms() {
+        let children = proposals(ARM, ARM, READER, DECLARATIONS);
+        assert_eq!(children.len(), 1);
+        let result = string(&children[0].1);
+        let result = result.lines().map(str::trim).collect::<Vec<_>>().join("\n");
+        assert_eq!(
+            result.matches("blue = (color3 & 0x1F) * 8;\ns3 = (packed3 >> 8) * 0x10;\ns2 = ((packed2 >> 8) * 0x10);\nt1 = ((packed1 & 0xFF) * 0x10);").count(),
+            2
+        );
+        assert_eq!(
+            result
+                .matches("t2 = ((packed2 & 0xFF) * 0x10);\ncolor0")
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn keeps_live_or_exposed_operands_in_place() {
+        let intervening = ARM.replace("color1 =", "copy = t1;\ncolor1 =");
+        let modified = ARM.replace("color1 =", "packed1 = next;\ncolor1 =");
+        let indirect = ARM.replace("color1 =", "result = (*read)();\ncolor1 =");
+        let exposed = format!("{DECLARATIONS}\nptr = &(t1);");
+        assert!(proposals(ARM, &intervening, READER, DECLARATIONS).is_empty());
+        assert!(proposals(ARM, &modified, READER, DECLARATIONS).is_empty());
+        assert!(proposals(ARM, &indirect, READER, DECLARATIONS).is_empty());
+        assert!(proposals(ARM, ARM, READER, &exposed).is_empty());
+        assert!(proposals(
+            ARM,
+            ARM,
+            "#define M2C_FIELD(p,t,o) unsafe_read(p)",
+            DECLARATIONS
+        )
+        .is_empty());
+    }
+}
