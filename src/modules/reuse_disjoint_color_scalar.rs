@@ -172,11 +172,11 @@ fn initialized_region(
 ) -> Option<(usize, usize)> {
     let block = enclosing_block(clean, write as isize, arm.0 as isize)? as usize;
     let end = close(clean, block, '{', '}')?;
-    let previous = clean[block..write]
-        .iter()
-        .rev()
-        .find(|c| !c.is_whitespace())?;
-    if !matches!(previous, ';' | '{') || read >= end {
+    let prefix = &clean[block..write];
+    let previous = prefix.iter().rev().find(|c| !c.is_whitespace())?;
+    let unclosed_expression = prefix.iter().filter(|&&c| c == '(').count()
+        != prefix.iter().filter(|&&c| c == ')').count();
+    if unclosed_expression || !matches!(previous, ';' | '{') || read >= end {
         return None;
     }
     let case_entry = re(r"\b(?:case\s+[^:]+|default\s*):");
@@ -279,6 +279,10 @@ mod tests {
         assert!(check(&format!("{NATIVE}share(&nativeRed);\n"), OVERLAY).is_empty());
         assert!(check(NATIVE, &format!("{OVERLAY}{OVERLAY}")).is_empty());
         assert!(check(NATIVE, &format!("if (ready)\n{OVERLAY}")).is_empty());
+        let header_write = OVERLAY
+            .replace("overlayThirdRed =", "if (ready) for (;\noverlayThirdRed =")
+            .replace("out->rg", ") {}\nout->rg");
+        assert!(check(NATIVE, &header_write).is_empty());
         let bypassed = format!(
             "goto emit;\n{}",
             OVERLAY.replace("out->rg", "emit:\nout->rg"),
