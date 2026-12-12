@@ -1,0 +1,197 @@
+//! float_store_temp_chain: float arithmetic stored into integer fields, routed through one shared integer local.
+//!
+//! GCC 2.7.2's first scheduler (`sched.c`) sees each `field = x * K;` as an independent float-to-int conversion
+//! (`fix_truncdfsi2`, `trunc.w.d` + `mfc1`) feeding its store; a conversion has no memory dependence, so the
+//! scheduler hoists every one of them (and their multiplies) to the top of the block, the conversions land in a
+//! different integer register each and the floats overflow the caller-saved FPRs. A target whose conversions all go
+//! through one register right before their stores (`trunc.w.d; mfc1 $v0; sh $v0`, twelve times) was written with
+//! one integer local reused for every converted value (`t = x * K; field = t;`): the reuse gives each conversion an
+//! output dependence on the previous one and an anti dependence on the previous store, so the scheduler keeps them
+//! in source order. On a 257-instruction SN64 vertex-ring builder the clean typed rewrite went 14744 -> 10064 with
+//! only this change (docs/learnings in decompdecomp: finding/float-store-conversions-share-one-int-local).
+//!
+//! The rewrite: every statement `LHS = RHS;` whose left side is a memory store (a `->` field, an index, a deref or
+//! m2c's `M2C_FIELD`) and whose right side reads a float (a local declared `f32`/`f64`/`float`/`double`, or a float
+//! literal) becomes `T = RHS;` then `LHS = T;`, all with one fresh `s32 T` declared at the top of the function.
+//! Offered once with an `s32` local and once with an `s16` one. Needs at least two such stores (one alone has
+//! nothing to chain with).
+
+use super::csource::find;
+use super::pattern_repairs::{finditer, group, re, re_m};
+use super::{cs, RustRepairMeta};
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "float_store_temp_chain",
+    families: &["float_store_temp_chain"],
+    needs: &["source", "name"],
+    order: 158,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+const FAMILY: &str = "float_store_temp_chain";
+
+type Text = Vec<char>;
+
+fn s(t: &[char]) -> String {
+    t.iter().collect()
+}
+
+/// The names the function body declares with a float type (`f32 a, b;`, `double d = 1.0;`).
+fn float_locals(body: &[char]) -> Vec<String> {
+    let decl = re_m(r"^[ \t]*(?:register[ \t]+|const[ \t]+)*(?:f32|f64|float|double)[ \t]+([^;(){}]+);");
+    let mut out = vec![];
+    for m in finditer(&decl, body, 0, body.len()) {
+        for part in s(group(body, &m, 1)).split(',') {
+            let name: String = part
+                .split('=')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .trim_start_matches('*')
+                .trim()
+                .to_string();
+            if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                out.push(name);
+            }
+        }
+    }
+    out
+}
+
+/// The function's parameters declared with a float type.
+fn float_params(head: &[char]) -> Vec<String> {
+    let p = re(r"\b(?:f32|f64|float|double)\s+([A-Za-z_]\w*)\s*[,)]");
+    finditer(&p, head, 0, head.len()).iter().map(|m| s(group(head, m, 1))).collect()
+}
+
+fn reads_float(rhs: &str, floats: &[String]) -> bool {
+    let lit = re(r"(?:\b\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?[fF]?");
+    let rc = cs(rhs);
+    if !finditer(&lit, &rc, 0, rc.len()).is_empty() {
+        return true;
+    }
+    let word = re(r"[A-Za-z_]\w*");
+    finditer(&word, &rc, 0, rc.len()).iter().any(|m| floats.iter().any(|f| f.as_str() == s(group(&rc, m, 0))))
+}
+
+fn uses_word(body: &str, name: &str) -> bool {
+    let b = cs(body);
+    let w = re(&format!(r"\b{}\b", name));
+    !finditer(&w, &b, 0, b.len()).is_empty()
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let Some((start, end)) = find(source, name) else { return vec![] };
+    let text = &source[start..end.min(source.len())];
+    let Some(open) = text.iter().position(|&c| c == '{') else { return vec![] };
+    let body = &text[open + 1..];
+    let mut floats = float_locals(body);
+    floats.extend(float_params(&text[..open]));
+    if floats.is_empty() && !s(body).contains('.') {
+        return vec![];
+    }
+    // A store statement on its own line: the left side reaches memory, the operator is a plain `=`.
+    let stmt = re_m(r"^([ \t]*)([^;=\n{}]*?(?:->|\[|\*|M2C_FIELD)[^;=\n{}]*?)[ \t]*=[ \t]*([^;=\n{}][^;\n{}]*);[ \t]*$");
+    let decl_like = re(r"^\s*(?:register\s+|const\s+|static\s+|volatile\s+|unsigned\s+|signed\s+)*(?:[su](?:8|16|32|64)|f32|f64|float|double|int|short|char|long|void|[A-Z]\w*)\s+\**\s*[A-Za-z_]");
+    let mut hits: Vec<(usize, usize, String, String, String)> = vec![];
+    for m in finditer(&stmt, body, 0, body.len()) {
+        let lhs = s(group(body, &m, 2));
+        let rhs = s(group(body, &m, 3));
+        let lc = cs(&lhs);
+        if decl_like.search_from(&lc, 0, false).map(|c| c[0] == Some(0)).unwrap_or(false) {
+            continue;
+        }
+        // A float destination (`*(f32 *)p`, `M2C_FIELD(p, f64 *, 4)`) is no conversion.
+        if lhs.contains("f32") || lhs.contains("f64") || lhs.contains("float") || lhs.contains("double") {
+            continue;
+        }
+        if !reads_float(&rhs, &floats) {
+            continue;
+        }
+        hits.push((m[0].unwrap(), m[1].unwrap(), s(group(body, &m, 1)), lhs.trim().to_string(), rhs.trim().to_string()));
+    }
+    if hits.len() < 2 {
+        return vec![];
+    }
+    let body_s = s(body);
+    let mut temp = String::from("conv");
+    let mut n = 2;
+    while uses_word(&s(text), &temp) {
+        temp = format!("conv{n}");
+        n += 1;
+    }
+    // Where the declaration goes: after the opening brace's line.
+    let mut out = vec![];
+    for ty in ["s32", "s16"] {
+        let mut child = body_s.chars().collect::<Vec<char>>();
+        for (a, b, indent, lhs, rhs) in hits.iter().rev() {
+            let new = format!("{indent}{temp} = {rhs};\n{indent}{lhs} = {temp};");
+            child.splice(*a..*b, new.chars());
+        }
+        let mut decl: Text = cs(&format!("\n    {ty} {temp};"));
+        // keep the opening line break where it was
+        let mut newbody = vec![];
+        newbody.append(&mut decl);
+        newbody.extend(child);
+        let mut full: Text = source[..start + open + 1].to_vec();
+        full.extend(newbody);
+        full.extend_from_slice(&source[end.min(source.len())..]);
+        if full != source {
+            out.push((cs(FAMILY), full));
+        }
+    }
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "float_store_temp_chain.variants" => {
+            let v = variants(&text(a[0]), &text(a[1]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn chains_float_stores_through_one_int_local() {
+        let src = "typedef struct { s16 x; s16 y; } V;\nextern V *gv;\nvoid f(f32 a, f32 b) {\n    gv->x = a * 150.0;\n    gv->y = b * 140.0;\n    gv++;\n}\n";
+        let out = run(src);
+        assert_eq!(out.len(), 2);
+        assert!(out[0].contains("    s32 conv;\n"));
+        assert!(out[0].contains("    conv = a * 150.0;\n    gv->x = conv;\n    conv = b * 140.0;\n    gv->y = conv;\n"));
+        assert!(out[1].contains("    s16 conv;\n"));
+    }
+
+    #[test]
+    fn reads_m2c_fields_and_float_locals() {
+        let src = "void f(void) {\n    f64 d;\n    void *p;\n    M2C_FIELD(p, s16 *, 0) = (s16) (s32) (d * 2);\n    M2C_FIELD(p, s16 *, 2) = (s16) (s32) d;\n    M2C_FIELD(p, f32 *, 4) = d;\n}\n";
+        let out = run(src);
+        assert_eq!(out.len(), 2);
+        assert!(out[0].contains("conv = (s16) (s32) (d * 2);\n    M2C_FIELD(p, s16 *, 0) = conv;"));
+        assert!(out[0].contains("conv = (s16) (s32) d;\n    M2C_FIELD(p, s16 *, 2) = conv;"));
+        // the float destination is left alone
+        assert!(out[0].contains("    M2C_FIELD(p, f32 *, 4) = d;"));
+    }
+
+    #[test]
+    fn needs_two_float_stores_and_a_fresh_name() {
+        assert!(run("void f(f32 a) {\n    *(s16 *)0x80000000 = a * 2.0;\n}\n").is_empty());
+        assert!(run("void f(s32 a, s16 *p) {\n    p[0] = a * 2;\n    p[1] = a;\n}\n").is_empty());
+        let out = run("void f(f32 a, s16 *p) {\n    s32 conv;\n    p[0] = a * 2.0;\n    p[1] = a;\n    conv = 1;\n}\n");
+        assert!(out[0].contains("s32 conv2;"));
+        assert!(out[0].contains("conv2 = a;\n    p[1] = conv2;"));
+    }
+}
