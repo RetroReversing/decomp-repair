@@ -5,16 +5,17 @@ use super::compiler_phase_repairs::fresh;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::local_web_split::{blocks_of, is_loop, plans_with_forward_labels};
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span, Edit};
-use super::{cs, RustRepairMeta};
+use super::{cs, escape, RustRepairMeta};
 
 const FAMILY: &str = "stage_overlay_coordinate_pair";
 const SPLIT: &str = "split_bounded_overlay_coordinate";
+const EARLY_WORD: &str = "stage_triangle_overlay_texture_word";
 const MACRO: &str = "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SPLIT],
+    families: &[FAMILY, SPLIT, EARLY_WORD],
     needs: &["source", "name", "header"],
     order: 121,
     lanes: &["draft", "beam", "local"],
@@ -29,6 +30,72 @@ fn text(chars: &[char]) -> String {
 
 fn at_block_level(clean: &[char], opening: usize, point: usize) -> bool {
     crate::scan::brace_balance(clean, opening as isize, point as isize) == Some(1)
+}
+
+/// Capture only the incoming halfword. Its scratch write still follows both
+/// coordinate reads and therefore keeps their earlier scratch bytes visible.
+fn early_triangle_word(
+    source: &[char], clean: &[char], header: &[char], body: (usize, usize),
+    block: (usize, usize), scratch: &str, local: &str,
+) -> Vec<Edit> {
+    let (open, end) = block;
+    let scratch = text(&escape(&cs(scratch)));
+    let scaled = format!(r" = M2C_FIELD\({scratch}, u8 \*,");
+    let capture = re_m(&format!(
+        r"^([ \t]*)({IDENT}){scaled} 1\) \* (?:0x10|16);\n[ \t]*({IDENT}){scaled} 2\) \* (?:0x10|16);\n[ \t]*M2C_FIELD\({scratch}, u16 \*, 4\) = (\(u16\) \(\(({IDENT}) \*\)({IDENT})\)->({IDENT})\.({IDENT})\[[0-9]+\]);"
+    ));
+    let hits = finditer(&capture, clean, open + 1, end - 1);
+    if hits.len() != 1 { return vec![]; }
+    let hit = &hits[0];
+    let (start, end) = span(hit, 0);
+    if !at_block_level(clean, open, start) || clean[start..end] != source[start..end] {
+        return vec![];
+    }
+    let store2 = re(&format!(r"(?m)^[ \t]*M2C_FIELD\({scratch}, u16 \*, 2\) = [^;\n]+;\n$"));
+    let before = &clean[open + 1..start];
+    let Some(prefix) = before.strip_suffix(&['\n']) else { return vec![] };
+    let last_line = prefix.iter().rposition(|&ch| ch == '\n').map_or(0, |n| n + 1);
+    if store2.search(&before[last_line..], 0).is_none() {
+        return vec![];
+    }
+    let outer = &clean[..body.0];
+    let kind = text(group(clean, hit, 5));
+    let nested = text(group(clean, hit, 7));
+    let field = text(group(clean, hit, 8));
+    let definition = re(&format!(
+        r"\btypedef\s+union\s*\{{\s*struct\s*\{{\s*u16\s+(?:{IDENT}\[[0-9]+\]\s*,\s*)*{field}\[[0-9]+\];\s*\}}\s*{nested}\s*;[^{{}}]*\}}\s*{kind}\s*;"
+    ));
+    if [outer, header].iter().all(|section| definition.search(section, 0).is_none()) {
+        return vec![];
+    }
+    for ix in [2, 3] {
+        let axis = text(group(clean, hit, ix));
+        let decl = re_m(&format!(r"^[ \t]*(?:u16|s16|u32|s32) {axis};"));
+        let address = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{axis}\b"));
+        if decl.search(&clean[body.0..start], 0).is_none()
+            || address.search(&clean[body.0..body.1], 0).is_some() {
+            return vec![];
+        }
+    }
+    let face = text(group(clean, hit, 6));
+    let face_decl = re_m(&format!(r"^[ \t]*(?:const )?(?:void|u8|s8|{kind}) \*{face};"));
+    if face_decl.search(&clean[body.0..start], 0).is_none() {
+        return vec![];
+    }
+    let mut names = vec![kind, nested, field, scratch, face];
+    names.extend([2, 3].iter().map(|&ix| text(group(clean, hit, ix))));
+    let macros = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:{})\b", names.join("|")));
+    if [outer, header].iter().any(|section| macros.search(section, 0).is_some()) {
+        return vec![];
+    }
+    let indent = text(group(clean, hit, 1));
+    let rhs = text(group(clean, hit, 4));
+    let (rhs_start, rhs_end) = span(hit, 4);
+    vec![
+        (open + 1, open + 1, cs(&format!("\n{indent}u16 {local};"))),
+        (start, start, cs(&format!("{indent}{local} = {rhs};\n"))),
+        (rhs_start, rhs_end, cs(local)),
+    ]
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -54,6 +121,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut choices: [Vec<Edit>; 3] = std::array::from_fn(|_| Vec::new());
     let mut narrow: [BTreeMap<usize, Vec<Edit>>; 14] = std::array::from_fn(|_| BTreeMap::new());
     let mut webs = None;
+    let staged_word = fresh(clean, header, "thirdOverlayWord");
+    let mut word_choices = vec![];
     for site in finditer(&bytes, clean, part.opening + 1, part.end) {
         let (start, finish) = span(&site, 0);
         let Some((open, end)) = (part.opening + 1..start).rev().find_map(|open| {
@@ -87,6 +156,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             || inputs.iter().any(|m| group(clean, m, 3) != cs(&scratch))
         {
             continue;
+        }
+        if canonical_macro && !is_quad {
+            word_choices.extend(early_triangle_word(
+                source, clean, header, (part.opening, part.end), (open, end), &scratch, &staged_word,
+            ));
         }
         for (ordinal, output) in outputs.iter().enumerate() {
             let mut declaration = String::new();
@@ -179,6 +253,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     choices.into_iter().map(|changes| (FAMILY, changes))
         .chain(narrow_choices.into_iter().map(|changes| (SPLIT, changes)))
+        .chain([(EARLY_WORD, word_choices)])
         .filter(|(_, changes)| !changes.is_empty())
         .map(|(family, mut changes)| {
             changes.sort_by_key(|&(start, _, _)| start);
@@ -229,6 +304,27 @@ out->t = v2;
 out++;
 }
 }";
+
+    #[test]
+    fn stages_the_incoming_halfword_before_reading_coordinates_from_earlier_words() {
+        let shape = BODY.replace("u32 u0;","void *face;\nu32 u0;")
+            .replace(
+                "v0 = M2C_FIELD(image, u8 *, 1) * 0x10;\nM2C_FIELD(image, u16 *, 2) = texture[1];",
+                "M2C_FIELD(image, u16 *, 2) = texture[1];\nv0 = M2C_FIELD(image, u8 *, 1) * 0x10;",
+            )
+            .replace("v1 = M2C_FIELD(image, u8 *, 3) * 0x10;\nM2C_FIELD(image, u16 *, 4) = texture[2];",
+                "M2C_FIELD(image, u16 *, 4) = (u16) ((Face *)face)->fields.texture[0];\nv1 = M2C_FIELD(image, u8 *, 3) * 0x10;");
+        let input = format!("{MACRO}\ntypedef union {{ struct {{ u16 indices[3], texture[3]; }} fields; u16 words[6]; }} Face;\n{shape}");
+        let staged = |src: &str| variants(&cs(src), &cs("paint"), &[]).into_iter()
+            .find_map(|(family, child)| (family == cs(EARLY_WORD)).then(|| text(&child)));
+        let candidate = staged(&input).unwrap();
+        assert!(candidate.contains("if (pass) {\nu16 thirdOverlayWord;"));
+        assert!(candidate.contains("M2C_FIELD(image, u16 *, 2) = texture[1];\nthirdOverlayWord = (u16) ((Face *)face)->fields.texture[0];\nv0 = "));
+        assert!(candidate.contains("u1 = M2C_FIELD(image, u8 *, 2) * 0x10;\nM2C_FIELD(image, u16 *, 4) = thirdOverlayWord;"));
+        assert!(staged(&input.replace("void *face;", "void *volatile face;")).is_none());
+        assert!(staged(&input.replace("u32 v0;", "u32 v0;\nexpose(&v0);")).is_none());
+        assert!(staged(&input.replace("v0 = M2C_FIELD", "observe();\nv0 = M2C_FIELD")).is_none());
+    }
 
     #[test]
     fn splits_pairs_without_losing_the_original_coordinate_write() {
