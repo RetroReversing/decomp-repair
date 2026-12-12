@@ -6,11 +6,12 @@ use super::{cs, RustRepairMeta};
 use std::collections::BTreeMap;
 
 const FAMILY: &str = "share_native_first_shade_red";
+const RECORD_FAMILY: &str = "record_native_quad_first_shade_red";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, RECORD_FAMILY],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -147,6 +148,53 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         groups.entry(&pair.variable).or_default().push(pair);
     }
     let mut out = Vec::new();
+    let record_name = re(r"\bnativeRedRecord\b");
+    if record_name.search(source, 0).is_none() && record_name.search(header, 0).is_none() {
+        for (&role, uses) in &groups {
+            if uses.len() != 4 || uses.iter().filter(|site| site.triangle).count() != 2 {
+                continue;
+            }
+            let declaration = re_m(&format!(r"^([ \t]*)u16 {role};(\r?\n)"));
+            let declarations = finditer(&declaration, clean, function.opening, function.end);
+            let [declared] = declarations.as_slice() else {
+                continue;
+            };
+            let (first, after) = span(declared, 0);
+            if source[first..after] != clean[first..after]
+                || finditer(
+                    &re(&format!(r"\b{role}\b")),
+                    clean,
+                    function.opening,
+                    function.end,
+                )
+                .len()
+                    != 9
+                || uses.iter().enumerate().any(|(i, a)| {
+                    uses[i + 1..]
+                        .iter()
+                        .any(|b| a.scope.0 < b.scope.1 && b.scope.0 < a.scope.1)
+                })
+            {
+                continue;
+            }
+            let indent = text(group(clean, declared, 1));
+            let endline = text(group(clean, declared, 2));
+            let mut edits = vec![(
+                after,
+                after,
+                cs(&format!(
+                    "{indent}struct {{ u16 value; }} nativeRedRecord;{endline}"
+                )),
+            )];
+            edits.extend(
+                uses.iter()
+                    .filter(|site| !site.triangle)
+                    .flat_map(|site| site.uses)
+                    .map(|(start, end)| (start, end, cs("nativeRedRecord.value"))),
+            );
+            out.push((cs(RECORD_FAMILY), edit(source, &edits)));
+        }
+    }
     for (&destination, triangle_arms) in &groups {
         let references = re(&format!(r"\b{destination}\b"));
         if triangle_arms.len() != 2
@@ -227,6 +275,21 @@ mod tests {
         let out: String = children[0].1.iter().collect();
         assert_eq!(out.matches("triangleRed = (u16)").count(), 4);
         assert_eq!(out.matches("quadRed = (u16)").count(), 0);
+    }
+
+    #[test]
+    fn gives_the_quad_pair_a_one_field_record_after_their_shared_declaration() {
+        let source = format!(
+            "void f(void) {{\nu16 raw;\nu16 triangleRed;\n{TRI}{TRI}{}{}}}\n",
+            QUAD.replace("quadRed", "triangleRed"),
+            QUAD.replace("quadRed", "triangleRed")
+        );
+        let out = variants(&cs(&source), &cs("f"), &cs(HEADER));
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].0, cs(RECORD_FAMILY));
+        let child: String = out[0].1.iter().collect();
+        assert_eq!(child.matches("nativeRedRecord.value = (u16)").count(), 2);
+        assert_eq!(child.matches("triangleRed = (u16)").count(), 2);
     }
 
     #[test]
