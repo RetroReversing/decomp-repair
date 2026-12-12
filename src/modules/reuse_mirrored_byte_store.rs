@@ -90,19 +90,29 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let case = re(r"\b(?:case\s+[^;{}:]+|default)\s*:");
     let mut output = Vec::new();
     let mut by_run = Vec::new();
+    let mut per_arm = Vec::new();
 
     for (owner, field, local) in triples {
-        if !declares(
+        let narrow = declares(
             clean,
             part.opening,
             part.end,
             &format!(r"^[ \t]*u8[ \t]+{local}[ \t]*;"),
-        ) || !declares(
+        );
+        let wide = declares(
             clean,
             part.opening,
             part.end,
-            &format!(r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{owner}\s*;"),
-        ) || !unescaped(clean, body, &header, &local)
+            &format!(r"^[ \t]*u32[ \t]+{local}[ \t]*;"),
+        );
+        if !(narrow || wide)
+            || !declares(
+                clean,
+                part.opening,
+                part.end,
+                &format!(r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{owner}\s*;"),
+            )
+            || !unescaped(clean, body, &header, &local)
             || !unescaped(clean, body, &header, &owner)
             || super::loaded_byte_repairs::declarators(body, &cs(&local)).len() != 1
             || !super::loaded_byte_repairs::declarators(body, &cs(&owner)).is_empty()
@@ -113,6 +123,44 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
+        if wide
+            && (super::integer_abi::scalar(&cs("u8"), &header, Some(&cs("mips")), &[])
+                != Some((8, false))
+                || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u8|u32)\s*;")
+                    .search(&header, 0)
+                    .is_some())
+        {
+            continue;
+        }
+        let byte_read = re(&format!(r"^\s*({IDENT})\[[^;{{}}\[\]]+\]\s*$"));
+        let byte_value = |m: &[Option<usize>]| {
+            let expression = group(clean, m, 2);
+            if integer(expression).is_some_and(|v| (0..=255).contains(&v)) {
+                return true;
+            }
+            let Some(read) = byte_read.search(expression, 0) else {
+                return false;
+            };
+            let table = text(group(expression, &read, 1));
+            let at = span(m, 0).0;
+            let Some(block) =
+                super::c_scan::enclosing_block(clean, at as isize, part.opening as isize)
+                    .and_then(|start| usize::try_from(start).ok())
+            else {
+                return false;
+            };
+            let declaration = re_m(&format!(r"^[ \t]*u8[ \t]*\*[ \t]*{table}\s*="));
+            finditer(&declaration, clean, block + 1, at)
+                .iter()
+                .any(|decl| {
+                    super::c_scan::enclosing_block(
+                        clean,
+                        span(decl, 0).0 as isize,
+                        part.opening as isize,
+                    ) == Some(block as isize)
+                })
+                && unescaped(clean, body, &header, &table)
+        };
         let member = format!("{owner}.{field}");
         let pair = re_m(&format!(
             r"^[ \t]*({local})[ \t]*=[ \t]*([^;\n]+);[ \t]*\r?\n[ \t]*({owner})\.{field}[ \t]*=[ \t]*({local})[ \t]*;"
@@ -199,6 +247,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 .map(|m| span(m, 1))
                 .collect();
             if reads.is_empty()
+                || (wide && paired.iter().any(|write| !byte_value(write)))
                 || finditer(&owner_word, clean, start, end - 1)
                     .iter()
                     .any(|m| paired.iter().all(|w| span(w, 3) != span(m, 0)))
@@ -233,6 +282,18 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 // First prove all reads. Then try changing just one pass of
                 // a pair of vertex runs, in arms that emit the same count.
                 let middle = span(&vertex_stores[count / 2], 0).0;
+                if wide {
+                    for (lo, hi) in [(join, middle), (middle, end)] {
+                        let run: Vec<_> = edits
+                            .iter()
+                            .filter(|change| lo <= change.0 && change.0 < hi)
+                            .cloned()
+                            .collect();
+                        if !run.is_empty() && per_arm.len() < 8 {
+                            per_arm.push(run);
+                        }
+                    }
+                }
                 for edit in &edits {
                     halves
                         .entry((count, edit.0 >= middle))
@@ -270,6 +331,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if output.len() >= 8 {
             break;
         }
+        if !output.iter().any(|(_, earlier)| *earlier == child) {
+            output.push((cs(FAMILY), child));
+        }
+    }
+    for reads in per_arm {
+        if output.len() >= 16 {
+            break;
+        }
+        let child = edit(source, &reads);
         if !output.iter().any(|(_, earlier)| *earlier == child) {
             output.push((cs(FAMILY), child));
         }
@@ -339,6 +409,27 @@ mod tests {
         let second = paired.replace("alpha + fadedBlue", "saved.value + fadedBlue");
         assert!(children.iter().any(|(_, child)| *child == cs(&first)));
         assert!(children.iter().any(|(_, child)| *child == cs(&second)));
+    }
+
+    #[test]
+    fn checks_each_assignment_to_a_wide_mirror_source() {
+        let source = SOURCE.replace("u8 alpha;", "u32 alpha;").replace(
+            "alpha = fog[index];",
+            "u8 *fogBytes = (u8 *)fog;\n        alpha = fogBytes[index];",
+        );
+        let header = cs("typedef unsigned char u8;\ntypedef unsigned int u32;");
+        let expected = source
+            .replace("alpha + blue", "saved.value + blue")
+            .replace("alpha + fadedBlue", "saved.value + fadedBlue");
+        assert!(variants(&cs(&source), &cs("draw"), &header)
+            .iter()
+            .any(|(_, child)| *child == cs(&expected)));
+        for rejected in [
+            source.replace("alpha = fogBytes[index];", "alpha = 0x100;"),
+            source.replace("u8 *fogBytes", "u16 *fogBytes"),
+        ] {
+            assert!(variants(&cs(&rejected), &cs("draw"), &header).is_empty());
+        }
     }
 
     #[test]
