@@ -146,8 +146,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
-    // One-field byte records keep their own slots. Move them together just past
-    // a run of halfword declarations, in their first-use order.
+    // One-field byte records keep their own slots. Move them as a group in
+    // first-use order, near either end of a run of halfword declarations.
     records.retain(|(_, member, name)| {
         if !first_use.contains_key(name) {
             return false;
@@ -164,14 +164,19 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .flat_map(|((a, b), _, _)| source[*a..*b].iter().copied())
             .collect();
         let mut run = 0;
+        let mut first_end = part.opening;
         let mut previous_end = part.opening;
-        let mut anchors = Vec::new();
+        let mut starts = Vec::new();
+        let mut ends = Vec::new();
         let mut ordered = declarations.iter().peekable();
         while let Some(declaration) = ordered.next() {
             let (start, end) = declaration.line;
             if declaration.kind.ends_with(&['1', '6']) {
                 if start != previous_end {
                     run = 0;
+                }
+                if run == 0 {
+                    first_end = end;
                 }
                 run += 1;
             } else {
@@ -183,10 +188,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     .peek()
                     .is_some_and(|d| d.line.0 == end && d.kind.ends_with(&['1', '6']))
             {
-                anchors.push(end);
+                ends.push(end);
+                starts.push(first_end);
             }
         }
-        for anchor in anchors.into_iter().take(8) {
+        for anchor in ends.into_iter().take(8).chain(starts.into_iter().take(8)) {
             let mut edits: Vec<Edit> = records
                 .iter()
                 .map(|((a, b), _, _)| {
@@ -265,6 +271,18 @@ mod tests {
         assert!(variants(&source, &cs("draw"), &[])
             .iter()
             .any(|(_, child)| *child == expected));
+        let after_first = cs(concat!(
+            "void draw(void) {\n",
+            "u16 a;\n",
+            "struct { u8 value; } first;\n",
+            "struct { u8 value; } second;\n",
+            "u16 b;\nu16 c;\n",
+            "first.value = 1;\nsecond.value = 2;\n",
+            "use(a, b, c, first.value, second.value);\n}\n",
+        ));
+        assert!(variants(&source, &cs("draw"), &[])
+            .iter()
+            .any(|(_, child)| *child == after_first));
         let escaped: String = source.iter().collect();
         let escaped = cs(&escaped.replace("first.value, second.value", "&first, second.value"));
         assert!(variants(&escaped, &cs("draw"), &[]).is_empty());
