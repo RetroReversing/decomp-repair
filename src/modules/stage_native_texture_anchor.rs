@@ -23,7 +23,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "->texture[1];") && !contains(source, "->encoded + 3;") {
+    if !contains(source, "->indices[1];") && !contains(source, "->encoded + 3;") {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -97,17 +97,25 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .count();
         visible == 1 && !volatile(value) && !address_taken(function.body(), &cs(value))
     };
-    let triangle_read = re_m(&format!(r"^[ \t]*({IDENT}) = ({IDENT})\[0\];\r?\n"));
+    let quad_layout = |kind: &str| {
+        re(&format!(
+            r"\btypedef\s+struct\s*\{{\s*u16\s+indices\[4\]\s*,\s*texture\[4\]\s*;\s*\}}\s*{kind}\s*;"
+        ))
+        .search(&context, 0)
+        .is_some()
+    };
+    let quad_anchor = |kind: &str, face: &str| format!(r"\(\({kind} \*\){face}\)->indices\[1\]");
+    let cursor_read = re_m(&format!(r"^[ \t]*({IDENT}) = ({IDENT})\[0\];\r?\n"));
     let mut groups: BTreeMap<(String, String), Vec<Edit>> = BTreeMap::new();
     let sites = finditer(&quad_read, clean, start, stop)
         .into_iter()
         .map(|site| (site, false))
         .chain(
-            finditer(&triangle_read, clean, start, stop)
+            finditer(&cursor_read, clean, start, stop)
                 .into_iter()
                 .map(|site| (site, true)),
         );
-    for (site, triangle) in sites {
+    for (site, through_cursor) in sites {
         let (from, after_read) = span(&site, 0);
         let raw = text(group(clean, &site, 1));
         let Some(block) = enclosing_block(clean, from as isize, start as isize)
@@ -118,10 +126,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let Some(end) = close(clean, block, '{', '}') else {
             continue;
         };
-        let (kind, face, cursor, anchor, color_minimum) = if triangle {
+        let (kind, face, cursor, anchor, color_minimum) = if through_cursor {
             let cursor = text(group(clean, &site, 2));
             let declaration = re_m(&format!(
-                r"^[ \t]*const u16 \*{cursor} = \(\(const ({IDENT}) \*\)({IDENT})\)->encoded \+ 3;\r?$"
+                r"^[ \t]*const u16 \*{cursor} = (?:\(\(const ({IDENT}) \*\)({IDENT})\)->encoded \+ 3|\(const u16 \*\)({IDENT}) \+ 5);\r?$"
             ));
             let declarations = finditer(&declaration, clean, start, from);
             let Some(declaration) = declarations.iter().rev().find(|declaration| {
@@ -133,18 +141,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }) else {
                 continue;
             };
-            let kind = text(group(clean, declaration, 1));
-            let face = text(group(clean, declaration, 2));
-            let layout = re(&format!(
-                r"\btypedef\s+union\s*\{{\s*struct\s*\{{\s*u16\s+indices\[3\]\s*,\s*texture\[3\]\s*;\s*\}}\s*{IDENT}\s*;\s*u16\s+encoded\[6\]\s*;\s*\}}\s*{kind}\s*;"
-            ));
             let (_, after_declaration) = span(declaration, 0);
             let before_read = &clean[after_declaration..from];
             let cursor_write = re(&format!(
                 r"\b{cursor}\s*(?:(?:<<|>>|[+*/%&|^-])?=(?!=)|\+\+|--)"
             ));
-            if layout.search(&context, 0).is_none()
-                || volatile(&cursor)
+            if volatile(&cursor)
                 || address_taken(function.body(), &cs(&cursor))
                 || cursor_write.search(before_read, 0).is_some()
                 || re(&format!(r"(?:\+\+|--)\s*{cursor}\b"))
@@ -153,18 +155,40 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             {
                 continue;
             }
-            let anchor = format!(r"{cursor}\[-2\]");
-            (kind, face, Some(cursor), anchor, 1)
+            if declaration[2].is_none() {
+                let face = text(group(clean, declaration, 3));
+                let packed = re_m(&format!(
+                    r"^[ \t]*{IDENT} = \(\(({IDENT}) \*\){face}\)->indices\[1\];\r?\n"
+                ));
+                let candidates = finditer(&packed, clean, after_read, end);
+                let [candidate] = candidates.as_slice() else {
+                    continue;
+                };
+                let kind = text(group(clean, candidate, 1));
+                if !quad_layout(&kind) {
+                    continue;
+                }
+                let anchor = quad_anchor(&kind, &face);
+                (kind, face, Some(cursor), anchor, 3)
+            } else {
+                let typed_kind = text(group(clean, declaration, 1));
+                let face = text(group(clean, declaration, 2));
+                let layout = re(&format!(
+                    r"\btypedef\s+union\s*\{{\s*struct\s*\{{\s*u16\s+indices\[3\]\s*,\s*texture\[3\]\s*;\s*\}}\s*{IDENT}\s*;\s*u16\s+encoded\[6\]\s*;\s*\}}\s*{typed_kind}\s*;"
+                ));
+                if layout.search(&context, 0).is_none() {
+                    continue;
+                }
+                let anchor = format!(r"{cursor}\[-2\]");
+                (typed_kind, face, Some(cursor), anchor, 1)
+            }
         } else {
             let kind = text(group(clean, &site, 2));
             let face = text(group(clean, &site, 3));
-            let layout = re(&format!(
-                r"\btypedef\s+struct\s*\{{\s*u16\s+indices\[4\]\s*,\s*texture\[4\]\s*;\s*\}}\s*{kind}\s*;"
-            ));
-            if layout.search(&context, 0).is_none() {
+            if !quad_layout(&kind) {
                 continue;
             }
-            let anchor = format!(r"\(\({kind} \*\){face}\)->indices\[1\]");
+            let anchor = quad_anchor(&kind, &face);
             (kind, face, None, anchor, 3)
         };
         let face_declaration = re_m(&format!(r"^[ \t]*u8 \*{face};\r?$"));
@@ -205,7 +229,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if t_name == s_name
             || !local(&t_name, movement[1].0)
             || !local(&s_name, movement[2].0)
-            || (!triangle && movement[1].0 >= movement[2].0)
+            || (!through_cursor && movement[1].0 >= movement[2].0)
             || movement
                 .iter()
                 .any(|&(lo, hi)| lo < destination && destination < hi)
@@ -368,6 +392,22 @@ mod tests {
         assert!(propose(&TRIANGLE.replace("{\nword", "cursor += 1;\n{\nword")).is_empty());
         assert!(propose(&TRIANGLE.replace("{\nword", "escape(&cursor);\n{\nword")).is_empty());
         assert!(propose(&TRIANGLE.replace("r = M2C_FIELD", "cursor++;\nr = M2C_FIELD")).is_empty());
+    }
+
+    #[test]
+    fn recognizes_the_quad_texture_word_through_a_halfword_cursor() {
+        let arm = ARM.replace(
+            "{\nword = ((Face *)face)->texture[1];",
+            "{\nconst u16 *cursor = (const u16 *)face + 5;\nword = cursor[0];",
+        );
+        let children = propose(&arm);
+        assert_eq!(children.len(), 1);
+        let child: String = children[0].1.iter().collect();
+        assert!(child.contains("packed = ((Face *)face)->indices[1];\nword = cursor[0];"));
+        assert!(propose(&arm.replace("face + 5", "face + 4")).is_empty());
+        assert!(
+            propose(&arm.replace("word = cursor[0];", "cursor++;\nword = cursor[0];")).is_empty()
+        );
     }
 
     #[test]
