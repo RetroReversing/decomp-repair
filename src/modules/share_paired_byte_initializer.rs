@@ -23,8 +23,15 @@ fn text(chars: &[char]) -> String {
     chars.iter().collect()
 }
 
+struct ByteWrite {
+    value: i128,
+    start: usize,
+    end: usize,
+    literal: String,
+}
+
 struct Prefix {
-    writes: BTreeMap<String, (i128, usize, usize)>,
+    writes: BTreeMap<String, ByteWrite>,
     count: usize,
 }
 
@@ -52,7 +59,12 @@ fn assignments(clean: &[char], start: usize, end: usize) -> Prefix {
             result
                 .writes
                 .entry(text(group(line, &hit, 1)))
-                .or_insert((value, lo, stop));
+                .or_insert_with(|| ByteWrite {
+                    value,
+                    start: lo,
+                    end: stop,
+                    literal: text(rhs).trim().to_string(),
+                });
         }
         result.count += 1;
         at = stop;
@@ -70,9 +82,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         r"^([ \t]*)if[ \t]*\([ \t]*{IDENT}[ \t]*(?:==|!=)[ \t]*{NUMBER}[ \t]*\)[ \t]*\{{"
     ));
     let otherwise = re(r"\s*else\s*\{");
-    let sink = re_m(&format!(
-        r"^[ \t]*{IDENT}->{IDENT}[ \t]*=[ \t]*\(s16\)[ \t]*\(\(({NUMBER})[ \t]*&[ \t]*({NUMBER})\)[ \t]*\+[^\n;]+;"
-    ));
+    let sink = |operand: &str| {
+        re_m(&format!(
+            r"^[ \t]*{IDENT}->{IDENT}[ \t]*=[ \t]*\(s16\)[ \t]*\(\(({operand})[ \t]*&[ \t]*({NUMBER})[ \t]*\)[ \t]*\+[^\n;]+;"
+        ))
+    };
+    let sinks = [sink(NUMBER), sink(IDENT)];
     let labels = re(&format!(r"\b({IDENT})\s*:"));
     let jumps = re(&format!(r"\bgoto\s+({IDENT})\s*;"));
     let jump_sites = finditer(&jumps, clean, part.opening + 1, part.end);
@@ -82,8 +97,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     let mut groups: BTreeMap<(String, i128, usize, usize), Vec<Edit>> = BTreeMap::new();
     let mut all = Vec::new();
+    let mut local_sinks = Vec::new();
 
-    for first in finditer(&gate, clean, part.opening + 1, part.end) {
+    let gates = || finditer(&gate, clean, part.opening + 1, part.end);
+    for (first, sink) in sinks
+        .iter()
+        .flat_map(|sink| gates().into_iter().map(move |gate| (gate, sink)))
+    {
         let (at, then_open) = span(&first, 0);
         if !matches!(
             clean[..at].iter().rev().find(|ch| !ch.is_whitespace()),
@@ -115,16 +135,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .filter(|(_, ch)| **ch == '\n')
             .nth(28)
             .map_or(end - 1, |(index, _)| else_end + index);
-        let Some(store) = finditer(&sink, clean, else_end, tail_end)
-            .into_iter()
-            .next()
-        else {
+        let Some(store) = finditer(sink, clean, else_end, tail_end).into_iter().next() else {
             continue;
         };
         let (store_start, store_end) = span(&store, 0);
-        if clean[else_end..store_start]
-            .iter()
-            .any(|ch| matches!(ch, '{' | '}' | ':'))
+        let operand = group(clean, &store, 1);
+        let value = integer(operand);
+        if value.is_some()
+            && clean[else_end..store_start]
+                .iter()
+                .any(|ch| matches!(ch, '{' | '}' | ':'))
         {
             continue;
         }
@@ -143,11 +163,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
-        let Some(value) =
-            integer(group(clean, &store, 1)).filter(|value| (0..=255).contains(value))
-        else {
+        if value.is_some_and(|value| !(0..=255).contains(&value)) {
             continue;
-        };
+        }
         if integer(group(clean, &store, 2)) != Some(255) {
             continue;
         }
@@ -159,8 +177,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .iter()
             .filter_map(|(local, then_write)| {
                 let else_write = else_prefix.writes.get(local)?;
-                (then_write.0 == value && else_write.0 == value)
-                    .then_some((local, then_write, else_write))
+                let shared = then_write.value;
+                (shared == else_write.value
+                    && (0..=255).contains(&shared)
+                    && value.map_or_else(|| cs(local) == operand, |value| value == shared))
+                .then_some((local, then_write, else_write))
             })
             .filter(|(local, _, _)| {
                 let declaration = re_m(&format!(r"^[ \t]*u8[ \t]+{local}[ \t]*;"));
@@ -182,7 +203,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 .collect();
             let pointer = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{local}\b"));
             let macro_ = re_m(&format!(r"^[ \t]*#[ \t]*define[^\n]*\b{local}\b"));
-            if uses == [then_write.1, else_write.1]
+            let expected = [then_write.start, else_write.start, span(&store, 1).0];
+            let expected = if value.is_none() {
+                &expected[..]
+            } else {
+                &expected[..2]
+            };
+            if uses == expected
                 && pointer.search(part.body(), 0).is_none()
                 && macro_.search(clean, 0).is_none()
                 && macro_.search(&header, 0).is_none()
@@ -195,31 +222,40 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         // without choosing between variables that cross in assignment order.
         let Some((local, then_write, else_write)) = eligible
             .iter()
-            .max_by_key(|(_, then_write, _)| then_write.1)
+            .max_by_key(|(_, then_write, _)| then_write.start)
         else {
             continue;
         };
-        if eligible.iter().any(|(_, _, other)| other.1 > else_write.1) {
+        if eligible
+            .iter()
+            .any(|(_, _, other)| other.start > else_write.start)
+        {
             continue;
         }
         let indentation = text(group(clean, &first, 1));
-        let literal = text(group(clean, &store, 1));
-        let (lit_start, lit_end) = span(&store, 1);
+        let literal = value.map_or_else(|| then_write.literal.clone(), |_| text(operand));
         let begin = |offset| {
             clean[..offset]
                 .iter()
                 .rposition(|ch| *ch == '\n')
                 .map_or(0, |index| index + 1)
         };
-        if begin(then_write.1) < then_open || begin(else_write.1) < else_open {
+        if begin(then_write.start) < then_open || begin(else_write.start) < else_open {
             continue;
         }
-        let changes = [
+        let mut changes = vec![
             (at, at, cs(&format!("{indentation}{local} = {literal};\n"))),
-            (begin(then_write.1), then_write.2, vec![]),
-            (begin(else_write.1), else_write.2, vec![]),
-            (lit_start, lit_end, cs(local)),
+            (begin(then_write.start), then_write.end, vec![]),
+            (begin(else_write.start), else_write.end, vec![]),
         ];
+        // The packed store already uses this local. Try each decision on its own
+        // because hoisting extends the local's lifetime across that decision.
+        if value.is_none() {
+            local_sinks.push(changes);
+            continue;
+        }
+        let (lit_start, lit_end) = span(&store, 1);
+        changes.push((lit_start, lit_end, cs(local)));
         if all
             .iter()
             .any(|&(lo, hi, _): &(usize, usize, Text)| lo < store_end && hi > at)
@@ -229,7 +265,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         groups
             .entry((
                 local.to_string(),
-                value,
+                then_write.value,
                 then_prefix.count,
                 else_prefix.count,
             ))
@@ -258,6 +294,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             out.push((cs(FAMILY), edit(source, &mixed)));
         }
     }
+    out.extend(
+        local_sinks
+            .into_iter()
+            .take(16)
+            .map(|changes| (cs(FAMILY), edit(source, &changes))),
+    );
     out
 }
 
@@ -301,6 +343,50 @@ mod tests {
         assert!(c.contains("    alpha = 0x98;\n    if (mode == 1)"));
         assert_eq!(c.matches("alpha =").count(), 1);
         assert!(c.contains("((alpha & 0xFF) + blue)"));
+    }
+
+    #[test]
+    fn hoists_a_byte_already_used_in_the_packed_store() {
+        let seed = SEED.replace("(0x98 &", "(alpha &");
+        let output = variants(&cs(&seed), &cs("draw"), &[]);
+        assert_eq!(output.len(), 1);
+        let c = text(&output[0].1);
+        assert_eq!(
+            c,
+            seed.replace("    if (mode", "    alpha = 0x98;\n    if (mode")
+                .replace("        alpha = 0x98;\n", "")
+        );
+    }
+
+    #[test]
+    fn keeps_the_literal_repair_when_an_unrelated_local_store_comes_first() {
+        let seed = SEED.replace(
+            "    out->ba",
+            "    out->other = (s16) ((outside & 0xFF) + blue);\n    out->ba",
+        );
+        let output = variants(&cs(&seed), &cs("draw"), &[]);
+        assert_eq!(output.len(), 1);
+        assert!(text(&output[0].1).contains("out->ba = (s16) ((alpha &"));
+    }
+
+    #[test]
+    fn leaves_conditional_or_conflicting_byte_writes_in_their_arms() {
+        let seed = SEED.replace("(0x98 &", "(alpha &");
+        for changed in [
+            seed.replace(
+                "right = 3;\n        alpha = 0x98;",
+                "right = 3;\n        alpha = 0x99;",
+            ),
+            seed.replace("right = 3;", "if (other()) return;"),
+            seed.replace("right = 3;", "right = alpha;"),
+            seed.replace("prepare();", "prepare(&alpha);"),
+            seed.replace("    if (mode", "    if (skip) goto ready;\n    if (mode"),
+        ] {
+            assert!(
+                variants(&cs(&changed), &cs("draw"), &[]).is_empty(),
+                "{changed}"
+            );
+        }
     }
 
     #[test]
