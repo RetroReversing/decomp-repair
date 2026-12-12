@@ -410,6 +410,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     if !native_green_edits.is_empty() {
         proposals.push((cs(NATIVE_GREEN_SHIFT), edit(source, &native_green_edits)));
+        if native_green_edits.len() > 1 {
+            proposals.extend(native_green_edits.iter().take(8).map(|site| {
+                (
+                    cs(NATIVE_GREEN_SHIFT),
+                    edit(source, std::slice::from_ref(site)),
+                )
+            }));
+        }
     }
     proposals
 }
@@ -602,6 +610,16 @@ mod tests {
             .find(|(family, _)| *family == cs(NATIVE_GREEN_SHIFT))
             .unwrap();
         assert!(spell(updated).contains("green = (u16) ((((u32) packed >> 3) & 0xFC));"));
+        let (declarations, statements) = source.split_once("packed = M2C_FIELD").unwrap();
+        let arm = format!("packed = M2C_FIELD{}", statements.trim_end_matches('}'));
+        let paired = format!("{declarations}{{\n{arm}}}\n{{\n{arm}}}\n}}");
+        let paired_choices = variants(&cs(&paired), &cs("draw"), &cs(&header));
+        let edits: Vec<_> = paired_choices
+            .iter()
+            .filter(|(family, _)| *family == cs(NATIVE_GREEN_SHIFT))
+            .map(|(_, child)| spell(child).matches("& 0xFC").count())
+            .collect();
+        assert_eq!(edits, vec![2, 1, 1]);
         let changed = source.replace("green = (u16)", "packed = other;\ngreen = (u16)");
         assert!(!variants(&cs(&changed), &cs("draw"), &cs(&header))
             .iter()
