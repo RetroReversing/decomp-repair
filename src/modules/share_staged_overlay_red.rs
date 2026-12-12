@@ -105,6 +105,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 r"[ \t]*{output}->rg = \(s16\) \({green} \+ \1\);\r?$"
             ),
             id = IDENT,
+            output = output,
+            green = green,
         ));
         let candidates = finditer(&primary, clean, parent + 1, opening);
         let Some(before_overlay) = candidates.last() else {
