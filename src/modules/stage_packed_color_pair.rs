@@ -4,10 +4,11 @@ use super::pattern_repairs::{close, finditer, group, re, re_m, Edit};
 use super::{cs, escape, RustRepairMeta};
 
 const FAMILY: &str = "stage_packed_color_pair";
+const RED_AFTER_LOAD: &str = "stage_packed_color_red_after_load";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, "stage_packed_color_pair_direct"],
+    families: &[FAMILY, "stage_packed_color_pair_direct", RED_AFTER_LOAD],
     needs: &["source", "name"],
     order: 113,
     lanes: &["draft", "beam", "local"],
@@ -20,7 +21,7 @@ fn string(chars: &[char]) -> String {
     chars.iter().collect()
 }
 
-fn candidates(source: &[char], name: &[char]) -> Option<(Vec<Edit>, Vec<Edit>)> {
+fn candidates(source: &[char], name: &[char]) -> Option<(Vec<Edit>, Vec<Edit>, Vec<Edit>)> {
     let part = view(source, name)?;
     let clean = &part.clean;
     let body = part.body();
@@ -35,6 +36,7 @@ fn candidates(source: &[char], name: &[char]) -> Option<(Vec<Edit>, Vec<Edit>)> 
     ));
     let mut edits: Vec<Edit> = Vec::new();
     let mut direct: Vec<Edit> = Vec::new();
+    let mut early_red: Vec<Edit> = Vec::new();
     let indexed_write = re_m(&format!(
         r"^[ \t]*M2C_FIELD\({IDENT}, u(?:8|16) \*, [^;\n]+\) = "
     ));
@@ -106,6 +108,46 @@ fn candidates(source: &[char], name: &[char]) -> Option<(Vec<Edit>, Vec<Edit>)> 
         }
         let indent = string(group(clean, &hit, 1));
         let first_use = captures.iter().map(|(start, _, _)| *start).min()?;
+        let red_use = captures[0].clone();
+        let raw_load = re_m(&format!(
+            r"^[ \t]*{packed} = M2C_FIELD\([^;{{}}\n]+, u16 \*, 6\);\n"
+        ));
+        let early_escape = re(&format!(r"&\s*(?:\(\s*)*{packed}\b"));
+        let macros = re_m(&format!(r"^[ \t]*#[ \t]*define\b[^\n]*\b{packed}\b"));
+        if let Some(load) = raw_load
+            .search(clean, opening + 1)
+            .filter(|_| early_escape.search(body, 0).is_none())
+            .filter(|_| macros.search(&clean[..part.opening], 0).is_none())
+        {
+            let (load_start, after_load) = (load[0]?, load[1]?);
+            let load_write = writes[0][0]? + opening + 1;
+            if load_start <= load_write
+                && load_write < after_load
+                && after_load <= start
+                && !clean[after_load..start]
+                    .iter()
+                    .any(|&ch| matches!(ch, '{' | '}'))
+                && labels.search(&clean[after_load..start], 0).is_none()
+                && switch_arm.search(&clean[after_load..start], 0).is_none()
+                && indexed_write
+                    .search(&clean[after_load..first_use], 0)
+                    .is_some()
+            {
+                // The scratch record is rebuilt before this vertex is emitted.
+                // Retain the blue expression at the store and stage only red.
+                early_red.push(red_use);
+                early_red.push((
+                    opening + 1,
+                    opening + 1,
+                    cs(&format!("\n{indent}u16 vertexColorRed;")),
+                ));
+                early_red.push((
+                    after_load,
+                    after_load,
+                    cs(&format!("{indent}vertexColorRed = {red};\n")),
+                ));
+            }
+        }
         captures.push((
             opening + 1,
             opening + 1,
@@ -131,11 +173,11 @@ fn candidates(source: &[char], name: &[char]) -> Option<(Vec<Edit>, Vec<Edit>)> 
         }
         edits.extend(captures);
     }
-    Some((edits, direct))
+    Some((edits, direct, early_red))
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
-    let Some((all, direct)) = candidates(source, name) else {
+    let Some((all, direct, early_red)) = candidates(source, name) else {
         return Vec::new();
     };
     let mut choices = Vec::new();
@@ -144,6 +186,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     }
     if !all.is_empty() {
         choices.push((cs(FAMILY), edit(source, &all)));
+    }
+    if !early_red.is_empty() {
+        choices.push((cs(RED_AFTER_LOAD), edit(source, &early_red)));
     }
     choices
 }
@@ -181,6 +226,32 @@ v->ba = (s16) (opacity + ((s32) (((packed & 0x1F) * 8) << 0x10) >> 8));
         assert!(out.contains("u16 vertexColorRed, vertexColorBlue;\npacked"));
         assert!(out.contains("vertexColorBlue = ((packed & 0x1F) * 8);\nprepare_vertex();"));
         assert!(out.contains("vertexColorRed << 0x10"));
+    }
+
+    #[test]
+    fn stages_only_red_after_loading_an_overlay_color() {
+        let input = INPUT.replace(
+            "packed = fetch();",
+            "packed = M2C_FIELD(row, u16 *, 6);\nM2C_FIELD(uv, u16 *, 0) = tex;",
+        );
+        let choices = variants(&cs(&input), &cs("f"));
+        let (_, source) = choices
+            .iter()
+            .find(|(family, _)| family == &cs(RED_AFTER_LOAD))
+            .expect("red-only overlay candidate");
+        let result = string(source);
+        assert!(result.contains(concat!(
+            "packed = M2C_FIELD(row, u16 *, 6);\n",
+            "vertexColorRed = ((u32) (packed & 0xF800) >> 8);\n",
+            "M2C_FIELD(uv, u16 *, 0) = tex;"
+        )));
+        assert!(result.contains("vertexColorRed << 0x10"));
+        assert!(result.contains("(((packed & 0x1F) * 8) << 0x10)"));
+        assert!(!result.contains("vertexColorBlue"));
+        let escaped = input.replace("prepare_vertex();", "prepare_vertex(&(packed));");
+        assert!(variants(&cs(&escaped), &cs("f"))
+            .iter()
+            .all(|(family, _)| family != &cs(RED_AFTER_LOAD)));
     }
 
     #[test]
