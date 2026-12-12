@@ -93,7 +93,12 @@ mod tests {
 
     const DECLARATIONS: &str =
         "typedef union { s32 value; struct { s16 x, y; } pair; } Screen;         extern Screen points;";
-    const SOURCE: &str = "int draw(int a, int b, int c) { return         winding(((Screen *)(a + (u8 *)&points))->value,         ((Screen *)(b + (u8 *)&points))->value,         ((Screen *)(c + (u8 *)&points))->value) > 0; }";
+    const SOURCE: &str = concat!(
+        "int draw(int a, int b, int c) { return ",
+        "winding(((Screen *)(a + (u8 *)&points))->value, ",
+        "((Screen *)(b + (u8 *)&points))->value, ",
+        "((Screen *)(c + (u8 *)&points))->value) > 0; }"
+    );
 
     fn candidates(input: &str, header: &str) -> Vec<(Text, Text)> {
         variants(&cs(input), &cs("draw"), &cs(header))
@@ -105,7 +110,11 @@ mod tests {
         assert_eq!(results.len(), 1);
         assert_eq!(
             as_string(&results[0].1),
-            "int draw(int a, int b, int c) { return winding(             *(s32 *)((u8 *)&points + a), *(s32 *)((u8 *)&points + b),              *(s32 *)((u8 *)&points + c)) > 0; }"
+            concat!(
+                "int draw(int a, int b, int c) { return winding(",
+                "*(s32 *)((u8 *)&points + a), *(s32 *)((u8 *)&points + b), ",
+                "*(s32 *)((u8 *)&points + c)) > 0; }"
+            )
         );
     }
 
