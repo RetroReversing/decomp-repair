@@ -12,9 +12,9 @@ use crate::value::Value;
 use std::sync::{Mutex, OnceLock};
 
 /// The context a caller may supply, by the parameter's own name.
-pub const CONTEXT: [&str; 9] = ["source", "name", "header", "arch", "asm", "flags", "words", "callees", "tables"];
+pub const CONTEXT: [&str; 10] = ["source", "name", "header", "arch", "asm", "flags", "words", "callees", "tables", "rows"];
 /// Context an older caller may not have: left out, the parameter's default is used.
-pub const OPTIONAL: [&str; 3] = ["words", "callees", "tables"];
+pub const OPTIONAL: [&str; 4] = ["words", "callees", "tables", "rows"];
 pub const LANES: [&str; 3] = ["draft", "beam", "local"];
 pub const DEFAULT_ORDER: i64 = 1000;
 /// The prefix of a rule repair's module name.

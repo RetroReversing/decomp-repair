@@ -1449,11 +1449,17 @@ pub fn generate_ranked(cfg: &Config, source: &str, seen: &HashSet<u64>, rows: Op
         let exclude: HashSet<u64> = seen.clone();
         found.extend(propose_excluding(&given, None, &exclude).proposals.into_iter().map(|p| (p.family, p.source)));
     }
-    let ctx = context_for(cfg, &given);
     if cfg.lane("registry") {
+        let mut ctx = context_for(cfg, &given);
+        if let Some(rows) = rows {
+            ctx.set("rows", search_rows::rows_to_value(rows));
+        }
         let repairs = registry::declared();
         for lanes in [&["draft", "beam"][..], &["local"][..]] {
-            for repair in repairs.iter().filter(|r| lanes.iter().any(|l| r.runs_in(l, arch.as_deref()))) {
+            for repair in repairs.iter().filter(|r| {
+                (rows.is_some() || !r.needs.iter().any(|need| need == "rows"))
+                    && lanes.iter().any(|lane| r.runs_in(lane, arch.as_deref()))
+            }) {
                 if let Ok(children) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| registry::run_repair(repair, &ctx))) {
                     if let Ok(children) = children {
                         found.extend(children);

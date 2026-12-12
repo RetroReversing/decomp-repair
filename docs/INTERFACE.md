@@ -140,8 +140,8 @@ families plus `target_guard_width_diff_repairs`, `target_edge_diff_repairs`, and
 ## The registry
 
 `registry::declared()` (Rust) lists every repair with the fields of the Python `registry.declared()`: `needs` are the
-`variants` parameters the caller supplies, a subset of `source name header arch asm flags words callees tables`, where
-`words`, `callees` and `tables` are optional (the parameter's default is used when the caller has none); `order` (lower
+`variants` parameters the caller supplies, a subset of `source name header arch asm flags words callees tables rows`, where
+`words`, `callees`, `tables` and `rows` are optional (the parameter's default is used when the caller has none); `order` (lower
 first, ties by module name), `lanes` (`draft`, `beam`, `local`), `archs` (empty: any), `directives` (reads the function's
 own `#define` lines), `sdk` (also useful on imported SDK source). `registry::run(module, &Context)` calls
 `<module>.variants` with every parameter in signature order (keyword-only ones included): the context's value for a need,
@@ -190,7 +190,7 @@ meanwhile. Send as many functions as you have cores to feed, and compile the ans
 
 **One declared repair.** `decomprepair_run_json` is `registry.run(module, **context)`: the request is
 `{"module": "clean_rewrite", "context": {"source": ..., "name": ..., "header": ..., "arch": ..., "asm": ..., "flags": [...],
-"words": {symbol: word}, "callees": ..., "tables": [...]}, "tag": ...}`, the answer `{"tag", "children": [{"family", "source"}]}`.
+"words": {symbol: word}, "callees": ..., "tables": [...], "rows": [[marker, target, candidate], ...]}, "tag": ...}`, the answer `{"tag", "children": [{"family", "source"}]}`.
 When it did not answer, `{"tag", "error", "kind"}` with `kind` one of `unknown` (not a declared repair), `missing` (a needed context
 key was not given), `handed_back` (the library declines these arguments: keep your own answer), `malformed`, `panic`, `request`.
 A `null` context value is passed as none, as the old Python registry passed `arch=None`. `decomprepair_run_many_json` takes an
