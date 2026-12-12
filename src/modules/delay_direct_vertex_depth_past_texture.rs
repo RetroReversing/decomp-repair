@@ -5,11 +5,17 @@ use super::{cs, RustRepairMeta};
 use std::collections::BTreeMap;
 
 const FAMILY: &str = "delay_direct_vertex_depth_past_texture";
+const TEXTURE_ORDER: &str = "reverse_adjacent_vertex_texture_stores";
 type Text = Vec<char>;
+
+struct Site {
+    depth: [Edit; 2],
+    texture: Edit,
+}
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, TEXTURE_ORDER],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -78,7 +84,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ),
         id = IDENT,
     ));
-    let mut groups: BTreeMap<(String, String, String), Vec<[Edit; 2]>> = BTreeMap::new();
+    let mut groups: BTreeMap<(String, String, String), Vec<Site>> = BTreeMap::new();
     for hit in finditer(&runs, clean, function.opening + 1, function.end) {
         let (start, end) = span(&hit, 0);
         if source[start..end] != clean[start..end] {
@@ -159,22 +165,40 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         }
         let (lo, hi) = span(&hit, 3);
+        let Some(relative_split) = source[hi..end].iter().position(|&ch| ch == '\n') else {
+            continue;
+        };
+        let split = hi + relative_split + 1;
+        let reversed_texture = source[split..end]
+            .iter()
+            .chain(&source[hi..split])
+            .copied()
+            .collect();
         groups
             .entry((screen, texture_s, texture_t))
             .or_default()
-            .push([(lo, hi, vec![]), (end, end, source[lo..hi].to_vec())]);
+            .push(Site {
+                depth: [(lo, hi, vec![]), (end, end, source[lo..hi].to_vec())],
+                texture: (hi, end, reversed_texture),
+            });
     }
     let mut result = vec![];
     let mut groups: Vec<_> = groups.into_values().collect();
-    groups.sort_by_key(|sites| sites[0][0].0);
+    groups.sort_by_key(|sites| sites[0].depth[0].0);
     for sites in groups.iter().take(12) {
         if sites.len() > 1 {
-            let edits: Vec<_> = sites.iter().flatten().cloned().collect();
+            let edits: Vec<_> = sites
+                .iter()
+                .flat_map(|site| site.depth.iter().cloned())
+                .collect();
             result.push((cs(FAMILY), edit(source, &edits)));
         }
         if sites.len() > 2 {
             for pair in sites.windows(2).take(4) {
-                let edits: Vec<_> = pair.iter().flatten().cloned().collect();
+                let edits: Vec<_> = pair
+                    .iter()
+                    .flat_map(|site| site.depth.iter().cloned())
+                    .collect();
                 result.push((cs(FAMILY), edit(source, &edits)));
             }
         }
@@ -182,8 +206,28 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             sites
                 .iter()
                 .take(4)
-                .map(|site| (cs(FAMILY), edit(source, site))),
+                .map(|site| (cs(FAMILY), edit(source, &site.depth))),
         );
+    }
+    // The coordinate stores are adjacent and each reads only an independent
+    // scalar. Keep their swap separate from the depth-order experiments.
+    for sites in groups.iter().take(12) {
+        if sites.len() > 1 {
+            let edits: Vec<_> = sites.iter().map(|site| site.texture.clone()).collect();
+            result.push((cs(TEXTURE_ORDER), edit(source, &edits)));
+        }
+        if sites.len() > 2 {
+            for pair in sites.windows(2).take(4) {
+                let edits: Vec<_> = pair.iter().map(|site| site.texture.clone()).collect();
+                result.push((cs(TEXTURE_ORDER), edit(source, &edits)));
+            }
+        }
+        result.extend(sites.iter().take(2).map(|site| {
+            (
+                cs(TEXTURE_ORDER),
+                edit(source, std::slice::from_ref(&site.texture)),
+            )
+        }));
     }
     result
 }
@@ -230,13 +274,31 @@ mod tests {
     #[test]
     fn delays_each_depth_in_a_pair_of_texture_coordinate_runs() {
         let original = source();
-        let children = variants(&cs(&original), &cs("draw"), &[]);
+        let children: Vec<_> = variants(&cs(&original), &cs("draw"), &[])
+            .into_iter()
+            .filter(|(family, _)| *family == cs(FAMILY))
+            .collect();
         assert_eq!(children.len(), 3);
         let late = "out->z = (s16) -(s16) (u16) screen->z;\n";
         let grouped = original
             .replace(late, "")
             .replace("out->t = v;\n", &format!("out->t = v;\n{late}"));
         assert_eq!(children[0], (cs(FAMILY), cs(&grouped)));
+    }
+
+    #[test]
+    fn reverses_the_two_texture_writes_without_moving_the_depth() {
+        let initial = source();
+        let children: Vec<_> = variants(&cs(&initial), &cs("draw"), &[])
+            .into_iter()
+            .filter(|(family, _)| *family == cs(TEXTURE_ORDER))
+            .collect();
+        let actual = initial.replace(
+            "out->s = (s16) u;\nout->t = v;\n",
+            "out->t = v;\nout->s = (s16) u;\n",
+        );
+        assert_eq!(children.len(), 3);
+        assert_eq!(children[0], (cs(TEXTURE_ORDER), cs(&actual)));
     }
 
     #[test]
