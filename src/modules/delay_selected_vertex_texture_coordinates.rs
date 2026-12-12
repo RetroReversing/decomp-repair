@@ -116,7 +116,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     // Move both scales from the same texture word to the second color decode.
     let texture_pair = re_m(&format!(
         concat!(
-            r"^[ \t]*({id}) = {id}\[1\];\r?\n",
+            r"^[ \t]*({id}) = {id}\[([01])\];\r?\n",
             r"([ \t]*({id}) = \(\(\1 >> 8\) \* 0x10\);\r?\n)",
             r"([ \t]*({id}) = \(\(\1 & 0xFF\) \* 0x10\);\r?\n)"
         ),
@@ -130,6 +130,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             r"[ \t]*({id}) = \2\[1\];\r?\n",
             r"([ \t]*({id}) = \(\(\7 >> 8\) \* 0x10\);\r?\n)",
             r"([ \t]*({id}) = \(\(\7 & 0xFF\) \* 0x10\);\r?\n)"
+        ),
+        id = IDENT,
+    ));
+    let staged_pair = re_m(&format!(
+        concat!(
+            r"^[ \t]*{id} = \(\(({id}) >> 8\) \* 0x10\);\r?\n",
+            r"[ \t]*{id} = \(\(\1 & 0xFF\) \* 0x10\);\r?\n"
         ),
         id = IDENT,
     ));
@@ -162,7 +169,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             match shape {
                 Shape::Quad => (&[4, 5, 6, 8, 10, 12], &[11, 9, 7], Some(5), 4),
                 Shape::Triangle => (&[1, 5, 8, 4, 7, 11], &[3, 10, 6], None, 3),
-                Shape::OnePair => (&[1, 3, 5], &[2, 4], None, 2),
+                Shape::OnePair => (&[1, 4, 6], &[3, 5], None, 2),
                 Shape::TwoPairs => (&[1, 4, 6, 7, 9, 11], &[3, 5, 8, 10], None, 2),
             };
         let (start, color_start) = span(&site, 0);
@@ -175,6 +182,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         };
 
+        let third_pair = matches!(shape, Shape::OnePair) && group(clean, &site, 2) == ['0'];
+        let colors = if third_pair {
+            // The first color's word has already been loaded in this block.
+            if finditer(&color_load, clean, block + 1, start).is_empty() {
+                continue;
+            }
+            1
+        } else {
+            colors
+        };
         let names: BTreeSet<_> = protected
             .into_iter()
             .map(|&group_id| string(group(clean, &site, group_id)))
@@ -291,6 +308,17 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             moved.extend_from_slice(&source[lo..hi]);
             edits.push((lo, hi, vec![]));
         }
+        if third_pair {
+            if let Some(previous) = finditer(&staged_pair, clean, color_start, destination)
+                .into_iter()
+                .find(|pair| span(pair, 0).1 == destination)
+            {
+                let insertion = span(&previous, 0).0;
+                let mut adjacent = edits.clone();
+                adjacent.push((insertion, insertion, moved.clone()));
+                result.push((cs(FAMILY), edit(source, &adjacent)));
+            }
+        }
         edits.push((destination, destination, moved));
         if matches!(shape, Shape::Quad) {
             // The quad coordinates share locals across both measured arms.
@@ -299,7 +327,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         } else {
             // A triangle arm can improve independently of its sibling.
             result.push((cs(FAMILY), edit(source, &edits)));
-            if result.len() >= 7 {
+            if result.len() >= 12 {
                 break;
             }
         }
@@ -449,6 +477,22 @@ mod tests {
                 "s1 = ((packed1 >> 8) * 0x10);\n",
                 "t1 = ((packed1 & 0xFF) * 0x10);\n",
                 "red1 = (u16) ((u32) (color1 & 0xF800) >> 8);",
+            ))));
+    }
+
+    #[test]
+    fn can_insert_the_third_pair_before_an_already_staged_pair() {
+        let arm = "begin = uv[2];\ncolor0 = M2C_FIELD(vertex0, u16 *, 6);\npacked2 = uv[0];\ns2 = ((packed2 >> 8) * 0x10);\nt2 = ((packed2 & 0xFF) * 0x10);\ncolor1 = M2C_FIELD(vertex1, u16 *, 6);\ns1 = ((packed1 >> 8) * 0x10);\nt1 = ((packed1 & 0xFF) * 0x10);\nred1 = (u16) ((u32) (color1 & 0xF800) >> 8);\n";
+        let locals = "u16 packed2;\ns16 s2;\ns16 t2;";
+        let children = proposals(arm, "", READER, locals);
+        assert_eq!(children.len(), 2);
+        assert!(children
+            .iter()
+            .any(|(_, child)| string(child).contains(concat!(
+                "color1 = M2C_FIELD(vertex1, u16 *, 6);\n",
+                "s2 = ((packed2 >> 8) * 0x10);\n",
+                "t2 = ((packed2 & 0xFF) * 0x10);\n",
+                "s1 = ((packed1 >> 8) * 0x10);",
             ))));
     }
 
