@@ -10,6 +10,7 @@ const FAMILY: &str = "gather_rgb565_blue";
 const RED_FAMILY: &str = "stage_rgb565_red_across_texture";
 const GREEN_FAMILY: &str = "stage_rgb565_green_before_neighbor";
 const NATIVE_BLUE: &str = "stage_native_rgb565_blue_after_red";
+const NATIVE_BLUE_DELAY: &str = "delay_native_rgb565_blue_past_neighbor";
 const NATIVE_GREEN_SHIFT: &str = "shift_native_rgb565_green_before_mask";
 type Text = Vec<char>;
 
@@ -20,6 +21,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         RED_FAMILY,
         GREEN_FAMILY,
         NATIVE_BLUE,
+        NATIVE_BLUE_DELAY,
         NATIVE_GREEN_SHIFT,
     ],
     needs: &["source", "name", "header"],
@@ -49,7 +51,7 @@ fn spell(chars: &[char]) -> String {
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "0xF800") || !contains(source, "0x7E0") {
+    if !contains(source, "0xF800") || !(contains(source, "0x7E0") || contains(source, "0xFC")) {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -301,16 +303,18 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     let mut native_blue_edits = Vec::new();
+    let mut delayed_blue_sites = Vec::new();
     let mut native_green_edits = Vec::new();
     if known_texture_reader {
         let native_word = re_m(&format!(
-            r"^[ \t]*({IDENT}) = M2C_FIELD\(\(\(\(({IDENT})\[-1\] & 0xFFF\) \* 8\) \+ {IDENT}\), u16 \*, 6\);\r?\n"
+            r"^[ \t]*({IDENT}) = M2C_FIELD\(\(\(\(({IDENT})\[-1\] & 0xFFF\) \* 8\) \+ ({IDENT})\), u16 \*, 6\);\r?\n"
         ));
         let neighboring_statement = re_m(&format!(r"^[ \t]*({IDENT}) = ([^;{{}}\r\n]+);\r?\n"));
         for load in finditer(&native_word, clean, function.opening + 1, function.end) {
             let (load_start, load_end) = span(&load, 0);
             let word = spell(group(clean, &load, 1));
             let texture = spell(group(clean, &load, 2));
+            let base = spell(group(clean, &load, 3));
             let Some(red) = decodes[0].1.search(clean, load_end) else {
                 continue;
             };
@@ -347,7 +351,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 continue;
             };
             let (lo, hi) = span(&blue, 0);
-            if lo == destination || lo - destination > 640 || source[lo..hi] != clean[lo..hi] {
+            if lo - destination > 640 || source[lo..hi] != clean[lo..hi] {
                 continue;
             }
             let target = spell(group(clean, &blue, 1));
@@ -356,6 +360,53 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
             let name = re(&format!(r"\b{target}\b"));
             if name.search(&clean[red_start..lo], 0).is_some() {
+                continue;
+            }
+            if lo == destination {
+                // Keep the first color's blue conversion next to the neighboring
+                // triangle vertex load when the intervening values are independent.
+                let neighbor = re(&format!(
+                    concat!(
+                        r"\A[ \t]*({id}) = {texture}\[-2\];\r?\n",
+                        r"[ \t]*({id}) = {texture}\[0\];\r?\n",
+                        r"(?:[ \t]*({id}) = \(\(\2 >> 8\) \* 0x10\);\r?\n)?",
+                        r"(?:[ \t]*({id}) = \(\(\2 & 0xFF\) \* 0x10\);\r?\n)?",
+                        r"[ \t]*({id}) = \1 >> 0xC;\r?\n",
+                        r"[ \t]*({id}) = \(u16\) \((?:\(u32\) \({word} & 0x7E0\) >> 3|",
+                        r"\(\(\(u32\) {word} >> 3\) & 0xFC\))\);\r?\n",
+                        r"[ \t]*({id}) = M2C_FIELD\(\(\(\(\1 & 0xFFF\) \* 8\) \+ {base}\), u16 \*, 6\);\r?\n"
+                    ),
+                    id = IDENT, texture = texture, word = word, base = base,
+                ));
+                let rest = &clean[hi..function.end];
+                if let Some(window) = neighbor.search(rest, 0) {
+                    let end = hi + span(&window, 0).1;
+                    let mut assigned = BTreeSet::new();
+                    let safe = (1..=7).all(|group_id| {
+                        if window[2 * group_id].is_none() {
+                            return true;
+                        }
+                        let local = spell(group(rest, &window, group_id));
+                        local != word
+                            && local != target
+                            && local != texture
+                            && local != base
+                            && locals(&local, load_start)
+                            && assigned.insert(local)
+                    });
+                    if safe
+                        && !macro_uses(&texture)
+                        && !macro_uses(&base)
+                        && source[hi..end] == clean[hi..end]
+                        && enclosing_block(clean, lo as isize, function.opening as isize)
+                            == enclosing_block(clean, end as isize - 1, function.opening as isize)
+                    {
+                        delayed_blue_sites.push([
+                            (lo, hi, vec![]),
+                            (end, end, source[lo..hi].to_vec()),
+                        ]);
+                    }
+                }
                 continue;
             }
             let tail = &clean[destination..lo];
@@ -407,6 +458,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     if !native_blue_edits.is_empty() {
         proposals.push((cs(NATIVE_BLUE), edit(source, &native_blue_edits)));
+    }
+    proposals.extend(delayed_blue_sites.iter().take(8).map(|site| {
+        (cs(NATIVE_BLUE_DELAY), edit(source, site))
+    }));
+    if delayed_blue_sites.len() > 1 {
+        let edits: Vec<_> = delayed_blue_sites.into_iter().flatten().collect();
+        proposals.push((cs(NATIVE_BLUE_DELAY), edit(source, &edits)));
     }
     if !native_green_edits.is_empty() {
         proposals.push((cs(NATIVE_GREEN_SHIFT), edit(source, &native_green_edits)));
@@ -624,6 +682,45 @@ mod tests {
         assert!(!variants(&cs(&changed), &cs("draw"), &cs(&header))
             .iter()
             .any(|(family, _)| *family == cs(NATIVE_GREEN_SHIFT)));
+    }
+
+    #[test]
+    fn delays_the_native_blue_past_the_independent_neighbor() {
+        let header = format!("{TYPES}\n#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))");
+        let source = concat!(
+            "void draw(void) {\n",
+            "u16 packed;\nu16 red;\nu16 blue;\nu16 index;\nu16 texword;\n",
+            "s16 scaled;\nu16 palette;\nu16 green;\nu16 neighbor;\n",
+            "packed = M2C_FIELD((((texture[-1] & 0xFFF) * 8) + base), u16 *, 6);\n",
+            "red = (u16) ((u32) (packed & 0xF800) >> 8);\n",
+            "blue = (packed & 0x1F) * 8;\n",
+            "index = texture[-2];\ntexword = texture[0];\n",
+            "scaled = ((texword >> 8) * 0x10);\npalette = index >> 0xC;\n",
+            "green = (u16) ((((u32) packed >> 3) & 0xFC));\n",
+            "neighbor = M2C_FIELD((((index & 0xFFF) * 8) + base), u16 *, 6);\n",
+            "draw_out(red, blue, green, neighbor);\n}"
+        );
+        let delayed = |text: &str| {
+            variants(&cs(text), &cs("draw"), &cs(&header))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(NATIVE_BLUE_DELAY))
+                .map(|(_, next)| spell(&next))
+                .collect::<Vec<_>>()
+        };
+        let blue = "blue = (packed & 0x1F) * 8;\n";
+        let expected = source.replace(blue, "").replace("draw_out(", &format!("{blue}draw_out("));
+        assert_eq!(delayed(source), vec![expected]);
+        let short = source.replace("scaled = ((texword >> 8) * 0x10);\n", "");
+        assert_eq!(delayed(&short).len(), 1);
+        for changed in [
+            source.replace("index = texture[-2];", "consume(blue);\nindex = texture[-2];"),
+            source.replace("u16 palette;", "volatile u16 palette;"),
+            source.replace("packed >> 3", "blue >> 3"),
+            source.replace("draw_out(red, blue", "draw_out(red, &blue"),
+            source.replace("index = texture[-2];", "blue = texture[-2];"),
+        ] {
+            assert!(delayed(&changed).is_empty(), "{changed}");
+        }
     }
 
     #[test]
