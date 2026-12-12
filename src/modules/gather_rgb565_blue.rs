@@ -9,11 +9,12 @@ use std::collections::{BTreeMap, BTreeSet};
 const FAMILY: &str = "gather_rgb565_blue";
 const RED_FAMILY: &str = "stage_rgb565_red_across_texture";
 const GREEN_FAMILY: &str = "stage_rgb565_green_before_neighbor";
+const NATIVE_BLUE: &str = "stage_native_rgb565_blue_after_red";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, RED_FAMILY, GREEN_FAMILY],
+    families: &[FAMILY, RED_FAMILY, GREEN_FAMILY, NATIVE_BLUE],
     needs: &["source", "name", "header"],
     order: 115,
     lanes: &["beam", "local"],
@@ -292,6 +293,79 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    let mut native_blue_edits = Vec::new();
+    if known_texture_reader {
+        let native_word = re_m(&format!(
+            r"^[ \t]*({IDENT}) = M2C_FIELD\(\(\(\(({IDENT})\[-1\] & 0xFFF\) \* 8\) \+ {IDENT}\), u16 \*, 6\);\r?\n"
+        ));
+        let neighboring_statement = re_m(&format!(r"^[ \t]*({IDENT}) = ([^;{{}}\r\n]+);\r?\n"));
+        for load in finditer(&native_word, clean, function.opening + 1, function.end) {
+            let (load_start, load_end) = span(&load, 0);
+            let word = spell(group(clean, &load, 1));
+            let texture = spell(group(clean, &load, 2));
+            let Some(red) = decodes[0].1.search(clean, load_end) else {
+                continue;
+            };
+            let (red_start, destination) = span(&red, 0);
+            if red_start != load_end
+                || group(clean, &red, 2) != cs(&word)
+                || !locals(&word, load_start)
+            {
+                continue;
+            }
+            let blue_pattern = re_m(&format!(r"^[ \t]*({IDENT}) = \({word} & 0x1F\) \* 8;\r?\n"));
+            let Some(blue) = blue_pattern.search(clean, destination) else {
+                continue;
+            };
+            let (lo, hi) = span(&blue, 0);
+            if lo == destination || lo - destination > 640 || source[lo..hi] != clean[lo..hi] {
+                continue;
+            }
+            let target = spell(group(clean, &blue, 1));
+            if target == word || !locals(&target, load_start) {
+                continue;
+            }
+            let name = re(&format!(r"\b{target}\b"));
+            if name.search(&clean[red_start..lo], 0).is_some() {
+                continue;
+            }
+            let tail = &clean[destination..lo];
+            let texture_index = re(&format!(r"\A{texture}\[(?:-2|0)\]$"));
+            let shift = re(&format!(
+                r"\A(?:{IDENT} >> 0xC|\(\({IDENT} (?:>> 8|& 0xFF)\) \* 0x10\))$"
+            ));
+            let green = re(&format!(r"\A\(u16\) \(\(u32\) \({word} & 0x7E0\) >> 3\)$"));
+            let second_word = re(&format!(
+                r"\AM2C_FIELD\(\(\(\({IDENT} & 0xFFF\) \* 8\) \+ {IDENT}\), u16 \*, 6\)$"
+            ));
+            let mut at = 0;
+            let mut coordinates = 0;
+            for statement in finditer(&neighboring_statement, tail, 0, tail.len()) {
+                let (start, end) = span(&statement, 0);
+                if start != at || group(tail, &statement, 1) == cs(&word) {
+                    break;
+                }
+                let rhs = group(tail, &statement, 2);
+                let matched_read = texture_index.search(rhs, 0).is_some();
+                coordinates += usize::from(matched_read);
+                if !matched_read
+                    && [&shift, &green, &second_word]
+                        .iter()
+                        .all(|pattern| pattern.search(rhs, 0).is_none())
+                {
+                    break;
+                }
+                at = end;
+            }
+            if at == tail.len() && coordinates == 2 {
+                native_blue_edits.extend([
+                    (destination, destination, source[lo..hi].to_vec()),
+                    (lo, hi, vec![]),
+                ]);
+            }
+        }
+    }
+
     let mut proposals: Vec<_> = batches
         .values()
         .map(|edits| (cs(FAMILY), edit(source, edits)))
@@ -301,6 +375,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     if !early_green_edits.is_empty() {
         proposals.push((cs(GREEN_FAMILY), edit(source, &early_green_edits)));
+    }
+    if !native_blue_edits.is_empty() {
+        proposals.push((cs(NATIVE_BLUE), edit(source, &native_blue_edits)));
     }
     proposals
 }
@@ -443,6 +520,39 @@ mod tests {
         assert!(output
             .iter()
             .any(|(_, source)| spell(source).contains(&format!("{green}{blue}"))));
+    }
+
+    #[test]
+    fn advances_the_native_blue_after_its_red_load() {
+        let header = format!("{TYPES}\n#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))");
+        let source = concat!(
+            "void draw(void) {\n",
+            "u16 packed;\nu16 red;\nu16 blue;\n",
+            "packed = M2C_FIELD((((texture[-1] & 0xFFF) * 8) + base), u16 *, 6);\n",
+            "red = (u16) ((u32) (packed & 0xF800) >> 8);\n",
+            "nibble = texture[-2];\n",
+            "texword = texture[0];\n",
+            "newValue = ((texword >> 8) * 0x10);\n",
+            "green = (u16) ((u32) (packed & 0x7E0) >> 3);\n",
+            "next = M2C_FIELD((((nibble & 0xFFF) * 8) + base), u16 *, 6);\n",
+            "blue = (packed & 0x1F) * 8;\n",
+            "draw_out(red, blue);\n}",
+        );
+        let output = variants(&cs(source), &cs("draw"), &cs(&header));
+        let (_, native) = output
+            .iter()
+            .find(|(family, _)| *family == cs(NATIVE_BLUE))
+            .unwrap();
+        assert!(spell(native).contains("red = (u16) ((u32) (packed & 0xF800) >> 8);\nblue ="));
+        for altered in [
+            source.replace("nibble = texture", "use(blue);\nnibble = texture"),
+            source.replace("nibble = texture[-2];", "packed = changed;"),
+            source.replace("draw_out(red, blue)", "draw_out(red, &blue)"),
+        ] {
+            assert!(!variants(&cs(&altered), &cs("draw"), &cs(&header))
+                .iter()
+                .any(|(family, _)| *family == cs(NATIVE_BLUE)));
+        }
     }
 
     #[test]
