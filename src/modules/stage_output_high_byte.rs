@@ -1,4 +1,5 @@
 //! Stage the shifted high component in runs of consecutive packed vertex stores.
+//! A four-vertex run can also stage only the final two blue/alpha stores.
 use std::collections::BTreeMap;
 
 use super::integer_repair_support::{edit, view, IDENT};
@@ -97,7 +98,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ), ptr = ptr));
         pattern.search(&clean[first.range.1..next.range.0], 0).is_some()
     };
+    let stage = |store: &Store| {
+        let Store { range, indent, cursor, member, low, high } = store;
+        (range.0, range.1, cs(&format!(
+            "{indent}{{\n{indent}s32 {temporary} = {high};\n\
+             {indent}{cursor}->{member} = (s16) ({low} + {temporary});\n{indent}}}"
+        )))
+    };
     let mut by_count: BTreeMap<usize, Vec<Edit>> = BTreeMap::new();
+    let mut final_blue_alpha = vec![];
     let mut start = 0;
     while start < pairs.len() {
         let mut end = start + 1;
@@ -107,18 +116,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if end - start >= 2 {
             let changes = by_count.entry(end - start).or_default();
             for &(red_green, blue_alpha) in &pairs[start..end] {
-                for store in [red_green, blue_alpha] {
-                    let Store { range, indent, cursor, member, low, high } = store;
-                    changes.push((range.0, range.1, cs(&format!(
-                        "{indent}{{\n{indent}s32 {temporary} = {high};\n\
-                         {indent}{cursor}->{member} = (s16) ({low} + {temporary});\n{indent}}}"
-                    ))));
-                }
+                changes.extend([stage(red_green), stage(blue_alpha)]);
+            }
+            if end - start == 4 {
+                final_blue_alpha.extend(pairs[end - 2..end].iter().map(|pair| stage(pair.1)));
             }
         }
         start = end;
     }
     by_count.into_values()
+        .chain((!final_blue_alpha.is_empty()).then_some(final_blue_alpha))
         .map(|changes| (cs(FAMILY), edit(source, &changes)))
         .collect()
 }
@@ -163,6 +170,19 @@ out++;
         let child = text(&result[0].1);
         assert_eq!(child.matches("s32 highByte =").count(), 4);
         assert!(child.contains("out->ba = (s16) (alpha + highByte);"));
+    }
+
+    #[test]
+    fn also_stages_only_the_last_two_blue_alpha_stores_of_a_quad() {
+        let append = SOURCE.rsplit_once("out++;\n").unwrap().0.split_once("out++;\n").unwrap().1;
+        let quad = SOURCE.replace("\n}", &format!("\n{append}out++;\n{append}out++;\n}}"));
+        let result = variants(&cs(&quad), &cs("put"), &[]);
+        assert_eq!(result.len(), 2);
+        let tail = text(&result[1].1);
+        assert_eq!(tail.matches("s32 highByte =").count(), 2);
+        assert_eq!(tail.matches("out->ba = (s16) (alpha + highByte);").count(), 2);
+        assert_eq!(tail.matches("out->rg = (s16) (green + ((s32)").count(), 4);
+        assert!(tail.find("s32 highByte =").unwrap() > tail.match_indices("out++;").nth(1).unwrap().0);
     }
 
     #[test]
