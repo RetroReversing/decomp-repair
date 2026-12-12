@@ -285,6 +285,42 @@ pub fn units(source: &[char], name: &[char]) -> Vec<Unit> {
     found
 }
 
+/// Weight one indexed byte load without wrapping the other lookups in its block.
+fn byte_lookup_weights(source: &[char], part: &View) -> Vec<(Text, Text)> {
+    let body = &part.clean;
+    let byte = re_m(&format!(r"^[ \t]*[su]8[ \t]+({IDENT})[ \t]*;"));
+    let pointer = re_m(&format!(r"^[ \t]*[su]8[ \t]*\*[ \t]*({IDENT})[ \t]*(?:=|;)"));
+    let bytes: BTreeSet<_> = finditer(&byte, body, part.opening, part.end).iter()
+        .map(|hit| group(body, hit, 1).to_vec()).collect();
+    let tables: BTreeSet<_> = finditer(&pointer, body, part.opening, part.end).iter()
+        .map(|hit| group(body, hit, 1).to_vec()).collect();
+    if bytes.is_empty() || tables.is_empty() {
+        return vec![];
+    }
+    let lookup = re_m(&format!(
+        r"^([ \t]*)({IDENT})[ \t]*=[ \t]*({IDENT})[ \t]*\[[ \t]*{IDENT}[ \t]*[+-][ \t]*{IDENT}[ \t]*\][ \t]*;"
+    ));
+    finditer(&lookup, body, part.opening, part.end).into_iter()
+        .filter(|hit| bytes.contains(group(body, hit, 2)) && tables.contains(group(body, hit, 3)))
+        .filter_map(|hit| {
+            let start = hit[0]?;
+            let end = hit[1]?;
+            let indent = group(body, &hit, 1);
+            let previous_end = start.checked_sub(1)?;
+            let previous_start = body[..previous_end].iter().rposition(|&ch| ch == '\n').map_or(0, |i| i + 1);
+            if strip(&body[previous_start..previous_end]) == cs("do {") {
+                return None;
+            }
+            let mut wrapped = indent.to_vec();
+            wrapped.extend(cs("do {\n"));
+            wrapped.extend_from_slice(&source[start..end]);
+            wrapped.push('\n');
+            wrapped.extend_from_slice(indent);
+            wrapped.extend(cs("} while (0);"));
+            Some((cs(FAMILY), edit(source, &[(start, end, wrapped)])))
+        }).take(24).collect()
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut result: Vec<(Text, Text)> = vec![];
@@ -312,6 +348,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             break;
         }
     }
+    for child in byte_lookup_weights(source, &part) {
+        if !result.iter().any(|saved| saved.1 == child.1) {
+            result.push(child);
+        }
+    }
     let _ = slice_from;
     result
 }
@@ -328,5 +369,38 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             tuple(&[st.to_string(), en.to_string(), s(t), format!("[{}]", pairs.join(",")), kind.to_string()])
         })),
         _ => Some("ni".into()),
+    }
+}
+
+#[cfg(test)]
+mod indexed_byte_weight_tests {
+    use super::*;
+
+    #[test]
+    fn weights_one_byte_table_load_in_a_nested_block() {
+        let src = concat!(
+            "void f(s32 start, s32 at) {\n",
+            "    u8 alpha;\n",
+            "    s32 word;\n",
+            "    while (more()) {\n",
+            "        {\n",
+            "            u8 *table = get_table();\n",
+            "            alpha = table[at - start];\n",
+            "            word = table[at - start];\n",
+            "            use(alpha, word);\n",
+            "        }\n",
+            "    }\n",
+            "}\n",
+        );
+        let before = "            alpha = table[at - start];";
+        let after = "            do {\n            alpha = table[at - start];\n            } while (0);";
+        let expected = src.replace(before, after);
+        let children = variants(&cs(src), &cs("f"));
+        assert!(children.iter().any(|(_, candidate)| candidate == &cs(&expected)));
+        let twice = expected.replace(before, after);
+        assert!(!variants(&cs(&expected), &cs("f")).iter().any(|(_, candidate)| candidate == &cs(&twice)));
+        let wider = src.replace("u8 *table", "u16 *table");
+        let wide_candidate = wider.replace(before, after);
+        assert!(!variants(&cs(&wider), &cs("f")).iter().any(|(_, candidate)| candidate == &cs(&wide_candidate)));
     }
 }
