@@ -1,5 +1,5 @@
 //! Keep bounded texture coordinates local to their emission phase.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::compiler_phase_repairs::fresh;
 use super::integer_repair_support::{edit, view, IDENT};
@@ -52,8 +52,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let labels = re_m(&format!(r"^[ \t]*(?:{IDENT}|case\s+[^:\n]+)\s*:"));
     let mut seen_blocks = BTreeSet::new();
     let mut choices: [Vec<Edit>; 3] = std::array::from_fn(|_| Vec::new());
-    let mut narrow: [Vec<Edit>; 14] = std::array::from_fn(|_| Vec::new());
-    let mut declared: [BTreeSet<usize>; 14] = std::array::from_fn(|_| BTreeSet::new());
+    let mut narrow: [BTreeMap<usize, Vec<Edit>>; 14] = std::array::from_fn(|_| BTreeMap::new());
     let mut webs = None;
     for site in finditer(&bytes, clean, part.opening + 1, part.end) {
         let (start, finish) = span(&site, 0);
@@ -145,11 +144,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                         };
                         let local = fresh(clean, header, &stem);
                         let scope = if unsigned_halfword { open } else { loop_open };
-                        if declared[bank].insert(scope) {
-                            narrow[bank].push((scope + 1, scope + 1, cs(&format!("\n{indent}s16 {local};"))));
-                        }
-                        narrow[bank].push((input_start, input_end, cs(&local)));
-                        narrow[bank].push((output_start, output_end, cs(&local)));
+                        let edits = narrow[bank].entry(scope).or_insert_with(|| {
+                            vec![(scope + 1, scope + 1, cs(&format!("\n{indent}s16 {local};")))]
+                        });
+                        edits.push((input_start, input_end, cs(&local)));
+                        edits.push((output_start, output_end, cs(&local)));
                     }
                 }
                 declaration.push_str(&format!("\n{indent}s16 {local};"));
@@ -162,8 +161,24 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    let mut narrow_choices: Vec<Vec<Edit>> = Vec::new();
+    for (slot, scopes) in narrow.into_iter().enumerate() {
+        let scopes: Vec<_> = scopes.into_values().collect();
+        if scopes.is_empty() {
+            continue;
+        }
+        narrow_choices.push(scopes.iter().flatten().cloned().collect());
+        // A quad loop can spill the same value that the other loops keep
+        // in registers. Let the judge try the three pairs independently.
+        if slot >= 6 && scopes.len() == 3 {
+            for skip in 0..scopes.len() {
+                narrow_choices.push(scopes.iter().enumerate().filter(|(i, _)| *i != skip)
+                    .flat_map(|(_, edits)| edits).cloned().collect());
+            }
+        }
+    }
     choices.into_iter().map(|changes| (FAMILY, changes))
-        .chain(narrow.into_iter().map(|changes| (SPLIT, changes)))
+        .chain(narrow_choices.into_iter().map(|changes| (SPLIT, changes)))
         .filter(|(_, changes)| !changes.is_empty())
         .map(|(family, mut changes)| {
             changes.sort_by_key(|&(start, _, _)| start);
@@ -288,6 +303,23 @@ out++;
         }).expect("isolated last overlay T");
         assert!(candidate.contains("if (pass) {\ns16 quadOverlayLastT;"));
         assert!(candidate.contains("v3 = 1;\nout->t = v3;"));
+    }
+
+
+    #[test]
+    fn offers_each_pair_of_three_quad_scopes() {
+        let source = loop_body().replace("u32 v2;", "u32 v2;\nu32 u3;\nu32 v3;")
+            .replace("if (pass) {", "if (pass) {\nM2C_FIELD(image, u16 *, 6) = texture[3];\nu3 = M2C_FIELD(image, u8 *, 6) * 0x10;\nv3 = M2C_FIELD(image, u8 *, 7) * 0x10;")
+            .replace("out->t = v2;\nout++;", "out->t = v2;\nout++;\nout->s = u3;\nout->t = v3;\nout++;");
+        let (head, body) = source.split_once("do {\n").unwrap();
+        let loop_body = body.rsplit_once('}').unwrap().0;
+        let joined = format!("{head}do {{\n{loop_body}do {{\n{loop_body}do {{\n{loop_body}}}");
+        let counts: Vec<_> = variants(&cs(&joined), &cs("paint"), &[]).iter()
+            .filter(|(family, _)| *family == cs(SPLIT))
+            .map(|(_, child)| text(child).matches("s16 quadOverlayThirdT;").count())
+            .filter(|count| *count > 0)
+            .collect();
+        assert_eq!(counts, vec![3, 2, 2, 2]);
     }
 
 }
