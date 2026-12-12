@@ -285,6 +285,12 @@ pub fn units(source: &[char], name: &[char]) -> Vec<Unit> {
     found
 }
 
+fn follows_one_shot_open(clean: &[char], start: usize) -> bool {
+    let Some(previous_end) = start.checked_sub(1) else { return false };
+    let previous_start = clean[..previous_end].iter().rposition(|&ch| ch == '\n').map_or(0, |i| i + 1);
+    strip(&clean[previous_start..previous_end]) == ['d', 'o', ' ', '{']
+}
+
 /// Weight one indexed byte load without wrapping the other lookups in its block.
 fn byte_lookup_weights(source: &[char], part: &View) -> Vec<(Text, Text)> {
     let body = &part.clean;
@@ -306,9 +312,7 @@ fn byte_lookup_weights(source: &[char], part: &View) -> Vec<(Text, Text)> {
             let start = hit[0]?;
             let end = hit[1]?;
             let indent = group(body, &hit, 1);
-            let previous_end = start.checked_sub(1)?;
-            let previous_start = body[..previous_end].iter().rposition(|&ch| ch == '\n').map_or(0, |i| i + 1);
-            if strip(&body[previous_start..previous_end]) == cs("do {") {
+            if follows_one_shot_open(body, start) {
                 return None;
             }
             let mut wrapped = indent.to_vec();
@@ -319,6 +323,60 @@ fn byte_lookup_weights(source: &[char], part: &View) -> Vec<(Text, Text)> {
             wrapped.extend(cs("} while (0);"));
             Some((cs(FAMILY), edit(source, &[(start, end, wrapped)])))
         }).take(24).collect()
+}
+
+/// Group two adjacent byte lookup blocks when the mirrored lookup already has
+/// its own weight. The enclosing one-shot scope also weights the index preparation.
+fn byte_lookup_block_weights(source: &[char], part: &View) -> Vec<(Text, Text)> {
+    let clean = &part.clean;
+    let lookup = re_m(&format!(
+        concat!(
+            r"^([ \t]*)\{{[ \t]*\r?\n",
+            r"[ \t]*[su]8[ \t]*\*[ \t]*({id})[ \t]*=[^;\n{{}}]+;[ \t]*\r?\n",
+            r"[ \t]*(?:s32|u32|int)[ \t]+({id})[ \t]*=[^;\n{{}}]+;[ \t]*\r?\n",
+            r"([ \t]*do[ \t]*\{{[ \t]*\r?\n)?",
+            r"[ \t]*({id})[ \t]*=[ \t]*\2[ \t]*\[[ \t]*\3[ \t]*[+-][ \t]*{id}[ \t]*\][ \t]*;[ \t]*\r?\n",
+            r"([ \t]*\}}[ \t]*while[ \t]*\([ \t]*0[ \t]*\)[ \t]*;[ \t]*\r?\n)?",
+            r"([ \t]*{id}\.{id}[ \t]*=[ \t]*\5[ \t]*;[ \t]*\r?\n)?[ \t]*\}}"
+        ),
+        id = IDENT,
+    ));
+    let adjustment = re(&format!(
+        r"^\s*if\s*\(\s*({IDENT})\s*<\s*0\s*\)\s*\{{\s*\1\s*\+=\s*[0-9]+\s*;\s*\}}\s*$"
+    ));
+    let blocks: Vec<_> = finditer(&lookup, clean, part.opening, part.end).into_iter().filter_map(|hit| {
+        let (start, end) = (hit[0]?, hit[1]?);
+        let captured = |group: usize| hit[2 * group].is_some();
+        let inner_wrap = captured(4);
+        if inner_wrap != captured(6) || follows_one_shot_open(clean, start) {
+            return None;
+        }
+        let indent = group(clean, &hit, 1);
+        let mut replacement = indent.to_vec();
+        replacement.extend(cs("do {\n"));
+        replacement.extend_from_slice(&source[start..end]);
+        replacement.push('\n');
+        replacement.extend_from_slice(indent);
+        replacement.extend(cs("} while (0);"));
+        Some(((start, end, replacement), inner_wrap, captured(7)))
+    }).collect();
+    let mut paired = vec![];
+    for adjacent in blocks.windows(2) {
+        let [(first, true, true), (second, false, false)] = adjacent else { continue };
+        if adjustment.match_at(&clean[first.1..second.0], 0).is_some() {
+            paired.extend([first.clone(), second.clone()]);
+        }
+    }
+    let mut out: Vec<_> = blocks.iter().take(20).map(|(block, _, _)| {
+        (cs(FAMILY), edit(source, std::slice::from_ref(block)))
+    }).collect();
+    for pair in paired.chunks_exact(2).take(8) {
+        out.push((cs(FAMILY), edit(source, pair)));
+    }
+    if (4..=16).contains(&paired.len()) {
+        out.push((cs(FAMILY), edit(source, &paired)));
+    }
+    out
 }
 
 /// `variants(source, name)`.
@@ -348,7 +406,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             break;
         }
     }
-    for child in byte_lookup_weights(source, &part) {
+    for child in byte_lookup_weights(source, &part).into_iter().chain(byte_lookup_block_weights(source, &part)) {
         if !result.iter().any(|saved| saved.1 == child.1) {
             result.push(child);
         }
@@ -375,6 +433,41 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod indexed_byte_weight_tests {
     use super::*;
+
+    #[test]
+    fn weights_repeated_lookup_block_pairs_together() {
+        let mirrored = concat!(
+            "{\n",
+            "    u8 *table = get_table();\n",
+            "    s32 at = coordinate(z);\n",
+            "    do {\n",
+            "        alpha = table[at - lower];\n",
+            "    } while (0);\n",
+            "    vertex.opacity = alpha;\n",
+            "}",
+        );
+        let single = concat!(
+            "{\n",
+            "    u8 *table = get_table();\n",
+            "    s32 at = coordinate(z);\n",
+            "    extra = table[at - lower];\n",
+            "}",
+        );
+        let adjustment = "if (z < 0) { z += 3; }";
+        let pair = format!("{mirrored}\n{adjustment}\n{single}");
+        let arrange = |pair: &str| format!(
+            "void f(s32 z, s32 lower) {{\n    u8 alpha;\n    u8 extra;\n    if (choose()) {{\n{pair}\n    }} else {{\n{pair}\n    }}\n}}\n"
+        );
+        let before = arrange(&pair);
+        let expected = arrange(&format!(
+            "do {{\n{mirrored}\n}} while (0);\n{adjustment}\ndo {{\n{single}\n}} while (0);"
+        ));
+        let children = variants(&cs(&before), &cs("f"));
+        assert!(children.iter().any(|(_, candidate)| candidate == &cs(&expected)));
+        let with_call = before.replace(adjustment, "reload_coordinate();");
+        let wrong = expected.replace(adjustment, "reload_coordinate();");
+        assert!(!variants(&cs(&with_call), &cs("f")).iter().any(|(_, candidate)| candidate == &cs(&wrong)));
+    }
 
     #[test]
     fn weights_one_byte_table_load_in_a_nested_block() {
