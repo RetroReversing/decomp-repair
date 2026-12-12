@@ -21,6 +21,13 @@
 //! hand: 410 to 105 to 65 the other way round); the goto alone scored 1177. The goto loop alone and the table local alone
 //! are offered too.
 //!
+//! Each goto loop is offered once more with its body inside `do { } while (0)` (`goto_loop_weight_fence`), and so is a
+//! goto loop already in the source. loop.c finds that loop phony and moves nothing, but flow counts the body's references
+//! at loop depth 2, as the game's real loop had them. Doubling refs is not neutral for local-alloc's quantity priority,
+//! `floor_log2(refs) * refs / life`: on the same loop a box pointer (10 refs over 110 half-insns) had outranked the
+//! x-coordinate quantity (5 refs over 40), 0.27 to 0.25, and doubled they ranked 0.73 to 0.75. The `$t0`/`$a3` swap
+//! that left went away, and the fence took the goto loop from 65 to 0.
+//!
 //! Offered for each `do` loop whose condition is not the literal `0` (a scheduling fence) and whose body has no `break`
 //! or `continue` (they would leave or restart the new block differently), for each global table declared in the file
 //! (`extern T NAME[...]` or `extern T *NAME`) that the body indexes and never writes through.
@@ -31,7 +38,7 @@ use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "do_while_goto_loop",
-    families: &["do_while_goto_loop", "goto_loop_table_local", "loop_table_local"],
+    families: &["do_while_goto_loop", "goto_loop_table_local", "goto_loop_weight_fence", "loop_table_local"],
     needs: &["source", "name"],
     order: 64,
     lanes: &["draft", "beam", "local"],
@@ -128,6 +135,30 @@ fn loops(clean: &[char], lo: usize, hi: usize) -> Vec<Loop> {
         }
         out.push(Loop { start: at, open, close: past - 1, cond: (p + 1, q - 1), semi });
     }
+    out
+}
+
+/// The braces of each backward-goto loop written `label: { .. } if (c) goto label;` whose body is not yet one
+/// `do { } while (0)`.
+fn goto_loops(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize)> {
+    let head = re(&format!(r"(?<![\w.>])({IDENT})\s*:(?!:)\s*\{{"));
+    let fenced = re(r"^\s*do\s*\{");
+    let mut out = vec![];
+    for m in super::pattern_repairs::finditer(&head, clean, lo, hi) {
+        let label: String = clean[m[2].unwrap()..m[3].unwrap()].iter().collect();
+        let open = m[1].unwrap() - 1;
+        let Some(past) = close(clean, open, '{', '}') else { continue };
+        let tail = re(&format!(r"^\s*if\s*\(.*?\)\s*goto\s+{label}\s*;"));
+        if tail.match_at(&clean[past..hi.max(past)], 0).is_none() || fenced.match_at(&clean[open + 1..past - 1], 0).is_some() {
+            continue;
+        }
+        let body = &clean[open + 1..past - 1];
+        if has_word(body, "break") || has_word(body, "continue") {
+            continue;
+        }
+        out.push((open, past - 1));
+    }
+    out.truncate(MAX_LOOPS);
     out
 }
 
@@ -234,6 +265,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             (lp.start, lp.open + 1, cs(&format!("{label}: {{"))),
             (lp.close, lp.semi + 1, cs(&format!("}} if ({}) goto {label};", cond.trim()))),
         ];
+        // The same loop with its body inside `do { } while (0)`: loop.c calls that loop phony and leaves it alone, but
+        // flow still counts its references at loop depth 2, as the game's real loop had them.
+        let weighted: Vec<Edit> = vec![
+            (lp.start, lp.open + 1, cs(&format!("{label}: {{ do {{"))),
+            (lp.close, lp.semi + 1, cs(&format!("}} while (0); }} if ({}) goto {label};", cond.trim()))),
+        ];
         let found = tables(clean, lp.open + 1, lp.close, (lo, hi));
         for (table, ty, reads) in &found {
             let local = unused_name(source, &format!("t_{table}_"));
@@ -245,15 +282,24 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let mut both = edits.clone();
             both.extend(goto.iter().cloned());
             out.push(("goto_loop_table_local", edit(source, &both)));
+            let mut fenced = edits.clone();
+            fenced.extend(weighted.iter().cloned());
+            out.push(("goto_loop_weight_fence", edit(source, &fenced)));
             out.push(("loop_table_local", edit(source, &edits)));
         }
         out.push(("do_while_goto_loop", edit(source, &goto)));
+        out.push(("goto_loop_weight_fence", edit(source, &weighted)));
+    }
+    for (open, close) in goto_loops(clean, lo, hi) {
+        let edits: Vec<Edit> = vec![(open + 1, open + 1, cs(" do {")), (close, close, cs("} while (0); "))];
+        out.push(("goto_loop_weight_fence", edit(source, &edits)));
     }
     // goto and table together first: alone each was worse on the loop that motivated this.
     out.sort_by_key(|(f, _)| match *f {
         "goto_loop_table_local" => 0,
-        "do_while_goto_loop" => 1,
-        _ => 2,
+        "goto_loop_weight_fence" => 1,
+        "do_while_goto_loop" => 2,
+        _ => 3,
     });
     let mut seen: Vec<Text> = vec![];
     out.into_iter()
@@ -304,6 +350,18 @@ mod tests {
         assert!(k.iter().any(|(f, t)| f == "goto_loop_table_local" && t.contains("void **t_D_8009B6F0 = D_8009B6F0;") && t.contains("p = t_D_8009B6F0[i];")), "{k:#?}");
         assert!(k.iter().any(|(f, t)| f == "do_while_goto_loop" && t.contains("loop_1: {") && t.contains("(s16)D_800881A0[i & 0xFFF]")), "{k:#?}");
         assert!(k.iter().any(|(f, t)| f == "loop_table_local" && t.contains("    do {\n") && t.contains("t_D_800881A0[i & 0xFFF]")), "{k:#?}");
+    }
+
+    #[test]
+    fn fences_a_goto_loop_body_for_its_reference_weight() {
+        let k = kids(SRC);
+        assert!(k.iter().any(|(f, t)| f == "goto_loop_weight_fence" && t.contains("loop_1: { do {\n") && t.contains("} while (0); } if (p != NULL) goto loop_1;")), "{k:#?}");
+        let goto = "void f(void) {\n    void *p;\n\n    p = D_8009B6F0[0];\n    top: {\n        g(p);\n        p = h(p);\n    } if (p != NULL) goto top;\n}\n";
+        let k = kids(goto);
+        assert_eq!(k.len(), 1, "{k:#?}");
+        assert!(k[0].1.contains("    top: { do {\n        g(p);\n        p = h(p);\n    } while (0); } if (p != NULL) goto top;"), "{}", k[0].1);
+        // already fenced: nothing more
+        assert!(kids(&k[0].1).is_empty(), "{:#?}", kids(&k[0].1));
     }
 
     #[test]
