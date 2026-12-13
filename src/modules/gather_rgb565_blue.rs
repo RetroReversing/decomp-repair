@@ -12,6 +12,7 @@ const GREEN_FAMILY: &str = "stage_rgb565_green_before_neighbor";
 const NATIVE_BLUE: &str = "stage_native_rgb565_blue_after_red";
 const NATIVE_BLUE_DELAY: &str = "delay_native_rgb565_blue_past_neighbor";
 const NATIVE_GREEN_SHIFT: &str = "shift_native_rgb565_green_before_mask";
+const BLUE_SHIFT: &str = "shift_rgb565_blue_before_mask";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -23,6 +24,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         NATIVE_BLUE,
         NATIVE_BLUE_DELAY,
         NATIVE_GREEN_SHIFT,
+        BLUE_SHIFT,
     ],
     needs: &["source", "name", "header"],
     order: 115,
@@ -302,6 +304,37 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    // Moving the shift before the mask still selects only the same five
+    // input bits, but it exposes a different low-byte form to the compiler.
+    let blue_product = re_m(&format!(
+        r"^[ \t]*({IDENT}) = (\(({IDENT}) & 0x1F\) \* 8);\r?\n"
+    ));
+    let mut blue_shift_edits = Vec::new();
+    for hit in finditer(&blue_product, clean, function.opening + 1, function.end) {
+        let (start, _) = span(&hit, 0);
+        let (lo, hi) = span(&hit, 2);
+        let word = spell(group(clean, &hit, 3));
+        let target = spell(group(clean, &hit, 1));
+        if target == word
+            || !locals(&word, start)
+            || !locals(&target, start)
+            || source[lo..hi] != clean[lo..hi]
+        {
+            continue;
+        }
+        let scope = enclosing_block(clean, start as isize, function.opening as isize);
+        let first = start.saturating_sub(640).max(function.opening + 1);
+        if decodes[..2].iter().all(|(_, pattern)| {
+            finditer(pattern, clean, first, start).iter().any(|peer| {
+                group(clean, peer, 2) == cs(&word)
+                    && enclosing_block(clean, span(peer, 0).0 as isize, function.opening as isize)
+                        == scope
+            })
+        }) {
+            blue_shift_edits.push((lo, hi, cs(&format!("((u32){word} << 3) & 0xF8U"))));
+        }
+    }
+
     let mut native_blue_edits = Vec::new();
     let mut delayed_blue_sites = Vec::new();
     let mut native_green_edits = Vec::new();
@@ -466,6 +499,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let edits: Vec<_> = delayed_blue_sites.into_iter().flatten().collect();
         proposals.push((cs(NATIVE_BLUE_DELAY), edit(source, &edits)));
     }
+    proposals.extend(blue_shift_edits.iter().take(24).map(|site| {
+        (cs(BLUE_SHIFT), edit(source, std::slice::from_ref(site)))
+    }));
     if !native_green_edits.is_empty() {
         proposals.push((cs(NATIVE_GREEN_SHIFT), edit(source, &native_green_edits)));
         if native_green_edits.len() > 1 {
@@ -520,7 +556,10 @@ mod tests {
     fn gathers_the_same_component_group_across_matching_blocks() {
         let branch = &SEED[SEED.find("if (variant)").unwrap()..SEED.len() - 1];
         let source = SEED.strip_suffix('}').unwrap().to_string() + branch + "}";
-        let output = variants(&cs(&source), &cs("draw"), &cs(TYPES));
+        let output: Vec<_> = variants(&cs(&source), &cs("draw"), &cs(TYPES))
+            .into_iter()
+            .filter(|(family, _)| *family != cs(BLUE_SHIFT))
+            .collect();
         assert_eq!(output.len(), 4);
         let second = spell(&output[1].1);
         assert_eq!(
@@ -654,6 +693,27 @@ mod tests {
     }
 
     #[test]
+    fn shifts_only_the_decode_that_has_sibling_red_and_green() {
+        let source = concat!(
+            "void shade(void) {\nu16 input;\nu16 r;\nu16 g;\nu16 b;\n",
+            "r = (u16) ((u32) (input & 0xF800) >> 8);\n",
+            "g = (u16) ((u32) (input & 0x7E0) >> 3);\n",
+            "b = (input & 0x1F) * 8;\nconsume(r, g, b);\n}\n",
+        );
+        let header = cs(concat!(
+            "typedef short s16;\ntypedef unsigned short u16;\n",
+            "typedef int s32;\ntypedef unsigned int u32;\n",
+        ));
+        let children = |candidate: &str| variants(&cs(candidate), &cs("shade"), &header)
+            .into_iter().filter(|(family, _)| *family == cs(BLUE_SHIFT)).collect::<Vec<_>>();
+        assert_eq!(children(source), vec![(
+            cs(BLUE_SHIFT),
+            cs(&source.replace("(input & 0x1F) * 8", "((u32)input << 3) & 0xF8U")),
+        )]);
+        assert!(children(&source.replace("input & 0x7E0", "unrelated & 0x7E0")).is_empty());
+    }
+
+    #[test]
     fn shifts_the_first_native_green_before_applying_the_scaled_mask() {
         let header = format!("{TYPES}\n#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))");
         let source = concat!(
@@ -733,7 +793,9 @@ mod tests {
             SEED.replace("emit(a, b, c, d, e, f)", "emit(a, b, c, d, e, &f)"),
         ] {
             assert!(
-                variants(&cs(&changed), &cs("draw"), &cs(TYPES)).is_empty(),
+                variants(&cs(&changed), &cs("draw"), &cs(TYPES))
+                    .iter()
+                    .all(|(family, _)| *family == cs(BLUE_SHIFT)),
                 "{changed}"
             );
         }
@@ -743,7 +805,7 @@ mod tests {
                 &cs("draw"),
                 &cs(&format!("{TYPES}\n{macro_text}"))
             )
-            .is_empty());
+            .iter().all(|(family, _)| *family == cs(BLUE_SHIFT)));
         }
     }
 }
