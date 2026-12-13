@@ -127,7 +127,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         r"[ \t]*{IDENT}[ \t]*=[ \t]*(?:-?{NUMBER}|{IDENT}|\({IDENT}[ \t]*\+[ \t]*{NUMBER}\));[ \t]*\r?\n"
     );
     let gap_before_test = re(&format!(
-        r"\A[ \t]*\r?\n((?:{independent_assignment}){{1,3}})(?=[ \t]*if[ \t]*\()"
+        r"\A[ \t]*\r?\n((?:{independent_assignment}){{1,4}})(?=[ \t]*if[ \t]*\()"
     ));
 
     for (owner, field, local) in triples {
@@ -329,7 +329,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     literal_pair(first, then_prefix),
                     literal_pair(second, else_prefix),
                 ].into_iter().flatten() {
-                    if staged_defaults.len() >= 8 {
+                    if staged_defaults.len() >= 16 {
                         break;
                     }
                     let (lo, hi) = span(site, 0);
@@ -356,11 +356,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     let literal = text(group(source, site, 2));
                     let moved = text(&source[hi + gap_lo..hi + gap_hi]);
                     let newline = if source[hi + gap_lo - 2] == '\r' { "\r\n" } else { "\n" };
-                    let replacement = cs(&format!(
-                        "{moved}{indent}{member} = {};{newline}{indent}{local} = (s16){member};{newline}",
+                    let byte_first = format!(
+                        "{indent}{member} = {};{newline}{indent}{local} = (s16){member};",
                         literal.trim()
-                    ));
-                    staged_defaults.push((cs(STAGE), edit(source, &[(lo, hi + gap_hi, replacement)])));
+                    );
+                    for pair in [byte_first, text(&source[lo..hi])] {
+                        let replacement = cs(&format!("{moved}{pair}{newline}"));
+                        staged_defaults.push((cs(STAGE), edit(source, &[(lo, hi + gap_hi, replacement)])));
+                    }
                 }
                 continue;
             }
@@ -598,10 +601,18 @@ mod tests {
         let expected = code.replace("alpha = 0x98;\nsaved.low = alpha;\n", "").replace(
             "if (ready)", "saved.low = 0x98;\nalpha = (s16)saved.low;\nif (ready)",
         );
-        assert_eq!(staged(code, types), vec![cs(&expected)]);
+        let scalar_first = code.replace("alpha = 0x98;\nsaved.low = alpha;\n", "").replace(
+            "if (ready)", "alpha = 0x98;\nsaved.low = alpha;\nif (ready)",
+        );
+        assert_eq!(staged(code, types), vec![cs(&expected), cs(&scalar_first)]);
         assert_eq!(
             staged(&code.replace('\n', "\r\n"), types),
-            vec![cs(&expected.replace('\n', "\r\n"))],
+            [&expected, &scalar_first].map(|child| cs(&child.replace('\n', "\r\n"))),
+        );
+        let four = |source: &str| source.replace("state = -1;", "state = -1;\nextra = 0;");
+        assert_eq!(
+            staged(&four(code), types),
+            [&expected, &scalar_first].map(|child| cs(&four(child))),
         );
         for unsafe_source in [
             code.replace("alpha = 0x98", "alpha = 0x198"),
