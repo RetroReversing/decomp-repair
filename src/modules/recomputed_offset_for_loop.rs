@@ -77,7 +77,7 @@ fn one_loop(source: &[char], clean: &[char], opening: usize, end: usize, hit: &[
         return Ok(None);
     }
     let inside = slice(body_clean, 0, tail[0].unwrap());
-    let writes = format!(r"\b{o}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--|&)\s*{o}\b|\b{o}\s*(?:\+\+|--)|\bcontinue\b|\bgoto\b");
+    let writes = format!(r"\b{o}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--|(?&))\s*{o}\b|\b{o}\s*(?:\+\+|--)|\bcontinue\b|\bgoto\b");
     if re(&writes).search(inside, 0).is_some() {
         return Ok(None);
     }

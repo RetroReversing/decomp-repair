@@ -38,7 +38,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 continue;
             }
             let (k, d): (String, String) = (keep.iter().collect(), drop.iter().collect());
-            if re(&format!(r"&\s*(?:{k}|{d})\b")).search(body, 0).is_some() {
+            if re(&format!(r"(?&)\s*(?:{k}|{d})\b")).search(body, 0).is_some() {
                 continue;
             }
             let (s0, s1) = span(second, 0);

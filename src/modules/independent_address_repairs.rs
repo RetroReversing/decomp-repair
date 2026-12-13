@@ -60,7 +60,7 @@ pub fn variants(source: &[char], name: &[char], arch: &[char], rows: &[Vec<Vec<c
         if re(&format!(r"\b{v}\s*=(?!=)")).find_all(body).len() != 1 {
             continue;
         }
-        if re(&format!(r"&\s*(?:\(\s*)*{v}\b|\b{v}\s*(?:\+\+|--|[+\-*/]=)")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*(?:\(\s*)*{v}\b|\b{v}\s*(?:\+\+|--|[+\-*/]=)")).search(body, 0).is_some() {
             continue;
         }
         if re(&format!(r"(?:\+\+|--)\s*{v}\b")).search(body, 0).is_some() {

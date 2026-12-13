@@ -273,7 +273,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 continue;
             }
             seen.push(key.clone());
-            if re(&format!(r"&\s*{}\b", c.var)).search(b, 0).is_some() {
+            if re(&format!(r"(?&)\s*{}\b", c.var)).search(b, 0).is_some() {
                 continue;
             }
             let group_: Vec<Copy> = found.iter().filter(|o| o.var == c.var && o.value == c.value && o.start < span(&lm, 0).0).cloned().collect();

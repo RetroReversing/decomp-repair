@@ -68,7 +68,7 @@ fn local_width(part: &View, params: &[(Text, usize, usize, Text)]) -> Vec<(usize
         });
         let wide = in_params || re(&format!(r"\b(?:u32|unsigned(?:\s+int)?)\s+{o}\b")).search(body, 0).is_some();
         let others = re(&format!(r"(?<![\w.>]){name}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)")).find_all(body).len();
-        if !wide || others != 1 || re(&format!(r"&\s*{name}\b")).search(body, 0).is_some() {
+        if !wide || others != 1 || re(&format!(r"(?&)\s*{name}\b")).search(body, 0).is_some() {
             continue;
         }
         let ty = grp(body, &hit, 1).unwrap();
@@ -138,7 +138,7 @@ fn only_byte_masked(text: &[char], name: &[char]) -> Result<bool, ()> {
         if mask_value(grp(tail, &mask, 1).unwrap())? > 0xFF {
             return Ok(false);
         }
-        if re(r"\s*[-+*/|&^]?=(?!=)").match_at(tail, 0).is_some() || re(r"&\s*$").search(&text[..us], 0).is_some() {
+        if re(r"\s*[-+*/|&^]?=(?!=)").match_at(tail, 0).is_some() || re(r"(?&)\s*$").search(&text[..us], 0).is_some() {
             return Ok(false);
         }
     }
@@ -156,7 +156,7 @@ fn byte_parameter(part: &View, params: &[(Text, usize, usize, Text)]) -> Result<
         }
         let name: String = name_t.iter().collect();
         let changed = re(&format!(
-            r"(?<![\w*.>]){name}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?<!&)&\s*{name}\b|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)"
+            r"(?<![\w*.>]){name}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?&)\s*{name}\b|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)"
         ))
         .search(body, 0)
         .is_some();

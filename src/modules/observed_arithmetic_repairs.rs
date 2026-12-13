@@ -102,7 +102,7 @@ pub fn squared_terms(source: &[char], name: &[char], header: &[char]) -> Vec<(St
             let taken: BTreeSet<&Text> = names[..count].iter().collect();
             let after = slice(clean, hit[1].unwrap(), part.end);
             if taken.iter().any(|n| {
-                re(&format!(r"\b{}\b", esc(n))).search(after, 0).is_some() || re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{}\b", esc(n))).search(part.body(), 0).is_some()
+                re(&format!(r"\b{}\b", esc(n))).search(after, 0).is_some() || re(&format!(r"(?&)\s*\(*\s*{}\b", esc(n))).search(part.body(), 0).is_some()
             }) {
                 break;
             }

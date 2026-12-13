@@ -227,7 +227,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     for var in vars {
         let v: String = var.iter().collect();
         let e: String = escape(&var).iter().collect();
-        if re(&format!(r"&\s*{e}\b")).search(region, 0).is_some() || re(&format!(r"\b{e}\s*=\s*{NUMBER}\s*;")).search(region, 0).is_none() {
+        if re(&format!(r"(?&)\s*{e}\b")).search(region, 0).is_some() || re(&format!(r"\b{e}\s*=\s*{NUMBER}\s*;")).search(region, 0).is_none() {
             continue;
         }
         let _ = &v;

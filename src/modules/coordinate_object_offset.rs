@@ -92,7 +92,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], flags: &[Text])
             continue;
         }
         let p = esc(&param);
-        if re(&format!(r"(?:&\s*\b{p}\b|\b{p}\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*\b{p}\b)")).search(&active, 0).is_some() {
+        if re(&format!(r"(?:(?&)\s*\b{p}\b|\b{p}\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*\b{p}\b)")).search(&active, 0).is_some() {
             continue;
         }
         let mut cursor = end;

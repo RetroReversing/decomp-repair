@@ -136,7 +136,7 @@ pub fn variants(
         }
         let esc_param: String = escape(param).into_iter().collect();
         let param_mod = re(&format!(
-            r"(?<![\w.>]){esc_param}\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+\-*/%&|^])?=(?!=))|(?:\+\+|--)\s*\(*\s*\b{esc_param}\b|(?<!&)\&(?!&)\s*\(*\s*{esc_param}\b"
+            r"(?<![\w.>]){esc_param}\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+\-*/%&|^])?=(?!=))|(?:\+\+|--)\s*\(*\s*\b{esc_param}\b|(?&)\s*\(*\s*{esc_param}\b"
         ));
         if param_mod.search(body, 0).is_some() {
             continue;
@@ -178,7 +178,7 @@ pub fn variants(
             {
                 continue;
             }
-            if re(&format!(r"(?<!&)\&(?!&)\s*\(*\s*{esc_local}\b"))
+            if re(&format!(r"(?&)\s*\(*\s*{esc_local}\b"))
                 .search(body, 0)
                 .is_some()
             {

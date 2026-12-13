@@ -76,7 +76,7 @@ fn initialization_orders(source: &[char], name: &[char], header: &[char]) -> Vec
     let macros: BTreeSet<Text> = re_m(&format!(r"^\s*#\s*define\s+({IDENT})")).find_all(&both).iter().map(|m| grp(&both, m, 1).unwrap().to_vec()).collect();
     let body = part.body();
     let (arrays, array_atom) = array_atom(body);
-    let atom = format!(r"(?:{NUMBER}|&\s*{IDENT}(?:\s*\.\s*{IDENT})*|{array_atom})");
+    let atom = format!(r"(?:{NUMBER}|(?&)\s*{IDENT}(?:\s*\.\s*{IDENT})*|{array_atom})");
     let hits = re(&format!(r"\b({IDENT})\s*=\s*({atom})\s*;")).find_all(body);
     let mut out: Vec<Text> = vec![];
     let ob = part.opening + 1;
@@ -219,7 +219,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Result<Vec<(
     let dom = flow.as_ref().map(dominators).unwrap_or_default();
     let (array_names, array_atom) = array_atom(part.body());
     let _ = array_names;
-    let assignment = cs(&format!(r"\s*({IDENT})\s*=\s*({NUMBER}|&\s*{IDENT}|{array_atom})\s*"));
+    let assignment = cs(&format!(r"\s*({IDENT})\s*=\s*({NUMBER}|(?&)\s*{IDENT}|{array_atom})\s*"));
     let macro_names: BTreeSet<Text> = macros.iter().map(|m| m.0.clone()).collect();
     let body = part.body();
     let ob = part.opening + 1;
@@ -336,7 +336,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Result<Vec<(
                 if block_path(&part, initial.start) != block_path(&part, anchor) {
                     continue;
                 }
-                let found = re(&format!(r"&\s*({IDENT})")).search(text, 0).unwrap();
+                let found = re(&format!(r"(?&)\s*({IDENT})")).search(text, 0).unwrap();
                 let operand = grp(text, &found, 1).unwrap();
                 if re(&format!(r"\b{IDENT}\s+\**\s*{}\s*(?=[;=,\[])", e(operand))).search(slice(&part.clean, initial.end, anchor), 0).is_some() {
                     continue;
@@ -352,7 +352,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Result<Vec<(
         }
         // One preceding pure pointer-address assignment may join this group across independent scalar arithmetic.
         let before = slice(&part.clean, ob, call_start);
-        let priors = re(&format!(r"\b({IDENT})\s*=\s*(&\s*{IDENT})\s*;")).find_all(before);
+        let priors = re(&format!(r"\b({IDENT})\s*=\s*((?&)\s*{IDENT})\s*;")).find_all(before);
         for prior in &priors[priors.len().saturating_sub(3)..] {
             let variable = grp(before, prior, 1).unwrap();
             if lookup(&declared, variable).is_none() || names.contains(variable) {

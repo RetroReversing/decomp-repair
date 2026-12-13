@@ -373,7 +373,7 @@ fn limit_of(expression: &[char], body: &[char]) -> usize {
     for operand in names(expression) {
         let o = st(&operand);
         let found = re(&format!(
-            r"(?<![*\w]){o}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\b{o}\s*(?:\+\+|--)|(?:\+\+|--)\s*{o}\b|&\s*{o}\b"
+            r"(?<![*\w]){o}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\b{o}\s*(?:\+\+|--)|(?:\+\+|--)\s*{o}\b|(?&)\s*{o}\b"
         ))
         .search(body, 0);
         if let Some(f) = found {

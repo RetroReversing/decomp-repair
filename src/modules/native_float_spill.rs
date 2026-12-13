@@ -316,7 +316,7 @@ fn reset_sites(part: &View, r: &Regex, setup: &Caps, slot: &str, macros: &BTreeS
     if late.len() != 1 || [n("arg"), n("record"), n("member")].iter().any(|k| macros.contains(k)) {
         return None;
     }
-    if re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{slot}\b")).search(part.body(), 0).is_some() {
+    if re(&format!(r"(?&)\s*\(*\s*{slot}\b")).search(part.body(), 0).is_some() {
         return None;
     }
     let uses: Vec<(usize, usize)> = finditer(&re(&format!(r"\b{slot}\b")), clean, part.opening + 1, part.end).iter().map(|m| (m[0].unwrap(), m[1].unwrap())).collect();

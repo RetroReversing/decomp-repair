@@ -115,7 +115,7 @@ fn plans(part: &View) -> (Vec<Plan>, Vec<(Text, Decl)>) {
         if params.contains(&local) || declarations.iter().any(|(n, _)| *n == local) {
             continue;
         }
-        if re(&format!(r"&\s*{}\b", esc(&local))).search(slice(clean, part.opening, part.end), 0).is_some() {
+        if re(&format!(r"(?&)\s*{}\b", esc(&local))).search(slice(clean, part.opening, part.end), 0).is_some() {
             continue;
         }
         declarations.push((

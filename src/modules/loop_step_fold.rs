@@ -125,7 +125,7 @@ fn loop_edits(a: &Arena, source: &[char], clean: &[char], function: &[usize], lp
     let steps: BTreeSet<(Text, Text)> = inside.iter().filter_map(|&(s, _)| step(a, clean, s)).collect();
     let mut out = vec![];
     for (v, k) in steps {
-        if re(&format!(r"&\s*{}\b", esc(&v))).search(clean, 0).is_some() {
+        if re(&format!(r"(?&)\s*{}\b", esc(&v))).search(clean, 0).is_some() {
             continue;
         }
         let mut found = vec![];

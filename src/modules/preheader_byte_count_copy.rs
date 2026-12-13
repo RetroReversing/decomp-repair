@@ -100,7 +100,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
     };
     let before = &body[..span(decl, 0).0];
     if before.iter().filter(|&&c| c == '{').count() != before.iter().filter(|&&c| c == '}').count()
-        || re(&format!(r"&\s*(?:\(\s*)*{copy}\b"))
+        || re(&format!(r"(?&)\s*(?:\(\s*)*{copy}\b"))
             .search(&part.clean, 0)
             .is_some()
     {

@@ -129,7 +129,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         .filter(|d| {
             let n = &clean[d.name.0..d.name.1];
             seen.iter().find(|(k, _)| k == n).map(|e| e.1) == Some(1)
-                && re(&format!(r"&\s*{}\b", escape(n).iter().collect::<String>())).search(region, 0).is_none()
+                && re(&format!(r"(?&)\s*{}\b", escape(n).iter().collect::<String>())).search(region, 0).is_none()
         })
         .cloned()
         .collect();

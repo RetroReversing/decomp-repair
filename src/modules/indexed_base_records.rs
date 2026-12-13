@@ -23,7 +23,7 @@ enum Index { Absent, Bad, At(Text) }
 struct Access { start: usize, end: usize, base: Text, member: Text, size: i128, index: Index, stride: Option<i128>, offset: i128 }
 
 fn accesses(clean: &[char], opening: usize, end: usize) -> R<Vec<Access>> {
-    let field = re(&format!(r"\bM2C_FIELD\(\s*(&\s*{ID}|{ID})\s*,\s*({ID})\s*(\*+)\s*,"));
+    let field = re(&format!(r"\bM2C_FIELD\(\s*((?&)\s*{ID}|{ID})\s*,\s*({ID})\s*(\*+)\s*,"));
     let mut found = vec![];
     for hit in finditer(&field, clean, opening, end) {
         let start = hit[0].unwrap();
@@ -194,7 +194,7 @@ fn apply(source: &[char], span: &Span, planned: &[(Text, Planned)], chosen: &[Te
     if head_re(&span.name).search(&blank(&text), 0).is_none() { return Ok(None); }
     for target in chosen {
         if arrays.contains(target) {
-            text = super::csource::sub(&re(&format!(r"&\s*{}\b(?!\s*\[)", txt(&escape(target)))), &text, target);
+            text = super::csource::sub(&re(&format!(r"(?&)\s*{}\b(?!\s*\[)", txt(&escape(target)))), &text, target);
         }
     }
     let Some(head) = head_re(&span.name).search(&blank(&text), 0) else { return Ok(None) };

@@ -312,7 +312,7 @@ fn scaled_locals(body: &[char]) -> R<Vec<Scaled>> {
     for decl in finditer(&decl_re, body, 0, usize::MAX) {
         let name = st(group(body, &decl, 1));
         let writes_re = re(&format!(
-            r"(?<![\w.>]){name}\s*(?:[-+*/&|^]?=(?!=)|<<=|>>=|\+\+|--)|(?:\+\+|--|&)\s*{name}\b"
+            r"(?<![\w.>]){name}\s*(?:[-+*/&|^]?=(?!=)|<<=|>>=|\+\+|--)|(?:\+\+|--|(?&))\s*{name}\b"
         ));
         let mut nwrites = finditer(&writes_re, body, 0, usize::MAX).len();
         let stmt_re = re_m(&format!(r"^[ \t]*{name}\s*=\s*([^;{{}}]+);[ \t]*\n?"));
@@ -420,7 +420,7 @@ fn pointers_of(body: &[char], roots: &[String], scaled: &[Scaled]) -> R<Vec<(Str
     for decl in finditer(&decl_re, body, 0, usize::MAX) {
         let kind = st(group(body, &decl, 1));
         let name = st(group(body, &decl, 2));
-        let writes_re = re(&format!(r"(?<![\w.>]){name}\s*(?:=(?!=)|\+=|-=|\+\+|--)|(?:\+\+|--|&)\s*{name}\b(?!\s*\[)"));
+        let writes_re = re(&format!(r"(?<![\w.>]){name}\s*(?:=(?!=)|\+=|-=|\+\+|--)|(?:\+\+|--|(?&))\s*{name}\b(?!\s*\[)"));
         let writes = finditer(&writes_re, body, 0, usize::MAX);
         if writes.len() != 1 || body[writes[0][1].unwrap() - 1] != '=' {
             continue;

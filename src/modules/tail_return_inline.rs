@@ -43,7 +43,7 @@ fn locals(clean: &[char], name: &[char], opening: usize, end: usize) -> Vec<Text
     for hit in decl.find_all(region) {
         let v = group(region, &hit, 2).to_vec();
         let t: Text = group(region, &hit, 1).iter().copied().filter(|&c| !crate::scan::py_isspace(c)).collect();
-        if t == returned && returned != cs("void") && re(&format!(r"&\s*{}\b", esc(&v))).search(region, 0).is_none() {
+        if t == returned && returned != cs("void") && re(&format!(r"(?&)\s*{}\b", esc(&v))).search(region, 0).is_none() {
             found.push(v);
         }
     }

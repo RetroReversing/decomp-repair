@@ -169,7 +169,7 @@ pub fn walk(items: &[Item], value: i128, var: &[char], out: &mut Vec<Text>) -> R
                 let Some(t) = t else {
                     let name = s(&escape(var));
                     let changes = format!(
-                        r"\b{name}\b\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)|(?<![&\w])&\s*{name}\b"
+                        r"\b{name}\b\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)|(?&)\s*{name}\b"
                     );
                     if re(&changes).search(src, 0).is_some() || re(r"\breturn\b").search(src, 0).is_some() {
                         return Err(Fail::Bail);

@@ -175,7 +175,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
 
     // 5. `&global + N` where `extern T global;` has `sizeof(T) > 1` -> `((s8 *)&global + N)`.
     if !extern_sizes.is_empty() {
-        let addr_re = re(&format!(r"&({IDENT})\s*\+\s*({NUM})\b"));
+        let addr_re = re(&format!(r"(?&)({IDENT})\s*\+\s*({NUM})\b"));
         for m in finditer(&addr_re, clean, part.opening, part.end) {
             let sym = to_string(group(clean, &m, 1));
             if extern_sizes.contains_key(&sym) {

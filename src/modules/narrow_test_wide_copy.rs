@@ -45,7 +45,7 @@ fn named(name: &str) -> String {
 
 /// `name` written in `text`: assigned, stepped or its address taken.
 fn written(text: &[char], name: &str) -> bool {
-    re(&format!(r"(?<!->)(?<!\.)\b{name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)|&\s*{name}\b"))
+    re(&format!(r"(?<!->)(?<!\.)\b{name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)|(?&)\s*{name}\b"))
         .search(text, 0)
         .is_some()
 }
@@ -150,7 +150,7 @@ fn dead_words(clean: &[char], opening: usize, end: usize, from: usize, loops: &[
         if !mentions(clean, &name, from, end).is_empty() || loops.iter().chain(around).any(|&(a, b)| !mentions(clean, &name, a, b).is_empty()) {
             continue;
         }
-        if re(&format!(r"&\s*{name}\b")).search(slice(clean, opening, end), 0).is_some() {
+        if re(&format!(r"(?&)\s*{name}\b")).search(slice(clean, opening, end), 0).is_some() {
             continue;
         }
         let last = mentions(clean, &name, after, from).last().copied().unwrap_or(0);

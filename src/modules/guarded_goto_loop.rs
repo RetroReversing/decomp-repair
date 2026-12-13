@@ -249,7 +249,7 @@ fn literal_stages(part: &View, lp: &Loop) -> Vec<Stage> {
             continue;
         }
         let assigned = re(&format!(
-            r"\b{n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|&\s*{n}\b"
+            r"\b{n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|(?&)\s*{n}\b"
         ));
         if assigned.search(inside, 0).is_some() {
             continue;

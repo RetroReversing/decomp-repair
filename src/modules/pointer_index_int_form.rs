@@ -77,7 +77,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let ty = type_pattern();
     let index = format!(r"(?:{IDENT}|\d+)(?:\s*[-+*]\s*(?:{IDENT}|\d+))?");
     let assign = re_m(&format!(
-        r"^([ \t]*)((?:{IDENT}[ \t]*\*[ \t]*)?)({IDENT})\s*=\s*(?:&\s*({IDENT})\s*\[\s*({index})\s*\]|({IDENT})\s*\+\s*({index}))\s*;"
+        r"^([ \t]*)((?:{IDENT}[ \t]*\*[ \t]*)?)({IDENT})\s*=\s*(?:(?&)\s*({IDENT})\s*\[\s*({index})\s*\]|({IDENT})\s*\+\s*({index}))\s*;"
     ));
     let mut found: Vec<(usize, usize, Text)> = vec![];
     for hit in assign.find_all(body) {

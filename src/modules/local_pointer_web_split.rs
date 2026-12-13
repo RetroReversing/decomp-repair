@@ -102,7 +102,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
                 continue;
             }
             let Some((type_, stars)) = local_declaration(clean, part.opening, var) else { continue };
-            if stars.is_empty() || re(&format!(r"&\s*{}\b", esc(var))).search(body, 0).is_some() {
+            if stars.is_empty() || re(&format!(r"(?&)\s*{}\b", esc(var))).search(body, 0).is_some() {
                 continue;
             }
             if in_loop(clean, &pairs, block, part.opening) {

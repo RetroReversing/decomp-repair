@@ -97,7 +97,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let ae = st(&escape(&a));
         let mentions = finditer(&re(&format!(r"(?<![\w.]){ae}\b")), function, 0, function.len()).len();
         let declaration = re_m(&format!(r"^[ \t]*(?:register[ \t]+)?[\w ]+?\b{ae}[ \t]*;[ \t]*\n")).search(function, 0);
-        if mentions != 3 + declaration.is_some() as usize || re(&format!(r"&\s*{ae}\b")).search(function, 0).is_some() {
+        if mentions != 3 + declaration.is_some() as usize || re(&format!(r"(?&)\s*{ae}\b")).search(function, 0).is_some() {
             continue;
         }
         let mut start = first;

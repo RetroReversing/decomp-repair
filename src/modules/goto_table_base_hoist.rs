@@ -150,7 +150,7 @@ pub fn variants(source: &[char], name: &[char], header: Option<&[char]>, flags: 
             }) {
                 continue;
             }
-            if re(&format!(r"&\s*\(*\s*{eb}\b")).search(body, 0).is_some() {
+            if re(&format!(r"(?&)\s*\(*\s*{eb}\b")).search(body, 0).is_some() {
                 continue;
             }
             if braces.iter().any(|&(a, b)| opening < a && a < start && start < b && b < end) {

@@ -25,7 +25,7 @@ fn find_char(t: &[char], c: char, from: usize, to: usize) -> Option<usize> {
 pub fn dead_after(text: &[char], end: usize, part_end: usize, variable: &[char], macros: &Macros) -> bool {
     let v = esc(variable);
     let word = re(&format!(r"\b{v}\b"));
-    if re(&format!(r"&\s*\(*\s*{v}\b")).search(text, 0).is_some() {
+    if re(&format!(r"(?&)\s*\(*\s*{v}\b")).search(text, 0).is_some() {
         return false;
     }
     for (_, params, body) in macros {

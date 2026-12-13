@@ -74,7 +74,7 @@ pub(crate) fn parameter_edits(source: &[char], name: &[char]) -> Vec<ParameterEd
         if re(&format!(r"\b{p}_in\b")).search(&part.clean, 0).is_some() { continue; }
         let region = slice(&part.clean, body_start, part.end);
         let reads = re(&format!(r"(?<![\w.>]){p}\b")).find_all(region);
-        if reads.len() < 2 || re(&format!(r"&\s*{p}\b(?!\s*(?:->|\[))")).search(part.body(), 0).is_some() { continue; }
+        if reads.len() < 2 || re(&format!(r"(?&)\s*{p}\b(?!\s*(?:->|\[))")).search(part.body(), 0).is_some() { continue; }
         let rest = |hit: &Vec<Option<usize>>| slice(&part.clean, body_start + span(hit, 0).1, part.clean.len()).to_vec();
         if reads.iter().any(|hit| assigned_after.match_at(&rest(hit), 0).is_some()
             || pre_inc.search(slice(&part.clean, 0, body_start + span(hit, 0).0), 0).is_some()) { continue; }

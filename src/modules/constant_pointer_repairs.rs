@@ -187,10 +187,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(S, S)> 
             if guarded(source_offset + sp.0 + argument[0].unwrap(), source_offset + sp.0 + argument[1].unwrap()) {
                 continue;
             }
-            if re(&format!(r"&\s*\(*\s*{}\b(?!\s*(?:->|\[))", esc(&arg))).search(&function, 0).is_some() {
+            if re(&format!(r"(?&)\s*\(*\s*{}\b(?!\s*(?:->|\[))", esc(&arg))).search(&function, 0).is_some() {
                 continue;
             }
-            if re(&format!(r"&\s*\(*\s*{}\b", esc(&var))).search(&function, 0).is_some() {
+            if re(&format!(r"(?&)\s*\(*\s*{}\b", esc(&var))).search(&function, 0).is_some() {
                 continue;
             }
             let helper_text = &clean[h0..h1];

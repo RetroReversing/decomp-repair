@@ -181,7 +181,7 @@ fn unify(source: &[char], name: &[char]) -> Option<Option<Text>> {
     }
     let close_at = close(clean, part.opening as isize, &['{'], &['}'])? as usize;
     let whole = slice(clean, low, close_at);
-    if re(&format!(r"&\s*(?:{}|{})\b", esc(&kept), esc(&moved))).search(whole, 0).is_some() {
+    if re(&format!(r"(?&)\s*(?:{}|{})\b", esc(&kept), esc(&moved))).search(whole, 0).is_some() {
         return Some(None);
     }
     let inside = (tail.block_start + 1, tail.block_end);

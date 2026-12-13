@@ -96,7 +96,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], flags: &[Text])
         }
         let (ea, es) = (esc(arg), esc(stride));
         if re(&format!(
-            r"(?<![\w.>]){ea}\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+\-*/%&|^])?=(?!=))|(?:\+\+|--)\s*\(*\s*\b{ea}\b|(?<!&)\&(?!&)\s*\(*\s*{ea}\b"
+            r"(?<![\w.>]){ea}\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+\-*/%&|^])?=(?!=))|(?:\+\+|--)\s*\(*\s*\b{ea}\b|(?&)\s*\(*\s*{ea}\b"
         ))
         .search(body, 0)
         .is_some()

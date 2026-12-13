@@ -108,7 +108,7 @@ fn comparison(source: &[char], name: &[char], header: &[char], target: &[char], 
     let rest = &body[decl_end..];
     let (b, sy) = (st(&base), st(&symbol));
     let pat = cs(&format!(
-        r"\s*{b}\s*=\s*(\(char\s*\*\)\s*)?(&{sy})\s*\+\s*({NUMBER})\s*;\s*(return\s+\(u32\)\s*\*\(\(\*({IDENT})\s*\*\s*{INDEX_SCALE}\)\s*\+\s*{b}\)\s*<\s*\(u32\)\s*\*\(\(\*({IDENT})\s*\*\s*{INDEX_SCALE}\)\s*\+\s*{b}\);)\s*"
+        r"\s*{b}\s*=\s*(\(char\s*\*\)\s*)?((?&){sy})\s*\+\s*({NUMBER})\s*;\s*(return\s+\(u32\)\s*\*\(\(\*({IDENT})\s*\*\s*{INDEX_SCALE}\)\s*\+\s*{b}\)\s*<\s*\(u32\)\s*\*\(\(\*({IDENT})\s*\*\s*{INDEX_SCALE}\)\s*\+\s*{b}\);)\s*"
     ));
     let Some(c) = fullmatch(&[&pat], 0, rest) else { return Ok(None) };
     let cg = |n: usize| grp(rest, &c, n);

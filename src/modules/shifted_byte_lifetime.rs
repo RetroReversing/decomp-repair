@@ -65,7 +65,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(
             continue;
         }
         let whole = slice(&clean, opening, end);
-        let amp = format!(r"&\s*\b(?:{}|{})\b", dst.iter().collect::<String>(), other.iter().collect::<String>());
+        let amp = format!(r"(?&)\s*\b(?:{}|{})\b", dst.iter().collect::<String>(), other.iter().collect::<String>());
         if dst == other || re(&amp).search(whole, 0).is_some() {
             continue;
         }

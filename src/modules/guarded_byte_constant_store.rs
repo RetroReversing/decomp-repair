@@ -293,7 +293,7 @@ fn address_variants(
     if addr == value
         || !top_decl(&address_decl)
         || !top_decl(&value_decl)
-        || re(&format!(r"&\s*{value}\b")).search(body, 0).is_some()
+        || re(&format!(r"(?&)\s*{value}\b")).search(body, 0).is_some()
         || re(&format!(r"\b{value}\b"))
             .search(all("local"), 0)
             .is_some()

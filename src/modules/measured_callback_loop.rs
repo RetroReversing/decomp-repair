@@ -151,7 +151,7 @@ fn base_bindings(
     resolve: &dyn Fn(&[char]) -> Option<i128>,
 ) -> Option<Option<Vec<Binding>>> {
     let pattern = re_m(&format!(
-        r"^    ({IDENT}) = (?:&({IDENT}) \+ ({NUMBER})|\(\(u8 \*\)&({IDENT}) \+ ({NUMBER})\));"
+        r"^    ({IDENT}) = (?:(?&)({IDENT}) \+ ({NUMBER})|\(\(u8 \*\)&({IDENT}) \+ ({NUMBER})\));"
     ));
     let mut result: Vec<Binding> = vec![];
     for hit in finditer(&pattern, &part.clean, part.opening + 1, preamble) {
@@ -259,7 +259,7 @@ pub fn rewrite(source: &[char], name: &[char], asm: &[char], header: &[char], re
     }
     let Some(bindings) = base_bindings(&part, bstart, header, &all, &c_table, table_address, resolve)? else { return none };
     let resident = re(&format!(
-        r"M2C_FIELD\({}, void \*\*, ({NUMBER})\) = \(void \*\) \((&{IDENT}|\(\(u8 \*\)&{IDENT}) \+ ({NUMBER})\)\)*;",
+        r"M2C_FIELD\({}, void \*\*, ({NUMBER})\) = \(void \*\) \(((?&){IDENT}|\(\(u8 \*\)&{IDENT}) \+ ({NUMBER})\)\)*;",
         st(&c_task)
     ));
     let matches = finditer(&resident, clean, c_end, end);

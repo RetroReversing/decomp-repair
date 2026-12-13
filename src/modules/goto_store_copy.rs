@@ -228,7 +228,7 @@ fn variants_checked(source: &[char], name: &[char], header: &[char]) -> Option<V
             ],
             0,
         );
-        let addr_re = rx(&[&cs(r"(?<!&)\&(?!&)\s*\(*\s*"), &esc_temp, &cs(r"\b")], 0);
+        let addr_re = rx(&[&cs(r"(?&)\s*\(*\s*"), &esc_temp, &cs(r"\b")], 0);
         if multi_re.search(fn_slice, 0).is_some() || addr_re.search(body, 0).is_some() {
             continue;
         }

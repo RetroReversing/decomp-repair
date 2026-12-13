@@ -214,7 +214,7 @@ fn plan(source: &[char], clean: &[char], opening: usize, end: usize, lp: (usize,
             idents.insert(value[m[0].unwrap()..m[1].unwrap()].to_vec());
         }
         if has(&format!(r"(?<![\w.>]){n}\b"), ahead)
-            || has(&format!(r"&\s*{n}\b"), &clean[opening..end])
+            || has(&format!(r"(?&)\s*{n}\b"), &clean[opening..end])
             || has(&format!(r"(?<![\w.>]){n}\b"), &clean[cond_open..cond_end])
             || idents.iter().any(|i| {
                 let i = e(i);
@@ -416,7 +416,7 @@ fn inline_scratch(source: &[char], name: &[char]) -> Option<Text> {
         let later = sl(&clean, hit[1].unwrap(), span.1);
         let (v, w) = (gr(&clean, hit, 1), gr(&clean, hit, 3));
         let vs = st(v);
-        if v == w || has(&format!(r"(?<![\w.>]){vs}\b"), later) || has(&format!(r"&\s*{vs}\b"), sl(&clean, span.0, span.1)) {
+        if v == w || has(&format!(r"(?<![\w.>]){vs}\b"), later) || has(&format!(r"(?&)\s*{vs}\b"), sl(&clean, span.0, span.1)) {
             continue;
         }
         let mut out = text[..hit[0].unwrap()].to_vec();

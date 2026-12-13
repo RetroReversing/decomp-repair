@@ -65,7 +65,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         let o: String = origin.iter().collect();
         let t: String = other.iter().collect();
         let inner = slice(clean, opening, last);
-        if [&o, &t].iter().any(|local| re(&format!(r"&\s*{local}\b")).search(inner, 0).is_some()) {
+        if [&o, &t].iter().any(|local| re(&format!(r"(?&)\s*{local}\b")).search(inner, 0).is_some()) {
             continue;
         }
         let kill = re(&format!(r"\s*{o}\s*=\s*(?:NULL|0)\s*;")).match_at(clean, ce);

@@ -181,7 +181,7 @@ fn analyse(
     labels: &[usize], chained: bool, allow_closed_labels: bool,
 ) -> Option<Vec<Web>> {
     let pattern = mentions(var);
-    if re(&format!(r"&\s*{}\b(?!\s*(?:->|\[))", esc(var))).search(slice(clean, opening, end), 0).is_some() {
+    if re(&format!(r"(?&)\s*{}\b(?!\s*(?:->|\[))", esc(var))).search(slice(clean, opening, end), 0).is_some() {
         return None;
     }
     let hay = &clean[..end.min(clean.len())];

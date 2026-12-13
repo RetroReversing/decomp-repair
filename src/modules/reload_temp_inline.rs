@@ -149,7 +149,7 @@ impl Func {
             }
             text.extend_from_slice(&l.text);
         }
-        f.locals = f.locals.iter().filter(|n| re(&format!(r"(?<!&)&\s*{}\b", e(n))).search(&text, 0).is_none()).cloned().collect();
+        f.locals = f.locals.iter().filter(|n| re(&format!(r"(?&)\s*{}\b", e(n))).search(&text, 0).is_none()).cloned().collect();
         let a1 = re(r"(?<![\w.>])([A-Za-z_]\w*)\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)");
         let a2 = re(r"(?<![\w.>])([A-Za-z_]\w*)\s*(?:\+\+|--)|(?:\+\+|--)\s*([A-Za-z_]\w*)");
         for line in &f.body {

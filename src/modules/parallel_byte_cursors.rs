@@ -212,7 +212,7 @@ fn indexed_variants(part: &View, name: &[char], header: &[char]) -> Result<Vec<(
             continue;
         }
         let names = format!("(?:{al}|{b}|{ix}|{cn})");
-        if re_m(&format!(r"^\s*#\s*define[^\n]*\b{names}\b|(?<!&)&(?!&)\s*(?:\(\s*)*{names}\b")).search(&context, 0).is_some() {
+        if re_m(&format!(r"^\s*#\s*define[^\n]*\b{names}\b|(?&)\s*(?:\(\s*)*{names}\b")).search(&context, 0).is_some() {
             continue;
         }
         let reads = re(&format!(

@@ -115,7 +115,7 @@ impl<'a> Reads<'a> {
                 let (ty, nm) = (super::pattern_repairs::group(param, &m, 1).to_vec(), super::pattern_repairs::group(param, &m, 2).to_vec());
                 let e = esc(&nm);
                 if r.scalar(&ty).is_some()
-                    && re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{e}\b")).search(body, 0).is_none()
+                    && re(&format!(r"(?&)\s*(?:\(\s*)*{e}\b")).search(body, 0).is_none()
                     && re(&format!(r"\b{IDENT}(?:\s+\**\s*|\s*\*+\s*){e}\s*(?=[;=,\[])")).search(body, 0).is_none()
                 {
                     r.set(nm, ty);
@@ -143,7 +143,7 @@ impl<'a> Reads<'a> {
     fn root(&self, name: &[char]) -> Option<Text> {
         let e = esc(name);
         if re(&format!(r"\b{IDENT}(?:\s+\**\s*|\s*\*+\s*){e}\b")).search(self.part.body(), 0).is_some()
-            || re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{e}\b")).search(self.part.body(), 0).is_some()
+            || re(&format!(r"(?&)\s*(?:\(\s*)*{e}\b")).search(self.part.body(), 0).is_some()
         {
             return None;
         }

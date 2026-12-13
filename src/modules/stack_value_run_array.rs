@@ -81,7 +81,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Str
     let plain = |slot: u128, kind: &str| -> bool {
         let local = format!("sp{slot:X}");
         seen.contains(&(slot, size_of(kind) as usize))
-            && re(&format!(r"&\s*{local}\b")).search(body, 0).is_none()
+            && re(&format!(r"(?&)\s*{local}\b")).search(body, 0).is_none()
             && re(&format!(r"(?<![\w.>]){local}\s*(?:\[|\.|->)")).search(body, 0).is_none()
     };
     let mut runs: Vec<Vec<(u128, String, usize, usize)>> = Vec::new();

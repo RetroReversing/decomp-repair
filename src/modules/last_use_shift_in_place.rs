@@ -73,7 +73,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         for sh in shift_re.find_all(text) {
             let var_t = group(text, &sh, 1);
             let var: String = var_t.iter().collect();
-            if macro_names.iter().any(|n| n == var_t) || re(&format!(r"&\s*{var}\b")).search(region, 0).is_some() {
+            if macro_names.iter().any(|n| n == var_t) || re(&format!(r"(?&)\s*{var}\b")).search(region, 0).is_some() {
                 continue;
             }
             if re_m(&format!(r"^[ \t]*(?:unsigned\s+\w+|s32|u32|int|long|u16|s16|u8|s8)\s+{var}\s*;")).search(region, 0).is_none() {

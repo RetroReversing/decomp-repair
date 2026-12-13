@@ -148,8 +148,8 @@ fn cursor(
     let by = ng(&sre, clean, step, "by").or(ng(&sre, clean, step, "add")).map_or(cs("1"), |b| b.to_vec());
     let stride = number(&by)? * pointees.get(name).copied().unwrap_or(1);
     let value = strip(ng(&init_re, region, init, "value").unwrap()).to_vec();
-    let pointer_re = rx(&[&cs(&format!(r"&?\s*(?P<base>{ID})(?:\s*\[\s*0\s*\])?"))], 0);
-    let pointer = fullmatch(&[&cs(&format!(r"&?\s*(?P<base>{ID})(?:\s*\[\s*0\s*\])?"))], 0, &value);
+    let pointer_re = rx(&[&cs(&format!(r"(?&)?\s*(?P<base>{ID})(?:\s*\[\s*0\s*\])?"))], 0);
+    let pointer = fullmatch(&[&cs(&format!(r"(?&)?\s*(?P<base>{ID})(?:\s*\[\s*0\s*\])?"))], 0, &value);
     let offset = fullmatch(&[&cs(NUM)], 0, &value).is_some();
     let _ = pointer_re.groups;
     let body_text = slice(clean, *body, *body_end);

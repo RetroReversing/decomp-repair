@@ -33,7 +33,7 @@ fn inlined(source: &[char], name: &[char]) -> Vec<Text> {
         let d1_end = declared[3].unwrap();
         let mut rest = clean[opening..hs].to_vec();
         rest.extend_from_slice(slice(&clean, he, end));
-        let mod_re = re(&format!(r"(?<![\w.>]){l}\s*(?:=(?!=)|\+\+|--|[-+&|^]=)|(?:\+\+|--|&)\s*{l}\b"));
+        let mod_re = re(&format!(r"(?<![\w.>]){l}\s*(?:=(?!=)|\+\+|--|[-+&|^]=)|(?:\+\+|--|(?&))\s*{l}\b"));
         if mod_re.search(&rest, 0).is_some() { continue; }
         let mut outside = clean[..ds].to_vec();
         outside.extend_from_slice(slice(&clean, de, sp.0));
@@ -44,7 +44,7 @@ fn inlined(source: &[char], name: &[char]) -> Vec<Text> {
         let mut repl: Text = symbol.to_vec();
         repl.extend(cs("[0]"));
         body = sub(&re(&format!(r"(?<![\w.>&]){s}\b")), &body, &repl);
-        body = sub(&re(&format!(r"&\s*{s}\b")), &body, symbol);
+        body = sub(&re(&format!(r"(?&)\s*{s}\b")), &body, symbol);
         body = sub(&re(&format!(r"(?<![\w.>]){l}\b")), &body, symbol);
         let mut head = source[..d1_end].to_vec();
         head.extend(cs("[]"));

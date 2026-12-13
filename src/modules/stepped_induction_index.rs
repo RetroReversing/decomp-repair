@@ -114,7 +114,7 @@ pub fn plan(part: &View, lp: &Loop, counter: &[char], var: &[char], stride: u128
     let mut head_cond = head.to_vec();
     head_cond.extend(&lp.cond);
     if word_in(slice(before, start.end, before.len()), var)
-        || re(&format!(r"\b{v}\b\s*(?:=(?!=)|\+\+|--|[-+*/|&^]=)|&\s*{v}\b")).search(head, 0).is_some()
+        || re(&format!(r"\b{v}\b\s*(?:=(?!=)|\+\+|--|[-+*/|&^]=)|(?&)\s*{v}\b")).search(head, 0).is_some()
         || !word_in(&head_cond, var) {
         return None;
     }
@@ -123,7 +123,7 @@ pub fn plan(part: &View, lp: &Loop, counter: &[char], var: &[char], stride: u128
     joined.push(' ');
     joined.extend(&star);
     let byte = re(r"\b(?:void|char|[su]8)\s*\*\s*$").search(&joined, 0).is_some();
-    let primary = cs(&format!(r"&?\s*{IDENT}|{NUMBER}"));
+    let primary = cs(&format!(r"(?&)?\s*{IDENT}|{NUMBER}"));
     let is_primary = fullmatch(&[&primary], 0, &init).is_some();
     let base = if star_set && byte { format!("(char *)({})", g(&init)) }
         else if star_set || !is_primary { format!("({})", g(&init)) } else { g(&init) };

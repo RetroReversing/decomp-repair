@@ -325,7 +325,7 @@ pub fn declarations(part: &View) -> Vec<Decl> {
                 }
             }
             let n = esc(d.name(part));
-            if re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{n}\b")).search(body, 0).is_some() {
+            if re(&format!(r"(?&)\s*\(*\s*{n}\b")).search(body, 0).is_some() {
                 continue;
             }
             if !re(&format!(r"\b{n}\b")).find_all(slice(clean, 0, part.opening)).is_empty() {

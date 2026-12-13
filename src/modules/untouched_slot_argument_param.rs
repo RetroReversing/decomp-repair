@@ -158,7 +158,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
     }
     let body = slice(clean, part.opening, part.end).to_vec();
     let assigned = |slot: &str| {
-        re(&format!(r"(?<![\w.>])\b{slot}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{slot}\b|\b{slot}\s*(?:\+\+|--)|&\s*{slot}\b"))
+        re(&format!(r"(?<![\w.>])\b{slot}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{slot}\b|\b{slot}\s*(?:\+\+|--)|(?&)\s*{slot}\b"))
             .search(&body, 0)
             .is_some()
     };

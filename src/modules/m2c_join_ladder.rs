@@ -60,7 +60,7 @@ fn saved_register(body: &[char]) -> Vec<Text> {
     for register in uniq(regs) {
         let r = st(&register);
         let saved = format!("saved_reg_{r}");
-        if re(&format!(r"\b{saved}\b\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|&\s*{saved}\b")).search(&clean, 0).is_some() {
+        if re(&format!(r"\b{saved}\b\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?&)\s*{saved}\b")).search(&clean, 0).is_some() {
             continue;
         }
         let locals: Vec<Text> = re(&format!(r"\b(?:var|temp)_{r}(?:_\d+)?\b")).find_all(&clean).iter().map(|m| clean[m[0].unwrap()..m[1].unwrap()].to_vec()).collect();

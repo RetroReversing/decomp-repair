@@ -66,7 +66,7 @@ fn word(name: &str) -> String {
 /// `name` is written (assigned, stepped or address-taken) somewhere in `text[from..to]`.
 fn written(text: &[char], name: &str, from: usize, to: usize) -> bool {
     let w = word(name);
-    let store = re(&format!(r"{w}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|{w}\s*(?:\+\+|--)|(?:\+\+|--)\s*{name}\b|&\s*{name}\b"));
+    let store = re(&format!(r"{w}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|{w}\s*(?:\+\+|--)|(?:\+\+|--)\s*{name}\b|(?&)\s*{name}\b"));
     !finditer(&store, text, from, to).is_empty()
 }
 

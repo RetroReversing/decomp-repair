@@ -91,7 +91,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
                 continue;
             }
             seen.push(other);
-            if *other == temp || re(&format!(r"&\s*{}\b", esc(other))).search(slice(clean, low, high), 0).is_some() {
+            if *other == temp || re(&format!(r"(?&)\s*{}\b", esc(other))).search(slice(clean, low, high), 0).is_some() {
                 continue;
             }
             if !valid(clean, low, high, other, first, last)? {

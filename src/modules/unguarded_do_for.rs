@@ -135,7 +135,7 @@ fn loops(clean: &[char], opening: usize, end: usize) -> Result<Vec<LoopInfo>, ()
             continue;
         }
         let writes = re(&format!(
-            r"(?<![\w.>]){esc_c}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{esc_c}\b|(?<!&)&\s*{esc_c}\b"
+            r"(?<![\w.>]){esc_c}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{esc_c}\b|(?&)\s*{esc_c}\b"
         ))
         .find_all(body);
         if writes.len() != 1 {

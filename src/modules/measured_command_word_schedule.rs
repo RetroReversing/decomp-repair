@@ -99,7 +99,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[(Text, 
     if refs.len() != 4 || refs.iter().filter(|r| r[0].unwrap() > m_end).count() != 2 {
         return none;
     }
-    if re(&format!(r"&\s*{an}\b|\b{an}\s*(?:[+*/%&|^\-]?=(?!=)|\+\+|--)")).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*{an}\b|\b{an}\s*(?:[+*/%&|^\-]?=(?!=)|\+\+|--)")).search(body, 0).is_some() {
         return none;
     }
     let after = &body[m_end..];
@@ -144,7 +144,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[(Text, 
     if re(&format!(r"\bvoid\s*\*\s*{on}\b")).search(&clean[..part.opening], 0).is_none() {
         return none;
     }
-    if re(&format!(r"&\s*{on}\b|\b{on}\s*(?:[+*/%&|^\-]?=(?!=)|\+\+|--)")).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*{on}\b|\b{on}\s*(?:[+*/%&|^\-]?=(?!=)|\+\+|--)")).search(body, 0).is_some() {
         return none;
     }
     let temp_name = "__repair_command_end";

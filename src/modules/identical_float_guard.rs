@@ -77,7 +77,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
         if opens != closes
             || re(r"\bvolatile\s*$").search(prefix, 0).is_some()
             || macros.contains(&var)
-            || re(&format!(r"&\s*\(*\s*{e}\b")).search(body, 0).is_some()
+            || re(&format!(r"(?&)\s*\(*\s*{e}\b")).search(body, 0).is_some()
             || re(&format!(r"\b{IDENT}\s+\**\s*{e}\s*(?=[;=,\[])")).find_all(body).len() != 1
             || re(&format!(r"\b{e}\b")).search(signature, 0).is_some()
         {

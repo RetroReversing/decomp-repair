@@ -278,7 +278,7 @@ fn staged_shift_mask(source: &[char], part: &View, rows: &[Row]) -> R<Option<Tex
         if re(&format!(r"\bu32\s+{}\s*;", esc(status))).search(body, 0).is_none() {
             continue;
         }
-        if re(&format!(r"\b{re_}\s*=(?!=)")).find_all(body).len() != 1 || re(&format!(r"&\s*{re_}\b")).search(body, 0).is_some() {
+        if re(&format!(r"\b{re_}\s*=(?!=)")).find_all(body).len() != 1 || re(&format!(r"(?&)\s*{re_}\b")).search(body, 0).is_some() {
             continue;
         }
         let mut r = indent.to_vec();

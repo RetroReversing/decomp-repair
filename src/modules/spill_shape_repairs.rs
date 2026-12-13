@@ -68,7 +68,7 @@ fn parameters(part: &View) -> Vec<Text> {
 fn written(text: &[char], name: &[char]) -> bool {
     let n = esc(name);
     re(&format!(
-        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|[&]\s*{n}\b|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)"
+        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?&)\s*{n}\b|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)"
     ))
     .search(text, 0)
     .is_some()
@@ -326,7 +326,7 @@ fn flag_test(source: &[char], name: &[char]) -> Out {
         if re(&format!(r"(?<![\w.>]){f}\s*=\s*0\s*;")).search(clean, 0).is_none() || re(&format!(r"(?<![\w.>]){f}\s*=\s*1\s*;")).search(clean, 0).is_none() {
             continue;
         }
-        if re(&format!(r"(?<![\w.>]){f}\s*=(?!=)(?!\s*[01]\s*;)")).search(clean, 0).is_some() || re(&format!(r"&\s*{f}\b")).search(clean, 0).is_some() {
+        if re(&format!(r"(?<![\w.>]){f}\s*=(?!=)(?!\s*[01]\s*;)")).search(clean, 0).is_some() || re(&format!(r"(?&)\s*{f}\b")).search(clean, 0).is_some() {
             continue;
         }
         if let Some(hit) = re(&format!(r"\bwhile\s*\(\s*(?:!\s*{f}|{f}\s*==\s*0)\s*\)\s*;")).find_all(function).first() {

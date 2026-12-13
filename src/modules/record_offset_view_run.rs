@@ -193,7 +193,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     for (array, index) in &groups {
         let ty = &arrays.iter().find(|(a, _)| a == array).unwrap().1;
         let mine: Vec<&Access> = accesses.iter().filter(|x| x.array == *array && x.index == *index).collect();
-        if mine.len() < MIN_ACCESSES || re(&format!(r"&\s*{}\b", esc(index))).search(&clean[lo..hi], 0).is_some() {
+        if mine.len() < MIN_ACCESSES || re(&format!(r"(?&)\s*{}\b", esc(index))).search(&clean[lo..hi], 0).is_some() {
             continue;
         }
         let holds = |a: usize, b: usize| mine.iter().any(|x| x.start >= a && x.end <= b);

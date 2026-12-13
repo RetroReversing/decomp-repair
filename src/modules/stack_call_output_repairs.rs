@@ -181,7 +181,7 @@ pub fn variants(source: &[char], name: &[char], rows: &[Text]) -> Option<Vec<(St
         let between = slice(clean, calls[0].3, h0);
         if label.search(between, 0).is_some()
             || re(&format!(r"\b(?:{v}|goto|break|continue|return)\b")).search(between, 0).is_some()
-            || re(&format!(r"&\s*\(*\s*{v}\b")).search(part.body(), 0).is_some()
+            || re(&format!(r"(?&)\s*\(*\s*{v}\b")).search(part.body(), 0).is_some()
         {
             continue;
         }

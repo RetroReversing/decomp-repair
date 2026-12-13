@@ -164,7 +164,7 @@ fn checked(rd: &Reader, var: &[char], condition: &[char], target: &[char], value
     if full(IDENT, 0, var).is_none() { return Ok(None); }
     let Some(declared) = local_span(&rd.clean, opening, var) else { return Ok(None) };
     let whole = slice(&rd.clean, opening, end);
-    if mentions(whole, var)? != uses + 1 || re(&format!(r"&\s*{}\b(?!\s*(?:\.|->|\[))", s(var))).search(whole, 0).is_some() { return Ok(None); }
+    if mentions(whole, var)? != uses + 1 || re(&format!(r"(?&)\s*{}\b(?!\s*(?:\.|->|\[))", s(var))).search(whole, 0).is_some() { return Ok(None); }
     if mentions(&blank(condition), var)? != 0 || mentions(&blank(target), var)? != 0 { return Ok(None); }
     let mut all = vec![condition, target];
     all.extend_from_slice(values);

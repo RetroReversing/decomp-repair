@@ -87,7 +87,7 @@ fn copy_locals(body: &[char], depth_one: &BTreeSet<usize>, pointers: &BTreeSet<T
         }
         let n: String = escape(&name).iter().collect();
         let writes = re(&format!(
-            r"(?<![\w.>]){n}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|&\s*{n}\b"
+            r"(?<![\w.>]){n}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|(?&)\s*{n}\b"
         ));
         if writes.search(slice_from(body, de), 0).is_some() {
             continue;

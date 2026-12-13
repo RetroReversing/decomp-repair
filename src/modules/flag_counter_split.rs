@@ -162,7 +162,7 @@ fn address_hoist(source: &[char], name: &[char]) -> R<Option<Text>> {
             continue;
         }
         let address: Text = group(clean, &hits[0], 2).iter().copied().filter(|&c| !py_isspace(c)).collect();
-        if super::wave24a_util::fullmatch(&format!(r"&{IDENT}(?:\[\d+\])?"), &address).is_none() {
+        if super::wave24a_util::fullmatch(&format!(r"(?&){IDENT}(?:\[\d+\])?"), &address).is_none() {
             continue;
         }
         match groups.iter_mut().find(|g| g.0 == address) {

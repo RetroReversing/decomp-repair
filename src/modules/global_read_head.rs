@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 type Text = Vec<char>;
 const FAMILY: &str = "global_read_head";
 const LIMIT: usize = 12;
-const UNSAFE: &str = r"[A-Za-z_]\w*\s*\(|->|\.[A-Za-z_]|\[|(?<!&)&(?!&)\s*[A-Za-z_]|\+\+|--|(?<![=!<>])=(?!=)";
+const UNSAFE: &str = r"[A-Za-z_]\w*\s*\(|->|\.[A-Za-z_]|\[|(?&)\s*[A-Za-z_]|\+\+|--|(?<![=!<>])=(?!=)";
 const NOT_GLOBAL: [&str; 24] = ["s8", "u8", "s16", "u16", "s32", "u32", "s64", "u64", "f32", "f64", "int", "char", "short", "long", "float",
     "double", "unsigned", "signed", "void", "const", "volatile", "struct", "sizeof", "NULL"];
 

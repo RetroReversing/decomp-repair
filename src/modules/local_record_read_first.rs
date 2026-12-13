@@ -77,7 +77,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String,
         {
             continue;
         }
-        if re(&format!(r"&\s*{}\b", esc(obj))).search(region, 0).is_some() {
+        if re(&format!(r"(?&)\s*{}\b", esc(obj))).search(region, 0).is_some() {
             continue;
         }
         let (a0, _) = span(&hit, 1);

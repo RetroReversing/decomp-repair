@@ -172,7 +172,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         return vec![];
     }
     let decl_re = re_m(&format!(
-        r"^([ \t]*)((?:{IDENT}[ \t]+)*{IDENT})[ \t]*\*[ \t]*({IDENT})[ \t]*=[ \t]*((?:\(\s*{IDENT}\s*\*\s*\)\s*)?&\s*{IDENT})[ \t]*;[ \t]*\n"
+        r"^([ \t]*)((?:{IDENT}[ \t]+)*{IDENT})[ \t]*\*[ \t]*({IDENT})[ \t]*=[ \t]*((?:\(\s*{IDENT}\s*\*\s*\)\s*)?(?&)\s*{IDENT})[ \t]*;[ \t]*\n"
     ));
     let bad_type = re(r"\b(?:static|extern|volatile|register)\b");
     let mut pointers: Vec<Pointer> = vec![];
@@ -229,7 +229,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let line = slice(clean, p.line.0, p.line.1);
             let Some(declared) = mentions(line, &p.name, 0, line.len()).first().map(|k| p.line.0 + k) else { return false };
             // A unary `&` only: `a && p->x` and `m & p` are not the pointer's address.
-            let addr = re(&format!(r"(?<![&\w)\]])&(?!&)\s*(?:\(\s*)*{}\b", escape(&p.name).iter().collect::<String>()));
+            let addr = re(&format!(r"(?&)\s*(?:\(\s*)*{}\b", escape(&p.name).iter().collect::<String>()));
             mentions(clean, &p.name, body_start, body_end).iter().all(|&k| k == declared || (k >= p.run_end && k < p.block.1))
                 && addr.search(slice(clean, p.block.0, p.block.1), 0).is_none()
         };

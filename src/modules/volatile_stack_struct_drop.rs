@@ -68,7 +68,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             rest = join(&[&rest[..k], &rest[k + whole.len()..]]);
         }
     }
-    if re(&[&format!(r"&\s*{vs}\b")], 0).search(&rest, 0).is_some() { return vec![]; }
+    if re(&[&format!(r"(?&)\s*{vs}\b")], 0).search(&rest, 0).is_some() { return vec![]; }
     let plain: Vec<(Vec<char>, Vec<char>)> = defines.iter().map(|(alias, _, field)| (lookup(&members, field).unwrap().clone(), alias.clone())).collect();
     let usage = re(&[&format!(r"\b{vs}\s*\.\s*({ID})")], 0);
     let mut direct: Vec<(Vec<char>, Vec<char>)> = vec![];

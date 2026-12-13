@@ -50,7 +50,7 @@ fn locals(part: &View) -> BTreeSet<Text> {
         .into_iter()
         .filter(|n| {
             let p: String = n.iter().collect();
-            re(&format!(r"&\s*{p}\b")).search(part.body(), 0).is_none()
+            re(&format!(r"(?&)\s*{p}\b")).search(part.body(), 0).is_none()
         })
         .collect()
 }

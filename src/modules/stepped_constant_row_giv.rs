@@ -454,7 +454,7 @@ fn header_givs(clean: &[char], opening: usize, end: usize) -> R<Vec<(HeaderLoop,
                 .filter_map(|st| fm(&format!(r"{v}\s*\+=\s*(@T@)"), st).map(|m| g(st, &m, 1).to_vec()))
                 .collect();
             let all = &clean[opening..end];
-            if stride.len() != 1 || has(body, &format!(r"(?<![\w.>]){v}\s*{write}")) || has(all, &format!(r"&\s*{v}\b")) {
+            if stride.len() != 1 || has(body, &format!(r"(?<![\w.>]){v}\s*{write}")) || has(all, &format!(r"(?&)\s*{v}\b")) {
                 continue;
             }
             let mut mentions: Vec<usize> = rg(&format!(r"(?<![\w.>]){v}\b")).find_all(all).iter().map(|x| opening + x[0].unwrap()).collect();
@@ -582,7 +582,7 @@ fn run(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
             let decl = rg(&format!(r"(?:^|[;{{}}])\s*((?:unsigned\s+|signed\s+)?\w+)\s+{v}\s*;")).search(all, 0);
             let Some(decl) = decl else { continue };
             let dtype = txt(g(all, &decl, 1));
-            if !WORDS.contains(&dtype.as_str()) || has(all, &format!(r"&\s*{v}\b")) {
+            if !WORDS.contains(&dtype.as_str()) || has(all, &format!(r"(?&)\s*{v}\b")) {
                 continue;
             }
             let declared = opening + decl[1].unwrap();

@@ -61,7 +61,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         .filter_map(|site| {
             let scalar = text(group(clean, &site, 6));
             let declaration = re_m(&format!(r"^[ \t]*(?:u16|s16|u32|s32) {scalar};"));
-            let address = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{scalar}\b"));
+            let address = re(&format!(r"(?&)\s*(?:\(\s*)*{scalar}\b"));
             if declaration.find_all(part.body()).len() != 1
                 || address.search(part.body(), 0).is_some()
             {

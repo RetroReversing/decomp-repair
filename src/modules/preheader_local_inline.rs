@@ -178,7 +178,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     // is left alone, since its uses inside the macro text would keep the removed local.
     let Some((part, defines)) = view_with_defines(source, name) else { return vec![] };
     let clean = &part.clean;
-    let assign = re(r"(?m)^[ \t]*([A-Za-z_]\w*)\s*=\s*(&\s*[A-Za-z_]\w*|[A-Za-z_]\w*\s*&\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?|[A-Za-z_]\w*|[0-9]+\.[0-9]*(?:[eE][-+]?[0-9]+)?[fF])\s*;");
+    let assign = re(r"(?m)^[ \t]*([A-Za-z_]\w*)\s*=\s*((?&)\s*[A-Za-z_]\w*|[A-Za-z_]\w*\s*&\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?|[A-Za-z_]\w*|[0-9]+\.[0-9]*(?:[eE][-+]?[0-9]+)?[fF])\s*;");
     let mut sites: Vec<Site> = vec![];
     for m in finditer(&assign, clean, part.opening, part.end) {
         let var = s(&clean[m[2].unwrap()..m[3].unwrap()]);
@@ -232,13 +232,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let Some(loop_at) = loop_at else { continue };
         let Some(lend) = loop_end(clean, loop_at) else { continue };
         let body = clean[loop_at..lend].to_vec();
-        let writes = re(&format!(r"(?:&\s*{var}\b|\b{var}\s*(?:[-+*/%&|^]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{var}\b)"));
+        let writes = re(&format!(r"(?:(?&)\s*{var}\b|\b{var}\s*(?:[-+*/%&|^]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{var}\b)"));
         if writes.search(&body, 0).is_some() {
             continue;
         }
         if masked {
             let w = source_name.as_str();
-            let writes_source = re(&format!(r"(?:&\s*{w}\b|\b{w}\s*(?:[-+*/%&|^]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{w}\b)"));
+            let writes_source = re(&format!(r"(?:(?&)\s*{w}\b|\b{w}\s*(?:[-+*/%&|^]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{w}\b)"));
             if writes_source.search(&body, 0).is_some() {
                 continue;
             }

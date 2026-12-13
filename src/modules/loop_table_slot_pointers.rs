@@ -50,7 +50,7 @@ fn read(clean: &[char], source: &[char], at: usize, types: &[(Text, Text)]) -> O
     let typ = tget(types, &var)?.clone();
     let pos = hit[1].unwrap();
     let staged = re(&format!(r"\(\s*{}\s*\*\s*\)\s*&\s*({IDENT})\s*\[", esc(&typ)), 0).match_at(clean, pos);
-    let amp = re(&format!(r"&\s*({IDENT})\s*\["), 0).match_at(clean, pos);
+    let amp = re(&format!(r"(?&)\s*({IDENT})\s*\["), 0).match_at(clean, pos);
     let bare = re(&format!(r"({IDENT})\s*\["), 0).match_at(clean, pos);
     let head = staged.clone().or(amp.clone()).or(bare)?;
     let sym = g(clean, &head, 1).to_vec();
@@ -72,7 +72,7 @@ fn read(clean: &[char], source: &[char], at: usize, types: &[(Text, Text)]) -> O
         let deref = format!(r"\*\s*\(\s*{}\s*\*\s*\*\s*\)\s*{ev}", esc(&typ));
         let load = re(&format!(r"(?:{deref})\Z"), 0).match_at(&second, 0);
         let summ = re(&format!(r"(?:{deref}\s*([+-].*))\Z"), DOTALL).match_at(&second, 0);
-        let elem = re(&format!(r"(?:&\s*\(\s*{deref}\s*\)\s*\[(.*)\])\Z"), DOTALL).match_at(&second, 0);
+        let elem = re(&format!(r"(?:(?&)\s*\(\s*{deref}\s*\)\s*\[(.*)\])\Z"), DOTALL).match_at(&second, 0);
         let (kind, rest) = if load.is_some() { (0, vec![]) }
         else if let Some(s) = summ.as_ref().filter(|s| { let x = g(&second, s, 1); !names(x, &var) && plain(x) }) { (1, strip(g(&second, s, 1)).to_vec()) }
         else if let Some(e) = elem.as_ref().filter(|e| { let x = g(&second, e, 1); !names(x, &var) && plain(x) && count(x, '[') == count(x, ']') }) { (2, strip(g(&second, e, 1)).to_vec()) }

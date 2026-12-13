@@ -214,7 +214,7 @@ fn has_unsafe_macro(body: &[char], macros: &Macros) -> bool {
     let bodies: BTreeMap<&[char], &[char]> = macros.iter()
         .map(|(name, _, body)| (name.as_slice(), body.as_slice()))
         .collect();
-    let hazard = re(r"\b(?:goto|case|default)\b|(?<!&)&(?!&)");
+    let hazard = re(r"\b(?:goto|case|default)\b|(?&)");
     let identifier = re(IDENT);
     let mut todo = vec![body];
     let mut seen = BTreeSet::new();

@@ -411,7 +411,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Vec<(Strin
             return none;
         }
         let v = strip(starts[0].g(&body_lo_end, "value").unwrap());
-        let Some(buf) = fullm(&format!(r"(?:\(\s*(?:{IDENT})\s*\*\s*\)\s*)?&?({IDENT})"), v) else { return none };
+        let Some(buf) = fullm(&format!(r"(?:\(\s*(?:{IDENT})\s*\*\s*\)\s*)?(?&)?({IDENT})"), v) else { return none };
         let b = slice(v, buf.caps[2].unwrap(), buf.caps[3].unwrap()).to_vec();
         if bget(&b).is_none() {
             return none;

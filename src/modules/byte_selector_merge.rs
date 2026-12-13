@@ -61,7 +61,7 @@ fn merge(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         declared.insert(st(group(clean, &m, 3)), (m[0].unwrap(), m[1].unwrap(), t0, t1));
     }
     let body = part.body();
-    declared.retain(|n, _| re(&format!(r"&\s*{n}\b")).search(body, 0).is_none());
+    declared.retain(|n, _| re(&format!(r"(?&)\s*{n}\b")).search(body, 0).is_none());
     let ptrs = pointers(clean, name);
     let load = re(&format!(r"(?<![\w.>])({IDENT})\s*=\s*(?:\*\s*({IDENT})|({IDENT})\s*\[[^\[\]]*\])\s*;"));
     // loads keyed by the start of z, in order

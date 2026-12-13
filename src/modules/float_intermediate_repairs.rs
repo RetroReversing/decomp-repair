@@ -55,7 +55,7 @@ pub fn variants(source: &[char], name: &[char]) -> Out {
     let a = atom();
     for decl in &declarations {
         let variable = st(&dname(decl));
-        if count(&format!(r"\b{FLOAT}\s+{variable}\b"), body) != 1 || re(&format!(r"&\s*{variable}\b")).search(body, 0).is_some() { continue; }
+        if count(&format!(r"\b{FLOAT}\s+{variable}\b"), body) != 1 || re(&format!(r"(?&)\s*{variable}\b")).search(body, 0).is_some() { continue; }
         let pattern = re(&format!(r"(?<![\w.>]){variable}\s*=\s*(\(\s*{FLOAT}\s*\)\s*{a})\s*;(\s*)({a}\s*=\s*[^;{{}}]+);"));
         let decl_end = decl[1].unwrap();
         for assignment in finditer(&pattern, clean, decl_end, part.end) {
@@ -80,7 +80,7 @@ pub fn variants(source: &[char], name: &[char]) -> Out {
             for d in &declarations {
                 let n = dname(d);
                 if n != dname(decl) && dtype(d) == dtype(decl) && d[1].unwrap() < a0
-                    && re(&format!(r"&\s*{}\b", esc(&n))).search(body, 0).is_none()
+                    && re(&format!(r"(?&)\s*{}\b", esc(&n))).search(body, 0).is_none()
                     && count(&format!(r"\b{FLOAT}\s+{}\b", esc(&n)), body) == 1
                     && !refs(&part, &as_decl(d)).iter().any(|h| h.0 >= a0) {
                     choices.push(n);
@@ -194,7 +194,7 @@ fn stage_subtracted_product(source: &[char], name: &[char], rows: &[Row]) -> R<O
             let pos = span(&assignments[0], 0).1;
             let field_re = re(&format!(r"\s*M2C_FIELD\(({IDENT}), f32 \*, ({NUMBER})\);"));
             let Some(field) = field_re.match_at(slice_from(clean, pos), 0) else { break };
-            if block_path(&part, pos) != vec![part.opening] || re(&format!(r"&\s*{}\b", esc(operand))).search(part.body(), 0).is_some() { break; }
+            if block_path(&part, pos) != vec![part.opening] || re(&format!(r"(?&)\s*{}\b", esc(operand))).search(part.body(), 0).is_some() { break; }
             let tail = slice_from(clean, pos);
             let Some(off) = integer(group(tail, &field, 2)) else { return Err(()) };
             bindings.push((group(tail, &field, 1).to_vec(), off));
@@ -491,7 +491,7 @@ fn final_interpolation(part: &View, after: usize, carrier: &[char], arrays: &[Te
     let g = |k: &str| group(clean, &last, n[k]).to_vec();
     if !arrays.contains(&g("left")) || !arrays.contains(&g("right")) { return None; }
     let l0 = span(&last, 0).0;
-    if !boundary_str(slice(clean, 0, l0)) || re(&format!(r"&\s*\(*\s*{}\b", esc(carrier))).search(part.body(), 0).is_some() { return None; }
+    if !boundary_str(slice(clean, 0, l0)) || re(&format!(r"(?&)\s*\(*\s*{}\b", esc(carrier))).search(part.body(), 0).is_some() { return None; }
     let interp = span(&last, n["interp"]);
     let expr = &part.source[interp.0 + 1..interp.1 - 1];
     let gain_end = span(&last, n["gain"]).1;

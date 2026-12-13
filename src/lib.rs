@@ -4,6 +4,7 @@
 pub mod scan;
 pub mod scan_dispatch;
 
+pub mod address_of;
 pub mod pyre;
 pub mod index;
 pub mod ffi;

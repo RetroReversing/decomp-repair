@@ -85,7 +85,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     for (symbol, kind) in &types {
         let sym: String = super::escape(symbol).iter().collect();
         let mut changes: Vec<Edit> = vec![];
-        for hit in re(&format!(r"(?<![\w&])&\s*{sym}\b(?!\s*(?:\[|\.|->))")).find_all(visible) {
+        for hit in re(&format!(r"(?&)\s*{sym}\b(?!\s*(?:\[|\.|->))")).find_all(visible) {
             let (hs, he) = (hit[0].unwrap(), hit[1].unwrap());
             if hs < low {
                 continue;

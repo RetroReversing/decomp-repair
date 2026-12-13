@@ -43,7 +43,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
 
     // Match `dst = (a == b) ? &scratch : b;`
     let pat = re(&format!(
-        r"({IDENT})\s*=\s*\(\s*({IDENT})\s*==\s*({IDENT})\s*\)\s*\?\s*(&{IDENT})\s*:\s*({IDENT})\s*;"
+        r"({IDENT})\s*=\s*\(\s*({IDENT})\s*==\s*({IDENT})\s*\)\s*\?\s*((?&){IDENT})\s*:\s*({IDENT})\s*;"
     ));
     for m in finditer(&pat, clean, part.opening, part.end) {
         let dst = to_string(group(clean, &m, 1));

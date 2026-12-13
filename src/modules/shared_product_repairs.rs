@@ -101,7 +101,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     operands.sort();
     let alt: String = operands.iter().map(|o| escape(o).iter().collect::<String>()).collect::<Vec<_>>().join("|");
     let write = rx(&[&cs(&format!(
-        r"(?<![\w.>])(?:{alt})\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|&\s*(?:{alt})\b|(?:\+\+|--)\s*(?:{alt})\b"))], 0);
+        r"(?<![\w.>])(?:{alt})\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?&)\s*(?:{alt})\b|(?:\+\+|--)\s*(?:{alt})\b"))], 0);
     let braces = rx(&[&cs(r"[{}]")], 0);
     let mut boundaries: Vec<usize> = vec![];
     let mut pos: isize = rfind_ch(body, ';', 0, first).map_or(-1, |x| x as isize);

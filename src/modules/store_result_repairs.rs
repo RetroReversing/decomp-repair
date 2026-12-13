@@ -210,7 +210,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Result<Vec<(
             || macro_names.contains(&var)
             || re(&format!(r"\b{ve}\b")).search(&sig_args, 0).is_some()
             || initial.map_or(false, |(a, b)| re(&format!(r"\b{ve}\b")).search(&clean[a..b], 0).is_some())
-            || re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{ve}\b")).search(body, 0).is_some()
+            || re(&format!(r"(?&)\s*(?:\(\s*)*{ve}\b")).search(body, 0).is_some()
         {
             continue;
         }

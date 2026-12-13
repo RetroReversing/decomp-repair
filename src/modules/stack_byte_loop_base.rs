@@ -19,7 +19,7 @@ fn target_pattern() -> String {
 }
 
 fn source_pattern() -> String {
-    r"(?P<array>@I)\s*\[\s*0\s*\]\s*=\s*(?P<head>@I)\s*;\s*if\s*\(\s*(?P=head)\s*!=\s*0\s*\)\s*{\s*(?P<input>@I)\s*=\s*@I\s*;\s*do\s*{\s*(?P<address>@I)\s*=\s*(?P<old>&\s*(?:\(\s*(?P=array)\s*\)|(?P=array))\s*\[\s*(?P<index>@I)\s*\])\s*;\s*(?P<value>@I)\s*=\s*\*\s*(?P=address)\s*;\s*(?P=input)\s*\+=\s*1\s*;\s*(?P=index)\s*\+=\s*1\s*;\s*\*\s*(?P=address)\s*=\s*(?P=value)\s*-\s*1\s*;\s*(?P<next>@I)\s*=\s*\*\s*(?P=input)\s*;\s*(?P<new>(?:\(\s*(?P=array)\s*\)|(?P=array))\s*\[\s*(?P=index)\s*\])\s*=\s*(?P=next)\s*;\s*}\s*while\s*\(\s*(?P=next)\s*!=\s*0\s*\)\s*;\s*}"
+    r"(?P<array>@I)\s*\[\s*0\s*\]\s*=\s*(?P<head>@I)\s*;\s*if\s*\(\s*(?P=head)\s*!=\s*0\s*\)\s*{\s*(?P<input>@I)\s*=\s*@I\s*;\s*do\s*{\s*(?P<address>@I)\s*=\s*(?P<old>(?&)\s*(?:\(\s*(?P=array)\s*\)|(?P=array))\s*\[\s*(?P<index>@I)\s*\])\s*;\s*(?P<value>@I)\s*=\s*\*\s*(?P=address)\s*;\s*(?P=input)\s*\+=\s*1\s*;\s*(?P=index)\s*\+=\s*1\s*;\s*\*\s*(?P=address)\s*=\s*(?P=value)\s*-\s*1\s*;\s*(?P<next>@I)\s*=\s*\*\s*(?P=input)\s*;\s*(?P<new>(?:\(\s*(?P=array)\s*\)|(?P=array))\s*\[\s*(?P=index)\s*\])\s*=\s*(?P=next)\s*;\s*}\s*while\s*\(\s*(?P=next)\s*!=\s*0\s*\)\s*;\s*}"
         .replace("@I", IDENT)
 }
 

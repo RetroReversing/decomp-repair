@@ -128,7 +128,7 @@ fn call_clamp(part: &View, rows: &[Row], changed: &[usize], end: usize) -> Optio
     if re(&format!(r"\bs32\s+{vs}\s*;")).search(part.body(), 0).is_none() {
         return Some(None);
     }
-    if re(&format!(r"&\s*{vs}\b")).search(part.body(), 0).is_some() || re(&format!(r"\b{vs}\b")).search(&part.clean[hit[1].unwrap()..end], 0).is_some() {
+    if re(&format!(r"(?&)\s*{vs}\b")).search(part.body(), 0).is_some() || re(&format!(r"\b{vs}\b")).search(&part.clean[hit[1].unwrap()..end], 0).is_some() {
         return Some(None);
     }
     let call_start = find_nl(&part.clean, hit[0].unwrap())? + 1;

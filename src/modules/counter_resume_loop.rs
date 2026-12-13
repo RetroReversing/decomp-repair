@@ -30,7 +30,7 @@ fn uses(text: &[char], name: &str) -> bool {
     re(&format!(r"(?<![\w.>]){name}\b")).search(text, 0).is_some()
 }
 fn writes(text: &[char], name: &str) -> bool {
-    re(&format!(r"(?<![\w.>]){name}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--|&)\s*{name}\b(?!\s*(?:&|\)\s*[<>]))"))
+    re(&format!(r"(?<![\w.>]){name}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--|(?&))\s*{name}\b(?!\s*(?:&|\)\s*[<>]))"))
         .search(text, 0)
         .is_some()
 }

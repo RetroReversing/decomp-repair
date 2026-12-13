@@ -85,7 +85,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[(Text, 
         || re(&format!(r"\bvoid\s*\*\s*{}\s*(?:,|\))", esc(&base))).search(signature, 0).is_none()
         || re(&format!(r"\bs32\s+{}\s*\(\s*\)\s*;", esc(&call))).search(&context, 0).is_none()
         || re(&format!(r"\bs32\s+{}\s*\([^;{{}}]*\)\s*\{{", esc(&call))).search(clean, 0).is_some()
-        || [&value, &old, &base].iter().any(|n| re(&format!(r"&\s*{}\b", esc(n))).search(body, 0).is_some())
+        || [&value, &old, &base].iter().any(|n| re(&format!(r"(?&)\s*{}\b", esc(n))).search(body, 0).is_some())
     {
         return Some(vec![]);
     }

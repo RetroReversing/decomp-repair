@@ -1027,7 +1027,7 @@ pub fn repeated_load_variants(source: &[char], name: &[char], arch: &[char]) -> 
 
 fn sum_re() -> Regex {
     re(
-        r"\(\s*(?P<t>@T@)\s*\*\s*\)\s*\(\s*\(\s*\(\s*(?:s8|u8|char)\s*\*\s*\)\s*(?:\(\s*&\s*(?P<s1>@ID@)\s*\)|&\s*(?P<s2>@ID@)|\(\s*(?P<s3>@ID@)\s*\)|(?P<s4>@ID@))\s*\)\s*\+\s*(?P<v>@ID@)\s*\)",
+        r"\(\s*(?P<t>@T@)\s*\*\s*\)\s*\(\s*\(\s*\(\s*(?:s8|u8|char)\s*\*\s*\)\s*(?:\(\s*&\s*(?P<s1>@ID@)\s*\)|(?&)\s*(?P<s2>@ID@)|\(\s*(?P<s3>@ID@)\s*\)|(?P<s4>@ID@))\s*\)\s*\+\s*(?P<v>@ID@)\s*\)",
     )
 }
 
@@ -1176,13 +1176,13 @@ pub fn loop_init_order_variants(source: &[char], name: &[char], arch: &[char], a
         _ => return Some(vec![]),
     };
     let at = span.0 + lp.s();
-    let block = match search(&re(r"(?:\s*@ID@\s*=\s*(?:0|&?@ID@)\s*;)+\s*$"), &clean[span.0..at], 0) {
+    let block = match search(&re(r"(?:\s*@ID@\s*=\s*(?:0|(?&)?@ID@)\s*;)+\s*$"), &clean[span.0..at], 0) {
         Some(b) => b,
         None => return Some(vec![]),
     };
     let start = span.0 + block.s();
     let sub = &clean[start..at];
-    let stmt_re = re(r"(?P<v>@ID@)\s*=\s*(?P<e>0|&?@ID@)\s*;");
+    let stmt_re = re(r"(?P<v>@ID@)\s*=\s*(?P<e>0|(?&)?@ID@)\s*;");
     let stmts = iter_all(&stmt_re, sub);
     if stmts.len() != order.len() {
         return Some(vec![]);

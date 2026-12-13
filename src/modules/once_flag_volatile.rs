@@ -16,7 +16,7 @@ fn esc(t: &[char]) -> String {
 fn once_flag(body: &[char], glob: &[char]) -> bool {
     let g = esc(glob);
     let Some(test) = re(&format!(r"\bif\s*\(\s*(?:!\s*{g}|{g}\s*(?:==|!=)\s*0)\s*\)")).search(body, 0) else { return false };
-    if re(&format!(r"&\s*{g}\b(?!\s*&)|\b{g}\s*\[")).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*{g}\b(?!\s*&)|\b{g}\s*\[")).search(body, 0).is_some() {
         return false;
     }
     re(&format!(r"(?<![\w.>*])\b{g}\s*=\s*(?:0[xX][0-9a-fA-F]+|\d+|TRUE)[uU]?\s*;")).search(slice_from(body, test[1].unwrap()), 0).is_some()

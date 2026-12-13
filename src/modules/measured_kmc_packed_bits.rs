@@ -43,7 +43,7 @@ pub fn variants(source: &[char], name: &[char], rows: &[Vec<Text>]) -> Option<Ve
     let Some(mask) = re(&format!(r"\b{v}\s*=\s*{IDENT}\s*&\s*(?:0[xX]0*1[fF]|31)\s*;")).search(prefix, 0) else { return Some(vec![]) };
     if re(&format!(r"\bs32\s+{v}\s*;")).search(prefix, 0).is_none()
         || re(&format!(r"\b{v}\s*(?:[+*/&|^-]?=|\+\+|--)")).search(&prefix[mask[1].unwrap()..], 0).is_some()
-        || re(&format!(r"&\s*{v}\b")).search(&body, 0).is_some()
+        || re(&format!(r"(?&)\s*{v}\b")).search(&body, 0).is_some()
         || re(r"\bvolatile\b").search(&body, 0).is_some()
     {
         return Some(vec![]);

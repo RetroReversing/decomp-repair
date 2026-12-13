@@ -77,7 +77,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Vec<char>
             let between = slice(clean, place, start);
             if re(&format!(r"\b{}\b", esc(&n))).search(between, 0).is_some()
                 || assigns(between, &t)
-                || re(&format!(r"&\s*{}\b", esc(&t))).search(whole_body, 0).is_some()
+                || re(&format!(r"(?&)\s*{}\b", esc(&t))).search(whole_body, 0).is_some()
             {
                 continue;
             }
@@ -106,7 +106,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Vec<char>
         }
     }
     for (t, hits) in &uses {
-        if hits.len() < 2 || re(&format!(r"&\s*{}\b", esc(t))).search(whole_body, 0).is_some() {
+        if hits.len() < 2 || re(&format!(r"(?&)\s*{}\b", esc(t))).search(whole_body, 0).is_some() {
             continue;
         }
         let assign_rx = re(&format!(r"{}\s*=(?!=)", esc(t)));

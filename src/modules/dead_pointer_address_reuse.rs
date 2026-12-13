@@ -109,7 +109,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             }
             let body = slice(clean, open_at, body_end);
             let mut symbols: Vec<Text> = vec![];
-            let sym_re = re(&format!(r"&\s*({IDENT})\b(?!\s*[\[.])(?!\s*->)"));
+            let sym_re = re(&format!(r"(?&)\s*({IDENT})\b(?!\s*[\[.])(?!\s*->)"));
             for h in finditer(&sym_re, body, 0, body.len()) {
                 let sy = grp(body, &h, 1).unwrap().to_vec();
                 if !symbols.contains(&sy) {
@@ -120,7 +120,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 if symbol == own || symbol == pointer {
                     continue;
                 }
-                let pat = re(&format!(r"&\s*{}\b", t(&symbol)));
+                let pat = re(&format!(r"(?&)\s*{}\b", t(&symbol)));
                 let inner = sub(&pat, pointer, slice(source, open_at, body_end), 0);
                 let mut assign: Text = pointer.to_vec();
                 assign.extend(cs(" = ("));

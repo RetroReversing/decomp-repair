@@ -211,7 +211,7 @@ fn rewrite_loop(source: &[char], clean: &[char], lo: usize, hi: usize, for_at: u
         if pointer_type(clean, lo, hi, &base).is_none() {
             continue;
         }
-        let base_writes = re(&format!(r"(?<![\w.>]){}\s*(?:[-+]?=(?!=)|\+\+|--)|(?:\+\+|--|&)\s*{0}\b", esc(&base)));
+        let base_writes = re(&format!(r"(?<![\w.>]){}\s*(?:[-+]?=(?!=)|\+\+|--)|(?:\+\+|--|(?&))\s*{0}\b", esc(&base)));
         if base_writes.search(&clean[body.0..body.1], 0).is_some() {
             continue;
         }

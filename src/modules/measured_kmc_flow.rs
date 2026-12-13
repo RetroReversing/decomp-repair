@@ -511,7 +511,7 @@ pub fn inline_interpolated_product(source: &[char], name: &[char], rows: &[Row])
     let temp = st(h.g("temp"));
     if names.len() != 4 || !names.iter().all(|n| floats.contains(*n)) || has_comment(slice(source, h.start(), h.end()))
         || !matches!(rstrip(slice(&part.clean, 0, h.start())).last(), Some(';' | '{' | '}'))
-        || found(&format!(r"&\s*{temp}\b|\bgoto\b|\bvolatile\s+f32"), part.body())
+        || found(&format!(r"(?&)\s*{temp}\b|\bgoto\b|\bvolatile\s+f32"), part.body())
     {
         return Ok(None);
     }
@@ -649,7 +649,7 @@ pub fn in_place_float_ranges(source: &[char], name: &[char], header: &[char], ro
     let suffix = slice(&part.clean, h.end(), part.end);
     for local in &names[..6] {
         let l = st(local);
-        if !found(&format!(r"\bf32\s+{l}\s*;"), prefix) || found(&format!(r"&\s*{l}\b"), prefix) || found(&format!(r"\b{l}\b"), suffix) {
+        if !found(&format!(r"\bf32\s+{l}\s*;"), prefix) || found(&format!(r"(?&)\s*{l}\b"), prefix) || found(&format!(r"\b{l}\b"), suffix) {
             return Ok(None);
         }
     }
@@ -1110,7 +1110,7 @@ pub fn shade_clamp_storage(source: &[char], name: &[char], header: &[char], rows
     let h = &hits[0];
     let shade = st(h.g("shade"));
     let prefix = slice(&part.clean, part.opening + 1, h.start());
-    if !found(&format!(r"(?m)^[ \t]*s32 {shade};"), prefix) || found(&format!(r"&\s*\(*\s*{shade}\b"), part.body())
+    if !found(&format!(r"(?m)^[ \t]*s32 {shade};"), prefix) || found(&format!(r"(?&)\s*\(*\s*{shade}\b"), part.body())
         || has_comment(slice(source, h.start(), h.end()))
     {
         return Ok(None);
@@ -1417,7 +1417,7 @@ pub fn delay_stack_formal_copy(source: &[char], name: &[char], rows: &[Row]) -> 
         return Ok(None);
     }
     if found(&format!(r"\b{local}\b"), slice(body, a.end(), call.end()))
-        || found(&format!(r"&\s*\(*\s*(?:{local}|{formal})\b"), body)
+        || found(&format!(r"(?&)\s*\(*\s*(?:{local}|{formal})\b"), body)
         || count(&format!(r"\b{formal}\b"), body) != 1
     {
         return Ok(None);
@@ -1560,7 +1560,7 @@ pub fn capture_loop_float_before_setup(source: &[char], name: &[char], header: &
         if refs.len() < 2 || found(r"\b(?:goto|return|if|switch|for|while)\b|[{}]", body) {
             continue;
         }
-        if found(&format!(r"\b{IDENT}\s*\(|&\s*{symbol}\b|\b{symbol}\s*[-+*/|&^]?=(?!=)"), body) {
+        if found(&format!(r"\b{IDENT}\s*\(|(?&)\s*{symbol}\b|\b{symbol}\s*[-+*/|&^]?=(?!=)"), body) {
             continue;
         }
         let mut all_ok = true;
@@ -1810,7 +1810,7 @@ fn after_indirect_call(part: &View, target: &Hit) -> R<Option<T>> {
     }
     for local in [left, right] {
         let l = st(local);
-        if !found(&format!(r"\bs32\s+{l}\s*;"), slice(&body, 0, m.start())) || found(&format!(r"&\s*{l}\b"), &body) {
+        if !found(&format!(r"\bs32\s+{l}\s*;"), slice(&body, 0, m.start())) || found(&format!(r"(?&)\s*{l}\b"), &body) {
             return Ok(None);
         }
     }

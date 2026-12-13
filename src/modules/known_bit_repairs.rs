@@ -62,7 +62,7 @@ impl Ctx<'_> {
         if re(&format!(r"\b{INTEGER}\s+\**\s*{v}\b")).find_all(part.body()).len() != 1 {
             return Some(None);
         }
-        if re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{v}\b")).search(part.body(), 0).is_some() {
+        if re(&format!(r"(?&)\s*\(*\s*{v}\b")).search(part.body(), 0).is_some() {
             return Some(None);
         }
         if re(&format!(r"\b{v}\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*\b{v}\b")).search(&tail, 0).is_some() {

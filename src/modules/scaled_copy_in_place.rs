@@ -98,7 +98,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         };
         let (Some(dt), Some(_dx)) = (decl(t), decl(x)) else { continue };
         let (hs, he) = (hit[0].unwrap(), hit[1].unwrap());
-        if re(&format!(r"&\s*(?:{}|{})\b", esc(t), esc(x))).search(function, 0).is_some() {
+        if re(&format!(r"(?&)\s*(?:{}|{})\b", esc(t), esc(x))).search(function, 0).is_some() {
             continue;
         }
         let assigned = re(&format!(r"(?<![\w.]){}\s*=(?!=)", esc(t))).find_all(function);

@@ -88,7 +88,7 @@ fn singles(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let word = |n: &str| re(&format!(r"(?<![\w.>])(?<!->){n}\b"));
         let outside: Text = [&body[..cs_], &body[ce..]].concat();
         if word(&p).search(&outside, 0).is_some() { continue; }
-        if re(&format!(r"&\s*{l}\b")).search(body, 0).is_some() || (jumps && assigned(body, &l, (cs_, ce))) { continue; }
+        if re(&format!(r"(?&)\s*{l}\b")).search(body, 0).is_some() || (jumps && assigned(body, &l, (cs_, ce))) { continue; }
         let mut declaration: Option<Vec<Option<usize>>> = None;
         let decl_re = re(&format!(r"\b({TYPE})\s+([^;(){{}}=\[\]]*?)\s*;"));
         let stars_pat = cs(&format!(r"((?:\*\s*)*){}", g(&escape(local))));

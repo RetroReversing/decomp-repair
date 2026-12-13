@@ -158,7 +158,7 @@ fn fixed_base(clean: &[char], opening: usize, hit: &Init, val: &[char], start: u
     if declared[2].is_some() { return true; }
     let body = (start..clean.len()).find(|&i| clean[i] == '{');
     let end = body.and_then(|b| close(clean, b, '{', '}'));
-    let written = format!(r"(?<![\w.>]){v}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{v}\b|&\s*{v}\b(?!\s*\[)");
+    let written = format!(r"(?<![\w.>]){v}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{v}\b|(?&)\s*{v}\b(?!\s*\[)");
     match end {
         Some(e) if e != 0 => re(&written).search(slice(clean, hit.end, e), 0).is_none(),
         _ => false,
@@ -167,7 +167,7 @@ fn fixed_base(clean: &[char], opening: usize, hit: &Init, val: &[char], start: u
 
 fn earlier_init(clean: &[char], opening: usize, start: usize, var: &str, reads: bool) -> Result<Option<Init>, ()> {
     let word = if reads {
-        format!(r"(?<![\w.>]){var}\s*(?:[-+*/&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{var}\b|\b{var}\s*(?:\+\+|--)|&\s*{var}\b")
+        format!(r"(?<![\w.>]){var}\s*(?:[-+*/&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{var}\b|\b{var}\s*(?:\+\+|--)|(?&)\s*{var}\b")
     } else {
         format!(r"(?<![\w.>]){var}\b")
     };
@@ -177,7 +177,7 @@ fn earlier_init(clean: &[char], opening: usize, start: usize, var: &str, reads: 
     let Some(h) = hits.last() else { return Ok(None) };
     let hit = init_of(pre, h);
     let val = strip(&hit.value).to_vec();
-    if int_(&val)?.is_none() && fullmatch(&[&cs(&format!(r"&\s*{IDENT}"))], 0, &val).is_none()
+    if int_(&val)?.is_none() && fullmatch(&[&cs(&format!(r"(?&)\s*{IDENT}"))], 0, &val).is_none()
         && !fixed_base(clean, opening, &hit, &val, start) { return Ok(None); }
     if re(&word).search(slice(clean, hit.end, start), 0).is_some() { return Ok(None); }
     let mut block = c_scan::enclosing_block(clean, hit.start as isize, opening as isize).ok_or(())?;
@@ -256,7 +256,7 @@ fn rewrite(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, ()> {
                 r"(?<![\w.>*]){v}\s*(?:[-+*/&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{v}\b|\b{v}\s*(?:\+\+|--)"));
             let Some(declared) = declared else { continue };
             if word.search(after, 0).is_some() || word.search(cond, 0).is_some()
-                || re(&format!(r"&\s*{v}\b")).search(slice(&clean, opening, end), 0).is_some()
+                || re(&format!(r"(?&)\s*{v}\b")).search(slice(&clean, opening, end), 0).is_some()
                 || written.search(slice(&clean, body_open + 1, body_first), 0).is_some()
                 || word.find_all(slice(&clean, init.start, start)).len() != 1 { continue; }
             let pointee: Vec<&[char]> = group(region_d, &declared, 1).split(|&c| py_isspace(c)).filter(|p| !p.is_empty()).collect();

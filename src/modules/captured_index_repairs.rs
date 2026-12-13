@@ -140,7 +140,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Result<Vec<(
         let Some(abs) = ptr_re.match_at(clean, part.opening + decl[0].unwrap()) else { continue };
         let var = region[decl[4].unwrap()..decl[5].unwrap()].to_vec();
         let v = esc(&var);
-        if re(&format!(r"&\s*(?:\(\s*)*{v}\b")).search(part.body(), 0).is_none()
+        if re(&format!(r"(?&)\s*(?:\(\s*)*{v}\b")).search(part.body(), 0).is_none()
             && re(&format!(r"\b(?:{IDENT}\s+)+\*?\s*{v}\s*(?=[;=,\[])")).find_all(part.body()).len() == 1
         {
             pointers.push(Decl { start: abs[0].unwrap(), end: abs[1].unwrap(), type_span: (abs[2].unwrap(), abs[3].unwrap()), name_span: (abs[4].unwrap(), abs[5].unwrap()) });

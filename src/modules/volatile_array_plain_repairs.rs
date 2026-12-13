@@ -17,7 +17,7 @@ fn only_indexed(body: &[char], glob: &[char]) -> bool {
             return false;
         }
     }
-    re(&format!(r"&\s*{g}\b")).search(body, 0).is_none()
+    re(&format!(r"(?&)\s*{g}\b")).search(body, 0).is_none()
 }
 
 /// `variants(source, name)`.

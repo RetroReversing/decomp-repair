@@ -97,7 +97,7 @@ fn word_address_writeback(source: &[char], name: &[char], header: &[char], rows:
         let prefix = slice(clean, part.opening, hit[0].unwrap());
         let suffix = slice(clean, hit[1].unwrap(), part.end);
         if refs.find_all(prefix).len() != 2
-            || re(&format!(r"&\s*\(*\s*{b}\b")).search(part.body(), 0).is_some()
+            || re(&format!(r"(?&)\s*\(*\s*{b}\b")).search(part.body(), 0).is_some()
             || re_m(&format!(r"^[ \t]*u32\s+{b}\s*;")).search(prefix, 0).is_none()
             || re(&format!(r"\b{b}\s*=\s*\(*\s*\*\s*\(+\s*u32\s*\*\s*\)")).search(prefix, 0).is_none()
         {

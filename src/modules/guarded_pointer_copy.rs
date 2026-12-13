@@ -21,7 +21,7 @@ fn count(t: &[char], c: char) -> usize {
 fn escaped(body: &[char], name: &[char]) -> bool {
     let n: String = name.iter().collect();
     re(&format!(r"\b{IDENT}\s*\*+\s*{n}\s*(?=[;=,\[])")).find_all(body).len() != 1
-        || re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{n}\b")).search(body, 0).is_some()
+        || re(&format!(r"(?&)\s*(?:\(\s*)*{n}\b")).search(body, 0).is_some()
 }
 
 fn squash(t: &[char]) -> Text {

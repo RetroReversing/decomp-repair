@@ -42,7 +42,7 @@ fn balanced(text: &[char]) -> bool {
 }
 
 fn written(name: &str, text: &[char]) -> bool {
-    re(&format!(r"\b{name}\s*(?:=(?!=)|[-+*/%&|^]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{name}\b|&\s*{name}\b")).search(text, 0).is_some()
+    re(&format!(r"\b{name}\s*(?:=(?!=)|[-+*/%&|^]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{name}\b|(?&)\s*{name}\b")).search(text, 0).is_some()
 }
 
 struct Lp {

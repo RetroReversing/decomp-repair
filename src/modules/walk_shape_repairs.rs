@@ -153,7 +153,7 @@ fn free_name(body: &[char], stem: &str) -> Option<String> {
 fn writes(text: &[char], name: &[char]) -> bool {
     let n = esc(name);
     re(&format!(
-        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|&\s*{n}\b"
+        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|(?&)\s*{n}\b"
     ))
     .search(text, 0)
     .is_some()

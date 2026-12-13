@@ -54,7 +54,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             continue;
         }
         let written = re(&format!(
-            r"(?<![\w.>]){var}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|&\s*{var}\b|\+\+\s*{var}|{var}\s*\+\+"
+            r"(?<![\w.>]){var}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?&)\s*{var}\b|\+\+\s*{var}|{var}\s*\+\+"
         ));
         if written.search(body, 0).is_some() {
             continue;

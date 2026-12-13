@@ -87,7 +87,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[(Text, 
         return Some(vec![]);
     }
     let uses = re(&format!(r"\b{r}\b")).find_all(body);
-    if uses.len() < 6 || re(&format!(r"\b{r}\s*=(?!=)|&\s*{r}\b")).search(body, 0).is_some() {
+    if uses.len() < 6 || re(&format!(r"\b{r}\s*=(?!=)|(?&)\s*{r}\b")).search(body, 0).is_some() {
         return Some(vec![]);
     }
     let original = &source[(part.opening + 1).min(source.len())..(end - 1).min(source.len())];

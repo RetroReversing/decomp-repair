@@ -70,7 +70,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let macros = super::csource::blank(header);
     let plain_local = |word: &str, typ: &str, before: usize| {
         let decl = re_m(&format!(r"^[ \t]*{typ}[ \t]+{word}[ \t]*;"));
-        let escaped = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{word}\b"));
+        let escaped = re(&format!(r"(?&)\s*(?:\(\s*)*{word}\b"));
         let macro_ = re_m(&format!(r"^[ \t]*#[ \t]*define\b[^\n]*\b{word}\b"));
         let declarations = finditer(&decl, &part.clean, part.opening + 1, before);
         let [declaration] = declarations.as_slice() else {

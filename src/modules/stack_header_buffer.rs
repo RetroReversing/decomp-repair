@@ -256,7 +256,7 @@ fn rewrite_prefaced(part: &View, header: &[char], target: &Evidence, local: &str
     while let Some(d) = scalar.match_at(&part.clean[cursor..], 0) {
         cursor += d[1].unwrap();
     }
-    let Some(call) = match_at(&format!(r"\s*{read}\((?P<addr>&{}), (?P<size>{NUMBER})\);", slots[0]), &part.clean[cursor..], 0) else { return Some(None) };
+    let Some(call) = match_at(&format!(r"\s*{read}\((?P<addr>(?&){}), (?P<size>{NUMBER})\);", slots[0]), &part.clean[cursor..], 0) else { return Some(None) };
     if integer(call.g("size"))? != *size {
         return Some(None);
     }
@@ -264,7 +264,7 @@ fn rewrite_prefaced(part: &View, header: &[char], target: &Evidence, local: &str
     edits.push((cursor + a, cursor + b, cs(local)));
     cursor += call.whole().1;
     for (slot, (callee, symbol, dest, width, offset)) in slots[1..].iter().zip(fields) {
-        let pattern = format!(r"\s*M2C_FIELD\(&{symbol}, [su]{} \*, (?P<dest>{NUMBER})\) = {callee}\((?P<addr>&{slot})\);", width * 8);
+        let pattern = format!(r"\s*M2C_FIELD\(&{symbol}, [su]{} \*, (?P<dest>{NUMBER})\) = {callee}\((?P<addr>(?&){slot})\);", width * 8);
         let Some(field) = match_at(&pattern, &part.clean[cursor..], 0) else { return Some(None) };
         if integer(field.g("dest"))? != *dest {
             return Some(None);

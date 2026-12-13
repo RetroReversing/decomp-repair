@@ -53,7 +53,7 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Str
             let (n0, n1) = span(&param, 2);
             let nm: String = super::escape(name).iter().collect();
             if re(&format!(r"(?<![.>\w]){nm}\s*=(?!=)")).search(&body, 0).is_some()
-                && re(&format!(r"&\s*{nm}\b")).search(&body, 0).is_none()
+                && re(&format!(r"(?&)\s*{nm}\b")).search(&body, 0).is_none()
                 && re(r"\b(?:volatile|restrict)\b").search(kind, 0).is_none()
             {
                 let mut incoming: Text = name.to_vec();

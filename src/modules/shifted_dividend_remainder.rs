@@ -104,7 +104,7 @@ pub fn definition(body: &[char], name: &[char]) -> Option<Text> {
     fullmatch(&[&cs(IDENT)], 0, name)?;
     let n: String = escape(name).iter().collect();
     let writes = re(&format!(
-        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|&\s*{n}\b(?!\s*[.\[])"
+        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|(?&)\s*{n}\b(?!\s*[.\[])"
     ))
     .find_all(body)
     .len();

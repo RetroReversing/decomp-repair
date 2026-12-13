@@ -80,7 +80,7 @@ pub fn variants(source: &[char], name: &[char], flags: &[Text], header: &[char])
         }
     }
     let body = part.body();
-    private.retain(|v, _| re(&format!(r"&\s*\(*\s*{}\b", esc(v))).search(body, 0).is_none());
+    private.retain(|v, _| re(&format!(r"(?&)\s*\(*\s*{}\b", esc(v))).search(body, 0).is_none());
     let float = re(FLOAT);
     let mut literals: Vec<Text> = vec![];
     for m in float.find_all(body) {
@@ -117,7 +117,7 @@ pub fn variants(source: &[char], name: &[char], flags: &[Text], header: &[char])
         let mut allowed: BTreeSet<Text> = private.keys().cloned().collect();
         allowed.extend(allowed_types.iter().cloned());
         let tails_pure = rhs[1..].iter().all(|m| {
-            fullmatch(&format!(r"\s*&\s*{IDENT}\s*"), m).is_some()
+            fullmatch(&format!(r"\s*(?&)\s*{IDENT}\s*"), m).is_some()
                 || (idents(m).is_subset(&allowed) && re(r"->|\[|(?<!\w)\*\s*\(").search(m, 0).is_none())
         });
         let distinct: BTreeSet<&Text> = names.iter().collect();

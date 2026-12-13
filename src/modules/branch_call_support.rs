@@ -86,7 +86,7 @@ pub fn facts(source: &[char], name: &[char], header: &[char], arch: Option<&[cha
             dr.find_all(&body).iter().map(|d| decl_of(d, &body)).filter(|(n, _)| *n == variable).collect();
         if shadows != siblings.len()
             || siblings.iter().any(|(_, t)| *t != ty)
-            || re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{v}\b")).search(&body, 0).is_some()
+            || re(&format!(r"(?&)\s*\(*\s*{v}\b")).search(&body, 0).is_some()
         {
             continue;
         }
@@ -109,7 +109,7 @@ pub fn facts(source: &[char], name: &[char], header: &[char], arch: Option<&[cha
             let pname = &seg[p[4].unwrap()..p[5].unwrap()];
             let pe = esc(pname);
             if is32(scalar(ty, &context, arch, &[]))
-                && re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{pe}\b")).search(&body, 0).is_none()
+                && re(&format!(r"(?&)\s*\(*\s*{pe}\b")).search(&body, 0).is_none()
                 && re(&format!(r"\b{IDENT}\s+\**\s*{pe}\s*(?=[;=,\[])")).search(&body, 0).is_none()
             {
                 set_scalar(&mut scalars, pname.to_vec(), ty.to_vec());

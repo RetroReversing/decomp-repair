@@ -126,14 +126,14 @@ fn checked_variants(
         let esc_arg_s = st(&esc_arg);
         let esc_temp_s = st(&esc_temp);
         if re(&format!(
-            r"(?<![\w.>]){esc_arg_s}\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+\-*/%&|^])?=(?!=))|(?:\+\+|--)\s*\(*\s*\b{esc_arg_s}\b|(?<!&)\&(?!&)\s*\(*\s*{esc_arg_s}\b"
+            r"(?<![\w.>]){esc_arg_s}\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+\-*/%&|^])?=(?!=))|(?:\+\+|--)\s*\(*\s*\b{esc_arg_s}\b|(?&)\s*\(*\s*{esc_arg_s}\b"
         ))
         .search(body, 0)
         .is_some()
         {
             continue;
         }
-        if re(&format!(r"(?<!&)\&(?!&)\s*\(*\s*{esc_temp_s}\b"))
+        if re(&format!(r"(?&)\s*\(*\s*{esc_temp_s}\b"))
             .search(body, 0)
             .is_some()
         {

@@ -282,7 +282,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[Row]) -
     let in_macros = |t: &[char]| macros.contains(t);
     if address {
         let index = format!(r"(?:{IDENT}|{NUMBER})");
-        let indexed = format!(r"&\s*({IDENT})\s*\[\s*({index})\s*\]");
+        let indexed = format!(r"(?&)\s*({IDENT})\s*\[\s*({index})\s*\]");
         let pointer = format!(r"({IDENT})\s*\+\s*({index})");
         let pattern = r"(?:\breturn\s+|(?<![=<>!+\-*/&|^%])=(?!=)\s*)";
         let number_full = full(NUMBER);

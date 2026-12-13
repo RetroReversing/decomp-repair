@@ -150,7 +150,7 @@ fn record_copy(source: &[char], name: &[char]) -> R<Option<Text>> {
         return Ok(None);
     }
     let alt: Vec<String> = slots.iter().map(|e| tx(&e.0)).collect();
-    if re(&format!(r"&\s*\(?\s*(?:{})\b", alt.join("|"))).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*\(?\s*(?:{})\b", alt.join("|"))).search(body, 0).is_some() {
         return Ok(None);
     }
     let Some((run, start)) = copy_run(&clean, opening, end, &slots)? else { return Ok(None) };

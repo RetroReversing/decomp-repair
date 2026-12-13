@@ -88,7 +88,7 @@ fn written(body: &[char], parameter: &str) -> bool {
     let name = st(&escape(&cs(parameter)));
     re(&format!(r"(?<![\w.>]){name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).search(body, 0).is_some()
         || re(&format!(r"(?:\+\+|--)\s*{name}\b|(?<![\w.>]){name}\s*(?:\+\+|--)")).search(body, 0).is_some()
-        || re(&format!(r"&\s*{name}\b(?!\s*[-.\[])")).search(body, 0).is_some()
+        || re(&format!(r"(?&)\s*{name}\b(?!\s*[-.\[])")).search(body, 0).is_some()
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {

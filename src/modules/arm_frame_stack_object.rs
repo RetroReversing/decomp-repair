@@ -157,7 +157,7 @@ impl Object {
 fn call_lengths(body: &str, name: &str) -> Vec<i64> {
     let pattern = re(r"\b([A-Za-z_]\w*)\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)\s*;");
     let chars = cs(body);
-    let own = re(&format!(r"^\s*(?:\([^()]*\*\s*\)\s*)?&?\s*{name}\s*$"));
+    let own = re(&format!(r"^\s*(?:\([^()]*\*\s*\)\s*)?(?&)?\s*{name}\s*$"));
     let mut out = vec![];
     for m in finditer(&pattern, &chars, 0, chars.len()) {
         let arguments = s(group(&chars, &m, 2));

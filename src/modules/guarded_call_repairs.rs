@@ -87,7 +87,7 @@ fn binding(part: &View, var: &[char]) -> Option<Text> {
     {
         return None;
     }
-    if re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{v}\b")).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*(?:\(\s*)*{v}\b")).search(body, 0).is_some() {
         return None;
     }
     Some(strip(group(body, &decls[0], 1)).to_vec())

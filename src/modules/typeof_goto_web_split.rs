@@ -56,7 +56,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], flags: &[Text])
             r"(?:__typeof__\s*\([^;{{}}]*\)|{IDENT}(?:\s+{IDENT})*)(?:\s+\**\s*|\s*\*+\s*){var_text}\s*(?=[;=,\[])"
         );
         let shadows = re(&possible).find_all(body).len();
-        if shadows != 1 || re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{var_text}\b")).search(body, 0).is_some() {
+        if shadows != 1 || re(&format!(r"(?&)\s*\(*\s*{var_text}\b")).search(body, 0).is_some() {
             continue;
         }
         let decl = Decl { start: m[0].unwrap(), end: m[1].unwrap(), type_span: (m[2].unwrap(), m[3].unwrap()), name_span: (m[6].unwrap(), m[7].unwrap()) };

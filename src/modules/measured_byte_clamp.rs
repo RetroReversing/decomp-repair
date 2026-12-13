@@ -78,7 +78,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[(Text, 
         return none;
     }
     let address = re(&format!(
-        r"&(?P<base>{IDENT})\s*\+\s*(?P<offset>{NUMBER})\s*\+\s*M2C_FIELD\(\s*M2C_FIELD\(\s*&{IDENT}\s*,\s*void\s*\*\*\s*,\s*{NUMBER}\s*\)\s*,\s*u16\s*\*\s*,\s*{NUMBER}\s*\)"
+        r"(?&)(?P<base>{IDENT})\s*\+\s*(?P<offset>{NUMBER})\s*\+\s*M2C_FIELD\(\s*M2C_FIELD\(\s*&{IDENT}\s*,\s*void\s*\*\*\s*,\s*{NUMBER}\s*\)\s*,\s*u16\s*\*\s*,\s*{NUMBER}\s*\)"
     ));
     let hits = finditer(&address, clean, body_span.0, body_span.1);
     if hits.len() != 1 {

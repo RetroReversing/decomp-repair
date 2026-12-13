@@ -74,7 +74,7 @@ fn drop_unset_arguments(source: &[char], name: &[char]) -> Option<Option<Text>> 
         .collect();
     let unset: Vec<String> = declared
         .into_iter()
-        .filter(|v| re(&format!(r"(?<![\w.>]){v}\s*{MOD}=(?!=)|&\s*{v}\b|(?:\+\+|--)\s*{v}\b|\b{v}\s*(?:\+\+|--)")).search(body, 0).is_none())
+        .filter(|v| re(&format!(r"(?<![\w.>]){v}\s*{MOD}=(?!=)|(?&)\s*{v}\b|(?:\+\+|--)\s*{v}\b|\b{v}\s*(?:\+\+|--)")).search(body, 0).is_none())
         .collect();
     let mut text = source.to_vec();
     let mut changed = false;

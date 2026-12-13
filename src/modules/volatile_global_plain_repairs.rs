@@ -41,7 +41,7 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Vec<(String
             .map(|m| (part.opening + m[0].unwrap(), part.opening + m[1].unwrap(), glob.to_vec())).collect();
         // a remaining `&glob` means the address escapes: leave volatile on
         let rest = sub(&access, body, glob);
-        if re(&format!(r"&\s*{g}\b")).search(&rest, 0).is_some() { continue; }
+        if re(&format!(r"(?&)\s*{g}\b")).search(&rest, 0).is_some() { continue; }
         let (ds, de) = (decl[0].unwrap(), decl[1].unwrap());
         let gs: String = glob.iter().collect();
         let mut plain = edits.clone();

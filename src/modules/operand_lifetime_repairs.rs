@@ -75,7 +75,7 @@ pub fn local<'a>(types: &'a [(Text, (Text, usize))], name: &[char]) -> Option<&'
 
 /// `_escaped(text, name)`: the address of `name` is taken in `text`.
 pub fn escaped(text: &[char], name: &[char]) -> bool {
-    re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{}\b", esc(name))).search(text, 0).is_some()
+    re(&format!(r"(?&)\s*\(*\s*{}\b", esc(name))).search(text, 0).is_some()
 }
 
 /// `_plain_expression(text, context)`.

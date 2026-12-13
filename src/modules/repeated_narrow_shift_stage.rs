@@ -114,7 +114,7 @@ fn groups(clean: &[char], lo: usize, hi: usize) -> Vec<Group> {
         }
         // never assigned (or its address taken) from the first shift to the last
         let (first, last) = (at[0].0, at.last().unwrap().1);
-        let set = re(&format!(r"(?<![\w.>]){v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){v}\s*(?:\+\+|--)|(?:\+\+|--|&)\s*{v}\b"));
+        let set = re(&format!(r"(?<![\w.>]){v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){v}\s*(?:\+\+|--)|(?:\+\+|--|(?&))\s*{v}\b"));
         if set.search(&clean[first..last], 0).is_some() {
             continue;
         }

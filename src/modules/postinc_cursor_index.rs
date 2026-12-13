@@ -56,7 +56,7 @@ fn writes(text: &[char], name: &[char]) -> Vec<(usize, usize)> {
 /// `&name` as an address: not the second `&` of `&&` (`a && name`), nor a bitwise `x & name` (after `)` it may
 /// follow a cast, so it counts).
 fn address_taken(text: &[char], name: &[char]) -> bool {
-    re(&format!(r"&\s*{}\b", esc(name))).find_all(text).iter().any(|m| {
+    re(&format!(r"(?&)\s*{}\b", esc(name))).find_all(text).iter().any(|m| {
         let at = m[0].unwrap();
         !matches!(text[..at].iter().rev().find(|c| !c.is_whitespace()), Some(c) if c.is_alphanumeric() || "_]&".contains(*c))
     })
@@ -153,7 +153,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let Some((init, base)) = plain_assignment(clean, init_w, &q) else { continue };
         let base_name: Text = if let Some(b) = re(&format!(r"^({IDENT})$")).match_at(&base, 0) {
             group(&base, &b, 1).to_vec()
-        } else if let Some(b) = re(&format!(r"^&({IDENT})\[0\]$")).match_at(&base, 0) {
+        } else if let Some(b) = re(&format!(r"^(?&)({IDENT})\[0\]$")).match_at(&base, 0) {
             group(&base, &b, 1).to_vec()
         } else {
             continue;

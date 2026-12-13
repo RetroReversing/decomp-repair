@@ -126,7 +126,7 @@ impl Flow {
         let mut locals = vec![];
         for decl in all {
             let n: String = decl.name(&part).iter().collect();
-            let taken = rx(&[&cs(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{}\b", escape(&cs(&n)).iter().collect::<String>()))], 0)
+            let taken = rx(&[&cs(&format!(r"(?&)\s*(?:\(\s*)*{}\b", escape(&cs(&n)).iter().collect::<String>()))], 0)
                 .search(&body, 0)
                 .is_some();
             if !taken {

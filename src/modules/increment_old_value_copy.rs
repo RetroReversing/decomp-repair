@@ -79,7 +79,7 @@ pub fn increment(right: &[char], name: &[char]) -> Option<(String, Text)> {
 
 pub fn writes(text: &[char], name: &[char]) -> bool {
     let n = esc(name);
-    re(&format!(r"(?<![\w.]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.]){n}\s*(?:\+\+|--)|(?:\+\+|--)\s*{n}\b|(?<!&)&\s*{n}\b")).search(text, 0).is_some()
+    re(&format!(r"(?<![\w.]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.]){n}\s*(?:\+\+|--)|(?:\+\+|--)\s*{n}\b|(?&)\s*{n}\b")).search(text, 0).is_some()
 }
 
 fn indent(clean: &[char], at: usize) -> Text {

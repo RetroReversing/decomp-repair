@@ -51,7 +51,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         // every other mention of the local must be one of a run of adjacent `lvalue = local;` stores
         let word = re(&format!(r"(?<![\w.>]){local}\b"));
         let hits: Vec<usize> = word.find_all(&clean[..hi]).iter().map(|h| h[0].unwrap()).filter(|&s| s >= lo && !(d0 <= s && s < d1)).collect();
-        if hits.len() < 2 || re(&format!(r"&\s*{local}\b")).search(&clean[lo..hi], 0).is_some() {
+        if hits.len() < 2 || re(&format!(r"(?&)\s*{local}\b")).search(&clean[lo..hi], 0).is_some() {
             continue;
         }
         let store = re(&format!(r"([ \t]*)([^;{{}}=\n!<>][^;{{}}\n]*?[^;{{}}=\s!<>])[ \t]*=[ \t]*{local}[ \t]*;[ \t]*\n?"));

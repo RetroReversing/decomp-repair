@@ -45,7 +45,7 @@ fn read_only(body: &[char], parameters: &[char], declarations: &[char]) -> bool 
         body,
         0,
     );
-    if re(r"\b(?:volatile|asm|__asm|__asm__|goto|static)\b|(?<!&)&(?!&)|\+\+|--|\)\s*\(")
+    if re(r"\b(?:volatile|asm|__asm|__asm__|goto|static)\b|(?&)|\+\+|--|\)\s*\(")
         .search(&stripped, 0)
         .is_some()
     {

@@ -33,7 +33,7 @@ fn m2c_field_re() -> &'static Regex {
 }
 fn elem_pat() -> &'static Text {
     static P: OnceLock<Text> = OnceLock::new();
-    P.get_or_init(|| cs(r"&\s*(([A-Za-z_]\w*)\s*\[.+\])"))
+    P.get_or_init(|| cs(r"(?&)\s*(([A-Za-z_]\w*)\s*\[.+\])"))
 }
 
 pub fn variants(source: &[char], name: &[char], asm: &[char], arch: &[char]) -> Vec<(String, Text)> {

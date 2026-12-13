@@ -40,7 +40,7 @@ fn statements(clean: &[char], opening: usize, end: usize) -> Vec<Vec<(usize, usi
 
 /// `_runs(part)`.
 fn runs(part: &View) -> Vec<Run> {
-    let usage = re(&format!(r"(?:\bM2C_FIELD\s*\(\s*|\*\s*\)\s*)(&\s*({IDENT}))\b(?!\s*(?:\[|\.|->))"));
+    let usage = re(&format!(r"(?:\bM2C_FIELD\s*\(\s*|\*\s*\)\s*)((?&)\s*({IDENT}))\b(?!\s*(?:\[|\.|->))"));
     let mut result = vec![];
     for block in statements(&part.clean, part.opening, part.end) {
         // symbol -> (number -> spans), both in insertion order

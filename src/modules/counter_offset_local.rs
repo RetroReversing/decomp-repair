@@ -97,7 +97,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         let body = slice(clean, open_at + 1, end - 1);
         let (eo, ec) = (st(&escape(offset)), st(&escape(counter)));
         let mention = rxf(&format!(r"(?<![\w.>]){eo}\b"), 0);
-        let write = rxf(&format!(r"(?<![\w.>]){eo}\s*(?:=(?!=)|[-+*/|&^%]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{eo}\b|&\s*{eo}\b"), 0);
+        let write = rxf(&format!(r"(?<![\w.>]){eo}\s*(?:=(?!=)|[-+*/|&^%]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{eo}\b|(?&)\s*{eo}\b"), 0);
         let counter_write = rxf(&format!(r"(?<![\w.>]){ec}\s*(?:=(?!=)|[-+*/|&^%]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{ec}\b"), 0);
         if mention.search(body, 0).is_none()
             || write.search(body, 0).is_some()

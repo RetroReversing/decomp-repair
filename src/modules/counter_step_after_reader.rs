@@ -167,7 +167,7 @@ fn is_local(clean: &[char], opening: usize, end: usize, name: &[char]) -> bool {
     let region = slice(clean, opening, end);
     let n = escape(name).iter().collect::<String>();
     re_m(&format!(r"^[ \t]*[A-Za-z_][\w ]*?[ \t*]+{n}[ \t]*;")).search(region, 0).is_some()
-        && re(&format!(r"(?<!&)&\s*{n}\b")).search(region, 0).is_none()
+        && re(&format!(r"(?&)\s*{n}\b")).search(region, 0).is_none()
 }
 
 fn py_slice(t: &[char], a: isize, b: isize) -> &[char] {

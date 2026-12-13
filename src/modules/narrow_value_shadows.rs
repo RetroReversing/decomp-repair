@@ -90,7 +90,7 @@ fn name_re(name: &[char]) -> String {
 
 fn writes(text: &[char], name: &[char]) -> bool {
     let n = name_re(name);
-    pat(&format!(r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|&\s*{n}\b"), 0)
+    pat(&format!(r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|(?&)\s*{n}\b"), 0)
         .search(text, 0)
         .is_some()
 }
@@ -368,7 +368,7 @@ fn retype_children(source: &[char], clean: &[char], opening: usize, end: usize) 
         if assigned.iter().any(|a| arith.search(a, 0).is_none() || logic.search(a, 0).is_some()) {
             continue;
         }
-        if pat(&format!(r"&\s*{n}\b|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)"), 0).search(body, 0).is_some() {
+        if pat(&format!(r"(?&)\s*{n}\b|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)"), 0).search(body, 0).is_some() {
             continue;
         }
         let mut kinds = vec!["u16"];

@@ -85,7 +85,7 @@ fn block(members: &[Member], bare: &[char], gap: u128) -> Vec<usize> {
     }
     for item in members {
         let name = format!("sp{}", item.off_text);
-        let escaped = re(&format!(r"&\s*{name}\b")).search(bare, 0).is_some();
+        let escaped = re(&format!(r"(?&)\s*{name}\b")).search(bare, 0).is_some();
         if !(escaped || (item.array() && re(&format!(r"(?<![\w.>]){name}\b(?!\s*\[)")).search(bare, 0).is_some())) {
             continue;
         }
@@ -193,7 +193,7 @@ fn children(source: &[char], opening: usize, body: &[char], bare: &[char], membe
         let mut ok = true;
         'members: for &b in blk {
             let it = &members[b];
-            let uses = re(&format!(r"(&\s*)?(?<![\w.>])sp{}\b(?:\s*\[\s*(\d+)\s*\])?", it.off_text)).find_all(bare);
+            let uses = re(&format!(r"((?&)\s*)?(?<![\w.>])sp{}\b(?:\s*\[\s*(\d+)\s*\])?", it.off_text)).find_all(bare);
             for u in uses {
                 let (s, e) = (opening + u[0].unwrap(), opening + u[1].unwrap());
                 let amp = u[2].is_some();

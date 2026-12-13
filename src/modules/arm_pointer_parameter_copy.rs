@@ -54,7 +54,7 @@ fn written(body: &[char], parameter: &[char]) -> bool {
     let n = esc(parameter);
     re(&format!(r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).search(body, 0).is_some()
         || re(&format!(r"(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)")).search(body, 0).is_some()
-        || re(&format!(r"&\s*{n}\b(?!\s*[-.\[])")).search(body, 0).is_some()
+        || re(&format!(r"(?&)\s*{n}\b(?!\s*[-.\[])")).search(body, 0).is_some()
 }
 
 fn declares(text: &[char]) -> bool {

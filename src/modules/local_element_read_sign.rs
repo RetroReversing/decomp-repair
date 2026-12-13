@@ -29,7 +29,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
     ));
     let (g_type, g_name) = (array_rx.names["type"], array_rx.names["name"]);
     let tail_rx = re(r"(?:\+\+|--|\[|(?:<<|>>|[+\-*/%&|^])?=(?!=))");
-    let amp_rx = re(r"(?<!&)&$");
+    let amp_rx = re(r"(?&)$");
     let mut found = vec![];
     for declared in finditer(&array_rx, clean, part.opening + 1, part.end) {
         let ty: String = group(clean, &declared, g_type).iter().collect();

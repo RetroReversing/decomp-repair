@@ -109,7 +109,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let e = esc(&ps);
             let writes = pat(&format!(r"(?<![\w.>]){e}\s*(?:[-+*/&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{e}\b|\b{e}\s*(?:\+\+|--)"), 0).find_all(&function).len();
             if writes != 1 { continue; }
-            if pat(&format!(r"&\s*{e}\b"), 0).search(&function, 0).is_some() { continue; }
+            if pat(&format!(r"(?&)\s*{e}\b"), 0).search(&function, 0).is_some() { continue; }
             let uses: Vec<usize> = pat(&format!(r"(?<![\w.>]){e}\b"), 0).find_all(&function).iter().map(|m| opening + m[0].unwrap()).collect();
             let (ds, de) = (opening + d[0].unwrap(), opening + d[1].unwrap());
             let reads: Vec<usize> = uses.into_iter().filter(|&at| !(ds <= at && at < de) && !(first <= at && at < last)).collect();

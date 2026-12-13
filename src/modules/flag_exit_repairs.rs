@@ -57,7 +57,7 @@ fn signed_flag(source: &[char], part: &View) -> Out {
         {
             continue;
         }
-        if re(&format!(r"&\s*{name}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{name}\b")).search(body, 0).is_some() {
             continue;
         }
         let (s0, e0) = span(&decl, 0);

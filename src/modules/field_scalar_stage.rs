@@ -93,7 +93,7 @@ fn stage(types: &[(String, String)], structs: &Structs, declared: &[String], sta
             let n = statements.iter().filter(|s| p.match_at(s, 0).is_some()).count();
             if n != 1 { bad = true; }
         }
-        if bad || re(&format!(r"&\s*{record}\b")).search(&joined, 0).is_some() { continue; }
+        if bad || re(&format!(r"(?&)\s*{record}\b")).search(&joined, 0).is_some() { continue; }
         staged.push((record.clone(), fields.iter().map(|f| (f.clone(), format!("{record}_{f}"))).collect()));
     }
     if staged.is_empty() { return None; }

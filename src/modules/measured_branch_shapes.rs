@@ -323,7 +323,7 @@ fn mask_divisor(part: &View, name: &[char], header: &[char], rows: &[Row], chang
     let body = part.body();
     if re(&word).search(&g(7), 0).is_some()
         || re(&word).search(&clean[span(hit, 0).1.min(end)..end], 0).is_some()
-        || re(&format!(r"&\s*{parameter}\b|\b(?:goto|asm|setjmp|longjmp)\b")).search(body, 0).is_some()
+        || re(&format!(r"(?&)\s*{parameter}\b|\b(?:goto|asm|setjmp|longjmp)\b")).search(body, 0).is_some()
         || re_m(&format!(r"^\s*#\s*define\s+{parameter}\b")).search(&cat(&[header, &chars("\n"), clean]), 0).is_some()
     {
         return Ok(None);

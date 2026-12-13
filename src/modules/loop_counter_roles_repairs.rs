@@ -389,7 +389,7 @@ pub fn guarded_reuse_variants(source: &[char], name: &[char], rows: &[(Text, Tex
         }
         if !mentions(clean, new, first.0, first.1).is_empty()
             || !mentions(clean, old, first.1, part.end).is_empty()
-            || re(&format!(r"&\s*\(*\s*(?:{}|{})\b", st(old), st(new))).search(part.body(), 0).is_some()
+            || re(&format!(r"(?&)\s*\(*\s*(?:{}|{})\b", st(old), st(new))).search(part.body(), 0).is_some()
         {
             continue;
         }

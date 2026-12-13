@@ -40,7 +40,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Vec<char>, Vec<ch
     let mut out: Vec<(Vec<char>, Vec<char>)> = vec![];
     for hit in finditer(&decl, body, 0, body.len()) {
         let var: String = group(body, &hit, gn).iter().collect();
-        if re(&format!(r"&\s*{var}\b|(?:\+\+|--)\s*{var}\b|\b{var}\s*(?:\+\+|--|(?:<<|>>|[-+*/%&|^])=)")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{var}\b|(?:\+\+|--)\s*{var}\b|\b{var}\s*(?:\+\+|--|(?:<<|>>|[-+*/%&|^])=)")).search(body, 0).is_some() {
             continue;
         }
         let declared = format!(r"\b(?:s32|int|u32|s16|u16|s8|u8|short|char|f32|float)\b[\s*]+{var}\b");

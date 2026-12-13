@@ -32,7 +32,7 @@ const LIMIT: usize = 4;
 type S = Vec<char>;
 
 fn amp_before(t: &[char]) -> bool {
-    re(r"(?:^|[^&])&\s*$").search(t, 0).is_some()
+    re(r"(?&)\s*$").search(t, 0).is_some()
 }
 
 /// `variants(source, name, asm)`.
@@ -85,7 +85,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(S, S)> {
             let at = m[1].unwrap();
             body.splice(at..at, cs("[0]"));
         }
-        body = super::csource::sub(&re(&format!(r"&\s*\b{var_s}\b")), &body, &var);
+        body = super::csource::sub(&re(&format!(r"(?&)\s*\b{var_s}\b")), &body, &var);
         let mut text: S = source[..hit[0].unwrap()].to_vec();
         text.extend(g(1));
         text.extend(kind_text.iter().copied());

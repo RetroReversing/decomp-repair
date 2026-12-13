@@ -329,7 +329,7 @@ fn aliases(part: &View) -> Vec<(String, i64)> {
         let name = s(&body[m[2].unwrap()..m[3].unwrap()]);
         let Some((a, _)) = constant(&s(&body[m[4].unwrap()..m[5].unwrap()]), &[]) else { continue };
         let word = escape(&cs(&name)).iter().collect::<String>();
-        let writes = re(&format!(r"(?<![\w.>]){word}\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{word}\b|(?<![\w.>]){word}\s*(?:\+\+|--)|(?<!&)&\s*{word}\b"));
+        let writes = re(&format!(r"(?<![\w.>]){word}\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{word}\b|(?<![\w.>]){word}\s*(?:\+\+|--)|(?&)\s*{word}\b"));
         let declared = re(&format!(r"(?:\bchar|\bvoid|\b[su](?:8|16|32)|\bM2C_UNK\d*|\bint)\s*\**\s*{word}\s*;"));
         if writes.find_all(body).len() == 1 && declared.search(body, 0).is_some() {
             out.push((name, a));
@@ -475,8 +475,8 @@ fn unfenced(source: &[char], name: &[char]) -> Text {
 /// `source` with each run of constant stores to a record in the order the target makes them.
 fn ordered(source: &[char], name: &[char], seen: &[Access]) -> Text {
     let Some(part) = view(source, name) else { return source.to_vec() };
-    let store = re(r"\(*\(\(\(struct FixedRec_(?P<b>[0-9A-F]{8}) \*\)0x[0-9A-F]{8}\)->m(?P<k>[0-9A-F]+)(?:\s*\))+\s*=\s*(?:\([\w\s]+\**\)\s*)?(?:-?\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?|&\s*[A-Za-z_]\w*)\s*;");
-    let plain = re(r"\*\s*\(\s*\w+[\s*]*\*\s*\)\s*0x(?P<b>0[23][0-9A-Fa-f]{6})\s*=\s*(?:\([\w\s]+\**\)\s*)?(?:-?\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?|&\s*[A-Za-z_]\w*)\s*;");
+    let store = re(r"\(*\(\(\(struct FixedRec_(?P<b>[0-9A-F]{8}) \*\)0x[0-9A-F]{8}\)->m(?P<k>[0-9A-F]+)(?:\s*\))+\s*=\s*(?:\([\w\s]+\**\)\s*)?(?:-?\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?|(?&)\s*[A-Za-z_]\w*)\s*;");
+    let plain = re(r"\*\s*\(\s*\w+[\s*]*\*\s*\)\s*0x(?P<b>0[23][0-9A-Fa-f]{6})\s*=\s*(?:\([\w\s]+\**\)\s*)?(?:-?\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?|(?&)\s*[A-Za-z_]\w*)\s*;");
     let body = &part.clean[part.opening..part.end];
     // (start, end, address in the target)
     let mut found: Vec<(usize, usize, i64, i64)> = vec![];
@@ -553,7 +553,7 @@ fn constants_inline(source: &[char], name: &[char]) -> Text {
         for m in declared.find_all(body) {
             let local = s(&body[m[2].unwrap()..m[3].unwrap()]);
             let word = escape(&cs(&local)).iter().collect::<String>();
-            if re(&format!(r"(?<![\w.>]){word}\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{word}\b|(?<![\w.>]){word}\s*(?:\+\+|--)|(?<!&)&\s*{word}\b")).find_all(body).len() != 1 {
+            if re(&format!(r"(?<![\w.>]){word}\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{word}\b|(?<![\w.>]){word}\s*(?:\+\+|--)|(?&)\s*{word}\b")).find_all(body).len() != 1 {
                 continue;
             }
             let value = body[m[4].unwrap()..m[5].unwrap()].to_vec();

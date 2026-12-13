@@ -17,7 +17,7 @@ const NUMBER: &str = r"(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*";
 /// `address_escape(body, name, known)`: `known(token)` is `token in known`.
 pub fn address_escape(body: &[char], name: &[char], known: &dyn Fn(&[char]) -> bool) -> bool {
     let n = esc(name);
-    for hit in finditer(&re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{n}\b")), body, 0, body.len()) {
+    for hit in finditer(&re(&format!(r"(?&)\s*\(*\s*{n}\b")), body, 0, body.len()) {
         let prefix = rstrip(&body[..hit[0].unwrap()]);
         let Some(token) = re(r"([A-Za-z_]\w*|[0-9][A-Za-z0-9_.]*)$").search(prefix, 0) else { return true };
         let t = group(prefix, &token, 1);

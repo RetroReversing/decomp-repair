@@ -63,7 +63,7 @@ fn reuse_base(part: &View, header: &[char], typ: &str, function: &str, step: &st
         let base = string(group(clean, &init, 3));
         let cursor = string(group(clean, &init, 2));
         let variable = re(&format!(r"\b{base}\b"));
-        let escaped = re(&format!(r"&\s*(?:\(\s*)*{base}\b"));
+        let escaped = re(&format!(r"(?&)\s*(?:\(\s*)*{base}\b"));
         let declaration = re_m(&format!(r"^[ \t]*void[ \t]*\*[ \t]*{base}[ \t]*;"));
         let declarations = finditer(&declaration, clean, part.opening + 1, start);
         let [declared] = declarations.as_slice() else {

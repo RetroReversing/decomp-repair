@@ -1131,7 +1131,7 @@ fn changes_cursor(text: &[char], cursor: &[char]) -> bool {
     let c = esc(cursor);
     let itself = format!(r"(?:\(\s*{c}\s*\)|(?<![\w.>]){c}\b)");
     let bare = r"(?!\s*(?:\[|\.|->))";
-    if re(&format!(r"{itself}\s*(?:\+\+|--)|(?:\+\+|--)\s*{itself}{bare}|(?<!&)&(?!&)\s*{itself}{bare}")).search(text, 0).is_some() {
+    if re(&format!(r"{itself}\s*(?:\+\+|--)|(?:\+\+|--)\s*{itself}{bare}|(?&)\s*{itself}{bare}")).search(text, 0).is_some() {
         return true;
     }
     let assign = re(&format!(r"(?<![\w.>]){c}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)"));

@@ -110,7 +110,7 @@ pub fn call_returns(source: &[char], name: &[char], header: &[char]) -> Result<V
         if prototypes.len() != 1 || pointers != 1 || pointer_declarations != 1 || callee == name {
             continue;
         }
-        if re(&format!(r"\b{c}\s*(?:=|;)|\(\s*\*\s*{c}\b|&\s*{p}\b")).search(body, 0).is_some() {
+        if re(&format!(r"\b{c}\s*(?:=|;)|\(\s*\*\s*{c}\b|(?&)\s*{p}\b")).search(body, 0).is_some() {
             continue;
         }
         let typ = st(dtype);

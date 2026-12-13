@@ -160,7 +160,7 @@ pub fn opaque_use(part: &View, variable: &[char], header: &[char]) -> bool {
 }
 
 fn address_taken(part: &View, variable: &[char]) -> bool {
-    re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{}\b", esc(variable))).search(part.body(), 0).is_some()
+    re(&format!(r"(?&)\s*\(*\s*{}\b", esc(variable))).search(part.body(), 0).is_some()
 }
 
 /// `expression_ok(part, expression, pos, header, arch)`: a pure expression of signed 8/16/32-bit locals and small constants.
@@ -549,7 +549,7 @@ fn visit(part: &View, node: &Tree, pos: usize, header: &[char], arch: Option<&[c
             if seen.contains(var) || opaque_use(part, var, header) {
                 return Ok(None);
             }
-            if re(&format!(r"&\s*\(*\s*{}\b", esc(var))).search(part.body(), 0).is_some() {
+            if re(&format!(r"(?&)\s*\(*\s*{}\b", esc(var))).search(part.body(), 0).is_some() {
                 return Ok(None);
             }
             if !matches!(scalar_type(part, var, pos, header, arch), Some((8 | 16 | 32, true))) {

@@ -78,7 +78,7 @@ fn trailing_step(prefix: &[char]) -> bool {
 /// `stable(part, variable, assignment=None)`: no escapes, shadow declarations, or scalar updates.
 pub fn stable(part: &View, variable: &[char], assignment: Option<(usize, usize)>) -> bool {
     let v = esc(variable);
-    if re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{v}\b")).search(part.body(), 0).is_some() {
+    if re(&format!(r"(?&)\s*(?:\(\s*)*{v}\b")).search(part.body(), 0).is_some() {
         return false;
     }
     let after_re = re(r"\s*\)*\s*(?:(?:<<|>>|[+\-*/%&|^])?=(?!=)|\+\+|--)");

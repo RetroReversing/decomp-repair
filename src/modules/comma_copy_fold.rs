@@ -113,7 +113,7 @@ fn copies(clean: &[char], lo: usize, hi: usize) -> Vec<Copy> {
 }
 
 fn write_of(name: &str) -> String {
-    format!(r"(?<![\w.>])(?:{name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|{name}\s*(?:\+\+|--)|(?:\+\+|--|&)\s*{name}\b)")
+    format!(r"(?<![\w.>])(?:{name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|{name}\s*(?:\+\+|--)|(?:\+\+|--|(?&))\s*{name}\b)")
 }
 
 /// The edits for one copy: the item cut, and the reads after the group (to the local's next write) renamed.

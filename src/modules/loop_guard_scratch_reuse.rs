@@ -166,7 +166,7 @@ fn rewrite_local(part: &View) -> Option<Child> {
 
     for var in [&cursor, &guard, &carrier] {
         re_m(&format!(r"^[ \t]+s32\s+{var}\s*;")).search(&body[..start], 0)?;
-        if re(&format!(r"&\s*{var}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{var}\b")).search(body, 0).is_some() {
             return None;
         }
     }

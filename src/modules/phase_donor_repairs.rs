@@ -32,7 +32,7 @@ fn words(part: &View) -> Vec<(Text, (usize, usize))> {
     for m in re_m(&format!(r"^[ \t]*(?:register\s+)?{WORD}\s+({IDENT})\s*;")).find_all(region) {
         let name = region[m[2].unwrap()..m[3].unwrap()].to_vec();
         let n = esc(&name);
-        if re(&format!(r"&\s*{n}\b")).search(part.body(), 0).is_some()
+        if re(&format!(r"(?&)\s*{n}\b")).search(part.body(), 0).is_some()
             || re(&format!(r"\b{n}\s*[;=,]")).find_all(part.body()).is_empty()
         {
             continue;
@@ -118,7 +118,7 @@ fn address_donor(source: &[char], name: &[char]) -> Vec<Text> {
         if re(&format!(r"(?<![\w.>]){et}\s*=(?!=)")).find_all(part.body()).len() != 1 {
             continue;
         }
-        if re(&format!(r"&\s*{et}\b")).search(part.body(), 0).is_some() {
+        if re(&format!(r"(?&)\s*{et}\b")).search(part.body(), 0).is_some() {
             continue;
         }
         let after = part.opening + 1 + assignment[1].unwrap();

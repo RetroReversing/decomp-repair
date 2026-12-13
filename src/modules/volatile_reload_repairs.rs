@@ -152,7 +152,7 @@ pub fn split_reloads(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                     break;
                 }
                 let s = e(symbol);
-                if re_m(&format!(r"^\s*#\s*define[^\n]*\b(?:{l}|{s})\b|(?<!&)&(?!&)\s*(?:\(\s*)*{l}\b")).search(clean, 0).is_some() {
+                if re_m(&format!(r"^\s*#\s*define[^\n]*\b(?:{l}|{s})\b|(?&)\s*(?:\(\s*)*{l}\b")).search(clean, 0).is_some() {
                     broke = true;
                     break;
                 }

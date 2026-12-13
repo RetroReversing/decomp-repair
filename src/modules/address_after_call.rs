@@ -57,7 +57,7 @@ fn split_sum(address: &[char]) -> Option<(Text, Text, Text, bool)> {
     let (left, right) = (strip(&address[..cut]), strip(&address[cut + 1..]));
     let call = re(&format!(r"(?<![\w.>])(?:{IDENT})\s*\("));
     for (symbol, index, first) in [(left, right, true), (right, left, false)] {
-        if let Some(h) = full(&format!(r"(&?)\s*({IDENT})"), 0, symbol) {
+        if let Some(h) = full(&format!(r"((?&)?)\s*({IDENT})"), 0, symbol) {
             if call.search(index, 0).is_none() && full(r"[\w\s*+\-<>()&]+", 0, index).is_some() {
                 return Some((group(symbol, &h, 2).to_vec(), group(symbol, &h, 1).to_vec(), index.to_vec(), first));
             }

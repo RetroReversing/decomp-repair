@@ -48,7 +48,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[Vec<Tex
     }
     let body = part.body();
     let a = esc(&arg);
-    if re(&format!(r"&\s*{a}\b|(?:\+\+|--)\s*{a}\b|\b{a}\s*(?:[+*/&|^-]?=(?!=)|\+\+|--)")).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*{a}\b|(?:\+\+|--)\s*{a}\b|\b{a}\s*(?:[+*/&|^-]?=(?!=)|\+\+|--)")).search(body, 0).is_some() {
         return Some(vec![]);
     }
     let returns = finditer(&re(&format!(r"\breturn\s+{}\s*\(\s*({})\s*\)\s*;", esc(&callee), a)), body, 0, body.len());

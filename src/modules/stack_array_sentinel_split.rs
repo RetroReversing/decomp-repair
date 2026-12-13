@@ -84,7 +84,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
 
         // Find candidate split points K from `(arr + K)`, `arr + K`, or `&arr[K]`.
         let sent_re = re(&format!(
-            r"\(\s*\b{arr}\s*\+\s*(0x[0-9A-Fa-f]+|[0-9]+)\s*\)|\b{arr}\s*\+\s*(0x[0-9A-Fa-f]+|[0-9]+)\b|&\s*\b{arr}\s*\[\s*(0x[0-9A-Fa-f]+|[0-9]+)\s*\]"
+            r"\(\s*\b{arr}\s*\+\s*(0x[0-9A-Fa-f]+|[0-9]+)\s*\)|\b{arr}\s*\+\s*(0x[0-9A-Fa-f]+|[0-9]+)\b|(?&)\s*\b{arr}\s*\[\s*(0x[0-9A-Fa-f]+|[0-9]+)\s*\]"
         ));
         let mut splits = BTreeSet::new();
         for sm in finditer(&sent_re, clean, decl_end, part.end) {

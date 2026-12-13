@@ -106,7 +106,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
             continue;
         }
         let mid = &clean[opening..s1.min(clean.len())];
-        if re(&format!(r"&\s*{sym}\b|(?<![\w.>]){sym}\s*(?:\.|\[|->)"), 0).search(mid, 0).is_some() {
+        if re(&format!(r"(?&)\s*{sym}\b|(?<![\w.>]){sym}\s*(?:\.|\[|->)"), 0).search(mid, 0).is_some() {
             continue;
         }
         let statements = each_statement(&clean, opening, &symbol);

@@ -94,7 +94,7 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Option<Vec<
     let mut info: Vec<(Text, usize, usize, usize)> = vec![];
     for (di, d) in decls.iter().enumerate() {
         let esc: String = escape(&d.name).iter().collect();
-        if kw.search(&d.ty, 0).is_some() || re(&format!(r"&\s*(?:\(\s*)*{esc}\b")).search(body, 0).is_some() {
+        if kw.search(&d.ty, 0).is_some() || re(&format!(r"(?&)\s*(?:\(\s*)*{esc}\b")).search(body, 0).is_some() {
             continue;
         }
         let hits = mentions(clean, &d.name, body_start, end);

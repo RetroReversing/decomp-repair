@@ -31,7 +31,7 @@ type Text = Vec<char>;
 
 /// `name` written in `text`: assigned, stepped or its address taken.
 fn written(text: &[char], name: &str) -> bool {
-    re(&format!(r"(?<!->)(?<!\.)\b{name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)|&\s*{name}\b"))
+    re(&format!(r"(?<!->)(?<!\.)\b{name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)|(?&)\s*{name}\b"))
         .search(text, 0)
         .is_some()
 }

@@ -157,7 +157,7 @@ pub fn variants(
         {
             continue;
         }
-        if re(&format!(r"&\s*\(*\s*{esc_var}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*\(*\s*{esc_var}\b")).search(body, 0).is_some() {
             continue;
         }
         let writes = re(&format!(

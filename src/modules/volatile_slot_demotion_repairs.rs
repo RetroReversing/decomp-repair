@@ -94,7 +94,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         let tail = slice_from(&scope, assign.1);
         let value: Option<Text> = rest_rx.match_at(tail, 0).map(|r| strip(&tail[r[2].unwrap()..r[3].unwrap()]).to_vec());
         let value = value.filter(|v| !v.is_empty());
-        let addr_rx = re(&format!(r"&\s*{holder_s}\.{IDENT}\Z"));
+        let addr_rx = re(&format!(r"(?&)\s*{holder_s}\.{IDENT}\Z"));
         let address = value.as_ref().is_some_and(|v| addr_rx.match_at(v, 0).is_some());
         plans.push(Plan { member, kind, uses, assign, value: value.unwrap_or_default(), address });
     }

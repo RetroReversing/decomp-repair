@@ -67,7 +67,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let mut taken: Vec<usize> = vec![];
     for (_, send, sname) in &scalars {
         let region = slice(clean, *send, part.end);
-        if let Some(site) = re(&format!(r"&\s*{}\b", st(&escape(sname)))).search(region, 0) {
+        if let Some(site) = re(&format!(r"(?&)\s*{}\b", st(&escape(sname)))).search(region, 0) {
             let at = site[0].unwrap();
             if address_taken(slice(clean, send + at, part.end), sname) {
                 taken.push(send + at);

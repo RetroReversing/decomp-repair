@@ -46,7 +46,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if text != source && !result.iter().any(|(f, t)| f == family && *t == text) { result.push((family.to_string(), text)); }
     };
     let count = |result: &Vec<(String, Text)>, f: &str| result.iter().filter(|(x, _)| x == f).count();
-    let simple = p(r"(?:&?<ID>(?:(?:->|\.)<ID>)*|(?:\([su](?:8|16|32)\))?(?:0x[0-9A-Fa-f]+|[0-9]+))");
+    let simple = p(r"(?:(?&)?<ID>(?:(?:->|\.)<ID>)*|(?:\([su](?:8|16|32)\))?(?:0x[0-9A-Fa-f]+|[0-9]+))");
 
     for call in finditer(&re(&p(r"\b(<ID>)\s*\(")), &body, 0, body.len()) {
         let callee = grp(&body, &call, 1).unwrap().to_vec();

@@ -22,7 +22,7 @@ fn esc(t: &[char]) -> String {
 }
 
 pub(crate) fn write_pattern(v: &str) -> String {
-    format!(r"(?<![\w.>]){v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){v}\s*(?:\+\+|--)|(?:\+\+|--)\s*{v}\b|&\s*{v}\b")
+    format!(r"(?<![\w.>]){v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){v}\s*(?:\+\+|--)|(?:\+\+|--)\s*{v}\b|(?&)\s*{v}\b")
 }
 
 fn find_from(t: &[char], ch: char, from: usize) -> Option<usize> {

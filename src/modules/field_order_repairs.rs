@@ -100,7 +100,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Result<Vec<(
     }
     let object = |v: &[char]| -> Option<&(bool, Fields)> { objects.iter().find(|o| o.0 == v).and_then(|o| o.1.as_ref()) };
     let body = part.body();
-    let address_of = |v: &[char]| re(&format!(r"&\s*\(*\s*{}\b", esc(v))).search(body, 0).is_some();
+    let address_of = |v: &[char]| re(&format!(r"(?&)\s*\(*\s*{}\b", esc(v))).search(body, 0).is_some();
     let mut scalars: BTreeSet<Text> = locals_for(&part).iter().map(|d| d.name(&part).to_vec()).collect();
     let head = &signature[..sig_len];
     let args_from = head.iter().position(|&c| c == '(').map_or(0, |p| p + 1);

@@ -48,7 +48,7 @@ pub fn variants(source: &[char], name: &[char], flags: &[Text], header: &[char])
             let esc = st(&escape(carrier));
             let w = word(&esc);
             if *carrier == group(body, &m, di)
-                || re(&format!(r"&\s*{esc}\b")).search(body, 0).is_some()
+                || re(&format!(r"(?&)\s*{esc}\b")).search(body, 0).is_some()
                 || w.find_all(slice(body, 0, ms)).len() != 1
             {
                 continue;

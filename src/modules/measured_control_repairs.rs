@@ -51,7 +51,7 @@ pub fn automatic_integers(part: &View, name: &[char]) -> BTreeSet<Text> {
     let mut result: BTreeSet<Text> = BTreeSet::new();
     for d in locals_for(part) {
         let n = esc(d.name(part));
-        if re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{n}\b")).search(body, 0).is_none() {
+        if re(&format!(r"(?&)\s*\(*\s*{n}\b")).search(body, 0).is_none() {
             result.insert(d.name(part).to_vec());
         }
     }
@@ -61,7 +61,7 @@ pub fn automatic_integers(part: &View, name: &[char]) -> BTreeSet<Text> {
     for m in re(&format!(r"\b{it}\s+({IDENT})\s*(?=[,)])")).find_all(signature) {
         let token = grp(signature, &m, 1).unwrap();
         let k = s_of(token);
-        if re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{k}\b|\b{it}\s+{k}\b")).search(body, 0).is_none() {
+        if re(&format!(r"(?&)\s*\(*\s*{k}\b|\b{it}\s+{k}\b")).search(body, 0).is_none() {
             result.insert(token.to_vec());
         }
     }
@@ -101,7 +101,7 @@ pub fn selector_after_call(source: &[char], name: &[char], header: &[char], site
         let mut calls: Vec<Text> = sites.iter().filter(|(_, l)| Some(*l) == value).map(|(c, _)| c.clone()).collect();
         calls.sort();
         calls.dedup();
-        if calls.is_empty() || re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{v}\b")).search(part.body(), 0).is_some() {
+        if calls.is_empty() || re(&format!(r"(?&)\s*\(*\s*{v}\b")).search(part.body(), 0).is_some() {
             continue;
         }
         let path = block_path(&part, istart);

@@ -80,7 +80,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let var = g(body, &d, 2).to_vec();
         let de = d[1].unwrap();
         let esc = escape(&var);
-        if rx(&[&cs(r"&\s*"), &esc, &cs(r"\b")], 0).search(body, 0).is_some() {
+        if rx(&[&cs(r"(?&)\s*"), &esc, &cs(r"\b")], 0).search(body, 0).is_some() {
             continue;
         }
         let word = rx(&[&cs(r"\b"), &esc, &cs(r"\b")], 0);

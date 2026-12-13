@@ -718,7 +718,7 @@ fn variants_inner(source: &[char], name: &[char]) -> Vec<Text> {
     }
     let mut folds: Vec<Vec<Vec<E>>> = vec![];
     for pointer in cursors(clean, base, end, &helpers, &parameters) {
-        let amp = re(&format!(r"&\s*{}\b|&\s*{}\b", esc(&pointer.name), esc(&pointer.base)));
+        let amp = re(&format!(r"(?&)\s*{}\b|(?&)\s*{}\b", esc(&pointer.name), esc(&pointer.base)));
         if amp.search(slice(clean, base, end), 0).is_some() {
             continue;
         }

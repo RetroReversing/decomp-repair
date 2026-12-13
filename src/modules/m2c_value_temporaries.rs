@@ -82,7 +82,7 @@ fn re_word() -> &'static Regex {
 
 fn re_simple_written() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
-    R.get_or_init(|| re(&format!(r"(?:\w+|&?{ID}\[[^\[\]]*\])\Z")))
+    R.get_or_init(|| re(&format!(r"(?:\w+|(?&)?{ID}\[[^\[\]]*\])\Z")))
 }
 
 fn re_deref_addr() -> &'static Regex {

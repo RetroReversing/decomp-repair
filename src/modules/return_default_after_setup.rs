@@ -138,7 +138,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         || !setup
             .iter()
             .any(|&(a, b)| signature.match_at(&clean[a..b], 0).is_some())
-        || re(&format!(r"&\s*\(*\s*{local}\b"))
+        || re(&format!(r"(?&)\s*\(*\s*{local}\b"))
             .search(part.body(), 0)
             .is_some()
         || !keyword_at(clean, branch, "if")

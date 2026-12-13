@@ -148,7 +148,7 @@ pub fn float_pointer_locals(part: &View) -> Vec<Decl> {
         ))
         .find_all(body)
         .len();
-        if declared != 1 || re(&format!(r"&\s*{name}\b")).search(body, 0).is_some() {
+        if declared != 1 || re(&format!(r"(?&)\s*{name}\b")).search(body, 0).is_some() {
             continue;
         }
         found.push(decl);

@@ -37,7 +37,7 @@ fn width_sites(source: &[char], sp: (usize, usize)) -> Vec<(Text, Text, Text, Te
         let var = body[decl[4].unwrap()..decl[5].unwrap()].to_vec();
         let ev = escape(&var);
         let sets = rx(&[&cs(r"(?<![\w.>])"), &ev, &cs(r"\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)\s*([^;]*);")], 0).find_all(body);
-        let bad = rx(&[&cs(r"&\s*"), &ev, &cs(r"\b|\+\+\s*"), &ev, &cs(r"\b|"), &ev, &cs(r"\s*(?:\+\+|--)")], 0);
+        let bad = rx(&[&cs(r"(?&)\s*"), &ev, &cs(r"\b|\+\+\s*"), &ev, &cs(r"\b|"), &ev, &cs(r"\s*(?:\+\+|--)")], 0);
         if sets.is_empty() || bad.search(body, 0).is_some() {
             continue;
         }

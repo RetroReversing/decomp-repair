@@ -127,7 +127,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             continue;
         }
 
-        let escape = re(&format!(r"&\s*\(*\s*(?:{count}|{limit})\b"));
+        let escape = re(&format!(r"(?&)\s*\(*\s*(?:{count}|{limit})\b"));
         let body = &clean[open + 1..close];
         let forbidden = re(r"\b(?:break|continue|return)\b");
         let mentions = re(&format!(r"\b(?:{count}|{limit})\b"));

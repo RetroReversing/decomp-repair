@@ -34,7 +34,7 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(&'static str, Tex
             continue;
         }
         let n = esc(decl.name(&part));
-        if re(&format!(r"&\s*(?:\(\s*)*{n}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*(?:\(\s*)*{n}\b")).search(body, 0).is_some() {
             continue;
         }
         declarations.push(decl);

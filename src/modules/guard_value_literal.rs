@@ -38,7 +38,7 @@ fn sites(clean: &[char], opening: usize, end: usize) -> Vec<((usize, usize), Tex
         let arm = slice(clean, lo, hi);
         let n = st(name);
         let write = re(&format!(
-            r"(?<![\w.>]){n}\s*(?:\+\+|--|(?:<<|>>|[+*/%&|^\-])?=(?!=))|(?:\+\+|--)\s*{n}\b|(?<!&)&\s*{n}\b"
+            r"(?<![\w.>]){n}\s*(?:\+\+|--|(?:<<|>>|[+*/%&|^\-])?=(?!=))|(?:\+\+|--)\s*{n}\b|(?&)\s*{n}\b"
         ));
         if write.search(arm, 0).is_some() {
             continue;

@@ -68,7 +68,7 @@ pub fn member_types(text: &[char]) -> Vec<(Text, Option<&'static str>)> {
 fn held(body: &[char], local: &[char], members: &[(Text, Option<&'static str>)]) -> Result<Option<&'static str>, ()> {
     let w = string(&escape(local));
     let word = format!(r"\b{w}\b");
-    if re(&format!(r"(?:\+\+|--)\s*{word}|{word}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)=)|(?<!&)&\s*{word}")).search(body, 0).is_some() {
+    if re(&format!(r"(?:\+\+|--)\s*{word}|{word}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)=)|(?&)\s*{word}")).search(body, 0).is_some() {
         return Ok(None);
     }
     let values: Vec<Text> = re(&format!(r"(?<![\w.>]){w}\s*=(?!=)([^;]*);"))

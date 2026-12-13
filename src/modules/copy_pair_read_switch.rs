@@ -41,7 +41,7 @@ fn mentions(clean: &[char], start: usize, end: usize, a: &[char], b: &[char]) ->
         re(r"\s*=(?!=)"),
         re(r"\s*=\s*([^;]*);"),
         re(r"\s*(?:[-+*/%&|^]|<<|>>)=|\s*\+\+|\s*--"),
-        re(r"(?:\+\+|--|&)\s*$"),
+        re(r"(?:\+\+|--|(?&))\s*$"),
     );
     let mut out = vec![];
     for hit in finditer(&word, region, 0, region.len()) {
@@ -156,7 +156,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     for (_, names) in &declared {
         for (i, a) in names.iter().enumerate() {
             for b in &names[i + 1..] {
-                if re(&format!(r"&\s*(?:{}|{})\b", esc(a), esc(b))).search(body, 0).is_some() {
+                if re(&format!(r"(?&)\s*(?:{}|{})\b", esc(a), esc(b))).search(body, 0).is_some() {
                     continue;
                 }
                 let decl_end = leading_declarations_end(&part);

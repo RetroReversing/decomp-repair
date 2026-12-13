@@ -146,7 +146,7 @@ fn sites(part: &super::integer_repair_support::View) -> Vec<Site> {
             let Some(ty) = type_of(clean, lo, hi, &n) else { continue };
             let e = s(&escape(&cs(&n)));
             let assign = re_m(&format!(r"^[ \t]*({e})[ \t]*=[ \t]*([^=;][^;]*);"));
-            let step = re(&format!(r"(?<![\w.>]){e}\s*(?:\+\+|--|[-+*/|&^]=)|(?:\+\+|--)\s*{e}\b|&\s*{e}\b"));
+            let step = re(&format!(r"(?<![\w.>]){e}\s*(?:\+\+|--|[-+*/|&^]=)|(?:\+\+|--)\s*{e}\b|(?&)\s*{e}\b"));
             if step.search(&clean[bo..be], 0).is_some() {
                 continue;
             }

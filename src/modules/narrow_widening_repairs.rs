@@ -90,7 +90,7 @@ fn widened_with_casts(source: &[char], clean: &[char], opening: usize, end: usiz
     let declared = re(&format!(r"\s+({IDENT})\s*;")).match_at(clean, stop)?;
     let name = st(grp(clean, &declared, 1).unwrap());
     let region = sl(clean, opening, end);
-    if re(&format!(r"&\s*{name}\b|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)")).search(region, 0).is_some() {
+    if re(&format!(r"(?&)\s*{name}\b|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)")).search(region, 0).is_some() {
         return None;
     }
     let mut covered = vec![];

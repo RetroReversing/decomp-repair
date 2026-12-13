@@ -82,7 +82,7 @@ fn guarded_return(source: &[char], name: &[char], rows: &[Row], change: &(usize,
     if finditer(&re(&format!(r"\b{l}\b")), before, 0, before.len()).len() != 1
         || re(&format!(r"\b{INTEGER}\s+{l}\s*;")).search(before, 0).is_none()
         || re_m(&format!(r"^\s*{l}\s*=\s*{IDENT}\s*\(")).search(inside, 0).is_none()
-        || re(&format!(r"(?:&\s*{l}\b|\b{INTEGER}\s+{l}\b)")).search(inside, 0).is_some()
+        || re(&format!(r"(?:(?&)\s*{l}\b|\b{INTEGER}\s+{l}\b)")).search(inside, 0).is_some()
     {
         return None;
     }

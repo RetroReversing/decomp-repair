@@ -90,7 +90,7 @@ fn unsets(lines: &Lines, lo: usize, i: usize) -> bool {
         return false;
     }
     let name_s: String = name.iter().collect();
-    let assigned = rx(&[&cs(&format!(r"(?<![\w.>]){name_s}\s*=(?!=)|&\s*{name_s}\b"))], 0);
+    let assigned = rx(&[&cs(&format!(r"(?<![\w.>]){name_s}\s*=(?!=)|(?&)\s*{name_s}\b"))], 0);
     if lines[lo..i].iter().any(|l| assigned.search(l, 0).is_some()) {
         return false;
     }

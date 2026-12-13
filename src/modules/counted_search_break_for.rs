@@ -132,7 +132,7 @@ fn indexed(source: &[char], clean: &[char], span: (usize, usize), lp: &Loop, nam
     let kind_s = g(&kind);
     let unit: u128 = if stars == 0 { 1 } else if stars > 1 { 4 } else { width(&kind_s)? };
     let base = &setting.2;
-    let amp = format!(r"&\s*{ID}(?:\[\w+\])?");
+    let amp = format!(r"(?&)\s*{ID}(?:\[\w+\])?");
     if fullmatch(&[&cs(&amp)], 0, base).is_none() {
         if fullmatch(&[&cs(ID)], 0, base).is_none()
             || re(&format!(r"\b{}\s*\[", g(base))).search(slice(clean, 0, span.0), 0).is_none() {

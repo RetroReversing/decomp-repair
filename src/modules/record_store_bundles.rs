@@ -53,7 +53,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
         }
         let digits = !(rhs[0].is_alphabetic() || rhs[0] == '_');
         if !digits {
-            let address = re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{}\b", esc(rhs))).search(part.body(), 0).is_some();
+            let address = re(&format!(r"(?&)\s*\(*\s*{}\b", esc(rhs))).search(part.body(), 0).is_some();
             if support::scalar_type(&part, rhs, start, header, arch).is_none() || support::opaque_use(&part, rhs, header) || address {
                 continue;
             }

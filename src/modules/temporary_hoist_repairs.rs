@@ -428,7 +428,7 @@ fn go(source: &[char], name: &[char], header: &[char], int_bits: Option<i64>) ->
     let private = private(source, &types);
     let (bs, be) = (types.body_start.min(source.len()), types.body_end.min(source.len()));
     let taken: BTreeSet<String> = {
-        let rx = re(r"&\s*([A-Za-z_]\w*)");
+        let rx = re(r"(?&)\s*([A-Za-z_]\w*)");
         let sl = if bs < be { &source[bs..be] } else { &source[0..0] };
         rx.find_all(sl).iter().map(|m| sl[m[2].unwrap()..m[3].unwrap()].iter().collect()).collect()
     };

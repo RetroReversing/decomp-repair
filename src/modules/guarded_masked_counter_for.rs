@@ -115,7 +115,7 @@ fn do_loop(source: &[char], clean: &[char], sp: (usize, usize), head: &[Option<u
     body = sub(&re(&format!(r"\({mask_p}\)")), &body, narrow);
     body = sub(&re(&mask_p), &body, narrow);
     let mut renamed: Vec<Text> = vec![];
-    let counter_write = |x: &str| format!(r"\b{x}\s*(?:[-+*/&|^]?=(?!=)|\+\+|--)|(?:\+\+|--|&)\s*{x}\b");
+    let counter_write = |x: &str| format!(r"\b{x}\s*(?:[-+*/&|^]?=(?!=)|\+\+|--)|(?:\+\+|--|(?&))\s*{x}\b");
     let copies: Vec<Text> = re_m(&format!(r"^[ \t]*({ID}) = {n};\n")).find_all(&body).iter().map(|m| group(&body, m, 1).to_vec()).collect();
     for copy in copies {
         let c = st(&copy);

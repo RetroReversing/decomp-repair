@@ -326,7 +326,7 @@ pub fn split_variants(source: &[char], name: &[char], arch: Option<&[char]>, hea
         let mut by_value: Vec<(usize, usize)> = vec![];
         let mut broke = false;
         let member_re = re(r"\s*\.\s*(pointer|value)\b");
-        let amp = re(r"(?<!&)&(?!&)\s*(?:\(\s*)*$");
+        let amp = re(r"(?&)\s*(?:\(\s*)*$");
         for r in re(&format!(r"\b{sg}\b")).find_all(&clean[de..part.end - 1]) {
             let (start, stop) = (de + r[0].unwrap(), de + r[1].unwrap());
             let member = member_re.match_at(&clean[stop..], 0);

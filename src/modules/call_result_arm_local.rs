@@ -50,7 +50,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         let uses = re(&format!(r"(?<![\w.>]){ev}\b(?!\s*=(?!=))")).find_all(body).len();
         if uses < 2
             || re(&format!(r"(?<![\w.>]){ev}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).search(body, 0).is_some()
-            || re(&format!(r"&\s*{ev}\b")).search(body, 0).is_some()
+            || re(&format!(r"(?&)\s*{ev}\b")).search(body, 0).is_some()
         {
             continue;
         }

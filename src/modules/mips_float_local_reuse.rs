@@ -84,7 +84,7 @@ fn lifetime(clean: &[char], decl: &Dcl, opening: usize, end: usize, scopes: &[(u
     let word = re(&format!(r"\b{}\b", esc(&decl.name)));
     let refs: Vec<(usize, usize)> = finditer(&word, clean, opening, end).iter().map(|h| (h[0].unwrap(), h[1].unwrap())).filter(|h| h.0 != decl.name_start).collect();
     if refs.is_empty() { return None; }
-    if re(&format!(r"&\s*\(*\s*\b{}\b", esc(&decl.name))).search(slice(clean, opening, end), 0).is_some() { return None; }
+    if re(&format!(r"(?&)\s*\(*\s*\b{}\b", esc(&decl.name))).search(slice(clean, opening, end), 0).is_some() { return None; }
     let (first, last) = (refs[0], *refs.last().unwrap());
     if first.0 < decl.end || !rstrip(slice(clean, opening, first.0)).last().is_some_and(|c| ";{}:".contains(*c)) { return None; }
     let tail = slice(clean, first.1, end);
@@ -150,7 +150,7 @@ fn accumulator_reuses(source: &[char], clean: &[char], opening: usize, end: usiz
         if !(before + c[2].unwrap() < usage.0 && usage.0 < before + c[1].unwrap()) { continue; }
         if re(r"\b(?:goto|break|continue|return)\b").search(slice(clean, first.1, before), 0).is_some() { continue; }
         let n = re(&format!(r"\b{d}\b")).find_all(slice(clean, first.1, before + c[1].unwrap())).len();
-        if n != 1 || re(&format!(r"&\s*\(*\s*{d}\b")).search(slice(clean, opening, end), 0).is_some() { continue; }
+        if n != 1 || re(&format!(r"(?&)\s*\(*\s*{d}\b")).search(slice(clean, opening, end), 0).is_some() { continue; }
         if enclosing(scopes, first.0).map(|s| s.0) != enclosing(scopes, usage.0).map(|s| s.0) { continue; }
         changes.push((dest.clone(), vec![(decl.start, decl.end, vec![]), (first.0, first.1, dest.clone()), (usage.0, usage.1, dest.clone())]));
     }

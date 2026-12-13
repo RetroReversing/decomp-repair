@@ -190,7 +190,7 @@ fn apart(addend: &[char], place: &[char], source: &[char], body: &[char]) -> Res
             re(&format!(r"\b{INTEGER}\s+{esc_p}\s*[;,)=]"))
                 .search(source, 0)
                 .is_some()
-                && re(&format!(r"&\s*{esc_p}\b")).search(body, 0).is_none(),
+                && re(&format!(r"(?&)\s*{esc_p}\b")).search(body, 0).is_none(),
         );
     }
     let first = load(addend)?;
@@ -337,7 +337,7 @@ fn sites(source: &[char], part: &View) -> Result<Vec<Site>, ()> {
             || re_m(&format!(r"^[ \t]*{INTEGER}\s+{esc_r}\s*;"))
                 .search(body, 0)
                 .is_none()
-            || re(&format!(r"&\s*(?:{esc_c}|{esc_r})\b"))
+            || re(&format!(r"(?&)\s*(?:{esc_c}|{esc_r})\b"))
                 .search(body, 0)
                 .is_some()
             || re(&format!(r"\b{esc_r}\b")).search(place, 0).is_some()

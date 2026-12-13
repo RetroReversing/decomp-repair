@@ -51,7 +51,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let word = re(&format!(r"(?<![\w.>]){l}\b"));
         if word.find_all(statement).len() != 1
             || word.search(slice(clean, end, part.end), 0).is_some()
-            || re(&format!(r"(?<![&])&\s*{l}\b")).search(body, 0).is_some()
+            || re(&format!(r"(?&)\s*{l}\b")).search(body, 0).is_some()
         {
             continue;
         }

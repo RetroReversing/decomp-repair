@@ -87,7 +87,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], flags: &[Text])
         if mget(&macros, off).is_some()
             || mget(&macros, base).is_some()
             || mget(&macros, ptr).is_some()
-            || has(&format!(r"&\s*\(*\s*(?:{}|{})\b", esc(base), esc(ptr)), &body)
+            || has(&format!(r"(?&)\s*\(*\s*(?:{}|{})\b", esc(base), esc(ptr)), &body)
             || finditer(&re(&format!(r"\b{}\b", esc(base))), &body, 0, body.len()).len() != 3
             || finditer(&re(&format!(r"\b{}\b", esc(ptr))), &body, 0, body.len()).len() != 2
         {

@@ -85,7 +85,7 @@ pub fn variants(source: &[char], name: &[char], arch: Option<&[char]>, asm: &[ch
         }
         let tail = &clean[hit[1].unwrap()..span.1];
         let reads = word.find_all(tail);
-        let bad = rx(&[&cs(r"&\s*"), &value, &cs(r"\b|\b"), &value, &cs(r"\s*(?:[+*/-]?=(?!=)|\+\+|--)")], 0);
+        let bad = rx(&[&cs(r"(?&)\s*"), &value, &cs(r"\b|\b"), &value, &cs(r"\s*(?:[+*/-]?=(?!=)|\+\+|--)")], 0);
         if reads.is_empty() || bad.search(tail, 0).is_some() {
             continue;
         }

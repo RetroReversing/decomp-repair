@@ -128,7 +128,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     for (wh, param, kind) in parameters(&part) {
         let p = st(&param);
         if re(&format!(r"(?<![\w.>]){p}\b")).find_all(body).len() < 2
-            || re(&format!(r"&\s*{p}\b(?!\s*(?:->|\[))")).search(body, 0).is_some()
+            || re(&format!(r"(?&)\s*{p}\b(?!\s*(?:->|\[))")).search(body, 0).is_some()
             || re(&format!(r"\b{p}_in\b")).search(clean, 0).is_some()
         {
             continue;

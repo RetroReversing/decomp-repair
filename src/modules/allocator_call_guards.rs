@@ -55,7 +55,7 @@ pub fn declarations(part: &View) -> Vec<Decl> {
         if re(&format!(r"\b(?:{IDENT})\s+\**\s*{e}\s*(?=[;=,\[])")).search(body, 0).is_some() {
             continue;
         }
-        if re(&format!(r"&\s*\(*\s*{e}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*\(*\s*{e}\b")).search(body, 0).is_some() {
             continue;
         }
         let same = finditer(&pattern, body, 0, body.len()).iter().filter(|x| group(body, x, 2) == name.as_slice()).count();

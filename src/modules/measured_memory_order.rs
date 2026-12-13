@@ -101,7 +101,7 @@ pub fn reordered_pair(source: &[char], part: &View, rows: &[Row], changed: &[usi
         if (intg(&n("offx"))?, intg(&n("offy"))?) != (a2, a1) {
             continue;
         }
-        if [&x, &y].iter().any(|v| has(&part.body(), &format!(r"&\s*{}\b", esc(v)))) {
+        if [&x, &y].iter().any(|v| has(&part.body(), &format!(r"(?&)\s*{}\b", esc(v)))) {
             continue;
         }
         let (fs, fe) = gspan(&m, &pair, "first").unwrap();

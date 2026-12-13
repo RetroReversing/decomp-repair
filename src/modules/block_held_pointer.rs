@@ -172,20 +172,10 @@ fn runs(clean: &[char], opening: usize, symbol: &[char], prefixes: bool) -> Vec<
     out
 }
 
-/// `address_taken(mid, symbol)`: whether the function takes the symbol's address (`&sym`), telling the unary `&`
-/// from the second half of `&&` and from a bitwise and (`x & sym`): the character before a unary `&` is never an
-/// operand's end or another `&`.
+/// Whether the function takes the symbol's address (`&sym`, not `&& sym` or `x & sym`).
 fn address_taken(mid: &[char], symbol: &[char]) -> bool {
     let sym = s(symbol);
-    for hit in re(&format!(r"&\s*{sym}\b"), 0).find_all(mid) {
-        let at = hit[0].unwrap();
-        let before = mid[..at].iter().rev().find(|&&c| !py_isspace(c));
-        match before {
-            Some(&c) if c == '&' || c == ')' || c == ']' || c == '_' || c.is_alphanumeric() => continue,
-            _ => return true,
-        }
-    }
-    false
+    re(&format!(r"(?&)\s*{sym}\b"), 0).search(mid, 0).is_some()
 }
 
 pub(super) type Pick = (usize, usize, Text, Text);

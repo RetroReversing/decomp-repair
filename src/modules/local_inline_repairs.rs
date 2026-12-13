@@ -34,7 +34,7 @@ pub fn plain(expression: &[char]) -> bool {
 
 pub fn changed(name: &str, text: &[char]) -> bool {
     has(
-        &format!(r"(?<![*\w]){name}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\b{name}\s*(?:\+\+|--)|(?:\+\+|--)\s*{name}\b|&\s*{name}\b"),
+        &format!(r"(?<![*\w]){name}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\b{name}\s*(?:\+\+|--)|(?:\+\+|--)\s*{name}\b|(?&)\s*{name}\b"),
         text,
     )
 }

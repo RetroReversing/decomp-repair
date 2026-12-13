@@ -112,7 +112,7 @@ fn updates(body: &[char], locals: &[Text]) -> Vec<(usize, Text, usize, usize, Te
             }
             let local = read[0].clone();
             let l = st(&local);
-            if re(&format!(r"&\s*{l}\b")).search(body, 0).is_some() {
+            if re(&format!(r"(?&)\s*{l}\b")).search(body, 0).is_some() {
                 continue;
             }
             let word = re(&format!(r"\b{l}\b"));

@@ -178,7 +178,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<Pair> {
     }
     for d in declarations.iter().take(6) {
         let var = name_of(d);
-        if re(&format!(r"&\s*{}\b", st(&escape(&var)))).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{}\b", st(&escape(&var)))).search(body, 0).is_some() {
             continue;
         }
         let has = d[2].is_some();
@@ -191,7 +191,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<Pair> {
     let found = finditer(&pre, &params, 0, params.len());
     for p in found.iter().take(3) {
         let pname = grp(&params, p, 2).unwrap();
-        if re(&format!(r"&\s*{}\b", st(&escape(pname)))).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{}\b", st(&escape(pname)))).search(body, 0).is_some() {
             continue;
         }
         let base = span.0 + signature[2].unwrap();

@@ -29,7 +29,7 @@ fn record(source: &[char], clean: &[char], opening: usize, end: usize) -> Result
             None => decls.push((name, typ, off)),
         }
     }
-    let Some(passed) = re(r"&\s*(sp[0-9A-Fa-f]+)\b").search(region, 0) else { return Ok(None) };
+    let Some(passed) = re(r"(?&)\s*(sp[0-9A-Fa-f]+)\b").search(region, 0) else { return Ok(None) };
     let pname = grp(region, &passed, 1).unwrap().to_vec();
     let Some(base) = decls.iter().find(|d| d.0 == pname).map(|d| d.2) else { return Ok(None) };
     let mut fields: Vec<(i128, String, Text)> = decls.iter().filter(|d| d.2 >= base).map(|d| (d.2, d.1.clone(), d.0.clone())).collect();
@@ -41,7 +41,7 @@ fn record(source: &[char], clean: &[char], opening: usize, end: usize) -> Result
         if *off != at { return Ok(None) }
         at += size;
     }
-    if re(r"&\s*sp[0-9A-Fa-f]+\b").find_all(region).len() != 1 { return Ok(None) }
+    if re(r"(?&)\s*sp[0-9A-Fa-f]+\b").find_all(region).len() != 1 { return Ok(None) }
     let mut struct_text = String::from("struct {\n");
     for (off, typ, _) in &fields { struct_text.push_str(&format!("        {typ} f{off:X};\n")) }
     struct_text.push_str("    } __repair_frame;\n");
@@ -50,7 +50,7 @@ fn record(source: &[char], clean: &[char], opening: usize, end: usize) -> Result
         let p = re_m(&format!(r"^[ \t]*(?:s8|u8|s16|u16|s32|u32|f32|f64|void \*)\s*{}\s*;[ \t]*\n", t(name)));
         text = sub(&p, &[], &text, 1);
     }
-    text = sub(&re(&format!(r"&\s*{}\b", t(&pname))), &cs("&__repair_frame"), &text, 0);
+    text = sub(&re(&format!(r"(?&)\s*{}\b", t(&pname))), &cs("&__repair_frame"), &text, 0);
     for (off, _, name) in &fields {
         text = sub(&re(&format!(r"(?<![\w.>]){}\b", t(name))), &cs(&format!("__repair_frame.f{off:X}")), &text, 0);
     }

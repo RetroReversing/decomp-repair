@@ -105,7 +105,7 @@ fn block(blocks: &[(usize, usize)], opening: usize, position: usize) -> usize {
 fn live_spans(clean: &[char], blocks: &[(usize, usize)], opening: usize, end: usize, name: &[char]) -> Option<Vec<(usize, usize)>> {
     let body = slice(clean, opening, end);
     let n = st(name);
-    if rxf(&format!(r"&\s*{n}\b|\b{n}\s*(?:\+\+|--|[-+*/|&^]=|<<=|>>=)|(?:\+\+|--)\s*{n}\b"), 0).search(body, 0).is_some() {
+    if rxf(&format!(r"(?&)\s*{n}\b|\b{n}\s*(?:\+\+|--|[-+*/|&^]=|<<=|>>=)|(?:\+\+|--)\s*{n}\b"), 0).search(body, 0).is_some() {
         return None;
     }
     let mut assigned: Vec<(usize, usize)> = vec![];

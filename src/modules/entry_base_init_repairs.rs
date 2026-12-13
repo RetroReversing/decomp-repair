@@ -43,7 +43,7 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Option<Vec<
     let params: BTreeSet<Text> =
         re(&format!(r"({IDENT})\s*(?:,|\))")).find_all(tail).iter().map(|m| group(tail, m, 1).to_vec()).collect();
     let mut out: Vec<Text> = vec![];
-    let rhs = format!(r"(?:&\s*{IDENT}|{NUMBER}|{IDENT})");
+    let rhs = format!(r"(?:(?&)\s*{IDENT}|{NUMBER}|{IDENT})");
     let assign_re = re_m(&format!(r"^([ \t]*)({IDENT})\s*=\s*({rhs})\s*;[ \t]*\n"));
     for assign in assign_re.find_all(slice(clean, 0, end - 1)) {
         let (a0, a1) = span(&assign, 0);
@@ -71,7 +71,7 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Option<Vec<
         if first >= a0 {
             continue;
         }
-        if value[0] == '&' && re(&format!(r"&\s*{v}\b")).search(slice(clean, entry, end), 0).is_some() {
+        if value[0] == '&' && re(&format!(r"(?&)\s*{v}\b")).search(slice(clean, entry, end), 0).is_some() {
             continue;
         }
         let statement = super::csource::strip(&source[span(&assign, 2).0..a1]).to_vec();

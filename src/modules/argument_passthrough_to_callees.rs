@@ -197,7 +197,7 @@ pub fn written(body: &[char], parameter: &[char]) -> bool {
     let n = esc(parameter);
     re(&format!(r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).search(body, 0).is_some()
         || re(&format!(r"(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)")).search(body, 0).is_some()
-        || re(&format!(r"&\s*{n}\b")).search(body, 0).is_some()
+        || re(&format!(r"(?&)\s*{n}\b")).search(body, 0).is_some()
 }
 
 pub fn prototyped(callee: &[char], text: &[char]) -> bool {

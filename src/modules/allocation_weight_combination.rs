@@ -163,7 +163,7 @@ pub fn sink_edits(part: &View) -> Vec<Vec<Edit>> {
     for decl in &pointer_decls {
         let name = &body[decl[2].unwrap()..decl[3].unwrap()];
         let count = pointer_decls.iter().filter(|d| &body[d[2].unwrap()..d[3].unwrap()] == name).count();
-        if count == 1 && re(&format!(r"&\s*{}\b", st(&escape(name)))).search(body, 0).is_none() {
+        if count == 1 && re(&format!(r"(?&)\s*{}\b", st(&escape(name)))).search(body, 0).is_none() {
             local_names.insert(name.to_vec());
         }
     }

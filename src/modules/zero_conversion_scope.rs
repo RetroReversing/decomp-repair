@@ -54,7 +54,7 @@ pub fn variants(source: &[char], name: &[char], arch: Option<&[char]>) -> Vec<(S
                 broke = true;
                 break;
             }
-            if rx(&[&cs(r"&\s*\(*\s*"), &ev, &cs(r"\b")], 0).search(&body, 0).is_some() {
+            if rx(&[&cs(r"(?&)\s*\(*\s*"), &ev, &cs(r"\b")], 0).search(&body, 0).is_some() {
                 broke = true;
                 break;
             }
@@ -72,7 +72,7 @@ pub fn variants(source: &[char], name: &[char], arch: Option<&[char]>) -> Vec<(S
         let decl = rx(&[&cs(r"(?:^|[;{}])\s*(?:volatile\s+)?(?:s32|u32|int|long|unsigned\s+int)\s*\*\s*"), &pointer, &cs(r"\s*;")], 0).find_all(&body);
         let shadows = rx(&[&cs(&format!(r"(?:^|[;{{}}])\s*(?:(?:const|volatile|unsigned|signed|struct)\s+)*{ID}\s*\**\s*")), &pointer, &cs(r"\s*(?:[;=\[])")], 0).find_all(&body);
         let _ = &ep;
-        if shadows.len() != 1 || decl.len() != 1 || decl[0][1].unwrap() > hit_start || rx(&[&cs(r"&\s*\(*\s*"), &pointer, &cs(r"\b")], 0).search(&body, 0).is_some() {
+        if shadows.len() != 1 || decl.len() != 1 || decl[0][1].unwrap() > hit_start || rx(&[&cs(r"(?&)\s*\(*\s*"), &pointer, &cs(r"\b")], 0).search(&body, 0).is_some() {
             continue;
         }
         let prefix = &body[..decl[0][0].unwrap()];

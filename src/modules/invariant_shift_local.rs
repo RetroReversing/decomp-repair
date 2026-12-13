@@ -48,7 +48,7 @@ pub fn loops(clean: &[char], begin: usize, end: usize) -> Vec<(usize, usize, usi
 pub fn assigned(text: &[char], name: &[char]) -> bool {
     let n: String = name.iter().collect();
     re(&format!(
-        r"\b{n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\b{n}\s*(?:\+\+|--)|(?:\+\+|--)\s*{n}\b|(?<![&\w])&\s*{n}\b"
+        r"\b{n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\b{n}\s*(?:\+\+|--)|(?:\+\+|--)\s*{n}\b|(?&)\s*{n}\b"
     ))
     .search(text, 0)
     .is_some()

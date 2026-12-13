@@ -47,7 +47,7 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Vec<(String
     for w in passed {
         let ws: String = w.iter().collect();
         let write = format!(
-            r"(?<![\w.>])(?:\+\+|--)?\s*{ws}\s*(?:=(?!=)|[-+*/%&|^]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{ws}\b|&\s*{ws}\b"
+            r"(?<![\w.>])(?:\+\+|--)?\s*{ws}\s*(?:=(?!=)|[-+*/%&|^]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{ws}\b|(?&)\s*{ws}\b"
         );
         if re(&write).search(region, 0).is_none() {
             words.push(w);

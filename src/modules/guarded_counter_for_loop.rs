@@ -138,7 +138,7 @@ fn loops(source: &[char], name: &[char]) -> Vec<Text> {
         let head = group(body, &step, sr.names["head"]);
         let c = esc(&counter);
         if re_m(r"\b(?:continue|goto|case|default)\b|^\s*\w+\s*:(?!:)").search(head, 0).is_some()
-            || re(&format!(r"(?<![\w.>]){c}\s*(?:=(?!=)|[-+*/|&^%]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{c}\b|&\s*{c}\b")).search(head, 0).is_some()
+            || re(&format!(r"(?<![\w.>]){c}\s*(?:=(?!=)|[-+*/|&^%]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{c}\b|(?&)\s*{c}\b")).search(head, 0).is_some()
         {
             continue;
         }

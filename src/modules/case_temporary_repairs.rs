@@ -99,7 +99,7 @@ pub fn eligible(clean: &[char], name: &[char], spans: &[(usize, usize)], outside
     if outside.iter().any(|&(a, b)| search_range(&pattern, clean, a, b).is_some()) {
         return None;
     }
-    if re(&format!(r"&\s*{}\b", esc(name))).search(clean, 0).is_some() {
+    if re(&format!(r"(?&)\s*{}\b", esc(name))).search(clean, 0).is_some() {
         return None;
     }
     let assign_re = re(r"\s*=(?!=)");

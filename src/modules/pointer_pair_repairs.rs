@@ -68,7 +68,7 @@ pub fn declarations(part: &View, nested: bool) -> Vec<Decl> {
         if shadows != 1 {
             continue;
         }
-        if re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{e}\b")).search(body, 0).is_some() || re(&format!(r"\b{e}\b")).search(&signature, 0).is_some() {
+        if re(&format!(r"(?&)\s*\(*\s*{e}\b")).search(body, 0).is_some() || re(&format!(r"\b{e}\b")).search(&signature, 0).is_some() {
             continue;
         }
         result.push(Decl { start: m[0].unwrap(), end: m[1].unwrap(), type_span: (m[2].unwrap(), m[3].unwrap()), name_span: (m[4].unwrap(), m[5].unwrap()) });
@@ -312,7 +312,7 @@ fn inline_loads(source: &[char], name: &[char], header: &[char]) -> Result<Out, 
     let scalars: Vec<Text> = locals_for(&part)
         .iter()
         .map(|d| d.name(&part).to_vec())
-        .filter(|n| re(&format!(r"&\s*\(*\s*{}\b", esc(n))).search(body, 0).is_none())
+        .filter(|n| re(&format!(r"(?&)\s*\(*\s*{}\b", esc(n))).search(body, 0).is_none())
         .collect();
     let mut out: Out = vec![];
     for decl in &ds {

@@ -107,7 +107,7 @@ fn increment_reset(source: &[char], clean: &[char], opening: usize, end: usize) 
             let before = slice(body, 0, decl[0][0].unwrap());
             let opens = before.iter().filter(|&&c| c == '{').count();
             let closes = before.iter().filter(|&&c| c == '}').count();
-            if opens != closes || re(&format!(r"&\s*\(*\s*{ve}\b")).search(body, 0).is_some() {
+            if opens != closes || re(&format!(r"(?&)\s*\(*\s*{ve}\b")).search(body, 0).is_some() {
                 ok = false;
                 break;
             }
@@ -155,7 +155,7 @@ fn defer_counter_reset(source: &[char], name: &[char], header: &[char]) -> Vec<(
         if group(&part.clean, &reset, 3) != ['0']
             || decl.end > rs
             || macros.contains(&counter)
-            || re(&format!(r"&\s*\(*\s*{ce}\b")).search(part.body(), 0).is_some()
+            || re(&format!(r"(?&)\s*\(*\s*{ce}\b")).search(part.body(), 0).is_some()
             || re(&format!(r"\b{ce}\s*(?:\+\+|\+=\s*1\s*;)")).search(slice(&part.clean, re_, part.end), 0).is_none()
         {
             continue;

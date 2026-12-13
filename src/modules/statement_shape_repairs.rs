@@ -253,7 +253,7 @@ fn declared_type(clean: &[char], lo: usize, hi: usize, v: &str) -> Option<String
 
 fn index_first(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Text, Text)> {
     // `&base[index]` where base is a member access (`p->f`, `p.f`)
-    let rx = re(r"&\s*([A-Za-z_]\w*(?:\s*(?:->|\.)\s*[A-Za-z_]\w*)+)\s*\[");
+    let rx = re(r"(?&)\s*([A-Za-z_]\w*(?:\s*(?:->|\.)\s*[A-Za-z_]\w*)+)\s*\[");
     let mut by_base: Vec<(String, Vec<(usize, usize, Text)>)> = vec![];
     let mut at = lo;
     while let Some(m) = rx.search(&clean[..hi], at) {

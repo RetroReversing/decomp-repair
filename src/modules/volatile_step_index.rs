@@ -40,7 +40,7 @@ fn plain(part: &View) -> (Vec<(usize, usize, Text)>, Vec<Text>) {
         }
         let assigned = re(&format!(r"\b{v}\s*=(?!=)")).find_all(&others).len();
         if assigned != starts
-            || re(&format!(r"&\s*{v}\b")).search(&others, 0).is_some()
+            || re(&format!(r"(?&)\s*{v}\b")).search(&others, 0).is_some()
             || re(&format!(r"\b{v}\b\s*(?:[-*/|&^]=|<<=|>>=|--)")).search(&others, 0).is_some()
         {
             continue;

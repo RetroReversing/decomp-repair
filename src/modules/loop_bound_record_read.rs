@@ -34,7 +34,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let pre = &clean[..part.opening];
         let Some(decl) = decl_re.search(pre, 0) else { continue };
         let body = &clean[part.opening..part.end];
-        let bad = re(&format!(r"(?<![\w.>]){g}\s*(?:=(?!=)|\+\+|--|[-+*/%&|^]=|\[)|&\s*{g}\b|(?:\+\+|--)\s*{g}\b"), 0);
+        let bad = re(&format!(r"(?<![\w.>]){g}\s*(?:=(?!=)|\+\+|--|[-+*/%&|^]=|\[)|(?&)\s*{g}\b|(?:\+\+|--)\s*{g}\b"), 0);
         if bad.search(body, 0).is_some() { continue; }
         let uses: Vec<usize> = re(&format!(r"(?<![\w.>]){g}\b"), 0).find_all(body).iter().map(|m| m[0].unwrap()).collect();
         let fence = fence_re.search(&clean[part.opening..lstart], 0);

@@ -79,7 +79,7 @@ fn dominated(clean: &[char], name: &[char], start: usize, stop: usize) -> Option
     if re(r"\s*=(?!=)").match_at(slice(clean, fe, stop), 0).is_none() {
         return Some(false);
     }
-    if re(&format!(r"&\s*{}\b", esc(name))).search(slice(clean, start, stop), 0).is_some() {
+    if re(&format!(r"(?&)\s*{}\b", esc(name))).search(slice(clean, start, stop), 0).is_some() {
         return Some(false);
     }
     let block = enclosing_block(clean, start, fs);
@@ -137,7 +137,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
         for decl in &declarations {
             let var = &decl.name;
-            if decl.start > body.0 || re(&format!(r"&\s*{}\b", esc(var))).search(slice(&clean, opening, end), 0).is_some() {
+            if decl.start > body.0 || re(&format!(r"(?&)\s*{}\b", esc(var))).search(slice(&clean, opening, end), 0).is_some() {
                 continue;
             }
             let pattern = mentions(var);

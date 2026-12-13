@@ -36,7 +36,7 @@ fn s(t: &[char]) -> String {
 /// The narrow type every assignment to `name` in `body` fits, if there is one.
 fn width(body: &[char], name: &str) -> Option<&'static str> {
     let word = escape(&cs(name)).iter().collect::<String>();
-    if re(&format!(r"(?<![\w.>]){word}\s*(?:[+\-*/%&|^]|<<|>>)=|(?:\+\+|--)\s*{word}\b|(?<![\w.>]){word}\s*(?:\+\+|--)|(?<!&)&\s*{word}\b")).search(body, 0).is_some() {
+    if re(&format!(r"(?<![\w.>]){word}\s*(?:[+\-*/%&|^]|<<|>>)=|(?:\+\+|--)\s*{word}\b|(?<![\w.>]){word}\s*(?:\+\+|--)|(?&)\s*{word}\b")).search(body, 0).is_some() {
         return None;
     }
     let set = re(&format!(r"(?<![\w.>*]){word}\s*=(?!=)\s*(?P<v>[^;{{}}]+);"));

@@ -106,7 +106,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
         let first = grp(clean, &run[0], 1).unwrap().to_vec();
         let f: String = first.iter().collect();
-        let addr_taken = finditer(&re(&format!(r"(?<!&)&\s*{f}\b(?!\s*\[)")), body, 0, body.len()).len();
+        let addr_taken = finditer(&re(&format!(r"(?&)\s*{f}\b(?!\s*\[)")), body, 0, body.len()).len();
         if count(&first) != 2 + addr_taken {
             continue;
         }

@@ -97,7 +97,7 @@ fn address(operand: &[char], arrays: &[Vec<char>], scalars: &[Vec<char>]) -> Opt
     let cast = rx(&[&cs(r"\(\s*(?:s32|u32|int|unsigned\s+int)\s*\)\s*")], 0);
     if let Some(c) = cast.match_at(operand, 0) {
         let rest = &operand[c[1].unwrap()..];
-        let single = cs(&format!(r"&?\s*{ID}(?:\[\w]+\])?|\(.*\)|0x[0-9A-Fa-f]+|\d+"));
+        let single = cs(&format!(r"(?&)?\s*{ID}(?:\[\w]+\])?|\(.*\)|0x[0-9A-Fa-f]+|\d+"));
         return if fullmatch(&[&single], 0, rest).is_some() { Some(operand.to_vec()) } else { None };
     }
     if arrays.iter().any(|a| a == operand) || (operand.first() == Some(&'&') && scalars.iter().any(|s| s.as_slice() == strip(&operand[1..]))) {

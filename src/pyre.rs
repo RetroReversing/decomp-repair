@@ -90,6 +90,8 @@ enum Node {
     Atomic(Box<Node>),
     Backref(usize, bool),
     Cond { group: usize, yes: Box<Node>, no: Box<Node> },
+    /// `(?&)`: one `&` that is C's address-of operator (`crate::address_of`), not Python syntax
+    AddressOf,
 }
 
 use crate::unicode::{isdecimal as is_digit, isspace as is_space, isword as is_word, lower};
@@ -275,6 +277,10 @@ impl<'a> Parser<'a> {
             let c = self.peek().ok_or("unexpected end of pattern")?;
             self.i += 1;
             match c {
+                '&' => {
+                    self.close()?;
+                    Ok(Some(Node::AddressOf))
+                }
                 ':' => {
                     let n = self.alternation()?;
                     self.close()?;
@@ -594,6 +600,7 @@ enum Inst {
     Look { ahead: bool, neg: bool, width: usize, end: usize },
     Atomic { end: usize },
     CondGroup { group: usize, no: usize },
+    AddressOf,
     /// remember the position at the start of a loop iteration in register `reg`
     Mark(usize),
     /// at the end of a loop iteration: when nothing was consumed, leave the loop (to `exit`) instead of going round
@@ -623,7 +630,7 @@ fn single_width(n: &Node) -> Option<Inst> {
 fn width(n: &Node) -> Option<usize> {
     Some(match n {
         Node::Empty | Node::Bol(_) | Node::Eol(_) | Node::TextStart | Node::TextEnd | Node::WordB(_) | Node::Look { .. } => 0,
-        Node::Char(..) | Node::Any(_) | Node::Class(_) => 1,
+        Node::Char(..) | Node::Any(_) | Node::Class(_) | Node::AddressOf => 1,
         Node::Cat(v) => v.iter().map(width).sum::<Option<usize>>()?,
         Node::Alt(v) => {
             let w = width(&v[0])?;
@@ -652,6 +659,9 @@ impl Compiler {
     fn node(&mut self, n: &Node) -> Result<(), String> {
         match n {
             Node::Empty => {}
+            Node::AddressOf => {
+                self.emit(Inst::AddressOf);
+            }
             Node::Char(c, false) => {
                 self.emit(Inst::Char(*c));
             }
@@ -1331,6 +1341,9 @@ impl RegexData {
                     } else {
                         fail!();
                     }
+                }
+                Inst::AddressOf => {
+                    if crate::address_of::unary_amp(t, pos) { pos += 1; pc += 1 } else { fail!() }
                 }
                 Inst::Split(a, b) => {
                     stack.push(Frame::Branch(*b, pos));

@@ -53,7 +53,7 @@ fn standalone_copy(source: &[char], clean: &[char], header: &[char], span: (usiz
     let k = esc(key);
     let whole = slice(clean, span.0, span.1);
     if key == node || key == result
-        || re(&format!(r"&\s*(?:{n}|{r}|{k})\b")).search(whole, 0).is_some()
+        || re(&format!(r"(?&)\s*(?:{n}|{r}|{k})\b")).search(whole, 0).is_some()
         || [&n, &r].iter().any(|v| re(&format!(r"\bvoid\s*\*\s*{v}\b")).find_all(whole).len() != 1) {
         return false;
     }

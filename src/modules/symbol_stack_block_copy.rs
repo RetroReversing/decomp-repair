@@ -101,7 +101,7 @@ fn buffer(source: &[char], clean: &[char], low: usize, high: usize, declared: &B
         let mut local_chars = declared[&slot].g(clean, 2).unwrap().to_vec();
         local_chars.extend_from_slice(declared[&slot].g(clean, 3).unwrap());
         let local: String = local_chars.iter().collect();
-        let pat = re(&format!(r"(?<![\w.>])(?P<amp>&\s*)?{}\b", local));
+        let pat = re(&format!(r"(?<![\w.>])(?P<amp>(?&)\s*)?{}\b", local));
         for u in ms(region, &pat, 0, region.len()) {
             let at = low + u.s;
             let d = &declared[&slot];

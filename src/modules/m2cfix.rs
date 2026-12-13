@@ -591,7 +591,7 @@ pub fn stack_array(draft: &[char], name: &[char], canonical: bool) -> R<Option<V
         let (typ, var) = (grp(body, &m, 1).unwrap(), grp(body, &m, 2).unwrap());
         let (m_start, m_end, var_start) = (m[0].unwrap(), m[1].unwrap(), m[4].unwrap());
         let ve = escape(var);
-        let access_re = rx(&[&cs(r"&\s*\(\s*&\s*"), &ve, &cs(r"\s*\)\s*\[\s*(\w+)\s*\]")], 0);
+        let access_re = rx(&[&cs(r"(?&)\s*\(\s*&\s*"), &ve, &cs(r"\s*\)\s*\[\s*(\w+)\s*\]")], 0);
         let Some(access) = access_re.search(body, 0) else { continue };
         let index = grp(body, &access, 1).unwrap();
         let ie = escape(index);
@@ -606,14 +606,14 @@ pub fn stack_array(draft: &[char], name: &[char], canonical: bool) -> R<Option<V
         let zero_re = rx(&[&cs(r"\b"), &ie, &cs(r"\s*=\s*0\s*;")], 0);
         if !(2..=4096).contains(&length) || zero_re.search(before, 0).is_none() { continue; }
         let uses = rx(&[&cs(r"\b"), &ve, &cs(r"\b")], 0).find_all(body);
-        let amp = lazy!(r"&\s*$", 0);
+        let amp = lazy!(r"(?&)\s*$", 0);
         if uses.iter().any(|h| h[0].unwrap() != var_start && amp.search(&body[..h[0].unwrap()], 0).is_none()) { continue; }
         let changed = &draft[opening..sp1];
         let ins = catv(&[typ, &cs(" "), var, &cs(&format!("[{length}];"))]);
         let mut changed = catv(&[&changed[..m_start], &ins, &changed[m_end..]]);
-        let full = rx(&[&cs(r"&\s*\(\s*&\s*"), &ve, &cs(r"\s*\)\s*\[\s*"), &ie, &cs(r"\s*\]")], 0);
+        let full = rx(&[&cs(r"(?&)\s*\(\s*&\s*"), &ve, &cs(r"\s*\)\s*\[\s*"), &ie, &cs(r"\s*\]")], 0);
         changed = sub(&full, &changed, &catv(&[&cs("&"), var, &cs("["), index, &cs("]")]));
-        let amp_var = rx(&[&cs(r"&\s*\b"), &ve, &cs(r"\b(?!\s*\[)")], 0);
+        let amp_var = rx(&[&cs(r"(?&)\s*\b"), &ve, &cs(r"\b(?!\s*\[)")], 0);
         changed = sub(&amp_var, &changed, var);
         if canonical {
             let fill_re = rx(&[&cs(r"\bdo\s*\{\s*"), &ie, &cs(r"\s*(?:\+=\s*1|\+\+)\s*;\s*\*\s*(\w+)\s*=\s*([^;{}]+);\s*\1\s*=\s*&"), &ve,

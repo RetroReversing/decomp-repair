@@ -110,7 +110,7 @@ pub fn variants(source: &[char], function: &[char], header: &[char], asm: &[char
     let offset = part.opening + 1;
     // A hidden pointer write or shadow can invalidate the byte stride proof.
     let alias_or_shadow = re(&format!(
-        r"&\s*\b{base}\b|\b{IDENT}[ \t]*\*[ \t]*{base}\b"
+        r"(?&)\s*\b{base}\b|\b{IDENT}[ \t]*\*[ \t]*{base}\b"
     ));
     if decl_end > start
         || block_path(&part, offset + decl_start).len() != 1

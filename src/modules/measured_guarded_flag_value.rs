@@ -74,7 +74,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[(S, S, 
     let brace = start + hit[1].unwrap() - 1;
     let Some(branch_end) = close(&part.clean, brace, '{', '}') else { return Some(vec![]) };
     if re(&format!(r"\b{d}\b")).search(slice(&part.clean, branch_end, part.end), 0).is_some()
-        || re(&format!(r"&\s*{d}\b")).search(&body, 0).is_some()
+        || re(&format!(r"(?&)\s*{d}\b")).search(&body, 0).is_some()
         || re(&format!(r"\b{d}\s*=(?!=)")).find_all(&body).len() != 1
     {
         return Some(vec![]);

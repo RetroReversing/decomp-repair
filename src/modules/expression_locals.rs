@@ -69,7 +69,7 @@ pub fn declaration_prefix(text: &[char]) -> bool {
 /// `name` goes into the pattern unescaped, as in Python.
 pub fn assigned_in(name: &str, text: &[char]) -> bool {
     re(&format!(
-        r"(?<![\w.>]){name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)|&\s*{name}\b"
+        r"(?<![\w.>]){name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)|(?&)\s*{name}\b"
     ))
     .search(text, 0)
     .is_some()

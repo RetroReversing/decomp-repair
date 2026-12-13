@@ -132,7 +132,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[(Text, 
         if !loops.iter().any(|&(start, stop)| start < us && us < stop) {
             continue;
         }
-        let amp = re(&format!(r"\+\+|--|(?<!&)\&\s*\(*\s*{}\b", e(param)));
+        let amp = re(&format!(r"\+\+|--|(?&)\s*\(*\s*{}\b", e(param)));
         let in_condition = condition.find_all(body).iter().any(|c| {
             let (a, b) = (c[2].unwrap(), c[3].unwrap());
             let expr = &body[a..b];

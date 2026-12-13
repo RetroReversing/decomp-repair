@@ -94,7 +94,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
         }
         let mut names = operands.clone();
         names.insert(dname.to_vec());
-        if names.iter().any(|v| re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{}\b", esc(v))).search(part.body(), 0).is_some()) {
+        if names.iter().any(|v| re(&format!(r"(?&)\s*(?:\(\s*)*{}\b", esc(v))).search(part.body(), 0).is_some()) {
             continue;
         }
         if names.iter().any(|v| {

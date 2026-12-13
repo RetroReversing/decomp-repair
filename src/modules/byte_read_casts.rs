@@ -53,7 +53,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut result = vec![];
     let assign_re = re(&format!(r"(?P<v>{IDENT})\s*=\s*(?P<base>{IDENT})\s*->\s*(?P<field>{IDENT})\s*;"));
     let write_after = re(r"\s*(?:\+\+|--|[-+*/&|^<>]*=(?!=))");
-    let write_before = re(r"(?:\+\+|--|&)\s*$");
+    let write_before = re(r"(?:\+\+|--|(?&))\s*$");
     for assign in finditer(&assign_re, clean, body_start, part.end) {
         let v = grp(clean, &assign, 1).unwrap();
         let field = grp(clean, &assign, 3).unwrap();

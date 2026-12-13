@@ -49,7 +49,7 @@ pub fn plain(expression: &[char], operands: &[Text]) -> bool {
 pub fn assigned(name: &[char], text: &[char]) -> bool {
     let n = st(name);
     re(&format!(
-        r"(?<![\w.]){n}\s*(?:<<|>>|[-+*/%&|^])?=(?!=)|\b{n}\s*(?:\+\+|--)|(?:\+\+|--)\s*{n}\b|(?<![&\w)\]]\s)(?<![&\w)\]])&\s*{n}\b"
+        r"(?<![\w.]){n}\s*(?:<<|>>|[-+*/%&|^])?=(?!=)|\b{n}\s*(?:\+\+|--)|(?:\+\+|--)\s*{n}\b|(?&)\s*{n}\b"
     ))
     .search(text, 0)
     .is_some()
@@ -103,7 +103,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let h0 = (rfind_before(clean, ';', part.opening).max(rfind_before(clean, '}', part.opening)) + 1) as usize;
     let header = slice(clean, h0, part.opening);
     let mut parameters: Vec<Text> = vec![];
-    let amp = |n: &[char]| re(&format!(r"&\s*{}\b", st(n))).search(part.body(), 0).is_some();
+    let amp = |n: &[char]| re(&format!(r"(?&)\s*{}\b", st(n))).search(part.body(), 0).is_some();
     for hit in re(&format!(r"\b{INTEGER}\s+({IDENT})\s*(?=[,)])")).find_all(header) {
         let n = grp(header, &hit, 1).unwrap().to_vec();
         if !amp(&n) && !parameters.contains(&n) {

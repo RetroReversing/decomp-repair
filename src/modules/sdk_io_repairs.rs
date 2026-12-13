@@ -152,7 +152,7 @@ pub fn variants(source: &[char], name: &[char], arch: Option<&[char]>, asm: &[ch
         for decl in finditer(&declaration, clean, part.opening + 1, part.end) {
             let var = group(clean, &decl, 3).to_vec();
             let v: String = var.iter().collect();
-            if re(&format!(r"&\s*\b{v}\b")).search(&body, 0).is_some() {
+            if re(&format!(r"(?&)\s*\b{v}\b")).search(&body, 0).is_some() {
                 continue;
             }
             if declaration.find_all(&body).len() > 32 {

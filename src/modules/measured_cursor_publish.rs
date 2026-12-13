@@ -132,7 +132,7 @@ fn zero_orders(source: &[char], part: &View, rows: &[Row]) -> Vec<(String, Text)
         }
         let before = slice(clean, part.opening, m[0].unwrap());
         let all_declared = [&outer, &inner].iter().all(|n| re(&format!(r"(?<=[;{{}}])\s*(?:register\s+)?{SCALAR}\s+{}\s*;", esc(n))).search(before, 0).is_some());
-        if !all_declared || re(&format!(r"&\s*\(*\s*(?:{}|{})\b", esc(&outer), esc(&inner))).search(part.body(), 0).is_some() {
+        if !all_declared || re(&format!(r"(?&)\s*\(*\s*(?:{}|{})\b", esc(&outer), esc(&inner))).search(part.body(), 0).is_some() {
             continue;
         }
         let after = slice(clean, m[1].unwrap(), part.end);

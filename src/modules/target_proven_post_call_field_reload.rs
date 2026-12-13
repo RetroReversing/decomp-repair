@@ -97,7 +97,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let input = s(group(&part.clean, &params, 2));
     let macros = re_m(&format!(r"^[ \t]*#\s*(?:define|undef)\s+(?:{root}|{input}|s8|s32|u16)\b"));
     if macros.search(&context, 0).is_some()
-        || re(&format!(r"&\s*(?:\(\s*)*(?:{root}|{input})\b|\b(?:{root}|{input})\b(?:\s*\))*\s*(?:=(?!=)|\+=|-=|\+\+|--)")).search(part.body(), 0).is_some()
+        || re(&format!(r"(?&)\s*(?:\(\s*)*(?:{root}|{input})\b|\b(?:{root}|{input})\b(?:\s*\))*\s*(?:=(?!=)|\+=|-=|\+\+|--)")).search(part.body(), 0).is_some()
     {
         return vec![];
     }

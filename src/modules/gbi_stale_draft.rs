@@ -262,7 +262,7 @@ fn copy_parameters(source: &[char], name: &[char]) -> R<Text> {
         .map(|p| &p.0)
         .filter(|p| {
             let e = esc(p);
-            re(&format!(r"(?:&\s*{e}\b|\b{e}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\b{e}\s*(?:\+\+|--))")).search(body, 0).is_none()
+            re(&format!(r"(?:(?&)\s*{e}\b|\b{e}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\b{e}\s*(?:\+\+|--))")).search(body, 0).is_none()
         })
         .collect();
     let pairs = brace_pairs(clean, part.opening as isize, part.end as isize).ok_or(())?.unwrap_or_default();

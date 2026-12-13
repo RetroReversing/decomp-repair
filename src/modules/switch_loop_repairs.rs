@@ -273,7 +273,7 @@ fn loop_step(model: &Records, context: &[char], declarations: &Decls) -> R<Out> 
             || decl_get(declarations, &value).is_none()
             || decl_get(declarations, &flag).is_none()
             || distinct.len() != 4
-            || has(&format!(r"&\s*\(*\s*{is}\b(?!\s*(?:->|\.|\[))"), p.body())
+            || has(&format!(r"(?&)\s*\(*\s*{is}\b(?!\s*(?:->|\.|\[))"), p.body())
         {
             continue;
         }
@@ -286,7 +286,7 @@ fn loop_step(model: &Records, context: &[char], declarations: &Decls) -> R<Out> 
             || has(UNSAFE, body)
             || has(&format!(r"(?<!\?)\b{IDENT}\s*:"), body)
             || has(
-                &format!(r"\b{is}\b\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+*/%&|^-])?=(?!=))|(?:\+\+|--|&)\s*\(*\s*{is}\b"),
+                &format!(r"\b{is}\b\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+*/%&|^-])?=(?!=))|(?:\+\+|--|(?&))\s*\(*\s*{is}\b"),
                 before,
             )
             || expr.contains(&'=')
@@ -477,7 +477,7 @@ fn index_step(model: &Records, context: &[char], declarations: &Decls) -> R<Out>
         let (bs, xs) = (st(&base), st(&index));
         let locals: BTreeSet<Text> = [base.clone(), index.clone(), pointer.clone()].into_iter().collect();
         if block_entry(spn)
-            || has(&format!(r"&\s*\(*\s*(?:{bs}|{xs})\b(?!\s*(?:->|\.|\[))"), p.body())
+            || has(&format!(r"(?&)\s*\(*\s*(?:{bs}|{xs})\b(?!\s*(?:->|\.|\[))"), p.body())
             || has(&format!(r"(?<![.>])\b{bs}\b(?!\s*->)"), spn)
             || has(&format!(r"\b{xs}\b"), slice(c, he, writes[0].0))
             || !macro_safe(spn, &macros, &locals)

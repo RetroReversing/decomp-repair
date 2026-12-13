@@ -65,7 +65,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let mut result = vec![];
     for (param, kind) in &params {
         let p = st(param);
-        let Some(taken) = re(&format!(r"&\s*{p}\b")).search(body, 0) else { continue };
+        let Some(taken) = re(&format!(r"(?&)\s*{p}\b")).search(body, 0) else { continue };
         let from = opening + taken[1].unwrap();
         let after = clean[from.min(clean.len())..].iter().position(|&c| c == ';').map_or(0, |i| from + i + 1);
         let uses: Vec<usize> = finditer(&re(&format!(r"(?<![\w.&>]){p}\b(?!\s*=(?!=))")), body, 0, body.len())
@@ -76,7 +76,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         let rest = slice(&clean, after, end);
         if uses.len() < 2
             || re(&format!(r"(?<![\w.>]){p}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).search(rest, 0).is_some()
-            || re(&format!(r"&\s*{p}\b")).search(rest, 0).is_some()
+            || re(&format!(r"(?&)\s*{p}\b")).search(rest, 0).is_some()
         {
             continue;
         }

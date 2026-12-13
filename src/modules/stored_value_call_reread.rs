@@ -54,7 +54,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
         let lv = strip(group(clean, &store, g_lv)).to_vec();
         let (s0, s1) = span(&store, 0);
         let ex = esc(&x);
-        if words(&lv, &x) || re(&format!(r"&\s*{ex}\b")).search(body, 0).is_some() {
+        if words(&lv, &x) || re(&format!(r"(?&)\s*{ex}\b")).search(body, 0).is_some() {
             continue;
         }
         if re_m(&format!(r"^[ \t]*[A-Za-z_][\w \t]*[ \t*]{ex}[ \t]*;")).search(slice(clean, low, s0), 0).is_none() {

@@ -71,7 +71,7 @@ fn cast_operand_end(text: &[char], start: usize) -> Option<usize> {
         }
         return end;
     }
-    re(&format!(r"\s*&?\s*{IDENT}(?!\s*\()(?:\s*(?:->|\.)\s*{IDENT}|\s*\[[^\]]*\])*")).match_at(rest, 0).map(|m| start + m[1].unwrap())
+    re(&format!(r"\s*(?&)?\s*{IDENT}(?!\s*\()(?:\s*(?:->|\.)\s*{IDENT}|\s*\[[^\]]*\])*")).match_at(rest, 0).map(|m| start + m[1].unwrap())
 }
 
 /// `variants(source, name)`; `None` where the Python reads digits its own way.

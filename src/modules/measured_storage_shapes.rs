@@ -144,7 +144,7 @@ fn pointer_advance(source: &[char], name: &[char], rows: &[Row], changed: &[usiz
     let before = &block[..locals[0][0].unwrap()];
     let between = &block[locals[0][1].unwrap()..update[0].unwrap()];
     if !has(&format!(r"\bvoid\s*\*\s*{local}\s*;"), before)
-        || has(&format!(r"&\s*{local}\b"), &block)
+        || has(&format!(r"(?&)\s*{local}\b"), &block)
         || has(&format!(r"\b{local}\s*="), between)
         || !has_m(&format!(r"^\s*M2C_FIELD\(\s*{local}\s*,[^;\n]+\)\s*="), between)
     {

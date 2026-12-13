@@ -9,7 +9,7 @@ use crate::scan::py_isspace;
 const FAMILY: &str = "stride_cursor_index";
 const ID: &str = r"[A-Za-z_]\w*";
 const NUM: &str = r"(?:0[xX][0-9A-Fa-f]+|\d+)[uU]?";
-const WRITE: &str = r"(?<![\w.>])(?:{0}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{0}\b)|(?<![&\w])&\s*{0}\b";
+const WRITE: &str = r"(?<![\w.>])(?:{0}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{0}\b)|(?&)\s*{0}\b";
 
 type Text = Vec<char>;
 type Span = (usize, usize);
@@ -72,14 +72,14 @@ type Aliases = Vec<(String, (Span, Span))>;
 
 /// `_start`: (text, alias name or None).
 fn start(clean: &[char], opening: usize, end: usize, value: &[char], aliases: &mut Aliases) -> Option<(String, Option<String>)> {
-    let m = pat(r"(?:(?P<amp>&\s*)?(?P<name>@I)(?P<plus>\s*\+\s*@N)?)\Z", 0).match_at(value, 0)?;
+    let m = pat(r"(?:(?P<amp>(?&)\s*)?(?P<name>@I)(?P<plus>\s*\+\s*@N)?)\Z", 0).match_at(value, 0)?;
     let plus = cap(value, &m, 3).map_or(String::new(), st);
     let nm = st(cap(value, &m, 2).unwrap());
     if cap(value, &m, 1).is_some() { return Some((format!("&{nm}{plus}"), None)); }
     let held = single_set(clean, opening, end, &nm);
     let decl = declared(clean, opening, end, &nm);
     let (Some(held), Some(decl)) = (held, decl) else { return None };
-    if pat(r"(?:&\s*@I)\Z", 0).match_at(&held.0, 0).is_none() { return None; }
+    if pat(r"(?:(?&)\s*@I)\Z", 0).match_at(&held.0, 0).is_none() { return None; }
     match aliases.iter_mut().find(|(a, _)| *a == nm) { Some(e) => e.1 = (held.1, decl.1), None => aliases.push((nm.clone(), (held.1, decl.1))) }
     let symbol = st(strip(&held.0[1..]));
     let plain = pat(&format!(r"^extern\s+{}\s+{symbol}\b", st(&escape(&t(&decl.0)))), MULTILINE).search(clean, 0).is_some();

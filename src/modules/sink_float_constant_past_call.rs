@@ -38,7 +38,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let esc: String = escape(&cs(local)).iter().collect();
         let declared = re_m(&format!(r"^\s*f32\s+{esc}\s*;")).find_all(body).len();
         if declared != 1
-            || rg(&format!(r"&\s*\(*\s*{esc}\b"), slice(&part.clean, span_.0, part.end))
+            || rg(&format!(r"(?&)\s*\(*\s*{esc}\b"), slice(&part.clean, span_.0, part.end))
             || rg(&format!(r"\b{esc}\b"), callline)
             || rg(&format!(r"(?m)^\s*#\s*(?:define|undef)\s+[^\n]*\b{esc}\b"), &macros)
             || rg(r"/[*/]|#", slice(source, hs, he))

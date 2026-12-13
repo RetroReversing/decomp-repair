@@ -59,7 +59,7 @@ fn countdown(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, ()> 
         let body = slice(clean, brace, stop);
         let steps = re(&format!(r"(?<![\w.>]){wn}\s*(?:-=\s*1\s*;|--\s*;)")).find_all(body);
         let moves = re(&format!(
-            r"(?<![\w.>])(?:{cn}|{wn})\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){cn}\s*(?:\+\+|--)|(?:\+\+|--)\s*(?:{cn}|{wn})\b|(?<![\w.>]){wn}\s*\+\+|&\s*(?:{cn}|{wn})\b"
+            r"(?<![\w.>])(?:{cn}|{wn})\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){cn}\s*(?:\+\+|--)|(?:\+\+|--)\s*(?:{cn}|{wn})\b|(?<![\w.>]){wn}\s*\+\+|(?&)\s*(?:{cn}|{wn})\b"
         ))
         .find_all(body)
         .len();

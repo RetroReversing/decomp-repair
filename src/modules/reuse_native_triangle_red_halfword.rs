@@ -124,7 +124,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             continue;
         }
         let token = re(&format!(r"\b{variable}\b"));
-        let addresses = re(&format!(r"(?<![&])&\s*{variable}\b"));
+        let addresses = re(&format!(r"(?&)\s*{variable}\b"));
         if addresses.search(&clean[start..end], 0).is_some() {
             continue;
         }

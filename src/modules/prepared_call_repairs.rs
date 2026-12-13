@@ -99,7 +99,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
         }
         let d = esc(&destination);
         let declarations = re(&format!(r"\b({IDENT})\s+{d}\s*;")).find_all(body);
-        if declarations.len() != 1 || re(&format!(r"&\s*\(*\s*{d}\b")).search(body, 0).is_some() {
+        if declarations.len() != 1 || re(&format!(r"(?&)\s*\(*\s*{d}\b")).search(body, 0).is_some() {
             continue;
         }
         let dt = &body[declarations[0][2].unwrap()..declarations[0][3].unwrap()];
@@ -157,7 +157,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
         if re(&format!(r"\b{}\s+{de}\s*;", esc(&h1))).find_all(body).len() != 1 {
             continue;
         }
-        if re(&format!(r"&\s*\(*\s*(?:{de}|{h2e})\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*\(*\s*(?:{de}|{h2e})\b")).search(body, 0).is_some() {
             continue;
         }
         if re(&format!(r"\b(?:extern|static)\s+[^;{{}}]*\b{de}\s*;")).search(body, 0).is_some() {

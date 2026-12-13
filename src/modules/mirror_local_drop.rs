@@ -68,7 +68,7 @@ fn drop_local(source: &[char], part: &View, mirror: &[char], declaration: (usize
     if !re(&format!(r"\b{word}\b")).find_all(slice(body, opening, declaration.0)).is_empty() {
         return None;
     }
-    let bad = format!(r"(?<!&)&\s*{word}\b|(?:\+\+|--)\s*{word}\b|\b{word}\s*(?:\+\+|--)|\b{word}\s*(?:[-+*/%&|^]|<<|>>)=|(?:\.|->)\s*{word}\b");
+    let bad = format!(r"(?&)\s*{word}\b|(?:\+\+|--)\s*{word}\b|\b{word}\s*(?:\+\+|--)|\b{word}\s*(?:[-+*/%&|^]|<<|>>)=|(?:\.|->)\s*{word}\b");
     if re(&bad).search(region, 0).is_some() {
         return None;
     }
@@ -109,7 +109,7 @@ fn drop_local(source: &[char], part: &View, mirror: &[char], declaration: (usize
         return None;
     }
     let other: String = escape(&origin).iter().collect();
-    let bad2 = format!(r"(?<!&)&\s*{other}\b|(?:\+\+|--)\s*{other}\b|\b{other}\s*(?:\+\+|--)|\b{other}\s*(?:[-+*/%&|^]|<<|>>)=");
+    let bad2 = format!(r"(?&)\s*{other}\b|(?:\+\+|--)\s*{other}\b|\b{other}\s*(?:\+\+|--)|\b{other}\s*(?:[-+*/%&|^]|<<|>>)=");
     if re(&bad2).search(region, 0).is_some() {
         return None;
     }

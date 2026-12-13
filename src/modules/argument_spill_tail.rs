@@ -120,10 +120,10 @@ fn slot_variants(source: &[char], name: &[char]) -> Out {
         if assigned != 1 || param_assigned {
             continue;
         }
-        if re(&format!(r"&\s*{sn}\b|\b{sn}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)|(?:\+\+|--)\s*{sn}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{sn}\b|\b{sn}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)|(?:\+\+|--)\s*{sn}\b")).search(body, 0).is_some() {
             continue;
         }
-        if re(&format!(r"&\s*{pn}\b|\b{pn}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{pn}\b|\b{pn}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)")).search(body, 0).is_some() {
             continue;
         }
         let reads: Vec<(usize, usize)> = re(&format!(r"\b{sn}\b"))
@@ -331,7 +331,7 @@ fn forward_variants(source: &[char], name: &[char]) -> Out {
             || !ends
             || re_m(r"^[ \t]*([A-Za-z_]\w*)[ \t]*:[ \t]*(?=\n|$)").search(region, 0).is_some()
             || found_assign.iter().any(|m| group(region, m, 1) == &param[..])
-            || re(&format!(r"&\s*{vn}\b")).search(slice(clean, opening, end), 0).is_some()
+            || re(&format!(r"(?&)\s*{vn}\b")).search(slice(clean, opening, end), 0).is_some()
         {
             continue;
         }

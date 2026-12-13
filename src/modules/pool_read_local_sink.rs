@@ -105,7 +105,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         // a plain local, declared in the function, assigned only here, never through its address
         let declared = re(&format!(r"(?:f32|float|f64|double|s32|u32|int)\s+{local}\s*;")).search(body, 0).is_some();
         let sets = re(&format!(r"(?<![\w.>]){local}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)")).find_all(body).len();
-        if !declared || sets != 1 || re(&format!(r"&\s*{local}\b")).search(body, 0).is_some() {
+        if !declared || sets != 1 || re(&format!(r"(?&)\s*{local}\b")).search(body, 0).is_some() {
             continue;
         }
         let Some((open, close)) = enclosing(clean, s, lo, hi + 1) else { continue };

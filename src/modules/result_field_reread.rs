@@ -67,7 +67,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
             let call = grp(ta, &first, 2).unwrap();
             let esc: String = escape(var).iter().collect();
             if !mentions(lvalue, var).is_empty() || !mentions(call, var).is_empty() || !plain_lvalue(lvalue)
-                || has(&format!(r"&\s*{esc}\b"), slice(clean, part.opening, part.end))
+                || has(&format!(r"(?&)\s*{esc}\b"), slice(clean, part.opening, part.end))
             { continue }
             let later = slice(clean, c.1, part.end);
             let nxt = mentions(later, var);

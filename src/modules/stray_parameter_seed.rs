@@ -65,7 +65,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             return vec![];
         }
         if re(&format!(r"(?<![\w.>]){l}\b")).search(&body[declaration[1].unwrap()..ss], 0).is_some()
-            || re(&format!(r"&\s*{l}\b")).search(body, 0).is_some()
+            || re(&format!(r"(?&)\s*{l}\b")).search(body, 0).is_some()
         {
             return vec![];
         }

@@ -55,7 +55,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[Row]) -
         || ty(&index) != Some(cs("s32"))
         || !(low != index && low != input && index != input)
         || re(&format!(r"\bs32\s+{en}\s*(?:,|\))")).search(&signature, 0).is_none()
-        || re(&format!(r"&\s*(?:{el}|{ei}|{en})\b")).search(body, 0).is_some()
+        || re(&format!(r"(?&)\s*(?:{el}|{ei}|{en})\b")).search(body, 0).is_some()
         || re(r"/[*/]|#").search(slice(source, ms, me), 0).is_some()
     {
         return none;

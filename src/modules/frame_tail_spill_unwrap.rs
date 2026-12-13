@@ -78,7 +78,7 @@ pub fn variants(source: &[char], _name: &[char]) -> Option<Vec<(String, Vec<char
                 k -= 1;
                 continue;
             }
-            let addr = rx(&[&cs(r"&\s*\(?\s*"), &ne, &cs(r"\."), &escape(&cs(&m.field)), &cs(r"\b")], 0);
+            let addr = rx(&[&cs(r"(?&)\s*\(?\s*"), &ne, &cs(r"\."), &escape(&cs(&m.field)), &cs(r"\b")], 0);
             if addr.search(rest, 0).is_some() { break; }
             tail.push(k as usize);
             k -= 1;

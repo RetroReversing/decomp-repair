@@ -275,7 +275,7 @@ fn sites(source: &[char], name: &[char], header: &[char]) -> R<Vec<Edit>> {
             if fullmatch(IDENT, local).is_none() || !local_declared(body, local) || re(&format!(r"\b{le}\b")).search(other, 0).is_some() {
                 continue;
             }
-            if re(&format!(r"&\s*{le}\b(?!\s*(?:->|\.|\[))")).search(body, 0).is_some() {
+            if re(&format!(r"(?&)\s*{le}\b(?!\s*(?:->|\.|\[))")).search(body, 0).is_some() {
                 continue;
             }
             let region = slice(clean, part.opening, start);

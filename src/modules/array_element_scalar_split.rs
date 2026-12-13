@@ -73,7 +73,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let lower = hex.chars().any(|c| c.is_ascii_lowercase());
         let (dstart, dend) = (m[0].unwrap(), m[1].unwrap());
         // every mention after the declaration
-        let mention = re(&format!(r"(?<![\w.>])(&\s*)?{var}\b"));
+        let mention = re(&format!(r"(?<![\w.>])((?&)\s*)?{var}\b"));
         let mut edits = vec![];
         let mut used: Vec<usize> = vec![];
         let mut ok = true;

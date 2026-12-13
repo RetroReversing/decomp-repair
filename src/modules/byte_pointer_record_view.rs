@@ -193,7 +193,7 @@ fn refused(clean: &[char], base: usize, body: &[char], declared: &Declared, grou
     let mut covered: Vec<(usize, usize)> = sites.iter().flat_map(|(_, h)| h.iter().map(|s| (s.0, s.1))).collect();
     covered.sort();
     let after_re = re(r"\s*(?:\[|\+|-(?!>)|\.)");
-    let before_re = re(r"(?:\*|\+\+|--|&)\s*$");
+    let before_re = re(r"(?:\*|\+\+|--|(?&))\s*$");
     for (pointer, _) in declared.iter().filter(|(p, _)| lookup(members, lookup(group_of, p).unwrap()).is_some()) {
         let word = re(&format!(r"(?<![\w.>]){}\b", e(pointer)));
         for mention in finditer(&word, body, 0, body.len()) {
@@ -333,7 +333,7 @@ fn literal_inline(source: &[char], name: &[char]) -> Text {
     let mut edits: Vec<Edit> = vec![];
     let assign = re_m(&format!(r"^[ \t]*({IDENT})\s*=\s*({LITERAL})\s*;[ \t]*\n"));
     let tail_re = re(r"\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\s*(?:\+\+|--)");
-    let before_re = re(r"(?:\+\+|--|&)\s*$");
+    let before_re = re(r"(?:\+\+|--|(?&))\s*$");
     let between_re = re_m(r"[{}]|\b(?:goto|while|for|do|case|default|return|switch)\b|^\s*\w+\s*:");
     for hit in finditer(&assign, &body, 0, body.len()) {
         let (local, literal) = (group(&body, &hit, 1).to_vec(), group(&body, &hit, 2).to_vec());

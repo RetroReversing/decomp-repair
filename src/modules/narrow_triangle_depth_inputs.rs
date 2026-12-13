@@ -104,7 +104,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .find_all(body)
             .len();
         let changed = re(&format!(
-            r"(?:\+\+|--)\s*\b{word}\b|\b{word}\b\s*(?:\+\+|--)|(?<!&)&(?!&)\s*(?:\(\s*)*\b{word}\b"
+            r"(?:\+\+|--)\s*\b{word}\b|\b{word}\b\s*(?:\+\+|--)|(?&)\s*(?:\(\s*)*\b{word}\b"
         ));
         let at = span(decl, 0).0;
         if use_count != 1
@@ -129,7 +129,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let declaration = re_m(&format!(
             r"^[ \t]*(?:s16|s32|short|int|signed[ \t]+(?:short|int))[ \t]+{word}[ \t]*;"
         ));
-        let escaped = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*\b{word}\b"));
+        let escaped = re(&format!(r"(?&)\s*(?:\(\s*)*\b{word}\b"));
         let seen = finditer(&declaration, clean, part.opening + 1, before);
         seen.len() == 1
             && crate::scan::brace_balance(clean, part.opening as isize, span(&seen[0], 0).0 as isize) == Some(1)

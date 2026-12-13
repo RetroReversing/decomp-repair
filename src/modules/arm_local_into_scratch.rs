@@ -84,7 +84,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             }
             let sc = esc(scratch);
             let after = if block_end <= end { mentions(scratch).search_from(&clean[..end], block_end, false) } else { None };
-            if after.is_some() || re(&format!(r"&\s*{sc}\b")).search(slice(&clean, opening, end), 0).is_some() {
+            if after.is_some() || re(&format!(r"(?&)\s*{sc}\b")).search(slice(&clean, opening, end), 0).is_some() {
                 continue;
             }
             if re(&format!(r"(?<![\w.>]){sc}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).search(inner, 0).is_some() {

@@ -122,7 +122,7 @@ fn run(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, ()> {
         if re(&format!(r"(?<![\w.>]){}\b", esc(&source_name))).search(slice(clean, init.1, start), 0).is_some() {
             continue;
         }
-        if re(&format!(r"&\s*{}\b|\bvolatile\b", esc(&source_name))).search(slice(clean, low, high), 0).is_some() {
+        if re(&format!(r"(?&)\s*{}\b|\bvolatile\b", esc(&source_name))).search(slice(clean, low, high), 0).is_some() {
             continue;
         }
         let val = slice(source, init.0, init.1);

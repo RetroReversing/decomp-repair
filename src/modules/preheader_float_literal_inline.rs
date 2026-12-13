@@ -108,7 +108,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     for d in decl.find_all(body) {
         let local = body[d[2].unwrap()..d[3].unwrap()].to_vec();
         let n = esc(&local);
-        if re(&format!(r"&\s*(?:\(\s*)*{n}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*(?:\(\s*)*{n}\b")).search(body, 0).is_some() {
             continue;
         }
         let writes = re(&format!(

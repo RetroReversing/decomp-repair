@@ -53,7 +53,7 @@ fn always(items: &[Item], copy: &[char]) -> bool {
 /// `_own(clean, body_start, name)`.
 fn own(clean: &[char], body_start: usize, name: &[char]) -> bool {
     let n = s(&escape(name));
-    if re(&format!(r"(?<![&\w])&\s*{n}\b")).search(clean, 0).is_some() {
+    if re(&format!(r"(?&)\s*{n}\b")).search(clean, 0).is_some() {
         return false;
     }
     // clean.rfind(')', 0, body_start); then clean.rfind('(', 0, that) (-1 meaning "all but the last char")

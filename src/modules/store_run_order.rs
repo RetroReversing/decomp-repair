@@ -594,7 +594,7 @@ pub fn gather_names(part: &View, source: &[char]) -> HashSet<Text> {
             names.insert(cs(&b));
         }
     }
-    names.into_iter().filter(|n| !has(body, &format!(r"&\s*{}\b", esc(n)))).collect()
+    names.into_iter().filter(|n| !has(body, &format!(r"(?&)\s*{}\b", esc(n)))).collect()
 }
 
 pub fn gather_scalars(part: &View, header: &[char], names: &HashSet<Text>) -> HashSet<Text> {
@@ -651,7 +651,7 @@ pub fn gather_apart(source: &[char], part: &View, aggregates: &HashSet<Text>) ->
         let nm = g(piece, &found, 1).to_vec();
         let n = esc(&nm);
         let changed = format!(
-            r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|(?<!&)&\s*{n}\b(?!\s*(?:->|\[))"
+            r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|(?&)\s*{n}\b(?!\s*(?:->|\[))"
         );
         if !has(body, &changed) {
             kept.insert(nm);

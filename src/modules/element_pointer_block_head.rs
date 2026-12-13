@@ -156,7 +156,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
             };
             if changed(&clean[opening..end], &base)
                 || re(&format!(
-                    r"&\s*(?:{esc_base}|{esc_idx})\b(?!\s*(?:\[|->|\.))",
+                    r"(?&)\s*(?:{esc_base}|{esc_idx})\b(?!\s*(?:\[|->|\.))",
                 ))
                 .search(function, 0)
                 .is_some()

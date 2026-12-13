@@ -290,12 +290,12 @@ fn fixed_count(clean: &[char], opening: usize, end: usize, var: &str, init: &[ch
     if re(&format!(r"\b{v}\b|\b(?:goto|case|default|return|break|continue|if|else|for|while|do|switch)\b|[{{}}:]")).search(between, 0).is_some() {
         return Ok(false);
     }
-    if re(&format!(r"(?:\+\+|--|&)\s*{v}\b|\b{v}\s*(?:\+\+|--|(?:<<|>>|[-+*/%&|^])?=(?!=))")).search(body, 0).is_some() {
+    if re(&format!(r"(?:\+\+|--|(?&))\s*{v}\b|\b{v}\s*(?:\+\+|--|(?:<<|>>|[-+*/%&|^])?=(?!=))")).search(body, 0).is_some() {
         return Ok(false);
     }
     let region = sl(clean, opening, end);
     Ok(re_m(&format!(r"^[ \t]*(?:u32|s32|u16|s16|int|unsigned(?:\s+int)?)\s+{v}\s*;")).search(region, 0).is_some()
-        && re(&format!(r"(?<!&)&\s*{v}\b(?!\s*[\[.])")).search(region, 0).is_none())
+        && re(&format!(r"(?&)\s*{v}\b(?!\s*[\[.])")).search(region, 0).is_none())
 }
 
 fn for_loops(source: &[char], name: &[char]) -> R<Vec<Text>> {
@@ -332,9 +332,9 @@ fn for_loops(source: &[char], name: &[char]) -> R<Vec<Text>> {
             Some(s) => st(g(&condition, s, 1)).parse::<i128>().map_err(|_| ())?,
             None => 0,
         };
-        let altered = re(&format!(r"(?:\+\+|--|&)\s*{v}\b|\b{v}\s*(?:\+\+|--|[+*/%&|^\-]?=(?!=))")).search(body_without_step, 0).is_some();
+        let altered = re(&format!(r"(?:\+\+|--|(?&))\s*{v}\b|\b{v}\s*(?:\+\+|--|[+*/%&|^\-]?=(?!=))")).search(body_without_step, 0).is_some();
         let local = re(&format!(r"\b(?:u32|s32|unsigned\s+int|int)\s+{v}\s*;")).search(before, 0).is_some();
-        let address_taken = re(&format!(r"&\s*{v}\b")).search(sl(&clean, opening, end), 0).is_some();
+        let address_taken = re(&format!(r"(?&)\s*{v}\b")).search(sl(&clean, opening, end), 0).is_some();
         let semi_after = |stop: usize| -> R<usize> { Ok(stop + sl(&clean, stop, end).iter().position(|&c| c == ';').ok_or(())? + 1) };
         if let (Some(shifted), Some(immediate)) = (&shifted, &immediate) {
             if local && !address_taken && 0 < limit && limit <= 127 && !altered && re(r"\bcontinue\b").search(body_without_step, 0).is_none() {

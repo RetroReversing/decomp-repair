@@ -132,7 +132,7 @@ fn branches(source: &[char], name: &[char], header: &[char]) -> Out {
             let (left, right) = (by_name[0].get(var).unwrap(), by_name[1].get(var).unwrap());
             let outside = cat(&[&clean[start..a + 1], &clean[b..c + 1]]);
             let v = esc(var);
-            if re(&format!(r"\b{v}\b")).search(&outside, 0).is_some() || re(&format!(r"&\s*(?:\(\s*)*{v}\b|(?:\.|->)\s*{v}\b")).search(&clean[a..d], 0).is_some() {
+            if re(&format!(r"\b{v}\b")).search(&outside, 0).is_some() || re(&format!(r"(?&)\s*(?:\(\s*)*{v}\b|(?:\.|->)\s*{v}\b")).search(&clean[a..d], 0).is_some() {
                 continue;
             }
             let region = &clean[a..d];
@@ -253,7 +253,7 @@ fn write_re(var: &[char], trailing_b: bool) -> Regex {
     if trailing_b {
         re(&format!(r"\b{v}\s*(?:=(?!=)|\+\+|--|(?:[+*/&|^-]|<<|>>)=)|(?:\+\+|--)\s*{v}\b"))
     } else {
-        re(&format!(r"\b{v}\s*(?:=(?!=)|\+\+|--|(?:[+*/&|^-]|<<|>>)=)|&\s*(?:\(\s*)*{v}\b"))
+        re(&format!(r"\b{v}\s*(?:=(?!=)|\+\+|--|(?:[+*/&|^-]|<<|>>)=)|(?&)\s*(?:\(\s*)*{v}\b"))
     }
 }
 
@@ -269,7 +269,7 @@ fn loop_values(source: &[char], name: &[char], header: &[char]) -> Result<Out, B
     for decl in locals_for(&part) {
         let var = decl.name(&part).to_vec();
         let ty = decl.type_(&part);
-        if !["u8", "u16", "unsigned char", "unsigned short"].iter().any(|t| cs(t) == ty) || re(&format!(r"&\s*(?:\(\s*)*{}\b", esc(&var))).search(body, 0).is_some() {
+        if !["u8", "u16", "unsigned char", "unsigned short"].iter().any(|t| cs(t) == ty) || re(&format!(r"(?&)\s*(?:\(\s*)*{}\b", esc(&var))).search(body, 0).is_some() {
             continue;
         }
         let v = esc(&var);
@@ -514,7 +514,7 @@ fn float_calls(source: &[char], name: &[char], header: &[char]) -> Out {
             let declarations = finditer(&re(&format!(r"\b(?:f32|float)\s+{vw}\s*;")), body, 0, body.len());
             if call_uses == 0
                 || declarations.len() != 1
-                || re(&format!(r"&\s*(?:\(\s*)*{vw}\b")).search(body, 0).is_some()
+                || re(&format!(r"(?&)\s*(?:\(\s*)*{vw}\b")).search(body, 0).is_some()
                 || re(&format!(r"\b{vw}\b")).search(&clean[end..part.end], 0).is_some()
             {
                 break;
@@ -620,7 +620,7 @@ fn success_pointers(source: &[char], name: &[char], header: &[char]) -> Result<O
             continue;
         }
         let p = esc(&ptr);
-        if !pointers.contains(&ptr) || ptr == other || re(&format!(r"&\s*(?:\(\s*)*{p}\b")).search(body, 0).is_some() {
+        if !pointers.contains(&ptr) || ptr == other || re(&format!(r"(?&)\s*(?:\(\s*)*{p}\b")).search(body, 0).is_some() {
             continue;
         }
         let declarations = finditer(&re(&format!(r"\b{tp}\s*\*\s*{p}\s*;")), clean, 0, clean.len());

@@ -164,7 +164,7 @@ pub fn address_taken(body: &[char], name: &[char]) -> bool {
     let tail_return = re(r"(?:^|[^\w])return$");
     let word_end = re(r"[\w)\]]$");
     let cast = re(r"\s*(?:(?:const|volatile|struct|union|unsigned|signed)\s+)*\w+[\s*]*\Z");
-    for hit in re(&format!(r"&\s*{name_text}\b")).find_all(body) {
+    for hit in re(&format!(r"(?&)\s*{name_text}\b")).find_all(body) {
         let before = rstrip(&body[..hit[0].unwrap()]);
         if before.last() == Some(&'&') {
             continue; // `a && name` is a logical and

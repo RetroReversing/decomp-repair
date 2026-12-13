@@ -69,7 +69,7 @@ fn wrap_narrow_param_edits(
     }
     let body = &clean[opening..end];
     // Reject if address-taken or assigned to.
-    let addr_pat = re(&format!(r"&\s*{param}\b"));
+    let addr_pat = re(&format!(r"(?&)\s*{param}\b"));
     if addr_pat.search(body, 0).is_some() {
         return None;
     }

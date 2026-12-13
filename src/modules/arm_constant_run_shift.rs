@@ -27,7 +27,7 @@ fn plain_local(body: &[char], local: &[char]) -> bool {
             return false;
         }
     }
-    re(&format!(r"&\s*\(?\s*{el}\b")).search(body, 0).is_none()
+    re(&format!(r"(?&)\s*\(?\s*{el}\b")).search(body, 0).is_none()
 }
 
 type RunItem = (Text, usize, usize);

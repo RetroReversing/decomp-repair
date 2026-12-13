@@ -154,7 +154,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 && names(e).iter().all(|w| {
                     !targets.contains(&w)
                         && !body[last + 1..=lc].iter().any(|l| assigns(&l.text, w))
-                        && !body.iter().any(|l| re(&format!(r"&\s*{}\b", w.iter().collect::<String>())).search(&l.text, 0).is_some())
+                        && !body.iter().any(|l| re(&format!(r"(?&)\s*{}\b", w.iter().collect::<String>())).search(&l.text, 0).is_some())
                 })
         });
         if !ok {

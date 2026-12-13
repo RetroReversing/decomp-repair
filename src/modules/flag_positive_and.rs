@@ -17,7 +17,7 @@ fn is_flag(body: &[char], flag: &[char]) -> bool {
         0,
         body.len(),
     );
-    if re(&format!(r"(?:\+\+|--)\s*{f}\b|(?<!&)&{f}\b")).search(body, 0).is_some() {
+    if re(&format!(r"(?:\+\+|--)\s*{f}\b|(?&){f}\b")).search(body, 0).is_some() {
         return false;
     }
     !writes.is_empty() && writes.iter().all(|w| fullmatch(&[&cs(r"=\s*[01]\s*")], 0, group(body, w, 1)).is_some())

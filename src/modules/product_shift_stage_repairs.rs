@@ -37,7 +37,7 @@ fn masked_products(source: &[char], part: &View) -> Vec<(String, Text)> {
         let declarations = declarations_text(body, name);
         let decl = re_m(&format!(r"^[ \t]*(?:u32|unsigned(?:\s+int)?)\s+{nm}\s*;")).search(body, 0);
         let complex = re_m(&format!(r"^\s*(?:{IDENT}\s+)+[^;\n=()]*[, (]\s*\**\s*{nm}\s*[;=,)\[]")).search(body, 0);
-        let address = re(&format!(r"(?<!&)\&\s*\(?\s*{nm}\b")).search(body, 0);
+        let address = re(&format!(r"(?&)\s*\(?\s*{nm}\b")).search(body, 0);
         if decl.is_none() || declarations != 1 || complex.is_some() || address.is_some() {
             continue;
         }

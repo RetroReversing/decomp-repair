@@ -62,7 +62,7 @@ fn assign_re() -> &'static Regex {
 }
 fn addr_prefix_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
-    R.get_or_init(|| re(r"&\s*$"))
+    R.get_or_init(|| re(r"(?&)\s*$"))
 }
 
 fn parse_off(chars: &[char]) -> Result<u128, ()> {
@@ -238,11 +238,11 @@ pub fn variants(
         }) {
             continue;
         }
-        let addr_0 = re(&format!(r"&\s*{}\b", esc(&names_cs[0]))).find_all(part.body());
+        let addr_0 = re(&format!(r"(?&)\s*{}\b", esc(&names_cs[0]))).find_all(part.body());
         if addr_0.len() != 1
             || names_cs[1..]
                 .iter()
-                .any(|n| re(&format!(r"&\s*{}\b", esc(n))).search(part.body(), 0).is_some())
+                .any(|n| re(&format!(r"(?&)\s*{}\b", esc(n))).search(part.body(), 0).is_some())
         {
             continue;
         }

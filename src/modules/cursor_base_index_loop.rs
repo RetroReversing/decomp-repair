@@ -155,7 +155,7 @@ fn rewrite(source: &[char], part: &View, lp: &Loop) -> Result<Option<(Vec<Edit>,
         return Ok(None);
     }
     let writes = re(&format!(
-        r"(?<![\w.>]){c}\s*(?:=(?!=)|[-*/|&^%]=|<<=|>>=|\+=(?!\s*1\s*;))|--\s*{c}\b|(?<![\w.>]){c}\s*--|&\s*{c}\b"
+        r"(?<![\w.>]){c}\s*(?:=(?!=)|[-*/|&^%]=|<<=|>>=|\+=(?!\s*1\s*;))|--\s*{c}\b|(?<![\w.>]){c}\s*--|(?&)\s*{c}\b"
     ));
     if writes.search(body, 0).is_some() {
         return Ok(None);

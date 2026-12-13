@@ -112,7 +112,7 @@ fn holders(part: &View, symbol: &[char]) -> Vec<(Text, Span)> {
         }
         let local = grp(&part.clean, &hit, 1).unwrap().to_vec();
         let l = esc(&local);
-        let assigned = re(&format!(r"(?<![\w.>*]){l}\s*(?:=(?!=)|\+=|-=|\+\+|--)|&\s*{l}\b")).find_all(part.body()).len();
+        let assigned = re(&format!(r"(?<![\w.>*]){l}\s*(?:=(?!=)|\+=|-=|\+\+|--)|(?&)\s*{l}\b")).find_all(part.body()).len();
         if assigned == 1 {
             let span = (hit[0].unwrap(), hit[1].unwrap());
             match found.iter_mut().find(|(k, _)| *k == local) {
@@ -128,7 +128,7 @@ type Read = (usize, usize, Text, Text);
 
 fn reads(part: &View, symbol: &[char], holders: &[(Text, Span)]) -> Option<Vec<Read>> {
     let clean = &part.clean;
-    let mut names = vec![format!(r"&\s*{}\b", esc(symbol))];
+    let mut names = vec![format!(r"(?&)\s*{}\b", esc(symbol))];
     names.extend(holders.iter().map(|(l, _)| format!(r"{}\b", st(l))));
     let names = full(&names.join("|"));
     let tail_re = re(r"\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--|\[|\.|->)");

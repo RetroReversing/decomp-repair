@@ -227,7 +227,7 @@ fn reuse_initialized_load(source: &[char], clean: &[char], opening: usize, end: 
             {
                 continue;
             }
-            if re(&format!(r"&\s*{local_s}\b|&\s*{old_s}\b")).search(body, 0).is_some() {
+            if re(&format!(r"(?&)\s*{local_s}\b|(?&)\s*{old_s}\b")).search(body, 0).is_some() {
                 continue;
             }
             let after = slice(clean, insertion, stop);

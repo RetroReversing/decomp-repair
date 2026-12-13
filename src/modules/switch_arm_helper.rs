@@ -264,7 +264,7 @@ fn apply(
         };
         if re(&format!(r"(?<![\w.>]){v}\s*{ASSIGN}")).search(core, 0).is_some()
             || re(&format!(r"(?:\+\+|--)\s*{v}\b|\b{v}\s*(?:\+\+|--)")).search(core, 0).is_some()
-            || re(&format!(r"&\s*{v}\b(?!\s*[\[.])")).search(&masked, 0).is_some()
+            || re(&format!(r"(?&)\s*{v}\b(?!\s*[\[.])")).search(&masked, 0).is_some()
         {
             return Some(vec![]);
         }

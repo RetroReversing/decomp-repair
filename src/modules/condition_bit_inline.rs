@@ -42,7 +42,7 @@ fn plain(expr: &[char]) -> bool {
 fn written(name: &[char], text: &[char]) -> bool {
     let n: String = escape(name).iter().collect();
     re(&format!(r"(?<![\w.>])(?:\*\s*)?{n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).search(text, 0).is_some()
-        || re(&format!(r"(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|&\s*{n}\b")).search(text, 0).is_some()
+        || re(&format!(r"(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|(?&)\s*{n}\b")).search(text, 0).is_some()
 }
 
 /// Python `text.replace(old, new)`.

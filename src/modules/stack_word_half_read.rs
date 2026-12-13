@@ -181,7 +181,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Tex
     for (off, (m, count)) in &words {
         let nm = cat(&[&cs(r"(?<![\w.>])sp"), &m.off, &cs(r"\b")]);
         let s1 = rx(&[&nm, &cs(r"(?:\[[^\]]*\])?\s*=(?!=)")], 0).search(body, 0).is_some();
-        let s2 = rx(&[&cs(r"&\s*"), &nm], 0).search(body, 0).is_some();
+        let s2 = rx(&[&cs(r"(?&)\s*"), &nm], 0).search(body, 0).is_some();
         let s3 = *count != 0 && rx(&[&nm, &cs(r"(?!\s*\[)")], 0).search(&stripped, 0).is_some();
         if s1 || s2 || s3 {
             assigned.push(*off);

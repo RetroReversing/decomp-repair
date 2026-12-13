@@ -35,7 +35,7 @@ fn declared_types(t: &[char]) -> Types {
 
 /// `_whole(text)`.
 fn whole(t: &[char]) -> bool {
-    if fullmatch(&[&cs(&format!(r"&?\s*{IDENT}"))], 0, t).is_some() { return true; }
+    if fullmatch(&[&cs(&format!(r"(?&)?\s*{IDENT}"))], 0, t).is_some() { return true; }
     t.first() == Some(&'(') && close(t, 0, '(', ')') == Some(t.len())
 }
 

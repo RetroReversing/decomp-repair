@@ -298,7 +298,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         k += 1;
     }
     for name in staged.keys() {
-        let write = re(&format!(r"(?<![\w.>])(?:{name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|{name}\s*(?:\+\+|--)|(?:\+\+|--|&)\s*{name}\b)"));
+        let write = re(&format!(r"(?<![\w.>])(?:{name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|{name}\s*(?:\+\+|--)|(?:\+\+|--|(?&))\s*{name}\b)"));
         if write.search(&outside, 0).is_some() {
             return vec![];
         }

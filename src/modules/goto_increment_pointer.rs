@@ -107,7 +107,7 @@ pub fn variants_checked(source: &[char], name: &[char], header: &[char]) -> Resu
             continue;
         }
         let pointer = finditer(&re_m(&format!(r"^[ \t]*s32\s*\*\s*({ptr_e})\s*;")), body, 0, body.len());
-        if pointer.len() != 1 || re(&format!(r"(?<!&)\&(?!&)\s*\(*\s*{ptr_e}\b")).search(body, 0).is_some() {
+        if pointer.len() != 1 || re(&format!(r"(?&)\s*\(*\s*{ptr_e}\b")).search(body, 0).is_some() {
             continue;
         }
         let ptr_decl = part.opening + 1 + pointer[0][2].unwrap();
@@ -127,7 +127,7 @@ pub fn variants_checked(source: &[char], name: &[char], header: &[char]) -> Resu
             }
             let (label_e, temp_e, next_e) = (esc(&label), esc(&temp), esc(&next_label));
             let decls = finditer(&re_m(&format!(r"^[ \t]*s32\s+({temp_e})\s*;")), body, 0, body.len());
-            if decls.len() != 1 || re(&format!(r"(?<!&)\&(?!&)\s*\(*\s*{temp_e}\b")).search(body, 0).is_some() {
+            if decls.len() != 1 || re(&format!(r"(?&)\s*\(*\s*{temp_e}\b")).search(body, 0).is_some() {
                 continue;
             }
             let temp_decl = part.opening + 1 + decls[0][2].unwrap();

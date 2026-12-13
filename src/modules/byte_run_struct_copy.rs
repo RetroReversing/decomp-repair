@@ -90,7 +90,7 @@ fn byte_read(value: &[char]) -> R<Option<(Text, i128, Text)>> {
     {
         return Ok(None);
     }
-    if !(rest.first() == Some(&'(') || re(&format!(r"\A(?:&?\s*{ID})\Z")).search(&rest, 0).is_some()) {
+    if !(rest.first() == Some(&'(') || re(&format!(r"\A(?:(?&)?\s*{ID})\Z")).search(&rest, 0).is_some()) {
         return Ok(None);
     }
     let (base, offset) = split_offset(&rest)?;
@@ -179,7 +179,7 @@ fn run(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
             _ => None,
         };
         let Some((base, start, address)) = read else { continue };
-        if re(&format!(r"&\s*sp{}\b", esc(&d0.off))).search(region, 0).is_none() {
+        if re(&format!(r"(?&)\s*sp{}\b", esc(&d0.off))).search(region, 0).is_none() {
             continue;
         }
         let mut aliases: Vec<(Text, (usize, usize))> = vec![];
@@ -280,7 +280,7 @@ fn rewrite(
         }
     }
     for (k, (off, _)) in runv.iter().enumerate() {
-        let word = re(&format!(r"(?P<amp>&\s*)?\bsp{}\b", esc(&decls[off].off)));
+        let word = re(&format!(r"(?P<amp>(?&)\s*)?\bsp{}\b", esc(&decls[off].off)));
         let amp = word.names["amp"];
         for u in finditer(&word, region, 0, region.len()) {
             let (a, b) = (opening + u[0].unwrap(), opening + u[1].unwrap());

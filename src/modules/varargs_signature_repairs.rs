@@ -71,13 +71,13 @@ fn varargs(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Text, Te
     let tail = re(&format!(r"{IDENT}\s*$"));
     let names: Vec<Text> = params.iter().map(|p| tail.search(p, 0).map_or(vec![], |m| strip(&p[m[0].unwrap()..m[1].unwrap()]).to_vec())).collect();
     let body = slice(&clean, opening, end);
-    let first = spills.iter().map(|&k| k as usize).find(|&k| k < names.len() && re(&format!(r"&\s*{}\b", esc(&names[k]).replace("\\", "\\"))).search(body, 0).is_some());
+    let first = spills.iter().map(|&k| k as usize).find(|&k| k < names.len() && re(&format!(r"(?&)\s*{}\b", esc(&names[k]).replace("\\", "\\"))).search(body, 0).is_some());
     let Some(first) = first else { return Some(vec![]) };
     if first < 1 || params.iter().any(|p| *p == ['.', '.', '.']) {
         return Some(vec![]);
     }
     let (unnamed, last) = (&names[first], &names[first - 1]);
-    let Some(taken) = re(&format!(r"&\s*{}\b", esc(unnamed))).search(body, 0) else { return Some(vec![]) };
+    let Some(taken) = re(&format!(r"(?&)\s*{}\b", esc(unnamed))).search(body, 0) else { return Some(vec![]) };
     // `.replace('&' + unnamed, '')`
     let pat: Text = std::iter::once('&').chain(unnamed.iter().copied()).collect();
     let mut stripped: Text = vec![];

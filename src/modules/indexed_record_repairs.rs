@@ -443,7 +443,7 @@ pub fn index_widths(source: &[char], name: &[char], header: &[char], _arch: Opti
             || value.volatile
             || !value.dims.is_empty()
             || value.pointer
-            || has(&format!(r"(?<!&)&\s*{variable}\b|\b{variable}\s*(?:\+\+|--|[+*/%&|^-]?=(?!=))|\bsizeof\b"), tail)
+            || has(&format!(r"(?&)\s*{variable}\b|\b{variable}\s*(?:\+\+|--|[+*/%&|^-]?=(?!=))|\bsizeof\b"), tail)
         {
             continue;
         }
@@ -595,7 +595,7 @@ pub fn byte_cases(source: &[char], name: &[char], header: &[char], _arch: Option
         }
         let bad = [&first, &second].iter().any(|k| {
             let r = root(&model, k).unwrap();
-            r.volatile || r.pointer || !r.dims.is_empty() || model.macros.contains(k.as_str()) || has(&format!(r"(?<!&)&(?!&)\s*\(*\s*{k}\b"), mp.body())
+            r.volatile || r.pointer || !r.dims.is_empty() || model.macros.contains(k.as_str()) || has(&format!(r"(?&)\s*\(*\s*{k}\b"), mp.body())
         });
         if bad {
             continue;
@@ -653,7 +653,7 @@ pub fn byte_cases(source: &[char], name: &[char], header: &[char], _arch: Option
             let vs = st(v);
             match root(&model, &vs) {
                 None => true,
-                Some(r) => r.volatile || !r.dims.is_empty() || r.pointer || has(&format!(r"(?<!&)&(?!&)\s*\(*\s*{vs}\b"), mp.body()),
+                Some(r) => r.volatile || !r.dims.is_empty() || r.pointer || has(&format!(r"(?&)\s*\(*\s*{vs}\b"), mp.body()),
             }
         });
         if bad {

@@ -182,7 +182,7 @@ pub fn parameter_split_variants(source: &[char], name: &[char], header: &[char])
         let Some(m) = fullmatch.match_at(parameter, 0) else { continue };
         let (kind, variable) = (group(parameter, &m, 1).to_vec(), group(parameter, &m, 2).to_vec());
         let escaped = esc(&variable);
-        if re(&format!(r"&\s*\(*\s*{escaped}\b")).search(body, 0).is_some()
+        if re(&format!(r"(?&)\s*\(*\s*{escaped}\b")).search(body, 0).is_some()
             || re(&format!(
                 r"(?:^|[;{{}}])\s*(?:(?:const|volatile|register|static|struct)\s+)*{IDENT}\s+\**(?:{escaped}|{IDENT}\b[^;{{}}]*\b{escaped})\s*(?=[=;,\[])"
             ))

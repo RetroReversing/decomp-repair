@@ -56,7 +56,7 @@ fn local(body: &[char], name: &[char]) -> bool {
     .search(body, 0)
     .is_some();
     declared
-        && re(&format!(r"(?<![&\w])&\s*{esc}\b"))
+        && re(&format!(r"(?&)\s*{esc}\b"))
             .search(body, 0)
             .is_none()
 }

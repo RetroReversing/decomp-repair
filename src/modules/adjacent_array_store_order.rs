@@ -29,7 +29,7 @@ fn int_zero(text: &[char]) -> Result<u128, ()> {
 
 /// `_no_load(value)`: an address, a name, a number and arithmetic of them, with no load.
 fn no_load(value: &[char]) -> bool {
-    let address = re(&format!(r"&\s*{IDENT}(?:\s*\[[^\[\];]*\])?(?:\s*\.\s*{IDENT})*"));
+    let address = re(&format!(r"(?&)\s*{IDENT}(?:\s*\[[^\[\];]*\])?(?:\s*\.\s*{IDENT})*"));
     let rest = sub(&address, &cs("0"), value, 0);
     let plain = re(&format!(r"^(?:{IDENT}|{NUMBER}|[\s+\-*()]|0x[0-9a-fA-F]+)*$"));
     plain.match_at(&rest, 0).is_some() && !star_after_spaced(&rest)

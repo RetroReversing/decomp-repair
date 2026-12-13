@@ -74,7 +74,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let name_t = clean[m[2 * gn].unwrap()..m[2 * gn + 1].unwrap()].to_vec();
         let v = t(&name_t);
         let shadows = re(&format!(r"\b(?:{INTEGER}|void|float|double)\s*\**\s*{v}\s*(?=[;=,\[])")).find_all(part.body()).len();
-        if shadows != 1 || re(&format!(r"&\s*(?:\(\s*)*{v}\b")).search(part.body(), 0).is_some() {
+        if shadows != 1 || re(&format!(r"(?&)\s*(?:\(\s*)*{v}\b")).search(part.body(), 0).is_some() {
             continue;
         }
         let decl = Decl { start, end: m[1].unwrap(), type_span: (m[2 * gt].unwrap(), m[2 * gt + 1].unwrap()), name_span: (m[2 * gn].unwrap(), m[2 * gn + 1].unwrap()) };

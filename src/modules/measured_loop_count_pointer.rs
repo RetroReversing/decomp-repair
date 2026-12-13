@@ -141,7 +141,7 @@ pub fn variants(
             return Ok(vec![]);
         }
     }
-    let (amp, mutate) = (re(r"&\s*$"), re(r"\s*(?:=(?!=)|[+*/%&|^-]=|\+\+|--)"));
+    let (amp, mutate) = (re(r"(?&)\s*$"), re(r"\s*(?:=(?!=)|[+*/%&|^-]=|\+\+|--)"));
     for b in &bases {
         if amp.search(&body[..b[0].unwrap()], 0).is_some() || mutate.match_at(&body[b[1].unwrap()..], 0).is_some() {
             return Ok(vec![]);

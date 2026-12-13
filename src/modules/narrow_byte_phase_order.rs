@@ -42,7 +42,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String,
         }
         let sc = esc(&scratch);
         let body = slice(clean, part.opening + 1, part.end);
-        if re(&format!(r"&\s*{sc}\b|\bsizeof\s*\(?\s*{sc}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{sc}\b|\bsizeof\s*\(?\s*{sc}\b")).search(body, 0).is_some() {
             continue;
         }
         if re(&format!(r"\b{sc}\b")).find_all(body).len() != 6 {
@@ -77,7 +77,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String,
             let mut broke = false;
             for var in [&phase, &channel] {
                 let v = esc(var);
-                if re(&format!(r"\b{v}\s*(?:\+\+|--|[+*/%&|^\-]?=(?!=))")).find_all(body).len() != 1 || re(&format!(r"&\s*{v}\b")).search(body, 0).is_some() {
+                if re(&format!(r"\b{v}\s*(?:\+\+|--|[+*/%&|^\-]?=(?!=))")).find_all(body).len() != 1 || re(&format!(r"(?&)\s*{v}\b")).search(body, 0).is_some() {
                     broke = true;
                     break;
                 }

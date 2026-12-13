@@ -31,7 +31,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)> {
         let uses: Vec<usize> = finditer(&re(&format!(r"(?<![\w.>]){local}\b")), body, 0, body.len())
             .iter().map(|h| part.opening + 1 + h[0].unwrap()).collect();
         let bad = re(&format!(
-            r"(?<![*\w]){local}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|&\s*{local}\b|\+\+\s*{local}|{local}\s*\+\+|--\s*{local}|{local}\s*--"
+            r"(?<![*\w]){local}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?&)\s*{local}\b|\+\+\s*{local}|{local}\s*\+\+|--\s*{local}|{local}\s*--"
         ));
         if uses.is_empty() || bad.search(body, 0).is_some() {
             continue;

@@ -42,7 +42,7 @@ fn hoisted(source: &[char], clean: &[char], block: usize, stop: usize, at: usize
     if block + 1 + ls < at { return None; }
     let local: String = inner[last[2].unwrap()..last[3].unwrap()].iter().collect();
     if re(&format!(r"(?<![\w.>]){local}\b")).find_all(inner).len() != 1
-        || re(&format!(r"&\s*{local}\b(?!\s*&)")).search(clean, 0).is_some()
+        || re(&format!(r"(?&)\s*{local}\b(?!\s*&)")).search(clean, 0).is_some()
         || re_m(&format!(r"^[ \t]*(?:[\w ]+?[ \t*]+){local}\s*;|[(,][^(),;]*[ *]{local}\s*[,)]")).search(clean, 0).is_none() { return None; }
     let (start, end) = (block + 1 + ls, block + 1 + le);
     let statement = strip(slice(source, start, end));

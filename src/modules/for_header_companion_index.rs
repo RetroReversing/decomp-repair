@@ -41,7 +41,7 @@ fn text_of(t: &[char]) -> String {
 fn assigned(t: &[char], name: &[char]) -> bool {
     let n = text_of(name);
     re(&format!(
-        r"(?:\b{n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+\s*{n}\b|--\s*{n}\b|\b{n}\s*(?:\+\+|--)|&\s*{n}\b)"
+        r"(?:\b{n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+\s*{n}\b|--\s*{n}\b|\b{n}\s*(?:\+\+|--)|(?&)\s*{n}\b)"
     ))
     .search(t, 0)
     .is_some()

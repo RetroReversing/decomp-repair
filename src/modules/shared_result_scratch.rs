@@ -50,7 +50,7 @@ fn sites(clean: &[char], opening: usize, end: usize) -> Vec<Site> {
             continue;
         }
         let writes = re(&format!(
-            r"(?<![\w.>*]){ve}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{ve}\b|\b{ve}\s*(?:\+\+|--)|&\s*{ve}\b(?!\s*(?:->|\[))"
+            r"(?<![\w.>*]){ve}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{ve}\b|\b{ve}\s*(?:\+\+|--)|(?&)\s*{ve}\b(?!\s*(?:->|\[))"
         ))
         .find_all(body);
         if writes.len() != 1 {

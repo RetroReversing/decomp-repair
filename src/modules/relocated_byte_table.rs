@@ -88,7 +88,7 @@ pub fn rewrite(source: &[char], name: &[char], asm: &[char], header: &[char], re
     let clean = &part.clean;
     let start = part.opening + 1;
     let buffer_rx = re_m(&format!(
-        r"^[ \t]*var_a2 = (?:&(?P<raw>{IDENT}) \+ (?P<rawoff>{NUMBER})|\(void \*\)\(&(?P<cast>{IDENT})\); var_a2 = \(void \*\)\(\(char \*\)var_a2 \+ \(s32\)\((?P<castoff>{NUMBER})\)\));"
+        r"^[ \t]*var_a2 = (?:(?&)(?P<raw>{IDENT}) \+ (?P<rawoff>{NUMBER})|\(void \*\)\(&(?P<cast>{IDENT})\); var_a2 = \(void \*\)\(\(char \*\)var_a2 \+ \(s32\)\((?P<castoff>{NUMBER})\)\));"
     ));
     let lookup_rx = re(&format!(
         r"(?<== )\*(?:\(s32 \*\))?\(M2C_FIELD\(&(?P<table>{IDENT}), s32 \*, (?P<offset>{NUMBER})\) \+ temp_hi\)(?=;)"

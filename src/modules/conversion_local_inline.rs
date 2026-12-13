@@ -86,13 +86,13 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Vec<(Text, 
             continue;
         }
         let assign_a = rx(&[&cs(r"\b"), &escape(&a), &cs(r"\s*=[^=]")], 0);
-        let addr_a = rx(&[&cs(r"&\s*"), &escape(&a), &cs(r"\b")], 0);
+        let addr_a = rx(&[&cs(r"(?&)\s*"), &escape(&a), &cs(r"\b")], 0);
         if assign_a.find_all(text).len() != 1 || addr_a.search(text, 0).is_some() {
             continue;
         }
         let sets_re = rx(&[&cs(r"\b"), &escape(&b), &cs(r"\s*(?:=[^=]|[-+*/]=|\+\+|--)")], 0);
         let sets_b: Vec<usize> = sets_re.find_all(text).iter().map(|m| m[0].unwrap()).collect();
-        let addr_b = rx(&[&cs(r"&\s*"), &escape(&b), &cs(r"\b")], 0);
+        let addr_b = rx(&[&cs(r"(?&)\s*"), &escape(&b), &cs(r"\b")], 0);
         if sets_b.iter().any(|&at| at > hit[0].unwrap()) || sets_b.len() > 1 || addr_b.search(text, 0).is_some() {
             continue;
         }

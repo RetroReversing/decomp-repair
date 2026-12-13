@@ -77,7 +77,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let (ss, se) = (second[0].unwrap(), second[1].unwrap());
             let between = &clean[fe..ss];
             let variable = t(&g(first, 2));
-            if has(&format!(r"(?<![\w.>]){variable}\s*(?:[-+*/&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{variable}\b|\b{variable}\s*(?:\+\+|--)|&\s*{variable}\b"), between)
+            if has(&format!(r"(?<![\w.>]){variable}\s*(?:[-+*/&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{variable}\b|\b{variable}\s*(?:\+\+|--)|(?&)\s*{variable}\b"), between)
                 || has(&format!(r"\b(?:goto|return|case|default)\b|(?<![\w.>?:]){IDENT}\s*:(?!:)"), between)
                 || !same_block(clean, fs, ss)
             { continue }

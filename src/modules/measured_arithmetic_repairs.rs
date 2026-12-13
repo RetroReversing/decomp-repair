@@ -35,7 +35,7 @@ pub fn halfword_use(source: &[char], name: &[char], header: &[char], masks: &[i1
         let tail = slice(clean, dend, part.end);
         if count(&format!(r"\b{var}\s*=(?!=)"), tail) != 1
             || re(&format!(
-                r"(?<!&)&(?!&)\s*\(*\s*{var}\b|\b{var}\s*(?:\+\+|--|(?:[-+*/%|^&]|<<|>>)=)|(?:\+\+|--)\s*{var}\b|\b(?:sizeof|__alignof__)\s*\(?\s*{var}\b"
+                r"(?&)\s*\(*\s*{var}\b|\b{var}\s*(?:\+\+|--|(?:[-+*/%|^&]|<<|>>)=)|(?:\+\+|--)\s*{var}\b|\b(?:sizeof|__alignof__)\s*\(?\s*{var}\b"
             ))
             .search(tail, 0)
             .is_some()
@@ -103,7 +103,7 @@ pub fn reused_float(source: &[char], name: &[char], header: &[char]) -> Vec<(Str
         if !last_in(rstrip(slice(clean, part.opening + 1, h0)), &[None, Some(';'), Some('}')]) {
             continue;
         }
-        if re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{n}\b")).search(part.body(), 0).is_some() {
+        if re(&format!(r"(?&)\s*\(*\s*{n}\b")).search(part.body(), 0).is_some() {
             continue;
         }
         let tail = slice(clean, h1, part.end - 1);

@@ -106,7 +106,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             ],
             0,
         );
-        let addr_re = rx(&[&cs(r"&\s*"), &esc_local, &cs(r"\b")], 0);
+        let addr_re = rx(&[&cs(r"(?&)\s*"), &esc_local, &cs(r"\b")], 0);
         if declared.search(body_span, 0).is_none() || addr_re.search(body_span, 0).is_some() {
             continue;
         }

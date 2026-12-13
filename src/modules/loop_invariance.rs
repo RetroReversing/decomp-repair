@@ -56,7 +56,7 @@ pub fn declared(part: &View, name: &[char]) -> Option<Text> {
 pub fn written(text: &[char], name: &[char]) -> bool {
     let n = g(&escape(name));
     re(&format!(
-        r"\b{n}\b\s*(?:=(?!=)|\+\+|--|(?:[-+*/|&^%]|<<|>>)=)|(?:\+\+|--)\s*{n}\b|(?<!&)&\s*{n}\b"
+        r"\b{n}\b\s*(?:=(?!=)|\+\+|--|(?:[-+*/|&^%]|<<|>>)=)|(?:\+\+|--)\s*{n}\b|(?&)\s*{n}\b"
     ))
     .search(text, 0)
     .is_some()
@@ -65,7 +65,7 @@ pub fn written(text: &[char], name: &[char]) -> bool {
 fn escaped(part: &View, name: &[char]) -> bool {
     let body = sub(&cast_re(), part.body(), &[' ']);
     let n = g(&escape(name));
-    for hit in re(&format!(r"(?<!&)&[\s(]*{n}\b")).find_all(&body) {
+    for hit in re(&format!(r"(?&)[\s(]*{n}\b")).find_all(&body) {
         let before = rstrip(&body[..hit[0].unwrap()]);
         if re(r"\breturn$").search(before, 0).is_some() || re(r"[\w\]]$").search(before, 0).is_none() {
             return true;

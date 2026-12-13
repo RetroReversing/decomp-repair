@@ -51,7 +51,7 @@ pub fn sources(source: &[char], name: &[char], header: &[char]) -> Vec<Text> {
     }
     let body = slice(clean, opening + 1, end - 1);
     let (l, b, t, ty_s) = (st(&left), st(&bound), st(&temp), st(&ty));
-    if re(&format!(r"\b{b}\s*(?:=(?!=)|[+\-*/&|^]=|\+\+|--)|&\s*{b}\b")).search(body, 0).is_some() {
+    if re(&format!(r"\b{b}\s*(?:=(?!=)|[+\-*/&|^]=|\+\+|--)|(?&)\s*{b}\b")).search(body, 0).is_some() {
         return vec![];
     }
     let mut both = source.to_vec();

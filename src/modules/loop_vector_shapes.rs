@@ -67,7 +67,7 @@ fn only_read(body: &[char], var: &str) -> bool {
     if re(&format!(r"{through}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)"), 0).search(body, 0).is_some()
         || re(&format!(r"{through}\s*(?:\+\+|--)"), 0).search(body, 0).is_some()
         || re(&format!(r"(?:\+\+|--)\s*{through}"), 0).search(body, 0).is_some() { return false; }
-    if re(&format!(r"&\s*{var}\s*->"), 0).search(body, 0).is_some() { return false; }
+    if re(&format!(r"(?&)\s*{var}\s*->"), 0).search(body, 0).is_some() { return false; }
     let keywords: BTreeSet<&str> = ["if", "while", "for", "switch", "return", "sizeof"].into_iter().collect();
     let arrow = re(&format!(r"\b{var}\s*->\s*{ID}(?:\s*\.\s*{ID})*(?!\s*[\[(])"), 0);
     for call in re(&format!(r"\b({ID})\s*\("), 0).find_all(body) {

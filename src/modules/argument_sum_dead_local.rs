@@ -265,7 +265,7 @@ fn sites(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<Site> {
 fn hosts_for(clean: &[char], lo: usize, hi: usize, all: &[(Text, String)], site: &Site) -> Vec<Text> {
     // `&name` as an address, not the `&&` or bitwise `&` before it (`dx * dx < k && diff < 4` takes no address)
     let taken = |n: &[char]| {
-        re(&format!(r"&\s*{}\b", st(&escape(n)))).find_all(slice(clean, lo, hi)).iter().any(|m| {
+        re(&format!(r"(?&)\s*{}\b", st(&escape(n)))).find_all(slice(clean, lo, hi)).iter().any(|m| {
             let at = lo + m[0].unwrap();
             let prev = slice(clean, lo, at).iter().rev().find(|c| !c.is_whitespace()).copied().unwrap_or(';');
             !(prev == '&' || prev.is_alphanumeric() || prev == '_' || prev == ')' || prev == ']')

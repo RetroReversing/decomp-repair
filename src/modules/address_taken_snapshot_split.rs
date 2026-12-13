@@ -31,7 +31,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     for shot in finditer(&snapshot, &clean, opening, sp.1) {
         let (var, src) = (group(&clean, &shot, 2), group(&clean, &shot, 3));
         let whole = slice(&clean, opening, sp.1);
-        if re(&format!(r"&\s*{}\b", esc(src))).search(whole, 0).is_none() {
+        if re(&format!(r"(?&)\s*{}\b", esc(src))).search(whole, 0).is_none() {
             continue;
         }
         let mention = re(&format!(r"(?<![\w.>]){}\b", esc(var)));

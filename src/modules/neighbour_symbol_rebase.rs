@@ -84,7 +84,7 @@ fn unsized_arrays(source: &[char], part: &View, declared: &[&Decl]) -> Vec<(&'st
         }
         let symbol = &hit.name;
         let places = references(part, symbol);
-        let amp = re(&format!(r"&\s*{}\b", esc(symbol)));
+        let amp = re(&format!(r"(?&)\s*{}\b", esc(symbol)));
         if places.is_empty() || amp.search(part.body(), 0).is_some() || places.len() != count_words(part.body(), symbol) {
             continue;
         }

@@ -140,7 +140,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let region = slice(&clean, opening, end);
     let others = pat(&format!(r"(?<![\w.>]){var}\b"), 0).find_all(region).iter()
         .filter(|m| { let p = opening + m[0].unwrap(); !(cond_open <= p && p < cond_close) }).count();
-    if copies.len() == 1 && others == 3 && pat(&format!(r"&\s*{var}\b"), 0).search(region, 0).is_none() {
+    if copies.len() == 1 && others == 3 && pat(&format!(r"(?&)\s*{var}\b"), 0).search(region, 0).is_none() {
         let copy = &copies[0];
         let origin = st(cap(condition, copy, 1).unwrap());
         let before_cond = slice(&clean, opening, cond_open);

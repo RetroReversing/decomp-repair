@@ -440,7 +440,7 @@ pub fn initialization_orders(source: &[char], name: &[char], header: &[char]) ->
         .map(|m| group(body, m, 1).to_vec())
         .collect();
     let array_atom = if arrays.is_empty() { r"(?!)".to_string() } else { arrays.iter().map(|a| esc(a)).collect::<Vec<_>>().join("|") };
-    let atom = format!(r"(?:{NUMBER}|&\s*{IDENT}(?:\s*\.\s*{IDENT})*|{array_atom})");
+    let atom = format!(r"(?:{NUMBER}|(?&)\s*{IDENT}(?:\s*\.\s*{IDENT})*|{array_atom})");
     let hits = finditer(&re(&format!(r"\b({IDENT})\s*=\s*({atom})\s*;")), body, 0, body.len());
     let clean = &part.clean;
     let o = part.opening + 1;

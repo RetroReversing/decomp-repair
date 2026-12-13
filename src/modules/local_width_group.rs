@@ -76,7 +76,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     for hit in decl.find_all(body) {
         let var = grp(body, &hit, ni).unwrap().to_vec();
         let vs: String = var.iter().collect();
-        if rx(&[&cs(&format!(r"&\s*{vs}\b"))], 0).search(body, 0).is_some() {
+        if rx(&[&cs(&format!(r"(?&)\s*{vs}\b"))], 0).search(body, 0).is_some() {
             continue;
         }
         let dup = rx(&[&cs(&format!(r"\b(?:s32|u32|int|unsigned\s+int|char|short|[su](?:8|16))\s+{vs}\s*[;=,]"))], 0);

@@ -294,7 +294,7 @@ fn base_step(body: &[char], source: &[char]) -> R {
     let found: BTreeSet<Text> = re(r"\bD_[0-9A-Fa-f]{8}\b").find_all(body).iter().map(|m| body[m[0].unwrap()..m[1].unwrap()].to_vec()).collect();
     for symbol in &found {
         let sy = st(symbol);
-        let word = format!(r"(?:\(s32\) )?&?{sy}\b");
+        let word = format!(r"(?:\(s32\) )?(?&)?{sy}\b");
         let passed = finditer(
             &re(&format!(r"(?<=[(,] )\(s32\) &?{sy}\b(?=[,)])|(?<=\()\(s32\) &?{sy}\b(?=[,)])")),
             body,

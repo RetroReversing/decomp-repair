@@ -107,7 +107,7 @@ pub fn verdicts(candidate: &[char], name: &[char], header: &[char]) -> R<Vec<(Te
         if count != 1 {
             continue;
         }
-        if re(&format!(r"&\s*(?:\(\s*)*{v}\b")).search(part.body(), 0).is_some() {
+        if re(&format!(r"(?&)\s*(?:\(\s*)*{v}\b")).search(part.body(), 0).is_some() {
             continue;
         }
         let initial = if m[6].is_some() { Some((m[6].unwrap(), m[7].unwrap())) } else { None };

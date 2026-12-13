@@ -99,7 +99,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[(Text, 
     let loopend = semi + 1;
     let second_word = re(&format!(r"\b{}\b", word(&g("second"))));
     if second_word.search(slice(clean, loopend, part.end), 0).is_some()
-        || ["save", "base", "first", "p", "second", "q"].iter().any(|k| re(&format!(r"&\s*{}\b", word(&g(k)))).search(part.body(), 0).is_some())
+        || ["save", "base", "first", "p", "second", "q"].iter().any(|k| re(&format!(r"(?&)\s*{}\b", word(&g(k)))).search(part.body(), 0).is_some())
     {
         return none;
     }

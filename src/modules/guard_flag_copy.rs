@@ -29,7 +29,7 @@ fn pat(parts: &[&str]) -> Regex {
 
 /// `_boolean(body, flag)`: every write of the flag stores 0, 1 or a comparison.
 fn boolean(body: &[char], flag: &str) -> bool {
-    if pat(&[&format!(r"(?:\+\+|--|&)\s*{flag}\b|\b{flag}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)")]).search(body, 0).is_some() {
+    if pat(&[&format!(r"(?:\+\+|--|(?&))\s*{flag}\b|\b{flag}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)")]).search(body, 0).is_some() {
         return false;
     }
     let writes = pat(&[&format!(r"(?<![\w.>]){flag}\s*=(?!=)\s*([^;]*);")]).find_all(body);

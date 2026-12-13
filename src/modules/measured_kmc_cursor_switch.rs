@@ -226,7 +226,7 @@ fn separate_label_loop_cursor(source: &[char], name: &[char], header: &[char], r
         if steps.len() != 1 {
             continue;
         }
-        if num(grp(lp, &steps[0], 1))? != num(&stride[0])? || re(&format!(r"&\s*{cur}\b")).search(lp, 0).is_some() {
+        if num(grp(lp, &steps[0], 1))? != num(&stride[0])? || re(&format!(r"(?&)\s*{cur}\b")).search(lp, 0).is_some() {
             continue;
         }
         if re(&format!(r"\bgoto\s+(?!{}\b){IDENT}|(?m:^[ \t]*{IDENT}:)", ee(label))).search(lp, 0).is_some() {

@@ -33,7 +33,7 @@ fn hex(t: &[char]) -> Option<u128> {
 /// `_runs(body_start, end, clean)`; `None` when an `int()` raises or overflows.
 fn runs(body_start: usize, end: usize, clean: &[char]) -> Option<Vec<Vec<Caps>>> {
     let copy = re_m(&format!(
-        r"^(?P<indent>[ \t]*)(?P<dest>sp[0-9A-F]+)\s*=\s*(?:\(\s*{WORD}\s*\)\s*)?M2C_UNALIGNED32\(\s*M2C_FIELD\(\s*(?P<base>&?\s*{ID})\s*,\s*{WORD}\s*\*\s*,\s*(?P<off>{NUM})\s*\)\s*\)\s*;[ \t]*\n"
+        r"^(?P<indent>[ \t]*)(?P<dest>sp[0-9A-F]+)\s*=\s*(?:\(\s*{WORD}\s*\)\s*)?M2C_UNALIGNED32\(\s*M2C_FIELD\(\s*(?P<base>(?&)?\s*{ID})\s*,\s*{WORD}\s*\*\s*,\s*(?P<off>{NUM})\s*\)\s*\)\s*;[ \t]*\n"
     ));
     let copies = finditer(&copy, clean, body_start, end);
     let mut out = vec![];
@@ -86,7 +86,7 @@ fn declarations(clean: &[char], opening: usize, end: usize, run: &[Caps], same: 
             if (ds <= at && at < de) || in_copy {
                 continue;
             }
-            if position != 0 || re(r"(?<!&)&\s*$").search(slice(clean, opening, at), 0).is_none() {
+            if position != 0 || re(r"(?&)\s*$").search(slice(clean, opening, at), 0).is_none() {
                 return None;
             }
         }

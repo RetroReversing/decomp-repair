@@ -39,7 +39,7 @@ fn argreg_index(r: &[char]) -> Option<usize> {
 fn assigned(body: &[char], name: &[char]) -> bool {
     let n = e(name);
     re(&format!(
-        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|&\s*{n}\b"
+        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|(?&)\s*{n}\b"
     ))
     .search(body, 0)
     .is_some()

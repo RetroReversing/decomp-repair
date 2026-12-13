@@ -152,7 +152,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[Row], a
         || bound(&nx, condition)
         || bound(&nx, slice(&part.clean, end, part.end))
         || !bound(&nx, slice(&part.clean, opening + 1, end - 1))
-        || [&next_, &current].iter().any(|n| re(&format!(r"&\s*{}\b", esc(n))).search(part.body(), 0).is_some())
+        || [&next_, &current].iter().any(|n| re(&format!(r"(?&)\s*{}\b", esc(n))).search(part.body(), 0).is_some())
         || re(r"/[*/]|#").search(slice(source, hs, opening + 1), 0).is_some()
     {
         return none;

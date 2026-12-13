@@ -380,7 +380,7 @@ fn inline_scale(part: &View, header: &[char], symbols: &BTreeSet<String>, o: &In
     let (kind, width, byte_shift) = (o.kind, o.width, o.byte_shift);
     let product = format!(r"\((?P<value>.+) \* (?P<scale>{NUMBER})\)");
     let patterns = [
-        rg(&format!(r"(?:&(?P<table>{IDENT}) \+ {product})\Z"), DOTALL),
+        rg(&format!(r"(?:(?&)(?P<table>{IDENT}) \+ {product})\Z"), DOTALL),
         rg(&format!(r"(?:{product} \+ &(?P<table>{IDENT}))\Z"), DOTALL),
     ];
     let mut matches: Vec<Vec<(usize, usize, String)>> = vec![];
@@ -527,7 +527,7 @@ fn indirect_halfword_table(part: &View, header: &[char], rows: &[Row], row: usiz
     let body = part.body();
     for decl in fall(&format!(r"\b(?P<type>M2C_UNK)\s*\*\s*(?P<ptr>{IDENT})\s*;"), body, 0) {
         let ptr = decl.g("ptr");
-        let assignments = fall(&format!(r"\b{ptr}\s*=\s*(?P<address>&(?P<table>{IDENT}))\s*;"), body, 0);
+        let assignments = fall(&format!(r"\b{ptr}\s*=\s*(?P<address>(?&)(?P<table>{IDENT}))\s*;"), body, 0);
         let lookup = fall(&format!(r"\*\(\((?P<index>[^;{{}}=]+?) \* (?:2|0x2)\) \+ {ptr}\)"), body, 0);
         if assignments.len() < 2 || lookup.len() != 1 {
             continue;
@@ -865,7 +865,7 @@ fn loop_step(source: &[char], name: &[char], rows: &[Row]) -> R<Option<Vec<char>
                 continue;
             }
         }
-        if has(&format!(r"&\s*{ptr}\b"), body) {
+        if has(&format!(r"(?&)\s*{ptr}\b"), body) {
             continue;
         }
         let offset = part.opening + 1;
@@ -1221,7 +1221,7 @@ fn scaled_global_call(part: &View, header: &[char], rows: &[Row], row: usize, re
     let args = sl(&part.clean, start, end).to_vec();
     let last = argument.chars().last().unwrap();
     let prefix = format!(r"(?:\s*(?:{IDENT}|{NUMBER})\s*,){{{last}}}");
-    let r = rg(&format!(r"{prefix}\s*\({IDENT} \* (?P<stride>{NUMBER})\) \+ (?P<base>&{table})\s*(?=,|$)"), 0);
+    let r = rg(&format!(r"{prefix}\s*\({IDENT} \* (?P<stride>{NUMBER})\) \+ (?P<base>(?&){table})\s*(?=,|$)"), 0);
     let hit = match mt_at(&r, &args, 0) {
         Some(h) => h,
         None => return Ok(None),
@@ -1467,7 +1467,7 @@ fn paired_call_setup(part: &View, rows: &[Row]) -> R<Vec<(String, Vec<char>)>> {
                         continue;
                     }
                     let body = part.body();
-                    let good = ["first", "second"].iter().all(|k| has(&format!(r"(?m)^    [su](?:16|32) {};", hit.g(k)), body) && !has(&format!(r"&\s*{}\b", hit.g(k)), body));
+                    let good = ["first", "second"].iter().all(|k| has(&format!(r"(?m)^    [su](?:16|32) {};", hit.g(k)), body) && !has(&format!(r"(?&)\s*{}\b", hit.g(k)), body));
                     if good {
                         edits.push(Found { family: "measured_call_zero_setup", start: hit.s(), end: hit.e(), whole: hit.text(), text: format!("{}{}", hit.g("call"), hit.g("setup")) });
                     }
@@ -1659,7 +1659,7 @@ fn stage_halfword_call_address(source: &[char], name: &[char], header: &[char], 
     if int(&arg[0].g("count"))? != wv
         || has(r"\b(?:goto|asm|__asm__|volatile)\b", part.body())
         || has(r"\brepair_call_address\b", &context)
-        || has(&format!(r"\b{base}\b{wsp}|&\s*{base}\b"), &pointer_uses)
+        || has(&format!(r"\b{base}\b{wsp}|(?&)\s*{base}\b"), &pointer_uses)
     {
         return Ok(None);
     }
@@ -1839,7 +1839,7 @@ fn commuted_global_stride(part: &View, header: &[char], rows: &[Row], row: usize
     if fm(&format!(r"l(?:bu?|hu?|w) \$\w+, {NUMBER}\({}\)", esc(&address.gx(1))), load).is_none() {
         return Ok(None);
     }
-    let pattern = rg(&format!(r"(?m)^[ \t]*{IDENT}\s*=\s*\(M2C_FIELD\([^;\n]+\)\s*\*\s*(?P<stride>{NUMBER})\)\s*\+\s*(?P<base>&{symbol})\s*;"), 0);
+    let pattern = rg(&format!(r"(?m)^[ \t]*{IDENT}\s*=\s*\(M2C_FIELD\([^;\n]+\)\s*\*\s*(?P<stride>{NUMBER})\)\s*\+\s*(?P<base>(?&){symbol})\s*;"), 0);
     let hit = match pattern.search(&part.clean[..part.end.min(part.clean.len())], part.opening + 1) {
         Some(c) => Cap { t: Cow::Borrowed(&part.clean), c, re: pattern.clone() },
         None => return Ok(None),

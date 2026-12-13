@@ -73,7 +73,7 @@ fn defined_constant_mode(part: &View, name: &[char], step: i128) -> R<bool> {
             return Ok(false);
         }
     }
-    Ok(re(&format!(r"&\s*\(*\s*{n}\b|\b{n}\s*(?:\+\+|--|[-+*/%&|^]=)|(?:\+\+|--)\s*{n}\b")).search(body, 0).is_none())
+    Ok(re(&format!(r"(?&)\s*\(*\s*{n}\b|\b{n}\s*(?:\+\+|--|[-+*/%&|^]=)|(?:\+\+|--)\s*{n}\b")).search(body, 0).is_none())
 }
 
 fn deferred_index(part: &View, target: &[(bool, String)], prior: &[(bool, String)], locals: &[(Text, Text)]) -> R<Vec<Edit>> {
@@ -204,7 +204,7 @@ fn saved_result_sites(part: &View, target: &[(bool, String)]) -> R<Vec<Edit>> {
             continue;
         }
         let (s, a) = (st(&src), st(&acc));
-        if re(&format!(r"&\s*\(*\s*(?:{s}|{a})\b")).search(part.body(), 0).is_some() {
+        if re(&format!(r"(?&)\s*\(*\s*(?:{s}|{a})\b")).search(part.body(), 0).is_some() {
             continue;
         }
         if !ends_statement(clean, part.opening + 1, span(&m, 0).0) || re(r"/[*/]|#").search(slice(&part.source, span(&m, 0).0, span(&m, 0).1), 0).is_some() {

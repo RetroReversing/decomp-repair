@@ -64,7 +64,7 @@ fn integer_locals(part: &View) -> Vec<Local> {
         let names = group(&part.clean, &decl, 2);
         for v in re(IDENT).find_all(names) {
             let variable = names[v[0].unwrap()..v[1].unwrap()].to_vec();
-            if re(&format!(r"&\s*{}\b", st(&variable))).search(part.body(), 0).is_none() {
+            if re(&format!(r"(?&)\s*{}\b", st(&variable))).search(part.body(), 0).is_none() {
                 put(Local { name: variable, start: ds, end: de });
             }
         }
@@ -146,7 +146,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     }
     for (chain, decl) in &pointers {
         for (cursor, other) in &pointers {
-            if chain == cursor || re(&format!(r"&\s*(?:{}|{})\b", st(chain), st(cursor))).search(part.body(), 0).is_some() {
+            if chain == cursor || re(&format!(r"(?&)\s*(?:{}|{})\b", st(chain), st(cursor))).search(part.body(), 0).is_some() {
                 continue;
             }
             if [chain, cursor].iter().any(|n| re(&format!(r"\b(?:{INTEGER}|void)\s*\*+\s*{}\b", st(n))).find_all(part.body()).len() != 1) {

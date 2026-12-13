@@ -205,7 +205,7 @@ fn drop_locals(mut text: Text, names: &[Text], start: usize, mut stop: usize) ->
 
 /// `_retype_local`: `Ok(None)` is Python's None, `Ok(Some(None))` is False, `Ok(Some(Some(text)))` the new text.
 fn retype_local(text: &[char], init: &[char], record: &str, start: usize, stop: usize) -> Option<Option<Text>> {
-    let local = full(&format!(r"\(?\s*&\s*({ID})\s*\)?"), init)?;
+    let local = full(&format!(r"\(?\s*(?&)\s*({ID})\s*\)?"), init)?;
     let lname = g(init, &local, 1);
     let decl = re_m(&format!(r"^([ \t]*)(?:M2C_UNK|M2C_UNK32|s32|u32|int)[ \t]+{}[ \t]*;", txt(lname)));
     let found = decl.search(&text[..stop.min(text.len())], start)?;

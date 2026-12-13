@@ -53,7 +53,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ));
         let cursor_decl = re_m(&format!(r"^[ \t]*(?:void|{kind})\s*\*\s*{cursor}\s*;"));
         let publish_decl = re_m(&format!(r"^[ \t]*extern\s+(?:void|{kind})\s*\*\s*{published}\s*;"));
-        let address = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{cursor}\b"));
+        let address = re(&format!(r"(?&)\s*(?:\(\s*)*{cursor}\b"));
         let macros = re_m(&format!(r"^[ \t]*#[ \t]*define[ \t]+(?:{old}|{cursor}|{published}|{kind}|w0|w1)\b"));
         if old == cursor || published == cursor || published == old
             || type_decl.find_all(&context).len() != 1
