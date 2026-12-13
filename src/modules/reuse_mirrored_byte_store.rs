@@ -8,13 +8,14 @@ use std::collections::{BTreeMap, BTreeSet};
 const FAMILY: &str = "reuse_mirrored_byte_store";
 const INITIALIZE: &str = "initialize_mirrored_byte_first";
 const RESTORE: &str = "initialize_mirrored_scalar_first";
+const ORDER_DEFAULTS: &str = "order_local_mirrored_byte_defaults";
 const STAGE: &str = "stage_mirrored_byte_default";
 const WIDEN: &str = "widen_mirrored_byte_scalar";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE],
+    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -563,6 +564,65 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     output.extend(scalar_orders);
     output.extend(widened_scalars.into_iter().take(4));
     output.extend(staged_defaults);
+    if compatible_byte_types {
+        let byte_defaults = re_m(&format!(
+            concat!(
+                r"^[ \t]*\}}[ \t]*else[ \t]+if[ \t]*\([ \t]*{id}[ \t]*(?:==|!=)[ \t]*{num}[ \t]*\)[ \t]*\{{[ \t]*\r?\n",
+                r"([ \t]*({id}) = ({num});\r?\n)",
+                r"([ \t]*({id}) = \3;\r?\n)",
+                r"([ \t]*({id})\.({id}) = \3;\r?\n)",
+                r"([ \t]*({id})\.({id}) = \3;\r?\n)",
+                r"[ \t]*\}}"
+            ),
+            id = IDENT, num = NUMBER,
+        ));
+        let mut runs: BTreeMap<Vec<String>, Vec<Edit>> = BTreeMap::new();
+        for site in finditer(&byte_defaults, clean, part.opening + 1, part.end) {
+            let key: Vec<_> = [2, 5, 7, 8, 10, 11].into_iter()
+                .map(|slot| text(group(clean, &site, slot))).collect();
+            let owners = [&key[0], &key[1], &key[2], &key[4]];
+            let (lo, hi) = span(&site, 0);
+            if !integer(group(clean, &site, 3)).is_some_and(|value| (0..=255).contains(&value))
+                || source[lo..hi] != clean[lo..hi]
+                || owners.iter().collect::<BTreeSet<_>>().len() != owners.len()
+                || identifier.find_all(&clean[lo..hi]).iter()
+                    .any(|token| macros.contains(&text(group(&clean[lo..hi], token, 0))))
+                || owners.iter().any(|local| {
+                    let word = re(&format!(r"\b{local}\b"));
+                    !unescaped(clean, body, &header, local)
+                        || macro_definitions.iter().any(|definition| {
+                            word.search(group(&context, definition, 0), 0).is_some()
+                        })
+                })
+                || [&key[0], &key[1]].into_iter().any(|local| {
+                    !declares(clean, part.opening, lo, &format!(r"^[ \t]*u8[ \t]+{local}[ \t]*;"))
+                        || super::loaded_byte_repairs::declarators(body, &cs(local)).len() != 1
+                })
+                || [(&key[2], &key[3]), (&key[4], &key[5])].into_iter().any(|(owner, field)| {
+                    !declares(clean, part.opening, lo, &format!(r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{owner}\s*;"))
+                        || !super::loaded_byte_repairs::declarators(body, &cs(owner)).is_empty()
+                        || re(&format!(r"\}}[ \t\r\n]*{owner}\s*(?=[;=,)\[])")).find_all(body).len() != 1
+                })
+            {
+                continue;
+            }
+            let (left, middle) = span(&site, 4);
+            let (_, right) = span(&site, 6);
+            let swapped = source[middle..right].iter().chain(&source[left..middle]).copied().collect();
+            runs.entry(key).or_default().push((left, right, swapped));
+        }
+        for peers in runs.values().take(4) {
+            if peers.len() > 1 {
+                output.push((cs(ORDER_DEFAULTS), edit(source, peers)));
+            }
+            if peers.len() > 2 {
+                output.extend(peers.windows(2).take(4).map(|pair| (cs(ORDER_DEFAULTS), edit(source, pair))));
+            }
+            output.extend(peers.iter().take(4).map(|site| {
+                (cs(ORDER_DEFAULTS), edit(source, std::slice::from_ref(site)))
+            }));
+        }
+    }
     output
 }
 
@@ -580,6 +640,45 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn can_swap_a_byte_record_with_one_independent_scalar_in_selected_arms() {
+        let run = concat!(
+            "first = 0xB0;\nsecond = 0xB0;\n",
+            "primary.low = 0xB0;\nsecondary.low = 0xB0;\n",
+        );
+        let swapped = run.replace(
+            "second = 0xB0;\nprimary.low = 0xB0;",
+            "primary.low = 0xB0;\nsecond = 0xB0;",
+        );
+        let mut code = concat!(
+            "void draw(int mode) {\nu8 first;\nu8 second;\n",
+            "struct { u8 low; } primary;\nstruct { u8 low; } secondary;\n",
+        ).to_owned();
+        for arm in 0..3 {
+            code.push_str(&format!("if (mode == {arm}) {{\nrender();\n}} else if (mode != {arm}) {{\n{run}}}\n"));
+        }
+        code.push_str("}\n");
+        let types = cs("typedef unsigned char u8; typedef short s16;");
+        let children = |source: &str| {
+            variants(&cs(source), &cs("draw"), &types).into_iter()
+                .filter(|(family, _)| *family == cs(ORDER_DEFAULTS))
+                .map(|(_, child)| child)
+                .collect::<Vec<_>>()
+        };
+        let mut expected = code.replacen(
+            &format!("else if (mode != 1) {{\n{run}"),
+            &format!("else if (mode != 1) {{\n{swapped}"), 1,
+        );
+        expected = expected.replacen(
+            &format!("else if (mode != 2) {{\n{run}"),
+            &format!("else if (mode != 2) {{\n{swapped}"), 1,
+        );
+        assert!(children(&code).contains(&cs(&expected)));
+        assert!(children(&code.replace("u8 second;", "volatile u8 second;")).is_empty());
+        assert!(children(&code.replace("render();", "observe(&primary);")).is_empty());
+        assert!(children(&code.replace("primary.low = 0xB0;", "primary.low = 0x98;")).is_empty());
+    }
 
     #[test]
     fn stages_a_bounded_default_after_independent_setup() {
