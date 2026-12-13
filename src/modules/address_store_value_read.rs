@@ -4,7 +4,7 @@
 //! saved best, or an earlier repair that took addresses for values) stores that address, gcc builds it (`lui; addiu
 //! %lo(D_800B2FE0)`) where the target loads the word (`lui; lw %lo(D_800B2FE0)`) and stores it. A linked free-list
 //! push on a KMC GCC 2.7.2 N64 object allocator (`-G0 -mips3 -mgp32 -mfp32 -O2`): written `= D_800B2FE0;` it matched.
-//! The reverse spelling is `global_value_address` in global_array_repairs.
+//! The reverse spelling is the `global_value_address` module.
 //!
 //! Offered for `LV = &S;` and `LV = (T)&S;` (T a word integer type) when the source or header declares `extern T S;`
 //! for a word scalar T: one child per such statement and one with all of them. An array, a pointer or a byte or

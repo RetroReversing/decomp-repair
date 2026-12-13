@@ -144,21 +144,6 @@ fn scalar_types(source: &[char], clean: &[char], sp: (usize, usize)) -> Vec<Fam>
     result
 }
 
-fn value_addresses(source: &[char], clean: &[char], sp: (usize, usize)) -> Vec<Fam> {
-    let mut result = vec![];
-    let head = &clean[..sp.0];
-    let body = &clean[sp.0..sp.1];
-    for decl in finditer(&re_m(&format!(r"^[ \t]*extern\s+(?:M2C_UNK|s32|u32)\s+{D}\s*;")), head, 0, head.len()) {
-        let name = group(head, &decl, 1).to_vec();
-        let hits = finditer(&re(&format!(r"(?<![=!<>+\-*/%&|^])=\s*({})\s*;", esc(&name))), body, 0, body.len());
-        for hit in hits.iter().take(2) {
-            let (a, b) = span(hit, 1);
-            result.push(("global_value_address", edit(source, &[(sp.0 + a, sp.0 + b, cs(&format!("(s32)&{}", st(&name))))])));
-        }
-    }
-    result
-}
-
 fn read_widths(source: &[char], clean: &[char], sp: (usize, usize)) -> Vec<Fam> {
     let head = &clean[..sp.0];
     let body = &clean[sp.0..sp.1];
@@ -289,7 +274,6 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)> {
     out.extend(read_widths(source, &clean, sp));
     out.extend(byte_tables(source, &clean));
     out.extend(tables);
-    out.extend(value_addresses(source, &clean, sp));
     out.extend(scalar_types(source, &clean, sp));
     out.truncate(20);
     out
