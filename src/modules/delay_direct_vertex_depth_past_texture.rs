@@ -87,12 +87,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             r"^[ \t]*\*\(s16 \*\)({id}) = \(u16\) \(u16\) ({id})->x;\r?\n",
             r"[ \t]*\1->y = \(s16\) -\(s16\) \(u16\) \2->y;\r?\n",
             r"([ \t]*\1->z = \(s16\) -\(s16\) \(u16\) \2->z;\r?\n)",
-            r"[ \t]*\1->s = (?:\(s16\) )?({id});\r?\n",
-            r"[ \t]*\1->t = (?:\(s16\) )?({id});\r?\n"
+            r"[ \t]*\1->([st]) = (?:\(s16\) )?({id});\r?\n",
+            r"[ \t]*\1->([st]) = (?:\(s16\) )?({id});\r?\n"
         ),
         id = IDENT,
     ));
-    let mut groups: BTreeMap<(String, String, String), Vec<Site>> = BTreeMap::new();
+    let mut groups: BTreeMap<(String, String, String, bool), Vec<Site>> = BTreeMap::new();
     for hit in finditer(&runs, clean, function.opening + 1, function.end) {
         let (start, end) = span(&hit, 0);
         if source[start..end] != clean[start..end] {
@@ -155,8 +155,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
-        let texture_s = spell(group(clean, &hit, 4));
-        let texture_t = spell(group(clean, &hit, 5));
+        let first_coordinate = group(clean, &hit, 4);
+        if first_coordinate == group(clean, &hit, 6) {
+            continue;
+        }
+        let s_first = first_coordinate == ['s'];
+        let (s_group, t_group) = if s_first { (5, 7) } else { (7, 5) };
+        let texture_s = spell(group(clean, &hit, s_group));
+        let texture_t = spell(group(clean, &hit, t_group));
         if [&texture_s, &texture_t].into_iter().any(|id| {
             macro_named(id)
                 || volatile(id)
@@ -180,7 +186,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .copied()
             .collect();
         groups
-            .entry((screen, texture_s, texture_t))
+            .entry((screen, texture_s, texture_t, s_first))
             .or_default()
             .push(Site {
                 depth: [(lo, hi, vec![]), (end, end, source[lo..hi].to_vec())],
@@ -188,9 +194,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             });
     }
     let mut result = vec![];
-    let mut groups: Vec<_> = groups.into_values().collect();
-    groups.sort_by_key(|sites| sites[0].depth[0].0);
-    for sites in groups.iter().take(12) {
+    let mut groups: Vec<_> = groups.into_iter().collect();
+    groups.sort_by_key(|(_, sites)| sites[0].depth[0].0);
+    for (_, sites) in groups.iter().filter(|(key, _)| key.3).take(12) {
         if sites.len() > 1 {
             let edits: Vec<_> = sites
                 .iter()
@@ -216,7 +222,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     // The coordinate stores are adjacent and each reads only an independent
     // scalar. Keep their swap separate from the depth-order experiments.
-    for sites in groups.iter().take(12) {
+    for (_, sites) in groups.iter().take(12) {
         if sites.len() > 1 {
             let edits: Vec<_> = sites.iter().map(|site| site.texture.clone()).collect();
             result.push((cs(TEXTURE_ORDER), edit(source, &edits)));
@@ -400,6 +406,20 @@ mod tests {
         );
         assert_eq!(children.len(), 3);
         assert_eq!(children[0], (cs(TEXTURE_ORDER), cs(&actual)));
+    }
+
+    #[test]
+    fn restores_s_before_t_in_repeated_vertices() {
+        let ordered = source();
+        let reversed = ordered.replace(
+            "out->s = (s16) u;\nout->t = v;",
+            "out->t = v;\nout->s = (s16) u;",
+        );
+        let children = variants(&cs(&reversed), &cs("draw"), &[]);
+        assert_eq!(children[0], (cs(TEXTURE_ORDER), cs(&ordered)));
+        assert!(children.iter().all(|(family, _)| *family != cs(FAMILY)));
+        let duplicated_field = reversed.replace("out->s = (s16) u;", "out->t = (s16) u;");
+        assert!(variants(&cs(&duplicated_field), &cs("draw"), &[]).is_empty());
     }
 
     #[test]
