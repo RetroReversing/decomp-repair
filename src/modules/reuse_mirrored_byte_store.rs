@@ -8,12 +8,13 @@ use std::collections::{BTreeMap, BTreeSet};
 const FAMILY: &str = "reuse_mirrored_byte_store";
 const INITIALIZE: &str = "initialize_mirrored_byte_first";
 const RESTORE: &str = "initialize_mirrored_scalar_first";
+const STAGE: &str = "stage_mirrored_byte_default";
 const WIDEN: &str = "widen_mirrored_byte_scalar";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN],
+    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -97,6 +98,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut literal_orders = Vec::new();
     let mut scalar_orders = Vec::new();
     let mut widened_scalars = Vec::new();
+    let mut staged_defaults = Vec::new();
     let mut context = header.clone();
     context.push('\n');
     context.extend_from_slice(&clean[..part.opening]);
@@ -114,6 +116,20 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .search(&context, 0)
             .is_none();
 
+    let macro_name = re(&format!(r"^\s*#\s*define\s+({IDENT})"));
+    let macros: BTreeSet<_> = macro_definitions.iter().filter_map(|definition| {
+        let definition = group(&context, definition, 0);
+        let name = macro_name.search(definition, 0)?;
+        Some(text(group(definition, &name, 1)))
+    }).collect();
+    let identifier = re(IDENT);
+    let independent_assignment = format!(
+        r"[ \t]*{IDENT}[ \t]*=[ \t]*(?:-?{NUMBER}|{IDENT}|\({IDENT}[ \t]*\+[ \t]*{NUMBER}\));[ \t]*\r?\n"
+    );
+    let gap_before_test = re(&format!(
+        r"\A[ \t]*\r?\n((?:{independent_assignment}){{1,3}})(?=[ \t]*if[ \t]*\()"
+    ));
+
     for (owner, field, local) in triples {
         let narrow = declares(
             clean,
@@ -127,7 +143,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             part.end,
             &format!(r"^[ \t]*u32[ \t]+{local}[ \t]*;"),
         );
-        if !(narrow || wide)
+        let signed = compatible_byte_types && declares(
+            clean,
+            part.opening,
+            part.end,
+            &format!(r"^[ 	]*s16[ 	]+{local}[ 	]*;"),
+        );
+        if !(narrow || wide || signed)
             || !declares(
                 clean,
                 part.opening,
@@ -302,6 +324,46 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     integer(group(clean, m, 2)).filter(|v| (0..=255).contains(v)).map(|value| (m, value))
                 })
             };
+            if signed {
+                for (site, _) in [
+                    literal_pair(first, then_prefix),
+                    literal_pair(second, else_prefix),
+                ].into_iter().flatten() {
+                    if staged_defaults.len() >= 8 {
+                        break;
+                    }
+                    let (lo, hi) = span(site, 0);
+                    let Some(gap) = gap_before_test.match_at(&clean[hi..join - 1], 0) else {
+                        continue;
+                    };
+                    let (gap_lo, gap_hi) = span(&gap, 1);
+                    let moved = &clean[hi + gap_lo..hi + gap_hi];
+                    if local_word.search(moved, 0).is_some()
+                        || owner_word.search(moved, 0).is_some()
+                        || identifier.find_all(&clean[lo..hi + gap_hi]).iter().any(|token| {
+                            macros.contains(&text(group(&clean[lo..hi + gap_hi], token, 0)))
+                        })
+                        || contains(&source[lo..hi + gap_hi], "//")
+                        || contains(&source[lo..hi + gap_hi], "/*")
+                    {
+                        continue;
+                    }
+
+                    // The two unescaped locals are independent of the
+                    // intervening assignments, and the literal fits both.
+                    let indent: String = source[lo..hi].iter()
+                        .take_while(|&&ch| ch == ' ' || ch == '\t').collect();
+                    let literal = text(group(source, site, 2));
+                    let moved = text(&source[hi + gap_lo..hi + gap_hi]);
+                    let newline = if source[hi + gap_lo - 2] == '\r' { "\r\n" } else { "\n" };
+                    let replacement = cs(&format!(
+                        "{moved}{indent}{member} = {};{newline}{indent}{local} = (s16){member};{newline}",
+                        literal.trim()
+                    ));
+                    staged_defaults.push((cs(STAGE), edit(source, &[(lo, hi + gap_hi, replacement)])));
+                }
+                continue;
+            }
             if !byte_writes.is_empty() && scalar_orders.len() < 8 {
                 let already_byte_first = |from, to| {
                     byte_writes.iter().find(|m| {
@@ -497,6 +559,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     output.extend(literal_orders.into_iter().take(8));
     output.extend(scalar_orders);
     output.extend(widened_scalars.into_iter().take(4));
+    output.extend(staged_defaults);
     output
 }
 
@@ -514,6 +577,45 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stages_a_bounded_default_after_independent_setup() {
+        let code = concat!(
+            "void draw(int mode) {\ns16 alpha;\nstruct { u8 low; } saved;\n",
+            "if (mode == 1) {\nalpha = 0x98;\nsaved.low = alpha;\n",
+            "slot = (selected + 1);\nstate = -1;\nother = 0x98;\n",
+            "if (ready) {\nout = alpha + saved.low;\n}\n",
+            "} else {\nout = 0;\n}\n}\n",
+        );
+        let types = "typedef unsigned char u8;\ntypedef signed short s16;\n";
+        let staged = |source: &str, header: &str| {
+            variants(&cs(source), &cs("draw"), &cs(header))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(STAGE))
+                .map(|(_, child)| child)
+                .collect::<Vec<_>>()
+        };
+        let expected = code.replace("alpha = 0x98;\nsaved.low = alpha;\n", "").replace(
+            "if (ready)", "saved.low = 0x98;\nalpha = (s16)saved.low;\nif (ready)",
+        );
+        assert_eq!(staged(code, types), vec![cs(&expected)]);
+        assert_eq!(
+            staged(&code.replace('\n', "\r\n"), types),
+            vec![cs(&expected.replace('\n', "\r\n"))],
+        );
+        for unsafe_source in [
+            code.replace("alpha = 0x98", "alpha = 0x198"),
+            code.replace("slot = (selected + 1);", "slot = alpha;"),
+            code.replace("slot = (selected + 1);", "slot = read_slot();"),
+            code.replace("state = -1;", "entry: state = -1;"),
+            code.replace("if (mode == 1)", "capture(&saved);\nif (mode == 1)"),
+            code.replace("s16 alpha;", "volatile s16 alpha;"),
+            code.replace("saved.low = alpha;", "saved.low = alpha; /* Set opacity. */"),
+        ] {
+            assert!(staged(&unsafe_source, types).is_empty(), "{unsafe_source}");
+        }
+        assert!(staged(code, &format!("{types}#define state global_state\n")).is_empty());
+    }
 
     #[test]
     fn widens_an_unescaped_byte_value_mirrored_into_an_output_record() {
