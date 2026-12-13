@@ -427,7 +427,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
-    use super::fmt::{list, s, tuple};
+    use super::fmt::{list, s, text as decode, tuple};
     if name != "reuse_mesh_header_face_bound.variants" {
         return None;
     }
@@ -435,7 +435,7 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
         return None;
     };
     Some(list(
-        &variants(&cs(source), &cs(name), &cs(header)),
+        &variants(&decode(source), &decode(name), &decode(header)),
         |(family, child)| tuple(&[s(family), s(child)]),
     ))
 }
@@ -515,6 +515,17 @@ break;
                 && out.contains("active.faceDepth = active.faceDepth >> 2;")
                 && out.contains("emit(high, active.faceDepth);")
                 && out.contains("emit(high, otherLower);")
+        }));
+    }
+
+    #[test]
+    fn registry_runs_the_repair_with_wire_encoded_c() {
+        let original = sample();
+        let context = crate::registry::Context::new(&original, "f");
+        let children = crate::registry::run(FAMILY, &context).expect("registered repair");
+        assert!(children.iter().any(|(_, source)| {
+            source.contains("active.faceDepth = active.faceDepth >> 2;")
+                && source.contains("payload = active.meshHeader + 1;")
         }));
     }
 
