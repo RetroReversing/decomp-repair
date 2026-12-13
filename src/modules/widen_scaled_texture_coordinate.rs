@@ -1,5 +1,5 @@
 //! Keep a masked and scaled texture coordinate in a word until the halfword store.
-use super::case_temporary_repairs::switches;
+use super::case_temporary_repairs::{depth_at, switches};
 use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::paired_case_shade_lifetimes::{arms, independent};
@@ -191,7 +191,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if widen {
             out.push((cs(FAMILY), edit(source, &[(a, b, cs("s32"))])));
         }
-        if !dispatches.is_empty() {
+        if !dispatches.is_empty() && depth_at(clean, part.opening + 1, span(&decl, 0).0) == 0 {
             let writes: Vec<_> = loads.iter().map(|hit| span(hit, 0).0).collect();
             let reads: Vec<_> = stores.iter().map(|hit| span(hit, 0).0).collect();
             let mut scoped = scoped_overlay_edits(&part, &dispatches, &local, &writes, &reads);
@@ -321,6 +321,9 @@ mod tests {
         let candidate: String = variants[0].1.iter().collect();
         assert_eq!(candidate.matches("s32 texture;").count(), 3);
         assert!(candidate.contains("default:\n    {\n        texture ="));
+        let unrelated =
+            source.replace("    s32 texture;\n", "    {\n        s32 texture;\n    }\n");
+        assert!(super::variants(&cs(&unrelated), &cs("f"), &cs(HEADER)).is_empty());
     }
 
     #[test]
