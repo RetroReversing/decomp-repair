@@ -1,0 +1,465 @@
+//! Reuse a signed halfword for transfers to the same vertex coordinate.
+use super::c_scan::enclosing_block;
+use super::integer_repair_support::{address_taken, edit, view, IDENT};
+use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
+use super::reuse_disjoint_color_scalar::{
+    arm_at, initialized_region, jumps_stay_in_arm, switch_arms, Scope,
+};
+use super::reuse_native_triangle_red_halfword::unbraced_arms;
+use super::{cs, RustRepairMeta};
+use std::collections::{BTreeMap, BTreeSet};
+
+const FAMILY: &str = "reuse_bounded_vertex_texture_locals";
+type Text = Vec<char>;
+type Span = (usize, usize);
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header"],
+    order: 133,
+    lanes: &["local", "beam"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+#[derive(Clone)]
+struct Transfer {
+    role: Text,
+    arm: Scope,
+    writes: Span,
+    reads: Span,
+    region: Span,
+}
+
+fn spelling(text: &[char]) -> String {
+    text.iter().collect()
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !contains(source, "->x;") || !contains(source, " * 0x10") {
+        return vec![];
+    }
+    let Some(function) = view(source, name) else {
+        return vec![];
+    };
+    let clean = &function.clean;
+    let (start, end) = (function.opening, function.end);
+    let Some(mut arms) = switch_arms(clean, start, end) else {
+        return vec![];
+    };
+    arms.extend(unbraced_arms(clean, start, end));
+    let context = [header, &['\n'], &clean[..start]].concat();
+    if contains(&context, "##")
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u8|u16|s16|s32)\s*;")
+            .search(&context, 0)
+            .is_some()
+    {
+        return vec![];
+    }
+    let definitions = re_m(&format!(r"^([ \t]*)(s16|u16|s32) ({IDENT});(\r?\n)"));
+    let locals: BTreeMap<_, _> = finditer(&definitions, clean, start, end)
+        .into_iter()
+        .filter(|hit| {
+            enclosing_block(clean, span(hit, 3).0 as isize, start as isize) == Some(start as isize)
+        })
+        .map(|hit| (group(clean, &hit, 3).to_vec(), hit))
+        .collect();
+
+    let vertex = re_m(&format!(
+        r"^[ \t]*\*\(s16 \*\)({IDENT}) = \(u16\) \(u16\) ({IDENT})->x;\r?$"
+    ));
+    let assign = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = (?:M2C_FIELD\({id}, u8 \*, ([0-7])\) \* 0x10",
+            r"|\(\(({id}) (>> 8|& 0xFF)\) \* 0x10\));\r?$"
+        ),
+        id = IDENT,
+    ));
+    let default_macros = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:u8|u16|s16|s32)\b");
+    if default_macros.search(&context, 0).is_some() {
+        return vec![];
+    }
+    let field_macro = re_m(
+        r"^#define M2C_FIELD\(expr, type_ptr, offset\) \(\*\(type_ptr\)\(\(s8 \*\)\(expr\) \+ \(offset\)\)\)\r?$",
+    );
+    let projected_is_bounded = field_macro.find_all(&context).len() == 1
+        && re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+M2C_FIELD\b")
+            .find_all(&context)
+            .len()
+            == 1;
+    let macro_mentions = |id: &[char]| {
+        re_m(&format!(
+            r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b{}\b",
+            spelling(id)
+        ))
+        .search(&context, 0)
+        .is_some()
+    };
+    let copy = re_m(&format!(r"^[ \t]*({IDENT}) = ({IDENT});\r?$"));
+    let mut transfers: [Vec<Transfer>; 4] = std::array::from_fn(|_| Vec::new());
+    for &arm in &arms {
+        let vertices = finditer(&vertex, clean, arm.0, arm.1);
+        if vertices.is_empty() {
+            continue;
+        }
+        let definitions = finditer(&assign, clean, arm.0, arm.1);
+        let copies = finditer(&copy, clean, arm.0, arm.1);
+        let mut vertices_seen = Vec::new();
+        for (index, write_x) in vertices.iter().enumerate() {
+            let cursor = spelling(group(clean, write_x, 1));
+            let coordinate_source = group(clean, write_x, 2);
+            let vertex_number = match vertices_seen
+                .iter()
+                .position(|site| *site == coordinate_source)
+            {
+                Some(position) => position,
+                None => {
+                    vertices_seen.push(coordinate_source);
+                    vertices_seen.len() - 1
+                }
+            };
+            if !matches!(vertex_number, 1 | 2) {
+                continue;
+            }
+            let from = span(write_x, 0).1;
+            let next = vertices.get(index + 1).map_or(arm.1, |hit| span(hit, 0).0);
+            let advance = re_m(&format!(r"^[ \t]*{cursor}\+\+;"));
+            let Some(advance) = finditer(&advance, clean, from, next).into_iter().next() else {
+                continue;
+            };
+            let limit = span(&advance, 0).0;
+            let coordinate = re_m(&format!(
+                concat!(
+                    r"^[ \t]*(?:{cursor}->([st])|\*\(s16 \*\)\(\(u8 \*\){cursor} \+ (8|10)\)) = ",
+                    r"(?:\(s16\)[ \t]*)?(?:({id})\(({id})\)|({id}));\r?$"
+                ),
+                cursor = cursor,
+                id = IDENT,
+            ));
+            for read in finditer(&coordinate, clean, from, limit) {
+                let component = if (read[2].is_some() && group(clean, &read, 1) == cs("s"))
+                    || (read[4].is_some() && group(clean, &read, 2) == cs("8"))
+                {
+                    0
+                } else {
+                    1
+                };
+                let has_helper = read[6].is_some();
+                if has_helper && macro_mentions(group(clean, &read, 3)) {
+                    continue;
+                }
+                let mut reads = span(&read, if has_helper { 4 } else { 5 });
+                let mut role = &clean[reads.0..reads.1];
+                if !locals.contains_key(role) {
+                    let Some(copy) = copies
+                        .iter()
+                        .rev()
+                        .find(|hit| span(hit, 1).0 < reads.0 && group(clean, hit, 1) == role)
+                    else {
+                        continue;
+                    };
+                    let alias_at = span(copy, 1).0;
+                    let alias = re(&format!(r"\b{}\b", spelling(role)));
+                    let references = finditer(&alias, clean, alias_at, reads.1);
+                    if references.len() != 2
+                        || initialized_region(clean, arm, alias_at, reads.0).is_none()
+                    {
+                        continue;
+                    }
+                    reads = span(copy, 2);
+                    role = &clean[reads.0..reads.1];
+                }
+                if !locals.contains_key(role) || macro_mentions(role) {
+                    continue;
+                }
+                let Some(capture) = definitions
+                    .iter()
+                    .rev()
+                    .find(|hit| span(hit, 1).0 < reads.0 && group(clean, hit, 1) == role)
+                else {
+                    continue;
+                };
+                let writes = span(capture, 1);
+                if capture[4].is_none() {
+                    let native = group(clean, capture, 3);
+                    let operation = group(clean, capture, 4);
+                    if (component == 0) != (operation == cs(">> 8"))
+                        || (component == 0
+                            && !locals
+                                .get(native)
+                                .is_some_and(|decl| group(clean, decl, 2) == cs("u16")))
+                        || macro_mentions(native)
+                    {
+                        continue;
+                    }
+                } else if !projected_is_bounded
+                    || group(clean, capture, 2)[0].to_digit(10)
+                        != Some((vertex_number * 2 + component) as u32)
+                {
+                    continue;
+                }
+                let Some(region) = initialized_region(clean, arm, writes.0, reads.0) else {
+                    continue;
+                };
+                transfers[(vertex_number - 1) * 2 + component].push(Transfer {
+                    role: role.to_vec(),
+                    arm,
+                    writes,
+                    reads,
+                    region,
+                });
+            }
+        }
+    }
+
+    let slot_names = [
+        "secondVertexS",
+        "secondVertexT",
+        "thirdVertexS",
+        "thirdVertexT",
+    ];
+    let mut eligible = Vec::new();
+    for (new_name, input_sites) in slot_names.into_iter().zip(transfers.iter()) {
+        let mut frequency = BTreeMap::new();
+        for site in input_sites {
+            *frequency.entry(site.role.clone()).or_insert(0usize) += 1;
+        }
+        let mut common: Vec<_> = frequency.iter().collect();
+        common.sort_by_key(|(name, count)| (std::cmp::Reverse(**count), *name));
+        let repeated = common
+            .iter()
+            .filter(|(_, count)| **count >= 3)
+            .count()
+            .max(2);
+        let trial_sizes: BTreeSet<_> = [2, repeated].into_iter().collect();
+        let mut slot_edits = Vec::new();
+        for width in trial_sizes {
+            let selected: BTreeSet<_> = common.iter().take(width).map(|(name, _)| *name).collect();
+            let mut sites: Vec<_> = input_sites
+                .iter()
+                .filter(|site| selected.contains(&site.role))
+                .collect();
+            sites.sort_by_key(|site| site.writes.0);
+            let roles: BTreeSet<&[char]> = sites.iter().map(|site| site.role.as_slice()).collect();
+            let arms_used: BTreeSet<_> = sites.iter().map(|site| site.arm).collect();
+            if roles.len() < 2
+                || arms_used
+                    .iter()
+                    .map(|arm| arm.2)
+                    .collect::<BTreeSet<_>>()
+                    .len()
+                    != 1
+                || re(&format!(r"\b{new_name}\b")).search(clean, 0).is_some()
+                || re(&format!(r"\b{new_name}\b")).search(header, 0).is_some()
+                || sites
+                    .windows(2)
+                    .any(|pair| pair[0].reads.1 > pair[1].writes.0)
+            {
+                continue;
+            }
+            let mut changes: Vec<Edit> = Vec::new();
+            let mut anchor = None;
+            let mut safe = true;
+            for role in roles {
+                let declaration = &locals[role];
+                let declaration_span = span(declaration, 0);
+                let uses: Vec<_> = sites.iter().filter(|site| site.role == role).collect();
+                let chosen: BTreeSet<_> = uses
+                    .iter()
+                    .flat_map(|site| [site.writes, site.reads])
+                    .collect();
+                let touched: BTreeSet<_> = uses.iter().map(|site| site.arm).collect();
+                let name = spelling(role);
+                let token = re(&format!(r"\b{name}\b"));
+                let mentions = finditer(&token, clean, start, end);
+                if super::loaded_byte_repairs::declarators(function.body(), role).len() != 1
+                    || address_taken(function.body(), role)
+                    || mentions.iter().any(|hit| {
+                        let at = span(hit, 0);
+                        !chosen.contains(&at)
+                            && arm_at(&arms, at.0).is_some_and(|arm| touched.contains(&arm))
+                    })
+                {
+                    safe = false;
+                    break;
+                }
+                if mentions.len() == chosen.len() + 1 {
+                    changes.push((declaration_span.0, declaration_span.1, vec![]));
+                }
+                for (a, b) in chosen {
+                    changes.push((a, b, cs(new_name)));
+                }
+                if anchor.as_ref().is_none_or(|previous: &Vec<Option<usize>>| {
+                    span(previous, 0).1 < declaration_span.1
+                }) {
+                    anchor = Some(declaration.clone());
+                }
+            }
+            let Some(anchor) = anchor.filter(|_| safe) else {
+                continue;
+            };
+            let regions: Vec<_> = sites.iter().map(|site| site.region).collect();
+            if !jumps_stay_in_arm(clean, start, end, &arms, &arms_used, sites[0].arm, &regions) {
+                continue;
+            }
+            let at = span(&anchor, 0).1;
+            let declaration = [
+                group(clean, &anchor, 1),
+                &cs(&format!("s16 {new_name};")),
+                group(clean, &anchor, 4),
+            ]
+            .concat();
+            changes.push((at, at, declaration));
+            slot_edits.push(changes);
+        }
+        if !slot_edits.is_empty() {
+            eligible.push(slot_edits);
+        }
+    }
+
+    let mut children = Vec::new();
+    let mut combinations = vec![Vec::new()];
+    if eligible.len() > 1 {
+        for slot in &eligible {
+            combinations = combinations
+                .into_iter()
+                .flat_map(|prior| {
+                    slot.iter()
+                        .map(move |edits| [prior.as_slice(), edits].concat())
+                })
+                .collect();
+        }
+        for edits in combinations {
+            let positions: Vec<_> = edits.iter().filter(|(a, b, _)| a != b).collect();
+            let distinct: BTreeSet<_> = positions.iter().map(|(a, b, _)| (a, b)).collect();
+            if distinct.len() == positions.len() {
+                children.push((cs(FAMILY), edit(source, &edits)));
+            }
+        }
+    }
+    children.extend(
+        eligible
+            .iter()
+            .flatten()
+            .map(|edits| (cs(FAMILY), edit(source, edits))),
+    );
+    children
+}
+
+pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
+    use super::fmt::{list, s, text, tuple};
+    if name != "reuse_bounded_vertex_texture_locals.variants" {
+        return None;
+    }
+    let [source, name, header] = args else {
+        return None;
+    };
+    Some(list(
+        &variants(&text(source), &text(name), &text(header)),
+        |(family, child)| tuple(&[s(family), s(child)]),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EXAMPLE: &str = "\
+#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
+void draw(s32 mode) {
+    u16 packed;
+    s16 nativeS;
+    s16 nativeT;
+    s16 projectedS;
+    s32 projectedT;
+    switch (mode) {
+    case 0:
+    {
+        packed = *source;
+        *(s16 *)out = (u16) (u16) first->x;
+        out++;
+        nativeS = ((packed >> 8) * 0x10);
+        nativeT = ((packed & 0xFF) * 0x10);
+        *(s16 *)out = (u16) (u16) next->x;
+        out->s = (s16) nativeS;
+        out->t = (s16) nativeT;
+        out++;
+    }
+    break;
+    case 1:
+        *(s16 *)out = (u16) (u16) first->x;
+        out++;
+        if (visible) {
+            s16 alias;
+            projectedS = M2C_FIELD(coords, u8 *, 2) * 0x10;
+            projectedT = M2C_FIELD(coords, u8 *, 3) * 0x10;
+            *(s16 *)out = (u16) (u16) next->x;
+            alias = projectedS;
+            out->s = narrow(alias);
+            out->t = projectedT;
+            out++;
+        }
+        break;
+    case 2:
+        break;
+    }
+}
+";
+
+    fn propose(source: &str, header: &str) -> Vec<String> {
+        variants(&cs(source), &cs("draw"), &cs(header))
+            .into_iter()
+            .map(|(_, child)| child.iter().collect())
+            .collect()
+    }
+
+    #[test]
+    fn shares_bounded_texture_coordinates_across_render_paths() {
+        let children = propose(EXAMPLE, "");
+        let all = &children[0];
+        assert!(all.contains("s16 secondVertexS;\n    s16 secondVertexT;"));
+        assert!(all.contains("secondVertexS = ((packed >> 8) * 0x10);"));
+        assert!(all.contains("alias = secondVertexS;\n            out->s = narrow(alias);"));
+        assert!(all.contains("out->t = secondVertexT;"));
+        assert!(!all.contains("nativeS") && !all.contains("projectedT"));
+    }
+
+    #[test]
+    fn keeps_a_role_with_an_extra_use_out_of_the_shared_storage() {
+        let extra_use = EXAMPLE.replace(
+            "out->s = (s16) nativeS;",
+            "observe(nativeS);\n        out->s = (s16) nativeS;",
+        );
+        let children = propose(&extra_use, "");
+        assert!(!children.is_empty());
+        assert!(
+            children
+                .iter()
+                .all(|source| source.contains("observe(nativeS)")
+                    && !source.contains("secondVertexS"))
+        );
+    }
+
+    #[test]
+    fn checks_field_width_macro_bindings_and_incoming_jumps() {
+        let unknown = EXAMPLE.replace("u16 packed;", "s32 packed;");
+        assert!(propose(&unknown, "")
+            .iter()
+            .all(|source| !source.contains("secondVertexS")));
+        assert!(propose(EXAMPLE, "#define projectedS other")
+            .iter()
+            .all(|source| !source.contains("secondVertexS")));
+        let jump = EXAMPLE
+            .replace(
+                "packed = *source;",
+                "goto enter;\n        packed = *source;",
+            )
+            .replace(
+                "out->s = narrow(alias);",
+                "enter:\n            out->s = narrow(alias);",
+            );
+        assert!(propose(&jump, "").is_empty());
+    }
+}
