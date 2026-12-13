@@ -1,0 +1,180 @@
+//! Rust-only repair: a pointer parameter the body never assigns copied into a second local at the top of the body,
+//! with one of its uses reading the copy, `T *p_2 = p;` and `p_2` there.
+//!
+//! agbcc (GCC 2.9) gives the copy a pseudo of its own, so the one use reads another register than the rest and the
+//! prologue's `mov` of the argument, or the registers the two live ranges get, follow the target's. A Python prototype
+//! of this rewrite improved seven functions of a GBA game. `entry_parameter_copy` renames the parameter for all its
+//! uses and leaves dereferenced pointers alone; `arm_pointer_parameter_copy` copies inside the arms of a test.
+//! Families:
+//! * `parameter_second_copy`: one child per use, at most 3 parameters and 8 uses of each.
+//!
+//! Same program: the parameter is never assigned, stepped or has its address taken, and no inner declaration reuses
+//! its name, so the copy holds its value everywhere.
+use super::integer_repair_support::{edit, view, IDENT};
+use super::pattern_repairs::{finditer, group, re, re_m, slice, Edit};
+use super::{cs, RustRepairMeta};
+
+type Text = Vec<char>;
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "parameter_second_copy",
+    families: &["parameter_second_copy"],
+    needs: &["source", "name"],
+    order: 97,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+const PARAMETERS: usize = 3;
+const USES: usize = 8;
+
+/// `(name, type)` of each pointer parameter of the definition whose `{` is at `opening`.
+fn pointers(clean: &[char], opening: usize) -> Vec<(Text, Text)> {
+    let head = slice(clean, 0, opening);
+    let Some(signature) = re(r"\(([^()]*)\)\s*\Z").search(head, 0) else { return vec![] };
+    let piece = re(&format!(r"\s*((?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\*[\s*]*)({IDENT})\s*\Z"));
+    head[signature[2].unwrap()..signature[3].unwrap()]
+        .split(|&c| c == ',')
+        .filter_map(|part| {
+            let m = piece.match_at(part, 0)?;
+            let kind: String = group(part, &m, 1).iter().collect();
+            Some((group(part, &m, 2).to_vec(), cs(kind.trim())))
+        })
+        .collect()
+}
+
+/// Whether the `p` at `at` is stored through (`*p = 1`, `*(u8 *)p = 1`), which leaves `p` itself alone.
+fn through(body: &[char], at: usize) -> bool {
+    body[..at].iter().rev().find(|c| !c.is_whitespace()).is_some_and(|&c| c == '*')
+        || re(r"\*\s*\)\s*\Z").search(&body[at.saturating_sub(12)..at], 0).is_some()
+}
+
+/// Whether the body assigns, steps, takes the address of or declares `p` again.
+fn changed(body: &[char], p: &str) -> bool {
+    let word = format!(r"(?<![\w.])(?<!->){p}\b");
+    let assigned = re(&format!(r"{word}\s*(?:=(?!=)|\+\+|--|(?:[+\-*/%&|^]|<<|>>)=)"));
+    let stored = finditer(&assigned, body, 0, body.len()).iter().any(|m| !through(body, m[0].unwrap()));
+    let stepped = re(&format!(r"(?:\+\+|--|(?<!&)&)\s*(?:\(\s*)?{p}\b(?!\s*(?:->|\[|\.))")).search(body, 0).is_some();
+    let declared = re_m(&format!(
+        r"(?:^|[;{{])[ \t]*(?!(?:return|else|do|case|goto)\b)(?:[A-Za-z_]\w*[ \t]+)*[A-Za-z_]\w*[ \t*]+(?<=[ \t*]){p}[ \t]*(?:[;,=\[]|\))"
+    ))
+    .search(body, 0)
+    .is_some();
+    stored || stepped || declared
+}
+
+/// `variants(source, name)`.
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    if re(r"\b(?:asm|__asm__)\b").search(part.body(), 0).is_some() {
+        return vec![];
+    }
+    let body = part.body();
+    let base = part.opening + 1;
+    let mut per: Vec<Vec<Text>> = vec![];
+    for (parameter, kind) in pointers(&part.clean, part.opening) {
+        if per.len() >= PARAMETERS {
+            break;
+        }
+        let p: String = parameter.iter().collect();
+        let copy = format!("{p}_2");
+        if changed(body, &p) || re(&format!(r"\b{copy}\b")).search(&part.clean, 0).is_some() {
+            continue;
+        }
+        let uses = re(&format!(r"(?<![\w.])(?<!->){p}\b"));
+        let found = finditer(&uses, body, 0, body.len());
+        // a lone use would only rename the parameter
+        if found.len() < 2 {
+            continue;
+        }
+        let kind: String = kind.iter().collect();
+        let gap = if kind.ends_with('*') { "" } else { " " };
+        let declaration = cs(&format!("\n    {kind}{gap}{copy} = {p};"));
+        let children = found
+            .iter()
+            .take(USES)
+            .map(|m| {
+                let edits: Vec<Edit> = vec![(base, base, declaration.clone()), (base + m[0].unwrap(), base + m[1].unwrap(), cs(&copy))];
+                edit(source, &edits)
+            })
+            .collect();
+        per.push(children);
+    }
+    let longest = per.iter().map(Vec::len).max().unwrap_or(0);
+    (0..longest)
+        .flat_map(|i| per.iter().filter_map(move |children| children.get(i)))
+        .map(|child| (cs("parameter_second_copy"), child.clone()))
+        .collect()
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "parameter_second_copy.variants" => {
+            let v = variants(&text(a[0]), &text(a[1]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    const TWO: &str = "void f(Obj *obj, s32 n) {\n    obj->a = n;\n    g(obj);\n}\n";
+
+    #[test]
+    fn one_child_per_use() {
+        assert_eq!(
+            run(TWO),
+            vec![
+                "void f(Obj *obj, s32 n) {\n    Obj *obj_2 = obj;\n    obj_2->a = n;\n    g(obj);\n}\n".to_string(),
+                "void f(Obj *obj, s32 n) {\n    Obj *obj_2 = obj;\n    obj->a = n;\n    g(obj_2);\n}\n".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn stores_through_it_leave_it_unchanged() {
+        assert_eq!(run("void f(u8 *p) {\n    *p = 1;\n    *(u16 *)p = 2;\n}\n").len(), 2);
+    }
+
+    #[test]
+    fn a_double_pointer_keeps_its_stars() {
+        assert!(run("void f(struct A **p) {\n    g(p);\n    h(p);\n}\n")[0].contains("\n    struct A **p_2 = p;\n    g(p_2);"));
+    }
+
+    #[test]
+    fn an_assigned_parameter_is_left() {
+        for change in ["p = 0;", "p++;", "--p;", "p += 2;", "g(&p);", "if (x) p = q;", "{ u8 *p; }", "{ s32 p = 1; }"] {
+            let src = format!("void f(u8 *p) {{\n    g(p);\n    {change}\n    g(p);\n}}\n");
+            assert!(run(&src).is_empty(), "{change}");
+        }
+    }
+
+    #[test]
+    fn members_of_the_same_name_are_not_uses() {
+        assert!(run("void f(u8 *p, S *s) {\n    s->p = 1;\n    s.p = p;\n}\n").iter().all(|c| !c.contains("->p_2")));
+    }
+
+    #[test]
+    fn three_parameters_and_eight_uses() {
+        let calls = "    g(a, b, c, d);\n".repeat(10);
+        let src = format!("void f(u8 *a, u8 *b, u8 *c, u8 *d) {{\n{calls}}}\n");
+        let out = run(&src);
+        assert_eq!(out.len(), 24);
+        assert!(out.iter().all(|c| !c.contains("d_2")));
+    }
+
+    #[test]
+    fn a_scalar_is_left() {
+        assert!(run("void f(s32 n) {\n    g(n);\n    g(n);\n}\n").is_empty());
+    }
+}
