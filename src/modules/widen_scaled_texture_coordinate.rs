@@ -1,17 +1,20 @@
-//! Keep a masked and scaled texture coordinate in a word until the halfword store.
+//! Change the carrier width of bounded texture coordinates before halfword stores.
 use super::case_temporary_repairs::{depth_at, switches};
 use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, view, View, IDENT};
+use super::local_web_split::blocks_of;
 use super::paired_case_shade_lifetimes::{arms, independent};
 use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
+use std::collections::BTreeMap;
 
 const FAMILY: &str = "widen_scaled_texture_coordinate";
+const NARROW: &str = "narrow_scoped_texture_coordinate";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, NARROW],
     needs: &["source", "name", "header"],
     order: 115,
     lanes: &["beam", "local"],
@@ -128,7 +131,25 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         vec![]
     };
     let mut out = Vec::new();
+    let mut narrowing: BTreeMap<String, Vec<Edit>> = BTreeMap::new();
+    let blocks = blocks_of(clean, part.opening, part.end);
     for decl in finditer(&declaration, clean, part.opening, part.end) {
+        let at = span(&decl, 0).0;
+        let (a, b) = span(&decl, 1);
+        let widen = &clean[a..b] == cs("s16");
+        let Some(&(scope, end)) = blocks
+            .iter()
+            .rev()
+            .find(|&&(start, end)| start < at && at < end)
+        else {
+            continue;
+        };
+        let narrow = !widen && scope != part.opening;
+        let (start, stop) = if narrow {
+            (scope + 1, end)
+        } else {
+            (part.opening, part.end)
+        };
         let local: String = group(clean, &decl, 2).iter().collect();
         let token = re(&format!(r"\b{local}\b"));
         let reads = re_m(&format!(
@@ -149,14 +170,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             masked
         };
         let writes = re_m(&format!(r"^[ \t]*({local}) = {written_value};[ \t]*\r?$"));
-        let mentions = finditer(&token, clean, part.opening, part.end);
-        let loads = finditer(&writes, clean, part.opening, part.end);
+        let mentions = finditer(&token, clean, start, stop);
+        let loads = finditer(&writes, clean, start, stop);
         // Each definition lies in 0..4080. Any other use could observe the wider
         // object, so require a halfword store at every read.
         if loads.len() < 2 {
             continue;
         }
-        let stores = finditer(&reads, clean, part.opening, part.end);
+        let stores = finditer(&reads, clean, start, stop);
         if stores.len() != loads.len()
             || mentions.len() != 1 + loads.len() + stores.len()
             || stores.iter().any(|hit| {
@@ -186,12 +207,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
-        let (a, b) = span(&decl, 1);
-        let widen = &clean[a..b] == cs("s16");
-        if widen {
+        if narrow {
+            narrowing.entry(local).or_default().push((a, b, cs("s16")));
+            continue;
+        }
+        if widen && out.len() < 12 {
             out.push((cs(FAMILY), edit(source, &[(a, b, cs("s32"))])));
         }
-        if !dispatches.is_empty() && depth_at(clean, part.opening + 1, span(&decl, 0).0) == 0 {
+        if out.len() < 12 && !dispatches.is_empty() && depth_at(clean, part.opening + 1, at) == 0 {
             let writes: Vec<_> = loads.iter().map(|hit| span(hit, 0).0).collect();
             let reads: Vec<_> = stores.iter().map(|hit| span(hit, 0).0).collect();
             let mut scoped = scoped_overlay_edits(&part, &dispatches, &local, &writes, &reads);
@@ -202,8 +225,21 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 out.push((cs(FAMILY), edit(source, &scoped)));
             }
         }
-        if out.len() >= 12 {
-            break;
+    }
+    let mut narrow_count = 0;
+    for edits in narrowing.values() {
+        for (i, first) in edits.iter().enumerate() {
+            for group in std::iter::once(vec![first.clone()]).chain(
+                edits[i + 1..]
+                    .iter()
+                    .map(|second| vec![first.clone(), second.clone()]),
+            ) {
+                out.push((cs(NARROW), edit(source, &group)));
+                narrow_count += 1;
+                if narrow_count == 12 {
+                    return out;
+                }
+            }
         }
     }
     out
@@ -326,6 +362,29 @@ mod tests {
         let unrelated =
             source.replace("    s32 texture;\n", "    {\n        s32 texture;\n    }\n");
         assert!(super::variants(&cs(&unrelated), &cs("f"), &cs(HEADER)).is_empty());
+    }
+
+    #[test]
+    fn narrows_two_independent_scopes_together() {
+        let block = r#"{
+s32 offset;
+if (flag) {
+    offset = ((a & 0xFF) * 0x10);
+    output->t = (s16) offset;
+} else {
+    offset = ((b & 0xFF) * 0x10);
+    *(s16 *)((u8 *)output + 10) = offset;
+}
+}
+"#;
+        let source = format!("void f(void) {{\n{block}{block}}}\n");
+        let result = variants(&cs(&source), &cs("f"), &cs(HEADER));
+        assert_eq!(result.len(), 3);
+        assert!(result.iter().all(|(family, _)| *family == cs(NARROW)));
+        let expected = source.replace("s32 offset;", "s16 offset;");
+        assert!(result.iter().any(|(_, text)| *text == cs(&expected)));
+        let expired = source.replace("s32 offset;", "{\ns32 offset;\n}");
+        assert!(variants(&cs(&expired), &cs("f"), &cs(HEADER)).is_empty());
     }
 
     #[test]
