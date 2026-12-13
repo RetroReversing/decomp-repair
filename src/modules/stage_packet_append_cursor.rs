@@ -1,7 +1,7 @@
 //! Stage a backward packet cursor before writing and publishing the captured packet.
 use super::compiler_phase_repairs::fresh;
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, view, IDENT};
+use super::integer_repair_support::{edit, view, View, IDENT, INTEGER, NUMBER};
 use super::loaded_byte_repairs::{complex_declarator, declarators};
 use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
@@ -24,8 +24,133 @@ fn text(chars: &[char]) -> String {
     chars.iter().collect()
 }
 
+fn publish_captured_packet(part: &View, context: &[char]) -> Vec<(Text, Text)> {
+    let clean = &part.clean;
+    let body = &clean[part.opening..part.end];
+    // Recognize a complete append block. Only move its publication across the
+    // private cursor step, two typed word stores and an optional scalar copy.
+    let site = re_m(&format!(
+        concat!(
+            r"\{{[ \t]*\r?\n[ \t]*({id}) \*({id}) = \(\1 \*\)({id});\r?\n",
+            r"([ \t]*\3 = \2 - 1;\r?\n)",
+            r"[ \t]*\2->w0 = ([^;{{}}\r\n]+);\r?\n",
+            r"(?:[ \t]*({id}) = ({id});\r?\n)?",
+            r"[ \t]*\2->w1 = \(u32\)\(\(void \*\)[ \t]*({id})\);\r?\n",
+            r"([ \t]*({id}) = \2;\r?\n)"
+        ),
+        id = IDENT,
+    ));
+    let macros = re_m(&format!(
+        r"^[ \t]*#[ \t]*define[ \t]+({IDENT})\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*"
+    ));
+    let word_token = re(&format!(r"{NUMBER}|{IDENT}|<<|>>|[()|&+*\-]|[ \t]+|."));
+    let stars = re(&format!(r"\*[ \t]*{NUMBER}(?=[ \t)]|$)"));
+    let forbidden = re(r"\+\+|--|&&|\|\||\b(?!u32\b|s32\b)[A-Za-z_]\w*[ \t]*\(");
+    let plain = |id: &str, expected: &str, prefix: &[char]| {
+        re(&format!(r"(?m)^[ \t]*{expected}[ \t]*{id}[ \t]*;")).find_all(prefix).len() == 1
+    };
+    let integer = re_m(&format!(r"^[ \t]*({INTEGER})[ \t]+({IDENT})[ \t]*;"));
+    let local_integer = |id: &[char]| {
+        declarators(body, id).len() == 1
+            && !complex_declarator(body, id)
+            && finditer(&integer, body, 0, body.len()).iter().any(|m| {
+                group(body, m, 2) == id
+                    && scalar(group(body, m, 1), context, Some(&cs("mips")), &[]).is_some()
+            })
+            && re(&format!(r"(?&)\s*(?:\(\s*)*{}\b", text(id))).search(body, 0).is_none()
+    };
+    let definitions = finditer(&macros, context, 0, context.len());
+    let u32_is_word = scalar(&cs("u32"), context, Some(&cs("mips")), &[]) == Some((32, false));
+    if !u32_is_word {
+        return vec![];
+    }
+    let mut edits = Vec::new();
+    let mut copy_edits = Vec::new();
+    let mut direct_edits = Vec::new();
+    for m in finditer(&site, clean, part.opening, part.end) {
+        let field = |n| text(group(clean, &m, n));
+        let (start, _) = span(&m, 0);
+        let kind = field(1);
+        let packet = field(2);
+        let cursor = field(3);
+        let input = field(8);
+        let sink = field(10);
+        let has_copy = m[12].is_some();
+        let (step_start, _) = span(&m, 4);
+        let (publish_start, publish_end) = span(&m, 9);
+        let word = group(clean, &m, 5);
+        let kind_decl = re(&format!(
+            r"\btypedef\s+struct\s*\{{\s*u32\s+w0\s*(?:,\s*|;\s*u32\s+)w1\s*;\s*\}}\s*{kind}\s*;"
+        ));
+        let closed_ident = |value: &str| re(&format!(r"\b{value}\b"));
+        let address = |value: &str| re(&format!(r"(?&)\s*(?:\(\s*)*{value}\b"));
+        let packet_decl = cs(&packet);
+        let cursor_decl = cs(&cursor);
+        if sink == input
+            || !plain(&sink, &format!(r"extern\s+(?:void|{kind})\s*\*"), context)
+            || !plain(&input, &format!(r"extern\s+(?:void|{IDENT})\s*\*"), context)
+            || kind_decl.find_all(context).len() != 1
+            || re(&format!(r"\b(?:typedef|volatile|_Atomic)\b[^;{{}}]*\b(?:{kind}|u32|s32)\s*;"))
+                .find_all(context).len() > 2
+            || declarators(body, &cs(&sink)).len() != 0
+            || declarators(body, &cs(&input)).len() != 0
+            || complex_declarator(body, &cs(&sink))
+            || complex_declarator(body, &cs(&input))
+            || declarators(body, &cursor_decl).len() != 1
+            || complex_declarator(body, &cursor_decl)
+            || address(&cursor).search(body, 0).is_some()
+            || !plain(&cursor, &format!(r"(?:void|{kind})\s*\*"), &clean[part.opening..start])
+            || address(&packet).search(&clean[start..publish_end], 0).is_some()
+            || (has_copy && (!local_integer(group(clean, &m, 6)) || !local_integer(group(clean, &m, 7))))
+            || definitions.iter().any(|definition| {
+                let token = text(group(context, definition, 1));
+                let used = closed_ident(&token);
+                let macro_body = group(context, definition, 0);
+                used.search(&clean[start..publish_end], 0).is_some()
+                    || (used.search(body, 0).is_some()
+                        && ([&cursor_decl, &packet_decl].into_iter().any(|id| {
+                            closed_ident(&text(id)).search(macro_body, 0).is_some()
+                        }) || (has_copy && [6, 7].iter().any(|&n| {
+                            closed_ident(&field(n)).search(macro_body, 0).is_some()
+                        }))))
+            })
+            || forbidden.search(word, 0).is_some()
+            || word.iter().filter(|c| **c == '*').count() != stars.find_all(word).len()
+            || finditer(&word_token, word, 0, word.len()).iter().any(|token| {
+                let value = group(word, token, 0);
+                let first = value[0];
+                if first.is_ascii_alphabetic() || first == '_' {
+                    !matches!(text(value).as_str(), "u32" | "s32") && !local_integer(value)
+                } else {
+                    !(first.is_ascii_digit() || " ()|&+*-\t".contains(first)
+                        || matches!(text(value).as_str(), "<<" | ">>"))
+                }
+            })
+        {
+            continue;
+        }
+        let mut reordered = part.source[publish_start..publish_end].to_vec();
+        reordered.extend_from_slice(&part.source[step_start..publish_start]);
+        let change = (step_start, publish_end, reordered);
+        if has_copy {
+            copy_edits.push(change.clone());
+        } else {
+            direct_edits.push(change.clone());
+        }
+        edits.push(change);
+    }
+    let mut sets = vec![edits.as_slice(), copy_edits.as_slice(), direct_edits.as_slice()];
+    sets.extend(edits.iter().take(12).map(std::slice::from_ref));
+    sets.extend(edits.windows(3).take(12));
+    let mut seen = std::collections::BTreeSet::new();
+    sets.into_iter()
+        .filter(|set| !set.is_empty() && seen.insert(set.iter().map(|one| one.0).collect::<Vec<_>>()))
+        .map(|set| (cs(FAMILY), edit(&part.source, set)))
+        .collect()
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "[0].w0") || !contains(source, "[0].w1") {
+    if !contains(source, "[0].w0") && !contains(source, "->w0") {
         return vec![];
     }
     let Some(part) = view(source, name) else {
@@ -57,6 +182,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ),
         id = IDENT,
     ));
+    let mut children = publish_captured_packet(&part, &context);
     let packet = fresh(source, header, "appendPacket");
     let u32_is_word = scalar(&cs("u32"), &context, Some(&cs("mips")), &[]) == Some((32, false));
     let directives = re_m(&format!(
@@ -165,9 +291,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ));
     }
     if edits.is_empty() {
-        return vec![];
+        return children;
     }
-    let mut children = vec![(cs(FAMILY), edit(source, &edits))];
+    children.push((cs(FAMILY), edit(source, &edits)));
     if edits.len() > 1 {
         children.extend(
             edits
@@ -255,6 +381,62 @@ observed = cursor;
         )));
         let without_selector = BODY.replace("selected = selector;\n", "");
         assert_eq!(children(&without_selector, "").len(), 2);
+    }
+
+    const CAPTURED: &str = "typedef unsigned int u32;
+typedef signed int s32;
+typedef struct { u32 w0, w1; } Command;
+extern void *published;
+extern void *vertices;
+void emit(void) {
+    void *cursor;
+    int bucket;
+    int page;
+    int opcode;
+    {
+        Command *previous = (Command *)cursor;
+        cursor = previous - 1;
+        previous->w0 = (u32)((s32)((opcode * 0x10) | 0x04000000));
+        bucket = page;
+        previous->w1 = (u32)((void *)vertices);
+        published = previous;
+    }
+}";
+
+    #[test]
+    fn publishes_captured_packet_before_advancing_the_private_cursor() {
+        let result = children(CAPTURED, "");
+        assert_eq!(result.len(), 1);
+        assert!(text(&result[0].1).contains(concat!(
+            "Command *previous = (Command *)cursor;\n",
+            "        published = previous;\n",
+            "        cursor = previous - 1;\n",
+            "        previous->w0 = (u32)((s32)((opcode * 0x10) | 0x04000000));\n",
+            "        bucket = page;\n",
+            "        previous->w1 = (u32)((void *)vertices);",
+        )));
+        assert_eq!(children(&CAPTURED.replace("        bucket = page;\n", ""), "").len(), 1);
+    }
+
+    #[test]
+    fn keeps_publication_after_observations_or_unproven_store_shapes() {
+        for source in [
+            CAPTURED.replace("((void *)vertices)", "((void *)published)"),
+            CAPTURED.replace("opcode * 0x10", "makeOpcode()"),
+            CAPTURED.replace("opcode * 0x10", "opcode++"),
+            CAPTURED.replace("opcode * 0x10", "*opcode"),
+            CAPTURED.replace("int opcode;", "volatile int opcode;"),
+            CAPTURED.replace("int page;", "volatile int page;"),
+            CAPTURED.replace("void *published;", "void *volatile published;"),
+            CAPTURED.replace("int page;", "int page;\n    observe(&page);"),
+            CAPTURED.replace("void *cursor;", "void *cursor;\n    observe(&cursor);"),
+            CAPTURED.replace("u32 w0, w1;", "u32 w0; volatile u32 w1;"),
+            CAPTURED.replace("int bucket;", "int bucket;\n    { int bucket; }"),
+        ] {
+            assert!(children(&source, "").is_empty(), "{source}");
+        }
+        assert!(children(CAPTURED, "#define vertices published").is_empty());
+        assert!(children(CAPTURED, "#define w0 other_word").is_empty());
     }
 
     #[test]
