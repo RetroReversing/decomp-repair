@@ -291,20 +291,22 @@ mod tests {
     {
         if (flag) {
             texture = ((a & 0xFF) * 0x10);
+            out->t = (s16) texture;
         } else {
             texture = ((b & 0xFF) * 0x10);
+            out->t = (s16) texture;
         }
-        out->t = (s16) texture;
     }
     break;
     case 2:
     {
         if (flag) {
             texture = ((c & 0xFF) * 0x10);
+            *(s16 *)((u8 *)out + 10) = texture;
         } else {
             texture = ((d & 0xFF) * 0x10);
+            *(s16 *)((u8 *)out + 10) = texture;
         }
-        *(s16 *)((u8 *)out + 10) = texture;
     }
     break;
     default:
