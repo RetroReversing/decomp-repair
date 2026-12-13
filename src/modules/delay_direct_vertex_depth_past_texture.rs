@@ -876,7 +876,9 @@ mod tests {
         assert!(run(&initial_with_helper).contains(&(cs(TEXTURE_ORDER), cs(&expected_with_helper))));
         let volatile = initial.replace("s16 v;", "volatile s16 v;");
         assert!(!run(&volatile).iter().any(|(family, _)| *family == cs(TEXTURE_ORDER)));
-        let inaccessible = initial.replace("s16 v;\n", "{ s16 v; }\n");
+        let inaccessible = initial.replace("s16 v;\n", "")
+            .replacen("void draw", "s16 v;\nvoid draw", 1)
+            .trim_end_matches("}\n").to_owned() + "{\ns16 v;\n}\n}\n";
         assert!(!run(&inaccessible).iter().any(|(family, _)| *family == cs(TEXTURE_ORDER)));
     }
 
