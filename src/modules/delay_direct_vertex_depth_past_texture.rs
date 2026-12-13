@@ -286,8 +286,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .iter()
             .all(|hit| !macro_named(&spell(group(fragment, hit, 0))))
     };
-    let private_coordinate = |id: &str| {
+    let private_coordinate = |id: &str, before: usize| {
         let body = function.body();
+        let declaration = re_m(&format!(r"^[ \t]*[su](?:16|32)[ \t]+{id};"));
+        let visible = finditer(&declaration, clean, function.opening + 1, before).iter().any(|hit| {
+            let at = span(hit, 0).0;
+            super::c_scan::enclosing_block(clean, at as isize, function.opening as isize - 1)
+                .and_then(|block| super::pattern_repairs::close(clean, block as usize, '{', '}'))
+                .is_some_and(|end| before < end)
+        });
         let macro_text = re_m(&format!(
             r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b{id}\b"
         ));
@@ -295,7 +302,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             || address_taken(body, &cs(id))
             || re(&format!(r"\b{id}\b")).search(parameter_list, 0).is_some()
             || super::loaded_byte_repairs::declarators(body, &cs(id)).len() != 1
-            || re_m(&format!(r"^[ \t]*[su](?:16|32)[ \t]+{id};")).search(body, 0).is_none()
+            || !visible
             || macro_text.search(&context, 0).is_some()
         {
             return false;
@@ -321,7 +328,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 && plain_output(&output)
                 && unmapped(&clean[start..end])
                 && group(clean, hit, 5) != group(clean, hit, 8)
-                && [6, 9].into_iter().all(|slot| private_coordinate(&spell(group(clean, hit, slot))))
+                && [6, 9].into_iter().all(|slot| private_coordinate(&spell(group(clean, hit, slot)), start))
         })
         .take(12)
     {
@@ -869,6 +876,8 @@ mod tests {
         assert!(run(&initial_with_helper).contains(&(cs(TEXTURE_ORDER), cs(&expected_with_helper))));
         let volatile = initial.replace("s16 v;", "volatile s16 v;");
         assert!(!run(&volatile).iter().any(|(family, _)| *family == cs(TEXTURE_ORDER)));
+        let inaccessible = initial.replace("s16 v;\n", "{ s16 v; }\n");
+        assert!(!run(&inaccessible).iter().any(|(family, _)| *family == cs(TEXTURE_ORDER)));
     }
 
     #[test]
