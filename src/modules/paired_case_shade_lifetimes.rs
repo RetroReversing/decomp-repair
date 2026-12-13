@@ -1,7 +1,7 @@
 //! Split RGB565 red and green together when a switch arm initializes both before reading either.
 use super::case_temporary_repairs::{depth_at, fresh, mentions, rename, switches};
 use super::csource::strip;
-use super::integer_repair_support::{address_taken, locals_for, view, Decl, IDENT};
+use super::integer_repair_support::{address_taken, locals_for, view, Decl, View, IDENT};
 use super::local_flow::analyze;
 use super::pattern_repairs::{close, group, re, re_m};
 use super::{cs, RustRepairMeta};
@@ -22,7 +22,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 /// Empty fallthrough labels belong to the next nonempty arm. Require an explicit block
 /// for edits and a final top-level break so the liveness proof can analyze each arm by itself.
-fn arms(clean: &[char], start: usize, end: usize) -> Option<Vec<(usize, usize)>> {
+pub(super) fn arms(clean: &[char], start: usize, end: usize) -> Option<Vec<(usize, usize)>> {
     let body = &clean[start + 1..end - 1];
     let labels: Vec<_> = re_m(r"^[ \t]*(?:case\b[^:;{}\n]*|default)[ \t]*:")
         .find_all(body)
@@ -50,7 +50,19 @@ fn arms(clean: &[char], start: usize, end: usize) -> Option<Vec<(usize, usize)>>
     Some(result)
 }
 
-fn independent(clean: &[char], range: (usize, usize), names: [&[char]; 2]) -> bool {
+pub(super) fn independent(part: &View, range: (usize, usize), names: &[&[char]]) -> bool {
+    let clean = &part.clean;
+    let (from, to) = range;
+    let arm = &clean[from..to];
+    let label = re_m(&format!(r"(?<![\w?:])({IDENT})[ \t]*:(?!:)"));
+    if label.find_all(arm).iter().any(|hit| {
+        let name: String = group(arm, hit, 1).iter().collect();
+        let jump = re(&format!(r"\bgoto\s+{name}\b|&&\s*{name}\b"));
+        jump.search(&clean[part.opening..from], 0).is_some()
+            || jump.search(&clean[to..part.end], 0).is_some()
+    }) {
+        return false;
+    }
     let mut text = cs("void repair_arm(void) {\n");
     for name in names {
         text.extend(cs("u16 "));
@@ -100,7 +112,6 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let declarations = locals_for(&part);
     let taken = super::local_web_split::identifiers(source);
     let mut result = Vec::new();
-    let label_pattern = re_m(&format!(r"(?<![\w?:])({IDENT})[ \t]*:(?!:)"));
     for (start, end) in switches(clean, part.opening, part.end) {
         let Some(arms) = arms(clean, start, end) else {
             continue;
@@ -147,17 +158,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                                 .any(|name| mentions(name).search(&clean[from..to], 0).is_some())
                         })
                         .collect();
-                    uses.len() >= 2
-                        && uses.iter().all(|&(from, to)| {
-                            let body = &clean[from..to];
-                            let incoming = label_pattern.find_all(body).iter().any(|hit| {
-                                let label: String = group(body, hit, 1).iter().collect();
-                                let jump = re(&format!(r"\bgoto\s+{label}\b|&&\s*{label}\b"));
-                                jump.search(&clean[part.opening..from], 0).is_some()
-                                    || jump.search(&clean[to..part.end], 0).is_some()
-                            });
-                            !incoming && independent(clean, (from, to), names)
-                        })
+                    uses.len() >= 2 && uses.iter().all(|&range| independent(&part, range, &names))
                 });
                 if !*safe {
                     continue;
