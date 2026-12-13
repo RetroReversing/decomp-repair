@@ -1,0 +1,285 @@
+//! Reuse a decoded color halfword in a separate switch arm.
+use super::c_scan::enclosing_block;
+use super::integer_repair_support::{address_taken, edit, view, IDENT};
+use super::pattern_repairs::{contains, finditer, group, re, re_m, span};
+use super::reuse_disjoint_color_scalar::{
+    arm_at, initialized_region, jumps_stay_in_arm, switch_arms, Scope,
+};
+use super::reuse_native_triangle_red_halfword::unbraced_arms;
+use super::{cs, RustRepairMeta};
+use std::collections::{BTreeMap, BTreeSet};
+
+const FAMILY: &str = "reuse_rgb565_shade_across_switch_arms";
+type Text = Vec<char>;
+type Span = (usize, usize);
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header"],
+    order: 132,
+    lanes: &["beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+struct Decode {
+    write: Span,
+    arm: Scope,
+    role: Text,
+    red: bool,
+}
+
+struct Lifetime {
+    arms: BTreeSet<Scope>,
+    regions: Vec<Span>,
+}
+
+fn spelling(text: &[char]) -> String {
+    text.iter().collect()
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !contains(source, " & 0xF800") && !contains(source, " & 0x7E0") {
+        return vec![];
+    }
+    let Some(function) = view(source, name) else {
+        return vec![];
+    };
+    let clean = &function.clean;
+    let (start, end) = (function.opening, function.end);
+    let body = function.body();
+    let context = [header, &['\n'], &clean[..start]].concat();
+    if contains(&context, "##")
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bu16\s*;")
+            .search(&context, 0)
+            .is_some()
+    {
+        return vec![];
+    }
+    let Some(mut arms) = switch_arms(clean, start, end) else {
+        return vec![];
+    };
+    arms.extend(unbraced_arms(clean, start, end));
+
+    let decode = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = \(u16\) \(\(u32\) \({id} & ",
+            r"(?:(0xF800)\) >> 8|0x7E0\) >> 3)\);\r?$"
+        ),
+        id = IDENT,
+    ));
+    let mut decodes = Vec::new();
+    for hit in finditer(&decode, clean, start, end) {
+        let write = span(&hit, 1);
+        if let Some(arm) = arm_at(&arms, write.0) {
+            decodes.push(Decode {
+                write,
+                arm,
+                role: group(clean, &hit, 1).to_vec(),
+                red: hit[4].is_some(),
+            });
+        }
+    }
+
+    let declared = re_m(&format!(r"^[ \t]*u16 ({IDENT});\r?$"));
+    let available: BTreeMap<_, _> = finditer(&declared, clean, start, end)
+        .iter()
+        .filter_map(|declaration| {
+            let at = span(declaration, 1).0;
+            (enclosing_block(clean, at as isize, start as isize) == Some(start as isize))
+                .then(|| (group(clean, declaration, 1).to_vec(), at))
+        })
+        .collect();
+    let macro_mentions = |id: &str| {
+        re_m(&format!(
+            r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b{id}\b"
+        ))
+        .search(&context, 0)
+        .is_some()
+    };
+    if re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:u16|u32|s32)\b")
+        .search(&context, 0)
+        .is_some()
+    {
+        return vec![];
+    }
+    let private = |id: &[char]| {
+        available.contains_key(id)
+            && !macro_mentions(&spelling(id))
+            && !address_taken(body, id)
+            && super::loaded_byte_repairs::declarators(body, id).len() == 1
+            && !super::loaded_byte_repairs::complex_declarator(body, id)
+    };
+    let mut children = Vec::new();
+    for decoded in &decodes {
+        let role = spelling(&decoded.role);
+        if !private(&decoded.role) {
+            continue;
+        }
+        let reads = re(&format!(r"\b{role}\b"));
+        let mentions = finditer(&reads, clean, decoded.arm.0, decoded.arm.1);
+        let [write, read] = mentions.as_slice() else {
+            continue;
+        };
+        let read = span(read, 0);
+        if span(write, 0) != decoded.write {
+            continue;
+        }
+        let packing = if decoded.red {
+            format!(r"^[ \t]*s32 {IDENT} = \(\(s32\) \(({role}) << 0x10\) >> 8\);\r?$")
+        } else {
+            format!(r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ ({role})\);\r?$")
+        };
+        if !finditer(&re_m(&packing), clean, decoded.write.1, decoded.arm.1)
+            .iter()
+            .any(|hit| span(hit, 1) == read)
+        {
+            continue;
+        }
+        let Some(region) = initialized_region(clean, decoded.arm, decoded.write.0, read.0) else {
+            continue;
+        };
+
+        let source_arms: BTreeSet<_> = decodes
+            .iter()
+            .filter(|other| other.role == decoded.role && other.arm.2 == decoded.arm.2)
+            .map(|other| other.arm)
+            .collect();
+        let mut seen = BTreeSet::new();
+        for peer in &decodes {
+            if peer.red != decoded.red
+                || peer.arm == decoded.arm
+                || peer.arm.2 != decoded.arm.2
+                || peer.role == decoded.role
+                || !seen.insert(&peer.role)
+                || !private(&peer.role)
+            {
+                continue;
+            }
+            let Some(lifetime) = private_lifetime(clean, start, end, &arms, decoded.arm, &peer.role, available[&peer.role])
+            else {
+                continue;
+            };
+            // Prefer the halfword already used across more arms. This keeps
+            // the inverse rewrite from splitting the shared lifetime again.
+            if lifetime.arms.len() <= source_arms.len() {
+                continue;
+            }
+            let mut regions = lifetime.regions;
+            regions.push(region);
+            if !jumps_stay_in_arm(clean, start, end, &arms, &lifetime.arms, decoded.arm, &regions) {
+                continue;
+            }
+            let (lo, hi) = decoded.write;
+            let edits = [(lo, hi, peer.role.clone()), (read.0, read.1, peer.role.clone())];
+            children.push((cs(FAMILY), edit(source, &edits)));
+            if children.len() == 24 {
+                return children;
+            }
+        }
+    }
+    children
+}
+
+fn private_lifetime(
+    clean: &[char],
+    start: usize,
+    end: usize,
+    arms: &[Scope],
+    primary: Scope,
+    role: &[char],
+    declaration: usize,
+) -> Option<Lifetime> {
+    let name = spelling(role);
+    let token = re(&format!(r"\b{name}\b"));
+    let write = re_m(&format!(r"^[ \t]*({name}) = ([^=;{{}}\r\n]+);\r?$"));
+    let writes: BTreeSet<usize> = finditer(&write, clean, start, end)
+        .iter()
+        .filter(|hit| token.search(group(clean, hit, 2), 0).is_none())
+        .map(|hit| span(hit, 1).0)
+        .collect();
+    let mut lifetime = Lifetime { arms: BTreeSet::new(), regions: Vec::new() };
+    for hit in finditer(&token, clean, start, end) {
+        let at = span(&hit, 0).0;
+        if at == declaration {
+            continue;
+        }
+        let arm = arm_at(arms, at)?;
+        if arm == primary || arm.2 != primary.2 {
+            return None;
+        }
+        if lifetime.regions.iter().any(|&(lo, hi)| lo <= at && at < hi) {
+            continue;
+        }
+        if !writes.contains(&at) {
+            return None;
+        }
+        lifetime.regions.push(initialized_region(clean, arm, at, at)?);
+        lifetime.arms.insert(arm);
+    }
+    Some(lifetime)
+}
+
+pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
+    use super::fmt::{list, s, text, tuple};
+    if name != "reuse_rgb565_shade_across_switch_arms.variants" {
+        return None;
+    }
+    let [source, name, header] = args else {
+        return None;
+    };
+    Some(list(
+        &variants(&text(source), &text(name), &text(header)),
+        |(family, child)| tuple(&[s(family), s(child)]),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = concat!(
+        "void draw(int mode) {\nu16 peerRed;\nu16 triangleRed;\nu16 peerGreen;\nu16 triangleGreen;\n",
+        "switch (mode) {\ncase 1:\nif (ready) {\n",
+        "triangleRed = (u16) ((u32) (sourceWord & 0xF800) >> 8);\n",
+        "triangleGreen = (u16) ((u32) (sourceWord & 0x7E0) >> 3);\n",
+        "{\ns32 packed = ((s32) (triangleRed << 0x10) >> 8);\n",
+        "out->rg = (s16) (packed + triangleGreen);\n}\n}\nbreak;\n",
+        "case 2:\n{\npeerRed = (u16) ((u32) (otherWord & 0xF800) >> 8);\n",
+        "peerGreen = (u16) ((u32) (otherWord & 0x7E0) >> 3);\n",
+        "emit(peerRed + peerGreen);\n}\nbreak;\n",
+        "case 3:\n{\npeerRed = (u16) ((u32) (thirdWord & 0xF800) >> 8);\n",
+        "peerGreen = (u16) ((u32) (thirdWord & 0x7E0) >> 3);\n",
+        "emit(peerRed + peerGreen);\n}\nbreak;\n}\n}\n",
+    );
+
+    #[test]
+    fn reuses_one_initialized_red_or_green_halfword() {
+        let children = variants(&cs(SOURCE), &cs("draw"), &[]);
+        assert_eq!(children.len(), 2);
+        let expected_red = SOURCE
+            .replace("triangleRed = (u16)", "peerRed = (u16)")
+            .replace("(triangleRed <<", "(peerRed <<");
+        let expected_green = SOURCE
+            .replace("triangleGreen = (u16)", "peerGreen = (u16)")
+            .replace("packed + triangleGreen", "packed + peerGreen");
+        assert!(children.contains(&(cs(FAMILY), cs(&expected_red))));
+        assert!(children.contains(&(cs(FAMILY), cs(&expected_green))));
+    }
+
+    #[test]
+    fn rejects_a_peer_read_before_its_write_or_outside_its_arm() {
+        for changed in [
+            SOURCE.replace("peerRed = (u16)", "emit(peerRed + peerGreen);\npeerRed = (u16)"),
+            SOURCE.replace("switch (mode)", "touch(&peerRed);\ntouch(&peerGreen);\nswitch (mode)"),
+            SOURCE.replace("case 2:\n{\n", "case 2:\n{\nif (mode) goto entered;\n")
+                .replacen("emit(peerRed + peerGreen);", "entered:\nemit(peerRed + peerGreen);", 1),
+            SOURCE.replace("case 2:\n{\n", "case 2:\n{\nvolatile u16 peerRed;\nvolatile u16 peerGreen;\n"),
+        ] {
+            assert!(variants(&cs(&changed), &cs("draw"), &[]).is_empty(), "{changed}");
+        }
+        assert!(variants(&cs(SOURCE), &cs("draw"), &cs("#define HIDE touch(&peerRed, &peerGreen)\n")).is_empty());
+    }
+}
