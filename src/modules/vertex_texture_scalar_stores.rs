@@ -1,16 +1,21 @@
 //! Write selected texture halfwords through scalar addresses in triangle and quad output runs.
 //! SN GCC can schedule these stores differently from member stores when it publishes the next vertex.
+use super::compiler_phase_repairs::fresh;
 use super::csource::{blank, find};
-use super::integer_repair_support::{edit, IDENT};
+use super::integer_abi::scalar;
+use super::integer_repair_support::{edit, view, IDENT};
+use super::narrow_store_repairs::declared;
 use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
+use std::collections::BTreeMap;
 
 const FAMILY: &str = "vertex_texture_scalar_stores";
+const NORMALIZE: &str = "normalize_quad_texture_halfword";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, NORMALIZE],
     needs: &["source", "name", "header"],
     order: 120,
     lanes: &["draft", "beam", "local"],
@@ -64,6 +69,84 @@ pub(super) fn scalar_texture_pair(cursor: &str) -> crate::pyre::Regex {
     ), ptr=cursor, id=IDENT))
 }
 
+fn normalize_quad_stores(
+    source: &[char],
+    name: &[char],
+    header: &[char],
+    cursor: &str,
+    start: usize,
+    end: usize,
+) -> Vec<(Text, Text)> {
+    let Some(function) = view(source, name) else {
+        return vec![];
+    };
+    let clean = &function.clean;
+    let mut context = blank(header);
+    context.push('\n');
+    context.extend_from_slice(&clean[..start]);
+    let arch = cs("mips");
+    if contains(&context, "##")
+        || [("s16", (16, true)), ("s32", (32, true)), ("u32", (32, false))]
+            .into_iter()
+            .any(|(name, layout)| scalar(&cs(name), &context, Some(&arch), &[]) != Some(layout))
+    {
+        return vec![];
+    }
+    let macro_definition = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
+    let macros = finditer(&macro_definition, &context, 0, context.len());
+    let macro_uses = |name: &str| {
+        let pattern = re(&format!(r"\b{name}\b"));
+        macros.iter().any(|hit| pattern.search(group(&context, hit, 0), 0).is_some())
+    };
+    if macro_uses(cursor)
+        || re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:s|s16|s32|u32|value|static|__inline__)\b")
+            .search(&context, 0)
+            .is_some()
+    {
+        return vec![];
+    }
+    let labels = finditer(&re(r"\b(?:case\s+[^:]+|default)\s*:"), clean, start, end);
+    let run = re_m(&format!(
+        r"(?ms)^[ \t]*\*\(s16[ \t]*\*\)[ \t]*{cursor}[ \t]*=[^;\n]+;\r?\n.*?^[ \t]*{cursor}\+\+;"
+    ));
+    let stores = re_m(&format!(r"^[ \t]*{cursor}->s[ \t]*=[ \t]*({IDENT})[ \t]*;"));
+    let mut runs = BTreeMap::<usize, Vec<(usize, usize)>>::new();
+    for vertex in finditer(&run, clean, start, end) {
+        let range = span(&vertex, 0);
+        let arm = labels.partition_point(|label| span(label, 0).0 < range.0);
+        if arm != 0 && labels.get(arm).is_none_or(|label| range.1 <= span(label, 0).0) {
+            runs.entry(arm).or_default().push(range);
+        }
+    }
+    let name = fresh(clean, &context, "normalizeVertexHalfword");
+    let mut edits = Vec::new();
+    for vertices in runs.values().filter(|vertices| vertices.len() == 8).take(8) {
+        for &(lo, hi) in vertices {
+            let writes = finditer(&stores, clean, lo, hi);
+            let [write] = writes.as_slice() else { continue };
+            let input = group(clean, write, 1);
+            let value = as_string(input);
+            let Some((dtype, _)) = declared(&function, input, lo, header) else { continue };
+            if scalar(&dtype, &context, Some(&arch), &[]) != Some((16, true))
+                || macro_uses(&value)
+            {
+                continue;
+            }
+            let (from, to) = span(write, 1);
+            edits.push((from, to, cs(&format!("{name}({value})"))));
+        }
+    }
+    if edits.is_empty() {
+        return vec![];
+    }
+    // The signed shifts keep the same low halfword as the coordinate store.
+    let helper = format!(
+        "static __inline__ s16 {name}(s32 value) {{\nvalue = (s32)((u32)value << 16);\nvalue >>= 16;\nreturn value;\n}}\n\n"
+    );
+    edits.push((start, start, cs(&helper)));
+    vec![(cs(NORMALIZE), edit(source, &edits))]
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "->s") && !contains(source, " + 10)") {
         return vec![];
@@ -76,7 +159,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let arm_at = |position| labels.partition_point(|label| span(label, 0).0 < position);
     let mut out = vec![];
     let mut first_quad_stores = vec![];
+    let mut normalized = vec![];
     for cursor in texture_cursors(source, &clean, header, start, end) {
+        normalized.extend(normalize_quad_stores(source, name, header, &cursor, start, end));
         for scalar in finditer(&scalar_texture_pair(&cursor), &clean, start, end).into_iter().take(4) {
             let s_coordinate = as_string(group(&clean, &scalar, 1));
             let halfword = re_m(&format!(r"^[ \t]*u16\s+{s_coordinate}\s*;"));
@@ -162,6 +247,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     out.extend(first_quad_stores);
+    out.extend(normalized.into_iter().take(4));
     out
 }
 
@@ -280,5 +366,26 @@ mod tests {
             let body = format!("{shadow}\n{}", VERTEX.repeat(3));
             assert!(candidates(&body, DECLARATIONS).is_empty());
         }
+    }
+
+    #[test]
+    fn normalizes_the_first_signed_coordinate_of_each_quad_in_the_arm() {
+        let header = format!(
+            "typedef short s16;\ntypedef int s32;\ntypedef unsigned int u32;\n{DECLARATIONS}"
+        );
+        let draw = |copies| {
+            format!("s16 u;\nswitch (mode) {{\ncase 1:\n{{\n{}break;\n}}\n}}", VERTEX.repeat(copies))
+        };
+        let normalized = |body: &str, declarations: &str| {
+            candidates(body, declarations).into_iter().filter(|(family, _)| *family == cs(NORMALIZE))
+                .map(|(_, source)| as_string(&source)).collect::<Vec<_>>()
+        };
+        let result = normalized(&draw(8), &header);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].matches("cursor->s = normalizeVertexHalfword(u);").count(), 8);
+        assert_eq!(result[0].matches("cursor->t = v;").count(), 8);
+        assert!(normalized(&draw(4), &header).is_empty());
+        assert!(normalized(&draw(8).replace("s16 u;", "s32 u;"), &header).is_empty());
+        assert!(normalized(&draw(8), &format!("{header}\n#define value side_effect()")).is_empty());
     }
 }
