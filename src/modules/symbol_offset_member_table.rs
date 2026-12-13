@@ -23,7 +23,7 @@ const LIMIT: usize = 4;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
     families: &[FAMILY],
-    needs: &["source", "asm"],
+    needs: &["source", "name", "asm"],
     order: 100,
     lanes: &["draft", "beam", "local"],
     archs: &["arm", "thumb"],
@@ -121,7 +121,7 @@ pub fn variants(source: &[char], asm: &[char]) -> Vec<(Text, Text)> {
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     use super::fmt::{list, s, text, tuple};
-    let [source, asm] = args else {
+    let ([source, asm] | [source, _, asm]) = args else {
         return None;
     };
     if name != "symbol_offset_member_table.variants" {
@@ -143,6 +143,19 @@ mod tests {
         assert_eq!(out.len(), 1);
         let text: String = out[0].1.iter().collect();
         assert!(text.contains("u8 pad[0xC]; s32 table[1];") && text.contains("return D_03003E30.table[a];"), "{text}");
+    }
+
+    #[test]
+    fn named_registry_dispatch_preserves_the_direct_wire_call() {
+        use super::super::fmt::wire;
+        let source = "extern s32 D_03003E3C[];\ns32 f(u8 a) { return D_03003E3C[a]; }";
+        let source = wire(source);
+        let asm = wire(ASM);
+        let name = wire("f");
+        let entry = "symbol_offset_member_table.variants";
+        let direct = dispatch(entry, &[&source, &asm]);
+        assert!(direct.as_deref().is_some_and(|s| s.starts_with("[(")));
+        assert_eq!(direct, dispatch(entry, &[&source, &name, &asm]));
     }
 
     #[test]

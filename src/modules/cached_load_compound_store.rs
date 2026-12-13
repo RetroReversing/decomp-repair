@@ -109,7 +109,7 @@ fn reads_only(between: &[char], local: &str, pointer: &str) -> bool {
     }) {
         return false;
     }
-    if !re(&format!(r"&\s*{}\b|\)\s*\(", literal(&local))).find_all(between).is_empty() {
+    if !re(&format!(r"(?&)\s*{}\b|\)\s*\(", literal(&local))).find_all(between).is_empty() {
         return false;
     }
     // Every assignment's left side must be a plain local (with or without its declaration).
@@ -148,6 +148,14 @@ mod tests {
         let out = run("void f(u8 *p, u8 a) { u32 cur = *p; u8 room = 100 - cur; u8 n = a > room ? room : a; *p = cur + n; g(*p); }");
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("u8 room = 100 - *p;") && out[0].contains("*p += n;") && !out[0].contains("cur"));
+    }
+
+    #[test]
+    fn distinguishes_a_bitwise_read_from_taking_the_cached_value_address() {
+        let safe = run("void f(u8 *p, u32 mask) { u32 cur = *p; u32 bits = mask & cur; *p = cur + bits; }");
+        assert_eq!(safe.len(), 1);
+        let escaped = run("void f(u8 *p) { u32 cur = *p; u32 *ptr = &cur; *p = cur + 1; }");
+        assert!(escaped.is_empty());
     }
 
     #[test]
