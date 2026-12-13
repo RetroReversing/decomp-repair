@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 const FAMILY: &str = "delay_direct_vertex_depth_past_texture";
 const REUSE_STAGED_DEPTH: &str = "reuse_staged_vertex_depth_after_texture";
 const STAGED_DEPTH: &str = "stage_vertex_depth_before_late_store";
+const SCOPED_DEPTH: &str = "scope_late_vertex_depth_store";
 const TEXTURE_ORDER: &str = "reverse_adjacent_vertex_texture_stores";
 const COLOR_ORDER: &str = "reverse_adjacent_vertex_color_stores";
 type Text = Vec<char>;
@@ -18,7 +19,7 @@ struct Site {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, STAGED_DEPTH, REUSE_STAGED_DEPTH],
+    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -242,6 +243,125 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             )
         }));
     }
+    // A staged depth copy also leaves the adjacent texture writes independent.
+    let after_staged_depth = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = \(s16\) -\(s16\) \(u16\) ({id})->z;\r?\n",
+            r"[ \t]*({id})->z = \1;\r?\n",
+            r"([ \t]*\3->([st]) = (?:\(s16\) )?({id});\r?\n)",
+            r"([ \t]*\3->([st]) = (?:\(s16\) )?({id});\r?\n)"
+        ),
+        id = IDENT,
+    ));
+    let atoms = re(IDENT);
+    let parameter_list = re(&format!(r"\b{}\s*\(([^{{}};]*)\)\s*$", spell(name)))
+        .search(&clean[..function.opening], 0)
+        .map(|hit| group(clean, &hit, 1))
+        .unwrap_or(&[]);
+    let narrow_helpers = re(&format!(
+        concat!(
+            r"\bstatic[ \t]+__inline__[ \t]+s16[ \t]+({id})\(s32[ \t]+({id})\)\s*\{{",
+            r"\s*\2 = \(s32\)\(\(u32\)\2 << 16\);\s*\2 >>= 16;\s*return \2;\s*\}}"
+        ),
+        id = IDENT,
+    ));
+    let narrows: Vec<_> = finditer(&narrow_helpers, &context, 0, context.len())
+        .iter()
+        .map(|hit| spell(group(&context, hit, 1)))
+        .filter(|id| {
+            !macro_named(id) && !shadows_pointer(id)
+                && !re(&format!(r"\b{id}\b")).search(parameter_list, 0).is_some()
+        })
+        .collect();
+    let pure_narrow = |id: &str| narrows.iter().any(|helper| helper == id);
+    let plain_output = |id: &str| {
+        external_type(id).is_some_and(|kind| output_layout(&kind) && !macro_named(&kind))
+            && !volatile(id)
+            && !shadows_pointer(id)
+            && !re(&format!(r"\b{id}\b")).search(parameter_list, 0).is_some()
+            && !address_taken(function.body(), &cs(id))
+    };
+    let unmapped = |fragment: &[char]| {
+        atoms.find_all(fragment)
+            .iter()
+            .all(|hit| !macro_named(&spell(group(fragment, hit, 0))))
+    };
+    let private_coordinate = |id: &str| {
+        let body = function.body();
+        let macro_text = re_m(&format!(
+            r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b{id}\b"
+        ));
+        if volatile(id)
+            || address_taken(body, &cs(id))
+            || re(&format!(r"\b{id}\b")).search(parameter_list, 0).is_some()
+            || super::loaded_byte_repairs::declarators(body, &cs(id)).len() != 1
+            || re_m(&format!(r"^[ \t]*[su](?:16|32)[ \t]+{id};")).search(body, 0).is_none()
+            || macro_text.search(&context, 0).is_some()
+        {
+            return false;
+        }
+        // The declaration scanner also sees a normalizer invocation as a
+        // possible parenthesized declarator when its only argument is a name.
+        let mut remove: Vec<Edit> = Vec::new();
+        for helper in &narrows {
+            let call = re(&format!(r"\b{helper}\({id}\)"));
+            remove.extend(finditer(&call, body, 0, body.len()).iter().map(|hit| {
+                let (lo, hi) = span(hit, 0);
+                (lo, hi, vec![' '; hi - lo])
+            }));
+        }
+        !super::loaded_byte_repairs::complex_declarator(&edit(body, &remove), &cs(id))
+    };
+    for hit in finditer(&after_staged_depth, clean, function.opening + 1, function.end)
+        .into_iter()
+        .filter(|hit| {
+            let output = spell(group(clean, hit, 3));
+            let (start, end) = span(hit, 0);
+            source[start..end] == clean[start..end]
+                && plain_output(&output)
+                && unmapped(&clean[start..end])
+                && group(clean, hit, 5) != group(clean, hit, 8)
+                && [6, 9].into_iter().all(|slot| private_coordinate(&spell(group(clean, hit, slot))))
+        })
+        .take(12)
+    {
+        let (lo, mid) = span(&hit, 4);
+        let (_, hi) = span(&hit, 7);
+        let replacement = source[mid..hi].iter().chain(&source[lo..mid]).copied().collect();
+        result.push((cs(TEXTURE_ORDER), edit(source, &[(lo, hi, replacement)])));
+    }
+
+    // Preserve the captured value and publish it in a single-statement scope.
+    let late_depth = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = \(s16\) -\(s16\) \(u16\) {id}->z;\r?\n",
+            r"[ \t]*({id})->(?:s|t|rg|ba) = [^;{{}}\r\n]+;\r?\n",
+            r"(?:[ \t]*\2->(?:s|t|rg|ba) = [^;{{}}\r\n]+;\r?\n){{0,3}}",
+            r"(([ \t]*)\2->z = \1;\r?\n)",
+            r"[ \t]*\2\+\+;\r?\n"
+        ),
+        id = IDENT,
+    ));
+    for hit in finditer(&late_depth, clean, function.opening + 1, function.end)
+        .into_iter()
+        .filter(|hit| {
+            let (start, end) = span(hit, 0);
+            source[start..end] == clean[start..end]
+                && plain_output(&spell(group(clean, hit, 2)))
+                && unmapped(&clean[start..end])
+        })
+        .take(12)
+    {
+        let (lo, hi) = span(&hit, 3);
+        let indent = spell(group(clean, &hit, 4));
+        let newline = if source[hi - 2] == '\r' { "\r\n" } else { "\n" };
+        let replacement = cs(&format!(
+            "{indent}do {{{newline}{}{indent}}} while (0);{newline}",
+            spell(&source[lo..hi])
+        ));
+        result.push((cs(SCOPED_DEPTH), edit(source, &[(lo, hi, replacement)])));
+    }
+
     // Each halfword write has its own packed high byte and reads only
     // ordinary locals. Keep each calculation inside its original scope.
     let colors = re_m(&format!(
@@ -390,15 +510,6 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let parameters = signature.search(&clean[..function.opening], 0)
             .map(|m| group(clean, &m, 1)).unwrap_or(&[]);
         let parameter = |id: &str| re(&format!(r"\b{id}\b")).search(parameters, 0).is_some();
-        let pure_narrow = |name: &str| {
-            re(&format!(
-                concat!(r"\bstatic[ \t]+__inline__[ \t]+s16[ \t]+{name}\(s32[ \t]+({id})\)\s*\{{",
-                        r"\s*\1 = \(s32\)\(\(u32\)\1 << 16\);\s*\1 >>= 16;\s*return \1;\s*\}}"),
-                name = name, id = IDENT,
-            )).search(&context, 0).is_some()
-                && !parameter(name)
-                && !shadows_pointer(name)
-        };
         let named_stack_vector = re_m(&format!(r"^([ \t]*)struct[ \t]+({IDENT})[ \t]+{IDENT};[ \t]*\r?\n"));
         let find_local = |pattern: &str, position: usize| {
             let matches = finditer(&re_m(pattern), clean, function.opening + 1, position);
@@ -733,6 +844,45 @@ mod tests {
         );
         assert_eq!(children.len(), 3);
         assert_eq!(children[0], (cs(TEXTURE_ORDER), cs(&actual)));
+    }
+
+    #[test]
+    fn reverses_texture_stores_after_a_separate_depth_capture() {
+        let initial = source().replace("s16 u;", "s16 u;\ns16 depth;");
+        let direct = "out->z = (s16) -(s16) (u16) screen->z;\n";
+        let staged = "depth = (s16) -(s16) (u16) screen->z;\nout->z = depth;\n";
+        let initial = initial.replacen(direct, staged, 1);
+        let expected = initial.replacen(
+            "out->s = (s16) u;\nout->t = v;\n",
+            "out->t = v;\nout->s = (s16) u;\n",
+            1,
+        );
+        let run = |source: &str| variants(&cs(source), &cs("draw"), &[]);
+        assert!(run(&initial).contains(&(cs(TEXTURE_ORDER), cs(&expected))));
+        let normalizer = "static __inline__ s16 narrow(s32 x) { x = (s32)((u32)x << 16); x >>= 16; return x; }\n";
+        let use_helper = |source: &str| {
+            source.replacen("void draw", &format!("{normalizer}void draw"), 1)
+                .replacen("out++;", "out++;\nnarrow(u);", 1)
+        };
+        let initial_with_helper = use_helper(&initial);
+        let expected_with_helper = use_helper(&expected);
+        assert!(run(&initial_with_helper).contains(&(cs(TEXTURE_ORDER), cs(&expected_with_helper))));
+        let volatile = initial.replace("s16 v;", "volatile s16 v;");
+        assert!(!run(&volatile).iter().any(|(family, _)| *family == cs(TEXTURE_ORDER)));
+    }
+
+    #[test]
+    fn scopes_only_the_final_captured_depth_store() {
+        let initial = source().replace("s16 u;", "s16 u;\ns16 depth;");
+        let early = "out->z = (s16) -(s16) (u16) screen->z;\n";
+        let initial = initial.replacen(early, "depth = (s16) -(s16) (u16) screen->z;\n", 1)
+            .replacen("out++;", "out->z = depth;\nout++;", 1);
+        let children = variants(&cs(&initial), &cs("draw"), &[]);
+        let expected = initial.replacen("out->z = depth;\n", "do {\nout->z = depth;\n} while (0);\n", 1);
+        assert!(children.contains(&(cs(SCOPED_DEPTH), cs(&expected))));
+        let overwritten = initial.replace("out->z = depth;", "out->z = u;");
+        assert!(!variants(&cs(&overwritten), &cs("draw"), &[])
+            .iter().any(|(family, _)| *family == cs(SCOPED_DEPTH)));
     }
 
     #[test]
