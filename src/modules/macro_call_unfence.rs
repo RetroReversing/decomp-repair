@@ -119,14 +119,34 @@ fn macros(source: &str, limit: usize) -> Vec<Macro> {
     out
 }
 
-/// Whether a statement of `body` declares a local (`TYPE name ...`).
+/// Statement keywords that a declaration never starts with (`return x;` is not `TYPE name;`).
+const KEYWORDS: &[&str] = &["return", "goto", "case", "else", "do", "sizeof", "if", "while", "for", "switch"];
+
+/// Whether a statement of `body` declares a local (`TYPE name ...`, or `Name *name = ...` with a typedef name: the
+/// renderer's `GW` macro declares `Gfx *_g`, and written out unbraced it put a declaration after statements, which
+/// C89 refuses, and declared `_g` twice in a run, so no child compiled).
 fn declares(body: &str) -> bool {
     body.split([';', '{', '}']).any(|st| {
         let mut it = st.split_whitespace();
-        match it.next() {
-            Some(first) => TYPES.contains(&first) && it.next().is_some(),
-            None => false,
+        let Some(first) = it.next() else { return false };
+        if TYPES.contains(&first) {
+            return it.next().is_some();
         }
+        if KEYWORDS.contains(&first) || !first.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') {
+            return false;
+        }
+        // `Name [*...] name` followed by `=`, `[`, `,` or the end of the statement
+        let rest = st.trim_start()[first.len()..].trim_start();
+        if !first.chars().all(ident) {
+            return false;
+        }
+        let rest = rest.trim_start_matches(|c: char| c == '*' || c.is_whitespace());
+        let id: String = rest.chars().take_while(|&c| ident(c)).collect();
+        if id.is_empty() || id.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+            return false;
+        }
+        let after = rest[id.len()..].trim_start();
+        after.is_empty() || after.starts_with('=') && !after.starts_with("==") || after.starts_with('[') || after.starts_with(',')
     })
 }
 
@@ -228,8 +248,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
                 _ => runs.push(vec![k]),
             }
         }
+        // every call written out first: a function with more runs than `LIMIT` lost it (an 4518-instruction
+        // renderer's emit paths needed all six runs at once: 19201 -> 17486; each run alone was worse or neutral)
         if runs.len() > 1 {
-            runs.push((0..calls.len()).collect());
+            runs.insert(0, (0..calls.len()).collect());
         }
         for run in runs {
             let mut child = src.clone();
@@ -272,10 +294,10 @@ mod tests {
         let src = "#define ADD(c,l) do { r[n].code=(c); r[n].len=(l); ++n; } while(0)\nvoid f(void) {\n    ADD(9,1);\n    if (k) { ADD(0,13); ADD(255,0); break; }\n}\n";
         let res = run(src);
         assert_eq!(res.len(), 3, "{res:?}");
-        assert!(res[0].contains("    r[n].code=(9); r[n].len=(1); ++n;\n"), "{}", res[0]);
-        assert!(res[1].contains("if (k) { r[n].code=(0); r[n].len=(13); ++n; r[n].code=(255); r[n].len=(0); ++n; break; }"), "{}", res[1]);
-        assert!(!res[2].contains("ADD(") || res[2].starts_with("#define"), "{}", res[2]);
-        assert_eq!(res[2].matches("++n;").count(), 3 + 1, "{}", res[2]);
+        assert!(!res[0].contains("ADD(") || res[0].starts_with("#define"), "{}", res[0]);
+        assert_eq!(res[0].matches("++n;").count(), 3 + 1, "{}", res[0]);
+        assert!(res[1].contains("    r[n].code=(9); r[n].len=(1); ++n;\n"), "{}", res[1]);
+        assert!(res[2].contains("if (k) { r[n].code=(0); r[n].len=(13); ++n; r[n].code=(255); r[n].len=(0); ++n; break; }"), "{}", res[2]);
     }
 
     #[test]
@@ -285,6 +307,18 @@ mod tests {
         assert_eq!(res.len(), 2, "{res:?}");
         assert!(res[0].contains("    { s32 d = (a + 1) * 2; r = d; }\n"), "{}", res[0]);
         assert!(res[1].contains("if (k) { r = b; }"), "{}", res[1]);
+    }
+
+    #[test]
+    fn braces_a_body_declaring_a_typedef_pointer() {
+        // the renderer's display-list word macro: `Gfx` is the file's typedef, not a keyword type
+        let src = "#define GW(g, a, b) do { Gfx *_g = (g); _g->w0 = (a); _g->w1 = (b); } while (0)\nvoid f(void) {\n    GW(c--, 1, 2);\n    GW(c--, 3, 4);\n    n++;\n    GW(c, 5, 6);\n}\n";
+        let res = run(src);
+        assert_eq!(res.len(), 3, "{res:?}");
+        assert!(res[0].contains("    { Gfx *_g = ((c--)); _g->w0 = (1); _g->w1 = (2); }\n    { Gfx *_g = ((c--)); _g->w0 = (3); _g->w1 = (4); }\n    n++;\n    { Gfx *_g = (c); _g->w0 = (5); _g->w1 = (6); }\n"), "{}", res[0]);
+        assert!(res.iter().all(|c| !c.contains("\n    Gfx *_g")), "{res:?}");
+        assert!(declares("u8 x = 1;") && declares("Lit *lit = D;") && declares("Rec r;") && declares("Rec a[4];"));
+        assert!(!declares("x = 1; return x; r[n].a = 2; ++n; use(v); a == b;"));
     }
 
     #[test]
