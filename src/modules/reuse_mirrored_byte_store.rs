@@ -10,12 +10,13 @@ const INITIALIZE: &str = "initialize_mirrored_byte_first";
 const RESTORE: &str = "initialize_mirrored_scalar_first";
 const ORDER_DEFAULTS: &str = "order_local_mirrored_byte_defaults";
 const STAGE: &str = "stage_mirrored_byte_default";
+const STAGE_PEERS: &str = "stage_mirrored_byte_defaults_in_peer_arms";
 const WIDEN: &str = "widen_mirrored_byte_scalar";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS],
+    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, STAGE_PEERS],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -100,6 +101,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut scalar_orders = Vec::new();
     let mut widened_scalars = Vec::new();
     let mut staged_defaults = Vec::new();
+    let mut staged_peers = Vec::new();
+    let mut advanced_peers = Vec::new();
     let mut context = header.clone();
     context.push('\n');
     context.extend_from_slice(&clean[..part.opening]);
@@ -116,6 +119,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         && re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u8|s16)\s*;")
             .search(&context, 0)
             .is_none();
+    let compatible_wide_type =
+        super::integer_abi::scalar(&cs("u32"), &context, Some(&arch), &[]) == Some((32, false));
 
     let macro_name = re(&format!(r"^\s*#\s*define\s+({IDENT})"));
     let macros: BTreeSet<_> = macro_definitions.iter().filter_map(|definition| {
@@ -129,6 +134,17 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     );
     let gap_before_test = re(&format!(
         r"\A[ \t]*\r?\n((?:{independent_assignment}){{1,4}})(?=[ \t]*if[ \t]*\()"
+    ));
+    let peer_gap = re(&format!(
+        concat!(
+            r"\A([ \t]*\r?\n)((?:{independent}){{0,6}}",
+            r"[ \t]*({id})[ \t]*=[ \t]*{num};[ \t]*\r?\n",
+            r"[ \t]*{id}\.{id}[ \t]*=[ \t]*\3;[ \t]*\r?\n)(?=[ \t]*if[ \t]*\()"
+        ),
+        independent = independent_assignment, id = IDENT, num = NUMBER,
+    ));
+    let preceding_byte = re_m(&format!(
+        r"^[ \t]*({IDENT})[ \t]*=[ \t]*({NUMBER});[ \t]*(\r?\n)\Z"
     ));
 
     for (owner, field, local) in triples {
@@ -240,6 +256,17 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let byte_writes = if wide { finditer(&byte_first, clean, part.opening + 1, part.end) } else { vec![] };
         let local_word = re(&format!(r"\b{local}\b"));
         let owner_word = re(&format!(r"\b{owner}\b"));
+        let private_mirror = compatible_byte_types && macro_definitions.iter().all(|definition| {
+            let spelling = group(&context, definition, 0);
+            local_word.search(spelling, 0).is_none() && owner_word.search(spelling, 0).is_none()
+        });
+        let safe_region = |lo, hi| {
+            let region = &clean[lo..hi];
+            source[lo..hi] == *region
+                && identifier.find_all(region).iter().all(|token| {
+                    !macros.contains(&text(group(region, token, 0)))
+                })
+        };
         let sink = re_m(&format!(
             r"^[ \t]*{IDENT}->ba[ \t]*=[ \t]*\(s16\)[ \t]*\(({local})[ \t]*\+[^;\n]+;"
         ));
@@ -325,6 +352,44 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     integer(group(clean, m, 2)).filter(|v| (0..=255).contains(v)).map(|value| (m, value))
                 })
             };
+            if signed && private_mirror && advanced_peers.len() < 8 {
+                let then_site = literal_pair(first, then_prefix);
+                let else_site = literal_pair(second, else_prefix);
+                if let (Some((left, initial)), Some((right, alternative))) = (then_site, else_site) {
+                    if initial == alternative {
+                        for (site, start) in [(left, first), (right, second)] {
+                            let (lo, hi) = span(site, 0);
+                            let prefix = &clean[start..lo];
+                            let Some(previous) = preceding_byte.search(prefix, 0) else { continue };
+                            let other = text(group(prefix, &previous, 1));
+                            let from = start + span(&previous, 0).0;
+                            let separator = start + span(&previous, 3).0;
+                            if other == local || other == owner
+                                || integer(group(prefix, &previous, 2)) != Some(initial)
+                                || !safe_region(from, hi)
+                                || !declares(clean, part.opening, from, &format!(r"^[ \t]*u8[ \t]+{other}[ \t]*;"))
+                                || !unescaped(clean, body, &header, &other)
+                                || super::loaded_byte_repairs::declarators(body, &cs(&other)).len() != 1
+                                || macro_definitions.iter().any(|definition| {
+                                    let word = re(&format!(r"\b{other}\b"));
+                                    word.search(group(&context, definition, 0), 0).is_some()
+                                })
+                            {
+                                continue;
+                            }
+                            let replacement = source[lo..hi].iter()
+                                .chain(&source[separator..lo])
+                                .chain(&source[from..separator])
+                                .copied().collect();
+                            let child = edit(source, &[(from, hi, replacement)]);
+                            advanced_peers.push((cs(STAGE_PEERS), child));
+                            if advanced_peers.len() >= 8 {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
             if signed {
                 for (site, _) in [
                     literal_pair(first, then_prefix),
@@ -413,6 +478,34 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             ) else { continue };
             if initial != alternative {
                 continue;
+            }
+
+            if wide && compatible_wide_type && private_mirror && staged_peers.len() < 8 {
+                let changes: Vec<Edit> = [(then_literal, then_end), (else_literal, join)]
+                    .into_iter()
+                    .filter_map(|(site, end)| {
+                        let (lo, hi) = span(site, 0);
+                        let rest = &clean[hi..end - 1];
+                        let gap = peer_gap.match_at(rest, 0)?;
+                        let (from, to) = span(&gap, 2);
+                        let moved = &clean[hi + from..hi + to];
+                        if local_word.search(moved, 0).is_some()
+                            || owner_word.search(moved, 0).is_some()
+                            || !safe_region(lo, hi + to)
+                        {
+                            return None;
+                        }
+                        // Delay the private mirror past independent setup. Keep its
+                        // two writes and the other mirror in their original order.
+                        let replacement = source[hi + from..hi + to].iter()
+                            .chain(&source[lo..hi + from])
+                            .copied().collect();
+                        Some((lo, hi + to, replacement))
+                    })
+                    .collect();
+                if changes.len() == 2 {
+                    staged_peers.push((cs(STAGE_PEERS), edit(source, &changes)));
+                }
             }
 
             // Every entry must pass the paired initialization, and every
@@ -564,6 +657,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     output.extend(scalar_orders);
     output.extend(widened_scalars.into_iter().take(4));
     output.extend(staged_defaults);
+    output.extend(staged_peers);
+    output.extend(advanced_peers);
     if compatible_byte_types {
         let byte_defaults = re_m(&format!(
             concat!(
@@ -640,6 +735,63 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stages_the_same_private_mirror_in_both_peer_arms() {
+        let pair = "alpha = 0x98;\nsaved.low = alpha;\n";
+        let head = "void draw(int mode) {\nu32 alpha;\nstruct { u8 low; } saved;\n";
+        let then_setup = "slot = (selected + 1);\nstate = -1;\nother = 0x98;\nbackup.low = other;\n";
+        let else_setup = "slot = selected;\nstate = -1;\nother = 0x98;\nbackup.low = other;\n";
+        let make = |then_arm: &str, else_arm: &str| format!(
+            "{head}if (mode == 1) {{\n{then_arm}if (slot) {{\npublish();\n}}\n}} else {{\n\
+             {else_arm}if (slot) {{\npublish();\n}}\n}}\n}}\n"
+        );
+        let code = make(&format!("{pair}{then_setup}"), &format!("{pair}{else_setup}"));
+        let expected = make(&format!("{then_setup}{pair}"), &format!("{else_setup}{pair}"));
+        let types = cs("typedef unsigned char u8; typedef signed short s16; typedef unsigned int u32;");
+        let staged = |source: &str, header: &[char]| {
+            variants(&cs(source), &cs("draw"), header).into_iter()
+                .filter(|(family, _)| *family == cs(STAGE_PEERS))
+                .map(|(_, child)| child)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(staged(&code, &types), vec![cs(&expected)]);
+        assert!(staged(&code.replace("state = -1;", "state = alpha;"), &types).is_empty());
+        assert!(staged(&code.replace("publish();", "publish(&saved);"), &types).is_empty());
+        assert!(staged(&code.replace("other = 0x98;", "other = 0x98; /* busy */"), &types).is_empty());
+        let macro_header = types.iter().chain(&cs("\n#define SETUP slot")).copied().collect::<Vec<_>>();
+        assert!(staged(&code.replace("slot = ", "SETUP = "), &macro_header).is_empty());
+        let volatile_scalar = cs("typedef unsigned char u8; typedef signed short s16; typedef volatile unsigned int u32;");
+        assert!(staged(&code, &volatile_scalar).is_empty());
+        let different = make(&format!("{pair}{then_setup}"),
+            &format!("{}{else_setup}", pair.replace("0x98", "0x80")));
+        assert!(staged(&different, &types).is_empty());
+    }
+
+    #[test]
+    fn advances_a_signed_mirror_in_one_peer_arm_at_a_time() {
+        let run = "other = 0x98;\nalpha = 0x98;\nsaved.low = alpha;\n";
+        let earlier = "alpha = 0x98;\nsaved.low = alpha;\nother = 0x98;\n";
+        let code = format!(
+            "void draw(int mode) {{\nu8 other;\ns16 alpha;\nstruct {{ u8 low; }} saved;\n\
+             if (mode == 1) {{\n{run}publish();\n}} else {{\n{run}compose();\n}}\n}}"
+        );
+        let types = cs("typedef unsigned char u8; typedef signed short s16;");
+        let staged = |source: &str| {
+            variants(&cs(source), &cs("draw"), &types).into_iter()
+                .filter(|(family, _)| *family == cs(STAGE_PEERS))
+                .map(|(_, child)| child)
+                .collect::<Vec<_>>()
+        };
+        let children = staged(&code);
+        assert_eq!(children, vec![
+            cs(&code.replacen(run, earlier, 1)),
+            cs(&code.replace(&format!("{run}compose();"), &format!("{earlier}compose();"))),
+        ]);
+        assert!(staged(&code.replace("u8 other;", "volatile u8 other;")).is_empty());
+        assert!(staged(&code.replace("publish();", "publish(&other);")).is_empty());
+        assert!(staged(&code.replace("other = 0x98;", "other = 0x99;")).is_empty());
+    }
 
     #[test]
     fn can_swap_a_byte_record_with_one_independent_scalar_in_selected_arms() {
