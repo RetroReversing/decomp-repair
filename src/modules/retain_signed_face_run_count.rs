@@ -43,6 +43,15 @@ fn cache_count_edits(
     let [hit] = found.as_slice() else {
         return found.is_empty().then(|| (vec![], vec![]));
     };
+    let negative = spelling(group(clean, hit, 1));
+    let input_word = re_m(&format!(r"^[ \t]*s32 {negative};\r?$"));
+    let inputs = finditer(&input_word, clean, start, span(hit, 0).0);
+    let [input] = inputs.as_slice() else { return None };
+    if enclosing_block(clean, span(input, 0).0 as isize, start as isize)
+        != Some(start as isize)
+    {
+        return None;
+    }
     let model = spelling(group(clean, hit, 3));
     let parameter = re(&format!(r"\bs32\s*\*\s*{model}\s*[,\)]"));
     let signatures = finditer(&parameter, clean, 0, start);
@@ -351,7 +360,7 @@ mod tests {
 
     const PROJECTED: &str = concat!(
         "void f(s32 *model) {\nu8 *cursor;\nu8 *cache;\ns16 *extra;\n",
-        "u32 remaining;\ns32 countA;\ns32 countB;\ns32 nextA;\ns32 nextB;\n",
+        "u32 remaining;\ns32 total;\ns32 countA;\ns32 countB;\ns32 nextA;\ns32 nextB;\n",
         "if (total < 0) {\n    s32 length = -total;\n",
         "    extra = (s16 *)((u8 *)cursor + length * 8);\n    *model = length;\n",
         "    factor = *extra;\n    ++extra;\n",
@@ -395,6 +404,7 @@ mod tests {
         for source in [
             PROJECTED.replace("use(a);", "use(a, remaining);"),
             PROJECTED.replace("++remaining;", "remaining += 2;"),
+            PROJECTED.replace("s32 total;", "s64 total;"),
             PROJECTED.replace("} while (nextA > 0);", "} while (nextA != 0);"),
             PROJECTED.replace("if (countA > 0)", "if (countA >= 0)"),
             PROJECTED.replace("use(a);", "case 10:\nuse(a);"),
