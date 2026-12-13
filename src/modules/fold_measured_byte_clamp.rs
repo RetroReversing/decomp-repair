@@ -33,6 +33,40 @@ fn operands(insn: &str) -> Vec<&str> {
 struct ClampBranch {
     kind: String,
     stores_before_test: bool,
+    stores_before_signed_test: bool,
+}
+
+fn stack_halfword_before_test(
+    ops: &[String],
+    at: usize,
+    begin: usize,
+    value: &str,
+) -> (bool, bool) {
+    let is_store = |at: usize, value: &str| {
+        matches!(
+            operands(&ops[at]).as_slice(),
+            ["sh", stored, destination] if *stored == value && destination.ends_with("($sp)")
+        )
+    };
+    if at <= begin {
+        return (false, false);
+    }
+    if is_store(at - 1, value) {
+        return (true, false);
+    }
+    if at < begin + 3 {
+        return (false, false);
+    }
+    let narrow_left = operands(&ops[at - 2]);
+    let narrow_right = operands(&ops[at - 1]);
+    let ["sll", intermediate, stored, "0x10" | "16"] = narrow_left.as_slice() else {
+        return (false, false);
+    };
+    let ["sra", narrowed, shifted, "0x10" | "16"] = narrow_right.as_slice() else {
+        return (false, false);
+    };
+    let staged = narrowed == &value && intermediate == shifted && is_store(at - 3, stored);
+    (staged, staged)
 }
 
 fn clamp_branches(rows: &[Row], side: usize) -> Vec<Vec<ClampBranch>> {
@@ -84,14 +118,12 @@ fn clamp_branches(rows: &[Row], side: usize) -> Vec<Vec<ClampBranch>> {
                     _ => None,
                 }
             });
-            let stores_before_test = at > begin
-                && matches!(
-                    operands(&ops[at - 1]).as_slice(),
-                    ["sh", stored, destination] if stored == value && destination.ends_with("($sp)")
-                );
+            let (stores_before_test, stores_before_signed_test) =
+                stack_halfword_before_test(&ops, at, begin, value);
             group.push(ClampBranch {
                 kind: branch.unwrap_or_default(),
                 stores_before_test,
+                stores_before_signed_test,
             });
         }
         if group.len() >= 2 {
@@ -163,6 +195,7 @@ pub fn variants(
         return Vec::new();
     }
     let mut changes: Vec<Edit> = Vec::new();
+    let mut signed_stores = Vec::new();
     let mut triangle_stores = Vec::new();
     let mut quad_stores = Vec::new();
     for ((gate, target), candidate) in sites.iter().zip(original).zip(compiled) {
@@ -212,7 +245,9 @@ pub fn variants(
             }
             let indent = text(group(clean, hit, 2));
             if let Some(stores) = staged.as_mut().filter(|_| stage_store) {
-                if text(group(clean, hit, 4)) != tmp
+                let compared = text(group(clean, hit, 4));
+                let signed = compared != tmp;
+                if signed != expected.stores_before_signed_test
                     || re_m(&format!(r"^[ \t]*u16[ \t]+{lhs}[ \t]*;"))
                         .search(&clean[part.opening + 1..begin], 0)
                         .is_none()
@@ -221,13 +256,17 @@ pub fn variants(
                 }
                 let limit = text(group(clean, hit, 5));
                 let cap = text(group(clean, hit, 6));
-                stores.push((
+                let staged = (
                     begin,
                     finish,
                     cs(&format!(
-                        "{indent}{lhs} = (u16) {tmp};\n{indent}if ({tmp} >= {limit}) {{\n{indent}    {lhs} = {cap};\n{indent}}}"
+                        "{indent}{lhs} = (u16) {tmp};\n{indent}if ({compared} >= {limit}) {{\n{indent}    {lhs} = {cap};\n{indent}}}"
                     )),
-                ));
+                );
+                if signed {
+                    signed_stores.push(vec![staged.clone()]);
+                }
+                stores.push(staged);
                 continue;
             }
             let narrowed = text(group(clean, hit, 4));
@@ -243,8 +282,11 @@ pub fn variants(
             ));
         }
     }
-    [changes, quad_stores, triangle_stores]
+    let grouped = [changes, quad_stores, triangle_stores];
+    signed_stores.retain(|single| !grouped.contains(single));
+    grouped
         .into_iter()
+        .chain(signed_stores)
         .filter(|changes| !changes.is_empty())
         .map(|changes| (cs(FAMILY), edit(source, &changes)))
         .collect()
@@ -359,15 +401,16 @@ mod tests {
         assert!(!unmeasured.iter().any(|(family, _)| family == FAMILY));
     }
 
-    fn check_staged_group(components: usize) {
+    fn check_staged_group(components: usize, signed: bool) {
         let mut source = String::from("void paint(s32 gain) {\n");
         for i in 0..components {
             source.push_str(&format!("    u16 channel{i};\n    s32 shade{i};\n"));
         }
         source.push_str("    if (gain != 4096) {\n");
         for i in 0..components {
+            let cast = if signed && i == 3 { "(s16) " } else { "" };
             source.push_str(&format!(
-                "        shade{i} = (channel{i} * gain) / 4096;\n        channel{i} = (shade{i} >= 256) ? 255 : (u16) shade{i};\n"
+                "        shade{i} = (channel{i} * gain) / 4096;\n        channel{i} = ({cast}shade{i} >= 256) ? 255 : (u16) shade{i};\n"
             ));
         }
         source.push_str("    }\n}");
@@ -379,6 +422,10 @@ mod tests {
             target.push(if i == 3 { store } else { nop.clone() });
             candidate.push(nop);
             for program in [&mut target, &mut candidate] {
+                if signed && i == 3 {
+                    program.push(cs("sll $a1, $a1, 16"));
+                    program.push(cs("sra $a1, $a1, 16"));
+                }
                 program.push(cs("slti $v0, $a1, 256"));
                 program.push(cs("bnez $v0, 0x38"));
             }
@@ -396,7 +443,10 @@ mod tests {
         let output = variants(&cs(&source), &cs("paint"), &evidence, &[]);
         assert_eq!(output.len(), 1);
         let rewritten = text(&output[0].1);
-        assert!(rewritten.contains("channel3 = (u16) shade3;\n        if (shade3 >= 256)"));
+        let cast = if signed { "(s16) " } else { "" };
+        assert!(rewritten.contains(&format!(
+            "channel3 = (u16) shade3;\n        if ({cast}shade3 >= 256)"
+        )));
         assert!(rewritten.contains("channel4 = (shade4 >= 256) ? 255 : (u16) shade4;"));
         let escaped = source.replace("    }\n}", "    }\n    use(&channel3);\n}");
         assert!(variants(&cs(&escaped), &cs("paint"), &evidence, &[]).is_empty());
@@ -404,11 +454,26 @@ mod tests {
 
     #[test]
     fn stages_quad_halfword_when_the_target_stores_before_the_test() {
-        check_staged_group(12);
+        check_staged_group(12, false);
     }
 
     #[test]
     fn stages_triangle_halfword_when_the_target_stores_before_the_test() {
-        check_staged_group(9);
+        check_staged_group(9, false);
+    }
+
+    #[test]
+    fn stages_the_halfword_before_the_observed_sign_extension() {
+        check_staged_group(12, true);
+        let mismatched_registers = [
+            "sh $a1, 0x20($sp)".to_string(),
+            "sll $v1, $a2, 16".to_string(),
+            "sra $v0, $v1, 16".to_string(),
+            "slti $at, $v0, 256".to_string(),
+        ];
+        assert_eq!(
+            stack_halfword_before_test(&mismatched_registers, 3, 0, "$v0"),
+            (false, false)
+        );
     }
 }
