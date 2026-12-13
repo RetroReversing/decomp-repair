@@ -1,6 +1,6 @@
-//! arm_constant_run_shift.py: move a group of constant assignments to the other end of its run in every peer arm.
+//! arm_constant_run_shift.py: move a group of constant assignments to the other end of its run across peer arms.
 use super::csource::strip;
-use super::integer_repair_support::{view, IDENT};
+use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re, re_m};
 use super::{cs, escape};
 use crate::scan::py_isspace;
@@ -58,6 +58,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let runs = runs_of(&part.clean, part.opening, part.end);
     let mut result: Vec<(String, Text)> = Vec::new();
+    let mut selective = Vec::new();
     let mut seen: Vec<Text> = vec![source.to_vec()];
     let mut shapes: BTreeSet<Vec<Text>> = BTreeSet::new();
     let mut sorted_runs = runs.clone();
@@ -106,32 +107,46 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                             }
                         }
                     }
-                    let touched = peers
-                        .iter()
-                        .filter(|run| edits.iter().any(|e| run[0].1 <= e.0 && e.0 < run.last().unwrap().2))
-                        .count();
-                    if touched < 2 {
+                    let touched: Vec<_> = peers.iter().filter_map(|run| {
+                        let span = run[0].1..run.last().unwrap().2;
+                        edits.iter().any(|e| span.contains(&e.0)).then_some(span)
+                    }).collect();
+                    if touched.len() < 2 {
                         continue;
                     }
-                    edits.sort_by(|a, b| b.cmp(a));
-                    let mut text = source.to_vec();
-                    for (begin, end, replacement) in edits {
-                        let mut next = text[..begin.min(text.len())].to_vec();
-                        next.extend_from_slice(&replacement);
-                        next.extend_from_slice(&text[end.min(text.len())..]);
-                        text = next;
+                    let text = edit(source, &edits);
+                    if seen.contains(&text) {
+                        continue;
                     }
-                    if !seen.contains(&text) {
-                        seen.push(text.clone());
-                        result.push((FAMILY.to_string(), text));
-                        if result.len() >= LIMIT {
-                            return result;
+                    seen.push(text.clone());
+                    result.push((FAMILY.to_string(), text));
+                    if result.len() >= LIMIT {
+                        return result;
+                    }
+                    // A few sibling arms can prefer the original schedule.
+                    // Also offer short contiguous omissions from this edit.
+                    if touched.len() >= 5 && selective.len() < 12 {
+                        for omitted in touched.windows(2) {
+                            let subset: Vec<_> = edits.iter().filter(|e| {
+                                !omitted.iter().any(|arm| arm.contains(&e.0))
+                            }).cloned().collect();
+                            let child = edit(source, &subset);
+                            if !seen.contains(&child) && !selective.contains(&child) {
+                                selective.push(child);
+                            }
+                            if selective.len() >= 12 {
+                                break;
+                            }
                         }
                     }
                 }
             }
         }
     }
+    result.extend(selective.into_iter()
+        .filter(|child| !seen.contains(child))
+        .take(LIMIT - result.len())
+        .map(|child| (FAMILY.to_string(), child)));
     result
 }
 
@@ -142,5 +157,28 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             tuple(&[s(&cs(f)), s(t)])
         })),
         _ => None,
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaves_two_neighboring_runs_in_the_original_order() {
+        let run = "opacity = 176;\nsecondary = 176;";
+        let swapped = "secondary = 176;\nopacity = 176;";
+        let mut code = "void draw(int mode) {\nu8 opacity;\nu8 secondary;\n".to_owned();
+        for arm in 0..5 {
+            code.push_str(&format!("if (mode == {arm}) {{\n{run}\npublish();\n}}\n"));
+        }
+        code.push_str("}\n");
+        let expected = code.replacen(run, swapped, 1)
+            .replace(&format!("mode == 3) {{\n{run}"), &format!("mode == 3) {{\n{swapped}"))
+            .replace(&format!("mode == 4) {{\n{run}"), &format!("mode == 4) {{\n{swapped}"));
+        let candidates = variants(&cs(&code), &cs("draw"));
+        assert!(candidates.iter().any(|(_, child)| *child == cs(&expected)));
+        assert!(candidates.iter().any(|(_, child)| *child == cs(&code.replace(run, swapped))));
     }
 }
