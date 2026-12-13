@@ -85,6 +85,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             continue;
         }
         shapes.insert(names.clone());
+        let same_initializers = peers.iter().all(|run| {
+            run.len() == reference.len() && run.iter().zip(&reference).all(|(site, base)| {
+                strip(&part.clean[site.1..site.2]) == strip(&part.clean[base.1..base.2])
+            })
+        });
         for size in 1..names.len() {
             for first in 0..=(names.len() - size) {
                 let group_set: BTreeSet<Text> = names[first..first + size].iter().cloned().collect();
@@ -125,7 +130,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                     }
                     // A few sibling arms can prefer the original schedule.
                     // Also offer short contiguous omissions from this edit.
-                    if touched.len() >= 5 && selective.len() < 12 {
+                    if same_initializers && touched.len() >= 5 && selective.len() < 12 {
                         for omitted in touched.windows(2) {
                             let subset: Vec<_> = edits.iter().filter(|e| {
                                 !omitted.iter().any(|arm| arm.contains(&e.0))
