@@ -1,7 +1,9 @@
 //! Keep a masked and scaled texture coordinate in a word until the halfword store.
+use super::case_temporary_repairs::{depth_at, switches};
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, view, IDENT};
-use super::pattern_repairs::{contains, finditer, group, re, re_m, span};
+use super::integer_repair_support::{edit, view, View, IDENT};
+use super::paired_case_shade_lifetimes::{arms, independent};
+use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "widen_scaled_texture_coordinate";
@@ -17,6 +19,61 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     directives: false,
     sdk: false,
 };
+
+// Some arms decode a coordinate in both the projected and stored-texture
+// paths. Let those arms keep their own word-sized local.
+fn scoped_overlay_edits(
+    part: &View,
+    dispatches: &[(usize, usize)],
+    name: &str,
+    writes: &[usize],
+    reads: &[usize],
+) -> Vec<Edit> {
+    let name_chars = cs(name);
+    for &(start, end) in dispatches {
+        if !writes
+            .iter()
+            .chain(reads)
+            .all(|&pos| start < pos && pos < end)
+        {
+            continue;
+        }
+        let Some(arms) = arms(&part.clean, start, end) else {
+            continue;
+        };
+        let used = |(lo, hi)| {
+            writes
+                .iter()
+                .filter(move |&&at| lo <= at && at < hi)
+                .count()
+        };
+        let active: Vec<_> = arms
+            .into_iter()
+            .filter(|&arm| used(arm) != 0 || reads.iter().any(|&at| arm.0 <= at && at < arm.1))
+            .collect();
+        let selected: Vec<_> = active
+            .iter()
+            .copied()
+            .filter(|&arm| used(arm) >= 2 && part.clean[arm.0] == '{')
+            .collect();
+        if selected.len() < 2
+            || selected.len() == active.len()
+            || !active
+                .iter()
+                .all(|&arm| independent(part, arm, &[&name_chars]))
+        {
+            continue;
+        }
+        return selected
+            .into_iter()
+            .map(|(start, _)| {
+                let at = start + 1;
+                (at, at, cs(&format!("\n    s32 {name};")))
+            })
+            .collect();
+    }
+    vec![]
+}
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "& 0xFF") && !contains(source, "M2C_FIELD") {
@@ -41,7 +98,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         return vec![];
     }
 
-    let declaration = re_m(&format!(r"^[ \t]*(s16)[ \t]+({IDENT})[ \t]*;[ \t]*\r?$"));
+    let declaration = re_m(&format!(
+        r"^[ \t]*(s16|s32)[ \t]+({IDENT})[ \t]*;[ \t]*\r?$"
+    ));
     let macros = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
     let macro_definitions = finditer(&macros, &context, 0, context.len());
     let field_macro = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+\bM2C_FIELD\b");
@@ -60,12 +119,25 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             compact != "#defineM2C_FIELD(expr,type_ptr,offset)(*(type_ptr)((s8*)(expr)+(offset)))"
         });
     let byte_type_ok = scalar(&cs("u8"), &context, Some(&arch), &[]) == Some((8, false));
+    let dispatches = if re(r"\bgoto\s*\*|&&\s*[A-Za-z_]\w*\s*[,;]")
+        .search(part.body(), 0)
+        .is_none()
+    {
+        switches(clean, part.opening, part.end)
+    } else {
+        vec![]
+    };
     let mut out = Vec::new();
     for decl in finditer(&declaration, clean, part.opening, part.end) {
         let local: String = group(clean, &decl, 2).iter().collect();
         let token = re(&format!(r"\b{local}\b"));
         let reads = re_m(&format!(
-            r"^[ \t]*({IDENT})->[st] = (\(s16\) )?({local});[ \t]*\r?$"
+            concat!(
+                r"^[ \t]*(?:({id})->[st]|\*\(s16[ \t]*\*\)\(\(u8[ \t]*\*\){id}[ \t]*\+[ \t]*(?:8|10|0[xX][8aA])\))",
+                r"[ \t]*=[ \t]*(\(s16\)[ \t]*)?({local});[ \t]*\r?$"
+            ),
+            id = IDENT,
+            local = local,
         ));
         let masked = format!(r"\(\({IDENT} & 0xFF\) \* (?:0x10|16)\)");
         let byte_load =
@@ -88,7 +160,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if stores.len() != loads.len()
             || mentions.len() != 1 + loads.len() + stores.len()
             || stores.iter().any(|hit| {
-                if hit[4].is_some() {
+                // The explicit cast or pointer type already proves the halfword store.
+                if hit[4].is_some() || hit[2].is_none() {
                     return false;
                 }
                 let cursor: String = group(clean, hit, 1).iter().collect();
@@ -114,7 +187,21 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         }
         let (a, b) = span(&decl, 1);
-        out.push((cs(FAMILY), edit(source, &[(a, b, cs("s32"))])));
+        let widen = &clean[a..b] == cs("s16");
+        if widen {
+            out.push((cs(FAMILY), edit(source, &[(a, b, cs("s32"))])));
+        }
+        if !dispatches.is_empty() && depth_at(clean, part.opening + 1, span(&decl, 0).0) == 0 {
+            let writes: Vec<_> = loads.iter().map(|hit| span(hit, 0).0).collect();
+            let reads: Vec<_> = stores.iter().map(|hit| span(hit, 0).0).collect();
+            let mut scoped = scoped_overlay_edits(&part, &dispatches, &local, &writes, &reads);
+            if !scoped.is_empty() {
+                if widen {
+                    scoped.push((a, b, cs("s32")));
+                }
+                out.push((cs(FAMILY), edit(source, &scoped)));
+            }
+        }
         if out.len() >= 12 {
             break;
         }
@@ -177,6 +264,68 @@ mod tests {
         assert!(variants(&cs(&body), &cs("f"), &cs(&overridden)).is_empty());
         let wide = header.replace("s16 s, t, rg, ba;", "s32 s, t, rg, ba;");
         assert!(variants(&cs(&body), &cs("f"), &cs(&wide)).is_empty());
+    }
+
+    #[test]
+    fn accepts_mixed_named_and_raw_halfword_stores() {
+        let body = FUNCTION.replacen(
+            "out->t = (s16) texture;",
+            "*(s16 *)((u8 *)out + 10) = texture;",
+            1,
+        );
+        let expected = body.replace("s16 texture;", "s32 texture;");
+        assert_eq!(
+            variants(&cs(&body), &cs("f"), &cs(HEADER)),
+            vec![(cs(FAMILY), cs(&expected))]
+        );
+        let wide = body.replace("*(s16 *)", "*(s32 *)");
+        assert!(variants(&cs(&wide), &cs("f"), &cs(HEADER)).is_empty());
+    }
+
+    #[test]
+    fn scopes_the_wide_local_in_arms_with_two_decoders() {
+        let source = r#"void f(int mode) {
+    s32 texture;
+    switch (mode) {
+    case 1:
+    {
+        if (flag) {
+            texture = ((a & 0xFF) * 0x10);
+            out->t = (s16) texture;
+        } else {
+            texture = ((b & 0xFF) * 0x10);
+            out->t = (s16) texture;
+        }
+    }
+    break;
+    case 2:
+    {
+        if (flag) {
+            texture = ((c & 0xFF) * 0x10);
+            *(s16 *)((u8 *)out + 10) = texture;
+        } else {
+            texture = ((d & 0xFF) * 0x10);
+            *(s16 *)((u8 *)out + 10) = texture;
+        }
+    }
+    break;
+    default:
+    {
+        texture = ((a & 0xFF) * 0x10);
+        out->t = (s16) texture;
+    }
+    break;
+    }
+}
+"#;
+        let variants = variants(&cs(source), &cs("f"), &cs(HEADER));
+        assert_eq!(variants.len(), 1);
+        let candidate: String = variants[0].1.iter().collect();
+        assert_eq!(candidate.matches("s32 texture;").count(), 3);
+        assert!(candidate.contains("default:\n    {\n        texture ="));
+        let unrelated =
+            source.replace("    s32 texture;\n", "    {\n        s32 texture;\n    }\n");
+        assert!(super::variants(&cs(&unrelated), &cs("f"), &cs(HEADER)).is_empty());
     }
 
     #[test]
