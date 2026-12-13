@@ -101,7 +101,7 @@ pub fn variants(source: &[char], name: &[char], rows: &[Row]) -> Option<Vec<(Tex
             let duplicate = re(&format!(r"(?m)^( +)(\w+\([^;\n]*), {pointer}, {pointer}\);$"), 0);
             let dups = duplicate.find_all(tail0).len();
             if occurrences != reloads + 2 + dups
-                || re(&format!(r"(?:&\s*{pointer}\b|\b{pointer}\s*=)"), 0).search(&blank(tail0), 0).is_some() { continue; }
+                || re(&format!(r"(?:(?&)\s*{pointer}\b|\b{pointer}\s*=)"), 0).search(&blank(tail0), 0).is_some() { continue; }
             let (member, local, padding) = ("spillPointer", "spillArgument", "spillPadding");
             if [member, local, padding].iter().any(|w| has_word(w, &clean)) { continue; }
             let access = format!("{obj}.{member}");
@@ -120,7 +120,7 @@ pub fn variants(source: &[char], name: &[char], rows: &[Row]) -> Option<Vec<(Tex
             let carriers = re(&format!(r"(?m)^{indent}void \*(\w+) = {obj}\.\w+;"), 0);
             for carrier in carriers.find_all(&clean[..start]) {
                 let var = st(grp(&clean, &carrier, 1).unwrap());
-                if re(&format!(r"&\s*{var}\b"), 0).search(&clean, 0).is_some() { continue; }
+                if re(&format!(r"(?&)\s*{var}\b"), 0).search(&clean, 0).is_some() { continue; }
                 let Some(next_use) = re(&format!(r"\b{var}\b"), 0).search(&blank(&tail), 0) else { continue };
                 let nu = next_use[0].unwrap();
                 let line_start = tail[..nu].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);

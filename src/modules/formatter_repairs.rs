@@ -141,7 +141,7 @@ pub fn variants(source: &[char], name: &[char], bundles: bool) -> Vec<(Text, Tex
     for hit in place.find_all(body) {
         let h1 = group(body, &hit, 1);
         let e1 = g(&escape(h1));
-        if !scalar.contains(h1) || re(&format!(r"&\s*{e1}\b")).search(body, 0).is_some() || re(&format!(r"\b{e1}\b")).search(group(body, &hit, 3), 0).is_some() { continue; }
+        if !scalar.contains(h1) || re(&format!(r"(?&)\s*{e1}\b")).search(body, 0).is_some() || re(&format!(r"\b{e1}\b")).search(group(body, &hit, 3), 0).is_some() { continue; }
         let (a, b) = (opening + hit[0].unwrap(), opening + hit[1].unwrap());
         let (s3, e3) = span(&hit, 3);
         let mut mid = source[opening + s3..opening + e3].to_vec();
@@ -179,7 +179,7 @@ pub fn variants(source: &[char], name: &[char], bundles: bool) -> Vec<(Text, Tex
     for hit in re(&format!(r"\b({ID})\s*=\s*[01];\s*({ID})\s*=\s*[01];")).find_all(body) {
         let (h1, h2) = (group(body, &hit, 1), group(body, &hit, 2));
         if h1 == h2 || !ordinary.contains(h1) || !ordinary.contains(h2) { continue; }
-        if [h1, h2].iter().any(|n| re(&format!(r"&\s*{}\b", g(&escape(n)))).search(body, 0).is_some()) { continue; }
+        if [h1, h2].iter().any(|n| re(&format!(r"(?&)\s*{}\b", g(&escape(n)))).search(body, 0).is_some()) { continue; }
         let (a, b) = (opening + hit[0].unwrap(), opening + hit[1].unwrap());
         let t = &source[a..b];
         let semi = t.iter().position(|&c| c == ';').unwrap();

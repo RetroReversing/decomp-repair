@@ -185,7 +185,7 @@ pub fn address_variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     if arrays.is_empty() {
         return vec![];
     }
-    let assignments = re_m(&format!(r"^[ \t]*({IDENT})\s*=\s*(&\s*({IDENT}))\s*\["));
+    let assignments = re_m(&format!(r"^[ \t]*({IDENT})\s*=\s*((?&)\s*({IDENT}))\s*\["));
     let mut out = vec![];
     for m in finditer(&assignments, clean, part.opening + 1, part.end.saturating_sub(1)) {
         let (dest, base) = (group(clean, &m, 1), group(clean, &m, 3));

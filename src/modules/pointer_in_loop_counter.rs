@@ -68,7 +68,7 @@ pub fn variants(source: &[char], name: &[char], arch: &[char]) -> Result<Vec<(St
         }
         let uses = mentions(pointer, declaration);
         let pv = esc(pointer);
-        if uses.len() < 2 || re(&format!(r"&\s*{pv}\b")).search(slice(&clean, brace, end), 0).is_some() {
+        if uses.len() < 2 || re(&format!(r"(?&)\s*{pv}\b")).search(slice(&clean, brace, end), 0).is_some() {
             continue;
         }
         let assign_re = re(&format!(r"{pv}[ \t]*=(?!=)[ \t]*([^;{{}}]+);"));

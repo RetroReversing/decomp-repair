@@ -81,7 +81,7 @@ fn assigned_rx(name: &str) -> Regex {
 }
 
 fn reads(name: &str, text: &[char]) -> usize {
-    let taken = re(&format!(r"&\s*{name}\b")).search(text, 0).is_some();
+    let taken = re(&format!(r"(?&)\s*{name}\b")).search(text, 0).is_some();
     if assigned_rx(name).match_at(text, 0).is_some() || taken {
         return 0;
     }
@@ -123,7 +123,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             if !used.contains(glob) || used.contains(&held) {
                 continue;
             }
-            let amp = re(&format!(r"&\s*{gs}\b"));
+            let amp = re(&format!(r"(?&)\s*{gs}\b"));
             let asg = assigned_rx(&gs);
             if run.iter().any(|item| asg.match_at(&item.text, 0).is_some() || amp.search(&item.text, 0).is_some()) {
                 continue;

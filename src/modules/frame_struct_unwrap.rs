@@ -166,12 +166,12 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let Some(mem) = members(g(text, &hit, 2).unwrap()) else { return Some(vec![]) };
     let rest = join(&[&text[..hs], &text[he..]]);
     let ve = escape(&var);
-    if rx(&[&cs(r"&\s*"), &ve, &cs(r"\b(?!\s*\.)")], 0).search(&rest, 0).is_some() {
+    if rx(&[&cs(r"(?&)\s*"), &ve, &cs(r"\b(?!\s*\.)")], 0).search(&rest, 0).is_some() {
         return Some(vec![]);
     }
     let mut used: Vec<Text> = vec![];
     let mut taken: Vec<Text> = vec![];
-    for u in rx(&[&cs(r"(&\s*)?\b"), &ve, &cs(&format!(r"\s*\.\s*({ID})"))], 0).find_all(&rest) {
+    for u in rx(&[&cs(r"((?&)\s*)?\b"), &ve, &cs(&format!(r"\s*\.\s*({ID})"))], 0).find_all(&rest) {
         let f = g(&rest, &u, 2).unwrap().to_vec();
         if !mem.iter().any(|m| m.1 == f) {
             return Some(vec![]);

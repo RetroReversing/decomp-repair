@@ -73,7 +73,7 @@ fn edits(source: &[char], name: &[char], types: &[(Text, &'static str)]) -> Resu
         if decl.search(&clean, 0).is_none() { continue; }
         let prefix = &clean[..span.1.min(clean.len())];
         let at_re = re(&format!(r"(?<![\w.>]){e}\s*(?=\[)"));
-        let amp = re(r"(?<!&)&\s*$");
+        let amp = re(r"(?&)\s*$");
         let follow = re(r"\s*(?:\+\+|--|\[|\.|->)");
         for hit in at_re.find_all(prefix) {
             let (hs, he) = (hit[0].unwrap(), hit[1].unwrap());

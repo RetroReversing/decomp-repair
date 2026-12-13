@@ -70,7 +70,7 @@ fn byte_terms(inner: &[char], cast: Option<&[char]>, temps: &Temps, at: usize, d
     }
     let (mut tables, mut column): (Vec<Text>, Vec<Text>) = (vec![], vec![]);
     let mut rest: Vec<Terms> = vec![];
-    let sym = format!(r"(&)?\s*({SYMBOL})");
+    let sym = format!(r"((?&))?\s*({SYMBOL})");
     let stray = re(r"[=,;?{}]|&&|\|\|");
     for part in split(strip(inner), "+") {
         let bare: Text = if wrapped(&part) { strip(&part[1..part.len() - 1]).to_vec() } else { part.clone() };

@@ -104,7 +104,7 @@ fn type_of(clean: &[char], ident: &[char]) -> Option<&'static str> {
 
 fn assigned(t: &[char], ident: &[char]) -> bool {
     let v = esc(ident);
-    re(&format!(r"(?<![\w.>]){v}\s*(?:=(?!=)|[-+*/|&^%]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{v}\b|&\s*{v}\b")).search(t, 0).is_some()
+    re(&format!(r"(?<![\w.>]){v}\s*(?:=(?!=)|[-+*/|&^%]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{v}\b|(?&)\s*{v}\b")).search(t, 0).is_some()
 }
 
 /// `_line(source, start, end)`.
@@ -266,13 +266,13 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         let mre = re(&mention);
         if mre.search(&rest, 0).is_some()
             || re(&format!(r"{mention}\s*(?:=(?!=)|[-+*/|&^]=|\+\+|--)")).search(inner, 0).is_some()
-            || re(&format!(r"&\s*{}\b", esc(offset))).search(inner, 0).is_some()
+            || re(&format!(r"(?&)\s*{}\b", esc(offset))).search(inner, 0).is_some()
         {
             continue;
         }
         let cv = esc(counter);
         if re(&format!(r"(?<![\w.>]){cv}\b\s*(?:=(?!=)|[-+*/|&^]=|\+\+|--)")).search(inner, 0).is_some()
-            || re(&format!(r"(?:\+\+|--)\s*{cv}\b|&\s*{cv}\b")).search(inner, 0).is_some()
+            || re(&format!(r"(?:\+\+|--)\s*{cv}\b|(?&)\s*{cv}\b")).search(inner, 0).is_some()
         {
             continue;
         }

@@ -112,7 +112,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], flags: &[Text], he
             continue;
         }
         let f = esc(floating);
-        if re(&format!(r"&\s*{f}\b|(?:\+\+|--)\s*{f}\b|\b{f}\s*(?:\+\+|--)")).search(body, 0).is_some()
+        if re(&format!(r"(?&)\s*{f}\b|(?:\+\+|--)\s*{f}\b|\b{f}\s*(?:\+\+|--)")).search(body, 0).is_some()
             || re(&format!(r"\b(?!(?:if|while|for|switch|sizeof)\b){ident}\s*\([^;{{}}]*\b{f}\b")).search(body, 0).is_some()
         {
             continue;
@@ -195,7 +195,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], flags: &[Text], he
             let stop = block_end + store[1].unwrap();
             for carrier in &ints {
                 let c = esc(carrier);
-                if re(&format!(r"\b{c}\b")).search(slice(&part.clean, stop, part.end), 0).is_some() || re(&format!(r"&\s*{c}\b")).search(body, 0).is_some() {
+                if re(&format!(r"\b{c}\b")).search(slice(&part.clean, stop, part.end), 0).is_some() || re(&format!(r"(?&)\s*{c}\b")).search(body, 0).is_some() {
                     continue;
                 }
                 if re_m(&format!(r"^\s*#\s*(?:define|undef)\s+(?:{c}|{f}|{})\b", esc(&out))).search(&context, 0).is_some() {

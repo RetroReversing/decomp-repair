@@ -121,7 +121,7 @@ fn candidates(source: &[char], name: &[char]) -> Option<(View, Vec<Cand>)> {
             continue;
         }
         let xe = esc(x);
-        if re(&format!(r"(?<![\w.>]){xe}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).find_all(body).len() != 1 || re(&format!(r"&\s*{xe}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?<![\w.>]){xe}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).find_all(body).len() != 1 || re(&format!(r"(?&)\s*{xe}\b")).search(body, 0).is_some() {
             continue;
         }
         let Some((then_open, then_close, else_open, else_close, cond_start, cond_end)) = two_arm_if(&clean, hit[1].unwrap(), part.end) else { continue };
@@ -141,7 +141,7 @@ fn candidates(source: &[char], name: &[char]) -> Option<(View, Vec<Cand>)> {
         let span = slice(&clean, hit[1].unwrap(), (else_close + 1) as usize);
         if names.iter().any(|w| {
             let we = esc(w);
-            re(&format!(r"(?<![\w.>]){we}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+\s*{we}|{we}\s*\+\+|&\s*{we}\b")).search(span, 0).is_some()
+            re(&format!(r"(?<![\w.>]){we}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+\s*{we}|{we}\s*\+\+|(?&)\s*{we}\b")).search(span, 0).is_some()
         }) {
             continue;
         }

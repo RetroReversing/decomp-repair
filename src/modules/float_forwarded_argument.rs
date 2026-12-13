@@ -74,7 +74,7 @@ fn candidate(part: &View, source: &[char], rows: &[Text], arena: &Arena, branch:
     let body = part.body();
     for name in [p1, s3] {
         let n = st(name);
-        if re_m(&format!(r"^[ \t]*{FLOAT}\s+{n}\s*;")).find_all(body).len() != 1 || re(&format!(r"&\s*\(*\s*{n}\b")).search(body, 0).is_some() {
+        if re_m(&format!(r"^[ \t]*{FLOAT}\s+{n}\s*;")).find_all(body).len() != 1 || re(&format!(r"(?&)\s*\(*\s*{n}\b")).search(body, 0).is_some() {
             return None;
         }
     }

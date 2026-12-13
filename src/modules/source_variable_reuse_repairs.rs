@@ -85,7 +85,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
             continue;
         }
         let after = slice(&clean, h1, end);
-        if mentions(after, &var) || re(&format!(r"&\s*{}\b", esc(&var))).search(body, 0).is_some() {
+        if mentions(after, &var) || re(&format!(r"(?&)\s*{}\b", esc(&var))).search(body, 0).is_some() {
             continue;
         }
         let bend = block_end(&clean, h1, end);

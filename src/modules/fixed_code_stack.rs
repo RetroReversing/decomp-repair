@@ -30,13 +30,13 @@ fn body_pattern() -> String {
     p += &format!(r"(?P<lit_slot>{IDENT}) = (?:\(char \*\))?&(?P=state) \+ (?P<lit_bits>{NUMBER}); ");
     p += r"M2C_FIELD\(&(?P=state), s32 \*, (?P=lit_bits)\) = 7; ";
     p += &format!(r"(?P<lit_result>{IDENT}) = {BUILDER}\(&sp20\[0\], 0x120, 0x101, &(?P<lit_len>{IDENT}), ");
-    p += &format!(r"&(?P<lit_extra>{IDENT}), (?P=lit_slot) - 8, (?P=lit_slot)\); (?P<status>{IDENT}) = (?P=lit_result); ");
+    p += &format!(r"(?&)(?P<lit_extra>{IDENT}), (?P=lit_slot) - 8, (?P=lit_slot)\); (?P<status>{IDENT}) = (?P=lit_result); ");
     p += r"if \((?P=status) != 0\) { M2C_FIELD\((?P=lit_slot), s32 \*, -8\) = 0; return (?P=lit_result); } ";
     p += &format!(r"(?P<fifth>{IDENT}) = &sp20\[0\]; do {{ \*(?P=fifth) = 5; (?P=status) \+= 1; (?P=fifth) \+= 4; }} ");
     p += &format!(r"while \((?P=status) < 0x1E\); (?P<dist_slot>{IDENT}) = (?:\(char \*\))?&(?P=state) \+ (?P<dist_bits>{NUMBER}); ");
     p += r"M2C_FIELD\(&(?P=state), s32 \*, (?P=dist_bits)\) = 5; ";
     p += &format!(r"(?P<dist_result>{IDENT}) = {BUILDER}\(&sp20\[0\], 0x1E, 0, &(?P<dist_len>{IDENT}), ");
-    p += &format!(r"&(?P<dist_extra>{IDENT}), (?P=dist_slot) - 8, (?P=dist_slot)\); ");
+    p += &format!(r"(?&)(?P<dist_extra>{IDENT}), (?P=dist_slot) - 8, (?P=dist_slot)\); ");
     p += r"if \((?P=dist_result) >= 2\) { huft_free\(M2C_FIELD\(&(?P=state), s32 \*, (?P=lit)\)\); ";
     p += &format!(r"M2C_FIELD\(&(?P=state), s32 \*, (?P=lit)\) = 0; return (?P=dist_result); }} goto (?P<done>{IDENT}); }} ");
     p += &format!(r"(?P=done): return inflate_codes\(M2C_FIELD\(&(?P=state), s32 \*, (?P=lit)\), ");

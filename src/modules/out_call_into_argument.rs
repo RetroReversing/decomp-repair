@@ -74,7 +74,7 @@ fn out_call(clean: &[char], span: Span) -> R<Option<Text>> {
         return Ok(None);
     }
     let a = slice(clean, arguments[0].0, arguments[0].1);
-    let first = super::wave3_m_util::fullmatch(&[&cs(&format!(r"\s*&\s*({IDENT})\s*"))], 0, a);
+    let first = super::wave3_m_util::fullmatch(&[&cs(&format!(r"\s*(?&)\s*({IDENT})\s*"))], 0, a);
     Ok(first.map(|f| grp(a, &f, 1).unwrap().to_vec()))
 }
 

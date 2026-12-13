@@ -25,7 +25,7 @@ fn barred() -> crate::pyre::Regex {
 fn pointers(source: &[char], name: &[char]) -> Vec<Text> {
     let Some(part) = view(source, name) else { return vec![] };
     let body = slice(&part.clean, part.opening, part.end);
-    let address = re(&format!(r"(?<![\w.>*])({IDENT})\s*=\s*(&\s*{IDENT}(?:\s*\[\s*0\s*\])?|{IDENT})\s*;"));
+    let address = re(&format!(r"(?<![\w.>*])({IDENT})\s*=\s*((?&)\s*{IDENT}(?:\s*\[\s*0\s*\])?|{IDENT})\s*;"));
     let mut found: Vec<(Text, Vec<Text>)> = vec![];
     for m in finditer(&address, body, 0, body.len()) {
         let n = group(body, &m, 1).to_vec();
@@ -108,7 +108,7 @@ fn guard(source: &[char], name: &[char]) -> Option<Guard> {
             continue;
         }
         let assign = format!(
-            r"(?:\b{ge}|\]|->\s*\w+)\s*(?:[-+*/&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{ge}\b|\b{ge}\s*(?:\+\+|--)|(?<!&)&\s*{ge}\b|(?:^|[;{{}}])\s*\*"
+            r"(?:\b{ge}|\]|->\s*\w+)\s*(?:[-+*/&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{ge}\b|\b{ge}\s*(?:\+\+|--)|(?&)\s*{ge}\b|(?:^|[;{{}}])\s*\*"
         );
         if re(&assign).search(body, 0).is_some() {
             continue;

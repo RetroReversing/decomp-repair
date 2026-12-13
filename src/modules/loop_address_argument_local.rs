@@ -124,7 +124,7 @@ fn element_type(source: &[char], array: &[char]) -> Text {
 
 fn argument(array: &[char]) -> Regex {
     let a = s(array);
-    re(&format!(r"(?<=[(,])(\s*)(\(\s*{I}\s*\*\s*\)\s*)?(?:\(\s*&\s*{a}\s*\)|&\s*{a}\b)(?=\s*[,)])"), 0)
+    re(&format!(r"(?<=[(,])(\s*)(\(\s*{I}\s*\*\s*\)\s*)?(?:\(\s*&\s*{a}\s*\)|(?&)\s*{a}\b)(?=\s*[,)])"), 0)
 }
 
 /// `_call_slot`: `(callee, argument index)` of the call whose argument list holds position `at`.
@@ -185,7 +185,7 @@ fn plan_loop(source: &[char], clean: &[char], loop_at: usize, body_start: usize,
     if siblings.is_some() && re(r"\bdo\s*\{", 0).search(body, 0).is_some() {
         return plans;
     }
-    let arrays: BTreeSet<Text> = re(&format!(r"&\s*\(?\s*({I})\b"), 0).find_all(body).iter().map(|m| gt(body, m, 1).to_vec()).collect();
+    let arrays: BTreeSet<Text> = re(&format!(r"(?&)\s*\(?\s*({I})\b"), 0).find_all(body).iter().map(|m| gt(body, m, 1).to_vec()).collect();
     for array in arrays {
         let hits: Vec<Hit> = argument(&array)
             .find_all(body)

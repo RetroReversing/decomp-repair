@@ -98,7 +98,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             let w = re(&format!(
                 r"(?<![\w.>]){c}\s*(?:[-+*/|&^%]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{c}\b|(?<![\w.>]){c}\s*(?:\+\+|--)"
             ));
-            let addr = re(&format!(r"&\s*{c}\b"));
+            let addr = re(&format!(r"(?&)\s*{c}\b"));
             if w.search(rest, 0).is_some() || addr.search(&clean[part.opening..part.end], 0).is_some() { continue; }
             let mut rep = cs("if (");
             rep.extend_from_slice(&counter);

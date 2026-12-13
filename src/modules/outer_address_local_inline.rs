@@ -77,7 +77,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             continue;
         }
         let assignment = re(&format!(
-            r"(?m)^[ \t]*{local_esc}\s*=\s*(&\s*([A-Za-z_]\w*)\s*->\s*[A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*)\s*;[ \t]*\n?"
+            r"(?m)^[ \t]*{local_esc}\s*=\s*((?&)\s*([A-Za-z_]\w*)\s*->\s*[A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*)\s*;[ \t]*\n?"
         ));
         let Some(a) = finditer(&assignment, clean, decl_end, hi).into_iter().next() else { continue };
         let (a_start, a_end) = (a[0].unwrap(), a[1].unwrap());
@@ -102,7 +102,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
         let base_esc = st(&escape(&cs(&base)));
         let base_write = re(&format!(
-            r"(?<![\w.>]){base_esc}\s*(?:\+\+|--|(?:<<|>>|[-+*/%&|^])?=(?!=))|(?:\+\+|--)\s*{base_esc}\b|&\s*{base_esc}\b"
+            r"(?<![\w.>]){base_esc}\s*(?:\+\+|--|(?:<<|>>|[-+*/%&|^])?=(?!=))|(?:\+\+|--)\s*{base_esc}\b|(?&)\s*{base_esc}\b"
         ));
         if finditer(&base_write, clean, a_end, hi).into_iter().next().is_some() {
             continue;

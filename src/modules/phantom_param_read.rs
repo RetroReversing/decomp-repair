@@ -56,7 +56,7 @@ fn phantoms(part: &View) -> Vec<(Text, Text, (usize, usize))> {
         let rest = slice(&part.clean, part.opening + m[1].unwrap(), part.end);
         let reads = re(&format!(r"(?<![\w.>]){n}\b")).search(rest, 0).is_some();
         let writes = re(&format!(
-            r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|&\s*{n}\b|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|\b{n}\s*\["
+            r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?&)\s*{n}\b|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|\b{n}\s*\["
         ))
         .search(rest, 0)
         .is_some();

@@ -172,7 +172,7 @@ pub fn variants(source: &[char], name: &[char], rows: &dyn Fn() -> Result<Vec<[T
             continue;
         }
         if re(&format!(r"\bvoid\s*\*\s*{er}\s*;")).search(prefix, 0).is_none()
-            || re(&format!(r"(?<!&)\&(?!&)\s*\(*\s*{er}\b")).search(body, 0).is_some()
+            || re(&format!(r"(?&)\s*\(*\s*{er}\b")).search(body, 0).is_some()
         {
             continue;
         }

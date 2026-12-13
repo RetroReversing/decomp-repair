@@ -435,7 +435,7 @@ fn scaffolding(mut text: Text, unwrap: bool) -> Raise<Text> {
 fn read_before_set(text: Text) -> Text {
     let statement = re(&format!(r"^(?P<indent>[ \t]*)(?P<lhs>{IDENT})\s*=(?!=)(?P<rhs>[^;{{}}]*);[ \t]*\n"), MULTILINE);
     let heads_re = re(r"^\S[^\n]*\{[ \t]*$", MULTILINE);
-    let addr = re(r"&\s*[A-Za-z_]", 0);
+    let addr = re(r"(?&)\s*[A-Za-z_]", 0);
     for first in statement.find_all(&text) {
         let second = match statement.match_at(&text, first[1].unwrap()) {
             Some(s) => s,

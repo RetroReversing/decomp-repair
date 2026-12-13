@@ -25,7 +25,7 @@ fn re_keyword() -> &'static Regex {
 fn re_after() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     let value = format!(
-        r"(?:\(\s*(?:(?:unsigned|signed|struct)\s+)*{IDENT}\s*\**\s*\)\s*)?&?\s*(?:{IDENT}(?:\s*(?:\.|->)\s*{IDENT}|\s*\[\s*(?:{NUMBER})\s*\])*|-?\s*(?:{NUMBER}))"
+        r"(?:\(\s*(?:(?:unsigned|signed|struct)\s+)*{IDENT}\s*\**\s*\)\s*)?(?&)?\s*(?:{IDENT}(?:\s*(?:\.|->)\s*{IDENT}|\s*\[\s*(?:{NUMBER})\s*\])*|-?\s*(?:{NUMBER}))"
     );
     R.get_or_init(|| re(&format!(r"\s*return\b\s*(?P<e>{value})?\s*;")))
 }

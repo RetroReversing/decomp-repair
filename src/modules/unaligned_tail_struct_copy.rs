@@ -180,7 +180,7 @@ fn uses(clean: &[char], opening: usize, end: usize, name: &[char], skip: &[(usiz
 
 fn written(clean: &[char], opening: usize, end: usize, use_pos: usize, name: &[char]) -> bool {
     let post_re = re(r"\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)");
-    let pre_re = re(r"(?:(?<!&)&|\+\+|--)\s*$");
+    let pre_re = re(r"(?:(?&)|\+\+|--)\s*$");
     post_re.match_at(&clean[..end], use_pos + name.len()).is_some()
         || pre_re.search(&clean[opening..use_pos], 0).is_some()
 }
@@ -206,7 +206,7 @@ fn rewrite(source: &[char], clean: &[char], opening: usize, end: usize, run: &[P
     let mut edits: Vec<Edit> = Vec::new();
     let mut skip0 = copies.clone();
     skip0.push((declared[0].0, declared[0].1));
-    let addr_re = re(r"(?<!&)&\s*$");
+    let addr_re = re(r"(?&)\s*$");
     let arith_re = re(r"\s*(?:\+(?![+=])|-(?![-=>]))");
     for use_pos in uses(clean, opening, end, first, &skip0) {
         let address = addr_re.search(&clean[opening..use_pos], 0)?;

@@ -43,7 +43,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[Row], a
     let arg = group(before, &sig, 1).to_vec();
     let a = e(&arg);
     let body = part.body();
-    if re(&format!(r"&\s*{a}\b|(?:\+\+|--)\s*{a}\b|\b{a}\s*(?:[+*/&|^-]?=(?!=)|\+\+|--)")).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*{a}\b|(?:\+\+|--)\s*{a}\b|\b{a}\s*(?:[+*/&|^-]?=(?!=)|\+\+|--)")).search(body, 0).is_some() {
         return none;
     }
     let mut ctx = source.to_vec();

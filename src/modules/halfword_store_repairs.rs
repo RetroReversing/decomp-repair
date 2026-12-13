@@ -44,7 +44,7 @@ fn defined_names(context: &[char]) -> Vec<Text> {
 }
 
 fn address_taken(body: &[char], name: &[char]) -> bool {
-    re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{}\b", esc(name))).search(body, 0).is_some()
+    re(&format!(r"(?&)\s*\(*\s*{}\b", esc(name))).search(body, 0).is_some()
 }
 
 /// `sites(source, name, header='', arch=None)`.

@@ -149,7 +149,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let region = slice(clean, lo, hi);
     let mut survivors: Vec<(Text, Text)> = locals
         .into_iter()
-        .filter(|(_, n)| !macro_names.contains(n) && re(&format!(r"&\s*{}\b", esc(n))).search(region, 0).is_none())
+        .filter(|(_, n)| !macro_names.contains(n) && re(&format!(r"(?&)\s*{}\b", esc(n))).search(region, 0).is_none())
         .collect();
     let lps = loops(clean, lo, hi);
     let uses = |n: &Text| word(n).find_all(region).len();
@@ -184,7 +184,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 return;
             }
             let Some(closing) = close_at(clean, opening, '{', '}') else { return };
-            if macro_names.contains(&var) || re(&format!(r"&\s*{}\b", esc(&var))).search(slice(clean, opening, closing), 0).is_some() {
+            if macro_names.contains(&var) || re(&format!(r"(?&)\s*{}\b", esc(&var))).search(slice(clean, opening, closing), 0).is_some() {
                 return;
             }
             let ttype = squash(group(clean, temp, 2));

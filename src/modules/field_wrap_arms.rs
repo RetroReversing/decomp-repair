@@ -111,7 +111,7 @@ fn dead_after(part: &View, names: &[Text], start: usize, end: usize) -> bool {
         if finditer(&declared, clean, part.opening, part.end).is_empty() {
             return false;
         }
-        if re(&format!(r"&\s*{n}\b")).search(region, 0).is_some() {
+        if re(&format!(r"(?&)\s*{n}\b")).search(region, 0).is_some() {
             return false;
         }
         if let Some(first) = body.first() {

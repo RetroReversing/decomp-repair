@@ -57,7 +57,7 @@ fn sites(clean: &[char], opening: usize, end: usize) -> Option<Vec<Site>> {
     for m in finditer(&assignment, clean, opening, end) {
         let x = grp(clean, &m, 2).unwrap().to_vec();
         let Some(xt) = ty_of(&x) else { continue };
-        if re(&format!(r"&\s*{}\b", esc(&x))).search(region, 0).is_some() {
+        if re(&format!(r"(?&)\s*{}\b", esc(&x))).search(region, 0).is_some() {
             continue;
         }
         let (start, after) = (m[4].unwrap(), m[1].unwrap());
@@ -78,7 +78,7 @@ fn sites(clean: &[char], opening: usize, end: usize) -> Option<Vec<Site>> {
                 continue;
             }
             seen.push(y.clone());
-            if y == x || ty_of(&y) != Some(xt.clone()) || re(&format!(r"&\s*{}\b", esc(&y))).search(region, 0).is_some() {
+            if y == x || ty_of(&y) != Some(xt.clone()) || re(&format!(r"(?&)\s*{}\b", esc(&y))).search(region, 0).is_some() {
                 continue;
             }
             if !uses(clean, &y, after, stop).is_empty() || uses(clean, &x, after, stop).is_empty() {

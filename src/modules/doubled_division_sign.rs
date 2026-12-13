@@ -81,7 +81,7 @@ fn number(divisor: &[char]) -> Result<u128, Ni> {
 fn assigned_once(body: &[char], name: &[char]) -> bool {
     let n = esc(name);
     re(&format!(
-        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|&\s*{n}\b(?!\s*[.\[])"
+        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|(?&)\s*{n}\b(?!\s*[.\[])"
     ))
     .find_all(body)
     .len()

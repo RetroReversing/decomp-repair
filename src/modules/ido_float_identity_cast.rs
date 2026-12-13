@@ -86,7 +86,7 @@ fn find_float_one_inits(clean: &[char], body_start: usize, body_end: usize) -> V
     // Filter out locals that are reassigned or address-taken.
     out.into_iter()
         .filter(|init| {
-            let addr = re(&format!(r"&\s*{}\b", init.var));
+            let addr = re(&format!(r"(?&)\s*{}\b", init.var));
             if addr.search(body, 0).is_some() {
                 return false;
             }

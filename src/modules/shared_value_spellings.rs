@@ -26,7 +26,7 @@ fn mention(name: &[char]) -> Regex { rx(&[&cs(r"(?<![\w.>])"), &escape(name), &c
 fn written(name: &[char], text: &[char]) -> bool {
     let e = sx(&escape(name));
     rx(&[&cs(&format!(r"(?<![\w.>]){e}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)"))], 0).search(text, 0).is_some()
-        || rx(&[&cs(&format!(r"(?:\+\+|--)\s*{e}\b|\b{e}\s*(?:\+\+|--)|&\s*{e}\b"))], 0).search(text, 0).is_some()
+        || rx(&[&cs(&format!(r"(?:\+\+|--)\s*{e}\b|\b{e}\s*(?:\+\+|--)|(?&)\s*{e}\b"))], 0).search(text, 0).is_some()
 }
 
 fn declaration(var: &[char]) -> Regex {
@@ -46,7 +46,7 @@ fn products(source: &[char], name: &[char]) -> Vec<Site> {
         if var == e || declaration(var).search(body, 0).is_none() { continue; }
         let ev = sx(&escape(var));
         let sets = rx(&[&cs(&format!(r"(?<![\w.>]){ev}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)"))], 0).find_all(body).len();
-        if sets != 1 || rx(&[&cs(&format!(r"&\s*{ev}\b"))], 0).search(body, 0).is_some() { continue; }
+        if sets != 1 || rx(&[&cs(&format!(r"(?&)\s*{ev}\b"))], 0).search(body, 0).is_some() { continue; }
         let (hs, he) = span(&hit, 0);
         let uses: Vec<usize> = finditer(&mention(var), &clean, he, sp.1).iter().map(|c| c[0].unwrap()).collect();
         let Some(&lastu) = uses.last() else { continue };

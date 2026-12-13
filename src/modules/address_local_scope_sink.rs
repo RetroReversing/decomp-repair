@@ -31,7 +31,7 @@ fn changed(rest: &[char], local: &str) -> bool {
     let name = format!(r"(?<![\w.>]){local}\b");
     re_of(format!(r"(?:^|[;{{}}(),])\s*{name}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)"), 0).search(rest, 0).is_some()
         || re_of(format!(r"(?:\+\+|--)\s*{name}(?!\s*(?:\[|\.|->))|{name}\s*(?:\+\+|--)"), 0).search(rest, 0).is_some()
-        || re_of(format!(r"(?<![&\w)\]])\s*&\s*{name}(?!\s*(?:\[|\.|->))"), 0).search(rest, 0).is_some()
+        || re_of(format!(r"(?&)\s*{name}(?!\s*(?:\[|\.|->))"), 0).search(rest, 0).is_some()
 }
 
 /// `_holding`: opening braces of the blocks inside `home` that hold every use, innermost first.

@@ -39,7 +39,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         let inside = slice(clean, opening + 1, end - 1);
         let word = re(&format!(r"\b{v}\b"));
         if word.find_all(inside).len() < 2
-            || re(&format!(r"&\s*{v}\b|\b(?:goto|return)\b|\b{IDENT}\s*:(?!:)")).search(inside, 0).is_some() { continue; }
+            || re(&format!(r"(?&)\s*{v}\b|\b(?:goto|return)\b|\b{IDENT}\s*:(?!:)")).search(inside, 0).is_some() { continue; }
         if word.search(slice(clean, end, part.end), 0).is_some() { continue; }
         let before = slice(clean, part.opening + 1, hs);
         let assign = re(r"\s*=(?!=)");

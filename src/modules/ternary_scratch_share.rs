@@ -65,7 +65,7 @@ fn pairs(clean: &[char], low: usize, end: usize, declared: &[Text]) -> Vec<Pair>
         }
         let use_text = grp(clean, &m, 4).unwrap();
         let uses = word.find_all(use_text);
-        if uses.len() != 1 || re(&format!(r"&\s*{}\b", esc(x))).search(slice(clean, low, end), 0).is_some() {
+        if uses.len() != 1 || re(&format!(r"(?&)\s*{}\b", esc(x))).search(slice(clean, low, end), 0).is_some() {
             continue;
         }
         let writes = names(clean, x, low, end).into_iter().filter(|&(_, e)| assign.match_at(slice_from(clean, e), 0).is_some()).count();

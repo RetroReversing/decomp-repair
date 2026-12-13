@@ -259,7 +259,7 @@ fn counter_variants(source: &[char], name: &[char]) -> Result<Vec<(&'static str,
         let num = |t: &[char]| st(t).parse::<i64>().unwrap();
         if variable == idx
             || re(&format!(r"\b(?:unsigned(?:\s+int)?|int|u32|s32)\s+{}\s*;", esc(&idx))).search(clean, 0).is_none()
-            || re(&format!(r"&\s*(?:\(\s*)*{}\b", esc(&idx))).search(body_all, 0).is_some()
+            || re(&format!(r"(?&)\s*(?:\(\s*)*{}\b", esc(&idx))).search(body_all, 0).is_some()
             || num(&bound_v) * num(&stride_v) > 2147483647
         {
             continue;

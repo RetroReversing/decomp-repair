@@ -72,13 +72,13 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char]) -
         if re(r"\balEvtqPostEvent\s*\([^;{}]*&\s*sp20\b[^;{}]*\)").find_all(part.body()).len() != 4 {
             continue;
         }
-        if re(r"&\s*sp20\b").find_all(part.body()).len() != 4 {
+        if re(r"(?&)\s*sp20\b").find_all(part.body()).len() != 4 {
             continue;
         }
         let (decl_start, decl_end) = declarations[0];
         let clean_slice = &part.clean[part.opening..part.end];
         let sp20_re = re(r"\bsp20\b");
-        let addr_end_re = re(r"&\s*$");
+        let addr_end_re = re(r"(?&)\s*$");
         let assign_lit_re = re(r"\s*=\s*(?:0[xX][0-9a-fA-F]+|\d+)\s*;");
         let bad_sp20 = sp20_re.find_all(clean_slice).into_iter().any(|r| {
             let rs = part.opening + r[0].unwrap();

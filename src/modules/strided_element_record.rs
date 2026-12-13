@@ -158,7 +158,7 @@ fn sum_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
         re(&format!(
-            r"\(\s*\(\s*(?:char|s8|u8)\s*\*\s*\)\s*(?:\(\s*&\s*(?P<a>{IDENT})\s*\)|&\s*(?P<b>{IDENT}))\s*\+\s*(?P<index>{IDENT})\s*\*\s*(?P<stride>{NUMBER})\s*\)"
+            r"\(\s*\(\s*(?:char|s8|u8)\s*\*\s*\)\s*(?:\(\s*&\s*(?P<a>{IDENT})\s*\)|(?&)\s*(?P<b>{IDENT}))\s*\+\s*(?P<index>{IDENT})\s*\*\s*(?P<stride>{NUMBER})\s*\)"
         ))
     })
 }
@@ -167,7 +167,7 @@ fn sum_full_re() -> &'static Regex {
     R.get_or_init(|| {
         fm(
             &format!(
-                r"\(\s*\(\s*(?:char|s8|u8)\s*\*\s*\)\s*(?:\(\s*&\s*(?P<a>{IDENT})\s*\)|&\s*(?P<b>{IDENT}))\s*\+\s*(?P<index>{IDENT})\s*\*\s*(?P<stride>{NUMBER})\s*\)"
+                r"\(\s*\(\s*(?:char|s8|u8)\s*\*\s*\)\s*(?:\(\s*&\s*(?P<a>{IDENT})\s*\)|(?&)\s*(?P<b>{IDENT}))\s*\+\s*(?P<index>{IDENT})\s*\*\s*(?P<stride>{NUMBER})\s*\)"
             ),
             0,
         )

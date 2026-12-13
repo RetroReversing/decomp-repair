@@ -11,7 +11,7 @@ const FIELD: &str = "M2C_FIELD";
 
 fn plain(expression: &[char]) -> bool {
     let stripped = super::wave3_m_util::sub(&re(&format!(r"\b{FIELD}\b")), &[], expression, 0);
-    if re(r"\+\+|--|\w\s*\(|(?<![=!<>])=(?!=)|(?<!&)&(?![&\s\d(])").search(&stripped, 0).is_some() {
+    if re(r"\+\+|--|\w\s*\(|(?<![=!<>])=(?!=)|(?&)(?![\s\d(])").search(&stripped, 0).is_some() {
         return false;
     }
     fullmatch(&[&cs(r"[\w\s()+\-*/%&|^~<>!,.\[\]]+")], 0, expression).is_some()

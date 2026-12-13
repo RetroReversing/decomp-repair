@@ -166,7 +166,7 @@ fn field_store(source: &[char], name: &[char], rows: &[Row]) -> Option<Option<Te
             && w == integer(group(t(store), &write, 1))?
             && d != w
             && re_m(&format!(r"^\s*u8\s+{local}\s*;")).search(before, 0).is_some()
-            && re(&format!(r"&\s*{local}\b")).search(before, 0).is_none()
+            && re(&format!(r"(?&)\s*{local}\b")).search(before, 0).is_none()
             && re(&format!(r"\b{local}\b")).search(after, 0).is_none()
         {
             let (a, b) = (m[4].unwrap(), m[5].unwrap());

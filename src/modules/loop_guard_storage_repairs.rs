@@ -114,7 +114,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char]) -
                     continue;
                 }
                 let a = word(&alias);
-                if re(&format!(r"\b{a}\s*(?:[+\-*/%&|^]?=|\+\+|--|\()|&\s*{a}\b|(?:\.|->)\s*{a}\b")).search(body, 0).is_some() {
+                if re(&format!(r"\b{a}\s*(?:[+\-*/%&|^]?=|\+\+|--|\()|(?&)\s*{a}\b|(?:\.|->)\s*{a}\b")).search(body, 0).is_some() {
                     continue;
                 }
                 if defined(&macros, &alias) {

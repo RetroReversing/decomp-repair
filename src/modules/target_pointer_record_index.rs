@@ -105,7 +105,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], flags: &[Text], he
         }
         let (ds, de) = (part.opening + decl[0].unwrap(), part.opening + decl[1].unwrap());
         let mentions = re(&format!(r"\b{}\b", esc(address))).find_all(&clean[part.opening..part.end.min(clean.len())]).len();
-        if mentions != 5 || re(&format!(r"&\s*{}\b", esc(address))).search(&clean[part.opening..part.end.min(clean.len())], 0).is_some() {
+        if mentions != 5 || re(&format!(r"(?&)\s*{}\b", esc(address))).search(&clean[part.opening..part.end.min(clean.len())], 0).is_some() {
             continue;
         }
         let mut typename = cs("IndexedPointerRecord");

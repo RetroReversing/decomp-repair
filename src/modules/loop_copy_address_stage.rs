@@ -180,7 +180,7 @@ fn run(source: &[char], name: &[char], header: &[char]) -> R<Vec<(String, Text)>
             }
             let Some((symbol, offset, scaled)) = address(strip(&addr), &element, &byte_arrays, &names)? else { continue };
             let alt: String = if names.is_empty() { "$^".into() } else { names.iter().map(|n| n.iter().collect::<String>()).collect::<Vec<_>>().join("|") };
-            if re(&format!(r"&\s*(?:{alt})\b")).search(slice(clean, part.opening, part.end), 0).is_some() { continue; }
+            if re(&format!(r"(?&)\s*(?:{alt})\b")).search(slice(clean, part.opening, part.end), 0).is_some() { continue; }
             let src_to = &source[..loop_end.min(source.len())];
             let Some(header_text) = head_re.search(src_to, loop_start) else { continue };
             let line = (rfind_char(source, '\n', loop_start) + 1) as usize;

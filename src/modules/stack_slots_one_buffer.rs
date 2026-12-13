@@ -35,7 +35,7 @@ fn pad_re() -> &'static Regex {
 }
 fn amp_end_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
-    R.get_or_init(|| re(r"&\s*$"))
+    R.get_or_init(|| re(r"(?&)\s*$"))
 }
 
 fn norm_ws(t: &[char]) -> String {

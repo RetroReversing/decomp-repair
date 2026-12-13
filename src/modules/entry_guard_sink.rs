@@ -103,8 +103,8 @@ fn copy_sink(clean: &[char], part: &View, g: &Guard) -> Option<Edits> {
     let (then_open, then_close) = (g.then_open, g.then_close);
     let guard_at = rfind_str(clean, &t("if"), then_open);
     let first = part.opening + 1;
-    let copy = pat(r"(?:^|(?<=[;{}]))(?P<indent>[ \t]*)(?P<decl>(?:@I[ \t]+)+\*[ \t]*)?(?P<x>@I)[ \t]*=(?!=)[ \t]*(?P<e>&?[ \t]*@I(?:\.@I)*)[ \t]*;[ \t]*\n?", MULTILINE);
-    let rootre = pat(r"&?\s*(@I)", 0);
+    let copy = pat(r"(?:^|(?<=[;{}]))(?P<indent>[ \t]*)(?P<decl>(?:@I[ \t]+)+\*[ \t]*)?(?P<x>@I)[ \t]*=(?!=)[ \t]*(?P<e>(?&)?[ \t]*@I(?:\.@I)*)[ \t]*;[ \t]*\n?", MULTILINE);
+    let rootre = pat(r"(?&)?\s*(@I)", 0);
     let mut edits: Edits = vec![];
     let (mut assigned, mut declared): (Vec<String>, Vec<bool>) = (vec![], vec![]);
     // Python slices `clean[first:guard_at]` (an empty slice when guard_at < first)

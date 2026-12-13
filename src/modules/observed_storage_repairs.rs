@@ -178,7 +178,7 @@ pub fn redistribute(source: &[char], name: &[char], header: &[char], displacemen
             if re(&format!(r"\b{spare_name}\b")).search(tail, 0).is_some() || re(&format!(r"\b{used_name}\b")).search(tail, 0).is_none() {
                 continue;
             }
-            if re(&format!(r"\bsizeof(?:\s*\()*\s*{used_name}\b|&\s*{used_name}\b(?!\s*\[)")).search(tail, 0).is_some() {
+            if re(&format!(r"\bsizeof(?:\s*\()*\s*{used_name}\b|(?&)\s*{used_name}\b(?!\s*\[)")).search(tail, 0).is_some() {
                 continue;
             }
             let width = width_of(&st(group(clean, used, 1))).unwrap() as i64;

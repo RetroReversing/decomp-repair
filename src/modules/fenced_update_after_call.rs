@@ -54,7 +54,7 @@ fn plain_local(clean: &[char], opening: usize, lo: usize, hi: usize, name: &str)
     let declared = re(&format!(r"\b{IDENT}\s+{v}\s*[;=,]")).search(&clean[lo..hi], 0).is_some();
     let header_start = clean[..opening].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
     let parameter = re(&format!(r"\b{v}\s*[,)]")).search(&clean[header_start..opening], 0).is_some();
-    let address = re(&format!(r"&\s*{v}\b"));
+    let address = re(&format!(r"(?&)\s*{v}\b"));
     let taken = finditer(&address, clean, lo, hi).iter().any(|m| {
         let at = span(m, 0).0;
         let before = clean[lo..at].iter().rev().find(|c| !c.is_whitespace()).copied();

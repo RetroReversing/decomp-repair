@@ -46,7 +46,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if !matches!(before.last(), Some('{') | Some('}') | Some(';'))
             || first_name == field
             || re(r"\b(?:volatile|union)\b|:").search(fields, 0).is_some()
-            || re(&format!(r"&\s*\(*\s*{e}\b")).search(head, 0).is_some()
+            || re(&format!(r"(?&)\s*\(*\s*{e}\b")).search(head, 0).is_some()
             || re(&format!(r"\bunion\s*\{{[^{{}}]*\}}\s+{e}\s*;")).search(body, 0).is_some()
             || re(&format!(r"\b{IDENT}\s+{e}\s*;")).search(body, 0).is_some()
         {

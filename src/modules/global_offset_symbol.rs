@@ -15,7 +15,7 @@ const LIMIT: usize = 8;
 const REACH: i128 = 0x1000;
 const SCALARS: [&str; 10] = ["s8", "u8", "s16", "u16", "s32", "u32", "int", "char", "short", "long"];
 const NUMBER: &str = r"-?\s*(?:0[xX][0-9A-Fa-f]+|\d+)";
-const BASE: &str = r"&?\s*(?P<base>D_[0-9A-Fa-f]{8})";
+const BASE: &str = r"(?&)?\s*(?P<base>D_[0-9A-Fa-f]{8})";
 
 fn type_pat() -> String {
     format!(r"(?P<type>(?:unsigned\s+|signed\s+)?(?:{}))", SCALARS.join("|"))

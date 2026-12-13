@@ -65,7 +65,7 @@ fn word(name: &str) -> Regex {
 }
 fn writes_pat(name: &str) -> String {
     let w = esc(name);
-    format!(r"(?<![\w.>]){w}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--|(?<!&)&)\s*{w}\b|(?<![\w.>]){w}\s*(?:\+\+|--)")
+    format!(r"(?<![\w.>]){w}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--|(?&))\s*{w}\b|(?<![\w.>]){w}\s*(?:\+\+|--)")
 }
 fn writes(name: &str, text: &[char]) -> bool {
     re(&writes_pat(name)).search(text, 0).is_some()
@@ -161,7 +161,7 @@ fn constant(body: &[char], value: &[char]) -> Option<Text> {
     }
     let v: String = value.iter().collect();
     let declared = re_m(&format!(r"^[ \t]*(?:[A-Za-z_]\w*[ \t]+)+{v}[ \t]*=[ \t]*({LITERAL})[ \t]*;")).find_all(body);
-    let writes = re(&format!(r"(?<![\w.>]){v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--|(?<!&)&)\s*{v}\b|(?<![\w.>]){v}\s*(?:\+\+|--)")).find_all(body).len();
+    let writes = re(&format!(r"(?<![\w.>]){v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--|(?&))\s*{v}\b|(?<![\w.>]){v}\s*(?:\+\+|--)")).find_all(body).len();
     if declared.len() == 1 && writes == 1 {
         Some(body[declared[0][2].unwrap()..declared[0][3].unwrap()].to_vec())
     } else {

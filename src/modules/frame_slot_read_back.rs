@@ -84,7 +84,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         element.push(']');
         let word = re(&format!(r"\b{ts}\b"));
         let later: Vec<usize> = (at + 1..lines.len()).filter(|&i| word.search(&lines[i], 0).is_some()).collect();
-        let store = re(&format!(r"\b{as_}\s*\[\s*{ns}\s*\]\s*(?:[-+*/&|^%]|<<|>>)?=(?!=)|&\s*{as_}\b"));
+        let store = re(&format!(r"\b{as_}\s*\[\s*{ns}\s*\]\s*(?:[-+*/&|^%]|<<|>>)?=(?!=)|(?&)\s*{as_}\b"));
         if later.is_empty() || (at + 1..=*later.last().unwrap()).any(|i| store.search(&lines[i], 0).is_some()) {
             continue;
         }

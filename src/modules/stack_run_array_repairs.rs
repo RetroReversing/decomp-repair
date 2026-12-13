@@ -52,7 +52,7 @@ fn out_param_runs(body: &[char], decls: &[Decl], taken: &[(Text, Vec<i128>)]) ->
     let by_off = |o: i128| decls.iter().rev().find(|d| d.off == o);
     let mut used: BTreeSet<i128> = taken.iter().flat_map(|(_, r)| r.iter().copied()).collect();
     let mut out = vec![];
-    let hit_re = re(r"&\s*sp[0-9A-Fa-f]+\b(?:\s*,\s*&\s*sp[0-9A-Fa-f]+\b)+");
+    let hit_re = re(r"(?&)\s*sp[0-9A-Fa-f]+\b(?:\s*,\s*&\s*sp[0-9A-Fa-f]+\b)+");
     let sp = re(r"sp([0-9A-Fa-f]+)");
     for hit in hit_re.find_all(body) {
         let text = slice(body, hit[0].unwrap(), hit[1].unwrap());
@@ -98,7 +98,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Tex
     keys.sort();
     if keys.windows(2).any(|w| w[0] == w[1]) { return None; }
     let mut escaped: BTreeSet<i128> = BTreeSet::new();
-    for m in re(r"&\s*sp([0-9A-Fa-f]+)\b").find_all(&body) { escaped.insert(hex(grp(&body, &m, 1).unwrap())?); }
+    for m in re(r"(?&)\s*sp([0-9A-Fa-f]+)\b").find_all(&body) { escaped.insert(hex(grp(&body, &m, 1).unwrap())?); }
     if !asm.is_empty() {
         let mut slots: BTreeSet<i128> = BTreeSet::new();
         for m in re(r"\b(?:lwc1|swc1|lw|sw)\s+\$\w+\s*,\s*(0x[0-9A-Fa-f]+)\(\$sp\)").find_all(asm) { slots.insert(hex(grp(asm, &m, 1).unwrap())?); }
@@ -142,7 +142,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Tex
             for &off in run {
                 let index = (off - first).div_euclid(size);
                 let Some(nm) = name_of(off) else { return None }; // Python: KeyError
-                let use_re = re(&format!(r"(?<![\w.>])(&\s*)?{}\b(?!\s*\[)", escape(&nm).iter().collect::<String>()));
+                let use_re = re(&format!(r"(?<![\w.>])((?&)\s*)?{}\b(?!\s*\[)", escape(&nm).iter().collect::<String>()));
                 for u in use_re.find_all(&body) {
                     let (us, ue) = (u[0].unwrap(), u[1].unwrap());
                     let ls = (0..us).rev().find(|&i| body[i] == '\n').map_or(0, |i| i + 1);

@@ -59,7 +59,7 @@ fn unsigned(context: &[char], expression: &[char]) -> bool {
 fn written(text: &[char], name: &[char]) -> bool {
     let e = esc(name);
     re(&format!(
-        r"(?<![\w.>])&?\b{e}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{e}\b|\b{e}\s*(?:\+\+|--)|(?<![&\w])&\s*{e}\b"
+        r"(?<![\w.>])&?\b{e}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{e}\b|\b{e}\s*(?:\+\+|--)|(?&)\s*{e}\b"
     ))
     .search(text, 0)
     .is_some()

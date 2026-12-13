@@ -53,7 +53,7 @@ fn moves(clean: &[char], part: &View, arm: (usize, usize)) -> Option<(Vec<(usize
                 }
                 let moved_names: Vec<Text> = moved.iter().map(|&(a, b)| strip(slice(clean, a, b).split(|&c| c == '=').next().unwrap()).to_vec()).collect();
                 if local_declaration(clean, part.opening, name).is_some() && mentions(&earlier, name).is_empty()
-                    && re(&format!(r"&\s*{}\b", escape(name).iter().collect::<String>())).search(slice(clean, part.opening, part.end), 0).is_none()
+                    && re(&format!(r"(?&)\s*{}\b", escape(name).iter().collect::<String>())).search(slice(clean, part.opening, part.end), 0).is_none()
                     && !moved_names.iter().any(|n| n == name) {
                     moved.push((start, end));
                     continue;

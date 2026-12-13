@@ -133,7 +133,7 @@ fn unwrap(text: &[char], names: &[Text]) -> Text {
 fn spilled_view_local(source: &[char], name: &[char]) -> R<Option<Text>> {
     let Some((lo, hi)) = body(source, name) else { return Ok(None) };
     let Some(union) = union_of(source, lo, hi)? else { return Ok(None) };
-    let taken: Vec<&Member> = union.members.iter().filter(|m| re(&format!(r"&\s*{}\s*\.\s*{}\b", esc(&union.var), esc(&m.name))).search(source, 0).is_some()).collect();
+    let taken: Vec<&Member> = union.members.iter().filter(|m| re(&format!(r"(?&)\s*{}\s*\.\s*{}\b", esc(&union.var), esc(&m.name))).search(source, 0).is_some()).collect();
     if taken.is_empty() || union.size.is_none() {
         return Ok(None);
     }

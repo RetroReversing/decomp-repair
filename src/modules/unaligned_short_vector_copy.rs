@@ -141,7 +141,7 @@ fn candidate(source: &[char], name: &[char]) -> Option<Vec<char>> {
             insertion = Some(insertion.map_or(start, |at: usize| at.min(start)));
             edits.push((start, declaration[1]?, Vec::new()));
             let escaping = re(&format!(
-                r"(&\s*\b{variable}\b|M2C_UNALIGNED32\s*\(\s*{variable}\b)"
+                r"((?&)\s*\b{variable}\b|M2C_UNALIGNED32\s*\(\s*{variable}\b)"
             ));
             if finditer(&escaping, clean, body.opening, body.end)
                 .iter()

@@ -10,7 +10,7 @@ type S = Vec<char>;
 fn assigned(name: &[char], text: &[char]) -> bool {
     let n: String = name.iter().collect();
     re(&format!(
-        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|&\s*{n}\b"
+        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|(?&)\s*{n}\b"
     ))
     .search(text, 0)
     .is_some()

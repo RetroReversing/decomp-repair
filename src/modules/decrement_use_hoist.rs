@@ -23,7 +23,7 @@ fn mention(name: &[char]) -> Regex {
 fn assigns(text: &[char], name: &[char]) -> bool {
     let e = esc(name);
     re(&format!(
-        r"(?<![\w.>]){e}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{e}\b|(?<![\w.>]){e}\s*(?:\+\+|--)|&\s*{e}\b"
+        r"(?<![\w.>]){e}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{e}\b|(?<![\w.>]){e}\s*(?:\+\+|--)|(?&)\s*{e}\b"
     ))
     .search(text, 0)
     .is_some()

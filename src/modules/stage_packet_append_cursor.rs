@@ -87,7 +87,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let publication_decl = re_m(&format!(
             r"^[ \t]*extern\s+(?:void|{kind})\s*\*\s*{publication}\s*;"
         ));
-        let address = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{cursor}\b"));
+        let address = re(&format!(r"(?&)\s*(?:\(\s*)*{cursor}\b"));
         let cursor_name = re(&format!(r"\b{cursor}\b"));
         let cursor_chars = cs(&cursor);
         let (start, finish) = span(&matched, 0);

@@ -196,7 +196,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String,
                         let s0 = m[0].unwrap();
                         stop <= s0 && s0 < part.end && !ends_member(slice(clean, 0, s0))
                     })
-                    || re(&format!(r"&\s*{v}\b")).search(body, 0).is_some()
+                    || re(&format!(r"(?&)\s*{v}\b")).search(body, 0).is_some()
                 {
                     continue;
                 }

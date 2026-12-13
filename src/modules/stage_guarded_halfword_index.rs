@@ -49,7 +49,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let [decl] = offsets.as_slice() else { continue };
         if finditer(&header_decl, clean, part.opening + 1, start).len() != 1
             || re(&format!(r"\b{offset}\b")).find_all(part.body()).len() != 3
-            || re(&format!(r"(?<!&)&(?!&)\s*\(?\s*{header}\b")).search(part.body(), 0).is_some()
+            || re(&format!(r"(?&)\s*\(?\s*{header}\b")).search(part.body(), 0).is_some()
         {
             continue;
         }

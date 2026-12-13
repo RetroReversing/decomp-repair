@@ -83,7 +83,7 @@ fn invariant(expr: &[char], lp: &[char]) -> bool {
     }
     for ident in &names {
         let written = format!(
-            r"(?<![\w.>]){i}\s*(?:[-+*/&|^%]|<<|>>)?=(?!=)|\+\+\s*{i}\b|\b{i}\s*(?:\+\+|--)|--\s*{i}\b|&\s*{i}\b",
+            r"(?<![\w.>]){i}\s*(?:[-+*/&|^%]|<<|>>)?=(?!=)|\+\+\s*{i}\b|\b{i}\s*(?:\+\+|--)|--\s*{i}\b|(?&)\s*{i}\b",
             i = ident
         );
         if re(&written).search(lp, 0).is_some() {
@@ -133,7 +133,7 @@ fn rewrite(clean: &[char], lp: &Loop) -> Option<(usize, usize, Text)> {
             return None;
         }
         let be = st(&escape(&cs(&base)));
-        if re(&format!(r"(?<![\w.>]){be}\s*(?:[-+*/&|^%]|<<|>>)?=(?!=)|&\s*{be}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?<![\w.>]){be}\s*(?:[-+*/&|^%]|<<|>>)?=(?!=)|(?&)\s*{be}\b")).search(body, 0).is_some() {
             return None;
         }
         format!("{NAME} = {l} + (u32) {base}, (u32) {cursor} {op} {NAME}")

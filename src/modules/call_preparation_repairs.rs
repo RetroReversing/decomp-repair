@@ -309,7 +309,7 @@ pub fn field_bundles(source: &[char], name: &[char], header: &[char], arch: Opti
             if !in_scalars(&value) {
                 break;
             }
-            if !known[&record.0].contains(&field) || re(&format!(r"&\s*\(*\s*{}\b", esc(&obj))).search(part.body(), 0).is_some() {
+            if !known[&record.0].contains(&field) || re(&format!(r"(?&)\s*\(*\s*{}\b", esc(&obj))).search(part.body(), 0).is_some() {
                 break;
             }
             if bad_prefix(&part.clean, previous.start) {

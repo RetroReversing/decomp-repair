@@ -43,7 +43,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let clean = &part.clean;
     let end = part.end - 1;
     let mut found: Vec<(Text, Text)> = vec![];
-    let set = re_m(r"^([ \t]*)([A-Za-z_]\w*)\s*=\s*(&\s*[A-Za-z_]\w*|[A-Za-z_]\w*)\s*;[ \t]*\n");
+    let set = re_m(r"^([ \t]*)([A-Za-z_]\w*)\s*=\s*((?&)\s*[A-Za-z_]\w*|[A-Za-z_]\w*)\s*;[ \t]*\n");
     let for_re = re_m(r"^([ \t]*)for\s*\(");
     let continue_re = re(r"\bcontinue\b");
     let cond_re = re(r"\w\s*\(|\+\+|--|[^=!<>]=[^=]");

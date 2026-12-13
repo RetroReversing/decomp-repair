@@ -292,7 +292,7 @@ fn run(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, ()> {
         for v in &shared {
             let e = esc(v);
             let p = format!(
-                r"(?<![\w.>]){e}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{e}\b|\b{e}\s*(?:\+\+|--)|&\s*{e}\b(?!\s*[\[.])"
+                r"(?<![\w.>]){e}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{e}\b|\b{e}\s*(?:\+\+|--)|(?&)\s*{e}\b(?!\s*[\[.])"
             );
             if re(&p).search(&squashed, 0).is_some() {
                 continue 'tests;

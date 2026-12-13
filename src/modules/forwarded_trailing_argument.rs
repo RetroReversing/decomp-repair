@@ -138,7 +138,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char], c
         let touched = slots.iter().any(|slot| {
             let sl = st(slot);
             re(&format!(
-                r"(?<![\w.>]){sl}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{sl}\b|\b{sl}\s*(?:\+\+|--)|&\s*{sl}\b"
+                r"(?<![\w.>]){sl}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{sl}\b|\b{sl}\s*(?:\+\+|--)|(?&)\s*{sl}\b"
             ))
             .search(&body, 0)
             .is_some()

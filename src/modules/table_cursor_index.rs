@@ -78,7 +78,7 @@ fn stride_of(step: i128, pointee: Option<i128>, imm: &[i128]) -> Option<i128> {
 }
 
 fn write_pat(c: &str) -> String {
-    format!(r"\b{c}\s*(?:(?:[-+*/%|&^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--|&)\s*{c}\b")
+    format!(r"\b{c}\s*(?:(?:[-+*/%|&^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--|(?&))\s*{c}\b")
 }
 
 struct Ctx<'a> {

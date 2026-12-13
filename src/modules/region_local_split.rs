@@ -163,7 +163,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let decls = declared(&clean, opening, closing);
     let mut plans: Vec<Plan> = vec![];
     for (var, (_, declaration_end, indent, kind)) in &decls {
-        if re(&format!(r"&\s*{var}\b")).search(region, 0).is_some() {
+        if re(&format!(r"(?&)\s*{var}\b")).search(region, 0).is_some() {
             continue;
         }
         let mut used = vec![];

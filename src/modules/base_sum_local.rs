@@ -218,7 +218,7 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(&'static str, Tex
         }
         if kind == cs("s32") && loops.search(&clean[part.opening..statement2.1], 0).is_none() {
             for param in &params {
-                if *param == base || re(&format!(r"&\s*{}\b", esc(param))).search(body, 0).is_some() {
+                if *param == base || re(&format!(r"(?&)\s*{}\b", esc(param))).search(body, 0).is_some() {
                     continue;
                 }
                 if word_re(param).find_all(body).iter().all(|h| part.opening + h[0].unwrap() < statement.0) {

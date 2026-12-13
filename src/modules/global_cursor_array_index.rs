@@ -184,7 +184,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             }
             let i = esc(&counter);
             let writes = re(&format!(
-                r"(?<![\w.>]){i}\s*(?:=(?!=)|\+=|-=|\*=|/=|\|=|&=|\^=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{i}\b|&\s*{i}\b"
+                r"(?<![\w.>]){i}\s*(?:=(?!=)|\+=|-=|\*=|/=|\|=|&=|\^=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{i}\b|(?&)\s*{i}\b"
             ));
             let hits = finditer(&writes, clean, lo, hi);
             // every write but the one step of `i` is a `i = 0;` before the cursor's assignment

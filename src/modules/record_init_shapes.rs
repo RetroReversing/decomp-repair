@@ -103,7 +103,7 @@ pub fn counter_stride_inline(source: &[char], name: &[char], arch: &[char], asm:
             if tick[0].unwrap() > ss || count(&tick_pat, body) != 1 {
                 continue;
             }
-            let dirty = format!(r"(?:&\s*{off}\b|\b{off}\s*(?:\+\+|--|(?:[-*/%&|^]|<<|>>)=|=(?!=)))");
+            let dirty = format!(r"(?:(?&)\s*{off}\b|\b{off}\s*(?:\+\+|--|(?:[-*/%&|^]|<<|>>)=|=(?!=)))");
             let outside = concat(&[slice(body, 0, ss), slice_from(body, se)]);
             if count(&format!(r"\b{off}\s*(?:\+=|=\s*{off}\s*\+)"), body) != 1 || has(&dirty, &outside) {
                 continue;
@@ -261,7 +261,7 @@ pub fn call_window_global_local(source: &[char], name: &[char]) -> Vec<(String, 
             if uses.iter().sum::<usize>() < 2 || uses.iter().filter(|n| **n > 0).count() < 2 {
                 continue;
             }
-            let assigned = re(&format!(r"&\s*{ge}\b|\b{ge}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)"));
+            let assigned = re(&format!(r"(?&)\s*{ge}\b|\b{ge}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)"));
             if window.iter().any(|(a, b)| assigned.search(slice(&clean, *a, *b), 0).is_some()) {
                 continue;
             }

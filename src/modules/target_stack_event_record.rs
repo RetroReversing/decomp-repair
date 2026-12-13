@@ -186,7 +186,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char]) -
                 break;
             }
         }
-        let addresses = re(&format!(r"&\s*{bn}\b")).find_all(slice(&part.clean, part.opening, part.end)).len();
+        let addresses = re(&format!(r"(?&)\s*{bn}\b")).find_all(slice(&part.clean, part.opening, part.end)).len();
         if !safe || addresses != matches.len() {
             continue;
         }

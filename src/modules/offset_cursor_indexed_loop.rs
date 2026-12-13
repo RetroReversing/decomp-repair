@@ -77,7 +77,7 @@ fn number(text: &[char]) -> Result<Option<i128>, ()> {
 }
 
 fn read_re(cursor: &[char]) -> Regex {
-    let one = |_n: u8| r"(&\s*)?(ID)".replace("ID", ID);
+    let one = |_n: u8| r"((?&)\s*)?(ID)".replace("ID", ID);
     let p = format!(
         r"\*\s*\(\s*({TYPE})\s*\*\s*\)\s*\(\s*(?:{{C}}\s*\+\s*{}|{}\s*\+\s*{{C}}|\(\s*{BYTE}\s*\*\s*\)\s*{}\s*\+\s*{{C}})\s*\)|M2C_FIELD\s*\(\s*(&\s*)?({ID})\s*,\s*({TYPE})\s*\*\s*,\s*{{C}}\s*\)",
         one(1), one(2), one(3)
@@ -194,7 +194,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
             let s: String = p.0.iter().collect();
             width(s.split(' ').last().unwrap()) as i128 != size
         });
-        if reads.is_empty() || widths_bad || uses != reads.len() as i64 + 2 || rx(&[&cs(r"&\s*"), &ec, &cs(r"\b")], 0).search(whole, 0).is_some() {
+        if reads.is_empty() || widths_bad || uses != reads.len() as i64 + 2 || rx(&[&cs(r"(?&)\s*"), &ec, &cs(r"\b")], 0).search(whole, 0).is_some() {
             continue;
         }
         let setups = setups(&clean[span.0..hs]);

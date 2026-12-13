@@ -69,7 +69,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], flags: &[Text])
                 continue;
             }
             let p = esc(&param);
-            let mutate = re(&format!(r"(?:&\s*\b{p}\b|\b{p}\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*\b{p}\b)"));
+            let mutate = re(&format!(r"(?:(?&)\s*\b{p}\b|\b{p}\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*\b{p}\b)"));
             if mutate.search(&active, 0).is_some() {
                 continue;
             }

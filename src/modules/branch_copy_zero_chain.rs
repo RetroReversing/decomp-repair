@@ -78,7 +78,7 @@ fn risen(clean: &[char], part: &View, copy_start: usize, source_name: &[char]) -
         let line = slice(clean, above, above_end);
         let touched = reads.iter().any(|n| {
             let n = g(n);
-            re(&format!(r"(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--|(?:[+\-*/%&|^]|<<|>>)?=(?!=))|&\s*{n}\b")).search(line, 0).is_some()
+            re(&format!(r"(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--|(?:[+\-*/%&|^]|<<|>>)?=(?!=))|(?&)\s*{n}\b")).search(line, 0).is_some()
         });
         if re(&format!(r"\b{s}\b")).search(line, 0).is_some() || touched { break; }
         results.push((above, start, end));
@@ -101,7 +101,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         let origin = group(clean, &hit, 2).to_vec();
         let (c, o) = (g(&copy), g(&origin));
         if copy == origin || !local(clean, &part, hs, &copy) || !local(clean, &part, hs, &origin) { continue; }
-        if re(&format!(r"&\s*(?:{c}|{o})\b|\bvolatile\b[^;]*\b(?:{c}|{o})\b")).search(slice(clean, part.opening, part.end), 0).is_some() { continue; }
+        if re(&format!(r"(?&)\s*(?:{c}|{o})\b|\bvolatile\b[^;]*\b(?:{c}|{o})\b")).search(slice(clean, part.opening, part.end), 0).is_some() { continue; }
         if re(&format!(r"\b{o}\s*=(?!=)")).search(slice(clean, part.opening, hs), 0).is_none() || in_loop(clean, part.opening, hs)? { continue; }
         let block = enclosing_block(clean, hs as isize, part.opening as isize)?;
         for guard in finditer(&if_re, clean, he, part.end) {

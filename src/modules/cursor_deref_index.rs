@@ -116,7 +116,7 @@ fn index(part: &View, lp: &Loop) -> Option<(Vec<Edit>, Text)> {
     }
     let (step, q) = cursors.pop().unwrap();
     let (step_s, step_e) = span(&step, 0);
-    if writes(body, &q) != 1 || re(&format!(r"&\s*{}\b", esc(&q))).search(body, 0).is_some() {
+    if writes(body, &q) != 1 || re(&format!(r"(?&)\s*{}\b", esc(&q))).search(body, 0).is_some() {
         return None;
     }
     let (qs, cs_) = (txt(&q), txt(counter));
@@ -203,14 +203,14 @@ fn address_locals(part: &View, lp: &Loop) -> Vec<Address> {
             Some(c) if ";{}".contains(*c) => {}
             _ => continue,
         }
-        if !declared.contains(&name) || writes(body, &name) != 1 || re(&format!(r"&\s*{}\b", esc(&name))).search(body, 0).is_some() {
+        if !declared.contains(&name) || writes(body, &name) != 1 || re(&format!(r"(?&)\s*{}\b", esc(&name))).search(body, 0).is_some() {
             continue;
         }
         if fullmatch(&[&cs(r"[\w\s()*&+\-]+")], 0, &value).is_none() || !value.contains(&'&') {
             continue;
         }
-        let globals_: BTreeSet<Text> = re(&format!(r"&\s*({IDENT})")).find_all(&value).iter().map(|m| group(&value, m, 1).to_vec()).collect();
-        let stripped = super::wave3_m_util::sub(&re(&format!(r"&\s*{IDENT}")), &[], &value, 0);
+        let globals_: BTreeSet<Text> = re(&format!(r"(?&)\s*({IDENT})")).find_all(&value).iter().map(|m| group(&value, m, 1).to_vec()).collect();
+        let stripped = super::wave3_m_util::sub(&re(&format!(r"(?&)\s*{IDENT}")), &[], &value, 0);
         let others: BTreeSet<Text> = ident.find_all(&stripped).iter().map(|m| stripped[m[0].unwrap()..m[1].unwrap()].to_vec()).filter(|o| !is_type(&txt(o))).collect();
         if others.iter().any(|o| fullmatch(&[&cs(r"0[xX][0-9a-fA-F]+|\d+")], 0, o).is_none()) || globals_.iter().any(|g| declared.contains(g)) {
             continue;

@@ -187,7 +187,7 @@ fn indexed_cosine(source: &[char], name: &[char], header: &[char], rows: &[Row],
     let symbol = st(&target[indexed[2].unwrap()..indexed[3].unwrap()]);
     let region = slice(&part.clean, part.opening + 1, part.end);
     let mask_pat = format!(
-        r"^[ \t]*({IDENT})\s*=\s*{formal}\s*&\s*({NUMBER});[ \t]*\n\s*{IDENT}\s*=\s*\((\1)\s*\*\s*({NUMBER})\)\s*\+\s*(&{symbol})\s*;"
+        r"^[ \t]*({IDENT})\s*=\s*{formal}\s*&\s*({NUMBER});[ \t]*\n\s*{IDENT}\s*=\s*\((\1)\s*\*\s*({NUMBER})\)\s*\+\s*((?&){symbol})\s*;"
     );
     let Some(mask) = re_m(&mask_pat).search(region, 0) else { return Ok(None) };
     let mg = |n: usize| g(region, &mask, n).unwrap();

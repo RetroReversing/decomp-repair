@@ -639,7 +639,7 @@ fn canon_scalar_type(kind: &str) -> String {
 }
 
 fn address_taken_in(body: &[char], var: &str) -> bool {
-    for m in re(&format!(r"&\s*{}\b", esc(var))).find_all(body) {
+    for m in re(&format!(r"(?&)\s*{}\b", esc(var))).find_all(body) {
         let before = rstrip(&body[..m[0].unwrap()]);
         if before.last() == Some(&'&') {
             continue;

@@ -105,7 +105,7 @@ fn zero_carrier(part: &View, arena: &Arena, destination: &[char], before: usize,
     let o = esc(&obj);
     let body = part.body();
     let binding = re(&format!(r"\bunion\s*\{{([^{{}}]+)\}}\s*{o}\s*;")).search(body, 0)?;
-    if re(&format!(r"&\s*\(*\s*{o}\b")).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*\(*\s*{o}\b")).search(body, 0).is_some() {
         return None;
     }
     let bbody = grp(body, &binding, 1).unwrap();
@@ -236,7 +236,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(String, Te
         }
         if [&dest, &temp].iter().any(|v| {
             re_m(&format!(r"^\s*{FLOAT}\s+{}\s*;", esc(v))).search(part.body(), 0).is_none()
-                || re(&format!(r"&\s*\(*\s*{}\b", esc(v))).search(part.body(), 0).is_some()
+                || re(&format!(r"(?&)\s*\(*\s*{}\b", esc(v))).search(part.body(), 0).is_some()
         }) {
             continue;
         }

@@ -69,7 +69,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[(Text, 
     let mut all = source.to_vec();
     all.push('\n');
     all.extend_from_slice(header);
-    if re(&format!(r"&\s*{ix}\b|\b{ix}\s*(?:=(?!=)|\+\+|--|[+*/-]=)")).search(&body, 0).is_some()
+    if re(&format!(r"(?&)\s*{ix}\b|\b{ix}\s*(?:=(?!=)|\+\+|--|[+*/-]=)")).search(&body, 0).is_some()
         || re_m(&format!(r"^\s*#\s*(?:define|undef)\s+(?:{ix}|{})\b", esc(&base))).search(&all, 0).is_some()
     {
         return Some(vec![]);

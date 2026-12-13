@@ -99,7 +99,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let any = count(&rest, &format!(r"(?<![\w.>]){v}\b"));
     let flags = count(&rest, &format!(r"(?<![\w.>]){v}\s*\.\s*{f}\b"));
     let arrays = count(&rest, &format!(r"(?<![\w.>]){v}\s*\.\s*{a}\b"));
-    if any != flags + arrays || flags < 2 || count(&rest, &format!(r"&\s*{v}\b")) > 0 {
+    if any != flags + arrays || flags < 2 || count(&rest, &format!(r"(?&)\s*{v}\b")) > 0 {
         return vec![];
     }
     // `v.flag = param;` exactly once; every other use reads it.
@@ -115,7 +115,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     }
     let p = st(&escape(&cs(&param)));
     let writes = format!(r"(?<![\w.>]){v}\s*\.\s*{f}\s*(?:[-+*/|&^%]?=(?!=)|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{v}\s*\.\s*{f}\b");
-    let param_writes = format!(r"(?<![\w.>]){p}\s*(?:[-+*/|&^%]?=(?!=)|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{p}\b|&\s*{p}\b");
+    let param_writes = format!(r"(?<![\w.>]){p}\s*(?:[-+*/|&^%]?=(?!=)|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{p}\b|(?&)\s*{p}\b");
     if count(&rest, &writes) != 1 || count(&rest, &param_writes) != 0 {
         return vec![];
     }
@@ -144,7 +144,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let l = st(group(&rest, &c, 1));
         let le = st(&escape(&cs(&l)));
         let line = re_m(&format!(r"^[ \t]*[A-Za-z_][\w \t]*?[ \t]+{le}\s*=\s*{p}\s*;[ \t]*\n"));
-        let assigned = format!(r"(?<![\w.>]){le}\s*(?:[-+*/|&^%]?=(?!=)|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{le}\b|&\s*{le}\b");
+        let assigned = format!(r"(?<![\w.>]){le}\s*(?:[-+*/|&^%]?=(?!=)|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{le}\b|(?&)\s*{le}\b");
         if let Some(m) = line.search(&body, 0) {
             let (ls, lend) = span(&m, 0);
             let without: Text = [&body[..ls], &body[lend..]].concat();

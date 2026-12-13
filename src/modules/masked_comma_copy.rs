@@ -133,7 +133,7 @@ pub fn variants(source: &[char], name: &[char], header: Option<&[char]>, flags: 
         }
         let esc_p = esc(&param);
         let p_bad = re(&format!(
-            r"(?<![\w.>]){esc_p}\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+\-*/%&|^])?=(?!=))|(?:\+\+|--)\s*\(*\s*\b{esc_p}\b|(?<!&)\&(?!&)\s*\(*\s*{esc_p}\b"
+            r"(?<![\w.>]){esc_p}\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+\-*/%&|^])?=(?!=))|(?:\+\+|--)\s*\(*\s*\b{esc_p}\b|(?&)\s*\(*\s*{esc_p}\b"
         ));
         if p_bad.search(body, 0).is_some() {
             continue;
@@ -161,7 +161,7 @@ pub fn variants(source: &[char], name: &[char], header: Option<&[char]>, flags: 
             {
                 continue;
             }
-            if re(&format!(r"(?<!&)\&(?!&)\s*\(*\s*{esc_l}\b")).search(body, 0).is_some() {
+            if re(&format!(r"(?&)\s*\(*\s*{esc_l}\b")).search(body, 0).is_some() {
                 continue;
             }
             let assign_re = re(&format!(

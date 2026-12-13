@@ -203,7 +203,7 @@ fn narrow(source: &[char], part: &View, header: &[char]) -> R<Vec<Edit>> {
         }
         let body = slice(clean, part.opening, part.end);
         let n = esc(&name);
-        if re(&format!(r"\(\s*u16\s*\)\s*{n}\b")).search(body, 0).is_none() || re(&format!(r"&\s*{n}\b")).search(body, 0).is_some() {
+        if re(&format!(r"\(\s*u16\s*\)\s*{n}\b")).search(body, 0).is_none() || re(&format!(r"(?&)\s*{n}\b")).search(body, 0).is_some() {
             continue;
         }
         let sets = re(&format!(r"(?<![\w.>]){n}\s*([-+*/|&^]|<<|>>)?=(?!=)\s*([^;{{}}]*);")).find_all(body);

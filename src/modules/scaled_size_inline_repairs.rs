@@ -149,7 +149,7 @@ pub fn variants(source: &[char], name: &[char], limit: usize) -> Option<Vec<(Str
         let rest = &body[hend..];
         let reads = finditer(&re(&format!(r"(?<![\w.>]){l}\b")), rest, 0, rest.len());
         if reads.len() < 2
-            || re(&format!(r"(?<![*\w]){l}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\b{l}\s*(?:\+\+|--)|(?:\+\+|--)\s*{l}\b|&\s*{l}\b")).search(rest, 0).is_some()
+            || re(&format!(r"(?<![*\w]){l}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\b{l}\s*(?:\+\+|--)|(?:\+\+|--)\s*{l}\b|(?&)\s*{l}\b")).search(rest, 0).is_some()
         {
             continue;
         }

@@ -100,7 +100,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
         let local = group(text, &m, 1).to_vec();
         let value = strip(group(text, &m, 2)).to_vec();
-        if parameters.contains(&local) || assigned(body, &local) != 1 || re(&format!(r"&\s*{}\b", esc(&local))).search(body, 0).is_some() {
+        if parameters.contains(&local) || assigned(body, &local) != 1 || re(&format!(r"(?&)\s*{}\b", esc(&local))).search(body, 0).is_some() {
             continue;
         }
         let names: Vec<Text> = re(IDENT).find_all(&value).iter().map(|f| group(&value, f, 0).to_vec()).filter(|n| !TYPES.contains(&st(n).as_str())).collect();

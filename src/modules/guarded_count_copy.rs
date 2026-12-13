@@ -173,7 +173,7 @@ fn discover(part: &View) -> Vec<Guard> {
         if bound == gate
             || positions(body, &gate, 0, body.len()).len() != 4
             || address_taken(body, &cs(&bound))
-            || re(&format!(r"&\s*(?:\(\s*)+{bound}\b"))
+            || re(&format!(r"(?&)\s*(?:\(\s*)+{bound}\b"))
                 .search(body, 0)
                 .is_some()
         {

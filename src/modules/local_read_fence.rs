@@ -41,7 +41,7 @@ fn fenced(text: &[char], local: &[char], declared: &[char], depth: usize) -> Opt
     let name = esc(local);
     let wrapped = format!(r"(?:\(\s*)*{name}\b(?:\s*\))*");
     let bad = format!(
-        r"&\s*(?:\(\s*)*{name}\b|(?:\+\+|--)\s*{wrapped}|(?<![\w.>]){wrapped}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))"
+        r"(?&)\s*(?:\(\s*)*{name}\b|(?:\+\+|--)\s*{wrapped}|(?<![\w.>]){wrapped}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))"
     );
     if re(&bad).search(&clean, 0).is_some() {
         return None;
@@ -80,7 +80,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if re(&format!(r"\b__fence_{l}\b")).search(&cleaned, 0).is_some() {
             continue;
         }
-        if re(&format!(r"&\s*(?:\(\s*)*{l}\b")).search(part.body(), 0).is_some() {
+        if re(&format!(r"(?&)\s*(?:\(\s*)*{l}\b")).search(part.body(), 0).is_some() {
             continue;
         }
         let reads: Vec<_> = found.iter().filter(|u| u.3.get(local) == Some(&1)).collect();

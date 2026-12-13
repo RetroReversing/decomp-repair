@@ -577,7 +577,7 @@ fn inner_variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String
     let mut scan = before.clone();
     scan.extend_from_slice(&after_loop);
     let mut taken: BTreeSet<i128> = BTreeSet::new();
-    for m in re(r"&\s*sp([0-9A-F]+)\b").find_all(&scan) {
+    for m in re(r"(?&)\s*sp([0-9A-F]+)\b").find_all(&scan) {
         taken.insert(hex_of(g(&scan, &m, 1))?);
     }
     let heads: BTreeSet<i128> = walked.union(&taken).copied().collect();
@@ -642,7 +642,7 @@ fn inner_variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String
             text = sub_with(&r, &text, |_, _| rep.clone());
         }
         for off in arrays.keys() {
-            let r1 = pre(&format!(r"&\s*sp{off:X}\b"));
+            let r1 = pre(&format!(r"(?&)\s*sp{off:X}\b"));
             let mark = cs(&format!("@@{off:X}"));
             text = sub_with(&r1, &text, |_, _| mark.clone());
             let r2 = pre(&format!(r"\bsp{off:X}\b(?!\s*\[)"));

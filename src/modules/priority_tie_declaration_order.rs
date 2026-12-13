@@ -103,7 +103,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let mut candidates: Vec<Cand> = vec![];
     for (is_top, mover) in top.iter().map(|d| (true, d)).chain(inner.iter().map(|d| (false, d))) {
         let mname = nm(mover);
-        if declared_count(&mname) != Some(1) || re(&format!(r"&\s*{}\b", esc(&mname))).search(body, 0).is_some() {
+        if declared_count(&mname) != Some(1) || re(&format!(r"(?&)\s*{}\b", esc(&mname))).search(body, 0).is_some() {
             continue;
         }
         for other in &top {

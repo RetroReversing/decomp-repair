@@ -216,7 +216,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], f
         if plain.is_empty() && cs_.is_empty() {
             continue;
         }
-        if re(&format!(r"&\s*{}\b", esc(&symbol))).search(region, 0).is_some() {
+        if re(&format!(r"(?&)\s*{}\b", esc(&symbol))).search(region, 0).is_some() {
             continue;
         }
         let uses = re(&format!(r"(?<![\w.]){}\b", esc(&symbol))).find_all(&outside).len();

@@ -40,7 +40,7 @@ fn step(source: &[char], name: &[char], diff: bool, parameters_of_source: &BTree
         }
         out
     };
-    if re(r"\b(?:for|while|do)\b|&\s*[A-Za-z_]").search(&amp, 0).is_some() {
+    if re(r"\b(?:for|while|do)\b|(?&)\s*[A-Za-z_]").search(&amp, 0).is_some() {
         return None;
     }
     let pattern = if diff {

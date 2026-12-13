@@ -106,7 +106,7 @@ fn sites(source: &[char], clean: &[char], lo: usize, hi: usize) -> Result<Vec<Ve
             continue;
         }
         let closing = closing as usize;
-        if re(&format!(r"(?<!&)&(?!&)\s*{nm}\b")).search(slice(clean, lo, hi), 0).is_some() || !unused_elsewhere(&clean[..hi], &name, (found[0].unwrap(), closing + 1)) {
+        if re(&format!(r"(?&)\s*{nm}\b")).search(slice(clean, lo, hi), 0).is_some() || !unused_elsewhere(&clean[..hi], &name, (found[0].unwrap(), closing + 1)) {
             continue;
         }
         let text = strip(slice(source, start, end)).to_vec();

@@ -58,7 +58,7 @@ fn stable_scalar(operand: &str, body: &[char], parameters: &[char], before_assig
         }
         _ => false,
     };
-    declared && !re(&format!(r"&\s*(?:\(\s*)*{operand}\b")).search(body, 0).is_some()
+    declared && !re(&format!(r"(?&)\s*(?:\(\s*)*{operand}\b")).search(body, 0).is_some()
 }
 
 struct Site {
@@ -98,7 +98,7 @@ fn variants_with_header(source: &[char], name: &[char], header: &[char]) -> Vec<
         }
         if re(&format!(r"(?<![\w.>]){l}\s*=(?!=)")).find_all(inner).len() != 1
             || re(&format!(
-                r"(?<![\w.>]){l}\s*(?:[-+*/%&|^]|<<|>>)=(?!=)|(?<![\w.>])(?:\+\+|--)\s*{l}\b|(?<![\w.>]){l}\s*(?:\+\+|--)|&\s*{l}\b"
+                r"(?<![\w.>]){l}\s*(?:[-+*/%&|^]|<<|>>)=(?!=)|(?<![\w.>])(?:\+\+|--)\s*{l}\b|(?<![\w.>]){l}\s*(?:\+\+|--)|(?&)\s*{l}\b"
             ))
             .search(inner, 0)
             .is_some()

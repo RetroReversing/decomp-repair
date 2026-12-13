@@ -56,7 +56,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
         let assigns = rx(&[&cs(&format!(r"\b{xs}\s*=[^=]"))], 0).find_all(text).len();
         let stripped = replace_lit(text, &cs(&format!("{xs} & 0xFF")), &[]);
-        let addr = rx(&[&cs(&format!(r"&\s*{xs}\b(?!\s*0)"))], 0);
+        let addr = rx(&[&cs(&format!(r"(?&)\s*{xs}\b(?!\s*0)"))], 0);
         if assigns > 1 || addr.search(&stripped, 0).is_some() {
             continue;
         }

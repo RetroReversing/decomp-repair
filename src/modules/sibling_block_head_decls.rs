@@ -121,7 +121,7 @@ fn eligible(clean: &[char], lo: usize, hi: usize) -> Vec<Local> {
         if hits.is_empty() {
             continue;
         }
-        let address = re(&format!(r"&\s*{v}\b"));
+        let address = re(&format!(r"(?&)\s*{v}\b"));
         if !finditer(&address, clean, lo, hi).is_empty() {
             continue;
         }

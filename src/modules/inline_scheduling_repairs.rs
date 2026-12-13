@@ -170,7 +170,7 @@ pub fn singles(source: &[char], name: &[char], header: &[char]) -> Option<Vec<Ca
         }
     }
     let calls = re(&format!(r"(?<=[;{{}}])\s*({IDENT})\s*\(([^;{{}}]*)\)\s*;"));
-    let addr = re(&format!(r"&\s*({IDENT})\s*\[\s*0\s*\]"));
+    let addr = re(&format!(r"(?&)\s*({IDENT})\s*\[\s*0\s*\]"));
     for hit in finditer(&calls, body, 0, body.len()) {
         if !balanced(body, hit[0].unwrap()) {
             continue;

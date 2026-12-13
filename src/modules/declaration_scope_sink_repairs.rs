@@ -191,7 +191,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let local = &clean[m.name.0..m.name.1];
         let refs: Vec<usize> = references_of(clean, local, body_start, body_end).into_iter().filter(|&o| !(m.start <= o && o < m.end)).collect();
         let esc = st(&escape(local));
-        if refs.is_empty() || re(&format!(r"&\s*{esc}\b")).search(slice(clean, body_start, body_end), 0).is_some() {
+        if refs.is_empty() || re(&format!(r"(?&)\s*{esc}\b")).search(slice(clean, body_start, body_end), 0).is_some() {
             continue;
         }
         if redeclared_count(clean, local, body_start, body_end) != 1 {

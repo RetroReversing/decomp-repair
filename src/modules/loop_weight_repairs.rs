@@ -151,7 +151,7 @@ fn sunk_starts(source: &[char], part: &View, hit: &[Option<usize>]) -> Vec<Cand>
     let (vs, _) = span(hit, 2);
     let variable = group(clean, hit, 2).to_vec();
     let text = slice(clean, part.opening, part.end);
-    if re(&format!(r"&\s*{}\b", esc(&variable))).search(text, 0).is_some() {
+    if re(&format!(r"(?&)\s*{}\b", esc(&variable))).search(text, 0).is_some() {
         return vec![];
     }
     if !balanced(slice(clean, part.opening, hs)) {

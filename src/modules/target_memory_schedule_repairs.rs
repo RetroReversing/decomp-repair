@@ -416,7 +416,7 @@ pub fn inline_invariants(source: &[char], name: &[char], header: &[char], orders
             continue;
         }
         let address = strip(actuals[literals.iter().position(|x| x.is_none()).unwrap()]);
-        if !full(&format!(r"&?{IDENT}"), address) {
+        if !full(&format!(r"(?&)?{IDENT}"), address) {
             continue;
         }
         for order in orders {
@@ -435,7 +435,7 @@ pub fn inline_invariants(source: &[char], name: &[char], header: &[char], orders
         }
     }
     let declaration = re(&format!(
-        r"((?:volatile\s+)?(?:{WORD}|{BYTE})(?:\s*\*\s*|\s+))({IDENT})\s*=\s*({NUMBER}|&?{IDENT})\s*;\s*"
+        r"((?:volatile\s+)?(?:{WORD}|{BYTE})(?:\s*\*\s*|\s+))({IDENT})\s*=\s*({NUMBER}|(?&)?{IDENT})\s*;\s*"
     ));
     for lp in finditer(&re(r"\bfor\s*\("), c, part.opening + 1, part.end - 1) {
         if block_path(&part, lp[0].unwrap()) != vec![part.opening] {

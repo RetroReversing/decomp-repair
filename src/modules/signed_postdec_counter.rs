@@ -39,7 +39,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if re(&format!("{left}|{right}")).search(body, 0).is_some() {
             continue; // an ordering, a division or a logical shift of it: the sign is read there
         }
-        if re(&format!(r"&\s*{c}\b(?!\s*[&|])")).search(body, 0).is_some() && re(&format!(r"(?<![&\w])&\s*{c}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{c}\b(?!\s*[&|])")).search(body, 0).is_some() && re(&format!(r"(?&)\s*{c}\b")).search(body, 0).is_some() {
             continue; // its address is taken
         }
         let ty = group(&part.clean, &hit, ti);

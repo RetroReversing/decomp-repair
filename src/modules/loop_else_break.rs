@@ -461,7 +461,7 @@ fn into_arms(source: &[char], name: &[char]) -> Option<Text> {
             let ev = esc(&v);
             let whole = slice(clean, p.opening, p.end);
             if re(&format!(r"\b{ev}\b")).search(&text_of(clean, test.cond?), 0).is_some()
-                || re(&format!(r"&\s*{ev}\b")).search(whole, 0).is_some()
+                || re(&format!(r"(?&)\s*{ev}\b")).search(whole, 0).is_some()
                 || re(&format!(r"\n\s*[^\n;{{}}()=]*\b{ev}\s*(?:=[^=;]*)?;")).search(slice(clean, p.opening, store.start), 0).is_none()
             {
                 continue;

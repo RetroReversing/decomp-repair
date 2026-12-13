@@ -37,7 +37,7 @@ fn declarations(part: &View) -> Decls {
 
 fn locals_ok(part: &View, names: &[&str]) -> bool {
     let body = sl(&part.clean, part.opening, part.end);
-    !names.iter().any(|n| re(&format!(r"&\s*{n}\b")).search(body, 0).is_some())
+    !names.iter().any(|n| re(&format!(r"(?&)\s*{n}\b")).search(body, 0).is_some())
 }
 
 fn top_statements(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize)> {

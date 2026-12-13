@@ -204,7 +204,7 @@ pub fn widen_sign_local(source: &[char], part: &View) -> Option<Vec<Text>> {
         let kind = group(body, &declaration, 1).to_vec();
         let name = esc(group(body, &declaration, 2));
         let limit: i128 = if kind == t_of("s16") { 0x7FFF } else { 0x7F };
-        if re(&format!(r"&\s*{name}\b|\b{name}\s*(?:\+\+|--)|(?:\+\+|--)\s*{name}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{name}\b|\b{name}\s*(?:\+\+|--)|(?:\+\+|--)\s*{name}\b")).search(body, 0).is_some() {
             continue;
         }
         let mut values: Vec<Text> = vec![];
@@ -342,7 +342,7 @@ pub fn staged_address_order(source: &[char], name: &[char], header: &[char]) -> 
         let mid = slice(body, load[1].unwrap(), hs);
         if re(r"[{}]").search(mid, 0).is_some()
             || re(&format!(r"\b{ie}\s*(?:=(?!=)|[+\-*/%&|^]=|\+\+|--)|(?:\+\+|--)\s*{ie}\b")).search(mid, 0).is_some()
-            || re(&format!(r"&\s*\(*\s*{ie}\b")).search(body, 0).is_some()
+            || re(&format!(r"(?&)\s*\(*\s*{ie}\b")).search(body, 0).is_some()
         {
             continue;
         }
@@ -354,7 +354,7 @@ pub fn staged_address_order(source: &[char], name: &[char], header: &[char]) -> 
             forbid.extend([p.clone(), base.clone(), index.clone()]);
             if forbid.contains(&temp)
                 || brace.map_or(ds as isize > -1, |b| ds > b)
-                || re(&format!(r"&\s*\(*\s*{te}\b")).search(body, 0).is_some()
+                || re(&format!(r"(?&)\s*\(*\s*{te}\b")).search(body, 0).is_some()
             {
                 continue;
             }

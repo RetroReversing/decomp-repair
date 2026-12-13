@@ -140,7 +140,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     'vars: for (ci, decl) in candidates.iter().enumerate() {
         let var = &decl.name;
         let v = esc(var);
-        if re(&format!(r"&\s*{v}\b")).search(&clean, 0).is_some() {
+        if re(&format!(r"(?&)\s*{v}\b")).search(&clean, 0).is_some() {
             continue;
         }
         let scopes: Vec<(usize, Option<usize>)> = re(&format!(r"\b{SCALAR}\s+{v}\s*;"))

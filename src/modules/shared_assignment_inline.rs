@@ -37,7 +37,7 @@ fn replace_text(text: &[char], from: &str, to: &str) -> Text {
 /// `_plain`.
 fn plain(expression: &[char]) -> bool {
     let spaced = replace_text(expression, " * ", " MUL ");
-    if re(r"\+\+|--|\w\s*\(|(?<![=!<>])=(?!=)|(?<!&)&(?![&\s\d(])|\[|->|\*").search(&spaced, 0).is_some() {
+    if re(r"\+\+|--|\w\s*\(|(?<![=!<>])=(?!=)|(?&)(?![\s\d(])|\[|->|\*").search(&spaced, 0).is_some() {
         return false;
     }
     fullmatch(r"[\w\s()+\-*/%&|^~<>!]+", expression)
@@ -72,7 +72,7 @@ fn mentions(clean: &[char], local: &[char], start: usize, end: usize) -> Vec<usi
 fn assignments_to(clean: &[char], name: &[char], start: usize, end: usize) -> Vec<usize> {
     let n = esc(name);
     let r = re(&format!(
-        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|&\s*{n}\b"
+        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|(?&)\s*{n}\b"
     ));
     let t = slice(clean, start, end);
     finditer(&r, t, 0, t.len()).iter().map(|m| m[0].unwrap() + start).collect()
@@ -194,7 +194,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         let spans: BTreeSet<(usize, usize)> = assigns.iter().map(|m| (m[0].unwrap(), m[1].unwrap())).collect();
         let mut reads: Vec<(usize, usize)> = vec![];
         let tail_rx = re(r"\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\s*(?:\+\+|--)");
-        let pre_rx = re(r"(?:\+\+|--|&)\s*$");
+        let pre_rx = re(r"(?:\+\+|--|(?&))\s*$");
         for m in mentions(clean, local, base, end) {
             let at = base + m;
             if spans.iter().any(|&(s, e)| s <= at && at < e) || lines.iter().any(|&(s, e)| s <= at && at < e) {

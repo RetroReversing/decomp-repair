@@ -108,7 +108,7 @@ fn copies(source: &[char], name: &[char], part: &View) -> Option<Vec<(String, Te
     if params.len() < 2 { return Some(vec![]) }
     for (_, i) in &params {
         let i = t(i);
-        if re(&format!(r"(?<![\w.>&]){i}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|&\s*{i}\b|(?:\+\+|--)\s*{i}\b|\b{i}\s*(?:\+\+|--)")).search(body, 0).is_some() { return Some(vec![]) }
+        if re(&format!(r"(?<![\w.>&]){i}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?&)\s*{i}\b|(?:\+\+|--)\s*{i}\b|\b{i}\s*(?:\+\+|--)")).search(body, 0).is_some() { return Some(vec![]) }
     }
     let units = statements(clean, part.opening as isize + 1, part.end as isize - 1)?;
     let decl = re(&format!(r"(?:(?:unsigned|signed|const|volatile|struct)\s+)*{IDENT}(?:\s+{IDENT})*\s+[^=;()]*\s*;\Z"));

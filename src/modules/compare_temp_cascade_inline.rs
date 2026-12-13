@@ -37,7 +37,7 @@ fn inline(part: &View) -> Vec<Edit> {
         let range = slice(clean, he, stop);
         let reads = finditer(&re(&format!(r"(?<![\w.>]){te}\b(?!\s*=(?!=))")), range, 0, range.len());
         if reads.is_empty() { continue; }
-        let changed = re(&format!(r"(?<![\w.>])(?:{ve}\s*(?:[-+*/&|^]?=(?!=)|\+\+|--)|&\s*{ve}\b|\+\+\s*{ve}|--\s*{ve})"));
+        let changed = re(&format!(r"(?<![\w.>])(?:{ve}\s*(?:[-+*/&|^]?=(?!=)|\+\+|--)|(?&)\s*{ve}\b|\+\+\s*{ve}|--\s*{ve})"));
         if changed.search(range, 0).is_some() { continue; }
         let s = |k: usize| group(clean, &hit, k).iter().collect::<String>();
         let text = cs(&format!("({} {} {})", s(2), s(3), s(4)));

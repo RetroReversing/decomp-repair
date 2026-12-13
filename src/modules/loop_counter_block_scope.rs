@@ -136,7 +136,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             _ => continue,
         };
         let v = esc(&var);
-        if macro_names.contains(&var) || re(&format!(r"&\s*{v}\b")).search(body, 0).is_some() {
+        if macro_names.contains(&var) || re(&format!(r"(?&)\s*{v}\b")).search(body, 0).is_some() {
             continue;
         }
         let mut outside = slice(clean, lo, start).to_vec();

@@ -85,7 +85,7 @@ fn sites(source: &[char], name: &[char]) -> Option<Vec<Site>> {
             continue;
         }
         let text = &clean[ss..se];
-        if re(&format!(r"\b{}\b", esc(&local))).find_all(text).len() != 1 || re(&format!(r"&\s*{}\b", esc(&local))).search(text, 0).is_some() {
+        if re(&format!(r"\b{}\b", esc(&local))).find_all(text).len() != 1 || re(&format!(r"(?&)\s*{}\b", esc(&local))).search(text, 0).is_some() {
             continue;
         }
         let Some(node) = flow.at(ss) else { continue };

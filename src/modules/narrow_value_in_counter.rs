@@ -52,7 +52,7 @@ pub fn rewrites(source: &[char], name: &[char]) -> Vec<Vec<char>> {
         let first = uses[0][0].unwrap();
         let last = uses[uses.len() - 1][1].unwrap();
         for (counter, counter_decl) in &counters {
-            if rx(&[&cs(r"&\s*"), counter, &cs(r"\b")], 0).search(region, 0).is_some() {
+            if rx(&[&cs(r"(?&)\s*"), counter, &cs(r"\b")], 0).search(region, 0).is_some() {
                 continue;
             }
             let others = mentions(&clean, counter, counter_decl[1].unwrap(), end);

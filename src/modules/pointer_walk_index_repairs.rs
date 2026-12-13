@@ -269,8 +269,8 @@ fn byte_cursor_variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let clean = blank(source);
     let mut result = vec![];
     let region = &clean[span.0..span.1];
-    let run_re = re(&format!(r"(?:[ \t]*{IDENT}\s*=\s*(?:0|&\s*{IDENT})\s*;[ \t]*\n?)+[ \t]*$"));
-    let init_re = re(&format!(r"({IDENT})\s*=\s*(0|&\s*({IDENT}))\s*;"));
+    let run_re = re(&format!(r"(?:[ \t]*{IDENT}\s*=\s*(?:0|(?&)\s*{IDENT})\s*;[ \t]*\n?)+[ \t]*$"));
+    let init_re = re(&format!(r"({IDENT})\s*=\s*(0|(?&)\s*({IDENT}))\s*;"));
     'dos: for dm in re(r"\bdo\s*\{").find_all(region) {
         let opening = span.0 + dm[1].unwrap() - 1;
         let Some(end) = close(&clean, opening, '{', '}') else { continue };

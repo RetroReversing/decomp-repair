@@ -100,7 +100,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[Row], r
         }
         let mut text = sub(&decl, body_src, &cs(&format!("s32 {array}[3];")));
         for (i, old) in want.iter().enumerate() {
-            text = sub(&re(&format!(r"&{}\b", old)), &text, &cs(array));
+            text = sub(&re(&format!(r"(?&){}\b", old)), &text, &cs(array));
             text = sub(&re(&format!(r"\b{}\b", old)), &text, &cs(&format!("{array}[{i}]")));
         }
         return Some(vec![("measured_three_word_stack_array".to_string(), edit(source, &[(part.opening + 1, part.end - 1, text)]))]);

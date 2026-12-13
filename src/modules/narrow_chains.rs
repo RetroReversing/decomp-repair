@@ -52,7 +52,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<Text> {
         }
         let later = &body[ae..];
         let (nw, ww): (String, String) = (narrow.iter().collect(), wide.iter().collect());
-        let amp = rx(&[&cs(&format!(r"&\s*\b(?:{nw}|{ww})\b"))], 0);
+        let amp = rx(&[&cs(&format!(r"(?&)\s*\b(?:{nw}|{ww})\b"))], 0);
         if writes(&narrow, later) || writes(&wide, later) || amp.search(body, 0).is_some() {
             continue;
         }

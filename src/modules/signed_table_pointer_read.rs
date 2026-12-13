@@ -261,7 +261,7 @@ fn variants_inner(
                 continue;
             }
             let base_esc: String = escape(&base).iter().collect();
-            if re(&format!(r"&\s*\(*\s*{base_esc}\b")).search(body, 0).is_some() {
+            if re(&format!(r"(?&)\s*\(*\s*{base_esc}\b")).search(body, 0).is_some() {
                 continue;
             }
             let declared = group(clean, &declarations[0], 1);
@@ -322,7 +322,7 @@ fn variants_inner(
                 if before.ends_with(&[')'])
                     || before.ends_with(&[']'])
                     || re(r"(?:\+\+|--)\s*\(*\s*$").search(before, 0).is_some()
-                    || re(r"&\s*\(*\s*$").search(before, 0).is_some()
+                    || re(r"(?&)\s*\(*\s*$").search(before, 0).is_some()
                     || re(r"\bsizeof\s*\(*\s*$").search(before, 0).is_some()
                     || (re(r"\w$").search(before, 0).is_some() && re(r"\breturn$").search(before, 0).is_none())
                     || re(r"\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+\-*/%&|^])?=(?!=))").match_at(after, 0).is_some()

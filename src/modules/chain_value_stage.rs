@@ -66,7 +66,7 @@ fn reread(following: &[char], last: &[char]) -> Option<(usize, usize)> {
     let part: &[char] = if start < end { &following[start..end] } else { &[] };
     let l: String = escape(last).iter().collect();
     let read = format!(r"(?<![\w.>]){l}(?![\w]|\s*(?:\.|->|\[))");
-    let written = format!(r"(?:\+\+|--|&)\s*{l}\b|(?<![\w.>]){l}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))");
+    let written = format!(r"(?:\+\+|--|(?&))\s*{l}\b|(?<![\w.>]){l}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))");
     let call = format!(r"(?<![\w.>])(?!(?:if|while|sizeof)\b){IDENT}\s*\(");
     if re(&read).search(part, 0).is_none() || re(&written).search(part, 0).is_some() || re(&call).search(part, 0).is_some() {
         return None;

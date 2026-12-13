@@ -92,7 +92,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         for ((record, member), kind) in &found {
             let access = cat(&[&cs(r"(?<![\w.>&])"), &escape(record), &cs(r"\."), &escape(member), &cs(r"\b(?!\s*(?:\[|\.))")]);
             let reads = rx(&[&access], 0).find_all(&span).len();
-            let addr = rx(&[&cs(r"&\s*"), &escape(record), &cs(r"\."), &escape(member), &cs(r"\b")], 0);
+            let addr = rx(&[&cs(r"(?&)\s*"), &escape(record), &cs(r"\."), &escape(member), &cs(r"\b")], 0);
             let assigned = rx(&[&access, &cs(r"\s*(?:[-+*/&|^]|<<|>>)?=(?!=)")], 0);
             if reads < MINIMUM || addr.search(&span, 0).is_some() || assigned.search(&span, 0).is_some() {
                 continue;

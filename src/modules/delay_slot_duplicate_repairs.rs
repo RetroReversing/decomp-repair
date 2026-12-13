@@ -70,7 +70,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let names: BTreeSet<Text> = finditer(&ident_lb, &value_nohex, 0, value_nohex.len()).iter().map(|m| grp(&value_nohex, m, 0).unwrap().to_vec()).collect();
         if re(&format!(r"\b{vs}\b")).search(&cb, 0).is_some() || names.contains(var) { continue; }
         let whole = slice(&clean, opening, end);
-        if names.iter().any(|n| { let ns = s(n); assigned(&ns, &cb) || re(&format!(r"&\s*{ns}\b")).search(whole, 0).is_some() }) { continue; }
+        if names.iter().any(|n| { let ns = s(n); assigned(&ns, &cb) || re(&format!(r"(?&)\s*{ns}\b")).search(whole, 0).is_some() }) { continue; }
         let line_end = clean[start.min(clean.len())..].iter().position(|&c| c == '\n').map_or(0, |p| p + start + 1);
         let from = block_open + 1 + last[5].unwrap();
         let last_end = clean[from.min(clean.len())..].iter().position(|&c| c == ';').map_or(0, |p| p + from + 1);

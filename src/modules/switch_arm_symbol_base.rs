@@ -117,7 +117,7 @@ fn plans(source: &[char], name: &[char]) -> Vec<(Vec<Edit>, Vec<Edit>)> {
     let Some((part, defines)) = view_with_defines(source, name) else { return vec![] };
     let clean = &part.clean;
     let set = re(&format!(
-        r"(?m)^([ \t]*)({IDENT})\s*=\s*((?:\(\s*(?:const\s+)?(?:unsigned\s+|signed\s+)?{IDENT}\s*\*\s*\)\s*)?&\s*{IDENT})\s*;[ \t]*\n"
+        r"(?m)^([ \t]*)({IDENT})\s*=\s*((?:\(\s*(?:const\s+)?(?:unsigned\s+|signed\s+)?{IDENT}\s*\*\s*\)\s*)?(?&)\s*{IDENT})\s*;[ \t]*\n"
     ));
     let mut out = vec![];
     for m in finditer(&set, clean, part.opening + 1, part.end) {

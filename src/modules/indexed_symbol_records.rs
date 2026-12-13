@@ -138,7 +138,7 @@ pub fn terms(text: &[char], temps: &Temps, at: usize, seen: &[Text]) -> Result<O
     if full(r"(?:0[xX][0-9A-Fa-f]+|\d+)[uU]?").match_at(text, 0).is_some() {
         return Ok(Some((vec![], value(text)?, vec![])));
     }
-    let sym = full(r"&?\s*($SYM)");
+    let sym = full(r"(?&)?\s*($SYM)");
     if let Some(m) = sym.match_at(text, 0) {
         return Ok(Some((vec![g(text, &m, 1).unwrap()], 0, vec![])));
     }
@@ -241,7 +241,7 @@ fn other_tables(text: Text, found: &[(Text, Text, Text)], stride: i128) -> Resul
     let mut text = text;
     for (counter, _, scale) in found {
         let offset = format!(r"\([ \t]*{}[ \t]*\*[ \t]*{}[ \t]*\)", st(counter), st(scale));
-        let shape = pr(&format!(r"\*[ \t]*\([ \t]*(?:{offset}[ \t]*\+[ \t]*&?($SYM)|&?($SYM)[ \t]*\+[ \t]*{offset})[ \t]*\)"));
+        let shape = pr(&format!(r"\*[ \t]*\([ \t]*(?:{offset}[ \t]*\+[ \t]*&?($SYM)|(?&)?($SYM)[ \t]*\+[ \t]*{offset})[ \t]*\)"));
         let hits = shape.find_all(&text);
         for m in hits.iter().rev() {
             let symbol = g(&text, m, 1).or_else(|| g(&text, m, 2)).unwrap();
@@ -459,7 +459,7 @@ fn run(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Result<
     let names = if temps.is_empty() { "(?!)".to_string() } else { temps.iter().map(|(t, _)| esc(t)).collect::<Vec<_>>().join("|") };
     let term = format!(r"(?:\b(?:{names})\b|\([^()]*\)\s*\*\s*\w+|\b\w+\s*\*\s*\w+)");
     let rows_esc = esc(&cs(&rows));
-    let symbol = format!(r"(?:\([ \t]*(?:char|s8|u8)[ \t]*\*[ \t]*\)[ \t]*)?&?[ \t]*{rows_esc}\b");
+    let symbol = format!(r"(?:\([ \t]*(?:char|s8|u8)[ \t]*\*[ \t]*\)[ \t]*)?(?&)?[ \t]*{rows_esc}\b");
     let sum_re = re(&format!(r"(?<=[(,])\s*(?:(?:{term})\s*\+\s*{symbol}|{symbol}\s*\+\s*{term})\s*(?=[,)])"));
     for m in sum_re.find_all(&body) {
         let (ms, me) = (m[0].unwrap(), m[1].unwrap());

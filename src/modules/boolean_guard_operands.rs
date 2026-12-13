@@ -162,7 +162,7 @@ fn sink(
         }
         let nl: Vec<&[char]> = names.iter().map(|n| n.as_slice()).collect();
         let p = st(&pointer);
-        if !unique_names(part, &nl) || re(&format!(r"(?:\+\+|--|(?<!&)\&(?!&))\s*\(*\s*{p}\b")).search(part.body(), 0).is_some() {
+        if !unique_names(part, &nl) || re(&format!(r"(?:\+\+|--|(?&))\s*\(*\s*{p}\b")).search(part.body(), 0).is_some() {
             continue;
         }
         let writes = re(&format!(r"(?<![.>\w]){p}\s*(?:=(?!=)|(?:<<|>>|[+\-*/%&|^])=|\+\+|--)")).find_all(part.body());
@@ -271,7 +271,7 @@ pub fn variants(source: &[char], name: &[char], rows: &[Row], header: &[char]) -
         if others.is_empty() || others.iter().any(|r| tail_re.match_at(&clean[r.1..], 0).is_none()) {
             continue;
         }
-        let pre = re(r"(?:\+\+|--|(?<!&)\&(?!&))\s*\(*\s*$");
+        let pre = re(r"(?:\+\+|--|(?&))\s*\(*\s*$");
         if others.iter().any(|r| pre.search(&clean[..r.0], 0).is_some()) {
             continue;
         }

@@ -187,7 +187,7 @@ fn definitions(body: &[char]) -> BTreeMap<String, Vec<Text>> {
     }
     let names: Vec<String> = found.keys().cloned().collect();
     for n in names {
-        let p = format!(r"(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--|[-+*/|&^]=|<<=|>>=)|&\s*{n}\b");
+        let p = format!(r"(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--|[-+*/|&^]=|<<=|>>=)|(?&)\s*{n}\b");
         if re(&p).search(body, 0).is_some() {
             found.remove(&n);
         }
@@ -220,7 +220,7 @@ fn accesses(clean: &[char], source: &[char], start: usize, end: usize, symbols: 
             refused.extend(used.into_iter().cloned());
             continue;
         }
-        let plain: Text = if re(&format!(r"&\s*{}", st(&symbol))).search(expression, 0).is_some() {
+        let plain: Text = if re(&format!(r"(?&)\s*{}", st(&symbol))).search(expression, 0).is_some() {
             sub(&byte_cast, expression, &[]).iter().map(|&c| if c == '&' { ' ' } else { c }).collect()
         } else {
             expression.to_vec()

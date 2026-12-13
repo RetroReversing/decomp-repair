@@ -56,7 +56,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String,
         let decl = Decl { start, end: dend, type_span: span(d, 1), name_span: span(d, 2) };
         let variable = decl.name(&part).to_vec();
         let vs = esc(&variable);
-        if re(&format!(r"&\s*{vs}\b")).search(part.body(), 0).is_some() {
+        if re(&format!(r"(?&)\s*{vs}\b")).search(part.body(), 0).is_some() {
             continue;
         }
         let pair = re(&format!(r"\b{vs}\s*=\s*(?P<global>{IDENT})\s*;\s*(?P=global)\s*=\s*(?P<callee>{IDENT})\s*\("));

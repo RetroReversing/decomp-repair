@@ -79,7 +79,7 @@ fn staged(source: &[char], name: &[char]) -> Vec<Vec<Edit>> {
         let local = g(2);
         let l: String = escape(local).iter().collect();
         let Some(declared) = wide_decl(&l).search(text, 0) else { continue };
-        if re(&format!(r"&\s*{l}\b")).search(text, 0).is_some() {
+        if re(&format!(r"(?&)\s*{l}\b")).search(text, 0).is_some() {
             continue;
         }
         let target_text = g(4);

@@ -101,7 +101,7 @@ fn variants_inner(source: &[char], name: Option<&[char]>, header: &[char], flags
             }
             let shadow = format!(r"\b{IDENT}(?:\s+\**\s*|\s*\*+\s*){v_esc}\s*(?=[;=,\[])");
             let typeof_shadow = format!(r"\b(?:__typeof__|typeof)\s*\([^;{{}}]*\)\s*\**\s*{v_esc}\s*(?=[;=,\[])");
-            let addr_of = format!(r"(?<!&)\&(?!&)\s*\(*\s*{v_esc}\b");
+            let addr_of = format!(r"(?&)\s*\(*\s*{v_esc}\b");
             if re(&shadow).find_all(body).len() != 1
                 || re(&typeof_shadow).search(body, 0).is_some()
                 || re(&addr_of).search(body, 0).is_some()

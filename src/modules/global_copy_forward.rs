@@ -49,7 +49,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Vec<char>, Vec<ch
         if !types.contains(&glob) || types.contains(&temp) { continue; }
         let (g, t) = (s_of(&glob), s_of(&temp));
         let after: Vec<char> = text[s + 1..].join(&'\n');
-        if contains(&after, &call) || contains(body, &re_of(format!(r"&\s*{g}\b")))
+        if contains(&after, &call) || contains(body, &re_of(format!(r"(?&)\s*{g}\b")))
             || text.iter().enumerate().any(|(i, o)| i != s && writes(o, &g)) { continue; }
         for c in s + 1..text.len() {
             let Some(copy) = fullmatch(&[&cs(&format!(r"\s*({ID})\s*=\s*{t}\s*;\s*"))], 0, &text[c]) else { continue };
@@ -57,7 +57,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Vec<char>, Vec<ch
             if types.contains(&local) || local == temp { continue; }
             let l = s_of(&local);
             if (s + 1..c).any(|i| writes(&text[i], &t)) { continue; }
-            if text.iter().filter(|o| writes(o, &l)).count() != 1 || contains(body, &re_of(format!(r"&\s*{l}\b"))) { continue; }
+            if text.iter().filter(|o| writes(o, &l)).count() != 1 || contains(body, &re_of(format!(r"(?&)\s*{l}\b"))) { continue; }
             let usep = re_of(format!(r"(?<![\w.>]){l}\b"));
             let used: Vec<usize> = (0..text.len()).filter(|&i| contains(&text[i], &usep)).collect();
             let declp = format!(r"\s*[\w ]+\s+\*?{l}\s*;\s*");

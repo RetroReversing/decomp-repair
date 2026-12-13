@@ -137,7 +137,7 @@ fn hoists(source: &[char], part: &View) -> Vec<Text> {
         let symbol: String = group(clean, &read, g_symbol).iter().collect();
         let l: String = escape(&local).iter().collect();
         let fullmatch = re(r"(?:sp[0-9A-Fa-f]+|D_\w+)\Z").match_at(&local, 0).is_some();
-        if fullmatch || re(&format!(r"\b{symbol}\s*\[")).search(clean, 0).is_some() || re(&format!(r"&\s*{l}\b")).search(part.body(), 0).is_some() { continue; }
+        if fullmatch || re(&format!(r"\b{symbol}\s*\[")).search(clean, 0).is_some() || re(&format!(r"(?&)\s*{l}\b")).search(part.body(), 0).is_some() { continue; }
         if re_m(&format!(r"^[ \t]*(?!return\b|extern\b){IDENT}[\s*]+{l}\s*[;=]")).search(slice(clean, part.opening, part.end), 0).is_none() { continue; }
         let line = (rfind_char(source, '\n', cstart) + 1) as usize;
         let ws = source[line..].iter().take_while(|&&c| c == ' ' || c == '\t').count();
@@ -233,7 +233,7 @@ fn scalar_fills(part: &View) -> Option<Vec<(Text, Vec<Edit>)>> {
                 element = format!("(*({kind_s} *)&{element})");
             }
             let other_esc: String = escape(other).iter().collect();
-            let uses = re(&format!(r"(?<![\w.>])(?P<address>&\s*)?\b{other_esc}\b(?P<next>\s*[\[.(])?"));
+            let uses = re(&format!(r"(?<![\w.>])(?P<address>(?&)\s*)?\b{other_esc}\b(?P<next>\s*[\[.(])?"));
             for u in finditer(&uses, clean, part.opening, part.end) {
                 let (us, ue) = span(&u, 0);
                 if edits[..decl_count].iter().any(|&(a, b, _)| a <= us && us < b) {

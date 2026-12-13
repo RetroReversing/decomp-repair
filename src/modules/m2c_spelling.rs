@@ -32,7 +32,7 @@ fn rfind_field(body: &[char], stop: usize) -> Option<usize> {
 }
 
 fn expand_fields(body: &[char]) -> Vec<char> {
-    let simple = rx(&[&cs(r"(?:&?[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*|0x[0-9A-Fa-f]+|\d+|-?0x[0-9A-Fa-f]+|-?\d+)\Z")], 0);
+    let simple = rx(&[&cs(r"(?:(?&)?[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*|0x[0-9A-Fa-f]+|\d+|-?0x[0-9A-Fa-f]+|-?\d+)\Z")], 0);
     let number = rx(&[&cs(r"(?:0x[0-9A-Fa-f]+|\d+)\Z")], 0);
     let mut body = body.to_vec();
     let mut stop = body.len();

@@ -32,7 +32,7 @@ pub fn helpers(text: &[char]) -> (Vec<(Text, Text)>, Vec<(Text, Text)>) {
     let definition = re(&format!(
         r"\b(?:static|inline)\s+(?:static\s+|inline\s+)*[\w\s*]*?\b(?P<name>{IDENT})\s*\((?P<params>[^()]*)\)\s*\{{\s*return\s+(?P<body>[^;{{}}]*);\s*\}}"
     ));
-    let base = full(&format!(r"\(*(?:\(\s*[\w\s*]+\)\s*)?&\s*(?P<symbol>{IDENT})\s*\)*"));
+    let base = full(&format!(r"\(*(?:\(\s*[\w\s*]+\)\s*)?(?&)\s*(?P<symbol>{IDENT})\s*\)*"));
     let rebase = full(&format!(
         r"\(*\(\s*{BYTE}\s*\*\s*\)\s*\(*\s*&\s*(?P<symbol>{IDENT})\s*\)*\s*\)*\s*\+\s*\(\s*(?P<a>{IDENT})\s*-\s*\(*\s*\(\s*{BYTE}\s*\*\s*\)\s*(?P<b>{IDENT})\s*\)*\s*\)"
     ));
@@ -119,7 +119,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             None => false,
         };
         let sym: String = escape(symbol).iter().collect();
-        if !(by_call || full(&format!(r"\(*(?:\(\w+\*\))?&{sym}\)*")).match_at(&second, 0).is_some()) {
+        if !(by_call || full(&format!(r"\(*(?:\(\w+\*\))?(?&){sym}\)*")).match_at(&second, 0).is_some()) {
             continue;
         }
         let mut text = vec!['('];

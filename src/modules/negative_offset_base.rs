@@ -46,7 +46,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
             continue;
         }
         let tail = slice_from(&text, decl_end);
-        let assigned = re(&format!(r"(?<![\w.>]){p}\s*(?:=(?!=)|\+=|-=|\+\+|--)|(?:\+\+|--|&)\s*{p}\b(?!\s*\[)")).find_all(tail);
+        let assigned = re(&format!(r"(?<![\w.>]){p}\s*(?:=(?!=)|\+=|-=|\+\+|--)|(?:\+\+|--|(?&))\s*{p}\b(?!\s*\[)")).find_all(tail);
         let mut values: Vec<u128> = vec![];
         for h in &below {
             match int0(grp(&text, h, 1).unwrap()) {

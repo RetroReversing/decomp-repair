@@ -70,7 +70,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let p = st(&escape(&ptr));
     if ptr == arg
         || re(r"\b(?:if|else|for|while|do|goto|switch|setjmp|longjmp|asm|__asm__)\b").search(body, 0).is_some()
-        || re(&format!(r"(?<!&)\&\s*{p}\b|\b{p}\s*(?:=(?!=)|\+\+|--|[+\-*/]=)")).search(body, 0).is_some()
+        || re(&format!(r"(?&)\s*{p}\b|\b{p}\s*(?:=(?!=)|\+\+|--|[+\-*/]=)")).search(body, 0).is_some()
         || re(&format!(r"\b(?:{IDENT})\s+\**\s*{p}\s*[;=,\[]")).search(body, 0).is_some()
     {
         return none;

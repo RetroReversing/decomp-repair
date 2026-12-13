@@ -80,7 +80,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             }
         }
         let v = esc(&var);
-        if re(&format!(r"&\s*{v}\b|\b{v}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)=)|(?:\+\+|--)\s*{v}\b")).search(&region, 0).is_some() {
+        if re(&format!(r"(?&)\s*{v}\b|\b{v}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)=)|(?:\+\+|--)\s*{v}\b")).search(&region, 0).is_some() {
             continue;
         }
         let writes = re(&format!(r"(?<![\w.>])\b{v}\s*=(?!=)")).find_all(&region).len();

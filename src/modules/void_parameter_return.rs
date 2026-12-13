@@ -96,7 +96,7 @@ fn changed(body: &[char], arg: &[char]) -> bool {
         let m = &body[s..e];
         if !matches!(before.last(), Some('*' | ')')) || starts_with_any(m, &["++", "--"]) { return true; }
     }
-    re(&format!(r"(?<![\w)\]])&\s*{a}\b")).search(body, 0).is_some()
+    re(&format!(r"(?&)\s*{a}\b")).search(body, 0).is_some()
 }
 
 fn join_words(t: &[char]) -> Text {

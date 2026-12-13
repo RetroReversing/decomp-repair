@@ -170,7 +170,7 @@ fn merges(source: &[char], name: &[char]) -> Vec<(Text, Text, Text)> {
             continue;
         }
         for (param, _) in &params {
-            if re(&format!(r"&\s*{}\b", esc(param))).search(part.body(), 0).is_some() {
+            if re(&format!(r"(?&)\s*{}\b", esc(param))).search(part.body(), 0).is_some() {
                 continue;
             }
             let theirs = words(&part, param, part.opening + 1, part.end);
@@ -219,7 +219,7 @@ fn splits(source: &[char], name: &[char], only: Option<&[char]>) -> Vec<Text> {
         if only.is_some_and(|o| !o.is_empty() && o != &variable[..]) {
             continue;
         }
-        if re(&format!(r"&\s*{}\b", esc(variable))).search(part.body(), 0).is_some() {
+        if re(&format!(r"(?&)\s*{}\b", esc(variable))).search(part.body(), 0).is_some() {
             continue;
         }
         let mut fresh = cs("__repair_web_");

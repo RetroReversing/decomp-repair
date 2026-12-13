@@ -183,7 +183,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Str
     let region = slice(clean, opening, end);
     for &slot in &absorbed {
         let declaration = slots[&slot];
-        let uses = re(&format!(r"(?<![\w.>])(&\s*)?sp{slot:X}\b")).find_all(region);
+        let uses = re(&format!(r"(?<![\w.>])((?&)\s*)?sp{slot:X}\b")).find_all(region);
         for u in uses {
             let at = opening + u[0].unwrap();
             if (declaration.0 <= at && at < declaration.1) || copy_idx.iter().any(|&c| copies_all[c].start <= at && at < copies_all[c].end) {

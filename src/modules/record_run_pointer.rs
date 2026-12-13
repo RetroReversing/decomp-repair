@@ -238,7 +238,7 @@ fn record_arrays(text: &[char]) -> Vec<(String, String)> {
 fn reusable(body: &Body, ptr: &str, arr: &str) -> bool {
     let set = assignment(ptr);
     let p = esc(ptr);
-    let write = re(&format!(r"(?<![\w.>]){p}\s*(?:[-+*/|&^]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{p}\b|&\s*{p}\b(?!\s*(?:->|\[))"));
+    let write = re(&format!(r"(?<![\w.>]){p}\s*(?:[-+*/|&^]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{p}\b|(?&)\s*{p}\b(?!\s*(?:->|\[))"));
     let decl = re(&format!(r"^\s*(?:struct\s+)?{IDENT}\s*\*\s*{p}\s*;\s*$"));
     for line in &body.clean {
         if decl.match_at(line, 0).is_some() {

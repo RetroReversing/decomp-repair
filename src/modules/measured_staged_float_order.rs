@@ -493,7 +493,7 @@ fn run(source: &[char], name: &[char], rows: &Rows, header: &[char]) -> Vec<(Str
         blocked.insert(base.clone());
         if local_names.iter().any(|v| declarations.iter().filter(|d| *d == v).count() != 1) || macros.intersection(&blocked).next().is_some() { continue }
         let mut result = vec![];
-        if !externs.is_empty() && !local_names.iter().any(|l| re(&format!(r"&\s*\(*\s*{}\b", esc(l))).search(part.body(), 0).is_some()) {
+        if !externs.is_empty() && !local_names.iter().any(|l| re(&format!(r"(?&)\s*\(*\s*{}\b", esc(l))).search(part.body(), 0).is_some()) {
             result = ctx.inline_global(&captures, &stores, rows, &externs, &unions, &mismatched);
         }
         if !store_prefix.iter().any(|m| mismatched.contains(&m.offset(clean)))

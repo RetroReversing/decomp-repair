@@ -230,7 +230,7 @@ fn derived(source: &[char], part: &View, scalars: &BTreeSet<Text>, arrays: &BTre
         let l = esc(&local);
         let word = re(&format!(r"(?<![\w.]){l}\b(?!\s*\()"));
         let body = slice(clean, part.opening + 1, part.end);
-        if re(&format!(r"\b{TYPE}\s+{l}\b")).search(body, 0).is_none() || re(&format!(r"&\s*{l}\b")).search(body, 0).is_some() {
+        if re(&format!(r"\b{TYPE}\s+{l}\b")).search(body, 0).is_none() || re(&format!(r"(?&)\s*{l}\b")).search(body, 0).is_some() {
             continue;
         }
         let mut uses: Vec<usize> = word.find_all(body).iter().map(|m| part.opening + 1 + m[0].unwrap()).collect();

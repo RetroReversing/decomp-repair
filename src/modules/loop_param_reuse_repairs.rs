@@ -63,7 +63,7 @@ pub fn alias_variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text
         if reads.is_empty() || heads.is_empty() || reads.iter().map(|m| m[0].unwrap()).max() > heads.iter().map(|m| m[0].unwrap()).max() {
             continue;
         }
-        if re(&format!(r"&\s*{p}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{p}\b")).search(body, 0).is_some() {
             continue;
         }
         let after = &body[a0..];
@@ -82,7 +82,7 @@ pub fn alias_variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text
             let rest = &body[d1..];
             let mut joined = body[..d0].to_vec();
             joined.extend_from_slice(rest);
-            let changed = re(&format!(r"(?<![\w.>*]){local}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|&\s*{local}\b")).search(&joined, 0).is_some();
+            let changed = re(&format!(r"(?<![\w.>*]){local}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?&)\s*{local}\b")).search(&joined, 0).is_some();
             if changed || re(&format!(r"\b{local}\b")).search(rest, 0).is_none() {
                 continue;
             }

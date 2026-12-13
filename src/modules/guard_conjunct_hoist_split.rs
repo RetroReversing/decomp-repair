@@ -23,7 +23,7 @@ fn esc(t: &[char]) -> String {
 fn assignment_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
-        let safe = format!(r"(?:&\s*{IDENT}|{IDENT}|-?{NUMBER}|-?[0-9]+\.[0-9]*[fF]?)");
+        let safe = format!(r"(?:(?&)\s*{IDENT}|{IDENT}|-?{NUMBER}|-?[0-9]+\.[0-9]*[fF]?)");
         re(&format!(
             r"\s*(?P<name>{IDENT})\s*=(?!=)\s*(?:\(\s*{IDENT}(?:\s+{IDENT})?[\s*]*\)\s*)?{safe}\s*;"
         ))
@@ -72,7 +72,7 @@ fn is_local(body: &[char], name: &[char]) -> bool {
     .search(body, 0)
     .is_some();
     declared
-        && re(&format!(r"(?<![&\w\])])\s*&\s*{esc_n}\b"))
+        && re(&format!(r"(?&)\s*{esc_n}\b"))
             .search(body, 0)
             .is_none()
 }

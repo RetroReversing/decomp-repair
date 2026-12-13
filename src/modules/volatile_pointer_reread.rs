@@ -102,7 +102,7 @@ fn fold_source(clean: &[char], local: &[char], glob: &[char], ctype: &[char], po
     if re(&format!(r"(?<![\w.>]){l}\s*(?:=(?!=)|\+\+|--|[-+*/&|^]=)")).search(between, 0).is_some() {
         return false;
     }
-    if re(&format!(r"&\s*{l}\b")).search(slice(clean, opening, pos), 0).is_some() {
+    if re(&format!(r"(?&)\s*{l}\b")).search(slice(clean, opening, pos), 0).is_some() {
         return false;
     }
     true

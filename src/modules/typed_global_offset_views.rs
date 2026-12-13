@@ -86,7 +86,7 @@ fn guard_variant(clean: &[char], open: usize, end: usize, definition: usize) -> 
     let off = number(group(&clean[lo..hi], &m, 2))?;
     let (_, field, decl) = record(clean, definition, &global, off)?;
     // Other uses must just pass the original first-word address.
-    let args = re(&format!(r"[,\(]\s*(&\s*{global})\s*[,\)]"));
+    let args = re(&format!(r"[,\(]\s*((?&)\s*{global})\s*[,\)]"));
     let mut edits = vec![decl, (lo, hi, cs(&format!("{global}.{field}")))];
     for a in finditer(&args, clean, open, end) {
         let (a, b) = span(&a, 1);
@@ -143,7 +143,7 @@ fn tail_variant(
     if let Some(local) = local {
         let local_decl = re_m(&format!(r"^[ \t]*void\s*\*\s*{local}\s*;"));
         if local_decl.search(&clean[open..call_start], 0).is_none()
-            || re(&format!(r"&\s*\(*\s*{local}\b"))
+            || re(&format!(r"(?&)\s*\(*\s*{local}\b"))
                 .search(&clean[open..end], 0)
                 .is_some()
         {

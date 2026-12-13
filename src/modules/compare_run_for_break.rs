@@ -108,7 +108,7 @@ fn pointed(part: &View, pointer: &[char]) -> Option<String> {
 fn element(part: &View, name: &[char], pointer: &[char], base: &[char], counter: &str) -> Option<String> {
     let kind = pointed(part, pointer);
     let mut base: Text = strip(base).to_vec();
-    let base_pat = format!(r"&?{IDENT}(?:(?:\.|->){IDENT})*");
+    let base_pat = format!(r"(?&)?{IDENT}(?:(?:\.|->){IDENT})*");
     if kind.is_none() || fullmatch(&[&cs(&base_pat)], 0, &base).is_none() {
         let k = kind.as_ref()?;
         let cast = fullmatch(&[&cs(&format!(r"\(\s*{}\s*\*\s*\)\s*({base_pat})", esc(&cs(k))))], 0, &base)?;
@@ -191,10 +191,10 @@ fn run(part: &View, name: &[char], label: &Caps) -> Result<Option<Run>, ()> {
         let mut outside = slice(clean, part.opening, start).to_vec();
         outside.extend(slice(clean, end, part.end));
         let wp = re(&format!(r"(?<![\w.>]){p}\b"));
-        if finditer(&wp, &outside, 0, outside.len()).len() != 1 || re(&format!(r"&\s*{p}\b")).search(body, 0).is_some()
+        if finditer(&wp, &outside, 0, outside.len()).len() != 1 || re(&format!(r"(?&)\s*{p}\b")).search(body, 0).is_some()
             || wp.search(&exit_clean, 0).is_some() { return Ok(None); }
     }
-    if re(&format!(r"&\s*{cn}\b")).search(body, 0).is_some() { return Ok(None); }
+    if re(&format!(r"(?&)\s*{cn}\b")).search(body, 0).is_some() { return Ok(None); }
     Ok(Some(Run { start, end, label: label[2].unwrap(), counter, limit, sides, exit: exit_text }))
 }
 

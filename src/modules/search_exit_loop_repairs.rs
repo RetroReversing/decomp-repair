@@ -259,7 +259,7 @@ pub fn sentinel_byte_guard_variants(source: &[char], name: &[char], rows: &[Vec<
         let (key, index, label) = (g(clean, &ex, tn["key"]).to_vec(), g(clean, &ex, tn["index"]).to_vec(), g(clean, &ex, tn["label"]).to_vec());
         if !unsigned.contains(&index) || re(&format!(r"\bs32\s+{}\b", txt(&key))).search(&parameters, 0).is_none()
             || declarators(clean, &key).len() != 1
-            || re(&format!(r"&\s*\(*\s*(?:{}|{})\b", txt(&key), txt(&index))).search(body, 0).is_some() { continue; }
+            || re(&format!(r"(?&)\s*\(*\s*(?:{}|{})\b", txt(&key), txt(&index))).search(body, 0).is_some() { continue; }
         if re(&format!(r"\bgoto\s+{}\s*;", txt(&label))).find_all(body).len() != 1 { continue; }
         let seg = slice(clean, start, end);
         let Some(copy) = re(&format!(r"(?<=\{{)(\s*{}\s*=\s*{}\s*;)\s*goto\s+{}\s*;", txt(&key), txt(&index), txt(&label))).search(seg, 0) else { continue };

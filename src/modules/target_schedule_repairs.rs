@@ -217,7 +217,7 @@ pub fn signed_mask(data: &Data) -> Option<Out> {
 pub fn previous_record(data: &Data, strides: bool) -> Out {
     let part = &data.part;
     let c = &part.clean;
-    let pattern = re(&format!(r"&\s*({IDENT})\s*\[\s*({IDENT})\s*-\s*1\s*\]"));
+    let pattern = re(&format!(r"(?&)\s*({IDENT})\s*\[\s*({IDENT})\s*-\s*1\s*\]"));
     for hit in finditer(&pattern, c, part.opening + 1, part.end - 1) {
         let (base, index) = (group(c, &hit, 1), group(c, &hit, 2));
         let declaration = re(&format!(r"\b((?:const\s+)?(?:struct\s+)?{IDENT})\s*\*\s*{}\s*(?=[,);])", st(base))).search(slice(c, 0, part.opening), 0);

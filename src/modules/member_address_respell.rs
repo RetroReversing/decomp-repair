@@ -19,7 +19,7 @@ fn esc(t: &[char]) -> String {
 fn writes(body: &[char], word: &[char]) -> usize {
     let w = esc(word);
     re(&format!(
-        r"(?<![\w.>]){w}\b\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{w}\b(?!\s*(?:->|\.|\[))|(?<![&\w)\]] )(?<![&\w)\]])&\s*{w}\b(?!\s*(?:->|\.|\[))"
+        r"(?<![\w.>]){w}\b\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{w}\b(?!\s*(?:->|\.|\[))|(?<![&\w)\]] )(?&)\s*{w}\b(?!\s*(?:->|\.|\[))"
     ))
     .find_all(body)
     .len()
@@ -43,7 +43,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     }
     let cast = format!(r"(?:\(\s*{IDENT}(?:\s+{IDENT})?\s*\**\s*\)\s*)?");
     let shapes = [
-        format!(r"&\s*(?P<a>{IDENT})(?:\s*->\s*{IDENT}(?:\s*\.\s*{IDENT})*|\s*\[\s*{NUM}\s*\])"),
+        format!(r"(?&)\s*(?P<a>{IDENT})(?:\s*->\s*{IDENT}(?:\s*\.\s*{IDENT})*|\s*\[\s*{NUM}\s*\])"),
         format!(r"(?P<b>{IDENT})\s*\+\s*{NUM}"),
         format!(r"\(\s*(?P<b>{IDENT})\s*\+\s*{NUM}\s*\)"),
     ];

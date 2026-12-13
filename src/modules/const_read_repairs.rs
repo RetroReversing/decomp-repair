@@ -33,7 +33,7 @@ pub fn written(body: &[char], var: &[char]) -> bool {
     if s(format!(r"(?:\*\s*\(?\s*{v}\b[^;=]*|\b{v}\s*\[[^\]]*\]\s*)(?:[-+*/|&^]|<<|>>)?=(?!=)")) { return true; }
     let chain = r"(?:\s*->\s*\w+|\s*\.\s*\w+|\s*\[[^\]]*\])+";
     if s(format!(r"(?<![\w.>]){v}{chain}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)")) { return true; }
-    if s(format!(r"(?:\+\+|--)\s*{v}{chain}|(?<![\w.>]){v}{chain}\s*(?:\+\+|--)")) || s(format!(r"&\s*\(?\s*{v}\b")) { return true; }
+    if s(format!(r"(?:\+\+|--)\s*{v}{chain}|(?<![\w.>]){v}{chain}\s*(?:\+\+|--)")) || s(format!(r"(?&)\s*\(?\s*{v}\b")) { return true; }
     if s(format!(r"(?:\+\+|--)\s*{v}\b|\b{v}\s*(?:\+\+|--)|\b{v}\s*[-+]?=(?!=)")) { return true; }
     let calls = super::csource::sub(&re(r"M2C_FIELD\("), body, &cs("("));
     re(&format!(r"\w\s*\([^;()]*?(?<![\w.]){v}(?![\w\[])\s*[,)]")).search(&calls, 0).is_some()

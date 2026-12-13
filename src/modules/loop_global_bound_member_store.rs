@@ -53,7 +53,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         let calls = sub(&re(r"\(\s*(?:\w+\s*)+\**\s*\)"), body, &[' ']);
         let g = st(&glob);
         if re(&format!(r"\b(?!(?:if|while|for|switch|sizeof)\b){IDENT}\s*\(")).search(&calls, 0).is_some()
-            || re(&format!(r"\b{g}\s*(?:[-+*/|&^]?=(?!=)|\+\+|--)|&\s*{g}\b")).search(body, 0).is_some()
+            || re(&format!(r"\b{g}\s*(?:[-+*/|&^]?=(?!=)|\+\+|--)|(?&)\s*{g}\b")).search(body, 0).is_some()
         {
             continue;
         }

@@ -66,7 +66,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(String, Te
         for k in [1, 4] {
             let flag = st(group(c, &hit, k));
             let decl = re_m(&format!(r"^[ \t]*(?:s32|u32|unsigned\s+int|int)\s+{flag}\s*;"));
-            if decl.find_all(body).len() != 1 || re(&format!(r"&\s*\(*\s*{flag}\b")).search(body, 0).is_some() {
+            if decl.find_all(body).len() != 1 || re(&format!(r"(?&)\s*\(*\s*{flag}\b")).search(body, 0).is_some() {
                 skip = true;
             }
         }

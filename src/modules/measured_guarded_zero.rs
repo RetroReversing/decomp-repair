@@ -63,7 +63,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[(Text, 
             continue;
         }
         let decls = finditer(&re(&format!(r"\b(?:s32|u32|int)\s+{el}\s*;")), &body[..m_start], 0, m_start);
-        if decls.len() != 1 || re(&format!(r"&\s*{el}\b")).search(&body, 0).is_some() {
+        if decls.len() != 1 || re(&format!(r"(?&)\s*{el}\b")).search(&body, 0).is_some() {
             continue;
         }
         if word.search(&body[decls[0][1].unwrap()..m_start], 0).is_some() {

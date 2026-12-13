@@ -195,7 +195,7 @@ fn build(
         }
         let pattern = mentions(var);
         if search_in(&pattern, clean, *tail_end, end).is_some()
-            || re(&format!(r"&\s*{}\b", st(var))).search(slice(clean, at, *tail_end), 0).is_some()
+            || re(&format!(r"(?&)\s*{}\b", st(var))).search(slice(clean, at, *tail_end), 0).is_some()
         {
             continue;
         }

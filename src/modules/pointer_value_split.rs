@@ -125,7 +125,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], flags: &[Text])
         }
         let body = part.body();
         if decls.len() != 1
-            || re(&pat(r"&\s*(?:\(\s*)*@E\b", &escaped)).search(body, 0).is_some()
+            || re(&pat(r"(?&)\s*(?:\(\s*)*@E\b", &escaped)).search(body, 0).is_some()
             || re(&pat(r"\b(?:struct|union|enum)\s+@I\s*\*+\s*@E\b", &escaped)).search(body, 0).is_some()
         {
             continue;
@@ -136,7 +136,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], flags: &[Text])
         {
             continue;
         }
-        let field = r"&\s*@I(?:\s*(?:->|\.)\s*@I)+";
+        let field = r"(?&)\s*@I(?:\s*(?:->|\.)\s*@I)+";
         let assignment = pat(&format!(r"@E\s*=\s*{field}\s*;"), &escaped);
         let region = slice(clean, part.opening, part.end);
         let scoped = re(&format!(r"\bdo\s*\{{\s*{assignment}\s*\}}\s*while\s*\(\s*0\s*\)\s*;")).search(region, 0);

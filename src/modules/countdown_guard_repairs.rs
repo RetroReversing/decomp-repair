@@ -73,7 +73,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String,
             return none();
         }
     }
-    if re(&format!(r"&\s*(?:\(\s*)*{count}\b|,\s*\**\s*{count}\s*(?=[;=\[])")).search(&body, 0).is_some() {
+    if re(&format!(r"(?&)\s*(?:\(\s*)*{count}\b|,\s*\**\s*{count}\s*(?=[;=\[])")).search(&body, 0).is_some() {
         return none();
     }
     if re_m(&format!(r"^\s*#\s*define\s+(?:{count}|u32|unsigned|int|while|if|goto)\b")).search(&context, 0).is_some() {

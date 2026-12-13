@@ -67,7 +67,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Str
         }
     }
     let hit_re = re(&format!(
-        r"\*\s*\(\s*(?:(?P<t1>{IDENT})\s*\+\s*&\s*(?P<s1>{IDENT})|&\s*(?P<s2>{IDENT})\s*\+\s*(?P<t2>{IDENT}))\s*\)"
+        r"\*\s*\(\s*(?:(?P<t1>{IDENT})\s*\+\s*&\s*(?P<s1>{IDENT})|(?&)\s*(?P<s2>{IDENT})\s*\+\s*(?P<t2>{IDENT}))\s*\)"
     ));
     let mut hits = vec![];
     for hit in finditer(&hit_re, body, 0, body.len()) {

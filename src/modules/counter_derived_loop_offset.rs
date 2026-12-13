@@ -84,7 +84,7 @@ pub fn variants(source: &[char], name: &[char], arch: Option<&[char]>, asm: Opti
         if dirty.search(body, 0).is_some() || re_s(r"\b(?:goto|continue)\b", 0).search(body, 0).is_some() {
             continue;
         }
-        if re_s(&format!(r"&\s*\b(?:{count}|{offset})\b"), 0).search(prefix, 0).is_some() {
+        if re_s(&format!(r"(?&)\s*\b(?:{count}|{offset})\b"), 0).search(prefix, 0).is_some() {
             continue;
         }
         let last = re_s(&format!(r"\b({ID})\s*\+\s*{offset}\s*\)\s*=\s*[^;]+;\s*$"), 0);
@@ -134,7 +134,7 @@ pub fn masked_byte_stride_variants(source: &[char], name: &[char], arch: Option<
         let decl = re_s(&format!(r"[;{{}}]\s*(?:u32|s32|unsigned\s+int|int)\s+{index}\s*;"), 0);
         if decl.search(prefix, 0).is_none()
             || re_s(&format!(r"\b{index}\b"), 0).search(before, 0).is_some()
-            || re_s(&format!(r"&\s*{index}\b"), 0).search(&clean[span.0..span.1], 0).is_some()
+            || re_s(&format!(r"(?&)\s*{index}\b"), 0).search(&clean[span.0..span.1], 0).is_some()
         {
             continue;
         }

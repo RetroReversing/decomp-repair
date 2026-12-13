@@ -146,7 +146,7 @@ fn source_order(part: &View, arena: &Arena, buffer: &[char], siblings: &[usize])
     for (dest, _) in &operands {
         let d = st(dest);
         if re_m(&format!(r"^\s*(?:f32|float)\s+{d}\s*;")).search(part.body(), 0).is_none()
-            || re(&format!(r"&\s*\(*\s*{d}\b")).search(part.body(), 0).is_some()
+            || re(&format!(r"(?&)\s*\(*\s*{d}\b")).search(part.body(), 0).is_some()
         {
             return None;
         }

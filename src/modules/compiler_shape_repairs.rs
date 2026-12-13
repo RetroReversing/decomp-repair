@@ -240,7 +240,7 @@ pub fn variants(source: &[char], name: &[char], arch: Option<&[char]>, header: &
         if end == 0 || !matches!(prefix.last(), Some(';' | '{' | '}')) || re(&format!(r"{ev}\s*=(?!=)")).match_at(region, 0).is_none() {
             continue;
         }
-        if region.contains(&'{') || region.contains(&'}') || re(&format!(r"\b(?:if|for|while|do|goto|return|switch)\b|&\s*{ev}\b")).search(region, 0).is_some() {
+        if region.contains(&'{') || region.contains(&'}') || re(&format!(r"\b(?:if|for|while|do|goto|return|switch)\b|(?&)\s*{ev}\b")).search(region, 0).is_some() {
             continue;
         }
         if region.iter().filter(|&&c| c == ';').count() > 6

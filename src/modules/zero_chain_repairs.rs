@@ -88,7 +88,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], language: Optio
     let mut eligible: BTreeMap<Text, Text> = BTreeMap::new();
     for (variable, spans) in &bindings {
         let v = string(variable);
-        if spans.len() != 1 || macros.contains_key(variable) || re(&format!(r"&\s*\(*\s*\b{v}\b")).search(body, 0).is_some() {
+        if spans.len() != 1 || macros.contains_key(variable) || re(&format!(r"(?&)\s*\(*\s*\b{v}\b")).search(body, 0).is_some() {
             continue;
         }
         let (s0, s1, _) = &spans[0];

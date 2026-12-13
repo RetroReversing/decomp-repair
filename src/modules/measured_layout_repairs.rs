@@ -242,7 +242,7 @@ pub fn scoped_frame_array(source: &[char], name: &[char], rows: &[Row], report: 
         let arguments = slice(body, start + 1, end.saturating_sub(1));
         for (position, (begin, finish)) in split_args(arguments).into_iter().take(4).enumerate() {
             let piece = slice(arguments, begin, finish);
-            let Some(local) = full(&format!(r"\s*&\s*({IDENT})\s*")).match_at(piece, 0) else { continue };
+            let Some(local) = full(&format!(r"\s*(?&)\s*({IDENT})\s*")).match_at(piece, 0) else { continue };
             let lname = esc(group(piece, &local, 1));
             if re(&format!(r"\b{INTEGER}\s+{lname}\s*;")).search(prefix, 0).is_none() {
                 continue;

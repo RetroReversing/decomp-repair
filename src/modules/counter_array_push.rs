@@ -78,8 +78,8 @@ fn address(right: &[char]) -> Option<(Text, Text, Text, i128)> {
     let scaled = format!(r"\(?(?P<g>{IDENT})(?:\*(?P<m>\d+)|<<(?P<k>\d+))\)?");
     let forms = [
         format!(r"{scaled}\+(?P<amp>&?)(?P<b>{IDENT})"),
-        format!(r"(?P<amp>&?)(?P<b>{IDENT})\+{scaled}"),
-        format!(r"(?P<amp>&?)(?P<b>{IDENT})-\(-{scaled}\)"),
+        format!(r"(?P<amp>(?&)?)(?P<b>{IDENT})\+{scaled}"),
+        format!(r"(?P<amp>(?&)?)(?P<b>{IDENT})-\(-{scaled}\)"),
     ];
     for f in &forms {
         let r = rx(&[&cs("(?:"), &cs(f), &cs(r")\Z")], 0);
@@ -236,7 +236,7 @@ fn site(
     let after = slice(clean, last + 1, body_end);
     let t = esc(&total);
     if re(&format!(
-        r"(?<![\w.>]){t}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>])(?:\+\+|--)\s*{t}|(?<![\w.>]){t}\s*(?:\+\+|--)|&\s*{t}\b"
+        r"(?<![\w.>]){t}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>])(?:\+\+|--)\s*{t}|(?<![\w.>]){t}\s*(?:\+\+|--)|(?&)\s*{t}\b"
     ))
     .search(after, 0)
     .is_some()

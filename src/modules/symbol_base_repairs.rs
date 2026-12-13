@@ -234,7 +234,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String, 
     let byte_cast = re(r"\(\s*(?:s8|u8|char|(?:signed|unsigned)\s+char|void)\s*\*\s*\)\s*$");
     for (symbol, kind, array) in &symbols {
         let array = *array;
-        let use_re = re(&format!(r"(?<![\w.>])(&\s*)?{}\b(?!\s*\()", esc(symbol)));
+        let use_re = re(&format!(r"(?<![\w.>])((?&)\s*)?{}\b(?!\s*\()", esc(symbol)));
         let uses: Vec<Use> = use_re.find_all(&body).iter().map(|m| Use { start: m[0].unwrap(), end: m[1].unwrap(), amp: m[2].is_some() }).collect();
         if uses.is_empty() {
             continue;
@@ -385,6 +385,17 @@ mod tests {
 
     fn children(src: &str) -> Vec<String> {
         variants(&cs(src), &cs("f"), &[]).unwrap().into_iter().map(|(_, t)| st(&t)).collect()
+    }
+
+    #[test]
+    fn logical_and_bitwise_and_are_not_the_symbols_address() {
+        let src = "extern s32 D_800025FC;\nvoid f(s32 a) {\n    if (a && D_800025FC) {\n        g(a & D_800025FC);\n    }\n}\n";
+        let out = children(src);
+        assert!(!out.is_empty());
+        for child in out {
+            assert!(!child.contains("&__base_") && !child.contains("& __base_"), "{child}");
+            assert!(child.contains("a && (*__base_D_800025FC)") && child.contains("a & (*__base_D_800025FC)"), "{child}");
+        }
     }
 
     #[test]

@@ -69,7 +69,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         context.extend(source.iter());
         let context = cs(&context.replace("\\\n", ""));
         let (dst, val): (String, String) = (destination.iter().collect(), value.iter().collect());
-        if re(&format!(r"&\s*(?:\(\s*)+\b(?:{dst}|{val})\b"))
+        if re(&format!(r"(?&)\s*(?:\(\s*)+\b(?:{dst}|{val})\b"))
             .search(body, 0)
             .is_some()
         {

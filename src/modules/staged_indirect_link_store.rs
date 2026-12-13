@@ -115,7 +115,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
         let root = text(group(&step, &set, 2));
         let cursor_offset = group(&step, &set, 3);
         if local == root
-            || re(&format!(r"&\s*\(*\s*{local}\b"))
+            || re(&format!(r"(?&)\s*\(*\s*{local}\b"))
                 .search(part.body(), 0)
                 .is_some()
         {

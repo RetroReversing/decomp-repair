@@ -45,7 +45,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     for local in scalars(source, name) {
         let l = esc(&local);
         let mention = re(&format!(r"(?<![\w.>]){l}\b"));
-        if re(&format!(r"&\s*{l}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{l}\b")).search(body, 0).is_some() {
             continue;
         }
         if re(&format!(r"(?<![\w.>]){l}\s*(?:[-+*/%&|^]|<<|>>)=|(?:\+\+|--)\s*{l}\b|(?<![\w.>]){l}\s*(?:\+\+|--)")).search(body, 0).is_some() {

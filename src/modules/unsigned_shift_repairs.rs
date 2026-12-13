@@ -112,7 +112,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], language: Optio
     let mut eligible: Vec<Text> = vec![];
     for (variable, spans) in &bindings {
         let vs = st(variable);
-        if spans.len() != 1 || macros.iter().any(|(k, _)| k == variable) || re(&format!(r"&\s*\(*\s*\b{vs}\b")).search(&body, 0).is_some() {
+        if spans.len() != 1 || macros.iter().any(|(k, _)| k == variable) || re(&format!(r"(?&)\s*\(*\s*\b{vs}\b")).search(&body, 0).is_some() {
             continue;
         }
         let (a, b) = spans[0];

@@ -40,7 +40,7 @@ fn start(value: &[char], element: &[char]) -> Option<Text> {
     if let Some(c) = re(&format!(r"\(\s*{}\s*\*\s*\)\s*", esc(element))).match_at(value, 0) {
         value = &value[c[1].unwrap()..];
     }
-    let m = fullmatch(&[&cs(&format!(r"&\s*({IDENT})\s*\[\s*0\s*\]|({IDENT})"))], 0, value)?;
+    let m = fullmatch(&[&cs(&format!(r"(?&)\s*({IDENT})\s*\[\s*0\s*\]|({IDENT})"))], 0, value)?;
     Some(grp(value, &m, 1).or_else(|| grp(value, &m, 2)).filter(|g| !g.is_empty()).map(|g| g.to_vec())?)
 }
 
@@ -84,7 +84,7 @@ fn plan(body: &[char], clean: &[char], declared: &[char], text: &[char], found: 
     if re(&format!(r"\b{}\b", esc(&counter))).search(clean, 0).is_some() {
         return None;
     }
-    if re(&format!(r"(?<![&\w])&\s*{word}\b(?!\s*(?:\[|->))|\bsizeof\s*\(?\s*{word}\b")).search(clean, 0).is_some() {
+    if re(&format!(r"(?&)\s*{word}\b(?!\s*(?:\[|->))|\bsizeof\s*\(?\s*{word}\b")).search(clean, 0).is_some() {
         return None;
     }
     let init = grp(text, found, 4).map(|g| g.to_vec()).filter(|g| !g.is_empty());

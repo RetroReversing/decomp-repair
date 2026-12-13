@@ -165,9 +165,9 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, ()>
             let rs = tx(&r);
             let mut conditions = clean[outer.0..outer_cond_end].to_vec();
             conditions.extend_from_slice(&clean[inner.0..inner.1]);
-            let writes = format!(r"(?:\+\+|--|&)\s*{rs}\b|(?<![\w.>]){rs}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))");
+            let writes = format!(r"(?:\+\+|--|(?&))\s*{rs}\b|(?<![\w.>]){rs}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))");
             if declared(clean, start, end, &r).as_deref() != Some(kind.as_str())
-                || re(&format!(r"(?<![&\w])&\s*{rs}\b")).search(part.body(), 0).is_some()
+                || re(&format!(r"(?&)\s*{rs}\b")).search(part.body(), 0).is_some()
                 || re(&writes).search(&conditions, 0).is_some()
             {
                 continue;

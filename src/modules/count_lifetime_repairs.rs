@@ -88,7 +88,7 @@ pub fn guards(source: &[char], name: &[char], arch: Option<&[char]>, header: &[c
         if re(r"(?<!:):(?!:)|\b(?:return|switch)\b").search(between, 0).is_some() {
             continue;
         }
-        if re(&format!(r"\b{v2s}\s*(?:[+*/&|^-]?=|\+\+|--)|&\s*{v2s}\b")).search(between, 0).is_some() {
+        if re(&format!(r"\b{v2s}\s*(?:[+*/&|^-]?=|\+\+|--)|(?&)\s*{v2s}\b")).search(between, 0).is_some() {
             continue;
         }
         let outside = cat(&[&body[..hs], &body[he..]]);
@@ -161,7 +161,7 @@ pub fn variants(source: &[char], name: &[char], arch: Option<&[char]>, header: &
                 || writes.len() != 1
                 || st(lstrip(rstrip(group(body, &writes[0], 1)))) != "1"
                 || writes[0][0].unwrap() >= hs
-                || re(&format!(r"&\s*{shs}\b|\b{shs}\s*(?:[+*/&|^-]=|\+\+|--)|(?:\+\+|--)\s*{shs}\b")).search(body, 0).is_some()
+                || re(&format!(r"(?&)\s*{shs}\b|\b{shs}\s*(?:[+*/&|^-]=|\+\+|--)|(?:\+\+|--)\s*{shs}\b")).search(body, 0).is_some()
             {
                 continue;
             }
@@ -240,7 +240,7 @@ pub fn variants(source: &[char], name: &[char], arch: Option<&[char]>, header: &
         let stripped = sub(&load, segment, &[]);
         let stripped = sub(&re(&format!(r"\b{vs}\s*=\s*\(\s*u32\s*\)\s*{vs}\s*>>\s*{shs}\s*;")), &stripped, &[]);
         if loads.is_empty()
-            || re(&format!(r"&\s*{vs}\b|\b{vs}\s*(?:[+*/&|^-]?=|\+\+|--)|(?:\+\+|--)\s*{vs}\b")).search(&stripped, 0).is_some()
+            || re(&format!(r"(?&)\s*{vs}\b|\b{vs}\s*(?:[+*/&|^-]?=|\+\+|--)|(?:\+\+|--)\s*{vs}\b")).search(&stripped, 0).is_some()
             || has(source, "__repair_phase_count")
         {
             continue;

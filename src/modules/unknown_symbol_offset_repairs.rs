@@ -111,7 +111,7 @@ fn address_values(source: &[char], clean: &[char], low: usize, high: usize, decl
     let region = slice(clean, low, high);
     let guard = re(r"(?:,|(?<![=!<>])=|(?<![\w])(?!(?:if|while|switch|return|sizeof)\b)[A-Za-z_]\w*\()\s*\Z");
     for (symbol, kind) in declared {
-        let p = re(&format!(r"(?<![&*])&{}\s*\+\s*({NUMBER})\b(?=\s*[,);])", st(symbol)));
+        let p = re(&format!(r"(?&){}\s*\+\s*({NUMBER})\b(?=\s*[,);])", st(symbol)));
         for h in p.find_all(region) {
             let (start, end) = (low + h[0].unwrap(), low + h[1].unwrap());
             if guard.search(&clean[..start], 0).is_some() {

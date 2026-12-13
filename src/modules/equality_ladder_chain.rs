@@ -63,7 +63,7 @@ fn number(text: &[char]) -> Result<i128, Bail> {
 fn written(name: &[char], text: &[char]) -> bool {
     let n = esc(name);
     re(&format!(
-        r"(?<![\w.>]){n}\s*(?:\+\+|--|(?:<<|>>|[+*/%&|^\-])?=(?!=))|(?:\+\+|--)\s*{n}\b|(?<!&)&\s*{n}\b"
+        r"(?<![\w.>]){n}\s*(?:\+\+|--|(?:<<|>>|[+*/%&|^\-])?=(?!=))|(?:\+\+|--)\s*{n}\b|(?&)\s*{n}\b"
     ))
     .search(text, 0)
     .is_some()
@@ -89,7 +89,7 @@ fn constant_locals(clean: &[char], body_start: usize, body_end: usize) -> Result
         for c in rest.iter_mut().take(he).skip(hs) {
             *c = ' ';
         }
-        if re(&format!(r"(?<!&)&\s*{n}\b|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--|(?:<<|>>|[+*/%&|^\-])=)")).search(&rest, 0).is_some() {
+        if re(&format!(r"(?&)\s*{n}\b|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--|(?:<<|>>|[+*/%&|^\-])=)")).search(&rest, 0).is_some() {
             continue;
         }
         let sets = re(&format!(r"(?<![\w.>]){n}\s*=(?!=)")).find_all(&rest).len();
@@ -341,7 +341,7 @@ fn variants_inner(source: &[char], name: &[char]) -> Result<Vec<(&'static str, T
     let body = &clean[part.opening..end];
     let owned = re(&format!(r"{}\s*\([^()]*\b{sel}\s*[,)]", esc(name))).search(header, 0).is_some()
         || re_m(&format!(r"^[ \t]*(?:{INTEGER}|{ID}\s*\*+)\s*{sel}\s*[;=]")).search(body, 0).is_some();
-    if !owned || re(&format!(r"(?<!&)&\s*{sel}\b|\bvolatile\b[^;\n]*\b{sel}\b")).search(body, 0).is_some() {
+    if !owned || re(&format!(r"(?&)\s*{sel}\b|\bvolatile\b[^;\n]*\b{sel}\b")).search(body, 0).is_some() {
         return Ok(vec![]);
     }
     let tail: Vec<usize> = function[first..].to_vec();

@@ -29,7 +29,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Vec<char>, Vec<ch
         let head_end = span(&head, 0).1;
         let body = slice(clean, head_end, end);
         let word: String = index.iter().collect();
-        if re(&format!(r"(?:\+\+|--|&)\s*{word}\b|\b{word}\s*(?:\+\+|--|(?:<<|>>|[-+*/%&|^])?=(?!=))")).search(body, 0).is_some() {
+        if re(&format!(r"(?:\+\+|--|(?&))\s*{word}\b|\b{word}\s*(?:\+\+|--|(?:<<|>>|[-+*/%&|^])?=(?!=))")).search(body, 0).is_some() {
             continue;
         }
         let wrapped = re(&format!(r"\[\s*(?P<index>(?:\(\s*{NARROW}\s*\)\s*(?:\(\s*)?)+{word}(?:\s*\))*)\s*\]"));

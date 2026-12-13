@@ -122,7 +122,7 @@ fn splits(source: &[char], clean: &[char], from: usize, to: usize, floats: &[Str
             s(&clean[m[12].unwrap()..m[13].unwrap()]),
             s(&source[m[14].unwrap()..m[15].unwrap()]),
         );
-        if !finditer(&re(&format!(r"&\s*\(*\s*{var}\b")), clean, from, to).is_empty() {
+        if !finditer(&re(&format!(r"(?&)\s*\(*\s*{var}\b")), clean, from, to).is_empty() {
             continue;
         }
         let stmt_end = m[1].unwrap();

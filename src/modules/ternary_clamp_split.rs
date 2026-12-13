@@ -72,7 +72,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             continue;
         }
         if re(&format!(
-            r"(?:&\s*{vs}\b)|(?:\b{vs}\s*(?:=(?!=)|\+\+|--|[-+*/%&|^]=|<<=|>>=))|(?:(?:\+\+|--)\s*{vs}\b)"
+            r"(?:(?&)\s*{vs}\b)|(?:\b{vs}\s*(?:=(?!=)|\+\+|--|[-+*/%&|^]=|<<=|>>=))|(?:(?:\+\+|--)\s*{vs}\b)"
         ))
         .search(tail, 0)
         .is_some()

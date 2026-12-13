@@ -93,7 +93,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             if blocked {
                 continue;
             }
-            if re(&format!(r"&\s*(?:{}|{})\b", esc(copy), esc(&original))).search(&region, 0).is_some() {
+            if re(&format!(r"(?&)\s*(?:{}|{})\b", esc(copy), esc(&original))).search(&region, 0).is_some() {
                 continue;
             }
             if search_range(&writes(copy), &clean, b, end).is_some() {

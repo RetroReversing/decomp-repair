@@ -96,7 +96,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             continue;
         }
         let gs = ee(&g);
-        let written = re(&format!(r"(?<![\w.>]){gs}\s*=(?!=)|&\s*{gs}\b"));
+        let written = re(&format!(r"(?<![\w.>]){gs}\s*=(?!=)|(?&)\s*{gs}\b"));
         let (tstart, tend) = (test[0].unwrap(), test[1].unwrap());
         let mut rest = body[tstart..].to_vec();
         if written.search(&body, 0).is_some() {
@@ -410,7 +410,7 @@ pub fn scoped_field_reads(source: &[char], name: &[char], rows: &[Row]) -> R<Vec
                 || declarators(&part.clean, &local).len() != 1
                 || re(&format!(r"(?<=[;{{}}])\s*void\s*\*\s*{ls}\s*;")).search(before, 0).is_none()
                 || re(&format!(r"\b(?:{ls}|goto|return|continue|break)\b")).search(between, 0).is_some()
-                || re(&format!(r"&\s*\(*\s*{ls}\b")).search(part.body(), 0).is_some()
+                || re(&format!(r"(?&)\s*\(*\s*{ls}\b")).search(part.body(), 0).is_some()
             {
                 continue;
             }
@@ -515,7 +515,7 @@ pub fn measured_table_compare_pointer(source: &[char], name: &[char], rows: &[Ro
             continue;
         }
         let ls = ee(&local);
-        if re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{ls}\b")).search(pb, 0).is_some() {
+        if re(&format!(r"(?&)\s*\(*\s*{ls}\b")).search(pb, 0).is_some() {
             continue;
         }
         let (hs, he) = (hit[0].unwrap(), hit[1].unwrap());

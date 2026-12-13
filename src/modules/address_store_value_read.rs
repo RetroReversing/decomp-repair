@@ -82,7 +82,7 @@ fn code_addresses(source: &[char], clean: &[char], body: (usize, usize), header:
 /// `variants(source, name, header='')`.
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
-    let store = re(&format!(r"(?<![=!<>+\-*/%&|^])=(?!=)\s*(?P<rhs>(?:\(\s*{WORD}\s*\)\s*)?&\s*(?P<s>{IDENT}))\s*;"));
+    let store = re(&format!(r"(?<![=!<>+\-*/%&|^])=(?!=)\s*(?P<rhs>(?:\(\s*{WORD}\s*\)\s*)?(?&)\s*(?P<s>{IDENT}))\s*;"));
     let mut edits: Vec<Edit> = vec![];
     for hit in finditer(&store, &part.clean, part.opening + 1, part.end) {
         let symbol = grp(&part.clean, &hit, 2).unwrap().to_vec();

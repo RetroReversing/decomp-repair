@@ -26,7 +26,7 @@ fn locals(part: &View) -> Vec<Text> {
     }
     names
         .into_iter()
-        .filter(|(n, c)| *c == 1 && re(&format!(r"&\s*{}\b", esc(n))).search(part.body(), 0).is_none())
+        .filter(|(n, c)| *c == 1 && re(&format!(r"(?&)\s*{}\b", esc(n))).search(part.body(), 0).is_none())
         .map(|(n, _)| n)
         .collect()
 }

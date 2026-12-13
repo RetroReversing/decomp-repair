@@ -41,7 +41,7 @@ fn lowered(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let body = &part.clean[part.opening..part.end];
     let prefix = &part.clean[..part.opening];
     let field_address = re_m(&format!(
-        r"^[ \t]*({ID})\s*=\s*(&\s*\(\s*\(\s*\(\s*({ID})\s*\*\s*\)\s*({ID})\s*\)\s*->\s*({ID})\s*\[\s*({ID})\s*\]\s*\))\s*;"
+        r"^[ \t]*({ID})\s*=\s*((?&)\s*\(\s*\(\s*\(\s*({ID})\s*\*\s*\)\s*({ID})\s*\)\s*->\s*({ID})\s*\[\s*({ID})\s*\]\s*\))\s*;"
     ));
     let macro_definition = cs(MACRO);
     let has_macro = prefix

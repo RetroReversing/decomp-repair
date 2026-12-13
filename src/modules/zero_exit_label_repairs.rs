@@ -40,7 +40,7 @@ fn zero_only(clean: &[char], opening: usize, end: usize) -> BTreeSet<Text> {
     seen.into_iter()
         .filter(|(key, values)| {
             let k: String = key.iter().collect();
-            values.iter().all(|v| *v == ['0']) && re(&format!(r"&\s*{k}\b")).search(body, 0).is_none()
+            values.iter().all(|v| *v == ['0']) && re(&format!(r"(?&)\s*{k}\b")).search(body, 0).is_none()
         })
         .map(|(k, _)| k)
         .collect()

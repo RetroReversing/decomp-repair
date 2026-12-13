@@ -12,7 +12,7 @@ fn cat(parts: &[&[char]]) -> Vec<char> { parts.iter().flat_map(|p| p.iter().copi
 /// Every write of `local` in the body is a plain `= 0;`, and there is one.
 fn zero_only(body: &[char], local: &[char]) -> bool {
     let n = escape(local);
-    let bad = rx(&[&cs(r"(?:\+\+|--|(?<!&)&(?!&))\s*\b"), &n, &cs(r"\b|\b"), &n, &cs(r"\b\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)=)")], 0);
+    let bad = rx(&[&cs(r"(?:\+\+|--|(?&))\s*\b"), &n, &cs(r"\b|\b"), &n, &cs(r"\b\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)=)")], 0);
     if bad.search(body, 0).is_some() {
         return false;
     }

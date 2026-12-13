@@ -83,7 +83,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
                 break;
             }
         }
-        if bad || re(&format!(r"&\s*{l}\b|&\s*{s}\b")).search(body, 0).is_some() {
+        if bad || re(&format!(r"(?&)\s*{l}\b|(?&)\s*{s}\b")).search(body, 0).is_some() {
             continue;
         }
         let uses = re(&format!(r"M2C_FIELD\(\s*{l}\s*,\s*([^,()]+?)\s*,\s*(-?(?:0[xX][0-9A-Fa-f]+|\d+))\s*\)")).find_all(body);

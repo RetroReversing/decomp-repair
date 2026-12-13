@@ -100,7 +100,7 @@ fn collapse_face_cursors(source: &[char], part: &View) -> Option<Text> {
         let Some(tail) = step.search(body, 0) else { continue };
         let before_step = &body[..tail[0]?];
         let primary_change = re(&format!(
-            r"&\s*{primary}\b|(?:\+\+|--)\s*{primary}\b|\b{primary}\s*(?:(?:\+\+|--)|[-+*/%&|^]?=(?!=))"
+            r"(?&)\s*{primary}\b|(?:\+\+|--)\s*{primary}\b|\b{primary}\s*(?:(?:\+\+|--)|[-+*/%&|^]?=(?!=))"
         ));
         if primary_change.search(before_step, 0).is_some()
             || primary_change.search(&body[tail[1]?..], 0).is_some()

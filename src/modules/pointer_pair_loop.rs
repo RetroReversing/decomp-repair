@@ -115,7 +115,7 @@ fn find_loop(part: &View) -> Option<Loop> {
 }
 
 fn written(name: &str, text: &[char]) -> bool {
-    re(&format!(r"\b{name}\s*(?:=(?!=)|[-+*/%&|^]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{name}\b|&\s*{name}\b")).search(text, 0).is_some()
+    re(&format!(r"\b{name}\s*(?:=(?!=)|[-+*/%&|^]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{name}\b|(?&)\s*{name}\b")).search(text, 0).is_some()
 }
 
 struct Pair {
@@ -158,7 +158,7 @@ fn pair(part: &View, lp: &Loop) -> R<Option<Pair>> {
                     && mark_word.search(after, 0).is_none()
                     && re(&format!(r"\b{m}\b|\b{b}\b")).search(cond, 0).is_none()
                     && base_word.search(after, 0).is_none()
-                    && re(&format!(r"&\s*(?:{m}|{b})\b")).search(region, 0).is_none()
+                    && re(&format!(r"(?&)\s*(?:{m}|{b})\b")).search(region, 0).is_none()
                 {
                     let amount_offset = number(group(before, &init[0], 1))?;
                     return Ok(Some(Pair { base: base.clone(), mark: mark.clone(), offset: amount_offset, init: span(&init[0], 0) }));
@@ -270,7 +270,7 @@ fn sentinel(part: &View) -> Option<Vec<Edit>> {
         {
             continue;
         }
-        if re(&format!(r"&\s*{local}\b|\b{local}\s*(?:[-+*/%&|^]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{local}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{local}\b|\b{local}\s*(?:[-+*/%&|^]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*{local}\b")).search(body, 0).is_some() {
             continue;
         }
         let casts = finditer(&re(&format!(r"\(\s*u16\s*\)\s*{local}\b")), body, 0, body.len());

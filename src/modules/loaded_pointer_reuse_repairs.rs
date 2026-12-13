@@ -105,7 +105,7 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Option<Vec<
         let p = group(clean, &assign, 2);
         let off = iv(group(clean, &assign, 4))?;
         let pe = esc(p);
-        if re(&format!(r"&\s*{pe}\b")).search(slice(clean, part.opening, part.end), 0).is_some() { continue }
+        if re(&format!(r"(?&)\s*{pe}\b")).search(slice(clean, part.opening, part.end), 0).is_some() { continue }
         let mut sites: Vec<Site> = vec![];
         let ae = span(&assign, 0).1;
         let rest = slice(clean, ae, part.end);

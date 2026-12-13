@@ -80,7 +80,7 @@ fn loops(part: &View) -> Result<Vec<(Text, usize, usize)>, ()> {
             continue;
         }
         let assigned = format!(
-            r"(?<![\w.>]){ev}\s*(?:=(?!=)|\+\+|--|[-+*/%&|^]=|<<=|>>=)|(?:\+\+|--)\s*{ev}\b|&\s*{ev}\b"
+            r"(?<![\w.>]){ev}\s*(?:=(?!=)|\+\+|--|[-+*/%&|^]=|<<=|>>=)|(?:\+\+|--)\s*{ev}\b|(?&)\s*{ev}\b"
         );
         if re(&assigned).search(body, 0).is_some() {
             continue;

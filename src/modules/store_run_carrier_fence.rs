@@ -65,7 +65,7 @@ fn mentions(clean: &[char], word: &str, from: usize, to: usize) -> Vec<usize> {
 /// symbol name).
 fn store_line(clean: &[char], at: usize, end: usize) -> Option<(usize, usize, String, usize, usize)> {
     let field = re(&format!(
-        r"\A[ \t]*(?:M2C_FIELD\s*\(\s*(&\s*({IDENT}))\s*,[^,;\n]+,\s*-?(?:0[xX][0-9a-fA-F]+|\d+)\s*\)|\(\s*\(\s*[^()]*\*\s*\)\s*(&\s*({IDENT}))\s*\)\s*\[\s*-?(?:0[xX][0-9a-fA-F]+|\d+)\s*\])\s*=[^=;\n][^;\n]*;[ \t]*\n"
+        r"\A[ \t]*(?:M2C_FIELD\s*\(\s*((?&)\s*({IDENT}))\s*,[^,;\n]+,\s*-?(?:0[xX][0-9a-fA-F]+|\d+)\s*\)|\(\s*\(\s*[^()]*\*\s*\)\s*((?&)\s*({IDENT}))\s*\)\s*\[\s*-?(?:0[xX][0-9a-fA-F]+|\d+)\s*\])\s*=[^=;\n][^;\n]*;[ \t]*\n"
     ));
     let m = field.search(&clean[at..end], 0)?;
     let (amp, sym) = if m[2].is_some() { (span(&m, 1), group(&clean[at..end], &m, 2)) } else { (span(&m, 3), group(&clean[at..end], &m, 4)) };

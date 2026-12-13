@@ -98,7 +98,7 @@ fn plain_local(clean: &[char], decl: &Caps, name: &[char], low: usize, high: usi
         return false;
     }
     let assign = re(&format!(
-        r"(?<![\w.>]){n}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|&\s*{n}\b"
+        r"(?<![\w.>]){n}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|(?&)\s*{n}\b"
     ));
     assign.search(slice(clean, de, high), 0).is_none()
 }

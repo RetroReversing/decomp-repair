@@ -51,7 +51,7 @@ fn block_end(clean: &[char], at: usize, limit: usize) -> Option<usize> {
 }
 
 fn counter_moves(text: &[char], n: &str) -> usize {
-    re(&format!(r"{NM}{n}\s*(?:\+\+|--|\+=|-=|=(?!=))|(?:\+\+|--)\s*{n}\b|&\s*{n}\b")).find_all(text).len()
+    re(&format!(r"{NM}{n}\s*(?:\+\+|--|\+=|-=|=(?!=))|(?:\+\+|--)\s*{n}\b|(?&)\s*{n}\b")).find_all(text).len()
 }
 
 fn first_name(clean_region: &[char], s: &Caps) -> Text {
@@ -89,7 +89,7 @@ fn rewrite(clean: &[char], lo: usize, hi: usize, arrays: &[Text], cursor: &[char
         n = names.pop().unwrap();
         let before = slice(clean, lo, start);
         let ns = st(&n);
-        let writes = re(&format!(r"{NM}{ns}\s*(?:=(?!=)|\+\+|\+=|-=|--)|(?:\+\+|--)\s*{ns}\b|&\s*{ns}\b")).find_all(before);
+        let writes = re(&format!(r"{NM}{ns}\s*(?:=(?!=)|\+\+|\+=|-=|--)|(?:\+\+|--)\s*{ns}\b|(?&)\s*{ns}\b")).find_all(before);
         let last = writes.last()?;
         re(&format!(r"{ns}\s*=\s*0\s*;")).match_at(slice_from(before, last[0].unwrap()), 0)?;
     }
@@ -164,7 +164,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let mut cursors: Vec<Text> = vec![];
     let region = slice(clean, lo, hi);
     let hit_re = re(&format!(
-        r"(?:(?<=[;{{}}])|^)\s*(?P<c>{IDENT})\s*=\s*(?:&\s*(?P<a>{names})\s*\[\s*(?P<x>{IDENT}|0)\s*\]|(?P<b>{names}))\s*;"
+        r"(?:(?<=[;{{}}])|^)\s*(?P<c>{IDENT})\s*=\s*(?:(?&)\s*(?P<a>{names})\s*\[\s*(?P<x>{IDENT}|0)\s*\]|(?P<b>{names}))\s*;"
     ));
     for hit in hit_re.find_all(region) {
         let cursor = grp(region, &hit, 1).unwrap().to_vec();

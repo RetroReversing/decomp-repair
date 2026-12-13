@@ -160,7 +160,7 @@ fn rewrite(source: &[char], name: &[char]) -> R<Option<(Vec<Edit>, Vec<Text>, Vi
         let var = st(&decl.name);
         let w = esc(&var);
         let body = sl(&part.clean, part.opening, part.end);
-        if re(&format!(r"&\s*{w}\b|(?<![\w.>]){w}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{w}\b|(?<![\w.>]){w}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)")).search(body, 0).is_some() {
             continue;
         }
         let mut local: Vec<Edit> = vec![];

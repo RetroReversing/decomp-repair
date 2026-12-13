@@ -139,7 +139,7 @@ fn passed_on(clean: &[char], previous: &Member, member: &Member) -> bool {
         if !(member.first < start && stop <= end) {
             return false;
         }
-        if re(r"(?:\+\+|--|(?<!&)&)\s*$").search(slice(clean, 0, start), 0).is_some()
+        if re(r"(?:\+\+|--|(?&))\s*$").search(slice(clean, 0, start), 0).is_some()
             || re(r"\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))").match_at(slice(clean, stop, end + 1), 0).is_some()
         {
             return false;

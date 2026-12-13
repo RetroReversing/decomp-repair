@@ -57,7 +57,7 @@ pub fn variants(source: &[char], name: &[char], arch: Option<&[char]>, flags: &[
             let var = g(&body, decl, 1).to_vec();
             let vs: String = var.iter().collect();
             if declarations.iter().filter(|d| g(&body, d, 1) == &var[..]).count() != 1
-                || re(&format!(r"&\s*{vs}\b")).search(&body, 0).is_some() { continue; }
+                || re(&format!(r"(?&)\s*{vs}\b")).search(&body, 0).is_some() { continue; }
             if decl[1].unwrap() >= test[0].unwrap()
                 || re(&format!(r"\b{vs}\b")).find_all(st(&body, 0, first)).len() != 1 { continue; }
             let load_pattern = re(&format!(r"\b{vs}\s*=\s*\*\s*\(\s*void\s*\*\s*\*\s*\)\s*([^;{{}}]+);"));

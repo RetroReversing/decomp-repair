@@ -96,7 +96,7 @@ fn address_tables(source: &[char], clean: &[char], sp: (usize, usize)) -> Vec<Fa
     for decl in finditer(&re_m(&format!(r"^[ \t]*extern\s+(?:M2C_UNK|s32|u8|s8|char)\s+{D}\s*;")), head, 0, head.len()) {
         let name = group(head, &decl, 1).to_vec();
         let n = esc(&name);
-        let hits = finditer(&re(&format!(r"(?<![\w&])&\s*{n}\b")), body, 0, body.len());
+        let hits = finditer(&re(&format!(r"(?&)\s*{n}\b")), body, 0, body.len());
         if hits.is_empty() || hits.len() != finditer(&re(&format!(r"\b{n}\b")), body, 0, body.len()).len() {
             continue;
         }

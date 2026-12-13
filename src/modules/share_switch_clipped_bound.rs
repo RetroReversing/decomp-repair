@@ -104,7 +104,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<Child> {
             };
             let stops = finish.min(block_end);
             let define = re_m(&format!(r"^[ \t]*#[ \t]*define[^\n]*\b{minimum}\b"));
-            let pointer = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{minimum}\b"));
+            let pointer = re(&format!(r"(?&)\s*(?:\(\s*)*{minimum}\b"));
             if references.first().map(|r| r.0) != Some(anchor)
                 || references.iter().any(|&(at, _)| at < anchor || at >= stops)
                 || super::loaded_byte_repairs::declarators(part.body(), &cs(&minimum)).len() != 1

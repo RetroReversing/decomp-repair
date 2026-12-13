@@ -37,7 +37,7 @@ pub fn int0(t: &[char]) -> Result<i128, ()> {
 }
 
 fn ends_with_amp(t: &[char]) -> bool {
-    re(r"&\s*$").search(t, 0).is_some()
+    re(r"(?&)\s*$").search(t, 0).is_some()
 }
 
 /// `stack_marks(asm)`: offsets the target stores to or takes the address of; `None` when `int(text, 0)` would raise or is out of domain.
@@ -122,7 +122,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(S, 
         } else {
             vec![Some(format!("char {var_s}[0x{extent:X}];")), if size > 1 { Some(typed) } else { None }]
         };
-        body = sub(&re(&format!(r"&\s*\b{var_s}\b")), &body, &var);
+        body = sub(&re(&format!(r"(?&)\s*\b{var_s}\b")), &body, &var);
         for written in shapes.into_iter().flatten() {
             let mut text: S = source[..hit[0].unwrap()].to_vec();
             text.extend(g(1));

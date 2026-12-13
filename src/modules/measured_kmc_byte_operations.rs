@@ -106,11 +106,11 @@ fn shared_buffer_casts(part: &View, rows: &[Row], before: usize, after: usize, i
     if extern_pat(&g(base)).search(pre, 0).is_none() { return Ok(vec![]); }
     let (ix, bs, pr, co) = (g(index), g(base), g(prepare), g(consume));
     let region = slice(&part.clean, part.opening + 1, before);
-    let Some(ls_) = re(&format!(r"\b({IDENT})\s*=\s*{ix}\s*\*\s*({NUMBER});\s*{pr}\({ix},\s*\1\s*\+\s*(&{bs})\);\s*{co}\(\s*$")).search(region, 0) else { return Ok(vec![]) };
+    let Some(ls_) = re(&format!(r"\b({IDENT})\s*=\s*{ix}\s*\*\s*({NUMBER});\s*{pr}\({ix},\s*\1\s*\+\s*((?&){bs})\);\s*{co}\(\s*$")).search(region, 0) else { return Ok(vec![]) };
     if int_(group(region, &ls_, 2))? != width as i128 { return Ok(vec![]); }
     let stride = g(group(region, &ls_, 1));
     let tail = slice(&part.clean, after, part.end);
-    let Some(ts) = re(&format!(r",\s*{stride}\s*\+\s*\((&{bs})\s*-\s*({NUMBER})\),\s*({NUMBER})\);")).match_at(tail, 0) else { return Ok(vec![]) };
+    let Some(ts) = re(&format!(r",\s*{stride}\s*\+\s*\(((?&){bs})\s*-\s*({NUMBER})\),\s*({NUMBER})\);")).match_at(tail, 0) else { return Ok(vec![]) };
     if int_(group(tail, &ts, 2))? != delta as i128 || int_(group(tail, &ts, 3))? != width as i128 { return Ok(vec![]); }
     let (a, b) = (part.opening + 1 + ls_[6].unwrap(), after + ts[2].unwrap());
     Ok(vec![(a, a, cs("(u8 *)")), (b, b, cs("(u8 *)"))])

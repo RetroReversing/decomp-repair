@@ -217,7 +217,7 @@ pub fn relocation_binding(source: &[char], header: &[char], part: &View, rows: &
         return Ok(None);
     }
     let uses = finditer(&re(&old_token), body, 0, body.len());
-    let amp = re(r"&\s*$");
+    let amp = re(r"(?&)\s*$");
     if decl.n("array").is_none()
         && uses.iter().any(|u| {
             let s = u[0].unwrap();
@@ -270,7 +270,7 @@ pub fn address_add(source: &[char], part: &View, left: &[char], right: &[char]) 
             }
         }
     }
-    let index = rp(r"&\s*(?P<base>@I)\s*\[\s*(?P<index>\(\s*(?:u8|s8|u16|s16)\s*\)\s*@I)\s*\]");
+    let index = rp(r"(?&)\s*(?P<base>@I)\s*\[\s*(?P<index>\(\s*(?:u8|s8|u16|s16)\s*\)\s*@I)\s*\]");
     for m in finditer(&index, &part.clean, part.opening + 1, part.end) {
         let h = M::new(&index, &part.clean, m);
         let base = txt(h.nn("base"));
@@ -440,7 +440,7 @@ fn saved_global_call_offset(part: &View, header: &[char], rows: &[Row], change: 
         return Ok(None);
     }
     let mut matches = vec![];
-    let expr_re = full(&format!(r"\s*(?P<base>&\s*{b})\s*(?P<sign>[+-])\s*(?P<offset>@N)\s*"));
+    let expr_re = full(&format!(r"\s*(?P<base>(?&)\s*{b})\s*(?P<sign>[+-])\s*(?P<offset>@N)\s*"));
     for (start, end) in calls(part, callee.g(1)) {
         let actual = &part.clean[start..end];
         let Some(expr) = fm(&expr_re, actual) else { continue };
@@ -756,7 +756,7 @@ pub fn rewrite_byte_offsets(source: &[char], name: &[char], asm: &[char], header
     };
     let second = full(SECOND_ARG);
     let wrapper = if lines.len() == 9 { fm(&second, &joined) } else { None };
-    let byte_addr = rp(r"&\s*(?P<base>@I)\s*\+\s*(?P<off>@N)\b(?!\s*[*%/])");
+    let byte_addr = rp(r"(?&)\s*(?P<base>@I)\s*\+\s*(?P<off>@N)\b(?!\s*[*%/])");
     let hb = blank(header);
     for m in finditer(&byte_addr, &part.clean, part.opening + 1, part.end) {
         let hit = M::new(&byte_addr, &part.clean, m);

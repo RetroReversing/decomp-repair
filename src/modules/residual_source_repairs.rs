@@ -122,7 +122,7 @@ pub fn zero_exit(source: &[char], name: &[char], header: &[char]) -> Out {
     let hs = hdr_src(header, source);
     let ctx = [("$F", flag.as_str()), ("$X", idx.as_str())];
     if count(&pt(r"\b(?:s32|u32|int|unsigned)\s+$F\s*;", &ctx), body) != 1
-        || pt(r"&\s*$F\b|\b(?:volatile|static|extern)\b[^;{}]*\b$F\b", &ctx).search(body, 0).is_some()
+        || pt(r"(?&)\s*$F\b|\b(?:volatile|static|extern)\b[^;{}]*\b$F\b", &ctx).search(body, 0).is_some()
         || pt_m(r"^\s*#\s*define\s+(?:$F|$X)\b", &ctx).search(&hs, 0).is_some()
     {
         return vec![];
@@ -200,7 +200,7 @@ pub fn call_lifetimes(source: &[char], name: &[char], header: &[char]) -> Out {
                 let an = st(arg);
                 let pr = [("$A", an.as_str())];
                 let in_nested = pt(r"\b$A\b", &pr).search(&args[a..b], 0).is_some();
-                let taken = pt(r"&\s*$A\b", &pr).search(part.body(), 0).is_some();
+                let taken = pt(r"(?&)\s*$A\b", &pr).search(part.body(), 0).is_some();
                 let declared = pt(r"\bextern\s+$ID\s+$A\s*\[", &pr).search(&pre_hdr, 0).is_some()
                     || pt(r"\b$ID\s*\*?\s*$A\s*(?:[,);\[])", &pr).search(slice_from(&prefix, fstart), 0).is_some();
                 if in_nested || taken || !declared {
@@ -339,7 +339,7 @@ pub fn frame_address(source: &[char], name: &[char], header: &[char]) -> Out {
         let window = slice(body, assignment[1].unwrap(), store[1].unwrap());
         if count(&pt(r"\b$L\b", &pl), body) != 3
             || pt(r"\b$O\s*(?:[-+*/]?=(?!=)|\+\+|--)|&\s*$O\b", &po).search(window, 0).is_some()
-            || pt(r"&\s*$O\b", &po).search(body, 0).is_some()
+            || pt(r"(?&)\s*$O\b", &po).search(body, 0).is_some()
             || contains(&both, "__repair_frame_result")
         {
             continue;
@@ -358,10 +358,10 @@ pub fn frame_address(source: &[char], name: &[char], header: &[char]) -> Out {
             let root = st(&gt(body, &terms[0], 1));
             let pr = [("$R", root.as_str())];
             let win = slice(body, terms[0][1].unwrap(), store[1].unwrap());
-            let changed = pt(r"&\s*$R\b|\b$R\s*(?:[-+*/]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*$R\b", &pr);
+            let changed = pt(r"(?&)\s*$R\b|\b$R\s*(?:[-+*/]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*$R\b", &pr);
             if count(&pt(r"\b(?:s32|u32|int|unsigned)\s+$R\s*;", &pr), body) == 1
                 && changed.search(win, 0).is_none()
-                && pt(r"&\s*$R\b", &pr).search(body, 0).is_none()
+                && pt(r"(?&)\s*$R\b", &pr).search(body, 0).is_none()
             {
                 let first = gt(body, &assignment, 1);
                 let repl = cs(&format!("({} * {})", root, st(&gt(body, &terms[0], 2))));
@@ -399,7 +399,7 @@ pub fn buffer_preparation(source: &[char], name: &[char], header: &[char]) -> Ou
         return vec![];
     }
     let r = pt(
-        r"(?<=[;{}])\s*(?P<first>$ID)\s*\(\s*(?P<cast>\(\s*char\s*\*\s*\)\s*&\s*(?P<symbol>$ID))[^;{}]*;\s*(?P<second>$ID)\s*\([^;{}]*?\b$ID\b\s*,\s*(?P<address>&\s*(?P=symbol))\s*,",
+        r"(?<=[;{}])\s*(?P<first>$ID)\s*\(\s*(?P<cast>\(\s*char\s*\*\s*\)\s*&\s*(?P<symbol>$ID))[^;{}]*;\s*(?P<second>$ID)\s*\([^;{}]*?\b$ID\b\s*,\s*(?P<address>(?&)\s*(?P=symbol))\s*,",
         &[],
     );
     let context = join(&[slice(&part.clean, 0, part.opening), &cs("\n"), header]);

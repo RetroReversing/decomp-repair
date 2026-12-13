@@ -292,7 +292,7 @@ pub fn locals_of(part: &View) -> BTreeSet<Text> {
     }
     declared
         .into_iter()
-        .filter(|n| re(&format!(r"&\s*{}\b", st(n))).search(body, 0).is_none())
+        .filter(|n| re(&format!(r"(?&)\s*{}\b", st(n))).search(body, 0).is_none())
         .collect()
 }
 

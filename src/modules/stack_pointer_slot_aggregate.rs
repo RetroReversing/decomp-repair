@@ -112,7 +112,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
     for (a, b, ty, var, slot) in &fields {
         let uses = re(&format!(r"\b{var}\b"));
         let indirect = re(&format!(r"(?:->|\.)\s*{var}\b"));
-        let addr = re(&format!(r"&\s*\(*\s*{var}\b"));
+        let addr = re(&format!(r"(?&)\s*\(*\s*{var}\b"));
         if indirect.search(body, 0).is_some() || uses.search(&clean[*b..end], 0).is_some() {
             return vec![];
         }

@@ -158,7 +158,7 @@ fn pointer_edits(part: &View, read: &Caps, macros: &HashSet<Text>) -> Option<((T
         if uses.iter().any(|u| start_pos + u[0].unwrap() < copy.0) {
             continue;
         }
-        if re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{member}")).search(part.body(), 0).is_some()
+        if re(&format!(r"(?&)\s*\(*\s*{member}")).search(part.body(), 0).is_some()
             || re(&format!(r"{member}\s*(?:\)\s*)*{MUTATION}|(?:\+\+|--)\s*\(*\s*{member}")).search(slice(clean, copy.1, part.end), 0).is_some()
         {
             continue;

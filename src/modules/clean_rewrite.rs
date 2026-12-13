@@ -447,7 +447,7 @@ fn helper_re() -> String {
     format!(r"(?:(?:inline|static|__inline__|__inline)\s+)+([\w\s*]+?)\s*\b({IDENT})\s*\(([^()]*)\)\s*\{{\s*return\b([^;{{}}]*);\s*\}}[ \t]*\n?")
 }
 fn pure_re() -> String {
-    format!(r"\s*(?:{IDENT}|0[xX][0-9a-fA-F]+|\d+[uUlL]*|&\s*{IDENT})\s*$")
+    format!(r"\s*(?:{IDENT}|0[xX][0-9a-fA-F]+|\d+[uUlL]*|(?&)\s*{IDENT})\s*$")
 }
 
 /// `_python_split_args(text)`.
@@ -707,7 +707,7 @@ fn literal_locals(source: &[char], name: &[char]) -> Option<Text> {
         let l = st(&local);
         let sets = re(&format!(r"\b{l}\s*=(?!=)\s*((?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*)\s*;[ \t]*\n?")).find_all(&clean);
         let everything = re(&format!(r"\b{l}\b")).find_all(&clean);
-        if sets.len() != 1 || has(&format!(r"&\s*{l}\b|\b{l}\s*(?:\+\+|--|[-+*/|&^<>]=)|(?:\+\+|--)\s*{l}\b"), &clean) {
+        if sets.len() != 1 || has(&format!(r"(?&)\s*{l}\b|\b{l}\s*(?:\+\+|--|[-+*/|&^<>]=)|(?:\+\+|--)\s*{l}\b"), &clean) {
             continue;
         }
         let assign = &sets[0];

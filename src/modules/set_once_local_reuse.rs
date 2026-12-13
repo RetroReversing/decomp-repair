@@ -122,7 +122,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let clean = &part.clean;
     let (lo, hi) = (part.opening + 1, part.end - 1);
     let Some(all) = locals(clean, lo, hi) else { return vec![] };
-    let taken = |n: &[char]| re(&format!(r"&\s*{}\b", esc(n))).search(slice(clean, lo, hi), 0).is_some();
+    let taken = |n: &[char]| re(&format!(r"(?&)\s*{}\b", esc(n))).search(slice(clean, lo, hi), 0).is_some();
     let mut found: Vec<(usize, usize, usize)> = vec![]; // (distance, x, y)
     for (xi, x) in all.iter().enumerate() {
         if all.iter().filter(|l| l.name == x.name).count() > 1 || taken(&x.name) {

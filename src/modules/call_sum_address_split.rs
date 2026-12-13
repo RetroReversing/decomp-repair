@@ -24,7 +24,7 @@ fn pairs() -> (&'static Regex, &'static Regex) {
     static R: OnceLock<(Regex, Regex)> = OnceLock::new();
     let (a, b) = R.get_or_init(|| {
         let addr = format!(
-            r"(?P<pointer>{IDENT})\s*=\s*(?P<address>&?\s*{IDENT}(?:\s*\[\s*{NUMBER}\s*\])?)\s*;"
+            r"(?P<pointer>{IDENT})\s*=\s*(?P<address>(?&)?\s*{IDENT}(?:\s*\[\s*{NUMBER}\s*\])?)\s*;"
         );
         let sum = format!(
             r"(?P<target>{IDENT})\s*=\s*(?P<call>(?P<callee>{IDENT})\s*\([^;{{}}]*\))\s*(?P<tail>[+\-]\s*{NUMBER})\s*;"

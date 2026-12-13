@@ -186,7 +186,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     for (base, items) in &per {
         let offs: BTreeSet<i128> = items.iter().map(|i| i.2).collect();
         let be = t(&escape(base));
-        if offs.len() < 2 || re(&format!(r"&\s*{be}\b")).search(body, 0).is_some() { continue }
+        if offs.len() < 2 || re(&format!(r"(?&)\s*{be}\b")).search(body, 0).is_some() { continue }
         let stores = re(&format!(r"M2C_FIELD\(\s*{be}\s*,[^;=]*?\)\s*(?:[-+*/|&^]|<<|>>)?=(?!=)")).search(body, 0).is_some();
         if !(touches_global && stores) { continue }
         let rec = cs(&format!("PtrRec_{}", t(base)));

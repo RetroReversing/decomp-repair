@@ -18,7 +18,7 @@ fn declaration(body: &[char], var: &[char]) -> Option<(usize, usize)> {
 fn written(text: &[char], name: &[char]) -> bool {
     let n: String = name.iter().collect();
     re(&format!(
-        r"(?<![\w.>]){n}\s*(?:[-+*/|&^%]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|&\s*{n}\b"
+        r"(?<![\w.>]){n}\s*(?:[-+*/|&^%]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|(?&)\s*{n}\b"
     ))
     .search(text, 0)
     .is_some()

@@ -61,11 +61,11 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Str
         let bound = if i + 1 < offsets.len() { offsets[i + 1].0 } else { floor };
         let size = bound - offset;
         let le = t(local);
-        let uses = re(&format!(r"(&\s*)?\b{le}\b")).find_all(body);
+        let uses = re(&format!(r"((?&)\s*)?\b{le}\b")).find_all(body);
         if size <= 4 || uses.len() < 2 || uses[1..].iter().any(|u| u[2].is_none() || u[2] == u[3]) { continue }
         let decl = &declared.iter().find(|d| &d.0 == local).unwrap().1;
         edits.push((opening + decl[2].unwrap(), opening + decl[5].unwrap(), cs(&format!("u8 {le}[0x{size:X}]"))));
-        for m in re(&format!(r"&\s*{le}\b")).find_all(body) { edits.push((opening + m[0].unwrap(), opening + m[1].unwrap(), local.clone())) }
+        for m in re(&format!(r"(?&)\s*{le}\b")).find_all(body) { edits.push((opening + m[0].unwrap(), opening + m[1].unwrap(), local.clone())) }
     }
     if edits.is_empty() { return Some(vec![]) }
     edits.sort();
@@ -124,7 +124,7 @@ pub fn record_variants(source: &[char], name: &[char], asm: &[char], header: &[c
         hay.extend_from_slice(&part.clean);
         if re_m(&format!(r"^\s*#\s*define\s+{le}\b")).search(&hay, 0).is_some() { continue }
         let uses = token.find_all(body);
-        if uses.len() < 3 || re(&format!(r"&\s*{le}\b")).search(body, 0).is_none() { continue }
+        if uses.len() < 3 || re(&format!(r"(?&)\s*{le}\b")).search(body, 0).is_none() { continue }
         let member = re(r"(?:\.|->)\s*$");
         if uses.iter().any(|u| member.search(&body[..u[0].unwrap()], 0).is_some()) { continue }
         if re(&format!(r"\b[A-Za-z_]\w*\s+\**{le}\s*(?=[;=,\[])")).find_all(body).len() != 1 { continue }

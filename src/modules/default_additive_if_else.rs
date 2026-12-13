@@ -93,7 +93,7 @@ fn proposed(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let base = text(group(clean, &m, 4));
         let parameter = re(&format!(r"[(,]\s*{TYPE}\s+{base}\s*[,)]"));
         let declared = re_m(&format!(r"^[ \t]*{TYPE}\s+{dest}\s*;"));
-        let addresses = re(&format!(r"&\s*\(*\s*(?:{dest}|{base})\b"));
+        let addresses = re(&format!(r"(?&)\s*\(*\s*(?:{dest}|{base})\b"));
         if parameter.search(params, 0).is_none()
             || !finditer(&declared, prior, 0, prior.len())
                 .iter()

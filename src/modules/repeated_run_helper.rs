@@ -153,7 +153,7 @@ fn loop_bodies(clean: &[char], opening: usize, end: usize, at: usize) -> Vec<(us
 fn dead_after(clean: &[char], opening: usize, end: usize, word: &[char], places: &[(usize, usize)]) -> bool {
     let w = esc(word);
     let region = slice(clean, opening, end);
-    if re(&format!(r"(?<![&\w])&\s*{w}\b")).search(region, 0).is_some() {
+    if re(&format!(r"(?&)\s*{w}\b")).search(region, 0).is_some() {
         return false;
     }
     let mention = re(&format!(r"(?<![\w.>]){w}\b"));
@@ -273,7 +273,7 @@ pub fn variants_for(
         let array = entries.is_some_and(|e| re(&format!(r"[^;=\[(]*?\b{w}\s*\[")).match_at(clean, part.opening + e[0].1).is_some());
         let written = re(&format!(r"(?<![\w.>]){w}\b(?:\s*\[[^\]]*\]|\s*\.\s*{IDENT})*{WRITE}")).search(text, 0).is_some()
             || re(&format!(r"(?:\+\+|--)\s*{w}\b")).search(text, 0).is_some();
-        let address = re(&format!(r"(?<![&\w\])])\s*(?<!&)&\s*{w}\b")).search(text, 0).is_some();
+        let address = re(&format!(r"(?<![&\w\])])\s*(?&)\s*{w}\b")).search(text, 0).is_some();
         let member = re(&format!(r"(?<![\w.>]){w}\b\s*\.")).search(text, 0).is_some();
         if array {
             if address || re(&format!(r"\bsizeof\s*\(\s*{w}\b")).search(text, 0).is_some() {

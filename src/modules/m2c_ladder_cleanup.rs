@@ -176,7 +176,7 @@ fn cursor(source: &[char], name: &[char]) -> Option<Text> {
             continue;
         }
         let b = s(&base);
-        if re(&format!(r"(?<![\w.>]){b}\s*(?:[-+*/|&^]?=(?!=)|\+\+|--)|(?:\+\+|--|(?<![&\w)\]])&)\s*{b}\b")).search(&body, 0).is_some() {
+        if re(&format!(r"(?<![\w.>]){b}\s*(?:[-+*/|&^]?=(?!=)|\+\+|--)|(?:\+\+|--|(?&))\s*{b}\b")).search(&body, 0).is_some() {
             continue;
         }
         let (s0, _) = span(&step, 0);

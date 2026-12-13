@@ -54,7 +54,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let local_index = has(&format!(r"\b{INTEGER}\s+{index}\s*;"), &prefix);
         let parameters = after_last(slice(&part.clean, 0, part.opening), name);
         let shadow = has(&format!(r"\b{table}\b"), &parameters) || has(&format!(r"\b{ident}\s+\*+\s*{table}\b"), &body);
-        if array && local_index && !shadow && !has(&format!(r"&\s*{index}\b"), &body)
+        if array && local_index && !shadow && !has(&format!(r"(?&)\s*{index}\b"), &body)
             && !has(r"\b(?:goto|for|while|do|if|switch)\b", &prefix)
         {
             let writes = re(&format!(r"\b{index}\s*=(?!=)[^;{{}}]+;")).find_all(&prefix);
@@ -85,7 +85,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let exprs = re(&format!(r"\b({ident})\s*-\s*({ident})\s*;")).find_all(&body);
     for decl in &decls {
         let target = t(g(&body, decl, 2));
-        if has(&format!(r"&\s*{target}\b"), &body) { continue }
+        if has(&format!(r"(?&)\s*{target}\b"), &body) { continue }
         for expression in &exprs {
             let operand = t(g(&body, expression, 1));
             let (es, ee) = (expression[0].unwrap(), expression[1].unwrap());

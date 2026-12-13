@@ -41,7 +41,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
     };
 
-    let addr_re = re(&format!(r"&(D_[0-9A-Fa-f]{{8}})\b"));
+    let addr_re = re(&format!(r"(?&)(D_[0-9A-Fa-f]{{8}})\b"));
     let mut syms = std::collections::HashSet::new();
     for m in finditer(&addr_re, clean, part.opening, part.end) {
         syms.insert(to_string(group(clean, &m, 1)));

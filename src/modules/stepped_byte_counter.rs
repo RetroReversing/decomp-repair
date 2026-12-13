@@ -171,7 +171,7 @@ fn declared(clean: &[char], opening: usize, end: usize, var: &[char]) -> Option<
 fn narrow(source: &[char], name: &[char], var: &[char], kind: &str) -> Option<(Text, Text)> {
     let (clean, span, opening) = body(source, name)?;
     let v = txt(var);
-    if re(&format!(r"(?<![&\w])&\s*{v}\b")).search(&clean[opening..span.1], 0).is_some() {
+    if re(&format!(r"(?&)\s*{v}\b")).search(&clean[opening..span.1], 0).is_some() {
         return None;
     }
     if let Some(local) = declared(&clean, opening, span.1, var) {

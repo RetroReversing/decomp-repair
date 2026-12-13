@@ -51,7 +51,7 @@ fn flag_like(clean: &[char], var: &[char], opening: usize, end: usize, skip: Opt
             seen += 1;
             continue;
         }
-        if re(r"\s*(?:\+\+|--|[-+*/|&^%]=|<<=|>>=|\[|\.|->)").match_at(after, 0).is_some() || re(r"(?:\+\+|--|&)\s*$").search(before, 0).is_some() {
+        if re(r"\s*(?:\+\+|--|[-+*/|&^%]=|<<=|>>=|\[|\.|->)").match_at(after, 0).is_some() || re(r"(?:\+\+|--|(?&))\s*$").search(before, 0).is_some() {
             return false;
         }
         let ok = re(r"!\s*$").search(before, 0).is_some()
@@ -107,7 +107,7 @@ fn narrow(source: &[char], name: &[char], var: &[char]) -> Option<Text> {
     if !WORD_TYPES.contains(&k.as_str()) && k != "unsigned int" {
         return None;
     }
-    let amp = re(&format!(r"&\s*{}\b", s(&escape(var))));
+    let amp = re(&format!(r"(?&)\s*{}\b", s(&escape(var))));
     if amp.search(&clean[opening..end.min(clean.len())], 0).is_some() || !flag_like(&clean, var, opening, end, Some((decl[0].unwrap(), decl[1].unwrap()))) {
         return None;
     }

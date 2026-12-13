@@ -122,7 +122,7 @@ fn word_array_offsets(part: &View, header: &[char], rows: &[Row], changed: &[i64
             return Ok(None);
         }
         let after = slice(clean, end, part.end);
-        let assignment = re(&format!(r"\s*=(?!=)\s*(&{IDENT})?")).match_at(after, 0);
+        let assignment = re(&format!(r"\s*=(?!=)\s*((?&){IDENT})?")).match_at(after, 0);
         *hits.entry((symbol.clone(), if assignment.is_some() { "sw" } else { "lw" }.to_string())).or_insert(0) += 1;
         changes.push((hit[0].unwrap(), hit[1].unwrap(), cs(&format!("*(u32 *)((u8 *)&{} + ", st(&symbol)))));
         if let Some(a) = &assignment {

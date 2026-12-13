@@ -135,7 +135,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[(Text, 
     if has(r"\b(?:return|break|continue|case|default)\b", looped)
         || re(&format!(r"\b{}\b", esc(&result))).find_all(body).len() != 4
         || has(&format!(r"\b{}\b", esc(&first)), slice(clean, end, part.end))
-        || [&first, &flag, &cursor, &result].iter().any(|n| has(&format!(r"&\s*{}\b", esc(n)), body))
+        || [&first, &flag, &cursor, &result].iter().any(|n| has(&format!(r"(?&)\s*{}\b", esc(n)), body))
     {
         return Some(vec![]);
     }

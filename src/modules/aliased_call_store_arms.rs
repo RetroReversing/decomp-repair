@@ -75,7 +75,7 @@ fn selected_byte(part: &View, default: Span, branch: Span) -> Option<(Text, Text
 // other arguments are addresses, arrays, or ordinary scalar reads, with no effect to reorder.
 fn pure_tail_argument(part: &View, argument: &[char]) -> bool {
     let argument = strip(argument);
-    if re(&format!(r"&\s*{IDENT}\Z"))
+    if re(&format!(r"(?&)\s*{IDENT}\Z"))
         .match_at(argument, 0)
         .is_some()
     {

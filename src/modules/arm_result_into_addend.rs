@@ -28,7 +28,7 @@ fn local(body: &[char], var: &[char]) -> Option<Text> {
     let v: String = var.iter().collect();
     let found = re(&format!(r"(?:^|[;{{}}])\s*({INTEGER})\s+{v}\s*;")).find_all(body);
     let bad = found.len() != 1
-        || (re(&format!(r"(?<!&)&\s*{v}\b")).search(body, 0).is_some() && re(&format!(r"[(,=]\s*&\s*{v}\b")).search(body, 0).is_some());
+        || (re(&format!(r"(?&)\s*{v}\b")).search(body, 0).is_some() && re(&format!(r"[(,=]\s*&\s*{v}\b")).search(body, 0).is_some());
     if bad {
         return None;
     }

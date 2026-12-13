@@ -65,7 +65,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             // A global or an escaped automatic scalar can alias an array
             // element. Only unescaped by-value parameters are independent.
             if !scalar_names.iter().any(|p| p == value)
-                || re(&format!(r"&\s*\b{value}\b")).search(function, 0).is_some() {
+                || re(&format!(r"(?&)\s*\b{value}\b")).search(function, 0).is_some() {
                 qualified_value = true;
             }
             if re(&format!(r"\b(?:{})\b[^;{{}}()]*\b{value}\b", qualifiers.join("|")))

@@ -37,7 +37,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<Text> {
         pos = he;
         let var = g(body, &hit, 2);
         let esc = escape(var);
-        if rx(&[&cs(r"&\s*"), &esc, &cs(r"\b")], 0).search(body, 0).is_some() {
+        if rx(&[&cs(r"(?&)\s*"), &esc, &cs(r"\b")], 0).search(body, 0).is_some() {
             continue;
         }
         let rest = &body[he..];

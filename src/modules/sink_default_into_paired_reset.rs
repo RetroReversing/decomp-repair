@@ -47,7 +47,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         }
         let decl = re_m(&format!(r"^[ \t]*u8 {local};"));
-        let escaped = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{local}\b"));
+        let escaped = re(&format!(r"(?&)\s*(?:\(\s*)*{local}\b"));
         let macro_mentions = re_m(&format!(r"^[ \t]*#[ \t]*define\b[^\n]*\b{local}\b"));
         if decl.find_all(part.body()).len() != 1
             || escaped.search(part.body(), 0).is_some()

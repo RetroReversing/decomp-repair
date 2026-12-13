@@ -294,8 +294,8 @@ pub fn rewrite(source: &[char], name: &[char], asm: &[char], header: &[char], re
     let field = format!(r"M2C_FIELD\({IDENT}, u16 \*, {NUMBER}\)");
     let index = format!(r"\((?P<index>{field}|{IDENT}) \* (?:4|0x4)\)");
     let pats = [
-        format!(r"&(?P<symbol>{IDENT}) \+ {index}"),
-        format!(r"(?:\(char \*\))?&(?P<symbol>{IDENT}) \+ (?P<offset>{NUMBER}) \+ {index}"),
+        format!(r"(?&)(?P<symbol>{IDENT}) \+ {index}"),
+        format!(r"(?:\(char \*\))?(?&)(?P<symbol>{IDENT}) \+ (?P<offset>{NUMBER}) \+ {index}"),
         format!(r"{index} \+ \((?:\(char \*\))?&(?P<symbol>{IDENT}) \+ (?P<offset>{NUMBER})\)"),
     ];
     struct M {

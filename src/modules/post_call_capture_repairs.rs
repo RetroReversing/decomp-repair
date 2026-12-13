@@ -68,7 +68,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
         if re(&format!(r"\b{INTEGER}\s+{oe}\s*[;=]")).search(body, 0).is_none() {
             continue;
         }
-        if re(&format!(r"(?<!&)&(?!&)\s*\(*\s*(?:{de}|{oe})\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*\(*\s*(?:{de}|{oe})\b")).search(body, 0).is_some() {
             continue;
         }
         if count(&format!(r"\b{INTEGER}\s+\**\s*{oe}\b"), body) != 1 {

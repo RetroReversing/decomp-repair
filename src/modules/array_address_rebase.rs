@@ -19,7 +19,7 @@ fn count(pattern: &str, t: &[char]) -> usize {
 /// `_values(source, clean, part, name)`: the spans of `name` in the body when every use there passes its address on, else empty.
 pub fn values(clean: &[char], body: &[char], opening: usize, name: &str) -> Vec<(usize, usize)> {
     let mut spans = vec![];
-    let sizeof_tail = re(r"(?<!&)&$|sizeof\s*\($");
+    let sizeof_tail = re(r"(?&)$|sizeof\s*\($");
     for hit in finditer(&re(&format!(r"(?<![\w.>]){name}\b")), body, 0, body.len()) {
         let (h0, h1) = span(&hit, 0);
         let before = rstrip(&body[..h0]);

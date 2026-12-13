@@ -85,7 +85,7 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, N
         let var = group(source, &site, 2).to_vec();
         let Some(shift) = shift_of(group(source, &site, 4), group(source, &site, 5))? else { continue };
         let v = esc(&var);
-        if !is_int(&var) || re(&format!(r"&\s*{v}\b")).search(slice(&clean, brace, end), 0).is_some() {
+        if !is_int(&var) || re(&format!(r"(?&)\s*{v}\b")).search(slice(&clean, brace, end), 0).is_some() {
             continue;
         }
         let (ind, x): (String, String) = (group(source, &site, 1).iter().collect(), group(source, &site, 3).iter().collect());

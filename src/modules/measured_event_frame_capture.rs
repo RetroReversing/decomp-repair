@@ -49,7 +49,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[Row]) -
     let event = group(body, decl, decl_rx.names["event"]);
     let e = esc(event);
     let initr = finditer(&re(&format!(r"\b{e}\s*=\s*5\s*;")), body, 0, body.len());
-    let address = finditer(&re(&format!(r"&\s*{e}\b")), body, 0, body.len());
+    let address = finditer(&re(&format!(r"(?&)\s*{e}\b")), body, 0, body.len());
     if initr.len() != 1 || address.len() != 1 || re(&format!(r"\b{e}\b")).find_all(body).len() != 3 { return none; }
     let original = &source[(part.opening + 1).min(source.len())..part.end.saturating_sub(1).max(0).min(source.len())];
     if has(original, "/*") || has(original, "//") || has(original, "#") { return none; }

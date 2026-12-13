@@ -95,7 +95,7 @@ fn children(clean: &[char], opening: usize, end: usize) -> Option<(Vec<Found>, V
     let mut found: Vec<Found> = vec![];
     for (x, kind, declaration) in &locals_ {
         let body = occurrences(clean, x, declaration.1, end);
-        if body.len() < 2 || re(&format!(r"&\s*{}\b", esc(x))).search(slice(clean, low, end), 0).is_some() {
+        if body.len() < 2 || re(&format!(r"(?&)\s*{}\b", esc(x))).search(slice(clean, low, end), 0).is_some() {
             continue;
         }
         let (first, last) = (body[0].0, body[body.len() - 1].1);

@@ -92,7 +92,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     }
     if names.iter().enumerate().any(|(i, n)| names[..i].contains(n))
         || re(&format!(r"\b{result}\b")).search(g("args"), 0).is_some()
-        || re(&format!(r"&\s*(?:\(\s*)*{result}\b")).search(body, 0).is_some()
+        || re(&format!(r"(?&)\s*(?:\(\s*)*{result}\b")).search(body, 0).is_some()
     {
         return vec![];
     }

@@ -90,7 +90,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let forms = [
         Form { re: rx(&[&cs(&format!(r"(?:\(?\s*(?P<i>{ID})\s*\*\s*(?P<k>{NUM})\s*\)?\s*\+\s*(?P<b>{ID}))\Z"))], 0), i: 1, k: 2, b: 3, first: true },
         Form { re: rx(&[&cs(&format!(r"(?:(?P<b>{ID})\s*\+\s*\(?\s*(?P<i>{ID})\s*\*\s*(?P<k>{NUM})\s*\)?)\Z"))], 0), b: 1, i: 2, k: 3, first: false },
-        Form { re: rx(&[&cs(&format!(r"(?:&\s*(?P<b>{ID})\s*\[\s*(?P<i>{ID})\s*\*\s*(?P<k>{NUM})\s*\])\Z"))], 0), b: 1, i: 2, k: 3, first: false },
+        Form { re: rx(&[&cs(&format!(r"(?:(?&)\s*(?P<b>{ID})\s*\[\s*(?P<i>{ID})\s*\*\s*(?P<k>{NUM})\s*\])\Z"))], 0), b: 1, i: 2, k: 3, first: false },
     ];
     let stmt = rx(&[&cs(&format!(r"(?m)^(?P<ind>[ \t]*)(?P<p>{ID})\s*=\s*(?P<rhs>[^;\n]+);[ \t]*$"))], MULTILINE);
     let mut out = vec![];

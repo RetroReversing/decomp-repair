@@ -74,7 +74,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let index_decl = re_m(&format!(r"^[ \t]*s32\s+{idx}\s*;"));
         let external = re_m(&format!(r"^[ \t]*extern\s+char\s+{base}\s*\[\s*\]\s*;"));
         let index_use = re(&format!(r"\b{idx}\b"));
-        let index_addr = re(&format!(r"&\s*\(*\s*{idx}\b"));
+        let index_addr = re(&format!(r"(?&)\s*\(*\s*{idx}\b"));
         let row_use = re(&format!(r"\b{row}\b"));
         let row_pairs = found
             .iter()

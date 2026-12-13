@@ -201,7 +201,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 .iter()
                 .map(|hit| span(hit, 0).0)
                 .collect();
-            let pointer = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{local}\b"));
+            let pointer = re(&format!(r"(?&)\s*(?:\(\s*)*{local}\b"));
             let macro_ = re_m(&format!(r"^[ \t]*#[ \t]*define[^\n]*\b{local}\b"));
             let expected = [then_write.start, else_write.start, span(&store, 1).0];
             let expected = if value.is_none() {

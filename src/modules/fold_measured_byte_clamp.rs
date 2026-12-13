@@ -141,7 +141,7 @@ fn plain_local(clean: &[char], header: &[char], open: usize, end: usize, name: &
     };
     let at = span(found, 0).0;
     let body = &clean[open + 1..end];
-    let address = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{name}\b"));
+    let address = re(&format!(r"(?&)\s*(?:\(\s*)*{name}\b"));
     let macro_ = re_m(&format!(r"^[ \t]*#[ \t]*define[^\n]*\b{name}\b"));
     crate::scan::brace_balance(clean, open as isize, at as isize) == Some(1)
         && address.search(body, 0).is_none()

@@ -117,7 +117,7 @@ fn evaluate(text: &[char], values: &[(Text, i128)]) -> Result<Option<Pair>, Bail
 fn assignments(part: &View, name: &[char]) -> Option<Vec<Row>> {
     let body = &part.clean[part.opening..part.end];
     let n = esc(name);
-    if re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{n}\b")).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*(?:\(\s*)*{n}\b")).search(body, 0).is_some() {
         return None;
     }
     let plain = finditer(&re(&format!(r"(?<=[;{{}}:\n])[ \t]*{n}\s*=(?!=)\s*([^;{{}}]*?)\s*;")), body, 0, body.len());
@@ -229,7 +229,7 @@ fn multiples(source: &[char], name: &[char], part: &View) -> Result<Option<Multi
     let mut best: Option<(Text, Vec<(Text, i128)>)> = None;
     let region = &clean[part.opening..part.end];
     for value in candidates {
-        if re(&format!(r"(?<!&)&(?!&)\s*{}\b", esc(&value))).search(region, 0).is_some() {
+        if re(&format!(r"(?&)\s*{}\b", esc(&value))).search(region, 0).is_some() {
             continue;
         }
         let mut known: Vec<(Text, i128)> = vec![(value.clone(), 1)];
@@ -398,7 +398,7 @@ fn set_bases(source: &[char], name: &[char], before_statement: bool) -> Result<O
                 continue;
             }
             let address = rows[0].2.clone();
-            let Some(symbol) = fullmatch(&[&cs(&format!(r"&?\s*({IDENT})"))], 0, &address) else { continue };
+            let Some(symbol) = fullmatch(&[&cs(&format!(r"(?&)?\s*({IDENT})"))], 0, &address) else { continue };
             let sym = group(&address, &symbol, 1).to_vec();
             let region = &part.clean[part.opening..part.end];
             if re(&format!(r"[\w)\]][\s*]+{}\s*[;=,)\[]", esc(&sym))).search(region, 0).is_some() {

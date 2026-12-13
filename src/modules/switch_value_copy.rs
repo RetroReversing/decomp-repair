@@ -86,7 +86,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         {
             continue;
         }
-        if re(&format!(r"&\s*{v}\b")).search(slice(&clean, ie, end), 0).is_some() {
+        if re(&format!(r"(?&)\s*{v}\b")).search(slice(&clean, ie, end), 0).is_some() {
             continue;
         }
         let write = re(&format!(r"(?:\+\+\s*|--\s*){v}\b|\b{v}\s*(?:\+\+|--|[+*/%&|^\-]?=(?!=))"));

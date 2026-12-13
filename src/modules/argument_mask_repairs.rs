@@ -86,7 +86,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Result<Vec<(
         if skip {
             continue;
         }
-        if re(&format!(r"&\s*(?:\(\s*)*{a}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*(?:\(\s*)*{a}\b")).search(body, 0).is_some() {
             continue;
         }
         if re(&format!(r"\b{a}\s*(?:\)\s*)*(?:=(?!=)|[+*/%&|^-]=|<<=|>>=|\+\+|--)|(?:\+\+|--)\s*(?:\(\s*)*\b{a}\b")).search(body, 0).is_some() {

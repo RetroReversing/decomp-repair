@@ -114,7 +114,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         .map(|(n, _)| n.clone())
         .filter(|v| {
             let s: String = v.iter().collect();
-            !macro_names.contains(v) && re(&format!(r"&\s*{s}\b")).search(body, 0).is_none()
+            !macro_names.contains(v) && re(&format!(r"(?&)\s*{s}\b")).search(body, 0).is_none()
         })
         .collect();
     if re(r"\bgoto\b").search(body, 0).is_some() {

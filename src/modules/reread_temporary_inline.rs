@@ -52,7 +52,7 @@ fn sites(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut parameters: Vec<Text> = vec![];
     for hit in re(&format!(r"\b{INTEGER}\s+({IDENT})\s*(?=[,)])")).find_all(header) {
         let n = group(header, &hit, 1).to_vec();
-        let amp = re(&format!(r"&\s*{}\b", st(&n))).search(part.body(), 0).is_some();
+        let amp = re(&format!(r"(?&)\s*{}\b", st(&n))).search(part.body(), 0).is_some();
         if !amp && !parameters.contains(&n) {
             parameters.push(n);
         }

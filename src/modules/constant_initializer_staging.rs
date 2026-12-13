@@ -66,7 +66,7 @@ pub fn staged(source: &[char], name: &[char], header: &[char], arch: Option<&[ch
             continue;
         }
         let body = part.body();
-        if [f_name, s_name].iter().any(|n| re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{}\b", st(n))).search(body, 0).is_some()) {
+        if [f_name, s_name].iter().any(|n| re(&format!(r"(?&)\s*\(*\s*{}\b", st(n))).search(body, 0).is_some()) {
             continue;
         }
         if [f_name, s_name].iter().any(|n| !declared_once(body, &st(n))) {
@@ -117,7 +117,7 @@ pub fn inlined(source: &[char], name: &[char], header: &[char], arch: Option<&[c
         let tail = slice(clean, d_e, part.end - 1);
         let v = &variable;
         if re(&format!(
-            r"(?<!&)&(?!&)\s*\(*\s*{v}\b|\b{v}\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+*/%&|^\-])?=(?!=))|(?:\+\+|--)\s*\(*\s*\b{v}\b"
+            r"(?&)\s*\(*\s*{v}\b|\b{v}\s*\)*\s*(?:\+\+|--|(?:<<|>>|[+*/%&|^\-])?=(?!=))|(?:\+\+|--)\s*\(*\s*\b{v}\b"
         ))
         .search(tail, 0)
         .is_some()

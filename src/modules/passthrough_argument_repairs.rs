@@ -822,7 +822,7 @@ fn forward_stack_output(source: &[char], name: &[char], header: &[char], asm: &[
     }
     let (start, end) = sites[0];
     let arg_str = txt(strip(&part.clean[start..end]));
-    let Some(local_m) = fm_str(&format!(r"&({IDENT})"), &arg_str) else { return Ok(None) };
+    let Some(local_m) = fm_str(&format!(r"(?&)({IDENT})"), &arg_str) else { return Ok(None) };
     let local_name = local_m[1].as_deref().unwrap();
     let kind_raw = txt(&source[prototypes[0][2].unwrap()..prototypes[0][3].unwrap()]);
     let kind = kind_raw.trim_end_matches(|c: char| c == '*' || c == ' ').trim();

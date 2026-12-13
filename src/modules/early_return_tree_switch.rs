@@ -88,7 +88,7 @@ fn variants_inner(source: &[char], name: &[char], header: &[char], flags: &[Text
             let spelled = |a: &Text| -> String { st(a).split_whitespace().collect::<Vec<_>>().join(" ") };
             if aliases.is_empty() || aliases.iter().any(|a| !["int", "signed", "signed int"].contains(&spelled(a).as_str())) { continue; }
         }
-        if re(&format!(r"&\s*\(*\s*{v}\b")).search(function_text, 0).is_some() { continue; }
+        if re(&format!(r"(?&)\s*\(*\s*{v}\b")).search(function_text, 0).is_some() { continue; }
         let lead = |t: &[char]| t.len() - lstrip(t).len();
         let then_seg = slice(&clean, outer.then.0, outer.then.1);
         let high_at = outer.then.0 + lead(then_seg);

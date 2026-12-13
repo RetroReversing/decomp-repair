@@ -30,7 +30,7 @@ fn local(body: &[Line], name: &[char]) -> bool {
         }
         text.extend_from_slice(&l.text);
     }
-    let taken = re(&format!(r"&\s*{}\b(?!\s*(?:\.|->|\[))", name.iter().collect::<String>()));
+    let taken = re(&format!(r"(?&)\s*{}\b(?!\s*(?:\.|->|\[))", name.iter().collect::<String>()));
     body.iter().any(|l| declared.match_at(l.stripped(), 0).is_some()) && taken.search(&text, 0).is_none()
 }
 

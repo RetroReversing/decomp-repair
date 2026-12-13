@@ -72,7 +72,7 @@ pub fn unsigned_local(part: &View, var: &[char], pos: usize, header: &[char], ar
     }
     kind == Some((32, false))
         && !narrow_store_repairs::opaque_use(part, var, header)
-        && re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{}\b", esc(var))).search(part.body(), 0).is_none()
+        && re(&format!(r"(?&)\s*\(*\s*{}\b", esc(var))).search(part.body(), 0).is_none()
 }
 
 /// `store_type(part, obj, member, pos, header, arch)`: `(bits, signed)` of a scalar member of the typedef'd record `obj` is declared as;

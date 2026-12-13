@@ -71,7 +71,7 @@ fn early_triangle_word(
     for ix in [2, 3] {
         let axis = text(group(clean, hit, ix));
         let decl = re_m(&format!(r"^[ \t]*(?:u16|s16|u32|s32) {axis};"));
-        let address = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{axis}\b"));
+        let address = re(&format!(r"(?&)\s*(?:\(\s*)*{axis}\b"));
         if decl.search(&clean[body.0..start], 0).is_none()
             || address.search(&clean[body.0..body.1], 0).is_some() {
             return vec![];
@@ -174,7 +174,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 let (output_start, output_end) = span(output, argument);
                 let decl = re_m(&format!(r"^[ \t]*(?:u16|s16|u32|s32) {coord};"));
                 let name_re = re(&format!(r"\b{coord}\b"));
-                let address = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{coord}\b"));
+                let address = re(&format!(r"(?&)\s*(?:\(\s*)*{coord}\b"));
                 if assigned >= output_start
                     || decl.find_all(part.body()).len() != 1
                     || name_re.search(&clean[assigned..output_start], 0).is_some()

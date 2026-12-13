@@ -81,7 +81,7 @@ pub(crate) fn buffer_uses_are_reads_or_calls(part: &View, callee: &[char], buffe
         Some(p) => &buffer[..p],
         None => buffer,
     };
-    if re(&format!(r"&\s*\(*\s*{}\b(?!\s*\.)", esc(obj))).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*\(*\s*{}\b(?!\s*\.)", esc(obj))).search(body, 0).is_some() {
         return false;
     }
     let (call_before, type_before) = (re(&format!(r"\b{}\s*\(\s*$", esc(callee))), re(&format!(r"\b{TYPE}\s+$")));

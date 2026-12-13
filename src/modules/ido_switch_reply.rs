@@ -42,7 +42,7 @@ fn source_pattern() -> String {
         r"(?P=saved) = (?P<param>@I); (?P=selector) = (?P<method>@M); ",
         r"switch \((?P=selector)\) \{ case 0: (?P<stop>@I\((?P=saved)->@I\);) ",
         r"(?P<join>block_\d+): if \((?P<read>@I)\(\(s32\) (?P=method), (?P<object>(?P=saved)->@I), ",
-        r"&(?P=base)\) != 0\) \{ return (?P<failure>-\d+); \} ",
+        r"(?&)(?P=base)\) != 0\) \{ return (?P<failure>-\d+); \} ",
         r"(?P=error) = 0; (?P=code) = (?P<request>(?P=saved)->@I(?:\.@I)*); ",
         r"(?P<send>@I)\(&(?P=base), (?P<size>@N), (?P<first>@N)\); ",
         r"if \((?P<flags>@S) == (?P<test>@N)\) \{ ",

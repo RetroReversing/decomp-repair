@@ -137,7 +137,7 @@ fn signed_entry(source: &[char], body: Body) -> Option<Vec<char>> {
         if !has(before, &format!(r"(?m)^[ \t]*{SIGNED}\s+{timer}\s*;")) || !has(before, &format!(r"(?m)^[ \t]*{SIGNED}\s*\*\s*{bound}\s*;")) { continue; }
         if !has(at(&clean, 0, start), &format!(r"(?m)^[ \t]*(?:extern\s+)?{SIGNED}\s+{symbol}\s*;")) { continue; }
         let prefix = at(&clean, span(&hit, 1).1, span(&hit, 5).0);
-        if has(prefix, &format!(r"\b{timer}\b")) || has(at(&clean, start, end), &format!(r"&\s*{timer}\b")) { continue; }
+        if has(prefix, &format!(r"\b{timer}\b")) || has(at(&clean, start, end), &format!(r"(?&)\s*{timer}\b")) { continue; }
         let Some(loop_end) = close_at(&clean, he - 1, '{', '}') else { continue };
         if loop_end == 0 || !has(at(&clean, he, loop_end), &format!(r"\bwhile\s*\(\s*\(\s*{index}\s*&\s*0x[fF]{{4}}\s*\)\s*<")) { continue; }
         let rest = at(&clean, start + decl[1].unwrap(), end);

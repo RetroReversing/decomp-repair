@@ -112,7 +112,7 @@ fn candidates(source: &[char], name: &[char]) -> Option<(Vec<Edit>, Vec<Edit>, V
         let raw_load = re_m(&format!(
             r"^[ \t]*{packed} = M2C_FIELD\([^;{{}}\n]+, u16 \*, 6\);\n"
         ));
-        let early_escape = re(&format!(r"&\s*(?:\(\s*)*{packed}\b"));
+        let early_escape = re(&format!(r"(?&)\s*(?:\(\s*)*{packed}\b"));
         let macros = re_m(&format!(r"^[ \t]*#[ \t]*define\b[^\n]*\b{packed}\b"));
         if let Some(load) = raw_load
             .search(clean, opening + 1)

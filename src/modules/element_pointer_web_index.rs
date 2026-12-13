@@ -54,7 +54,7 @@ fn modifies_at(text: &[char], name: &[char]) -> Option<usize> {
 fn private_local(clean: &[char], params: &[char], lo: usize, hi: usize, name: &[char]) -> bool {
     let n = esc(name);
     let body = slice(clean, lo, hi);
-    if re(&format!(r"&\s*{n}\b(?!\s*[\[.(]|\s*->)")).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*{n}\b(?!\s*[\[.(]|\s*->)")).search(body, 0).is_some() {
         return false;
     }
     if re(&format!(r"(?<![\w.>]){n}\b")).search(params, 0).is_some() {

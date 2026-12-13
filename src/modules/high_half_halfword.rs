@@ -89,7 +89,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(S, S)> {
             0,
             usize::MAX,
         );
-        if writes.len() != 1 || re(&format!(r"(?<![&\w)\]])\s*(?<!&)&\s*{local}\b\s*[),;]")).search(body, 0).is_some() {
+        if writes.len() != 1 || re(&format!(r"(?<![&\w)\]])\s*(?&)\s*{local}\b\s*[),;]")).search(body, 0).is_some() {
             continue;
         }
         let Some(assigned) = re(&format!(r"(?<![\w.>]){local}\s*=\s*{assigned_pre}")).search(body, 0) else { continue };
@@ -113,7 +113,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(S, S)> {
         }
         let ty: String = part.clean[hit[2].unwrap()..hit[3].unwrap()].iter().collect();
         if ty == "s32" || ty == "int" {
-            let amp = re(&format!(r"&\s*{local}\b\s*[),]"));
+            let amp = re(&format!(r"(?&)\s*{local}\b\s*[),]"));
             if readers.iter().any(|line| amp.search(line, 0).is_some()) {
                 continue;
             }

@@ -38,7 +38,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Result<Vec<(
     for decl in &declarations {
         let var = decl.name(&part);
         let v = esc(var);
-        if re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{v}\b")).search(part.body(), 0).is_some() {
+        if re(&format!(r"(?&)\s*(?:\(\s*)*{v}\b")).search(part.body(), 0).is_some() {
             continue;
         }
         let scope = block_path(&part, decl.start);

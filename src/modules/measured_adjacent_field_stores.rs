@@ -155,7 +155,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[Vec<Tex
         {
             continue;
         }
-        if re(&format!(r"(?<!&)\&\s*\(*\s*{base}\b")).search(body, 0).is_some() { continue; }
+        if re(&format!(r"(?&)\s*\(*\s*{base}\b")).search(body, 0).is_some() { continue; }
         for value in [f_val, s_val] {
             if full(NUMBER, value) { continue; }
             let v = escape(value).iter().collect::<String>();
@@ -163,7 +163,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[Vec<Tex
             let declared = re(&format!(r"(?:\(|,)\s*{scalar}\s*[,)]")).search(function, 0).map(|m| (function, m))
                 .or_else(|| re_m(&format!(r"^\s*{scalar}\s*;")).search(local, 0).map(|m| (local, m)));
             let Some((where_, m)) = declared else { valid = false; break };
-            if re(&format!(r"(?<!&)\&\s*\(*\s*{v}\b")).search(body, 0).is_some() { valid = false; break; }
+            if re(&format!(r"(?&)\s*\(*\s*{v}\b")).search(body, 0).is_some() { valid = false; break; }
             let typ = group(where_, &m, 1);
             if types(typ).is_some() {
                 let aliases = typedef_aliases(&context, typ);

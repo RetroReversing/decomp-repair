@@ -157,7 +157,7 @@ pub fn aliases(source: &[char], name: &[char]) -> Result<Out, Bail> {
         }
         let tail = &body[hit[1].unwrap()..];
         let occurrences = re(&format!(r"\b{glob}\b")).find_all(tail);
-        if occurrences.is_empty() || re(&format!(r"\b{glob}\s*(?:=(?!=)|\+=|-=|\+\+|--)|&\s*{glob}\b")).search(tail, 0).is_some() {
+        if occurrences.is_empty() || re(&format!(r"\b{glob}\s*(?:=(?!=)|\+=|-=|\+\+|--)|(?&)\s*{glob}\b")).search(tail, 0).is_some() {
             continue;
         }
         let offset = part.opening + 1 + hit[1].unwrap();

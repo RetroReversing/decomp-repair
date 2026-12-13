@@ -36,7 +36,7 @@ fn locals(body: &[char]) -> BTreeMap<Text, bool> {
 /// `_safe(body, name, array)`: the address is never taken, and an array is always indexed.
 fn safe(body: &[char], name: &[char], array: bool) -> bool {
     let n = st(name);
-    if re(&format!(r"&\s*{n}\b")).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*{n}\b")).search(body, 0).is_some() {
         return false;
     }
     if array {

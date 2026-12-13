@@ -54,7 +54,7 @@ fn indexed(src_block: &[char], count: &[char], offset: Option<&[char]>, body: &[
     for (a, b) in ordered.iter().rev() { rest_count = join(&[&rest_count[..*a], &rest_count[*b..]]); }
     if re_of(r"\b", count, r"\b").search(&rest_count, 0).is_some() || rx(&[&cs(r"\b(?:goto|continue|break)\b")], 0).search(body, 0).is_some() { return None; }
     let reads = re_of(r"\b", offset, r"\b").find_all(&rest_count);
-    let before_re = rx(&[&cs(r"(?:\+\+|--|&)\s*$")], 0);
+    let before_re = rx(&[&cs(r"(?:\+\+|--|(?&))\s*$")], 0);
     let after_re = rx(&[&cs(r"\s*(?:\+\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)")], 0);
     if reads.is_empty() || reads.iter().any(|r| {
         let (rs, re_) = span(r, 0);

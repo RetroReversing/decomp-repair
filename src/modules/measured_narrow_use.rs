@@ -135,7 +135,7 @@ fn remainder(source: &[char], part: &View, rows: &[Row]) -> Vec<(String, Text)> 
         let var = named_text(&pattern, &part.clean, &hit, "var").to_vec();
         let v = esc(&var);
         if !search_in(&format!(r"(?<=[;{{}}])\s*@S\s+{v}\s*;"), slice(&part.clean, part.opening, hit[0].unwrap()))
-            || search_in(&format!(r"&\s*\(*\s*{v}\b"), part.body())
+            || search_in(&format!(r"(?&)\s*\(*\s*{v}\b"), part.body())
         {
             continue;
         }
@@ -287,7 +287,7 @@ fn stage_byte_pack_return(part: &View, rows: &[Row]) -> Option<Text> {
         return None;
     }
     let l = esc(&local);
-    if search_in(&format!(r"&\s*{l}\b|\b(?:volatile|asm|__asm__)\b"), part.body())
+    if search_in(&format!(r"(?&)\s*{l}\b|\b(?:volatile|asm|__asm__)\b"), part.body())
         || search_in(&format!(r"(?m)^\s*#\s*define\s+{l}\b"), &part.clean)
     {
         return None;
@@ -411,7 +411,7 @@ pub fn shared_halfword_index_variants(source: &[char], name: &[char], rows: &[Ro
         let required: BTreeSet<&Text> = [&index, &i, &score, &best].into_iter().collect();
         if required.difference(&nameset).next().is_some()
             || nameset.contains(&slot)
-            || search_in(&format!(r"&\s*\(*\s*(?:{}|{ie}|{se})\b", esc(&index)), part.body())
+            || search_in(&format!(r"(?&)\s*\(*\s*(?:{}|{ie}|{se})\b", esc(&index)), part.body())
         {
             continue;
         }
@@ -536,7 +536,7 @@ pub fn byte_backedge_variants(source: &[char], name: &[char], rows: &[Row]) -> V
         let (phe, ole) = (esc(&phase), esc(&old));
         if re(&format!(r"\b{phe}\b")).find_all(part.body()).len() != 4
             || search_in(&format!(r"\b{ole}\b"), slice(clean, end + latch[1].unwrap(), part.end))
-            || search_in(&format!(r"&\s*\(*\s*{ole}\b"), part.body())
+            || search_in(&format!(r"(?&)\s*\(*\s*{ole}\b"), part.body())
             || declarators(clean, &ptr).len() != 1
         {
             continue;

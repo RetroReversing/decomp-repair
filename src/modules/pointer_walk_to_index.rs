@@ -392,7 +392,7 @@ fn reverse(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
         }
         let body = &clean[opening + 1..ending as usize];
         let ie = esc(&i);
-        if re(&format!(r"(?<![\w.>])(?:{ie}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{ie}\b|{ie}\s*(?:\+\+|--)|&\s*{ie}\b)")).search(body, 0).is_some() {
+        if re(&format!(r"(?<![\w.>])(?:{ie}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{ie}\b|{ie}\s*(?:\+\+|--)|(?&)\s*{ie}\b)")).search(body, 0).is_some() {
             continue;
         }
         let mut indexed: Vec<Text> = re(&format!(r"(?<![\w.>])({IDENT})\s*\[\s*{ie}\s*\]")).find_all(body).iter().map(|m| grp(body, m, 1).unwrap().to_vec()).collect();
@@ -400,7 +400,7 @@ fn reverse(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
         indexed.dedup();
         for x in indexed {
             let xe = esc(&x);
-            if x == cs("D") || x == i || re(&format!(r"(?<![\w.>]){xe}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{xe}\b|{xe}\s*(?:\+\+|--)|&\s*{xe}\b(?!\s*\[)")).search(body, 0).is_some() {
+            if x == cs("D") || x == i || re(&format!(r"(?<![\w.>]){xe}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{xe}\b|{xe}\s*(?:\+\+|--)|(?&)\s*{xe}\b(?!\s*\[)")).search(body, 0).is_some() {
                 continue;
             }
             let kind = element_type(source, &part, &x);

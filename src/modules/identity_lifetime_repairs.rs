@@ -89,7 +89,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
         {
             continue;
         }
-        if read.iter().chain(std::iter::once(&zero)).any(|v| re(&format!(r"&\s*\(*\s*{}\b", esc(v))).search(body, 0).is_some()) {
+        if read.iter().chain(std::iter::once(&zero)).any(|v| re(&format!(r"(?&)\s*\(*\s*{}\b", esc(v))).search(body, 0).is_some()) {
             continue;
         }
         if !boundary(clean, part.opening + 1, start) {

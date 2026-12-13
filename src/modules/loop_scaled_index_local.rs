@@ -88,7 +88,7 @@ fn shared(source: &[char], clean: &[char], counter: &[char], open_at: usize, bod
     if writes.len() > 1 || (!writes.is_empty() && fullmatch(&[&cs(r"[^;{}]*;\s*\}?\s*")], 0, slice_from(body, writes[0][0].unwrap())).is_none()) {
         return Ok(vec![]);
     }
-    if re(&format!(r"(?<![\w&])&\s*{c}\b")).search(clean, 0).is_some() {
+    if re(&format!(r"(?&)\s*{c}\b")).search(clean, 0).is_some() {
         return Ok(vec![]);
     }
     // not after an operator that binds the counter first

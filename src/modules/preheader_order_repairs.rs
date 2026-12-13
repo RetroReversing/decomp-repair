@@ -107,7 +107,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], language: Optio
         if n != 1 {
             continue;
         }
-        if re(&format!(r"&\s*\b{v}\b|\b(?:volatile|_Atomic|static|extern|register)\b[^;{{}}]*\b{v}\b")).search(&local_context, 0).is_some() {
+        if re(&format!(r"(?&)\s*\b{v}\b|\b(?:volatile|_Atomic|static|extern|register)\b[^;{{}}]*\b{v}\b")).search(&local_context, 0).is_some() {
             continue;
         }
         eligible.push((variable.clone(), definitions[0].0.clone()));

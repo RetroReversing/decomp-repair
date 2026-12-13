@@ -91,7 +91,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let (_, _, _, var, reads_j) = &run[j];
             let ty = types.iter().find(|(k, _)| k == var).and_then(|(_, v)| v.clone());
             let vw: String = var.iter().collect();
-            if !reads_j.contains(var) || ty.is_none() || re(&format!(r"&\s*{vw}\b")).search(body, 0).is_some() {
+            if !reads_j.contains(var) || ty.is_none() || re(&format!(r"(?&)\s*{vw}\b")).search(body, 0).is_some() {
                 continue;
             }
             let ty = ty.unwrap();

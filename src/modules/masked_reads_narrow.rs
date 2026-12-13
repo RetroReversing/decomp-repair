@@ -121,7 +121,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     for decl in finditer(&decl_re, &clean, opening, end) {
         let var = grp(&clean, &decl, 3).unwrap().to_vec();
         let v: String = var.iter().collect();
-        if seen.contains(&var) || re(&format!(r"(?<![&\w\])])&\s*{v}\b")).search(slice(&clean, opening, end), 0).is_some() { continue; }
+        if seen.contains(&var) || re(&format!(r"(?&)\s*{v}\b")).search(slice(&clean, opening, end), 0).is_some() { continue; }
         seen.push(var.clone());
         if let Some((kind, reads)) = uses(&clean, &v, opening + 1, end, span(&decl, 0)).ok()? {
             let mut plan = vec![(decl[4].unwrap(), decl[5].unwrap(), cs(kind))];

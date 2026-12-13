@@ -161,7 +161,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(
         let body = slice(&clean, opening, end);
         let declarations = re(&format!(
             r"(?:\b(?:[su](?:8|16|32)|int|unsigned|char|short|float|double|f32|f64)|\*)\s+\*?\s*{v}\s*[;=,\[]")).find_all(body).len();
-        if seen.contains(&var) || declarations != 1 || re(&format!(r"(?<![&\w\])])&\s*{v}\b")).search(body, 0).is_some() { continue; }
+        if seen.contains(&var) || declarations != 1 || re(&format!(r"(?&)\s*{v}\b")).search(body, 0).is_some() { continue; }
         seen.push(var.clone());
         let whole = (decl[0].unwrap(), decl[1].unwrap());
         let init = decl[8].map(|a| &region[a..decl[9].unwrap()]);

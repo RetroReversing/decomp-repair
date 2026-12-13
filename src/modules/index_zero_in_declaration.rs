@@ -67,7 +67,7 @@ fn walk_re() -> &'static Regex {
         let zero2 = format!(r"\(\s*0\s*\*\s*(?P<step2>{NUMBER})\s*\)");
         let cast = format!(r"(?:\(\s*{IDENT}[\s*]*\*\s*\)\s*)?");
         re(&format!(
-            r"(?<=[;{{}}:])(?P<space>\s*)(?P<pointer>{IDENT})\s*=\s*{cast}(?:{zero}\s*\+\s*{cast}(?P<base>&?{IDENT})|(?P<base2>&?{IDENT})\s*\+\s*{zero2})\s*;"
+            r"(?<=[;{{}}:])(?P<space>\s*)(?P<pointer>{IDENT})\s*=\s*{cast}(?:{zero}\s*\+\s*{cast}(?P<base>(?&)?{IDENT})|(?P<base2>(?&)?{IDENT})\s*\+\s*{zero2})\s*;"
         ))
     })
 }

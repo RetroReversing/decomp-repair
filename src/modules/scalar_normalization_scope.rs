@@ -249,7 +249,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Out {
         let end = scopes.iter().max().and_then(|&m| close(&part.clean, m, '{', '}'));
         decl.end < start
             && start < end.unwrap_or(0)
-            && re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{}\b", esc(variable))).search(part.body(), 0).is_none()
+            && re(&format!(r"(?&)\s*\(*\s*{}\b", esc(variable))).search(part.body(), 0).is_none()
     };
     let mut result: Out = vec![];
     let body = part.body();

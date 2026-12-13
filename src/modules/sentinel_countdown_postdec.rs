@@ -109,7 +109,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let word: String = escape(counter).iter().collect();
         let body = part.body();
         if re(&format!(r"(?<![\w.>]){WIDE}\s+{word}\s*;")).find_all(body).len() != 1
-            || re(&format!(r"&\s*{word}\b\s*[),;]")).search(body, 0).is_some()
+            || re(&format!(r"(?&)\s*{word}\b\s*[),;]")).search(body, 0).is_some()
         {
             continue;
         }

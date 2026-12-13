@@ -38,7 +38,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let Some(body_close) = close(&clean, body_open, '{', '}') else { continue };
         let body = slice(&clean, body_open, body_close);
         let assigned = re(&format!(
-            r"(?<![\w.]){word}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|&\s*{word}\b|(?:\+\+|--)\s*{word}\b|\b{word}\s*(?:\+\+|--)"
+            r"(?<![\w.]){word}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?&)\s*{word}\b|(?:\+\+|--)\s*{word}\b|\b{word}\s*(?:\+\+|--)"
         ));
         if assigned.search(body, 0).is_some() {
             continue;

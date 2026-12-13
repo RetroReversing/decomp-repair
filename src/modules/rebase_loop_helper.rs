@@ -355,7 +355,7 @@ pub fn variants(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
     let base = found[0].base.clone();
     found.retain(|l| l.base == base);
     let b = st(&base);
-    if has(&format!(r"(?<![\w.>]){b}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{b}\b|&\s*{b}\b"), &clean) {
+    if has(&format!(r"(?<![\w.>]){b}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{b}\b|(?&)\s*{b}\b"), &clean) {
         return Ok(vec![]);
     }
     let mut names: BTreeSet<Text> = BTreeSet::new();

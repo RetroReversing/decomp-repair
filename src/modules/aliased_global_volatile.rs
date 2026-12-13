@@ -159,7 +159,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             taken.push(assigned);
         }
         for m in re(&format!(
-            r"\*\s*(?:\(\s*&\s*{esc_g}\s*\)|&\s*{esc_g}\b){BINDS_TIGHTER}"
+            r"\*\s*(?:\(\s*&\s*{esc_g}\s*\)|(?&)\s*{esc_g}\b){BINDS_TIGHTER}"
         ))
         .find_all(body)
         {
@@ -170,7 +170,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
         let mut covered = spans.clone();
         covered.extend_from_slice(&taken);
-        let escaped = re(&format!(r"(?<!&)&\s*{esc_g}\b"))
+        let escaped = re(&format!(r"(?&)\s*{esc_g}\b"))
             .find_all(body)
             .into_iter()
             .any(|m| {

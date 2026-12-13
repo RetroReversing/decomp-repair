@@ -45,7 +45,7 @@ fn integers(clean: &[char], part: &View) -> Vec<(Text, Text)> {
     }
     found
         .into_iter()
-        .filter(|(name, _)| re(&format!(r"&\s*{}\b(?!\s*[\w(])", w(name))).search(region, 0).is_none())
+        .filter(|(name, _)| re(&format!(r"(?&)\s*{}\b(?!\s*[\w(])", w(name))).search(region, 0).is_none())
         .collect()
 }
 
@@ -90,7 +90,7 @@ fn carriers(source: &[char], part: &View) -> Result<Vec<(String, Text)>, ()> {
     let clean = &part.clean;
     let ints = integers(clean, part);
     let mut result = vec![];
-    let address = format!(r"(?P<pointer>{IDENT})[ \t]*=[ \t]*(?P<address>&?[ \t]*{IDENT})[ \t]*;");
+    let address = format!(r"(?P<pointer>{IDENT})[ \t]*=[ \t]*(?P<address>(?&)?[ \t]*{IDENT})[ \t]*;");
     let sum = format!(
         r"(?P<result>{IDENT})[ \t]*=[ \t]*(?P<call>{IDENT}\s*\((?:[^();]|\([^();]*\))*\))\s*(?P<rest>[+\-]\s*(?:0[xX][0-9A-Fa-f]+|\d+))[ \t]*;"
     );
@@ -160,7 +160,7 @@ fn inlines(source: &[char], part: &View) -> Result<Vec<(String, Text)>, ()> {
             || mentions.len() != 1
             || re(&format!(r"\b{t}\b")).search(expr_clean, 0).is_some()
             || re(r"\s*(?:if|for|while|do|switch|return|goto|else)\b").match_at(usetext, 0).is_some()
-            || re(&format!(r"\+\+|--|&\s*{t}\b|\b{t}\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|&&|\|\||\?")).search(usetext, 0).is_some()
+            || re(&format!(r"\+\+|--|(?&)\s*{t}\b|\b{t}\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|&&|\|\||\?")).search(usetext, 0).is_some()
             || re(r"\+\+|--").search(expr_clean, 0).is_some()
             || re(&format!(r"{IDENT}\s*\(")).search(usetext, 0).is_some()
             || in_loop(clean, part.opening, ts)?

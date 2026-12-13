@@ -163,7 +163,7 @@ fn helper(
         if entries.len() != 1
             || !entries[0].3
             || !assigned
-            || re(&format!(r"(?<!&)&\s*{w}\b")).search(&rest, 0).is_some()
+            || re(&format!(r"(?&)\s*{w}\b")).search(&rest, 0).is_some()
             || re(&format!(r"\b{w}\b")).find_all(&text[..upto]).len() != 1
         {
             return Ok(None);
@@ -187,7 +187,7 @@ fn helper(
         out
     };
     for (p, _) in &passed {
-        if re(&format!(r"&\s*{}\b(?!\s*[\[.])", st(p))).search(&spaced, 0).is_some() {
+        if re(&format!(r"(?&)\s*{}\b(?!\s*[\[.])", st(p))).search(&spaced, 0).is_some() {
             return Ok(None);
         }
     }

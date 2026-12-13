@@ -208,7 +208,7 @@ fn variants_checked(source: &[char], name: &[char], header: &[char]) -> Vec<(Str
             }
             let write_or_addr = rx(
                 &[
-                    &cs(r"(?<!&)\&(?!&)\s*\(*\s*"),
+                    &cs(r"(?&)\s*\(*\s*"),
                     &esc_sym,
                     &cs(r"\b|(?<![\w.>])"),
                     &esc_sym,

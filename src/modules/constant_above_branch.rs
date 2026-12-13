@@ -67,7 +67,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     for (k, text) in texts.iter().enumerate() {
         let Some(m) = assign.match_at(&cs(text), 0) else { continue };
         let var = st(&cs(text)[m[2].unwrap()..m[3].unwrap()]);
-        if re(&format!(r"&\s*{var}\b")).search(&cs(&body), 0).is_some() || !texts[..k].iter().any(|t| declares(t, &var)) {
+        if re(&format!(r"(?&)\s*{var}\b")).search(&cs(&body), 0).is_some() || !texts[..k].iter().any(|t| declares(t, &var)) {
             continue;
         }
         let (a, b) = spans[k];

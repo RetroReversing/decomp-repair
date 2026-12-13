@@ -50,7 +50,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
             if local == variable {
                 continue;
             }
-            if re(&format!(r"&\s*(?:{}|{})\b", esc(local), esc(variable))).search(body, 0).is_some() {
+            if re(&format!(r"(?&)\s*(?:{}|{})\b", esc(local), esc(variable))).search(body, 0).is_some() {
                 continue;
             }
             let assign = re(&format!(r"\s*{}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))", esc(variable)));

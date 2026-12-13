@@ -45,7 +45,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         if guard == destination
             || !bare_local(&guard)
             || !bare_local(&destination)
-            || re(&format!(r"(?<!&)&\s*{destination}\b"))
+            || re(&format!(r"(?&)\s*{destination}\b"))
                 .search(body, 0)
                 .is_some()
             || guard_word.search(first_comparison, 0).is_some()

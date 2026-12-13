@@ -36,7 +36,7 @@ fn declares(clean: &[char], open: usize, before: usize, spelling: &str) -> bool 
 }
 
 fn unescaped(clean: &[char], body: &[char], header: &[char], local: &str) -> bool {
-    let address = re(&format!(r"(?<!&)&(?!&)\s*(?:\(\s*)*{local}\b"));
+    let address = re(&format!(r"(?&)\s*(?:\(\s*)*{local}\b"));
     let define = re_m(&format!(r"^[ \t]*#[ \t]*define[^\n]*\b{local}\b"));
     address.search(body, 0).is_none()
         && define.search(clean, 0).is_none()

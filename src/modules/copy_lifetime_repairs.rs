@@ -109,7 +109,7 @@ pub fn context(source: &[char], name: &[char]) -> Result<Option<(View, Flow, Vec
             if directives.iter().any(|&(a, b)| re(&format!(r"\b{v}\b")).search(&source[a..b], 0).is_some()) {
                 continue;
             }
-            if re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{v}\b")).search(body, 0).is_some() {
+            if re(&format!(r"(?&)\s*\(*\s*{v}\b")).search(body, 0).is_some() {
                 continue;
             }
             let shadows = re(&format!(r"\b{is_type}\s*\**\s*{v}\b")).find_all(body).len();

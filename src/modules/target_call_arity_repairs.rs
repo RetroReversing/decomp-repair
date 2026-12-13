@@ -429,7 +429,7 @@ fn tail_merged(source: &[char], name: &[char], clean: &[char], callee: &[char], 
         return Some(None);
     }
     let first = extras.iter().next().unwrap();
-    if first.iter().any(|a| full(r"&?\s*[A-Za-z_][\w.]*|-?(?:0[xX][0-9A-Fa-f]+|\d+)", a).is_none()) {
+    if first.iter().any(|a| full(r"(?&)?\s*[A-Za-z_][\w.]*|-?(?:0[xX][0-9A-Fa-f]+|\d+)", a).is_none()) {
         return Some(None);
     }
     let start = find(source, name)?.0;

@@ -332,7 +332,7 @@ pub fn address_snapshots(source: &[char], name: &[char], header: &[char], arch: 
         }
         let d = esc(dst);
         let pointers = re(&format!(r"\b{IDENT}\s*\*\s*{d}\s*;")).find_all(part.body()).len();
-        if pointers != 1 || re(&format!(r"&\s*{d}\b")).search(part.body(), 0).is_some() {
+        if pointers != 1 || re(&format!(r"(?&)\s*{d}\b")).search(part.body(), 0).is_some() {
             continue;
         }
         let (Some(kind), Some(other)) = (scalar(a.type_(&part), &context, arch), scalar(b.type_(&part), &context, arch)) else { continue };
@@ -434,7 +434,7 @@ pub fn constant_snapshots(source: &[char], name: &[char], header: &[char], arch:
             let v = esc(var);
             let region = &clean[a..b];
             let hits = re(&format!(r"\b{v}\b")).find_all(region);
-            if hits.len() < 2 || re(&format!(r"\bsizeof\b|&\s*{v}\b")).search(region, 0).is_some() {
+            if hits.len() < 2 || re(&format!(r"\bsizeof\b|(?&)\s*{v}\b")).search(region, 0).is_some() {
                 continue;
             }
             if re(&format!(r"\b{IDENT}\s+\**\s*{v}\s*(?=[;=,\[])")).search(part.body(), 0).is_some() {

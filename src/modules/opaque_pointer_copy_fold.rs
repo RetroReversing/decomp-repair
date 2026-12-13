@@ -226,7 +226,7 @@ pub fn variants(
             continue;
         }
         let fn_region = slice(clean, part.opening, part.end);
-        if re(&format!(r"&\s*\(*\s*\b(?:{esc_alias}|{esc_origin})\b"))
+        if re(&format!(r"(?&)\s*\(*\s*\b(?:{esc_alias}|{esc_origin})\b"))
             .search(fn_region, 0)
             .is_some()
         {

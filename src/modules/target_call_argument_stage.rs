@@ -133,7 +133,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char]) -
             if word(v, slice(clean, stop + semi_end, part.end)) {
                 continue;
             }
-            if re(&format!(r"&\s*{}\b", esc(v))).search(slice(clean, part.opening, part.end), 0).is_some() {
+            if re(&format!(r"(?&)\s*{}\b", esc(v))).search(slice(clean, part.opening, part.end), 0).is_some() {
                 continue;
             }
             let mut updated = args.clone();

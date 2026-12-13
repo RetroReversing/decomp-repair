@@ -130,7 +130,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         .filter(|l| word_mentions(clean, &l.name, part.opening, part.end).len() == 1)
         .collect();
 
-    let rhs_re = re(r"^(?:\([A-Za-z_][\w\s\*]*\)\s*)?&?\s*([A-Za-z_]\w*)$");
+    let rhs_re = re(r"^(?:\([A-Za-z_][\w\s\*]*\)\s*)?(?&)?\s*([A-Za-z_]\w*)$");
     let mut out = vec![];
 
     for d in &locals {

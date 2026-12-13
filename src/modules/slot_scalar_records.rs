@@ -103,7 +103,7 @@ fn variants_inner(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>,
         }
         pieces.push(body[last..].to_vec());
         let r1 = re(&format!(r"\(\s*&\s*{s}\s*\)\s*\["));
-        let r2 = re(&format!(r"&\s*{s}\b(?!\s*[.\[])"));
+        let r2 = re(&format!(r"(?&)\s*{s}\b(?!\s*[.\[])"));
         let r3 = re(&format!(r"\b{s}\b(?!\s*\.data)"));
         let mut out = vec![];
         for (i, piece) in pieces.iter().enumerate() {

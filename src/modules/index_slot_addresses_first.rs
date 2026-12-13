@@ -135,7 +135,7 @@ fn children(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             }
             if targets.iter().any(|t| {
                 let ts = st(t);
-                re(&format!(r"&\s*{ts}\b")).search(function, 0).is_some()
+                re(&format!(r"(?&)\s*{ts}\b")).search(function, 0).is_some()
                     || re(&format!(r"\b{IDENT}[ \t*]+{ts}\s*(?=[;,)=\[])|,\s*\*?\s*{ts}\s*(?=[,;])"))
                         .search(function, 0)
                         .is_none()

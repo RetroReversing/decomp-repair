@@ -121,7 +121,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             || simple_jump.match_at(retry_body, 0).is_none()
             || re(&format!(r"\b{predicate}\b")).find_all(body).len() != 4
             || result_ref.find_all(&body[retry.0..retry.1]).len() != 1
-            || re(&format!(r"&\s*(?:\(\s*)*{result}\b"))
+            || re(&format!(r"(?&)\s*(?:\(\s*)*{result}\b"))
                 .search(body, 0)
                 .is_some()
             || re(&format!(r"\b{IDENT}\s+(?:\*\s*)*{result}\b"))

@@ -185,7 +185,7 @@ fn past_use(
     {
         return None;
     }
-    if re(&format!(r"(?<!&)&\s*{esc_dest}\b")).search(body, 0).is_some() {
+    if re(&format!(r"(?&)\s*{esc_dest}\b")).search(body, 0).is_some() {
         return None;
     }
     let following = following_re().match_at(clean, stmt.1)?;
@@ -231,7 +231,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let mut out: Vec<(String, Text)> = vec![];
     for (local, decl_span) in &declared {
         let esc_word = esc(local);
-        if re(&format!(r"(?<!&)&\s*{esc_word}\b"))
+        if re(&format!(r"(?&)\s*{esc_word}\b"))
             .search(part.body(), 0)
             .is_some()
         {

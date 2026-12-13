@@ -47,7 +47,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let head = slice(clean, 0, part.opening);
     let body = slice(clean, part.opening, part.end);
     let pattern = re(&format!(
-        r"({IDENT})\s*\*\s*({IDENT})\s*=\s*(?:&\s*({IDENT})\s*\[\s*({IDENT})\s*\]|({IDENT})\s*\+\s*({IDENT}))\s*;"
+        r"({IDENT})\s*\*\s*({IDENT})\s*=\s*(?:(?&)\s*({IDENT})\s*\[\s*({IDENT})\s*\]|({IDENT})\s*\+\s*({IDENT}))\s*;"
     ));
     let base = fresh(body);
     let mut out: Vec<(Text, Text)> = vec![];

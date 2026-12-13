@@ -251,7 +251,7 @@ fn mentions(text: &[char], var: &[char]) -> usize {
 fn written(name: &[char], text: &[char]) -> bool {
     let n = esc(name);
     re(&format!(r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).search(text, 0).is_some()
-        || re(&format!(r"(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|&\s*{n}\b")).search(text, 0).is_some()
+        || re(&format!(r"(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|(?&)\s*{n}\b")).search(text, 0).is_some()
 }
 
 fn plain_statement(text: &[char]) -> bool {

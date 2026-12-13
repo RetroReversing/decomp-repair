@@ -84,7 +84,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 span_text.extend_from_slice(slice(clean, units[i].0, units[i].1));
             }
             let v = st(&escape(var));
-            if re(&format!(r"&\s*{v}\b")).search(slice(clean, part.opening, part.end), 0).is_some() {
+            if re(&format!(r"(?&)\s*{v}\b")).search(slice(clean, part.opening, part.end), 0).is_some() {
                 continue;
             }
             if re(&format!(r"(?<![\w.>]){v}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{v}\b|{v}\s*(?:\+\+|--)")).search(&span_text, 0).is_some() {

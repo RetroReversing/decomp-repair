@@ -112,7 +112,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Str
     }
     let externs = globals(source);
     let clean = &part.clean;
-    let amp = re(&format!(r"&\s*({IDENT})\b"));
+    let amp = re(&format!(r"(?&)\s*({IDENT})\b"));
     let body = part.body();
     let mut taken: Vec<Text> = vec![];
     for m in amp.find_all(body) {

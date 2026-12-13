@@ -50,7 +50,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], rows: &[(Text, 
     if declaration.len() != 1
         || returned.len() != 1
         || re(&format!(r"\b{n}\s*\(")).search(&hay, 0).is_some()
-        || re(&format!(r"&\s*{acc}\b")).search(body, 0).is_some()
+        || re(&format!(r"(?&)\s*{acc}\b")).search(body, 0).is_some()
     {
         return Some(vec![]);
     }

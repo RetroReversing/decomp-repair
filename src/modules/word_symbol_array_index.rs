@@ -209,7 +209,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let mut indexed: BTreeSet<Text> = BTreeSet::new();
     for (symbol, _) in &declarations {
         let es = esc(symbol);
-        let hit_re = re(&format!(r"(?<![\w&])&\s*{es}\b(?!\s*(?:\[|\.|->))"));
+        let hit_re = re(&format!(r"(?&)\s*{es}\b(?!\s*(?:\[|\.|->))"));
         let mut found = Vec::new();
         for hit in hit_re.find_all(body) {
             let hs = low + hit[0].unwrap();
@@ -263,7 +263,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         let mut pending: Vec<(usize, Text, usize, usize, usize)> = Vec::new();
         for (symbol, _) in &sites {
             let es = esc(symbol);
-            let hit_re = re(&format!(r"(?<![\w&])&\s*{es}\b(?!\s*(?:\[|\.|->))"));
+            let hit_re = re(&format!(r"(?&)\s*{es}\b(?!\s*(?:\[|\.|->))"));
             for hit in hit_re.find_all(body) {
                 let at = low + hit[0].unwrap();
                 if cast_u8_re.search(&clean[low..at], 0).is_some() {

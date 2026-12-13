@@ -102,7 +102,7 @@ fn pointer_edits(source: &[char], clean: &[char], block: (usize, usize), units: 
         let Some(hit) = fullmatch(&[&decl_re], 0, &dt) else { continue };
         let var = grp(&dt, &hit, 3).unwrap().to_vec();
         let v = esc(&var);
-        if re(&format!(r"&\s*{v}\b")).search(body, 0).is_some() { continue; }
+        if re(&format!(r"(?&)\s*{v}\b")).search(body, 0).is_some() { continue; }
         let mut sites: Option<Vec<(usize, usize)>> = Some(vec![]);
         for &(us, ue) in units {
             if us <= start { continue; }
@@ -158,7 +158,7 @@ fn holder_edits(source: &[char], clean: &[char], part: &View, block: (usize, usi
             if !seen.insert(var.clone()) { continue; }
             let v = esc(&var);
             let Some((type_, stars)) = head_declaration(clean, part, &var) else { continue };
-            if re(&format!(r"&\s*{v}\b")).search(sl(clean, part.opening, part.end), 0).is_some() { continue; }
+            if re(&format!(r"(?&)\s*{v}\b")).search(sl(clean, part.opening, part.end), 0).is_some() { continue; }
             if !mentions(header, &var).is_empty() { continue; }
             let (mut writes, mut first, mut ok) = (0, None::<bool>, true);
             for &(s, e) in units {

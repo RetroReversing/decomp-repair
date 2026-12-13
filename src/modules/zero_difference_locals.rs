@@ -298,7 +298,7 @@ fn widen(clean: &[char], opening: usize, end: usize, names: &Set) -> Vec<Edit> {
         let n = string(name);
         let Some(declared) = re(&format!(r"\b({NARROW})(\s+){n}\s*;")).search(body, 0) else { continue };
         let writes = re(&format!(
-            r"(?<![\w.>]){n}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)|(?:\+\+|--)\s*{n}\b|(?<![&])&\s*{n}\b"
+            r"(?<![\w.>]){n}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)|(?:\+\+|--)\s*{n}\b|(?&)\s*{n}\b"
         ));
         if writes.search(body, 0).is_some() {
             continue;

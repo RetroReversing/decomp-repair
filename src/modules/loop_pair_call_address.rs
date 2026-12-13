@@ -56,7 +56,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let externs = finditer(&declarations, clean, 0, start);
     let mut out = Vec::new();
     let calls = re(&format!(
-        r"\b({IDENT})\s*\(\s*{IDENT}\s*,\s*(&\s*({IDENT}))\s*\)"
+        r"\b({IDENT})\s*\(\s*{IDENT}\s*,\s*((?&)\s*({IDENT}))\s*\)"
     ));
     for (loop_start, loop_end) in loops_of(clean, part.opening, part.end) {
         let Some(line) = clean[..loop_start]

@@ -135,7 +135,7 @@ pub fn delayed_captures(source: &[char], name: &[char], header: &[char], arch: A
         if re(&format!(r"{ident_decl}{de_s}\s*(?=[;=,\[])")).find_all(part.body()).len() != 1 {
             continue;
         }
-        if re(&format!(r"(?<!&)&(?!&)\s*\(*\s*{de_s}\b")).search(part.body(), 0).is_some() {
+        if re(&format!(r"(?&)\s*\(*\s*{de_s}\b")).search(part.body(), 0).is_some() {
             continue;
         }
         let between_end_marker = de;
@@ -268,7 +268,7 @@ pub fn shift_masks(source: &[char], name: &[char], header: &[char], arch: Arch) 
             continue;
         }
         if re(&format!(
-            r"(?<!&)&(?!&)\s*\(*\s*{ve}\b|\b{ve}\s*(?:\+\+|--|[+*/%&|^\-]?=(?!=))|(?:\+\+|--)\s*\b{ve}\b"
+            r"(?&)\s*\(*\s*{ve}\b|\b{ve}\s*(?:\+\+|--|[+*/%&|^\-]?=(?!=))|(?:\+\+|--)\s*\b{ve}\b"
         ))
         .search(tail, 0)
         .is_some()

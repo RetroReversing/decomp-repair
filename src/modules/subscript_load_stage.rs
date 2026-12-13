@@ -51,7 +51,7 @@ fn is_loop_header(h: &[char]) -> bool {
 fn free(clean: &[char], name: &[char], start: usize, stop: usize, low: usize, high: usize) -> Option<bool> {
     let n: String = escape(name).iter().collect();
     if re(&format!(r"\b{n}\b")).search(slice(clean, start, stop), 0).is_some()
-        || re(&format!(r"&\s*{n}\b")).search(slice(clean, low, high), 0).is_some()
+        || re(&format!(r"(?&)\s*{n}\b")).search(slice(clean, low, high), 0).is_some()
     {
         return Some(false);
     }

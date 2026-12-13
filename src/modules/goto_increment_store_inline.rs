@@ -164,7 +164,7 @@ fn variants_checked(source: &[char], name: &[char], header: &[char]) -> Option<V
                 ],
                 0,
             );
-            let addr_re = rx(&[&cs(r"(?<!&)\&(?!&)\s*\(*\s*"), &esc_var, &cs(r"\b")], 0);
+            let addr_re = rx(&[&cs(r"(?&)\s*\(*\s*"), &esc_var, &cs(r"\b")], 0);
             if pairs.iter().any(|&(a, b)| part.opening < a && a < position && position < b)
                 || shadow.find_all(body).len() != 1
                 || typeof_shadow.search(body, 0).is_some()

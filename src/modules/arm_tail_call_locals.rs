@@ -202,7 +202,7 @@ fn sites(clean: &[char], lo: usize, hi: usize, defines: &[String]) -> Vec<Site> 
             if !hits.iter().all(|&p| inside(p)) || defines_mention(defines, name) {
                 continue;
             }
-            if !finditer(&re(&format!(r"&\s*{}\b", esc(name))), clean, lo, hi).is_empty() {
+            if !finditer(&re(&format!(r"(?&)\s*{}\b", esc(name))), clean, lo, hi).is_empty() {
                 continue;
             }
             let assign = re(&format!(r"{}\s*=(?!=)", esc(name)));

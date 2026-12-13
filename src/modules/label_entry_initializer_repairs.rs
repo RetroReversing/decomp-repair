@@ -71,7 +71,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let decl_re = re(&format!(
         r"(?m)^([ \t]*)((?:(?:const|unsigned|signed|struct|volatile)\s+)*{IDENT}(?:\s*\*+\s*|\s+))({IDENT})\s*=\s*([^;{{}}=\n]+?)\s*;[ \t]*$"
     ));
-    let simple = cs(&format!(r"\(?[ \t]*(?:\([^()]*\)\s*)?&?\s*{IDENT}(?:\s*[+-]\s*{NUMBER})?\s*\)?|{NUMBER}"));
+    let simple = cs(&format!(r"\(?[ \t]*(?:\([^()]*\)\s*)?(?&)?\s*{IDENT}(?:\s*[+-]\s*{NUMBER})?\s*\)?|{NUMBER}"));
     let scale_re = cs(&format!(r"({IDENT})\s*=\s*({IDENT})\s*\*\s*({NUMBER})\s*;"));
     let call = re(&format!(r"{IDENT}\s*\("));
     let q = re(r"\s*(?:\?|:)");

@@ -76,7 +76,7 @@ fn operand_lines(part: &View, source: &[char]) -> Vec<Edit> {
 fn writes(text: &[char], ident: &[char]) -> bool {
     let e = st(&escape(ident));
     re(&format!(
-        r"(?<![=!<>])\b{e}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+\s*{e}\b|--\s*{e}\b|\b{e}\s*(?:\+\+|--)|&\s*{e}\b"
+        r"(?<![=!<>])\b{e}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+\s*{e}\b|--\s*{e}\b|\b{e}\s*(?:\+\+|--)|(?&)\s*{e}\b"
     ))
     .search(text, 0)
     .is_some()

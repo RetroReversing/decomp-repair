@@ -219,7 +219,7 @@ fn bounded_scale(source: &[char], part: &View, rows: &[Row]) -> R<Option<Text>> 
         let w: Text = strip(&cs(&writes[0])).to_vec();
         if decls == 1
             && full(&format!(r"{IDENT}\s*&\s*(?:0[xX][fF]{{4}}|65535)"), &w).is_some()
-            && !has(&format!(r"&\s*{value}\b"), part.body())
+            && !has(&format!(r"(?&)\s*{value}\b"), part.body())
         {
             let (a, b) = span(&hit, 2);
             let (sa, sb) = span(&hit, 4);

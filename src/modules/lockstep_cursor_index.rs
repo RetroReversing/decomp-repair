@@ -63,7 +63,7 @@ pub fn steps(clean: &[char], begin: usize, end: usize, name: &[char]) -> Vec<(us
 pub fn writes(text: &[char], name: &[char]) -> usize {
     let n = st(name);
     re(&format!(
-        r"(?<![\w+*])(?:{n}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{n}\b)|(?<![&\w])&\s*{n}\b"
+        r"(?<![\w+*])(?:{n}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{n}\b)|(?&)\s*{n}\b"
     ))
     .find_all(text)
     .len()
@@ -165,7 +165,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             let Some(block) = block_start(clean, start, part.opening) else { continue };
             let before_loop = slice(clean, block, start);
             let init_re = re(&format!(
-                r"(?:\b[\w ]+\*\s*)?\b{p}\s*=\s*(?:(?P<base>{IDENT})\s*\+\s*(?P<k1>{IDENT})|&\s*(?P<base2>{IDENT})\s*\[\s*(?P<k2>{IDENT})\s*\])\s*;"
+                r"(?:\b[\w ]+\*\s*)?\b{p}\s*=\s*(?:(?P<base>{IDENT})\s*\+\s*(?P<k1>{IDENT})|(?&)\s*(?P<base2>{IDENT})\s*\[\s*(?P<k2>{IDENT})\s*\])\s*;"
             ));
             let last = init_re.find_all(before_loop).into_iter().last();
             let (init, counter) = match last {

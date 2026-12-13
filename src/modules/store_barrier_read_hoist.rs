@@ -73,7 +73,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
         let (var, field) = (grp(condition, &first, 1).unwrap(), grp(condition, &first, 2).unwrap());
         let region = slice(&clean, opening, sp.1);
-        if re(&format!(r"&\s*{}\.{}\b", esc(var), esc(field))).search(region, 0).is_none() {
+        if re(&format!(r"(?&)\s*{}\.{}\b", esc(var), esc(field))).search(region, 0).is_none() {
             continue;
         }
         let Some(kind) = field_type(region, var, field) else { continue };

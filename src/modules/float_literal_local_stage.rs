@@ -35,7 +35,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(
             || re_m(&format!(r"^\s*f32\s+{}\s*;", esc(dst))).find_all(slice(clean, part.opening, part.end)).len() != 1
             || re(&format!(r"\bf32\s+{}\b", esc(src))).find_all(slice(clean, span_.0, part.end)).len() != 1
             || [dst, src].iter().any(|n| {
-                re(&format!(r"&\s*\(*\s*{}\b", esc(n))).search(slice(clean, span_.0, part.end), 0).is_some()
+                re(&format!(r"(?&)\s*\(*\s*{}\b", esc(n))).search(slice(clean, span_.0, part.end), 0).is_some()
                     || re_m(&format!(r"^\s*#\s*(?:define|undef)\s+[^\n]*\b{}\b", esc(n))).search(&macros, 0).is_some()
             });
         if bad { continue; }

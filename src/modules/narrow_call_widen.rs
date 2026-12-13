@@ -40,7 +40,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         .len()
             != 1
             || re(&format!(
-                r"&\s*\(*\s*{word}|\b(?:sizeof|typeof|__typeof__)\s*\(*\s*{word}"
+                r"(?&)\s*\(*\s*{word}|\b(?:sizeof|typeof|__typeof__)\s*\(*\s*{word}"
             ))
             .search(body, 0)
             .is_some()
