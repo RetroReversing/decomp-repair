@@ -32,11 +32,12 @@ fn publish_captured_packet(part: &View, context: &[char]) -> Vec<(Text, Text)> {
     let site = re_m(&format!(
         concat!(
             r"\{{[ \t]*\r?\n[ \t]*({id}) \*({id}) = \(\1 \*\)({id});\r?\n",
-            r"([ \t]*\3 = \2 - 1;\r?\n)",
+            r"([ \t]*\3 = \2 - 1;\r?\n)?",
             r"[ \t]*\2->w0 = ([^;{{}}\r\n]+);\r?\n",
             r"(?:[ \t]*({id}) = ({id});\r?\n)?",
             r"[ \t]*\2->w1 = \(u32\)\(\(void \*\)[ \t]*({id})\);\r?\n",
-            r"([ \t]*({id}) = \2;\r?\n)"
+            r"([ \t]*({id}) = \2;\r?\n)",
+            r"([ \t]*\3 = \2 - 1;\r?\n)?"
         ),
         id = IDENT,
     ));
@@ -67,6 +68,7 @@ fn publish_captured_packet(part: &View, context: &[char]) -> Vec<(Text, Text)> {
     let mut edits = Vec::new();
     let mut copy_edits = Vec::new();
     let mut direct_edits = Vec::new();
+    let mut early_edits = Vec::new();
     for m in finditer(&site, clean, part.opening, part.end) {
         let field = |n| text(group(clean, &m, n));
         let (start, _) = span(&m, 0);
@@ -76,8 +78,20 @@ fn publish_captured_packet(part: &View, context: &[char]) -> Vec<(Text, Text)> {
         let input = field(8);
         let sink = field(10);
         let has_copy = m[12].is_some();
-        let (step_start, _) = span(&m, 4);
+        let step_early = m[8].is_some();
+        let step_late = m[22].is_some();
+        if step_early == step_late {
+            continue;
+        }
         let (publish_start, publish_end) = span(&m, 9);
+        let (_, end) = span(&m, 0);
+        let (previous_start, _) = span(&m, if step_early { 4 } else { 5 });
+        let step_start = if step_early {
+            previous_start
+        } else {
+            // The word expression starts after the left side of its store.
+            clean[..previous_start].iter().rposition(|&ch| ch == '\n').unwrap() + 1
+        };
         let word = group(clean, &m, 5);
         let kind_decl = re(&format!(
             r"\btypedef\s+struct\s*\{{\s*u32\s+w0\s*(?:,\s*|;\s*u32\s+)w1\s*;\s*\}}\s*{kind}\s*;"
@@ -130,18 +144,25 @@ fn publish_captured_packet(part: &View, context: &[char]) -> Vec<(Text, Text)> {
             continue;
         }
         let mut reordered = part.source[publish_start..publish_end].to_vec();
+        if step_late {
+            reordered.extend_from_slice(&part.source[publish_end..end]);
+        }
         reordered.extend_from_slice(&part.source[step_start..publish_start]);
-        let change = (step_start, publish_end, reordered);
+        let change = (step_start, end, reordered);
         if has_copy {
             copy_edits.push(change.clone());
         } else {
             direct_edits.push(change.clone());
+        }
+        if step_early {
+            early_edits.push(change.clone());
         }
         edits.push(change);
     }
     let mut sets = vec![edits.as_slice(), copy_edits.as_slice(), direct_edits.as_slice()];
     sets.extend(edits.iter().take(12).map(std::slice::from_ref));
     sets.extend(edits.windows(3).take(12));
+    sets.extend(early_edits.windows(3).take(12));
     let mut seen = std::collections::BTreeSet::new();
     sets.into_iter()
         .filter(|set| !set.is_empty() && seen.insert(set.iter().map(|one| one.0).collect::<Vec<_>>()))
@@ -416,6 +437,11 @@ void emit(void) {
             "        previous->w1 = (u32)((void *)vertices);",
         )));
         assert_eq!(children(&CAPTURED.replace("        bucket = page;\n", ""), "").len(), 1);
+        let late = CAPTURED.replace("        cursor = previous - 1;\n", "")
+            .replace("        published = previous;\n", "        published = previous;\n        cursor = previous - 1;\n");
+        assert_eq!(children(&late, ""), result);
+        let double = CAPTURED.replace("        published = previous;\n", "        published = previous;\n        cursor = previous - 1;\n");
+        assert!(children(&double, "").is_empty());
     }
 
     #[test]
