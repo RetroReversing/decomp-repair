@@ -122,19 +122,19 @@ fn temp_name(body: &str) -> String {
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
-    let src: String = source.iter().collect();
-    let clean: String = part.clean.iter().collect();
-    // char offsets -> byte offsets
-    let to_byte = |ci: usize| src.char_indices().nth(ci).map_or(src.len(), |x| x.0);
-    let (lo, hi) = (to_byte(part.opening + 1), to_byte(part.end.saturating_sub(1)));
-    let body = &clean[lo..hi];
+    // Offsets stay in chars: `clean` blanks a comment's characters to one-byte spaces, so a byte offset taken from
+    // the source cut the cleaned text out of bounds (a comment with an accent panicked the Deep Permuter's lane).
+    let (lo, hi) = (part.opening + 1, part.end.saturating_sub(1));
+    if lo > hi || hi > part.clean.len() || part.clean.len() != source.len() { return vec![]; }
+    let body: String = part.clean[lo..hi].iter().collect();
+    let body = body.as_str();
     if body.contains("volatile") { return vec![]; }
     let tmp = temp_name(body);
     let mut out: Vec<(Text, Text)> = vec![];
     let mut offset = lo;
-    for line in clean[lo..hi].split_inclusive('\n') {
+    for line in body.split_inclusive('\n') {
         let start = offset;
-        offset += line.len();
+        offset += line.chars().count();
         let text = line.trim_end_matches('\n');
         let indent: String = text.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
         let stmt = text.trim();
@@ -168,12 +168,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             })
         } else { None };
         let Some((family, new)) = rewritten else { continue };
-        let end = start + text.len();
-        let mut next = String::with_capacity(src.len() + 64);
-        next.push_str(&src[..start]);
-        next.push_str(&new);
-        next.push_str(&src[end..]);
-        out.push((cs(family), cs(&next)));
+        let end = start + text.chars().count();
+        let mut next: Text = source[..start].to_vec();
+        next.extend(new.chars());
+        next.extend_from_slice(&source[end..]);
+        out.push((cs(family), next));
         if out.len() >= LIMIT { break; }
     }
     out
@@ -222,6 +221,15 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].0, "narrow_or_two_step");
         assert!(out[0].1.contains("  id = n[7];\n  id |= (w >> 24) << 8;\n"), "{}", out[0].1);
+    }
+
+    #[test]
+    fn keeps_char_offsets_past_a_comment_with_wide_characters() {
+        // `clean` blanks the comment's accents and dash to one-byte spaces: byte offsets of the source ran past its end.
+        let src = "int f(unsigned char *n)\n{\n  /* d\u{e9}j\u{e0} vu \u{2014} x */\n  u32 x;\n  x = 3;\n  x += n[1] << 16;\n  return x;\n}\n";
+        let out = run(src);
+        assert_eq!(out.len(), 1);
+        assert!(out[0].1.contains("/* d\u{e9}j\u{e0} vu \u{2014} x */\n  u32 x;\n  x = 3;\n  {\n    u32 term = n[1];\n    term <<= 16;\n    x += term;\n  }\n  return x;"), "{}", out[0].1);
     }
 
     #[test]
