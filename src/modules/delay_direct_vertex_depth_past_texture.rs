@@ -10,6 +10,7 @@ const STAGED_DEPTH: &str = "stage_vertex_depth_before_late_store";
 const SCOPED_DEPTH: &str = "scope_late_vertex_depth_store";
 const TEXTURE_ORDER: &str = "reverse_adjacent_vertex_texture_stores";
 const COLOR_ORDER: &str = "reverse_adjacent_vertex_color_stores";
+const COLOR_BEFORE_TEXTURE: &str = "advance_vertex_blue_alpha_past_texture";
 type Text = Vec<char>;
 
 struct Site {
@@ -19,7 +20,7 @@ struct Site {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH],
+    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, COLOR_BEFORE_TEXTURE, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -336,6 +337,82 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let (_, hi) = span(&hit, 7);
         let replacement = source[mid..hi].iter().chain(&source[lo..mid]).copied().collect();
         result.push((cs(TEXTURE_ORDER), edit(source, &[(lo, hi, replacement)])));
+    }
+
+    // When the packed color operands are ordinary locals, the blue/alpha
+    // halfword can be written before the adjacent T and red/green halfwords.
+    let color_across_texture = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = \(s16\) -\(s16\) \(u16\) {id}->z;\r?\n",
+            r"[ \t]*({id})->s = ({id})\(({id})\);\r?\n",
+            r"([ \t]*\2->t = (?:\(s16\) )?({id});\r?\n",
+            r"[ \t]*\2->rg = \(s16\) \(({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?\n)",
+            r"([ \t]*\2->ba = \(s16\) \(({id})\.({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?\n)",
+            r"[ \t]*\2->z = \1;\r?\n"
+        ),
+        id = IDENT,
+    ));
+    let body = function.body();
+    let mut scheduled_colors = 0;
+    for hit in finditer(&color_across_texture, clean, function.opening + 1, function.end) {
+        let (start, end) = span(&hit, 0);
+        let output = spell(group(clean, &hit, 2));
+        let helper = spell(group(clean, &hit, 3));
+        let record = spell(group(clean, &hit, 10));
+        let member = spell(group(clean, &hit, 11));
+        let record_declaration = re_m(&format!(
+            r"^[ \t]*struct\s*\{{\s*[su]8\s+{member}\s*;\s*\}}\s*{record}\s*;"
+        ));
+        if source[start..end] != clean[start..end]
+            || !plain_output(&output)
+            || !pure_narrow(&helper)
+            || !unmapped(&clean[start..end])
+            || ["s16", "s32", "s8", "u8", "s", "t", "rg", "ba", "z"]
+                .iter()
+                .any(|id| macro_named(id))
+            || ![6, 7, 8, 12]
+                .into_iter()
+                .all(|slot| private_coordinate(&spell(group(clean, &hit, slot)), start))
+            || record == output
+            || volatile(&record)
+            || address_taken(body, &cs(&record))
+            || re(&format!(r"\b{record}\b")).search(parameter_list, 0).is_some()
+            || !super::loaded_byte_repairs::declarators(body, &cs(&record)).is_empty()
+            || re(&format!(r"\}}\s*{record}\b"))
+                .find_all(body)
+                .len() != 1
+            || re_m(&format!(
+                r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b{record}\b"
+            ))
+            .search(&context, 0)
+            .is_some()
+            || !finditer(&record_declaration, clean, function.opening + 1, start)
+                .iter()
+                .any(|declaration| {
+                    let at = span(declaration, 0).0;
+                    super::c_scan::enclosing_block(clean, at as isize, function.opening as isize - 1)
+                        .and_then(|block| super::pattern_repairs::close(clean, block as usize, '{', '}'))
+                        .is_some_and(|block_end| start < block_end)
+                })
+        {
+            continue;
+        }
+
+        let (texture_start, _) = span(&hit, 5);
+        let (color_start, color_end) = span(&hit, 9);
+        let replacement = source[color_start..color_end]
+            .iter()
+            .chain(&source[texture_start..color_start])
+            .copied()
+            .collect();
+        result.push((
+            cs(COLOR_BEFORE_TEXTURE),
+            edit(source, &[(texture_start, color_end, replacement)]),
+        ));
+        scheduled_colors += 1;
+        if scheduled_colors == 12 {
+            break;
+        }
     }
 
     // Preserve the captured value and publish it in a single-statement scope.
@@ -821,6 +898,45 @@ mod tests {
             "{DECLARATIONS}void draw(void) {{\ns16 u;\ns16 v;\ns32 table;\ns32 offset;\n\
                  table = 0x90004000;\nscreen = (Screen *)(offset + table);\n{VERTEX}{VERTEX}}}\n"
         )
+    }
+
+
+    #[test]
+    fn schedules_inline_blue_alpha_before_texture_and_red_green() {
+        let source = format!(
+            "{DECLARATIONS}static __inline__ s16 narrow(s32 x) {{\n\
+             x = (s32)((u32)x << 16);\nx >>= 16;\nreturn x;\n}}\n\
+             void draw(void) {{\ns16 depth;\ns16 u;\ns16 v;\n\
+             u16 green;\nu16 red;\nu16 blue;\nstruct {{ u8 low; }} alpha;\n\
+             depth = (s16) -(s16) (u16) screen->z;\nout->s = narrow(u);\n\
+             out->t = v;\nout->rg = (s16) (green + ((s32) (red << 0x10) >> 8));\n\
+             out->ba = (s16) (alpha.low + ((s32) (blue << 0x10) >> 8));\n\
+             out->z = depth;\n}}\n"
+        );
+        let variants_of = |source: &str, header: &str| {
+            variants(&cs(source), &cs("draw"), &cs(header))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(COLOR_BEFORE_TEXTURE))
+                .collect::<Vec<_>>()
+        };
+        let blue = "out->ba = (s16) (alpha.low + ((s32) (blue << 0x10) >> 8));\n";
+        let expected = source.replace(blue, "").replace("out->t = v;\n", &format!("{blue}out->t = v;\n"));
+        assert_eq!(variants_of(&source, ""), vec![(cs(COLOR_BEFORE_TEXTURE), cs(&expected))]);
+        for unsafe_source in [
+            source.replace("u16 green;", "volatile u16 green;"),
+            source.replace("struct { u8 low; } alpha;", "struct { u8 low; } alpha;\nuse(&alpha);"),
+            source.replace("out->t = v;", "out->t = out->ba;"),
+            source.replace(
+                "depth = (s16)",
+                "{ union { u8 low; } alpha; }\ndepth = (s16)",
+            ),
+            source.replace("u16 blue;", "{ u16 blue; }"),
+            source.replace("typedef struct", "typedef union"),
+        ] {
+            assert!(variants_of(&unsafe_source, "").is_empty(), "{unsafe_source}");
+        }
+        assert!(variants_of(&source, "#define low alias").is_empty());
+        assert!(variants_of(&source, "#define CAPTURE escape(&alpha)").is_empty());
     }
 
     #[test]
