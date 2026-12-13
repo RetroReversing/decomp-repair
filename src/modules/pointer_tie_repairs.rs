@@ -24,7 +24,7 @@
 //! `if`'s or a `case`'s) and refuses when a moved statement would meet a name one of those blocks declares; the
 //! split refuses a variable read after its block, in a loop or across a label; a substituted pointer is assigned once,
 //! before the read, on every path; a staged value is an `int` expression of integer locals only.
-use super::integer_repair_support::{edit, view};
+use super::integer_repair_support::{edit, view, view_cached, View};
 use super::pattern_repairs::Edit;
 use super::{cs, RustRepairMeta};
 
@@ -597,11 +597,12 @@ fn self_splits(source: &[char], c: &[char], all: &[Block], vars: &[(String, Stri
 }
 
 /// `text` is a constant address: one `&global` (members and constant indexes allowed) plus or minus constants, casts
-/// to pointer types and `sizeof` terms.
-fn constant_address(text: &str, vars: &[(String, String, usize)]) -> bool {
+/// to pointer types and `sizeof` terms. An absolute numeric address is allowed when requested.
+fn constant_address(text: &str, vars: &[(String, String, usize)], allow_absolute: bool) -> bool {
     let c: Vec<char> = text.chars().collect();
     let mut i = 0;
     let mut addresses = 0;
+    let mut number = false;
     while i < c.len() {
         let ch = c[i];
         if ch.is_whitespace() || matches!(ch, '+' | '-' | ')') {
@@ -619,6 +620,7 @@ fn constant_address(text: &str, vars: &[(String, String, usize)]) -> bool {
                 i += 1;
             }
         } else if ch.is_ascii_digit() {
+            number = true;
             while i < c.len() && is_ident(c[i]) {
                 i += 1;
             }
@@ -662,7 +664,23 @@ fn constant_address(text: &str, vars: &[(String, String, usize)]) -> bool {
             return false;
         }
     }
-    addresses == 1
+    addresses == 1 || (allow_absolute && addresses == 0 && number)
+}
+
+/// Prove that re-evaluating the source gives the same object address. Indexing
+/// can read a pointer, and `sizeof` can depend on a runtime array bound.
+pub(super) fn fixed_object_address(part: &View, text: &str) -> bool {
+    if text.contains('[') || text.contains("sizeof") {
+        return false;
+    }
+    if !text.contains('&') {
+        return constant_address(text, &[], true);
+    }
+    let declarations = view_cached(part, "pointer_tie_repairs.address_locals", || {
+        let all = blocks(&part.clean, part.opening)?;
+        Some(locals(&part.clean, &all, part.opening))
+    });
+    declarations.is_some_and(|vars| constant_address(text, &vars, false))
 }
 
 /// The constant-pointer substitutions: (start, end, replacement) of each read.
@@ -685,7 +703,7 @@ fn substitutions(c: &[char], all: &[Block], vars: &[(String, String, usize)]) ->
         let Some(&st) = home.stmts.iter().find(|&&(a, _)| a == writes[0]) else { continue };
         let Some((_, rs, re_)) = assignment(c, st) else { continue };
         let init: String = c[rs..re_].iter().collect();
-        if !constant_address(&init, vars) {
+        if !constant_address(&init, vars, false) {
             continue;
         }
         for &u in every.iter().filter(|&&u| u > st.1) {
@@ -721,7 +739,7 @@ fn stagings(c: &[char], all: &[Block], vars: &[(String, String, usize)]) -> Vec<
             let Some((p, ps, pe)) = assignment(c, second) else { continue };
             let Some((_, pty, _)) = lookup(all, vars, &p, second.0) else { continue };
             let init: String = c[ps..pe].iter().collect();
-            if !pty.contains('*') || !constant_address(&init, vars) {
+            if !pty.contains('*') || !constant_address(&init, vars, false) {
                 continue;
             }
             // `LHS = E;` storing to memory

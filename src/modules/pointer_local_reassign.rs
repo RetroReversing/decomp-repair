@@ -18,12 +18,12 @@
 //! pointer is a new value, CSE has no sum of it to reuse, and the address is computed again as the target does. It
 //! helped one group and not the next (both at once scored 357), so each block is offered alone first.
 //!
-//! Offered for `T *p;` declared in a block (or the function body) and set exactly once, by `p = E;` with `E` free of
-//! calls and assignments, then read (not set) inside a later `if (...) { ... }` block of the same scope whose first
-//! statement is not a declaration. Variants: each such block alone, in source order, then all of them.
+//! Offered for `T *p;` set exactly once to a fixed address and then read inside a later `if` block whose first
+//! statement can follow the repeated assignment. The repair offers each eligible block and all of them together.
 
 use super::integer_repair_support::{edit, view};
 use super::pattern_repairs::Edit;
+use super::pointer_tie_repairs::fixed_object_address;
 use super::update_chain_block_local::{depths, enclosing, is_ident, matching, mentions, plain_write, s, statement_start};
 use super::{cs, RustRepairMeta};
 
@@ -65,37 +65,6 @@ fn declaration(t: &str) -> bool {
     }
     let after = rest[name.len()..].trim_start();
     after.starts_with(';') || (after.starts_with('=') && !after.starts_with("==")) || after.starts_with('[')
-}
-
-fn calls_or_assigns(e: &[char]) -> bool {
-    let t: String = e.iter().collect();
-    if t.contains("++") || t.contains("--") {
-        return true;
-    }
-    for k in 0..e.len() {
-        if e[k] == '=' {
-            let prev = if k > 0 { e[k - 1] } else { ' ' };
-            let next = e.get(k + 1).copied().unwrap_or(' ');
-            if !matches!(prev, '=' | '!' | '<' | '>') && next != '=' {
-                return true;
-            }
-        }
-        if e[k] == '(' {
-            let mut j = k;
-            while j > 0 && e[j - 1].is_whitespace() {
-                j -= 1;
-            }
-            let end = j;
-            while j > 0 && is_ident(e[j - 1]) {
-                j -= 1;
-            }
-            let word: String = e[j..end].iter().collect();
-            if !word.is_empty() && word != "sizeof" {
-                return true;
-            }
-        }
-    }
-    false
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
@@ -140,7 +109,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let eq = (w + vc.len()..hi).find(|&j| clean[j] == '=').unwrap();
         let Some(semi) = (eq..hi).find(|&j| clean[j] == ';' && d.paren[j] == d.paren[w]) else { continue };
         let e = s(&clean[eq + 1..semi]).trim().to_string();
-        if e.is_empty() || calls_or_assigns(&cs(&e)) || uses.iter().any(|&p| p > w && p < semi + 1 && p != w) {
+        if !fixed_object_address(&part, &e) || uses.iter().any(|&p| p > w && p < semi + 1 && p != w) {
             continue;
         }
         // `++`/`--`/compound updates of the pointer anywhere would make a second set wrong
@@ -239,6 +208,28 @@ mod tests {
         assert!(variants(&cs(&twice), &cs("f")).is_empty());
         let call = SRC.replace("(u8 *)&D_tbl + 2", "(u8 *)h()");
         assert!(variants(&cs(&call), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn keeps_the_old_pointer_when_a_render_buffer_cursor_is_advanced() {
+        let src = "extern unsigned int *cursor;\nvoid f(int ready) {\n    unsigned int *head;\n    head = cursor;\n    cursor = head - 16;\n    if (ready) {\n        head[-1] = 1;\n    }\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn accepts_a_fixed_numeric_address() {
+        let src = SRC.replace("(u8 *)&D_tbl + 2", "(u8 *)0x80004000 + 2");
+        let res = variants(&cs(&src), &cs("f"));
+        assert_eq!(res.len(), 3);
+        assert!(s(&res[0].1).contains("if (y != 0) {\n            tbl = (u8 *)0x80004000 + 2;"));
+    }
+
+    #[test]
+    fn refuses_runtime_indexing_and_shadowable_addresses() {
+        let indexed = SRC.replace("(u8 *)&D_tbl + 2", "(u8 *)&D_cursor[2]");
+        assert!(variants(&cs(&indexed), &cs("f")).is_empty());
+        let shadowed = SRC.replace("        u8 *tbl;", "        u8 *tbl;\n        u8 D_tbl;");
+        assert!(variants(&cs(&shadowed), &cs("f")).is_empty());
     }
 
     #[test]
