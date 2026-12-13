@@ -8,11 +8,12 @@ use std::collections::{BTreeMap, BTreeSet};
 const FAMILY: &str = "reuse_mirrored_byte_store";
 const INITIALIZE: &str = "initialize_mirrored_byte_first";
 const RESTORE: &str = "initialize_mirrored_scalar_first";
+const WIDEN: &str = "widen_mirrored_byte_scalar";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INITIALIZE, RESTORE],
+    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -95,6 +96,23 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut per_arm = Vec::new();
     let mut literal_orders = Vec::new();
     let mut scalar_orders = Vec::new();
+    let mut widened_scalars = Vec::new();
+    let mut context = header.clone();
+    context.push('\n');
+    context.extend_from_slice(&clean[..part.opening]);
+    let arch = cs("mips");
+    let macro_definition = re_m(r"^[ 	]*#[ 	]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
+    let macro_definitions = finditer(&macro_definition, &context, 0, context.len());
+    let compatible_byte_types = !contains(&context, "##")
+        && !body.contains(&'#')
+        && [("u8", (8, false)), ("s16", (16, true))]
+            .into_iter()
+            .all(|(ty, layout)| {
+                super::integer_abi::scalar(&cs(ty), &context, Some(&arch), &[]) == Some(layout)
+            })
+        && re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u8|s16)\s*;")
+            .search(&context, 0)
+            .is_none();
 
     for (owner, field, local) in triples {
         let narrow = declares(
@@ -137,7 +155,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         }
         let byte_read = re(&format!(r"^\s*({IDENT})\[[^;{{}}\[\]]+\]\s*$"));
-        let byte_value = |m: &[Option<usize>]| {
+        let byte_value = |m: &[Option<usize>], visible_ancestor: bool| {
             let expression = group(clean, m, 2);
             if integer(expression).is_some_and(|v| (0..=255).contains(&v)) {
                 return true;
@@ -153,17 +171,40 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             else {
                 return false;
             };
-            let declaration = re_m(&format!(r"^[ \t]*u8[ \t]*\*[ \t]*{table}\s*="));
-            finditer(&declaration, clean, block + 1, at)
-                .iter()
-                .any(|decl| {
-                    super::c_scan::enclosing_block(
-                        clean,
-                        span(decl, 0).0 as isize,
-                        part.opening as isize,
-                    ) == Some(block as isize)
-                })
-                && unescaped(clean, body, &header, &table)
+            let declaration = re_m(&format!(r"^[ \t]*u8[ \t]*\*[ \t]*({table})\s*="));
+            let visible = |decl: &[Option<usize>]| {
+                let Some(owner) = super::c_scan::enclosing_block(
+                    clean,
+                    span(decl, 0).0 as isize,
+                    part.opening as isize,
+                ) else {
+                    return false;
+                };
+                owner == block as isize
+                    || visible_ancestor
+                        && close(clean, owner as usize, '{', '}').is_some_and(|last| at < last)
+            };
+            let start = if visible_ancestor {
+                part.opening + 1
+            } else {
+                block + 1
+            };
+            let declarations = finditer(&declaration, clean, start, part.end);
+            if !unescaped(clean, body, &header, &table)
+                || !declarations
+                    .iter()
+                    .any(|decl| span(decl, 0).0 < at && visible(decl))
+            {
+                return false;
+            }
+            !visible_ancestor
+                || super::loaded_byte_repairs::declarators(body, &cs(&table))
+                    .into_iter()
+                    .all(|position| {
+                        declarations
+                            .iter()
+                            .any(|decl| span(decl, 1).0 == position + part.opening + 1)
+                    })
         };
         let member = format!("{owner}.{field}");
         let pair = re_m(&format!(
@@ -180,6 +221,46 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             r"^[ \t]*{IDENT}->ba[ \t]*=[ \t]*\(s16\)[ \t]*\(({local})[ \t]*\+[^;\n]+;"
         ));
         let output_vertex = re_m(&format!(r"^[ \t]*{IDENT}->ba[ \t]*="));
+        if narrow && compatible_byte_types && writes.len() >= 2 {
+            let declaration = re_m(&format!(r"^[ \t]*(u8)[ \t]+({local})[ \t]*;"));
+            let assignments = re_m(&format!(r"^[ \t]*({local})[ \t]*=[ \t]*([^;\r\n]+);"));
+            let copies = re_m(&format!(
+                r"^[ \t]*{owner}\.{field}[ \t]*=[ \t]*({local})[ \t]*;"
+            ));
+            let packed_reads = re_m(&format!(
+                r"^[ \t]*{IDENT}->ba[ \t]*=[ \t]*\(s16\)[ \t]*\((?:({local})[ \t]*\+[^;\n]+|[^;\n]+\+[ \t]*({local}))[ \t]*\);"
+            ));
+            let decls = finditer(&declaration, clean, part.opening + 1, part.end);
+            let assignments = finditer(&assignments, clean, part.opening + 1, part.end);
+            let reads = finditer(&packed_reads, clean, part.opening + 1, part.end);
+            if let [decl] = decls.as_slice() {
+                // Byte loads and literals fit both types. At a byte mirror
+                // write or a packed-halfword addition, the two values agree.
+                let mut uses = BTreeSet::from([span(decl, 2)]);
+                uses.extend(assignments.iter().map(|write| span(write, 1)));
+                uses.extend(
+                    finditer(&copies, clean, part.opening + 1, part.end)
+                        .iter()
+                        .map(|copy| span(copy, 1)),
+                );
+                for read in &reads {
+                    let side = if read[2].is_some() { 1 } else { 2 };
+                    uses.insert(span(read, side));
+                }
+                if !reads.is_empty()
+                    && assignments.iter().all(|write| byte_value(write, true))
+                    && macro_definitions.iter().all(|definition| {
+                        local_word.search(group(&context, definition, 0), 0).is_none()
+                    })
+                    && finditer(&local_word, clean, part.opening + 1, part.end)
+                        .iter()
+                        .all(|use_| uses.contains(&span(use_, 0)))
+                {
+                    let (lo, hi) = span(decl, 1);
+                    widened_scalars.push((cs(WIDEN), edit(source, &[(lo, hi, cs("s16"))])));
+                }
+            }
+        }
         let mut bins: BTreeMap<usize, Vec<Edit>> = BTreeMap::new();
         let mut halves: BTreeMap<(usize, bool), Vec<Edit>> = BTreeMap::new();
         let mut all = Vec::new();
@@ -291,7 +372,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 .collect();
             let vertex_stores = finditer(&output_vertex, clean, join, end - 1);
             let count = vertex_stores.len();
-            if wide && count >= 4 && paired.iter().all(|write| byte_value(write)) {
+            if wide && count >= 4 && paired.iter().all(|write| byte_value(write, false)) {
                 // Each literal fits the byte field. Storing it there first
                 // and widening it into the scalar preserves both values.
                 let edits = [then_literal, else_literal].iter().filter_map(|site| {
@@ -316,7 +397,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 .map(|m| span(m, 1))
                 .collect();
             if reads.is_empty()
-                || (wide && paired.iter().any(|write| !byte_value(write)))
+                || (wide && paired.iter().any(|write| !byte_value(write, false)))
                 || finditer(&owner_word, clean, start, end - 1)
                     .iter()
                     .any(|m| paired.iter().all(|w| span(w, 3) != span(m, 0)))
@@ -415,6 +496,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     output.extend(literal_orders.into_iter().take(8));
     output.extend(scalar_orders);
+    output.extend(widened_scalars.into_iter().take(4));
     output
 }
 
@@ -432,6 +514,46 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn widens_an_unescaped_byte_value_mirrored_into_an_output_record() {
+        let code = concat!(
+            "void draw(int i) {\nu8 alpha;\nstruct { u8 low; } saved;\n",
+            "{\nu8 *values = source;\nalpha = values[i];\nsaved.low = alpha;\n",
+            "out->ba = (s16)(high + alpha);\n}
+",
+            "alpha = 0x98;\nsaved.low = alpha;\nout->ba = (s16)(alpha + high);\n}
+",
+        );
+        let header = cs("typedef unsigned char u8;\ntypedef signed short s16;");
+        let widened = |source: &str| {
+            variants(&cs(source), &cs("draw"), &header)
+                .into_iter()
+                .filter(|(family, _)| *family == cs(WIDEN))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            widened(code),
+            vec![(cs(WIDEN), cs(&code.replace("u8 alpha;", "s16 alpha;")))]
+        );
+        let nested = code.replace(
+            "alpha = values[i];", "do {\nalpha = values[i];\n} while (0);",
+        ).replace(
+            "alpha = 0x98;", "alpha = 0x80;\nsaved.low = alpha;\nalpha = 0x98;",
+        );
+        assert_eq!(widened(&nested), vec![(cs(WIDEN), cs(&nested.replace("u8 alpha;", "s16 alpha;")))]);
+        assert!(widened(&nested.replace(
+            "do {\nalpha = values[i];", "do {\ns16 *values = other;\nalpha = values[i];",
+        )).is_empty());
+        for unsafe_source in [
+            code.replace("0x98", "0x198"),
+            code.replace("u8 *values", "s16 *values"),
+            code.replace("high + alpha", "sizeof(alpha) + alpha"),
+            code.replace("saved.low = alpha;", "saved.low = alpha;\nconsume(&alpha);"),
+        ] {
+            assert!(widened(&unsafe_source).is_empty());
+        }
+    }
 
     const SOURCE: &str = "void draw(s32 mode) {
     u8 alpha;
