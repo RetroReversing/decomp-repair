@@ -5,6 +5,7 @@ use super::{cs, RustRepairMeta};
 use std::collections::BTreeMap;
 
 const FAMILY: &str = "delay_direct_vertex_depth_past_texture";
+const REUSE_STAGED_DEPTH: &str = "reuse_staged_vertex_depth_after_texture";
 const STAGED_DEPTH: &str = "stage_vertex_depth_before_late_store";
 const TEXTURE_ORDER: &str = "reverse_adjacent_vertex_texture_stores";
 const COLOR_ORDER: &str = "reverse_adjacent_vertex_color_stores";
@@ -17,7 +18,7 @@ struct Site {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, STAGED_DEPTH],
+    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, STAGED_DEPTH, REUSE_STAGED_DEPTH],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -340,23 +341,42 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     // Keep the input read in its original place and publish the independent
     // z halfword after the texture and color writes.
     const TEMP: &str = "negativeOutputDepth";
-    let staged_run = re_m(&format!(
+    let depth_prefix = format!(
         concat!(
             r"^[ \t]*\*\(s16 \*\)({id}) = \(u16\) \(u16\) ({id})->x;\r?\n",
             r"[ \t]*\1->y = \(s16\) -\(s16\) \(u16\) \2->y;\r?\n",
             r"([ \t]*)\1->z = (\(s16\) -\(s16\) \(u16\) \2->z);\r?\n",
             r"[ \t]*\1->s = ({id})\(({id})\);\r?\n",
             r"[ \t]*\1->t = ({id});\r?\n",
+        ),
+        id = IDENT,
+    );
+    let staged_run = re_m(&format!(
+        concat!(
+            "{prefix}",
             r"[ \t]*\1->rg = \(s16\) \(({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?\n",
             r"[ \t]*\1->ba = \(s16\) \(({id})\.({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?\n",
             r"([ \t]*\1\+\+;\r?\n)",
         ),
-        id = IDENT,
+        id = IDENT, prefix = depth_prefix,
     ));
     let staged_sites = finditer(&staged_run, clean, function.opening + 1, function.end);
-    if !staged_sites.is_empty()
+    let texture_depth_sites = finditer(&re_m(&depth_prefix), clean, function.opening + 1, function.end);
+    let color_depth_run = re_m(&format!(
+        concat!(
+            r"^[ \t]*\*\(s16 \*\)({id}) = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*\1->y = \(s16\) -\(s16\) \(u16\) \2->y;\r?\n",
+            r"[ \t]*\1->s = ({id})\(({id})\);\r?\n",
+            r"[ \t]*\1->t = ({id});\r?\n",
+            r"([ \t]*)\1->z = (\(s16\) -\(s16\) \(u16\) \2->z);\r?\n",
+            r"[ \t]*\1->rg = \(s16\) \(({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?\n",
+        ),
+        id = IDENT,
+    ));
+    let color_depth_sites = finditer(&color_depth_run, clean, function.opening + 1, function.end);
+    let fresh_depth = re(&format!(r"\b{TEMP}\b")).search(clean, 0).is_none();
+    if (!staged_sites.is_empty() || !texture_depth_sites.is_empty() || !color_depth_sites.is_empty())
         && !macro_named(TEMP)
-        && re(&format!(r"\b{TEMP}\b")).search(clean, 0).is_none()
         && [("u8", (8, false)), ("s16", (16, true)), ("u16", (16, false)),
             ("s32", (32, true)), ("u32", (32, false))]
             .into_iter()
@@ -409,19 +429,22 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }).collect();
             !super::loaded_byte_repairs::complex_declarator(&edit(body, &remove), &cs(id))
         };
+        let valid_stage = |output: &str, input: &str, narrow: &str, start: usize, end: usize| {
+            !(source[start..end] != clean[start..end]
+                || !external_type(output).is_some_and(|kind| output_layout(&kind) && !macro_named(&kind))
+                || volatile(output) || shadows_pointer(output) || parameter(output)
+                || address_taken(function.body(), &cs(output))
+                || volatile(input) || !pure_narrow(narrow)
+                || identifier.find_all(&clean[start..end]).iter()
+                    .any(|token| macro_named(&spell(group(&clean[start..end], token, 0)))))
+        };
         let mut depth_order: BTreeMap<Vec<String>, Vec<[Edit; 2]>> = BTreeMap::new();
         for hit in staged_sites {
             let (start, end) = span(&hit, 0);
             let key: Vec<_> = (1..=12).filter(|index| ![3, 4].contains(index))
                 .map(|index| spell(group(clean, &hit, index))).collect();
             let (output, input, narrow) = (&key[0], &key[1], &key[2]);
-            if source[start..end] != clean[start..end]
-                || !external_type(output).is_some_and(|kind| output_layout(&kind) && !macro_named(&kind))
-                || volatile(output) || shadows_pointer(output) || parameter(output)
-                || address_taken(function.body(), &cs(output))
-                || volatile(input) || !pure_narrow(narrow)
-                || identifier.find_all(&clean[start..end]).iter()
-                    .any(|token| macro_named(&spell(group(&clean[start..end], token, 0))))
+            if !fresh_depth || !valid_stage(output, input, narrow, start, end)
                 || [6, 7, 8, 9, 12].into_iter().any(|index| {
                     let local = spell(group(clean, &hit, index));
                     !allow_local(&local, (index == 6).then_some(narrow))
@@ -468,6 +491,102 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 let declaration = (at, at, cs(&format!("{indent}s16 {TEMP};{newline}")));
                 let all = std::iter::once(declaration).chain(edits.into_iter().flatten()).collect::<Vec<_>>();
                 result.push((cs(STAGED_DEPTH), edit(source, &all)));
+            }
+        }
+        // Reuse the existing carrier only when no earlier staged value can
+        // stay live into another vertex.
+        let temp_words = re(&format!(r"\b{TEMP}\b"));
+        let temp_decl = re_m(&format!(r"^[ \t]*s16[ \t]+({TEMP});"));
+        let declarations = finditer(&temp_decl, clean, function.opening + 1, function.end);
+        if let [declaration] = declarations.as_slice() {
+            let capture_and_store = re_m(&format!(
+                concat!(
+                    r"^[ \t]*({temp}) = \(s16\) -\(s16\) \(u16\) {id}->z;\r?\n",
+                    r"(?:[ \t]*({id})->(?:s|t|rg|ba) = [^;{{}}\r\n]+;\r?\n)",
+                    r"(?:[ \t]*\2->(?:s|t|rg|ba) = [^;{{}}\r\n]+;\r?\n){{0,3}}",
+                    r"[ \t]*\2->z = ({temp});"
+                ),
+                temp = TEMP, id = IDENT,
+            ));
+            let call = re(&format!(r"\b({IDENT})[ \t]*\("));
+            let mut covered = std::collections::BTreeSet::from([span(declaration, 1)]);
+            for pair in finditer(&capture_and_store, clean, function.opening + 1, function.end) {
+                let code = group(clean, &pair, 0);
+                if identifier.find_all(code).iter()
+                    .any(|token| macro_named(&spell(group(code, token, 0))))
+                    || call.find_all(code).iter()
+                        .any(|site| !pure_narrow(&spell(group(code, site, 1))))
+                {
+                    continue;
+                }
+                covered.insert(span(&pair, 1));
+                covered.insert(span(&pair, 3));
+            }
+            if covered.len() > 1 && allow_local(TEMP, None)
+                && crate::scan::brace_balance(clean, function.opening as isize, span(declaration, 0).0 as isize) == Some(1)
+                && finditer(&temp_words, clean, function.opening + 1, function.end)
+                    .iter().all(|use_| covered.contains(&span(use_, 0)))
+            {
+                let visible_coordinate = |id: &str, before: usize| {
+                    let declaration = re_m(&format!(r"^[ \t]*[su](?:16|32)[ \t]+({id});"));
+                    let known = finditer(&declaration, clean, function.opening + 1, function.end);
+                    let declarations = super::loaded_byte_repairs::declarators(function.body(), &cs(id));
+                    declarations.len() == known.len()
+                        && re(&format!(r"\}}\s*{id}\s*(?=[;=,\)\[])"))
+                            .search(function.body(), 0)
+                            .is_none()
+                        && known.iter().filter(|decl| {
+                            let at = span(decl, 1).0;
+                            if at >= before {
+                                return false;
+                            }
+                            super::c_scan::enclosing_block(clean, at as isize, function.opening as isize - 1)
+                                .and_then(|block| super::pattern_repairs::close(clean, block as usize, '{', '}'))
+                                .is_some_and(|end| before < end)
+                        }).count() == 1
+                };
+                let mut sites: BTreeMap<Vec<String>, Vec<[Edit; 2]>> = BTreeMap::new();
+                let runs = texture_depth_sites.into_iter()
+                    .map(|hit| (hit, [3, 4, 5, 6, 7], false))
+                    .chain(color_depth_sites.into_iter().map(|hit| (hit, [6, 7, 3, 4, 5], true)));
+                for (hit, [indent_slot, rhs_slot, helper_slot, s_slot, t_slot], moves_past_color) in runs {
+                    let (start, end) = span(&hit, 0);
+                    let key: Vec<_> = [1, 2, helper_slot, s_slot, t_slot].into_iter()
+                        .map(|slot| spell(group(clean, &hit, slot))).collect();
+                    let (output, input, narrow, tex_s, tex_t) = (&key[0], &key[1], &key[2], &key[3], &key[4]);
+                    if source[start..end] != clean[start..end]
+                        || !valid_stage(output, input, narrow, start, end)
+                        || !allow_local(tex_s, Some(narrow))
+                        || !allow_local(tex_t, None)
+                        || !visible_coordinate(tex_s, start)
+                        || !visible_coordinate(tex_t, start)
+                        || (moves_past_color && [8, 9].into_iter().any(|slot| {
+                            let local = spell(group(clean, &hit, slot));
+                            !allow_local(&local, None) || !visible_coordinate(&local, start)
+                        }))
+                    {
+                        continue;
+                    }
+                    let (_, indent_end) = span(&hit, indent_slot);
+                    let (_, rhs_end) = span(&hit, rhs_slot);
+                    let newline = if source[end - 2] == '\r' { "\r\n" } else { "\n" };
+                    let indent = spell(group(source, &hit, indent_slot));
+                    let publish = cs(&format!("{indent}{output}->z = {TEMP};{newline}"));
+                    let rhs = spell(group(source, &hit, rhs_slot));
+                    sites.entry(key).or_default().push([
+                        (indent_end, rhs_end + 1, cs(&format!("{TEMP} = {rhs};"))),
+                        (end, end, publish),
+                    ]);
+                }
+                for hits in sites.into_values().take(8) {
+                    if hits.len() > 1 {
+                        let edits: Vec<_> = hits.iter().flatten().cloned().collect();
+                        result.push((cs(REUSE_STAGED_DEPTH), edit(source, &edits)));
+                    }
+                    for edits in hits.into_iter().take(4) {
+                        result.push((cs(REUSE_STAGED_DEPTH), edit(source, &edits)));
+                    }
+                }
             }
         }
     }
@@ -538,6 +657,30 @@ mod tests {
             assert!(staged(&changed, types).is_empty(), "{changed}");
         }
         assert!(staged(source, &format!("{types}#define narrow(s) altered(s)\n")).is_empty());
+
+        // A complete earlier capture and store leaves the scratch value dead
+        // at every later vertex. Stage another vertex only when all uses fit
+        // one of these closed runs.
+        let direct = source[source.find("*(s16 *)out").unwrap()..source.len() - 2].to_string();
+        let expected_direct = direct.replace("out->z =", "negativeOutputDepth =")
+            .replace("out->rg =", "out->z = negativeOutputDepth;\nout->rg =");
+        let suffix_start = expected.rfind("\n}").unwrap() + 1;
+        let reuse_source = format!("{}{direct}}}\n", &expected[..suffix_start]);
+        let reuse_expected = format!("{}{expected_direct}}}\n", &expected[..suffix_start]);
+        let reused = |source: &str| {
+            variants(&cs(source), &cs("draw"), &cs(types)).into_iter()
+                .filter(|(family, _)| *family == cs(REUSE_STAGED_DEPTH))
+                .map(|(_, child)| child)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(reused(&reuse_source), vec![cs(&reuse_expected)]);
+        let escaped = reuse_source.replace("s16 negativeOutputDepth;", "s16 negativeOutputDepth;\nobserve(&negativeOutputDepth);");
+        let additional_read = reuse_source.replace("u = v = g = r = b = alpha.low = 1;", "u = negativeOutputDepth;");
+        let unknown_call = reuse_source.replacen("out->s = narrow(u);", "out->s = read_value();", 1);
+        for changed in [escaped, additional_read, unknown_call] {
+            assert!(reused(&changed).is_empty(), "{changed}");
+        }
+
     }
 
 
