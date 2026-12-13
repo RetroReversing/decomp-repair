@@ -335,7 +335,183 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     if quads >= 2 {
         result.insert(0, (cs(FAMILY), edit(source, &quad_edits)));
     }
+    result.extend(late_quad_scales(
+        source,
+        clean,
+        &context,
+        function.opening,
+        function.end,
+        &macro_names,
+    ));
     result
+}
+
+// Keep the four packed reads where they are and finish their byte scales
+// together after the independent color decode.
+fn late_quad_scales(
+    source: &[char],
+    clean: &[char],
+    context: &[char],
+    start: usize,
+    stop: usize,
+    macro_names: &BTreeSet<String>,
+) -> Vec<(Text, Text)> {
+    let read = re_m(&format!(r"^[ \t]*({IDENT}) = ({IDENT})\[2\];\r?\n"));
+    let line = re_m(&format!(
+        r"^[ \t]*({IDENT})(?:\.{IDENT})? = ([^;{{}}\r\n]+);\r?\n"
+    ));
+    let palette = re_m(&format!(r"^[ \t]*{IDENT} \+= {IDENT}\[{IDENT}\];\r?\n"));
+    let packed = re(&format!(r"^({IDENT})\[(-?[012])\]$"));
+    let scale = re(&format!(r"^\(?\(({IDENT}) (>> 8|& 0xFF)\) \* 0x10\)?$"));
+    let color = re(r"^M2C_FIELD\([^;{}\r\n]+, u16 \*, 6\)$");
+    let cast = re(&format!(
+        r"\([ \t]*(?:[su](?:8|16|32)|{IDENT}[ \t]+\*)[ \t]*\)"
+    ));
+    let call = re(&format!(r"\b({IDENT})\s*\(|[)\]][ \t]*\("));
+    let name = re(&format!(r"\b{IDENT}\b"));
+    let effects = re(r"\+\+|--|=|\b(?:volatile|_Atomic|asm|__asm__)\b");
+    let mut output = Vec::new();
+    for first in finditer(&read, clean, start + 1, stop) {
+        let (first_at, _) = span(&first, 0);
+        let cursor = string(group(clean, &first, 2));
+        let Some(block) = enclosing_block(clean, first_at as isize, start as isize)
+            .and_then(|value| usize::try_from(value).ok())
+        else {
+            continue;
+        };
+        let Some(end) = close(clean, block, '{', '}') else {
+            continue;
+        };
+        let mut at = first_at;
+        let mut entries = Vec::new();
+        for _ in 0..42 {
+            let Some(found) = line.search(clean, at).filter(|m| span(m, 0).0 == at) else {
+                break;
+            };
+            if span(&found, 0).1 >= end {
+                break;
+            }
+            at = span(&found, 0).1;
+            entries.push(found);
+        }
+        if !palette
+            .search(clean, at)
+            .is_some_and(|m| span(&m, 0).0 == at)
+        {
+            continue;
+        }
+        let mut inputs: [Option<String>; 4] = Default::default();
+        let mut input_reads = BTreeSet::new();
+        let mut pairs: [[Option<(usize, usize)>; 2]; 4] = Default::default();
+        let mut destinations = BTreeSet::new();
+        let mut changes: Vec<Edit> = Vec::new();
+        let mut loads = 0;
+        let mut safe = true;
+        for entry in &entries {
+            let lhs = string(group(clean, entry, 1));
+            let rhs = group(clean, entry, 2);
+            let expression = sub(&cast, rhs, &[]);
+            let pure = effects.search(rhs, 0).is_none();
+            let plain = pure && call.search(&expression, 0).is_none();
+            let color_read = pure
+                && color.search(rhs, 0).is_some()
+                && finditer(&call, &expression, 0, expression.len()).len() == 1;
+            if !plain && !color_read {
+                safe = false;
+                break;
+            }
+            if color_read {
+                loads += 1;
+            }
+            if let Some(found) = packed.search(rhs, 0) {
+                if group(rhs, &found, 1) == cs(&cursor) {
+                    let index = match string(group(rhs, &found, 2)).as_str() {
+                        "2" => 0,
+                        "1" => 1,
+                        "-1" => 2,
+                        "0" => 3,
+                        _ => {
+                            safe = false;
+                            break;
+                        }
+                    };
+                    input_reads.insert(span(entry, 0).0);
+                    if inputs[index].replace(lhs.clone()).is_some() {
+                        safe = false;
+                        break;
+                    }
+                }
+            }
+            let Some(byte) = scale.search(rhs, 0) else {
+                continue;
+            };
+            let packed_name = string(group(rhs, &byte, 1));
+            let Some(index) = inputs
+                .iter()
+                .position(|value| value.as_ref() == Some(&packed_name))
+            else {
+                continue;
+            };
+            let half = usize::from(group(rhs, &byte, 2) == cs("& 0xFF"));
+            let location = span(entry, 0);
+            if !destinations.insert(lhs) || pairs[index][half].replace(location).is_some() {
+                safe = false;
+                break;
+            }
+            changes.push((location.0, location.1, Vec::new()));
+        }
+        if !safe || loads != 4 || changes.len() != 8 || inputs.iter().any(Option::is_none) {
+            continue;
+        }
+        let packed_names: BTreeSet<_> = inputs.into_iter().flatten().collect();
+        let locals: Vec<_> = packed_names.iter().chain(&destinations).collect();
+        if locals.len() != 12
+            || locals.iter().any(|ident| {
+                let declare = re_m(&format!(r"^[ \t]*[su](?:16|32) {ident};\r?$"));
+                let declarations = finditer(&declare, clean, start + 1, first_at);
+                declarations.len() != 1
+                    || macro_names.contains(*ident)
+                    || re_m(&format!(r"^[ \t]*#[ \t]*define[^\r\n]*\b{ident}\b"))
+                        .search(context, 0)
+                        .is_some()
+                    || enclosing_block(clean, span(&declarations[0], 0).0 as isize, start as isize)
+                        != Some(start as isize)
+                    || super::integer_repair_support::address_taken(
+                        &clean[start + 1..stop - 1],
+                        &cs(ident),
+                    )
+            })
+        {
+            continue;
+        }
+        if entries.iter().any(|entry| {
+            if changes.iter().any(|change| change.0 == span(entry, 0).0) {
+                return false;
+            }
+            let lhs = string(group(clean, entry, 1));
+            let rhs = group(clean, entry, 2);
+            destinations.contains(&lhs)
+                || (packed_names.contains(&lhs) && !input_reads.contains(&span(entry, 0).0))
+                || finditer(&name, rhs, 0, rhs.len()).iter().any(|hit| {
+                    let token = string(group(rhs, hit, 0));
+                    destinations.contains(&token) || macro_names.contains(&token)
+                })
+        }) {
+            continue;
+        }
+        let moved = pairs
+            .into_iter()
+            .flatten()
+            .flatten()
+            .flat_map(|(lo, hi)| source[lo..hi].iter().copied())
+            .collect();
+        changes.push((at, at, moved));
+        let candidate = edit(source, &changes);
+        if candidate != source {
+            output.push((cs(FAMILY), candidate));
+        }
+    }
+    output
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -361,6 +537,87 @@ mod tests {
         "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
     const DECLARATIONS: &str =
         "u16 packed1;\nu16 packed2;\nu16 packed3;\ns16 t1;\ns16 s2;\ns16 s3;";
+    const LATE_QUAD: &str = "void f(void) {
+u16 word0;
+u16 word1;
+u16 word2;
+u16 word3;
+s16 u0;
+s16 v0;
+s16 u1;
+s16 v1;
+s16 u2;
+s16 v2;
+s16 u3;
+s16 v3;
+u16 red0;
+u16 red1;
+u16 red2;
+u16 red3;
+u16 shade0;
+u16 shade1;
+u16 shade2;
+u16 shade3;
+s32 selector;
+if (visible) {
+word0 = cursor[2];
+word1 = cursor[1];
+u0 = ((word0 >> 8) * 0x10);
+v0 = ((word0 & 0xFF) * 0x10);
+u1 = ((word1 >> 8) * 0x10);
+word2 = cursor[-1];
+v2 = ((word2 & 0xFF) * 0x10);
+red0 = M2C_FIELD(rows0, u16 *, 6);
+shade0 = (red0 & 0xF800) >> 8;
+red1 = M2C_FIELD(rows1, u16 *, 6);
+shade1 = (red1 & 0xF800) >> 8;
+red2 = M2C_FIELD(rows2, u16 *, 6);
+word3 = cursor[0];
+v3 = (word3 & 0xFF) * 0x10;
+u3 = (word3 >> 8) * 0x10;
+shade2 = (red2 & 0xF800) >> 8;
+red3 = M2C_FIELD(rows3, u16 *, 6);
+shade3 = (red3 & 0xF800) >> 8;
+u2 = ((word2 >> 8) * 0x10);
+v1 = ((word1 & 0xFF) * 0x10);
+selector = red3 >> 12;
+selector += palette[mode];
+emit(u0, v0, u1, v1, u2, v2, u3, v3);
+}
+}
+";
+
+    #[test]
+    fn moves_only_paired_scale_arithmetic_past_the_quad_shade_loads() {
+        let sample = format!("{READER}\n{LATE_QUAD}");
+        let proposals = variants(&cs(&sample), &cs("f"), &cs(HEADER));
+        let exact = proposals
+            .iter()
+            .map(|(_, child)| string(child))
+            .find(|child| child.contains("selector = red3 >> 12;\nu0 = "))
+            .expect("late quad scales");
+        assert!(exact.contains("word2 = cursor[-1];\nred0 = M2C_FIELD"));
+        assert!(
+            exact.contains("u3 = (word3 >> 8) * 0x10;\nv3 = (word3 & 0xFF) * 0x10;\nselector += ")
+        );
+        assert!(exact.contains("word3 = cursor[0];\nshade2 = "));
+    }
+
+    #[test]
+    fn leaves_scales_that_are_observed_or_have_reassigned_inputs() {
+        for (before, after) in [
+            ("shade0 = (red0 & 0xF800) >> 8;", "shade0 = u0;"),
+            ("shade3 = (red3 & 0xF800) >> 8;", "word0 = alternate[2];"),
+            ("word2 = cursor[-1];", "observe(&u0);\nword2 = cursor[-1];"),
+            ("s16 u1;", "volatile s16 u1;"),
+        ] {
+            let sample = format!("{READER}\n{}", LATE_QUAD.replace(before, after));
+            assert!(!variants(&cs(&sample), &cs("f"), &cs(HEADER))
+                .iter()
+                .any(|(_, child)| { string(child).contains("selector = red3 >> 12;\nu0 = ") }));
+        }
+    }
+
     const ARM: &str = "packed0 = ((Face *)mesh)->texture[3];\n        packed1 = ((Face *)mesh)->texture[2];\n        packed3 = ((Face *)mesh)->texture[1];\n        s0 = ((packed0 >> 8) * 0x10);\n        t0 = ((packed0 & 0xFF) * 0x10);\n        s1 = ((packed1 >> 8) * 0x10);\n        packed2 = ((Face *)mesh)->texture[0];\n        t1 = ((packed1 & 0xFF) * 0x10);\n        s2 = ((packed2 >> 8) * 0x10);\n        t2 = ((packed2 & 0xFF) * 0x10);\n        s3 = (packed3 >> 8) * 0x10;\n        color0 = M2C_FIELD(row0, u16 *, 6);\n        color1 = M2C_FIELD(row1, u16 *, 6);\n        color2 = M2C_FIELD(row2, u16 *, 6);\n        color3 = M2C_FIELD(row3, u16 *, 6);\n        blue = (color3 & 0x1F) * 8;\n        out->s = s3;\n";
 
     fn proposals(first: &str, second: &str, reader: &str, declarations: &str) -> Vec<(Text, Text)> {
