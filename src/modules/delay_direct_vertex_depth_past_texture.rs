@@ -5,6 +5,7 @@ use super::{cs, RustRepairMeta};
 use std::collections::BTreeMap;
 
 const FAMILY: &str = "delay_direct_vertex_depth_past_texture";
+const STAGED_DEPTH: &str = "stage_vertex_depth_before_late_store";
 const TEXTURE_ORDER: &str = "reverse_adjacent_vertex_texture_stores";
 const COLOR_ORDER: &str = "reverse_adjacent_vertex_color_stores";
 type Text = Vec<char>;
@@ -16,7 +17,7 @@ struct Site {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER],
+    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, STAGED_DEPTH],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -336,6 +337,140 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 .map(|site| (cs(COLOR_ORDER), edit(source, std::slice::from_ref(site)))),
         );
     }
+    // Keep the input read in its original place and publish the independent
+    // z halfword after the texture and color writes.
+    const TEMP: &str = "negativeOutputDepth";
+    let staged_run = re_m(&format!(
+        concat!(
+            r"^[ \t]*\*\(s16 \*\)({id}) = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*\1->y = \(s16\) -\(s16\) \(u16\) \2->y;\r?\n",
+            r"([ \t]*)\1->z = (\(s16\) -\(s16\) \(u16\) \2->z);\r?\n",
+            r"[ \t]*\1->s = ({id})\(({id})\);\r?\n",
+            r"[ \t]*\1->t = ({id});\r?\n",
+            r"[ \t]*\1->rg = \(s16\) \(({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?\n",
+            r"[ \t]*\1->ba = \(s16\) \(({id})\.({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?\n",
+            r"([ \t]*\1\+\+;\r?\n)",
+        ),
+        id = IDENT,
+    ));
+    let staged_sites = finditer(&staged_run, clean, function.opening + 1, function.end);
+    if !staged_sites.is_empty()
+        && !macro_named(TEMP)
+        && re(&format!(r"\b{TEMP}\b")).search(clean, 0).is_none()
+        && [("u8", (8, false)), ("s16", (16, true)), ("u16", (16, false)),
+            ("s32", (32, true)), ("u32", (32, false))]
+            .into_iter()
+            .all(|(name, width)| {
+                super::integer_abi::scalar(&cs(name), &context, Some(&cs("mips")), &[])
+                    == Some(width)
+            })
+    {
+        let identifier = re(IDENT);
+        let signature = re(&format!(r"\b{}\s*\(([^{{}};]*)\)\s*$", spell(name)));
+        let parameters = signature.search(&clean[..function.opening], 0)
+            .map(|m| group(clean, &m, 1)).unwrap_or(&[]);
+        let parameter = |id: &str| re(&format!(r"\b{id}\b")).search(parameters, 0).is_some();
+        let pure_narrow = |name: &str| {
+            re(&format!(
+                concat!(r"\bstatic[ \t]+__inline__[ \t]+s16[ \t]+{name}\(s32[ \t]+({id})\)\s*\{{",
+                        r"\s*\1 = \(s32\)\(\(u32\)\1 << 16\);\s*\1 >>= 16;\s*return \1;\s*\}}"),
+                name = name, id = IDENT,
+            )).search(&context, 0).is_some()
+                && !parameter(name)
+                && !shadows_pointer(name)
+        };
+        let named_stack_vector = re_m(&format!(r"^([ \t]*)struct[ \t]+({IDENT})[ \t]+{IDENT};[ \t]*\r?\n"));
+        let find_local = |pattern: &str, position: usize| {
+            let matches = finditer(&re_m(pattern), clean, function.opening + 1, position);
+            if let [decl] = matches.as_slice() {
+                crate::scan::brace_balance(clean, function.opening as isize, span(decl, 0).0 as isize)
+                    == Some(1)
+            } else {
+                false
+            }
+        };
+        let allow_local = |id: &str, normalized_by: Option<&str>| {
+            let body = function.body();
+            let macro_text = re_m(&format!(
+                r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b{id}\b"
+            ));
+            if volatile(id) || parameter(id) || address_taken(body, &cs(id)) || macro_text.search(&context, 0).is_some() {
+                return false;
+            }
+            let Some(helper) = normalized_by else {
+                return !super::loaded_byte_repairs::complex_declarator(body, &cs(id));
+            };
+            // A standalone helper argument can look like a parenthesized
+            // declarator to the conservative declaration scanner.
+            let call = re(&format!(r"\b{helper}\({id}\)"));
+            let remove: Vec<_> = finditer(&call, body, 0, body.len()).iter().map(|m| {
+                let (lo, hi) = span(m, 0);
+                (lo, hi, vec![' '; hi - lo])
+            }).collect();
+            !super::loaded_byte_repairs::complex_declarator(&edit(body, &remove), &cs(id))
+        };
+        let mut depth_order: BTreeMap<Vec<String>, Vec<[Edit; 2]>> = BTreeMap::new();
+        for hit in staged_sites {
+            let (start, end) = span(&hit, 0);
+            let key: Vec<_> = (1..=12).filter(|index| ![3, 4].contains(index))
+                .map(|index| spell(group(clean, &hit, index))).collect();
+            let (output, input, narrow) = (&key[0], &key[1], &key[2]);
+            if source[start..end] != clean[start..end]
+                || !external_type(output).is_some_and(|kind| output_layout(&kind) && !macro_named(&kind))
+                || volatile(output) || shadows_pointer(output) || parameter(output)
+                || address_taken(function.body(), &cs(output))
+                || volatile(input) || !pure_narrow(narrow)
+                || identifier.find_all(&clean[start..end]).iter()
+                    .any(|token| macro_named(&spell(group(&clean[start..end], token, 0))))
+                || [6, 7, 8, 9, 12].into_iter().any(|index| {
+                    let local = spell(group(clean, &hit, index));
+                    !allow_local(&local, (index == 6).then_some(narrow))
+                        || super::loaded_byte_repairs::declarators(function.body(), &cs(&local)).len() != 1
+                        || !find_local(&format!(r"^[ \t]*[su](?:16|32)[ \t]+{local};"), start)
+                })
+            {
+                continue;
+            }
+            let owner = &key[7];
+            let member = &key[8];
+            if !allow_local(owner, None)
+                || !super::loaded_byte_repairs::declarators(function.body(), &cs(owner)).is_empty()
+                || re(&format!(r"\}}\s*{owner}\s*(?=[;=,\)\[])")).find_all(function.body()).len() != 1
+                || !find_local(&format!(r"^[ \t]*struct\s*\{{\s*u8\s+{member};\s*\}}\s*{owner};"), start)
+            {
+                continue;
+            }
+            let (lo, hi) = span(&hit, 3);
+            let (_, rhs_end) = span(&hit, 4);
+            let store = span(&hit, 13).0;
+            let indentation = spell(&source[lo..hi]);
+            let newline = if source[store - 2] == '\r' { "\r\n" } else { "\n" };
+            let publish = cs(&format!("{indentation}{output}->z = {TEMP};{newline}"));
+            depth_order.entry(key).or_default().push([
+                (hi, rhs_end + 1, cs(&format!("{TEMP} = {};", spell(group(source, &hit, 4))))),
+                (store, store, publish),
+            ]);
+        }
+        let insertion = finditer(&named_stack_vector, clean, function.opening + 1, function.end)
+            .into_iter()
+            .find(|site| {
+                let (lo, _) = span(site, 0);
+                let layout = spell(group(clean, site, 2));
+                crate::scan::brace_balance(clean, function.opening as isize, lo as isize) == Some(1)
+                    && re(&format!(r"\bstruct\s+{layout}\s*\{{\s*s32\s+x\s*,\s*y\s*,\s*z\s*;\s*\}}\s*;"))
+                        .search(&context, 0).is_some()
+            });
+        for edits in depth_order.into_values().take(8) {
+            if let Some(anchor) = &insertion {
+                let at = span(anchor, 0).1;
+                let indent = spell(group(source, anchor, 1));
+                let newline = if source[at - 2] == '\r' { "\r\n" } else { "\n" };
+                let declaration = (at, at, cs(&format!("{indent}s16 {TEMP};{newline}")));
+                let all = std::iter::once(declaration).chain(edits.into_iter().flatten()).collect::<Vec<_>>();
+                result.push((cs(STAGED_DEPTH), edit(source, &all)));
+            }
+        }
+    }
     result
 }
 
@@ -356,6 +491,55 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_the_sample_depth_read_before_a_late_write() {
+        let types = concat!(
+            "typedef unsigned char u8; typedef unsigned short u16;\n",
+            "typedef short s16; typedef int s32; typedef unsigned int u32;\n",
+            "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Vertex;\n",
+            "struct LongVector { s32 x, y, z; };\n",
+        );
+        let source = concat!(
+            "extern Vertex *out;\nextern Vertex *in;\n",
+            "static __inline__ s16 narrow(s32 v) {\n",
+            "v = (s32)((u32)v << 16);\nv >>= 16;\nreturn v;\n}\n",
+            "void draw(void) {\nstruct LongVector work;\n",
+            "s16 u;\ns16 v;\nu16 g;\nu16 r;\nu16 b;\n",
+            "struct { u8 low; } alpha;\n",
+            "u = v = g = r = b = alpha.low = 1;\n",
+            "*(s16 *)out = (u16) (u16) in->x;\n",
+            "out->y = (s16) -(s16) (u16) in->y;\n",
+            "out->z = (s16) -(s16) (u16) in->z;\n",
+            "out->s = narrow(u);\nout->t = v;\n",
+            "out->rg = (s16) (g + ((s32) (r << 0x10) >> 8));\n",
+            "out->ba = (s16) (alpha.low + ((s32) (b << 0x10) >> 8));\n",
+            "out++;\n}\n"
+        );
+        let staged = |source: &str, header: &str| {
+            variants(&cs(source), &cs("draw"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(STAGED_DEPTH))
+                .map(|(_, child)| child)
+                .collect::<Vec<_>>()
+        };
+        let expected = source.replace("struct LongVector work;\n", "struct LongVector work;\ns16 negativeOutputDepth;\n")
+            .replace("out->z =", "negativeOutputDepth =")
+            .replace("out++;", "out->z = negativeOutputDepth;\nout++;");
+        assert_eq!(staged(source, types), vec![cs(&expected)]);
+        for changed in [
+            source.replace("return v;", "observe();\nreturn v;"),
+            source.replace("s16 u;", "volatile s16 u;"),
+            source.replace("s16 v;", "s16 v;\nobserve(&v);"),
+            source.replace("struct { u8 low; } alpha;", "struct { u8 low; } alpha;\nobserve(&alpha);"),
+            source.replace("out->ba =", "before_alpha: out->ba ="),
+            source.replace("extern Vertex *out;", "extern volatile Vertex *out;"),
+            source.replace("void draw(void)", "void draw(Vertex *out)"),
+        ] {
+            assert!(staged(&changed, types).is_empty(), "{changed}");
+        }
+        assert!(staged(source, &format!("{types}#define narrow(s) altered(s)\n")).is_empty());
+    }
+
 
     const DECLARATIONS: &str = concat!(
         "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Output;\n",
