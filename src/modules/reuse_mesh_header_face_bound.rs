@@ -1,0 +1,579 @@
+//! Reuse a mesh header pointer's storage for a later face depth bound.
+use super::c_scan::enclosing_block;
+use super::compiler_phase_repairs::fresh;
+use super::csource::{blank, find};
+use super::equal_value_flow::macros_safe;
+use super::integer_repair_support::{edit, view, IDENT, NUMBER};
+use super::loaded_byte_repairs::declarators;
+use super::pattern_repairs::{close, finditer, group, re, re_m, span, Edit};
+use super::reuse_disjoint_color_scalar::{initialized_region, jumps_stay_in_arm, Scope};
+use super::{cs, RustRepairMeta};
+use std::collections::BTreeSet;
+
+type Text = Vec<char>;
+type Span = (usize, usize);
+const FAMILY: &str = "reuse_mesh_header_face_bound";
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header"],
+    order: 116,
+    lanes: &["beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+fn text(chars: &[char]) -> String {
+    chars.iter().collect()
+}
+
+fn refs(clean: &[char], ident: &str, start: usize, stop: usize) -> Vec<Span> {
+    finditer(&re(&format!(r"\b{ident}\b")), clean, start, stop)
+        .iter()
+        .map(|m| span(m, 0))
+        .collect()
+}
+
+fn has_macro(text: &[char], name: &str) -> bool {
+    re_m(&format!(r"^[ \t]*#[ \t]*define\s+{name}\b"))
+        .search(text, 0)
+        .is_some()
+}
+
+fn macro_mentions(clean: &[char], name: &str) -> bool {
+    re_m(&format!(r"^[ \t]*#[ \t]*define[ \t]+[^\n]*\b{name}\b"))
+        .search(clean, 0)
+        .is_some()
+}
+
+fn scalar_declaration(
+    clean: &[char],
+    open: usize,
+    end: usize,
+    ident: &str,
+) -> Option<(Span, String)> {
+    let pattern = re_m(&format!(r"^([ \t]*)s32[ \t]+{ident}[ \t]*;[ \t]*\r?\n"));
+    let found = finditer(&pattern, clean, open + 1, end);
+    let [decl] = found.as_slice() else {
+        return None;
+    };
+    let place = span(decl, 0);
+    (enclosing_block(clean, place.0 as isize, open as isize) == Some(open as isize))
+        .then(|| (place, text(group(clean, decl, 1))))
+}
+
+fn declarations_safe(body: &[char], name: &str) -> bool {
+    let token = cs(name);
+    declarators(body, &token).len() == 1
+        && re(&format!(
+            r"(?:^|[^&])&\s*(?:\(\s*)*{name}\b|(?:\.|->)\s*{name}\b"
+        ))
+        .search(body, 0)
+        .is_none()
+}
+
+fn case_ranges(clean: &[char], start: usize, stop: usize) -> Vec<Scope> {
+    let switch = re(&format!(r"\bswitch\s*\(\s*{IDENT}\s*\)\s*\{{"));
+    let case = re_m(r"^[ \t]*(?:case[ \t]+(?:[0-9]+|0x[0-9A-Fa-f]+)|default)[ \t]*:");
+    let mut arms = Vec::new();
+    for switch in finditer(&switch, clean, start + 1, stop) {
+        let opening = span(&switch, 0).1 - 1;
+        let Some(close) = close(clean, opening, '{', '}') else {
+            continue;
+        };
+        let cases: Vec<_> = finditer(&case, clean, opening + 1, close - 1)
+            .iter()
+            .map(|m| span(m, 0))
+            .filter(|&(at, _)| {
+                enclosing_block(clean, at as isize, opening as isize) == Some(opening as isize)
+            })
+            .collect();
+        for (index, &(_, after_label)) in cases.iter().enumerate() {
+            let end = cases.get(index + 1).map_or(close - 1, |next| next.0);
+            arms.push((after_label - 1, end, opening));
+        }
+    }
+    arms
+}
+
+fn separate_arm_regions(
+    clean: &[char],
+    raw: &str,
+    declaration: Span,
+    arms: &[Scope],
+    start: usize,
+    stop: usize,
+) -> Option<Vec<Span>> {
+    let mut remaining: Vec<_> = refs(clean, raw, start + 1, stop - 1)
+        .into_iter()
+        .filter(|r| !(declaration.0..declaration.1).contains(&r.0))
+        .collect();
+    let mut regions = Vec::new();
+    let assignment = re(&format!(r"^{raw}[ \t]*=[ \t]*{IDENT}(?:->{IDENT})?[ \t]*;"));
+    for &arm in arms {
+        let arms_refs: Vec<_> = remaining
+            .iter()
+            .copied()
+            .filter(|r| (arm.0..arm.1).contains(&r.0))
+            .collect();
+        let (Some(&(first, _)), Some(&(last, _))) = (arms_refs.first(), arms_refs.last()) else {
+            continue;
+        };
+        if assignment.search(&clean[first..arm.1], 0).is_none() {
+            return None;
+        }
+        regions.push(initialized_region(clean, arm, first, last)?);
+        remaining.retain(|r| !(arm.0..arm.1).contains(&r.0));
+    }
+    remaining.is_empty().then_some(regions)
+}
+
+struct Carrier {
+    variable: String,
+    pointer_member: String,
+    bound_member: String,
+    pointer_edits: Vec<Edit>,
+    declare: bool,
+}
+
+fn carrier(
+    clean: &[char],
+    header: &[char],
+    open: usize,
+    end: usize,
+    loop_open: usize,
+    parameter: &str,
+) -> Option<Carrier> {
+    let prefix = &clean[open + 1..loop_open];
+    let body = &clean[open + 1..end - 1];
+    let macro_context = |name| has_macro(clean, name) || has_macro(header, name);
+    let labels = re_m(&format!(r"^[ \t]*{IDENT}[ \t]*:"));
+    let typedef = re(r"\btypedef\b[^;]*\b(?:volatile|_Atomic)\b[^;]*\bs32\s*;");
+    if labels.search(prefix, 0).is_some()
+        || macro_mentions(clean, parameter)
+        || macro_mentions(header, parameter)
+        || macro_context("s32")
+        || typedef.search(clean, 0).is_some()
+        || typedef.search(header, 0).is_some()
+        || !declarators(body, &cs(parameter)).is_empty()
+        || re(&format!(
+            r"(?:^|[^&])&\s*(?:\(\s*)*{parameter}\b|(?:\.|->)\s*{parameter}\b"
+        ))
+        .search(body, 0)
+        .is_some()
+    {
+        return None;
+    }
+    let existing = re_m(&format!(
+        r"^[ \t]*union \{{ s32 \*({IDENT}); s32 ({IDENT}); \}} ({IDENT});[ \t]*\r?\n"
+    ));
+    let existing: Vec<_> = finditer(&existing, clean, open + 1, loop_open)
+        .into_iter()
+        .filter(|m| {
+            enclosing_block(clean, span(m, 0).0 as isize, open as isize) == Some(open as isize)
+        })
+        .collect();
+    let parameter_refs = refs(clean, parameter, open + 1, end - 1);
+    if let [declaration] = existing.as_slice() {
+        let pointer_member = text(group(clean, declaration, 1));
+        let bound_member = text(group(clean, declaration, 2));
+        let variable = text(group(clean, declaration, 3));
+        let init = re_m(&format!(
+            r"^[ \t]*{variable}\.{pointer_member} = ({parameter});[ \t]*\r?\n"
+        ));
+        let hits = finditer(&init, clean, span(declaration, 0).1, loop_open);
+        let [init] = hits.as_slice() else { return None };
+        let init_at = span(init, 0).0;
+        if parameter_refs != [span(init, 1)]
+            || enclosing_block(clean, init_at as isize, open as isize) != Some(open as isize)
+            || [variable.as_str(), &pointer_member, &bound_member]
+                .into_iter()
+                .any(macro_context)
+            || re(&format!(r"(?:^|[^&])&\s*(?:\(\s*)*{variable}\b"))
+                .search(body, 0)
+                .is_some()
+        {
+            return None;
+        }
+        let declaration = span(declaration, 0);
+        let access = re(&format!(r"^\.(?:({pointer_member})|{bound_member})\b"));
+        for (start, stop) in refs(clean, &variable, open + 1, end - 1) {
+            if (declaration.0..declaration.1).contains(&start) {
+                continue;
+            }
+            let member = access.search(&clean[stop..end - 1], 0)?;
+            if member[2].is_some() && (start < init_at || start >= loop_open) {
+                return None;
+            }
+            if member[2].is_none() && start < loop_open {
+                return None;
+            }
+        }
+        return Some(Carrier {
+            variable,
+            pointer_member,
+            bound_member,
+            pointer_edits: Vec::new(),
+            declare: false,
+        });
+    }
+    if !existing.is_empty()
+        || parameter_refs.len() < 3
+        || parameter_refs.iter().any(|&(at, _)| at >= loop_open)
+    {
+        return None;
+    }
+
+    // The phase starts with a top-level setup statement. Initialize beside it
+    // before any reference to the header pointer is redirected.
+    let setup = re_m(&format!(
+        r"^([ \t]*){IDENT}[ \t]*=[ \t]*&{IDENT}[ \t]*;[ \t]*\r?\n"
+    ));
+    let assignment = finditer(&setup, clean, open + 1, parameter_refs[0].0)
+        .into_iter()
+        .find(|m| {
+            let at = span(m, 0).0;
+            enclosing_block(clean, at as isize, open as isize) == Some(open as isize)
+                && matches!(
+                    clean[..at].iter().rev().find(|c| !c.is_whitespace()),
+                    Some(';' | '}' | '{')
+                )
+        })?;
+    let indent = text(group(clean, &assignment, 1));
+    let at = span(&assignment, 0).1;
+    let variable = fresh(clean, header, "active");
+    let pointer_member = fresh(clean, header, "meshHeader");
+    let bound_member = fresh(clean, header, "faceDepth");
+    let pointer = cs(&format!("{variable}.{pointer_member}"));
+    let mut pointer_edits: Vec<_> = parameter_refs
+        .into_iter()
+        .map(|(lo, hi)| (lo, hi, pointer.clone()))
+        .collect();
+    pointer_edits.push((
+        at,
+        at,
+        cs(&format!(
+            "{indent}{variable}.{pointer_member} = {parameter};\n\n"
+        )),
+    ));
+    Some(Carrier {
+        variable,
+        pointer_member,
+        bound_member,
+        pointer_edits,
+        declare: true,
+    })
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else {
+        return Vec::new();
+    };
+    let clean = &part.clean;
+    let start = part.opening;
+    let stop = part.end;
+    let Some((function, _)) = find(source, name) else {
+        return Vec::new();
+    };
+    let signature = re(&format!(
+        r"\b{}\s*\(\s*s32\s*\*\s*({IDENT})\s*[,)]",
+        text(name)
+    ));
+    let Some(parameter) = signature.search(&clean[function..start], 0) else {
+        return Vec::new();
+    };
+    let parameter = text(group(&clean[function..start], &parameter, 1));
+    let original_header = header;
+    let header = blank(header);
+    let arms = case_ranges(clean, start, stop);
+    let gate = re_m(&format!(
+        r"(?x)
+        ^[ \t]*({IDENT})[ \t]*=[ \t]*\1[ \t]*>>[ \t]*({NUMBER})[ \t]*;\s*
+        ({IDENT})[ \t]*=[ \t]*({IDENT})[ \t]*>>[ \t]*\2[ \t]*;\s*
+        if[ \t]*\([ \t]*\1[ \t]*>=[ \t]*{NUMBER}[ \t]*\)[ \t]*\{{\s*\3[ \t]*=[ \t]*\1[ \t]*;\s*\}}\s*
+        if[ \t]*\([ \t]*\3[ \t]*<[ \t]*-{NUMBER}[ \t]*\)[ \t]*\{{\s*\1[ \t]*=[ \t]*\3[ \t]*;\s*\}}"
+    ));
+    let mut output = Vec::new();
+    for &arm in &arms {
+        let (arm_open, arm_end, switch_open) = arm;
+        let Some(loop_open) = enclosing_block(clean, switch_open as isize, start as isize)
+            .and_then(|at| usize::try_from(at).ok())
+        else {
+            continue;
+        };
+        let Some(parent) = enclosing_block(clean, loop_open as isize, start as isize)
+            .and_then(|at| usize::try_from(at).ok())
+        else {
+            continue;
+        };
+        if parent != start {
+            let guard = re(r"\bif\s*\([^;{}]*\)\s*\{");
+            if enclosing_block(clean, parent as isize, start as isize) != Some(start as isize)
+                || !finditer(&guard, clean, start + 1, parent + 1)
+                    .iter()
+                    .any(|m| span(m, 0).1 == parent + 1)
+            {
+                continue;
+            }
+        }
+        let loop_prefix = re_m(r"^[ \t]*do[ \t]*\{");
+        if !finditer(&loop_prefix, clean, start + 1, loop_open + 1)
+            .iter()
+            .any(|m| span(m, 0).1 == loop_open + 1)
+        {
+            continue;
+        }
+        let hits = finditer(&gate, clean, arm_open + 1, arm_end);
+        let [hit] = hits.as_slice() else { continue };
+        let raw = text(group(clean, hit, 4));
+        let lower = text(group(clean, hit, 3));
+        if raw == lower
+            || !declarations_safe(part.body(), &raw)
+            || macro_mentions(clean, &raw)
+            || macro_mentions(&header, &raw)
+        {
+            continue;
+        }
+        let Some((raw_decl, indent)) = scalar_declaration(clean, start, loop_open, &raw) else {
+            continue;
+        };
+        let raw_refs = refs(clean, &raw, arm_open + 1, arm_end);
+        let Some(&(first, _)) = raw_refs.first() else {
+            continue;
+        };
+        let last = span(hit, 4).0;
+        if raw_refs.last().map(|r| r.0) != Some(last)
+            || re(&format!(r"^{raw}[ \t]*=[ \t]*{IDENT}[ \t]*;"))
+                .search(&clean[first..arm_end], 0)
+                .is_none()
+        {
+            continue;
+        }
+        let Some(region) = initialized_region(clean, arm, first, last) else {
+            continue;
+        };
+        let Some(regions) = separate_arm_regions(clean, &raw, raw_decl, &arms, start, stop) else {
+            continue;
+        };
+        if !jumps_stay_in_arm(clean, start, stop, &arms, &BTreeSet::new(), arm, &regions) {
+            continue;
+        }
+        let Some(carrier) = carrier(clean, &header, start, stop, loop_open, &parameter) else {
+            continue;
+        };
+        if !macros_safe(
+            source,
+            original_header,
+            &clean[start + 1..loop_open],
+            &[cs(&parameter)],
+        ) || !macros_safe(
+            source,
+            original_header,
+            &clean[first..span(hit, 0).1],
+            &[cs(&raw), cs(&lower)],
+        ) {
+            continue;
+        }
+
+        let value = cs(&format!("{}.{}", carrier.variable, carrier.bound_member));
+        let mut changes = carrier.pointer_edits;
+        if carrier.declare {
+            let at = raw_decl.1;
+            changes.push((
+                at,
+                at,
+                cs(&format!(
+                    "{indent}union {{ s32 *{}; s32 {}; }} {};\n",
+                    carrier.pointer_member, carrier.bound_member, carrier.variable
+                )),
+            ));
+        }
+        changes.extend(raw_refs.into_iter().map(|(lo, hi)| (lo, hi, value.clone())));
+
+        let lower_refs = refs(clean, &lower, start + 1, stop - 1);
+        if let Some((lower_decl, _)) = scalar_declaration(clean, start, loop_open, &lower) {
+            let mut live = lower_refs
+                .iter()
+                .copied()
+                .filter(|r| !(lower_decl.0..lower_decl.1).contains(&r.0));
+            if declarations_safe(part.body(), &lower)
+                && !macro_mentions(clean, &lower)
+                && !macro_mentions(&header, &lower)
+                && live.next().is_some_and(|r| r.0 == span(hit, 3).0)
+                && live.clone().all(|r| (region.0..region.1).contains(&r.0))
+                && lower_refs.last().is_some_and(|&(_, end)| {
+                    macros_safe(
+                        source,
+                        original_header,
+                        &clean[span(hit, 3).0..end],
+                        &[cs(&lower)],
+                    )
+                })
+            {
+                let mut both = changes.clone();
+                both.extend(live.map(|(lo, hi)| (lo, hi, value.clone())));
+                both.push((span(hit, 3).0, span(hit, 3).1, value.clone()));
+                output.push((cs(FAMILY), edit(source, &both)));
+            }
+        }
+        output.push((cs(FAMILY), edit(source, &changes)));
+        if output.len() >= 16 {
+            break;
+        }
+    }
+    output
+}
+
+pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
+    use super::fmt::{list, s, tuple};
+    if name != "reuse_mesh_header_face_bound.variants" {
+        return None;
+    }
+    let [source, name, header] = args else {
+        return None;
+    };
+    Some(list(
+        &variants(&cs(source), &cs(name), &cs(header)),
+        |(family, child)| tuple(&[s(family), s(child)]),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BOUNDS: &str = "raw = a;
+high = b;
+if (high < raw) {
+high = raw;
+raw = b;
+}
+high = high >> 2;
+lower = raw >> 2;
+if (high >= 0x1771) {
+lower = high;
+}
+if (lower < -0x3E8) {
+high = lower;
+}
+emit(high, lower);";
+
+    fn sample() -> String {
+        format!(
+            "void f(s32 *arg, s32 mode) {{
+s32 *flags;
+s32 *payload;
+s32 count;
+s32 a;
+s32 b;
+s32 raw;
+s32 high;
+s32 lower;
+s32 otherLower;
+flags = &status;
+payload = arg + 1;
+count = *arg;
+*arg = count;
+a = payload[0];
+b = payload[1];
+do {{
+switch (mode) {{
+case 3:
+{{
+{BOUNDS}
+}}
+break;
+case 11:
+{{
+{}
+}}
+break;
+}}
+}} while (next());
+}}\n",
+            BOUNDS.replace("lower", "otherLower")
+        )
+    }
+
+    fn children(source: &str, header: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f"), &cs(header))
+            .into_iter()
+            .map(|(_, child)| text(&child))
+            .collect()
+    }
+
+    #[test]
+    fn reuses_header_for_raw_and_scaled_bound_on_one_arm() {
+        let result = children(&sample(), "");
+        assert_eq!(result.len(), 4);
+        assert!(result.iter().any(|out| {
+            out.contains("union { s32 *meshHeader; s32 faceDepth; } active;")
+                && out.contains("active.meshHeader = arg;")
+                && out.contains("payload = active.meshHeader + 1;")
+                && out.contains("active.faceDepth = active.faceDepth >> 2;")
+                && out.contains("emit(high, active.faceDepth);")
+                && out.contains("emit(high, otherLower);")
+        }));
+    }
+
+    #[test]
+    fn reuses_the_existing_carrier_in_another_arm() {
+        let first = children(&sample(), "")
+            .into_iter()
+            .find(|out| {
+                out.contains("emit(high, active.faceDepth);")
+                    && out.contains("emit(high, otherLower);")
+            })
+            .unwrap();
+        let second = children(&first, "");
+        assert_eq!(second.len(), 2);
+        assert!(second.iter().any(|out| {
+            out.matches("union { s32 *meshHeader; s32 faceDepth; } active;")
+                .count()
+                == 1
+                && out.contains("otherLower = active.faceDepth >> 2;")
+                && out.contains("emit(high, otherLower);")
+        }));
+    }
+
+    #[test]
+    fn rejects_live_pointers_and_raw_bounds_across_arms() {
+        let base = sample();
+        for transformed in [
+            base.replace("emit(high, lower);", "emit(high, *arg);"),
+            base.replace("emit(high, lower);", "emit(high, *payload);\nkeep(&arg);"),
+            base.replace("} while (next());", "} while (next());\nemit(high, raw);"),
+            base.replacen("raw = a;", "if (mode) goto useBound;\nraw = a;", 1)
+                .replacen("emit(high, lower);", "useBound:\nemit(high, lower);", 1),
+            base.replace("flags = &status;", "if (mode)\nflags = &status;\nresume:"),
+        ] {
+            assert!(children(&transformed, "").is_empty(), "{transformed}");
+        }
+        assert!(children(&base, "#define raw shared.raw\n").is_empty());
+    }
+
+    #[test]
+    fn handles_unbraced_arms_inside_a_guarded_loop() {
+        let base = sample()
+            .replace("do {\nswitch (mode)", "if (mode) {\ndo {\nswitch (mode)")
+            .replace("case 3:\n{", "case 3:\nif (mode > 0) {")
+            .replace("} while (next());", "} while (next());\n}");
+        assert!(children(&base, "")
+            .iter()
+            .any(|child| { child.contains("emit(high, active.faceDepth);\n}\nbreak;\ncase 11:") }));
+    }
+
+    #[test]
+    fn retains_a_scaled_bound_that_is_read_outside_its_arm() {
+        let base = sample().replace("} while (next());", "} while (next());\nemit(high, lower);");
+        let out = children(&base, "");
+        assert!(out
+            .iter()
+            .any(|child| child.contains("lower = active.faceDepth >> 2;")));
+        assert!(!out
+            .iter()
+            .any(|child| child.contains("emit(high, active.faceDepth);\n}\nbreak;\ncase 11")));
+    }
+}
