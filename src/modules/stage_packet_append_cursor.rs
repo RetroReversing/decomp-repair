@@ -159,7 +159,12 @@ fn publish_captured_packet(part: &View, context: &[char]) -> Vec<(Text, Text)> {
         }
         edits.push(change);
     }
-    let mut sets = vec![edits.as_slice(), copy_edits.as_slice(), direct_edits.as_slice()];
+    let mut sets = vec![
+        edits.as_slice(),
+        early_edits.as_slice(),
+        copy_edits.as_slice(),
+        direct_edits.as_slice(),
+    ];
     sets.extend(edits.iter().take(12).map(std::slice::from_ref));
     sets.extend(edits.windows(3).take(12));
     sets.extend(early_edits.windows(3).take(12));
