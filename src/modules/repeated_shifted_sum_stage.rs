@@ -201,7 +201,7 @@ fn groups(clean: &[char], lo: usize, hi: usize) -> Vec<Group> {
             let span = &clean[from..last];
             vars.iter().any(|v| {
                 let set = re(&format!(
-                    r"(?<![\w.>]){v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){v}\s*(?:\+\+|--)|(?:\+\+|--|&)\s*{v}\b"
+                    r"(?<![\w.>]){v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){v}\s*(?:\+\+|--)|(?:\+\+|--|(?&))\s*{v}\b"
                 ));
                 set.search(span, 0).is_some()
             }) || members.iter().any(|m| {
