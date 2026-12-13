@@ -1,4 +1,5 @@
-//! load_sum_split.py: a field read plus an offset, `V = L + R;`, written as the load and then `V += R;`.
+//! load_sum_split.py: a field read plus an offset, `V = L + R;`, written as the load and then `V += R;`. `R` is a word,
+//! a number, or a word scaled by a number or a `sizeof`.
 use super::csource::{blank, find};
 use super::{cs, rx};
 use crate::pyre::{Regex, MULTILINE};
@@ -7,6 +8,8 @@ use crate::scan::{py_isspace, top_offsets};
 type Text = Vec<char>;
 const ID: &str = r"[A-Za-z_]\w*";
 const LIMIT: usize = 8;
+/// A word times a constant or a `sizeof`, either way round: `j * sizeof(Quad)`, `4 * i`.
+const SCALED: &str = r"[A-Za-z_]\w*[ \t]*\*[ \t]*(?:sizeof[ \t]*\([ \t]*[A-Za-z_]\w*[ \t]*\)|\d+|0[xX][0-9A-Fa-f]+)|(?:sizeof[ \t]*\([ \t]*[A-Za-z_]\w*[ \t]*\)|\d+|0[xX][0-9A-Fa-f]+)[ \t]*\*[ \t]*[A-Za-z_]\w*";
 
 fn re(p: &str, f: u32) -> Regex {
     rx(&[&cs(p)], f)
@@ -80,10 +83,12 @@ fn sites(source: &[char], clean: &[char], opening: usize, closing: usize) -> Vec
         let at = at as usize;
         let (left, right) = (strip(&rhs[..at]), strip(&rhs[at + 1..]));
         let v: String = var.iter().collect();
-        if !(has(r"->|^\*", 0, left) && fullmatch(&format!(r"{ID}|\d+|0[xX][0-9A-Fa-f]+"), right)) {
+        // a 1,768-instruction N64 function: `q = obj->quads + j * sizeof(Quad);` stepped as `q = obj->quads;
+        // q += j * sizeof(Quad);` fixed the q/j register priority swap (1275 -> 530): a scaled index counts too.
+        if !(has(r"->|^\*", 0, left) && fullmatch(&format!(r"{ID}|\d+|0[xX][0-9A-Fa-f]+|{SCALED}"), right)) {
             continue;
         }
-        if has(&format!(r"\b{v}\b"), 0, left) || right == var || effect.search(left, 0).is_some() {
+        if has(&format!(r"\b{v}\b"), 0, left) || has(&format!(r"\b{v}\b"), 0, right) || effect.search(left, 0).is_some() {
             continue;
         }
         if !has(
@@ -146,6 +151,17 @@ pub fn variants(source: &[char], name: &[char], arch: Option<&[char]>) -> Vec<(T
     if found.len() > 1 {
         groups.push(found.iter().collect());
     }
+    // every site of one variable together: one pointer's recomputations only pay off as a set (the 1,768-instruction
+    // function's quad pointer, four sites: 1275 -> 510, where one site alone or all sites with the others did not)
+    let mut names: Vec<&Text> = found.iter().map(|site| &site.3).collect();
+    names.sort();
+    names.dedup();
+    for name in names {
+        let group: Vec<&Site> = found.iter().filter(|site| &site.3 == name).collect();
+        if group.len() > 1 && group.len() < found.len() {
+            groups.push(group);
+        }
+    }
     let (mut out, mut seen): (Vec<(Text, Text)>, Vec<Text>) = (vec![], vec![]);
     for grp in &groups {
         let new = build(grp);
@@ -167,5 +183,36 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1]), arch.as_deref()), |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn children(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f"), Some(&cs("mips"))).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn steps_a_scaled_index_off_a_field() {
+        let source = "void f(Obj *obj, s32 j) {\n    u8 *q;\n    q = obj->quads + j * sizeof(Quad);\n    use(q);\n}\n";
+        let found = children(source);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("    q = obj->quads;\n    q += j * sizeof(Quad);\n"), "{}", found[0]);
+        let twice = "void f(Obj *obj, s32 j, s32 k) {\n    u8 *q;\n    s32 n;\n    q = obj->quads + j * sizeof(Quad);\n    use(q);\n    n = obj->count + k;\n    q = obj->quads + k * sizeof(Quad);\n    use(q, n);\n}\n";
+        let found = children(twice);
+        let both: Vec<_> = found.iter().filter(|t| t.matches("q = obj->quads;").count() == 2).collect();
+        assert_eq!(both.iter().filter(|t| t.contains("n = obj->count + k;")).count(), 1, "{found:?}");
+        let swapped = source.replace("j * sizeof(Quad)", "4 * j");
+        assert!(children(&swapped)[0].contains("q += 4 * j;"));
+    }
+
+    #[test]
+    fn declines_a_scaled_expression_it_cannot_step() {
+        for right in ["j * k", "f(j) * 4", "j * sizeof(struct Quad)", "q * 4"] {
+            let source = format!("void f(Obj *obj, s32 j, s32 k) {{\n    u8 *q;\n    q = obj->quads + {right};\n    use(q);\n}}\n");
+            assert!(children(&source).is_empty(), "{right}");
+        }
     }
 }
