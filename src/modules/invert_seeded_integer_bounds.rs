@@ -88,6 +88,7 @@ fn bounds(source: &[char], name: &[char], header: &[char]) -> Vec<Text> {
     ));
     let identifier = re(IDENT);
     let mut children = Vec::new();
+    let mut high_first = Vec::new();
     for hit in finditer(&sequence, clean, start, part.end)
         .into_iter()
         .take(64)
@@ -132,14 +133,23 @@ fn bounds(source: &[char], name: &[char], header: &[char]) -> Vec<Text> {
         let indent = prefix.rsplit('\n').next().unwrap_or("");
         let [low, first, high, second]: [String; 4] =
             [low, first, high, second].map(|t| t.iter().collect());
-        let replacement = format!(
-            "{prefix}{low} = {second};\n{indent}{high} = {first};\n{indent}if ({first} < {second}) {{\n{indent}{low} = {first};\n{indent}{high} = {second};\n{indent}}}"
+        let comparison = format!(
+            "{indent}if ({first} < {second}) {{\n{indent}{low} = {first};\n{indent}{high} = {second};\n{indent}}}"
         );
-        children.push(edit(source, &[(a, b, cs(&replacement))]));
+        let seed_low = format!("{low} = {second};");
+        let seed_high = format!("{high} = {first};");
+        let replacement = |initial, following| {
+            cs(&format!("{prefix}{initial}\n{indent}{following}\n{comparison}"))
+        };
+        children.push(edit(source, &[(a, b, replacement(&seed_low, &seed_high))]));
+        // The two seeds are independent. Writing the high bound first can
+        // change register allocation for the same comparison and updates.
+        high_first.push(edit(source, &[(a, b, replacement(&seed_high, &seed_low))]));
         if children.len() == 16 {
             break;
         }
     }
+    children.extend(high_first);
     children
 }
 
@@ -189,11 +199,14 @@ write(record.lower, upper);
     #[test]
     fn inverts_seed_order_for_widened_signed_bounds() {
         let children = bounds(&cs(SAMPLE), &cs("f"), &[]);
-        let [child] = children.as_slice() else {
-            panic!("expected one child")
+        let [low_first, high_first] = children.as_slice() else {
+            panic!("expected both inverted seed orders")
         };
-        let child: String = child.iter().collect();
-        assert!(child.contains("record.lower = second;\nupper = first;\nif (first < second) {\nrecord.lower = first;\nupper = second;"));
+        let low_first: String = low_first.iter().collect();
+        let high_first: String = high_first.iter().collect();
+        let correction = "if (first < second) {\nrecord.lower = first;\nupper = second;";
+        assert!(low_first.contains(&format!("record.lower = second;\nupper = first;\n{correction}")));
+        assert!(high_first.contains(&format!("upper = first;\nrecord.lower = second;\n{correction}")));
     }
 
     #[test]
