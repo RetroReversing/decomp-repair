@@ -9,7 +9,12 @@
 //! game stalled at 275 with the draft's `void *` and went to 0 as `void` with `return;`.
 //!
 //! Offered only when the target has a non-likely branch whose delay slot writes `$v0` with the instruction just
-//! before the branch's target label, and the fall-through reaches `jr $ra` without touching `$v0`. Every
+//! before the branch's target label, and the fall-through reaches `jr $ra` without touching `$v0`; or a forward
+//! guard branch whose delay slot is `lui $v0, %hi(sym)` (an address half, never a plausible result), whose
+//! fall-through reads `$v0` next, and whose target reaches `jr $ra` without touching `$v0`. The second shape is a
+//! guarded table append (`if (n < 6) { p = base + n * 8; ...; count = n + 1; }`) under SN GCC 2.8.1 -O2 that m2c
+//! ended with `return count;`: kept live, `$v0` blocked reorg from filling the guard's slot with the base's `lui`,
+//! so the base took `$v1` (20); `void` let the slot take it and the base `$v0` (with `local_web_split`, 0). Every
 //! `return X;` becomes `return;`, a trailing bare `return;` is dropped, and the header's prototype follows.
 use super::csource::{find, rfind_char};
 use super::integer_repair_support::{edit, view};
@@ -72,6 +77,31 @@ pub fn dead_at_exit(asm: &[char]) -> bool {
             continue;
         }
         if falls_to_exit(&items, i + 2) {
+            return true;
+        }
+    }
+    guard_slot_address_half(&items)
+}
+
+/// A forward guard branch whose slot is `lui $v0, %hi(...)` read by the next fall-through instruction, and whose
+/// target label reaches `jr $ra` without touching `$v0`: the exit path inherits an address half, so `$v0` is dead.
+fn guard_slot_address_half(items: &[Item]) -> bool {
+    for i in 0..items.len().saturating_sub(2) {
+        let (op, args) = &items[i];
+        if !BRANCHES.contains(&op.as_str()) {
+            continue;
+        }
+        let (sop, sargs) = &items[i + 1];
+        if sop != "lui" || !sargs.trim_start().starts_with("$v0") || !sargs.contains("%hi(") {
+            continue;
+        }
+        let next = &items[i + 2];
+        if next.0 == "label" || !next.1.split(',').skip(1).any(|a| a.contains("$v0")) {
+            continue;
+        }
+        let target = args.split(',').last().unwrap().trim();
+        let Some(at) = items.iter().position(|(o, a)| o == "label" && a == target) else { continue };
+        if at > i && falls_to_exit(items, at + 1) {
             return true;
         }
     }
@@ -203,6 +233,22 @@ mod tests {
         assert!(run(SRC, &ASM.replace(".L40:\n", ".L40:\nmove $v0, $a2\n")).is_empty());
         assert!(run(SRC, &ASM.replace("bnez $v0, .L10\nandi $v0, $a3, 0xFFFF\n", "bnez $v0, .L10\nnop\n")).is_empty());
         assert!(run(SRC, "").is_empty());
+    }
+
+    const GUARD: &str = "glabel f\nlui $t0, %hi(D_B)\nlw $a3, %lo(D_B)($t0)\nnop\nsltiu $v0, $a3, 6\nbeqz $v0, .L34\nlui $v0, %hi(D_A)\naddiu $v0, $v0, %lo(D_A)\nsll $v1, $a3, 3\naddu $v1, $v1, $v0\naddiu $v0, $a3, 1\nsw $a0, ($v1)\nsw $v0, %lo(D_B)($t0)\n.L34:\njr $ra\nnop\nendlabel f\n";
+    const GUARD_SRC: &str = "u32 f(s32 a) {\n    u32 n = D_B;\n    if (n < 6U) {\n        *(s32 *)(D_A + n * 8) = a;\n        D_B = n + 1;\n        return D_B;\n    }\n}\n";
+
+    #[test]
+    fn a_guard_slot_holding_an_address_half_makes_it_void() {
+        let out = run(GUARD_SRC, GUARD);
+        assert_eq!(out, vec!["void f(s32 a) {\n    u32 n = D_B;\n    if (n < 6U) {\n        *(s32 *)(D_A + n * 8) = a;\n        D_B = n + 1;\n        return;\n    }\n}\n".to_string()]);
+    }
+
+    #[test]
+    fn leaves_a_guard_whose_exit_sets_or_whose_slot_is_a_result() {
+        assert!(run(GUARD_SRC, &GUARD.replace(".L34:\n", ".L34:\nmove $v0, $zero\n")).is_empty());
+        assert!(run(GUARD_SRC, &GUARD.replace("lui $v0, %hi(D_A)\n", "li $v0, 0\n")).is_empty());
+        assert!(run(GUARD_SRC, &GUARD.replace("addiu $v0, $v0, %lo(D_A)\n", "addiu $v1, $v1, %lo(D_A)\n")).is_empty());
     }
 
     #[test]
