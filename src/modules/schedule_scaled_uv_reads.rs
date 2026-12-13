@@ -1,0 +1,272 @@
+//! Schedule scaled texture bytes from one eight-byte UV record without moving stores or changing the scale.
+use super::csource::blank;
+use super::integer_repair_support::{address_taken, edit, integer, locals_for, view, View, IDENT};
+use super::pattern_repairs::{finditer, group, re, re_m, span};
+use super::{cs, RustRepairMeta};
+use std::collections::{BTreeMap, BTreeSet};
+
+type Text = Vec<char>;
+const FAMILY: &str = "schedule_scaled_uv_reads";
+const MACRO_BODY: &str = "(expr,type_ptr,offset)(*(type_ptr)((s8*)(expr)+(offset)))";
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header"],
+    order: 105,
+    lanes: &["draft", "beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+fn scope_at(blocks: &[(usize, usize)], declaration: usize) -> Option<(usize, usize)> {
+    blocks
+        .iter()
+        .rev()
+        .copied()
+        .find(|&(start, end)| start < declaration && declaration < end)
+}
+
+// Renderer arms may each declare their own copy of a coordinate. Resolve the
+// declaration against this block when the shared scalar list rejects its name.
+fn scoped_scalar(part: &View, dest: &[char], at: usize, blocks: &[(usize, usize)]) -> bool {
+    if address_taken(part.body(), dest) {
+        return false;
+    }
+    let name: String = dest.iter().collect();
+    let declaration = re_m(&format!(
+        r"^[ \t]*((?:{IDENT}[ \t*]+)+){name}[ \t]*([;=,\[])"
+    ));
+    let declarations = finditer(&declaration, &part.clean, part.opening + 1, part.end);
+    if declarations.len() < 2 {
+        return false;
+    }
+    let mut in_scope = 0;
+    for hit in declarations {
+        let (start, end) = span(&hit, 0);
+        let Some((a, b)) = scope_at(blocks, start) else {
+            return false;
+        };
+        if !(a < at && at < b) {
+            continue;
+        }
+        let ty: String = group(&part.clean, &hit, 1).iter().collect();
+        if end >= at
+            || group(&part.clean, &hit, 2) != cs(";")
+            || !matches!(
+                ty.trim(),
+                "u8" | "s8" | "u16" | "s16" | "u32" | "s32" | "int"
+            )
+        {
+            return false;
+        }
+        in_scope += 1;
+    }
+    in_scope == 1
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let pattern = re_m(&format!(
+        r"^[ \t]*({IDENT})[ \t]*=[ \t]*M2C_FIELD\([ \t]*({IDENT})[ \t]*,[ \t]*u8[ \t]*\*[ \t]*,[ \t]*([0-7])[ \t]*\)[ \t]*\*[ \t]*(?:0[xX]10|16)[ \t]*;[ \t]*\r?\n"
+    ));
+    let Some(part) = view(source, name) else {
+        return vec![];
+    };
+    let reads = finditer(&pattern, source, part.opening + 1, part.end);
+    if reads.len() < 8 {
+        return vec![];
+    }
+    let mut context = blank(header);
+    context.push('\n');
+    context.extend_from_slice(&part.clean[..part.opening]);
+    let directives = re_m(&format!(
+        r"^[ \t]*#[ \t]*(define|undef)[ \t]+({IDENT})([^\n]*)"
+    ));
+    let mut macros = BTreeSet::new();
+    let mut field_defined = false;
+    for directive in directives.find_all(&context) {
+        let key = group(&context, &directive, 2);
+        if key != cs("M2C_FIELD") {
+            macros.insert(key.to_vec());
+            continue;
+        }
+        let verb = group(&context, &directive, 1);
+        let body: String = group(&context, &directive, 3)
+            .iter()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        if verb != cs("define") || body != MACRO_BODY {
+            return vec![];
+        }
+        field_defined = true;
+    }
+    if !field_defined
+        || context.windows(2).any(|pair| pair == ['#', '#'])
+        || ["u8", "s8", "u16", "s16", "u32", "s32", "int"]
+            .iter()
+            .any(|name| macros.contains(&cs(name)))
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b[su](?:8|16|32)\s*;")
+            .search(&context, 0)
+            .is_some()
+    {
+        return vec![];
+    }
+    let locals = locals_for(&part);
+    let blocks = super::local_web_split::blocks_of(&part.clean, part.opening, part.end);
+    let mut result = Vec::new();
+    for window in reads.windows(8) {
+        let (start, _) = span(&window[0], 0);
+        let (_, stop) = span(&window[7], 0);
+        if window
+            .windows(2)
+            .any(|pair| span(&pair[0], 0).1 != span(&pair[1], 0).0)
+            || source[start..stop] != part.clean[start..stop]
+        {
+            continue;
+        }
+        let base = group(source, &window[0], 2);
+        if macros.contains(base) {
+            continue;
+        }
+        let mut offsets = Vec::new();
+        let mut destinations = BTreeSet::new();
+        let mut lines = BTreeMap::new();
+        for hit in window {
+            let dest = group(source, hit, 1);
+            let index = integer(group(source, hit, 3)).unwrap() as usize;
+            let (a, b) = span(hit, 0);
+            if group(source, hit, 2) != base
+                || dest == base
+                || macros.contains(dest)
+                || address_taken(&context, dest)
+                || !(locals.iter().any(|decl| {
+                    decl.name(&part) == dest
+                        && decl.end < start
+                        && scope_at(&blocks, decl.start).is_some_and(|(_, end)| stop <= end)
+                }) || scoped_scalar(&part, dest, start, &blocks))
+                || !destinations.insert(dest)
+                || lines.insert(index, &source[a..b]).is_some()
+            {
+                break;
+            }
+            offsets.push(index);
+        }
+        if offsets.len() != 8 || offsets[..2] != [0, 1] || offsets[6..] != [6, 7] {
+            continue;
+        }
+        // Keep the first two reads and the last pair in place. Try both
+        // orders for the third vertex's components once its loads are adjacent.
+        for order in [[0, 1, 2, 3, 4, 5, 6, 7], [0, 1, 2, 3, 5, 4, 6, 7]] {
+            if order.as_slice() == offsets {
+                continue;
+            }
+            let replacement: Text = order
+                .iter()
+                .flat_map(|i| lines[i].iter().copied())
+                .collect();
+            result.push((cs(FAMILY), edit(source, &[(start, stop, replacement)])));
+        }
+        if result.len() >= 16 {
+            break;
+        }
+    }
+    result
+}
+
+pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
+    use super::fmt::{list, s, text, tuple};
+    let [source, name, header] = args else {
+        return None;
+    };
+    if method != "schedule_scaled_uv_reads.variants" {
+        return None;
+    }
+    Some(list(
+        &variants(&text(source), &text(name), &text(header)),
+        |(family, source)| tuple(&[s(family), s(source)]),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str =
+        "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
+    const SOURCE: &str = r#"void draw(u8 *tex) {
+    s16 s0;
+    s16 t0;
+    s16 s1;
+    s16 t1;
+    s16 s2;
+    s16 t2;
+    s16 s3;
+    s16 t3;
+    s0 = M2C_FIELD(tex, u8 *, 0) * 0x10;
+    t0 = M2C_FIELD(tex, u8 *, 1) * 0x10;
+    s2 = M2C_FIELD(tex, u8 *, 4) * 0x10;
+    s1 = M2C_FIELD(tex, u8 *, 2) * 0x10;
+    t1 = M2C_FIELD(tex, u8 *, 3) * 0x10;
+    t2 = M2C_FIELD(tex, u8 *, 5) * 0x10;
+    s3 = M2C_FIELD(tex, u8 *, 6) * 0x10;
+    t3 = M2C_FIELD(tex, u8 *, 7) * 0x10;
+    submit(s0, t0, s1, t1, s2, t2, s3, t3);
+}
+"#;
+
+    #[test]
+    fn tries_both_adjacent_orders_for_the_displaced_pair() {
+        let proposed = variants(&cs(SOURCE), &cs("draw"), &cs(HEADER));
+        assert_eq!(proposed.len(), 2);
+        let a: String = proposed[0].1.iter().collect();
+        let b: String = proposed[1].1.iter().collect();
+        assert!(a.find("s1 =").unwrap() < a.find("s2 =").unwrap());
+        assert!(a.find("s2 =").unwrap() < a.find("t2 =").unwrap());
+        assert!(b.find("t2 =").unwrap() < b.find("s2 =").unwrap());
+        assert!(b.contains("submit(s0, t0, s1, t1, s2, t2, s3, t3);"));
+    }
+
+    #[test]
+    fn finds_the_coordinate_declared_in_the_current_branch() {
+        let source = SOURCE.replace("    s16 s2;\n", "    {\n        s16 s2;\n        s2 = 7;\n        submit_one(s2);\n    }\n    s16 s2;\n");
+        assert_eq!(variants(&cs(&source), &cs("draw"), &cs(HEADER)).len(), 2);
+    }
+
+    #[test]
+    fn skips_hidden_effects_and_nonlocal_destinations() {
+        assert!(variants(
+            &cs(SOURCE),
+            &cs("draw"),
+            &cs("#define M2C_FIELD(x, y, z) read_byte(x, z)")
+        )
+        .is_empty());
+        assert!(variants(
+            &cs(&SOURCE.replace("    s16 s2;\n", "")),
+            &cs("draw"),
+            &cs(HEADER)
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn skips_a_local_whose_scope_has_ended() {
+        let source = SOURCE.replace("    s16 s2;\n", "    {\n        s16 s2;\n    }\n");
+        assert!(variants(&cs(&source), &cs("draw"), &cs(HEADER)).is_empty());
+    }
+
+    #[test]
+    fn accepts_unrelated_volatile_aliases() {
+        let header = format!("{HEADER}\ntypedef volatile u8 vu8;");
+        assert_eq!(variants(&cs(SOURCE), &cs("draw"), &cs(&header)).len(), 2);
+    }
+
+    #[test]
+    fn cannot_reorder_across_a_store_or_repeated_destination() {
+        let store = SOURCE.replace("    s2 =", "    tex[2] = 0;\n    s2 =");
+        let duplicate = SOURCE.replace("    s2 =", "    s1 =");
+        for source in [store, duplicate] {
+            assert!(variants(&cs(&source), &cs("draw"), &cs(HEADER)).is_empty());
+        }
+    }
+}
