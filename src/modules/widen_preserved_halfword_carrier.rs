@@ -1,17 +1,19 @@
-//! Widen a carrier when each assignment already computes an unsigned halfword.
-use super::case_temporary_repairs::depth_at;
+//! Choose a carrier width when each assignment already computes an unsigned halfword.
+use super::case_temporary_repairs::{depth_at, switches};
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, integer, locals_for, refs, view, IDENT, NUMBER};
-use super::pattern_repairs::{close_paren, contains, group, re, re_m};
+use super::integer_repair_support::{edit, integer, locals_for, refs, view, View, IDENT, NUMBER};
+use super::paired_case_shade_lifetimes::{arms, independent};
+use super::pattern_repairs::{close, close_paren, contains, group, re, re_m};
 use super::wave3_m_util::strip;
 use super::{cs, escape, RustRepairMeta};
 
 type Text = Vec<char>;
 const FAMILY: &str = "widen_preserved_halfword_carrier";
+const NARROW: &str = "narrow_case_halfword_carrier";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, NARROW],
     needs: &["source", "name", "header"],
     order: 113,
     lanes: &["beam", "local"],
@@ -31,6 +33,52 @@ fn halfword(rhs: &[char]) -> bool {
     let operand = &rhs[cast[1].unwrap()..];
     re(&format!(r"\A{IDENT}\Z")).match_at(operand, 0).is_some()
         || (operand.first() == Some(&'(') && close_paren(operand, 0) == Some(operand.len()))
+}
+
+/// A shadow is valid only when each arm defines its own value and the
+/// value is never consumed outside the switch.
+fn narrow_cases(
+    source: &[char],
+    part: &View,
+    name: &[char],
+    uses: &[(usize, usize)],
+    out: &mut Vec<(Text, Text)>,
+) {
+    let clean = &part.clean;
+    if re(r"\bgoto\s*\*").search(part.body(), 0).is_some() {
+        return;
+    }
+    for (start, end) in switches(clean, part.opening, part.end) {
+        if uses.iter().any(|&(a, _)| a <= start || a >= end) {
+            continue;
+        }
+        let Some(arms) = arms(clean, start, end) else {
+            continue;
+        };
+        let active: Vec<_> = arms
+            .into_iter()
+            .filter(|&(begin, stop)| uses.iter().any(|&(a, _)| begin <= a && a < stop))
+            .collect();
+        if active.len() < 2 || active.iter().any(|&arm| !independent(part, arm, &[name])) {
+            continue;
+        }
+        for (begin, stop) in active {
+            if clean[begin] != '{' || out.len() >= 12 {
+                continue;
+            }
+            let Some(close) = close(clean, begin, '{', '}') else {
+                continue;
+            };
+            if uses.iter().any(|&(a, _)| close <= a && a < stop) {
+                continue;
+            }
+            let insert = begin + 1;
+            let mut decl = cs("\nu16 ");
+            decl.extend_from_slice(name);
+            decl.push(';');
+            out.push((cs(NARROW), edit(source, &[(insert, insert, decl)])));
+        }
+    }
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -62,7 +110,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*").find_all(&context);
     let mut out = Vec::new();
     for decl in locals_for(&part) {
-        if strip(decl.type_(&part)) != cs("u16")
+        let width = strip(decl.type_(&part));
+        if (width != cs("u16") && width != cs("s32"))
             || depth_at(&part.clean, part.opening + 1, decl.start) != 0
         {
             continue;
@@ -78,7 +127,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
 
         let (mut writes, mut packs) = (0, 0);
-        let safe = refs(&part, &decl).iter().all(|&(a, b)| {
+        let uses = refs(&part, &decl);
+        let safe = uses.iter().all(|&(a, b)| {
             let tail = &part.clean[b..part.end];
             if let Some(value) = assignment.match_at(tail, 0) {
                 writes += 1;
@@ -93,9 +143,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 && update.match_at(tail, 0).is_none()
         });
         if safe && writes >= 2 && packs >= 1 {
-            let (start, end) = decl.type_span;
-            out.push((cs(FAMILY), edit(source, &[(start, end, cs("s32"))])));
-            if out.len() == 12 {
+            if width == cs("u16") {
+                let (start, end) = decl.type_span;
+                out.push((cs(FAMILY), edit(source, &[(start, end, cs("s32"))])));
+            } else {
+                narrow_cases(source, &part, name, &uses, &mut out);
+            }
+            if out.len() >= 12 {
                 break;
             }
         }
@@ -159,4 +213,40 @@ mod tests {
             assert!(variants(&cs(&source), &cs("f"), &cs(HEADER)).is_empty());
         }
     }
+
+    const CASES: &str = r#"void f(s32 v, s32 select) {
+    s32 color;
+    switch (select) {
+    case 1: {
+        color = (u16) (v >> 8);
+        output = (color << 16);
+        break_here();
+    } break;
+    case 2: {
+        color = (u16) v;
+        output = (color << 16);
+    } break;
+    }
+}
+"#;
+
+    #[test]
+    fn narrows_an_initialized_carrier_inside_each_independent_arm() {
+        let result = variants(&cs(CASES), &cs("f"), &cs(HEADER));
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0], (cs(NARROW), cs(&CASES.replace("case 1: {", "case 1: {\nu16 color;"))));
+    }
+
+    #[test]
+    fn keeps_shared_or_unbounded_carriers() {
+        for text in [
+            CASES.replace("    }\n}", "    }\n    output = (color << 16);\n}"),
+            CASES.replace("        color = (u16) v;\n", ""),
+            CASES.replace("        color = (u16) v;", "        color = v;"),
+            CASES.replace("} break;\n    case 2:", "}\n    case 2:"),
+        ] {
+            assert!(variants(&cs(&text), &cs("f"), &cs(HEADER)).is_empty());
+        }
+    }
+
 }
