@@ -85,6 +85,49 @@ pub const ALL_REPAIRS_VARIANTS: usize = 100_000_000;
 const DEFAULT_VARIANTS: usize = 2000;
 /// How many candidates' difference rows are kept for ranking before the oldest are dropped.
 const MAX_ROWS_KEPT: usize = 4096;
+/// The most memory those rows, and the judged sources, may each hold: a row per instruction made the rows of a
+/// 7,700-instruction function about 1 MB a candidate, gigabytes at `MAX_ROWS_KEPT`.
+const MAX_ROWS_BYTES: usize = 256 * 1024 * 1024;
+const MAX_SOURCES_BYTES: usize = 64 * 1024 * 1024;
+
+/// Values by candidate id, the oldest dropped first past `max_entries` or `max_bytes` (the sizes are the caller's
+/// estimates). The newest is always kept: the caller reads it back at once.
+struct Kept<V> {
+    map: HashMap<u64, (V, usize)>,
+    order: VecDeque<u64>,
+    bytes: usize,
+    max_entries: usize,
+    max_bytes: usize,
+}
+
+impl<V> Kept<V> {
+    fn new(max_entries: usize, max_bytes: usize) -> Self {
+        Kept { map: HashMap::new(), order: VecDeque::new(), bytes: 0, max_entries, max_bytes }
+    }
+
+    fn get(&self, id: &u64) -> Option<&V> {
+        self.map.get(id).map(|(value, _)| value)
+    }
+
+    fn insert(&mut self, id: u64, value: V, size: usize) {
+        match self.map.insert(id, (value, size)) {
+            Some((_, old)) => self.bytes -= old,
+            None => self.order.push_back(id),
+        }
+        self.bytes += size;
+        while self.order.len() > 1 && (self.order.len() > self.max_entries || self.bytes > self.max_bytes) {
+            let Some(oldest) = self.order.pop_front() else { break };
+            if let Some((_, size)) = self.map.remove(&oldest) {
+                self.bytes -= size;
+            }
+        }
+    }
+}
+
+/// About the memory rows hold: three small heap strings each, which the allocator rounds up to 16 bytes.
+fn rows_bytes(rows: &[Row]) -> usize {
+    std::mem::size_of_val(rows) + rows.iter().flatten().map(|text| text.capacity().next_multiple_of(16)).sum::<usize>()
+}
 /// `Config::window` when the caller names none.
 pub const DEFAULT_WINDOW: usize = 8;
 /// `repair_ranking.GUARDED`: finite target-backed proposals go before generic ones (the list lives with the row readers).
@@ -377,7 +420,7 @@ pub struct Searcher {
     fb: Option<Feedback>,
     fb_dirty: bool,
     /// the judge's difference rows of the candidates judged so far (what the row readers rank with), by candidate id
-    rows: HashMap<u64, Vec<Row>>,
+    rows: Kept<Vec<Row>>,
     /// the rows of the source the search is expanding
     root_rows: Option<Vec<Row>>,
     /// `repair_ranking.weak_limits` of the root's rows, and the trials each family has had
@@ -393,7 +436,7 @@ pub struct Searcher {
     layout_pool: Vec<Vec<char>>,
     layout_probes: usize,
     layout_seeded: bool,
-    known_sources: HashMap<u64, String>,
+    known_sources: Kept<String>,
     depth_stop: bool,
     tested: usize,
     limit: usize,
@@ -439,7 +482,7 @@ impl Searcher {
             arrived: HashMap::new(),
             fb,
             fb_dirty: false,
-            rows: HashMap::new(),
+            rows: Kept::new(MAX_ROWS_KEPT, MAX_ROWS_BYTES),
             root_rows: None,
             weak_limits: HashMap::new(),
             weak_trials: HashMap::new(),
@@ -451,7 +494,7 @@ impl Searcher {
             layout_pool: vec![],
             layout_probes: 0,
             layout_seeded: false,
-            known_sources: HashMap::new(),
+            known_sources: Kept::new(MAX_ROWS_KEPT * 4, MAX_SOURCES_BYTES),
             depth_stop: false,
             tested: 0,
             limit,
@@ -1039,15 +1082,10 @@ impl Searcher {
         };
         trace(|| format!("report {:016x} {} score {} parent {:?} depth {} single {} kind {:?}", id, item.path.join("+"), score, item.parent.map(|p| format!("{p:016x}")), item.path.len(), item.single, item.kind));
         self.scores.insert(id, score);
-        if self.known_sources.len() >= MAX_ROWS_KEPT * 4 {
-            self.known_sources.clear();
-        }
-        self.known_sources.insert(id, item.source.clone());
+        self.known_sources.insert(id, item.source.clone(), item.source.len());
         if let Some(rows) = rows {
-            if self.rows.len() >= MAX_ROWS_KEPT {
-                self.rows.clear();
-            }
-            self.rows.insert(id, rows);
+            let size = rows_bytes(&rows);
+            self.rows.insert(id, rows, size);
         }
         if item.kind == Kind::Baseline {
             self.root_rows = self.rows.get(&id).cloned();
@@ -1936,6 +1974,23 @@ impl Searcher {
 #[cfg(test)]
 mod layout_followup_tests {
     #[test]
+    fn kept_values_drop_the_oldest_past_either_limit_and_keep_the_newest() {
+        let mut kept = super::Kept::new(3, 1000);
+        kept.insert(1, "a", 400);
+        kept.insert(2, "b", 400);
+        kept.insert(3, "c", 400);
+        assert_eq!((kept.get(&1), kept.get(&2), kept.bytes), (None, Some(&"b"), 800));
+        kept.insert(2, "d", 100);
+        assert_eq!((kept.get(&2), kept.bytes), (Some(&"d"), 500), "a replaced value is counted once");
+        kept.insert(4, "e", 5000);
+        assert_eq!((kept.get(&4), kept.get(&3), kept.bytes), (Some(&"e"), None, 5000), "the newest stays, however large");
+        for id in 10..20 {
+            kept.insert(id, "f", 1);
+        }
+        assert_eq!((kept.map.len(), kept.order.len()), (3, 3));
+    }
+
+    #[test]
     fn in_parallel_keeps_the_items_order() {
         let items: Vec<u64> = (0..12).collect();
         let out = in_parallel(&items, |n| {
@@ -2042,8 +2097,8 @@ mod layout_followup_tests {
             search.root_rows = Some(rows_of(&[("i", "li $t0, 4", "li $t0, 8"), ("i", "li $t1, 4", "li $t1, 8")]));
             let (a, b) = (item(root, "entry_parameter_copy", &first_found, search.epoch), item(root, "entry_parameter_clobber", &closer, search.epoch));
             // the first found differs in two instructions the structure score counts three each; the second only in register names (one each)
-            search.rows.insert(a.id, rows_of(&[("i", "li $t0, 4", "li $t0, 8"), ("i", "li $t1, 4", "li $t1, 8")]));
-            search.rows.insert(b.id, rows_of(&[("r", "li $t0, 4", "li $t1, 4"), ("r", "li $t1, 4", "li $t0, 4")]));
+            search.rows.insert(a.id, rows_of(&[("i", "li $t0, 4", "li $t0, 8"), ("i", "li $t1, 4", "li $t1, 8")]), 1);
+            search.rows.insert(b.id, rows_of(&[("r", "li $t0, 4", "li $t1, 4"), ("r", "li $t1, 4", "li $t0, 4")]), 1);
             search.offer(&a, 405);
             search.offer(&b, 405);
             search.frontier.iter().map(|n| n.id).collect::<Vec<u64>>().into_iter().zip([hash64(&first_found), hash64(&closer)]).map(|(got, want)| got == want).collect::<Vec<bool>>()
