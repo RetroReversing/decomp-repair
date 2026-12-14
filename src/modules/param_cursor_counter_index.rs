@@ -222,6 +222,7 @@ struct Cursor {
     step: (usize, usize),
     reads: Vec<usize>,
     decls: Vec<(usize, usize)>,
+    has_store: bool,
 }
 
 /// The cursors of `body`: locals set once from a parameter, read only as `*p` and stepped once at `depth`.
@@ -246,7 +247,7 @@ fn cursors(t: &[char], open: usize, close: usize, pars: &[String]) -> Vec<Cursor
     let mut out = vec![];
     'name: for name in names {
         let n = name.chars().count();
-        let (mut init, mut step, mut reads, mut decls) = (None, None, vec![], vec![]);
+        let (mut init, mut step, mut reads, mut decls, mut has_store) = (None, None, vec![], vec![], false);
         for at in occurrences(t, &name, open, close) {
             if let Some((vs, ve, end)) = assignment(t, &name, at) {
                 let v: String = t[vs..ve].iter().collect();
@@ -268,10 +269,13 @@ fn cursors(t: &[char], open: usize, close: usize, pars: &[String]) -> Vec<Cursor
                 let star = before > 0 && t[before - 1] == '*';
                 let prev = if star { skip_ws_back(t, before - 1) } else { 0 };
                 let deref = star && (prev == 0 || !(is_ident(t[prev - 1]) || matches!(t[prev - 1], ')' | ']')));
-                let assigned = after < t.len() && t[after] == '=' && (after + 1 >= t.len() || t[after + 1] != '=');
+                let store = after < t.len() && t[after] == '=' && (after + 1 >= t.len() || t[after + 1] != '=');
                 let changed = starts(t, after, "++") || starts(t, after, "--") || starts(t, after, "[");
-                if !deref || assigned || changed {
+                if !deref || changed {
                     continue 'name;
+                }
+                if store {
+                    has_store = true;
                 }
                 reads.push(before - 1);
             }
@@ -280,7 +284,7 @@ fn cursors(t: &[char], open: usize, close: usize, pars: &[String]) -> Vec<Cursor
         if reads.is_empty() || reads.iter().any(|&r| r < init.1 || r > step.0) {
             continue;
         }
-        out.push(Cursor { name, param, init, step, reads, decls });
+        out.push(Cursor { name, param, init, step, reads, decls, has_store });
     }
     out
 }
@@ -304,7 +308,32 @@ fn drop_statement(t: &[char], s: usize, e: usize) -> (usize, usize, String) {
     (skip_ws_back(t, s), e, String::new())
 }
 
-fn rewrite(t: &[char], name: &[char], inline: bool) -> Option<Vec<char>> {
+/// Flip `s8 *param` <-> `u8 *param` in the function header `t[start..open]`.
+fn flip_param_byte_sign(t: &[char], start: usize, open: usize, param: &str) -> Option<(usize, usize, String)> {
+    let lp = (start..open).find(|&i| t[i] == '(')?;
+    let rp = (lp..open).rfind(|&i| t[i] == ')')?;
+    for at in occurrences(t, param, lp + 1, rp) {
+        let mut p = skip_ws_back(t, at);
+        if p == 0 || t[p - 1] != '*' {
+            continue;
+        }
+        p = skip_ws_back(t, p - 1);
+        let type_end = p;
+        while p > lp + 1 && is_ident(t[p - 1]) {
+            p -= 1;
+        }
+        let ty: String = t[p..type_end].iter().collect();
+        let flipped = match ty.as_str() {
+            "s8" => "u8",
+            "u8" => "s8",
+            _ => continue,
+        };
+        return Some((p, type_end, flipped.to_string()));
+    }
+    None
+}
+
+fn rewrite(t: &[char], name: &[char], inline: bool, flip_sign: bool) -> Option<Vec<char>> {
     let (start, end) = super::csource::find(t, name)?;
     let open = (start..end).find(|&i| t[i] == '{')?;
     let close = end;
@@ -361,6 +390,20 @@ fn rewrite(t: &[char], name: &[char], inline: bool) -> Option<Vec<char>> {
         return None;
     }
     let mut edits: Vec<(usize, usize, String)> = vec![];
+    if flip_sign {
+        let mut flipped = false;
+        for c in &curs {
+            if c.has_store {
+                if let Some(ed) = flip_param_byte_sign(t, start, open, &c.param) {
+                    edits.push(ed);
+                    flipped = true;
+                }
+            }
+        }
+        if !flipped {
+            return None;
+        }
+    }
     let step_text: String = t[step.0..step.1].iter().collect();
     edits.push(drop_statement(t, step.0, step.1));
     let mut insert_at = ts;
@@ -485,8 +528,8 @@ fn rewrite(t: &[char], name: &[char], inline: bool) -> Option<Vec<char>> {
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut out = vec![];
-    for inline in [true, false] {
-        if let Some(v) = rewrite(source, name, inline) {
+    for (inline, flip_sign) in [(true, false), (false, false), (false, true), (true, true)] {
+        if let Some(v) = rewrite(source, name, inline, flip_sign) {
             if v != source && !out.iter().any(|(_, o): &(Vec<char>, Vec<char>)| *o == v) {
                 out.push((cs(FAMILY), v));
             }
@@ -553,5 +596,19 @@ mod tests {
         let v = texts(src);
         assert_eq!(v.len(), 1, "{v:?}");
         assert!(squash(&v[0]).contains("do { if (a[i] != b[i]) return 1; i++; } while (i < n);"), "{}", v[0]);
+    }
+
+    #[test]
+    fn indexes_store_cursor_and_flips_byte_param_sign() {
+        let src = "void f(s8 *arg0, u8 arg1, u32 arg2)\n{\n    u32 i;\n    s8 *p;\n    u8 temp;\n\n    temp = arg1;\n    i = 0;\n    p = arg0;\n    if (arg2 != 0) {\n        do {\n            i++;\n            *p = temp;\n            p++;\n        } while (i < arg2);\n    }\n}\n";
+        let v = texts(src);
+        assert_eq!(v.len(), 2, "{v:?}");
+        let plain = squash(&v[0]);
+        assert!(plain.contains("void f(s8 *arg0, u8 arg1, u32 arg2)"), "{plain}");
+        assert!(plain.contains("do { arg0[i] = temp; i++; } while (i < arg2);"), "{plain}");
+        assert!(!plain.contains("p++") && !plain.contains("p = arg0"), "{plain}");
+        let flipped = squash(&v[1]);
+        assert!(flipped.contains("void f(u8 *arg0, u8 arg1, u32 arg2)"), "{flipped}");
+        assert!(flipped.contains("do { arg0[i] = temp; i++; } while (i < arg2);"), "{flipped}");
     }
 }
