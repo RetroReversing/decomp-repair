@@ -1,9 +1,11 @@
 //! Offer the reverse order for two adjacent texture-coordinate stores to a known vertex record.
 //! The two values must be independent scalar locals, so neither store can affect the other's value.
+use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, locals_for, view, Decl, View, IDENT};
-use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, rstrip, span};
 use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
+use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 const FAMILY: &str = "reorder_vertex_texture_halfwords";
@@ -48,6 +50,42 @@ fn available(
     })
 }
 
+
+fn normalizers(context: &[char], macros: &BTreeSet<Text>) -> BTreeSet<Text> {
+    if re_m(r"^[ \t]*#[ \t]*include\b").search(context, 0).is_some()
+        || scalar(&cs("s16"), context, Some(&cs("mips")), &[]) != Some((16, true))
+        || scalar(&cs("s32"), context, Some(&cs("mips")), &[]) != Some((32, true))
+        || scalar(&cs("u32"), context, Some(&cs("mips")), &[]) != Some((32, false))
+    {
+        return BTreeSet::new();
+    }
+
+    // Recognize the exact scalar helper emitted by vertex_texture_scalar_stores.
+    // An arbitrary inline function can read or modify the other coordinate.
+    let helper = re(&format!(
+        concat!(
+            r"\bstatic\s+(?:__inline__|inline)\s+s16\s+({id})\s*\(\s*s32\s+({id})\s*\)\s*\{{\s*",
+            r"\2\s*=\s*\(s32\)\s*\(\s*\(u32\)\s*\2\s*<<\s*16\s*\)\s*;\s*",
+            r"\2\s*>>=\s*16\s*;\s*return\s+\2\s*;\s*\}}"
+        ), id = IDENT,
+    ));
+    let tokens = re(IDENT);
+    helper.find_all(context).iter().filter_map(|hit| {
+        let definition = group(context, hit, 0);
+        if tokens.find_all(definition).iter().any(|word| macros.contains(group(definition, word, 0))) {
+            return None;
+        }
+        Some(group(context, hit, 1).to_vec())
+    }).collect()
+}
+
+fn swap_stores(source: &[char], first: (usize, usize), second: (usize, usize)) -> (Text, Text) {
+    (cs(FAMILY), edit(source, &[
+        (first.0, first.1, source[second.0..second.1].to_vec()),
+        (second.0, second.1, source[first.0..first.1].to_vec()),
+    ]))
+}
+
 pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "->s") || !contains(source, "->t") {
         return vec![];
@@ -64,7 +102,7 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
     let declarations = locals_for(&part);
     let cursors = texture_cursors(source, clean, &header, part.opening, part.end);
     let mut out = vec![];
-    for cursor in cursors {
+    for cursor in &cursors {
         let pattern = re_m(&format!(concat!(
             r"^([ \t]*{cursor}[ \t]*->[ \t]*([st])[ \t]*=[ \t]*\(s16\)[ \t]*({id});[ \t]*)(\r?\n)",
             r"([ \t]*{cursor}[ \t]*->[ \t]*([st])[ \t]*=[ \t]*\(s16\)[ \t]*({id});[ \t]*)$"
@@ -77,11 +115,54 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
             {
                 continue;
             }
-            out.push((cs(FAMILY), edit(source, &[
-                (first.0, first.1, source[second.0..second.1].to_vec()),
-                (second.0, second.1, source[first.0..first.1].to_vec()),
-            ])));
+            out.push(swap_stores(source, first, second));
             if out.len() == 32 { return out; }
+        }
+    }
+    let context = [header.as_slice(), &['\n'], &clean[..part.opening]].concat();
+    let macros: BTreeSet<Text> = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({IDENT})\b"))
+        .find_all(&context).iter().map(|hit| group(&context, hit, 1).to_vec()).collect();
+    let helpers = normalizers(&context, &macros);
+    if helpers.is_empty() || macros.contains(&cs("s")) || macros.contains(&cs("t")) {
+        return out;
+    }
+    let expr = format!(r"(?:({IDENT})[ \t]*\([ \t]*({IDENT})[ \t]*\)|(?:\(s16\)[ \t]*)?({IDENT}))");
+    for cursor in cursors {
+        if macros.contains(&cs(&cursor)) {
+            continue;
+        }
+        let pattern = re_m(&format!(concat!(
+            r"^([ \t]*{cursor}[ \t]*->[ \t]*([st])[ \t]*=[ \t]*{expr};[ \t]*)\r?\n",
+            r"([ \t]*{cursor}[ \t]*->[ \t]*([st])[ \t]*=[ \t]*{expr};[ \t]*)$"
+        ), cursor = cursor, expr = expr));
+        for hit in finditer(&pattern, clean, part.opening + 1, part.end) {
+            let (first, second) = (span(&hit, 1), span(&hit, 6));
+            if group(clean, &hit, 2) == group(clean, &hit, 7)
+                || !matches!(rstrip(&clean[..first.0]).last(), Some(';' | '{' | '}'))
+                || source[first.0..first.1] != clean[first.0..first.1]
+                || source[second.0..second.1] != clean[second.0..second.1]
+            {
+                continue;
+            }
+            let present = |capture: usize| hit[2 * capture].is_some();
+            let value = |helper: usize, arg: usize, plain: usize| {
+                if present(helper) {
+                    helpers.contains(group(clean, &hit, helper))
+                        .then(|| group(clean, &hit, arg))
+                } else {
+                    Some(group(clean, &hit, plain))
+                }
+            };
+            if !present(3) && !present(8) {
+                continue;
+            }
+            let (Some(left), Some(right)) = (value(3, 4, 5), value(8, 9, 10)) else { continue };
+            if available(&part, &declarations, source, &header, left, first.0)
+                && available(&part, &declarations, source, &header, right, second.0)
+            {
+                out.push(swap_stores(source, first, second));
+                if out.len() == 32 { return out; }
+            }
         }
     }
     out
@@ -126,4 +207,31 @@ mod tests {
             assert!(variants(&cs(&source), &cs("f"), &cs(HEADER)).is_empty());
         }
     }
+
+    const NARROWER: &str = "typedef signed int s32; typedef unsigned int u32;\nstatic __inline__ s16 halfword(s32 v) { v = (s32)((u32)v << 16); v >>= 16; return v; }\n";
+
+    #[test]
+    fn swaps_a_normalized_coordinate_with_a_plain_halfword_store() {
+        let first = "    out->s = halfword(coordS);";
+        let second = "    out->t = coordT;";
+        let source = format!("{NARROWER}{}", fixture().replace(FIRST, first).replace(SECOND, second));
+        let expected = source.replace(&format!("{first}\n{second}"), &format!("{second}\n{first}"));
+        assert_eq!(variants(&cs(&source), &cs("f"), &cs(HEADER)), vec![(cs(FAMILY), cs(&expected))]);
+        assert_eq!(variants(&cs(&expected), &cs("f"), &cs(HEADER)), vec![(cs(FAMILY), cs(&source))]);
+    }
+
+    #[test]
+    fn rejects_changed_helpers_and_conditional_or_escaped_stores() {
+        let source = format!("{NARROWER}{}", fixture().replace(FIRST, "    out->s = halfword(coordS);").replace(SECOND, "    out->t = coordT;"));
+        for changed in [
+            source.replace("return v;", "return v + external;"),
+            source.replace("v >>= 16;", "draw(); v >>= 16;"),
+            source.replace("    out->s", "    if (coordT)\n    out->s"),
+            source.replace("    coordT = 8;", "    coordT = 8;\n    escape(&coordT);"),
+            format!("#define halfword(x) side_effect(x)\n{source}"),
+        ] {
+            assert!(variants(&cs(&changed), &cs("f"), &cs(HEADER)).is_empty());
+        }
+    }
+
 }
