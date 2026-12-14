@@ -400,15 +400,16 @@ fn parse_call_site(
 }
 
 #[derive(Clone, Debug)]
-struct UnprotoDecl {
+struct CalleeDecl {
     name: String,
     start: usize,
     end: usize,
     ret_type: String,
+    params_raw: String,
 }
 
-/// Find candidate-local unprototyped declarations like `s32 foo();` before `limit`.
-fn find_unproto_decls(clean: &[char], limit: usize) -> Vec<UnprotoDecl> {
+/// Find candidate-local function declarations like `s32 foo();` or `s32 foo(s32, s32 *);` before `limit`.
+fn find_callee_decls(clean: &[char], limit: usize) -> Vec<CalleeDecl> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < limit {
@@ -431,9 +432,15 @@ fn find_unproto_decls(clean: &[char], limit: usize) -> Vec<UnprotoDecl> {
             continue;
         };
         let rest = line[lp..].trim();
-        if rest != "();" {
+        if !rest.ends_with(");") {
             continue;
         }
+        let rest_chars: Vec<char> = rest.chars().collect();
+        let close = match matching_close(&rest_chars, 0, rest_chars.len()) {
+            Some(c) if c + 2 == rest_chars.len() => c,
+            _ => continue,
+        };
+        let params_raw: String = rest_chars[1..close].iter().collect();
         let before = line[..lp].trim();
         let parts: Vec<&str> = before.split_whitespace().collect();
         if parts.len() < 2 {
@@ -452,11 +459,12 @@ fn find_unproto_decls(clean: &[char], limit: usize) -> Vec<UnprotoDecl> {
         ) {
             continue;
         }
-        out.push(UnprotoDecl {
+        out.push(CalleeDecl {
             name: name.to_string(),
             start: s_lo,
             end: s_hi,
             ret_type,
+            params_raw,
         });
     }
     out
@@ -575,6 +583,33 @@ fn parse_float_assign(
     Some((var, rhs))
 }
 
+fn is_local_decl_stmt(clean: &[char], st: &Stmt) -> bool {
+    let s = slice_str(clean, st.start, st.semi);
+    if s.contains('(') || s.contains('=') {
+        return false;
+    }
+    let parts: Vec<&str> = s.split_whitespace().collect();
+    if parts.len() < 2 {
+        return false;
+    }
+    if is_keyword(parts[0]) || matches!(parts[0], "break" | "continue" | "default") {
+        return false;
+    }
+    true
+}
+
+fn decl_insert_pos(clean: &[char], stmts: &[Stmt], body_start: usize) -> usize {
+    let mut last_decl_end = body_start;
+    for st in stmts {
+        if is_local_decl_stmt(clean, st) {
+            last_decl_end = st.semi + 1;
+        } else {
+            break;
+        }
+    }
+    last_decl_end
+}
+
 fn stmt_indent(source: &[char], st: &Stmt) -> String {
     let mut out = String::new();
     for &c in &source[st.line_start..st.start] {
@@ -615,7 +650,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         return vec![];
     }
 
-    let unprotos = find_unproto_decls(&v.clean, v.opening);
+    let decls = find_callee_decls(&v.clean, v.opening);
     let mut callee_narrow: BTreeMap<String, (usize, BTreeMap<usize, &'static str>)> =
         BTreeMap::new();
     for site in &sites {
@@ -630,22 +665,52 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     // Build prototype edits (void for discarded-result callees; narrow param for masked callees).
     let mut narrowed_callees: BTreeSet<String> = BTreeSet::new();
     let mut proto_edits: Vec<(usize, usize, Vec<char>)> = Vec::new();
-    for decl in &unprotos {
+    for decl in &decls {
         if let Some((arity, pos_map)) = callee_narrow.get(&decl.name) {
             if all_calls_have_arity(&v.clean, body_start, body_end, &decl.name, *arity) {
-                let mut params = Vec::with_capacity(*arity);
-                for pos in 0..*arity {
-                    params.push(*pos_map.get(&pos).unwrap_or(&"s32"));
-                }
-                let ret = if is_discarded_callee(&v.clean, body_start, body_end, &decl.name) {
-                    "void"
+                let params_trimmed = decl.params_raw.trim();
+                let new_params: Option<Vec<String>> = if params_trimmed.is_empty() {
+                    Some(
+                        (0..*arity)
+                            .map(|pos| (*pos_map.get(&pos).unwrap_or(&"s32")).to_string())
+                            .collect(),
+                    )
                 } else {
-                    decl.ret_type.as_str()
+                    let pchars: Vec<char> = decl.params_raw.chars().collect();
+                    let pspans = split_args(&pchars);
+                    if pspans.len() == *arity {
+                        Some(
+                            pspans
+                                .into_iter()
+                                .enumerate()
+                                .map(|(pos, (plo, phi))| {
+                                    if let Some(&mty) = pos_map.get(&pos) {
+                                        mty.to_string()
+                                    } else {
+                                        slice_str(&pchars, plo, phi).trim().to_string()
+                                    }
+                                })
+                                .collect(),
+                        )
+                    } else {
+                        None
+                    }
                 };
-                let repl = format!("{} {}({});", ret, decl.name, params.join(", "));
-                proto_edits.push((decl.start, decl.end, cs(&repl)));
-                narrowed_callees.insert(decl.name.clone());
-                continue;
+                if let Some(params) = new_params {
+                    let ret = if is_discarded_callee(&v.clean, body_start, body_end, &decl.name) {
+                        if decl.ret_type.starts_with("extern ") {
+                            "extern void"
+                        } else {
+                            "void"
+                        }
+                    } else {
+                        decl.ret_type.as_str()
+                    };
+                    let repl = format!("{} {}({});", ret, decl.name, params.join(", "));
+                    proto_edits.push((decl.start, decl.end, cs(&repl)));
+                    narrowed_callees.insert(decl.name.clone());
+                    continue;
+                }
             }
         }
         if decl.ret_type != "void"
@@ -653,26 +718,28 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             && is_discarded_callee(&v.clean, body_start, body_end, &decl.name)
         {
             let repl = if decl.ret_type.starts_with("extern ") {
-                format!("extern void {}();", decl.name)
+                format!("extern void {}({});", decl.name, decl.params_raw)
             } else {
-                format!("void {}();", decl.name)
+                format!("void {}({});", decl.name, decl.params_raw)
             };
             proto_edits.push((decl.start, decl.end, cs(&repl)));
         }
     }
 
-    // Determine indentation for the new `s32 __repair_farg;` declaration.
+    // Determine indentation and insertion point for the new `s32 __repair_farg;` declaration
+    // (after leading local declarations so existing stack arrays keep their frame offsets).
     let decl_indent = stmts
         .first()
         .map(|s| stmt_indent(source, s))
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "    ".to_string());
+    let insert_pos = decl_insert_pos(&v.clean, &stmts, body_start);
 
     // Build variant 1: extract masked float arg(s) into `s32 __repair_farg;` + prototype narrowing.
     let mut edits1 = proto_edits.clone();
     edits1.push((
-        body_start,
-        body_start,
+        insert_pos,
+        insert_pos,
         cs(&format!("\n{}s32 {};", decl_indent, TEMP_NAME)),
     ));
     for site in &sites {
@@ -699,10 +766,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         out.push((cs(FAMILY), cand1));
     }
 
-    // Build variant 2: also inline any immediately preceding single-use float temp `f = rhs;`
-    // whose only other uses are inside the masked float expression.
-    let mut inline_map: BTreeMap<usize, (usize, String, String)> = BTreeMap::new();
-    let mut dead_float_decls: BTreeSet<usize> = BTreeSet::new();
+    // Build variant 2: also inline any immediately preceding float temp `f = rhs;`
+    // (single-use or reused across multiple masked call sites) whose only uses in the
+    // function body are its declaration, those assignments, and the masked float expressions.
+    let mut fvar_candidates: BTreeMap<String, Vec<(usize, usize, String, usize)>> = BTreeMap::new();
     for site in &sites {
         if site.stmt_idx == 0 {
             continue;
@@ -712,14 +779,29 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let Some((fvar, rhs)) = parse_float_assign(&v.clean, prev_st, &float_names) else {
             continue;
         };
+        if contains_ident(&rhs, &fvar) {
+            continue;
+        }
         let uses_in_expr = count_ident_occurrences(&v.clean, site.inner_lo, site.inner_hi, &fvar);
         if uses_in_expr == 0 {
             continue;
         }
-        // Total occurrences in body = 1 (decl) + 1 (assign) + uses_in_expr.
+        fvar_candidates
+            .entry(fvar)
+            .or_default()
+            .push((site.stmt_idx, prev_idx, rhs, uses_in_expr));
+    }
+
+    let mut inline_map: BTreeMap<usize, (usize, String, String)> = BTreeMap::new();
+    let mut dead_float_decls: BTreeSet<usize> = BTreeSet::new();
+    for (fvar, pairs) in fvar_candidates {
+        // Total occurrences in body = 1 (decl) + sum(1 (assign) + uses_in_expr).
+        let accounted: usize = 1 + pairs.iter().map(|(_, _, _, u)| 1 + *u).sum::<usize>();
         let total_uses = count_ident_occurrences(&v.clean, body_start, body_end, &fvar);
-        if total_uses == 2 + uses_in_expr {
-            inline_map.insert(site.stmt_idx, (prev_idx, fvar.clone(), rhs));
+        if total_uses == accounted {
+            for (site_stmt_idx, prev_idx, rhs, _) in pairs {
+                inline_map.insert(site_stmt_idx, (prev_idx, fvar.clone(), rhs));
+            }
             if let Some(d) = float_decls.iter().find(|d| d.name == fvar) {
                 dead_float_decls.insert(d.stmt_idx);
             }
@@ -728,11 +810,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
 
     if !inline_map.is_empty() {
         let mut edits2 = proto_edits;
-        edits2.push((
-            body_start,
-            body_start,
-            cs(&format!("\n{}s32 {};", decl_indent, TEMP_NAME)),
-        ));
+        let first_dead = dead_float_decls.iter().next().copied();
+        if first_dead.is_none() {
+            edits2.push((
+                insert_pos,
+                insert_pos,
+                cs(&format!("\n{}s32 {};", decl_indent, TEMP_NAME)),
+            ));
+        }
         for &decl_idx in &dead_float_decls {
             let st = &stmts[decl_idx];
             let remove_end = if st.semi + 1 < body_end && source[st.semi + 1] == '\n' {
@@ -740,7 +825,21 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             } else {
                 st.semi + 1
             };
-            edits2.push((st.line_start, remove_end, vec![]));
+            if Some(decl_idx) == first_dead {
+                let indent = stmt_indent(source, st);
+                let suffix = if st.semi + 1 < body_end && source[st.semi + 1] == '\n' {
+                    "\n"
+                } else {
+                    ""
+                };
+                edits2.push((
+                    st.line_start,
+                    remove_end,
+                    cs(&format!("{}s32 {};{}", indent, TEMP_NAME, suffix)),
+                ));
+            } else {
+                edits2.push((st.line_start, remove_end, vec![]));
+            }
         }
         for site in &sites {
             let st = &stmts[site.stmt_idx];
@@ -846,5 +945,64 @@ mod tests {
              }\n",
         );
         assert!(variants(&src, &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn handles_typed_prototypes_and_reused_float_temp() {
+        let src = cs(
+            "s32 set_font(s32);\n\
+             s32 set_rgba(s32, s32, s32, s32);\n\
+             s32 draw_text(s32, s32, s32 *);\n\
+             s32 measure_text(s32 *, s32, s32);\n\
+             void f(void *arg0) {\n\
+                 s32 sp98[16];\n\
+                 f32 t;\n\
+                 set_font(2);\n\
+                 set_rgba(0, 0xFF, 0, (s32)(*(f32 *)((s8 *)arg0 + 0xB4) * 255.0f) & 0xFF);\n\
+                 draw_text(measure_text(arg0, 0, 10), 10, arg0);\n\
+                 t = *(f32 *)((s8 *)arg0 + 0xB4);\n\
+                 set_rgba(0, 0xFF, 0, (s32)(t * t * 255.0f) & 0xFF);\n\
+                 t = *(f32 *)((s8 *)arg0 + 0xB4);\n\
+                 set_rgba(0, 0xFF, 0, (s32)(t * t * 255.0f) & 0xFF);\n\
+             }\n",
+        );
+        let res = variants(&src, &cs("f"));
+        assert_eq!(res.len(), 2);
+        assert_eq!(s(&res[0].0), FAMILY);
+        assert_eq!(s(&res[1].0), FAMILY_INLINE);
+
+        let v1 = s(&res[0].1);
+        assert!(v1.contains("void set_font(s32);"));
+        assert!(v1.contains("void set_rgba(s32, s32, s32, u8);"));
+        assert!(v1.contains("void draw_text(s32, s32, s32 *);"));
+        assert!(v1.contains("s32 measure_text(s32 *, s32, s32);"));
+        assert!(v1.contains("set_rgba(0, 0xFF, 0, __repair_farg);"));
+        assert!(v1.find("s32 sp98[16];").unwrap() < v1.find("s32 __repair_farg;").unwrap());
+
+        let v2 = s(&res[1].1);
+        assert!(!v2.contains("f32 t;"));
+        assert!(!v2.contains("t ="));
+        assert!(v2.find("s32 sp98[16];").unwrap() < v2.find("s32 __repair_farg;").unwrap());
+        assert_eq!(
+            v2.matches("__repair_farg = *(f32 *)((s8 *)arg0 + 0xB4) * *(f32 *)((s8 *)arg0 + 0xB4) * 255.0f;").count(),
+            2
+        );
+    }
+
+    #[test]
+    fn does_not_inline_float_temp_used_elsewhere() {
+        let src = cs(
+            "s32 set_rgba(s32, s32, s32, s32);\n\
+             s32 use_f(f32);\n\
+             void f(void *arg0) {\n\
+                 f32 t;\n\
+                 t = *(f32 *)((s8 *)arg0 + 0xB4);\n\
+                 set_rgba(0, 0xFF, 0, (s32)(t * t * 255.0f) & 0xFF);\n\
+                 use_f(t);\n\
+             }\n",
+        );
+        let res = variants(&src, &cs("f"));
+        assert_eq!(res.len(), 1);
+        assert_eq!(s(&res[0].0), FAMILY);
     }
 }
