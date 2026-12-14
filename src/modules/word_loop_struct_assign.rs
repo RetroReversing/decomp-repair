@@ -61,7 +61,14 @@ fn word_access(s: &str) -> Option<(String, i64)> {
         r"\A\(?\s*\*\s*\(\s*(?:s32|u32|int|M2C_UNK)\s*\*\s*\)\s*\(\s*\(\s*(?:s8|u8|char)\s*\*\s*\)\s*({ID})\s*\+\s*({NUM})\s*\)\s*\)?\Z"
     ));
     let t = cs(s.trim());
-    let m = r.search(&t, 0)?;
+    if let Some(m) = r.search(&t, 0) {
+        return Some((text(group(&t, &m, 1)), num(&text(group(&t, &m, 2)))?));
+    }
+    // m2c's macro spelling, `M2C_FIELD(P, const s32 *, OFF)` included (a saved best typed the loads `const`).
+    let field = re(&format!(
+        r"\A\(?\s*M2C_FIELD\(\s*({ID})\s*,\s*(?:const\s+)?(?:s32|u32|int|M2C_UNK)\s*\*\s*,\s*({NUM})\s*\)\s*\)?\Z"
+    ));
+    let m = field.search(&t, 0)?;
     Some((text(group(&t, &m, 1)), num(&text(group(&t, &m, 2)))?))
 }
 
@@ -130,16 +137,45 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else { return vec![] };
     let t = &part.clean;
     let tail = re_m(&format!(
-        r"^[ \t]*if\s*\(\s*({ID})\s*!=\s*\(?\s*({ID})\s*\+\s*({NUM})\s*\)?\s*\)\s*(?:\{{\s*)?goto\s+({ID})\s*;\s*(?:\}})?[ \t]*\n"
+        r"^[ \t]*if\s*\(\s*({ID})\s*!=\s*\(?\s*({ID})(?:\s*\+\s*({NUM}))?\s*\)?\s*\)\s*(?:\{{\s*)?goto\s+({ID})\s*;\s*(?:\}})?[ \t]*\n"
     ));
     let mut out = vec![];
     for m in finditer(&tail, t, part.opening, part.end) {
-        let (cursor, base, label) = (text(group(t, &m, 1)), text(group(t, &m, 2)), text(group(t, &m, 4)));
-        let Some(end_off) = num(&text(group(t, &m, 3))) else { continue };
+        let (cursor, mut base, label) = (text(group(t, &m, 1)), text(group(t, &m, 2)), text(group(t, &m, 4)));
         let (tail_start, tail_end) = (m[0].unwrap(), m[1].unwrap());
         let head = re_m(&format!(r"^[ \t]*{label}\s*:[ \t]*\n?"));
         let Some(h) = finditer(&head, t, part.opening, tail_start).pop() else { continue };
         let (label_start, body_start) = (h[0].unwrap(), h[1].unwrap());
+        // The bound written inline (`base + N`) or held in a local set once before the loop (`end = base + N;`, m2c's
+        // `temp_a2 = var_a0 + 0x30;`), which goes with the loop when nothing else reads it.
+        let mut bound_line: Option<(usize, usize)> = None;
+        let end_off = match m[6] {
+            Some(_) => match num(&text(group(t, &m, 3))) {
+                Some(v) => v,
+                None => continue,
+            },
+            None => {
+                let set = re_m(&format!(r"^[ \t]*{base}\s*=\s*({ID})\s*\+\s*({NUM})\s*;[ \t]*\n"));
+                let sets = finditer(&set, t, part.opening, part.end);
+                let [b] = sets.as_slice() else { continue };
+                if b[1].unwrap() > label_start {
+                    continue;
+                }
+                let Some(v) = num(&text(group(t, b, 2))) else { continue };
+                let rest: Vec<char> = t[part.opening..b[0].unwrap()].iter().chain(&t[b[1].unwrap()..tail_start]).chain(&t[tail_end..part.end]).copied().collect();
+                let reads = rest.iter().collect::<String>().matches(base.as_str()).count();
+                // read only in its declaration (or nowhere else): the bound line can go with the loop
+                if reads <= 1 {
+                    bound_line = Some((b[0].unwrap(), b[1].unwrap()));
+                }
+                let between = text(&t[b[1].unwrap()..label_start]);
+                base = text(group(t, b, 1));
+                if base == cursor && re(&format!(r"\b{cursor}\s*(?:[-+*/|&^]?=[^=]|\+\+|--)")).search(&cs(&between), 0).is_some() {
+                    continue;
+                }
+                v
+            }
+        };
         let Some((copies, bumps)) = analyse(&text(&t[body_start..tail_start])) else { continue };
         let Some(first) = copies.first() else { continue };
         let (dst, src) = (first.dst.clone(), first.src.clone());
@@ -159,17 +195,22 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             continue;
         }
         // The compared cursor started at `base + c` (or `base`): the whole copy is `end_off - c` bytes.
-        let init = re_m(&format!(r"^[ \t]*{cursor}\s*=\s*({ID})(?:\s*\+\s*({NUM}))?\s*;[ \t]*\n"));
-        let Some(i) = finditer(&init, t, part.opening, label_start).pop() else { continue };
-        if text(group(t, &i, 1)) != base {
-            continue;
-        }
-        let from = match i[4] {
-            Some(_) => match num(&text(group(t, &i, 2))) {
-                Some(v) => v,
-                None => continue,
-            },
-            None => 0,
+        let from = if base == cursor {
+            // the bound was taken from the cursor itself, so the copy starts where the cursor stood then
+            0
+        } else {
+            let init = re_m(&format!(r"^[ \t]*{cursor}\s*=\s*({ID})(?:\s*\+\s*({NUM}))?\s*;[ \t]*\n"));
+            let Some(i) = finditer(&init, t, part.opening, label_start).pop() else { continue };
+            if text(group(t, &i, 1)) != base {
+                continue;
+            }
+            match i[4] {
+                Some(_) => match num(&text(group(t, &i, 2))) {
+                    Some(v) => v,
+                    None => continue,
+                },
+                None => 0,
+            }
         };
         let total = end_off - from;
         if total <= 0 || total % step != 0 || total < 8 {
@@ -186,6 +227,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
         }
         let mut edits = vec![(label_start, tail_end, cs(&line))];
+        if let Some((a, b)) = bound_line {
+            edits.push((a, b, vec![]));
+        }
         if !mentions(t, &block) {
             let at = source.iter().position(|_| true).map_or(0, |_| super::csource::find(source, name).map_or(0, |s| s.0));
             edits.push((at, at, cs(&format!("typedef struct {{ s32 v[{words}]; }} {block};\n"))));
@@ -195,8 +239,48 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         if cand != source {
             out.push((cs(FAMILY), cand));
         }
+        // The combined child: a `(void)` function whose copy source is never set (m2c's `var_a0 = var_a0;`, or no
+        // assignment at all) read the caller's pointer in `$a0`: that cursor is the parameter. Alone the struct
+        // assignment copies from garbage and the parameter alone leaves the loop; together they are the program.
+        if let Some(c) = parameter_child(source, t, &part, &src, label_start, &edits) {
+            out.push((cs(FAMILY), c));
+        }
     }
     out
+}
+
+/// The struct assignment's edits plus the source cursor made the function's only parameter: its declaration and any
+/// self-assignment go. Only for a `(void)` function whose body never sets the cursor from anything else before the loop.
+fn parameter_child(source: &[char], t: &[char], part: &super::integer_repair_support::View, src: &str, label_start: usize, edits: &[(usize, usize, Vec<char>)]) -> Option<Vec<char>> {
+    let header = &t[..part.opening];
+    let void = re(r"\(\s*void\s*\)\s*\{?\s*\Z");
+    let paren = header.iter().rposition(|c| *c == '(')?;
+    void.search(&header[paren..].iter().chain(std::iter::once(&'{')).copied().collect::<Vec<char>>(), 0)?;
+    let decl = re_m(&format!(r"^[ \t]*((?:const\s+)?{ID}\s*\*+)\s*{src}\s*;[ \t]*\n"));
+    let ds = finditer(&decl, t, part.opening, label_start);
+    let [d] = ds.as_slice() else { return None };
+    let ty = text(group(t, d, 1)).split_whitespace().collect::<Vec<_>>().join(" ");
+    let selfset = re_m(&format!(r"^[ \t]*{src}\s*=\s*{src}\s*;[ \t]*\n"));
+    let selfs = finditer(&selfset, t, part.opening, label_start);
+    // any other write of the cursor before the loop means it has a value of its own
+    let before: String = t[d[1].unwrap()..label_start].iter().collect();
+    if writes_count(&before, src) != selfs.len() {
+        return None;
+    }
+    let close = paren + header[paren..].iter().position(|c| *c == ')')?;
+    let mut all = edits.to_vec();
+    all.push((paren + 1, close, cs(&format!("{}{src}", ty.trim_end()))));
+    all.push((d[0].unwrap(), d[1].unwrap(), vec![]));
+    for m in &selfs {
+        all.push((m[0].unwrap(), m[1].unwrap(), vec![]));
+    }
+    let cand = edit(source, &all);
+    (cand != source).then_some(cand)
+}
+
+fn writes_count(text_: &str, name: &str) -> usize {
+    let w = re(&format!(r"\b{name}\s*(?:[-+*/|&^]?=[^=]|\+\+|--)|(?:\+\+|--)\s*{name}\b"));
+    finditer(&w, &cs(text_), 0, text_.chars().count()).len()
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -242,6 +326,33 @@ mod tests {
     fn offset_start_counts_the_bytes_from_it() {
         let src = LABEL_FORM.replace("a = D_80001000;", "a = D_80001000 + 0x14;").replace("D_80001000 + 0x40", "D_80001000 + 0x54");
         assert!(run(&src)[0].contains("Block16_s32"));
+    }
+
+    /// A KMC/SN draft (func_80051188 shape): `M2C_FIELD` words typed `const`, the bound held in a local taken from the
+    /// cursor itself, fences inside the label block, and a `(void)` function whose source cursor is never set.
+    const FENCED_FORM: &str = "extern s32 D_8009DB1C;\nextern u32 D_8009DB20;\n\nvoid f(void) {\n    void *temp_a2;\n    void *var_a0;\n    void *var_v0;\n\n    if (D_8009DB20 < 0x1C2U) {\n        var_a0 = var_a0;\n        temp_a2 = var_a0 + 0x30;\n        if (M2C_FIELD(var_a0, const s32 *, 0x10) != 0) {\n            var_v0 = (D_8009DB20 * 0x30) + D_8009DB1C;\n            __repair_rows: {\n                do { do { M2C_FIELD(var_v0, s32 *, 0) = (s32) M2C_FIELD(var_a0, const s32 *, 0);\n                M2C_FIELD(var_v0, s32 *, 4) = (s32) M2C_FIELD(var_a0, const s32 *, 4);\n                M2C_FIELD(var_v0, s32 *, 8) = (s32) M2C_FIELD(var_a0, const s32 *, 8);\n                M2C_FIELD(var_v0, s32 *, 0xC) = (s32) M2C_FIELD(var_a0, const s32 *, 0xC); } while (0); } while (0);\n                var_a0 += 0x10;\n                var_v0 += 0x10;\n            }\nif (var_a0 != temp_a2) goto __repair_rows;\n            D_8009DB20 += 1;\n        }\n    }\n}\n";
+
+    #[test]
+    fn a_bound_in_a_local_and_field_macros_become_a_struct_assignment() {
+        let out = run(FENCED_FORM);
+        assert_eq!(out.len(), 2);
+        assert!(out[0].contains("typedef struct { s32 v[12]; } Block12_s32;"));
+        assert!(out[0].contains("*(Block12_s32 *) var_v0 = *(Block12_s32 *) var_a0;"));
+        assert!(!out[0].contains("goto __repair_rows"));
+        assert!(!out[0].contains("temp_a2 = "));
+        assert!(out[0].contains("void f(void)"));
+    }
+
+    #[test]
+    fn an_unset_source_cursor_of_a_void_function_becomes_its_parameter() {
+        let out = run(FENCED_FORM);
+        assert!(out[1].contains("void f(void *var_a0) {"));
+        assert!(!out[1].contains("var_a0 = var_a0;"));
+        assert!(!out[1].contains("    void *var_a0;"));
+        assert!(out[1].contains("*(Block12_s32 *) var_v0 = *(Block12_s32 *) var_a0;"));
+        // a cursor with a value of its own keeps the signature
+        let set = FENCED_FORM.replace("var_a0 = var_a0;", "var_a0 = (void *) D_8009DB1C;");
+        assert_eq!(run(&set).len(), 1);
     }
 
     #[test]
