@@ -1,10 +1,11 @@
 //! Hold each negated depth in the same signed word until its vertex payload
-//! has been written. The cursor still advances once per vertex.
+//! has been written in a triangle or quad run. The cursor still advances once per vertex.
 use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, locals_for, view, IDENT};
 use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
+use std::collections::BTreeMap;
 
 const FAMILY: &str = "stage_repeated_vertex_depth_stores";
 const TEMP: &str = "nativeVertexZ";
@@ -81,7 +82,6 @@ pub fn variants(
         || re_m(r"^[ \t]*#[ \t]*include\b")
             .search(&context, 0)
             .is_some()
-        || re(&format!(r"\b{TEMP}\b")).search(clean, 0).is_some()
         || macro_named(&cs(TEMP))
         || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:s16|u16|s32)\s*;")
             .search(&context, 0)
@@ -96,6 +96,7 @@ pub fn variants(
     }
 
     let locals = locals_for(&part);
+    let carrier = cs(TEMP);
     let mut proposals = Vec::new();
     for cursor in texture_cursors(source, clean, &header, part.opening, part.end) {
         let tex = format!(r"[ \t]*{cursor}->[st] = (?:\(s16\) )?{IDENT};\r?\n");
@@ -161,10 +162,10 @@ pub fn variants(
                 || color_text.contains("--")
                 || color_text.matches(&format!("{cursor}->rg")).count() != 1
                 || color_text.matches(&format!("{cursor}->ba")).count() != 1
-                || name_use
-                    .find_all(&clean[start..end])
-                    .iter()
-                    .any(|token| macro_named(group(&clean[start..end], token, 1)))
+                || name_use.find_all(&clean[start..end]).iter().any(|token| {
+                    let id = group(&clean[start..end], token, 1);
+                    id == carrier.as_slice() || macro_named(id)
+                })
                 || texture.len() != 2
                 || group(&tex_lines, &texture[0], 1) == group(&tex_lines, &texture[1], 1)
                 || texture.iter().any(|site| {
@@ -221,9 +222,12 @@ pub fn variants(
                 ],
             });
         }
-        let mut groups = Vec::new();
+        let mut groups: BTreeMap<usize, Vec<Vec<Edit>>> = BTreeMap::new();
         for run in sites.chunk_by(|a, b| a.end == b.start) {
-            let [first, _, _, last] = run else { continue };
+            let (first, last) = match run {
+                [first, _, last] | [first, _, _, last] => (first, last),
+                _ => continue,
+            };
             let (indent, newline) = (&first.indent, first.newline);
             let mut edits = vec![
                 (
@@ -234,18 +238,19 @@ pub fn variants(
                 (last.end, last.end, cs(&format!("{indent}}}{newline}"))),
             ];
             edits.extend(run.iter().flat_map(|vertex| vertex.edits.iter().cloned()));
-            groups.push(edits);
+            groups.entry(run.len()).or_default().push(edits);
         }
-        if groups.len() > 1 {
-            let together: Vec<_> = groups.iter().flatten().cloned().collect();
-            proposals.push((cs(FAMILY), edit(source, &together)));
+        for runs in groups.into_values() {
+            if runs.len() > 1 {
+                let together: Vec<_> = runs.iter().flatten().cloned().collect();
+                proposals.push((cs(FAMILY), edit(source, &together)));
+            }
+            proposals.extend(
+                runs.into_iter()
+                    .take(8)
+                    .map(|edits| (cs(FAMILY), edit(source, &edits))),
+            );
         }
-        proposals.extend(
-            groups
-                .into_iter()
-                .take(8)
-                .map(|edits| (cs(FAMILY), edit(source, &edits))),
-        );
     }
     proposals
 }
@@ -324,14 +329,38 @@ out++;
     }
 
     #[test]
+    fn stages_a_triangle_with_an_earlier_separately_scoped_carrier() {
+        let prefix = "void f(void) {\ns16 coordS;\ns16 coordT;\ns32 high, low, blue, alpha;\n{\ns32 nativeVertexZ;\nuse_depth(nativeVertexZ);\n}\n";
+        let src = format!("{prefix}{}{close}", VERTEX.repeat(3), close = "}\n");
+        let vertex = VERTEX
+            .replace(
+                "out->z = (s16) -(s16) (u16) screen->z;",
+                "nativeVertexZ = -(s32) (u16) screen->z;",
+            )
+            .replace("out++;", "out->z = (s16) (nativeVertexZ);\nout++;");
+        let expected = format!(
+            "{prefix}{{\ns32 nativeVertexZ;\n{}{close}",
+            vertex.repeat(3),
+            close = "}\n}\n"
+        );
+        assert_eq!(
+            variants(&cs(&src), &cs("f"), &cs(HEADER)),
+            [(cs(FAMILY), cs(&expected))]
+        );
+
+        let reads_existing = src.replace("packed + alpha", "packed + nativeVertexZ");
+        assert!(variants(&cs(&reads_existing), &cs("f"), &cs(HEADER)).is_empty());
+    }
+
+    #[test]
     fn leaves_observable_or_noncontiguous_writes_alone() {
         let src = fixture();
         for invalid in [
-            src.replacen("packed + alpha", "packed + read_alpha()", 1),
-            src.replacen("packed + alpha", "packed + (read_alpha)()", 1),
-            src.replacen("out++;", "out++;\nobserve(out);", 1),
-            src.replacen("out->t = (s16) coordT;", "out->s = (s16) coordT;", 1),
-            src.replacen("out->ba = ", "out->rg = ", 1),
+            src.replace("packed + alpha", "packed + read_alpha()"),
+            src.replace("packed + alpha", "packed + (read_alpha)()"),
+            src.replace("out++;", "out++;\nobserve(out);"),
+            src.replace("out->t = (s16) coordT;", "out->s = (s16) coordT;"),
+            src.replace("out->ba = ", "out->rg = "),
         ] {
             assert!(variants(&cs(&invalid), &cs("f"), &cs(HEADER)).is_empty());
         }
