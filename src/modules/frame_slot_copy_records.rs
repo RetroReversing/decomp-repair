@@ -17,6 +17,9 @@
 //! slot is declared `s32 spXX[2];` in ascending offset order (GCC lays locals out in declaration order). The call's
 //! prototype must be in the source (its argument count). Byte-identical on that function (625 -> 0); a hypothesis
 //! about the original (records of which only the first word is used), not a controlled study.
+//!
+//! A slot may also hold a parameter plus a constant (`addiu $a0, $a0, 8; sw $a0, 0x38($sp)`), written `(s32)arg0 + 0x8`:
+//! a look-alike's saved best (scalars behind m2c's addressable-parameter scaffolding) went 525 -> 0 in one child.
 use super::integer_repair_support::{edit, view};
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeSet, HashMap};
@@ -56,7 +59,9 @@ fn instructions(asm: &str) -> Vec<(String, Vec<String>)> {
             line.replace_range(a..b + 2, " ");
         }
         let line = line.split('#').next().unwrap_or("").split("//").next().unwrap_or("").trim().to_string();
-        if line.is_empty() || line.ends_with(':') || line.starts_with('.') || line.starts_with("glabel") || line.starts_with("endlabel") {
+        if line.is_empty() || line.ends_with(':') || line.starts_with('.') || line.starts_with("glabel") || line.starts_with("endlabel")
+            || line.starts_with("nonmatching") || line.starts_with("dlabel") || line.starts_with("jlabel")
+        {
             continue;
         }
         let mut words = line.splitn(2, char::is_whitespace);
@@ -206,6 +211,17 @@ fn read_body(ins: &[(String, Vec<String>)], params: &[String], clean: &str, befo
                 slots.insert(o);
                 read.insert(o);
                 regs.insert(reg(&a[0]), format!("sp{o:X}"));
+            }
+            // A parameter plus a constant (`addiu $a0, $a0, 8` stored to a slot): the word `(s32)p + 0x8`,
+            // whatever the parameter's type.
+            "addiu" if a.len() == 3 => {
+                let p = regs.get(&reg(&a[1]))?.clone();
+                if !p.chars().all(ident_char) {
+                    return None;
+                }
+                let n = number(&a[2])?;
+                let value = if n < 0 { format!("(s32){p} - {:#X}", -n) } else { format!("(s32){p} + {n:#X}") };
+                regs.insert(reg(&a[0]), value);
             }
             "sw" if a.len() == 2 => {
                 let r = reg(&a[0]);
@@ -420,5 +436,23 @@ sw         $v0, 0x20($sp)\nsw         $v1, 0x10($sp)\njr         $ra\naddiu     
         assert!(variants(&cs(src), &cs("f"), &cs(live)).is_empty());
         let saved = ASM.replace("sw         $a1, 0x18($sp)\n", "sw $s0, 0x18($sp)\n");
         assert!(variants(&cs(DRAFT), &cs("func_800224D8"), &cs(&saved)).is_empty());
+    }
+    #[test]
+    fn reads_a_parameter_plus_constant_slot() {
+        // A look-alike whose fourth slot holds `arg0 + 8` (`addiu $a0, $a0, 8; sw $a0, 0x38($sp)`), from a saved
+        // best that wrote the slots as scalars behind m2c's addressable-parameter scaffolding (525 -> 0).
+        let saved = "M2C_UNK func_8001C210(s32, s32 *);\n\nvoid func_80022494(s32 arg0, s32 arg1_in) {\n  s32 arg1;\n\
+    s32 sp18;\n    s32 sp20;\n    s32 sp28;\n    s32 sp30;\n    s32 sp38[2];\n  (void)&arg1;\n  arg1 = arg1_in;\n\n\
+    sp38[0] = arg0 + 8;\n    sp18 = arg1;\n    arg1 = sp18;\n    sp30 = arg1;\n    sp28 = arg1;\n\
+    func_8001C210(arg1, sp38);\n    sp20 = sp28;\n}\n";
+        let asm = "nonmatching func_80022494, 0x44\n\nglabel func_80022494\naddiu $sp, $sp, -0x48\naddiu $a0, $a0, 0x8\nsw $a0, 0x38($sp)\naddu $a0, $a1, $zero\n\
+sw $a1, 0x18($sp)\nsw $a1, 0x30($sp)\nsw $a1, 0x28($sp)\nsw $ra, 0x40($sp)\njal func_8001C210\naddiu $a1, $sp, 0x38\n\
+lw $v0, 0x28($sp)\nlw $v1, 0x18($sp)\nlw $ra, 0x40($sp)\nsw $v0, 0x20($sp)\nsw $v1, 0x10($sp)\njr $ra\naddiu $sp, $sp, 0x48\nendlabel func_80022494\n";
+        let v = variants(&cs(saved), &cs("func_80022494"), &cs(asm));
+        assert_eq!(v.len(), 1);
+        let t = st(&v[0].1);
+        assert!(t.contains("void func_80022494(s32 arg0, s32 arg1) {"), "{t}");
+        assert!(t.contains("    sp38[0] = (s32)arg0 + 0x8;\n    sp18[0] = arg1;\n"), "{t}");
+        assert!(t.ends_with("    func_8001C210(arg1, sp38);\n    sp20[0] = sp28[0];\n    sp10[0] = sp18[0];\n}\n"), "{t}");
     }
 }
