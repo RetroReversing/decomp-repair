@@ -96,6 +96,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         if !memory || dest.contains(' ') && !dest.starts_with('*') {
             continue;
         }
+        // a destination through the local itself (`t->next = t;`, `*t = t;`) has a use on the store line: rereading
+        // it would read through the old value, and the rewrite below walks the later uses from the line's end.
+        if !mentions(dest, &local).is_empty() || uses[2..].iter().any(|&u| u < s1) {
+            continue;
+        }
         // nothing between the load and the store may mention the destination's base
         let base: String = dest.trim_start_matches(['*', '(']).chars().take_while(|c| ok(*c)).collect();
         if base.is_empty() || !mentions(&text[a1..s0], &base).is_empty() {
@@ -168,5 +173,12 @@ mod tests {
         assert!(one("s32 f(u32 *arg0) {\n  u32 t;\n  t = R[0];\n  x = t;\n  p(t);\n  return 0;\n}\n").is_empty());
         assert!(one("s32 f(u32 *arg0) {\n  s32 i;\n  u32 t;\n  t = R[i];\n  i = 0;\n  *arg0 = t;\n  p(t);\n  return 0;\n}\n").is_empty());
         assert!(one("s32 f(u32 *arg0) {\n  u32 t;\n  t = R[0];\n  arg0 = q;\n  *arg0 = t;\n  p(t);\n  return 0;\n}\n").is_empty());
+    }
+
+    #[test]
+    fn declines_a_store_through_the_local_itself() {
+        // used to panic: the store line's own second use came before the line's end ("byte range starts at .. but ends at ..")
+        assert!(one("s32 f(u32 *arg0) {\n  u32 *t;\n  t = R[0];\n  *t = t;\n  p(t);\n  return 0;\n}\n").is_empty());
+        assert!(one("s32 f(u32 *arg0) {\n  N *t;\n  t = R[0];\n  t->next = t;\n  p(t);\n  return 0;\n}\n").is_empty());
     }
 }
