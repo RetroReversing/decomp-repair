@@ -1,5 +1,6 @@
 //! Reuse the signed word that carries consecutive fixed-point shade results.
-//! Each result is copied and clamped before the next product is evaluated.
+//! Each result is clamped and copied before the next product is evaluated,
+//! with the comparison either before or after the narrowing assignment.
 use super::case_temporary_repairs::{depth_at, mentions};
 use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, locals_for, refs, view, view_cached, Decl, IDENT};
@@ -34,12 +35,18 @@ const CLAMP_SELECT: &str = concat!(
     r"[ \t]*\?[ \t]*(?:0xFF|255)[ \t]*:[ \t]*\(u16\)[ \t]*(\1);",
 );
 
+const CLAMP_BEFORE_NARROW: &str = concat!(
+    r"[ \t]*if[ \t]*\([ \t]*(?:\(s16\)[ \t]*)?(\1)[ \t]*>=[ \t]*(?:0x100|256)[ \t]*\)[ \t]*\{[ \t]*\r?\n",
+    r"[ \t]*(\1)[ \t]*=[ \t]*(?:0xFF|255);[ \t]*\r?\n[ \t]*\}[ \t]*\r?\n",
+    r"[ \t]*\2[ \t]*=[ \t]*\(u16\)[ \t]*(\1);",
+);
+
 #[derive(Clone)]
 struct Stage {
     start: usize,
     end: usize,
     scale: (usize, usize),
-    name_uses: [(usize, usize); 3],
+    name_uses: Vec<(usize, usize)>,
 }
 
 fn stages(part: &super::integer_repair_support::View) -> Vec<Stage> {
@@ -47,7 +54,11 @@ fn stages(part: &super::integer_repair_support::View) -> Vec<Stage> {
         let mut out = vec![];
         let offset = part.opening + 1;
         let body = part.body();
-        for clamp in [CLAMP_IF, CLAMP_SELECT] {
+        for (clamp, use_groups) in [
+            (CLAMP_IF, 4..=5),
+            (CLAMP_SELECT, 4..=5),
+            (CLAMP_BEFORE_NARROW, 4..=6),
+        ] {
             let pattern = format!("{RESULT}{clamp}").replace("{id}", IDENT);
             for hit in re_m(&pattern).find_all(body) {
                 let (start, end) = span(&hit, 0);
@@ -59,7 +70,10 @@ fn stages(part: &super::integer_repair_support::View) -> Vec<Stage> {
                     start: offset + start,
                     end: offset + end,
                     scale: absolute(3),
-                    name_uses: [1, 4, 5].map(absolute),
+                    name_uses: std::iter::once(1)
+                        .chain(use_groups.clone())
+                        .map(absolute)
+                        .collect(),
                 });
             }
         }
@@ -229,6 +243,23 @@ mod tests {
             .replace("blueResult", "redResult");
         assert_eq!(
             variants(&cs(SOURCE), &cs("f"), &cs(HEADER)),
+            [(cs(FAMILY), cs(&expected))]
+        );
+    }
+
+    #[test]
+    fn shares_the_result_when_the_clamp_precedes_the_narrowing_copy() {
+        let source = SOURCE.replace(
+            "        red = (u16) redResult;\n        if (redResult >= 0x100) {\n            red = 0xFF;\n        }",
+            "        if (redResult >= 0x100) {\n            redResult = 0xFF;\n        }\n        red = (u16) redResult;",
+        );
+        let expected = source
+            .replace("    s32 greenResult;\n", "")
+            .replace("    s32 blueResult;\n", "")
+            .replace("greenResult", "redResult")
+            .replace("blueResult", "redResult");
+        assert_eq!(
+            variants(&cs(&source), &cs("f"), &cs(HEADER)),
             [(cs(FAMILY), cs(&expected))]
         );
     }
