@@ -67,7 +67,7 @@ fn f32_locals(part: &View) -> Vec<String> {
     let mut out = vec![];
     for m in finditer(&decl, body, 0, body.len()) {
         let name = st(group(body, &m, 1));
-        let addr_of = re(&format!(r"&\s*\b{}\b", regex_escape(&name)));
+        let addr_of = re(&format!(r"(?&)\s*\b{}\b", regex_escape(&name)));
         if addr_of.search(body, 0).is_some() {
             continue;
         }
