@@ -94,7 +94,7 @@ fn local_byte_member(part: &View, base: &[char], member: &[char], at: usize) -> 
     if end >= at
         || !scope.is_some_and(|open| open >= 0 && close(clean, open as usize, '{', '}').is_some_and(|end| at < end))
         || address_taken(part.body(), base)
-        || re(&format!(r"&\s*(?:\(\s*)*{base_name}\s*\.")).search(part.body(), 0).is_some()
+        || re(&format!(r"(?&)\s*(?:\(\s*)*{base_name}\s*\.")).search(part.body(), 0).is_some()
     {
         return false;
     }
