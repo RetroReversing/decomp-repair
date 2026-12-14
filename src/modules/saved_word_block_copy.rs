@@ -61,7 +61,11 @@ fn token_at(s: &str, start: usize) -> String {
 /// Every `*(s32 *) ((s8 *) BASE + K)` spelling of a word access, squashed, with its base and offset, in `s`.
 fn word_accesses(s: &str) -> Vec<(usize, usize, String, usize)> {
     let mut out = vec![];
-    for (pre, sep, post) in [("*((s32*)(((s8*)", ")+", "))"), ("M2C_FIELD(", ",s32*,", ")")] {
+    for (pre, sep, post) in [
+        ("*((s32*)(((s8*)", ")+", "))"),
+        ("*((s32*)(((char*)", ")+", "))"),
+        ("M2C_FIELD(", ",s32*,", ")"),
+    ] {
         let mut at = 0;
         while let Some(i) = s[at..].find(pre).map(|i| i + at) {
             at = i + 1;
@@ -197,7 +201,27 @@ fn rewrite(src: &str, name: &str) -> Option<Vec<String>> {
             break;
         }
     }
-    let (_save, dst, off) = kept?;
+    let (_save, kept_base, off) = kept?;
+    // The kept word may be read and stored through a copy of the destination (`s32 *m = var_a2;` in a block): the
+    // copy is the target's second pointer register (`move $a3, $a2`), so the children keep one.
+    let mut held = false;
+    let mut dst = kept_base.clone();
+    if !ps.contains(&dst) && !ps.iter().any(|p| sq.contains(&format!("{dst}={p};"))) {
+        let alias = format!("{dst}=");
+        let mut found = None;
+        for (i, _) in sq.match_indices(&alias) {
+            if i > 0 && is_ident_char(sq[..i].chars().last()?) {
+                continue;
+            }
+            let x = token_at(&sq, i + alias.len());
+            if !x.is_empty() && sq[i + alias.len() + x.len()..].starts_with(';') && x != dst {
+                found = Some(x);
+                break;
+            }
+        }
+        dst = found?;
+        held = true;
+    }
     if off % 4 != 0 {
         return None;
     }
@@ -234,23 +258,36 @@ fn rewrite(src: &str, name: &str) -> Option<Vec<String>> {
         if let Some(i) = sq.find(&head) {
             let rest = &sq[i + head.len()..];
             let rest = rest.strip_prefix('{').unwrap_or(rest);
-            let a = format!("{dst}=&");
-            if let Some(r) = rest.strip_prefix(&a) {
-                let sym = token_at(r, 0);
-                if !sym.is_empty() {
-                    setup.push(format!("  if ({dst} == {null})\n  {{\n    {dst} = &{sym};\n  }}"));
+            // `D = &X;`, or `D = X;` for an array symbol: keep the source's spelling.
+            for amp in ["&", ""] {
+                if let Some(r) = rest.strip_prefix(&format!("{dst}={amp}")) {
+                    let sym = token_at(r, 0);
+                    if !sym.is_empty() && r[sym.len()..].starts_with(';') {
+                        setup.push(format!("  if ({dst} == {null})\n  {{\n    {dst} = {amp}{sym};\n  }}"));
+                        break;
+                    }
                 }
             }
             break;
         }
     }
     let returns = sq.contains(&format!("return{dst};"));
-    let word = format!("*((s32 *) (((s8 *) {dst}) + {off}))");
+    let keep = "__repair_keep";
     let rec = format!("__repair_block{size}");
     let head_text = &src[..sig_start];
     let tail_text = &src[close + 1..];
     let mut out = vec![];
-    for vol in ["volatile s32", "s32"] {
+    // Children: (volatile save, through the destination), (plain, destination), then with a second pointer
+    // `__repair_keep = D;` carrying the save, the copy and the store back (offered always; required when the
+    // search's source already held one).
+    let kinds: Vec<(&str, bool)> = if held {
+        vec![("volatile s32", true), ("s32", true), ("volatile s32", false), ("s32", false)]
+    } else {
+        vec![("volatile s32", false), ("s32", false), ("volatile s32", true), ("s32", true)]
+    };
+    for (vol, via) in kinds {
+        let ptr = if via { keep } else { dst.as_str() };
+        let word = format!("*((s32 *) (((s8 *) {ptr}) + {off}))");
         let mut t = String::new();
         t.push_str(head_text);
         if !src.contains(&format!("}} {rec};")) {
@@ -262,12 +299,18 @@ fn rewrite(src: &str, name: &str) -> Option<Vec<String>> {
         if let Some(d) = &decl {
             t.push_str(&format!("  {d}\n"));
         }
+        if via {
+            t.push_str(&format!("  s8 *{keep};\n"));
+        }
         for s in &setup {
             t.push_str(s);
             t.push('\n');
         }
+        if via {
+            t.push_str(&format!("  {keep} = (s8 *) {dst};\n"));
+        }
         t.push_str(&format!("  __repair_saved = {word};\n"));
-        t.push_str(&format!("  *({rec} *) {dst} = *({rec} *) {from};\n"));
+        t.push_str(&format!("  *({rec} *) {ptr} = *({rec} *) {from};\n"));
         t.push_str(&format!("  {word} = __repair_saved;\n"));
         if returns {
             t.push_str(&format!("  return {dst};\n"));
@@ -344,7 +387,7 @@ s32 *func_800118B8(s32 arg0, s32 *arg1, s32 *arg2)
     #[test]
     fn volatile_saved_word_around_struct_copy() {
         let v = variants(&cs(SRC), &cs("func_800118B8"));
-        assert_eq!(v.len(), 2);
+        assert_eq!(v.len(), 4);
         let first: String = v[0].1.iter().collect();
         assert!(first.contains("typedef struct { s32 w[0x71]; } __repair_block452;"));
         assert!(first.contains("  volatile s32 __repair_saved;\n  s32 *var_a2;\n  var_a2 = arg2;\n  if (var_a2 == NULL)"));
@@ -362,5 +405,47 @@ s32 *func_800118B8(s32 arg0, s32 *arg1, s32 *arg2)
         let src = SRC.replace("  sp0 = *((s32 *) (((s8 *) var_a2) + 4));\n", "");
         assert!(variants(&cs(&src), &cs("func_800118B8")).is_empty());
         assert!(variants(&cs("void f(void) {\n    g();\n}\n"), &cs("f")).is_empty());
+    }
+
+    // A 25-instruction function (SN GCC 2.8.1) copying a 0xA0-byte record: m2c's `(char *)` casts, and the kept word
+    // read and stored back through a block's copy `m` of the destination, which the match keeps as `$a3`.
+    const HELD: &str = r#"extern char D_80089110[];
+s32 *func_80022B80(s32 arg0, void *arg1, s32 *arg2)
+{
+  s32 __repair_store_0;
+  volatile
+  s32 sp0;
+  s32 *var_a2;
+  char *var_v1;
+  s32 temp_a0;
+  void *var_a1;
+  s32 temp_copy;
+  var_a1 = arg1;
+  var_a2 = arg2;
+  if (var_a2 == NULL)
+  {
+    var_a2 = D_80089110;
+  }
+  temp_a0 = var_a1 + 0xA0;
+  { s32 *m = var_a2;
+  var_v1 = m;
+ do { sp0 = *((s32 *) (((char *) m) + 4)); loop_goto_1: {
+   unsigned long __repair_store_1; __repair_store_1 = (s32) (*((s32 *) (((char *) var_a1) + 4))); __repair_store_0 = (s32) (*((s32 *) (((char *) var_a1) + 0))); *((s32 *) (((char *) var_v1) + 0)) = __repair_store_0; __repair_store_0 = (s32) (*((s32 *) (((char *) var_a1) + 0xC))); *((s32 *) (((char *) var_v1) + 8)) = (s32) (*((s32 *) (((char *) var_a1) + 8))); *((s32 *) (((char *) var_v1) + 4)) = __repair_store_1; *((s32 *) (((char *) var_v1) + 0xC)) = __repair_store_0; do { var_a1 += 0x10; var_v1 += 0x10; } while (0); } if (var_a1 != temp_a0) { goto loop_goto_1; } } while (0);
+  *((s32 *) (((char *) m) + 4)) = sp0;
+  }
+  return var_a2;
+}
+"#;
+
+    #[test]
+    fn kept_word_through_a_held_copy_of_the_destination() {
+        let v = variants(&cs(HELD), &cs("func_80022B80"));
+        assert_eq!(v.len(), 4);
+        let first: String = v[0].1.iter().collect();
+        assert!(first.contains("typedef struct { s32 w[0x28]; } __repair_block160;"));
+        assert!(first.contains("  volatile s32 __repair_saved;\n  s32 *var_a2;\n  s8 *__repair_keep;\n  var_a2 = arg2;\n  if (var_a2 == NULL)"));
+        assert!(first.contains("  __repair_keep = (s8 *) var_a2;\n  __repair_saved = *((s32 *) (((s8 *) __repair_keep) + 4));\n  *(__repair_block160 *) __repair_keep = *(__repair_block160 *) arg1;\n  *((s32 *) (((s8 *) __repair_keep) + 4)) = __repair_saved;\n  return var_a2;\n}"));
+        let third: String = v[2].1.iter().collect();
+        assert!(!third.contains("__repair_keep"));
     }
 }
