@@ -1,7 +1,7 @@
 //! Hold each negated depth in the same signed word until its vertex payload
 //! has been written in a triangle or quad run. The cursor still advances once per vertex.
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, locals_for, view, IDENT};
+use super::integer_repair_support::{edit, locals_for, refs, view, Decl, View, IDENT};
 use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
@@ -55,6 +55,83 @@ fn screen_pointer(context: &[char], input: &str, output: &str) -> bool {
     ))
     .search(context, 0)
     .is_some()
+}
+
+// Reuse is safe when every existing read follows its own capture, within
+// a straight-line vertex payload, and the local cannot escape.
+fn confined_depth_pairs(part: &View, cursor: &str, decl: &Decl) -> Vec<(usize, usize)> {
+    let name = text(decl.name(part));
+    if !contains(part.body(), &format!("{name} = (s16) -(s16) (u16)"))
+        && !contains(part.body(), &format!("{name} = -(s32) (u16)"))
+    {
+        return vec![];
+    }
+    let payload = format!(
+        r"[ \t]*(?:do \{{|\}} while \(0\);|{cursor}->(?:[st]|rg|ba) = [^;{{}}\r\n]+;)\r?\n"
+    );
+    let pair = re_m(&format!(
+        concat!(
+            r"^[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) ({id})->y;\r?\n",
+            r"(?:{payload}){{0,16}}",
+            r"[ \t]*({name}) = (?:\(s16\) -\(s16\)|-\(s32\)) \(u16\) \1->z;\r?\n",
+            r"(?:{payload}){{0,16}}",
+            r"[ \t]*{cursor}->z = (?:({name})|\(s16\) \(({name})\));\r?\n",
+            r"(?:{payload}){{0,16}}[ \t]*{cursor}\+\+;\r?\n",
+        ),
+        name = name,
+        cursor = cursor,
+        id = IDENT,
+        payload = payload,
+    ));
+    let sites = finditer(&pair, &part.clean, part.opening + 1, part.end);
+    let references = refs(part, decl);
+    if sites.is_empty()
+        || references.len() != sites.len() * 2
+        || !references
+            .chunks_exact(2)
+            .zip(&sites)
+            .all(|(pair_refs, hit)| {
+                let read = if hit[6].is_some() { 3 } else { 4 };
+                pair_refs[0] == span(hit, 2) && pair_refs[1] == span(hit, read)
+            })
+    {
+        return vec![];
+    }
+    let wrappers = re_m(r"^[ \t]*(do \{|\} while \(0\);)\r?$");
+    for hit in &sites {
+        let (start, end) = span(hit, 0);
+        let region = &part.clean[start..end];
+        let mut blocks = 0usize;
+        for wrapper in wrappers.find_all(region) {
+            if group(region, &wrapper, 1).starts_with(&['d']) {
+                blocks += 1;
+            } else if blocks > 0 {
+                blocks -= 1;
+            } else {
+                return vec![];
+            }
+        }
+        if blocks != 0 {
+            return vec![];
+        }
+    }
+    sites.iter().map(|hit| span(hit, 0)).collect()
+}
+
+fn reused_carrier_edits(first: &Vertex, last: &Vertex, carrier: &str) -> Vec<Edit> {
+    let (indent, newline) = (&first.indent, first.newline);
+    let mut edits = vec![
+        (
+            first.start,
+            first.start,
+            cs(&format!("{indent}{{{newline}")),
+        ),
+        (last.end, last.end, cs(&format!("{indent}}}{newline}"))),
+    ];
+    edits.extend(first.edits.iter().map(|(start, end, replacement)| {
+        (*start, *end, cs(&text(replacement).replace(TEMP, carrier)))
+    }));
+    edits
 }
 
 pub fn variants(
@@ -222,6 +299,27 @@ pub fn variants(
                 ],
             });
         }
+        let may_reuse = !re_m(r"^[ \t]*#|\b(?:setjmp|_setjmp|sigsetjmp|__builtin_setjmp)\b")
+            .search(part.body(), 0)
+            .is_some();
+        let reusable: Vec<_> = locals
+            .iter()
+            .filter(|decl| {
+                may_reuse
+                    && matches!(text(decl.type_(&part)).as_str(), "s16" | "s32")
+                    && !macro_named(decl.name(&part))
+                    && super::c_scan::enclosing_block(
+                        clean,
+                        decl.start as isize,
+                        part.opening as isize,
+                    ) == Some(part.opening as isize)
+            })
+            .filter_map(|decl| {
+                let pairs = confined_depth_pairs(&part, &cursor, decl);
+                (!pairs.is_empty()).then_some((decl, pairs))
+            })
+            .collect();
+        let mut reuse = Vec::new();
         let mut groups: BTreeMap<usize, Vec<Vec<Edit>>> = BTreeMap::new();
         for run in sites.chunk_by(|a, b| a.end == b.start) {
             let (first, last) = match run {
@@ -239,6 +337,15 @@ pub fn variants(
             ];
             edits.extend(run.iter().flat_map(|vertex| vertex.edits.iter().cloned()));
             groups.entry(run.len()).or_default().push(edits);
+            for (decl, pairs) in &reusable {
+                if decl.end < first.start
+                    && pairs
+                        .iter()
+                        .all(|&(lo, hi)| hi <= first.start || lo >= last.end)
+                {
+                    reuse.push(reused_carrier_edits(first, last, &text(decl.name(&part))));
+                }
+            }
         }
         for runs in groups.into_values() {
             if runs.len() > 1 {
@@ -251,6 +358,12 @@ pub fn variants(
                     .map(|edits| (cs(FAMILY), edit(source, &edits))),
             );
         }
+        proposals.extend(
+            reuse
+                .into_iter()
+                .take(8)
+                .map(|edits| (cs(FAMILY), edit(source, &edits))),
+        );
     }
     proposals
 }
@@ -350,6 +463,59 @@ out++;
 
         let reads_existing = src.replace("packed + alpha", "packed + nativeVertexZ");
         assert!(variants(&cs(&reads_existing), &cs("f"), &cs(HEADER)).is_empty());
+    }
+
+    const STAGED: &str = r#"out->y = (s16) -(s16) (u16) screen->y;
+depth = (s16) -(s16) (u16) screen->z;
+do {
+out->s = (s16) coordS;
+out->z = depth;
+} while (0);
+out->t = (s16) coordT;
+out++;
+"#;
+
+    fn reuse_fixture(staged: &str) -> String {
+        format!(
+            "void f(void) {{\ns16 coordS;\ns16 coordT;\ns16 depth;\ns32 high, low, blue, alpha;\n{}observe(out);\n{staged}}}\n",
+            VERTEX.repeat(3)
+        )
+    }
+
+    #[test]
+    fn reuses_an_existing_depth_carrier_for_the_first_vertex_only() {
+        let source = reuse_fixture(STAGED);
+        let staged_first = VERTEX
+            .replace(
+                "out->z = (s16) -(s16) (u16) screen->z;",
+                "depth = -(s32) (u16) screen->z;",
+            )
+            .replace("out++;", "out->z = (s16) (depth);\nout++;");
+        let expected = source.replace(
+            &VERTEX.repeat(3),
+            &format!("{{\n{staged_first}{}}}\n", VERTEX.repeat(2)),
+        );
+        let proposals = variants(&cs(&source), &cs("f"), &cs(HEADER));
+        assert_eq!(proposals.len(), 2);
+        assert_eq!(proposals[1], (cs(FAMILY), cs(&expected)));
+    }
+
+    #[test]
+    fn skips_carriers_with_an_escape_or_a_nonlocal_read() {
+        let source = reuse_fixture(STAGED);
+        for invalid in [
+            source.replace("s16 depth;", "volatile s16 depth;"),
+            source.replace("observe(out);", "observe(&depth);"),
+            source.replace("observe(out);", "observe(depth);"),
+            source.replace("} while (0);", "} while (again);"),
+            source
+                .replace("do {", "if (visible) {")
+                .replace("} while (0);", "}"),
+        ] {
+            let proposals = variants(&cs(&invalid), &cs("f"), &cs(HEADER));
+            assert_eq!(proposals.len(), 1);
+            assert!(!text(&proposals[0].1).contains("depth = -(s32)"));
+        }
     }
 
     #[test]
