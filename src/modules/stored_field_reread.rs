@@ -9,6 +9,14 @@
 //! multiplies only when the multiplies read the header fields (1175 -> 925 with both, 985 with one). Offered for
 //! each later top-level assignment to a local that reads the variable, and once with every such read rewritten,
 //! when neither the variable nor the field is written in between. Proposals; the byte judge decides.
+//!
+//! Also the overwrite form: a field stored from a temporary and later rewritten from it (`F = t; ...; F = t * k;`),
+//! written as an update of the field (`F = F * k;`), at any depth (a search's fences and labels around the later
+//! store), once per temporary and once with every one; and that last child again with the search's `do { } while (0)`
+//! fences opened (`scaffold_strip::unfence`). A 64-instruction N64 vector add-and-scale (SN GCC 2.8.1, `-O2`) stored
+//! three sums, then scaled each with `p->x *= K`: cse turns the read-back into a copy of the sum's register
+//! (`mov.d $f8, $f0; mul.d $f8, $f8, $f6`), which the temporary's spelling never gives (1175), and a fence the search
+//! had left around the third scale kept its multiply below the stores (60); both together are the target (0).
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -160,6 +168,107 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Text, Text)> {
         out.push((cs(FAMILY), cs(&all)));
     }
     out.truncate(LIMIT + 1);
+    out.extend(overwrites(&text, _name));
+    out
+}
+
+/// `F = t;` at the top level, then later one-line statements `F = <expr reading t>;` (any depth), with neither `t`
+/// nor `F` assigned otherwise in between: each read of `t` there becomes `F`.
+fn overwrites(text: &str, name: &[char]) -> Vec<(Text, Text)> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut depth = 0i32;
+    let mut dep = Vec::new();
+    for l in &lines {
+        dep.push(depth);
+        depth += l.matches('{').count() as i32 - l.matches('}').count() as i32;
+    }
+    let mut edits: Vec<Vec<(usize, String)>> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for s in 0..lines.len() {
+        if dep[s] != 1 {
+            continue;
+        }
+        let Some((lhs, v)) = assignment(lines[s].trim()) else { continue };
+        if !is_field(lhs) || !is_ident(v) || seen.iter().any(|x| x == v) {
+            continue;
+        }
+        seen.push(v.to_string());
+        let mut mine = Vec::new();
+        for u in s + 1..lines.len() {
+            // the statement itself, with any braces of a search's scaffolding around it on the same line
+            let mut core = lines[u].trim();
+            loop {
+                let next = core.trim_start_matches(|c| c == '{' || c == ' ');
+                let next = next.strip_prefix("do ").or_else(|| next.strip_prefix("do{")).unwrap_or(next);
+                if next == core {
+                    break;
+                }
+                core = next;
+            }
+            let core = match core.find(';') {
+                Some(i) => &core[..=i],
+                None => continue,
+            };
+            let Some((dst, rhs)) = assignment(core) else {
+                if positions(lines[u], v).iter().any(|&i| lines[u][i + v.len()..].trim_start().starts_with("++")
+                    || lines[u][i + v.len()..].trim_start().starts_with("--")) {
+                    break;
+                }
+                continue;
+            };
+            if dst == v || dst.contains(v) && !is_ident(dst) {
+                break;
+            }
+            if dst == lhs {
+                if !positions(rhs, v).is_empty() && rhs != v {
+                    let at = lines[u].find(core).unwrap() + core.find('=').unwrap();
+                    let mut new = lines[u][..at].to_string();
+                    let r = &lines[u][at..];
+                    let mut i = 0;
+                    while i < r.len() {
+                        if r.is_char_boundary(i) && word_at(r, i, v) {
+                            new.push_str(lhs);
+                            i += v.len();
+                        } else {
+                            let ch = r[i..].chars().next().unwrap();
+                            new.push(ch);
+                            i += ch.len_utf8();
+                        }
+                    }
+                    mine.push((u, new));
+                }
+                break;
+            }
+        }
+        if !mine.is_empty() {
+            edits.push(mine);
+        }
+    }
+    let apply = |sets: &[&Vec<(usize, String)>]| -> String {
+        let mut new: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+        for set in sets {
+            for (u, l) in set.iter() {
+                new[*u] = l.clone();
+            }
+        }
+        new.join("\n")
+    };
+    let mut out = Vec::new();
+    for e in edits.iter().take(LIMIT) {
+        out.push((cs(FAMILY), cs(&apply(&[e]))));
+    }
+    if edits.is_empty() {
+        return out;
+    }
+    let all = apply(&edits.iter().collect::<Vec<_>>());
+    if edits.len() > 1 {
+        out.push((cs(FAMILY), cs(&all)));
+    }
+    if let Some(open) = super::scaffold_strip::unfence(&cs(&all), name) {
+        if open.iter().collect::<String>() != all {
+            out.push((cs(FAMILY), open));
+        }
+    }
     out
 }
 
@@ -190,6 +299,26 @@ mod tests {
         assert!(found.iter().any(|c| c.contains("    b = a + W(h,8) * 0x58;\n    c = b + W(h,0xC) * 0x58;")));
         // the loop test and the other stores keep the variable
         assert!(found.iter().all(|c| c.contains("W(h,0x10) = n0;") && c.contains("if (n0) {")));
+    }
+
+    const SCALE: &str = "void func(void *a, void *b, void *c) {\n    f64 t0;\n    f64 t1;\n    t0 = F(a, 0) + F(b, 0);\n    F(c, 0) = t0;\n    t1 = F(a, 8) + F(b, 8);\n    F(c, 8) = t1;\n    F(c, 0) = (f64) (t0 * K);\n    lbl:\n    {\n g(c);\n    }\n    do { do { F(c, 8) = (f64) (t1 * K); } while (0); } while (0);\n}\n";
+
+    #[test]
+    fn overwrite_reads_the_field_back_and_opens_fences() {
+        let found = children(SCALE);
+        assert!(found.iter().any(|c| c.contains("F(c, 0) = (f64) (F(c, 0) * K);") && c.contains("(t1 * K)")));
+        assert!(found.iter().any(|c| c.contains("F(c, 8) = (f64) (F(c, 8) * K);") && c.contains("(t0 * K)")));
+        let both = "F(c, 0) = (f64) (F(c, 0) * K);";
+        assert!(found.iter().any(|c| c.contains(both) && c.contains("do { do { F(c, 8) = (f64) (F(c, 8) * K); } while (0); } while (0);")));
+        assert!(found.iter().any(|c| c.contains(both) && c.contains("(F(c, 8) * K)") && !c.contains("while (0)")));
+        // the stores of the sums keep the temporaries
+        assert!(found.iter().all(|c| c.contains("F(c, 0) = t0;") && c.contains("F(c, 8) = t1;")));
+    }
+
+    #[test]
+    fn no_overwrite_after_the_field_changes() {
+        let changed = SCALE.replace("    F(c, 0) = (f64) (t0 * K);\n", "    F(c, 0) = 1.0;\n    F(c, 0) = (f64) (t0 * K);\n");
+        assert!(!children(&changed).iter().any(|c| c.contains("(F(c, 0) * K)")));
     }
 
     #[test]
