@@ -3,7 +3,7 @@ use super::c_scan::enclosing_block;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, locals_for, refs, view, IDENT, NUMBER};
 use super::loop_storage_shapes::fresh;
-use super::pattern_repairs::{close, contains, finditer, group, re, re_m, rstrip, span, Edit};
+use super::pattern_repairs::{close, contains, group, re, re_m, rstrip, span, Edit};
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "scope_projected_triangle_texture_t";
