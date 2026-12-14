@@ -33,7 +33,7 @@ fn text(value: &[char]) -> String {
     value.iter().collect()
 }
 
-fn screen_pointer(context: &[char], input: &str, output: &str) -> bool {
+fn screen_pointer_type(context: &[char], input: &str, output: &str) -> Option<String> {
     let pointer = |name| {
         re_m(&format!(
             r"^[ \t]*extern[ \t]+({IDENT})[ \t]*\*[ \t]*{name}[ \t]*;"
@@ -43,32 +43,43 @@ fn screen_pointer(context: &[char], input: &str, output: &str) -> bool {
     let in_types = pointer(input);
     let out_types = pointer(output);
     let ([input_type], [output_type]) = (in_types.as_slice(), out_types.as_slice()) else {
-        return false;
+        return None;
     };
     let input_type = group(context, input_type, 1);
     if input_type == group(context, output_type, 1) {
-        return false;
+        return None;
     }
+    let ty = text(input_type);
     re(&format!(
         r"\btypedef\s+struct\s*\{{[^{{}}]*\bs16\s+(?:{IDENT}\s*,\s*)?x\s*,\s*y\s*,\s*z\s*;[^{{}}]*\}}\s*{}\s*;",
-        text(input_type)
+        ty
     ))
     .search(context, 0)
-    .is_some()
+    .map(|_| ty)
 }
 
 fn ordinary_screen_pointer(part: &View, context: &[char], input: &str, cursor: &str) -> bool {
-    screen_pointer(context, input, cursor)
-        && re_m(&format!(
-            r"^[ \t]*[^;{{}}\r\n]*\bvolatile\b[^;{{}}\r\n]*\b{input}\b"
-        ))
-        .search(context, 0)
-        .is_none()
+    ordinary_screen_pointer_type(part, context, input, cursor).is_some()
+}
+
+pub(super) fn ordinary_screen_pointer_type(
+    part: &View,
+    context: &[char],
+    input: &str,
+    cursor: &str,
+) -> Option<String> {
+    let ty = screen_pointer_type(context, input, cursor)?;
+    (re_m(&format!(
+        r"^[ \t]*[^;{{}}\r\n]*\bvolatile\b[^;{{}}\r\n]*\b{input}\b"
+    ))
+    .search(context, 0)
+    .is_none()
         && re_m(&format!(
             r"^[ \t]*(?:{IDENT}[ \t]+)+\**\s*{input}[ \t]*[=;\[,]"
         ))
         .search(part.body(), 0)
-        .is_none()
+        .is_none())
+    .then_some(ty)
 }
 
 // Reuse is safe when every existing read follows its own capture, within
