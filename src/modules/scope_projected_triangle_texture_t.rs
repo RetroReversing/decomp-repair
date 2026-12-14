@@ -1,4 +1,4 @@
-//! Keep the projected triangle's last T coordinate in a case-local halfword.
+//! Keep the last vertex's scaled texture coordinate in a case-local halfword.
 use super::c_scan::enclosing_block;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, locals_for, refs, view, IDENT, NUMBER};
@@ -7,11 +7,12 @@ use super::pattern_repairs::{close, contains, group, re, re_m, rstrip, span, Edi
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "scope_projected_triangle_texture_t";
+const NATIVE_S: &str = "scope_native_last_texture_s";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, NATIVE_S],
     needs: &["source", "name", "header"],
     order: 119,
     lanes: &["local", "beam"],
@@ -21,9 +22,27 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "u8 *, 5)") || !contains(source, "+ 10) =") {
-        return vec![];
+    let mut children = Vec::new();
+    if contains(source, "u8 *, 5)") && contains(source, "+ 10) =") {
+        children.extend(variants_for(source, name, header, false));
     }
+    if contains(source, "u8 *, 6)") && contains(source, "->s = (s16)") {
+        children.extend(variants_for(source, name, header, true));
+    }
+    children
+}
+
+fn variants_for(
+    source: &[char],
+    name: &[char],
+    header: &[char],
+    native_s: bool,
+) -> Vec<(Text, Text)> {
+    let (family, kind) = if native_s {
+        (NATIVE_S, "s16")
+    } else {
+        (FAMILY, "s32")
+    };
     let Some(part) = view(source, name) else {
         return vec![];
     };
@@ -56,12 +75,27 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         return vec![];
     }
 
-    let rhs = re(&format!(
-        r"\s*=\s*(?:(M2C_FIELD\(\s*({IDENT})\s*,\s*u8\s*\*\s*,\s*5\s*\))\s*\*\s*(?:0x10|16)|\(\(\s*{IDENT}\s*&\s*0xFF\s*\)\s*\*\s*(?:0x10|16)\));"
-    ));
-    let store = re_m(&format!(
-        r"^[ \t]*(?:\*\(s16\s*\*\)\(\(u8\s*\*\)({IDENT})\s*\+\s*10\)\s*=\s*({IDENT})|{IDENT}->t\s*=\s*\(s16\)\s*({IDENT}))\s*;"
-    ));
+    // In either shape groups 1 and 2 identify the phase to localize.
+    // Other definitions and stores establish the shared name's lifetime.
+    let (rhs, store) = if native_s {
+        (
+            re(&format!(
+                r"\s*=\s*(?:(\(\s*({IDENT})\s*>>\s*8\s*\))\s*\*\s*(?:0x10|16)|M2C_FIELD\(\s*{IDENT}\s*,\s*u8\s*\*\s*,\s*6\s*\)\s*\*\s*(?:0x10|16));"
+            )),
+            re_m(&format!(
+                r"^[ \t]*(?:({IDENT})->s\s*=\s*\(s16\)\s*({IDENT})|{IDENT}->s\s*=\s*{IDENT}\(\s*({IDENT})\s*\))\s*;"
+            )),
+        )
+    } else {
+        (
+            re(&format!(
+                r"\s*=\s*(?:(M2C_FIELD\(\s*({IDENT})\s*,\s*u8\s*\*\s*,\s*5\s*\))\s*\*\s*(?:0x10|16)|\(\(\s*{IDENT}\s*&\s*0xFF\s*\)\s*\*\s*(?:0x10|16)\));"
+            )),
+            re_m(&format!(
+                r"^[ \t]*(?:\*\(s16\s*\*\)\(\(u8\s*\*\)({IDENT})\s*\+\s*10\)\s*=\s*({IDENT})|{IDENT}->t\s*=\s*\(s16\)\s*({IDENT}))\s*;"
+            )),
+        )
+    };
     let stores = store.find_all(clean);
     let cases = re_m(&format!(
         r"^[ \t]*case[ \t]+{NUMBER}[ \t]*:[ \t]*\r?\n[ \t]*\{{"
@@ -83,7 +117,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
 
     let mut result = Vec::new();
     for decl in locals_for(&part) {
-        if decl.type_(&part) != cs("s32")
+        if decl.type_(&part) != cs(kind)
             || enclosing_block(clean, decl.start as isize, part.opening as isize)
                 != Some(part.opening as isize)
         {
@@ -102,7 +136,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
-        let new_name = fresh(source, &header, &cs("triangleThirdT"));
+        let stem = if native_s {
+            let mut capitalized = local.to_vec();
+            capitalized[0].make_ascii_uppercase();
+            [cs("faceLocal"), capitalized].concat()
+        } else {
+            cs("triangleThirdT")
+        };
+        let new_name = fresh(source, &header, &stem);
         let mut phases: Vec<Vec<Edit>> = Vec::new();
         let mut valid = true;
         for pair in uses.chunks_exact(2) {
@@ -160,12 +201,27 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }) {
                 continue;
             }
-            let preceding_s = re_m(&format!(
-                r"^[ \t]*\*\(s16\s*\*\)\(\(u8\s*\*\){cursor}\s*\+\s*8\)\s*=\s*{IDENT};[ \t]*\r?\n\Z"
-            ));
-            let before_store = &clean[..store_start];
-            if preceding_s.search(before_store, 0).is_none() {
-                continue;
+            if native_s {
+                let t_extract = re(&format!(
+                    r"[ \t]*\r?\n[ \t]*({IDENT})\s*=\s*\(\s*{payload}\s*&\s*0xFF\s*\)\s*\*\s*(?:0x10|16);"
+                ));
+                let Some(extract) = t_extract.match_at(clean, after_definition) else {
+                    continue;
+                };
+                let t_coordinate: String = group(clean, &extract, 1).iter().collect();
+                let t_store = re(&format!(
+                    r"[ \t]*\r?\n[ \t]*{cursor}->t\s*=\s*(?:\(s16\)\s*)?{t_coordinate};"
+                ));
+                if t_store.match_at(clean, span(out, 0).1).is_none() {
+                    continue;
+                }
+            } else {
+                let preceding_s = re_m(&format!(
+                    r"^[ \t]*\*\(s16\s*\*\)\(\(u8\s*\*\){cursor}\s*\+\s*8\)\s*=\s*{IDENT};[ \t]*\r?\n\Z"
+                ));
+                if preceding_s.search(&clean[..store_start], 0).is_none() {
+                    continue;
+                }
             }
             let Some(&(opening, _)) = openings
                 .iter()
@@ -205,14 +261,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         // Two producers in the same case need distinct bindings.
         let mut inserts: Vec<_> = phases.iter().map(|p| p[0].0).collect();
         inserts.sort_unstable();
-        if phases.len() > 1 && !inserts.windows(2).any(|pair| pair[0] == pair[1]) {
+        if !native_s && phases.len() > 1 && !inserts.windows(2).any(|pair| pair[0] == pair[1]) {
             let together: Vec<_> = phases.iter().flatten().cloned().collect();
-            result.push((cs(FAMILY), edit(source, &together)));
+            result.push((cs(family), edit(source, &together)));
         }
         result.extend(
             phases
                 .iter()
-                .map(|changes| (cs(FAMILY), edit(source, changes))),
+                .map(|changes| (cs(family), edit(source, changes))),
         );
         if result.len() >= 16 {
             result.truncate(16);
@@ -305,6 +361,56 @@ ready:
                 "*(type_ptr)((s8 *)(expr) + (offset))",
                 "*(type_ptr)((s8 *)(expr) - (offset))",
             ),
+        ] {
+            assert!(variants(&cs(&source), &cs("f"), &cs(HEADER)).is_empty());
+        }
+    }
+
+    const NATIVE: &str = "
+#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
+void f(int tag, void *input, Vertex *out, s32 packed) {
+    s16 last_s;
+    s16 last_t;
+    switch (tag) {
+    case 4:
+    {
+        last_s = (packed >> 8) * 0x10;
+        last_t = (packed & 0xFF) * 0x10;
+        out->x = 0;
+    ready:
+        out->s = (s16) last_s;
+        out->t = last_t;
+        break;
+    }
+    case 5:
+    {
+        last_s = M2C_FIELD(input, u8 *, 6) * 16;
+        out->s = normalize(last_s);
+        break;
+    }
+    }
+}
+";
+
+    #[test]
+    fn scopes_only_the_native_last_s_halfword() {
+        let expected = NATIVE
+            .replace(
+                "        last_s = (packed",
+                "        s16 faceLocalLast_s;\n        faceLocalLast_s = (packed",
+            )
+            .replace("out->s = (s16) last_s;", "out->s = (s16) faceLocalLast_s;");
+        let children = variants(&cs(NATIVE), &cs("f"), &cs(HEADER));
+        assert_eq!(children, vec![(cs(NATIVE_S), cs(&expected))]);
+    }
+
+    #[test]
+    fn rejects_native_s_with_mismatched_t_or_observable_shared_value() {
+        for source in [
+            NATIVE.replace("out->t = last_t;", "out->t = another_t;"),
+            NATIVE.replace("(packed & 0xFF)", "(another_word & 0xFF)"),
+            NATIVE.replace("    switch", "    if (tag) goto ready;\n    switch"),
+            NATIVE.replace("out->x = 0;", "escape(&last_s);"),
         ] {
             assert!(variants(&cs(&source), &cs("f"), &cs(HEADER)).is_empty());
         }
