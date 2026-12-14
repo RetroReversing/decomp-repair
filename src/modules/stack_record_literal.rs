@@ -186,7 +186,7 @@ struct Run {
     literal: String,
 }
 
-pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+fn variants_plain(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let types = {
@@ -347,6 +347,257 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     out
 }
 
+/// Every child: the runs on the source as written, then the same runs after `flatten` (one child each, so the
+/// retype and the constructor that only pay together are judged together).
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let mut out = variants_plain(source, name, header);
+    if let Some(flat) = flatten(source, name, header) {
+        for (f, t) in variants_plain(&flat, name, header) {
+            if out.len() >= LIMIT {
+                break;
+            }
+            if !out.iter().any(|(_, x)| *x == t) {
+                out.push((f, t));
+            }
+        }
+    }
+    out
+}
+
+fn scalar_size(ty: &str) -> Option<usize> {
+    match ty {
+        "s8" | "u8" | "char" | "signed char" | "unsigned char" => Some(1),
+        "s16" | "u16" | "short" | "unsigned short" => Some(2),
+        "s32" | "u32" | "int" | "unsigned int" | "f32" | "float" | "long" | "unsigned long" => Some(4),
+        _ => None,
+    }
+}
+
+/// Every typedef'd struct body: name -> members (type, name, array length or 1).
+fn bodies(text: &str) -> Vec<(String, Vec<(String, String, usize)>)> {
+    let mut out = vec![];
+    let mut at = 0;
+    while let Some(k) = text[at..].find("typedef") {
+        at += k + 7;
+        let r = text[at..].trim_start();
+        let Some(r) = r.strip_prefix("struct") else { continue };
+        let Some(open) = r.find('{') else { continue };
+        if !r[..open].trim().is_empty() && !is_ident(r[..open].trim()) {
+            continue;
+        }
+        let Some(close) = r[open..].find('}').map(|c| c + open) else { continue };
+        let inner = &r[open + 1..close];
+        let tail = &r[close + 1..];
+        let Some(semi) = tail.find(';') else { continue };
+        let tname = tail[..semi].trim();
+        if !is_ident(tname) || inner.contains('{') {
+            continue;
+        }
+        let mut members = vec![];
+        let mut ok = true;
+        for decl in inner.split(';').map(str::trim).filter(|d| !d.is_empty()) {
+            if decl.contains(['(', ':', '*']) {
+                ok = false;
+                break;
+            }
+            let parts: Vec<&str> = decl.split(',').map(str::trim).collect();
+            let first = parts[0];
+            let Some(sp) = first.rfind(|c: char| c.is_whitespace()) else { ok = false; break };
+            let ty = first[..sp].split_whitespace().collect::<Vec<_>>().join(" ");
+            let mut names = vec![first[sp..].trim().to_string()];
+            names.extend(parts[1..].iter().map(|x| x.to_string()));
+            for n in names {
+                let (id, len) = match n.split_once('[') {
+                    Some((id, rest)) => match rest.trim_end_matches(']').trim().parse::<usize>() {
+                        Ok(l) if rest.ends_with(']') && l > 0 => (id.trim().to_string(), l),
+                        _ => { ok = false; break }
+                    },
+                    None => (n.clone(), 1),
+                };
+                if !is_ident(&id) {
+                    ok = false;
+                    break;
+                }
+                members.push((ty.clone(), id, len));
+            }
+            if !ok {
+                break;
+            }
+        }
+        if ok && !members.is_empty() {
+            out.push((tname.to_string(), members));
+        }
+    }
+    out
+}
+
+/// The leaves of a record as (path text, scalar type), in memory order; `None` when a member is neither a known
+/// scalar nor a record defined here (its size and padding would be guesses).
+fn leaves(ty: &str, all: &[(String, Vec<(String, String, usize)>)], depth: usize) -> Option<Vec<(String, String)>> {
+    if depth > 4 {
+        return None;
+    }
+    let (_, members) = all.iter().find(|(n, _)| n == ty)?;
+    let mut out = vec![];
+    for (mty, id, len) in members {
+        let sub: Vec<(String, String)> = if scalar_size(mty).is_some() {
+            vec![(String::new(), mty.clone())]
+        } else {
+            leaves(mty, all, depth + 1)?
+        };
+        // Mixed sizes could leave padding the flat record would place differently.
+        if sub.iter().any(|(_, t)| scalar_size(t) != scalar_size(&sub[0].1)) {
+            return None;
+        }
+        for k in 0..*len {
+            let index = if scalar_size(mty).is_some() && *len == 1 && !members.iter().any(|m| m.1 == *id && m.2 > 1) {
+                String::new()
+            } else {
+                format!("[{k}]")
+            };
+            let index = if *len == 1 { String::new() } else { index };
+            for (p, t) in &sub {
+                out.push((format!(".{id}{index}{p}"), t.clone()));
+            }
+        }
+    }
+    Some(out)
+}
+
+/// A nested record (arrays of scalars or of records defined here, one scalar width) rewritten as a flat record of
+/// its leaves, `typedef struct { s16 m0, m1, ...; } TFlat;`: every local of that type takes the flat type, an
+/// array local indexed only by constants becomes one local per element (`sp18[1]` -> `sp18_1`), and every leaf
+/// access becomes its member (`sp18[0].pair[1].half[0]` -> `sp18_0.m2`). `None` when a local is used any other
+/// way (a partial aggregate, a variable index), so the layout and every access stay exactly the same.
+fn flatten(source: &[char], name: &[char], header: &[char]) -> Option<Text> {
+    let part = view(source, name)?;
+    let clean = &part.clean;
+    let mut all = bodies(&st(header));
+    all.extend(bodies(&st(clean)));
+    let (from, to) = (part.opening + 1, part.end.saturating_sub(1));
+    let stmts = statements(clean, from, to);
+    let mut edits: Vec<(usize, usize, String)> = vec![];
+    let mut typedefs: Vec<String> = vec![];
+    // Locals: (name, element count or 0 for a scalar local, leaf paths).
+    let mut locals: Vec<(String, usize, Vec<String>)> = vec![];
+    for s in &stmts {
+        let words: Vec<&str> = s.text.split_whitespace().collect();
+        if words.len() != 2 {
+            continue;
+        }
+        let ty = words[0];
+        let Some((_, members)) = all.iter().find(|(n, _)| n == ty) else { continue };
+        let nested = members.iter().any(|(t, _, l)| *l > 1 || scalar_size(t).is_none());
+        if !nested {
+            continue;
+        }
+        let Some(lv) = leaves(ty, &all, 0) else { continue };
+        let (id, count) = match words[1].split_once('[') {
+            Some((id, rest)) => (id.to_string(), rest.trim_end_matches(']').parse::<usize>().ok()?),
+            None => (words[1].to_string(), 0),
+        };
+        if !is_ident(&id) || count > 8 {
+            continue;
+        }
+        let flat = format!("{ty}Flat");
+        if !typedefs.iter().any(|t| t.ends_with(&format!(" {flat};"))) {
+            if mentions(&st(clean), &flat) {
+                return None;
+            }
+            let ms: Vec<String> = (0..lv.len()).map(|k| format!("m{k}")).collect();
+            typedefs.push(format!("typedef struct {{ {} {}; }} {flat};", lv[0].1, ms.join(", ")));
+        }
+        let decl = if count == 0 {
+            format!("{flat} {id};")
+        } else {
+            (0..count).map(|k| format!("{flat} {id}_{k};")).collect::<Vec<_>>().join("\n    ")
+        };
+        if (0..count).any(|k| mentions(&st(clean), &format!("{id}_{k}"))) {
+            return None;
+        }
+        edits.push((s.start, s.end, decl));
+        locals.push((id, count, lv.into_iter().map(|(p, _)| p).collect()));
+    }
+    if locals.is_empty() {
+        return None;
+    }
+    let decl_spans: Vec<(usize, usize)> = edits.iter().map(|e| (e.0, e.1)).collect();
+    for (id, count, paths) in &locals {
+        let mut at = from;
+        let n = id.chars().count();
+        while at + n <= to {
+            let here = &clean[at..at + n];
+            let starts = here.iter().copied().eq(id.chars())
+                && (at == 0 || !(clean[at - 1] == '_' || clean[at - 1].is_ascii_alphanumeric() || clean[at - 1] == '.'))
+                && !(clean.get(at + n).is_some_and(|c| *c == '_' || c.is_ascii_alphanumeric()));
+            if !starts || decl_spans.iter().any(|(a, e)| *a <= at && at < *e) {
+                at += 1;
+                continue;
+            }
+            let mut end = at + n;
+            let mut repl = id.clone();
+            if *count > 0 {
+                // Only `id[k]` with a constant k in range.
+                let rest: String = clean[end..to.min(end + 8)].iter().collect();
+                let r = rest.trim_start();
+                let skip = rest.len() - r.len();
+                let r = r.strip_prefix('[')?;
+                let close = r.find(']')?;
+                let k: usize = r[..close].trim().parse().ok()?;
+                if k >= *count {
+                    return None;
+                }
+                end += skip + 1 + close + 1;
+                repl = format!("{id}_{k}");
+            }
+            // A leaf path after it, written without spaces, the longest that fits.
+            let after: String = clean[end..to.min(end + 64)].iter().filter(|c| !c.is_whitespace()).collect();
+            if after.starts_with('.') || after.starts_with('[') {
+                let mut best: Option<(usize, &String)> = None;
+                for (k, p) in paths.iter().enumerate() {
+                    if after.starts_with(p.as_str()) && !after[p.len()..].starts_with(['.', '[']) && best.is_none_or(|b| p.len() > b.1.len()) {
+                        best = Some((k, p));
+                    }
+                }
+                let (k, p) = best?;
+                // Advance `end` past the path's characters, skipping spaces.
+                let mut left = p.chars().count();
+                while left > 0 {
+                    if !clean[end].is_whitespace() {
+                        left -= 1;
+                    }
+                    end += 1;
+                }
+                repl = format!("{repl}.m{k}");
+            }
+            edits.push((at, end, repl));
+            at = end;
+        }
+    }
+    // The typedefs go just before the function's line.
+    let line = (0..part.opening).rev().find(|&i| clean[i] == '\n').map_or(0, |i| i + 1);
+    let sig_start = {
+        let mut l = line;
+        // Back up over the lines of a multi-line signature: to the line after the last `;` or `}`.
+        while l > 0 {
+            let prev = (0..l - 1).rev().find(|&i| clean[i] == '\n').map_or(0, |i| i + 1);
+            let txt = st(&clean[prev..l]);
+            if txt.trim().is_empty() || txt.trim_end().ends_with([';', '}']) || txt.trim_start().starts_with('#') {
+                break;
+            }
+            l = prev;
+        }
+        l
+    };
+    edits.push((sig_start, sig_start, format!("{}\n", typedefs.join("\n"))));
+    edits.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut text = source.to_vec();
+    for (a, e, r) in edits {
+        text.splice(a..e, r.chars());
+    }
+    Some(text)
+}
+
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
@@ -453,5 +704,60 @@ void f(s32 a) {
         let a = [SRC, "f", "none"];
         assert!(dispatch("stack_record_literal.variants", &a).is_some());
         assert!(dispatch("other", &a).is_none());
+    }
+    #[test]
+    fn nested_record_is_flattened_with_the_constructor_in_one_child() {
+        // The saved best of the SN 2.8.1 function: a nested record, an array of two, stores through leaf paths.
+        let src = "typedef struct {
+    s16 half[2];
+} WordPair;
+typedef struct {
+    WordPair pair[2];
+} WordBlock8;
+
+void f(s32 a) {
+    WordBlock8 sp10;
+    WordBlock8 sp18[2];
+    s32 t;
+
+    t = a + 1;
+    sp18[0].pair[1].half[0] = W;
+    sp18[0].pair[1].half[1] = H;
+    sp18[0].pair[0].half[0] = 0;
+    sp18[0].pair[0].half[1] = 0;
+    sp10 = sp18[0];
+    sp18[1].pair[0].half[0] = 0;
+    sp18[1].pair[0].half[1] = H - 0x50;
+    sp18[1].pair[1].half[0] = W;
+    sp18[1].pair[1].half[1] = 0x50;
+    sp18[0] = sp18[1];
+    g(t);
+    h(&sp10, 1);
+    k(&sp18[0].pair[0].half[0]);
+}
+";
+        let out = run(src, "");
+        let want = "typedef struct { s16 m0, m1, m2, m3; } WordBlock8Flat;
+void f(s32 a) {
+    WordBlock8Flat sp10;
+    s32 t;
+
+    t = a + 1;
+    sp10 = (WordBlock8Flat){0, 0, W, H};
+    {
+    WordBlock8Flat sp18_0;
+    sp18_0 = (WordBlock8Flat){0, H - 0x50, W, 0x50};
+    g(t);
+    h(&sp10, 1);
+    k(&sp18_0.m0);
+    }
+}
+";
+        assert!(out.iter().any(|t| t.ends_with(want)), "{}", out.join("\n-----\n"));
+        // A variable index or a partial aggregate keeps the nested type.
+        let var = src.replace("sp10 = sp18[0];", "sp10 = sp18[t];");
+        assert!(!run(&var, "").iter().any(|t| t.contains("Flat")));
+        let part = src.replace("k(&sp18[0].pair[0].half[0]);", "k(&sp18[0].pair[0]);");
+        assert!(!run(&part, "").iter().any(|t| t.contains("Flat")));
     }
 }
