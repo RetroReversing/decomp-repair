@@ -180,7 +180,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             let insert = span(&newline, 0).1;
             let indent_end = (insert..write)
                 .find(|&p| !matches!(source[p], ' ' | '\t'))
-                .unwrap_or(insert);
+                .unwrap_or(write);
             let ending = if source[insert - 2] == '\r' {
                 "\r\n"
             } else {
