@@ -1,15 +1,17 @@
 //! Rust-only repair: a call argument `0` that the target loads as `addiu $aN, $zero, 0` is a `0.0f` passed to an
-//! `f32` parameter.
+//! `f32` parameter, and a `0.0f` argument that the target loads as `or $aN, $zero, $zero` (`move $aN, $zero`) is an
+//! integer `0` passed to an integer parameter.
 //!
 //! IDO 7.1 loads an integer zero argument as `move $aN, $zero` (`or`), but the bits of a float zero headed for an
 //! integer argument register (a float after an integer argument) as `li $aN, 0`, which is `addiu $aN, $zero, 0`.
 //! An N64 game built as C++ had two calls stuck at 200 on that one row (one of them a virtual call); retyping the
 //! callee's parameter to `f32` and passing `0.0f` matched both. Writing `(s16)0`, `(void *)0`, an enum, a zero local
 //! or `'\0'` all stay `move`. A direct call's callee prototype (or a new one when it is declared `T f();`) gets `f32`
-//! at that position, the call `0.0f`. A call through a function pointer m2c wrote as
-//! `M2C_FIELD(obj, T (**)(void *, M2C_UNK), 0x54)(p, 0)` gets the same on the pointer type written in the call
-//! (an N64 game's method call, 200 -> 0 after the `f32` parameter and `0.0f`; `indirect_call_argument_fit` alone drops
-//! the argument, which leaves the row missing, 100).
+//! at that position, the call `0.0f`. Indirect calls through either `M2C_FIELD(obj, T (**)(PARAMS), 0x54)(p, 0)` or a
+//! plain C function-pointer cast `((T (*)(PARAMS))expr)(p, 0)` / `(*(T (**)(PARAMS))expr)(p, 0)` get the same on the
+//! pointer type written in the call. When the saved candidate has both directions swapped across two calls (a direct
+//! call with `0.0f` where the target has `or $aN, $zero, $zero` and an indirect call with `0` where the target has
+//! `addiu $aN, $zero, 0`), each single flip and their non-overlapping pair are offered.
 use super::integer_repair_support::{edit, view};
 use super::{cs, RustRepairMeta};
 
@@ -37,6 +39,23 @@ fn li_zero_registers(asm: &[char]) -> Vec<usize> {
                 if l.ends_with(&format!("addiu $a{n}, $zero, {zero}")) && !out.contains(&n) {
                     out.push(n);
                 }
+            }
+        }
+    }
+    out
+}
+
+/// Argument registers ($a1..$a3, index 1..3) the target loads with `or $aN, $zero, $zero` or `move $aN, $zero`.
+fn move_zero_registers(asm: &[char]) -> Vec<usize> {
+    let text: String = asm.iter().collect();
+    let mut out = vec![];
+    for line in text.lines() {
+        let l: String = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        for n in 1..4 {
+            let is_move = l.ends_with(&format!("or $a{n}, $zero, $zero"))
+                || l.ends_with(&format!("move $a{n}, $zero"));
+            if is_move && !out.contains(&n) {
+                out.push(n);
             }
         }
     }
@@ -126,14 +145,27 @@ fn open_of(t: &[char], close: usize) -> Option<usize> {
     None
 }
 
-/// The parameter list (inside its parentheses) of the function-pointer type `T (**)(PARAMS)` that the second argument
-/// of the `M2C_FIELD(` whose `(` is at `open` ends with.
-fn pointer_parameters(t: &[char], open: usize) -> Option<(usize, usize)> {
-    let (fargs, _) = arguments(t, open)?;
-    if fargs.len() != 3 {
-        return None;
+/// The `)` matching the `(` at `open`, scanning forwards up to `limit` (`None` across a statement).
+fn close_of(t: &[char], open: usize, limit: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for k in open..limit {
+        match t[k] {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(k);
+                }
+            }
+            ';' | '{' | '}' => return None,
+            _ => {}
+        }
     }
-    let (a, b) = fargs[1];
+    None
+}
+
+/// The parameter list (inside its parentheses) of a function-pointer type `T (*...)(PARAMS)` spanning `a..b`.
+fn fn_ptr_type_params(t: &[char], a: usize, b: usize) -> Option<(usize, usize)> {
     let mut e = b;
     while e > a && t[e - 1].is_whitespace() {
         e -= 1;
@@ -142,6 +174,9 @@ fn pointer_parameters(t: &[char], open: usize) -> Option<(usize, usize)> {
         return None;
     }
     let params_open = open_of(t, e - 1)?;
+    if params_open < a {
+        return None;
+    }
     let mut p = params_open;
     while p > a && t[p - 1].is_whitespace() {
         p -= 1;
@@ -150,69 +185,125 @@ fn pointer_parameters(t: &[char], open: usize) -> Option<(usize, usize)> {
         return None;
     }
     let stars_open = open_of(t, p - 1)?;
+    if stars_open < a {
+        return None;
+    }
     let stars: String = t[stars_open + 1..p - 1].iter().filter(|c| !c.is_whitespace()).collect();
-    if stars.is_empty() || !stars.chars().all(|c| c == '*') || stars_open < a {
+    if stars.is_empty() || !stars.chars().all(|c| c == '*') {
         return None;
     }
     Some((params_open + 1, e - 1))
 }
 
-/// The children for call arguments `args` (spans) whose parameter list is the span `decl`.
-fn rewrite(
-    source: &[char],
+/// The parameter list (inside its parentheses) of the function-pointer type `T (**)(PARAMS)` that the second argument
+/// of the `M2C_FIELD(` whose `(` is at `open` ends with.
+fn pointer_parameters(t: &[char], open: usize) -> Option<(usize, usize)> {
+    let (fargs, _) = arguments(t, open)?;
+    if fargs.len() != 3 {
+        return None;
+    }
+    fn_ptr_type_params(t, fargs[1].0, fargs[1].1)
+}
+
+/// The parameter list of a cast function-pointer callee `((T (*)(PARAMS))expr)` or `(*(T (**)(PARAMS))expr)` whose
+/// outer parentheses are `open..close`.
+fn cast_pointer_parameters(t: &[char], open: usize, close: usize) -> Option<(usize, usize)> {
+    let mut j = open + 1;
+    while j < close && (t[j].is_whitespace() || t[j] == '*') {
+        j += 1;
+    }
+    if j >= close || t[j] != '(' {
+        return None;
+    }
+    let cast_close = close_of(t, j, close)?;
+    fn_ptr_type_params(t, j + 1, cast_close)
+}
+
+type EditPair = [(usize, usize, Vec<char>); 2];
+
+fn spans_overlap(a: (usize, usize), b: (usize, usize)) -> bool {
+    a.0 < b.1 && b.0 < a.1
+}
+
+fn pairs_disjoint(a: &EditPair, b: &EditPair) -> bool {
+    !a.iter().any(|x| b.iter().any(|y| spans_overlap((x.0, x.1), (y.0, y.1))))
+}
+
+fn is_float_param(p: &str) -> bool {
+    p == "f32" || p.starts_with("f32 ") || p == "float" || p.starts_with("float ")
+}
+
+/// Collect single-call rewrites for `0 -> 0.0f` (`li_edits`) and `0.0f -> 0` (`move_edits`).
+fn collect_edits(
     t: &[char],
     decl: (usize, usize),
     args: &[(usize, usize)],
-    regs: &[usize],
-    out: &mut Vec<(Vec<char>, Vec<char>)>,
-    seen: &mut std::collections::HashSet<Vec<char>>,
+    li_regs: &[usize],
+    move_regs: &[usize],
+    li_edits: &mut Vec<EditPair>,
+    move_edits: &mut Vec<EditPair>,
 ) {
-    for &n in regs {
-        if n >= args.len() || trimmed(t, args[n]) != "0" {
-            continue;
+    let params: Vec<String> = {
+        let inner = trimmed(t, decl);
+        if inner.is_empty() {
+            (0..args.len()).map(|_| "s32".to_string()).collect()
+        } else {
+            inner.split(',').map(|p| p.trim().to_string()).collect()
         }
-        let params: Vec<String> = {
-            let inner = trimmed(t, decl);
-            if inner.is_empty() {
-                (0..args.len()).map(|_| "s32".to_string()).collect()
-            } else {
-                inner.split(',').map(|p| p.trim().to_string()).collect()
-            }
-        };
-        if params.len() != args.len() || params.iter().any(|p| p == "..." || p == "void") {
+    };
+    if params.len() != args.len() || params.iter().any(|p| p == "..." || p == "void") {
+        return;
+    }
+    for &n in li_regs {
+        if n >= args.len() || trimmed(t, args[n]) != "0" {
             continue;
         }
         let mut new_params = params.clone();
         new_params[n] = "f32".to_string();
-        let edits = vec![
+        li_edits.push([
             (decl.0, decl.1, cs(&new_params.join(", "))),
             (args[n].0, args[n].1, cs(if n == 0 { "0.0f" } else { " 0.0f" })),
-        ];
-        let cand = edit(source, &edits);
-        if cand != source && seen.insert(cand.clone()) {
-            out.push((cs(FAMILY), cand));
+        ]);
+    }
+    for &n in move_regs {
+        if n >= args.len()
+            || !matches!(trimmed(t, args[n]).as_str(), "0.0f" | "0.0F")
+            || !is_float_param(&params[n])
+        {
+            continue;
         }
+        let mut new_params = params.clone();
+        new_params[n] = "s32".to_string();
+        move_edits.push([
+            (decl.0, decl.1, cs(&new_params.join(", "))),
+            (args[n].0, args[n].1, cs(if n == 0 { "0" } else { " 0" })),
+        ]);
     }
 }
 
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
-    let regs = li_zero_registers(asm);
-    if regs.is_empty() {
+    let li_regs = li_zero_registers(asm);
+    let move_regs = move_zero_registers(asm);
+    if li_regs.is_empty() && move_regs.is_empty() {
         return vec![];
     }
     let Some(part) = view(source, name) else { return vec![] };
     let t = &part.clean;
-    let mut out = vec![];
-    let mut seen = std::collections::HashSet::new();
+    let mut li_edits = vec![];
+    let mut move_edits = vec![];
     let mut i = part.opening + 1;
     while i < part.end {
         if t[i] == '(' && i > 0 && t[i - 1] == ')' {
-            // A call through a function-pointer field: `M2C_FIELD(obj, T (**)(PARAMS), K)(ARGS)`.
+            // A call through a function-pointer field (`M2C_FIELD(obj, T (**)(PARAMS), K)(ARGS)`) or
+            // a plain C function-pointer cast (`((T (*)(PARAMS))expr)(ARGS)` / `(*(T (**)(PARAMS))expr)(ARGS)`).
             if let Some(o) = open_of(t, i - 1) {
-                if o >= 9 && t[o - 9..o].iter().collect::<String>() == "M2C_FIELD" {
-                    if let (Some(decl), Some((args, _))) = (pointer_parameters(t, o), arguments(t, i)) {
-                        rewrite(source, t, decl, &args, &regs, &mut out, &mut seen);
-                    }
+                let decl = if o >= 9 && t[o - 9..o].iter().collect::<String>() == "M2C_FIELD" {
+                    pointer_parameters(t, o)
+                } else {
+                    cast_pointer_parameters(t, o, i - 1)
+                };
+                if let (Some(decl), Some((args, _))) = (decl, arguments(t, i)) {
+                    collect_edits(t, decl, &args, &li_regs, &move_regs, &mut li_edits, &mut move_edits);
                 }
             }
         } else if t[i] == '(' && i > 0 && is_ident(t[i - 1]) {
@@ -225,11 +316,38 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
             let direct = s == 0 || !matches!(t[s - 1], '.' | '>');
             if !keyword && direct && !callee.starts_with(|c: char| c.is_ascii_digit()) {
                 if let (Some((args, _)), Some(decl)) = (arguments(t, i), declaration(t, &callee, part.opening)) {
-                    rewrite(source, t, decl, &args, &regs, &mut out, &mut seen);
+                    collect_edits(t, decl, &args, &li_regs, &move_regs, &mut li_edits, &mut move_edits);
                 }
             }
         }
         i += 1;
+    }
+    let mut out = vec![];
+    let mut seen = std::collections::HashSet::new();
+    let mut push = |edits: &[(usize, usize, Vec<char>)]| {
+        let cand = edit(source, edits);
+        if cand != source && seen.insert(cand.clone()) {
+            out.push((cs(FAMILY), cand));
+        }
+    };
+    for e in &li_edits {
+        push(e);
+    }
+    for e in &move_edits {
+        push(e);
+    }
+    let mut pairs = 0;
+    for a in &li_edits {
+        for b in &move_edits {
+            if pairs >= 8 {
+                break;
+            }
+            if pairs_disjoint(a, b) {
+                let combined = [a[0].clone(), a[1].clone(), b[0].clone(), b[1].clone()];
+                push(&combined);
+                pairs += 1;
+            }
+        }
     }
     out
 }
@@ -281,6 +399,38 @@ mod tests {
         let src = "void f(void *a, void *o) {\n    M2C_FIELD(o, M2C_UNK (**)(void *, M2C_UNK), 0x54)(a + 0xE28, 0);\n}\n";
         let out = run(src, ASM);
         assert!(out.iter().any(|s| s.contains("M2C_UNK (**)(void *, f32), 0x54)(a + 0xE28, 0.0f);")), "{out:?}");
+    }
+
+    #[test]
+    fn a_plain_cast_function_pointer_call_gets_a_float_parameter() {
+        let src = "void f(u8 *arg0, void *v) {\n    ((void (*)(s8 *, s32, u8 *))(*(s32 **)((s8 *)v + 0x54)))((s8 *)arg0 + 0x104, 0, arg0);\n}\n";
+        let out = run(src, ASM);
+        assert!(
+            out.iter().any(|s| s.contains("((void (*)(s8 *, f32, u8 *))(*(s32 **)((s8 *)v + 0x54)))((s8 *)arg0 + 0x104, 0.0f, arg0);")),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    fn a_dereferenced_cast_function_pointer_call_gets_a_float_parameter() {
+        let src = "void f(u8 *arg0, void *v) {\n    (*(void (**)(s8 *, s32, u8 *))((s8 *)v + 0x54))((s8 *)arg0 + 0x104, 0, arg0);\n}\n";
+        let out = run(src, ASM);
+        assert!(
+            out.iter().any(|s| s.contains("(*(void (**)(s8 *, f32, u8 *))((s8 *)v + 0x54))((s8 *)arg0 + 0x104, 0.0f, arg0);")),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    fn move_zero_reverts_float_zero_and_pairs_with_cast_indirect_li_zero() {
+        let src = "s32 func_A(s32, f32);\nvoid f(u8 *arg0) {\n    void *v;\n    func_A(arg0, 0.0f);\n    v = *(void **)((s8 *)arg0 + 0x1B4);\n    ((void (*)(s8 *, s32, u8 *))(*(s32 **)((s8 *)v + 0x54)))((s8 *)arg0 + *(s16 *)((s8 *)v + 0x50) + 0x104, 0, arg0);\n}\n";
+        let out = run(src, ASM);
+        assert!(
+            out.iter().any(|s| s.contains("s32 func_A(s32, s32);")
+                && s.contains("func_A(arg0, 0);")
+                && s.contains("((void (*)(s8 *, f32, u8 *))(*(s32 **)((s8 *)v + 0x54)))((s8 *)arg0 + *(s16 *)((s8 *)v + 0x50) + 0x104, 0.0f, arg0);")),
+            "{out:?}"
+        );
     }
 
     #[test]
