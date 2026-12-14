@@ -28,29 +28,59 @@ struct Stage<'a> {
     uses: Vec<(usize, usize)>,
 }
 
+pub(super) struct StagePattern {
+    pub family: &'static str,
+    pub temporary: &'static str,
+    pub casts: &'static [(&'static str, u32, bool)],
+    pub expression: &'static str,
+    pub other_masks: [&'static str; 2],
+    pub look_before: bool,
+    pub limit: usize,
+}
+
 pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "0x1F") || !contains(source, "0xF800") || !contains(source, "0x7E0") {
         return vec![];
     }
+    variants_for(source, function, header, StagePattern {
+        family: FAMILY,
+        temporary: "s32",
+        casts: &[("s32", 32, true)],
+        expression: concat!(
+            r"^[ \t]*({id})\s*=\s*({id})\s*&\s*0x1F;[ \t]*\r?\n",
+            r"[ \t]*({id})\s*=\s*(\1)\s*\*\s*8;"
+        ),
+        other_masks: ["0xF800", "0x7E0"],
+        look_before: true,
+        limit: 8,
+    })
+}
+
+/// Share an initialized, fully accounted-for stage between disjoint switch arms.
+pub(super) fn variants_for(
+    source: &[char],
+    function: &[char],
+    header: &[char],
+    pattern: StagePattern,
+) -> Vec<(Text, Text)> {
     let Some(part) = view(source, function) else {
         return vec![];
     };
     let clean = &part.clean;
     let context = [&clean[..part.opening], &super::csource::blank(header)].concat();
-    if scalar(&cs("s32"), &context, Some(&cs("mips")), &[]) != Some((32, true))
-        || contains(&context, "##")
-        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bs32\s*;")
-            .search(&context, 0)
-            .is_some()
+    if contains(&context, "##")
+        || pattern.casts.iter().any(|&(name, bits, signed)| {
+            scalar(&cs(name), &context, Some(&cs("mips")), &[]) != Some((bits, signed))
+                || re(&format!(r"\btypedef\b[^;{{}}]*\bvolatile\b[^;{{}}]*\b{name}\s*;"))
+                    .search(&context, 0)
+                    .is_some()
+        })
     {
         return vec![];
     }
     let define = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
     let definitions = define.find_all(&context);
-    let staged = re_m(&format!(concat!(
-        r"^[ \t]*({id})\s*=\s*({id})\s*&\s*0x1F;[ \t]*\r?\n",
-        r"[ \t]*({id})\s*=\s*(\1)\s*\*\s*8;"
-    ), id=IDENT));
+    let staged = re_m(&pattern.expression.replace("{id}", IDENT));
     let declarations = locals_for(&part);
     let mut out = Vec::new();
     for (switch, end) in switches(clean, part.opening, part.end) {
@@ -67,7 +97,7 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                 };
                 if decl.start >= switch
                     || depth_at(clean, part.opening + 1, decl.start) != 0
-                    || strip(decl.type_(&part)) != cs("s32")
+                    || strip(decl.type_(&part)) != cs(pattern.temporary)
                     || definitions.iter().any(|m| mentions(name).search(group(&context, m, 0), 0).is_some())
                 {
                     continue;
@@ -77,9 +107,9 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                     (begin + a, begin + b)
                 });
                 let packed: String = escape(group(body, &hit, 2)).iter().collect();
-                let prefix = &body[..hit[0].unwrap()];
-                if ["0xF800", "0x7E0"].iter().any(|mask| {
-                    re(&format!(r"\b{packed}\s*&\s*{mask}\b")).search(prefix, 0).is_none()
+                let shade = if pattern.look_before { &body[..hit[0].unwrap()] } else { body };
+                if pattern.other_masks.iter().any(|mask| {
+                    re(&format!(r"\b{packed}\s*&\s*{mask}\b")).search(shade, 0).is_none()
                 }) {
                     continue;
                 }
@@ -124,8 +154,8 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                 };
                 let mut edits = vec![(lo, hi, vec![])];
                 edits.extend(second.uses.iter().map(|&(lo, hi)| (lo, hi, keep.to_vec())));
-                out.push((cs(FAMILY), edit(source, &edits)));
-                if out.len() == 8 {
+                out.push((cs(pattern.family), edit(source, &edits)));
+                if out.len() == pattern.limit {
                     return out;
                 }
             }
