@@ -147,6 +147,48 @@ fn normalize_quad_stores(
     vec![(cs(NORMALIZE), edit(source, &edits))]
 }
 
+fn complete_scalar_pairs(
+    source: &[char],
+    name: &[char],
+    header: &[char],
+    cursor: &str,
+) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else {
+        return vec![];
+    };
+    let clean = &part.clean;
+    let context = [blank(header), vec!['\n'], clean[..part.opening].to_vec()].concat();
+    let arch = cs("mips");
+    if [("s16", (16, true)), ("u8", (8, false))]
+        .into_iter()
+        .any(|(name, layout)| scalar(&cs(name), &context, Some(&arch), &[]) != Some(layout))
+        || re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:t|s16|u8)\b")
+            .search(&[context.as_slice(), part.body()].concat(), 0)
+            .is_some()
+        || contains(&context, "##")
+    {
+        return vec![];
+    }
+
+    let mixed_pair = re_m(&format!(concat!(
+        r"^[ \t]*\*\(s16\s*\*\)\(\(u8\s*\*\){p}\s*\+\s*8\s*\)\s*=\s*({i})\s*;[ \t]*\r?\n",
+        r"[ \t]*({p}->t)\s*=\s*{i}\s*;"
+    ), p=cursor, i=IDENT));
+    let scalar_t = cs(&format!("*(s16 *)((u8 *){cursor} + 10)"));
+    finditer(&mixed_pair, clean, part.opening, part.end)
+        .into_iter()
+        .filter_map(|pair| {
+            let (lo, hi) = span(&pair, 2);
+            let (kind, stars) = declared(&part, group(clean, &pair, 1), lo, header)?;
+            if !stars.is_empty() || scalar(&kind, &context, Some(&arch), &[]) != Some((16, true)) {
+                return None;
+            }
+            Some((cs(FAMILY), edit(source, &[(lo, hi, scalar_t.clone())])))
+        })
+        .take(6)
+        .collect()
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "->s") && !contains(source, " + 10)") {
         return vec![];
@@ -160,8 +202,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut out = vec![];
     let mut first_quad_stores = vec![];
     let mut normalized = vec![];
+    let mut completed = vec![];
     for cursor in texture_cursors(source, &clean, header, start, end) {
         normalized.extend(normalize_quad_stores(source, name, header, &cursor, start, end));
+        completed.extend(complete_scalar_pairs(source, name, header, &cursor));
         for scalar in finditer(&scalar_texture_pair(&cursor), &clean, start, end).into_iter().take(4) {
             let s_coordinate = as_string(group(&clean, &scalar, 1));
             let halfword = re_m(&format!(r"^[ \t]*u16\s+{s_coordinate}\s*;"));
@@ -248,6 +292,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     out.extend(first_quad_stores);
     out.extend(normalized.into_iter().take(4));
+    out.extend(completed.into_iter().take(6));
     out
 }
 
@@ -332,6 +377,21 @@ mod tests {
             .find(|source| !source.contains("*(s16 *)((u8 *)cursor + 10)")).unwrap();
         assert!(first.find("*(s16 *)((u8 *)cursor + 8)").unwrap() < first.find("cursor->s = u;").unwrap());
         assert_eq!(first.matches("cursor->t = v;").count(), 4);
+    }
+
+    #[test]
+    fn completes_the_signed_scalar_texture_pair() {
+        let header = format!("typedef short s16; typedef unsigned char u8; {DECLARATIONS}");
+        let body = "s16 first_s, last_t;\n*(s16 *)((u8 *)cursor + 8) = first_s;\ncursor->t = last_t;";
+        let result = candidates(body, &header);
+        assert_eq!(result.len(), 1);
+        assert!(as_string(&result[0].1).contains(
+            "*(s16 *)((u8 *)cursor + 8) = first_s;\n*(s16 *)((u8 *)cursor + 10) = last_t;"
+        ));
+        assert!(candidates(&body.replace(" + 8", " + 6"), &header).is_empty());
+        assert!(candidates(body, &format!("{header}\n#define t different_t")).is_empty());
+        let unsigned = format!("{header}\ntypedef unsigned short u16;");
+        assert!(candidates(&body.replace("s16 first_s", "u16 first_s"), &unsigned).is_empty());
     }
 
     #[test]
