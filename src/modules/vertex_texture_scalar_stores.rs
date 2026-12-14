@@ -190,7 +190,10 @@ fn complete_scalar_pairs(
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "->s") && !contains(source, " + 10)") {
+    if !contains(source, "->s")
+        && !contains(source, "->t")
+        && !contains(source, " + 10)")
+    {
         return vec![];
     }
     let Some((start, end)) = find(source, name) else {
