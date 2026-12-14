@@ -1,7 +1,7 @@
 //! Offer the reverse order for two adjacent texture-coordinate stores to a known vertex record.
 //! The two values must be independent scalar locals, so neither store can affect the other's value.
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, locals_for, view, Decl, View, IDENT};
+use super::integer_repair_support::{address_taken, edit, locals_for, view, Decl, View, IDENT};
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, rstrip, span};
 use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
@@ -79,6 +79,35 @@ fn normalizers(context: &[char], macros: &BTreeSet<Text>) -> BTreeSet<Text> {
     }).collect()
 }
 
+
+fn local_byte_member(part: &View, base: &[char], member: &[char], at: usize) -> bool {
+    let clean = &part.clean;
+    let base_name: String = base.iter().collect();
+    let member_name: String = member.iter().collect();
+    let declaration = re_m(&format!(
+        r"^[ \t]*struct\s*\{{\s*u8\s+{member_name}\s*;\s*\}}\s*{base_name}\s*;"
+    ));
+    let declarations = finditer(&declaration, clean, part.opening + 1, part.end);
+    let [decl] = declarations.as_slice() else { return false };
+    let (start, end) = span(decl, 0);
+    let scope = super::c_scan::enclosing_block(clean, start as isize, part.opening as isize);
+    if end >= at
+        || !scope.is_some_and(|open| open >= 0 && close(clean, open as usize, '{', '}').is_some_and(|end| at < end))
+        || address_taken(part.body(), base)
+        || re(&format!(r"(?&)\s*(?:\(\s*)*{base_name}\s*\.")).search(part.body(), 0).is_some()
+    {
+        return false;
+    }
+    let base_word = re(&format!(r"\b{base_name}\b"));
+    let member_use = re(&format!(r"\s*\.\s*{member_name}\b"));
+    // With no escape, shadow or other use of the record, a store through
+    // the vertex pointer cannot change the byte read by the color write.
+    finditer(&base_word, clean, part.opening + 1, part.end).iter().all(|hit| {
+        let (lo, hi) = span(hit, 0);
+        start <= lo && hi <= end || member_use.match_at(clean, hi).is_some()
+    })
+}
+
 fn swap_stores(source: &[char], first: (usize, usize), second: (usize, usize)) -> (Text, Text) {
     (cs(FAMILY), edit(source, &[
         (first.0, first.1, source[second.0..second.1].to_vec()),
@@ -127,8 +156,8 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
         return out;
     }
     let expr = format!(r"(?:({IDENT})[ \t]*\([ \t]*({IDENT})[ \t]*\)|(?:\(s16\)[ \t]*)?({IDENT}))");
-    for cursor in cursors {
-        if macros.contains(&cs(&cursor)) {
+    for cursor in &cursors {
+        if macros.contains(&cs(cursor)) {
             continue;
         }
         let pattern = re_m(&format!(concat!(
@@ -163,6 +192,48 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                 out.push(swap_stores(source, first, second));
                 if out.len() == 32 { return out; }
             }
+        }
+    }
+    if macros.contains(&cs("ba"))
+        || scalar(&cs("u8"), &context, Some(&cs("mips")), &[]) != Some((8, false))
+    {
+        return out;
+    }
+    // Keep the S and BA statements in order, and move the plain T store
+    // ahead of both. Each input must come from independent local storage.
+    for cursor in cursors {
+        if macros.contains(&cs(&cursor)) {
+            continue;
+        }
+        let run = re_m(&format!(concat!(
+            r"^([ \t]*{cursor}[ \t]*->[ \t]*s[ \t]*=[ \t]*({id})\([ \t]*({id})[ \t]*\);[ \t]*)\r?\n",
+            r"([ \t]*{cursor}[ \t]*->[ \t]*ba[ \t]*=[ \t]*\(s16\)[ \t]*\([ \t]*({id})[ \t]*\.[ \t]*({id})",
+            r"[ \t]*\+[ \t]*\(\(s32\)[ \t]*\([ \t]*({id})[ \t]*<<[ \t]*(?:0x10|16)[ \t]*\)[ \t]*>>[ \t]*8\)\);[ \t]*)\r?\n",
+            r"([ \t]*{cursor}[ \t]*->[ \t]*t[ \t]*=[ \t]*(?:\(s16\)[ \t]*)?({id});[ \t]*)$"
+        ), cursor = cursor, id = IDENT));
+        for hit in finditer(&run, clean, part.opening + 1, part.end) {
+            let (first, color, last) = (span(&hit, 1), span(&hit, 4), span(&hit, 8));
+            let base = group(clean, &hit, 5);
+            let member = group(clean, &hit, 6);
+            if !matches!(rstrip(&clean[..first.0]).last(), Some(';' | '{' | '}'))
+                || source[first.0..last.1] != clean[first.0..last.1]
+                || !helpers.contains(group(clean, &hit, 2))
+                || macros.contains(base)
+                || macros.contains(member)
+                || !local_byte_member(&part, base, member, color.0)
+                || !available(&part, &declarations, source, &header, group(clean, &hit, 3), first.0)
+                || !available(&part, &declarations, source, &header, group(clean, &hit, 7), color.0)
+                || !available(&part, &declarations, source, &header, group(clean, &hit, 9), first.0)
+            {
+                continue;
+            }
+            let reordered = [
+                &source[last.0..last.1],
+                &source[first.1..color.0],
+                &source[first.0..color.1],
+            ].concat();
+            out.push((cs(FAMILY), edit(source, &[(first.0, last.1, reordered)])));
+            if out.len() == 32 { return out; }
         }
     }
     out
@@ -231,6 +302,34 @@ mod tests {
             format!("#define halfword(x) side_effect(x)\n{source}"),
         ] {
             assert!(variants(&cs(&changed), &cs("f"), &cs(HEADER)).is_empty());
+        }
+    }
+
+
+    #[test]
+    fn moves_t_before_normalized_s_and_an_independent_color_store() {
+        let first = "    out->s = halfword(coordS);";
+        let color = "    out->ba = (s16) (alpha.value + ((s32) (blue << 0x10) >> 8));";
+        let last = "    out->t = coordT;";
+        let source = format!(
+            "typedef unsigned char u8;\n{NARROWER}{}",
+            fixture().replace("    s16 coordT;", "    s16 coordT;\n    struct { u8 value; } alpha;\n    u16 blue;")
+                .replace("    coordT = 8;", "    coordT = 8;\n    alpha.value = 7;\n    blue = 3;")
+                .replace(FIRST, &format!("{first}\n{color}"))
+                .replace(SECOND, last)
+        );
+        let expected = source.replace(&format!("{first}\n{color}\n{last}"), &format!("{last}\n{first}\n{color}"));
+        assert_eq!(variants(&cs(&source), &cs("f"), &cs(HEADER)), vec![(cs(FAMILY), cs(&expected))]);
+
+        for unsafe_source in [
+            source.replace("alpha.value = 7;", "alpha.value = 7;\n    escape(&(alpha.value));"),
+            source.replace("    u16 blue;", "    volatile u16 blue;"),
+            source.replace("struct { u8 value; } alpha;", "struct { volatile u8 value; } alpha;"),
+            source.replace("alpha.value +", "get_alpha() +"),
+            source.replace("    out->s", "    if (coordT)\n    out->s"),
+            format!("#define alpha hide_access\n{source}"),
+        ] {
+            assert!(variants(&cs(&unsafe_source), &cs("f"), &cs(HEADER)).is_empty());
         }
     }
 
