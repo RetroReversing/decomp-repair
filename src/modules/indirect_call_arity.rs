@@ -40,25 +40,32 @@ const TYPE_WORDS: [&str; 24] = [
     "volatile", "s8", "u8", "s16", "u16", "s32", "u32", "s64", "u64", "f32", "f64",
 ];
 
-/// The argument registers each `jalr` sets in its window, in order.
-fn indirect_calls(asm: &[char]) -> Vec<Regs> {
-    let (mut out, mut regs): (Vec<Regs>, Regs) = (vec![], [None; 4]);
-    let (mut skip_slot, mut pending) = (false, false);
+/// The argument registers each `jalr` sets in its window, in order, and whether the delay slot of the branch that
+/// opened the window wrote a whole value into an argument register (a value set up there is not a stale register).
+fn indirect_calls(asm: &[char]) -> Vec<(Regs, bool)> {
+    let (mut out, mut regs): (Vec<(Regs, bool)>, Regs) = (vec![], [None; 4]);
+    let (mut skip_slot, mut pending, mut slot_set) = (false, false, false);
     for line in asm.iter().collect::<String>().lines() {
         let Some(ins) = instruction(line) else { continue };
         if ins.ends_with(':') {
             regs = [None; 4];
+            slot_set = false;
             continue;
         }
         if pending {
             pending = false;
             note(&mut regs, &ins);
-            out.push(regs);
+            out.push((regs, slot_set));
             regs = [None; 4];
+            slot_set = false;
             continue;
         }
         if skip_slot {
             skip_slot = false;
+            let mut slot: Regs = [None; 4];
+            note(&mut slot, &ins);
+            // `lui $a0, %hi(sym)` is half an address the scheduler hoisted from the code after the call
+            slot_set = slot.iter().any(|r| r.is_some()) && !ins.starts_with("lui");
             regs = [None; 4];
             continue;
         }
@@ -175,18 +182,26 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
         return vec![];
     }
     let mut out = vec![];
-    for ((open, close, params), regs) in sites.iter().zip(&in_asm) {
+    for ((open, close, params), (regs, slot_set)) in sites.iter().zip(&in_asm) {
         let empty = trim_span(clean, open + 1, *close).0 == trim_span(clean, open + 1, *close).1;
         let args = if empty { vec![] } else { split_top(clean, open + 1, *close, ",") };
         let n = args.len();
         let set = regs.iter().take_while(|r| r.is_some()).count();
-        if !(set >= 1 && n > set && n <= 4) {
+        // No argument register set at all: the call takes none (`fn()`, the pointer's parameters `(void)`), unless the
+        // branch before the window set one up in its delay slot.
+        if !(n > set && n <= 4) || set == 0 && *slot_set {
             continue;
         }
-        let mut edits = vec![(args[set - 1].1, trim_span(clean, args[n - 1].0, args[n - 1].1).1, vec![])];
+        let mut edits = if set == 0 {
+            vec![(args[0].0, trim_span(clean, args[n - 1].0, args[n - 1].1).1, vec![])]
+        } else {
+            vec![(args[set - 1].1, trim_span(clean, args[n - 1].0, args[n - 1].1).1, vec![])]
+        };
         if let Some((pa, pb)) = params {
             let ps = split_top(clean, pa + 1, *pb, ",");
-            if ps.len() == n {
+            if ps.len() == n && set == 0 {
+                edits.push((ps[0].0, trim_span(clean, ps[n - 1].0, ps[n - 1].1).1, cs("void")));
+            } else if ps.len() == n {
                 edits.push((ps[set - 1].1, trim_span(clean, ps[n - 1].0, ps[n - 1].1).1, vec![]));
             }
         }
@@ -251,5 +266,17 @@ mod tests {
         assert!(all(src, ASM).is_empty());
         // counts that differ: nothing is paired
         assert!(all("void f(void) {\n    g(1, 2, 3);\n}\n", ASM).is_empty());
+    }
+
+    #[test]
+    fn a_call_that_sets_no_argument_register_takes_none() {
+        // SN GCC 2.8.1: `fn(D_8008C8C4)` m2c guessed from the `lui $a0` the scheduler put in the guard's delay slot
+        let asm = "glabel f\nlw $v0, 0x38($s0)\nbeqz $v0, .L68\nlui $a0, %hi(D_8008C8C4)\njalr $v0\nnop\nbeqz $v0, .L94\nlui $a0, %hi(D_8008C8C4)\n.L68:\naddiu $a0, $a0, %lo(D_8008C8C4)\n.L94:\njr $ra\nnop\n";
+        let src = "s32 f(void *arg0) {\n    s32 (*fn)(s32 *);\n    fn = *(void **)arg0;\n    if ((fn == NULL) || (fn(D_8008C8C4) != 0)) {\n        g(D_8008C8C4);\n    }\n    return 0;\n}\n";
+        let v = all(src, asm);
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert!(v[0].contains("s32 (*fn)(void);") && v[0].contains("(fn() != 0)"), "{v:?}");
+        // an argument set up in the delay slot of the branch before the call is a real argument
+        assert!(all(src, &asm.replacen("lui $a0, %hi(D_8008C8C4)", "move $a0, $s0", 1)).is_empty());
     }
 }
