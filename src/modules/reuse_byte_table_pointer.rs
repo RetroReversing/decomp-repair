@@ -63,7 +63,7 @@ pub fn variants(
         || re_m(r"^[ \t]*#[ \t]*include\b")
             .search(&context, 0)
             .is_some()
-        || re_m(r"^[ \t]*#|\bgoto\b").search(part.body(), 0).is_some()
+        || re_m(r"^[ \t]*#").search(part.body(), 0).is_some()
         || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u8|s32)\s*;")
             .search(&context, 0)
             .is_some()
@@ -268,5 +268,13 @@ mod tests {
         }
         let volatile = HEADER.replace("extern s32 base;", "extern volatile s32 base;");
         assert!(variants(&cs(&source), &cs("f"), &cs(&volatile)).is_empty());
+    }
+
+    #[test]
+    fn excludes_labels_between_samples_without_excluding_other_jumps() {
+        let source = fixture().replace("u8 a, b, c, d;\n", "u8 a, b, c, d;\ngoto start;\nstart:\n");
+        assert_eq!(variants(&cs(&source), &cs("f"), &cs(HEADER)).len(), 1);
+        let labeled = source.replace(GAP, "middle:\nif (depth < 0) {\ndepth += 3;\n}\n");
+        assert!(variants(&cs(&labeled), &cs("f"), &cs(HEADER)).is_empty());
     }
 }
