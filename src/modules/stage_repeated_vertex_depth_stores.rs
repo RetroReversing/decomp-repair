@@ -149,10 +149,14 @@ fn reused_carrier_edits(first: &Vertex, last: &Vertex, carrier: &str) -> Vec<Edi
         ),
         (last.end, last.end, cs(&format!("{indent}}}{newline}"))),
     ];
-    edits.extend(first.edits.iter().map(|(start, end, replacement)| {
-        (*start, *end, cs(&text(replacement).replace(TEMP, carrier)))
-    }));
+    edits.extend(apply_carrier(first, carrier));
     edits
+}
+
+fn apply_carrier<'a>(vertex: &'a Vertex, carrier: &'a str) -> impl Iterator<Item = Edit> + 'a {
+    vertex.edits.iter().map(|(start, end, replacement)| {
+        (*start, *end, cs(&text(replacement).replace(TEMP, carrier)))
+    })
 }
 
 // The next vertex already uses the carrier. Stage its direct predecessor
@@ -459,6 +463,18 @@ pub fn variants(
                     .map(|edits| (cs(FAMILY), edit(source, &edits))),
             );
         }
+        for vertex in &sites {
+            for (decl, pairs) in &reusable {
+                if decl.end < vertex.start
+                    && pairs.iter().any(|&(_, end)| end == vertex.start)
+                    && pairs
+                        .iter()
+                        .all(|&(lo, hi)| hi <= vertex.start || lo >= vertex.end)
+                {
+                    reuse.push(apply_carrier(vertex, &text(decl.name(&part))).collect());
+                }
+            }
+        }
         reuse.extend(extend_partial_run(
             &part,
             &context,
@@ -666,6 +682,28 @@ out++;
             source.replace("observe(out);", "observe(&depth);"),
         ] {
             assert!(variants(&cs(&invalid), &cs("f"), &cs(HEADER)).is_empty());
+        }
+    }
+
+    #[test]
+    fn extends_a_staged_run_into_the_following_direct_depth_vertex() {
+        let prefix =
+            "void f(void) {\ns16 coordS;\ns16 coordT;\ns16 depth;\ns32 high, low, blue, alpha;\n";
+        let source = format!("{prefix}{STAGED}{VERTEX}}}\n");
+        let staged = VERTEX
+            .replace(
+                "out->z = (s16) -(s16) (u16) screen->z;",
+                "depth = -(s32) (u16) screen->z;",
+            )
+            .replace("out++;", "out->z = (s16) (depth);\nout++;");
+        let expected = format!("{prefix}{STAGED}{staged}}}\n");
+        assert_eq!(
+            variants(&cs(&source), &cs("f"), &cs(HEADER)),
+            [(cs(FAMILY), cs(&expected))]
+        );
+        for middle in ["observe(out);\n", "observe(depth);\n"] {
+            let separated = format!("{prefix}{STAGED}{middle}{VERTEX}}}\n");
+            assert!(variants(&cs(&separated), &cs("f"), &cs(HEADER)).is_empty());
         }
     }
 
