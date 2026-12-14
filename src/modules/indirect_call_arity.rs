@@ -1,18 +1,26 @@
 //! Rust-only repair: an indirect call's arguments fitted to the argument registers the target sets before its `jalr`.
 //!
 //! m2c reads a call's arity from the registers that hold a value at the call, and for a call through a pointer it has
-//! no prototype to correct that guess: a register that merely still holds a local (`$a2` keeping the address the call
-//! jumps into) becomes a trailing argument, `((void (*)(u32, u32, u32))(monadr + 8))(0x4B4D4300, 0, monadr)`. The extra
-//! argument is not harmless: its pseudo is tied to `$a2` for the whole call setup, so the register allocator moves
-//! other values out of `$a2` and the scheduler's order elsewhere in the function changes with it. The window before a
-//! `jalr` (back to the last call, branch or label, plus the delay slot) says which of `$a0..$a3` the call sets; the
-//! trailing arguments past the last contiguously set register are dropped, with the matching parameters of a cast
-//! prototype or of the function-pointer local's declaration. `call_arity_from_registers` does the same for named
-//! callees (`jal`), and never sees these calls.
+//! no prototype to correct that guess:
+//!   - a register that merely still holds a local (`$a2` keeping the address the call jumps into) becomes a trailing
+//!     argument, `((void (*)(u32, u32, u32))(monadr + 8))(0x4B4D4300, 0, monadr)`. The extra argument ties its pseudo
+//!     to `$a2`, shifting register allocation and scheduling elsewhere in the function.
+//!   - a trailing constant argument scheduled earlier before an `M2C_FIELD` vtable call or function-pointer call
+//!     (`addiu $a1, $zero, 0x0` for `0.0f` in MIPS O32 after a pointer first argument, or `or $a1, $zero, $zero` /
+//!     `addiu $a1, $zero, C` for an integer constant) is missed by m2c.
 //!
-//! Case: a libultra boot routine (KMC GCC 2.7.2 -O2, 204 instructions) whose development-monitor jump
-//! `fnc(0x4B4D4300, 0)` m2c wrote with a third argument: 200 -> 0 once it was dropped (the 64-bit clock-rate division
-//! three blocks earlier had taken `$t0` instead of `$a2` for its carries).
+//! The window before a `jalr` (back to the last call, branch or label, plus the delay slot) says which of `$a0..$a3`
+//! the call sets: trailing arguments past the last contiguously set register are dropped, and missing trailing
+//! constant-set registers are appended (with both `f32`/`0.0f` and `s32`/`0` when a non-first slot is zero), updating
+//! the cast prototype, `M2C_FIELD` function-pointer type, or function-pointer local's declaration.
+//! `call_arity_from_registers` does the same for named callees (`jal`), and never sees these calls.
+//!
+//! Cases:
+//!   - a libultra boot routine (KMC GCC 2.7.2 -O2, 204 instructions) whose development-monitor jump
+//!     `fnc(0x4B4D4300, 0)` m2c wrote with a third argument: 200 -> 0 once it was dropped.
+//!   - `func_8028987C` in Aero Fighters Assault (IDO 7.1 -O2, 125 instructions): an `M2C_FIELD` vtable call at offset
+//!     `0x1C` missed its `0.0f` second argument (`addiu $a1, $zero, 0x0` scheduled earlier), 102 -> 2 (0 with the
+//!     swapped stack-element reads fixed).
 //!
 //! The nth indirect call of the source is paired with the nth `jalr` of the assembly; a function whose counts differ is
 //! left alone.
@@ -116,14 +124,14 @@ fn is_type(t: &[char], a: usize, b: usize) -> bool {
     TYPE_WORDS.contains(&first.as_str()) || inner.trim_end().ends_with('*')
 }
 
-/// The parameter list of a function-pointer type `T (*)(P, ..)` or `T (*name)(P, ..)` inside `(a .. b)`.
+/// The parameter list of a function-pointer type `T (*)(P, ..)`, `T (**)(P, ..)`, or `T (*name)(P, ..)` inside `(a .. b)`.
 fn pointer_params(t: &[char], a: usize, b: usize) -> Option<(usize, usize)> {
     let mut i = a;
     while i < b {
         if t[i] == '(' {
             let close = match_close(t, i)?;
             let inner: String = text(t, i + 1, close).chars().filter(|c| !c.is_whitespace()).collect();
-            if inner.starts_with('*') && inner[1..].chars().all(ident_char) {
+            if inner.starts_with('*') && inner.trim_start_matches('*').chars().all(ident_char) {
                 let p = skip_space(t, close + 1, b);
                 if p < b && t[p] == '(' {
                     return Some((p, match_close(t, p)?));
@@ -168,6 +176,18 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
             i += 1;
             continue;
         }
+        if word == "M2C_FIELD" && next < part.end && clean[next] == '(' {
+            let parts = split_top(clean, i + 1, close, ",");
+            if parts.len() == 3 {
+                if let Some(params) = pointer_params(clean, parts[1].0, parts[1].1) {
+                    if let Some(args_close) = match_close(clean, next) {
+                        sites.push((next, args_close, Some(params)));
+                        i = next + 1;
+                        continue;
+                    }
+                }
+            }
+        }
         let callee_group = word.is_empty() && !matches!(ch, Some(')') | Some(']')) && !KEYWORDS.contains(&word.as_str());
         if callee_group && next < part.end && clean[next] == '(' && !is_type(clean, i, close) {
             if let Some(args_close) = match_close(clean, next) {
@@ -187,6 +207,47 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
         let args = if empty { vec![] } else { split_top(clean, open + 1, *close, ",") };
         let n = args.len();
         let set = regs.iter().take_while(|r| r.is_some()).count();
+        // Missing trailing constant arguments: target sets `$a{n}..$a{set}` to constants before `jalr`.
+        if n < set && set <= 4 && regs[n..set].iter().all(|r| matches!(r, Some(Some(_)))) {
+            let vals: Vec<i64> = regs[n..set].iter().map(|r| r.unwrap().unwrap()).collect();
+            let has_zero = vals.iter().any(|&v| v == 0);
+            let mut emit = |zero_as_float: bool| {
+                let added_args: String = vals
+                    .iter()
+                    .map(|&v| if v == 0 && zero_as_float { "0.0f".to_string() } else { v.to_string() })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let added_tys: String = vals
+                    .iter()
+                    .map(|&v| if v == 0 && zero_as_float { "f32" } else { "s32" })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let arg_ins = if n == 0 { added_args } else { format!(", {added_args}") };
+                let mut edits = vec![(*close, *close, cs(&arg_ins))];
+                if let Some((pa, pb)) = params {
+                    let pinner = trim_span(clean, pa + 1, *pb);
+                    let ptext = text(clean, pinner.0, pinner.1);
+                    if ptext == "void" && n == 0 {
+                        edits.push((pinner.0, pinner.1, cs(&added_tys)));
+                    } else if pinner.0 == pinner.1 && n == 0 {
+                        edits.push((*pb, *pb, cs(&added_tys)));
+                    } else {
+                        let ps = split_top(clean, pa + 1, *pb, ",");
+                        if ps.len() == n {
+                            edits.push((*pb, *pb, cs(&format!(", {added_tys}"))));
+                        }
+                    }
+                }
+                edits.sort_by_key(|e| e.0);
+                out.push((cs(FAMILY), edit(source, &edits)));
+            };
+            // In MIPS O32 ABI, a float argument after a non-float first argument goes in `$a1..$a3` (IDO 7.1 loads 0.0f via `addiu $aK, $zero, 0`).
+            if n >= 1 && has_zero {
+                emit(true);
+            }
+            emit(false);
+            continue;
+        }
         // No argument register set at all: the call takes none (`fn()`, the pointer's parameters `(void)`), unless the
         // branch before the window set one up in its delay slot.
         if !(n > set && n <= 4) || set == 0 && *slot_set {
@@ -278,5 +339,24 @@ mod tests {
         assert!(v[0].contains("s32 (*fn)(void);") && v[0].contains("(fn() != 0)"), "{v:?}");
         // an argument set up in the delay slot of the branch before the call is a real argument
         assert!(all(src, &asm.replacen("lui $a0, %hi(D_8008C8C4)", "move $a0, $s0", 1)).is_empty());
+    }
+
+    #[test]
+    fn m2c_field_vtable_call_appends_missing_zero_float_and_int_arg() {
+        let asm = "glabel f\naddiu $a1, $zero, 0x0\nlw $v0, 0xB0($s3)\nlw $t9, 0x1C($v0)\nlh $t7, 0x18($v0)\njalr $t9\naddu $a0, $t7, $s3\njr $ra\nnop\n";
+        let src = "void f(s8 *arg0) {\n    M2C_FIELD((M2C_FIELD(arg0, void **, 0xB0)), M2C_UNK (**)(void *), 0x1C)(M2C_FIELD((M2C_FIELD(arg0, void **, 0xB0)), s16 *, 0x18) + arg0);\n}\n";
+        let v = all(src, asm);
+        assert_eq!(v.len(), 2, "{v:?}");
+        assert!(v[0].contains("M2C_UNK (**)(void *, f32), 0x1C)(M2C_FIELD((M2C_FIELD(arg0, void **, 0xB0)), s16 *, 0x18) + arg0, 0.0f);"), "{}", v[0]);
+        assert!(v[1].contains("M2C_UNK (**)(void *, s32), 0x1C)(M2C_FIELD((M2C_FIELD(arg0, void **, 0xB0)), s16 *, 0x18) + arg0, 0);"), "{}", v[1]);
+    }
+
+    #[test]
+    fn m2c_field_vtable_call_drops_extra_stale_arg() {
+        let asm = "glabel f\nlw $v0, 0xB0($s3)\nlw $t9, 0x1C($v0)\nlh $t7, 0x18($v0)\njalr $t9\naddu $a0, $t7, $s3\njr $ra\nnop\n";
+        let src = "void f(s8 *arg0, s32 arg1) {\n    M2C_FIELD((M2C_FIELD(arg0, void **, 0xB0)), M2C_UNK (**)(void *, s32), 0x1C)(M2C_FIELD((M2C_FIELD(arg0, void **, 0xB0)), s16 *, 0x18) + arg0, arg1);\n}\n";
+        let v = all(src, asm);
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert!(v[0].contains("M2C_UNK (**)(void *), 0x1C)(M2C_FIELD((M2C_FIELD(arg0, void **, 0xB0)), s16 *, 0x18) + arg0);"), "{}", v[0]);
     }
 }
