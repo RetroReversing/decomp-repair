@@ -57,6 +57,20 @@ fn screen_pointer(context: &[char], input: &str, output: &str) -> bool {
     .is_some()
 }
 
+fn ordinary_screen_pointer(part: &View, context: &[char], input: &str, cursor: &str) -> bool {
+    screen_pointer(context, input, cursor)
+        && re_m(&format!(
+            r"^[ \t]*[^;{{}}\r\n]*\bvolatile\b[^;{{}}\r\n]*\b{input}\b"
+        ))
+        .search(context, 0)
+        .is_none()
+        && re_m(&format!(
+            r"^[ \t]*(?:{IDENT}[ \t]+)+\**\s*{input}[ \t]*[=;\[,]"
+        ))
+        .search(part.body(), 0)
+        .is_none()
+}
+
 // Reuse is safe when every existing read follows its own capture, within
 // a straight-line vertex payload, and the local cannot escape.
 fn confined_depth_pairs(part: &View, cursor: &str, decl: &Decl) -> Vec<(usize, usize)> {
@@ -67,7 +81,14 @@ fn confined_depth_pairs(part: &View, cursor: &str, decl: &Decl) -> Vec<(usize, u
         return vec![];
     }
     let payload = format!(
-        r"[ \t]*(?:do \{{|\}} while \(0\);|{cursor}->(?:[st]|rg|ba) = [^;{{}}\r\n]+;)\r?\n"
+        concat!(
+            r"[ \t]*(?:do \{{|\}} while \(0\);|{cursor}->(?:[st]|rg|ba) = [^;{{}}\r\n]+;",
+            r"|\{{\r?\n[ \t]*s32 {id} = [A-Za-z0-9_.() <>+&-]+;\r?\n",
+            r"[ \t]*{cursor}->(?:rg|ba) = \(s16\) [A-Za-z0-9_.() <>+&-]+;\r?\n[ \t]*\}}",
+            r"|\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = {id};)\r?\n",
+        ),
+        cursor = cursor,
+        id = IDENT,
     );
     let pair = re_m(&format!(
         concat!(
@@ -75,7 +96,7 @@ fn confined_depth_pairs(part: &View, cursor: &str, decl: &Decl) -> Vec<(usize, u
             r"(?:{payload}){{0,16}}",
             r"[ \t]*({name}) = (?:\(s16\) -\(s16\)|-\(s32\)) \(u16\) \1->z;\r?\n",
             r"(?:{payload}){{0,16}}",
-            r"[ \t]*{cursor}->z = (?:({name})|\(s16\) \(({name})\));\r?\n",
+            r"[ \t]*{cursor}->z = (?:({name})|\(s16\) ({name})|\(s16\) \(({name})\));\r?\n",
             r"(?:{payload}){{0,16}}[ \t]*{cursor}\+\+;\r?\n",
         ),
         name = name,
@@ -91,7 +112,7 @@ fn confined_depth_pairs(part: &View, cursor: &str, decl: &Decl) -> Vec<(usize, u
             .chunks_exact(2)
             .zip(&sites)
             .all(|(pair_refs, hit)| {
-                let read = if hit[6].is_some() { 3 } else { 4 };
+                let read = (3..=5).find(|group| hit[group * 2].is_some()).unwrap();
                 pair_refs[0] == span(hit, 2) && pair_refs[1] == span(hit, read)
             })
     {
@@ -132,6 +153,96 @@ fn reused_carrier_edits(first: &Vertex, last: &Vertex, carrier: &str) -> Vec<Edi
         (*start, *end, cs(&text(replacement).replace(TEMP, carrier)))
     }));
     edits
+}
+
+// The next vertex already uses the carrier. Stage its direct predecessor
+// using the same local, without widening the scope of either live value.
+fn extend_partial_run(
+    part: &View,
+    context: &[char],
+    cursor: &str,
+    reusable: &[(&Decl, Vec<(usize, usize)>)],
+    macro_named: &impl Fn(&[char]) -> bool,
+) -> Vec<Vec<Edit>> {
+    if reusable.is_empty() {
+        return vec![];
+    }
+    let pattern = re_m(&format!(
+        concat!(
+            r"^([ \t]*)\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \2->y;\r?\n",
+            r"([ \t]*{cursor}->z = \(s16\) -\(s16\) \(u16\) \2->z;\r?\n)",
+            r"[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = {id};\r?\n",
+            r"[ \t]*{cursor}->t = (?:\(s16\) )?{id};\r?\n",
+            r"[ \t]*{cursor}->rg = \(s16\) [A-Za-z0-9_.() <>+&-]+;\r?\n",
+            r"[ \t]*{cursor}->ba = \(s16\) [A-Za-z0-9_.() <>+&-]+;\r?\n",
+            r"([ \t]*{cursor}\+\+;\r?\n)",
+            r"[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) {id}->x;\r?\n",
+        ),
+        cursor = cursor,
+        id = IDENT,
+    ));
+    let identifier = re(&format!(r"\b({IDENT})\b"));
+    let impure = re(&format!(r"\+\+|--|\b{IDENT}[ \t]*\(|\)[ \t]*\("));
+    let cast = re(r"\((?:s16|u16|s32|u32|u8 \*|s16 \*)\)");
+    let clean = &part.clean;
+    let mut proposals = Vec::new();
+    for hit in finditer(&pattern, clean, part.opening + 1, part.end) {
+        let (start, next_y) = span(&hit, 0);
+        let input = text(group(clean, &hit, 2));
+        let (old_store, old_store_end) = span(&hit, 3);
+        let (advance, vertex_end) = span(&hit, 4);
+        let vertex = &clean[start..vertex_end];
+        let payload = &clean[old_store_end..advance];
+        let casts: Vec<_> = cast
+            .find_all(payload)
+            .iter()
+            .map(|hit| {
+                let (lo, hi) = span(hit, 0);
+                (lo, hi, vec![' '; hi - lo])
+            })
+            .collect();
+        if part.source[start..vertex_end] != *vertex
+            || !ordinary_screen_pointer(part, context, &input, cursor)
+            || impure.search(&edit(payload, &casts), 0).is_some()
+            || identifier
+                .find_all(vertex)
+                .iter()
+                .any(|hit| macro_named(group(vertex, hit, 1)))
+        {
+            continue;
+        }
+        let indent = text(group(clean, &hit, 1));
+        let newline = if clean[vertex_end - 2] == '\r' {
+            "\r\n"
+        } else {
+            "\n"
+        };
+        for (decl, pairs) in reusable {
+            if decl.end >= start
+                || !pairs.iter().any(|&(lo, _)| lo == next_y)
+                || pairs.iter().any(|&(lo, hi)| lo < vertex_end && hi > start)
+            {
+                continue;
+            }
+            let carrier = text(decl.name(part));
+            proposals.push(vec![
+                (
+                    old_store,
+                    old_store_end,
+                    cs(&format!(
+                        "{indent}{carrier} = -(s32) (u16) {input}->z;{newline}"
+                    )),
+                ),
+                (
+                    advance,
+                    advance,
+                    cs(&format!("{indent}{cursor}->z = (s16) {carrier};{newline}")),
+                ),
+            ]);
+        }
+    }
+    proposals
 }
 
 pub fn variants(
@@ -223,17 +334,7 @@ pub fn variants(
             let tex_lines = [group(clean, &hit, 3), group(clean, &hit, 5)].concat();
             let texture = tex_line.find_all(&tex_lines);
             if source[start..end] != clean[start..end]
-                || !screen_pointer(&context, &input, &cursor)
-                || re_m(&format!(
-                    r"^[ \t]*[^;{{}}\r\n]*\bvolatile\b[^;{{}}\r\n]*\b{input}\b"
-                ))
-                .search(&context, 0)
-                .is_some()
-                || re_m(&format!(
-                    r"^[ \t]*(?:{IDENT}[ \t]+)+\**\s*{input}[ \t]*[=;\[,]"
-                ))
-                .search(part.body(), 0)
-                .is_some()
+                || !ordinary_screen_pointer(&part, &context, &input, &cursor)
                 || calls.search(&without_casts, 0).is_some()
                 || color_text.contains("++")
                 || color_text.contains("--")
@@ -358,6 +459,13 @@ pub fn variants(
                     .map(|edits| (cs(FAMILY), edit(source, &edits))),
             );
         }
+        reuse.extend(extend_partial_run(
+            &part,
+            &context,
+            &cursor,
+            &reusable,
+            &macro_named,
+        ));
         proposals.extend(
             reuse
                 .into_iter()
@@ -515,6 +623,49 @@ out++;
             let proposals = variants(&cs(&invalid), &cs("f"), &cs(HEADER));
             assert_eq!(proposals.len(), 1);
             assert!(!text(&proposals[0].1).contains("depth = -(s32)"));
+        }
+    }
+
+    #[test]
+    fn extends_a_partially_staged_run_with_a_scalar_texture_store() {
+        let direct = r#"*(s16 *)out = (u16) (u16) screen->x;
+out->y = (s16) -(s16) (u16) screen->y;
+out->z = (s16) -(s16) (u16) screen->z;
+*(s16 *)((u8 *)out + 8) = coordS;
+out->t = coordT;
+out->rg = (s16) (low + ((s32) (high << 16) >> 8));
+out->ba = (s16) (alpha + ((s32) (blue << 16) >> 8));
+out++;
+"#;
+        let next_x = "*(s16 *)out = (u16) (u16) screen->x;\n";
+        let independent = VERTEX
+            .replace(
+                "out->z = (s16) -(s16) (u16) screen->z;",
+                "depth = -(s32) (u16) screen->z;",
+            )
+            .replace("out++;", "out->z = (s16) (depth);\nout++;");
+        let body = format!("{direct}{next_x}{STAGED}observe(out);\n{independent}");
+        let source = format!(
+            "void f(void) {{\ns16 coordS;\ns16 coordT;\ns16 depth;\ns32 high, low, blue, alpha;\n{body}}}\n"
+        );
+        let expected = source
+            .replacen(
+                "out->z = (s16) -(s16) (u16) screen->z;",
+                "depth = -(s32) (u16) screen->z;",
+                1,
+            )
+            .replacen("out++;", "out->z = (s16) depth;\nout++;", 1);
+        assert_eq!(
+            variants(&cs(&source), &cs("f"), &cs(HEADER)),
+            [(cs(FAMILY), cs(&expected))]
+        );
+        for invalid in [
+            source.replace(next_x, &format!("observe(out);\n{next_x}")),
+            source.replace("out + 8", "out + 4"),
+            source.replace("alpha +", "read_alpha() +"),
+            source.replace("observe(out);", "observe(&depth);"),
+        ] {
+            assert!(variants(&cs(&invalid), &cs("f"), &cs(HEADER)).is_empty());
         }
     }
 
