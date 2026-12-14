@@ -22,7 +22,7 @@ const STORES: [&str; 8] = ["sw", "sh", "sb", "swc1", "sdc1", "sd", "swl", "swr"]
 const NUMBER_RE: &str = r"(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*";
 
 #[derive(Clone, PartialEq, Debug)]
-enum Val {
+pub enum Val {
     Const(i128),
     Addr(Text, i128),
     Load(Text, i128),
