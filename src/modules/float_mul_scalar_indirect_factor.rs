@@ -33,10 +33,10 @@ const FAMILY: &str = "float_mul_scalar_indirect_factor";
 /// Products tried at most, so a float-heavy function does not flood the beam (two children each).
 const MAX_PRODUCTS: usize = 12;
 
-/// True when the operand `t[s..e]` is an indirect read: an index or a member through a pointer.
+/// True when the operand `t[s..e]` is an indirect read: an index, a member through a pointer, or a pointer dereference.
 fn indirect(t: &[char], s: usize, e: usize) -> bool {
     let inner: String = t[s..e].iter().collect();
-    inner.contains('[') || inner.contains("->")
+    inner.contains('[') || inner.contains("->") || inner.starts_with('*')
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {

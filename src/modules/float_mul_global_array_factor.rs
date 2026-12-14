@@ -81,10 +81,44 @@ fn close(t: &[char], open: usize) -> Option<usize> {
     None
 }
 
-/// The end of a postfix expression starting at `at` (an identifier or a parenthesised group, then `->x`, `.x`,
-/// `[..]` and `(..)`), or None when there is none.
+/// True when `t[open..close_end]` is a pointer cast such as `(f32 *)` or `(const f32 *)`.
+fn is_pointer_cast(t: &[char], open: usize, close_end: usize) -> bool {
+    if open + 2 >= close_end || t[open] != '(' || t[close_end - 1] != ')' {
+        return false;
+    }
+    let inner = &t[open + 1..close_end - 1];
+    let mut has_ident = false;
+    let mut has_star = false;
+    for &c in inner {
+        if is_ident(c) {
+            has_ident = true;
+        } else if c == '*' {
+            has_star = true;
+        } else if !c.is_whitespace() {
+            return false;
+        }
+    }
+    has_ident && has_star
+}
+
+/// The end of a multiplicative factor starting at `at`: a postfix expression, or a unary pointer dereference
+/// (`*p`, `*(p + 1)`, `*(f32 *)(arg0 + 0x84)`), or None when there is none.
 pub(super) fn postfix_end(t: &[char], at: usize) -> Option<usize> {
     let mut i = at;
+    if i < t.len() && t[i] == '*' {
+        i = skip_ws(t, i + 1);
+        while i < t.len() && t[i] == '(' {
+            let after_paren = close(t, i)?;
+            if is_pointer_cast(t, i, after_paren) {
+                i = skip_ws(t, after_paren);
+                if i < t.len() && t[i] == '*' {
+                    i = skip_ws(t, i + 1);
+                }
+            } else {
+                break;
+            }
+        }
+    }
     if i < t.len() && t[i] == '(' {
         i = close(t, i)?;
     } else {
@@ -116,10 +150,31 @@ pub(super) fn postfix_end(t: &[char], at: usize) -> Option<usize> {
     }
 }
 
-/// The start of a postfix expression ending at `end` (exclusive), scanning back over `]`, `)`, members and a name.
+fn open_paren(t: &[char], close_end: usize) -> Option<usize> {
+    if close_end == 0 || t[close_end - 1] != ')' {
+        return None;
+    }
+    let mut depth = 0;
+    let mut k = close_end;
+    while k > 0 {
+        k -= 1;
+        if t[k] == ')' {
+            depth += 1;
+        } else if t[k] == '(' {
+            depth -= 1;
+            if depth == 0 {
+                return Some(k);
+            }
+        }
+    }
+    None
+}
+
+/// The start of a multiplicative factor ending at `end` (exclusive), scanning back over `]`, `)`, members, a name,
+/// and an optional unary pointer dereference with pointer cast (`*p`, `*(f32 *)(arg0 + 0x84)`).
 pub(super) fn postfix_start(t: &[char], end: usize) -> Option<usize> {
     let mut i = end;
-    loop {
+    let base = loop {
         if i == 0 {
             return None;
         }
@@ -144,7 +199,7 @@ pub(super) fn postfix_start(t: &[char], end: usize) -> Option<usize> {
             }
             i = skip_ws_back(t, k);
             if c == ')' && (i == 0 || !is_ident(t[i - 1]) && t[i - 1] != ']' && t[i - 1] != ')') {
-                return Some(k);
+                break k;
             }
         } else if is_ident(c) {
             while i > 0 && is_ident(t[i - 1]) {
@@ -157,12 +212,28 @@ pub(super) fn postfix_start(t: &[char], end: usize) -> Option<usize> {
             } else if b >= 1 && t[b - 1] == '.' {
                 i = skip_ws_back(t, b - 1);
             } else {
-                return Some(s);
+                break s;
             }
         } else {
             return None;
         }
+    };
+    let mut start = base;
+    let b = skip_ws_back(t, start);
+    if b > 0 && t[b - 1] == ')' {
+        if let Some(op) = open_paren(t, b) {
+            if is_pointer_cast(t, op, b) {
+                let b2 = skip_ws_back(t, op);
+                if b2 > 0 && t[b2 - 1] == '*' && !binary_star(t, b2 - 1) {
+                    return Some(b2 - 1);
+                }
+            }
+        }
     }
+    if b > 0 && t[b - 1] == '*' && !binary_star(t, b - 1) {
+        start = b - 1;
+    }
+    Some(start)
 }
 
 /// True when the `*` at `star` is a binary multiply (an operand ends right before it).
@@ -331,5 +402,25 @@ void f(Obj *arg0, f32 *m) {\n    g(m, D_80341EF8 * arg0->a[arg0->idx], 0x7A);\n 
         assert_eq!(out.len(), 2, "{out:?}");
         assert!(out[0].contains("*p = (x) * k[0] + 1.0f;"), "{}", out[0]);
         assert!(out[1].contains("*p = k[0] * (x) + 1.0f;"), "{}", out[1]);
+    }
+
+    #[test]
+    fn raw_offset_pointer_dereference_factors_on_either_side() {
+        let src = "extern f32 D_80343B80;\nextern f32 D_80343B84;\nextern f32 D_80343B88;\n\
+void f(u8 *arg0, f32 sp30) {\n\
+    if (sp30 < (D_80343B80 * *(f32 *)(arg0 + 0x84))) {\n\
+        sp30 = (*(f32 *)(arg0 + 0x7C) * D_80343B84);\n\
+        sp30 = (D_80343B88 * *(f32 *)arg0);\n\
+    }\n\
+}\n";
+        let out = texts(src);
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert!(out[0].contains("extern f32 D_80343B80[];\nextern f32 D_80343B84[];\nextern f32 D_80343B88[];"), "{}", out[0]);
+        assert!(out[0].contains("sp30 < (*(f32 *)(arg0 + 0x84) * D_80343B80[0])"), "{}", out[0]);
+        assert!(out[0].contains("sp30 = (*(f32 *)(arg0 + 0x7C) * D_80343B84[0]);"), "{}", out[0]);
+        assert!(out[0].contains("sp30 = (*(f32 *)arg0 * D_80343B88[0]);"), "{}", out[0]);
+        assert!(out[1].contains("sp30 < (D_80343B80[0] * *(f32 *)(arg0 + 0x84))"), "{}", out[1]);
+        assert!(out[1].contains("sp30 = (D_80343B84[0] * *(f32 *)(arg0 + 0x7C));"), "{}", out[1]);
+        assert!(out[1].contains("sp30 = (D_80343B88[0] * *(f32 *)arg0);"), "{}", out[1]);
     }
 }
