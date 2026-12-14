@@ -111,14 +111,18 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                     continue;
                 }
                 let decl = second.declaration;
-                let mut tail = decl.end;
-                if source.get(tail) == Some(&'\r') {
-                    tail += 1;
-                }
-                if source.get(tail) == Some(&'\n') {
-                    tail += 1;
-                }
-                let mut edits = vec![(decl.start, tail, vec![])];
+                let line_start = source[..decl.start].iter().rposition(|&c| c == '\n')
+                    .map_or(0, |i| i + 1);
+                let line_end = source[decl.end..].iter().position(|&c| c == '\n')
+                    .map_or(source.len(), |i| decl.end + i);
+                let (lo, hi) = if source[line_start..decl.start].iter().all(|c| c.is_whitespace())
+                    && source[decl.end..line_end].iter().all(|c| c.is_whitespace())
+                {
+                    (line_start, (line_end + 1).min(source.len()))
+                } else {
+                    (decl.start, decl.end)
+                };
+                let mut edits = vec![(lo, hi, vec![])];
                 edits.extend(second.uses.iter().map(|&(lo, hi)| (lo, hi, keep.to_vec())));
                 out.push((cs(FAMILY), edit(source, &edits)));
                 if out.len() == 8 {
