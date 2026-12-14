@@ -148,7 +148,7 @@ fn pointer_edits(part: &View, source: &[char], context: &[char], arm: Span) -> O
         if !permits_macros(context, region, &[pointer])
             || re_m(r"\b(?:goto|case|default)\b|^[ \t]*[A-Za-z_]\w*[ \t]*:")
             .search(region, 0).is_some()
-            || re(&format!(r"\b{name}\b\s*(?:=(?!=)|\+\+|--)|&\s*{name}\b(?![ \t]*->)"))
+            || re(&format!(r"\b{name}\b\s*(?:=(?!=)|\+\+|--)|(?&)\s*{name}\b(?![ \t]*->)"))
                 .search(region, 0).is_some()
         {
             return None;
