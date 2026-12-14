@@ -301,18 +301,27 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             out.insert(0, (cs(FAMILY), cand));
         }
     }
-    // Sequential clean-local fold: drop dead-store locals (`sp34 = temp_a0;`), fold one-way parameter copies
-    // (`arg0 = arg0_in;`), and inline single-assigned address and numeric-literal locals (`temp_fs1 = 0.1f;`,
+    // Sequential clean-local fold: fold comma-assigned condition temps (`temp_v0 = f(), arg0 = temp_v0, temp_v0 != NULL`),
+    // drop dead-store locals (`sp34 = temp_a0;`), fold one-way parameter copies (`arg0 = arg0_in;`), collapse single-assigned
+    // local alias copies (`sp24 = temp_a0;`), and inline single-assigned address and numeric-literal locals (`temp_fs1 = 0.1f;`,
     // `temp_a0 = arg0 + 0xC24;`). On IDO 7.1 -O2, every remaining user local reserves a 4-byte stack home slot,
     // so removing a subset still leaves the frame too large or shifts the CSE spill slot (score 2); removing all
     // of them together closes the frame and spill slot in one step.
     let mut cur = source.to_vec();
     let mut changed = false;
+    if let Some(next) = fold_comma_assign_temps(&cur, name) {
+        cur = next;
+        changed = true;
+    }
     if let Some(next) = drop_dead_store_locals(&cur, name) {
         cur = next;
         changed = true;
     }
     if let Some(next) = fold_one_way_param_copies(&cur, name) {
+        cur = next;
+        changed = true;
+    }
+    if let Some(next) = fold_single_alias_locals(&cur, name) {
         cur = next;
         changed = true;
     }
@@ -479,10 +488,39 @@ fn declared_loose(clean: &[char], w: &str, from: usize, to: usize) -> bool {
     rx.search(slice(clean, from, to), 0).is_some()
 }
 
+fn strip_outer_parens(mut s: &str) -> &str {
+    loop {
+        let t = s.trim();
+        if !(t.starts_with('(') && t.ends_with(')')) {
+            return t;
+        }
+        let mut depth = 0usize;
+        let mut wraps_all = true;
+        for (i, c) in t.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 && i + 1 < t.len() {
+                        wraps_all = false;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if wraps_all && depth == 0 {
+            s = &t[1..t.len() - 1];
+        } else {
+            return t;
+        }
+    }
+}
+
 /// `base + CONST`, `base - CONST`, `base * CONST`, `base << CONST` (a cast and `*`s allowed) or `&SYMBOL`, whose
 /// identifiers are only types or names the function never assigns.
 fn address_form(rhs: &str, list: &[Assign], v: &str, at: usize) -> Option<String> {
-    let t = rhs.trim();
+    let t = strip_outer_parens(rhs);
     if let Some(sym) = t.strip_prefix('&') {
         let sym = sym.trim();
         if is_ident(sym) && sym != v {
@@ -535,8 +573,25 @@ fn address_form(rhs: &str, list: &[Assign], v: &str, at: usize) -> Option<String
     Some(t.to_string())
 }
 
+fn strip_scalar_cast(s: &str) -> &str {
+    let mut t = s.trim();
+    loop {
+        if let Some(rest) = t.strip_prefix('(') {
+            if let Some(close) = rest.find(')') {
+                let inside = rest[..close].trim();
+                let words: Vec<&str> = inside.split_whitespace().collect();
+                if !words.is_empty() && words.iter().all(|w| TYPE_WORDS.contains(w)) {
+                    t = rest[close + 1..].trim();
+                    continue;
+                }
+            }
+        }
+        return t;
+    }
+}
+
 fn is_numeric_literal(s: &str) -> bool {
-    let t = s.trim();
+    let t = strip_scalar_cast(strip_outer_parens(s));
     let t = t.strip_prefix('-').or_else(|| t.strip_prefix('+')).unwrap_or(t).trim();
     if t.is_empty() {
         return false;
@@ -574,6 +629,127 @@ fn is_numeric_literal(s: &str) -> bool {
         }
     }
     true
+}
+
+/// Fold comma-assigned condition temporaries such as
+/// `(temp_v0 = SystemHeap_Malloc(0x5A0), arg0 = temp_v0, temp_v0 != NULL)`
+/// into `(arg0 = SystemHeap_Malloc(0x5A0), arg0 != NULL)` when `temp_v0` is declared once and only used in that
+/// comma expression.
+fn fold_comma_assign_temps(source: &[char], name: &[char]) -> Option<Vec<char>> {
+    let part = view(source, name)?;
+    let clean = &part.clean;
+    let (from, to) = (part.opening + 1, part.end - 1);
+    let body = part.body();
+    let rx = re(r"\b([A-Za-z_]\w*)\s*=\s*([^,;]+),\s*([A-Za-z_]\w*)\s*=\s*\1\s*,\s*\1\s*([!=]=)\s*(NULL|0)\b");
+    let mut edits: Vec<Edit> = vec![];
+    for m in rx.find_all(clean) {
+        let (m0, m1) = (m[0].unwrap(), m[1].unwrap());
+        if m0 < from || m1 > to {
+            continue;
+        }
+        let tmp = text(&clean[m[2].unwrap()..m[3].unwrap()]);
+        let expr = text(&clean[m[4].unwrap()..m[5].unwrap()]).trim().to_string();
+        let dst = text(&clean[m[6].unwrap()..m[7].unwrap()]);
+        let op = text(&clean[m[8].unwrap()..m[9].unwrap()]);
+        let rhs = text(&clean[m[10].unwrap()..m[11].unwrap()]);
+        if tmp == dst || expr.is_empty() || address_taken(body, &cs(&tmp)) {
+            continue;
+        }
+        // Check balanced parens in expr so we never cut across a comma inside call arguments.
+        let mut depth = 0i32;
+        for c in expr.chars() {
+            if c == '(' {
+                depth += 1;
+            } else if c == ')' {
+                depth -= 1;
+                if depth < 0 {
+                    break;
+                }
+            }
+        }
+        if depth != 0 {
+            continue;
+        }
+        let Some(decl) = decl_span(clean, &part, &tmp) else { continue };
+        let non_decl: Vec<usize> = hits(clean, &tmp, from, to)
+            .into_iter()
+            .filter(|&h| !(decl.0 <= h && h < decl.1))
+            .collect();
+        if non_decl.len() != 3 || !non_decl.iter().all(|&h| h >= m0 && h < m1) {
+            continue;
+        }
+        edits.push((decl.0, decl.1, vec![]));
+        edits.push((m0, m1, cs(&format!("{dst} = {expr}, {dst} {op} {rhs}"))));
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort();
+    if !edits.windows(2).all(|w| w[0].1 <= w[1].0) {
+        return None;
+    }
+    let cand = edit(source, &edits);
+    (cand != source).then_some(cand)
+}
+
+/// Collapse single-assigned local alias copies (`sp24 = temp_a0;`) where the alias is assigned once from another
+/// identifier that is never reassigned afterwards, so a following `inline_const_and_addr_locals` pass can inline
+/// the underlying address or constant expression at every use of both locals.
+fn fold_single_alias_locals(source: &[char], name: &[char]) -> Option<Vec<char>> {
+    let part = view(source, name)?;
+    let clean = &part.clean;
+    let (from, to) = (part.opening + 1, part.end - 1);
+    let body = part.body();
+    let list = assignments(clean, from, to);
+    let count = |n: &str| list.iter().filter(|a| a.lhs == n).count();
+    let mut edits: Vec<Edit> = vec![];
+    for s1 in &list {
+        if !is_ident(&s1.lhs) || !is_ident(&s1.rhs) || s1.lhs == s1.rhs {
+            continue;
+        }
+        let w = s1.lhs.as_str();
+        let v = s1.rhs.as_str();
+        if count(w) != 1 || count(v) > 1 || address_taken(body, &cs(w)) {
+            continue;
+        }
+        // Only collapse when `v` is itself a local (not a global/param) and is never assigned or mutated after `w = v;`.
+        if decl_span(clean, &part, v).is_none() {
+            continue;
+        }
+        if list.iter().any(|a| a.lhs == v && a.start >= s1.end) {
+            continue;
+        }
+        let Some(decl) = decl_span(clean, &part, w) else { continue };
+        let reads: Vec<usize> = hits(clean, w, from, to)
+            .into_iter()
+            .filter(|&h| (h < s1.start || h >= s1.end) && !(decl.0 <= h && h < decl.1))
+            .collect();
+        if reads.is_empty()
+            || reads.iter().any(|&h| h < s1.end || is_mutated_hit(clean, h, w.len()))
+        {
+            continue;
+        }
+        let v_mutated_later = hits(clean, v, s1.end, to)
+            .into_iter()
+            .any(|h| is_mutated_hit(clean, h, v.len()));
+        if v_mutated_later {
+            continue;
+        }
+        edits.push((decl.0, decl.1, vec![]));
+        edits.push((s1.start, s1.end, vec![]));
+        for h in reads {
+            edits.push((h, h + w.len(), cs(v)));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort();
+    if !edits.windows(2).all(|w| w[0].1 <= w[1].0) {
+        return None;
+    }
+    let cand = edit(source, &edits);
+    (cand != source).then_some(cand)
 }
 
 /// Drop locals that are assigned once to a side-effect-free expression and never read anywhere in the function.
@@ -755,7 +931,7 @@ fn inline_const_and_addr_locals(source: &[char], name: &[char]) -> Option<Vec<ch
             }
             let replacement = if is_numeric_literal(&s1.rhs) {
                 let trimmed = s1.rhs.trim();
-                if trimmed.starts_with('-') || trimmed.starts_with('+') {
+                if trimmed.starts_with('-') || trimmed.starts_with('+') || trimmed.starts_with('(') {
                     format!("({trimmed})")
                 } else {
                     trimmed.to_string()
@@ -1128,6 +1304,23 @@ mod tests {
     fn keeps_multi_def_address_local_when_read_crosses_branch() {
         let src = "void f(u8 *arg0, s32 c) {\n    void *sp24;\n    if (c) {\n        sp24 = arg0 + 0x10;\n    } else {\n        sp24 = arg0 + 0x20;\n    }\n    g(sp24);\n}\n";
         assert!(run(src).iter().all(|t| t.contains("void *sp24;")), "folded across branch join");
+    }
+
+    #[test]
+    fn folds_comma_temp_two_hop_address_alias_and_cast_float_literal_together() {
+        let src = "void *f(void *arg0) {\n    void *sp24;\n    void *temp_a0;\n    void *temp_v0;\n    f32 temp;\n    if ((arg0 != NULL) || ((temp_v0 = SystemHeap_Malloc(0x5A0), arg0 = temp_v0, temp_v0 != NULL))) {\n        init(arg0);\n        temp_a0 = (((unsigned char *) arg0) + 0xF0);\n        sp24 = temp_a0;\n        run(temp_a0, 0x64, 0xC);\n        temp = (f32) 4.95f;\n        *(f32 *)((char *)arg0 + 0xD4) = temp;\n        *(void **)((char *)arg0 + 0xB4) = sp24;\n    }\n    return arg0;\n}\n";
+        let got = run(src);
+        assert!(
+            got.iter().any(|t| !t.contains("temp_v0")
+                && !t.contains("temp_a0")
+                && !t.contains("sp24")
+                && !t.contains("f32 temp;")
+                && t.contains("(arg0 = SystemHeap_Malloc(0x5A0), arg0 != NULL)")
+                && t.contains("run((((unsigned char *) arg0) + 0xF0), 0x64, 0xC);")
+                && t.contains("*(f32 *)((char *)arg0 + 0xD4) = ((f32) 4.95f);")
+                && t.contains("*(void **)((char *)arg0 + 0xB4) = (((unsigned char *) arg0) + 0xF0);")),
+            "{got:#?}"
+        );
     }
 
     #[test]
