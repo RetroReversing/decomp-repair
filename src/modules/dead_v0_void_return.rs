@@ -161,12 +161,23 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char]) -
         edits.push((shift + a, shift + b, vec![]));
     }
     let text = edit(source, &edits);
-    if text != source {
-        vec![(cs(FAMILY), text)]
-    } else {
-        vec![]
+    if text == source {
+        return vec![];
     }
+    // `void` alone often scores worse: freed `$v0` changes which register the next values take. The guarded table
+    // append that taught the guard shape went 20 -> 30 as `void` and to 0 only with `local_web_split`'s base/index
+    // staging as well, a step a beam that drops the worse child never takes, so offer the pair as one child too.
+    let mut out = vec![(cs(FAMILY), text.clone())];
+    for (_, child) in super::local_web_split::variants(&text, name).into_iter().take(COMBINED) {
+        if child != text && !out.iter().any(|(_, t)| *t == child) {
+            out.push((cs(FAMILY), child));
+        }
+    }
+    out
 }
+
+/// At most this many `void` + `local_web_split` children.
+const COMBINED: usize = 8;
 
 /// The span of a final `return ...;` that is the body's last statement at its own brace depth.
 fn fullmatch_tail(body: &[char]) -> Option<(usize, usize)> {
@@ -249,6 +260,15 @@ mod tests {
         assert!(run(GUARD_SRC, &GUARD.replace(".L34:\n", ".L34:\nmove $v0, $zero\n")).is_empty());
         assert!(run(GUARD_SRC, &GUARD.replace("lui $v0, %hi(D_A)\n", "li $v0, 0\n")).is_empty());
         assert!(run(GUARD_SRC, &GUARD.replace("addiu $v0, $v0, %lo(D_A)\n", "addiu $v1, $v1, %lo(D_A)\n")).is_empty());
+    }
+
+    #[test]
+    fn offers_void_with_the_base_and_index_split_as_one_child() {
+        let src = "u32 f(s32 a) {\n    void *p;\n    u32 n;\n    n = D_B;\n    if (n < 6U) {\n        p = D_A;\n        p = (s8 *)p + (n * 8);\n        *(s32 *)p = a;\n        D_B = n + 1;\n        return D_B;\n    }\n}\n";
+        let out = run(src, GUARD);
+        assert!(out.len() > 1, "{out:?}");
+        assert!(out.iter().all(|t| t.starts_with("void f(")));
+        assert!(out[1..].iter().all(|t| *t != out[0]));
     }
 
     #[test]
