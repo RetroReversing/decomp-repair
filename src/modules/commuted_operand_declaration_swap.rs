@@ -28,7 +28,7 @@ fn word(c: char) -> bool {
 }
 
 /// The body of `name`: the index just after its opening brace and the index of its closing brace.
-fn body(src: &[char], name: &str) -> Option<(usize, usize)> {
+pub(super) fn body(src: &[char], name: &str) -> Option<(usize, usize)> {
     let n: Vec<char> = name.chars().collect();
     let mut i = 0;
     while i + n.len() <= src.len() {
@@ -76,14 +76,14 @@ fn body(src: &[char], name: &str) -> Option<(usize, usize)> {
     None
 }
 
-struct Decl {
-    line: (usize, usize),
-    ty: String,
-    name: String,
+pub(super) struct Decl {
+    pub(super) line: (usize, usize),
+    pub(super) ty: String,
+    pub(super) name: String,
 }
 
 /// One-name declarations (`s32 a;`) at the top of the body, before its first statement.
-fn declarations(src: &[char], start: usize, end: usize) -> Vec<Decl> {
+pub(super) fn declarations(src: &[char], start: usize, end: usize) -> Vec<Decl> {
     let mut out = vec![];
     let mut i = start;
     while i < end {

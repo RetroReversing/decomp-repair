@@ -6,16 +6,18 @@
 //! either store; a volatile access is never reordered, so the two statements as written give load, store, load,
 //! store in one register. Written as
 //!
-//!     { s32 a = sp28; s32 b = sp18; sp20 = a; sp10 = b; }
+//! ```c
+//! { s32 a = sp28; s32 b = sp18; sp20 = a; sp10 = b; }
+//! ```
 //!
 //! it was exact. `copy_load_hoist` leaves functions with a `volatile` alone and only reads typed memory cells, so it
 //! never offered this. The rewrite is faithful only when neither copy's destination is the other's source, which
 //! distinct named locals guarantee once the names differ.
 //!
-//! volatile_copy_pair_stage
-//!     For each pair of adjacent statements `A = B; C = D;` on their own lines, where all four are names declared
-//!     `volatile T name;` with one scalar type T, A != D and C != B: the pair replaced by a block that reads B and
-//!     D into two fresh locals of type T and then stores them. At most `LIMIT` children.
+//! `volatile_copy_pair_stage`:
+//! For each pair of adjacent statements `A = B; C = D;` on their own lines, where all four are names declared
+//! `volatile T name;` with one scalar type T, A != D and C != B: the pair replaced by a block that reads B and
+//! D into two fresh locals of type T and then stores them. At most `LIMIT` children.
 
 use super::{cs, RustRepairMeta};
 
