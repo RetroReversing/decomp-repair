@@ -1,7 +1,7 @@
 //! Reuse the masked blue temporary when separate switch arms compute the same shade field.
 use super::case_temporary_repairs::{depth_at, mentions, switches};
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, locals_for, refs, view, IDENT};
+use super::integer_repair_support::{edit, locals_for, refs, view, Decl, IDENT};
 use super::paired_case_shade_lifetimes::arms;
 use super::pattern_repairs::{contains, group, re, re_m, span};
 use super::wave3_m_util::strip;
@@ -20,6 +20,13 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     directives: false,
     sdk: false,
 };
+
+struct Stage<'a> {
+    declaration: &'a Decl,
+    destination: &'a [char],
+    arms: Vec<usize>,
+    uses: Vec<(usize, usize)>,
+}
 
 pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "0x1F") || !contains(source, "0xF800") || !contains(source, "0x7E0") {
@@ -50,7 +57,7 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
         let Some(arms) = arms(clean, switch, end) else {
             continue;
         };
-        let mut stages: Vec<(usize, &[char], &[char])> = Vec::new();
+        let mut stages: Vec<Stage<'_>> = Vec::new();
         for (arm, (begin, stop)) in arms.into_iter().enumerate() {
             let body = &clean[begin..stop];
             for hit in staged.find_all(body) {
@@ -69,9 +76,6 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                     let (a, b) = span(&hit, i);
                     (begin + a, begin + b)
                 });
-                if refs(&part, decl) != offsets {
-                    continue;
-                }
                 let packed: String = escape(group(body, &hit, 2)).iter().collect();
                 let prefix = &body[..hit[0].unwrap()];
                 if ["0xF800", "0x7E0"].iter().any(|mask| {
@@ -80,28 +84,46 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                     continue;
                 }
                 let destination = group(body, &hit, 3);
-                for &(previous_arm, field, keep) in &stages {
-                    if arm == previous_arm || destination != field {
-                        continue;
+                if let Some(stage) = stages.iter_mut().find(|s| s.declaration == decl) {
+                    if stage.destination == destination && !stage.arms.contains(&arm) {
+                        stage.arms.push(arm);
+                        stage.uses.extend(offsets);
                     }
-                    let mut tail = decl.end;
-                    if source.get(tail) == Some(&'\r') {
-                        tail += 1;
-                    }
-                    if source.get(tail) == Some(&'\n') {
-                        tail += 1;
-                    }
-                    let edits = [
-                        (decl.start, tail, vec![]),
-                        (offsets[0].0, offsets[0].1, keep.to_vec()),
-                        (offsets[1].0, offsets[1].1, keep.to_vec()),
-                    ];
-                    out.push((cs(FAMILY), edit(source, &edits)));
-                    if out.len() == 8 {
-                        return out;
-                    }
+                } else {
+                    stages.push(Stage {
+                        declaration: decl,
+                        destination,
+                        arms: vec![arm],
+                        uses: offsets.to_vec(),
+                    });
                 }
-                stages.push((arm, destination, name));
+            }
+        }
+        // Account for every reference, including any additional stages a
+        // previous search step already joined into this temporary.
+        stages.retain(|stage| refs(&part, stage.declaration) == stage.uses);
+        for (i, first) in stages.iter().enumerate() {
+            let keep = first.declaration.name(&part);
+            for second in &stages[i + 1..] {
+                if first.destination != second.destination
+                    || first.arms.iter().any(|arm| second.arms.contains(arm))
+                {
+                    continue;
+                }
+                let decl = second.declaration;
+                let mut tail = decl.end;
+                if source.get(tail) == Some(&'\r') {
+                    tail += 1;
+                }
+                if source.get(tail) == Some(&'\n') {
+                    tail += 1;
+                }
+                let mut edits = vec![(decl.start, tail, vec![])];
+                edits.extend(second.uses.iter().map(|&(lo, hi)| (lo, hi, keep.to_vec())));
+                out.push((cs(FAMILY), edit(source, &edits)));
+                if out.len() == 8 {
+                    return out;
+                }
             }
         }
     }
@@ -151,6 +173,23 @@ mod tests {
         assert_eq!(
             result,
             vec![(cs(FAMILY), cs(&SOURCE.replace("    s32 blue2;\n", "").replace("blue2", "blue1")))]
+        );
+    }
+
+    #[test]
+    fn can_extend_an_existing_shared_temporary() {
+        let third = r#"    case 3: {
+        red = (packed & 0xF800) >> 8;
+        green = (packed & 0x7E0) >> 3;
+        blue1 = packed & 0x1F;
+        shade = blue1 * 8;
+    } break;
+"#;
+        let source = SOURCE.replace("    } break;\n    }", &format!("    }} break;\n{third}    }}"));
+        let result = variants(&cs(&source), &cs("f"), &cs(HEADER));
+        assert_eq!(
+            result,
+            vec![(cs(FAMILY), cs(&source.replace("    s32 blue2;\n", "").replace("blue2", "blue1")))]
         );
     }
 
