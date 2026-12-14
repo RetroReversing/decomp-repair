@@ -1,0 +1,167 @@
+//! Reuse the masked blue temporary when separate switch arms compute the same shade field.
+use super::case_temporary_repairs::{depth_at, mentions, switches};
+use super::integer_abi::scalar;
+use super::integer_repair_support::{edit, locals_for, refs, view, IDENT};
+use super::paired_case_shade_lifetimes::arms;
+use super::pattern_repairs::{contains, group, re, re_m, span};
+use super::wave3_m_util::strip;
+use super::{cs, escape, RustRepairMeta};
+
+type Text = Vec<char>;
+const FAMILY: &str = "reuse_staged_rgb565_blue";
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header"],
+    order: 132,
+    lanes: &["beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !contains(source, "0x1F") || !contains(source, "0xF800") || !contains(source, "0x7E0") {
+        return vec![];
+    }
+    let Some(part) = view(source, function) else {
+        return vec![];
+    };
+    let clean = &part.clean;
+    let context = [&clean[..part.opening], &super::csource::blank(header)].concat();
+    if scalar(&cs("s32"), &context, Some(&cs("mips")), &[]) != Some((32, true))
+        || contains(&context, "##")
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bs32\s*;")
+            .search(&context, 0)
+            .is_some()
+    {
+        return vec![];
+    }
+    let define = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
+    let definitions = define.find_all(&context);
+    let staged = re_m(&format!(concat!(
+        r"^[ \t]*({id})\s*=\s*({id})\s*&\s*0x1F;[ \t]*\r?\n",
+        r"[ \t]*({id})\s*=\s*(\1)\s*\*\s*8;"
+    ), id=IDENT));
+    let declarations = locals_for(&part);
+    let mut out = Vec::new();
+    for (switch, end) in switches(clean, part.opening, part.end) {
+        let Some(arms) = arms(clean, switch, end) else {
+            continue;
+        };
+        let mut stages: Vec<(usize, &[char], &[char])> = Vec::new();
+        for (arm, (begin, stop)) in arms.into_iter().enumerate() {
+            let body = &clean[begin..stop];
+            for hit in staged.find_all(body) {
+                let name = group(body, &hit, 1);
+                let Some(decl) = declarations.iter().find(|d| d.name(&part) == name) else {
+                    continue;
+                };
+                if decl.start >= switch
+                    || depth_at(clean, part.opening + 1, decl.start) != 0
+                    || strip(decl.type_(&part)) != cs("s32")
+                    || definitions.iter().any(|m| mentions(name).search(group(&context, m, 0), 0).is_some())
+                {
+                    continue;
+                }
+                let offsets = [1, 4].map(|i| {
+                    let (a, b) = span(&hit, i);
+                    (begin + a, begin + b)
+                });
+                if refs(&part, decl) != offsets {
+                    continue;
+                }
+                let packed: String = escape(group(body, &hit, 2)).iter().collect();
+                let prefix = &body[..hit[0].unwrap()];
+                if ["0xF800", "0x7E0"].iter().any(|mask| {
+                    re(&format!(r"\b{packed}\s*&\s*{mask}\b")).search(prefix, 0).is_none()
+                }) {
+                    continue;
+                }
+                let destination = group(body, &hit, 3);
+                for &(previous_arm, field, keep) in &stages {
+                    if arm == previous_arm || destination != field {
+                        continue;
+                    }
+                    let mut tail = decl.end;
+                    if source.get(tail) == Some(&'\r') {
+                        tail += 1;
+                    }
+                    if source.get(tail) == Some(&'\n') {
+                        tail += 1;
+                    }
+                    let edits = [
+                        (decl.start, tail, vec![]),
+                        (offsets[0].0, offsets[0].1, keep.to_vec()),
+                        (offsets[1].0, offsets[1].1, keep.to_vec()),
+                    ];
+                    out.push((cs(FAMILY), edit(source, &edits)));
+                    if out.len() == 8 {
+                        return out;
+                    }
+                }
+                stages.push((arm, destination, name));
+            }
+        }
+    }
+    out
+}
+
+pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
+    use super::fmt::{list, s, text, tuple};
+    let [source, function, header] = args else { return None };
+    if method != "reuse_staged_rgb565_blue.variants" {
+        return None;
+    }
+    Some(list(
+        &variants(&text(source), &text(function), &text(header)),
+        |(family, candidate)| tuple(&[s(family), s(candidate)]),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str = "typedef int s32;";
+    const SOURCE: &str = r#"void f(s32 which, s32 packed) {
+    s32 blue1;
+    s32 blue2;
+    switch (which) {
+    case 1: {
+        red = (packed & 0xF800) >> 8;
+        green = (packed & 0x7E0) >> 3;
+        blue1 = packed & 0x1F;
+        shade = blue1 * 8;
+    } break;
+    case 2: {
+        red = (packed & 0xF800) >> 8;
+        green = (packed & 0x7E0) >> 3;
+        blue2 = packed & 0x1F;
+        shade = blue2 * 8;
+    } break;
+    }
+}
+"#;
+
+    #[test]
+    fn merges_the_two_private_blue_temporaries() {
+        let result = variants(&cs(SOURCE), &cs("f"), &cs(HEADER));
+        assert_eq!(
+            result,
+            vec![(cs(FAMILY), cs(&SOURCE.replace("    s32 blue2;\n", "").replace("blue2", "blue1")))]
+        );
+    }
+
+    #[test]
+    fn requires_the_same_field_and_a_private_staged_value() {
+        for source in [
+            SOURCE.replace("shade = blue2", "other = blue2"),
+            SOURCE.replace("shade = blue2 * 8;", "shade = blue2 * 8;\n        inspect(blue2);"),
+            SOURCE.replace("0x7E0", "0x7C0"),
+        ] {
+            assert!(variants(&cs(&source), &cs("f"), &cs(HEADER)).is_empty());
+        }
+    }
+}
