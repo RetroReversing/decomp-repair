@@ -1,4 +1,4 @@
-//! Separate the raw RGB565 green value from the scaled shade sent to a draw pass.
+//! Separate raw RGB565 green or blue from the scaled shade sent to a draw pass.
 
 use super::c_scan::enclosing_block;
 use super::integer_abi::scalar;
@@ -50,13 +50,16 @@ fn declaration_point(source: &[char], arm: Scope) -> Option<usize> {
     Some(open + span(&line, 0).1)
 }
 
-fn split_site(clean: &[char], arm: Scope, shade: &str, uses: &[Span]) -> Option<Split> {
+fn split_site(clean: &[char], arm: Scope, shade: &str, uses: &[Span], blue: bool) -> Option<Split> {
     let [first, multiply, scaled, capped, packed, next_decode, next_draw] = uses else {
         return None;
     };
-    let decode = re_m(&format!(
-        r"^([ \t]*)({shade}) = \(u16\) \(\(u32\) \({IDENT} & 0x7E0\) >> 3\);[ \t]*(\r?\n)"
-    ));
+    let extract = if blue {
+        format!(r"\({IDENT} & 0x1F\) \* 8")
+    } else {
+        format!(r"\(u16\) \(\(u32\) \({IDENT} & 0x7E0\) >> 3\)")
+    };
+    let decode = re_m(&format!(r"^([ \t]*)({shade}) = {extract};[ \t]*(\r?\n)"));
     let raw = finditer(&decode, clean, arm.0, arm.1)
         .into_iter()
         .find(|hit| span(hit, 2) == *first)?;
@@ -93,7 +96,10 @@ fn split_site(clean: &[char], arm: Scope, shade: &str, uses: &[Span]) -> Option<
         return None;
     }
 
-    let pack = re_m(&format!(
+    let blue_pack = re_m(&format!(
+        r"^[ \t]*{IDENT}->ba = \(s16\) \({IDENT}(?:\.value)? \+ \(\(s32\) \(({shade}) << 0x10\) >> 8\)\);[ \t]*\r?$"
+    ));
+    let green_pack = re_m(&format!(
         concat!(
             r"^[ \t]*s32 ({id}) = \(\(s32\) \(\(u32\){id} << 0x10\) >> 8\);\r?\n",
             r"[ \t]*{id}->rg = \(s16\) \(({shade}) \+ \1\);[ \t]*\r?$"
@@ -101,25 +107,34 @@ fn split_site(clean: &[char], arm: Scope, shade: &str, uses: &[Span]) -> Option<
         id = IDENT,
         shade = shade,
     ));
-    if !finditer(&pack, clean, capped.1, arm.1)
+    let (pack, capture) = if blue {
+        (&blue_pack, 1)
+    } else {
+        (&green_pack, 2)
+    };
+    if !finditer(pack, clean, capped.1, arm.1)
         .iter()
-        .any(|hit| span(hit, 2) == *packed)
+        .any(|hit| span(hit, capture) == *packed)
     {
         return None;
     }
 
-    // The first draw has a scaled local, and the overlay decodes its own
-    // green value into the original local before packing it.
+    // The overlay decodes its own value into the original local before packing it.
     if !finditer(&decode, clean, packed.1, arm.1)
         .iter()
         .any(|hit| span(hit, 2) == *next_decode)
     {
         return None;
     }
-    let overlay_pack = re_m(&format!(
+    let green_overlay_pack = re_m(&format!(
         r"^[ \t]*{IDENT}->rg = \(s16\) \(({shade}) \+ [^;\r\n]+\);[ \t]*\r?$"
     ));
-    if !finditer(&overlay_pack, clean, next_decode.1, arm.1)
+    let overlay_pack = if blue {
+        &blue_pack
+    } else {
+        &green_overlay_pack
+    };
+    if !finditer(overlay_pack, clean, next_decode.1, arm.1)
         .iter()
         .any(|hit| span(hit, 1) == *next_draw)
     {
@@ -232,7 +247,7 @@ fn types_match(context: &[char]) -> bool {
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "& 0x7E0") || !contains(source, "/ 4096") {
+    if !(contains(source, "& 0x7E0") || contains(source, "& 0x1F")) || !contains(source, "/ 4096") {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -305,7 +320,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let mut candidates = BTreeMap::<usize, Vec<Split>>::new();
         for (&arm, uses) in &by_arm {
             if braced.contains(&arm) {
-                if let Some(site) = split_site(clean, arm, &shade, uses) {
+                if let Some(site) = split_site(clean, arm, &shade, uses, false)
+                    .or_else(|| split_site(clean, arm, &shade, uses, true))
+                {
                     candidates.entry(arm.2).or_default().push(site);
                 }
             }
@@ -428,6 +445,26 @@ mod tests {
         assert_eq!(combined.matches("(s16) green * scale").count(), 3);
         assert_eq!(combined.matches("greenDrawShade + high").count(), 3);
         assert_eq!(combined.matches("green + secondHigh").count(), 3);
+    }
+
+    #[test]
+    fn splits_blue_before_a_separately_decoded_overlay() {
+        let blue = ARM
+            .replace("(u16) ((u32) (color & 0x7E0) >> 3)", "(color & 0x1F) * 8")
+            .replace("(u16) ((u32) (overlay & 0x7E0) >> 3)", "(overlay & 0x1F) * 8")
+            .replace(
+                "{\ns32 high = ((s32) ((u32)red << 0x10) >> 8);\noutput->rg = (s16) (green + high);\n}\n",
+                "output->ba = (s16) (alpha.value + ((s32) (green << 0x10) >> 8));\n",
+            )
+            .replace(
+                "output->rg = (s16) (green + secondHigh);",
+                "output->ba = (s16) (alpha.value + ((s32) (green << 0x10) >> 8));",
+            );
+        let out = children(&source(ARM).replace(ARM, &blue));
+        assert_eq!(out.len(), 4);
+        assert_eq!(out[0].matches("greenDrawShade << 0x10").count(), 3);
+        assert_eq!(out[0].matches("(green << 0x10)").count(), 3);
+        assert_eq!(out[0].matches("(s16) green * scale").count(), 3);
     }
 
     #[test]

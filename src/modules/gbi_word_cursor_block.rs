@@ -433,7 +433,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
 
         // Also check `g` is not used inside W0 (and inside W1 only optionally as `&g`).
         let ge = esc(&g);
-        let addr_re = re(&format!(r"&\s*{ge}\b"));
+        let addr_re = re(&format!(r"(?&)\s*{ge}\b"));
         let mut ok = true;
         for seq in &seqs {
             if count_word(&cs(&seq.w0), &g) > 0 {
