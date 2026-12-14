@@ -49,8 +49,73 @@ fn find_matching_paren(chars: &[char], open: usize) -> Option<usize> {
     None
 }
 
-/// Locate an inner pointer dereference immediately following a byte-pointer cast
-/// `(char *)` / `(s8 *)` / `(u8 *)` on the LHS of a store statement.
+/// Unwrap grouping parens starting at `start` and parse `*(...)` or `*(Type *)(...)`.
+/// Returns `None` if already wrapped in `(0, ...)` or not a pointer dereference.
+fn parse_inner_deref_at(lhs: &[char], start: usize) -> Option<(usize, usize)> {
+    let mut p = start;
+    while p < lhs.len() && lhs[p].is_whitespace() {
+        p += 1;
+    }
+    // Unwrap one or more grouping parens around the inner deref,
+    // skipping if it is already a `(0, ...)` comma expression.
+    while p < lhs.len() && lhs[p] == '(' {
+        let mut q = p + 1;
+        while q < lhs.len() && lhs[q].is_whitespace() {
+            q += 1;
+        }
+        if q + 1 < lhs.len() && lhs[q] == '0' {
+            let mut r = q + 1;
+            while r < lhs.len() && lhs[r].is_whitespace() {
+                r += 1;
+            }
+            if r < lhs.len() && lhs[r] == ',' {
+                return None;
+            }
+        }
+        if q < lhs.len() && lhs[q] == '*' {
+            p = q;
+            break;
+        }
+        // Check if the parens wrap a `*...` expression after another paren.
+        if q < lhs.len() && lhs[q] == '(' {
+            p = q;
+            continue;
+        }
+        break;
+    }
+
+    if p >= lhs.len() || lhs[p] != '*' {
+        return None;
+    }
+    // Parse `*(...)` or `*(Type *)(...)` starting at `p`.
+    let mut cur = p + 1;
+    while cur < lhs.len() && lhs[cur].is_whitespace() {
+        cur += 1;
+    }
+    if cur >= lhs.len() || lhs[cur] != '(' {
+        return None;
+    }
+    let close1 = find_matching_paren(lhs, cur)?;
+    let mut end = close1 + 1;
+    // If `lhs[cur..=close1]` is a cast like `(void **)`, consume the operand after it.
+    let inner_txt: String = lhs[cur..=close1].iter().collect();
+    if inner_txt.contains('*') {
+        let mut next = end;
+        while next < lhs.len() && lhs[next].is_whitespace() {
+            next += 1;
+        }
+        if next < lhs.len() && lhs[next] == '(' {
+            if let Some(close2) = find_matching_paren(lhs, next) {
+                end = close2 + 1;
+            }
+        }
+    }
+    Some((p, end))
+}
+
+/// Locate an inner pointer dereference on the LHS of a store statement, either
+/// immediately following a byte-pointer cast `(char *)` / `(s8 *)` / `(u8 *)`
+/// or directly inside the outer pointer cast `*(T *)(*(U **)(...) + off) = val;`.
 /// Returns `(start, end)` relative to `stmt` covering the inner `*...` expression.
 fn find_inner_deref_span(stmt: &[char]) -> Option<(usize, usize)> {
     // Only consider LHS before top-level `=`.
@@ -79,68 +144,40 @@ fn find_inner_deref_span(stmt: &[char]) -> Option<(usize, usize)> {
         return None;
     }
 
+    // Form 1: explicit byte-pointer cast `(char *)` / `(s8 *)` / `(u8 *)` before the inner deref.
     let cast_rx = re(r"\(\s*(?:char|s8|u8)\s*\*\s*\)");
     for m in finditer(&cast_rx, lhs, 0, lhs.len()) {
         let (_, cast_end) = span(&m, 0);
-        let mut p = cast_end;
+        if let Some(res) = parse_inner_deref_at(lhs, cast_end) {
+            return Some(res);
+        }
+    }
+
+    // Form 2: direct typed inner deref inside the outer pointer cast, e.g.
+    // `*(f32 *)(*(u8 **)(arg0 + 0x14) + 0x7160) = 9.0f;`.
+    let mut p = first_non_ws + 1;
+    while p < lhs.len() && lhs[p].is_whitespace() {
+        p += 1;
+    }
+    // Optional grouping paren around `(T *)(...)` as in `*((f32 *)(...))`.
+    while p < lhs.len() && lhs[p] == '(' {
+        let close = find_matching_paren(lhs, p)?;
+        let inner: String = lhs[p + 1..close].iter().collect();
+        if inner.contains('*') && !inner.contains('(') {
+            // This paren is the outer type cast `(T *)`.
+            p = close + 1;
+            break;
+        }
+        p += 1;
         while p < lhs.len() && lhs[p].is_whitespace() {
             p += 1;
         }
-        // Unwrap one or more grouping parens around the inner deref,
-        // skipping if it is already a `(0, ...)` comma expression.
-        while p < lhs.len() && lhs[p] == '(' {
-            let mut q = p + 1;
-            while q < lhs.len() && lhs[q].is_whitespace() {
-                q += 1;
-            }
-            if q + 1 < lhs.len() && lhs[q] == '0' {
-                let mut r = q + 1;
-                while r < lhs.len() && lhs[r].is_whitespace() {
-                    r += 1;
-                }
-                if r < lhs.len() && lhs[r] == ',' {
-                    return None;
-                }
-            }
-            if q < lhs.len() && lhs[q] == '*' {
-                p = q;
-                break;
-            }
-            // Check if the parens wrap a `*...` expression after another paren.
-            if q < lhs.len() && lhs[q] == '(' {
-                p = q;
-                continue;
-            }
-            break;
-        }
-
-        if p >= lhs.len() || lhs[p] != '*' {
-            continue;
-        }
-        // Parse `*(...)` or `*(Type *)(...)` starting at `p`.
-        let mut cur = p + 1;
-        while cur < lhs.len() && lhs[cur].is_whitespace() {
-            cur += 1;
-        }
-        if cur >= lhs.len() || lhs[cur] != '(' {
-            continue;
-        }
-        let close1 = find_matching_paren(lhs, cur)?;
-        let mut end = close1 + 1;
-        // If `lhs[cur..=close1]` is a cast like `(void **)`, consume the operand after it.
-        let inner_txt: String = lhs[cur..=close1].iter().collect();
-        if inner_txt.contains('*') {
-            let mut next = end;
-            while next < lhs.len() && lhs[next].is_whitespace() {
-                next += 1;
-            }
-            if next < lhs.len() && lhs[next] == '(' {
-                if let Some(close2) = find_matching_paren(lhs, next) {
-                    end = close2 + 1;
-                }
-            }
-        }
-        return Some((p, end));
+    }
+    while p < lhs.len() && lhs[p].is_whitespace() {
+        p += 1;
+    }
+    if p < lhs.len() && lhs[p] == '(' {
+        return parse_inner_deref_at(lhs, p + 1);
     }
     None
 }
@@ -252,6 +289,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
         }
 
+        // 2b. Plain `(0, inner_deref)` when the preceding callee is already `void`
+        //     (or has no candidate-owned integer prototype).
+        if find_int_proto_ret_span(prefix, &callee).is_none() {
+            if push(edit(source, &[(abs_inner_s, abs_inner_e, comma_inner.clone())])) {
+                break;
+            }
+        }
+
         // 3. `do { <comma-deref store> } while (0);` fallback (works even when
         //    the callee prototype is in the shared header).
         let abs_stmt_s = body_start + stmt_s;
@@ -339,5 +384,40 @@ void f(void *arg0) {
 }
 ";
         assert!(variants(&cs(already), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn wraps_direct_typed_inner_deref_after_void_call() {
+        let before = "\
+void func_8030888C(void *, s32, s32, s32, s32, s32, f32, s32);
+s32 func_802A0B50(u8 *arg0) {
+    func_8030888C(arg0, 0, 0, 0, 0xFF, 0, -7.0f, 0);
+    *(f32 *)(*(u8 **)(arg0 + 0x14) + 0x7160) = 9.0f;
+    return 1;
+}
+";
+        let out = variants(&cs(before), &cs("func_802A0B50"));
+        let texts: Vec<String> = out.iter().map(|(_, c)| c.iter().collect()).collect();
+        assert!(texts.iter().any(|t| {
+            t.contains("*(f32 *)((0, *(u8 **)(arg0 + 0x14)) + 0x7160) = 9.0f;")
+                && !t.contains("do {")
+        }));
+        assert!(texts.iter().any(|t| {
+            t.contains("do { *(f32 *)((0, *(u8 **)(arg0 + 0x14)) + 0x7160) = 9.0f; } while (0);")
+        }));
+
+        // Already comma-wrapped direct form is skipped.
+        let already = before.replace(
+            "*(f32 *)(*(u8 **)(arg0 + 0x14) + 0x7160) = 9.0f;",
+            "*(f32 *)((0, *(u8 **)(arg0 + 0x14)) + 0x7160) = 9.0f;",
+        );
+        assert!(variants(&cs(&already), &cs("func_802A0B50")).is_empty());
+
+        // Plain single-level store is skipped.
+        let plain = before.replace(
+            "*(f32 *)(*(u8 **)(arg0 + 0x14) + 0x7160) = 9.0f;",
+            "*(f32 *)(arg0 + 0x18) = 9.0f;",
+        );
+        assert!(variants(&cs(&plain), &cs("func_802A0B50")).is_empty());
     }
 }
