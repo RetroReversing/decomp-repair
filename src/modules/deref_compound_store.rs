@@ -33,18 +33,76 @@ fn bare(text: &[char]) -> Text {
 
 fn squeeze(text: &[char]) -> Text { sub(&re(r"\s+"), &[], text, 0) }
 
+fn is_deref_or_field_term(k: &[char]) -> bool {
+    let term = cs(TERM);
+    if fullmatch(&[&term], 0, k).is_some() || whole_group(k) {
+        return true;
+    }
+    if let Some(m) = re(r"M2C_(?:FIELD|BITWISE)\s*(?=\()").match_at(k, 0) {
+        if let Some(open) = m[1] {
+            if close_paren(k, open) == Some(k.len()) {
+                return true;
+            }
+        }
+    }
+    if k.first() == Some(&'*') {
+        let rest = strip(&k[1..]);
+        if rest.first() == Some(&'(') {
+            if let Some(end) = close_paren(rest, 0) {
+                if end == rest.len() {
+                    return true;
+                }
+                if rest[..end].contains(&'*') {
+                    let after = strip(slice_from(rest, end));
+                    return whole_group(after) || fullmatch(&[&term], 0, after).is_some();
+                }
+            }
+        } else if fullmatch(&[&term], 0, rest).is_some() {
+            return true;
+        }
+    }
+    if let Some(m) = re(r"[A-Za-z_]\w*(?:(?:->|\.)\w+)*\s*(?=\[)").match_at(k, 0) {
+        if let Some(open) = m[1] {
+            if close(k, open, '[', ']') == Some(k.len()) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// `_operand(tail)`.
 fn operand(tail: Option<(Text, Text)>) -> Option<(Text, Text)> {
     let (op, k) = tail?;
     let k = strip(&k).to_vec();
-    let term = cs(TERM);
-    if fullmatch(&[&term], 0, &k).is_some() || whole_group(&k) { Some((op, k)) } else { None }
+    if is_deref_or_field_term(&k) { Some((op, k)) } else { None }
 }
 
 /// `_TAIL.match(text)`: `(op, k)`.
 fn tail_match(tail_re: &Regex, text: &[char]) -> Option<(Text, Text)> {
     let m = tail_re.match_at(text, 0)?;
     Some((grp(text, &m, 1).unwrap().to_vec(), grp(text, &m, 2).unwrap().to_vec()))
+}
+
+fn strip_place_prefix(value: &[char], place: &[char]) -> Option<Text> {
+    let mut pi = 0;
+    let mut vi = 0;
+    while pi < place.len() && vi < value.len() {
+        if value[vi].is_whitespace() {
+            vi += 1;
+            continue;
+        }
+        if value[vi] != place[pi] {
+            return None;
+        }
+        pi += 1;
+        vi += 1;
+    }
+    if pi == place.len() {
+        Some(strip(slice_from(value, vi)).to_vec())
+    } else {
+        None
+    }
 }
 
 /// `_update(lhs, rhs)`: `(operator, operand)` when `rhs` is `lhs op operand`.
@@ -60,9 +118,8 @@ fn update(lhs: &[char], rhs: &[char], tail_re: &Regex) -> Option<(Text, Text)> {
             }
         }
     }
-    let squeezed = squeeze(&value);
-    if squeezed.starts_with(&place) {
-        return operand(tail_match(tail_re, &squeezed[place.len()..]));
+    if let Some(rest) = strip_place_prefix(&value, &place) {
+        return operand(tail_match(tail_re, &rest));
     }
     None
 }
@@ -120,5 +177,48 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "deref_compound_store.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rewrites_pointer_deref_and_m2c_field_rhs() {
+        let src = "\
+void f(s8 *arg0) {
+    *(s32 *)(arg0 + 8) = *(s32 *)(arg0 + 8) + *(s32 *)(arg0 + 0x158);
+    *(s32 *)(arg0 + 0xA0) = *(s32 *)(arg0 + 0xA0) + *(s32 *)(arg0 + 0x158);
+}
+";
+        let out = variants(&cs(src), &cs("f"));
+        assert!(!out.is_empty());
+        let first: String = out[0].1.iter().collect();
+        assert!(first.contains("*(s32 *)(arg0 + 8) += *(s32 *)(arg0 + 0x158);"));
+        assert!(first.contains("*(s32 *)(arg0 + 0xA0) += *(s32 *)(arg0 + 0x158);"));
+    }
+
+    #[test]
+    fn rewrites_m2c_field_rhs() {
+        let src = "\
+void f(s8 *arg0) {
+    M2C_FIELD(arg0, s32 *, 8) = (s32) (M2C_FIELD(arg0, s32 *, 8) + M2C_FIELD(arg0, s32 *, 0x158));
+}
+";
+        let out = variants(&cs(src), &cs("f"));
+        assert_eq!(out.len(), 1);
+        let first: String = out[0].1.iter().collect();
+        assert!(first.contains("M2C_FIELD(arg0, s32 *, 8) += M2C_FIELD(arg0, s32 *, 0x158);"));
+    }
+
+    #[test]
+    fn rejects_trailing_binary_op_after_deref_rhs() {
+        let src = "\
+void f(s8 *arg0) {
+    *(s32 *)(arg0 + 8) = *(s32 *)(arg0 + 8) - *(s32 *)(arg0 + 0x158) + 1;
+}
+";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
     }
 }
