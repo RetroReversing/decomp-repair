@@ -141,6 +141,105 @@ fn is_phantom(line: &str) -> bool {
     t.starts_with("{ long long ") && t.ends_with("; }") && t.matches(';').count() == 1
 }
 
+
+/// `char NAME[SIZE];` declared in the body with NAME `spHEX`: (line, name, frame offset, size).
+fn stack_buffers(lines: &[&str]) -> Vec<(usize, String, i64, i64)> {
+    let mut out = vec![];
+    for (i, l) in lines.iter().enumerate() {
+        let t: String = l.split_whitespace().collect::<Vec<_>>().join("");
+        let Some(rest) = t.strip_prefix("char").or_else(|| t.strip_prefix("u8")).or_else(|| t.strip_prefix("s8")) else { continue };
+        let Some(rest) = rest.strip_suffix("];") else { continue };
+        let Some((nm, size)) = rest.split_once('[') else { continue };
+        let Some(hex) = nm.strip_prefix("sp") else { continue };
+        let (Ok(base), Some(size)) = (i64::from_str_radix(hex, 16), parse_offset(size)) else { continue };
+        out.push((i, nm.to_string(), base, size));
+    }
+    out
+}
+
+/// A plain scalar or pointer local declaration `T NAME;`: (type, name).
+fn scalar_decl(line: &str) -> Option<(String, String)> {
+    let t = line.trim();
+    let t = t.strip_suffix(';')?.trim_end();
+    if t.contains('=') || t.contains('(') || t.contains('[') || t.contains('{') || t.contains(',') {
+        return None;
+    }
+    let cut = t.rfind(|c: char| c.is_whitespace() || c == '*')?;
+    let (ty, nm) = (t[..cut + 1].trim(), t[cut + 1..].trim());
+    if ty.is_empty() || !is_ident(nm) || ty == "return" || ty.starts_with("struct") && !ty.ends_with('*') {
+        return None;
+    }
+    if !ty.ends_with('*') && !matches!(ty, "s32" | "u32" | "int" | "f32") {
+        return None;
+    }
+    Some((ty.to_string(), nm.to_string()))
+}
+
+fn replace_word(text: &str, word: &str, with: &str) -> String {
+    let mut out = String::new();
+    let b = text.as_bytes();
+    let mut i = 0;
+    while i < text.len() {
+        if text[i..].starts_with(word) {
+            let before = i == 0 || !(b[i - 1] == b'_' || b[i - 1].is_ascii_alphanumeric());
+            let j = i + word.len();
+            let after = j >= b.len() || !(b[j] == b'_' || b[j].is_ascii_alphanumeric());
+            if before && after {
+                out.push_str(with);
+                i = j;
+                continue;
+            }
+        }
+        let ch = text[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// A write-only slot inside a local `spNN[]` buffer: the value a word local held was stored through the buffer
+/// (`*(T *)(spNN + off) = v;` and every read of the local read from there). The record route above would add a new
+/// stack object and grow the frame; this keeps the frame.
+fn buffer_slot_children(lines: &[&str], slots: &[i64]) -> Vec<Vec<String>> {
+    let mut out = vec![];
+    for (_, buf, base, size) in stack_buffers(lines) {
+        for &slot in slots {
+            let off = slot - base;
+            if off < 0 || off + 4 > size || off % 4 != 0 {
+                continue;
+            }
+            for (di, l) in lines.iter().enumerate() {
+                let Some((ty, var)) = scalar_decl(l) else { continue };
+                let assigns: Vec<usize> = lines
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, x)| {
+                        let t = x.trim_start();
+                        t.starts_with(&format!("{var} = ")) && t.ends_with(';')
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                if assigns.len() != 1 {
+                    continue;
+                }
+                let place = format!("*({ty} *)({buf} + 0x{off:X})");
+                let mut new_lines = vec![];
+                for (i, x) in lines.iter().enumerate() {
+                    if i == di {
+                        continue;
+                    }
+                    new_lines.push(replace_word(x, &var, &place));
+                }
+                out.push(new_lines);
+                if out.len() >= LIMIT {
+                    return out;
+                }
+            }
+        }
+    }
+    out
+}
+
 pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else { return vec![] };
     let text: String = source.iter().collect();
@@ -157,10 +256,6 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char]) -
     let lines: Vec<&str> = body.split('\n').collect();
     let cands: Vec<(usize, (String, String, String))> =
         lines.iter().enumerate().filter_map(|(i, l)| candidate(l).map(|c| (i, c))).collect();
-    if cands.is_empty() {
-        return vec![];
-    }
-    let k = slots.len().min(cands.len());
     let mut out: Vec<(Vec<char>, Vec<char>)> = vec![];
     let mut push = |t: String| {
         let t = cs(&t);
@@ -168,6 +263,14 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char]) -
             out.push((cs(FAMILY), t));
         }
     };
+    for new_lines in buffer_slot_children(&lines, &slots) {
+        push(format!("{head}{}{tail}", new_lines.join("\n")));
+    }
+    let k = slots.len().min(cands.len());
+    if k == 0 {
+        drop(push);
+        return out;
+    }
     for pick in combos(cands.len(), k) {
         let mut new_lines: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
         for (m, &ci) in pick.iter().enumerate() {
@@ -235,6 +338,17 @@ mod tests {
             && t.contains("__slot.f0 = *(s32 **)((g * 4) + t);\n        *out = __slot.f0;")
             && t.contains("__slot.f1 = *(const char **)((h * 4) + u);\n        name = __slot.f1;")
             && !t.contains("phantom_wide")));
+    }
+
+    #[test]
+    fn stores_through_the_buffer_that_holds_the_slot() {
+        let src = "void f(void *a) {\n    char sp18 [ 0x48 ] ;\n    s32 * sp58 ;\n    sp58 = * ( s32 * * ) ( t + i * 4 ) ;\n    g ( 5 , sp58 ) ;\n    sprintfToBuffer ( sp18 , fmt ) ;\n}\n";
+        let asm = "addiu $sp, $sp, -0x70\nsw $ra, 0x60($sp)\nlw $v1, 0x0($v0)\nsw $v1, 0x58($sp)\njal g\nsw $v1, 0x14($sp)\nlw $ra, 0x60($sp)\n";
+        let v = variants(&cs(src), &cs("f"), &cs(asm), &[]);
+        let texts: Vec<String> = v.iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(texts.iter().any(|t| t.contains("*(s32 * *)(sp18 + 0x40) = * ( s32 * * ) ( t + i * 4 ) ;")
+            && t.contains("g ( 5 , *(s32 * *)(sp18 + 0x40) ) ;")
+            && !t.contains("s32 * sp58 ;")), "{texts:?}");
     }
 
     #[test]
