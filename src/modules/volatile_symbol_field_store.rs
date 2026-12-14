@@ -13,6 +13,17 @@
 //! Measured on an N64 game's 42-instruction frame-swap routine (SN GCC 2.8.1 `-G0 -mips3 -O2 -mgas -meb
 //! -mcpu=VR4300 -mhard-float -mfp64`): the saved best went 210 -> 0 with the child that also makes the frame counter
 //! volatile; the record alone scored 540, the plain record 1000.
+//!
+//! A saved best that already has the record (`typedef struct { char pad0[0x2208]; s32 m2208; ... } R; extern R D_x;`,
+//! read as `D_x.m2208`) gets the same idea per member (`typed_children`): the fences a search left around the body
+//! (`do { ... } while (0);`) opened, each plain scalar global the function only assigns made `volatile`, and a subset
+//! of the record's members read or written through `*(volatile T *)&D_x.mN`, every subset of up to four members as
+//! one child each. Making the whole record volatile also pins the member stored from a parameter, which the target
+//! schedules freely. Measured on an N64 game's 21-instruction RSP task start (SN GCC 2.8.1 `-G0 -mips3 -O2 -mgas
+//! -meb -mcpu=VR4300 -mhard-float -mfp64`): the saved best (fenced, plain record) 340 -> 0 with the flag cleared
+//! before it, the busy flag read and the started flag written volatile and the fence opened; the fence kept scored
+//! 180, the whole record volatile 1010, any one edit alone 160 or worse.
+use super::scaffold_strip;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
@@ -166,6 +177,96 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
     }
     out.truncate(LIMIT);
+    out.extend(typed_children(source, name));
+    out
+}
+
+const TYPED_MEMBERS: usize = 4;
+
+/// The per-member children of a record the source already declares (module docs).
+fn typed_children(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let opened = scaffold_strip::unfence(source, name);
+    let fenced = opened.is_some();
+    let base: Vec<char> = opened.unwrap_or_else(|| source.to_vec());
+    let Some(part) = view(&base, name) else {
+        return vec![];
+    };
+    let clean = &part.clean;
+    let (lo, hi) = (part.opening + 1, part.end.saturating_sub(1));
+    let typedef = re(r"typedef\s+struct\s*(?:\w+\s*)?\{([^{}]*)\}\s*(\w+)\s*;");
+    let member = re(&format!(r"({FIELD})\s*(\w+)\s*;"));
+    let mut out = vec![];
+    for t in finditer(&typedef, clean, 0, part.opening) {
+        let body = group(clean, &t, 1).to_vec();
+        if !text(&body).contains("pad") {
+            continue;
+        }
+        let tname = text(group(clean, &t, 2));
+        let mut kinds: BTreeMap<String, String> = BTreeMap::new();
+        for m in finditer(&member, &body, 0, body.len()) {
+            kinds.insert(text(group(&body, &m, 2)), text(group(&body, &m, 1)).split_whitespace().collect::<Vec<_>>().join(" "));
+        }
+        let decl = re_m(&format!(r"^[ \t]*extern\s+{tname}\s+({IDENT})\s*;"));
+        for d in finditer(&decl, clean, 0, part.opening) {
+            let symbol = text(group(clean, &d, 1));
+            let access = re(&format!(r"(?<![\w.>&])\b{symbol}\s*\.\s*(\w+)\b"));
+            let found = finditer(&access, clean, lo, hi);
+            let mention = re(&format!(r"(?<![\w.>])\b{symbol}\b"));
+            if found.is_empty() || finditer(&mention, clean, lo, hi).len() != found.len() {
+                continue;
+            }
+            let mut members: Vec<String> = vec![];
+            let mut ok = true;
+            for m in &found {
+                let f = text(group(clean, m, 1));
+                if !kinds.contains_key(&f) {
+                    ok = false;
+                }
+                if !members.contains(&f) {
+                    members.push(f);
+                }
+            }
+            if !ok || members.is_empty() || members.len() > TYPED_MEMBERS {
+                continue;
+            }
+            // Plain scalar globals the function only assigns (`G = v;`), declared before it.
+            let store = re(&format!(r"(?<![\w.>*])\b({IDENT})\s*=(?!=)"));
+            let mut pinned: Vec<usize> = vec![];
+            let mut seen: Vec<String> = vec![];
+            for m in finditer(&store, clean, lo, hi) {
+                let g = text(group(clean, &m, 1));
+                if seen.contains(&g) {
+                    continue;
+                }
+                seen.push(g.clone());
+                let gd = re_m(&format!(r"^[ \t]*extern\s+({SCALAR})\s+{g}\s*;"));
+                let gds = finditer(&gd, clean, 0, part.opening);
+                if gds.len() == 1 {
+                    pinned.push(span(&gds[0], 1).0);
+                }
+            }
+            if !fenced && pinned.is_empty() {
+                continue;
+            }
+            let n = members.len();
+            let mut masks: Vec<usize> = (1..(1usize << n)).collect();
+            masks.sort_by_key(|m| std::cmp::Reverse(m.count_ones()));
+            for mask in masks {
+                let mut edits: Vec<Edit> = pinned.iter().map(|&p| (p, p, cs("volatile "))).collect();
+                for m in &found {
+                    let f = text(group(clean, m, 1));
+                    let k = members.iter().position(|x| *x == f).unwrap();
+                    if mask & (1 << k) != 0 {
+                        let (s, e) = span(m, 0);
+                        let kind = &kinds[&f];
+                        let ptr = if kind.ends_with('*') { format!("{kind} volatile *") } else { format!("volatile {kind} *") };
+                        edits.push((s, e, cs(&format!("(*({ptr})&{symbol}.{f})"))));
+                    }
+                }
+                out.push((cs(FAMILY), edit(&base, &edits)));
+            }
+        }
+    }
     out
 }
 
@@ -207,6 +308,29 @@ mod tests {
         assert_eq!(got[2], vol.replace("extern s32 D_80097030;", "extern volatile s32 D_80097030;"));
         assert_eq!(got[3], vol.replace("extern s32 D_8009CBE0;", "extern volatile s32 D_8009CBE0;"));
         assert!(got[4].contains("extern volatile s32 D_80097030;") && got[4].contains("extern volatile s32 D_8009CBE0;"));
+    }
+
+    const TYPED: &str = "void load(void *);\nvoid go();\nextern s32 D_8009DE10;\n\ntypedef struct {\n    char pad0[0x2208];\n    s32 m2208;\n    s32 m220C;\n    void *m2210;\n} Rec;\nextern Rec D_8009FE20;\n\nvoid f(void *arg0) {\n    D_8009DE10 = 0;\n    do { D_8009FE20.m2210 = arg0; if (D_8009FE20.m2208 == 0) {\n        D_8009FE20.m220C = 1;\n        load(arg0);\n        go(arg0);\n    } } while (0);\n}\n";
+
+    #[test]
+    fn typed_record_members_volatile_with_the_fence_opened() {
+        let got: Vec<String> = variants(&cs(TYPED), &cs("f")).into_iter().map(|(_, c)| c.into_iter().collect()).collect();
+        assert_eq!(got.len(), 7);
+        // The measured match: two of the three members volatile, the cleared flag volatile, no fence.
+        let want = "(*(volatile s32 *)&D_8009FE20.m2208) == 0";
+        let hit = got.iter().find(|c| c.contains(want) && c.contains("(*(volatile s32 *)&D_8009FE20.m220C) = 1;")
+            && c.contains("{ D_8009FE20.m2210 = arg0;")).expect("the measured child");
+        assert!(hit.contains("extern volatile s32 D_8009DE10;"));
+        assert!(!hit.contains("while (0)"));
+        assert!(got[0].contains("(*(void * volatile *)&D_8009FE20.m2210) = arg0;"));
+    }
+
+    #[test]
+    fn typed_record_needs_every_mention_a_member() {
+        let other = TYPED.replace("go(arg0);", "go(&D_8009FE20);");
+        assert!(variants(&cs(&other), &cs("f")).is_empty());
+        let plain = TYPED.replace("    D_8009DE10 = 0;\n", "").replace("do { ", "").replace(" } while (0);", "");
+        assert!(variants(&cs(&plain), &cs("f")).is_empty());
     }
 
     #[test]
