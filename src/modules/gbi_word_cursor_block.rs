@@ -1,0 +1,613 @@
+//! Rust-only repair: rewrite a 32-bit word-pointer display-list emission sequence
+//! (`p = G; [q = p;] G = p + 2; *p = W0; q[1] = W1;`) into a block-scoped 8-byte
+//! `Gfx`-shaped union cursor post-increment:
+//!
+//! ```c
+//! {
+//!     GfxCursorPair *_g = (GfxCursorPair *)(G++);
+//!     _g->words.w0 = W0;
+//!     _g->words.w1 = (unsigned int)(W1);
+//! }
+//! ```
+//!
+//! Under IDO 5.3 (`-O2 -mips2`), libultra display-list macros such as
+//! `gSPMatrix(gDisplayListPtr++, ...)` expand to a block-scoped `Gfx *_g = gDisplayListPtr++;`
+//! with 8-byte alignment. When m2c or an earlier draft types the global cursor as `s32 *` and
+//! steps it by `+ 2` through a spilled alias local (`sp4C = temp_v0;`), IDO allocates the
+//! loaded pointer to `$a1` instead of `$v0` and shifts subsequent temporary registers. Existing
+//! cursor families (`cursor_record_postfix`, `command_post_increment`, `gbi_block_cursor`) only
+//! handle byte-pointer `+ 8` steps or already-typed `Gfx *` pointers, so they emit no variants.
+//!
+//! On a 51-instruction N64 display-list helper (`ido-5.3 -O2 -mips2`), rewriting the 5-line
+//! `s32 *` cursor sequence into the block-scoped 8-byte union post-increment drops the saved
+//! best from score 75 to 20 directly and enables the exact score-0 match.
+use super::csource::{blank, find};
+use super::integer_repair_support::IDENT;
+use super::pattern_repairs::{finditer, group, re, re_m, slice};
+use super::wave3_m_util::strip;
+use super::{cs, escape, RustRepairMeta};
+use std::collections::BTreeSet;
+
+type Text = Vec<char>;
+
+const FAMILY: &str = "gbi_word_cursor_block";
+const MAX_GLOBALS: usize = 3;
+const MAX_CHILDREN: usize = 6;
+const WORD_TYPE: &str = r"(?:s32|u32|int|unsigned(?:\s+int)?|signed(?:\s+int)?|long|unsigned\s+long)";
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header"],
+    order: 95,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+fn st(t: &[char]) -> String {
+    t.iter().collect()
+}
+
+fn esc(s: &str) -> String {
+    st(&escape(&cs(s)))
+}
+
+fn count_word(text: &[char], word: &str) -> usize {
+    let we = esc(word);
+    re(&format!(r"(?<![\w.>]){we}\b")).find_all(text).len()
+}
+
+fn split_lines(t: &[char]) -> Vec<Text> {
+    t.split(|&c| c == '\n').map(|x| x.to_vec()).collect()
+}
+
+fn indent_of(t: &[char]) -> String {
+    t.iter().take_while(|&&c| c == ' ' || c == '\t').collect()
+}
+
+struct Sequence {
+    start_line: usize,
+    end_line: usize, // exclusive
+    indent: String,
+    p: String,
+    q: Option<String>,
+    w0: String,
+    w1: String,
+}
+
+fn try_match_sequence(
+    lines: &[Text],
+    plain: &[Text],
+    start: usize,
+    g: &str,
+) -> Option<Sequence> {
+    let ge = esc(g);
+    let head_re = re(&format!(
+        r"^([ \t]*)({IDENT})\s*=\s*{ge}\s*;\s*$"
+    ));
+    let head_m = head_re.match_at(&plain[start], 0)?;
+    let indent = st(group(&plain[start], &head_m, 1));
+    let p = st(group(&plain[start], &head_m, 2));
+    if p == g {
+        return None;
+    }
+
+    let pe = esc(&p);
+    let alias_re = re(&format!(r"^({IDENT})\s*=\s*{pe}\s*;\s*$"));
+
+    let mut q: Option<String> = None;
+    let mut saw_adv = false;
+    let mut w0: Option<String> = None;
+    let mut w1: Option<String> = None;
+
+    let mut idx = start + 1;
+    let mut matched_stmts = 0usize;
+    let mut last_matched = start;
+
+    while idx < plain.len() && matched_stmts < 4 {
+        let pl = &plain[idx];
+        if strip(pl).is_empty() {
+            idx += 1;
+            continue;
+        }
+        if indent_of(pl) != indent {
+            break;
+        }
+        let body_plain = &pl[indent.len()..];
+        let body_orig = &lines[idx][indent.len()..];
+
+        // 1. Optional alias copy: `q = p;`
+        if q.is_none() {
+            if let Some(m) = alias_re.match_at(body_plain, 0) {
+                let cand = st(group(body_plain, &m, 1));
+                if cand != p && cand != g {
+                    q = Some(cand);
+                    matched_stmts += 1;
+                    last_matched = idx;
+                    idx += 1;
+                    continue;
+                }
+            }
+        }
+
+        let ptr_alt = match &q {
+            Some(qv) => format!(r"(?:{}|{})", esc(&p), esc(qv)),
+            None => esc(&p),
+        };
+        let adv_alt = format!(r"(?:{ptr_alt}|{ge})");
+
+        // 2. Cursor advance: `G = p + 2;` / `G = q + 2;` / `G = G + 2;` / `G += 2;`
+        if !saw_adv {
+            let adv_re = re(&format!(
+                r"^{ge}\s*(?:\+=\s*(?:2|0x2)|=\s*\(?\s*{adv_alt}\s*\+\s*(?:2|0x2)\s*\)?)\s*;\s*$"
+            ));
+            if adv_re.match_at(body_plain, 0).is_some() {
+                saw_adv = true;
+                matched_stmts += 1;
+                last_matched = idx;
+                idx += 1;
+                continue;
+            }
+        }
+
+        // 3. Word-0 store: `*p = W0;` or `p[0] = W0;`
+        if w0.is_none() {
+            let w0_re = re(&format!(
+                r"^(?:\*\s*{ptr_alt}|{ptr_alt}\s*\[\s*0\s*\])\s*=\s*([^;{{}}]+?)\s*;\s*$"
+            ));
+            if let Some(m) = w0_re.match_at(body_plain, 0) {
+                let a = m[2].unwrap();
+                let b = m[3].unwrap();
+                let expr = st(strip(&body_orig[a..b]));
+                if !expr.is_empty() {
+                    w0 = Some(expr);
+                    matched_stmts += 1;
+                    last_matched = idx;
+                    idx += 1;
+                    continue;
+                }
+            }
+        }
+
+        // 4. Word-1 store: `q[1] = W1;` or `*(q + 1) = W1;`
+        if w1.is_none() {
+            let w1_re = re(&format!(
+                r"^(?:{ptr_alt}\s*\[\s*1\s*\]|\*\s*\(\s*{ptr_alt}\s*\+\s*1\s*\))\s*=\s*([^;{{}}]+?)\s*;\s*$"
+            ));
+            if let Some(m) = w1_re.match_at(body_plain, 0) {
+                let a = m[2].unwrap();
+                let b = m[3].unwrap();
+                let expr = st(strip(&body_orig[a..b]));
+                if !expr.is_empty() {
+                    w1 = Some(expr);
+                    matched_stmts += 1;
+                    last_matched = idx;
+                    idx += 1;
+                    break;
+                }
+            }
+        }
+
+        break;
+    }
+
+    if saw_adv && w0.is_some() && w1.is_some() {
+        Some(Sequence {
+            start_line: start,
+            end_line: last_matched + 1,
+            indent,
+            p,
+            q,
+            w0: w0.unwrap(),
+            w1: w1.unwrap(),
+        })
+    } else {
+        None
+    }
+}
+
+fn pick_record_name(source: &[char], header: &[char]) -> String {
+    let id_re = re(IDENT);
+    let mut taken: BTreeSet<String> = id_re
+        .find_all(source)
+        .iter()
+        .map(|m| st(&source[m[0].unwrap()..m[1].unwrap()]))
+        .collect();
+    taken.extend(
+        id_re
+            .find_all(header)
+            .iter()
+            .map(|m| st(&header[m[0].unwrap()..m[1].unwrap()])),
+    );
+    let mut name = "GfxCursorPair".to_string();
+    while taken.contains(&name) {
+        name.push('_');
+    }
+    name
+}
+
+fn pick_local_name(seqs: &[Sequence]) -> String {
+    let mut name = "_g".to_string();
+    while seqs.iter().any(|s| {
+        count_word(&cs(&s.w0), &name) > 0 || count_word(&cs(&s.w1), &name) > 0
+    }) {
+        name.push('_');
+    }
+    name
+}
+
+fn strip_addr_arg(expr: &str, g: &str) -> Option<String> {
+    let ge = esc(g);
+    let pat = re(&format!(r"(\b{IDENT}\s*)\(\s*&\s*{ge}\s*\)"));
+    let chars = cs(expr);
+    let hits = pat.find_all(&chars);
+    if hits.is_empty() {
+        return None;
+    }
+    let mut out = chars.clone();
+    for m in hits.iter().rev() {
+        let callee = group(&chars, m, 1);
+        let mut rep = callee.to_vec();
+        rep.extend(cs("()"));
+        out.splice(m[0].unwrap()..m[1].unwrap(), rep);
+    }
+    Some(st(&out))
+}
+
+fn render_variant(
+    source: &[char],
+    opening: usize,
+    end: usize,
+    ext_start: usize,
+    ext_end: usize,
+    ext_indent: &str,
+    g: &str,
+    record: &str,
+    local_name: &str,
+    seqs: &[Sequence],
+    drop_addr_arg: bool,
+) -> Option<Text> {
+    let body_src = slice(source, opening, end);
+    let mut lines = split_lines(body_src);
+
+    let mut addr_stripped = false;
+    let mut candidate_locals: BTreeSet<String> = BTreeSet::new();
+
+    for seq in seqs.iter().rev() {
+        candidate_locals.insert(seq.p.clone());
+        if let Some(q) = &seq.q {
+            candidate_locals.insert(q.clone());
+        }
+        let w1 = if drop_addr_arg {
+            match strip_addr_arg(&seq.w1, g) {
+                Some(s) => {
+                    addr_stripped = true;
+                    s
+                }
+                None => seq.w1.clone(),
+            }
+        } else {
+            seq.w1.clone()
+        };
+        let ind = &seq.indent;
+        let replacement = vec![
+            cs(&format!("{ind}{{")),
+            cs(&format!("{ind}    {record} *{local_name} = ({record} *)({g}++);")),
+            cs(&format!("{ind}    {local_name}->words.w0 = {};", seq.w0)),
+            cs(&format!("{ind}    {local_name}->words.w1 = (unsigned int)({w1});")),
+            cs(&format!("{ind}}}")),
+        ];
+        lines.splice(seq.start_line..seq.end_line, replacement);
+    }
+
+    if drop_addr_arg && !addr_stripped {
+        return None;
+    }
+
+    // Drop now-unused local pointer declarations for `p` / `q`.
+    let joined_tmp: Text = lines.join(&'\n');
+    let clean_tmp = blank(&joined_tmp);
+    let mut drop_lines: BTreeSet<usize> = BTreeSet::new();
+    for var in &candidate_locals {
+        let ve = esc(var);
+        let decl_re = re(&format!(r"^[ \t]*{WORD_TYPE}\s*\*\s*{ve}\s*;\s*$"));
+        let mut decl_idx = None;
+        let mut decl_count = 0usize;
+        for (i, line) in lines.iter().enumerate() {
+            let lc = blank(line);
+            if decl_re.match_at(&lc, 0).is_some() {
+                decl_idx = Some(i);
+                decl_count += 1;
+            }
+        }
+        if decl_count == 1 && count_word(&clean_tmp, var) == 1 {
+            drop_lines.insert(decl_idx.unwrap());
+        }
+    }
+    if !drop_lines.is_empty() {
+        let mut filtered = Vec::with_capacity(lines.len());
+        for (i, line) in lines.into_iter().enumerate() {
+            if !drop_lines.contains(&i) {
+                filtered.push(line);
+            }
+        }
+        lines = filtered;
+    }
+
+    let new_body: Text = lines.join(&'\n');
+    let typedef_and_ext = format!(
+        "{ext_indent}typedef union {{\n\
+         {ext_indent}    struct {{\n\
+         {ext_indent}        unsigned int w0;\n\
+         {ext_indent}        unsigned int w1;\n\
+         {ext_indent}    }} words;\n\
+         {ext_indent}    long long force_structure_alignment;\n\
+         {ext_indent}}} {record};\n\
+         {ext_indent}extern {record} *{g};"
+    );
+
+    let mut out = Vec::with_capacity(source.len() + typedef_and_ext.len());
+    out.extend_from_slice(&source[..ext_start]);
+    out.extend(cs(&typedef_and_ext));
+    out.extend_from_slice(&source[ext_end..opening]);
+    out.extend(new_body);
+    out.extend_from_slice(&source[end..]);
+    Some(out)
+}
+
+/// `variants(source, name, header)`.
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let Some((fn_start, fn_end)) = find(source, name) else {
+        return vec![];
+    };
+    let clean = blank(source);
+    let Some(rel_open) = clean[fn_start..fn_end].iter().position(|&c| c == '{') else {
+        return vec![];
+    };
+    let opening = fn_start + rel_open;
+
+    let body_src = slice(source, opening, fn_end);
+    let body_clean = slice(&clean, opening, fn_end);
+    let lines = split_lines(body_src);
+    let plain = split_lines(body_clean);
+    if lines.len() != plain.len() {
+        return vec![];
+    }
+
+    let mut outside = slice(&clean, 0, opening).to_vec();
+    outside.push(' ');
+    outside.extend_from_slice(&clean[fn_end..]);
+
+    let clean_header = blank(header);
+    let ext_re = re_m(&format!(
+        r"^([ \t]*)extern[ \t]+{WORD_TYPE}[ \t]*\*[ \t]*({IDENT})[ \t]*;"
+    ));
+
+    let mut out: Vec<(Text, Text)> = vec![];
+    let mut handled_globals = 0usize;
+
+    for hit in finditer(&ext_re, &clean, 0, fn_start) {
+        if handled_globals >= MAX_GLOBALS || out.len() >= MAX_CHILDREN {
+            break;
+        }
+        let ext_start = hit[0].unwrap();
+        let ext_end = hit[1].unwrap();
+        let ext_indent = st(group(&clean, &hit, 1));
+        let g = st(group(&clean, &hit, 2));
+        if cs(&g) == name || count_word(&clean_header, &g) > 0 {
+            continue;
+        }
+        // Only rewrite globals whose sole outside mention is their extern declaration.
+        if count_word(&outside, &g) != 1 {
+            continue;
+        }
+
+        // Scan body lines for display-list emission sequences of `g`.
+        let mut seqs: Vec<Sequence> = vec![];
+        let mut i = 0usize;
+        while i < plain.len() {
+            if let Some(seq) = try_match_sequence(&lines, &plain, i, &g) {
+                i = seq.end_line;
+                seqs.push(seq);
+            } else {
+                i += 1;
+            }
+        }
+        if seqs.is_empty() {
+            continue;
+        }
+
+        // Verify `g` is not referenced anywhere outside the matched sequences.
+        let mut masked_plain = plain.clone();
+        for seq in &seqs {
+            for line in &mut masked_plain[seq.start_line..seq.end_line] {
+                line.clear();
+            }
+        }
+        let remainder: Text = masked_plain.join(&'\n');
+        if count_word(&remainder, &g) != 0 {
+            continue;
+        }
+
+        // Also check `g` is not used inside W0 (and inside W1 only optionally as `&g`).
+        let ge = esc(&g);
+        let addr_re = re(&format!(r"&\s*{ge}\b"));
+        let mut ok = true;
+        for seq in &seqs {
+            if count_word(&cs(&seq.w0), &g) > 0 {
+                ok = false;
+                break;
+            }
+            let w1_chars = cs(&seq.w1);
+            let total_w1 = count_word(&w1_chars, &g);
+            let addr_w1 = addr_re.find_all(&w1_chars).len();
+            if total_w1 != addr_w1 {
+                ok = false;
+                break;
+            }
+        }
+        if !ok {
+            continue;
+        }
+
+        handled_globals += 1;
+        let record = pick_record_name(source, header);
+        let local_name = pick_local_name(&seqs);
+
+        if let Some(v1) = render_variant(
+            source,
+            opening,
+            fn_end,
+            ext_start,
+            ext_end,
+            &ext_indent,
+            &g,
+            &record,
+            &local_name,
+            &seqs,
+            false,
+        ) {
+            if v1 != source && !out.iter().any(|(_, t)| *t == v1) {
+                out.push((cs(FAMILY), v1));
+            }
+        }
+
+        if let Some(v2) = render_variant(
+            source,
+            opening,
+            fn_end,
+            ext_start,
+            ext_end,
+            &ext_indent,
+            &g,
+            &record,
+            &local_name,
+            &seqs,
+            true,
+        ) {
+            if v2 != source && !out.iter().any(|(_, t)| *t == v2) {
+                out.push((cs(FAMILY), v2));
+            }
+        }
+    }
+
+    out.truncate(MAX_CHILDREN);
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "gbi_word_cursor_block.variants" => Some(list(
+            &variants(&text(a[0]), &text(a[1]), &text(a[2])),
+            |(f, t)| tuple(&[s(f), s(t)]),
+        )),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str, name: &str, header: &str) -> Vec<String> {
+        variants(&cs(src), &cs(name), &cs(header))
+            .into_iter()
+            .map(|(fam, text)| {
+                assert_eq!(st(&fam), FAMILY);
+                st(&text)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn rewrites_aliased_word_cursor_and_strips_addr_arg_variant() {
+        let src = "\
+typedef struct {
+    s32 w[16];
+} Buf64;
+
+s32 helper_addr();
+s32 to_phys();
+extern u16 gBufIdx;
+extern s32 *gDlPtr;
+extern s32 gCount[];
+
+void emit_mtx(Buf64 sp)
+{
+    s32 *temp_v0;
+    s32 *sp4C;
+
+    push_mtx(sp);
+    temp_v0 = gDlPtr;
+    sp4C = temp_v0;
+    gDlPtr = temp_v0 + 2;
+    *temp_v0 = 0x01020040;
+    sp4C[1] = to_phys(helper_addr(&gDlPtr));
+    gCount[gBufIdx] += 1;
+}
+";
+        let out = run(src, "emit_mtx", "");
+        assert_eq!(out.len(), 2);
+        assert!(out[0].contains("typedef union {"));
+        assert!(out[0].contains("extern GfxCursorPair *gDlPtr;"));
+        assert!(out[0].contains("GfxCursorPair *_g = (GfxCursorPair *)(gDlPtr++);"));
+        assert!(out[0].contains("_g->words.w0 = 0x01020040;"));
+        assert!(out[0].contains("_g->words.w1 = (unsigned int)(to_phys(helper_addr(&gDlPtr)));"));
+        assert!(!out[0].contains("s32 *temp_v0;"));
+        assert!(!out[0].contains("s32 *sp4C;"));
+
+        assert!(out[1].contains("_g->words.w1 = (unsigned int)(to_phys(helper_addr()));"));
+    }
+
+    #[test]
+    fn rewrites_single_pointer_without_alias() {
+        let src = "\
+extern u32 *gDl;
+void emit(u32 addr) {
+    u32 *p;
+    p = gDl;
+    gDl += 2;
+    p[0] = 0x06000000;
+    p[1] = addr;
+}
+";
+        let out = run(src, "emit", "");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("extern GfxCursorPair *gDl;"));
+        assert!(out[0].contains("GfxCursorPair *_g = (GfxCursorPair *)(gDl++);"));
+        assert!(out[0].contains("_g->words.w0 = 0x06000000;"));
+        assert!(out[0].contains("_g->words.w1 = (unsigned int)(addr);"));
+        assert!(!out[0].contains("u32 *p;"));
+    }
+
+    #[test]
+    fn skips_header_declared_or_extra_used_global() {
+        let src = "\
+extern s32 *gDl;
+void emit(s32 x) {
+    s32 *p;
+    p = gDl;
+    gDl = p + 2;
+    *p = 0x01020040;
+    p[1] = x;
+}
+";
+        assert!(run(src, "emit", "extern s32 *gDl;\n").is_empty());
+
+        let src_extra = "\
+extern s32 *gDl;
+void emit(s32 x) {
+    s32 *p;
+    p = gDl;
+    gDl = p + 2;
+    *p = 0x01020040;
+    p[1] = x;
+    use_ptr(gDl);
+}
+";
+        assert!(run(src_extra, "emit", "").is_empty());
+    }
+}
