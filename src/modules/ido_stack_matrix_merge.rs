@@ -1,8 +1,11 @@
-//! Rust-only repair: merge a split 4x4 float matrix on the stack (`char spX[0x30..0x3C]` + `f32 spY[3]` where
-//! `Y == X + 0x30`) into `f32 spX[4][4]`, order `spXX` stack declarations (arrays and scalars) highest-offset
-//! first for IDO, optionally stage a leading `if (call(...) <op> rhs)` return value into an `s32` local filling
-//! a 4-byte gap immediately above the matrix (`next_higher_sp == X + 0x44`), and optionally pad remaining
-//! 4-byte-aligned gaps between consecutive `spXX` declarations with `s32 __repair_pad_<hex>[N]`.
+//! Rust-only repair: merge a split or tail-overlapped 4x4 float matrix on the stack (`char spX[0x20..0x3C]` or
+//! `f32 spX[16]` plus float tail locals `spY` / `spY[K]` inside `[X + 0x30, X + 0x40)`) into `f32 spX[4][4]` or
+//! `f32 spX[16]`, strip `*(s32 *)&` / `*(s32 *)` bit-pun casts on folded float call arguments (updating the
+//! callee's prototype parameter to `f32`), order `spXX` stack declarations (arrays and scalars) highest-offset
+//! first for IDO, optionally sink leading non-`spXX` scalars below `spXX` (and merge non-overlapping `temp_*`
+//! scalar pairs to shrink IDO's frame), optionally stage a leading `if (call(...) <op> rhs)` return value into
+//! an `s32` local filling a 4-byte gap immediately above the matrix (`next_higher_sp == X + 0x44`), and
+//! optionally pad remaining 4-byte-aligned gaps between consecutive `spXX` declarations with `s32 __repair_pad_<hex>[N]`.
 //!
 //! ```text
 //! f32 sp98[2];                         char spA0[0x8];
@@ -83,6 +86,8 @@ struct DeclLine {
     sp_off: Option<usize>,
     elem_ty: Option<String>,
     byte_size: Option<usize>,
+    is_array: bool,
+    var_name: Option<String>,
 }
 
 fn parse_decl_line(line_idx: usize, line: &str) -> Option<DeclLine> {
@@ -119,10 +124,12 @@ fn parse_decl_line(line_idx: usize, line: &str) -> Option<DeclLine> {
             line_idx,
             indent,
             raw: line.to_string(),
-            sp_name: Some(name),
+            sp_name: Some(name.clone()),
             sp_off: off,
             elem_ty: Some(ty),
             byte_size: bsz,
+            is_array: true,
+            var_name: Some(name),
         });
     }
     // Scalar `spXX` declaration (e.g. `u32 sp64;`, `int sp60;`, `void *sp48;`)
@@ -137,17 +144,20 @@ fn parse_decl_line(line_idx: usize, line: &str) -> Option<DeclLine> {
                 line_idx,
                 indent,
                 raw: line.to_string(),
-                sp_name: Some(name),
+                sp_name: Some(name.clone()),
                 sp_off: off,
                 elem_ty: Some(ty),
                 byte_size: bsz,
+                is_array: false,
+                var_name: Some(name),
             });
         }
     }
     // Non-array local declaration (e.g. `unsigned temp_v0;`, `s32 n;`, `void *temp_v0;`)
-    let scalar_re = re(r"^([A-Za-z_][A-Za-z0-9_\s]*?(?:\s+|\s*\*+\s*))[A-Za-z_][A-Za-z0-9_]*\s*;$");
+    let scalar_re = re(r"^([A-Za-z_][A-Za-z0-9_\s]*?(?:\s+|\s*\*+\s*))([A-Za-z_][A-Za-z0-9_]*)\s*;$");
     if let Some(m) = scalar_re.match_at(&chars, 0) {
         let ty = text(&chars, m[2].unwrap(), m[3].unwrap());
+        let vname = text(&chars, m[4].unwrap(), m[5].unwrap());
         let bsz = if ty.contains('*') { Some(4) } else { elem_size(&ty).or(Some(4)) };
         return Some(DeclLine {
             line_idx,
@@ -155,42 +165,277 @@ fn parse_decl_line(line_idx: usize, line: &str) -> Option<DeclLine> {
             raw: line.to_string(),
             sp_name: None,
             sp_off: None,
-            elem_ty: None,
+            elem_ty: Some(ty.trim().to_string()),
             byte_size: bsz,
+            is_array: false,
+            var_name: Some(vname),
         });
     }
     None
 }
 
-fn replace_tail_indexing(body: &str, tail_name: &str, base_name: &str, flat_1d: bool) -> String {
+fn format_matrix_elem(base_name: &str, flat_1d: bool, delta: usize) -> String {
+    if flat_1d {
+        format!("{base_name}[{}]", 12 + delta)
+    } else {
+        format!("{base_name}[3][{delta}]")
+    }
+}
+
+/// Rewrite all references to a single tail local (`spHI` scalar or `spHI[K]` array) into `base_name[12+...]`
+/// or `base_name[3][...]`, also stripping `*(s32 *)&` / `*(s32 *)` bit-pun casts when passed to a callee
+/// (recording `(callee, arg_idx)` so its prototype can be updated from `s32` to `f32`).
+fn replace_tail_uses(
+    body: &str,
+    tail_name: &str,
+    tail_is_array: bool,
+    delta: usize,
+    base_name: &str,
+    flat_1d: bool,
+    punned_calls: &mut Vec<(String, usize)>,
+) -> String {
+    let mut cur = body.to_string();
+
+    // Helper: detect enclosing `callee(arg0, arg1, ...)` at byte/char position `pos` in `chars`.
+    let record_call_arg = |chars: &[char], pos: usize, out_calls: &mut Vec<(String, usize)>| {
+        let mut depth = 0i32;
+        let mut commas = 0usize;
+        let mut k = pos;
+        while k > 0 {
+            k -= 1;
+            match chars[k] {
+                ')' | ']' => depth += 1,
+                '(' => {
+                    if depth == 0 {
+                        // Read identifier immediately before '('
+                        let mut end = k;
+                        while end > 0 && chars[end - 1].is_whitespace() {
+                            end -= 1;
+                        }
+                        let mut start = end;
+                        while start > 0 && (chars[start - 1].is_ascii_alphanumeric() || chars[start - 1] == '_') {
+                            start -= 1;
+                        }
+                        if start < end {
+                            let callee: String = chars[start..end].iter().collect();
+                            if !matches!(callee.as_str(), "if" | "while" | "for" | "switch" | "return") {
+                                if !out_calls.iter().any(|(c, i)| c == &callee && *i == commas) {
+                                    out_calls.push((callee, commas));
+                                }
+                            }
+                        }
+                        break;
+                    }
+                    depth -= 1;
+                }
+                '[' => depth -= 1,
+                ',' if depth == 0 => commas += 1,
+                ';' | '{' | '}' if depth == 0 => break,
+                _ => {}
+            }
+        }
+    };
+
+    if tail_is_array {
+        // 1a. `*(s32 *)&tail[n]` or `*(u32 *)&tail[n]`
+        let pun_idx_re = re(&format!(
+            r"\*\s*\(\s*(?:s32|u32|int|unsigned)\s*\*\s*\)\s*&\s*\b{}\s*\[\s*(0[xX][0-9A-Fa-f]+|\d+)\s*\]",
+            tail_name
+        ));
+        let chars = cs(&cur);
+        let mut out = String::with_capacity(cur.len() + 32);
+        let mut last = 0;
+        for m in finditer(&pun_idx_re, &chars, 0, chars.len()) {
+            let a = m[0].unwrap();
+            let b = m[1].unwrap();
+            let idx_str = text(&chars, m[2].unwrap(), m[3].unwrap());
+            if let Some(n) = parse_uint(&idx_str) {
+                record_call_arg(&chars, a, punned_calls);
+                out.extend(chars[last..a].iter());
+                out.push_str(&format_matrix_elem(base_name, flat_1d, delta + n));
+                last = b;
+            }
+        }
+        out.extend(chars[last..].iter());
+        cur = out;
+
+        // 1b. `*(s32 *)tail` or `*(u32 *)tail` (without `[`)
+        let pun_base_re = re(&format!(
+            r"\*\s*\(\s*(?:s32|u32|int|unsigned)\s*\*\s*\)\s*\b{}\b(?!\s*\[)",
+            tail_name
+        ));
+        let chars = cs(&cur);
+        let mut out = String::with_capacity(cur.len() + 32);
+        let mut last = 0;
+        for m in finditer(&pun_base_re, &chars, 0, chars.len()) {
+            let a = m[0].unwrap();
+            let b = m[1].unwrap();
+            record_call_arg(&chars, a, punned_calls);
+            out.extend(chars[last..a].iter());
+            out.push_str(&format_matrix_elem(base_name, flat_1d, delta));
+            last = b;
+        }
+        out.extend(chars[last..].iter());
+        cur = out;
+
+        // 1c. `tail[expr]`
+        let chars = cs(&cur);
+        let pat = re(&format!(r"\b{}\s*\[", tail_name));
+        let mut out = String::with_capacity(cur.len() + 32);
+        let mut last = 0;
+        for m in finditer(&pat, &chars, 0, chars.len()) {
+            let a = m[0].unwrap();
+            let b = m[1].unwrap();
+            out.extend(chars[last..a].iter());
+            if let Some(close) = match_close(&chars, b - 1) {
+                let idx_str = text(&chars, b, close);
+                if let Some(n) = parse_uint(&idx_str) {
+                    out.push_str(&format_matrix_elem(base_name, flat_1d, delta + n));
+                    last = close + 1;
+                    continue;
+                }
+                if flat_1d {
+                    out.push_str(&format!("{base_name}[{} + ({})]", 12 + delta, idx_str.trim()));
+                } else if delta == 0 {
+                    out.push_str(&format!("{base_name}[3][{}]", idx_str.trim()));
+                } else {
+                    out.push_str(&format!("{base_name}[3][{delta} + ({})]", idx_str.trim()));
+                }
+                last = close + 1;
+                continue;
+            }
+            out.push_str(base_name);
+            if flat_1d {
+                out.push_str(&format!("[{} + ", 12 + delta));
+            } else {
+                out.push_str("[3][");
+            }
+            last = b;
+        }
+        out.extend(chars[last..].iter());
+        cur = out;
+    } else {
+        // 2a. Scalar `*(s32 *)&tail` or `*(u32 *)&tail`
+        let pun_scalar_re = re(&format!(
+            r"\*\s*\(\s*(?:s32|u32|int|unsigned)\s*\*\s*\)\s*&\s*\b{}\b",
+            tail_name
+        ));
+        let chars = cs(&cur);
+        let mut out = String::with_capacity(cur.len() + 32);
+        let mut last = 0;
+        for m in finditer(&pun_scalar_re, &chars, 0, chars.len()) {
+            let a = m[0].unwrap();
+            let b = m[1].unwrap();
+            record_call_arg(&chars, a, punned_calls);
+            out.extend(chars[last..a].iter());
+            out.push_str(&format_matrix_elem(base_name, flat_1d, delta));
+            last = b;
+        }
+        out.extend(chars[last..].iter());
+        cur = out;
+
+        // 2b. Standalone scalar `\btail\b`
+        let pat = re(&format!(r"\b{}\b", tail_name));
+        let chars = cs(&cur);
+        let mut out = String::with_capacity(cur.len() + 32);
+        let mut last = 0;
+        let repl = format_matrix_elem(base_name, flat_1d, delta);
+        for m in finditer(&pat, &chars, 0, chars.len()) {
+            let a = m[0].unwrap();
+            let b = m[1].unwrap();
+            out.extend(chars[last..a].iter());
+            out.push_str(&repl);
+            last = b;
+        }
+        out.extend(chars[last..].iter());
+        cur = out;
+    }
+
+    cur
+}
+
+/// Update top-level prototype parameter types from 32-bit int (`s32`/`u32`/`int`/`unsigned`/`M2C_UNK32`)
+/// to `f32` for `(callee, arg_idx)` pairs where we stripped a `*(s32 *)&` float bit-pun cast.
+fn update_prototypes_for_float_args(prefix: &str, punned_calls: &[(String, usize)]) -> String {
+    if punned_calls.is_empty() {
+        return prefix.to_string();
+    }
+    let mut cur = prefix.to_string();
+    let mut by_callee: std::collections::BTreeMap<&str, Vec<usize>> = std::collections::BTreeMap::new();
+    for (callee, idx) in punned_calls {
+        by_callee.entry(callee.as_str()).or_default().push(*idx);
+    }
+    for (callee, indices) in by_callee {
+        let pat = re(&format!(r"\b{}\s*\(([^;{{}}]*)\)\s*;", callee));
+        let chars = cs(&cur);
+        let mut out = String::with_capacity(cur.len() + 16);
+        let mut last = 0;
+        for m in finditer(&pat, &chars, 0, chars.len()) {
+            let pa = m[2].unwrap();
+            let pb = m[3].unwrap();
+            let params_str = text(&chars, pa, pb);
+            let mut parts: Vec<String> = params_str.split(',').map(|s| s.to_string()).collect();
+            let mut changed = false;
+            for &idx in &indices {
+                if idx < parts.len() {
+                    let trimmed = parts[idx].trim();
+                    if matches!(trimmed, "s32" | "u32" | "int" | "unsigned" | "M2C_UNK32") {
+                        let lead: String = parts[idx].chars().take_while(|c| c.is_whitespace()).collect();
+                        parts[idx] = format!("{lead}f32");
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                out.extend(chars[last..pa].iter());
+                out.push_str(&parts.join(","));
+                last = pb;
+            }
+        }
+        out.extend(chars[last..].iter());
+        cur = out;
+    }
+    cur
+}
+
+/// Extract stem of an m2c-numbered temporary name (`temp_v0_3` -> `temp_v0`, `temp_v0` -> `temp_v0`).
+fn temp_stem(name: &str) -> Option<&str> {
+    if !name.starts_with("temp_") {
+        return None;
+    }
+    if let Some((stem, tail)) = name.rsplit_once('_') {
+        if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) && stem.starts_with("temp_") {
+            return Some(stem);
+        }
+    }
+    Some(name)
+}
+
+/// Check whether `name1` and `name2` have strictly non-overlapping occurrences in `body`
+/// (every reference to `name1` precedes the first reference to `name2`).
+fn temps_non_overlapping(body: &str, name1: &str, name2: &str) -> bool {
     let chars = cs(body);
-    let pat = re(&format!(r"\b{}\s*\[", tail_name));
-    let mut out = String::with_capacity(body.len() + 32);
+    let r1 = re(&format!(r"\b{}\b", name1));
+    let r2 = re(&format!(r"\b{}\b", name2));
+    let last1 = finditer(&r1, &chars, 0, chars.len()).into_iter().filter_map(|m| m[1]).max();
+    let first2 = finditer(&r2, &chars, 0, chars.len()).into_iter().filter_map(|m| m[0]).min();
+    match (last1, first2) {
+        (Some(l1), Some(f2)) => l1 < f2,
+        _ => false,
+    }
+}
+
+fn replace_ident(body: &str, old_name: &str, new_name: &str) -> String {
+    let chars = cs(body);
+    let pat = re(&format!(r"\b{}\b", old_name));
+    let mut out = String::with_capacity(body.len());
     let mut last = 0;
     for m in finditer(&pat, &chars, 0, chars.len()) {
         let a = m[0].unwrap();
         let b = m[1].unwrap();
         out.extend(chars[last..a].iter());
-        out.push_str(base_name);
-        if flat_1d {
-            // Find matching ']' for `[` at b - 1
-            if let Some(close) = match_close(&chars, b - 1) {
-                let idx_str = text(&chars, b, close);
-                if let Some(n) = parse_uint(&idx_str) {
-                    out.push_str(&format!("[{}]", 12 + n));
-                    last = close + 1;
-                    continue;
-                }
-                out.push_str(&format!("[12 + ({})]", idx_str.trim()));
-                last = close + 1;
-                continue;
-            }
-            out.push_str("[12 + ");
-            last = b;
-        } else {
-            out.push_str("[3][");
-            last = b;
-        }
+        out.push_str(new_name);
+        last = b;
     }
     out.extend(chars[last..].iter());
     out
@@ -310,6 +555,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 sp_off,
                 elem_ty: None,
                 byte_size: Some(4),
+                is_array: false,
+                var_name: None,
             });
             last_decl_line = e;
             idx = e + 1;
@@ -327,14 +574,20 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         return vec![];
     }
 
-    // Find a split 4x4 matrix pair: 32..60-byte `spLO` (including shrunk `char spLO[0x28]`) +
-    // 12-byte float `spHI` with `HI == LO + 0x30`.
-    let mut pair: Option<(usize, usize)> = None;
+    // Find a split or tail-overlapped 4x4 matrix:
+    // - Base `spLO`: 32..60-byte array (`char spLO[0x28..0x3C]` or `f32 spLO[12]`) OR 64-byte `f32 spLO[16]`.
+    // - Tail locals: one or more float locals (scalars or arrays) whose byte ranges all lie in
+    //   `[LO + 0x30, LO + 0x40)` with at least one starting at `LO + 0x30` and total tail bytes 8..=16.
+    let mut found: Option<(usize, Vec<usize>)> = None;
     for (i, d_lo) in decls.iter().enumerate() {
         let (Some(lo), Some(bsz_lo)) = (d_lo.sp_off, d_lo.byte_size) else { continue };
-        if !(0x20..0x40).contains(&bsz_lo) {
+        let base_is_float = d_lo.elem_ty.as_deref().map(is_float_ty).unwrap_or(false);
+        if !((0x20..0x40).contains(&bsz_lo) || (bsz_lo == 0x40 && base_is_float && d_lo.is_array)) {
             continue;
         }
+        let mut tails: Vec<usize> = vec![];
+        let mut has_row3_start = false;
+        let mut total_tail_bytes = 0usize;
         for (j, d_hi) in decls.iter().enumerate() {
             if i == j {
                 continue;
@@ -342,19 +595,27 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             let (Some(hi), Some(bsz_hi), Some(ty_hi)) = (d_hi.sp_off, d_hi.byte_size, d_hi.elem_ty.as_deref()) else {
                 continue;
             };
-            if hi == lo + 0x30 && bsz_hi == 0x0C && is_float_ty(ty_hi) {
-                pair = Some((i, j));
-                break;
+            if hi >= lo + 0x30
+                && hi + bsz_hi <= lo + 0x40
+                && (hi - (lo + 0x30)) % 4 == 0
+                && bsz_hi % 4 == 0
+                && is_float_ty(ty_hi)
+            {
+                if hi == lo + 0x30 {
+                    has_row3_start = true;
+                }
+                total_tail_bytes += bsz_hi;
+                tails.push(j);
             }
         }
-        if pair.is_some() {
+        if !tails.is_empty() && has_row3_start && (0x08..=0x10).contains(&total_tail_bytes) {
+            found = Some((i, tails));
             break;
         }
     }
-    let Some((lo_idx, hi_idx)) = pair else { return vec![] };
+    let Some((lo_idx, tail_idxs)) = found else { return vec![] };
 
     let base_name = decls[lo_idx].sp_name.clone().unwrap();
-    let tail_name = decls[hi_idx].sp_name.clone().unwrap();
     let base_off = decls[lo_idx].sp_off.unwrap();
     let base_indent = decls[lo_idx].indent.clone();
     let base_is_float = decls[lo_idx].elem_ty.as_deref().map(is_float_ty).unwrap_or(false);
@@ -364,14 +625,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         format!("{base_indent}f32 {base_name}[4][4];")
     };
 
-    // Collect remaining declarations (dropping `hi_idx`, replacing `lo_idx` with `f32 spLO[4][4];` or `f32 spLO[16];`).
+    // Collect remaining declarations (dropping all `tail_idxs`, replacing `lo_idx` with `f32 spLO[4][4];` or `f32 spLO[16];`).
     // Keep non-spXX declarations anchored to the spXX declaration that follows them (or at the top/bottom).
     // Specifically: sort all `spXX` declarations descending by `sp_off`, and place each non-spXX
     // declaration directly before the same `spXX` offset it originally preceded (or at the top if before all).
     let mut sp_items: Vec<(usize, usize, String)> = vec![];
-    let mut anchored_scalars: Vec<(Option<usize>, usize, String)> = vec![];
+    // (anchor_sp_off, byte_size, raw_line, elem_ty, var_name)
+    let mut anchored_scalars: Vec<(Option<usize>, usize, String, Option<String>, Option<String>)> = vec![];
     for (idx, d) in decls.iter().enumerate() {
-        if idx == hi_idx {
+        if tail_idxs.contains(&idx) {
             continue;
         }
         if idx == lo_idx {
@@ -379,18 +641,24 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         } else if let Some(off) = d.sp_off {
             sp_items.push((off, d.byte_size.unwrap_or(4), d.raw.clone()));
         } else {
-            // Find the next `spXX` declaration after `idx` (excluding `hi_idx`).
+            // Find the next `spXX` declaration after `idx` (excluding `tail_idxs`).
             let next_sp = decls[idx + 1..]
                 .iter()
                 .enumerate()
                 .find_map(|(k, nd)| {
-                    if idx + 1 + k == hi_idx {
+                    if tail_idxs.contains(&(idx + 1 + k)) {
                         None
                     } else {
                         nd.sp_off
                     }
                 });
-            anchored_scalars.push((next_sp, d.byte_size.unwrap_or(4), d.raw.clone()));
+            anchored_scalars.push((
+                next_sp,
+                d.byte_size.unwrap_or(4),
+                d.raw.clone(),
+                d.elem_ty.clone(),
+                d.var_name.clone(),
+            ));
         }
     }
     sp_items.sort_by(|a, b| b.0.cmp(&a.0));
@@ -408,7 +676,22 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     } else {
         String::new()
     };
-    let rest_rewritten = replace_tail_indexing(&rest_after_decls, &tail_name, &base_name, base_is_float);
+    let mut punned_calls: Vec<(String, usize)> = vec![];
+    let mut rest_rewritten = rest_after_decls;
+    for &ti in &tail_idxs {
+        let tname = decls[ti].sp_name.as_deref().unwrap();
+        let toff = decls[ti].sp_off.unwrap();
+        let delta = (toff - (base_off + 0x30)) / 4;
+        rest_rewritten = replace_tail_uses(
+            &rest_rewritten,
+            tname,
+            decls[ti].is_array,
+            delta,
+            &base_name,
+            base_is_float,
+            &mut punned_calls,
+        );
+    }
 
     let gap_before = |prev_off: Option<usize>, off: usize, bsz: usize, insert_cond_local: bool| -> usize {
         let Some(p_off) = prev_off else { return 0 };
@@ -418,8 +701,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
         let anchored_bytes: usize = anchored_scalars
             .iter()
-            .filter(|(a, _, _)| *a == Some(off))
-            .map(|(_, sz, _)| *sz)
+            .filter(|(a, _, _, _, _)| *a == Some(off))
+            .map(|(_, sz, _, _, _)| *sz)
             .sum();
         let cond_bytes = if insert_cond_local && off == base_off { 4 } else { 0 };
         let rem = (p_off - end).saturating_sub(anchored_bytes + cond_bytes);
@@ -446,18 +729,18 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
 
     let top_sp_off = sp_items.first().map(|(off, _, _)| *off);
     let has_leading_scalars = top_sp_off
-        .map(|top| anchored_scalars.iter().any(|(a, _, _)| *a == Some(top)))
+        .map(|top| anchored_scalars.iter().any(|(a, _, _, _, _)| *a == Some(top)))
         .unwrap_or(false);
 
-    let build_decls = |insert_cond_local: bool, fill_gaps: bool, sp_first: bool| -> String {
+    let build_decls = |insert_cond_local: bool, fill_gaps: bool, sp_first: bool, drop_var: Option<&str>| -> String {
         let mut out_lines: Vec<String> = vec![];
         let mut prev_off: Option<usize> = None;
         // Any scalars anchored to None (after all spXX) go at the end; scalars anchored to an spXX go right before it
         // unless `sp_first` sinks all non-spXX scalars below the spXX block.
         for (off, bsz, raw) in &sp_items {
             if !sp_first {
-                for (anchor, _, sraw) in &anchored_scalars {
-                    if *anchor == Some(*off) {
+                for (anchor, _, sraw, _, vname) in &anchored_scalars {
+                    if *anchor == Some(*off) && drop_var != vname.as_deref() {
                         out_lines.push(sraw.clone());
                     }
                 }
@@ -480,21 +763,22 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             out_lines.push(raw.clone());
             prev_off = Some(*off);
         }
-        for (anchor, _, sraw) in &anchored_scalars {
-            if sp_first || anchor.is_none() {
+        for (anchor, _, sraw, _, vname) in &anchored_scalars {
+            if (sp_first || anchor.is_none()) && drop_var != vname.as_deref() {
                 out_lines.push(sraw.clone());
             }
         }
         out_lines.join("\n")
     };
 
-    let prefix: String = source[..part.opening + 1].iter().collect();
+    let raw_prefix: String = source[..part.opening + 1].iter().collect();
+    let prefix = update_prototypes_for_float_args(&raw_prefix, &punned_calls);
     let suffix: String = source[part.end..].iter().collect();
 
     let mut results: Vec<(Vec<char>, Vec<char>)> = vec![];
 
     // Variant 1: merged matrix + descending spXX order (without extra cond local or pads)
-    let cand1 = format!("{prefix}\n{}\n{rest_rewritten}{suffix}", build_decls(false, false, false));
+    let cand1 = format!("{prefix}\n{}\n{rest_rewritten}{suffix}", build_decls(false, false, false, None));
     let cand1_chars = cs(&cand1);
     if cand1_chars != source {
         results.push((cs(FAMILY), cand1_chars));
@@ -503,10 +787,44 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     // Variant 1b: if non-spXX scalars precede the highest spXX local, sink them below all spXX locals so IDO
     // places the merged matrix at the top of the frame.
     if has_leading_scalars {
-        let cand1b = format!("{prefix}\n{}\n{rest_rewritten}{suffix}", build_decls(false, false, true));
+        let cand1b = format!("{prefix}\n{}\n{rest_rewritten}{suffix}", build_decls(false, false, true, None));
         let cand1b_chars = cs(&cand1b);
         if cand1b_chars != source && results.iter().all(|(_, r)| r != &cand1b_chars) {
             results.push((cs(FAMILY), cand1b_chars));
+        }
+
+        // Variant 1c: when sinking leading scalars, also try merging each non-overlapping same-type `temp_*`
+        // scalar pair (reduces IDO's reserved scalar stack slots by 4 bytes -> can shrink the frame by 8 bytes).
+        let mut merged_count = 0usize;
+        for a in 0..anchored_scalars.len() {
+            if merged_count >= 4 {
+                break;
+            }
+            let (Some(ty_a), Some(name_a)) = (&anchored_scalars[a].3, &anchored_scalars[a].4) else {
+                continue;
+            };
+            let Some(stem_a) = temp_stem(name_a) else { continue };
+            for b in (a + 1)..anchored_scalars.len() {
+                let (Some(ty_b), Some(name_b)) = (&anchored_scalars[b].3, &anchored_scalars[b].4) else {
+                    continue;
+                };
+                if ty_a != ty_b || temp_stem(name_b) != Some(stem_a) {
+                    continue;
+                }
+                if temps_non_overlapping(&rest_rewritten, name_a, name_b) {
+                    let body_merged = replace_ident(&rest_rewritten, name_b, name_a);
+                    let cand1c = format!(
+                        "{prefix}\n{}\n{body_merged}{suffix}",
+                        build_decls(false, false, true, Some(name_b.as_str()))
+                    );
+                    let cand1c_chars = cs(&cand1c);
+                    if cand1c_chars != source && results.iter().all(|(_, r)| r != &cand1c_chars) {
+                        results.push((cs(FAMILY), cand1c_chars));
+                        merged_count += 1;
+                    }
+                    break;
+                }
+            }
         }
     }
 
@@ -518,7 +836,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         None
     };
     if let Some(ref staged) = staged_rest {
-        let cand2 = format!("{prefix}\n{}\n{staged}{suffix}", build_decls(true, false, false));
+        let cand2 = format!("{prefix}\n{}\n{staged}{suffix}", build_decls(true, false, false, None));
         let cand2_chars = cs(&cand2);
         if cand2_chars != source && results.iter().all(|(_, r)| r != &cand2_chars) {
             results.push((cs(FAMILY), cand2_chars));
@@ -531,7 +849,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             Some(ref staged) => (true, staged.as_str()),
             None => (false, rest_rewritten.as_str()),
         };
-        let cand3 = format!("{prefix}\n{}\n{body_for_pad}{suffix}", build_decls(use_cond, true, false));
+        let cand3 = format!("{prefix}\n{}\n{body_for_pad}{suffix}", build_decls(use_cond, true, false, None));
         let cand3_chars = cs(&cand3);
         if cand3_chars != source && results.iter().all(|(_, r)| r != &cand3_chars) {
             results.push((cs(FAMILY), cand3_chars));
@@ -696,6 +1014,60 @@ void f(void *arg0_in) {
         assert!(v[0].contains("sp44 = sp4C[3][0];"), "{}", v[0]);
         assert!(v[0].contains("sp4C[3][2] = sp3C;"), "{}", v[0]);
         assert!(!v[0].contains("sp7C"), "{}", v[0]);
+    }
+
+    #[test]
+    fn folds_overlapping_matrix_tail_locals_bitpun_casts_and_duplicate_temps() {
+        let src = "\
+f32 get_height(s32, s32, s32);
+s32 check_hit(s32, f32 *, f32 *);
+void math_mtx4Identity(f32 *);
+
+void f(u8 *arg0) {
+    s32 temp_v0_3;
+    s32 temp_v0_4;
+    f32 spCC[2];
+    f32 spC8;
+    f32 sp98[16];
+    f32 sp58[16];
+    f32 sp4C[3];
+    f32 temp_fv0;
+
+    temp_fv0 = get_height(0, *(s32 *)&spC8, *(s32 *)spCC);
+    if ((spCC[1] - temp_fv0) < 50.0f) {
+        spCC[1] = temp_fv0 + 50.0f;
+    }
+    temp_v0_3 = check_hit(0, sp98, sp58);
+    if (temp_v0_3 != 0) {
+        temp_v0_4 = check_hit(1, sp98, sp58);
+        if (temp_v0_4 != 0) {
+            spCC[1] = 0.0f;
+        }
+    }
+    sp4C[2] = spC8;
+    sp4C[1] = spCC[0];
+    sp4C[0] = spCC[1];
+    math_mtx4Identity(sp98);
+    spC8 = sp4C[2];
+    spCC[0] = sp4C[1];
+    spCC[1] = sp4C[0];
+}
+";
+        let v = all(src, "f");
+        assert!(v.len() >= 3, "expected at least 3 variants, got {}", v.len());
+        let merged = v
+            .iter()
+            .find(|c| c.contains("    f32 sp98[16];\n    f32 sp58[16];\n    f32 sp4C[3];\n    s32 temp_v0_3;\n    f32 temp_fv0;"))
+            .expect("expected sp-first + merged temp_v0_3/temp_v0_4 variant");
+        assert!(merged.contains("f32 get_height(s32, f32, f32);"), "{merged}");
+        assert!(merged.contains("get_height(0, sp98[12], sp98[13]);"), "{merged}");
+        assert!(merged.contains("sp98[14] = temp_fv0 + 50.0f;"), "{merged}");
+        assert!(merged.contains("sp4C[2] = sp98[12];"), "{merged}");
+        assert!(merged.contains("sp4C[1] = sp98[13];"), "{merged}");
+        assert!(merged.contains("sp4C[0] = sp98[14];"), "{merged}");
+        assert!(!merged.contains("spC8"), "{merged}");
+        assert!(!merged.contains("spCC"), "{merged}");
+        assert!(!merged.contains("temp_v0_4"), "{merged}");
     }
 
     #[test]
