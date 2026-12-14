@@ -63,8 +63,15 @@ fn sp_offset(ident: &str) -> Option<usize> {
     usize::from_str_radix(hex, 16).ok()
 }
 
+fn strip_qualifiers(ty: &str) -> String {
+    ty.split_whitespace()
+        .filter(|w| !matches!(*w, "volatile" | "const"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn elem_size(ty: &str) -> Option<usize> {
-    match ty.trim() {
+    match strip_qualifiers(ty).as_str() {
         "char" | "s8" | "u8" | "signed char" | "unsigned char" => Some(1),
         "short" | "s16" | "u16" | "signed short" | "unsigned short" => Some(2),
         "int" | "unsigned" | "unsigned int" | "s32" | "u32" | "f32" | "float" | "long" => Some(4),
@@ -74,7 +81,11 @@ fn elem_size(ty: &str) -> Option<usize> {
 }
 
 fn is_float_ty(ty: &str) -> bool {
-    matches!(ty.trim(), "f32" | "float")
+    matches!(strip_qualifiers(ty).as_str(), "f32" | "float")
+}
+
+fn is_word_int_ty(ty: &str) -> bool {
+    matches!(strip_qualifiers(ty).as_str(), "s32" | "u32" | "int" | "unsigned" | "unsigned int")
 }
 
 #[derive(Clone, Debug)]
@@ -398,6 +409,256 @@ fn update_prototypes_for_float_args(prefix: &str, punned_calls: &[(String, usize
     cur
 }
 
+/// Update top-level prototype pointer parameter types from `s32 *` / `u32 *` / `int *` to `f32 *`
+/// when a word-array matrix base (`s32 spXX[12]` -> `f32 spXX[16]`) is passed directly as an argument.
+fn update_prototypes_for_matrix_arg(prefix: &str, body: &str, base_name: &str) -> String {
+    let chars = cs(body);
+    let pat = re(&format!(r"\b{}\b(?!\s*\[)", base_name));
+    let mut matrix_calls: Vec<(String, usize)> = vec![];
+    for m in finditer(&pat, &chars, 0, chars.len()) {
+        let pos = m[0].unwrap();
+        let end_pos = m[1].unwrap();
+        // Check that base_name is a bare argument (preceded by '(' or ',' and followed by ',' or ')')
+        let mut before = pos;
+        while before > 0 && chars[before - 1].is_whitespace() {
+            before -= 1;
+        }
+        let mut after = end_pos;
+        while after < chars.len() && chars[after].is_whitespace() {
+            after += 1;
+        }
+        if before == 0
+            || !matches!(chars[before - 1], '(' | ',')
+            || after >= chars.len()
+            || !matches!(chars[after], ',' | ')')
+        {
+            continue;
+        }
+        let mut depth = 0i32;
+        let mut commas = 0usize;
+        let mut k = pos;
+        while k > 0 {
+            k -= 1;
+            match chars[k] {
+                ')' | ']' => depth += 1,
+                '(' => {
+                    if depth == 0 {
+                        let mut end = k;
+                        while end > 0 && chars[end - 1].is_whitespace() {
+                            end -= 1;
+                        }
+                        let mut start = end;
+                        while start > 0 && (chars[start - 1].is_ascii_alphanumeric() || chars[start - 1] == '_') {
+                            start -= 1;
+                        }
+                        if start < end {
+                            let callee: String = chars[start..end].iter().collect();
+                            if !matches!(callee.as_str(), "if" | "while" | "for" | "switch" | "return") {
+                                if !matrix_calls.iter().any(|(c, i)| c == &callee && *i == commas) {
+                                    matrix_calls.push((callee, commas));
+                                }
+                            }
+                        }
+                        break;
+                    }
+                    depth -= 1;
+                }
+                '[' => depth -= 1,
+                ',' if depth == 0 => commas += 1,
+                ';' | '{' | '}' if depth == 0 => break,
+                _ => {}
+            }
+        }
+    }
+    if matrix_calls.is_empty() {
+        return prefix.to_string();
+    }
+    let mut cur = prefix.to_string();
+    let mut by_callee: std::collections::BTreeMap<&str, Vec<usize>> = std::collections::BTreeMap::new();
+    for (callee, idx) in &matrix_calls {
+        by_callee.entry(callee.as_str()).or_default().push(*idx);
+    }
+    for (callee, indices) in by_callee {
+        let pat = re(&format!(r"\b{}\s*\(([^;{{}}]*)\)\s*;", callee));
+        let pchars = cs(&cur);
+        let mut out = String::with_capacity(cur.len() + 16);
+        let mut last = 0;
+        for m in finditer(&pat, &pchars, 0, pchars.len()) {
+            let pa = m[2].unwrap();
+            let pb = m[3].unwrap();
+            let params_str = text(&pchars, pa, pb);
+            let mut parts: Vec<String> = params_str.split(',').map(|s| s.to_string()).collect();
+            let mut changed = false;
+            for &idx in &indices {
+                if idx < parts.len() {
+                    let norm: String = parts[idx].split_whitespace().collect::<Vec<_>>().join(" ");
+                    if matches!(norm.as_str(), "s32 *" | "s32*" | "u32 *" | "u32*" | "int *" | "int*") {
+                        let lead: String = parts[idx].chars().take_while(|c| c.is_whitespace()).collect();
+                        parts[idx] = format!("{lead}f32 *");
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                out.extend(pchars[last..pa].iter());
+                out.push_str(&parts.join(","));
+                last = pb;
+            }
+        }
+        out.extend(pchars[last..].iter());
+        cur = out;
+    }
+    cur
+}
+
+/// Find the innermost `{ ... }` block inside `body` that strictly encloses every reference to `ident`.
+/// Returns `(open_brace_char_idx, inner_indent)` if such an inner block exists.
+fn find_innermost_block_for_ident(body: &str, ident: &str) -> Option<(usize, String)> {
+    let chars = cs(body);
+    let pat = re(&format!(r"\b{}\b", ident));
+    let mut min_pos = usize::MAX;
+    let mut max_pos = 0usize;
+    let mut count = 0usize;
+    for m in finditer(&pat, &chars, 0, chars.len()) {
+        let a = m[0].unwrap();
+        let b = m[1].unwrap();
+        min_pos = min_pos.min(a);
+        max_pos = max_pos.max(b);
+        count += 1;
+    }
+    if count == 0 {
+        return None;
+    }
+    // Scan matching `{ ... }` pairs in `chars`.
+    let mut stack: Vec<usize> = vec![];
+    let mut best_open: Option<usize> = None;
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '{' => stack.push(i),
+            '}' => {
+                if let Some(open) = stack.pop() {
+                    if open < min_pos && max_pos <= i {
+                        if best_open.map_or(true, |b| open > b) {
+                            best_open = Some(open);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    let open = best_open?;
+    // Determine indentation of the first non-empty line after `{`.
+    let after: String = chars[open + 1..].iter().collect();
+    let inner_indent = after
+        .split('\n')
+        .skip(1)
+        .find(|l| !l.trim().is_empty())
+        .map(|l| l.chars().take_while(|c| *c == ' ' || *c == '\t').collect::<String>())
+        .unwrap_or_else(|| "        ".to_string());
+    Some((open, inner_indent))
+}
+
+/// Insert `decl_raw` (re-indented to `inner_indent`) right after the `{` at `open_char_idx` in `body`.
+fn insert_decl_in_block(body: &str, open_char_idx: usize, inner_indent: &str, decl_raw: &str) -> String {
+    let chars = cs(body);
+    let mut out = String::with_capacity(body.len() + decl_raw.len() + 16);
+    out.extend(chars[..=open_char_idx].iter());
+    out.push('\n');
+    out.push_str(inner_indent);
+    out.push_str(decl_raw.trim());
+    out.extend(chars[open_char_idx + 1..].iter());
+    out
+}
+
+/// Inline a single-def, single-use `temp_*` local (`temp_x = <rhs>;` ... `<use of temp_x>`),
+/// removing its assignment statement and substituting `(<rhs>)` at its sole use site,
+/// provided no identifier in `<rhs>` is reassigned between def and use.
+fn inline_single_use_temp(body: &str, var_name: &str) -> Option<String> {
+    let chars = cs(body);
+    let pat = re(&format!(r"\b{}\b", var_name));
+    let matches: Vec<(usize, usize)> = finditer(&pat, &chars, 0, chars.len())
+        .into_iter()
+        .map(|m| (m[0].unwrap(), m[1].unwrap()))
+        .collect();
+    if matches.len() != 2 {
+        return None;
+    }
+    let (def_a, def_b) = matches[0];
+    let (use_a, use_b) = matches[1];
+    // Verify def is at the start of its line: `<indent><var_name> = <rhs>;`
+    let mut line_start = def_a;
+    while line_start > 0 && chars[line_start - 1] != '\n' {
+        line_start -= 1;
+    }
+    if chars[line_start..def_a].iter().any(|c| !c.is_whitespace()) {
+        return None;
+    }
+    let mut k = def_b;
+    while k < chars.len() && chars[k].is_whitespace() {
+        k += 1;
+    }
+    if k >= chars.len() || chars[k] != '=' || (k + 1 < chars.len() && chars[k + 1] == '=') {
+        return None;
+    }
+    k += 1;
+    while k < chars.len() && chars[k].is_whitespace() {
+        k += 1;
+    }
+    let rhs_start = k;
+    let mut line_end = rhs_start;
+    while line_end < chars.len() && chars[line_end] != '\n' {
+        line_end += 1;
+    }
+    let rhs_line = text(&chars, rhs_start, line_end);
+    let rhs = rhs_line.trim_end().strip_suffix(';')?.trim();
+    if rhs.is_empty() || rhs.contains(';') || rhs.contains('=') {
+        return None;
+    }
+    // Check that use is not an LHS assignment (`var_name = ...`)
+    let mut uk = use_b;
+    while uk < chars.len() && chars[uk].is_whitespace() {
+        uk += 1;
+    }
+    if uk < chars.len() && chars[uk] == '=' && (uk + 1 >= chars.len() || chars[uk + 1] != '=') {
+        return None;
+    }
+    // Ensure no identifier in `rhs` is assigned between `line_end` and `use_a`
+    let between = text(&chars, line_end, use_a);
+    let id_re = re(r"\b[A-Za-z_][A-Za-z0-9_]*\b");
+    let rhs_chars = cs(rhs);
+    for m in finditer(&id_re, &rhs_chars, 0, rhs_chars.len()) {
+        let id = text(&rhs_chars, m[0].unwrap(), m[1].unwrap());
+        if matches!(id.as_str(), "s8" | "u8" | "s16" | "u16" | "s32" | "u32" | "f32" | "f64" | "char" | "void") {
+            continue;
+        }
+        let assign_re = re(&format!(r"\b{}\s*(?:\+\+|--|[+\-*/%&|^]?=(?!=))", id));
+        let bchars = cs(&between);
+        if !finditer(&assign_re, &bchars, 0, bchars.len()).is_empty() {
+            return None;
+        }
+    }
+    let repl = if rhs.starts_with('(') && rhs.ends_with(')') {
+        rhs.to_string()
+    } else {
+        format!("({rhs})")
+    };
+    let mut out = String::with_capacity(body.len() + repl.len());
+    // Remove the assignment line (including trailing newline if present)
+    let after_def = if line_end < chars.len() && chars[line_end] == '\n' {
+        line_end + 1
+    } else {
+        line_end
+    };
+    out.extend(chars[..line_start].iter());
+    out.extend(chars[after_def..use_a].iter());
+    out.push_str(&repl);
+    out.extend(chars[use_b..].iter());
+    Some(out)
+}
+
 /// Extract stem of an m2c-numbered temporary name (`temp_v0_3` -> `temp_v0`, `temp_v0` -> `temp_v0`).
 fn temp_stem(name: &str) -> Option<&str> {
     if !name.starts_with("temp_") {
@@ -619,7 +880,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let base_off = decls[lo_idx].sp_off.unwrap();
     let base_indent = decls[lo_idx].indent.clone();
     let base_is_float = decls[lo_idx].elem_ty.as_deref().map(is_float_ty).unwrap_or(false);
-    let merged_decl = if base_is_float {
+    let base_is_word_int = decls[lo_idx].elem_ty.as_deref().map(is_word_int_ty).unwrap_or(false);
+    let flat_1d = base_is_float || base_is_word_int;
+    let merged_decl = if flat_1d {
         format!("{base_indent}f32 {base_name}[16];")
     } else {
         format!("{base_indent}f32 {base_name}[4][4];")
@@ -688,7 +951,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             decls[ti].is_array,
             delta,
             &base_name,
-            base_is_float,
+            flat_1d,
             &mut punned_calls,
         );
     }
@@ -772,7 +1035,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     };
 
     let raw_prefix: String = source[..part.opening + 1].iter().collect();
-    let prefix = update_prototypes_for_float_args(&raw_prefix, &punned_calls);
+    let prefix_after_pun = update_prototypes_for_float_args(&raw_prefix, &punned_calls);
+    let prefix = if base_is_word_int {
+        update_prototypes_for_matrix_arg(&prefix_after_pun, &rest_rewritten, &base_name)
+    } else {
+        prefix_after_pun
+    };
     let suffix: String = source[part.end..].iter().collect();
 
     let mut results: Vec<(Vec<char>, Vec<char>)> = vec![];
@@ -853,6 +1121,112 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let cand3_chars = cs(&cand3);
         if cand3_chars != source && results.iter().all(|(_, r)| r != &cand3_chars) {
             results.push((cs(FAMILY), cand3_chars));
+        }
+    }
+
+    // Variant 4: sink any lower-offset `spXX` scalar local (`off < base_off`, with a gap below `base_off`)
+    // that is exclusively used inside an inner `{ ... }` block into that block, optionally keeping 1 leading
+    // scalar above the matrix and inlining a single-use `temp_*` local so IDO's frame and slot offsets match.
+    let sinkable_sp: Vec<(usize, String, String)> = decls
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, d)| {
+            if idx == lo_idx || tail_idxs.contains(&idx) || d.is_array {
+                return None;
+            }
+            let off = d.sp_off?;
+            let bsz = d.byte_size?;
+            let name = d.sp_name.clone()?;
+            if off + bsz < base_off {
+                Some((off, name, d.raw.clone()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let mut sunk_body = rest_rewritten.clone();
+    let mut sunk_offs: Vec<usize> = vec![];
+    for (off, name, raw) in &sinkable_sp {
+        if let Some((open_idx, inner_indent)) = find_innermost_block_for_ident(&sunk_body, name) {
+            sunk_body = insert_decl_in_block(&sunk_body, open_idx, &inner_indent, raw);
+            sunk_offs.push(*off);
+        }
+    }
+    if !sunk_offs.is_empty() {
+        let first_orig_sp_off = decls.iter().enumerate().find_map(|(idx, d)| {
+            if tail_idxs.contains(&idx) {
+                None
+            } else {
+                d.sp_off
+            }
+        });
+        let build_sunk_decls = |keep_leading: usize, drop_var: Option<&str>| -> String {
+            let mut out_lines: Vec<String> = vec![];
+            let mut kept = 0usize;
+            for (off, _, raw) in &sp_items {
+                if sunk_offs.contains(off) {
+                    continue;
+                }
+                if top_sp_off == Some(*off) {
+                    for (anchor, _, sraw, _, vname) in &anchored_scalars {
+                        if first_orig_sp_off.is_some()
+                            && *anchor == first_orig_sp_off
+                            && drop_var != vname.as_deref()
+                            && kept < keep_leading
+                        {
+                            out_lines.push(sraw.clone());
+                            kept += 1;
+                        }
+                    }
+                }
+                out_lines.push(raw.clone());
+            }
+            let mut skipped = 0usize;
+            for (anchor, _, sraw, _, vname) in &anchored_scalars {
+                if drop_var == vname.as_deref() {
+                    continue;
+                }
+                if first_orig_sp_off.is_some() && *anchor == first_orig_sp_off && skipped < keep_leading {
+                    skipped += 1;
+                    continue;
+                }
+                out_lines.push(sraw.clone());
+            }
+            out_lines.join("\n")
+        };
+
+        let leading_count = first_orig_sp_off
+            .map(|first| anchored_scalars.iter().filter(|(a, _, _, _, _)| *a == Some(first)).count())
+            .unwrap_or(0);
+        let keep_options: Vec<usize> = if leading_count >= 2 { vec![1, 0] } else { vec![leading_count] };
+        for keep in keep_options {
+            let cand_sunk = format!("{prefix}\n{}\n{sunk_body}{suffix}", build_sunk_decls(keep, None));
+            let cand_sunk_chars = cs(&cand_sunk);
+            if cand_sunk_chars != source && results.iter().all(|(_, r)| r != &cand_sunk_chars) {
+                results.push((cs(FAMILY), cand_sunk_chars));
+            }
+            // Also try inlining each single-use `temp_*` local (drops 1 scalar slot -> shrinks IDO frame).
+            let mut inlined_count = 0usize;
+            for (_, _, _, _, vname) in &anchored_scalars {
+                if inlined_count >= 4 {
+                    break;
+                }
+                let Some(vname) = vname.as_deref() else { continue };
+                if !vname.starts_with("temp_") {
+                    continue;
+                }
+                if let Some(inlined_body) = inline_single_use_temp(&sunk_body, vname) {
+                    let cand_inl = format!(
+                        "{prefix}\n{}\n{inlined_body}{suffix}",
+                        build_sunk_decls(keep, Some(vname))
+                    );
+                    let cand_inl_chars = cs(&cand_inl);
+                    if cand_inl_chars != source && results.iter().all(|(_, r)| r != &cand_inl_chars) {
+                        results.push((cs(FAMILY), cand_inl_chars));
+                        inlined_count += 1;
+                    }
+                }
+            }
         }
     }
 
@@ -1068,6 +1442,70 @@ void f(u8 *arg0) {
         assert!(!merged.contains("spC8"), "{merged}");
         assert!(!merged.contains("spCC"), "{merged}");
         assert!(!merged.contains("temp_v0_4"), "{merged}");
+    }
+
+    #[test]
+    fn merges_volatile_float_tail_sinks_inner_sp_scalar_and_inlines_single_use_temp() {
+        let src = "\
+extern char D_803291C4[];
+extern char D_803291D4[];
+extern char D_803291E4[];
+f32 func_8022ADA8(f32, f32);
+void func_8022EE60(s32, s32, s32 *);
+void func_802AF1D4(s32, s32, s32, s32 *, s32, s32);
+s32 func_802AEFA8(s32);
+void math_mtx4Identity(void *);
+
+void func_802FD4E4(u8 *arg0) {
+    s32 var_s1;
+    s32 temp_s0;
+    s32 *sp68;
+    volatile f32 spAC;
+    volatile f32 spB0;
+    s32 sp7C[12];
+    f32 *temp_s4;
+    s32 *temp_v1;
+    s32 *temp_v0;
+
+    var_s1 = 0;
+    do {
+        temp_s0 = var_s1 * 4;
+        if (((u8 *) (arg0 + 0x8000) + var_s1 * 1)[0x1B1C] == 0) {
+            f32 *temp_s3;
+            temp_v1 = *(s32 **)(arg0 + temp_s0 + 0x9B0C);
+            temp_v0 = *(s32 **)((s8 *)temp_v1 + 0x1A0);
+            temp_s3 = (f32 *)(temp_s0 + D_803291D4);
+            temp_s4 = (f32 *)(temp_s0 + D_803291E4);
+            (*(void (**)(void *, void *))((s8 *)temp_v0 + 0x64))((s8 *)(*(s32 **)(arg0 + temp_s0 + 0x9B0C)) + *(s16 *)((s8 *)temp_v0 + 0x60), sp7C);
+            if (func_8022ADA8(*temp_s3 - spAC, *((f32 *)(temp_s0 + D_803291E4)) - spB0) < 125.0f) {
+                ((u8 *) (arg0 + 0x8000) + var_s1 * 1)[0x1B1C] = 1;
+                func_8022EE60(func_802AEFA8(*(s32 *)(arg0 + 0x14)), *(s32 *)(temp_s0 + D_803291C4), &sp68);
+                math_mtx4Identity(sp7C);
+                spAC = *temp_s3;
+                spB0 = *temp_s4;
+                func_802AF1D4(*(s32 *)(arg0 + 0x14), *sp68, 0, sp7C, 5, 1);
+            }
+        }
+        var_s1 += 1;
+    } while (var_s1 != 4);
+}
+";
+        let v = all(src, "func_802FD4E4");
+        let matched = v
+            .iter()
+            .find(|c| {
+                c.contains("    s32 var_s1;\n    f32 sp7C[16];\n    s32 temp_s0;\n    s32 *temp_v1;\n    s32 *temp_v0;")
+                    && c.contains("                s32 *sp68;\n")
+                    && !c.contains("temp_s4")
+            })
+            .expect("expected merged volatile-tail + inner-sunk sp68 + inlined temp_s4 variant");
+        assert!(matched.contains("void func_802AF1D4(s32, s32, s32, f32 *, s32, s32);"), "{matched}");
+        assert!(matched.contains("*temp_s3 - sp7C[12]"), "{matched}");
+        assert!(matched.contains("- sp7C[13]) < 125.0f"), "{matched}");
+        assert!(matched.contains("sp7C[12] = *temp_s3;"), "{matched}");
+        assert!(matched.contains("sp7C[13] = *(f32 *)(temp_s0 + D_803291E4);"), "{matched}");
+        assert!(!matched.contains("spAC"), "{matched}");
+        assert!(!matched.contains("spB0"), "{matched}");
     }
 
     #[test]
