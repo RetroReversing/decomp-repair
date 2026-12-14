@@ -30,7 +30,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAMILY: &str = "same_line_store_reverse";
 const MAX_RUN: usize = 4;
-const MAX_CHILDREN: usize = 48;
+const MAX_CHILDREN: usize = 96;
 
 /// `LHS = RHS;` on one line: (indent, lhs, rhs).
 fn assignment(line: &str) -> Option<(String, String, String)> {
@@ -130,15 +130,22 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> 
     let lines: Vec<&str> = text.split('\n').collect();
     let parsed: Vec<Option<(String, String, String)>> = lines.iter().map(|l| assignment(l)).collect();
     let mut out: Vec<(Vec<char>, Vec<char>)> = Vec::new();
-    for start in 0..lines.len() {
-        for len in 2..=MAX_RUN {
-            if start + len > lines.len() || out.len() >= MAX_CHILDREN {
+    // Emit shorter runs across the whole function first so a long store block
+    // does not exhaust MAX_CHILDREN on 3- and 4-line joins of the first few
+    // statements before reaching later adjacent pairs (e.g. a 19-store
+    // initialiser whose differing pair sits at statements 8-9).
+    'outer: for len in 2..=MAX_RUN {
+        for start in 0..lines.len() {
+            if start + len > lines.len() {
                 break;
             }
+            if out.len() >= MAX_CHILDREN {
+                break 'outer;
+            }
             let run: Option<Vec<(String, String, String)>> = parsed[start..start + len].iter().cloned().collect();
-            let Some(run) = run else { break };
+            let Some(run) = run else { continue };
             if run.iter().any(|(ind, _, _)| ind != &run[0].0) {
-                break;
+                continue;
             }
             let stmts: Vec<String> = lines[start..start + len].iter().map(|l| l.trim().to_string()).collect();
             let mut orders = vec![stmts.clone()];
@@ -146,6 +153,9 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> 
                 orders.push(stmts.iter().rev().cloned().collect());
             }
             for order in orders {
+                if out.len() >= MAX_CHILDREN {
+                    break 'outer;
+                }
                 let joined = format!("{}{}", run[0].0, order.join(" "));
                 let mut new_lines: Vec<String> = lines[..start].iter().map(|s| s.to_string()).collect();
                 new_lines.push(joined);
@@ -221,5 +231,22 @@ mod tests {
     fn leaves_control_flow_alone() {
         let src = "void f(int *p) {\n    if (p) return;\n    x == 1;\n}\n";
         assert!(kids(src).is_empty());
+    }
+
+    #[test]
+    fn covers_late_pair_in_long_store_block() {
+        // 19-store object initialiser (e.g. func_8031E54C): width-first ordering
+        // ensures adjacent pairs late in the block are emitted before 3- and 4-line
+        // joins of earlier statements exhaust MAX_CHILDREN.
+        let mut src = String::from("void f(void *arg0) {\n    f32 a = 1.0f;\n    f32 b = 2.0f;\n    f32 c = 3.0f;\n");
+        for i in 0..19 {
+            src.push_str(&format!("    *(s16 *)((s8 *)arg0 + 0x{:X}) = {};\n", i * 2, i + 1));
+        }
+        src.push_str("}\n");
+        let out = kids(&src);
+        // Pair at indices 16..18 (near the end of the 19-store block)
+        assert!(out.iter().any(|c| c.contains(
+            "\n    *(s16 *)((s8 *)arg0 + 0x20) = 17; *(s16 *)((s8 *)arg0 + 0x22) = 18;\n"
+        )));
     }
 }
