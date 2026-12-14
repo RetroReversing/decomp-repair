@@ -130,6 +130,7 @@ fn pointer_edits(part: &View, source: &[char], context: &[char], arm: Span) -> O
     }
     let insertion = part.opening + 1 + declaration[1]?;
     let mut changes = vec![(insertion, insertion, cs(&format!("struct {} *projectionVector;\n", string(record))))];
+    let mut last_end = arm.0;
     for hit in &sites[..2] {
         if group(body, hit, 1) != record || group(body, hit, 3) != object {
             return None;
@@ -138,9 +139,10 @@ fn pointer_edits(part: &View, source: &[char], context: &[char], arm: Span) -> O
         let declaration_end = arm.0 + hit[1]?;
         let opening = arm.0 + hit[0]? + body[hit[0]?..].iter().position(|&c| c == '{')?;
         let end = close(clean, opening, '{', '}')?;
-        if end >= arm.1 || declaration_end >= end {
+        if opening < last_end || end >= arm.1 || declaration_end >= end {
             return None;
         }
+        last_end = end;
         let region = &clean[declaration_end..end];
         let name = string(pointer);
         if !permits_macros(context, region, &[pointer])
@@ -296,7 +298,7 @@ fn candidate(
         (first.green == outer && second.green != outer).then_some((sections[i], second))
     }).collect();
     let [(first_arm, first), (second_arm, next)] = &eligible[..] else { return None };
-    if first.red != next.red || first.green != next.green
+    if first.red != next.red || first.green != next.green || first.red_raw == next.red_raw
         || declaration(part, decls, first.red, "u16", (part.opening + 1, switch.0)).is_none()
         || declaration(part, decls, next.red_raw, "u32", (part.opening + 1, switch.0)).is_none()
         || !permits_macros(context, part.body(), &[first.red, first.red_raw, next.red_raw])
@@ -306,6 +308,10 @@ fn candidate(
     edits.extend(postpone_red(part, source, *first_arm, first, false)?);
     edits.extend(postpone_red(part, source, *second_arm, next, true)?);
     edits.extend(split_later_red(part, decls, stages, first, switch)?);
+    edits.sort_by_key(|&(start, stop, _)| (start, stop));
+    if edits.windows(2).any(|p| p[0].0 == p[1].0 || p[0].1 > p[1].0) {
+        return None;
+    }
     Some(edit(source, &edits))
 }
 
@@ -426,6 +432,14 @@ mod tests {
         let source = sample(false).replace("read(work, camera);", "CAPTURE(work);");
         let header = format!("{HEADER}\n#define CAPTURE(p) read(&(p))\n");
         assert!(variants(&cs(&source), &cs("f"), &cs(&header)).is_empty());
+    }
+
+    #[test]
+    fn rejects_a_red_stage_shared_by_both_delay_sites() {
+        let source = sample(false)
+            .replace("u32 otherRed1;\n", "")
+            .replace("otherRed1", "otherRed0");
+        assert!(variants(&cs(&source), &cs("f"), &cs(HEADER)).is_empty());
     }
 
     #[test]
