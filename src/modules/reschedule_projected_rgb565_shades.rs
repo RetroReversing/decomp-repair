@@ -1,0 +1,450 @@
+//! Match a coupled projection-pointer and RGB565 shade lifetime arrangement.
+//! The individual edits can all score worse while their combination fixes register allocation.
+use super::case_temporary_repairs::{depth_at, mentions, switches};
+use super::integer_abi::scalar;
+use super::integer_repair_support::{edit, locals_for, refs, view, Decl, View, IDENT};
+use super::paired_case_shade_lifetimes::{arms, independent};
+use super::pattern_repairs::{close, contains, group, re, re_m, span, Edit};
+use super::{cs, escape, RustRepairMeta};
+use crate::pyre::Regex;
+
+type Text = Vec<char>;
+type Span = (usize, usize);
+const FAMILY: &str = "reschedule_projected_rgb565_shades";
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header"],
+    order: 134,
+    lanes: &["beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+struct Pair<'a> {
+    red_raw: &'a [char],
+    red: &'a [char],
+    green_raw: &'a [char],
+    green: &'a [char],
+    store: Span,
+    red_uses: [Span; 2],
+    green_store: Span,
+    end: usize,
+}
+
+fn string(name: &[char]) -> String {
+    name.iter().collect()
+}
+
+fn absolute(hit: &[Option<usize>], group: usize, base: usize) -> Span {
+    let (a, b) = span(hit, group);
+    (a + base, b + base)
+}
+
+fn pairs<'a>(clean: &'a [char], (start, end): Span, staged: &Regex) -> Vec<Pair<'a>> {
+    let body = &clean[start..end];
+    staged.find_all(body).into_iter().map(|hit| Pair {
+        red_raw: group(body, &hit, 1),
+        red: group(body, &hit, 4),
+        green_raw: group(body, &hit, 6),
+        green: group(body, &hit, 7),
+        store: absolute(&hit, 3, start),
+        red_uses: [absolute(&hit, 1, start), absolute(&hit, 5, start)],
+        green_store: absolute(&hit, 7, start),
+        end: start + hit[1].unwrap(),
+    }).collect()
+}
+
+fn declaration<'a>(
+    part: &View,
+    decls: &'a [Decl],
+    name: &[char],
+    ty: &str,
+    scope: Span,
+) -> Option<&'a Decl> {
+    decls.iter().find(|decl| {
+        (scope.0..scope.1).contains(&decl.start)
+            && (scope.0 != part.opening + 1 || depth_at(&part.clean, scope.0, decl.start) == 0)
+            && decl.name(part) == name
+            && super::csource::strip(decl.type_(part)) == cs(ty)
+    })
+}
+
+fn remove_declaration(source: &[char], decl: &Decl) -> Edit {
+    let begin = source[..decl.start].iter().rposition(|&c| c == '\n').map_or(0, |n| n + 1);
+    let end = source[decl.end..].iter().position(|&c| c == '\n').map_or(source.len(), |n| n + decl.end);
+    if source[begin..decl.start].iter().all(|c| c.is_whitespace())
+        && source[decl.end..end].iter().all(|c| c.is_whitespace())
+    {
+        (begin, (end + 1).min(source.len()), vec![])
+    } else {
+        (decl.start, decl.end, vec![])
+    }
+}
+
+fn permits_macros(context: &[char], region: &[char], locals: &[&[char]]) -> bool {
+    let defines = re_m(&format!(r"^[ \t]*#[ \t]*define[ \t]+({IDENT})(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*"));
+    for definition in defines.find_all(context) {
+        let text = group(context, &definition, 0);
+        if locals.iter().any(|name| mentions(name).search(text, 0).is_some()) {
+            return false;
+        }
+        let name = string(group(context, &definition, 1));
+        let call = re(&format!(r"\b{name}\b[ \t]*\("));
+        for hit in call.find_all(region) {
+            let Some(start) = hit[1].map(|end| end - 1) else { return false };
+            let Some(end) = close(region, start, '(', ')') else { return false };
+            if locals.iter().any(|name| mentions(name).search(&region[start..end], 0).is_some()) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn pointer_edits(part: &View, source: &[char], context: &[char], arm: Span) -> Option<Vec<Edit>> {
+    let clean = &part.clean;
+    let body = &clean[arm.0..arm.1];
+    let initialization = re_m(&format!(concat!(
+        r"^[ \t]*\{{[ \t]*\r?\n",
+        r"[ \t]*struct[ \t]+({id})[ \t]*\*[ \t]*({id})[ \t]*=[ \t]*&({id});[ \t]*\r?\n",
+        r"([ \t]*const[ \t]+struct[ \t]+\1[ \t]*\*[ \t]*{id};[ \t]*\r?\n)"
+    ), id=IDENT));
+    let sites = initialization.find_all(body);
+    if sites.len() != 4 {
+        return None;
+    }
+    let record = group(body, &sites[0], 1);
+    let object = group(body, &sites[0], 3);
+    if contains(part.body(), "projectionVector") {
+        return None;
+    }
+    let top = &clean[part.opening + 1..arm.0];
+    let storage = re_m(&format!(r"^[ \t]*struct[ \t]+{}[ \t]+{};[ \t]*\r?\n",
+        string(record), string(object))).find_all(top);
+    let [declaration] = &storage[..] else { return None };
+    if depth_at(top, 0, declaration[0]?) != 0 {
+        return None;
+    }
+    let insertion = part.opening + 1 + declaration[1]?;
+    let mut changes = vec![(insertion, insertion, cs(&format!("struct {} *projectionVector;\n", string(record))))];
+    let mut last_end = arm.0;
+    for hit in &sites[..2] {
+        if group(body, hit, 1) != record || group(body, hit, 3) != object {
+            return None;
+        }
+        let pointer = group(body, hit, 2);
+        let declaration_end = arm.0 + hit[1]?;
+        let opening = arm.0 + hit[0]? + body[hit[0]?..].iter().position(|&c| c == '{')?;
+        let end = close(clean, opening, '{', '}')?;
+        if opening < last_end || end >= arm.1 || declaration_end >= end {
+            return None;
+        }
+        last_end = end;
+        let region = &clean[declaration_end..end];
+        let name = string(pointer);
+        if !permits_macros(context, region, &[pointer])
+            || re_m(r"\b(?:goto|case|default)\b|^[ \t]*[A-Za-z_]\w*[ \t]*:")
+            .search(region, 0).is_some()
+            || re(&format!(r"\b{name}\b\s*(?:=(?!=)|\+\+|--)|(?&)\s*{name}\b(?![ \t]*->)"))
+                .search(region, 0).is_some()
+        {
+            return None;
+        }
+        for field in ["x", "y", "z"] {
+            if re(&format!(r"\b{name}\s*->\s*{field}\s*=(?!=)")).search(region, 0).is_none() {
+                return None;
+            }
+        }
+        let previous_start = opening + source[opening..].iter().position(|&c| c == '\n')? + 1;
+        let camera_start = arm.0 + hit[8]?;
+        let mut replacement = source[camera_start..declaration_end].to_vec();
+        replacement.extend(cs(&format!("projectionVector = &{};\n", string(object))));
+        changes.push((previous_start, declaration_end, replacement));
+        for token in mentions(pointer).find_all(region) {
+            changes.push((declaration_end + token[0]?, declaration_end + token[1]?, cs("projectionVector")));
+        }
+    }
+    Some(changes)
+}
+
+fn scale_block(clean: &[char], arm: Span, after: usize) -> Option<Span> {
+    let pattern = re_m(&format!(r"^[ \t]*if[ \t]*\([ \t]*{IDENT}[ \t]*!=[ \t]*0x1000[ \t]*\)[ \t]*\{{"));
+    let hit = pattern.search(&clean[after..arm.1], 0)?;
+    Some(absolute(&hit, 0, after))
+}
+
+fn postpone_red(part: &View, source: &[char], arm: Span, pair: &Pair<'_>, delay_to_scale: bool) -> Option<Vec<Edit>> {
+    let end = if delay_to_scale { scale_block(&part.clean, arm, pair.end)?.0 } else { pair.end };
+    let intervening = &part.clean[pair.store.1..end];
+    if mentions(pair.red).search(intervening, 0).is_some()
+        || mentions(pair.red_raw).search(intervening, 0).is_some()
+        || re(&format!(r"\A(?:[ \t]*{IDENT}[ \t]*=[^;\r\n{{}}]*;[ \t]*\r?\n)+[ \t]*\Z"))
+            .search(intervening, 0).is_none()
+    {
+        return None;
+    }
+    Some(vec![
+        (pair.store.0, pair.store.1, vec![]),
+        (end, end, source[pair.store.0..pair.store.1].to_vec()),
+    ])
+}
+
+fn clamp_edit(part: &View, decls: &[Decl], arm: Span, red: &[char]) -> Option<Edit> {
+    let body = &part.clean[arm.0..arm.1];
+    let carrier = string(red);
+    let shape = re_m(&format!(concat!(
+        r"^[ \t]*({id})[ \t]*=[^;\r\n]+[ \t]*/[ \t]*4096;[ \t]*\r?\n",
+        r"([ \t]*{carrier}[ \t]*=[ \t]*\(u16\)[ \t]*\1;[ \t]*\r?\n)",
+        r"([ \t]*if[ \t]*\([ \t]*\1[ \t]*>=[ \t]*0x100[ \t]*\)[ \t]*\{{[ \t]*\r?\n",
+        r"([ \t]*){carrier}([ \t]*=[ \t]*0xFF;[ \t]*\r?\n[ \t]*\}}))"
+    ), id=IDENT, carrier=carrier));
+    let hits = shape.find_all(body);
+    let [hit] = &hits[..] else { return None };
+    let temporary = group(body, hit, 1);
+    let operand = declaration(part, decls, temporary, "s32", (part.opening + 1, arm.0))?;
+    if refs(part, operand).len() != 3 {
+        return None;
+    }
+    let store = group(body, hit, 2);
+    let prefix = group(body, hit, 3);
+    let indent = group(body, hit, 4);
+    let suffix = group(body, hit, 5);
+    let mut replacement = prefix[..prefix.len() - indent.len() - red.len() - suffix.len()].to_vec();
+    replacement.extend_from_slice(indent);
+    replacement.extend_from_slice(temporary);
+    replacement.extend_from_slice(suffix);
+    replacement.push('\n');
+    let (begin, end) = (arm.0 + hit[4]?, arm.0 + hit[7]?);
+    // Leave the source's newline after the closing brace in place.
+    replacement.extend_from_slice(&store[..store.iter().rposition(|&c| c == '\n')?]);
+    Some((begin, end, replacement))
+}
+
+fn split_later_red(
+    part: &View,
+    decls: &[Decl],
+    stages: &[Vec<Pair<'_>>],
+    early: &Pair<'_>,
+    switch: Span,
+) -> Option<Vec<Edit>> {
+    let mut matches = Vec::new();
+    for pairs in stages {
+        for (n, pair) in pairs.iter().enumerate() {
+            if pair.red_raw == early.red_raw {
+                if n != 1 || pair.red != early.red {
+                    return None;
+                }
+                matches.push((&pairs[0], pair));
+            }
+        }
+    }
+    let root_decls = (part.opening + 1, switch.0);
+    let d = declaration(part, decls, early.red_raw, "u32", root_decls)?;
+    if refs(part, d) != matches.iter().flat_map(|(_, p)| p.red_uses).collect::<Vec<_>>()
+        || !(1..=3).contains(&matches.len()) || matches[0].1.store != early.store
+    {
+        return None;
+    }
+    let mut edits = Vec::new();
+    for (i, (first, pair)) in matches.into_iter().skip(1).enumerate() {
+        let selected = format!("projectionRedStage{i}");
+        if mentions(&cs(&selected)).search(part.body(), 0).is_some() {
+            return None;
+        }
+        let declaration = declaration(part, decls, first.green_raw, "u32", root_decls)?;
+        edits.push((declaration.end, declaration.end, cs(&format!("\nu32 {selected};"))));
+        for (a, b) in pair.red_uses {
+            edits.push((a, b, cs(&selected)));
+        }
+    }
+    Some(edits)
+}
+
+fn candidate(
+    part: &View, source: &[char], context: &[char], decls: &[Decl], switch: Span, sections: &[Span], stages: &[Vec<Pair<'_>>], index: usize,
+) -> Option<Text> {
+    let [initial, second] = &stages[index][..] else { return None };
+    let arm = sections[index];
+    let mut edits = pointer_edits(part, source, context, arm)?;
+    let parent = string(initial.green);
+    let outer = cs(parent.strip_suffix("_arm")?);
+    let d = declaration(part, decls, initial.green, "u16", arm)?;
+    let upper = declaration(part, decls, &outer, "u16", (part.opening + 1, switch.0))?;
+    let escaped = string(&escape(&outer));
+    if mentions(&outer).search(&part.clean[arm.0..arm.1], 0).is_some()
+        || refs(part, upper).iter().any(|&(a, _)| !(switch.0..switch.1).contains(&a))
+        || !sections.iter().filter(|&&(a, b)| {
+            a != arm.0 && re(&format!(r"\b{escaped}\b")).search(&part.clean[a..b], 0).is_some()
+        }).all(|&section| independent(part, section, &[&outer]))
+    {
+        return None;
+    }
+    let uses = refs(part, d);
+    if uses.first() != Some(&initial.green_store)
+        || uses.iter().any(|&(a, _)| !(arm.0..arm.1).contains(&a))
+        || !permits_macros(context, part.body(), &[&outer, initial.green, second.red])
+    {
+        return None;
+    }
+    edits.push(remove_declaration(source, d));
+    edits.extend(uses.into_iter().map(|(a, b)| (a, b, outer.clone())));
+    edits.push(clamp_edit(part, decls, arm, second.red)?);
+
+    let eligible: Vec<_> = stages[..index].iter().enumerate().filter_map(|(i, pairs)| {
+        let [first, second] = &pairs[..] else { return None };
+        (first.green == outer && second.green != outer).then_some((sections[i], second))
+    }).collect();
+    let [(first_arm, first), (second_arm, next)] = &eligible[..] else { return None };
+    if first.red != next.red || first.green != next.green || first.red_raw == next.red_raw
+        || declaration(part, decls, first.red, "u16", (part.opening + 1, switch.0)).is_none()
+        || declaration(part, decls, next.red_raw, "u32", (part.opening + 1, switch.0)).is_none()
+        || !permits_macros(context, part.body(), &[first.red, first.red_raw, next.red_raw])
+    {
+        return None;
+    }
+    edits.extend(postpone_red(part, source, *first_arm, first, false)?);
+    edits.extend(postpone_red(part, source, *second_arm, next, true)?);
+    edits.extend(split_later_red(part, decls, stages, first, switch)?);
+    edits.sort_by_key(|&(start, stop, _)| (start, stop));
+    if edits.windows(2).any(|p| p[0].0 == p[1].0 || p[0].1 > p[1].0) {
+        return None;
+    }
+    Some(edit(source, &edits))
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !["0xF800", "0x7E0", "0x1000", "0x100", "_arm"].iter().all(|x| contains(source, x)) {
+        return vec![];
+    }
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let context = [&clean[..part.opening], &super::csource::blank(header)].concat();
+    if contains(&context, "##")
+        || contains(&context, "projectionVector") || contains(&context, "projectionRedStage")
+        || re(r"\bgoto\s*\*|&&\s*[A-Za-z_]\w*\s*[,;]").search(part.body(), 0).is_some()
+        || [("u16", (16, false)), ("u32", (32, false)), ("s32", (32, true))]
+        .into_iter().any(|(name, ty)| scalar(&cs(name), &context, Some(&cs("mips")), &[]) != Some(ty)
+            || re(&format!(r"\btypedef\b[^;{{}}]*\bvolatile\b[^;{{}}]*\b{name}\s*;")).search(&context, 0).is_some())
+    {
+        return vec![];
+    }
+    let staged = re_m(&format!(concat!(
+        r"^[ \t]*({id})[ \t]*=[ \t]*\(u32\)[ \t]*\(({id})[ \t]*&[ \t]*0xF800\)[ \t]*>>[ \t]*8;[ \t]*\r?\n",
+        r"([ \t]*({id})[ \t]*=[ \t]*\(u16\)[ \t]*(\1);[ \t]*\r?\n)",
+        r"[ \t]*({id})[ \t]*=[ \t]*\(u32\)[ \t]*\(\2[ \t]*&[ \t]*0x7E0\)[ \t]*>>[ \t]*3;[ \t]*\r?\n",
+        r"[ \t]*({id})[ \t]*=[ \t]*\(u16\)[ \t]*\6;[ \t]*\r?\n"
+    ), id=IDENT));
+    let decls = locals_for(&part);
+    for switch in switches(clean, part.opening, part.end) {
+        let Some(sections) = arms(clean, switch.0, switch.1) else { continue };
+        let stages: Vec<_> = sections.iter().map(|&arm| pairs(clean, arm, &staged)).collect();
+        for index in 2..stages.len() {
+            if let Some(child) = candidate(&part, source, &context, &decls, switch, &sections, &stages, index) {
+                return vec![(cs(FAMILY), child)];
+            }
+        }
+    }
+    vec![]
+}
+
+pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
+    use super::fmt::{list, s, text, tuple};
+    let [source, name, header] = args else { return None };
+    if method != "reschedule_projected_rgb565_shades.variants" { return None }
+    Some(list(&variants(&text(source), &text(name), &text(header)),
+        |(family, source)| tuple(&[s(family), s(source)])))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str = "typedef unsigned short u16; typedef short s16; typedef unsigned int u32; typedef int s32;";
+
+    fn emit_pair(raw: &str, dest: &str, gr: &str, gv: &str) -> String {
+        format!("{raw} = (u32) (packed & 0xF800) >> 8;\n{dest} = (u16) {raw};\n                 {gr} = (u32) (packed & 0x7E0) >> 3;\n{gv} = (u16) {gr};\n")
+    }
+
+    fn sample(reused: bool) -> String {
+        let mut code = String::from("struct Vector { s32 x, y, z; };\nvoid f(s32 mode, u16 packed, s32 scale) {\n            struct Vector relative;\nu16 green;\nu16 red;\nu16 otherGreen;\n            u16 primary;\nu16 blue;\ns32 scaled;\n");
+        for i in 0..4 {
+            code.push_str(&format!("u32 red{i};\nu32 green{i};\nu32 otherGreen{i};\n"));
+            if i!=3 || !reused {
+                code.push_str(&format!("u32 otherRed{i};\n"));
+            }
+        }
+        code.push_str("switch (mode) {\n");
+        for i in 0..4 {
+            code.push_str(&format!("case {i}:\n{{\n"));
+            let (first_green, second_red, second_green) = if i == 2 {
+                code.push_str("u16 green_arm;\nu16 red_arm;\nu16 otherGreen_arm;\n");
+                for _ in 0..4 {
+                    code.push_str("{\nstruct Vector *work = &relative;\nconst struct Vector *camera;\n                        work->x = packed;\nwork->y = mode;\nwork->z = scale;\nread(work, camera);\n}\n");
+                }
+                ("green_arm", "red_arm", "otherGreen_arm")
+            } else {
+                ("green", "red", "otherGreen")
+            };
+            let second_raw = if reused && i == 3 { 0 } else { i };
+            code.push_str(&emit_pair(&format!("red{i}"), "primary", &format!("green{i}"), first_green));
+            code.push_str(&emit_pair(&format!("otherRed{second_raw}"), second_red,
+                &format!("otherGreen{i}"), second_green));
+            code.push_str("blue = (packed & 0x1F) * 8;\n");
+            if i == 2 {
+                code.push_str("if (scale != 0x1000) {\nscaled = ((s16) red_arm * scale) / 4096;\n                    red_arm = (u16) scaled;\nif (scaled >= 0x100) {\nred_arm = 0xFF;\n}\n}\n");
+            } else {
+                code.push_str("if (scale != 0x1000) {\nread(red);\n}\n");
+            }
+            code.push_str(&format!("read({first_green}, {second_red}, {second_green});\n}}\nbreak;\n"));
+        }
+        code.push_str("}\n}\n");
+        code
+    }
+
+    #[test]
+    fn rewrites_the_coupled_arrangement() {
+        for reused in [false, true] {
+            let proposals = variants(&cs(&sample(reused)), &cs("f"), &cs(HEADER));
+            assert_eq!(proposals.len(), 1);
+            let c = string(&proposals[0].1);
+            assert_eq!(c.matches("projectionVector = &relative;").count(), 2);
+            assert_eq!(c.matches("struct Vector *work = &relative;").count(), 2);
+            assert!(!c.contains("green_arm"));
+            assert!(c.contains("otherGreen = (u16) otherGreen0;\nred = (u16) otherRed0;"));
+            assert!(c.contains("blue = (packed & 0x1F) * 8;\nred = (u16) otherRed1;\nif (scale"));
+            let code = c.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(code.contains("if (scaled >= 0x100) { scaled = 0xFF; } red_arm = (u16) scaled;"));
+            assert_eq!(c.contains("projectionRedStage0"), reused);
+        }
+    }
+
+    #[test]
+    fn rejects_a_work_pointer_whose_address_escapes() {
+        let source = sample(false).replace("read(work, camera);", "read(&work, camera);");
+        assert!(variants(&cs(&source), &cs("f"), &cs(HEADER)).is_empty());
+    }
+
+    #[test]
+    fn rejects_a_macro_that_can_capture_the_pointer_slot() {
+        let source = sample(false).replace("read(work, camera);", "CAPTURE(work);");
+        let header = format!("{HEADER}\n#define CAPTURE(p) read(&(p))\n");
+        assert!(variants(&cs(&source), &cs("f"), &cs(&header)).is_empty());
+    }
+
+    #[test]
+    fn rejects_a_red_stage_shared_by_both_delay_sites() {
+        let source = sample(false)
+            .replace("u32 otherRed1;\n", "")
+            .replace("otherRed1", "otherRed0");
+        assert!(variants(&cs(&source), &cs("f"), &cs(HEADER)).is_empty());
+    }
+
+    #[test]
+    fn rejects_an_extra_use_of_the_shared_red_stage() {
+        let source = sample(true).replace("red = (u16) otherRed0;", "red = (u16) otherRed0;\nread(otherRed0);");
+        assert!(variants(&cs(&source), &cs("f"), &cs(HEADER)).is_empty());
+    }
+}
