@@ -73,7 +73,7 @@ fn shared_call(line: &str) -> Option<(String, Vec<String>)> {
 
 struct Site {
     goto: usize,                   // line of `goto L;`
-    assign: (usize, usize, usize), // (line, byte start, byte end) of `v = K;`
+    assign: (usize, usize, usize), // (line, char start, char end) of `v = K;`
     call: String,                  // the call with the constant
 }
 
@@ -130,7 +130,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                         }
                         let mut call_args = args.clone();
                         call_args[ai] = value.to_string();
-                        found = Some(Site { goto: gi, assign: (k, at, end), call: format!("{callee}({});", call_args.join(", ")) });
+                        // chars, not bytes: the clean line blanks a comment's multi-byte characters to one space each, so byte
+                        // offsets in it don't fit the original line
+                        let chars = |b: usize| l[..b].chars().count();
+                        found = Some(Site { goto: gi, assign: (k, chars(at), chars(end)), call: format!("{callee}({});", call_args.join(", ")) });
                         break 'back;
                     }
                     if !words(clean[k], a).is_empty() {
@@ -151,9 +154,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             let mut out: Vec<String> = Vec::new();
             for (k, l) in lines.iter().enumerate() {
                 let mut l = l.to_string();
-                for s in chosen {
-                    if s.assign.0 == k {
-                        l = format!("{}{}", &l[..s.assign.1], l[s.assign.2..].trim_start());
+                // gotos can share one assignment (`v = 4; if (b) { goto L; } goto L;`): drop it once, and only when
+                // every goto it feeds is rewritten, since an untouched goto still carries the value to the shared call
+                if let Some(s) = chosen.iter().find(|s| s.assign.0 == k) {
+                    if sites.iter().filter(|o| o.assign == s.assign).all(|o| chosen.iter().any(|c| c.goto == o.goto)) {
+                        let byte = |c: usize| l.char_indices().nth(c).map_or(l.len(), |(b, _)| b);
+                        l = format!("{}{}", &l[..byte(s.assign.1)], l[byte(s.assign.2)..].trim_start());
                     }
                 }
                 if let Some(s) = chosen.iter().find(|s| s.goto == k) {
@@ -233,6 +239,27 @@ mod tests {
         let t = texts(&src);
         assert_eq!(t.len(), 2, "{}", t.join("\n--\n"));
         assert!(t[0].contains("            v = 4;\n            g(v);\n            goto shared;\n"), "{}", t[0]);
+    }
+
+    #[test]
+    fn drops_an_assignment_two_gotos_share_once() {
+        // used to panic ("start byte index .. is out of bounds"): both gotos found the same `v = 4;` and the second
+        // removal cut the already shortened line
+        let src = "void f(s32 a, s32 b) {\n    s32 v;\n    v = 4;\n    if (b == 2) {\n        goto shared;\n    }\n    goto shared;\n    g(1);\n    if (a == 3) {\nshared:\n        stop(v);\n    }\n    h();\n}\n";
+        let t = texts(src);
+        assert!(!t.is_empty());
+        assert!(!t[0].contains("v = 4;"), "{}", t[0]);
+        // one goto alone keeps the assignment the other still needs
+        assert!(t.iter().skip(2).all(|c| c.contains("v = 4;")), "{}", t.join("\n--\n"));
+    }
+
+    #[test]
+    fn cuts_the_assignment_after_a_multibyte_comment() {
+        let src = "void f(s32 b) {\n    s32 v;\n    /* \u{e9}\u{e9}\u{e9} */ v = 4;\n    if (b == 2) {\n        goto shared;\n    }\n    g(1);\n    if (b == 3) {\nshared:\n        stop(v);\n    }\n}\n";
+        let t = texts(src);
+        assert!(!t.is_empty());
+        assert!(t[0].contains("    /* \u{e9}\u{e9}\u{e9} */ if (b == 2) {") || t[0].contains("    /* \u{e9}\u{e9}\u{e9} */ \n"), "{}", t[0]);
+        assert!(!t[0].contains("v = 4;"), "{}", t[0]);
     }
 
     #[test]
