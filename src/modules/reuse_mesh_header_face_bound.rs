@@ -74,7 +74,7 @@ fn declarations_safe(body: &[char], name: &str) -> bool {
         .is_none()
 }
 
-fn case_ranges(clean: &[char], start: usize, stop: usize) -> Vec<Scope> {
+pub(super) fn case_ranges(clean: &[char], start: usize, stop: usize) -> Vec<Scope> {
     let switch = re(&format!(r"\bswitch\s*\(\s*{IDENT}\s*\)\s*\{{"));
     let case = re_m(r"^[ \t]*(?:case[ \t]+(?:[0-9]+|0x[0-9A-Fa-f]+)|default)[ \t]*:");
     let mut arms = Vec::new();
