@@ -1,23 +1,25 @@
 //! Reuse a decoded color halfword in a separate switch arm.
 use super::c_scan::enclosing_block;
 use super::integer_repair_support::{address_taken, edit, view, IDENT};
-use super::pattern_repairs::{contains, finditer, group, re, re_m, span};
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
 use super::reuse_disjoint_color_scalar::{
     arm_at, initialized_region, jumps_stay_in_arm, switch_arms, Scope,
 };
 use super::reuse_native_triangle_red_halfword::unbraced_arms;
 use super::{cs, RustRepairMeta};
+use crate::pyre::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "reuse_rgb565_shade_across_switch_arms";
 const EXCHANGE: &str = "exchange_native_red_green_carriers";
 const COORDINATE: &str = "reuse_coordinate_for_native_green";
+const BLUE_TEXTURE: &str = "exchange_native_blue_texture_carriers";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -43,7 +45,8 @@ fn spelling(text: &[char]) -> String {
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, " & 0xF800") && !contains(source, " & 0x7E0") {
+    let blue_texture = contains(source, " & 0x1F") && contains(source, " & 0xFF");
+    if !blue_texture && !contains(source, " & 0xF800") && !contains(source, " & 0x7E0") {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -376,7 +379,165 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     children.extend(alternate_greens);
     children.extend(exchanges);
     children.extend(coordinate_proposals.into_values().flatten().take(24));
+    if blue_texture {
+        children.extend(exchange_blue_texture(source, &function, &arms, &context));
+    }
     children
+}
+
+// A blue channel and a texture byte start as bounded, nonnegative
+// halfwords. Exchanging their two initialized webs leaves every
+// promoted operand unchanged, including the high-byte shift.
+fn exchange_blue_texture(
+    source: &[char],
+    function: &super::integer_repair_support::View,
+    arms: &[Scope],
+    context: &[char],
+) -> Vec<(Text, Text)> {
+    let clean = &function.clean;
+    let (start, end) = (function.opening, function.end);
+    let body = function.body();
+    let macro_line = re_m(&format!(
+        r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({IDENT})\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*"
+    ));
+    let macros = macro_line.find_all(context);
+    let macro_mentions = |name: &[char]| {
+        let word = re(&format!(r"\b{}\b", spelling(name)));
+        macros.iter().any(|hit| word.search(group(context, hit, 0), 0).is_some())
+    };
+    let types = [("s16", (16, true)), ("u16", (16, false)), ("s32", (32, true))];
+    let arch = cs("mips");
+    if re_m(r"^[ \t]*#[ \t]*include\b").search(context, 0).is_some()
+        || re_m(r"^[ \t]*#|\btypedef\b").search(body, 0).is_some()
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:s16|u16|s32)\s*;")
+            .search(context, 0).is_some()
+        || types.iter().any(|(ty, layout)| {
+            re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+{ty}\b"))
+                .search(context, 0).is_some()
+                || super::integer_abi::scalar(&cs(ty), context, Some(&arch), &[]) != Some(*layout)
+        })
+    {
+        return vec![];
+    }
+
+    let control = re(r"\b(?:goto|return|continue|case|default|setjmp|longjmp|asm|__asm__?)\b");
+    let mut macro_arguments = Vec::new();
+    for definition in &macros {
+        let name = spelling(group(context, definition, 1));
+        if control.search(group(context, definition, 0), 0).is_some() {
+            if re(&format!(r"\b{name}\b")).search(body, 0).is_some() {
+                return vec![];
+            }
+        }
+        let call = re(&format!(r"\b{name}\s*\("));
+        for site in finditer(&call, clean, start, end) {
+            let opening = span(&site, 0).1 - 1;
+            let Some(closing) = close(clean, opening, '(', ')') else { return vec![] };
+            macro_arguments.push(&clean[opening + 1..closing]);
+        }
+    }
+
+    let local = re_m(&format!(r"^[ \t]*(?:s16|u16) ({IDENT});\r?$"));
+    let addressed_payload = re_m(&format!(
+        r"^[ \t]*({id})\(&{id}->{id},[ \t]+&{id}->{id},[ \t]+((?:{id}(?:\.{id})?,[ \t]+)*{id}(?:\.{id})?)\);\r?$",
+        id = IDENT,
+    ));
+    let local_decls = finditer(&local, clean, start, end);
+    let payload_calls = finditer(&addressed_payload, clean, start, end);
+    let declaration = |name: &[char]| {
+        let hit = local_decls.iter().find(|hit| group(clean, hit, 1) == name)?;
+        let at = span(hit, 1).0;
+        if enclosing_block(clean, at as isize, start as isize) != Some(start as isize)
+            || macro_mentions(name)
+            || address_taken(body, name)
+            || super::loaded_byte_repairs::declarators(body, name) != [at - start - 1]
+        {
+            return None;
+        }
+        let word = re(&format!(r"\b{}\b", spelling(name)));
+        // A macro can take the address of an otherwise plain value argument.
+        if macro_arguments.iter().any(|args| word.search(args, 0).is_some()) {
+            return None;
+        }
+        let mut declaration_scan = body.to_vec();
+        for call in &payload_calls {
+            if macro_mentions(group(clean, call, 1)) {
+                continue;
+            }
+            // This statement already passes pointers to two output
+            // members. Plain value arguments are not local declarations.
+            let (lo, hi) = span(call, 2);
+            for value in finditer(&word, clean, lo, hi) {
+                let (a, b) = span(&value, 0);
+                declaration_scan[a - start - 1..b - start - 1].fill(' ');
+            }
+        }
+        (!super::loaded_byte_repairs::complex_declarator(&declaration_scan, name)).then_some(at)
+    };
+
+    let decode = re_m(&format!(r"^[ \t]*({IDENT}) = \({IDENT} & 0x1F\) \* 8;\r?$"));
+    let texture = re_m(&format!(r"^[ \t]*({IDENT}) = \(\({IDENT} & 0xFF\) \* 0x10\);\r?$"));
+    let reads = |role: &[char], arm: Scope, written: Span, pattern: &Regex| {
+        let word = re(&format!(r"\b{}\b", spelling(role)));
+        let uses = finditer(&word, clean, arm.0, arm.1);
+        let [first, last] = uses.as_slice() else { return None };
+        let read = span(last, 0);
+        (span(first, 0) == written
+            && finditer(pattern, clean, written.1, arm.1)
+                .iter().any(|hit| span(hit, 1) == read))
+            .then_some([written, read])
+    };
+    let mut proposals = Vec::new();
+    for decoded in finditer(&decode, clean, start, end) {
+        let blue = group(clean, &decoded, 1);
+        let blue_write = span(&decoded, 1);
+        let Some(arm) = arm_at(arms, blue_write.0) else { continue };
+        let Some(blue_decl) = declaration(blue) else { continue };
+        let pack = re_m(&format!(
+            r"^[ \t]*s32 {IDENT} = \(\(s32\) \(({}) << 0x10\) >> 8\);\r?$",
+            spelling(blue),
+        ));
+        let Some(blue_uses) = reads(blue, arm, blue_write, &pack) else { continue };
+        let Some(blue_region) = initialized_region(clean, arm, blue_write.0, blue_uses[1].0)
+        else { continue };
+        let Some(blue_life) = private_lifetime(clean, start, end, arms, arm, blue, blue_decl, &blue_uses)
+        else { continue };
+        for coordinate in finditer(&texture, clean, blue_write.1, blue_uses[1].0) {
+            let uv = group(clean, &coordinate, 1);
+            let uv_write = span(&coordinate, 1);
+            if uv == blue {
+                continue;
+            }
+            let Some(uv_decl) = declaration(uv) else { continue };
+            let store = re_m(&format!(
+                r"^[ \t]*{IDENT}->t = \(s16\)[ \t]*({});\r?$",
+                spelling(uv),
+            ));
+            let Some(uv_uses) = reads(uv, arm, uv_write, &store) else { continue };
+            if uv_uses[1].0 <= blue_uses[1].0 {
+                continue;
+            }
+            let Some(uv_region) = initialized_region(clean, arm, uv_write.0, uv_uses[1].0)
+            else { continue };
+            let Some(uv_life) = private_lifetime(clean, start, end, arms, arm, uv, uv_decl, &uv_uses)
+            else { continue };
+            let used = blue_life.arms.union(&uv_life.arms).copied().collect();
+            let mut regions = blue_life.regions.clone();
+            regions.extend(uv_life.regions);
+            regions.extend([blue_region, uv_region]);
+            if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) {
+                continue;
+            }
+            let changes: Vec<_> = blue_uses.into_iter().map(|(lo, hi)| (lo, hi, uv.to_vec()))
+                .chain(uv_uses.into_iter().map(|(lo, hi)| (lo, hi, blue.to_vec())))
+                .collect();
+            proposals.push((cs(BLUE_TEXTURE), edit(source, &changes)));
+            if proposals.len() == 8 {
+                return proposals;
+            }
+        }
+    }
+    proposals
 }
 
 fn private_lifetime(
@@ -554,4 +715,82 @@ mod tests {
         }
         assert!(variants(&cs(SOURCE), &cs("draw"), &cs("#define HIDE touch(&peerRed, &peerGreen)\n")).is_empty());
     }
+
+    const BLUE_HEADER: &str = "typedef short s16; typedef unsigned short u16; typedef int s32;";
+    const BLUE_INPUT: &str = concat!(
+        "void draw(int mode) {
+u16 blue;
+s16 coordinate;
+switch (mode) {
+",
+        "case 1:
+{
+if (visible) {
+",
+        "blue = (rgb & 0x1F) * 8;
+",
+        "coordinate = ((texture & 0xFF) * 0x10);
+",
+        "{
+s32 high = ((s32) (blue << 0x10) >> 8);
+",
+        "out->ba = (s16) (high + alpha);
+}
+out++;
+",
+        "out->t = (s16) coordinate;
+}
+}
+break;
+",
+        "case 2:
+{
+blue = (other & 0x1F) * 8;
+",
+        "coordinate = ((uv & 0xFF) * 0x10);
+",
+        "payload(&out->ba, &out->rg, blue, alpha);
+out->t = coordinate;
+}
+break;
+}
+}
+",
+    );
+
+    #[test]
+    fn exchanges_bounded_blue_and_texture_halfwords_in_one_arm() {
+        let expected = BLUE_INPUT
+            .replace("blue = (rgb", "coordinate = (rgb")
+            .replace("coordinate = ((texture", "blue = ((texture")
+            .replace("(blue << 0x10)", "(coordinate << 0x10)")
+            .replace("out->t = (s16) coordinate;", "out->t = (s16) blue;");
+        let children = variants(&cs(BLUE_INPUT), &cs("draw"), &cs(BLUE_HEADER));
+        assert_eq!(children, vec![(cs(BLUE_TEXTURE), cs(&expected))]);
+    }
+
+    #[test]
+    fn keeps_the_original_storage_for_escaping_or_incompatible_roles() {
+        for input in [
+            BLUE_INPUT.replace("u16 blue;", "volatile u16 blue;"),
+            BLUE_INPUT.replace("s16 coordinate;", "unsigned char coordinate;"),
+            BLUE_INPUT.replace("out++;", "touch(&coordinate);
+out++;"),
+            BLUE_INPUT.replace("blue = (other & 0x1F) * 8;
+", ""),
+            BLUE_INPUT.replace("if (visible) {", "if (visible) {
+goto draw_payload;")
+                .replace("out->t = (s16) coordinate;", "draw_payload:
+out->t = (s16) coordinate;"),
+        ] {
+            assert!(!variants(&cs(&input), &cs("draw"), &cs(BLUE_HEADER))
+                .iter().any(|(family, _)| family == &cs(BLUE_TEXTURE)), "{input}");
+        }
+        let header = format!("{BLUE_HEADER}
+#define HIDDEN take_address(&blue)
+");
+        assert!(!variants(&cs(BLUE_INPUT), &cs("draw"), &cs(&header))
+            .iter().any(|(family, _)| family == &cs(BLUE_TEXTURE)));
+    }
+
 }
