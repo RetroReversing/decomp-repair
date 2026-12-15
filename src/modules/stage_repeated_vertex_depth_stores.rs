@@ -261,7 +261,7 @@ fn extend_partial_run(
     proposals
 }
 
-fn independent_payload_scalar(part: &View, value: &[char], at: usize) -> bool {
+pub(super) fn independent_payload_scalar(part: &View, value: &[char], at: usize) -> bool {
     let value = text(value);
     // Identify the ordinary scalar binding at this write. A sibling block may
     // reuse the name, but qualified and ambiguous declarators are excluded.
