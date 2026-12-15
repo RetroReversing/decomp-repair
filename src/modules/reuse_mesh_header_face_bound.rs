@@ -13,10 +13,11 @@ use std::collections::BTreeSet;
 type Text = Vec<char>;
 type Span = (usize, usize);
 const FAMILY: &str = "reuse_mesh_header_face_bound";
+const IN_PLACE: &str = "reuse_in_place_mesh_header_bound";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, IN_PLACE],
     needs: &["source", "name", "header"],
     order: 116,
     lanes: &["beam", "local"],
@@ -30,10 +31,15 @@ fn text(chars: &[char]) -> String {
 }
 
 fn refs(clean: &[char], ident: &str, start: usize, stop: usize) -> Vec<Span> {
-    finditer(&re(&format!(r"\b{ident}\b")), clean, start, stop)
-        .iter()
-        .map(|m| span(m, 0))
-        .collect()
+    finditer(
+        &re(&format!(r"\b{}\b", ident.replace('.', r"\."))),
+        clean,
+        start,
+        stop,
+    )
+    .iter()
+    .map(|m| span(m, 0))
+    .collect()
 }
 
 fn has_macro(text: &[char], name: &str) -> bool {
@@ -111,7 +117,10 @@ fn separate_arm_regions(
         .filter(|r| !(declaration.0..declaration.1).contains(&r.0))
         .collect();
     let mut regions = Vec::new();
-    let assignment = re(&format!(r"^{raw}[ \t]*=[ \t]*{IDENT}(?:->{IDENT})?[ \t]*;"));
+    let escaped = raw.replace('.', r"\.");
+    let assignment = re(&format!(
+        r"^{escaped}[ \t]*=[ \t]*{IDENT}(?:->{IDENT})?[ \t]*;"
+    ));
     for &arm in arms {
         let arms_refs: Vec<_> = remaining
             .iter()
@@ -296,6 +305,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if[ \t]*\([ \t]*\3[ \t]*<[ \t]*-{NUMBER}[ \t]*\)[ \t]*\{{\s*\1[ \t]*=[ \t]*\3[ \t]*;\s*\}}"
     ));
     let mut output = Vec::new();
+    let mut in_place_children = Vec::new();
     for &arm in &arms {
         let (arm_open, arm_end, switch_open) = arm;
         let Some(loop_open) = enclosing_block(clean, switch_open as isize, start as isize)
@@ -329,7 +339,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let [hit] = hits.as_slice() else { continue };
         let raw = text(group(clean, hit, 4));
         let lower = text(group(clean, hit, 3));
-        if raw == lower
+        let in_place = raw == lower;
+        if (in_place && in_place_children.len() == 8)
+            || (!in_place && output.len() >= 16)
             || !declarations_safe(part.body(), &raw)
             || macro_mentions(clean, &raw)
             || macro_mentions(&header, &raw)
@@ -343,8 +355,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let Some(&(first, _)) = raw_refs.first() else {
             continue;
         };
-        let last = span(hit, 4).0;
-        if raw_refs.last().map(|r| r.0) != Some(last)
+        let Some(&(last, last_end)) = raw_refs.last() else {
+            continue;
+        };
+        if (!in_place && last != span(hit, 4).0)
             || re(&format!(r"^{raw}[ \t]*=[ \t]*{IDENT}[ \t]*;"))
                 .search(&clean[first..arm_end], 0)
                 .is_none()
@@ -354,15 +368,53 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let Some(region) = initialized_region(clean, arm, first, last) else {
             continue;
         };
-        let Some(regions) = separate_arm_regions(clean, &raw, raw_decl, &arms, start, stop) else {
+        let Some(mut regions) = separate_arm_regions(clean, &raw, raw_decl, &arms, start, stop)
+        else {
             continue;
         };
-        if !jumps_stay_in_arm(clean, start, stop, &arms, &BTreeSet::new(), arm, &regions) {
-            continue;
-        }
         let Some(carrier) = carrier(clean, &header, start, stop, loop_open, &parameter) else {
             continue;
         };
+        let bound = format!("{}.{}", carrier.variable, carrier.bound_member);
+        let bound_end = if in_place { last_end } else { span(hit, 0).1 };
+        if in_place {
+            // The existing union must be free in this arm and every other use
+            // of its bound must have a fresh assignment on entry.
+            if carrier.declare
+                || !refs(clean, &bound, arm_open + 1, arm_end).is_empty()
+                || [&carrier.variable, &carrier.bound_member]
+                    .into_iter()
+                    .any(|name| macro_mentions(clean, name) || macro_mentions(&header, name))
+            {
+                continue;
+            }
+            let Some(bound_regions) =
+                separate_arm_regions(clean, &bound, (0, 0), &arms, start, stop)
+            else {
+                continue;
+            };
+            let bound_refs = refs(clean, &bound, start + 1, stop - 1);
+            if bound_regions.iter().any(|&(from, end)| {
+                let last = bound_refs
+                    .iter()
+                    .filter(|r| (from..end).contains(&r.0))
+                    .map(|r| r.1)
+                    .max()
+                    .unwrap_or(from);
+                !macros_safe(
+                    source,
+                    original_header,
+                    &clean[from..last],
+                    &[cs(&carrier.variable)],
+                )
+            }) {
+                continue;
+            }
+            regions.extend(bound_regions);
+        }
+        if !jumps_stay_in_arm(clean, start, stop, &arms, &BTreeSet::new(), arm, &regions) {
+            continue;
+        }
         if !macros_safe(
             source,
             original_header,
@@ -371,13 +423,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ) || !macros_safe(
             source,
             original_header,
-            &clean[first..span(hit, 0).1],
+            &clean[first..bound_end],
             &[cs(&raw), cs(&lower)],
         ) {
             continue;
         }
 
-        let value = cs(&format!("{}.{}", carrier.variable, carrier.bound_member));
+        let value = cs(&bound);
         let mut changes = carrier.pointer_edits;
         if carrier.declare {
             let at = raw_decl.1;
@@ -392,6 +444,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
         changes.extend(raw_refs.into_iter().map(|(lo, hi)| (lo, hi, value.clone())));
 
+        if in_place {
+            in_place_children.push((cs(IN_PLACE), edit(source, &changes)));
+            continue;
+        }
         let lower_refs = refs(clean, &lower, start + 1, stop - 1);
         if let Some((lower_decl, _)) = scalar_declaration(clean, start, loop_open, &lower) {
             let mut live = lower_refs
@@ -419,10 +475,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
         output.push((cs(FAMILY), edit(source, &changes)));
-        if output.len() >= 16 {
-            break;
-        }
     }
+    output.extend(in_place_children);
     output
 }
 
@@ -574,6 +628,39 @@ break;
         assert!(children(&base, "")
             .iter()
             .any(|child| { child.contains("emit(high, active.faceDepth);\n}\nbreak;\ncase 11:") }));
+    }
+
+    #[test]
+    fn reuses_the_header_for_a_bound_scaled_in_its_own_storage() {
+        let base = children(&sample(), "")
+            .into_iter()
+            .find(|out| out.contains("emit(high, active.faceDepth);"))
+            .unwrap()
+            .replace("otherLower = raw >> 2;", "raw = raw >> 2;")
+            .replace("otherLower = high;", "raw = high;")
+            .replace("if (otherLower <", "if (raw <")
+            .replace("high = otherLower;", "high = raw;")
+            .replace("emit(high, otherLower);", "emit(high, raw);");
+        let results = variants(&cs(&base), &cs("f"), &[]);
+        let [child] = results.as_slice() else {
+            panic!("expected one in-place child");
+        };
+        assert_eq!(child.0, cs(IN_PLACE));
+        assert_eq!(
+            text(&child.1)
+                .matches("active.faceDepth = active.faceDepth >> 2;")
+                .count(),
+            2
+        );
+        for source in [
+            base.replace("emit(high, raw);", "emit(high, raw + active.faceDepth);"),
+            base.replace(
+                "} while (next());",
+                "} while (next());\nemit(high, active.faceDepth);",
+            ),
+        ] {
+            assert!(children(&source, "").is_empty());
+        }
     }
 
     #[test]
