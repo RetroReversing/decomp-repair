@@ -336,6 +336,30 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
 
     let mut native_blue_edits = Vec::new();
+    let mut delayed_blue_pairs = Vec::new();
+    if known_texture_reader {
+        let pair = re_m(&format!(concat!(
+            r"^[ \t]*({id}) = M2C_FIELD\([^;{{}}\r\n]+, u16 \*, 6\);\r?\n",
+            r"([ \t]*({id}) = \(({id}) & 0x1F\) \* 8;\r?\n)",
+            r"[ \t]*({id}) = \(\(u32\) \(\1 & 0xF800\) >> 8\);\r?\n",
+            r"[ \t]*({id}) = \(u16\) \(\(u32\) \(\1 & 0x7E0\) >> 3\);\r?\n"
+        ), id = IDENT));
+        for hit in finditer(&pair, clean, function.opening + 1, function.end) {
+            let (start, end) = span(&hit, 0);
+            let (blue_start, blue_end) = span(&hit, 2);
+            let bindings = [1, 3, 4, 5, 6].map(|id| spell(group(clean, &hit, id)));
+            let distinct = bindings.iter().collect::<BTreeSet<_>>().len() == bindings.len();
+            if !distinct
+                || !bindings.iter().all(|value| locals(value, start))
+                || !matches!(super::pattern_repairs::rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+                || source[start..end] != clean[start..end]
+            {
+                continue;
+            }
+            let replacement = [&source[blue_end..end], &source[blue_start..blue_end]].concat();
+            delayed_blue_pairs.push((blue_start, end, replacement));
+        }
+    }
     let mut delayed_blue_sites = Vec::new();
     let mut native_green_edits = Vec::new();
     if known_texture_reader {
@@ -499,6 +523,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let edits: Vec<_> = delayed_blue_sites.into_iter().flatten().collect();
         proposals.push((cs(NATIVE_BLUE_DELAY), edit(source, &edits)));
     }
+    proposals.extend(delayed_blue_pairs.iter().take(8).map(|site| {
+        (cs(NATIVE_BLUE_DELAY), edit(source, std::slice::from_ref(site)))
+    }));
     proposals.extend(blue_shift_edits.iter().take(24).map(|site| {
         (cs(BLUE_SHIFT), edit(source, std::slice::from_ref(site)))
     }));
@@ -778,6 +805,38 @@ mod tests {
             source.replace("packed >> 3", "blue >> 3"),
             source.replace("draw_out(red, blue", "draw_out(red, &blue"),
             source.replace("index = texture[-2];", "blue = texture[-2];"),
+        ] {
+            assert!(delayed(&changed).is_empty(), "{changed}");
+        }
+    }
+
+    #[test]
+    fn delays_blue_past_the_following_words_red_and_green() {
+        let header = format!("{TYPES}\n#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))");
+        let source = concat!(
+            "void draw(void) {\nu16 packed;\nu16 neighbor;\nu16 blue;\nu16 red;\nu16 green;\n",
+            "packed = M2C_FIELD(colors, u16 *, 6);\n",
+            "neighbor = M2C_FIELD(other, u16 *, 6);\n",
+            "blue = (packed & 0x1F) * 8;\n",
+            "red = ((u32) (neighbor & 0xF800) >> 8);\n",
+            "green = (u16) ((u32) (neighbor & 0x7E0) >> 3);\n",
+            "draw_out(red, blue, green);\n}"
+        );
+        let delayed = |text: &str| {
+            variants(&cs(text), &cs("draw"), &cs(&header))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(NATIVE_BLUE_DELAY))
+                .map(|(_, next)| spell(&next))
+                .collect::<Vec<_>>()
+        };
+        let blue = "blue = (packed & 0x1F) * 8;\n";
+        let expected = source.replace(blue, "").replace("draw_out(", &format!("{blue}draw_out("));
+        assert_eq!(delayed(source), vec![expected]);
+        for changed in [
+            source.replace("u16 green;", "volatile u16 green;"),
+            source.replace("red = ((u32)", "packed = ((u32)"),
+            source.replace("green = (u16)", "blue = (u16)"),
+            source.replace("draw_out(red, blue", "draw_out(red, &blue"),
         ] {
             assert!(delayed(&changed).is_empty(), "{changed}");
         }
