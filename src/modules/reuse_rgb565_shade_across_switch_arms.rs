@@ -52,7 +52,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let blue = contains(source, " & 0x1F");
     let high_texture = contains(source, " >> 8) * 0x10;") || contains(source, " >> 8) * 0x10);");
     let blue_texture = blue && (contains(source, " & 0xFF") || high_texture);
-    let scoped_blue = blue && contains(source, "= (s16)((") && contains(source, "->ba =");
+    let scoped_blue = blue
+        && (contains(source, "= (s16)((") || contains(source, " & 0x1F) * 8"))
+        && contains(source, "->ba =");
     if !blue_texture && !scoped_blue && !contains(source, " & 0xF800") && !contains(source, " & 0x7E0") {
         return vec![];
     }
@@ -729,7 +731,7 @@ fn exchange_bounded_carriers(
         }
     }
     let previous_proposals = proposals.len();
-    let scoped_decl = re_m(&format!(r"^[ \t]*s16 ({IDENT});\r?\n"));
+    let scoped_decl = re_m(&format!(r"^[ \t]*(?:s16|u16) ({IDENT});\r?\n"));
     let donor_decode = re_m(&format!(r"^[ \t]*({IDENT}) = \(?\({IDENT} & 0x1F\) \* 8\)?;\r?$"));
     let mut donor_roles = BTreeMap::<Vec<char>, BTreeSet<Scope>>::new();
     for hit in finditer(&donor_decode, clean, start, end) {
@@ -763,8 +765,12 @@ fn exchange_bounded_carriers(
         let write = span(write, 0);
         let read = span(read, 0);
         let decoded = re_m(&format!(
-            r"^[ \t]*({}) = \(s16\)\(\({IDENT} & 0x1F\) << 3\);\r?$",
+            concat!(
+                r"^[ \t]*({}) = (?:\(s16\)\(\({id} & 0x1F\) << 3\)",
+                r"|\(?\({id} & 0x1F\) \* 8\)?);\r?$"
+            ),
             spelling(role),
+            id = IDENT,
         ));
         let packed = re_m(&format!(
             concat!(
@@ -1324,7 +1330,16 @@ out++;"),
             .map(|(_, child)| child)
             .collect::<Vec<_>>();
         assert_eq!(proposals(source), vec![cs(&expected)]);
+        // Both halfwords preserve the original 0..248 through promotion.
+        let unsigned = source
+            .replace("s16 local;", "u16 local;")
+            .replace("(s16)((first & 0x1F) << 3)", "((first & 0x1F) * 8)");
+        let expected_unsigned = expected.replace("(s16)((first & 0x1F) << 3)", "((first & 0x1F) * 8)");
+        assert_eq!(proposals(&unsigned), vec![cs(&expected_unsigned)]);
         for changed in [
+            unsigned.replace("first & 0x1F", "first & 0xFFFF"),
+            unsigned.replace("* 8);", "* 0x1000);"),
+            unsigned.replace("u16 local;", "volatile u16 local;"),
             source.replace("s16 local;", "volatile s16 local;"),
             source.replace("s32 packed =", "observe(&local);\ns32 packed ="),
             source.replace("shared = (third & 0x1F) * 8;\n", ""),
