@@ -2,7 +2,8 @@
 //! The individual edits can all score worse while their combination fixes register allocation.
 use super::case_temporary_repairs::{depth_at, mentions, switches};
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, locals_for, refs, view, Decl, View, IDENT};
+use super::integer_repair_support::{address_taken, edit, locals_for, refs, view, Decl, View, IDENT};
+use super::narrow_store_repairs::declared;
 use super::paired_case_shade_lifetimes::{arms, independent};
 use super::pattern_repairs::{close, contains, group, re, re_m, span, Edit};
 use super::{cs, escape, RustRepairMeta};
@@ -11,10 +12,11 @@ use crate::pyre::Regex;
 type Text = Vec<char>;
 type Span = (usize, usize);
 const FAMILY: &str = "reschedule_projected_rgb565_shades";
+const RED_GREEN: &str = "reorder_interleaved_rgb565_red_green";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, RED_GREEN],
     needs: &["source", "name", "header"],
     order: 134,
     lanes: &["beam", "local"],
@@ -315,7 +317,7 @@ fn candidate(
     Some(edit(source, &edits))
 }
 
-pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+fn coupled_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !["0xF800", "0x7E0", "0x1000", "0x100", "_arm"].iter().all(|x| contains(source, x)) {
         return vec![];
     }
@@ -348,6 +350,73 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     vec![]
+}
+
+fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !contains(source, "0xF800") || !contains(source, "0x7E0") {
+        return vec![];
+    }
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let context = [&clean[..part.opening], &['\n'], &super::csource::blank(header)].concat();
+    let arch = cs("mips");
+    if contains(&context, "##")
+        || re_m(r"^[ \t]*#[ \t]*(?:include|undef)\b").search(&context, 0).is_some()
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u16|u32)\s*;")
+            .search(&context, 0).is_some()
+        || scalar(&cs("u16"), &context, Some(&arch), &[]) != Some((16, false))
+        || scalar(&cs("u32"), &context, Some(&arch), &[]) != Some((32, false))
+    {
+        return vec![];
+    }
+    let shape = re_m(&format!(concat!(
+        r"^[ \t]*{id} = \(u16\) \(\(u32\) \(({id}) & 0x7E0\) >> 3\);\r?\n",
+        r"([ \t]*({id}) = \(u16\) \(\(u32\) \(({id}) & 0xF800\) >> 8\);\r?\n)",
+        r"([ \t]*({id}) = \(u16\) \(\(u32\) \(\4 & 0x7E0\) >> 3\);\r?\n)",
+        r"[ \t]*{id} = \(\(u32\) \(\1 & 0xF800\) >> 8\);"
+    ), id = IDENT));
+    let macro_name = re_m(&format!(r"^[ \t]*#[ \t]*define[ \t]+({IDENT})\b"));
+    let macros = macro_name.find_all(&context);
+    let mut out = Vec::new();
+    for hit in shape.find_all(part.body()) {
+        let body = part.body();
+        let base = part.opening + 1;
+        let (start, end) = absolute(&hit, 0, base);
+        let first_input = group(body, &hit, 1);
+        let red = group(body, &hit, 3);
+        let input = group(body, &hit, 4);
+        let green = group(body, &hit, 6);
+        let trailing = super::pattern_repairs::rstrip(&clean[..start]);
+        if first_input == input
+            || red == green || red == input || green == input
+            || !matches!(trailing.last(), Some(';' | '{' | '}'))
+            || clean[start..end] != source[start..end]
+            || [red, green, input, &cs("u16"), &cs("u32")].iter().any(|value| {
+                macros.iter().any(|definition| group(&context, definition, 1) == *value)
+            })
+            || [red, green, input].iter().any(|value| {
+                address_taken(body, value)
+                    || declared(&part, value, start, header) != Some((cs("u16"), vec![]))
+            })
+        {
+            continue;
+        }
+        // Same packed input, distinct local destinations, and no intervening statements.
+        let (red_start, red_end) = absolute(&hit, 2, base);
+        let (green_start, green_end) = absolute(&hit, 5, base);
+        let replacement = [&source[green_start..green_end], &source[red_start..red_end]].concat();
+        out.push((cs(RED_GREEN), edit(source, &[(red_start, green_end, replacement)])));
+        if out.len() == 8 {
+            break;
+        }
+    }
+    out
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let mut out = coupled_variants(source, name, header);
+    out.extend(interleaved_red_green(source, name, header));
+    out
 }
 
 pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
@@ -402,6 +471,38 @@ mod tests {
         }
         code.push_str("}\n}\n");
         code
+    }
+
+    const INTERLEAVED: &str = concat!(
+        "void f(u16 packed, u16 other) {\n",
+        "u16 red; u16 green; u16 otherGreen; u32 otherRed;\n",
+        "otherGreen = (u16) ((u32) (other & 0x7E0) >> 3);\n",
+        "red = (u16) ((u32) (packed & 0xF800) >> 8);\n",
+        "green = (u16) ((u32) (packed & 0x7E0) >> 3);\n",
+        "otherRed = ((u32) (other & 0xF800) >> 8);\n",
+        "}\n",
+    );
+
+    #[test]
+    fn reorders_only_the_interleaved_pair() {
+        let proposals = variants(&cs(INTERLEAVED), &cs("f"), &cs(HEADER));
+        let [(family, child)] = &proposals[..] else { panic!("expected one interleaved pair") };
+        assert_eq!(family, &cs(RED_GREEN));
+        let mut expected: Vec<_> = INTERLEAVED.lines().collect();
+        expected.swap(3, 4);
+        assert_eq!(string(child), expected.join("\n") + "\n");
+    }
+
+    #[test]
+    fn rejects_a_pair_with_dependent_stores_or_observable_access() {
+        for source in [
+            INTERLEAVED.replace("green = (u16)", "red = (u16)"),
+            INTERLEAVED.replace("u16 red;", "volatile u16 red;"),
+            INTERLEAVED.replace("otherRed = ", "use(&red);\notherRed = "),
+            INTERLEAVED.replace("packed & 0x7E0", "red & 0x7E0"),
+        ] {
+            assert!(variants(&cs(&source), &cs("f"), &cs(HEADER)).is_empty(), "{source}");
+        }
     }
 
     #[test]
