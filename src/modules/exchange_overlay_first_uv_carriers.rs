@@ -1,9 +1,9 @@
-//! Exchange a function-local and overlay-local halfword for the first UV pair.
+//! Exchange two initialized halfwords for the first UV pair in an overlay.
 use super::c_scan::enclosing_block;
 use super::case_temporary_repairs::depth_at;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, locals_for, view, IDENT};
-use super::narrow_projected_base_shade::independent_arms;
+use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
 use super::paired_case_shade_lifetimes::arms;
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
 use super::reuse_disjoint_color_scalar::{
@@ -15,10 +15,11 @@ use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 const FAMILY: &str = "exchange_overlay_first_uv_carriers";
+const SHARED: &str = "exchange_overlay_shared_uv_carriers";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, SHARED],
     needs: &["source", "name", "header"],
     order: 111,
     lanes: &["beam", "local"],
@@ -119,19 +120,22 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
-        let Some((s_local, t_outer)) = locals
+        let Some((s_decl, t_outer)) = locals
             .iter()
             .find(|d| d.name(&part) == s_name)
             .zip(locals.iter().find(|d| d.name(&part) == t_name))
         else {
             continue;
         };
-        if s_local.type_(&part) != cs("s16")
+        let s_local =
+            enclosing_block(clean, s_decl.start as isize, arm.0 as isize) == Some(from as isize);
+        let s_outer = depth_at(clean, part.opening + 1, s_decl.start) == 0 && s_decl.end < arm.2;
+        if s_decl.type_(&part) != cs("s16")
             || t_outer.type_(&part) != cs("s16")
-            || enclosing_block(clean, s_local.start as isize, arm.0 as isize) != Some(from as isize)
+            || (!s_local && !s_outer)
             || depth_at(clean, part.opening + 1, t_outer.start) != 0
             || t_outer.end >= arm.2
-            || s_local.end >= span(s, 0).0
+            || s_decl.end >= span(s, 0).0
         {
             continue;
         }
@@ -156,10 +160,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         });
         let s_refs = [span(s, 1), span(pair, 2)];
         let t_refs = [span(t, 1), span(pair, 3)];
-        let t_spelling = spelling(t_name);
-        let declarations = re(&format!(
-            r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{t_spelling}\b[ \t]*(?=[,;=)\[])"
-        ));
+        let declarations = |name: &[char]| {
+            let spelling = spelling(name);
+            re(&format!(
+                r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{spelling}\b[ \t]*(?=[,;=)\[])"
+            ))
+        };
         let Some(ranges) = close(clean, arm.2, '{', '}').and_then(|stop| arms(clean, arm.2, stop))
         else {
             continue;
@@ -172,11 +178,22 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if blocked
             || s_run.1 != end
             || t_run.1 != end
-            || s_word.find_all(part.body()).len() != 3
-            || finditer(&t_word, clean, arm.0, arm.1)
-                .iter()
-                .map(|m| span(m, 0))
-                .ne(t_refs)
+            || (s_local && s_word.find_all(part.body()).len() != 3)
+            || (s_local
+                && finditer(&t_word, clean, arm.0, arm.1)
+                    .iter()
+                    .map(|m| span(m, 0))
+                    .ne(t_refs))
+            || (s_outer
+                && finditer(&s_word, clean, from, end)
+                    .iter()
+                    .map(|m| span(m, 0))
+                    .ne(s_refs))
+            || (s_outer
+                && finditer(&t_word, clean, from, end)
+                    .iter()
+                    .map(|m| span(m, 0))
+                    .ne(t_refs))
             || !jumps_stay_in_arm(
                 clean,
                 part.opening,
@@ -192,17 +209,36 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 t_name,
                 t_outer.name_span.0,
                 &t_word,
-                &declarations,
+                &declarations(t_name),
             )
         {
             continue;
+        }
+        if s_outer {
+            if !independent_arms(
+                &part,
+                &ranges,
+                s_name,
+                s_decl.name_span.0,
+                &s_word,
+                &declarations(s_name),
+            ) || [s_name, t_name].into_iter().any(|name| {
+                !arm_flow(&clean[arm.0..arm.1], name).is_some_and(|(flow, offset)| {
+                    confines_live_range(&flow, name, offset + from - arm.0, offset + end - arm.0)
+                })
+            }) {
+                continue;
+            }
         }
         let changes: Vec<_> = s_refs
             .into_iter()
             .map(|(a, b)| (a, b, t_name.to_vec()))
             .chain(t_refs.into_iter().map(|(a, b)| (a, b, s_name.to_vec())))
             .collect();
-        proposals.push((cs(FAMILY), edit(source, &changes)));
+        proposals.push((
+            cs(if s_outer { SHARED } else { FAMILY }),
+            edit(source, &changes),
+        ));
         if proposals.len() == 6 {
             return proposals;
         }
@@ -279,6 +315,39 @@ break;
             variants(&cs(SAMPLE), &cs("draw"), &cs(HEADER)),
             [(cs(FAMILY), cs(&expected))]
         );
+    }
+
+    #[test]
+    fn exchanges_function_locals_only_within_the_overlay() {
+        let source = SAMPLE
+            .replace("s16 t_coord;", "s16 t_coord;\ns16 s;")
+            .replace(
+                "if (flags != 0x60) {\ns16 s;",
+                "s = 0;\nobserve(s);\nif (flags != 0x60) {",
+            );
+        let expected = source
+            .replace(
+                "t_coord = M2C_FIELD(texture, u8 *, 1)",
+                "s = M2C_FIELD(texture, u8 *, 1)",
+            )
+            .replace(
+                "s = M2C_FIELD(texture, u8 *, 0)",
+                "t_coord = M2C_FIELD(texture, u8 *, 0)",
+            )
+            .replace("+ 8) = s;", "+ 8) = t_coord;")
+            .replace("out->t = t_coord;", "out->t = s;");
+        assert_eq!(
+            variants(&cs(&source), &cs("draw"), &cs(HEADER)),
+            [(cs(SHARED), cs(&expected))]
+        );
+
+        for live_out in ["s", "t_coord"] {
+            let later_read = source.replace(
+                "out++;\n}\n}\nbreak;",
+                &format!("out++;\n}}\nobserve({live_out});\n}}\nbreak;"),
+            );
+            assert!(variants(&cs(&later_read), &cs("draw"), &cs(HEADER)).is_empty());
+        }
     }
 
     #[test]

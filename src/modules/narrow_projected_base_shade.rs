@@ -25,7 +25,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     sdk: false,
 };
 
-fn arm_flow(arm: &[char], name: &[char]) -> Option<(Flow, usize)> {
+pub(super) fn arm_flow(arm: &[char], name: &[char]) -> Option<(Flow, usize)> {
     let mut code = cs("void shade_arm(void) {\ns32 ");
     let name_start = code.len();
     code.extend_from_slice(name);
@@ -45,7 +45,7 @@ fn arm_flow(arm: &[char], name: &[char]) -> Option<(Flow, usize)> {
     flow.dead(name, selector).then_some((flow, offset))
 }
 
-fn confines_live_range(flow: &Flow, variable: &[char], first: usize, end: usize) -> bool {
+pub(super) fn confines_live_range(flow: &Flow, variable: &[char], first: usize, end: usize) -> bool {
     let contains = |at| first <= at && at < end;
     let Some(entry) = flow
         .nodes
