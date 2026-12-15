@@ -265,7 +265,7 @@ pub(super) fn independent_payload_scalar(part: &View, value: &[char], at: usize)
     let value = text(value);
     // Identify the ordinary scalar binding at this write. A sibling block may
     // reuse the name, but qualified and ambiguous declarators are excluded.
-    let plain = re_m(&format!(r"^[ \t]*(?:s16|u16|s32|u32)[ \t]+({value})[ \t]*;"));
+    let plain = re_m(&format!(r"^[ \t]*(?:u8|s16|u16|s32|u32)[ \t]+({value})[ \t]*;"));
     let typed_use = re(&format!(
         r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)({value})\b[ \t]*[,;=)\[]"
     ));
@@ -413,8 +413,8 @@ pub fn variants(
         || re_m(r"^[ \t]*#[ \t]*include\b")
             .search(&context, 0)
             .is_some()
-        || macro_named(&cs(TEMP))
-        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:s16|u16|s32|u32)\s*;")
+        || [TEMP, "u8", "s16", "u16", "s32", "u32"].iter().any(|name| macro_named(&cs(name)))
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u8|s16|u16|s32|u32)\s*;")
             .search(&context, 0)
             .is_some()
         || [("s16", 16, true), ("u16", 16, false), ("s32", 32, true)]
