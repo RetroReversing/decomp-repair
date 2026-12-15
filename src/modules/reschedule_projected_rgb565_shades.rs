@@ -382,6 +382,14 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
     let mut out = Vec::new();
     let body = part.body();
     let base = part.opening + 1;
+    let ordinary_halfword = |value: &[char], position| {
+        !address_taken(body, value)
+            && declared(&part, value, position, header) == Some((cs("u16"), vec![]))
+    };
+    let complete_statements = |start, end| {
+        matches!(super::pattern_repairs::rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+            && clean[start..end] == source[start..end]
+    };
     for (first_mask, first_shift, second_mask, second_shift, advance) in [
         ("0xF800", 8, "0x7E0", 3, false),
         ("0x7E0", 3, "0xF800", 8, true),
@@ -394,10 +402,7 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
         ), id = IDENT, fm = first_mask, fs = first_shift, sm = second_mask, ss = second_shift));
         for hit in shape.find_all(body) {
             let (start, end) = absolute(&hit, 0, base);
-            let trailing = super::pattern_repairs::rstrip(&clean[..start]);
-            if !matches!(trailing.last(), Some(';' | '{' | '}'))
-                || clean[start..end] != source[start..end]
-            {
+            if !complete_statements(start, end) {
                 continue;
             }
             let groups: &[usize] = if advance { &[1, 2, 4, 5, 7, 9] } else { &[2, 4, 5, 7] };
@@ -430,8 +435,7 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
                 let other_green = group(body, &hit, 1);
                 if !names.contains(&other_green)
                     && plain_names(&[other_green])
-                    && !address_taken(body, other_green)
-                    && declared(&part, other_green, start, header) == Some((cs("u16"), vec![]))
+                    && ordinary_halfword(other_green, start)
                 {
                     // Offer the red assignment before the preceding green from the other packed input.
                     let replacement = [&source[first_start..first_end], &source[start..first_start]].concat();
@@ -442,6 +446,31 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
                 out.truncate(8);
                 return out;
             }
+        }
+    }
+    let separated_pair = re_m(&format!(concat!(
+        r"^[ \t]*({id}) = \(u16\) \(\(u32\) \(({id}) & 0xF800\) >> 8\);\r?\n",
+        r"([ \t]*({id}) = \(u16\) \(\(u32\) \(({id}) & 0x7E0\) >> 3\);\r?\n)",
+        r"([ \t]*({id}) = \(u16\) \(\(u32\) \(\2 & 0x7E0\) >> 3\);\r?\n)",
+        r"[ \t]*{id} = \(\(u32\) \(\5 & 0xF800\) >> 8\);[ \t]*\r?\n"
+    ), id = IDENT));
+    for hit in separated_pair.find_all(body) {
+        let (start, end) = absolute(&hit, 0, base);
+        let names = [1, 2, 4, 5, 7].map(|n| group(body, &hit, n));
+        if !complete_statements(start, end)
+            || !plain_names(&names)
+            || names.iter().enumerate().any(|(index, &value)| {
+                names[..index].contains(&value) || !ordinary_halfword(value, start)
+            })
+        {
+            continue;
+        }
+        let (other_start, other_end) = absolute(&hit, 3, base);
+        let (green_start, green_end) = absolute(&hit, 6, base);
+        let replacement = [&source[green_start..green_end], &source[other_start..other_end]].concat();
+        out.push((cs(RED_GREEN), edit(source, &[(other_start, green_end, replacement)])));
+        if out.len() == 8 {
+            break;
         }
     }
     out
@@ -539,6 +568,22 @@ mod tests {
         let proposals = variants(&cs(&source), &cs("f"), &cs(HEADER));
         assert_eq!(proposals.len(), 1);
         assert!(string(&proposals[0].1).contains("other & 0x7E0) >> 3);\ngreen = "));
+    }
+
+    #[test]
+    fn finishes_a_red_green_pair_before_the_other_green() {
+        let mut lines: Vec<_> = INTERLEAVED.lines().collect();
+        lines.swap(2, 3);
+        let current = lines.join("\n") + "\n";
+        let proposals = variants(&cs(&current), &cs("f"), &cs(HEADER));
+        let [(family, child)] = &proposals[..] else { panic!("expected the separated pair repair") };
+        assert_eq!(family, &cs(RED_GREEN));
+        lines.swap(3, 4);
+        assert_eq!(string(child), lines.join("\n") + "\n");
+        let dependent = current.replace("green = (u16)", "other = (u16)");
+        assert!(variants(&cs(&dependent), &cs("f"), &cs(HEADER)).is_empty());
+        let volatile = current.replace("u16 otherGreen;", "volatile u16 otherGreen;");
+        assert!(variants(&cs(&volatile), &cs("f"), &cs(HEADER)).is_empty());
     }
 
     #[test]
