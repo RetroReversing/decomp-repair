@@ -1,19 +1,22 @@
-//! Keep the word countdown and narrow its comparison after a guarded signed-halfword load.
+//! Change the countdown comparison after a guarded signed-halfword load.
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, view, IDENT};
+use super::loop_storage_shapes::fresh;
 use super::narrow_store_repairs::declared;
 use super::pattern_repairs::{close, contains, group, re, re_m, rstrip, span};
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "narrow_guarded_halfword_countdown";
 const WHILE: &str = "narrow_guarded_halfword_while";
+const WORD: &str = "widen_guarded_countdown_test";
+const SPLIT: &str = "split_guard_from_word_countdown";
 const FIELD: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, WHILE],
+    families: &[FAMILY, WHILE, WORD, SPLIT],
     needs: &["source", "name", "header"],
     order: 130,
     lanes: &["beam", "local"],
@@ -53,9 +56,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
 
     let head = re_m(&format!(concat!(
-        r"^[ \t]*({id}) = \(u32\)\(M2C_FIELD\({id}, s16 \*, (?:[0-9]+|0x[0-9A-Fa-f]+)\)\);\r?\n",
+        r"^([ \t]*)({id}) = \(u32\)\((M2C_FIELD\({id}, s16 \*, (?:[0-9]+|0x[0-9A-Fa-f]+)\))\);\r?\n",
         r"(?:[ \t]*{id}[ \t]+(?:\+=|=)[ \t]+[^;{{}}\r\n]+;\r?\n){{0,6}}?",
-        r"[ \t]*if \(\1 > 0\) \{{\r?\n[ \t]*do \{{"
+        r"[ \t]*if \((\2) > 0\) \{{\r?\n[ \t]*do \{{"
     ), id = IDENT));
     let setup = format!(r"(?:[ \t]*{IDENT}[ \t]+(?:\+=|=)[ \t]+[^;{{}}\r\n]+;\r?\n){{0,6}}?");
     let copied_head = re_m(&format!(concat!(
@@ -80,6 +83,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     let base = part.opening + 1;
     let mut out = Vec::new();
+    let mut widened = Vec::new();
+    let body_directives = re_m(r"^[ \t]*#").search(body, 0).is_some();
     let entries = head.find_all(body).into_iter().map(|entry| (entry, false, false))
         .chain(copied_head.find_all(body).into_iter().map(|entry| (entry, true, false)))
         .chain(plain_head.find_all(body).into_iter().map(|entry| (entry, false, true)));
@@ -87,7 +92,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let (start, open_end) = span(&entry, 0);
         let start = base + start;
         let open = base + open_end - 1;
-        let loaded = group(body, &entry, 1);
+        let loaded = group(body, &entry, if copied || while_form { 1 } else { 2 });
         let counter = if copied { group(body, &entry, 2) } else { loaded };
         let count_name: String = counter.iter().collect();
         let loaded_name: String = loaded.iter().collect();
@@ -107,15 +112,17 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let tail = re_m(&format!(concat!(
             r"^[ \t]*({id}) = {count} - 1;\r?\n",
             r"(?:[ \t]*{id} \+= (?:[0-9]+|0x[0-9A-Fa-f]+);\r?\n)?",
-            r"[ \t]*{count} = \1;\r?\n[ \t]*\}} while \((\1) > 0\);"
+            r"[ \t]*{count} = \1;\r?\n[ \t]*\}} while \(((?:\(s16\) )?)\1 > 0\);"
         ), id = IDENT, count = count_name));
         let region = &clean[open + 1..part.end];
         let Some(step) = tail.search(region, 0) else { continue };
         let (tail_start, tail_end) = span(&step, 0);
-        let (test_start, _) = span(&step, 2);
+        let (test_start, test_end) = span(&step, 2);
+        let narrow_test = test_end > test_start;
         let tail_start = open + 1 + tail_start;
         let tail_end = open + 1 + tail_end;
         let test_start = open + 1 + test_start;
+        let test_end = open + 1 + test_end;
         if test_start <= end || tail_start >= end || tail_end >= part.end
             || clean[tail_start..test_start].iter().position(|&token| token == '}')
                 .map(|offset| tail_start + offset + 1) != Some(end)
@@ -158,7 +165,43 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
-        if while_form {
+        if narrow_test {
+            if while_form || body_directives || widened.len() >= 16 {
+                continue;
+            }
+            let widen = (test_start, test_end, vec![]);
+            widened.push((cs(WORD), edit(source, std::slice::from_ref(&widen))));
+            if copied {
+                continue;
+            }
+            let Some(block) = super::c_scan::enclosing_block(clean, start as isize, part.opening as isize)
+                .and_then(|offset| usize::try_from(offset).ok()) else { continue };
+            if block == part.opening || source[start..open] != clean[start..open] {
+                continue;
+            }
+            let brace_line = re(r"^[ \t]*\r?\n");
+            let Some(line_end) = brace_line.match_at(&clean[block + 1..start], 0)
+                .and_then(|matched| matched[1]) else {
+                continue;
+            };
+            let insert = block + 1 + line_end;
+            let indent: String = group(body, &entry, 1).iter().collect();
+            let expression: String = group(body, &entry, 3).iter().collect();
+            let (guard_start, guard_end) = span(&entry, 4);
+            let guard_start = base + guard_start;
+            let guard_end = base + guard_end;
+            let newline = if clean[after_init - 2] == '\r' { "\r\n" } else { "\n" };
+            let seed: String = fresh(source, &context, &cs("faceLoopSeed")).into_iter().collect();
+            let init = format!("{indent}{seed} = {expression};{newline}{indent}{count_name} = (u32){seed};{newline}");
+            widened.push((cs(SPLIT), edit(source, &[
+                (insert, insert, cs(&format!("{indent}s32 {seed};{newline}"))),
+                (start, after_init, cs(&init)),
+                (guard_start, guard_end, cs(&seed)),
+                widen,
+            ])));
+        } else if out.len() >= 12 {
+            continue;
+        } else if while_form {
             let (head_start, head_end) = span(&entry, 2);
             let head_start = base + head_start;
             let head_end = base + head_end;
@@ -183,10 +226,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         } else {
             out.push((cs(FAMILY), edit(source, &[(test_start, test_start, cs("(s16) "))])));
         }
-        if out.len() == 12 {
-            break;
-        }
     }
+    out.extend(widened);
     out
 }
 
@@ -265,6 +306,18 @@ mod tests {
         ] {
             assert!(proposals(&modified).is_empty(), "{modified}");
         }
+    }
+
+    #[test]
+    fn widens_the_test_and_can_capture_the_signed_guard_separately() {
+        let word = SAMPLE.replace("\nremaining = (u32)", "\n{\nremaining = (u32)")
+            .replace("while (next > 0);", "while (next > 0);\n}");
+        let narrow = word.replace("while (next", "while ((s16) next");
+        let split = word.replace("{\nremaining = (u32)(M2C_FIELD(cursor, s16 *, 2));",
+            "{\ns32 faceLoopSeed;\nfaceLoopSeed = M2C_FIELD(cursor, s16 *, 2);\nremaining = (u32)faceLoopSeed;")
+            .replace("if (remaining > 0)", "if (faceLoopSeed > 0)");
+        assert_eq!(proposals(&narrow), vec![(cs(WORD), cs(&word)), (cs(SPLIT), cs(&split))]);
+        assert!(proposals(&narrow.replace("read(cursor);", "remaining += 12;")).is_empty());
     }
 
     #[test]
