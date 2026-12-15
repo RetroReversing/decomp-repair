@@ -1,0 +1,561 @@
+//! Rust-only repair: retype a raw global pool base (`extern s32 gPool[];`, `extern s32 gPool;`,
+//! or `extern u8 *gPool;`) accessed via strided byte-offset arithmetic
+//! (`*(T *)((u8 *)(gPool[0] + idx * STRIDE) + OFF)` or `*(T *)(gPool + idx * STRIDE + OFF)`)
+//! into a typed struct pointer `extern PoolRecord *gPool;` indexed as `gPool[idx].f<OFF>`.
+//!
+//! Why (IDO 7.1 `-O2 -mips2`, measured): on a function taking a `u8` index parameter that asserts
+//! `idx < gCount` before returning `gPool[idx].field`, raw byte-offset arithmetic causes IDO to
+//! CSE the `int`-promoted index across the call and drop the `u8` parameter spill (`sb`/`lbu`
+//! in the caller arg home) or bloat the frame by 8 bytes when a `u8` copy local is added.
+//! Retyping the global pool to a `STRIDE`-byte struct pointer reproduces both the `0x20` frame
+//! and the dual `sw`/`sb` + `lw`/`lbu` spills across `fault_assert`, taking `func_80201880`
+//! in an N64 game from 129 (best) / 175 (plain) directly to 0.
+
+use super::csource::{blank, find};
+use super::pattern_repairs::{finditer, group, re};
+use super::{cs, RustRepairMeta};
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "global_pool_ptr_struct",
+    families: &["global_pool_ptr_struct"],
+    needs: &["source", "name"],
+    order: 185,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+const FAMILY: &str = "global_pool_ptr_struct";
+
+fn size_of(t: &str) -> Option<i64> {
+    Some(match t.trim() {
+        "s8" | "u8" | "char" => 1,
+        "s16" | "u16" | "short" => 2,
+        "s32" | "u32" | "f32" | "int" | "float" => 4,
+        _ => return None,
+    })
+}
+
+fn parse_num(t: &str) -> Option<i64> {
+    let t = t.trim();
+    if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+        i64::from_str_radix(h, 16).ok()
+    } else {
+        t.parse().ok()
+    }
+}
+
+fn is_ident_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+fn fresh_record_name(source: &[char]) -> String {
+    let text: String = source.iter().collect();
+    (0..)
+        .map(|n| {
+            if n == 0 {
+                "PoolRecord".to_string()
+            } else {
+                format!("PoolRecord{n}")
+            }
+        })
+        .find(|cand| !text.contains(cand.as_str()))
+        .unwrap()
+}
+
+fn count_ident_occurrences(text: &str, ident: &str) -> usize {
+    let mut count = 0;
+    let mut pos = 0;
+    while let Some(rel) = text[pos..].find(ident) {
+        let abs = pos + rel;
+        let before_ok = abs == 0
+            || !text[..abs]
+                .chars()
+                .next_back()
+                .map_or(false, is_ident_char);
+        let end = abs + ident.len();
+        let after_ok = end >= text.len()
+            || !text[end..].chars().next().map_or(false, is_ident_char);
+        if before_ok && after_ok {
+            count += 1;
+        }
+        pos = abs + ident.len();
+    }
+    count
+}
+
+fn replace_ident_whole(text: &str, from: &str, to: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut pos = 0;
+    while let Some(rel) = text[pos..].find(from) {
+        let abs = pos + rel;
+        let before_ok = abs == 0
+            || !text[..abs]
+                .chars()
+                .next_back()
+                .map_or(false, is_ident_char);
+        let end = abs + from.len();
+        let after_ok = end >= text.len()
+            || !text[end..].chars().next().map_or(false, is_ident_char);
+        if before_ok && after_ok {
+            out.push_str(&text[pos..abs]);
+            out.push_str(to);
+        } else {
+            out.push_str(&text[pos..end]);
+        }
+        pos = end;
+    }
+    out.push_str(&text[pos..]);
+    out
+}
+
+struct ExternDecl {
+    start: usize,
+    end: usize,
+    sym: String,
+}
+
+struct Access {
+    start: usize,
+    end: usize,
+    ty: String,
+    sym: String,
+    index: String,
+    stride: i64,
+    offset: i64,
+}
+
+fn find_externs(source: &[char], masked: &[char], limit: usize) -> Vec<ExternDecl> {
+    let rx = re(
+        r"extern[ \t]+(?:s32|u32|int|s8|u8|char|void)[ \t]*(?:\*[ \t]*)?([A-Za-z_]\w*)[ \t]*(?:\[[ \t]*\])?[ \t]*;",
+    );
+    let mut out = Vec::new();
+    for m in finditer(&rx, masked, 0, limit) {
+        let sym: String = group(source, &m, 1).iter().collect();
+        out.push(ExternDecl {
+            start: m[0].unwrap(),
+            end: m[1].unwrap(),
+            sym,
+        });
+    }
+    out
+}
+
+fn find_accesses(source: &[char], masked: &[char], body: usize, fe: usize) -> Vec<Access> {
+    // Matches both:
+    //   *(T *)((u8 *)(SYM[0] + IDX * STRIDE) + OFF)
+    //   *(T *)((u8 *)(SYM + IDX * STRIDE) + OFF)
+    //   *(T *)(SYM[0] + IDX * STRIDE + OFF)
+    //   *(T *)(SYM + IDX * STRIDE + OFF)
+    //   *(T *)((u8 *)SYM + IDX * STRIDE + OFF)
+    let rx = re(concat!(
+        r"\*[ \t]*\([ \t]*(s8|u8|char|s16|u16|short|s32|u32|f32|int|float)[ \t]*\*[ \t]*\)[ \t]*\(",
+        r"[ \t]*(?:\([ \t]*(?:u8|s8|char)[ \t]*\*[ \t]*\)[ \t]*)?",
+        r"(?:\([ \t]*)?",
+        r"([A-Za-z_]\w*)(?:[ \t]*\[[ \t]*0[ \t]*\])?",
+        r"[ \t]*\+[ \t]*(?:\([ \t]*)?([A-Za-z_]\w*)[ \t]*\*[ \t]*(0x[0-9A-Fa-f]+|\d+)(?:[ \t]*\))?",
+        r"(?:[ \t]*\))?",
+        r"[ \t]*\+[ \t]*(0x[0-9A-Fa-f]+|\d+)[ \t]*\)",
+    ));
+    let mut out = Vec::new();
+    for m in finditer(&rx, masked, body, fe) {
+        let ty: String = group(source, &m, 1).iter().collect();
+        let sym: String = group(source, &m, 2).iter().collect();
+        let index: String = group(source, &m, 3).iter().collect();
+        let (Some(stride), Some(offset)) = (
+            parse_num(&group(source, &m, 4).iter().collect::<String>()),
+            parse_num(&group(source, &m, 5).iter().collect::<String>()),
+        ) else {
+            continue;
+        };
+        out.push(Access {
+            start: m[0].unwrap(),
+            end: m[1].unwrap(),
+            ty,
+            sym,
+            index,
+            stride,
+            offset,
+        });
+    }
+    out
+}
+
+/// Strip search scaffolding around a single narrow parameter copy inside a function:
+/// - unused `volatile <ty> <var>;` declarations
+/// - empty `{ }` blocks
+/// - `do { <local> = <param>; } while (0);` or `<local> = <param>;` where `<local>` is only
+///   assigned once from a parameter and never address-taken
+/// - secondary `s32 <temp>; <temp> = 0; <temp> = <local>;` copy chains
+fn strip_param_copy_scaffold(source: &[char], name: &[char]) -> Option<Vec<char>> {
+    let (fs, fe) = find(source, name)?;
+    let masked = blank(source);
+    let body = (fs..fe).find(|&k| masked[k] == '{')?;
+
+    let header_str: String = source[fs..body].iter().collect();
+    let p_open = header_str.find('(')?;
+    let p_close = header_str.rfind(')')?;
+    let params_str = &header_str[p_open + 1..p_close];
+    let mut param_names: Vec<String> = Vec::new();
+    for part in params_str.split(',') {
+        let part = part.trim();
+        if part.is_empty() || part == "void" {
+            continue;
+        }
+        if let Some(tok) = part.split(|c: char| !is_ident_char(c)).rfind(|s| !s.is_empty()) {
+            param_names.push(tok.to_string());
+        }
+    }
+    if param_names.is_empty() {
+        return None;
+    }
+
+    let body_orig: String = source[body..fe].iter().collect();
+    let mut body_text = body_orig.clone();
+    let mut changed = false;
+
+    // 1. Remove unused `volatile <ty> <v>;` declarations.
+    let mut lines: Vec<String> = body_text.lines().map(|l| l.to_string()).collect();
+    let full_body = body_text.clone();
+    let mut kept_lines = Vec::with_capacity(lines.len());
+    for line in lines.drain(..) {
+        let trimmed = line.trim();
+        if trimmed == "{ }" || trimmed == "{}" {
+            changed = true;
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("volatile ") {
+            if let Some(semi) = rest.strip_suffix(';') {
+                let parts: Vec<&str> = semi.split_whitespace().collect();
+                if parts.len() == 2 && parts[1].chars().all(is_ident_char) {
+                    let var = parts[1];
+                    if count_ident_occurrences(&full_body, var) == 1 {
+                        changed = true;
+                        continue;
+                    }
+                }
+            }
+        }
+        kept_lines.push(line);
+    }
+    body_text = kept_lines.join("\n");
+
+    // 2. Unwrap `do { <lhs> = <rhs>; } while (0);` -> `<lhs> = <rhs>;`.
+    let mut new_lines = Vec::new();
+    for line in body_text.lines() {
+        let t = line.trim();
+        if let Some(inner) = t
+            .strip_prefix("do {")
+            .and_then(|r| r.strip_suffix("} while (0);"))
+        {
+            let inner = inner.trim();
+            if inner.ends_with(';') && !inner[..inner.len() - 1].contains(';') {
+                new_lines.push(format!("  {inner}"));
+                changed = true;
+                continue;
+            }
+        }
+        new_lines.push(line.to_string());
+    }
+    body_text = new_lines.join("\n");
+
+    // 3. Iteratively inline single-assignment copies `<local> = <target>;` (allowing a preceding
+    //    dead `<local> = 0;`) where `<target>` is a parameter.
+    for _ in 0..3 {
+        let mut did_inline = false;
+        let current_lines: Vec<String> = body_text.lines().map(|l| l.to_string()).collect();
+        let mut decl_vars: Vec<(usize, String)> = Vec::new();
+        for (idx, line) in current_lines.iter().enumerate() {
+            let t = line.trim();
+            if let Some(semi) = t.strip_suffix(';') {
+                let parts: Vec<&str> = semi.split_whitespace().collect();
+                if parts.len() == 2
+                    && matches!(
+                        parts[0],
+                        "u8" | "s8" | "u16" | "s16" | "s32" | "u32" | "int"
+                    )
+                    && parts[1].chars().all(is_ident_char)
+                    && !param_names.iter().any(|p| p == parts[1])
+                {
+                    decl_vars.push((idx, parts[1].to_string()));
+                }
+            }
+        }
+        for (decl_idx, var) in decl_vars {
+            if body_text.contains(&format!("&{var}")) {
+                continue;
+            }
+            // Find all assignments to `var`.
+            let mut assign_lines: Vec<(usize, String)> = Vec::new();
+            let mut bad_write = false;
+            for (i, line) in current_lines.iter().enumerate() {
+                let t = line.trim();
+                if i == decl_idx {
+                    continue;
+                }
+                if let Some(rhs) = t
+                    .strip_prefix(&format!("{var} = "))
+                    .and_then(|r| r.strip_suffix(';'))
+                {
+                    assign_lines.push((i, rhs.trim().to_string()));
+                } else if t.contains(&format!("{var}++"))
+                    || t.contains(&format!("{var}--"))
+                    || t.contains(&format!("{var} +="))
+                    || t.contains(&format!("{var} -="))
+                    || t.contains(&format!("{var}="))
+                {
+                    bad_write = true;
+                    break;
+                }
+            }
+            if bad_write || assign_lines.is_empty() || assign_lines.len() > 2 {
+                continue;
+            }
+            let target_param = if assign_lines.len() == 1 {
+                if param_names.iter().any(|p| p == &assign_lines[0].1) {
+                    Some(assign_lines[0].1.clone())
+                } else {
+                    None
+                }
+            } else if assign_lines[0].1 == "0"
+                && param_names.iter().any(|p| p == &assign_lines[1].1)
+            {
+                Some(assign_lines[1].1.clone())
+            } else {
+                None
+            };
+            let Some(param) = target_param else {
+                continue;
+            };
+            let drop_indices: Vec<usize> = std::iter::once(decl_idx)
+                .chain(assign_lines.iter().map(|(i, _)| *i))
+                .collect();
+            let mut rebuilt = Vec::with_capacity(current_lines.len());
+            for (i, line) in current_lines.iter().enumerate() {
+                if drop_indices.contains(&i) {
+                    continue;
+                }
+                rebuilt.push(replace_ident_whole(line, &var, &param));
+            }
+            body_text = rebuilt.join("\n");
+            changed = true;
+            did_inline = true;
+            break;
+        }
+        if !did_inline {
+            break;
+        }
+    }
+
+    if !changed || body_text == body_orig {
+        return None;
+    }
+    let mut next = source.to_vec();
+    next.splice(body..fe, body_text.chars());
+    Some(next)
+}
+
+fn apply_pool_retype(source: &[char], name: &[char]) -> Vec<Vec<char>> {
+    let Some((fs, fe)) = find(source, name) else {
+        return vec![];
+    };
+    let masked = blank(source);
+    let Some(body) = (fs..fe).find(|&k| masked[k] == '{') else {
+        return vec![];
+    };
+    let externs = find_externs(source, &masked, fs);
+    if externs.is_empty() {
+        return vec![];
+    }
+    let accesses = find_accesses(source, &masked, body, fe);
+    if accesses.is_empty() {
+        return vec![];
+    }
+    let body_masked: String = masked[body..fe].iter().collect();
+
+    let mut out: Vec<Vec<char>> = Vec::new();
+    for ext in &externs {
+        let list: Vec<&Access> = accesses.iter().filter(|a| a.sym == ext.sym).collect();
+        if list.is_empty() {
+            continue;
+        }
+        // Every mention of `ext.sym` in the function body must be one of our matched accesses.
+        if count_ident_occurrences(&body_masked, &ext.sym) != list.len() {
+            continue;
+        }
+        let stride = list[0].stride;
+        if !(4..=0x1000).contains(&stride) || !list.iter().all(|a| a.stride == stride) {
+            continue;
+        }
+        // Collect unique (offset, ty) pairs and verify alignment / non-overlap / bounds.
+        let mut members: Vec<(i64, String)> = Vec::new();
+        let mut ok = true;
+        for a in &list {
+            if a.offset < 0 {
+                ok = false;
+                break;
+            }
+            match members.iter().find(|(o, _)| *o == a.offset) {
+                Some((_, t)) => ok &= *t == a.ty,
+                None => members.push((a.offset, a.ty.clone())),
+            }
+        }
+        if !ok || members.is_empty() {
+            continue;
+        }
+        members.sort_by_key(|(o, _)| *o);
+        let mut cursor = 0i64;
+        let mut fields = String::new();
+        for (at, ty) in &members {
+            let Some(sz) = size_of(ty) else {
+                ok = false;
+                break;
+            };
+            if *at < cursor || *at % sz != 0 || *at + sz > stride {
+                ok = false;
+                break;
+            }
+            if *at > cursor {
+                fields.push_str(&format!("    u8 pad{:X}[0x{:X}];\n", cursor, at - cursor));
+            }
+            fields.push_str(&format!("    {ty} f{at:X};\n"));
+            cursor = at + sz;
+        }
+        if !ok {
+            continue;
+        }
+        if cursor < stride {
+            fields.push_str(&format!(
+                "    u8 pad{:X}[0x{:X}];\n",
+                cursor,
+                stride - cursor
+            ));
+        }
+
+        let rec = fresh_record_name(source);
+        let mut next = source.to_vec();
+        let mut edits: Vec<(usize, usize, String)> = list
+            .iter()
+            .map(|a| (a.start, a.end, format!("{}[{}].f{:X}", a.sym, a.index, a.offset)))
+            .collect();
+        edits.push((
+            ext.start,
+            ext.end,
+            format!(
+                "typedef struct {{\n{fields}}} {rec};\nextern {rec} *{};",
+                ext.sym
+            ),
+        ));
+        edits.sort_by_key(|e| e.0);
+        for (s, e, rep) in edits.into_iter().rev() {
+            next.splice(s..e, rep.chars());
+        }
+        if !out.iter().any(|t| *t == next) {
+            out.push(next);
+        }
+    }
+    out
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let mut out: Vec<(Vec<char>, Vec<char>)> = Vec::new();
+    for cand in apply_pool_retype(source, name) {
+        if !out.iter().any(|(_, t)| *t == cand) {
+            out.push((cs(FAMILY), cand));
+        }
+    }
+    if let Some(stripped) = strip_param_copy_scaffold(source, name) {
+        for cand in apply_pool_retype(&stripped, name) {
+            if !out.iter().any(|(_, t)| *t == cand) {
+                out.push((cs(FAMILY), cand));
+            }
+        }
+    }
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "global_pool_ptr_struct.variants" => {
+            let v = variants(&text(a[0]), &text(a[1]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn texts(src: &str, fn_name: &str) -> Vec<String> {
+        variants(&cs(src), &cs(fn_name))
+            .into_iter()
+            .map(|(_, t)| t.iter().collect())
+            .collect()
+    }
+
+    const BEST_SRC: &str = r#"s32 fault_assert(s32 *, s32 *, s32);
+extern s32 gPool[];
+extern u16 gCount;
+extern char sMsg[];
+extern char sFile[];
+
+f32 get_val(u8 arg0)
+{
+    volatile s32 scratch;
+  u8 var_a3;
+  s32 temp_v1;
+
+  temp_v1 = 0;
+  do { var_a3 = arg0; } while (0);
+  temp_v1 = var_a3;
+  if (var_a3 >= gCount) {
+    fault_assert(sMsg, sFile, 0x184);
+  }
+  if (temp_v1 >= gCount) {
+    return 0.0f;
+  }
+  return *(f32 *)((u8 *)(gPool[0] + var_a3 * 0xB4) + 0x70);
+}
+"#;
+
+    #[test]
+    fn retypes_global_pool_and_strips_param_copy_scaffold() {
+        let out = texts(BEST_SRC, "get_val");
+        assert_eq!(out.len(), 2, "{out:?}");
+        // First child: pure retype keeping existing locals.
+        assert!(out[0].contains("typedef struct {"), "{}", out[0]);
+        assert!(out[0].contains("    u8 pad0[0x70];\n    f32 f70;\n    u8 pad74[0x40];\n} PoolRecord;"), "{}", out[0]);
+        assert!(out[0].contains("extern PoolRecord *gPool;"), "{}", out[0]);
+        assert!(out[0].contains("return gPool[var_a3].f70;"), "{}", out[0]);
+        // Second child: combined with scaffold strip + narrow param copy inlining.
+        assert!(out[1].contains("extern PoolRecord *gPool;"), "{}", out[1]);
+        assert!(out[1].contains("return gPool[arg0].f70;"), "{}", out[1]);
+        assert!(!out[1].contains("scratch"), "{}", out[1]);
+        assert!(!out[1].contains("var_a3"), "{}", out[1]);
+        assert!(!out[1].contains("temp_v1"), "{}", out[1]);
+    }
+
+    #[test]
+    fn skips_when_global_has_other_unmatched_uses_or_bad_offset() {
+        let other_use = r#"extern s32 gPool[];
+f32 f(u8 a)
+{
+  if (gPool[1] == 0) return 0.0f;
+  return *(f32 *)((u8 *)(gPool[0] + a * 0xB4) + 0x70);
+}
+"#;
+        assert!(texts(other_use, "f").is_empty());
+
+        let oob = r#"extern s32 gPool[];
+f32 f(u8 a)
+{
+  return *(f32 *)((u8 *)(gPool[0] + a * 0x40) + 0x70);
+}
+"#;
+        assert!(texts(oob, "f").is_empty());
+    }
+}
