@@ -17,12 +17,13 @@ const BLUE_TEXTURE: &str = "exchange_native_blue_texture_carriers";
 const RED_TEXTURE: &str = "exchange_native_red_texture_carriers";
 const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
 const GREEN_BLUE: &str = "exchange_native_green_blue_carriers";
+const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -51,7 +52,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let blue = contains(source, " & 0x1F");
     let high_texture = contains(source, " >> 8) * 0x10;") || contains(source, " >> 8) * 0x10);");
     let blue_texture = blue && (contains(source, " & 0xFF") || high_texture);
-    if !blue_texture && !contains(source, " & 0xF800") && !contains(source, " & 0x7E0") {
+    let scoped_blue = blue && contains(source, "= (s16)((") && contains(source, "->ba =");
+    if !blue_texture && !scoped_blue && !contains(source, " & 0xF800") && !contains(source, " & 0x7E0") {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -384,7 +386,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     children.extend(alternate_greens);
     children.extend(exchanges);
     children.extend(coordinate_proposals.into_values().flatten().take(24));
-    if blue_texture || (contains(source, "struct { u16 ") && contains(source, " & 0xFF"))
+    if blue_texture || scoped_blue || (contains(source, "struct { u16 ") && contains(source, " & 0xFF"))
         || (contains(source, " & 0x7E0")
             && (high_texture || blue || contains(source, " & 0xF800")))
     {
@@ -723,6 +725,79 @@ fn exchange_bounded_carriers(
                 if proposals.len() - first == 8 {
                     break 'decodes;
                 }
+            }
+        }
+    }
+    let previous_proposals = proposals.len();
+    let scoped_decl = re_m(&format!(r"^[ \t]*s16 ({IDENT});\r?\n"));
+    let donor_decode = re_m(&format!(r"^[ \t]*({IDENT}) = \(?\({IDENT} & 0x1F\) \* 8\)?;\r?$"));
+    let mut donor_roles = BTreeMap::<Vec<char>, BTreeSet<Scope>>::new();
+    for hit in finditer(&donor_decode, clean, start, end) {
+        let name = group(clean, &hit, 1).to_vec();
+        if let Some(arm) = arm_at(arms, span(&hit, 1).0) {
+            donor_roles.entry(name).or_default().insert(arm);
+        }
+    }
+    let donors: Vec<_> = donor_roles.iter().filter_map(|(name, drawn)| {
+        let at = declaration(name, false)?;
+        (drawn.len() >= 2 && clean[at - 4..at] == cs("s16 ")).then_some((name, at, drawn))
+    }).collect();
+    for hit in finditer(&scoped_decl, clean, start, end) {
+        let role = group(clean, &hit, 1);
+        let before = span(&hit, 1).0;
+        let Some(arm) = arm_at(arms, before) else { continue };
+        let Some(block) = enclosing_block(clean, before as isize, start as isize).map(|n| n as usize)
+        else { continue };
+        let Some(block_end) = close(clean, block, '{', '}') else { continue };
+        if block <= arm.0 || block_end >= arm.1 || macro_mentions(role)
+            || address_taken(&clean[block + 1..block_end], role)
+        {
+            continue;
+        }
+        let token = re(&format!(r"\b{}\b", spelling(role)));
+        if macro_arguments.iter().any(|args| token.search(args, 0).is_some()) {
+            continue;
+        }
+        let uses = finditer(&token, clean, block + 1, block_end);
+        let [original, write, read] = uses.as_slice() else { continue };
+        let write = span(write, 0);
+        let read = span(read, 0);
+        let decoded = re_m(&format!(
+            r"^[ \t]*({}) = \(s16\)\(\({IDENT} & 0x1F\) << 3\);\r?$",
+            spelling(role),
+        ));
+        let packed = re_m(&format!(
+            concat!(
+                r"^[ \t]*s32 ({id}) = \(\(s32\) \(({blue}) << 0x10\) >> 8\);\r?\n",
+                r"[ \t]*{id}->ba = \(s16\) \(\1 \+ [^;\r\n]+\);\r?$"
+            ),
+            id = IDENT,
+            blue = spelling(role),
+        ));
+        if span(original, 0).0 != before
+            || !finditer(&decoded, clean, span(&hit, 0).1, block_end).iter().any(|m| span(m, 1) == write)
+            || !finditer(&packed, clean, write.1, block_end).iter().any(|m| span(m, 2) == read)
+        {
+            continue;
+        }
+        let Some(region) = initialized_region(clean, arm, write.0, read.0) else { continue };
+        let (lo, hi) = span(&hit, 0);
+        if source[lo..hi] != clean[lo..hi] {
+            continue;
+        }
+        for &(donor, at, drawn) in &donors {
+            if donor == role || drawn.contains(&arm) || drawn.iter().any(|other| other.2 != arm.2) {
+                continue;
+            }
+            let Some(mut life) = private_lifetime(clean, start, end, arms, arm, donor, at, &[]) else { continue };
+            life.regions.push(region);
+            if !jumps_stay_in_arm(clean, start, end, arms, &life.arms, arm, &life.regions) {
+                continue;
+            }
+            let changes = [(lo, hi, vec![]), (write.0, write.1, donor.to_vec()), (read.0, read.1, donor.to_vec())];
+            proposals.push((cs(REUSE_SCOPED_BLUE), edit(source, &changes)));
+            if proposals.len() - previous_proposals == 8 {
+                return proposals;
             }
         }
     }
@@ -1226,6 +1301,37 @@ out++;"),
         }
         let hidden = format!("{BLUE_HEADER}\n#define payload(ba, rg, b, a, r, g) observe(&b)\n");
         assert!(proposals(input, &hidden).is_empty());
+    }
+
+    #[test]
+    fn reuses_a_blue_halfword_from_other_switch_arms() {
+        let source = concat!(
+            "void draw(int mode) {\ns16 shared;\nswitch (mode) {\n",
+            "case 1:\n{\nif (visible) {\ns16 local;\n",
+            "local = (s16)((first & 0x1F) << 3);\n",
+            "{\ns32 packed = ((s32) (local << 0x10) >> 8);\n",
+            "out->ba = (s16) (packed + opacity);\n}\n}\n}\nbreak;\n",
+            "case 2:\n{\nshared = ((second & 0x1F) * 8);\nout->ba = shared;\n}\nbreak;\n",
+            "case 3:\n{\nshared = (third & 0x1F) * 8;\nout->ba = shared;\n}\nbreak;\n}\n}\n",
+        );
+        let expected = source
+            .replace("s16 local;\n", "")
+            .replace("local = (s16)", "shared = (s16)")
+            .replace("local << 0x10", "shared << 0x10");
+        let proposals = |input: &str| variants(&cs(input), &cs("draw"), &cs(BLUE_HEADER))
+            .into_iter()
+            .filter(|(family, _)| family == &cs(REUSE_SCOPED_BLUE))
+            .map(|(_, child)| child)
+            .collect::<Vec<_>>();
+        assert_eq!(proposals(source), vec![cs(&expected)]);
+        for changed in [
+            source.replace("s16 local;", "volatile s16 local;"),
+            source.replace("s32 packed =", "observe(&local);\ns32 packed ="),
+            source.replace("shared = (third & 0x1F) * 8;\n", ""),
+            source.replace("s16 local;\n", "s16 local;\nemit(shared);\n"),
+        ] {
+            assert!(proposals(&changed).is_empty(), "{changed}");
+        }
     }
 
 }
