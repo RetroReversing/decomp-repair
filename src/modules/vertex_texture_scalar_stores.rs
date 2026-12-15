@@ -12,11 +12,12 @@ use std::collections::BTreeMap;
 const FAMILY: &str = "vertex_texture_scalar_stores";
 const NORMALIZE: &str = "normalize_quad_texture_halfword";
 const AFTER_DEPTH: &str = "scalar_texture_after_depth_store";
+const BEFORE_COLOR: &str = "scalar_texture_before_color_store";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, NORMALIZE, AFTER_DEPTH],
+    families: &[FAMILY, NORMALIZE, AFTER_DEPTH, BEFORE_COLOR],
     needs: &["source", "name", "header"],
     order: 120,
     lanes: &["draft", "beam", "local"],
@@ -190,29 +191,20 @@ fn complete_scalar_pairs(
         .collect()
 }
 
-fn scalar_s_after_depth(
-    source: &[char],
-    clean: &[char],
-    header: &[char],
-    cursor: &str,
-    start: usize,
-    end: usize,
-) -> Vec<(Text, Text)> {
+fn scalar_texture_layout(clean: &[char], header: &[char], start: usize) -> bool {
     let context = [&clean[..start], &['\n'], &blank(header)].concat();
     let macros = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:s16|u16|u8|x|y|z|flag|s|t|rg|ba)\b");
     let arch = cs("mips");
-    if contains(&context, "##")
-        || macros.search(&context, 0).is_some()
-        || [
-            ("s16", (16, true)),
-            ("u16", (16, false)),
-            ("u8", (8, false)),
-        ]
-        .into_iter()
-        .any(|(name, layout)| scalar(&cs(name), &context, Some(&arch), &[]) != Some(layout))
-    {
-        return vec![];
-    }
+    !contains(&context, "##")
+        && macros.search(&context, 0).is_none()
+        && [("s16", (16, true)), ("u16", (16, false)), ("u8", (8, false))]
+            .into_iter()
+            .all(|(name, layout)| scalar(&cs(name), &context, Some(&arch), &[]) == Some(layout))
+}
+
+fn scalar_s_after_depth(
+    source: &[char], clean: &[char], cursor: &str, start: usize, end: usize,
+) -> Vec<(Text, Text)> {
     let vertex = re_m(&format!(
         concat!(
             r"^[ \t]*\*\(s16[ \t]*\*\)[ \t]*{p}\s*=[^;\n]+;[ \t]*\r?\n",
@@ -245,6 +237,31 @@ fn scalar_s_after_depth(
         .collect()
 }
 
+fn scalar_s_before_color(
+    source: &[char], clean: &[char], cursor: &str, start: usize, end: usize,
+) -> Vec<(Text, Text)> {
+    let vertex = re_m(&format!(concat!(
+        r"^[ \t]*\*\(s16[ \t]*\*\)[ \t]*{p}\s*=[^;\n]+;[ \t]*\r?\n",
+        r"[ \t]*{p}->y\s*=[^;\n]+;[ \t]*\r?\n",
+        r"[ \t]*({i})\s*=[^;\n]*->z\s*;[ \t]*\r?\n",
+        r"[ \t]*({p}->s)\s*=\s*\(s16\)\s*{i}\s*;\s*",
+        r"\{{\s*s32\s+{i}\s*=[^;\n]+;\s*{p}->rg\s*=[^;\n]+;\s*\}}\s*",
+        r"\{{\s*s32\s+{i}\s*=[^;\n]+;\s*{p}->ba\s*=[^;\n]+;\s*\}}\s*",
+        r"{p}->z\s*=\s*\(s16\)\s*\([ \t]*\1[ \t]*\)\s*;\s*",
+        r"{p}->t\s*=\s*\(s16\)\s*{i}\s*;\s*{p}\+\+;"
+    ), p=cursor, i=IDENT));
+    let scalar = cs(&format!("*(s16 *)((u8 *){cursor} + 8)"));
+    finditer(&vertex, clean, start, end)
+        .into_iter()
+        .filter_map(|hit| {
+            let (lo, hi) = span(&hit, 2);
+            (source[lo..hi] == clean[lo..hi])
+                .then(|| (cs(BEFORE_COLOR), edit(source, &[(lo, hi, scalar.clone())])))
+        })
+        .take(8)
+        .collect()
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "->s")
         && !contains(source, "->t")
@@ -263,10 +280,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut normalized = vec![];
     let mut completed = vec![];
     let mut after_depth = vec![];
+    let mut before_color = vec![];
+    let scalar_layout = scalar_texture_layout(&clean, header, start);
     for cursor in texture_cursors(source, &clean, header, start, end) {
         normalized.extend(normalize_quad_stores(source, name, header, &cursor, start, end));
         completed.extend(complete_scalar_pairs(source, name, header, &cursor));
-        after_depth.extend(scalar_s_after_depth(source, &clean, header, &cursor, start, end));
+        if scalar_layout {
+            after_depth.extend(scalar_s_after_depth(source, &clean, &cursor, start, end));
+            before_color.extend(scalar_s_before_color(source, &clean, &cursor, start, end));
+        }
         for scalar in finditer(&scalar_texture_pair(&cursor), &clean, start, end).into_iter().take(4) {
             let s_coordinate = as_string(group(&clean, &scalar, 1));
             let halfword = re_m(&format!(r"^[ \t]*u16\s+{s_coordinate}\s*;"));
@@ -355,6 +377,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     out.extend(normalized.into_iter().take(4));
     out.extend(completed.into_iter().take(6));
     out.extend(after_depth.into_iter().take(8));
+    out.extend(before_color.into_iter().take(8));
     out
 }
 
@@ -405,6 +428,26 @@ mod tests {
             assert!(!variants(&cs(&input), &cs("f"), &[])
                 .iter()
                 .any(|(f, _)| *f == cs(AFTER_DEPTH)));
+        }
+    }
+
+    #[test]
+    fn writes_only_s_through_its_offset_before_color_and_deferred_depth() {
+        let source = format!(
+            "typedef signed short s16;\ntypedef unsigned short u16;\ntypedef unsigned char u8;\n{DECLARATIONS}\nvoid f(void) {{\n*(s16 *)cursor = p->x;\ncursor->y = p->y;\ndepth = -p->z;\ncursor->s = (s16) textureS;\n{{\ns32 red = c;\ncursor->rg = red + g;\n}}\n{{\ns32 blue = d;\ncursor->ba = blue + a;\n}}\ncursor->z = (s16) (depth);\ncursor->t = (s16) textureT;\ncursor++;\n}}"
+        );
+        let changed: Vec<_> = variants(&cs(&source), &cs("f"), &[])
+            .into_iter().filter(|(family, _)| *family == cs(BEFORE_COLOR)).collect();
+        assert_eq!(changed, vec![(cs(BEFORE_COLOR), cs(&source.replace(
+            "cursor->s = (s16) textureS;",
+            "*(s16 *)((u8 *)cursor + 8) = (s16) textureS;",
+        )))]);
+        for input in [
+            source.replace("typedef unsigned short u16;", "typedef unsigned int u16;"),
+            source.replace("cursor->z = (s16) (depth);", "cursor->z = (s16) (otherDepth);"),
+            source.replace("cursor->t = (s16) textureT;", ""),
+        ] {
+            assert!(!variants(&cs(&input), &cs("f"), &[]).iter().any(|(family, _)| *family == cs(BEFORE_COLOR)));
         }
     }
 
