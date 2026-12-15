@@ -153,9 +153,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         concat!(
             r"^[ \t]*M2C_FIELD\(({id}), u16 \*, 2\) = \(u16\) \(\(({id}) \*\)({id})\)->texture\[[0-3]\];\r?\n",
             r"([ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 0\) \* (?:0x10|16);\r?\n)",
-            r"([ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 1\) \* (?:0x10|16);\r?\n",
-            r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 2\) \* (?:0x10|16);\r?\n)",
-            r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 3\) \* (?:0x10|16);\r?\n",
+            r"([ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 1\) \* (?:0x10|16);\r?\n)",
+            r"([ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 2\) \* (?:0x10|16);\r?\n)",
+            r"([ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 3\) \* (?:0x10|16);\r?\n)",
             r"[ \t]*M2C_FIELD\(\1, u16 \*, 4\) = \(u16\) \(\(\2 \*\)\3\)->texture\[[0-3]\];\r?\n",
             r"[ \t]*M2C_FIELD\(\1, u16 \*, 6\) = \(u16\) \(\(\2 \*\)\3\)->texture\[[0-3]\];\r?\n"
         ),
@@ -166,14 +166,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         for hit in finditer(&paired, clean, part.opening, part.end) {
             let (start, end) = span(&hit, 0);
             let (first, _) = span(&hit, 4);
-            let (_, last) = span(&hit, 6);
+            let (_, last) = span(&hit, 8);
             let mut destinations = BTreeSet::new();
             if !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
                 || source[start..end] != clean[start..end]
                 || words.find_all(&clean[start..end]).iter().any(|m| {
                     macros.contains(group(&clean[start..end], m, 0))
                 })
-                || ![5, 7, 8, 9].into_iter().all(|index| {
+                || ![5, 7, 9, 11].into_iter().all(|index| {
                     let value = group(clean, &hit, index);
                     value != group(clean, &hit, 1)
                         && value != group(clean, &hit, 3)
@@ -192,6 +192,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
             let replacement = [&source[span(&hit, 6).0..last], &source[first..span(&hit, 4).1]].concat();
             out.push((cs(OVERLAY), edit(source, &[(first, last, replacement)])));
+            if out.len() < 8 {
+                let (a, mid) = span(&hit, 8);
+                let (second, b) = span(&hit, 10);
+                let swapped = [&source[second..b], &source[a..mid]].concat();
+                out.push((cs(OVERLAY), edit(source, &[(a, b, swapped)])));
+            }
             if out.len() >= 8 {
                 break;
             }
@@ -279,8 +285,11 @@ typedef signed short s16;
         let expected = fixture(&format!(
             "{}\n{}\n{}\n{}\n{WRITES}", lines[1], lines[2], lines[0], lines[3]
         ));
+        let second_pair = fixture(&format!(
+            "{}\n{}\n{}\n{}\n{WRITES}", lines[0], lines[1], lines[3], lines[2]
+        ));
         assert_eq!(variants(&cs(&source), &cs("draw"), &cs(HEADER)),
-                   vec![(cs(OVERLAY), cs(&expected))]);
+                   vec![(cs(OVERLAY), cs(&expected)), (cs(OVERLAY), cs(&second_pair))]);
         let aliased = source.replace("s1 = M2C_FIELD", "s0 = M2C_FIELD");
         assert!(variants(&cs(&aliased), &cs("draw"), &cs(HEADER)).is_empty());
     }
