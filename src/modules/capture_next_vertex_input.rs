@@ -32,7 +32,7 @@ struct Vertex {
     newline: &'static str,
 }
 
-fn local_depth(part: &View, start: usize, name: &[char]) -> bool {
+pub(super) fn local_depth(part: &View, start: usize, name: &[char]) -> bool {
     let clean = &part.clean;
     let enclosing = |at| super::c_scan::enclosing_block(clean, at as isize, part.opening as isize);
     let Some(block) = enclosing(start).filter(|&block| block >= 0) else {
