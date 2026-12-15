@@ -1,0 +1,302 @@
+//! Exchange a packed red high component and the next vertex's green low component.
+use super::case_temporary_repairs::depth_at;
+use super::integer_abi::scalar;
+use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
+use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
+use super::paired_case_shade_lifetimes::arms;
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
+use super::reuse_disjoint_color_scalar::{
+    arm_at, initialized_region, jumps_stay_in_arm, switch_arms,
+};
+use super::vertex_texture_scalar_stores::texture_cursors;
+use super::{cs, RustRepairMeta};
+use std::collections::{BTreeMap, BTreeSet};
+
+type Text = Vec<char>;
+type Edit = (usize, usize, Text);
+const FAMILY: &str = "exchange_overlay_rgb_carriers";
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header"],
+    order: 112,
+    lanes: &["beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !contains(source, "->rg =") || !contains(source, "0xF800") || !contains(source, "0x7E0") {
+        return vec![];
+    }
+    let Some(part) = view(source, name) else {
+        return vec![];
+    };
+    let clean = &part.clean;
+    let prelude = super::csource::blank(header);
+    let context = [&prelude, &cs("\n"), &clean[..part.opening]].concat();
+    if contains(&context, "##")
+        || re_m(r"^[ \t]*#[ \t]*(?:include|undef)\b")
+            .search(&context, 0)
+            .is_some()
+        || re_m(r"^[ \t]*#|\btypedef\b")
+            .search(part.body(), 0)
+            .is_some()
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bu16\s*;")
+            .search(&context, 0)
+            .is_some()
+        || scalar(&cs("u16"), &context, Some(&cs("mips")), &[]) != Some((16, false))
+    {
+        return vec![];
+    }
+    let macros = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
+    let definitions = macros.find_all(&context);
+    let control = re(r"\b(?:goto|case|default|setjmp|longjmp|asm|__asm__?)\b");
+    if definitions
+        .iter()
+        .any(|hit| control.search(group(&context, hit, 0), 0).is_some())
+    {
+        return vec![];
+    }
+    let Some(scopes) = switch_arms(clean, part.opening, part.end) else {
+        return vec![];
+    };
+    let locals = locals_for(&part);
+    let cursors = texture_cursors(source, clean, &prelude, part.opening, part.end);
+    let gate = re_m(&format!(r"^[ \t]*if \({IDENT} != 0x60\) (\{{)"));
+    let pack = re_m(&format!(
+        r"^[ \t]*({IDENT})->rg = \(s16\) \(({IDENT}) \+ \(\(s32\) \(({IDENT}) << 0x10\) >> 8\)\);"
+    ));
+    let mut by_pair: BTreeMap<(Text, Text), Vec<Vec<Edit>>> = BTreeMap::new();
+    for opening in finditer(&gate, clean, part.opening, part.end) {
+        let from = span(&opening, 1).0;
+        let Some((arm, end)) = arm_at(&scopes, from).zip(close(clean, from, '{', '}')) else {
+            continue;
+        };
+        let Some(ranges) = close(clean, arm.2, '{', '}').and_then(|stop| arms(clean, arm.2, stop))
+        else {
+            continue;
+        };
+        let stores = finditer(&pack, clean, from, end);
+        for adjacent in stores.windows(2) {
+            let (first, next) = (&adjacent[0], &adjacent[1]);
+            let cursor = group(clean, first, 1);
+            let red = group(clean, first, 3);
+            let green = group(clean, next, 2);
+            if cursor != group(clean, next, 1)
+                || !cursors.contains(&cursor.iter().collect::<String>())
+                || red == green
+            {
+                continue;
+            }
+            let increment = re_m(&format!(
+                r"^[ \t]*{}\+\+;",
+                cursor.iter().collect::<String>()
+            ));
+            if finditer(&increment, clean, span(first, 0).1, span(next, 0).0).len() != 1 {
+                continue;
+            }
+            let prove = |lane: &[char], output, mask, shift| {
+                let decl = locals.iter().find(|local| local.name(&part) == lane)?;
+                if decl.type_(&part) != cs("u16")
+                    || depth_at(clean, part.opening + 1, decl.start) != 0
+                    || decl.end >= arm.2
+                    || address_taken(part.body(), lane)
+                {
+                    return None;
+                }
+                let spelling: String = lane.iter().collect();
+                let word = re(&format!(r"\b{spelling}\b"));
+                if definitions
+                    .iter()
+                    .any(|hit| word.search(group(&context, hit, 0), 0).is_some())
+                {
+                    return None;
+                }
+                let assignment = re_m(&format!(
+                    r"^[ \t]*({spelling}) = (?:\(u16\) )?\(\(u32\) \({IDENT} & {mask}\) >> {shift}\);"
+                ));
+                let writes = finditer(&assignment, clean, from, output);
+                let [write] = writes.as_slice() else {
+                    return None;
+                };
+                let write_span = span(write, 1);
+                let refs = finditer(&word, clean, from, end);
+                if refs
+                    .iter()
+                    .map(|site| span(site, 0).0)
+                    .ne([write_span.0, output])
+                {
+                    return None;
+                }
+                let declarations = re(&format!(
+                    r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{spelling}\b[ \t]*(?=[,;=)\[])"
+                ));
+                let run = initialized_region(clean, arm, write_span.0, output)?;
+                let (flow, offset) = arm_flow(&clean[arm.0..arm.1], lane)?;
+                if run.1 != end
+                    || declarations.search(&clean[arm.0..arm.1], 0).is_some()
+                    || !independent_arms(
+                        &part,
+                        &ranges,
+                        lane,
+                        decl.name_span.0,
+                        &word,
+                        &declarations,
+                    )
+                    || !confines_live_range(
+                        &flow,
+                        lane,
+                        offset + from - arm.0,
+                        offset + end - arm.0,
+                    )
+                {
+                    return None;
+                }
+                Some((write_span, run))
+            };
+            let red_use = span(first, 3);
+            let green_use = span(next, 2);
+            let Some(((red_write, red_run), (green_write, green_run))) =
+                prove(red, red_use.0, "0xF800", "8").zip(prove(green, green_use.0, "0x7E0", "3"))
+            else {
+                continue;
+            };
+            if !jumps_stay_in_arm(
+                clean,
+                part.opening,
+                part.end,
+                &scopes,
+                &BTreeSet::new(),
+                arm,
+                &[red_run, green_run],
+            ) {
+                continue;
+            }
+            by_pair
+                .entry((red.to_vec(), green.to_vec()))
+                .or_default()
+                .push(vec![
+                    (red_write.0, red_write.1, green.to_vec()),
+                    (red_use.0, red_use.1, green.to_vec()),
+                    (green_write.0, green_write.1, red.to_vec()),
+                    (green_use.0, green_use.1, red.to_vec()),
+                ]);
+        }
+    }
+    // The same two bindings may compete for registers in several independent arms.
+    let mut proposals = Vec::new();
+    for changes in by_pair.into_values() {
+        if changes.len() > 1 {
+            let combined: Vec<_> = changes.iter().flatten().cloned().collect();
+            proposals.push((cs(FAMILY), edit(source, &combined)));
+        }
+        for change in changes {
+            proposals.push((cs(FAMILY), edit(source, &change)));
+        }
+    }
+    proposals.truncate(8);
+    proposals
+}
+
+pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
+    use super::fmt::{list, s, text, tuple};
+    let [source, name, header] = args else {
+        return None;
+    };
+    if method != "exchange_overlay_rgb_carriers.variants" {
+        return None;
+    }
+    Some(list(
+        &variants(&text(source), &text(name), &text(header)),
+        |(family, source)| tuple(&[s(family), s(source)]),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str = r#"typedef unsigned short u16;
+typedef signed short s16;
+typedef signed int s32;
+typedef unsigned int u32;
+typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Vertex;
+extern Vertex *out;
+"#;
+
+    fn arm(index: usize) -> String {
+        format!(
+            r#"case {index}:
+{{
+if (flags != 0x60) {{
+red = ((u32) (first & 0xF800) >> 8);
+green = (u16) ((u32) (second & 0x7E0) >> 3);
+out->rg = (s16) (otherGreen + ((s32) (red << 0x10) >> 8));
+out++;
+out->rg = (s16) (green + ((s32) (otherRed << 0x10) >> 8));
+out++;
+}}
+}}
+break;
+"#
+        )
+    }
+
+    fn fixture() -> String {
+        format!(
+            "void draw(void) {{\nu16 red;\nu16 green;\nswitch (mode) {{\n{}{}\n}}\n}}\n",
+            arm(0),
+            arm(1)
+        )
+    }
+
+    fn swizzle(part: &str) -> String {
+        part.replace("red = ((", "green = ((")
+            .replace("green = (u16)", "red = (u16)")
+            .replace("red <<", "green <<")
+            .replace("(green +", "(red +")
+    }
+
+    #[test]
+    fn exchanges_the_pair_in_each_independently_initialized_arm() {
+        let input = fixture();
+        let suggestions = variants(&cs(&input), &cs("draw"), &cs(HEADER));
+        assert_eq!(suggestions.len(), 3);
+        assert_eq!(suggestions[0], (cs(FAMILY), cs(&swizzle(&input))));
+        assert_eq!(
+            suggestions[1].1,
+            cs(&input.replace(&arm(0), &swizzle(&arm(0))))
+        );
+        assert_eq!(
+            suggestions[2].1,
+            cs(&input.replace(&arm(1), &swizzle(&arm(1))))
+        );
+    }
+
+    #[test]
+    fn leaves_a_shadowed_binding_in_its_original_arm() {
+        let first_arm = arm(0).replace("{\nif", "{\nShade red;\nif");
+        let input = fixture().replace(&arm(0), &first_arm);
+        let header = cs(&format!("{HEADER}typedef signed char Shade;\n"));
+        let expected = input.replace(&arm(1), &swizzle(&arm(1)));
+        assert_eq!(
+            variants(&cs(&input), &cs("draw"), &header),
+            [(cs(FAMILY), cs(&expected))]
+        );
+    }
+
+    #[test]
+    fn rejects_a_live_value_or_a_bypassed_capture() {
+        for broken in [
+            fixture().replace("out++;\n}", "out++;\nobserve(green);\n}"),
+            fixture().replace("red = ((", "if (skip)\nred = (("),
+            fixture().replace("u16 green;", "s16 green;"),
+            fixture().replace("out++;\nout->rg", "other++;\nout->rg"),
+        ] {
+            assert!(variants(&cs(&broken), &cs("draw"), &cs(HEADER)).is_empty());
+        }
+    }
+}
