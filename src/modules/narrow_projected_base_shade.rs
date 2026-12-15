@@ -72,7 +72,7 @@ fn confines_live_range(flow: &Flow, variable: &[char], first: usize, end: usize)
 // Every spelling outside the declaring scope must belong to an arm that
 // assigns the outer carrier before reading it. A leading arm-local shadow
 // takes the name out of scope for its entire compound.
-fn independent_arms(
+pub(super) fn independent_arms(
     part: &View,
     ranges: &[(usize, usize)],
     name: &[char],
