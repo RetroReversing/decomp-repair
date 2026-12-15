@@ -14,10 +14,11 @@ type Span = (usize, usize);
 const FAMILY: &str = "reschedule_projected_rgb565_shades";
 const RED_GREEN: &str = "reorder_interleaved_rgb565_red_green";
 const ADVANCE_RED: &str = "advance_interleaved_rgb565_red";
+const GROUP_CHANNELS: &str = "group_interleaved_rgb565_channels";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, RED_GREEN, ADVANCE_RED],
+    families: &[FAMILY, RED_GREEN, ADVANCE_RED, GROUP_CHANNELS],
     needs: &["source", "name", "header"],
     order: 134,
     lanes: &["beam", "local"],
@@ -390,6 +391,31 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
         matches!(super::pattern_repairs::rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
             && clean[start..end] == source[start..end]
     };
+    let grouped = re_m(&format!(concat!(
+        r"^([ \t]*({id}) = \(u16\) \(\(u32\) \(({id}) & 0x7E0\) >> 3\);\r?\n)",
+        r"([ \t]*({id}) = \(\(u32\) \(\3 & 0xF800\) >> 8\);\r?\n)",
+        r"([ \t]*({id}) = \(({id}) & 0x1F\) \* 8;\r?\n)"
+    ), id = IDENT));
+    let grouped: Vec<_> = grouped.find_all(body).into_iter().filter_map(|hit| {
+        let (start, end) = absolute(&hit, 0, base);
+        let names = [2, 3, 5, 7, 8].map(|n| group(body, &hit, n));
+        if !complete_statements(start, end)
+            || body.contains(&'#')
+            || !plain_names(&names)
+            || names.iter().enumerate().any(|(i, &value)| {
+                names[..i].contains(&value) || !ordinary_halfword(value, start)
+            })
+        {
+            return None;
+        }
+        // Complete the earlier packed input's blue capture before
+        // starting the independent red and green captures.
+        let replacement = [6, 4, 1].into_iter().flat_map(|n| {
+            let (lo, hi) = absolute(&hit, n, base);
+            source[lo..hi].iter().copied()
+        }).collect();
+        Some((cs(GROUP_CHANNELS), edit(source, &[(start, end, replacement)])))
+    }).take(8).collect();
     for (first_mask, first_shift, second_mask, second_shift, advance) in [
         ("0xF800", 8, "0x7E0", 3, false),
         ("0x7E0", 3, "0xF800", 8, true),
@@ -444,6 +470,7 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
             }
             if out.len() >= 8 {
                 out.truncate(8);
+                out.extend(grouped);
                 return out;
             }
         }
@@ -473,6 +500,7 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
             break;
         }
     }
+    out.extend(grouped);
     out
 }
 
@@ -545,6 +573,27 @@ mod tests {
         "otherRed = ((u32) (other & 0xF800) >> 8);\n",
         "}\n",
     );
+
+    #[test]
+    fn finishes_blue_before_extracting_the_next_inputs_red_and_green() {
+        let green = "green = (u16) ((u32) (other & 0x7E0) >> 3);\n";
+        let red = "red = ((u32) (other & 0xF800) >> 8);\n";
+        let blue = "blue = (packed & 0x1F) * 8;\n";
+        let head = "void f(u16 packed, u16 other) {\nu16 red;\nu16 green;\nu16 blue;\n";
+        let code = format!("{head}{green}{red}{blue}}}");
+        let expected = format!("{head}{blue}{red}{green}}}");
+        let grouped = |source: &str| {
+            variants(&cs(source), &cs("f"), &cs(HEADER))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(GROUP_CHANNELS))
+                .map(|(_, source)| source)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(grouped(&code), vec![cs(&expected)]);
+        assert!(grouped(&code.replace("packed & 0x1F", "green & 0x1F")).is_empty());
+        assert!(grouped(&code.replace(green, &format!("if (packed)\n{green}"))).is_empty());
+        assert!(grouped(&code.replace("u16 red;", "volatile u16 red;")).is_empty());
+    }
 
     #[test]
     fn reorders_only_the_interleaved_pair() {
