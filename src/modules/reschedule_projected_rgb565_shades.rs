@@ -426,7 +426,20 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
                 (RED_GREEN, (first_start, second_end, replacement))
             };
             out.push((cs(family), edit(source, &[change])));
-            if out.len() == 8 {
+            if !advance {
+                let other_green = group(body, &hit, 1);
+                if !names.contains(&other_green)
+                    && plain_names(&[other_green])
+                    && !address_taken(body, other_green)
+                    && declared(&part, other_green, start, header) == Some((cs("u16"), vec![]))
+                {
+                    // Offer the red assignment before the preceding green from the other packed input.
+                    let replacement = [&source[first_start..first_end], &source[start..first_start]].concat();
+                    out.push((cs(RED_GREEN), edit(source, &[(start, first_end, replacement)])));
+                }
+            }
+            if out.len() >= 8 {
+                out.truncate(8);
                 return out;
             }
         }
@@ -507,11 +520,25 @@ mod tests {
     #[test]
     fn reorders_only_the_interleaved_pair() {
         let proposals = variants(&cs(INTERLEAVED), &cs("f"), &cs(HEADER));
-        let [(family, child)] = &proposals[..] else { panic!("expected one interleaved pair") };
-        assert_eq!(family, &cs(RED_GREEN));
-        let mut expected: Vec<_> = INTERLEAVED.lines().collect();
+        let [(first_family, first), (second_family, second)] = &proposals[..]
+            else { panic!("expected both interleaved schedules") };
+        assert_eq!(first_family, &cs(RED_GREEN));
+        assert_eq!(second_family, &cs(RED_GREEN));
+        let lines: Vec<_> = INTERLEAVED.lines().collect();
+        let mut expected = lines.clone();
         expected.swap(3, 4);
-        assert_eq!(string(child), expected.join("\n") + "\n");
+        assert_eq!(string(first), expected.join("\n") + "\n");
+        let mut expected = lines;
+        expected.swap(2, 3);
+        assert_eq!(string(second), expected.join("\n") + "\n");
+    }
+
+    #[test]
+    fn only_swaps_the_inner_pair_when_the_preceding_store_is_observable() {
+        let source = INTERLEAVED.replace("u16 otherGreen;", "volatile u16 otherGreen;");
+        let proposals = variants(&cs(&source), &cs("f"), &cs(HEADER));
+        assert_eq!(proposals.len(), 1);
+        assert!(string(&proposals[0].1).contains("other & 0x7E0) >> 3);\ngreen = "));
     }
 
     #[test]
