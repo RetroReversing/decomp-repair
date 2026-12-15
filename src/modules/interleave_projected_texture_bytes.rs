@@ -8,12 +8,13 @@ use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 const FAMILY: &str = "interleave_projected_texture_bytes";
+const OVERLAY: &str = "reorder_projected_overlay_uv_reads";
 const FIELD_ACCESS: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, OVERLAY],
     needs: &["source", "name", "header"],
     order: 115,
     lanes: &["beam", "local"],
@@ -69,8 +70,50 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let buffer: String = group(clean, &hit, 1).iter().collect();
         let input = group(clean, &hit, 3);
         let read = re(&format!(
-            r"[ \t]*({IDENT}) = M2C_FIELD\({buffer}, u8 \*, ([0-3])\) \* (?:0x10|16);\r?\n"
+            r"[ \t]*({IDENT}) = M2C_FIELD\({buffer}, u8 \*, ([0-7])\) \* (?:0x10|16);\r?\n"
         ));
+        // The scratch writes stay together. Only move the first coordinate
+        // read across other independent reads of the same byte record.
+        let mut at = end;
+        let mut spans = Vec::new();
+        let mut destinations = BTreeSet::new();
+        for offset in ['0', '1', '4', '2', '3', '5', '6', '7'] {
+            let Some(line) = read.match_at(clean, at) else { break };
+            let value = group(clean, &line, 1);
+            if group(clean, &line, 2) != [offset]
+                || value == group(clean, &hit, 1)
+                || value == input
+                || !destinations.insert(value.to_vec())
+                || address_taken(part.body(), value)
+                || !declared(&part, value, at, header).is_some_and(|(kind, stars)| {
+                    stars.is_empty()
+                        && matches!(kind.iter().collect::<String>().as_str(), "s16" | "u16" | "s32" | "u32")
+                        && scalar(&kind, &context, Some(&arch), &[])
+                            .is_some_and(|(bits, _)| bits >= 16)
+                })
+            {
+                break;
+            }
+            let stop = span(&line, 0).1;
+            spans.push((at, stop));
+            at = stop;
+        }
+        if spans.len() == 8
+            && re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:s8|u8|s16|u16|s32|u32)\s*;")
+                .search(&context, 0)
+                .is_none()
+            && source[start..at] == clean[start..at]
+            && !words.find_all(&clean[start..at]).iter()
+                .any(|m| macros.contains(group(&clean[start..at], m, 0)))
+        {
+            let first_end = spans[0].1;
+            let move_end = spans[3].1;
+            let replacement = [&source[first_end..move_end], &source[end..first_end]].concat();
+            out.push((cs(OVERLAY), edit(source, &[(end, move_end, replacement)])));
+            if out.len() == 8 {
+                break;
+            }
+        }
         let mut cursor = end;
         let mut offsets = BTreeSet::new();
         for _ in 0..4 {
@@ -87,7 +130,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             {
                 break;
             }
-            offsets.insert(group(clean, &line, 2)[0]);
+            let offset = group(clean, &line, 2)[0];
+            if offset > '3' {
+                break;
+            }
+            offsets.insert(offset);
             cursor = span(&line, 0).1;
         }
         let region = &clean[start..cursor];
@@ -153,6 +200,28 @@ typedef signed short s16;
         let expected = fixture(&format!("{READS}{WRITES}"));
         let result = variants(&cs(&source), &cs("draw"), &cs(HEADER));
         assert_eq!(result, vec![(cs(FAMILY), cs(&expected))]);
+    }
+
+    #[test]
+    fn reschedules_a_complete_overlay_read_run_without_moving_writes() {
+        let declarations = "s16 s2;\ns16 t2;\ns16 s3;\ns16 t3;\n";
+        let line = |name: &str, offset: u8| {
+            format!("{name} = M2C_FIELD(scratch, u8 *, {offset}) * 0x10;\n")
+        };
+        let reads = [( "s0", 0), ("t0", 1), ("s2", 4), ("s1", 2),
+                     ("t1", 3), ("t2", 5), ("s3", 6), ("t3", 7)]
+            .map(|(name, offset)| line(name, offset));
+        let make = |order: &[usize]| {
+            let text: String = order.iter().map(|&i| reads[i].as_str()).collect();
+            fixture(&format!("{WRITES}{text}"))
+                .replace("s16 s0;\n", &format!("{declarations}s16 s0;\n"))
+        };
+        let source = make(&[0, 1, 2, 3, 4, 5, 6, 7]);
+        let expected = make(&[1, 2, 3, 0, 4, 5, 6, 7]);
+        assert_eq!(variants(&cs(&source), &cs("draw"), &cs(HEADER)),
+                   vec![(cs(OVERLAY), cs(&expected))]);
+        let aliased = source.replace("s2 = M2C_FIELD", "s0 = M2C_FIELD");
+        assert!(variants(&cs(&aliased), &cs("draw"), &cs(HEADER)).is_empty());
     }
 
     #[test]
