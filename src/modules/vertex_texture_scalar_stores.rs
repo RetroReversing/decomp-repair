@@ -240,19 +240,24 @@ fn scalar_s_after_depth(
 fn scalar_s_before_color(
     source: &[char], clean: &[char], cursor: &str, start: usize, end: usize,
 ) -> Vec<(Text, Text)> {
-    let vertex = re_m(&format!(concat!(
-        r"^[ \t]*\*\(s16[ \t]*\*\)[ \t]*{p}\s*=[^;\n]+;[ \t]*\r?\n",
-        r"[ \t]*{p}->y\s*=[^;\n]+;[ \t]*\r?\n",
-        r"[ \t]*({i})\s*=[^;\n]*->z\s*;[ \t]*\r?\n",
-        r"[ \t]*({p}->s)\s*=\s*\(s16\)\s*{i}\s*;\s*",
-        r"\{{\s*s32\s+{i}\s*=[^;\n]+;\s*{p}->rg\s*=[^;\n]+;\s*\}}\s*",
-        r"\{{\s*s32\s+{i}\s*=[^;\n]+;\s*{p}->ba\s*=[^;\n]+;\s*\}}\s*",
-        r"{p}->z\s*=\s*\(s16\)\s*\([ \t]*\1[ \t]*\)\s*;\s*",
-        r"{p}->t\s*=\s*\(s16\)\s*{i}\s*;\s*{p}\+\+;"
-    ), p=cursor, i=IDENT));
+    let texture_t = format!(r"{cursor}->t\s*=\s*\(s16\)\s*{IDENT}\s*;\s*");
+    let early_t = format!(r"[ \t]*{texture_t}");
     let scalar = cs(&format!("*(s16 *)((u8 *){cursor} + 8)"));
-    finditer(&vertex, clean, start, end)
+    [("", texture_t.as_str()), (early_t.as_str(), "")]
         .into_iter()
+        .flat_map(|(before_s, after_depth)| {
+            let vertex = re_m(&format!(concat!(
+                r"^[ \t]*\*\(s16[ \t]*\*\)[ \t]*{p}\s*=[^;\n]+;[ \t]*\r?\n",
+                r"[ \t]*{p}->y\s*=[^;\n]+;[ \t]*\r?\n",
+                r"[ \t]*({i})\s*=[^;\n]*->z\s*;[ \t]*\r?\n",
+                r"{before_s}[ \t]*({p}->s)\s*=\s*\(s16\)\s*{i}\s*;\s*",
+                r"\{{\s*s32\s+{i}\s*=[^;\n]+;\s*{p}->rg\s*=[^;\n]+;\s*\}}\s*",
+                r"\{{\s*s32\s+{i}\s*=[^;\n]+;\s*{p}->ba\s*=[^;\n]+;\s*\}}\s*",
+                r"{p}->z\s*=\s*\(s16\)\s*\([ \t]*\1[ \t]*\)\s*;\s*",
+                r"{after_depth}{p}\+\+;"
+            ), p=cursor, i=IDENT, before_s=before_s, after_depth=after_depth));
+            finditer(&vertex, clean, start, end)
+        })
         .filter_map(|hit| {
             let (lo, hi) = span(&hit, 2);
             (source[lo..hi] == clean[lo..hi])
@@ -449,6 +454,27 @@ mod tests {
         ] {
             assert!(!variants(&cs(&input), &cs("f"), &[]).iter().any(|(family, _)| *family == cs(BEFORE_COLOR)));
         }
+    }
+
+    #[test]
+    fn writes_only_s_through_its_offset_after_t_and_before_color() {
+        let source = format!(
+            "typedef signed short s16;\ntypedef unsigned short u16;\ntypedef unsigned char u8;\n{DECLARATIONS}\nvoid f(void) {{\n*(s16 *)cursor = p->x;\ncursor->y = p->y;\ndepth = -p->z;\ncursor->t = (s16) textureT;\ncursor->s = (s16) textureS;\n{{\ns32 red = c;\ncursor->rg = red + g;\n}}\n{{\ns32 blue = d;\ncursor->ba = blue + a;\n}}\ncursor->z = (s16) (depth);\ncursor++;\n}}"
+        );
+        let proposals = |input: &str| {
+            variants(&cs(input), &cs("f"), &[])
+                .into_iter()
+                .filter(|(family, _)| *family == cs(BEFORE_COLOR))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(proposals(&source), vec![(cs(BEFORE_COLOR), cs(&source.replace(
+            "cursor->s = (s16) textureS;",
+            "*(s16 *)((u8 *)cursor + 8) = (s16) textureS;",
+        )))]);
+        assert!(proposals(&source.replace(
+            "cursor++;",
+            "cursor->t = (s16) textureT;\ncursor++;",
+        )).is_empty());
     }
 
     const VERTEX: &str = concat!(
