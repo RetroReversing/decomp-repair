@@ -1,0 +1,207 @@
+//! Keep the word countdown and narrow its comparison after a guarded signed-halfword load.
+use super::integer_abi::scalar;
+use super::integer_repair_support::{address_taken, edit, view, IDENT};
+use super::narrow_store_repairs::declared;
+use super::pattern_repairs::{close, contains, group, re, re_m, rstrip, span};
+use super::{cs, RustRepairMeta};
+
+const FAMILY: &str = "narrow_guarded_halfword_countdown";
+const FIELD: &str =
+    "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
+type Text = Vec<char>;
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header"],
+    order: 130,
+    lanes: &["beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !contains(source, "M2C_FIELD") || !contains(source, " - 1;") {
+        return vec![];
+    }
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let context = [&clean[..part.opening], &['\n'], &super::csource::blank(header)].concat();
+    let arch = cs("mips");
+    if contains(&context, "##")
+        || re_m(r"^[ \t]*#[ \t]*(?:include|undef)\b").search(&context, 0).is_some()
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:s8|s16|s32|u32)\s*;")
+            .search(&context, 0).is_some()
+        || [("s8", (8, true)), ("s16", (16, true)), ("s32", (32, true)), ("u32", (32, false))]
+            .into_iter().any(|(name, layout)| scalar(&cs(name), &context, Some(&arch), &[]) != Some(layout))
+    {
+        return vec![];
+    }
+    let define = re_m(&format!(
+        r"^[ \t]*#[ \t]*define[ \t]+({IDENT})(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*"
+    ));
+    let definitions = define.find_all(&context);
+    let fields: Vec<_> = definitions.iter().filter(|m| group(&context, m, 1) == cs("M2C_FIELD")).collect();
+    let hidden_transfer = re(r"\b(?:continue|goto|case|default|asm|__asm|__asm__)\b");
+    if fields.len() != 1
+        || group(&context, fields[0], 0) != cs(FIELD)
+        || definitions.iter().any(|m| hidden_transfer.search(group(&context, m, 0), 0).is_some())
+    {
+        return vec![];
+    }
+
+    let head = re_m(&format!(concat!(
+        r"^[ \t]*({id}) = \(u32\)\(M2C_FIELD\({id}, s16 \*, (?:[0-9]+|0x[0-9A-Fa-f]+)\)\);\r?\n",
+        r"(?:[ \t]*{id}[ \t]+(?:\+=|=)[ \t]+[^;{{}}\r\n]+;\r?\n){{0,6}}?",
+        r"[ \t]*if \(\1 > 0\) \{{\r?\n[ \t]*do \{{"
+    ), id = IDENT));
+    let transfer = re(r"\b(?:continue|case|default|asm|__asm|__asm__)\b");
+    let label = re_m(&format!(r"^[ \t]*({IDENT})[ \t]*:"));
+    let body = part.body();
+    if re(r"\bgoto\s*\*|&&\s*[A-Za-z_]\w*\s*[,;]")
+        .search(body, 0).is_some()
+    {
+        return vec![];
+    }
+    let base = part.opening + 1;
+    let mut out = Vec::new();
+    for entry in head.find_all(body) {
+        let (start, open_end) = span(&entry, 0);
+        let start = base + start;
+        let open = base + open_end - 1;
+        let counter = group(body, &entry, 1);
+        let count_name: String = counter.iter().collect();
+        let count_word = re(&format!(r"\b{count_name}\b"));
+        let Some(end) = close(clean, open, '{', '}') else { continue };
+        let after_init = clean[start..open].iter().position(|&c| c == '\n').map(|i| start + i + 1);
+        let Some(after_init) = after_init else { continue };
+        if !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+            || count_word.find_all(&clean[after_init..open]).len() != 1
+        {
+            continue;
+        }
+        let tail = re_m(&format!(concat!(
+            r"^[ \t]*({id}) = {count} - 1;\r?\n",
+            r"(?:[ \t]*{id} \+= (?:[0-9]+|0x[0-9A-Fa-f]+);\r?\n)?",
+            r"[ \t]*{count} = \1;\r?\n[ \t]*\}} while \((\1) > 0\);"
+        ), id = IDENT, count = count_name));
+        let region = &clean[open + 1..part.end];
+        let Some(step) = tail.search(region, 0) else { continue };
+        let (tail_start, tail_end) = span(&step, 0);
+        let (test_start, _) = span(&step, 2);
+        let tail_start = open + 1 + tail_start;
+        let tail_end = open + 1 + tail_end;
+        let test_start = open + 1 + test_start;
+        if test_start <= end || tail_start >= end || tail_end >= part.end
+            || clean[tail_start..test_start].iter().position(|&token| token == '}')
+                .map(|offset| tail_start + offset + 1) != Some(end)
+            || transfer.search(&clean[open + 1..end], 0).is_some()
+            || count_word.search(&clean[open + 1..tail_start], 0).is_some()
+            || count_word.find_all(&clean[tail_start..tail_end]).len() != 2
+            || clean[tail_start..tail_end] != source[tail_start..tail_end]
+        {
+            continue;
+        }
+        let loop_body = &clean[open + 1..end];
+        if label.find_all(loop_body).iter().any(|hit| {
+            let target: String = group(loop_body, hit, 1).iter().collect();
+            let jump = re(&format!(r"\bgoto\s+{target}\s*;"));
+            let name = re(&format!(r"\b{target}\b"));
+            jump.search(loop_body, 0).is_none()
+                || name.search(&clean[part.opening + 1..open], 0).is_some()
+                || name.search(&clean[end..part.end], 0).is_some()
+                || definitions.iter().any(|def| name.search(group(&context, def, 0), 0).is_some())
+        }) {
+            continue;
+        }
+        // The entry guard bounds the count to 1..32767. Each back edge reaches this one decrement.
+        let temporary = group(region, &step, 1);
+        let temporary_name: String = temporary.iter().collect();
+        let temporary_word = re(&format!(r"\b{temporary_name}\b"));
+        if temporary == counter
+            || temporary_word.find_all(&clean[tail_start..tail_end]).len() != 3
+            || temporary_word.search(&clean[open + 1..tail_start], 0).is_some()
+            || [counter, temporary].iter().any(|value| address_taken(body, value))
+            || declared(&part, counter, start, header) != Some((cs("s32"), vec![]))
+            || declared(&part, temporary, tail_start, header) != Some((cs("s32"), vec![]))
+            || definitions.iter().any(|m| {
+                let text = group(&context, m, 0);
+                count_word.search(text, 0).is_some()
+                    || temporary_word.search(text, 0).is_some()
+                    || group(&context, m, 1) == cs("s16")
+            })
+        {
+            continue;
+        }
+        out.push((cs(FAMILY), edit(source, &[(test_start, test_start, cs("(s16) "))])));
+        if out.len() == 12 {
+            break;
+        }
+    }
+    out
+}
+
+pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
+    use super::fmt::{list, s, text, tuple};
+    let [source, name, header] = args else { return None };
+    if method != "narrow_guarded_halfword_countdown.variants" {
+        return None;
+    }
+    Some(list(&variants(&text(source), &text(name), &text(header)),
+        |(family, code)| tuple(&[s(family), s(code)])))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TYPES: &str = "typedef signed char s8; typedef short s16; typedef int s32; typedef unsigned int u32;";
+    const SAMPLE: &str = concat!(
+        "void f(s8 *cursor) {\ns32 remaining;\ns32 next;\n",
+        "remaining = (u32)(M2C_FIELD(cursor, s16 *, 2));\n",
+        "cursor += 4;\nif (remaining > 0) {\ndo {\nread(cursor);\n",
+        "cursor += 16;\nnext = remaining - 1;\nremaining = next;\n",
+        "} while (next > 0);\n}\n}\n",
+    );
+
+    fn proposals(source: &str) -> Vec<(Text, Text)> {
+        variants(&cs(source), &cs("f"), &cs(&format!("{TYPES}\n{FIELD}")))
+    }
+
+    #[test]
+    fn narrows_only_the_test_of_the_bounded_decrement() {
+        let output = proposals(SAMPLE);
+        assert_eq!(output, vec![(cs(FAMILY), cs(&SAMPLE.replace("while (next", "while ((s16) next")))]);
+    }
+
+    #[test]
+    fn allows_an_internal_jump_and_rejects_entry_from_outside() {
+        let inner = SAMPLE.replace("read(cursor);", "if (ready()) { goto update; }\nread(cursor);\nupdate:");
+        assert_eq!(proposals(&inner).len(), 1);
+        let outside = inner.replace("cursor += 4;", "if (ready()) { goto update; }\ncursor += 4;");
+        assert!(proposals(&outside).is_empty());
+    }
+
+    #[test]
+    fn rejects_a_macro_that_hides_a_back_edge() {
+        let source = SAMPLE.replace("read(cursor);", "CHECK();");
+        let header = format!("{TYPES}\n{FIELD}\n#define CHECK() continue");
+        assert!(variants(&cs(&source), &cs("f"), &cs(&header)).is_empty());
+    }
+
+    #[test]
+    fn requires_a_signed_halfword_and_a_single_guarded_back_edge() {
+        for source in [
+            SAMPLE.replace("s16 *", "u16 *"),
+            SAMPLE.replace("remaining > 0", "remaining >= 0"),
+            SAMPLE.replace("read(cursor);", "if (ready()) { continue; }"),
+            SAMPLE.replace("read(cursor);", "ready: read(cursor);"),
+            SAMPLE.replace("read(cursor);", "remaining += 12;"),
+            SAMPLE.replace("read(cursor);", "read(&next);"),
+            SAMPLE.replace("cursor += 4;", "remaining += 0x10000;"),
+        ] {
+            assert!(proposals(&source).is_empty(), "{source}");
+        }
+    }
+}
