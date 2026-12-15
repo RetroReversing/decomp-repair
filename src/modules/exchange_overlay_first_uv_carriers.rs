@@ -1,4 +1,4 @@
-//! Exchange two initialized halfwords for the first UV pair in an overlay.
+//! Exchange initialized texture halfwords within an overlay draw.
 use super::c_scan::enclosing_block;
 use super::case_temporary_repairs::depth_at;
 use super::integer_abi::scalar;
@@ -86,11 +86,21 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let locals = locals_for(&part);
     let gate = re_m(&format!(r"^[ \t]*if \({IDENT} != 0x60\) (\{{)"));
     let load = re_m(&format!(
-        r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([01])\) \* 0x10;"
+        r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([013])\) \* 0x10;"
     ));
     let store = re_m(&format!(
         concat!(
             r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\)({i}) \+ 8\) = ({i});\r?\n",
+            r"[ \t]*\1->t = ({i});"
+        ),
+        i = IDENT,
+    ));
+    let consecutive_t = re_m(&format!(
+        concat!(
+            r"^[ \t]*({i})->t = ({i});\r?\n",
+            r"(?:(?![ \t]*\1(?:\+\+;|->t = ))[^\r\n]+\r?\n){{0,16}}",
+            r"[ \t]*\1\+\+;\r?\n",
+            r"(?:(?![ \t]*\1(?:\+\+;|->t = ))[^\r\n]+\r?\n){{0,16}}",
             r"[ \t]*\1->t = ({i});"
         ),
         i = IDENT,
@@ -102,145 +112,160 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         };
         let loads = finditer(&load, clean, from, end);
-        let [first, second] = loads.as_slice() else {
-            continue;
+        let at = |byte| {
+            let mut matches = loads.iter().filter(|hit| group(clean, hit, 3) == [byte]);
+            let first = matches.next()?;
+            matches.next().is_none().then_some(first)
         };
-        let (s, t) = if group(clean, first, 3) == ['0'] {
-            (first, second)
-        } else {
-            (second, first)
-        };
-        let s_name = group(clean, s, 1);
-        let t_name = group(clean, t, 1);
-        let buffer = group(clean, s, 2);
-        if s_name == t_name
-            || buffer != group(clean, t, 2)
-            || group(clean, t, 3) != ['1']
-            || group(clean, s, 3) != ['0']
-        {
-            continue;
-        }
-        let Some((s_decl, t_outer)) = locals
-            .iter()
-            .find(|d| d.name(&part) == s_name)
-            .zip(locals.iter().find(|d| d.name(&part) == t_name))
-        else {
-            continue;
-        };
-        let s_local =
-            enclosing_block(clean, s_decl.start as isize, arm.0 as isize) == Some(from as isize);
-        let s_outer = depth_at(clean, part.opening + 1, s_decl.start) == 0 && s_decl.end < arm.2;
-        if s_decl.type_(&part) != cs("s16")
-            || t_outer.type_(&part) != cs("s16")
-            || (!s_local && !s_outer)
-            || depth_at(clean, part.opening + 1, t_outer.start) != 0
-            || t_outer.end >= arm.2
-            || s_decl.end >= span(s, 0).0
-        {
-            continue;
-        }
-        let pairs = finditer(&store, clean, span(second, 0).1, end);
-        let Some(pair) = pairs
-            .iter()
-            .find(|m| group(clean, m, 2) == s_name && group(clean, m, 3) == t_name)
-        else {
-            continue;
-        };
-        let cursor = group(clean, pair, 1);
-        if !cursors.contains(&spelling(cursor)) {
-            continue;
-        }
-        let s_word = re(&format!(r"\b{}\b", spelling(s_name)));
-        let t_word = re(&format!(r"\b{}\b", spelling(t_name)));
-        let blocked = [s_name, t_name, buffer, cursor].into_iter().any(|name| {
-            let token = re(&format!(r"\b{}\b", spelling(name)));
-            definitions
-                .iter()
-                .any(|hit| token.search(group(&context, hit, 0), 0).is_some())
-        });
-        let s_refs = [span(s, 1), span(pair, 2)];
-        let t_refs = [span(t, 1), span(pair, 3)];
-        let declarations = |name: &[char]| {
-            let spelling = spelling(name);
-            re(&format!(
-                r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{spelling}\b[ \t]*(?=[,;=)\[])"
-            ))
-        };
-        let Some(ranges) = close(clean, arm.2, '{', '}').and_then(|stop| arms(clean, arm.2, stop))
-        else {
-            continue;
-        };
-        let Some((s_run, t_run)) = initialized_region(clean, arm, s_refs[0].0, s_refs[1].0)
-            .zip(initialized_region(clean, arm, t_refs[0].0, t_refs[1].0))
-        else {
-            continue;
-        };
-        if blocked
-            || s_run.1 != end
-            || t_run.1 != end
-            || (s_local && s_word.find_all(part.body()).len() != 3)
-            || (s_local
-                && finditer(&t_word, clean, arm.0, arm.1)
-                    .iter()
-                    .map(|m| span(m, 0))
-                    .ne(t_refs))
-            || (s_outer
-                && finditer(&s_word, clean, from, end)
-                    .iter()
-                    .map(|m| span(m, 0))
-                    .ne(s_refs))
-            || (s_outer
-                && finditer(&t_word, clean, from, end)
-                    .iter()
-                    .map(|m| span(m, 0))
-                    .ne(t_refs))
-            || !jumps_stay_in_arm(
-                clean,
-                part.opening,
-                part.end,
-                &scopes,
-                &BTreeSet::new(),
-                arm,
-                &[s_run, t_run],
-            )
-            || !independent_arms(
-                &part,
-                &ranges,
-                t_name,
-                t_outer.name_span.0,
-                &t_word,
-                &declarations(t_name),
-            )
-        {
-            continue;
-        }
-        if s_outer {
-            if !independent_arms(
-                &part,
-                &ranges,
-                s_name,
-                s_decl.name_span.0,
-                &s_word,
-                &declarations(s_name),
-            ) || [s_name, t_name].into_iter().any(|name| {
-                !arm_flow(&clean[arm.0..arm.1], name).is_some_and(|(flow, offset)| {
-                    confines_live_range(&flow, name, offset + from - arm.0, offset + end - arm.0)
-                })
-            }) {
+        for (first_byte, second_byte, output) in [('0', '1', &store), ('1', '3', &consecutive_t)] {
+            let Some((first, second)) = at(first_byte).zip(at(second_byte)) else {
+                continue;
+            };
+            let first_name = group(clean, first, 1);
+            let second_name = group(clean, second, 1);
+            let buffer = group(clean, first, 2);
+            if first_name == second_name || buffer != group(clean, second, 2) {
                 continue;
             }
-        }
-        let changes: Vec<_> = s_refs
-            .into_iter()
-            .map(|(a, b)| (a, b, t_name.to_vec()))
-            .chain(t_refs.into_iter().map(|(a, b)| (a, b, s_name.to_vec())))
-            .collect();
-        proposals.push((
-            cs(if s_outer { SHARED } else { FAMILY }),
-            edit(source, &changes),
-        ));
-        if proposals.len() == 6 {
-            return proposals;
+            let Some((first_decl, second_decl)) = locals
+                .iter()
+                .find(|d| d.name(&part) == first_name)
+                .zip(locals.iter().find(|d| d.name(&part) == second_name))
+            else {
+                continue;
+            };
+            let first_local = enclosing_block(clean, first_decl.start as isize, arm.0 as isize)
+                == Some(from as isize);
+            let first_shared =
+                depth_at(clean, part.opening + 1, first_decl.start) == 0 && first_decl.end < arm.2;
+            if first_decl.type_(&part) != cs("s16")
+                || second_decl.type_(&part) != cs("s16")
+                || (!first_local && !first_shared)
+                || (first_byte == '1' && !first_shared)
+                || depth_at(clean, part.opening + 1, second_decl.start) != 0
+                || second_decl.end >= arm.2
+                || first_decl.end >= span(first, 0).0
+            {
+                continue;
+            }
+            let after_loads = span(first, 0).1.max(span(second, 0).1);
+            let pairs = finditer(output, clean, after_loads, end);
+            let Some(pair) = pairs
+                .iter()
+                .find(|m| group(clean, m, 2) == first_name && group(clean, m, 3) == second_name)
+            else {
+                continue;
+            };
+            let cursor = group(clean, pair, 1);
+            if !cursors.contains(&spelling(cursor)) {
+                continue;
+            }
+            let first_word = re(&format!(r"\b{}\b", spelling(first_name)));
+            let second_word = re(&format!(r"\b{}\b", spelling(second_name)));
+            let blocked = [first_name, second_name, buffer, cursor]
+                .into_iter()
+                .any(|name| {
+                    let token = re(&format!(r"\b{}\b", spelling(name)));
+                    definitions
+                        .iter()
+                        .any(|hit| token.search(group(&context, hit, 0), 0).is_some())
+                });
+            let first_refs = [span(first, 1), span(pair, 2)];
+            let second_refs = [span(second, 1), span(pair, 3)];
+            let declarations = |name: &[char]| {
+                let spelling = spelling(name);
+                re(&format!(
+                    r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{spelling}\b[ \t]*(?=[,;=)\[])"
+                ))
+            };
+            let Some(ranges) =
+                close(clean, arm.2, '{', '}').and_then(|stop| arms(clean, arm.2, stop))
+            else {
+                continue;
+            };
+            let Some((first_run, second_run)) =
+                initialized_region(clean, arm, first_refs[0].0, first_refs[1].0).zip(
+                    initialized_region(clean, arm, second_refs[0].0, second_refs[1].0),
+                )
+            else {
+                continue;
+            };
+            if blocked
+                || first_run.1 != end
+                || second_run.1 != end
+                || (first_local && first_word.find_all(part.body()).len() != 3)
+                || (first_local
+                    && finditer(&second_word, clean, arm.0, arm.1)
+                        .iter()
+                        .map(|m| span(m, 0))
+                        .ne(second_refs))
+                || (first_shared
+                    && finditer(&first_word, clean, from, end)
+                        .iter()
+                        .map(|m| span(m, 0))
+                        .ne(first_refs))
+                || (first_shared
+                    && finditer(&second_word, clean, from, end)
+                        .iter()
+                        .map(|m| span(m, 0))
+                        .ne(second_refs))
+                || !jumps_stay_in_arm(
+                    clean,
+                    part.opening,
+                    part.end,
+                    &scopes,
+                    &BTreeSet::new(),
+                    arm,
+                    &[first_run, second_run],
+                )
+                || !independent_arms(
+                    &part,
+                    &ranges,
+                    second_name,
+                    second_decl.name_span.0,
+                    &second_word,
+                    &declarations(second_name),
+                )
+            {
+                continue;
+            }
+            if first_shared {
+                if !independent_arms(
+                    &part,
+                    &ranges,
+                    first_name,
+                    first_decl.name_span.0,
+                    &first_word,
+                    &declarations(first_name),
+                ) || [first_name, second_name].into_iter().any(|name| {
+                    !arm_flow(&clean[arm.0..arm.1], name).is_some_and(|(flow, offset)| {
+                        confines_live_range(
+                            &flow,
+                            name,
+                            offset + from - arm.0,
+                            offset + end - arm.0,
+                        )
+                    })
+                }) {
+                    continue;
+                }
+            }
+            let changes: Vec<_> = first_refs
+                .into_iter()
+                .map(|(a, b)| (a, b, second_name.to_vec()))
+                .chain(
+                    second_refs
+                        .into_iter()
+                        .map(|(a, b)| (a, b, first_name.to_vec())),
+                )
+                .collect();
+            proposals.push((
+                cs(if first_shared { SHARED } else { FAMILY }),
+                edit(source, &changes),
+            ));
+            if proposals.len() == 6 {
+                return proposals;
+            }
         }
     }
     proposals
@@ -348,6 +373,39 @@ break;
             );
             assert!(variants(&cs(&later_read), &cs("draw"), &cs(HEADER)).is_empty());
         }
+    }
+
+    #[test]
+    fn exchanges_t_across_consecutive_vertices() {
+        let source = SAMPLE
+            .replace("s16 t_coord;", "s16 t_coord;\ns16 next_t;")
+            .replace(
+                "s = M2C_FIELD",
+                "next_t = M2C_FIELD(texture, u8 *, 3) * 0x10;\ns = M2C_FIELD",
+            )
+            .replace(
+                "out->t = t_coord;\nout++;",
+                "out->t = t_coord;\nout++;\nout->z = 0;\nout->t = next_t;\nout++;",
+            );
+        let expected = source
+            .replace(
+                "t_coord = M2C_FIELD(texture, u8 *, 1)",
+                "next_t = M2C_FIELD(texture, u8 *, 1)",
+            )
+            .replace(
+                "next_t = M2C_FIELD(texture, u8 *, 3)",
+                "t_coord = M2C_FIELD(texture, u8 *, 3)",
+            )
+            .replace(
+                "out->t = t_coord;\nout++;\nout->z = 0;\nout->t = next_t;",
+                "out->t = next_t;\nout++;\nout->z = 0;\nout->t = t_coord;",
+            );
+        let proposals = variants(&cs(&source), &cs("draw"), &cs(HEADER));
+        assert!(proposals.contains(&(cs(SHARED), cs(&expected))));
+        let separated = source.replace("out++;\nout->z = 0;", "out++;\n    out++;\nout->z = 0;");
+        assert!(variants(&cs(&separated), &cs("draw"), &cs(HEADER))
+            .iter()
+            .all(|(family, _)| *family != cs(SHARED)));
     }
 
     #[test]
