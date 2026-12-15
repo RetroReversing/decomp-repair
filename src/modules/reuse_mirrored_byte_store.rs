@@ -96,6 +96,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let case = re(r"\b(?:case\s+[^;{}:]+|default)\s*:");
     let mut output = Vec::new();
     let mut by_run = Vec::new();
+    let mut byte_first_reads = Vec::new();
     let mut per_arm = Vec::new();
     let mut literal_orders = Vec::new();
     let mut scalar_orders = Vec::new();
@@ -121,6 +122,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .is_none();
     let compatible_wide_type =
         super::integer_abi::scalar(&cs("u32"), &context, Some(&arch), &[]) == Some((32, false));
+    let plain_wide_type = compatible_wide_type
+        && re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bu32\s*;")
+            .search(&context, 0)
+            .is_none();
 
     let macro_name = re(&format!(r"^\s*#\s*define\s+({IDENT})"));
     let macros: BTreeSet<_> = macro_definitions.iter().filter_map(|definition| {
@@ -433,7 +438,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 }
                 continue;
             }
-            if !byte_writes.is_empty() && scalar_orders.len() < 8 {
+            if !byte_writes.is_empty()
+                && (scalar_orders.len() < 8 || byte_first_reads.len() < 8)
+            {
                 let already_byte_first = |from, to| {
                     byte_writes.iter().find(|m| {
                         let (lo, hi) = span(m, 0);
@@ -448,7 +455,62 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     .or_else(|| literal_pair(first, then_prefix).map(|(_, value)| value));
                 let else_value = else_byte.as_ref().map(|(_, value)| *value)
                     .or_else(|| literal_pair(second, else_prefix).map(|(_, value)| value));
-                if then_value.is_some() && then_value == else_value
+                if let (Some((left, initial)), Some((right, alternative))) =
+                    (&then_byte, &else_byte)
+                {
+                    if initial == alternative && private_mirror && plain_wide_type
+                        && byte_first_reads.len() < 8
+                    {
+                        if let Some(read) = sink.search(&clean[join..end - 1], 0) {
+                            let (lo, hi) = span(&read, 1);
+                            let read_end = join + span(&read, 0).1;
+                            let left_end = span(left, 0).1;
+                            let right_end = span(right, 0).1;
+                            // Internal jumps may bypass packet setup, but each
+                            // incoming jump must stay within its initialized arm.
+                            let regions = [left_end..then_end, right_end..join, join..read_end];
+                            let no_bypass = finditer(&labels, clean, first, read_end)
+                                .iter()
+                                .all(|label| {
+                                    let at = span(label, 0).0;
+                                    jumps.iter().all(|jump| {
+                                        group(clean, jump, 1) != group(clean, label, 1)
+                                            || regions.iter().any(|region| {
+                                                region.contains(&at)
+                                                    && region.contains(&span(jump, 0).0)
+                                            })
+                                    })
+                                });
+                            let no_intervening_use = [
+                                first..span(left, 0).0,
+                                left_end..then_end,
+                                second..span(right, 0).0,
+                                right_end..join,
+                                join..join + lo,
+                                join + hi..read_end,
+                            ]
+                            .iter()
+                            .all(|range| {
+                                let region = &clean[range.clone()];
+                                local_word.search(region, 0).is_none()
+                                    && owner_word.search(region, 0).is_none()
+                            });
+                            if no_bypass
+                                && no_intervening_use
+                                && case.search(&clean[first..read_end], 0).is_none()
+                                && identifier.find_all(&clean[start..read_end]).iter().all(|token| {
+                                    !macros.contains(&text(group(&clean[start..read_end], token, 0)))
+                                })
+                            {
+                                let child = edit(source, &[(join + lo, join + hi, cs(&member))]);
+                                if !byte_first_reads.iter().any(|(_, earlier)| *earlier == child) {
+                                    byte_first_reads.push((cs(FAMILY), child));
+                                }
+                            }
+                        }
+                    }
+                }
+                if scalar_orders.len() < 8 && then_value.is_some() && then_value == else_value
                     && finditer(&output_vertex, clean, join, end - 1).len() >= 4
                 {
                     for (site, _) in [then_byte, else_byte].into_iter().flatten() {
@@ -653,6 +715,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             output.push((cs(FAMILY), child));
         }
     }
+    output.extend(byte_first_reads);
     output.extend(literal_orders.into_iter().take(8));
     output.extend(scalar_orders);
     output.extend(widened_scalars.into_iter().take(4));
@@ -735,6 +798,48 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_a_byte_first_mirror_before_the_overlay_changes_it() {
+        let code = "void draw(int mode) {
+u32 alpha;
+struct { u8 low; } saved;
+if (mode == 1) {
+saved.low = 0x98;
+alpha = saved.low;
+if (publish()) {
+goto render;
+}
+render:
+publish();
+} else {
+saved.low = 0x98;
+alpha = saved.low;
+publish();
+}
+vertex->ba = (s16) (alpha + blue);
+alpha = fog();
+saved.low = alpha;
+vertex->ba = (s16) (alpha + overlay);
+}";
+        let types = cs("typedef unsigned char u8; typedef signed short s16; typedef unsigned int u32;");
+        let children = |source: &str| {
+            variants(&cs(source), &cs("draw"), &types)
+                .into_iter()
+                .filter(|(family, _)| *family == cs(FAMILY))
+                .map(|(_, child)| child)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(children(code), vec![cs(&code.replace("alpha + blue", "saved.low + blue"))]);
+        for invalid in [
+            code.replacen("0x98", "0x80", 1),
+            code.replace("vertex->ba = (s16) (alpha + blue);",
+                "saved.low = fog();\nvertex->ba = (s16) (alpha + blue);"),
+            code.replace("if (mode == 1)", "if (publish()) goto render;\nif (mode == 1)"),
+        ] {
+            assert!(children(&invalid).is_empty());
+        }
+    }
 
     #[test]
     fn stages_the_same_private_mirror_in_both_peer_arms() {
