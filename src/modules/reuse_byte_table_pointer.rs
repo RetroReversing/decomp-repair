@@ -1,17 +1,18 @@
 //! Reuse the byte-table pointer across four straight-line lookups in
 //! sibling blocks, keeping the first load with the first sample.
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, view, View, IDENT};
+use super::integer_repair_support::{address_taken, edit, view, View, IDENT};
 use super::loop_storage_shapes::fresh;
-use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
 
 const FAMILY: &str = "reuse_byte_table_pointer";
+const SINK_MIRRORS: &str = "share_byte_table_and_sink_mirrors";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, SINK_MIRRORS],
     needs: &["source", "name", "header"],
     order: 127,
     lanes: &["beam", "local"],
@@ -43,6 +44,129 @@ fn declaration_end(part: &View, block: usize) -> Option<(usize, String)> {
         end = next;
     }
     Some((end, group(clean, head, 1).iter().collect()))
+}
+
+struct Mirror {
+    line: (usize, usize),
+    original: (usize, usize),
+    scalar: String,
+    member: String,
+    owner: String,
+    field: String,
+}
+
+fn mirror_after(clean: &[char], after: usize) -> Option<Mirror> {
+    let copy = re(&format!(
+        r"^[ \t]*(({IDENT})\.({IDENT})) = ({IDENT});\r?\n"
+    ));
+    let m = copy.match_at(&clean[after..], 0)?;
+    let spelling = |n| group(&clean[after..], &m, n).iter().collect::<String>();
+    let scalar = spelling(4);
+    let start = clean[..after - 1].iter().rposition(|&c| c == '\n')? + 1;
+    let sampled = re(&format!(r"^[ \t]*({scalar}) = "));
+    let assignment = sampled.match_at(&clean[start..after], 0)?;
+    let (lo, hi) = span(&assignment, 1);
+    Some(Mirror {
+        line: (after, after + span(&m, 0).1),
+        original: (start + lo, start + hi),
+        scalar,
+        member: spelling(1),
+        owner: spelling(2),
+        field: spelling(3),
+    })
+}
+
+fn local_binding(part: &View, declaration: &str, name: &str, context: &[char]) -> bool {
+    let name_text = cs(name);
+    let found = finditer(&re_m(declaration), &part.clean, part.opening + 1, part.end);
+    let [decl] = found.as_slice() else { return false };
+    enclosing(part, span(decl, 0).0) == Some(part.opening)
+        && !address_taken(part.body(), &name_text)
+        && !super::loaded_byte_repairs::complex_declarator(part.body(), &name_text)
+        && re_m(&format!(
+            r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b{name}\b"
+        )).search(context, 0).is_none()
+}
+
+fn mirrored_run(
+    part: &View,
+    context: &[char],
+    run: &[Vec<Option<usize>>],
+    branch: usize,
+    mirrors: [Mirror; 2],
+    table: &str,
+) -> Option<Vec<Edit>> {
+    let clean = &part.clean;
+    let branch_end = close(clean, branch, '{', '}')?;
+    let last = &run[3];
+    let last_open = enclosing(part, span(last, 0).0)?;
+    let close_sample = close(clean, last_open, '{', '}')?;
+    let newline = re(r"^[ \t]*\r?\n").match_at(&clean[close_sample..branch_end], 0)?;
+    let sink = close_sample + span(&newline, 0).1;
+    if !clean[sink..branch_end - 1].iter().all(|ch| ch.is_whitespace()) {
+        return None;
+    }
+    let pointer = group(clean, &run[0], 3);
+    let pointer_name: String = pointer.iter().collect();
+    let word = re(&format!(r"\b{pointer_name}\b"));
+    if run.iter().any(|sample| group(clean, sample, 3) != pointer)
+        || word.find_all(&clean[branch..branch_end]).len() != 8
+    {
+        return None;
+    }
+    let arch = cs("mips");
+    if [("s16", (16, true)), ("u32", (32, false))].into_iter().any(|(ty, layout)| {
+        scalar(&cs(ty), context, Some(&arch), &[]) != Some(layout)
+            || re(&format!(r"\btypedef\b[^;{{}}]*\bvolatile\b[^;{{}}]*\b{ty}\s*;"))
+                .search(context, 0).is_some()
+    }) {
+        return None;
+    }
+    let first = span(&run[0], 0).0;
+    let sample_text = &clean[first..sink];
+    let identity: BTreeSet<_> = mirrors.iter()
+        .flat_map(|mirror| [&mirror.scalar, &mirror.owner])
+        .collect();
+    if identity.len() != 4 {
+        return None;
+    }
+    for mirror in &mirrors {
+        let Mirror { scalar, owner, field, .. } = mirror;
+        let scalar_decl = format!(r"^[ \t]*(?:u32|s16) {scalar}[ \t]*;");
+        let owner_decl =
+            format!(r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{owner}\s*;");
+        if !local_binding(part, &scalar_decl, scalar, context)
+            || !local_binding(part, &owner_decl, owner, context)
+            || super::loaded_byte_repairs::declarators(part.body(), &cs(scalar)).len() != 1
+            || re(&format!(r"\}}\s*{owner}\b\s*(?=[;=,)]|\[)"))
+                .find_all(part.body()).len() != 1
+            || re(&format!(r"\b{scalar}\b")).find_all(sample_text).len() != 2
+            || re(&format!(r"\b{owner}\b")).find_all(sample_text).len() != 1
+        {
+            return None;
+        }
+    }
+    let insert = branch + clean[branch..].iter().position(|&ch| ch == '\n')? + 1;
+    let indent: String = clean[insert..].iter().take_while(|&&ch| ch == ' ' || ch == '\t').collect();
+    let line_end = if clean[insert - 2] == '\r' { "\r\n" } else { "\n" };
+    let first_index = span(&run[0], 5).1;
+    let sample_indent: String = group(clean, &run[0], 2).iter().collect();
+    let mut edits = vec![
+        (insert, insert, cs(&format!("{indent}u8 *{pointer_name};{line_end}"))),
+        (first_index, first_index, cs(&format!("{sample_indent}{pointer_name} = (u8 *){table};{line_end}"))),
+    ];
+    for sample in run {
+        let (lo, hi) = span(sample, 1);
+        edits.push((lo, hi, vec![]));
+    }
+    let mut copies = String::new();
+    for mirror in mirrors {
+        edits.push((mirror.original.0, mirror.original.1, cs(&mirror.member)));
+        edits.push((mirror.line.0, mirror.line.1, vec![]));
+        copies.push_str(&format!("{indent}{} = {};{line_end}", mirror.scalar, mirror.member));
+    }
+    edits.push((sink, sink, cs(&copies)));
+    Some(edits)
 }
 
 pub fn variants(
@@ -98,6 +222,7 @@ pub fn variants(
         .collect();
     let samples = finditer(&pattern, clean, part.opening + 1, part.end);
     let mut groups = Vec::new();
+    let mut mirrors = Vec::new();
     let mut parents = BTreeSet::new();
     for run in samples.windows(4) {
         let first = &run[0];
@@ -109,14 +234,13 @@ pub fn variants(
         let Some(parent) = enclosing(&part, branch) else {
             continue;
         };
-        let Some((insert, indent)) = declaration_end(&part, parent) else {
-            continue;
-        };
+        let paired = mirror_after(clean, span(first, 0).1)
+            .zip(mirror_after(clean, span(&run[1], 0).1));
         let table_name = group(clean, first, 4);
         let table: String = table_name.iter().collect();
         let table_word = re(&format!(r"\b{table}\b"));
         let branch_decl = re_m(&format!(r"^[ \t]*extern[ \t]+s32[ \t]+{table};"));
-        if parents.contains(&parent)
+        if (paired.is_none() && parents.contains(&parent))
             || branch_decl.find_all(&context).len() != 1
             || table_word.find_all(&clean[start..end]).len() != run.len()
             || re(&format!(
@@ -130,16 +254,34 @@ pub fn variants(
                     || enclosing(&part, span(hit, 0).0).and_then(|block| enclosing(&part, block))
                         != Some(branch)
             })
-            || run.windows(2).any(|pair| {
-                let lo = span(&pair[0], 0).1;
+            || run.windows(2).enumerate().any(|(i, pair)| {
+                let lo = match (&paired, i) {
+                    (Some((left, _)), 0) => left.line.1,
+                    (Some((_, right)), 1) => right.line.1,
+                    _ => span(&pair[0], 0).1,
+                };
                 let hi = span(&pair[1], 0).0;
-                gap.search(&clean[lo..hi], 0).is_none()
+                lo > hi || gap.search(&clean[lo..hi], 0).is_none()
             })
             || identifier.find_all(&clean[start..end]).iter().any(|hit| {
                 let name = group(&clean[start..end], hit, 1);
                 macros.iter().any(|item| group(&context, item, 1) == name)
             })
         {
+            continue;
+        }
+        if let Some((left, right)) = paired {
+            if mirrors.len() < 8 {
+                if let Some(edits) = mirrored_run(&part, &context, run, branch, [left, right], &table) {
+                    mirrors.push((cs(SINK_MIRRORS), edit(source, &edits)));
+                }
+            }
+            continue;
+        }
+        let Some((insert, indent)) = declaration_end(&part, parent) else {
+            continue;
+        };
+        if groups.len() == 8 {
             continue;
         }
         let newline = if clean[span(first, 1).1 - 2] == '\r' {
@@ -169,9 +311,6 @@ pub fn variants(
         ));
         parents.insert(parent);
         groups.push(edits);
-        if groups.len() == 8 {
-            break;
-        }
     }
     let mut proposals = Vec::new();
     if groups.len() > 1 {
@@ -183,6 +322,7 @@ pub fn variants(
             .into_iter()
             .map(|edits| (cs(FAMILY), edit(source, &edits))),
     );
+    proposals.extend(mirrors);
     proposals
 }
 
@@ -239,6 +379,31 @@ mod tests {
             variants(&cs(&source), &cs("f"), &cs(HEADER)),
             [(cs(FAMILY), cs(&expected))]
         );
+    }
+
+    #[test]
+    fn shares_the_pointer_and_copies_the_widened_mirrors_after_sampling() {
+        let header = cs(&format!("{HEADER}typedef unsigned int u32;\ntypedef short s16;\n"));
+        let input = fixture()
+            .replace("u8 a, b, c, d;\n", "u8 c, d;\nu32 alpha;\ns16 beta;\nstruct { u8 low; } first;\nstruct { u8 low; } second;\n")
+            .replace("a = p[z - near];", "alpha = p[z - near];\nfirst.low = alpha;")
+            .replace("u8 *q", "u8 *p")
+            .replace("b = q[z - near];", "beta = p[z - near];\nsecond.low = beta;")
+            .replace("u8 *r", "u8 *p")
+            .replace("r[z - near]", "p[z - near]")
+            .replace("u8 *s", "u8 *p")
+            .replace("s[z - near]", "p[z - near]");
+        let expected = input.replace("u8 *p = (u8 *)base;\n", "")
+            .replace("if (flag) {\n", "if (flag) {\nu8 *p;\n")
+            .replace("alpha = p[z - near];\nfirst.low = alpha;", "p = (u8 *)base;\nfirst.low = p[z - near];")
+            .replace("beta = p[z - near];\nsecond.low = beta;", "second.low = p[z - near];")
+            .replace("d = p[z - near];\n}\n", "d = p[z - near];\n}\nalpha = first.low;\nbeta = second.low;\n");
+        let proposals = |source: &str| variants(&cs(source), &cs("f"), &header)
+            .into_iter().filter(|(family, _)| *family == cs(SINK_MIRRORS))
+            .map(|(_, source)| source).collect::<Vec<_>>();
+        assert_eq!(proposals(&input), vec![cs(&expected)]);
+        assert!(proposals(&input.replace("if (depth < 0)", "depth = alpha;\nif (depth < 0)")).is_empty());
+        assert!(proposals(&input.replace("struct { u8 low; } first;", "struct { volatile u8 low; } first;")).is_empty());
     }
 
     #[test]
