@@ -56,6 +56,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         r"(?:[ \t]*{id}[ \t]+(?:\+=|=)[ \t]+[^;{{}}\r\n]+;\r?\n){{0,6}}?",
         r"[ \t]*if \(\1 > 0\) \{{\r?\n[ \t]*do \{{"
     ), id = IDENT));
+    let setup = format!(r"(?:[ \t]*{IDENT}[ \t]+(?:\+=|=)[ \t]+[^;{{}}\r\n]+;\r?\n){{0,6}}?");
+    let copied_head = re_m(&format!(concat!(
+        r"^[ \t]*({id}) = M2C_FIELD\({id}, s16 \*, (?:[0-9]+|0x[0-9A-Fa-f]+)\);\r?\n",
+        r"{setup}[ \t]*({id}) = \(u32\) \1;\r?\n{setup}",
+        r"[ \t]*if \(\1 > 0\) \{{\r?\n{setup}[ \t]*do \{{"
+    ), id = IDENT, setup = setup));
     let transfer = re(r"\b(?:continue|case|default|asm|__asm|__asm__)\b");
     let label = re_m(&format!(r"^[ \t]*({IDENT})[ \t]*:"));
     let body = part.body();
@@ -66,18 +72,26 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     let base = part.opening + 1;
     let mut out = Vec::new();
-    for entry in head.find_all(body) {
+    let entries = head.find_all(body).into_iter().map(|entry| (entry, false))
+        .chain(copied_head.find_all(body).into_iter().map(|entry| (entry, true)));
+    for (entry, copied) in entries {
         let (start, open_end) = span(&entry, 0);
         let start = base + start;
         let open = base + open_end - 1;
-        let counter = group(body, &entry, 1);
+        let loaded = group(body, &entry, 1);
+        let counter = if copied { group(body, &entry, 2) } else { loaded };
         let count_name: String = counter.iter().collect();
+        let loaded_name: String = loaded.iter().collect();
         let count_word = re(&format!(r"\b{count_name}\b"));
+        let loaded_word = re(&format!(r"\b{loaded_name}\b"));
         let Some(end) = close(clean, open, '{', '}') else { continue };
         let after_init = clean[start..open].iter().position(|&c| c == '\n').map(|i| start + i + 1);
         let Some(after_init) = after_init else { continue };
         if !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
             || count_word.find_all(&clean[after_init..open]).len() != 1
+            || (copied && (loaded == counter
+                || loaded_word.find_all(&clean[after_init..open]).len() != 2
+                || declared(&part, loaded, start, header) != Some((cs("s32"), vec![]))))
         {
             continue;
         }
@@ -122,12 +136,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if temporary == counter
             || temporary_word.find_all(&clean[tail_start..tail_end]).len() != 3
             || temporary_word.search(&clean[open + 1..tail_start], 0).is_some()
-            || [counter, temporary].iter().any(|value| address_taken(body, value))
+            || [loaded, counter, temporary].iter().any(|value| address_taken(body, value))
             || declared(&part, counter, start, header) != Some((cs("s32"), vec![]))
             || declared(&part, temporary, tail_start, header) != Some((cs("s32"), vec![]))
             || definitions.iter().any(|m| {
                 let text = group(&context, m, 0);
                 count_word.search(text, 0).is_some()
+                    || loaded_word.search(text, 0).is_some()
                     || temporary_word.search(text, 0).is_some()
                     || group(&context, m, 1) == cs("s16")
             })
@@ -181,6 +196,25 @@ mod tests {
         assert_eq!(proposals(&inner).len(), 1);
         let outside = inner.replace("cursor += 4;", "if (ready()) { goto update; }\ncursor += 4;");
         assert!(proposals(&outside).is_empty());
+    }
+
+    #[test]
+    fn narrows_a_count_copied_from_the_guarded_signed_halfword() {
+        let source = SAMPLE
+            .replace("s32 remaining;", "s32 loaded;\ns32 remaining;")
+            .replace("remaining = (u32)(M2C_FIELD(cursor, s16 *, 2));",
+                "loaded = M2C_FIELD(cursor, s16 *, 2);")
+            .replace("if (remaining > 0) {", "remaining = (u32) loaded;\nif (loaded > 0) {\ncursor += 2;");
+        assert_eq!(proposals(&source),
+            vec![(cs(FAMILY), cs(&source.replace("while (next", "while ((s16) next")))]);
+        for modified in [
+            source.replace("if (loaded > 0)", "if (remaining > 0)"),
+            source.replace("remaining = (u32) loaded;", "remaining = (u32) loaded;\nloaded = 1;"),
+            source.replace("cursor += 2;", "remaining = 0x10000;"),
+            source.replace("cursor += 2;", "read(&loaded);"),
+        ] {
+            assert!(proposals(&modified).is_empty(), "{modified}");
+        }
     }
 
     #[test]
