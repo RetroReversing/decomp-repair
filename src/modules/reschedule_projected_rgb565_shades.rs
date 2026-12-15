@@ -13,10 +13,11 @@ type Text = Vec<char>;
 type Span = (usize, usize);
 const FAMILY: &str = "reschedule_projected_rgb565_shades";
 const RED_GREEN: &str = "reorder_interleaved_rgb565_red_green";
+const ADVANCE_RED: &str = "advance_interleaved_rgb565_red";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, RED_GREEN],
+    families: &[FAMILY, RED_GREEN, ADVANCE_RED],
     needs: &["source", "name", "header"],
     order: 134,
     lanes: &["beam", "local"],
@@ -369,45 +370,65 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
     {
         return vec![];
     }
-    let shape = re_m(&format!(concat!(
-        r"^[ \t]*{id} = \(u16\) \(\(u32\) \(({id}) & 0x7E0\) >> 3\);\r?\n",
-        r"([ \t]*({id}) = \(u16\) \(\(u32\) \(({id}) & 0xF800\) >> 8\);\r?\n)",
-        r"([ \t]*({id}) = \(u16\) \(\(u32\) \(\4 & 0x7E0\) >> 3\);\r?\n)",
-        r"[ \t]*{id} = \(\(u32\) \(\1 & 0xF800\) >> 8\);"
-    ), id = IDENT));
     let macro_name = re_m(&format!(r"^[ \t]*#[ \t]*define[ \t]+({IDENT})\b"));
     let macros = macro_name.find_all(&context);
+    let plain_names = |names: &[&[char]]| names.iter().all(|value| {
+        !macros.iter().any(|definition| group(&context, definition, 1) == *value)
+    });
+    if !plain_names(&[&cs("u16"), &cs("u32")]) {
+        return vec![];
+    }
+
     let mut out = Vec::new();
-    for hit in shape.find_all(part.body()) {
-        let body = part.body();
-        let base = part.opening + 1;
-        let (start, end) = absolute(&hit, 0, base);
-        let first_input = group(body, &hit, 1);
-        let red = group(body, &hit, 3);
-        let input = group(body, &hit, 4);
-        let green = group(body, &hit, 6);
-        let trailing = super::pattern_repairs::rstrip(&clean[..start]);
-        if first_input == input
-            || red == green || red == input || green == input
-            || !matches!(trailing.last(), Some(';' | '{' | '}'))
-            || clean[start..end] != source[start..end]
-            || [red, green, input, &cs("u16"), &cs("u32")].iter().any(|value| {
-                macros.iter().any(|definition| group(&context, definition, 1) == *value)
-            })
-            || [red, green, input].iter().any(|value| {
-                address_taken(body, value)
-                    || declared(&part, value, start, header) != Some((cs("u16"), vec![]))
-            })
-        {
-            continue;
-        }
-        // Same packed input, distinct local destinations, and no intervening statements.
-        let (red_start, red_end) = absolute(&hit, 2, base);
-        let (green_start, green_end) = absolute(&hit, 5, base);
-        let replacement = [&source[green_start..green_end], &source[red_start..red_end]].concat();
-        out.push((cs(RED_GREEN), edit(source, &[(red_start, green_end, replacement)])));
-        if out.len() == 8 {
-            break;
+    let body = part.body();
+    let base = part.opening + 1;
+    for (first_mask, first_shift, second_mask, second_shift, advance) in [
+        ("0xF800", 8, "0x7E0", 3, false),
+        ("0x7E0", 3, "0xF800", 8, true),
+    ] {
+        let shape = re_m(&format!(concat!(
+            r"^[ \t]*({id}) = \(u16\) \(\(u32\) \(({id}) & 0x7E0\) >> 3\);\r?\n",
+            r"([ \t]*({id}) = \(u16\) \(\(u32\) \(({id}) & {fm}\) >> {fs}\);\r?\n)",
+            r"([ \t]*({id}) = \(u16\) \(\(u32\) \(\5 & {sm}\) >> {ss}\);\r?\n)",
+            r"([ \t]*({id}) = \(\(u32\) \(\2 & 0xF800\) >> 8\);[ \t]*\r?\n)"
+        ), id = IDENT, fm = first_mask, fs = first_shift, sm = second_mask, ss = second_shift));
+        for hit in shape.find_all(body) {
+            let (start, end) = absolute(&hit, 0, base);
+            let trailing = super::pattern_repairs::rstrip(&clean[..start]);
+            if !matches!(trailing.last(), Some(';' | '{' | '}'))
+                || clean[start..end] != source[start..end]
+            {
+                continue;
+            }
+            let groups: &[usize] = if advance { &[1, 2, 4, 5, 7, 9] } else { &[2, 4, 5, 7] };
+            let names: Vec<_> = groups.iter().map(|&n| group(body, &hit, n)).collect();
+            if !plain_names(&names)
+                || names.iter().enumerate().any(|(i, &value)| {
+                    names[..i].contains(&value)
+                        || address_taken(body, value)
+                        || !declared(&part, value, start, header).is_some_and(|(ty, stars)| {
+                            stars.is_empty()
+                                && (ty == cs("u16")
+                                    || (advance && groups[i] == 9 && ty == cs("u32")))
+                        })
+                })
+            {
+                continue;
+            }
+            let (first_start, first_end) = absolute(&hit, 3, base);
+            let (second_start, second_end) = absolute(&hit, 6, base);
+            let (family, change) = if advance {
+                let (red_start, red_end) = absolute(&hit, 8, base);
+                let replacement = [&source[red_start..red_end], &source[start..red_start]].concat();
+                (ADVANCE_RED, (start, red_end, replacement))
+            } else {
+                let replacement = [&source[second_start..second_end], &source[first_start..first_end]].concat();
+                (RED_GREEN, (first_start, second_end, replacement))
+            };
+            out.push((cs(family), edit(source, &[change])));
+            if out.len() == 8 {
+                return out;
+            }
         }
     }
     out
@@ -491,6 +512,23 @@ mod tests {
         let mut expected: Vec<_> = INTERLEAVED.lines().collect();
         expected.swap(3, 4);
         assert_eq!(string(child), expected.join("\n") + "\n");
+    }
+
+    #[test]
+    fn advances_the_other_red_after_the_pair_has_been_reordered() {
+        let mut lines: Vec<_> = INTERLEAVED.lines().collect();
+        lines.swap(3, 4);
+        let reordered = lines.join("\n") + "\n";
+        let proposals = variants(&cs(&reordered), &cs("f"), &cs(HEADER));
+        let [(family, child)] = &proposals[..] else { panic!("expected one advanced channel") };
+        assert_eq!(family, &cs(ADVANCE_RED));
+        let other_red = lines.remove(5);
+        lines.insert(2, other_red);
+        assert_eq!(string(child), lines.join("\n") + "\n");
+        let dependent = reordered.replace("otherRed = ", "other = ");
+        assert!(variants(&cs(&dependent), &cs("f"), &cs(HEADER)).is_empty());
+        let escaping = reordered.replace("\n}\n", "\nuse(&otherRed);\n}\n");
+        assert!(variants(&cs(&escaping), &cs("f"), &cs(HEADER)).is_empty());
     }
 
     #[test]
