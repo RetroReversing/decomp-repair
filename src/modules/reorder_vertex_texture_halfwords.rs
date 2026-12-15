@@ -51,7 +51,7 @@ fn available(
 }
 
 
-fn normalizers(context: &[char], macros: &BTreeSet<Text>) -> BTreeSet<Text> {
+pub(super) fn normalizers(context: &[char], macros: &BTreeSet<Text>) -> BTreeSet<Text> {
     if re_m(r"^[ \t]*#[ \t]*include\b").search(context, 0).is_some()
         || scalar(&cs("s16"), context, Some(&cs("mips")), &[]) != Some((16, true))
         || scalar(&cs("s32"), context, Some(&cs("mips")), &[]) != Some((32, true))
