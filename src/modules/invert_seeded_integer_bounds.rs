@@ -6,12 +6,13 @@ use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "invert_seeded_integer_bounds";
+const NORMALIZE: &str = "normalize_seeded_integer_bounds";
 const KIND: &str = r"[su](?:8|16|32)";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, NORMALIZE],
     needs: &["source", "name", "header"],
     order: 98,
     lanes: &["beam", "local"],
@@ -27,7 +28,7 @@ fn integer_kind(text: &[char]) -> (char, u8) {
     )
 }
 
-fn bounds(source: &[char], name: &[char], header: &[char]) -> Vec<Text> {
+fn bounds(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else {
         return vec![];
     };
@@ -77,22 +78,32 @@ fn bounds(source: &[char], name: &[char], header: &[char]) -> Vec<Text> {
     }
 
     let lvalue = format!(r"{IDENT}(?:\.{IDENT})?");
-    let sequence = re_m(&format!(
-        concat!(
-            r"(?<=[;{{}}:])\s*({low})[ \t]*=[ \t]*({id})[ \t]*;\s*",
-            r"({id})[ \t]*=[ \t]*({id})[ \t]*;\s*if\s*\(\s*\3\s*<\s*\1\s*\)\s*\{{\s*",
-            r"\3\s*=\s*\1\s*;\s*\1\s*=\s*\4\s*;\s*\}}"
-        ),
-        low = lvalue,
-        id = IDENT
+    let prefix = format!(
+        r"(?<=[;{{}}:])\s*({lvalue})[ \t]*=[ \t]*({IDENT})[ \t]*;\s*({IDENT})[ \t]*=[ \t]*({IDENT})[ \t]*;\s*if\s*\(\s*"
+    );
+    let forward = re_m(&format!(
+        r"{prefix}\3\s*<\s*\1\s*\)\s*\{{\s*\3\s*=\s*\1\s*;\s*\1\s*=\s*\4\s*;\s*\}}"
+    ));
+    let reversed = re_m(&format!(
+        r"{prefix}\4\s*<\s*\2\s*\)\s*\{{\s*\1\s*=\s*\4\s*;\s*\3\s*=\s*\2\s*;\s*\}}"
     ));
     let identifier = re(IDENT);
     let mut children = Vec::new();
     let mut high_first = Vec::new();
-    for hit in finditer(&sequence, clean, start, part.end)
-        .into_iter()
-        .take(64)
-    {
+    let mut normalized = Vec::new();
+    let matches =
+        [(&forward, false), (&reversed, true)]
+            .into_iter()
+            .flat_map(|(pattern, reverse)| {
+                finditer(pattern, clean, start, part.end)
+                    .into_iter()
+                    .take(64)
+                    .map(move |hit| (hit, reverse))
+            });
+    for (hit, reverse) in matches {
+        if (!reverse && children.len() == 16) || (reverse && normalized.len() == 16) {
+            continue;
+        }
         let (a, b) = span(&hit, 0);
         let [low, first, high, second] = [1, 2, 3, 4].map(|i| group(clean, &hit, i));
         let low_base = low.split(|&c| c == '.').next().unwrap_or(low);
@@ -133,31 +144,40 @@ fn bounds(source: &[char], name: &[char], header: &[char]) -> Vec<Text> {
         let indent = prefix.rsplit('\n').next().unwrap_or("");
         let [low, first, high, second]: [String; 4] =
             [low, first, high, second].map(|t| t.iter().collect());
-        let comparison = format!(
-            "{indent}if ({first} < {second}) {{\n{indent}{low} = {first};\n{indent}{high} = {second};\n{indent}}}"
-        );
         let seed_low = format!("{low} = {second};");
         let seed_high = format!("{high} = {first};");
-        let replacement = |initial, following| {
-            cs(&format!("{prefix}{initial}\n{indent}{following}\n{comparison}"))
-        };
-        children.push(edit(source, &[(a, b, replacement(&seed_low, &seed_high))]));
-        // The two seeds are independent. Writing the high bound first can
-        // change register allocation for the same comparison and updates.
-        high_first.push(edit(source, &[(a, b, replacement(&seed_high, &seed_low))]));
-        if children.len() == 16 {
-            break;
+        if reverse {
+            let comparison = format!("{indent}if ({high} < {low}) {{\n{indent}{high} = {low};\n{indent}{low} = {first};\n{indent}}}");
+            let replacement = cs(&format!(
+                "{prefix}{seed_low}\n{indent}{seed_high}\n{comparison}"
+            ));
+            normalized.push((cs(NORMALIZE), edit(source, &[(a, b, replacement)])));
+        } else {
+            let comparison = format!("{indent}if ({first} < {second}) {{\n{indent}{low} = {first};\n{indent}{high} = {second};\n{indent}}}");
+            let replacement = |initial, following| {
+                cs(&format!(
+                    "{prefix}{initial}\n{indent}{following}\n{comparison}"
+                ))
+            };
+            children.push((
+                cs(FAMILY),
+                edit(source, &[(a, b, replacement(&seed_low, &seed_high))]),
+            ));
+            // The two seeds are independent. Writing the high bound first can
+            // change register allocation for the same comparison and updates.
+            high_first.push((
+                cs(FAMILY),
+                edit(source, &[(a, b, replacement(&seed_high, &seed_low))]),
+            ));
         }
     }
     children.extend(high_first);
+    children.extend(normalized);
     children
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     bounds(source, name, header)
-        .into_iter()
-        .map(|child| (cs(FAMILY), child))
-        .collect()
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -199,14 +219,30 @@ write(record.lower, upper);
     #[test]
     fn inverts_seed_order_for_widened_signed_bounds() {
         let children = bounds(&cs(SAMPLE), &cs("f"), &[]);
-        let [low_first, high_first] = children.as_slice() else {
+        let [(_, low_first), (_, high_first)] = children.as_slice() else {
             panic!("expected both inverted seed orders")
         };
         let low_first: String = low_first.iter().collect();
         let high_first: String = high_first.iter().collect();
         let correction = "if (first < second) {\nrecord.lower = first;\nupper = second;";
-        assert!(low_first.contains(&format!("record.lower = second;\nupper = first;\n{correction}")));
-        assert!(high_first.contains(&format!("upper = first;\nrecord.lower = second;\n{correction}")));
+        assert!(low_first.contains(&format!(
+            "record.lower = second;\nupper = first;\n{correction}"
+        )));
+        assert!(high_first.contains(&format!(
+            "upper = first;\nrecord.lower = second;\n{correction}"
+        )));
+    }
+
+    #[test]
+    fn restores_the_staged_comparison_without_changing_the_lower_carrier() {
+        let reversed = SAMPLE.replace(
+            "record.lower = first;\nupper = second;\nif (upper < record.lower) {\nupper = record.lower;\nrecord.lower = second;",
+            "record.lower = second;\nupper = first;\nif (first < second) {\nrecord.lower = first;\nupper = second;",
+        );
+        let children = variants(&cs(&reversed), &cs("f"), &[]);
+        assert_eq!(children, vec![(cs(NORMALIZE), cs(SAMPLE))]);
+        let escaped = reversed.replace("write(record.lower, upper);", "write(&record, upper);");
+        assert!(variants(&cs(&escaped), &cs("f"), &[]).is_empty());
     }
 
     #[test]
