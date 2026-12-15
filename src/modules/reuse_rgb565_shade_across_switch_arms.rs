@@ -113,6 +113,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             && !super::loaded_byte_repairs::complex_declarator(body, id)
     };
     let mut children = Vec::new();
+    let mut alternate_greens = Vec::new();
     for decoded in &decodes {
         let role = spelling(&decoded.role);
         if !private(&decoded.role) {
@@ -162,11 +163,22 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             else {
                 continue;
             };
-            // Prefer the halfword already used across more arms. This keeps
-            // the inverse rewrite from splitting the shared lifetime again.
-            if lifetime.arms.len() <= source_arms.len() {
+            // Keep the main proposals that consolidate lifetimes. A
+            // green carrier already shared by several other arms can also
+            // be worth trying when the usual carrier remains more common.
+            let proposals = if lifetime.arms.len() > source_arms.len() {
+                if children.len() >= 24 {
+                    continue;
+                }
+                &mut children
+            } else if !decoded.red
+                && (2..source_arms.len()).contains(&lifetime.arms.len())
+                && alternate_greens.len() < 8
+            {
+                &mut alternate_greens
+            } else {
                 continue;
-            }
+            };
             let mut regions = lifetime.regions;
             regions.push(region);
             if !jumps_stay_in_arm(clean, start, end, &arms, &lifetime.arms, decoded.arm, &regions) {
@@ -174,12 +186,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
             let (lo, hi) = decoded.write;
             let edits = [(lo, hi, peer.role.clone()), (read.0, read.1, peer.role.clone())];
-            children.push((cs(FAMILY), edit(source, &edits)));
-            if children.len() == 24 {
-                return children;
+            proposals.push((cs(FAMILY), edit(source, &edits)));
+            if children.len() == 24 && alternate_greens.len() == 8 {
+                break;
             }
         }
     }
+    children.extend(alternate_greens);
     children
 }
 
@@ -267,6 +280,26 @@ mod tests {
             .replace("packed + triangleGreen", "packed + peerGreen");
         assert!(children.contains(&(cs(FAMILY), cs(&expected_red))));
         assert!(children.contains(&(cs(FAMILY), cs(&expected_green))));
+    }
+
+    #[test]
+    fn tries_a_green_carrier_shared_by_fewer_arms() {
+        let head = "void draw(int mode) {\nu16 common;\nu16 peer;\nswitch (mode) {\n";
+        let arm = |n, carrier| format!(
+            "case {n}:\n{{\n{carrier} = (u16) ((u32) (word & 0x7E0) >> 3);\nout->rg = (s16) (high + {carrier});\n}}\nbreak;\n"
+        );
+        let input = format!(
+            "{head}{}{}{}{}{}}}}}",
+            arm(1, "common"), arm(2, "common"), arm(3, "common"), arm(4, "peer"), arm(5, "peer")
+        );
+        let expected = input.replace(&arm(1, "common"), &arm(1, "peer"));
+        let proposals = |source: &str| variants(&cs(source), &cs("draw"), &[]);
+        assert!(proposals(&input).contains(&(cs(FAMILY), cs(&expected))));
+
+        let overlap = input.replace("case 1:\n{\n", "case 1:\n{\npeer = 0;\n");
+        assert!(!proposals(&overlap).contains(&(
+            cs(FAMILY), cs(&expected.replace("case 1:\n{\n", "case 1:\n{\npeer = 0;\n")),
+        )));
     }
 
     #[test]
