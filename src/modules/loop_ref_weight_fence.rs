@@ -12,12 +12,18 @@
 //! (with that tier split from an unrelated variable, 40 -> 10). The fence is scaffolding (it changes no behaviour);
 //! the counts are from the passes.py allocation table.
 //!
-//! Children: local assignment groups and individual assignments, followed by narrow scaled field-store candidates.
+//! Children: local assignment groups and individual assignments, followed by narrow scaled field-store candidates
+//! and groups of RGB565 blue decodes at the start of a shared shade-scaling phase.
+use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
+use super::pattern_repairs::{contains, finditer, group, re_m, span, Edit};
+use super::reuse_disjoint_color_scalar::{arm_at, switch_arms, Scope};
 use super::{cs, csource, RustRepairMeta};
+use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "loop_ref_weight_fence";
 const LIMIT: usize = 32;
 const FIELD_STORE_LIMIT: usize = 4;
+const SHADE_GROUP_LIMIT: usize = 4;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
@@ -154,6 +160,60 @@ fn assignments(b: &[u8], open: usize, end: usize) -> Vec<(usize, usize, String)>
     out
 }
 
+/// Weight the blue decode in each arm that starts its scaling phase just after the RGB565 triple.
+fn shade_groups(source: &[char], name: &[char], loops: &[(usize, usize)]) -> Vec<Vec<char>> {
+    if !contains(source, " & 0x1F) * 8;") || !contains(source, " != 0x1000)") {
+        return vec![];
+    }
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let Some(arms) = switch_arms(clean, part.opening, part.end) else { return vec![] };
+    let locals = locals_for(&part);
+    let is_local = |value: &[char], before: usize, types: &[&str]| {
+        locals.iter().any(|local| local.end <= before && local.name(&part) == value
+            && types.iter().any(|ty| local.type_(&part) == cs(ty)))
+    };
+    let decode = re_m(&format!(
+        concat!(
+            r"^[ \t]*{id} = \(u32\) \(({id}) & 0xF800\) >> 8;\r?\n",
+            r"[ \t]*{id} = \(u16\) \(\(u32\) \(\1 & 0x7E0\) >> 3\);\r?\n",
+            r"([ \t]*)(({id}) = \(\1 & 0x1F\) \* 8;)(\r?\n)",
+            r"[ \t]*if \(({id}) != 0x1000\) \{{"
+        ),
+        id = IDENT,
+    ));
+    let mut groups = BTreeMap::<(usize, Vec<char>, Vec<char>), Vec<(Scope, Edit)>>::new();
+    for hit in finditer(&decode, clean, part.opening, part.end) {
+        let lo = span(&hit, 2).0;
+        let hi = span(&hit, 5).1;
+        let Some(arm) = arm_at(&arms, lo) else { continue };
+        let word = group(clean, &hit, 1);
+        let target = group(clean, &hit, 4);
+        let scale = group(clean, &hit, 6);
+        if !loops.iter().any(|&(open, end)| open < lo && hi < end)
+            || source[lo..hi] != clean[lo..hi]
+            || !is_local(word, lo, &["u16"])
+            || !is_local(target, lo, &["s16", "u16"])
+            || !is_local(scale, lo, &["s32", "u32"])
+            || address_taken(part.body(), target)
+        {
+            continue;
+        }
+        let indent = group(clean, &hit, 2);
+        let statement = group(clean, &hit, 3);
+        let newline = group(clean, &hit, 5);
+        let change = [indent, &cs("do {"), newline, indent, statement, newline,
+            indent, &cs("} while (0);"), newline].concat();
+        groups.entry((arm.2, target.to_vec(), scale.to_vec())).or_default().push((arm, (lo, hi, change)));
+    }
+    groups.into_values().filter_map(|sites| {
+        let arms: BTreeSet<_> = sites.iter().map(|(arm, _)| arm.0).collect();
+        (arms.len() >= 2 && arms.len() == sites.len()).then(|| {
+            edit(source, &sites.into_iter().map(|(_, edit)| edit).collect::<Vec<_>>())
+        })
+    }).take(SHADE_GROUP_LIMIT).collect()
+}
+
 /// `(family, child)`: see the module comment.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let text: String = source.iter().collect();
@@ -166,8 +226,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(head) = text.find(&format!("{name}(")) else { return out };
     let Some(open) = text[head..].find('{').map(|p| p + head) else { return out };
     let Some(end) = close(b, open, b'{', b'}') else { return out };
+    let loops = loop_bodies(b, open, end);
     let mut seen: Vec<(usize, usize, String)> = vec![];
-    for (lo, le) in loop_bodies(b, open, end) {
+    for &(lo, le) in &loops {
         for a in assignments(b, lo, le) {
             if !seen.iter().any(|s| s.0 == a.0) {
                 seen.push(a);
@@ -219,6 +280,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
         }
     }
+    out.extend(shade_groups(source, &cs(&name), &loops).into_iter().map(|child| (cs(FAMILY), child)));
     out
 }
 
@@ -255,6 +317,34 @@ mod tests {
     fn leaves_one_shot_fences_and_code_outside_loops_alone() {
         assert!(run("void f(void)\n{\n  t = 1;\n  do\n  {\n    t = 2;\n  }\n  while (0);\n}\n").is_empty());
         assert!(run("void f(void)\n{\n  while (i < n) {\n    g(i);\n    if (x == 1) h();\n  }\n}\n").is_empty());
+    }
+
+    #[test]
+    fn weights_the_blue_decodes_before_scaling_in_two_arms() {
+        let src = concat!(
+            "void f(void) {\ns16 blue;\nu16 first;\nu16 second;\ns32 scale;\n",
+            "do {\nswitch (mode) {\ncase 1:\n{\n",
+            "red = (u32) (first & 0xF800) >> 8;\n",
+            "green = (u16) ((u32) (first & 0x7E0) >> 3);\n",
+            "blue = (first & 0x1F) * 8;\nif (scale != 0x1000) {\nblue = adjust(blue);\n}\n",
+            "publish(blue);\n}\nbreak;\ncase 2:\n{\n",
+            "red = (u32) (second & 0xF800) >> 8;\n",
+            "green = (u16) ((u32) (second & 0x7E0) >> 3);\n",
+            "blue = (second & 0x1F) * 8;\nif (scale != 0x1000) {\nblue = adjust(blue);\n}\n",
+            "publish(blue);\n}\nbreak;\n}\n} while (keep_going);\n}\n",
+        );
+        let expected = src
+            .replace("blue = (first & 0x1F) * 8;\n", "do {\nblue = (first & 0x1F) * 8;\n} while (0);\n")
+            .replace("blue = (second & 0x1F) * 8;\n", "do {\nblue = (second & 0x1F) * 8;\n} while (0);\n");
+        assert!(run(src).contains(&expected));
+        for changed in [
+            src.replace("second & 0x7E0", "first & 0x7E0"),
+            src.replace("blue = (second & 0x1F) * 8;\n", "blue = (second & 0x1F) * 8;\nred = 0;\n"),
+            src.replace("publish(blue);", "publish(&blue);"),
+            src.replace("while (keep_going);", "while (0);"),
+        ] {
+            assert!(!run(&changed).iter().any(|child| child.contains("do {\nblue = (")), "{changed}");
+        }
     }
 
     #[test]
