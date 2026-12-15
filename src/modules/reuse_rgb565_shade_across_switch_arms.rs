@@ -11,12 +11,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "reuse_rgb565_shade_across_switch_arms";
 const EXCHANGE: &str = "exchange_native_red_green_carriers";
+const COORDINATE: &str = "reuse_coordinate_for_native_green";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE],
+    families: &[FAMILY, EXCHANGE, COORDINATE],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -106,13 +107,74 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     {
         return vec![];
     }
-    let private = |id: &[char]| {
-        available.contains_key(id)
-            && !macro_mentions(&spelling(id))
+    let private_binding = |id: &[char]| {
+        !macro_mentions(&spelling(id))
             && !address_taken(body, id)
             && super::loaded_byte_repairs::declarators(body, id).len() == 1
-            && !super::loaded_byte_repairs::complex_declarator(body, id)
     };
+    let complex = super::loaded_byte_repairs::complex_declarator;
+    let private = |id: &[char]| available.contains_key(id) && private_binding(id) && !complex(body, id);
+    let coordinate = re_m(&format!(
+        r"^[ \t]*{IDENT}->s = (?:\(s16\)[ \t]*({IDENT})|({IDENT})\(({IDENT})\));\r?$"
+    ));
+    let mut uses = BTreeMap::<Text, BTreeSet<Scope>>::new();
+    let mut value_arguments = BTreeMap::<Text, Vec<Span>>::new();
+    for hit in finditer(&coordinate, clean, start, end) {
+        let argument = hit[2].is_none();
+        let field = if argument { 3 } else { 1 };
+        let (lo, hi) = span(&hit, field);
+        let name = group(clean, &hit, field).to_vec();
+        if argument {
+            if macro_mentions(&spelling(group(clean, &hit, 2))) {
+                continue;
+            }
+            value_arguments.entry(name.clone()).or_default().push((lo, hi));
+        }
+        if let Some(arm) = arm_at(&arms, lo) {
+            uses.entry(name).or_default().insert(arm);
+        }
+    }
+    let ordinary_coordinate = |name: &[char]| {
+        if let Some(arguments) = value_arguments.get(name) {
+            // An argument in the right-hand side of a store cannot declare
+            // a shadowing local. Keep the declarator check for other uses.
+            let mut cleaned = body.to_vec();
+            for &(lo, hi) in arguments {
+                cleaned[lo - start - 1..hi - start - 1].fill(' ');
+            }
+            !complex(&cleaned, name)
+        } else {
+            !complex(body, name)
+        }
+    };
+    let arch = cs("mips");
+    let compatible_green_types = !body.contains(&'#')
+        && re_m(r"^[ \t]*#[ \t]*(?:(?:define|undef)[ \t]+s16\b|include\b)")
+            .search(&context, 0).is_none()
+        && [("s16", (16, true)), ("u16", (16, false)), ("u32", (32, false))]
+            .into_iter()
+            .all(|(ty, layout)| {
+                super::integer_abi::scalar(&cs(ty), &context, Some(&arch), &[]) == Some(layout)
+            })
+        && re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bs16\s*;")
+            .search(&context, 0).is_none();
+    let mut coordinates = Vec::new();
+    if compatible_green_types {
+        let signed = re_m(&format!(r"^[ \t]*s16 ({IDENT});\r?$"));
+        for hit in finditer(&signed, clean, start, end) {
+            let at = span(&hit, 1).0;
+            let name = group(clean, &hit, 1);
+            if let Some(arms) = uses.get(name) {
+                if arms.len() >= 2 && private_binding(name) && ordinary_coordinate(name)
+                    && enclosing_block(clean, at as isize, start as isize) == Some(start as isize)
+                {
+                    coordinates.push((name.to_vec(), at, arms.len()));
+                }
+            }
+        }
+        coordinates.sort_by_key(|(_, _, count)| std::cmp::Reverse(*count));
+    }
+    let mut coordinate_proposals = BTreeMap::<Scope, Vec<_>>::new();
     let red_decode = re_m(&format!(
         r"^[ \t]*({IDENT}) = \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"
     ));
@@ -148,6 +210,30 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let Some(region) = initialized_region(clean, decoded.arm, decoded.write.0, read.0) else {
             continue;
         };
+
+        if !decoded.red && !coordinates.is_empty() {
+            let proposals = coordinate_proposals.entry(decoded.arm).or_default();
+            for (peer, at, _) in &coordinates {
+                if proposals.len() == 4 {
+                    break;
+                }
+                let Some(lifetime) = private_lifetime(
+                    clean, start, end, &arms, decoded.arm, peer, *at, &[],
+                ) else { continue };
+                let mut regions = lifetime.regions;
+                regions.push(region);
+                if !jumps_stay_in_arm(
+                    clean, start, end, &arms, &lifetime.arms, decoded.arm, &regions,
+                ) {
+                    continue;
+                }
+                // The RGB565 green mask and shift produce 0 through 252.
+                // A signed halfword carries the same promoted value.
+                let (lo, hi) = decoded.write;
+                let changes = [(lo, hi, peer.clone()), (read.0, read.1, peer.clone())];
+                proposals.push((cs(COORDINATE), edit(source, &changes)));
+            }
+        }
 
         let red_writes = if !decoded.red && allow_exchange && exchanges.len() < 8 {
             finditer(&red_decode, clean, decoded.write.1, read.0)
@@ -255,6 +341,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     children.extend(alternate_greens);
     children.extend(exchanges);
+    children.extend(coordinate_proposals.into_values().flatten().take(24));
     children
 }
 
@@ -343,6 +430,27 @@ mod tests {
             .replace("packed + triangleGreen", "packed + peerGreen");
         assert!(children.contains(&(cs(FAMILY), cs(&expected_red))));
         assert!(children.contains(&(cs(FAMILY), cs(&expected_green))));
+    }
+
+    #[test]
+    fn puts_bounded_green_in_a_signed_coordinate_from_other_arms() {
+        let input = concat!(
+            "void draw(int mode) {\nu16 green;\ns16 coordinate;\nswitch (mode) {\n",
+            "case 1:\n{\ngreen = (u16) ((u32) (word & 0x7E0) >> 3);\n",
+            "out->rg = (s16) (high + green);\n}\nbreak;\n",
+            "case 2:\n{\ncoordinate = a;\nout->s = (s16) coordinate;\n}\nbreak;\n",
+            "case 3:\n{\ncoordinate = b;\nout->s = normalize(coordinate);\n}\nbreak;\n}\n}\n",
+        );
+        let header = cs("typedef unsigned short u16; typedef unsigned int u32; typedef signed short s16;");
+        let expected = input.replace("green = ", "coordinate = ")
+            .replace("high + green", "high + coordinate");
+        let proposals = |source: &str| variants(&cs(source), &cs("draw"), &header)
+            .into_iter().filter(|(family, _)| *family == cs(COORDINATE))
+            .map(|(_, child)| child)
+            .collect::<Vec<_>>();
+        assert_eq!(proposals(input), vec![cs(&expected)]);
+        assert!(proposals(&input.replace("coordinate = a;\n", "")).is_empty());
+        assert!(proposals(&input.replace("green = (u16)", "coordinate = a;\ngreen = (u16)")).is_empty());
     }
 
     #[test]
