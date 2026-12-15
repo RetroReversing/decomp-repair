@@ -2,10 +2,11 @@
 //! has been written in a triangle or quad run. The cursor still advances once per vertex.
 use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, locals_for, refs, view, Decl, View, IDENT};
-use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
+use super::pattern_repairs::{contains, finditer, close, group, re, re_m, span, Edit};
+use super::reorder_vertex_texture_halfwords::normalizers;
 use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "stage_repeated_vertex_depth_stores";
 const TEMP: &str = "nativeVertexZ";
@@ -260,6 +261,133 @@ fn extend_partial_run(
     proposals
 }
 
+fn independent_payload_scalar(part: &View, value: &[char], at: usize) -> bool {
+    let value = text(value);
+    // Identify the ordinary scalar binding at this write. A sibling block may
+    // reuse the name, but qualified and ambiguous declarators are excluded.
+    let plain = re_m(&format!(r"^[ \t]*(?:s16|u16|s32|u32)[ \t]+({value})[ \t]*;"));
+    let typed_use = re(&format!(
+        r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)({value})\b[ \t]*[,;=)\[]"
+    ));
+    let list_decl = re_m(&format!(
+        r"^[ \t]*(?:{IDENT}[ \t]+)+{IDENT}(?:[ \t]*,[ \t]*{IDENT})*[ \t]*,[ \t]*{value}\b"
+    ));
+    let body = part.body();
+    let plain = plain.find_all(body);
+    if plain.is_empty()
+        || typed_use.find_all(body).iter().map(|m| span(m, 1)).collect::<Vec<_>>()
+            != plain.iter().map(|m| span(m, 1)).collect::<Vec<_>>()
+        || list_decl.search(body, 0).is_some()
+        || re(&format!(r"(?&)\s*(?:\(\s*)*{value}\b"))
+            .search(body, 0)
+            .is_some()
+    {
+        return false;
+    }
+    plain
+        .iter()
+        .filter(|decl| {
+            let start = part.opening + 1 + span(decl, 0).0;
+            start < at && super::c_scan::enclosing_block(
+                &part.clean, start as isize, part.opening as isize,
+            )
+            .and_then(|block| close(&part.clean, block as usize, '{', '}'))
+            .is_some_and(|end| at < end)
+        })
+        .count()
+        == 1
+}
+
+// A normalized texture coordinate and direct color stores can separate the
+// depth capture from its output store even outside an already staged run.
+fn projected_depth_edits(
+    part: &View,
+    source: &[char],
+    context: &[char],
+    cursor: &str,
+    reusable: &[(&Decl, Vec<(usize, usize)>)],
+    macros: &BTreeSet<Vec<char>>,
+) -> Vec<Vec<Edit>> {
+    if reusable.is_empty() {
+        return vec![];
+    }
+    let helpers = normalizers(context, macros);
+    if helpers.is_empty() {
+        return vec![];
+    }
+    let vertex = re_m(&format!(
+        concat!(
+            r"^[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \1->y;\r?\n",
+            r"(([ \t]*){cursor}->z = (\(s16\) -\(s16\) \(u16\) \1->z);(\r?\n))",
+            r"[ \t]*{cursor}->s = ({id})\(({id})\);\r?\n",
+            r"[ \t]*{cursor}->t = ({id});\r?\n",
+            r"[ \t]*{cursor}->rg = \(s16\) \(({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?\n",
+            r"[ \t]*{cursor}->ba = \(s16\) \(({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?\n",
+            r"([ \t]*{cursor}\+\+;)"
+        ),
+        cursor = cursor,
+        id = IDENT,
+    ));
+    let clean = &part.clean;
+    let tokens = re(IDENT);
+    let has_macro = |region: &[char]| {
+        tokens
+            .find_all(region)
+            .iter()
+            .any(|hit| macros.contains(group(region, hit, 0)))
+    };
+    // Count all spellings here. The general reference index ignores labels,
+    // so a value immediately before a ternary colon can escape that index.
+    let carriers: Vec<_> = reusable
+        .iter()
+        .filter(|(decl, pairs)| {
+            decl.type_(part) == cs("s16")
+                && re(&format!(r"\b{}\b", text(decl.name(part))))
+                    .find_all(part.body())
+                    .len()
+                    == 1 + 2 * pairs.len()
+                && pairs.iter().all(|&(lo, hi)| !has_macro(&clean[lo..hi]))
+        })
+        .collect();
+    let mut moves = Vec::new();
+    for hit in finditer(&vertex, clean, part.opening + 1, part.end) {
+        let (start, end) = span(&hit, 0);
+        let input = text(group(clean, &hit, 1));
+        let helper = group(clean, &hit, 6);
+        if source[start..end] != clean[start..end]
+            || has_macro(&clean[start..end])
+            || !ordinary_screen_pointer(part, context, &input, cursor)
+            || !helpers.contains(helper)
+            || re(&format!(r"\b{}\b(?!\s*\()", text(helper)))
+                .search(part.body(), 0)
+                .is_some()
+            || !(7..=12).all(|i| independent_payload_scalar(part, group(clean, &hit, i), start))
+        {
+            continue;
+        }
+        let depth = text(group(clean, &hit, 4));
+        let indent = text(group(clean, &hit, 3));
+        let newline = text(group(clean, &hit, 5));
+        let (store, after_store) = span(&hit, 2);
+        let (advance, _) = span(&hit, 13);
+        for (decl, pairs) in &carriers {
+            if decl.end >= start || !pairs.iter().all(|&(lo, hi)| hi <= start || lo >= end) {
+                continue;
+            }
+            let carrier = text(decl.name(part));
+            moves.push(vec![
+                (store, after_store, cs(&format!("{indent}{carrier} = {depth};{newline}"))),
+                (advance, advance, cs(&format!("{indent}{cursor}->z = {carrier};{newline}"))),
+            ]);
+            if moves.len() == 8 {
+                return moves;
+            }
+        }
+    }
+    moves
+}
+
 pub fn variants(
     source: &[char],
     function: &[char],
@@ -275,18 +403,18 @@ pub fn variants(
     let header = super::csource::blank(header);
     let context = [&header, &cs("\n"), &clean[..part.opening]].concat();
     let macro_pattern = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+([A-Za-z_]\w*)");
-    let macros = macro_pattern.find_all(&context);
-    let macro_named = |identifier: &[char]| {
-        macros
-            .iter()
-            .any(|hit| group(&context, hit, 1) == identifier)
-    };
+    let macros: BTreeSet<_> = macro_pattern
+        .find_all(&context)
+        .iter()
+        .map(|hit| group(&context, hit, 1).to_vec())
+        .collect();
+    let macro_named = |identifier: &[char]| macros.contains(identifier);
     if contains(&context, "##")
         || re_m(r"^[ \t]*#[ \t]*include\b")
             .search(&context, 0)
             .is_some()
         || macro_named(&cs(TEMP))
-        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:s16|u16|s32)\s*;")
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:s16|u16|s32|u32)\s*;")
             .search(&context, 0)
             .is_some()
         || [("s16", 16, true), ("u16", 16, false), ("s32", 32, true)]
@@ -494,6 +622,13 @@ pub fn variants(
             &macro_named,
         ));
         proposals.extend(
+            projected_depth_edits(
+                &part, source, &context, &cursor, &reusable, &macros,
+            )
+            .into_iter()
+            .map(|edits| (cs(FAMILY), edit(source, &edits))),
+        );
+        proposals.extend(
             reuse
                 .into_iter()
                 .take(8)
@@ -609,6 +744,65 @@ out->z = depth;
 out->t = (s16) coordT;
 out++;
 "#;
+
+    const PROJECTED: &str = r#"*(s16 *)out = (u16) (u16) screen->x;
+out->y = (s16) -(s16) (u16) screen->y;
+out->z = (s16) -(s16) (u16) screen->z;
+out->s = halfword(coordS);
+out->t = coordT;
+out->rg = (s16) (low + ((s32) (high << 0x10) >> 8));
+out->ba = (s16) (alpha + ((s32) (blue << 0x10) >> 8));
+out++;
+"#;
+
+    fn projected_fixture() -> String {
+        format!(
+            "typedef unsigned int u32;\nstatic __inline__ s16 halfword(s32 value) {{\nvalue = (s32)((u32)value << 16);\nvalue >>= 16;\nreturn value;\n}}\nvoid f(void) {{\ns16 coordS;\ns16 coordT;\ns16 depth;\ns32 high;\ns32 low;\ns32 blue;\ns32 alpha;\n{{\ns16 high;\nhigh = 0;\nobserve(high);\n}}\n{PROJECTED}observe(out);\n{STAGED}}}\n"
+        )
+    }
+
+    #[test]
+    fn stages_projected_depth_across_normalized_texture_and_direct_color_stores() {
+        let src = projected_fixture();
+        let expected = src
+            .replace(
+                "out->z = (s16) -(s16) (u16) screen->z;",
+                "depth = (s16) -(s16) (u16) screen->z;",
+            )
+            .replacen("out++;", "out->z = depth;\nout++;", 1);
+        assert_eq!(
+            variants(&cs(&src), &cs("f"), &cs(HEADER)),
+            [(cs(FAMILY), cs(&expected))]
+        );
+    }
+
+    #[test]
+    fn rejects_unproven_projected_payload_and_carrier_lifetimes() {
+        let src = projected_fixture();
+        for (old, new) in [
+            ("return value;", "observe(out); return value;"),
+            ("observe(out);", "observe(depth);"),
+            ("observe(out);", "observe(coordS ? depth : 0);"),
+            ("observe(out);", "observe(&low);"),
+            ("s32 low;", "volatile s32 low;"),
+            ("out->z = depth;", "entry: out->z = depth;"),
+            ("s16 depth;", "volatile s16 depth;"),
+        ] {
+            assert!(
+                variants(&cs(&src.replace(old, new)), &cs("f"), &cs(HEADER)).is_empty(),
+                "{new}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_an_active_qualified_payload_shadow() {
+        let src = projected_fixture().replace(
+            PROJECTED,
+            &format!("{{\nvolatile s32 low;\n{PROJECTED}}}\n"),
+        );
+        assert!(variants(&cs(&src), &cs("f"), &cs(HEADER)).is_empty());
+    }
 
     fn reuse_fixture(staged: &str) -> String {
         format!(
