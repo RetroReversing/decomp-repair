@@ -180,11 +180,42 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     ));
     let mut exchanges = Vec::new();
     let allow_exchange = !body.contains(&'#');
+    let payload_call = re_m(&format!(
+        r"^[ \t]*({id})\(&{id}->{id},[ \t]+&{id}->{id},[ \t]+(?:{id}(?:\.{id})?,[ \t]+)*({id})\);\r?$",
+        id = IDENT,
+    ));
+    let mut exchange_arguments = BTreeMap::<Text, Vec<Span>>::new();
+    if allow_exchange {
+        for hit in finditer(&payload_call, clean, start, end) {
+            if !macro_mentions(&spelling(group(clean, &hit, 1))) {
+                exchange_arguments.entry(group(clean, &hit, 2).to_vec())
+                    .or_default().push(span(&hit, 2));
+            }
+        }
+    }
+    let exchange_private = |name: &[char]| {
+        if private(name) {
+            return true;
+        }
+        if !available.contains_key(name) || !private_binding(name) {
+            return false;
+        }
+        let Some(arguments) = exchange_arguments.get(name) else { return false };
+        // The addressed output members make this a call expression. Ignore
+        // its plain value operand when looking for a shadowing declarator.
+        let mut cleaned = body.to_vec();
+        for &(lo, hi) in arguments {
+            cleaned[lo - start - 1..hi - start - 1].fill(' ');
+        }
+        !complex(&cleaned, name)
+    };
     let mut children = Vec::new();
     let mut alternate_greens = Vec::new();
     for decoded in &decodes {
         let role = spelling(&decoded.role);
-        if !private(&decoded.role) {
+        let ordinary = private(&decoded.role);
+        let exchange = allow_exchange && !decoded.red && exchange_private(&decoded.role);
+        if !ordinary && !exchange {
             continue;
         }
         let reads = re(&format!(r"\b{role}\b"));
@@ -211,7 +242,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         };
 
-        if !decoded.red && !coordinates.is_empty() {
+        if ordinary && !decoded.red && !coordinates.is_empty() {
             let proposals = coordinate_proposals.entry(decoded.arm).or_default();
             for (peer, at, _) in &coordinates {
                 if proposals.len() == 4 {
@@ -235,7 +266,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
 
-        let red_writes = if !decoded.red && allow_exchange && exchanges.len() < 8 {
+        let red_writes = if exchange && exchanges.len() < 8 {
             finditer(&red_decode, clean, decoded.write.1, read.0)
         } else {
             Vec::new()
@@ -248,7 +279,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             ) {
                 for candidate in red_writes {
                     let red = group(clean, &candidate, 1);
-                    if red == decoded.role || !private(red) {
+                    if red == decoded.role || !exchange_private(red) {
                         continue;
                     }
                     let red_name = spelling(red);
@@ -290,6 +321,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
 
+        if !ordinary {
+            continue;
+        }
         let source_arms: BTreeSet<_> = decodes
             .iter()
             .filter(|other| other.role == decoded.role && other.arm.2 == decoded.arm.2)
@@ -478,6 +512,13 @@ mod tests {
         assert_eq!(exchanges(input), vec![cs(&expected)]);
         assert!(exchanges(&input.replace("out->rg = (s16) (high + green);", "emit(red);\nout->rg = (s16) (high + green);")).is_empty());
         assert!(exchanges(&input.replace("green = 0;\n", "")).is_empty());
+        let passed = input.replace("emit(green + red);", "emit(&out->a, &out->b, red, green);");
+        let expected_passed =
+            expected.replace("emit(green + red);", "emit(&out->a, &out->b, red, green);");
+        assert_eq!(exchanges(&passed), vec![cs(&expected_passed)]);
+        assert!(exchanges(&passed.replace("&out->b, red, green", "&out->b, red, &green")).is_empty());
+        let macro_call = format!("#define emit(a, b, c, d) take(a, b, c, &(d))\n{passed}");
+        assert!(exchanges(&macro_call).is_empty());
     }
 
     #[test]
