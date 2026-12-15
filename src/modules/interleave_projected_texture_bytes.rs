@@ -149,6 +149,54 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             break;
         }
     }
+    let paired = re_m(&format!(
+        concat!(
+            r"^[ \t]*M2C_FIELD\(({id}), u16 \*, 2\) = \(u16\) \(\(({id}) \*\)({id})\)->texture\[[0-3]\];\r?\n",
+            r"([ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 0\) \* (?:0x10|16);\r?\n)",
+            r"([ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 1\) \* (?:0x10|16);\r?\n",
+            r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 2\) \* (?:0x10|16);\r?\n)",
+            r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 3\) \* (?:0x10|16);\r?\n",
+            r"[ \t]*M2C_FIELD\(\1, u16 \*, 4\) = \(u16\) \(\(\2 \*\)\3\)->texture\[[0-3]\];\r?\n",
+            r"[ \t]*M2C_FIELD\(\1, u16 \*, 6\) = \(u16\) \(\(\2 \*\)\3\)->texture\[[0-3]\];\r?\n"
+        ),
+        id = IDENT
+    ));
+    let volatile_type = re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:s8|u8|s16|u16|s32|u32)\s*;");
+    if volatile_type.search(&context, 0).is_none() {
+        for hit in finditer(&paired, clean, part.opening, part.end) {
+            let (start, end) = span(&hit, 0);
+            let (first, _) = span(&hit, 4);
+            let (_, last) = span(&hit, 6);
+            let mut destinations = BTreeSet::new();
+            if !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+                || source[start..end] != clean[start..end]
+                || words.find_all(&clean[start..end]).iter().any(|m| {
+                    macros.contains(group(&clean[start..end], m, 0))
+                })
+                || ![5, 7, 8, 9].into_iter().all(|index| {
+                    let value = group(clean, &hit, index);
+                    value != group(clean, &hit, 1)
+                        && value != group(clean, &hit, 3)
+                        && destinations.insert(value.to_vec())
+                        && !address_taken(part.body(), value)
+                        && declared(&part, value, span(&hit, index).0, header)
+                            .is_some_and(|(kind, stars)| {
+                                stars.is_empty()
+                                    && matches!(kind.iter().collect::<String>().as_str(), "s16" | "u16" | "s32" | "u32")
+                                    && scalar(&kind, &context, Some(&arch), &[])
+                                        .is_some_and(|(bits, _)| bits >= 16)
+                            })
+                })
+            {
+                continue;
+            }
+            let replacement = [&source[span(&hit, 6).0..last], &source[first..span(&hit, 4).1]].concat();
+            out.push((cs(OVERLAY), edit(source, &[(first, last, replacement)])));
+            if out.len() >= 8 {
+                break;
+            }
+        }
+    }
     out
 }
 
@@ -221,6 +269,19 @@ typedef signed short s16;
         assert_eq!(variants(&cs(&source), &cs("draw"), &cs(HEADER)),
                    vec![(cs(OVERLAY), cs(&expected))]);
         let aliased = source.replace("s2 = M2C_FIELD", "s0 = M2C_FIELD");
+        assert!(variants(&cs(&aliased), &cs("draw"), &cs(HEADER)).is_empty());
+    }
+
+    #[test]
+    fn moves_a_read_within_interleaved_first_pairs() {
+        let source = fixture(&format!("{READS}{WRITES}"));
+        let lines: Vec<_> = READS.lines().collect();
+        let expected = fixture(&format!(
+            "{}\n{}\n{}\n{}\n{WRITES}", lines[1], lines[2], lines[0], lines[3]
+        ));
+        assert_eq!(variants(&cs(&source), &cs("draw"), &cs(HEADER)),
+                   vec![(cs(OVERLAY), cs(&expected))]);
+        let aliased = source.replace("s1 = M2C_FIELD", "s0 = M2C_FIELD");
         assert!(variants(&cs(&aliased), &cs("draw"), &cs(HEADER)).is_empty());
     }
 
