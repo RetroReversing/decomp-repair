@@ -10,12 +10,13 @@ use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "reuse_bounded_vertex_texture_locals";
+const SPLIT_FIRST_NATIVE_T: &str = "split_shared_first_native_texture_t";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, SPLIT_FIRST_NATIVE_T],
     needs: &["source", "name", "header"],
     order: 133,
     lanes: &["local", "beam"],
@@ -98,6 +99,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         .is_some()
     };
     let copy = re_m(&format!(r"^[ \t]*({IDENT}) = ({IDENT});\r?$"));
+    let mut first_native_t = BTreeMap::<Text, Vec<Transfer>>::new();
     let mut transfers: [Vec<Transfer>; 4] = std::array::from_fn(|_| Vec::new());
     for &arm in &arms {
         let vertices = finditer(&vertex, clean, arm.0, arm.1);
@@ -120,7 +122,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     vertices_seen.len() - 1
                 }
             };
-            if !matches!(vertex_number, 1 | 2) {
+            if vertex_number > 2 {
                 continue;
             }
             let from = span(write_x, 0).1;
@@ -147,6 +149,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     1
                 };
                 let has_helper = read[6].is_some();
+                if vertex_number == 0 && (component != 1 || has_helper) {
+                    continue;
+                }
                 if has_helper && macro_mentions(group(clean, &read, 3)) {
                     continue;
                 }
@@ -203,13 +208,20 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 let Some(region) = initialized_region(clean, arm, writes.0, reads.0) else {
                     continue;
                 };
-                transfers[(vertex_number - 1) * 2 + component].push(Transfer {
+                let transfer = Transfer {
                     role: role.to_vec(),
                     arm,
                     writes,
                     reads,
                     region,
-                });
+                };
+                if vertex_number == 0 {
+                    if capture[4].is_none() {
+                        first_native_t.entry(transfer.role.clone()).or_default().push(transfer);
+                    }
+                } else {
+                    transfers[(vertex_number - 1) * 2 + component].push(transfer);
+                }
             }
         }
     }
@@ -345,6 +357,54 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .flatten()
             .map(|edits| (cs(FAMILY), edit(source, edits))),
     );
+    let new = "sharedFirstNativeT";
+    let name_taken = re(&format!(r"\b{new}\b"));
+    let arch = cs("mips");
+    if !contains(&context, "__LINE__")
+        && !contains(&context, "__COUNTER__")
+        && !name_taken.search(clean, 0).is_some()
+        && !name_taken.search(header, 0).is_some()
+        && re_m(r"^[ \t]*#[ \t]*include\b").search(&context, 0).is_none()
+        && !re_m(r"^[ \t]*#|\btypedef\b").search(function.body(), 0).is_some()
+        && [("s16", (16, true)), ("u16", (16, false))].iter().all(|(ty, layout)| {
+            super::integer_abi::scalar(&cs(ty), &context, Some(&arch), &[]) == Some(*layout)
+        })
+    {
+        for (role, sites) in first_native_t.iter_mut().take(8) {
+            let declaration = &locals[role];
+            if sites.len() < 3 || group(clean, declaration, 2) != cs("s16")
+                || address_taken(function.body(), role)
+                || super::loaded_byte_repairs::declarators(function.body(), role).len() != 1
+                || super::loaded_byte_repairs::complex_declarator(function.body(), role)
+            {
+                continue;
+            }
+            let regions: Vec<_> = sites.iter().map(|site| site.region).collect();
+            let arm_set: BTreeSet<_> = sites.iter().map(|site| site.arm).collect();
+            let mentions: BTreeSet<_> = finditer(&re(&format!(r"\b{}\b", spelling(role))), clean, start, end)
+                .iter().map(|hit| span(hit, 0)).collect();
+            let bound: BTreeSet<_> = sites.iter().flat_map(|site| [site.writes, site.reads])
+                .chain([span(declaration, 3)]).collect();
+            if mentions != bound || arm_set.len() != sites.len()
+                || arm_set.iter().any(|arm| arm.2 != sites[0].arm.2)
+                || !jumps_stay_in_arm(clean, start, end, &arms, &arm_set, sites[0].arm, &regions)
+            {
+                continue;
+            }
+            sites.sort_by_key(|site| site.writes.0);
+            let at = span(declaration, 0).1;
+            let line = [group(clean, declaration, 1), &cs(&format!("u16 {new};")), group(clean, declaration, 4)].concat();
+            // The low byte scales to at most 4080. Both halfword types
+            // carry the same promoted value to the two texture stores.
+            for pair in sites.windows(2).take(3) {
+                let mut changes: Vec<_> = pair.iter()
+                    .flat_map(|site| [site.writes, site.reads])
+                    .map(|(a, b)| (a, b, cs(new))).collect();
+                changes.push((at, at, line.clone()));
+                children.push((cs(SPLIT_FIRST_NATIVE_T), edit(source, &changes)));
+            }
+        }
+    }
     children
 }
 
@@ -462,4 +522,31 @@ void draw(s32 mode) {
             );
         assert!(propose(&jump, "").is_empty());
     }
+    #[test]
+    fn splits_adjacent_first_texture_t_arms_and_keeps_the_third_carrier() {
+        let arm = concat!(
+            "        firstT = ((word & 0xFF) * 0x10);\n",
+            "        *(s16 *)out = (u16) (u16) first->x;\n",
+            "        out->t = (s16) firstT;\n        out++;\n",
+        );
+        let source = format!(
+            "void draw(s32 mode) {{\n    u16 word;\n    s16 firstT;\n    switch (mode) {{\n    case 1:\n    {{\n{arm}    }}\n    break;\n    case 2:\n    {{\n{arm}    }}\n    break;\n    case 3:\n    {{\n{arm}    }}\n    break;\n    }}\n}}\n"
+        );
+        let header = "typedef signed short s16; typedef unsigned short u16;";
+        let proposals = |input: &str| variants(&cs(input), &cs("draw"), &cs(header))
+            .into_iter()
+            .filter(|(family, _)| family == &cs(SPLIT_FIRST_NATIVE_T))
+            .map(|(_, child)| child.iter().collect::<String>())
+            .collect::<Vec<_>>();
+        let both = arm.replace("firstT", "sharedFirstNativeT");
+        let expected = source.replacen(arm, &both, 2)
+            .replace("    s16 firstT;\n", "    s16 firstT;\n    u16 sharedFirstNativeT;\n");
+        let children = proposals(&source);
+        assert_eq!(children.len(), 2);
+        assert_eq!(children[0], expected);
+        assert!(proposals(&source.replace("    }\n}\n", "    }\n    observe(firstT);\n}\n")).is_empty());
+        assert!(proposals(&source.replace("s16 firstT;", "volatile s16 firstT;")).is_empty());
+        assert!(proposals(&source.replacen("out++;", "observe(&firstT); out++;", 1)).is_empty());
+    }
+
 }
