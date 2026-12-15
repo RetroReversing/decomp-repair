@@ -48,7 +48,9 @@ fn spelling(text: &[char]) -> String {
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    let blue_texture = contains(source, " & 0x1F") && contains(source, " & 0xFF");
+    let blue = contains(source, " & 0x1F");
+    let high_texture = contains(source, " >> 8) * 0x10;") || contains(source, " >> 8) * 0x10);");
+    let blue_texture = blue && (contains(source, " & 0xFF") || high_texture);
     if !blue_texture && !contains(source, " & 0xF800") && !contains(source, " & 0x7E0") {
         return vec![];
     }
@@ -384,8 +386,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     children.extend(coordinate_proposals.into_values().flatten().take(24));
     if blue_texture || (contains(source, "struct { u16 ") && contains(source, " & 0xFF"))
         || (contains(source, " & 0x7E0")
-            && (contains(source, " >> 8) * 0x10;") || contains(source, " >> 8) * 0x10);")
-                || contains(source, " & 0x1F") || contains(source, " & 0xF800")))
+            && (high_texture || blue || contains(source, " & 0xF800")))
     {
         children.extend(exchange_bounded_carriers(source, &function, &arms, &context));
     }
@@ -449,6 +450,15 @@ fn exchange_bounded_carriers(
         r"^[ \t]*({id})\(&{id}->{id},[ \t]+&{id}->{id},[ \t]+((?:{id}(?:\.{id})?,[ \t]+)*{id}(?:\.{id})?)\);\r?$",
         id = IDENT,
     ));
+    let blue_payload = re_m(&format!(
+        r"^[ \t]*({id})\(&({id})->ba,[ \t]+&\2->rg,[ \t]+({id})(?:,[ \t]+{id}(?:\.{id})?){{3}}\);\r?$",
+        id = IDENT,
+    ));
+    let blue_arguments: Vec<_> = finditer(&blue_payload, clean, start, end)
+        .into_iter()
+        .filter(|call| !macro_mentions(group(clean, call, 1)))
+        .map(|call| span(&call, 3))
+        .collect();
     let vertex_tail = re_m(&format!(
         r"^[ \t]*({id})\({id},[ \t]+({id})(?:,[ \t]+{id}){{5}},[ \t]+\(s16\)[ \t]+{id}\);\r?$",
         id = IDENT,
@@ -578,8 +588,9 @@ fn exchange_bounded_carriers(
         ScalarTextureFirst,
         PackedRedGreen,
         BlueFirst,
+        BluePayload,
     }
-    use StoreOrder::{BlueFirst, PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst};
+    use StoreOrder::{BlueFirst, BluePayload, PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst};
 
     let mut proposals = Vec::new();
     for (family, decode, peer_decode, order) in [
@@ -592,11 +603,13 @@ fn exchange_bounded_carriers(
         (GREEN_TEXTURE, &green_decode, &texture_s_earlier, TextureFirst),
         (GREEN_TEXTURE, &green_decode, &texture_s_earlier, ScalarTextureFirst),
         (GREEN_BLUE, &blue_decode, &green_decode, BlueFirst),
+        (BLUE_TEXTURE, &blue_decode, &texture_s, BluePayload),
     ] {
         let red_first = matches!(order, PackedRedGreen);
         let blue_first = matches!(order, BlueFirst);
         let green = !red_first && !blue_first && matches!(family, GREEN_TEXTURE | GREEN_BLUE | EXCHANGE);
-        let high_texture_byte = family == GREEN_TEXTURE;
+        let blue_payload = matches!(order, BluePayload);
+        let high_texture_byte = family == GREEN_TEXTURE || blue_payload;
         let first = proposals.len();
         'decodes: for decoded in finditer(decode, clean, start, end) {
             let shade = group(clean, &decoded, 1);
@@ -621,7 +634,11 @@ fn exchange_bounded_carriers(
             } else {
                 packed_high(shade)
             };
-            let Some(shade_uses) = reads(shade, arm, shade_write, &pack, &[]) else { continue };
+            let shade_arguments: &[Span] = if blue_payload { &blue_arguments } else { &[] };
+            let Some(shade_uses) = reads(shade, arm, shade_write, &pack, shade_arguments) else { continue };
+            if blue_payload && !blue_arguments.contains(&shade_uses[1]) {
+                continue;
+            }
             let Some(shade_region) = initialized_region(clean, arm, shade_write.0, shade_uses[1].0)
             else { continue };
             let Some(shade_life) = private_lifetime(clean, start, end, arms, arm, shade, shade_decl, &shade_uses)
@@ -1177,6 +1194,38 @@ out++;"),
         let rebound = format!("{BLUE_HEADER}\n#define tail(o, s, t, r, g, b, a, z) observe(&g)\n");
         assert!(proposals(input, &rebound).is_empty());
         assert!(proposals(&input.replace("out++;", "observe(&green);\nout++;"), BLUE_HEADER).is_empty());
+    }
+
+    #[test]
+    fn exchanges_blue_passed_to_a_payload_with_a_later_high_texture_byte() {
+        let input = concat!(
+            "void draw(int mode) {\nu16 blue;\ns16 coordinate;\nu16 texture;\nswitch (mode) {\n",
+            "case 1:\n{\ntexture = load(word);\nblue = (color & 0x1F) * 8;\n",
+            "coordinate = (texture >> 8) * 0x10;\n",
+            "payload(&out->ba, &out->rg, blue, opacity.value, red, green);\nout++;\n",
+            "out->s = (s16) coordinate;\n}\nbreak;\n",
+            "case 2:\n{\nblue = a;\ncoordinate = b;\nout->ba = blue;\nout->s = coordinate;\n}\nbreak;\n}\n}\n",
+        );
+        let expected = input
+            .replace("blue = (color", "coordinate = (color")
+            .replace("coordinate = (texture", "blue = (texture")
+            .replace("blue, opacity.value", "coordinate, opacity.value")
+            .replace("out->s = (s16) coordinate;", "out->s = (s16) blue;");
+        let proposals = |source: &str, header: &str| variants(&cs(source), &cs("draw"), &cs(header))
+            .into_iter()
+            .filter(|(family, _)| family == &cs(BLUE_TEXTURE))
+            .map(|(_, child)| child)
+            .collect::<Vec<_>>();
+        assert_eq!(proposals(input, BLUE_HEADER), vec![cs(&expected)]);
+        for changed in [
+            input.replace("u16 texture;", "s16 texture;"),
+            input.replace("&out->rg", "&other->rg"),
+            input.replace("out++;", "observe(&blue);\nout++;"),
+        ] {
+            assert!(proposals(&changed, BLUE_HEADER).is_empty(), "{changed}");
+        }
+        let hidden = format!("{BLUE_HEADER}\n#define payload(ba, rg, b, a, r, g) observe(&b)\n");
+        assert!(proposals(input, &hidden).is_empty());
     }
 
 }
