@@ -538,10 +538,10 @@ fn exchange_bounded_carriers(
         r"^[ \t]*(({IDENT})\.({IDENT})) = \(u16\) \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"
     ));
     let green_decode = re_m(&format!(
-        r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \({IDENT} & 0x7E0\) >> 3\);\r?$"
+        r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \(({IDENT}) & 0x7E0\) >> 3\);\r?$"
     ));
     let scalar_red_decode = re_m(&format!(
-        r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"
+        r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \(({IDENT}) & 0xF800\) >> 8\);\r?$"
     ));
     let texture_t = re_m(&format!(r"^[ \t]*({IDENT}) = \(\({IDENT} & 0xFF\) \* 0x10\);\r?$"));
     let texture_s = re_m(&format!(r"^[ \t]*({IDENT}) = \(({IDENT}) >> 8\) \* 0x10;\r?$"));
@@ -563,14 +563,15 @@ fn exchange_bounded_carriers(
         re_m(&format!(r"^[ \t]*s32 {IDENT} = \(\(s32\) \(({escaped}) << 0x10\) >> 8\);\r?$"))
     };
     let mut proposals = Vec::new();
-    for (family, decode, peer_decode) in [
-        (BLUE_TEXTURE, &blue_decode, &texture_t),
-        (RED_TEXTURE, &red_decode, &texture_t),
-        (GREEN_TEXTURE, &green_decode, &texture_s),
-        (GREEN_BLUE, &green_decode, &blue_decode),
-        (EXCHANGE, &green_decode, &scalar_red_decode),
+    for (family, decode, peer_decode, red_first) in [
+        (BLUE_TEXTURE, &blue_decode, &texture_t, false),
+        (RED_TEXTURE, &red_decode, &texture_t, false),
+        (GREEN_TEXTURE, &green_decode, &texture_s, false),
+        (GREEN_BLUE, &green_decode, &blue_decode, false),
+        (EXCHANGE, &green_decode, &scalar_red_decode, false),
+        (EXCHANGE, &scalar_red_decode, &green_decode, true),
     ] {
-        let green = matches!(family, GREEN_TEXTURE | GREEN_BLUE | EXCHANGE);
+        let green = !red_first && matches!(family, GREEN_TEXTURE | GREEN_BLUE | EXCHANGE);
         let high_texture_byte = family == GREEN_TEXTURE;
         let first = proposals.len();
         'decodes: for decoded in finditer(decode, clean, start, end) {
@@ -583,8 +584,8 @@ fn exchange_bounded_carriers(
                 declaration(shade, high_texture_byte)
             };
             let Some(shade_decl) = shade_decl else { continue };
-            // The original red/green pass handles unsigned green locals.
-            // This form also covers a bounded green channel in a signed halfword.
+            // The separate red/green pass handles the unsigned carrier shape.
+            // A signed halfword can also carry either bounded channel.
             if family == EXCHANGE && clean[shade_decl - 4..shade_decl] != cs("s16 ") {
                 continue;
             }
@@ -604,7 +605,9 @@ fn exchange_bounded_carriers(
             for decoded_peer in finditer(peer_decode, clean, shade_write.1, shade_uses[1].0) {
                 let peer = group(clean, &decoded_peer, 1);
                 let peer_write = span(&decoded_peer, 1);
-                if peer == shade {
+                if peer == shade
+                    || (red_first && group(clean, &decoded, 2) != group(clean, &decoded_peer, 2))
+                {
                     continue;
                 }
                 if high_texture_byte {
@@ -616,7 +619,9 @@ fn exchange_bounded_carriers(
                     }
                 }
                 let Some(peer_decl) = declaration(peer, high_texture_byte) else { continue };
-                let read = if matches!(family, GREEN_BLUE | EXCHANGE) {
+                let read = if red_first {
+                    re_m(&format!(r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ ({})\);\r?$", spelling(peer)))
+                } else if matches!(family, GREEN_BLUE | EXCHANGE) {
                     packed_high(peer)
                 } else {
                     let field = if high_texture_byte { "s" } else { "t" };
@@ -628,6 +633,22 @@ fn exchange_bounded_carriers(
                 let Some(peer_uses) = reads(peer, arm, peer_write, &read, high_texture_byte) else { continue };
                 if peer_uses[1].0 <= shade_uses[1].0 {
                     continue;
+                }
+                if red_first {
+                    let packed_pair = re_m(&format!(
+                        concat!(
+                            r"^[ \t]*s32 ({id}) = \(\(s32\) \(({red}) << 0x10\) >> 8\);\r?\n",
+                            r"[ \t]*{id}->rg = \(s16\) \(\1 \+ ({green})\);\r?$"
+                        ),
+                        id = IDENT,
+                        red = spelling(shade),
+                        green = spelling(peer),
+                    ));
+                    if !finditer(&packed_pair, clean, peer_write.1, arm.1).iter().any(|hit| {
+                        span(hit, 2) == shade_uses[1] && span(hit, 3) == peer_uses[1]
+                    }) {
+                        continue;
+                    }
                 }
                 let Some(peer_region) = initialized_region(clean, arm, peer_write.0, peer_uses[1].0)
                 else { continue };
@@ -1028,6 +1049,36 @@ out++;"),
         assert_eq!(proposals(input), vec![cs(&expected)]);
         assert!(proposals(&input.replace("s16 green;", "volatile s16 green;")).is_empty());
         assert!(proposals(&input.replace("out++;", "observe(&red);\nout++;")).is_empty());
+    }
+
+    #[test]
+    fn exchanges_a_signed_red_and_green_from_the_same_packed_word() {
+        let input = concat!(
+            "void draw(int mode) {\ns16 red;\nu16 green;\nswitch (mode) {\n",
+            "case 1:\n{\nred = (u16) ((u32) (word & 0xF800) >> 8);\n",
+            "green = (u16) ((u32) (word & 0x7E0) >> 3);\n",
+            "{\ns32 packed = ((s32) (red << 0x10) >> 8);\n",
+            "out->rg = (s16) (packed + green);\n}\n}\nbreak;\n",
+            "case 2:\n{\ngreen = a;\nred = b;\nout->rg = green + red;\n}\nbreak;\n}\n}\n",
+        );
+        let expected = input
+            .replace("red = (u16) ((u32) (word & 0xF800", "green = (u16) ((u32) (word & 0xF800")
+            .replace("green = (u16) ((u32) (word & 0x7E0", "red = (u16) ((u32) (word & 0x7E0")
+            .replace("red << 0x10", "green << 0x10")
+            .replace("packed + green", "packed + red");
+        let proposals = |source: &str| variants(&cs(source), &cs("draw"), &cs(BLUE_HEADER))
+            .into_iter()
+            .filter(|(family, _)| family == &cs(EXCHANGE))
+            .map(|(_, child)| child)
+            .collect::<Vec<_>>();
+        assert_eq!(proposals(input), vec![cs(&expected)]);
+        for changed in [
+            input.replace("word & 0x7E0", "other & 0x7E0"),
+            input.replace("packed + green", "other + green"),
+            input.replace("s16 red;", "volatile s16 red;"),
+        ] {
+            assert!(proposals(&changed).is_empty(), "{changed}");
+        }
     }
 
 }
