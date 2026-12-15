@@ -11,11 +11,12 @@ use std::collections::BTreeMap;
 
 const FAMILY: &str = "vertex_texture_scalar_stores";
 const NORMALIZE: &str = "normalize_quad_texture_halfword";
+const AFTER_DEPTH: &str = "scalar_texture_after_depth_store";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, NORMALIZE],
+    families: &[FAMILY, NORMALIZE, AFTER_DEPTH],
     needs: &["source", "name", "header"],
     order: 120,
     lanes: &["draft", "beam", "local"],
@@ -189,6 +190,61 @@ fn complete_scalar_pairs(
         .collect()
 }
 
+fn scalar_s_after_depth(
+    source: &[char],
+    clean: &[char],
+    header: &[char],
+    cursor: &str,
+    start: usize,
+    end: usize,
+) -> Vec<(Text, Text)> {
+    let context = [&clean[..start], &['\n'], &blank(header)].concat();
+    let macros = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:s16|u16|u8|x|y|z|flag|s|t|rg|ba)\b");
+    let arch = cs("mips");
+    if contains(&context, "##")
+        || macros.search(&context, 0).is_some()
+        || [
+            ("s16", (16, true)),
+            ("u16", (16, false)),
+            ("u8", (8, false)),
+        ]
+        .into_iter()
+        .any(|(name, layout)| scalar(&cs(name), &context, Some(&arch), &[]) != Some(layout))
+    {
+        return vec![];
+    }
+    let vertex = re_m(&format!(
+        concat!(
+            r"^[ \t]*\*\(s16[ \t]*\*\)[ \t]*{p}\s*=[^;\n]+;[ \t]*\r?\n",
+            r"[ \t]*{p}->y\s*=[^;\n]+;[ \t]*\r?\n",
+            r"[ \t]*({i})\s*=[^;\n]*->z\s*;[ \t]*\r?\n",
+            r"[ \t]*{p}->z\s*=\s*\1\s*;[ \t]*\r?\n",
+            r"[ \t]*{p}->t\s*=\s*\(s16\)\s*{i}\s*;[ \t]*\r?\n",
+            r"[ \t]*({p}->s)\s*=\s*\(s16\)\s*{i}\s*;"
+        ),
+        p = cursor,
+        i = IDENT
+    ));
+    let next = re(&format!(r"(?s)^\s*(?:\{{\s*[^{{}}]*?\}}\s*)*{cursor}\+\+;"));
+    finditer(&vertex, clean, start, end)
+        .into_iter()
+        .filter_map(|hit| {
+            let (_, stop) = span(&hit, 0);
+            let (lo, hi) = span(&hit, 2);
+            if source[lo..hi] != clean[lo..hi]
+                || next
+                    .search(&clean[stop..(stop + 420).min(end)], 0)
+                    .is_none()
+            {
+                return None;
+            }
+            let scalar = cs(&format!("*(s16 *)((u8 *){cursor} + 8)"));
+            Some((cs(AFTER_DEPTH), edit(source, &[(lo, hi, scalar)])))
+        })
+        .take(8)
+        .collect()
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "->s")
         && !contains(source, "->t")
@@ -206,9 +262,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut first_quad_stores = vec![];
     let mut normalized = vec![];
     let mut completed = vec![];
+    let mut after_depth = vec![];
     for cursor in texture_cursors(source, &clean, header, start, end) {
         normalized.extend(normalize_quad_stores(source, name, header, &cursor, start, end));
         completed.extend(complete_scalar_pairs(source, name, header, &cursor));
+        after_depth.extend(scalar_s_after_depth(source, &clean, header, &cursor, start, end));
         for scalar in finditer(&scalar_texture_pair(&cursor), &clean, start, end).into_iter().take(4) {
             let s_coordinate = as_string(group(&clean, &scalar, 1));
             let halfword = re_m(&format!(r"^[ \t]*u16\s+{s_coordinate}\s*;"));
@@ -296,6 +354,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     out.extend(first_quad_stores);
     out.extend(normalized.into_iter().take(4));
     out.extend(completed.into_iter().take(6));
+    out.extend(after_depth.into_iter().take(8));
     out
 }
 
@@ -316,6 +375,39 @@ mod tests {
 
     const DECLARATIONS: &str =
         "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Vertex; extern Vertex *cursor;";
+    #[test]
+    fn writes_only_s_through_its_offset_after_the_depth_and_t_stores() {
+        let source = format!(
+            "typedef signed short s16;\ntypedef unsigned short u16;\ntypedef unsigned char u8;\n{DECLARATIONS}\nvoid f(void) {{\n*(s16 *)cursor = p->x;\ncursor->y = p->y;\ndepth = -p->z;\ncursor->z = depth;\ncursor->t = (s16) textureT;\ncursor->s = (s16) textureS;\n{{\ncursor->rg = rgba;\n}}\ncursor++;\n}}"
+        );
+        let changed: Vec<_> = variants(&cs(&source), &cs("f"), &[])
+            .into_iter()
+            .filter(|(family, _)| *family == cs(AFTER_DEPTH))
+            .collect();
+        assert_eq!(
+            changed,
+            vec![(
+                cs(AFTER_DEPTH),
+                cs(&source.replace(
+                    "cursor->s = (s16) textureS;",
+                    "*(s16 *)((u8 *)cursor + 8) = (s16) textureS;",
+                ))
+            )]
+        );
+        for input in [
+            source.replace(
+                "typedef signed short s16;",
+                "typedef volatile signed short s16;",
+            ),
+            source.replace("cursor->z = depth;\n", ""),
+            source.replace("cursor++;", "change_cursor();\ncursor++;"),
+        ] {
+            assert!(!variants(&cs(&input), &cs("f"), &[])
+                .iter()
+                .any(|(f, _)| *f == cs(AFTER_DEPTH)));
+        }
+    }
+
     const VERTEX: &str = concat!(
         "*(s16 *)cursor = p->x;\n",
         "cursor->y = -p->y;\n",
