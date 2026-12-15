@@ -6,13 +6,14 @@ use super::pattern_repairs::{close, contains, group, re, re_m, rstrip, span};
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "narrow_guarded_halfword_countdown";
+const WHILE: &str = "narrow_guarded_halfword_while";
 const FIELD: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, WHILE],
     needs: &["source", "name", "header"],
     order: 130,
     lanes: &["beam", "local"],
@@ -62,6 +63,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         r"{setup}[ \t]*({id}) = \(u32\) \1;\r?\n{setup}",
         r"[ \t]*if \(\1 > 0\) \{{\r?\n{setup}[ \t]*do \{{"
     ), id = IDENT, setup = setup));
+    let plain_head = re_m(&format!(concat!(
+        r"^[ \t]*({id}) = M2C_FIELD\({id}, s16 \*, (?:[0-9]+|0x[0-9A-Fa-f]+)\);\r?\n",
+        r"{setup}(([ \t]*)if \(\1 > 0\) \{{\r?\n[ \t]*do \{{)"
+    ), id = IDENT, setup = setup));
+    let guard_close = re(r"\r?\n[ \t]*\}");
+    let alternative = re(r"\s*else\b");
+    let direct_step = re_m(&format!(r"^([ \t]*){IDENT} = {IDENT} - 1;\r?\n[ \t]*{IDENT} = {IDENT};"));
     let transfer = re(r"\b(?:continue|case|default|asm|__asm|__asm__)\b");
     let label = re_m(&format!(r"^[ \t]*({IDENT})[ \t]*:"));
     let body = part.body();
@@ -72,9 +80,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     let base = part.opening + 1;
     let mut out = Vec::new();
-    let entries = head.find_all(body).into_iter().map(|entry| (entry, false))
-        .chain(copied_head.find_all(body).into_iter().map(|entry| (entry, true)));
-    for (entry, copied) in entries {
+    let entries = head.find_all(body).into_iter().map(|entry| (entry, false, false))
+        .chain(copied_head.find_all(body).into_iter().map(|entry| (entry, true, false)))
+        .chain(plain_head.find_all(body).into_iter().map(|entry| (entry, false, true)));
+    for (entry, copied, while_form) in entries {
         let (start, open_end) = span(&entry, 0);
         let start = base + start;
         let open = base + open_end - 1;
@@ -149,7 +158,31 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
-        out.push((cs(FAMILY), edit(source, &[(test_start, test_start, cs("(s16) "))])));
+        if while_form {
+            let (head_start, head_end) = span(&entry, 2);
+            let head_start = base + head_start;
+            let head_end = base + head_end;
+            let step_source = &clean[tail_start..tail_end];
+            let Some(step_indent) = direct_step.match_at(step_source, 0) else { continue };
+            let Some(guard_end) = guard_close.match_at(clean, tail_end)
+                .and_then(|hit| hit[1]) else { continue };
+            if alternative.match_at(clean, guard_end).is_some()
+                || temporary_word.find_all(body).len() != 4
+                || clean[head_start..head_end] != source[head_start..head_end]
+            {
+                continue;
+            }
+            let mut head = group(body, &entry, 3).to_vec();
+            head.extend(cs(&format!("while ((s16) {count_name} > 0) {{")));
+            let mut decrement = group(step_source, &step_indent, 1).to_vec();
+            decrement.extend(cs(&format!("{count_name} -= 1;")));
+            out.push((cs(WHILE), edit(source, &[
+                (head_start, head_end, head),
+                (tail_start, tail_end, decrement),
+            ])));
+        } else {
+            out.push((cs(FAMILY), edit(source, &[(test_start, test_start, cs("(s16) "))])));
+        }
         if out.len() == 12 {
             break;
         }
@@ -212,6 +245,23 @@ mod tests {
             source.replace("remaining = (u32) loaded;", "remaining = (u32) loaded;\nloaded = 1;"),
             source.replace("cursor += 2;", "remaining = 0x10000;"),
             source.replace("cursor += 2;", "read(&loaded);"),
+        ] {
+            assert!(proposals(&modified).is_empty(), "{modified}");
+        }
+    }
+
+    #[test]
+    fn rewrites_the_plain_signed_load_as_a_bounded_while() {
+        let plain = SAMPLE.replace("(u32)(M2C_FIELD(cursor, s16 *, 2))", "M2C_FIELD(cursor, s16 *, 2)");
+        let expected = plain.replace("if (remaining > 0) {\ndo {", "while ((s16) remaining > 0) {")
+            .replace("next = remaining - 1;\nremaining = next;\n} while (next > 0);", "remaining -= 1;");
+        assert_eq!(proposals(&plain), vec![(cs(WHILE), cs(&expected))]);
+        for modified in [
+            plain.replace("} while (next > 0);", "} while (next > 0);\nread(cursor);"),
+            plain.replace("} while (next > 0);\n}\n}", "} while (next > 0);\n}\nread(next);\n}"),
+            plain.replace("} while (next > 0);\n}", "} while (next > 0);\n} else { read(cursor); }"),
+            plain.replace("remaining = next;", "cursor += 16;\nremaining = next;"),
+            plain.replace("do {", "read(cursor);\ndo {"),
         ] {
             assert!(proposals(&modified).is_empty(), "{modified}");
         }
