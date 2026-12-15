@@ -566,9 +566,10 @@ fn exchange_bounded_carriers(
     enum StoreOrder {
         PrimaryFirst,
         TextureFirst,
+        ScalarTextureFirst,
         PackedRedGreen,
     }
-    use StoreOrder::{PackedRedGreen, PrimaryFirst, TextureFirst};
+    use StoreOrder::{PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst};
 
     let mut proposals = Vec::new();
     for (family, decode, peer_decode, order) in [
@@ -579,6 +580,7 @@ fn exchange_bounded_carriers(
         (EXCHANGE, &green_decode, &scalar_red_decode, PrimaryFirst),
         (EXCHANGE, &scalar_red_decode, &green_decode, PackedRedGreen),
         (GREEN_TEXTURE, &green_decode, &texture_s_earlier, TextureFirst),
+        (GREEN_TEXTURE, &green_decode, &texture_s_earlier, ScalarTextureFirst),
     ] {
         let red_first = matches!(order, PackedRedGreen);
         let green = !red_first && matches!(family, GREEN_TEXTURE | GREEN_BLUE | EXCHANGE);
@@ -629,10 +631,16 @@ fn exchange_bounded_carriers(
                     }
                 }
                 let Some(peer_decl) = declaration(peer, high_texture_byte) else { continue };
+                let scalar = matches!(order, ScalarTextureFirst);
                 let read = if red_first {
                     re_m(&format!(r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ ({})\);\r?$", spelling(peer)))
                 } else if matches!(family, GREEN_BLUE | EXCHANGE) {
                     packed_high(peer)
+                } else if scalar {
+                    re_m(&format!(
+                        r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\){IDENT} \+ 8\) = \(s16\)[ \t]*({});\r?$",
+                        spelling(peer),
+                    ))
                 } else {
                     let field = if high_texture_byte { "s" } else { "t" };
                     re_m(&format!(
@@ -640,8 +648,8 @@ fn exchange_bounded_carriers(
                         spelling(peer),
                     ))
                 };
-                let Some(peer_uses) = reads(peer, arm, peer_write, &read, high_texture_byte) else { continue };
-                let texture_first = matches!(order, TextureFirst);
+                let Some(peer_uses) = reads(peer, arm, peer_write, &read, high_texture_byte && !scalar) else { continue };
+                let texture_first = matches!(order, TextureFirst | ScalarTextureFirst);
                 if (peer_uses[1].0 < shade_uses[1].0) != texture_first {
                     continue;
                 }
@@ -1117,6 +1125,12 @@ out++;"),
         assert_eq!(proposals(input), vec![cs(&expected)]);
         assert!(proposals(&input.replace("u16 texture;", "s16 texture;")).is_empty());
         assert!(proposals(&input.replace("out++;", "touch(&coordinate);\nout++;")).is_empty());
+
+        let scalar = |source: &str| source.replace("out->s = (s16)", "*(s16 *)((u8 *)out + 8) = (s16)");
+        let scalar_input = scalar(input);
+        assert_eq!(proposals(&scalar_input), vec![cs(&scalar(&expected))]);
+        assert!(proposals(&scalar_input.replace("out + 8", "out + 10")).is_empty());
+        assert!(proposals(&scalar_input.replace("u16 texture;", "s16 texture;")).is_empty());
     }
 
 }
