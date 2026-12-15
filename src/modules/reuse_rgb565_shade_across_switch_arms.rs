@@ -10,12 +10,13 @@ use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "reuse_rgb565_shade_across_switch_arms";
+const EXCHANGE: &str = "exchange_native_red_green_carriers";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, EXCHANGE],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -112,6 +113,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             && super::loaded_byte_repairs::declarators(body, id).len() == 1
             && !super::loaded_byte_repairs::complex_declarator(body, id)
     };
+    let red_decode = re_m(&format!(
+        r"^[ \t]*({IDENT}) = \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"
+    ));
+    let mut exchanges = Vec::new();
+    let allow_exchange = !body.contains(&'#');
     let mut children = Vec::new();
     let mut alternate_greens = Vec::new();
     for decoded in &decodes {
@@ -143,6 +149,61 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         };
 
+        let red_writes = if !decoded.red && allow_exchange && exchanges.len() < 8 {
+            finditer(&red_decode, clean, decoded.write.1, read.0)
+        } else {
+            Vec::new()
+        };
+        if !red_writes.is_empty() {
+            let green_uses = [decoded.write, read];
+            if let Some(green) = private_lifetime(
+                clean, start, end, &arms, decoded.arm, &decoded.role, available[&decoded.role],
+                &green_uses,
+            ) {
+                for candidate in red_writes {
+                    let red = group(clean, &candidate, 1);
+                    if red == decoded.role || !private(red) {
+                        continue;
+                    }
+                    let red_name = spelling(red);
+                    let token = re(&format!(r"\b{red_name}\b"));
+                    let refs = finditer(&token, clean, decoded.arm.0, decoded.arm.1);
+                    let [write, use_] = refs.as_slice() else { continue };
+                    let red_uses = [span(write, 0), span(use_, 0)];
+                    let pack = re_m(&format!(
+                        r"^[ \t]*s32 {IDENT} = \(\(s32\) \((?:\(u32\)[ \t]*)?({red_name}) << 0x10\) >> 8\);\r?$"
+                    ));
+                    if red_uses[0] != span(&candidate, 1)
+                        || !finditer(&pack, clean, read.1, decoded.arm.1)
+                            .iter()
+                            .any(|hit| span(hit, 1) == red_uses[1])
+                    {
+                        continue;
+                    }
+                    let Some(red_region) = initialized_region(
+                        clean, decoded.arm, red_uses[0].0, red_uses[1].0,
+                    ) else { continue };
+                    let Some(peer) = private_lifetime(
+                        clean, start, end, &arms, decoded.arm, red, available[red], &red_uses,
+                    ) else { continue };
+                    let mut regions = green.regions.clone();
+                    regions.extend(peer.regions);
+                    regions.extend([region, red_region]);
+                    let used = green.arms.union(&peer.arms).copied().collect();
+                    if !jumps_stay_in_arm(clean, start, end, &arms, &used, decoded.arm, &regions) {
+                        continue;
+                    }
+                    let changes: Vec<_> = green_uses.into_iter().map(|(lo, hi)| (lo, hi, red.to_vec()))
+                        .chain(red_uses.into_iter().map(|(lo, hi)| (lo, hi, decoded.role.clone())))
+                        .collect();
+                    exchanges.push((cs(EXCHANGE), edit(source, &changes)));
+                    if exchanges.len() == 8 {
+                        break;
+                    }
+                }
+            }
+        }
+
         let source_arms: BTreeSet<_> = decodes
             .iter()
             .filter(|other| other.role == decoded.role && other.arm.2 == decoded.arm.2)
@@ -159,7 +220,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             {
                 continue;
             }
-            let Some(lifetime) = private_lifetime(clean, start, end, &arms, decoded.arm, &peer.role, available[&peer.role])
+            let Some(lifetime) = private_lifetime(clean, start, end, &arms, decoded.arm, &peer.role, available[&peer.role], &[])
             else {
                 continue;
             };
@@ -193,6 +254,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     children.extend(alternate_greens);
+    children.extend(exchanges);
     children
 }
 
@@ -204,6 +266,7 @@ fn private_lifetime(
     primary: Scope,
     role: &[char],
     declaration: usize,
+    replaced: &[Span],
 ) -> Option<Lifetime> {
     let name = spelling(role);
     let token = re(&format!(r"\b{name}\b"));
@@ -216,7 +279,7 @@ fn private_lifetime(
     let mut lifetime = Lifetime { arms: BTreeSet::new(), regions: Vec::new() };
     for hit in finditer(&token, clean, start, end) {
         let at = span(&hit, 0).0;
-        if at == declaration {
+        if at == declaration || replaced.contains(&span(&hit, 0)) {
             continue;
         }
         let arm = arm_at(arms, at)?;
@@ -280,6 +343,33 @@ mod tests {
             .replace("packed + triangleGreen", "packed + peerGreen");
         assert!(children.contains(&(cs(FAMILY), cs(&expected_red))));
         assert!(children.contains(&(cs(FAMILY), cs(&expected_green))));
+    }
+
+    #[test]
+    fn exchanges_a_native_green_and_later_red_with_independent_lifetimes() {
+        let input = concat!(
+            "void draw(int mode) {\nu16 green;\nu16 red;\nswitch (mode) {\n",
+            "case 1:\n{\ngreen = (u16) ((u32) (first & 0x7E0) >> 3);\n",
+            "red = ((u32) (third & 0xF800) >> 8);\n",
+            "out->rg = (s16) (high + green);\n",
+            "{\ns32 packedHigh = ((s32) ((u32)red << 0x10) >> 8);\n",
+            "out->rg = (s16) (packedHigh + low);\n}\n}\nbreak;\n",
+            "case 2:\n{\ngreen = 0;\nred = 1;\nemit(green + red);\n}\nbreak;\n}\n}\n",
+        );
+        let boundary = input.find("case 2:").unwrap();
+        let expected = input[..boundary].replace("green", "place").replace("red", "green")
+            .replace("place", "red")
+            .replace("u16 red;\nu16 green;", "u16 green;\nu16 red;")
+            + &input[boundary..];
+        let exchanges = |source: &str| {
+            variants(&cs(source), &cs("draw"), &[]).into_iter()
+                .filter(|(family, _)| *family == cs(EXCHANGE))
+                .map(|(_, child)| child)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(exchanges(input), vec![cs(&expected)]);
+        assert!(exchanges(&input.replace("out->rg = (s16) (high + green);", "emit(red);\nout->rg = (s16) (high + green);")).is_empty());
+        assert!(exchanges(&input.replace("green = 0;\n", "")).is_empty());
     }
 
     #[test]
