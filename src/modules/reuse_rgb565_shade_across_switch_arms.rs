@@ -51,7 +51,8 @@ fn spelling(text: &[char]) -> String {
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let blue = contains(source, " & 0x1F");
     let high_texture = contains(source, " >> 8) * 0x10;") || contains(source, " >> 8) * 0x10);");
-    let blue_texture = blue && (contains(source, " & 0xFF") || high_texture);
+    let low_texture = contains(source, " & 0xFF");
+    let blue_texture = blue && (low_texture || high_texture);
     let scoped_blue = blue
         && (contains(source, "= (s16)((") || contains(source, " & 0x1F) * 8"))
         && contains(source, "->ba =");
@@ -388,9 +389,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     children.extend(alternate_greens);
     children.extend(exchanges);
     children.extend(coordinate_proposals.into_values().flatten().take(24));
-    if blue_texture || scoped_blue || (contains(source, "struct { u16 ") && contains(source, " & 0xFF"))
+    if blue_texture || scoped_blue || (contains(source, "struct { u16 ") && low_texture)
         || (contains(source, " & 0x7E0")
-            && (high_texture || blue || contains(source, " & 0xF800")))
+            && (high_texture || low_texture || blue || contains(source, " & 0xF800")))
     {
         children.extend(exchange_bounded_carriers(source, &function, &arms, &context));
     }
@@ -593,8 +594,9 @@ fn exchange_bounded_carriers(
         PackedRedGreen,
         BlueFirst,
         BluePayload,
+        GreenLowTexture,
     }
-    use StoreOrder::{BlueFirst, BluePayload, PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst};
+    use StoreOrder::{BlueFirst, BluePayload, GreenLowTexture, PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst};
 
     let mut proposals = Vec::new();
     for (family, decode, peer_decode, order) in [
@@ -608,12 +610,15 @@ fn exchange_bounded_carriers(
         (GREEN_TEXTURE, &green_decode, &texture_s_earlier, ScalarTextureFirst),
         (GREEN_BLUE, &blue_decode, &green_decode, BlueFirst),
         (BLUE_TEXTURE, &blue_decode, &texture_s, BluePayload),
+        (GREEN_TEXTURE, &green_decode, &texture_t, GreenLowTexture),
     ] {
         let red_first = matches!(order, PackedRedGreen);
         let blue_first = matches!(order, BlueFirst);
         let green = !red_first && !blue_first && matches!(family, GREEN_TEXTURE | GREEN_BLUE | EXCHANGE);
         let blue_payload = matches!(order, BluePayload);
-        let high_texture_byte = family == GREEN_TEXTURE || blue_payload;
+        let green_low_texture = matches!(order, GreenLowTexture);
+        let high_texture_byte = (family == GREEN_TEXTURE && !green_low_texture) || blue_payload;
+        let allow_tail_coordinate = high_texture_byte || green_low_texture;
         let first = proposals.len();
         'decodes: for decoded in finditer(decode, clean, start, end) {
             let shade = group(clean, &decoded, 1);
@@ -622,7 +627,7 @@ fn exchange_bounded_carriers(
             let shade_decl = if family == RED_TEXTURE {
                 record_declaration(group(clean, &decoded, 2), group(clean, &decoded, 3))
             } else {
-                declaration(shade, high_texture_byte)
+                declaration(shade, allow_tail_coordinate)
             };
             let Some(shade_decl) = shade_decl else { continue };
             // The separate red/green pass handles the unsigned carrier shape.
@@ -663,7 +668,7 @@ fn exchange_bounded_carriers(
                         continue;
                     }
                 }
-                let Some(peer_decl) = declaration(peer, high_texture_byte) else { continue };
+                let Some(peer_decl) = declaration(peer, allow_tail_coordinate) else { continue };
                 let scalar = matches!(order, ScalarTextureFirst);
                 let read = if red_first || blue_first {
                     re_m(&format!(r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ ({})\);\r?$", spelling(peer)))
@@ -1128,6 +1133,39 @@ out++;"),
         }
         let hidden_address = format!("{BLUE_HEADER}\n#define tail(o, s, t, r, g, b, a, z) inspect(&s)\n");
         assert!(proposals(input, &hidden_address).is_empty());
+    }
+
+    #[test]
+    fn exchanges_green_and_a_later_low_texture_byte() {
+        let input = concat!(
+            "void draw(int mode) {\ns16 green;\nu16 coordinate;\ns16 texture;\nswitch (mode) {\n",
+            "case 1:\n{\ngreen = (u16) ((u32) (color & 0x7E0) >> 3);\n",
+            "coordinate = ((texture & 0xFF) * 0x10);\n",
+            "out->rg = (s16) (high + green);\n",
+            "out->z = depth;\nout->t = (s16) coordinate;\n}\nbreak;\n",
+            "case 2:\n{\ngreen = value;\ncoordinate = other;\n",
+            "out->rg = green;\nout->t = coordinate;\n}\nbreak;\n}\n}\n",
+        );
+        let expected = input
+            .replace("green = (u16)", "coordinate = (u16)")
+            .replace("coordinate = ((texture", "green = ((texture")
+            .replace("high + green", "high + coordinate")
+            .replace("out->t = (s16) coordinate;", "out->t = (s16) green;");
+        let proposals = |source: &str| variants(&cs(source), &cs("draw"), &cs(BLUE_HEADER))
+            .into_iter()
+            .filter(|(family, _)| family == &cs(GREEN_TEXTURE))
+            .map(|(_, child)| child)
+            .collect::<Vec<_>>();
+        assert_eq!(proposals(input), vec![cs(&expected)]);
+        for changed in [
+            input.replace("texture & 0xFF", "texture & 0xFFFF"),
+            input.replace("* 0x10);", "* 0x100);"),
+            input.replace("out->t = (s16) coordinate;", "out->s = (s16) coordinate;"),
+            input.replace("out->z = depth;", "inspect(&coordinate);"),
+            input.replace("coordinate = other;\n", ""),
+        ] {
+            assert!(proposals(&changed).is_empty(), "{changed}");
+        }
     }
 
     #[test]
