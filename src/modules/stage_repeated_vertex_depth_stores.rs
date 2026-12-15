@@ -9,11 +9,12 @@ use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "stage_repeated_vertex_depth_stores";
+const REUSE_STAGED: &str = "reuse_existing_triangle_depth_carrier";
 const TEMP: &str = "nativeVertexZ";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, REUSE_STAGED],
     needs: &["source", "name", "header"],
     order: 125,
     lanes: &["beam", "local"],
@@ -83,15 +84,17 @@ pub(super) fn ordinary_screen_pointer_type(
     .then_some(ty)
 }
 
-// Reuse is safe when every existing read follows its own capture, within
-// a straight-line vertex payload, and the local cannot escape.
-fn confined_depth_pairs(part: &View, cursor: &str, decl: &Decl) -> Vec<(usize, usize)> {
-    let name = text(decl.name(part));
-    if !contains(part.body(), &format!("{name} = (s16) -(s16) (u16)"))
-        && !contains(part.body(), &format!("{name} = -(s32) (u16)"))
-    {
-        return vec![];
-    }
+struct DepthPair {
+    region: (usize, usize),
+    capture: (usize, usize),
+    store: (usize, usize),
+    input: String,
+}
+
+fn depth_pairs(
+    part: &View, cursor: &str, name: &str, start: usize, end: usize,
+    allow_color_captures: bool,
+) -> Vec<DepthPair> {
     let payload = format!(
         concat!(
             r"[ \t]*(?:do \{{|\}} while \(0\);|{cursor}->(?:[st]|rg|ba) = [^;{{}}\r\n]+;",
@@ -102,34 +105,28 @@ fn confined_depth_pairs(part: &View, cursor: &str, decl: &Decl) -> Vec<(usize, u
         cursor = cursor,
         id = IDENT,
     );
+    // Some vertices compute packed color scalars after publishing depth.
+    let color_captures = if allow_color_captures {
+        format!(r"|[ \t]*{IDENT} = [A-Za-z0-9_.() <>+&-]+;\r?\n")
+    } else {
+        String::new()
+    };
     let pair = re_m(&format!(
         concat!(
             r"^[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) ({id})->y;\r?\n",
             r"(?:{payload}){{0,16}}",
             r"[ \t]*({name}) = (?:\(s16\) -\(s16\)|-\(s32\)) \(u16\) \1->z;\r?\n",
-            r"(?:{payload}){{0,16}}",
+            r"(?:{payload}{color_captures}){{0,16}}",
             r"[ \t]*{cursor}->z = (?:({name})|\(s16\) ({name})|\(s16\) \(({name})\));\r?\n",
-            r"(?:{payload}){{0,16}}[ \t]*{cursor}\+\+;\r?\n",
+            r"(?:{payload}{color_captures}){{0,16}}[ \t]*{cursor}\+\+;\r?\n",
         ),
         name = name,
         cursor = cursor,
         id = IDENT,
         payload = payload,
+        color_captures = color_captures,
     ));
-    let sites = finditer(&pair, &part.clean, part.opening + 1, part.end);
-    let references = refs(part, decl);
-    if sites.is_empty()
-        || references.len() != sites.len() * 2
-        || !references
-            .chunks_exact(2)
-            .zip(&sites)
-            .all(|(pair_refs, hit)| {
-                let read = (3..=5).find(|group| hit[group * 2].is_some()).unwrap();
-                pair_refs[0] == span(hit, 2) && pair_refs[1] == span(hit, read)
-            })
-    {
-        return vec![];
-    }
+    let sites = finditer(&pair, &part.clean, start, end);
     let wrappers = re_m(r"^[ \t]*(do \{|\} while \(0\);)\r?$");
     for hit in &sites {
         let (start, end) = span(hit, 0);
@@ -148,7 +145,113 @@ fn confined_depth_pairs(part: &View, cursor: &str, decl: &Decl) -> Vec<(usize, u
             return vec![];
         }
     }
-    sites.iter().map(|hit| span(hit, 0)).collect()
+    sites.iter().map(|hit| {
+        let read = (3..=5).find(|group| hit[group * 2].is_some()).unwrap();
+        DepthPair {
+            region: span(hit, 0),
+            capture: span(hit, 2),
+            store: span(hit, read),
+            input: text(group(&part.clean, hit, 1)),
+        }
+    }).collect()
+}
+
+// Reuse is safe when every existing read follows its own capture, within
+// a straight-line vertex payload, and the local cannot escape.
+fn confined_depth_pairs(part: &View, cursor: &str, decl: &Decl, allow_color_captures: bool,
+) -> Vec<(usize, usize)> {
+    let name = text(decl.name(part));
+    if !contains(part.body(), &format!("{name} = (s16) -(s16) (u16)"))
+        && !contains(part.body(), &format!("{name} = -(s32) (u16)"))
+    {
+        return vec![];
+    }
+    let sites = depth_pairs(part, cursor, &name, part.opening + 1, part.end, allow_color_captures);
+    let references = refs(part, decl);
+    if sites.is_empty()
+        || references.len() != sites.len() * 2
+        || !references.chunks_exact(2).zip(&sites).all(|(pair_refs, pair)| {
+            pair_refs == [pair.capture, pair.store]
+        })
+    {
+        return vec![];
+    }
+    sites.iter().map(|pair| pair.region).collect()
+}
+
+// The block has three complete capture/store pairs. Reassigning the
+// first two to a nonescaping halfword only moves their final truncation.
+fn reuse_staged_triangle(
+    part: &View,
+    context: &[char],
+    cursor: &str,
+    declarations: &[&Decl],
+    macro_named: &impl Fn(&[char]) -> bool,
+) -> Vec<Vec<Edit>> {
+    let clean = &part.clean;
+    let name = re(&format!(r"\b{TEMP}\b"));
+    let tokens = re(IDENT);
+    let has_macro = |region: &[char]| {
+        tokens.find_all(region).iter().any(|hit| macro_named(group(region, hit, 0)))
+    };
+    let carriers: Vec<_> = declarations.iter().copied().filter(|decl| {
+        if decl.type_(part) != cs("s16") {
+            return false;
+        }
+        let word = re(&format!(r"\b{}\b", text(decl.name(part))));
+        // A macro outside these vertices could otherwise introduce a use
+        // that the lexical reference check cannot see.
+        if word.search(context, 0).is_some() {
+            return false;
+        }
+        let pairs = confined_depth_pairs(part, cursor, decl, true);
+        !pairs.is_empty()
+            && word.find_all(part.body()).len() == 1 + 2 * pairs.len()
+            && pairs.iter().all(|&(lo, hi)| !has_macro(&clean[lo..hi]))
+    }).collect();
+    if carriers.is_empty() {
+        return vec![];
+    }
+    let declaration = re_m(&format!(r"^[ \t]*\{{\r?\n[ \t]*s32 {TEMP};\r?\n"));
+    let mut proposals = Vec::new();
+    for hit in finditer(&declaration, clean, part.opening + 1, part.end) {
+        let (start, first_x) = span(&hit, 0);
+        let block = clean[start..first_x].iter().position(|c| *c == '{').unwrap() + start;
+        let Some(end) = close(clean, block, '{', '}') else { continue; };
+        let pairs = depth_pairs(part, cursor, TEMP, first_x, end - 1, false);
+        let [first, second, third] = pairs.as_slice() else { continue; };
+        let mut next_x = first_x;
+        let contiguous = pairs.iter().all(|pair| {
+            let (y, after) = pair.region;
+            let x = format!("*(s16 *){cursor} = (u16) (u16) {}->x;", pair.input);
+            let adjacent = next_x <= y
+                && text(&clean[next_x..y]).trim() == x
+                && ordinary_screen_pointer(part, context, &pair.input, cursor);
+            next_x = after;
+            adjacent
+        });
+        if !contiguous
+            || !clean[third.region.1..end - 1].iter().all(|c| c.is_whitespace())
+            || name.find_all(&clean[first_x..end]).len() != 6
+            || part.source[start..end] != clean[start..end]
+            || has_macro(&clean[start..end])
+        {
+            continue;
+        }
+        for decl in &carriers {
+            if decl.end >= start {
+                continue;
+            }
+            let carrier = decl.name(part);
+            proposals.push([first, second].into_iter().flat_map(|pair| {
+                [pair.capture, pair.store].map(|(lo, hi)| (lo, hi, carrier.to_vec()))
+            }).collect());
+            if proposals.len() == 8 {
+                return proposals;
+            }
+        }
+    }
+    proposals
 }
 
 fn reused_carrier_edits(first: &Vertex, last: &Vertex, carrier: &str) -> Vec<Edit> {
@@ -393,7 +496,9 @@ pub fn variants(
     function: &[char],
     header: &[char],
 ) -> Vec<(Vec<char>, Vec<char>)> {
-    if !contains(source, "->z = (s16) -(s16) (u16)") {
+    if !contains(source, "->z = (s16) -(s16) (u16)")
+        && !contains(source, "nativeVertexZ = -(s32) (u16)")
+    {
         return vec![];
     }
     let Some(part) = view(source, function) else {
@@ -546,7 +651,7 @@ pub fn variants(
         let may_reuse = !re_m(r"^[ \t]*#|\b(?:setjmp|_setjmp|sigsetjmp|__builtin_setjmp)\b")
             .search(part.body(), 0)
             .is_some();
-        let reusable: Vec<_> = locals
+        let reusable_declarations: Vec<_> = locals
             .iter()
             .filter(|decl| {
                 may_reuse
@@ -558,11 +663,18 @@ pub fn variants(
                         part.opening as isize,
                     ) == Some(part.opening as isize)
             })
+            .collect();
+        let reusable: Vec<_> = reusable_declarations.iter().copied()
             .filter_map(|decl| {
-                let pairs = confined_depth_pairs(&part, &cursor, decl);
+                let pairs = confined_depth_pairs(&part, &cursor, decl, false);
                 (!pairs.is_empty()).then_some((decl, pairs))
             })
             .collect();
+        proposals.extend(
+            reuse_staged_triangle(&part, &context, &cursor, &reusable_declarations, &macro_named)
+                .into_iter()
+                .map(|edits| (cs(REUSE_STAGED), edit(source, &edits))),
+        );
         let mut reuse = Vec::new();
         let mut groups: BTreeMap<usize, Vec<Vec<Edit>>> = BTreeMap::new();
         for run in sites.chunk_by(|a, b| a.end == b.start) {
@@ -802,6 +914,42 @@ out++;
             &format!("{{\nvolatile s32 low;\n{PROJECTED}}}\n"),
         );
         assert!(variants(&cs(&src), &cs("f"), &cs(HEADER)).is_empty());
+    }
+
+    #[test]
+    fn reuses_a_halfword_for_two_staged_vertices_in_a_scoped_triangle() {
+        let vertex = VERTEX
+            .replace(
+                "out->z = (s16) -(s16) (u16) screen->z;",
+                "nativeVertexZ = -(s32) (u16) screen->z;",
+            )
+            .replace("out++;", "out->z = (s16) (nativeVertexZ);\nout++;");
+        let donor = STAGED.replace(
+            "} while (0);",
+            "} while (0);\nhigh = (s32) (low & 0x1F) << 8;",
+        );
+        let prefix = format!(
+            "void f(void) {{\ns16 coordS;\ns16 coordT;\ns16 depth;\ns32 high, low, blue, alpha;\n{donor}{{\ns32 nativeVertexZ;\nobserve(nativeVertexZ);\n}}\n{{\ns32 nativeVertexZ;\n"
+        );
+        let source = format!("{prefix}{vertex}{vertex}{vertex}}}\n}}\n");
+        let shared = vertex.replace(TEMP, "depth");
+        let expected = format!("{prefix}{shared}{shared}{vertex}}}\n}}\n");
+        assert_eq!(
+            variants(&cs(&source), &cs("f"), &cs(HEADER)),
+            [(cs(REUSE_STAGED), cs(&expected))]
+        );
+        let aliased = source.replace("observe(nativeVertexZ);", "observe(hiddenDepth);");
+        let header = format!("{HEADER}\n#define hiddenDepth depth\n");
+        assert!(variants(&cs(&aliased), &cs("f"), &cs(&header)).is_empty());
+        for invalid in [
+            source.replace("s16 depth;", "s32 depth;"),
+            source.replace("observe(nativeVertexZ);", "observe(&depth);"),
+            source.replace("observe(nativeVertexZ);", "observe(coordS ? depth : 0);"),
+            source.replace("packed + low", "packed + nativeVertexZ"),
+            source.replacen("nativeVertexZ);\nout++;", "nativeVertexZ);\nout++;\nobserve(out);", 1),
+        ] {
+            assert!(variants(&cs(&invalid), &cs("f"), &cs(HEADER)).is_empty());
+        }
     }
 
     fn reuse_fixture(staged: &str) -> String {
