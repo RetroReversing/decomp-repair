@@ -71,6 +71,12 @@ fn shared_call(line: &str) -> Option<(String, Vec<String>)> {
     Some((callee.to_string(), args.split(',').map(|a| a.trim().to_string()).collect()))
 }
 
+/// The byte offset in `original` of byte offset `at` in `clean`, its comment-blanked copy (the same characters).
+fn original_offset(clean: &str, original: &str, at: usize) -> usize {
+    let chars = clean[..at].chars().count();
+    original.char_indices().nth(chars).map_or(original.len(), |(b, _)| b)
+}
+
 struct Site {
     goto: usize,                   // line of `goto L;`
     assign: (usize, usize, usize), // (line, byte start, byte end) of `v = K;`
@@ -130,6 +136,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                         }
                         let mut call_args = args.clone();
                         call_args[ai] = value.to_string();
+                        // `at`/`end` are offsets in the comment-blanked line; blanking keeps characters, not bytes, so a
+                        // comment with a non-ASCII character before the assignment moves them in the original line
+                        let (at, end) = (original_offset(l, lines[k], at), original_offset(l, lines[k], end));
                         found = Some(Site { goto: gi, assign: (k, at, end), call: format!("{callee}({});", call_args.join(", ")) });
                         break 'back;
                     }
@@ -149,12 +158,20 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let after_block = (ci + 1..clean.len()).find(|&k| !clean[k].trim().is_empty()).filter(|&k| clean[k].trim() == "}");
         let render = |chosen: &[&Site], end_after: usize| -> Vec<String> {
             let mut out: Vec<String> = Vec::new();
+            // an assignment is dropped once, and only when every goto it feeds is rewritten (two gotos may share one
+            // `v = K;`: removing it for one left stale offsets for the other, and the other's path needs it)
+            let mut dropped: Vec<(usize, usize, usize)> = chosen
+                .iter()
+                .map(|s| s.assign)
+                .filter(|a| sites.iter().filter(|o| o.assign == *a).all(|o| chosen.iter().any(|c| c.goto == o.goto)))
+                .collect();
+            dropped.sort_unstable();
+            dropped.dedup();
             for (k, l) in lines.iter().enumerate() {
                 let mut l = l.to_string();
-                for s in chosen {
-                    if s.assign.0 == k {
-                        l = format!("{}{}", &l[..s.assign.1], l[s.assign.2..].trim_start());
-                    }
+                // right to left, so an earlier span's offsets still hold
+                for &(_, start, end) in dropped.iter().rev().filter(|a| a.0 == k) {
+                    l = format!("{}{}", &l[..start], l[end..].trim_start());
                 }
                 if let Some(s) = chosen.iter().find(|s| s.goto == k) {
                     let indent: String = l.chars().take_while(|c| c.is_whitespace()).collect();
@@ -162,7 +179,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                     out.push(format!("{indent}goto {end_label};"));
                     continue;
                 }
-                if l.trim().is_empty() && chosen.iter().any(|s| s.assign.0 == k) && !lines[k].trim().is_empty() {
+                if l.trim().is_empty() && dropped.iter().any(|a| a.0 == k) && !lines[k].trim().is_empty() {
                     continue;
                 }
                 out.push(l);
@@ -233,6 +250,27 @@ mod tests {
         let t = texts(&src);
         assert_eq!(t.len(), 2, "{}", t.join("\n--\n"));
         assert!(t[0].contains("            v = 4;\n            g(v);\n            goto shared;\n"), "{}", t[0]);
+    }
+
+    #[test]
+    fn two_gotos_sharing_one_assignment_drop_it_once() {
+        // panicked slicing the line a second time at the first removal's offsets
+        let src = "void f(s32 a, s32 b) {\n    s32 v;\n    v = 4;\n    if (a) {\n        goto shared;\n    }\n    goto shared;\n    if (b) {\nshared:\n        stop(v);\n    }\n}\n";
+        let t = texts(src);
+        assert!(!t.is_empty());
+        assert!(!t[0].contains("v = 4;"), "{}", t[0]);
+        // a single goto rewritten keeps the assignment the other goto still needs
+        let single = t.iter().filter(|c| c.matches("stop(4);").count() == 1).collect::<Vec<_>>();
+        assert!(!single.is_empty() && single.iter().all(|c| c.contains("v = 4;")), "{}", t.join("\n--\n"));
+    }
+
+    #[test]
+    fn a_non_ascii_comment_before_the_assignment_keeps_offsets() {
+        let src = "void f(s32 a) {\n    s32 v;\n    if (a) {\n        /* \u{2192} */ v = 4;\n        goto shared;\n    }\n    if (a == 2) {\nshared:\n        stop(v);\n    }\n}\n";
+        let t = texts(src);
+        assert!(!t.is_empty());
+        assert!(t[0].contains("        /* \u{2192} */ \n        stop(4);\n        goto shared_end;\n"), "{}", t[0]);
+        assert!(!t[0].contains("v = 4;"), "{}", t[0]);
     }
 
     #[test]

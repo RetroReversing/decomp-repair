@@ -92,6 +92,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let (s0, s1) = line_of(&text, uses[1]);
         let store = text[s0..s1].trim();
         let Some(dest) = store.strip_suffix(&format!(" = {local};")) else { continue };
+        // the destination must not read the local itself (`a[t] = t;`): its uses would then fall inside the store line
+        if !mentions(dest, &local).is_empty() || s0 < a1 {
+            continue;
+        }
         let memory = dest.starts_with('*') || dest.contains("->") || dest.ends_with(']');
         if !memory || dest.contains(' ') && !dest.starts_with('*') {
             continue;
@@ -118,6 +122,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         child.push_str(&text[a1..s0]);
         child.push_str(&format!("{indent}{dest} = {expr};\n"));
         let mut last = s1;
+        if uses[2..].iter().any(|&u| u < s1) {
+            continue;
+        }
         for &u in &uses[2..] {
             child.push_str(&text[last..u]);
             child.push_str(dest);
@@ -168,5 +175,11 @@ mod tests {
         assert!(one("s32 f(u32 *arg0) {\n  u32 t;\n  t = R[0];\n  x = t;\n  p(t);\n  return 0;\n}\n").is_empty());
         assert!(one("s32 f(u32 *arg0) {\n  s32 i;\n  u32 t;\n  t = R[i];\n  i = 0;\n  *arg0 = t;\n  p(t);\n  return 0;\n}\n").is_empty());
         assert!(one("s32 f(u32 *arg0) {\n  u32 t;\n  t = R[0];\n  arg0 = q;\n  *arg0 = t;\n  p(t);\n  return 0;\n}\n").is_empty());
+    }
+
+    #[test]
+    fn declines_a_destination_indexed_by_the_local() {
+        // panicked: the index's use and the stored one share the store line, so a later slice started past its end
+        assert!(one("s32 f(u32 *arg0) {\n  u32 t;\n  t = R[0];\n  arg0[t] = t;\n  p(t);\n  return 0;\n}\n").is_empty());
     }
 }
