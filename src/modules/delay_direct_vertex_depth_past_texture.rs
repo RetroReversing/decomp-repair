@@ -460,87 +460,107 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ),
         id = IDENT,
     ));
-    let mut color_groups: BTreeMap<Vec<String>, Vec<Edit>> = BTreeMap::new();
-    for hit in finditer(&colors, clean, function.opening + 1, function.end) {
-        let (start, end) = span(&hit, 0);
-        if source[start..end] != clean[start..end] {
-            continue;
-        }
-        let output = spell(group(clean, &hit, 4));
-        let Some(kind) = external_type(&output) else {
-            continue;
-        };
-        if !output_layout(&kind)
-            || volatile(&output)
-            || shadows_pointer(&output)
-            || address_taken(function.body(), &cs(&output))
-            || [&output, &kind].iter().any(|id| macro_named(id))
-            || ["rg", "ba", "s16", "s32"].iter().any(|id| macro_named(id))
-        {
-            continue;
-        }
-        let alpha = if hit[18].is_some() { 9 } else { 10 };
-        let mut key = vec![output.clone()];
-        if [3, 5, 8, alpha].into_iter().any(|index| {
-            let value = spell(group(clean, &hit, index));
-            let declaration = if index == 10 && hit[22].is_some() {
-                let member = spell(group(clean, &hit, 11));
-                if macro_named(&member) {
-                    return true;
-                }
-                format!(r"(?m)^[ \t]*struct\s*\{{\s*[su]8\s+{member}\s*;\s*\}}\s*{value}\s*;")
-            } else {
-                format!(r"(?m)^[ \t]*[su](?:8|16|32)[ \t]+{value}\s*;")
+    let reverse_colors = re_m(&format!(
+        concat!(
+            r"^([ \t]*\{{\r?\n",
+            r"[ \t]*s32 ({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*({id})->ba = \(s16\) \(\2 \+ (?:\(({id}) & 0xFF\)|({id})(?:\.({id}))?)\);\r?\n",
+            r"[ \t]*\}}\r?\n)",
+            r"([ \t]*\{{\r?\n",
+            r"[ \t]*s32 ({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*\4->rg = \(s16\) \(\9 \+ ({id})\);\r?\n[ \t]*\}}\r?\n)"
+        ),
+        id = IDENT,
+    ));
+    for (colors, reversed) in [(colors, false), (reverse_colors, true)] {
+        let mut color_groups: BTreeMap<Vec<String>, Vec<Edit>> = BTreeMap::new();
+        for hit in finditer(&colors, clean, function.opening + 1, function.end) {
+            let (start, end) = span(&hit, 0);
+            if source[start..end] != clean[start..end] {
+                continue;
+            }
+            let output = spell(group(clean, &hit, 4));
+            let Some(kind) = external_type(&output) else {
+                continue;
             };
-            let safe = value != output
-                && !macro_named(&value)
-                && !volatile(&value)
-                && !address_taken(function.body(), &cs(&value))
-                && re(&declaration)
-                    .search(&clean[function.opening..start], 0)
-                    .is_some();
-            key.push(value);
-            !safe
-        }) {
-            continue;
+            // The blocks read the cursor and write distinct fields without calling out.
+            // Taking a field's address elsewhere cannot affect either store.
+            if !output_layout(&kind)
+                || volatile(&output)
+                || shadows_pointer(&output)
+                || [&output, &kind].iter().any(|id| macro_named(id))
+                || ["rg", "ba", "s16", "s32"].iter().any(|id| macro_named(id))
+            {
+                continue;
+            }
+            let (red, green, blue, masked, direct, member, packers) = if reversed {
+                (10, 11, 3, 5, 6, 7, [9, 2])
+            } else {
+                (3, 5, 8, 9, 10, 11, [2, 7])
+            };
+            let alpha = if hit[2 * masked].is_some() { masked } else { direct };
+            let mut key = vec![output.clone()];
+            if [red, green, blue, alpha].into_iter().any(|index| {
+                let value = spell(group(clean, &hit, index));
+                let declaration = if index == direct && hit[2 * member].is_some() {
+                    let member = spell(group(clean, &hit, member));
+                    if macro_named(&member) {
+                        return true;
+                    }
+                    format!(r"(?m)^[ \t]*struct\s*\{{\s*[su]8\s+{member}\s*;\s*\}}\s*{value}\s*;")
+                } else {
+                    format!(r"(?m)^[ \t]*[su](?:8|16|32)[ \t]+{value}\s*;")
+                };
+                let safe = value != output
+                    && !macro_named(&value)
+                    && !volatile(&value)
+                    && !address_taken(function.body(), &cs(&value))
+                    && re(&declaration)
+                        .search(&clean[function.opening..start], 0)
+                        .is_some();
+                key.push(value);
+                !safe
+            }) {
+                continue;
+            }
+            if packers
+                .into_iter()
+                .any(|index| macro_named(&spell(group(clean, &hit, index))))
+            {
+                continue;
+            }
+            let split = span(&hit, 1).1;
+            let replacement = source[split..end]
+                .iter()
+                .chain(&source[start..split])
+                .copied()
+                .collect();
+            color_groups
+                .entry(key)
+                .or_default()
+                .push((start, end, replacement));
         }
-        if [2, 7]
-            .into_iter()
-            .any(|index| macro_named(&spell(group(clean, &hit, index))))
-        {
-            continue;
-        }
-        let split = span(&hit, 1).1;
-        let replacement = source[split..end]
-            .iter()
-            .chain(&source[start..split])
-            .copied()
-            .collect();
-        color_groups
-            .entry(key)
-            .or_default()
-            .push((start, end, replacement));
-    }
-    let mut color_groups: Vec<_> = color_groups.into_values().collect();
-    color_groups.sort_by_key(|edits| edits[0].0);
-    for sites in color_groups.iter().take(12) {
-        if sites.len() > 1 {
-            result.push((cs(COLOR_ORDER), edit(source, sites)));
-        }
-        if sites.len() > 2 {
+        let mut color_groups: Vec<_> = color_groups.into_values().collect();
+        color_groups.sort_by_key(|edits| edits[0].0);
+        for sites in color_groups.iter().take(12) {
+            if sites.len() > 1 {
+                result.push((cs(COLOR_ORDER), edit(source, sites)));
+            }
+            if sites.len() > 2 {
+                result.extend(
+                    sites
+                        .windows(2)
+                        .take(4)
+                        .map(|pair| (cs(COLOR_ORDER), edit(source, pair))),
+                );
+            }
             result.extend(
                 sites
-                    .windows(2)
-                    .take(4)
-                    .map(|pair| (cs(COLOR_ORDER), edit(source, pair))),
+                    .iter()
+                    .take(2)
+                    .map(|site| (cs(COLOR_ORDER), edit(source, std::slice::from_ref(site)))),
             );
         }
-        result.extend(
-            sites
-                .iter()
-                .take(2)
-                .map(|site| (cs(COLOR_ORDER), edit(source, std::slice::from_ref(site)))),
-        );
     }
     // Keep the input read in its original place and publish the independent
     // z halfword after the texture and color writes.
@@ -1047,6 +1067,15 @@ mod tests {
         assert_eq!(colors(&initial)[0], (cs(COLOR_ORDER), cs(&ordered)));
         assert!(colors(&initial.replace("u16 green;", "volatile u16 green;")).is_empty());
         assert!(colors(&initial.replace("s16 u;", "s16 u;\nescape(&opacity);")).is_empty());
+        assert_eq!(colors(&ordered).len(), 3);
+        assert_eq!(colors(&ordered)[0], (cs(COLOR_ORDER), cs(&initial)));
+        let with_field_address = |source: &str| source.replace("out++;", "escape(&out->ba);\nout++;");
+        assert_eq!(
+            colors(&with_field_address(&ordered))[0],
+            (cs(COLOR_ORDER), cs(&with_field_address(&initial))),
+        );
+        assert!(colors(&ordered.replace("u16 red;", "volatile u16 red;")).is_empty());
+        assert!(colors(&ordered.replace("s16 u;", "s16 u;\nescape(&opacity);")).is_empty());
     }
 
     #[test]
