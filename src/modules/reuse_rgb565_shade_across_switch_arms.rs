@@ -14,12 +14,13 @@ const FAMILY: &str = "reuse_rgb565_shade_across_switch_arms";
 const EXCHANGE: &str = "exchange_native_red_green_carriers";
 const COORDINATE: &str = "reuse_coordinate_for_native_green";
 const BLUE_TEXTURE: &str = "exchange_native_blue_texture_carriers";
+const RED_TEXTURE: &str = "exchange_native_red_texture_carriers";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -379,16 +380,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     children.extend(alternate_greens);
     children.extend(exchanges);
     children.extend(coordinate_proposals.into_values().flatten().take(24));
-    if blue_texture {
-        children.extend(exchange_blue_texture(source, &function, &arms, &context));
+    if blue_texture || (contains(source, "struct { u16 ") && contains(source, " & 0xFF")) {
+        children.extend(exchange_shade_texture(source, &function, &arms, &context));
     }
     children
 }
 
-// A blue channel and a texture byte start as bounded, nonnegative
+// The decoded channels and texture byte start as bounded, nonnegative
 // halfwords. Exchanging their two initialized webs leaves every
 // promoted operand unchanged, including the high-byte shift.
-fn exchange_blue_texture(
+fn exchange_shade_texture(
     source: &[char],
     function: &super::integer_repair_support::View,
     arms: &[Scope],
@@ -475,10 +476,42 @@ fn exchange_blue_texture(
         (!super::loaded_byte_repairs::complex_declarator(&declaration_scan, name)).then_some(at)
     };
 
-    let decode = re_m(&format!(r"^[ \t]*({IDENT}) = \({IDENT} & 0x1F\) \* 8;\r?$"));
+    let one_member = re_m(&format!(
+        r"^[ \t]*struct \{{ u16 ({IDENT}); \}} ({IDENT});\r?$"
+    ));
+    let record_decls = finditer(&one_member, clean, start, end);
+    let record_declaration = |record: &[char], member: &[char]| {
+        let hit = record_decls.iter().find(|hit| {
+            group(clean, hit, 1) == member && group(clean, hit, 2) == record
+        })?;
+        let at = span(hit, 2).0;
+        let word = re(&format!(r"\b{}\b", spelling(record)));
+        let field_prefix = re(&format!(r"^\.{}\b", spelling(member)));
+        // A whole-record use, another binding, or a macro can make the
+        // field visible outside the selected arm.
+        if enclosing_block(clean, at as isize, start as isize) != Some(start as isize)
+            || macro_mentions(record)
+            || macro_mentions(member)
+            || address_taken(body, record)
+            || macro_arguments.iter().any(|args| word.search(args, 0).is_some())
+            || finditer(&word, clean, start, end).iter().any(|mark| {
+                let (lo, hi) = span(mark, 0);
+                lo != at && (field_prefix.search(&clean[hi..end], 0).is_none()
+                    || matches!(clean[..lo].iter().rev().find(|c| !c.is_whitespace()), Some('.' | '>')))
+            })
+        {
+            return None;
+        }
+        Some(at)
+    };
+
+    let blue_decode = re_m(&format!(r"^[ \t]*({IDENT}) = \({IDENT} & 0x1F\) \* 8;\r?$"));
+    let red_decode = re_m(&format!(
+        r"^[ \t]*(({IDENT})\.({IDENT})) = \(u16\) \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"
+    ));
     let texture = re_m(&format!(r"^[ \t]*({IDENT}) = \(\({IDENT} & 0xFF\) \* 0x10\);\r?$"));
     let reads = |role: &[char], arm: Scope, written: Span, pattern: &Regex| {
-        let word = re(&format!(r"\b{}\b", spelling(role)));
+        let word = re(&format!(r"\b{}\b", spelling(&super::escape(role))));
         let uses = finditer(&word, clean, arm.0, arm.1);
         let [first, last] = uses.as_slice() else { return None };
         let read = span(last, 0);
@@ -488,52 +521,60 @@ fn exchange_blue_texture(
             .then_some([written, read])
     };
     let mut proposals = Vec::new();
-    for decoded in finditer(&decode, clean, start, end) {
-        let blue = group(clean, &decoded, 1);
-        let blue_write = span(&decoded, 1);
-        let Some(arm) = arm_at(arms, blue_write.0) else { continue };
-        let Some(blue_decl) = declaration(blue) else { continue };
-        let pack = re_m(&format!(
-            r"^[ \t]*s32 {IDENT} = \(\(s32\) \(({}) << 0x10\) >> 8\);\r?$",
-            spelling(blue),
-        ));
-        let Some(blue_uses) = reads(blue, arm, blue_write, &pack) else { continue };
-        let Some(blue_region) = initialized_region(clean, arm, blue_write.0, blue_uses[1].0)
-        else { continue };
-        let Some(blue_life) = private_lifetime(clean, start, end, arms, arm, blue, blue_decl, &blue_uses)
-        else { continue };
-        for coordinate in finditer(&texture, clean, blue_write.1, blue_uses[1].0) {
-            let uv = group(clean, &coordinate, 1);
-            let uv_write = span(&coordinate, 1);
-            if uv == blue {
-                continue;
-            }
-            let Some(uv_decl) = declaration(uv) else { continue };
-            let store = re_m(&format!(
-                r"^[ \t]*{IDENT}->t = \(s16\)[ \t]*({});\r?$",
-                spelling(uv),
+    for (family, decode) in [(BLUE_TEXTURE, blue_decode), (RED_TEXTURE, red_decode)] {
+        let first = proposals.len();
+        'decodes: for decoded in finditer(&decode, clean, start, end) {
+            let shade = group(clean, &decoded, 1);
+            let shade_write = span(&decoded, 1);
+            let Some(arm) = arm_at(arms, shade_write.0) else { continue };
+            let shade_decl = if family == RED_TEXTURE {
+                record_declaration(group(clean, &decoded, 2), group(clean, &decoded, 3))
+            } else {
+                declaration(shade)
+            };
+            let Some(shade_decl) = shade_decl else { continue };
+            let pack = re_m(&format!(
+                r"^[ \t]*s32 {IDENT} = \(\(s32\) \(({}) << 0x10\) >> 8\);\r?$",
+                spelling(&super::escape(shade)),
             ));
-            let Some(uv_uses) = reads(uv, arm, uv_write, &store) else { continue };
-            if uv_uses[1].0 <= blue_uses[1].0 {
-                continue;
-            }
-            let Some(uv_region) = initialized_region(clean, arm, uv_write.0, uv_uses[1].0)
+            let Some(shade_uses) = reads(shade, arm, shade_write, &pack) else { continue };
+            let Some(shade_region) = initialized_region(clean, arm, shade_write.0, shade_uses[1].0)
             else { continue };
-            let Some(uv_life) = private_lifetime(clean, start, end, arms, arm, uv, uv_decl, &uv_uses)
+            let Some(shade_life) = private_lifetime(clean, start, end, arms, arm, shade, shade_decl, &shade_uses)
             else { continue };
-            let used = blue_life.arms.union(&uv_life.arms).copied().collect();
-            let mut regions = blue_life.regions.clone();
-            regions.extend(uv_life.regions);
-            regions.extend([blue_region, uv_region]);
-            if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) {
-                continue;
-            }
-            let changes: Vec<_> = blue_uses.into_iter().map(|(lo, hi)| (lo, hi, uv.to_vec()))
-                .chain(uv_uses.into_iter().map(|(lo, hi)| (lo, hi, blue.to_vec())))
-                .collect();
-            proposals.push((cs(BLUE_TEXTURE), edit(source, &changes)));
-            if proposals.len() == 8 {
-                return proposals;
+            for coordinate in finditer(&texture, clean, shade_write.1, shade_uses[1].0) {
+                let uv = group(clean, &coordinate, 1);
+                let uv_write = span(&coordinate, 1);
+                if uv == shade {
+                    continue;
+                }
+                let Some(uv_decl) = declaration(uv) else { continue };
+                let store = re_m(&format!(
+                    r"^[ \t]*{IDENT}->t = \(s16\)[ \t]*({});\r?$",
+                    spelling(uv),
+                ));
+                let Some(uv_uses) = reads(uv, arm, uv_write, &store) else { continue };
+                if uv_uses[1].0 <= shade_uses[1].0 {
+                    continue;
+                }
+                let Some(uv_region) = initialized_region(clean, arm, uv_write.0, uv_uses[1].0)
+                else { continue };
+                let Some(uv_life) = private_lifetime(clean, start, end, arms, arm, uv, uv_decl, &uv_uses)
+                else { continue };
+                let used = shade_life.arms.union(&uv_life.arms).copied().collect();
+                let mut regions = shade_life.regions.clone();
+                regions.extend(uv_life.regions);
+                regions.extend([shade_region, uv_region]);
+                if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) {
+                    continue;
+                }
+                let changes: Vec<_> = shade_uses.into_iter().map(|(lo, hi)| (lo, hi, uv.to_vec()))
+                    .chain(uv_uses.into_iter().map(|(lo, hi)| (lo, hi, shade.to_vec())))
+                    .collect();
+                proposals.push((cs(family), edit(source, &changes)));
+                if proposals.len() - first == 8 {
+                    break 'decodes;
+                }
             }
         }
     }
@@ -550,7 +591,7 @@ fn private_lifetime(
     declaration: usize,
     replaced: &[Span],
 ) -> Option<Lifetime> {
-    let name = spelling(role);
+    let name = spelling(&super::escape(role));
     let token = re(&format!(r"\b{name}\b"));
     let write = re_m(&format!(r"^[ \t]*({name}) = ([^=;{{}}\r\n]+);\r?$"));
     let writes: BTreeSet<usize> = finditer(&write, clean, start, end)
@@ -791,6 +832,38 @@ out->t = (s16) coordinate;"),
 ");
         assert!(!variants(&cs(BLUE_INPUT), &cs("draw"), &cs(&header))
             .iter().any(|(family, _)| family == &cs(BLUE_TEXTURE)));
+    }
+
+
+    #[test]
+    fn exchanges_a_private_red_record_member_with_later_texture_t() {
+        let input = BLUE_INPUT
+            .replace("u16 blue;", "struct { u16 value; } red;")
+            .replace("blue = (rgb & 0x1F) * 8;", "red.value = (u16) ((u32) (rgb & 0xF800) >> 8);")
+            .replace("blue = (other & 0x1F) * 8;", "red.value = (u16) ((u32) (other & 0xF800) >> 8);")
+            .replace("(blue <<", "(red.value <<")
+            .replace("out->ba = (s16) (high + alpha);", "out->rg = (s16) (high + green);")
+            .replace("payload(&out->ba, &out->rg, blue,", "payload(&out->ba, &out->rg, red.value,");
+        let expected = input.replace("red.value = (u16) ((u32) (rgb", "coordinate = (u16) ((u32) (rgb")
+            .replace("coordinate = ((texture", "red.value = ((texture")
+            .replace("(red.value <<", "(coordinate <<")
+            .replace("out->t = (s16) coordinate;", "out->t = (s16) red.value;");
+        let children = variants(&cs(&input), &cs("draw"), &cs(BLUE_HEADER));
+        assert!(children.contains(&(cs(RED_TEXTURE), cs(&expected))));
+        for changed in [
+            input.replace("out++;", "observe(&red.value);
+out++;"),
+            input.replace("out++;", "observe(&red);
+out++;"),
+            input.replace("out++;", "record = red;
+out++;"),
+            input.replace("struct { u16 value; } red;", "struct { u8 value; } red;"),
+            input.replace("red.value = (u16) ((u32) (other & 0xF800) >> 8);
+", ""),
+        ] {
+            assert!(!variants(&cs(&changed), &cs("draw"), &cs(BLUE_HEADER))
+                .iter().any(|(family, _)| family == &cs(RED_TEXTURE)), "{changed}");
+        }
     }
 
 }
