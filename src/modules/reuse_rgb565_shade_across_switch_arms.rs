@@ -15,12 +15,13 @@ const EXCHANGE: &str = "exchange_native_red_green_carriers";
 const COORDINATE: &str = "reuse_coordinate_for_native_green";
 const BLUE_TEXTURE: &str = "exchange_native_blue_texture_carriers";
 const RED_TEXTURE: &str = "exchange_native_red_texture_carriers";
+const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -380,7 +381,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     children.extend(alternate_greens);
     children.extend(exchanges);
     children.extend(coordinate_proposals.into_values().flatten().take(24));
-    if blue_texture || (contains(source, "struct { u16 ") && contains(source, " & 0xFF")) {
+    if blue_texture || (contains(source, "struct { u16 ") && contains(source, " & 0xFF"))
+        || (contains(source, " & 0x7E0") && contains(source, " >> 8) * 0x10;"))
+    {
         children.extend(exchange_shade_texture(source, &function, &arms, &context));
     }
     children
@@ -443,9 +446,23 @@ fn exchange_shade_texture(
         r"^[ \t]*({id})\(&{id}->{id},[ \t]+&{id}->{id},[ \t]+((?:{id}(?:\.{id})?,[ \t]+)*{id}(?:\.{id})?)\);\r?$",
         id = IDENT,
     ));
+    let vertex_tail = re_m(&format!(
+        r"^[ \t]*({id})\({id},[ \t]+({id})(?:,[ \t]+{id}){{5}},[ \t]+\(s16\)[ \t]+{id}\);\r?$",
+        id = IDENT,
+    ));
+    let converted_coordinate = re_m(&format!(
+        r"^[ \t]*{id}->s = ({id})\(({id})\);\r?$",
+        id = IDENT,
+    ));
+    let coordinate_arguments: Vec<_> = [&vertex_tail, &converted_coordinate]
+        .into_iter()
+        .flat_map(|pattern| finditer(pattern, clean, start, end))
+        .filter(|call| !macro_mentions(group(clean, call, 1)))
+        .map(|call| span(&call, 2))
+        .collect();
     let local_decls = finditer(&local, clean, start, end);
     let payload_calls = finditer(&addressed_payload, clean, start, end);
-    let declaration = |name: &[char]| {
+    let declaration = |name: &[char], allow_tail_coordinate: bool| {
         let hit = local_decls.iter().find(|hit| group(clean, hit, 1) == name)?;
         let at = span(hit, 1).0;
         if enclosing_block(clean, at as isize, start as isize) != Some(start as isize)
@@ -471,6 +488,14 @@ fn exchange_shade_texture(
             for value in finditer(&word, clean, lo, hi) {
                 let (a, b) = span(&value, 0);
                 declaration_scan[a - start - 1..b - start - 1].fill(' ');
+            }
+        }
+        if allow_tail_coordinate {
+            // A coordinate passed by value can resemble a complex declarator.
+            for &(lo, hi) in &coordinate_arguments {
+                if &clean[lo..hi] == name {
+                    declaration_scan[lo - start - 1..hi - start - 1].fill(' ');
+                }
             }
         }
         (!super::loaded_byte_repairs::complex_declarator(&declaration_scan, name)).then_some(at)
@@ -509,19 +534,28 @@ fn exchange_shade_texture(
     let red_decode = re_m(&format!(
         r"^[ \t]*(({IDENT})\.({IDENT})) = \(u16\) \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"
     ));
-    let texture = re_m(&format!(r"^[ \t]*({IDENT}) = \(\({IDENT} & 0xFF\) \* 0x10\);\r?$"));
-    let reads = |role: &[char], arm: Scope, written: Span, pattern: &Regex| {
+    let green_decode = re_m(&format!(
+        r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \({IDENT} & 0x7E0\) >> 3\);\r?$"
+    ));
+    let texture_t = re_m(&format!(r"^[ \t]*({IDENT}) = \(\({IDENT} & 0xFF\) \* 0x10\);\r?$"));
+    let texture_s = re_m(&format!(r"^[ \t]*({IDENT}) = \(({IDENT}) >> 8\) \* 0x10;\r?$"));
+    let unsigned_word = re_m(&format!(r"^[ \t]*u16 ({IDENT});\r?$"));
+    let unsigned_decls = finditer(&unsigned_word, clean, start, end);
+    let reads = |role: &[char], arm: Scope, written: Span, pattern: &Regex, allow_tail_coordinate: bool| {
         let word = re(&format!(r"\b{}\b", spelling(&super::escape(role))));
         let uses = finditer(&word, clean, arm.0, arm.1);
         let [first, last] = uses.as_slice() else { return None };
         let read = span(last, 0);
         (span(first, 0) == written
-            && finditer(pattern, clean, written.1, arm.1)
-                .iter().any(|hit| span(hit, 1) == read))
+            && (finditer(pattern, clean, written.1, arm.1)
+                .iter().any(|hit| span(hit, 1) == read)
+                || (allow_tail_coordinate && coordinate_arguments.contains(&read))))
             .then_some([written, read])
     };
     let mut proposals = Vec::new();
-    for (family, decode) in [(BLUE_TEXTURE, blue_decode), (RED_TEXTURE, red_decode)] {
+    for (family, decode) in [(BLUE_TEXTURE, blue_decode), (RED_TEXTURE, red_decode), (GREEN_TEXTURE, green_decode)] {
+        let green = family == GREEN_TEXTURE;
+        let texture = if green { &texture_s } else { &texture_t };
         let first = proposals.len();
         'decodes: for decoded in finditer(&decode, clean, start, end) {
             let shade = group(clean, &decoded, 1);
@@ -530,30 +564,43 @@ fn exchange_shade_texture(
             let shade_decl = if family == RED_TEXTURE {
                 record_declaration(group(clean, &decoded, 2), group(clean, &decoded, 3))
             } else {
-                declaration(shade)
+                declaration(shade, green)
             };
             let Some(shade_decl) = shade_decl else { continue };
-            let pack = re_m(&format!(
-                r"^[ \t]*s32 {IDENT} = \(\(s32\) \(({}) << 0x10\) >> 8\);\r?$",
-                spelling(&super::escape(shade)),
-            ));
-            let Some(shade_uses) = reads(shade, arm, shade_write, &pack) else { continue };
+            let escaped = spelling(&super::escape(shade));
+            let pack = if green {
+                re_m(&format!(r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ ({escaped})\);\r?$"))
+            } else {
+                re_m(&format!(
+                    r"^[ \t]*s32 {IDENT} = \(\(s32\) \(({escaped}) << 0x10\) >> 8\);\r?$"
+                ))
+            };
+            let Some(shade_uses) = reads(shade, arm, shade_write, &pack, false) else { continue };
             let Some(shade_region) = initialized_region(clean, arm, shade_write.0, shade_uses[1].0)
             else { continue };
             let Some(shade_life) = private_lifetime(clean, start, end, arms, arm, shade, shade_decl, &shade_uses)
             else { continue };
-            for coordinate in finditer(&texture, clean, shade_write.1, shade_uses[1].0) {
+            for coordinate in finditer(texture, clean, shade_write.1, shade_uses[1].0) {
                 let uv = group(clean, &coordinate, 1);
                 let uv_write = span(&coordinate, 1);
                 if uv == shade {
                     continue;
                 }
-                let Some(uv_decl) = declaration(uv) else { continue };
+                if green {
+                    let word = group(clean, &coordinate, 2);
+                    let Some(word_decl) = declaration(word, false) else { continue };
+                    // An unsigned 16-bit input makes the scaled high byte at most 4080.
+                    if !unsigned_decls.iter().any(|hit| span(hit, 1).0 == word_decl) {
+                        continue;
+                    }
+                }
+                let Some(uv_decl) = declaration(uv, green) else { continue };
+                let field = if green { "s" } else { "t" };
                 let store = re_m(&format!(
-                    r"^[ \t]*{IDENT}->t = \(s16\)[ \t]*({});\r?$",
+                    r"^[ \t]*{IDENT}->{field} = \(s16\)[ \t]*({});\r?$",
                     spelling(uv),
                 ));
-                let Some(uv_uses) = reads(uv, arm, uv_write, &store) else { continue };
+                let Some(uv_uses) = reads(uv, arm, uv_write, &store, green) else { continue };
                 if uv_uses[1].0 <= shade_uses[1].0 {
                     continue;
                 }
@@ -864,6 +911,41 @@ out++;"),
             assert!(!variants(&cs(&changed), &cs("draw"), &cs(BLUE_HEADER))
                 .iter().any(|(family, _)| family == &cs(RED_TEXTURE)), "{changed}");
         }
+    }
+
+    #[test]
+    fn exchanges_green_and_a_bounded_high_texture_byte_in_the_tail() {
+        let input = concat!(
+            "void draw(int mode) {\nu16 green;\ns16 coordinate;\nu16 texture;\nswitch (mode) {\n",
+            "case 1:\n{\ntexture = load(word);\n",
+            "green = (u16) ((u32) (word & 0x7E0) >> 3);\n",
+            "coordinate = (texture >> 8) * 0x10;\n",
+            "out->rg = (s16) (high + green);\n",
+            "out++;\ntail(out, coordinate, t, r, g, b, a, (s16) depth);\n}\nbreak;\n",
+            "case 2:\n{\ngreen = value;\ncoordinate = other;\n",
+            "out->rg = green;\nout->s = normalize(coordinate);\n}\nbreak;\n}\n}\n",
+        );
+        let expected = input
+            .replace("green = (u16)", "coordinate = (u16)")
+            .replace("coordinate = (texture", "green = (texture")
+            .replace("high + green", "high + coordinate")
+            .replace("tail(out, coordinate,", "tail(out, green,");
+        let proposals = |source: &str, header: &str| variants(&cs(source), &cs("draw"), &cs(header))
+            .into_iter()
+            .filter(|(family, _)| family == &cs(GREEN_TEXTURE))
+            .map(|(_, child)| child)
+            .collect::<Vec<_>>();
+        assert_eq!(proposals(input, BLUE_HEADER), vec![cs(&expected)]);
+        for changed in [
+            input.replace("u16 texture;", "s16 texture;"),
+            input.replace("out++;", "observe(&coordinate);\nout++;"),
+            input.replace("out++;", "emit(green);\nout++;"),
+            input.replace("coordinate = other;\n", ""),
+        ] {
+            assert!(proposals(&changed, BLUE_HEADER).is_empty(), "{changed}");
+        }
+        let hidden_address = format!("{BLUE_HEADER}\n#define tail(o, s, t, r, g, b, a, z) inspect(&s)\n");
+        assert!(proposals(input, &hidden_address).is_empty());
     }
 
 }
