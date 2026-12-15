@@ -1,4 +1,4 @@
-//! Exchange a packed red high component and the next vertex's green low component.
+//! Exchange two initialized shade carriers across adjacent overlay vertices.
 use super::case_temporary_repairs::depth_at;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
@@ -69,7 +69,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let pack = re_m(&format!(
         r"^[ \t]*({IDENT})->rg = \(s16\) \(({IDENT}) \+ \(\(s32\) \(({IDENT}) << 0x10\) >> 8\)\);"
     ));
-    let mut by_pair: BTreeMap<(Text, Text), Vec<Vec<Edit>>> = BTreeMap::new();
+    let blue_pack = re_m(&format!(
+        r"^[ \t]*({IDENT})->ba = \(s16\) \({IDENT}(?:\.{IDENT})? \+ \(\(s32\) \(({IDENT}) << 0x10\) >> 8\)\);"
+    ));
+    let mut by_pair: BTreeMap<(bool, Text, Text), Vec<Vec<Edit>>> = BTreeMap::new();
     for opening in finditer(&gate, clean, part.opening, part.end) {
         let from = span(&opening, 1).0;
         let Some((arm, end)) = arm_at(&scopes, from).zip(close(clean, from, '{', '}')) else {
@@ -80,14 +83,25 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         };
         let stores = finditer(&pack, clean, from, end);
-        for adjacent in stores.windows(2) {
-            let (first, next) = (&adjacent[0], &adjacent[1]);
+        let blue_stores = finditer(&blue_pack, clean, from, end);
+        let red_green = stores
+            .windows(2)
+            .map(|adjacent| (false, &adjacent[0], &adjacent[1]));
+        let blue_red = blue_stores.iter().flat_map(|blue| {
+            stores
+                .iter()
+                .filter(move |red| span(blue, 0).1 <= span(red, 0).0)
+                .map(move |red| (true, blue, red))
+        });
+        for (blue, first, next) in red_green.chain(blue_red) {
+            let next_component = if blue { 3 } else { 2 };
+            let first_component = if blue { 2 } else { 3 };
             let cursor = group(clean, first, 1);
-            let red = group(clean, first, 3);
-            let green = group(clean, next, 2);
+            let first_lane = group(clean, first, first_component);
+            let next_lane = group(clean, next, next_component);
             if cursor != group(clean, next, 1)
                 || !cursors.contains(&cursor.iter().collect::<String>())
-                || red == green
+                || first_lane == next_lane
             {
                 continue;
             }
@@ -98,7 +112,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             if finditer(&increment, clean, span(first, 0).1, span(next, 0).0).len() != 1 {
                 continue;
             }
-            let prove = |lane: &[char], output, mask, shift| {
+            let prove = |lane: &[char], output, value: &str| {
                 let decl = locals.iter().find(|local| local.name(&part) == lane)?;
                 if decl.type_(&part) != cs("u16")
                     || depth_at(clean, part.opening + 1, decl.start) != 0
@@ -115,9 +129,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 {
                     return None;
                 }
-                let assignment = re_m(&format!(
-                    r"^[ \t]*({spelling}) = (?:\(u16\) )?\(\(u32\) \({IDENT} & {mask}\) >> {shift}\);"
-                ));
+                let assignment = re_m(&format!(r"^[ \t]*({spelling}) = {value};"));
                 let writes = finditer(&assignment, clean, from, output);
                 let [write] = writes.as_slice() else {
                     return None;
@@ -157,10 +169,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 }
                 Some((write_span, run))
             };
-            let red_use = span(first, 3);
-            let green_use = span(next, 2);
-            let Some(((red_write, red_run), (green_write, green_run))) =
-                prove(red, red_use.0, "0xF800", "8").zip(prove(green, green_use.0, "0x7E0", "3"))
+            let red_value = format!(r"(?:\(u16\) )?\(\(u32\) \({IDENT} & 0xF800\) >> 8\)");
+            let green_value = format!(r"(?:\(u16\) )?\(\(u32\) \({IDENT} & 0x7E0\) >> 3\)");
+            let blue_value = format!(r"\({IDENT} & 0x1F\) \* 8");
+            let first_value = if blue { &blue_value } else { &red_value };
+            let next_value = if blue { &red_value } else { &green_value };
+            let first_use = span(first, first_component);
+            let next_use = span(next, next_component);
+            let Some(((first_write, first_run), (next_write, next_run))) =
+                prove(first_lane, first_use.0, first_value)
+                    .zip(prove(next_lane, next_use.0, next_value))
             else {
                 continue;
             };
@@ -171,24 +189,30 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 &scopes,
                 &BTreeSet::new(),
                 arm,
-                &[red_run, green_run],
+                &[first_run, next_run],
             ) {
                 continue;
             }
             by_pair
-                .entry((red.to_vec(), green.to_vec()))
+                .entry((blue, first_lane.to_vec(), next_lane.to_vec()))
                 .or_default()
                 .push(vec![
-                    (red_write.0, red_write.1, green.to_vec()),
-                    (red_use.0, red_use.1, green.to_vec()),
-                    (green_write.0, green_write.1, red.to_vec()),
-                    (green_use.0, green_use.1, red.to_vec()),
+                    (first_write.0, first_write.1, next_lane.to_vec()),
+                    (first_use.0, first_use.1, next_lane.to_vec()),
+                    (next_write.0, next_write.1, first_lane.to_vec()),
+                    (next_use.0, next_use.1, first_lane.to_vec()),
                 ]);
         }
     }
     // The same two bindings may compete for registers in several independent arms.
     let mut proposals = Vec::new();
-    for changes in by_pair.into_values() {
+    let mut blue_proposals = Vec::new();
+    for ((blue, _, _), changes) in by_pair {
+        let proposals = if blue {
+            &mut blue_proposals
+        } else {
+            &mut proposals
+        };
         if changes.len() > 1 {
             let combined: Vec<_> = changes.iter().flatten().cloned().collect();
             proposals.push((cs(FAMILY), edit(source, &combined)));
@@ -198,6 +222,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     proposals.truncate(8);
+    blue_proposals.truncate(8);
+    proposals.extend(blue_proposals);
     proposals
 }
 
@@ -285,6 +311,50 @@ break;
         assert_eq!(
             variants(&cs(&input), &cs("draw"), &header),
             [(cs(FAMILY), cs(&expected))]
+        );
+    }
+
+    #[test]
+    fn exchanges_blue_high_and_the_next_red_high() {
+        let first = r#"case 0:
+{
+if (flags != 0x60) {
+red = ((u32) (first & 0xF800) >> 8);
+blue = (second & 0x1F) * 8;
+out->ba = (s16) (alpha.value + ((s32) (blue << 0x10) >> 8));
+out->rg = (s16) (otherGreen + ((s32) (otherRed << 0x10) >> 8));
+out++;
+out->rg = (s16) (otherGreen + ((s32) (red << 0x10) >> 8));
+out++;
+}
+}
+break;
+"#;
+        let input = fixture()
+            .replace("u16 green;", "u16 green;\nu16 blue;")
+            .replace(&arm(0), first);
+        let expected = first
+            .replace("red = ((u32)", "blue = ((u32)")
+            .replace("blue = (second", "red = (second")
+            .replace("(blue <<", "(red <<")
+            .replace(
+                "out++;\nout->rg = (s16) (otherGreen + ((s32) (red <<",
+                "out++;\nout->rg = (s16) (otherGreen + ((s32) (blue <<",
+            );
+        let suggestions = variants(&cs(&input), &cs("draw"), &cs(HEADER));
+        assert_eq!(suggestions.len(), 2);
+        assert_eq!(
+            suggestions[0].1,
+            cs(&input.replace(&arm(1), &swizzle(&arm(1))))
+        );
+        assert_eq!(suggestions[1].1, cs(&input.replace(first, &expected)));
+        let no_advance = input.replace(
+            first,
+            &first.replace("out++;\nout->rg", "other++;\nout->rg"),
+        );
+        assert_eq!(
+            variants(&cs(&no_advance), &cs("draw"), &cs(HEADER)).len(),
+            1
         );
     }
 
