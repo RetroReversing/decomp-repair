@@ -14,10 +14,11 @@ type Text = Vec<char>;
 type Span = (usize, usize);
 const FAMILY: &str = "reuse_mesh_header_face_bound";
 const IN_PLACE: &str = "reuse_in_place_mesh_header_bound";
+const SCALED: &str = "reuse_scaled_mesh_header_bound";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, IN_PLACE],
+    families: &[FAMILY, IN_PLACE, SCALED],
     needs: &["source", "name", "header"],
     order: 116,
     lanes: &["beam", "local"],
@@ -118,8 +119,13 @@ fn separate_arm_regions(
         .collect();
     let mut regions = Vec::new();
     let escaped = raw.replace('.', r"\.");
+    let shift = if raw.contains('.') {
+        format!(r"(?:[ \t]*>>[ \t]*{NUMBER})?")
+    } else {
+        String::new()
+    };
     let assignment = re(&format!(
-        r"^{escaped}[ \t]*=[ \t]*{IDENT}(?:->{IDENT})?[ \t]*;"
+        r"^{escaped}[ \t]*=[ \t]*{IDENT}(?:->{IDENT})?{shift}[ \t]*;"
     ));
     for &arm in arms {
         let arms_refs: Vec<_> = remaining
@@ -306,6 +312,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     ));
     let mut output = Vec::new();
     let mut in_place_children = Vec::new();
+    let mut scaled_children = Vec::new();
     for &arm in &arms {
         let (arm_open, arm_end, switch_open) = arm;
         let Some(loop_open) = enclosing_block(clean, switch_open as isize, start as isize)
@@ -442,6 +449,17 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 )),
             ));
         }
+        if in_place {
+            // Keep the raw carrier through selection and move only the scaled value.
+            let first_scaled = span(hit, 3).0;
+            let raw_shift_input = span(hit, 4);
+            let scaled_edits: Vec<_> = raw_refs
+                .iter()
+                .filter(|&&r| r.0 >= first_scaled && r != raw_shift_input)
+                .map(|&(lo, hi)| (lo, hi, value.clone()))
+                .collect();
+            scaled_children.push((cs(SCALED), edit(source, &scaled_edits)));
+        }
         changes.extend(raw_refs.into_iter().map(|(lo, hi)| (lo, hi, value.clone())));
 
         if in_place {
@@ -477,6 +495,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         output.push((cs(FAMILY), edit(source, &changes)));
     }
     output.extend(in_place_children);
+    output.extend(scaled_children);
     output
 }
 
@@ -642,10 +661,15 @@ break;
             .replace("high = otherLower;", "high = raw;")
             .replace("emit(high, otherLower);", "emit(high, raw);");
         let results = variants(&cs(&base), &cs("f"), &[]);
-        let [child] = results.as_slice() else {
-            panic!("expected one in-place child");
+        let [child, scaled] = results.as_slice() else {
+            panic!("expected both in-place and scaled children");
         };
         assert_eq!(child.0, cs(IN_PLACE));
+        assert_eq!(scaled.0, cs(SCALED));
+        let staged = text(&scaled.1);
+        assert!(staged.contains("raw = a;\nhigh = b;"));
+        assert!(staged.contains("active.faceDepth = raw >> 2;"));
+        assert!(staged.contains("emit(high, active.faceDepth);"));
         assert_eq!(
             text(&child.1)
                 .matches("active.faceDepth = active.faceDepth >> 2;")
