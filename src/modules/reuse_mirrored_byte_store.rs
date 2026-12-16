@@ -11,12 +11,13 @@ const RESTORE: &str = "initialize_mirrored_scalar_first";
 const ORDER_DEFAULTS: &str = "order_local_mirrored_byte_defaults";
 const STAGE: &str = "stage_mirrored_byte_default";
 const STAGE_PEERS: &str = "stage_mirrored_byte_defaults_in_peer_arms";
+const PAIRED_PASSES: &str = "exchange_paired_vertex_alpha_sources";
 const WIDEN: &str = "widen_mirrored_byte_scalar";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, STAGE_PEERS],
+    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, STAGE_PEERS, PAIRED_PASSES],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -56,6 +57,195 @@ fn straight_prefix(clean: &[char], start: usize, end: usize) -> usize {
         at += span(&hit, 0).1;
     }
     at
+}
+
+
+// Both base-packet arms assign equal alpha defaults. The overlay may
+// replace those defaults, but copies its first sampled byte back into
+// the scalar before publishing any overlay vertex.
+fn paired_passes(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else { return vec![]; };
+    let clean = &part.clean;
+    let body = part.body();
+    let mut context = blank(header);
+    context.push('\n');
+    context.extend_from_slice(&clean[..part.opening]);
+    let arch = cs("mips");
+    if body.contains(&'#')
+        || contains(&context, "##")
+        || re(r"\bgoto\s*\*|\b(?:asm|__asm__|__asm)\b").search(body, 0).is_some()
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u8|s16|s32|u32)\s*;")
+            .search(&context, 0).is_some()
+        || [("u8", (8, false)), ("u32", (32, false)), ("s16", (16, true)), ("s32", (32, true))]
+            .into_iter().any(|(ty, layout)| {
+                super::integer_abi::scalar(&cs(ty), &context, Some(&arch), &[]) != Some(layout)
+            })
+    {
+        return vec![];
+    }
+    let defaults = re_m(&format!(
+        concat!(
+            r"^[ \t]*if \({id} (?:==|!=) {num}\) \{{\r?\n",
+            r"[ \t]*({id})\.({id}) = ({num});\r?\n",
+            r"[ \t]*({id}) = \1\.\2;\r?\n",
+            r"[ \t]*({id}) = \3;\r?\n",
+            r"[ \t]*({id})\.({id}) = \5;\r?\n"
+        ),
+        id = IDENT, num = NUMBER,
+    ));
+    let alternatives = re(r"\s*else[ \t]*\{\r?\n");
+    let control = re(&format!(r"\b(?:case\s+[^;{{}}:]+|default)\s*:|\bgoto\s+({IDENT})\s*;"));
+    let label = re(&format!(r"\b({IDENT})\s*:"));
+    let jumps = finditer(&control, clean, part.opening + 1, part.end);
+    let define = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
+    let definitions = finditer(&define, &context, 0, context.len());
+    let jump_in_macro = re(r"\b(?:goto|case|default)\b");
+    if definitions.iter().any(|hit| jump_in_macro.search(group(&context, hit, 0), 0).is_some()) {
+        return vec![];
+    }
+    let macro_name = re(&format!(r"^\s*#\s*define\s+({IDENT})"));
+    let macros: BTreeSet<_> = definitions.iter().filter_map(|hit| {
+        let definition = group(&context, hit, 0);
+        macro_name.search(definition, 0)
+            .map(|name| text(group(definition, &name, 1)))
+    }).collect();
+    let token = re(IDENT);
+    let no_macros = |region: &[char]| {
+        token.find_all(region).iter().all(|hit| !macros.contains(&text(group(region, hit, 0))))
+    };
+    let mut children = vec![];
+    for defaults in finditer(&defaults, clean, part.opening + 1, part.end) {
+        let (begin, init_end) = span(&defaults, 0);
+        let [first, field, literal, scalar, peer_scalar, peer, peer_field] =
+            [1, 2, 3, 4, 5, 6, 7].map(|slot| text(group(clean, &defaults, slot)));
+        let watched = [&first, &scalar, &peer_scalar, &peer];
+        let word = re(&format!(r"\b(?:{first}|{scalar}|{peer_scalar}|{peer})\b"));
+        if watched.into_iter().collect::<BTreeSet<_>>().len() != watched.len()
+            || !integer(&cs(&literal)).is_some_and(|value| (0..=255).contains(&value))
+            || !matches!(clean[..begin].iter().rev().find(|ch| !ch.is_whitespace()), Some(';' | '{' | '}'))
+            || watched.iter().any(|id| !unescaped(clean, body, &context, id))
+            || definitions.iter().any(|definition| word.search(group(&context, definition, 0), 0).is_some())
+            || super::integer_repair_support::macro_argument_mentions(&context, body, &word)
+            || [(&scalar, "u32"), (&peer_scalar, "(?:s16|u32)")].into_iter().any(|(id, ty)| {
+                !declares(clean, part.opening, begin, &format!(r"^[ \t]*{ty}[ \t]+{id}[ \t]*;"))
+                    || super::loaded_byte_repairs::declarators(body, &cs(id)).len() != 1
+            })
+            || [(&first, &field), (&peer, &peer_field)].into_iter().any(|(id, field)| {
+                !declares(clean, part.opening, begin, &format!(r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{id}\s*;"))
+                    || !super::loaded_byte_repairs::declarators(body, &cs(id)).is_empty()
+                    || re(&format!(r"\}}[ \t\r\n]*{id}\s*(?=[;=,)\[])")).find_all(body).len() != 1
+            })
+        {
+            continue;
+        }
+        let Some(open) = clean[begin..init_end].iter().position(|&ch| ch == '{') else { continue; };
+        let Some(then_end) = close(clean, begin + open, '{', '}') else { continue; };
+        let Some(other) = alternatives.match_at(clean, then_end) else { continue; };
+        let else_start = span(&other, 0).1;
+        let else_open = if clean[else_start - 2] == '\r' { else_start - 3 } else { else_start - 2 };
+        let Some(join) = close(clean, else_open, '{', '}') else { continue; };
+        let second_defaults = re(&format!(
+            r"\A[ \t]*{first}\.{field} = {literal};\r?\n[ \t]*{scalar} = {first}\.{field};\r?\n[ \t]*{peer_scalar} = {literal};\r?\n[ \t]*{peer}\.{peer_field} = {peer_scalar};"
+        ));
+        let Some(second) = second_defaults.match_at(&clean[else_start..join], 0) else { continue; };
+        let second_end = else_start + span(&second, 0).1;
+        let Some(block) = super::c_scan::enclosing_block(clean, begin as isize, part.opening as isize - 1) else { continue; };
+        let Some(end) = close(clean, block as usize, '{', '}') else { continue; };
+        let member = format!("{first}.{field}");
+        if word.search(&clean[init_end..then_end], 0).is_some()
+            || word.search(&clean[second_end..join], 0).is_some()
+        {
+            continue;
+        }
+        let packed = format!(r"\(\(s32\) \((?:{IDENT}|\(\(u16\){IDENT}\)) << 0x10\) >> 8\)");
+        let base = re_m(&format!(
+            r"^[ \t]*({IDENT})->ba = \(s16\) \({first}\.{field} \+ {packed}\);\r?\n(?:[ \t]*\1->z = {IDENT};\r?\n)?[ \t]*\1\+\+;\r?\n[^{{}};]+;\r?\n(?:[ \t]*\1->(?:y|z|s|t|rg) = [^;{{}}\r\n]+;\r?\n){{1,6}}[ \t]*\1->ba = \(s16\) \(({peer}\.{peer_field}) \+ {packed}\);"
+        ));
+        let Some(base_hit) = finditer(&base, clean, join, end - 1).into_iter().next() else { continue; };
+        let (base_start, base_end) = span(&base_hit, 0);
+        // The base run may sit in a bare scope followed by the overlay
+        // conditional. A controlled or labeled base scope cannot dominate it.
+        let overlay_limit = if matches!(
+            clean[..block as usize].iter().rev().find(|ch| !ch.is_whitespace()),
+            Some(';' | '{' | '}')
+        ) {
+            super::c_scan::enclosing_block(clean, block, part.opening as isize - 1)
+                .and_then(|parent| close(clean, parent as usize, '{', '}')).unwrap_or(end)
+        } else {
+            end
+        };
+        let output = text(group(clean, &base_hit, 1));
+        let overlay = re_m(&format!(
+            r"^[ \t]*{output}->ba = \(s16\) \(({scalar}) \+ ({packed})\);"
+        ));
+        let Some(overlay_hit) = finditer(&overlay, clean, base_end, overlay_limit - 1).into_iter().next() else { continue; };
+        let (overlay_start, overlay_end) = span(&overlay_hit, 0);
+        // Writes to either mirror between the packets are allowed only in
+        // one braced conditional with both scalar copies at its exit.
+        let sample_gate = re_m(&format!(
+            r"^[ \t]*if \({IDENT} != 0\) \{{[ \t]*\r?\n"
+        ));
+        let sample_tail = re_m(&format!(
+            r"^[ \t]*{scalar} = {first}\.{field};\r?\n[ \t]*{peer_scalar} = {peer}\.{peer_field};\s*\Z"
+        ));
+        let has_sample = finditer(&sample_gate, clean, base_end, overlay_start).into_iter().any(|gate| {
+            let (sample_start, prefix) = span(&gate, 0);
+            let Some(relative_open) = clean[sample_start..prefix].iter().position(|&ch| ch == '{') else { return false; };
+            let Some(sample_end) = close(clean, sample_start + relative_open, '{', '}') else { return false; };
+            if sample_end > overlay_start || word.search(&clean[base_end..sample_start], 0).is_some()
+                || word.search(&clean[sample_end..overlay_start], 0).is_some()
+            {
+                return false;
+            }
+            let sample = &clean[prefix..sample_end - 1];
+            let Some(tail) = sample_tail.search(sample, 0) else { return false; };
+            let sampled = &sample[..span(&tail, 0).0];
+            let sampling = re_m(&format!(
+                r"^[ \t]*({first}\.{field}|{peer}\.{peer_field}) = {IDENT}\[[^;{{}}\[\]\r\n]+\];"
+            ));
+            let assignments = finditer(&sampling, sampled, 0, sampled.len());
+            matches!(sampled.iter().rev().find(|ch| !ch.is_whitespace()), Some(';' | '}'))
+                && !re(r"\b(?:goto|continue|break|return|case|default)\b").search(sampled, 0).is_some()
+                && no_macros(sample)
+                && word.find_all(sampled).iter().all(|hit| {
+                    assignments.iter().any(|assignment| span(assignment, 1).0 == span(hit, 0).0)
+                })
+        });
+        let base_uses = word.find_all(&clean[base_start..base_end]);
+        let no_bypass = !jumps.iter().any(|jump| {
+            let at = span(jump, 0).0;
+            jump[2].is_none() && (begin..overlay_end).contains(&at)
+        }) && finditer(&label, clean, begin, overlay_end).iter().all(|target| {
+            let at = span(target, 0).0;
+            jumps.iter().filter(|jump| jump[2].is_some() && group(clean, jump, 1) == group(clean, target, 1))
+                .all(|jump| {
+                    let from = span(jump, 0).0;
+                    [init_end..then_end, second_end..join, join..base_start, base_end..overlay_start].iter()
+                        .any(|region| region.contains(&from) && region.contains(&at))
+                })
+        });
+        if !has_sample || !no_bypass || base_uses.len() != 2
+            || word.search(&clean[join..base_start], 0).is_some()
+            || !no_macros(&clean[begin..init_end])
+            || !no_macros(&clean[else_start..second_end])
+            || !no_macros(&clean[overlay_start..overlay_end])
+            || source[base_start..base_end] != clean[base_start..base_end]
+            || source[overlay_start..overlay_end] != clean[overlay_start..overlay_end]
+        {
+            continue;
+        }
+        let (base_lo, base_hi) = span(&base_hit, 2);
+        if !no_macros(&clean[base_lo..base_end]) { continue; }
+        let (overlay_lo, _) = span(&overlay_hit, 1);
+        let (_, overlay_hi) = span(&overlay_hit, 2);
+        let high = text(group(source, &overlay_hit, 2));
+        children.push((cs(PAIRED_PASSES), edit(source, &[
+            (base_lo, base_hi, cs(&scalar)),
+            (overlay_lo, overlay_hi, cs(&format!("{high} + {member}"))),
+        ])));
+    }
+    children.truncate(4);
+    children
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -722,6 +912,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     output.extend(staged_defaults);
     output.extend(staged_peers);
     output.extend(advanced_peers);
+    output.extend(paired_passes(source, name, &header));
     if compatible_byte_types {
         let byte_defaults = re_m(&format!(
             concat!(
@@ -797,6 +988,41 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn exchanges_equal_defaults_before_resampling_the_first_overlay_alpha() {
+        let header = cs("typedef unsigned char u8; typedef unsigned int u32; typedef short s16; typedef int s32;");
+        let code = concat!(
+            "void draw(int mode) {\nu32 alpha;\ns16 next;\n",
+            "struct { u8 low; } first;\nstruct { u8 low; } second;\n",
+            "{\nif (mode == 1) {\nfirst.low = 0x80;\nalpha = first.low;\nnext = 0x80;\nsecond.low = next;\n",
+            "packet();\n} else {\nfirst.low = 0x80;\nalpha = first.low;\nnext = 0x80;\nsecond.low = next;\n",
+            "other_packet();\n}\n",
+            "out->ba = (s16) (first.low + ((s32) (blue << 0x10) >> 8));\n",
+            "out++;\n*(s16 *)out = x;\nout->y = y;\n",
+            "out->ba = (s16) (second.low + ((s32) (green << 0x10) >> 8));\n}\n",
+            "if (fog != 0) {\n{\nfirst.low = table[index];\n}\n",
+            "second.low = table[index + 1];\nalpha = first.low;\nnext = second.low;\n}\n",
+            "out->ba = (s16) (alpha + ((s32) (blue << 0x10) >> 8));\n}\n",
+        );
+        let expected = code.replace("second.low + ((s32)", "alpha + ((s32)")
+            .replace("alpha + ((s32) (blue << 0x10) >> 8)", "((s32) (blue << 0x10) >> 8) + first.low");
+        let candidates = |source: &str| paired_passes(&cs(source), &cs("draw"), &header);
+        assert_eq!(candidates(code), vec![(cs(PAIRED_PASSES), cs(&expected))]);
+        let macro_header = [header.as_slice(), &cs("\n#define SAVE(value) capture(&(value))\n")].concat();
+        assert!(paired_passes(&cs(&code.replace("packet();", "SAVE(alpha);")), &cs("draw"), &macro_header).is_empty());
+        for changed in [
+            code.replacen("next = 0x80;", "next = 0x90;", 1),
+            code.replace("next = second.low;", "next = second.low;\nalpha = 12;"),
+            code.replace("second.low = table[index + 1];", "second.low = table[index + 1];\ngoto publish;")
+                .replace("out->ba = (s16) (alpha", "publish:;\nout->ba = (s16) (alpha"),
+            code.replace("packet();", "packet(&alpha);"),
+            code.replace("{\nif (mode", "if (enabled) {\nif (mode"),
+            code.replace("if (fog != 0) {", "if (fog != 0) {\nif (skip) {"),
+        ] {
+            assert!(candidates(&changed).is_empty(), "{changed}");
+        }
+    }
+
     use super::*;
 
     #[test]

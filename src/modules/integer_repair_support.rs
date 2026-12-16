@@ -66,6 +66,22 @@ fn view_uncached(source: &[char], name: &[char]) -> Option<View> {
     Some(View { source: source.to_vec(), clean, opening, end: span_.1 })
 }
 
+/// A macro that receives a local can turn an apparent value read into an
+/// address escape. Check the arguments without expanding their spelling.
+pub fn macro_argument_mentions(context: &[char], body: &[char], local: &crate::pyre::Regex) -> bool {
+    let define = re_m(&format!(r"^[ \t]*#[ \t]*define[ \t]+({IDENT})\b"));
+    let macros: BTreeSet<Text> = finditer(&define, context, 0, context.len()).iter()
+        .map(|m| group(context, m, 1).to_vec()).collect();
+    let invocation = re(&format!(r"\b({IDENT})\s*\("));
+    finditer(&invocation, body, 0, body.len()).iter().any(|site| {
+        if !macros.contains(group(body, site, 1)) {
+            return false;
+        }
+        let open = span(site, 0).1 - 1;
+        close_paren(body, open).is_none_or(|end| local.search(&body[open + 1..end - 1], 0).is_some())
+    })
+}
+
 /// `make()` kept in the shared index of `part.source`, under `key` and the view's span, when `part` is that source's own view
 /// (its `clean` is `blank(source)`); computed directly for any other view (`view_with_defines` blanks its defines too).
 pub fn view_cached<T: Clone + 'static>(part: &View, key: &str, make: impl FnOnce() -> T) -> T {
