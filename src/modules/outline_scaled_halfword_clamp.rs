@@ -35,7 +35,7 @@ fn visible(part: &View, decl: &Decl, before: usize) -> bool {
         .is_some_and(|end| before < end)
 }
 
-fn definition(name: &str, newline: &str) -> String {
+pub(super) fn definition(name: &str, newline: &str) -> String {
     format!(
         concat!(
             "static __inline__ u16 {name}(s16 component, s32 scale) {{\n",
