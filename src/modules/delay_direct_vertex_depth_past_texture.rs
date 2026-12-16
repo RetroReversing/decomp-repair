@@ -11,6 +11,7 @@ const STAGED_DEPTH: &str = "stage_vertex_depth_before_late_store";
 const SCOPED_DEPTH: &str = "scope_late_vertex_depth_store";
 const TEXTURE_ORDER: &str = "reverse_adjacent_vertex_texture_stores";
 const COLOR_ORDER: &str = "reverse_adjacent_vertex_color_stores";
+const DEPTH_AFTER_COLOR: &str = "delay_staged_vertex_depth_past_color";
 const COLOR_BEFORE_TEXTURE: &str = "advance_vertex_blue_alpha_past_texture";
 const TEXTURE_BEFORE_DEFERRED_COLOR: &str = "advance_vertex_t_before_deferred_color";
 type Text = Vec<char>;
@@ -22,7 +23,7 @@ struct Site {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH],
+    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, DEPTH_AFTER_COLOR, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -277,19 +278,19 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         })
         .collect();
     let pure_narrow = |id: &str| narrows.iter().any(|helper| helper == id);
-    let plain_output = |id: &str| {
+    let known_output = |id: &str| {
         external_type(id).is_some_and(|kind| output_layout(&kind) && !macro_named(&kind))
             && !volatile(id)
             && !shadows_pointer(id)
             && !re(&format!(r"\b{id}\b")).search(parameter_list, 0).is_some()
-            && !address_taken(function.body(), &cs(id))
     };
+    let plain_output = |id: &str| known_output(id) && !address_taken(function.body(), &cs(id));
     let unmapped = |fragment: &[char]| {
         atoms.find_all(fragment)
             .iter()
             .all(|hit| !macro_named(&spell(group(fragment, hit, 0))))
     };
-    let private_coordinate = |id: &str, before: usize| {
+    let private_value = |id: &str, before: usize, allow_depth_reads: bool| {
         let body = function.body();
         let declaration = re_m(&format!(r"^[ \t]*[su](?:16|32)[ \t]+{id};"));
         let visible = finditer(&declaration, clean, function.opening + 1, before).iter().any(|hit| {
@@ -320,8 +321,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 (lo, hi, vec![' '; hi - lo])
             }));
         }
+        if allow_depth_reads {
+            let read = re_m(&format!(r"^[ \t]*{IDENT}->z = \(s16\) \({id}\);"));
+            remove.extend(finditer(&read, body, 0, body.len()).iter().map(|hit| {
+                let (lo, hi) = span(hit, 0);
+                (lo, hi, vec![' '; hi - lo])
+            }));
+        }
         !super::loaded_byte_repairs::complex_declarator(&edit(body, &remove), &cs(id))
     };
+    let private_coordinate = |id: &str, before: usize| private_value(id, before, false);
     for hit in finditer(&after_staged_depth, clean, function.opening + 1, function.end)
         .into_iter()
         .filter(|hit| {
@@ -339,6 +348,52 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let (_, hi) = span(&hit, 7);
         let replacement = source[mid..hi].iter().chain(&source[lo..mid]).copied().collect();
         result.push((cs(TEXTURE_ORDER), edit(source, &[(lo, hi, replacement)])));
+    }
+
+    // The staged depth and packed blue/alpha writes touch distinct members.
+    // Keep both input computations in their original order.
+    let depth_before_color = re_m(&format!(
+        concat!(
+            r"^([ \t]*({id})->z = ({id});\r?\n)",
+            r"([ \t]*\2->ba = \(s16\) \(({id}) \+ ({id})\);\r?\n)",
+            r"[ \t]*\2\+\+;\r?\n"
+        ),
+        id = IDENT,
+    ));
+    let private_cursor = |id: &str| {
+        if !known_output(id) {
+            return false;
+        }
+        // A pointer to a field does not expose the cursor variable itself.
+        let body = function.body();
+        let field_address = re(&format!(r"(?&)\s*{id}\s*->\s*(?:rg|ba)\b"));
+        let fields: Vec<_> = finditer(&field_address, body, 0, body.len())
+            .iter()
+            .map(|hit| {
+                let (lo, hi) = span(hit, 0);
+                (lo, hi, vec![' '; hi - lo])
+            })
+            .collect();
+        !address_taken(&edit(body, &fields), &cs(id))
+    };
+    for hit in finditer(&depth_before_color, clean, function.opening + 1, function.end)
+        .into_iter()
+        .filter(|hit| {
+            let (start, end) = span(hit, 0);
+            source[start..end] == clean[start..end]
+                && private_cursor(&spell(group(clean, hit, 2)))
+                && unmapped(&clean[start..end])
+                && private_value(&spell(group(clean, hit, 3)), start, true)
+                && [5, 6].into_iter().all(|slot| {
+                    private_coordinate(&spell(group(clean, hit, slot)), start)
+                })
+        })
+        .take(12)
+    {
+        let (lo, mid) = span(&hit, 1);
+        let (_, hi) = span(&hit, 4);
+        let replacement = source[mid..hi].iter().chain(&source[lo..mid]).copied().collect();
+        result.push((cs(DEPTH_AFTER_COLOR), edit(source, &[(lo, hi, replacement)])));
     }
 
     // When the packed color operands are ordinary locals, the blue/alpha
@@ -900,6 +955,41 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delays_staged_depth_past_packed_blue_alpha() {
+        let header = concat!(
+            "typedef short s16;\ntypedef unsigned short u16;\ntypedef unsigned int u32;\n",
+            "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Output;\n",
+            "extern Output *out;\n",
+        );
+        let stores = "out->z = depth;\nout->ba = (s16) (alpha + blue);\n";
+        let source = format!(
+            "void draw(void) {{\ns16 depth;\nu32 alpha;\nu16 blue;\n\
+             depth = 3;\nalpha = 1;\nblue = 2;\nout->z = (s16) (depth);\nout->rg = blue;\nconsume(&out->rg);\n{stores}out++;\n}}\n"
+        );
+        let children = |source: &str, header: &str| {
+            variants(&cs(source), &cs("draw"), &cs(header)).into_iter()
+                .filter(|(family, _)| family == &cs(DEPTH_AFTER_COLOR))
+                .collect::<Vec<_>>()
+        };
+        let expected = source.replace(stores, "out->ba = (s16) (alpha + blue);\nout->z = depth;\n");
+        assert_eq!(children(&source, header), vec![(cs(DEPTH_AFTER_COLOR), cs(&expected))]);
+
+        for bad in [
+            source.replace("u32 alpha;", "volatile u32 alpha;"),
+            source.replace("alpha + blue", "alpha + get_blue()"),
+            source.replace("blue = 2;", "blue = 2;\nescape(&depth);"),
+            source.replace("out++;", "other++;"),
+            source.replace("consume(&out->rg);", "consume(&out);"),
+            source.replace("s16 depth;", "s16 depth;\nOutput *out;"),
+        ] {
+            assert!(children(&bad, header).is_empty(), "{bad}");
+        }
+        let volatile_cursor = header.replace("extern Output *", "extern volatile Output *");
+        assert!(children(&source, &volatile_cursor).is_empty());
+    }
+
 
     #[test]
     fn advances_t_before_deferred_color_and_depth_stores() {
