@@ -1,10 +1,11 @@
-//! Decode bounded RGB565 green directly into the halfword used by its clamp.
+//! Decode bounded RGB565 green or blue directly into the halfword used by its clamp.
 use super::integer_abi::scalar;
-use super::integer_repair_support::{address_taken, edit, view, IDENT};
+use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
 use super::loaded_byte_repairs::{complex_declarator, declarators};
-use super::narrow_projected_base_shade::{arm_flow, confines_live_range};
+use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
 use super::narrow_store_repairs::declared;
-use super::pattern_repairs::{contains, finditer, group, re, re_m, span};
+use super::paired_case_shade_lifetimes::arms;
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
 use super::reuse_disjoint_color_scalar::{
     arm_at, initialized_region, jumps_stay_in_arm, switch_arms,
 };
@@ -13,10 +14,11 @@ use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 const FAMILY: &str = "fold_projected_green_seed_copy";
+const BLUE: &str = "fold_projected_blue_seed_copy";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, BLUE],
     needs: &["source", "name", "header"],
     order: 144,
     lanes: &["beam", "local"],
@@ -30,7 +32,9 @@ fn spelling(word: &[char]) -> String {
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "& 0x7E0) >> 3);") || !contains(source, ") / 4096;") {
+    if !contains(source, ") / 4096;")
+        || (!contains(source, "& 0x7E0) >> 3);") && !contains(source, "& 0x1F) * 8;"))
+    {
         return vec![];
     }
     let Some(part) = view(source, name) else {
@@ -86,11 +90,21 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let Some(scopes) = switch_arms(clean, part.opening, part.end) else {
         return vec![];
     };
-    let seed = re_m(&format!(
+    let green_seed = re_m(&format!(
         r"^([ \t]*)({IDENT}) = \(u16\) (\(\(u32\) \({IDENT} & 0x7E0\) >> 3\));\r?\n\1({IDENT}) = \2;\r?\n"
     ));
+    let blue_seed = re_m(&format!(
+        r"^([ \t]*)({IDENT}) = (\({IDENT} & 0x1F\) \* 8);\r?\n\1({IDENT}) = \(s16\)\2;\r?\n"
+    ));
+    let locals = locals_for(&part);
+    let seeds = [(FAMILY, "(s16) ", green_seed), (BLUE, "", blue_seed)];
+    let found = seeds.iter().flat_map(|(family, cast, regex)| {
+        finditer(regex, clean, part.opening + 1, part.end)
+            .into_iter()
+            .map(move |hit| (*family, *cast, hit))
+    });
     let mut children = vec![];
-    for found in finditer(&seed, clean, part.opening + 1, part.end) {
+    for (family, cast, found) in found {
         let (start, end) = span(&found, 0);
         let raw = group(clean, &found, 2);
         let out = group(clean, &found, 4);
@@ -151,8 +165,30 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
-        // The mask and shift give at most 252, so either halfword captures
-        // the same value. The earlier unsigned binding has no live-out use.
+        let Some(raw_local) = locals.iter().find(|local| local.name(&part) == raw) else {
+            continue;
+        };
+        if raw_local.start < arm.0 {
+            let token = re(&format!(r"\b{raw_name}\b"));
+            let declaration = re_m(&format!(r"^[ \t]*u16[ \t]+({raw_name});"));
+            let Some(ranges) =
+                close(clean, arm.2, '{', '}').and_then(|stop| arms(clean, arm.2, stop))
+            else {
+                continue;
+            };
+            if !independent_arms(
+                &part,
+                &ranges,
+                raw,
+                raw_local.name_span.0,
+                &token,
+                &declaration,
+            ) {
+                continue;
+            }
+        }
+        // Both RGB565 expressions are bounded by 252, so either halfword
+        // captures the same value. The raw binding has no live-out use.
         let indent = spelling(group(clean, &found, 1));
         let decode = spelling(group(clean, &found, 3));
         let newline = if source[end - 2..end] == cs("\r\n") {
@@ -160,9 +196,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         } else {
             "\n"
         };
-        let direct = cs(&format!("{indent}{out_name} = (s16) {decode};{newline}"));
+        let direct = cs(&format!("{indent}{out_name} = {cast}{decode};{newline}"));
         children.push((
-            cs(FAMILY),
+            cs(family),
             edit(
                 source,
                 &[(start, end, direct), (read.0, read.1, out.to_vec())],
@@ -248,5 +284,20 @@ break;
         ] {
             assert!(propose(&SOURCE.replace(old, new)).is_empty(), "{old}");
         }
+    }
+    #[test]
+    fn directs_blue_decode_and_rejects_a_live_value_after_the_switch() {
+        let source = SOURCE
+            .replace("(u16) ((u32) (packed & 0x7E0) >> 3)", "(packed & 0x1F) * 8")
+            .replace("green = raw;", "green = (s16)raw;");
+        let result = propose(&source);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].0, cs(BLUE));
+        assert!(spelling(&result[0].1).contains("green = (packed & 0x1F) * 8;"));
+        assert!(propose(&source.replace(
+            "default:\nbreak;\n}",
+            "default:\nbreak;\n}\noutput->s = raw;"
+        ))
+        .is_empty());
     }
 }
