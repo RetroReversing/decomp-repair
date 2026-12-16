@@ -35,11 +35,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let clean = &function.clean;
     let context = [header, &['\n'], &clean[..function.opening]].concat();
     let helper = "writeSecondNativePayload";
-    if re(&format!(r"\b{helper}\b")).search(clean, 0).is_some()
-        || re(&format!(r"\b{helper}\b")).search(header, 0).is_some()
-    {
-        return vec![];
-    }
+    let helper_token = re(&format!(r"\b{helper}\b"));
+    let helper_present = helper_token.search(clean, 0).is_some()
+        || helper_token.search(header, 0).is_some();
     let definitions = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({IDENT})\b"));
     let macros: BTreeSet<_> = definitions
         .find_all(&context)
@@ -64,6 +62,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .is_some()
     {
         return vec![];
+    }
+
+    if helper_present {
+        return reuse_existing_helper(source, &function, signature, header, &context, &macros);
     }
 
     let writes = re_m(&format!(
@@ -199,6 +201,123 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     children
 }
 
+// The previously emitted helper is safe to reuse when its exact
+// implementation and the types of the two output fields are known.
+fn reuse_existing_helper(
+    source: &[char],
+    function: &super::integer_repair_support::View,
+    signature: usize,
+    header: &[char],
+    context: &[char],
+    macros: &BTreeSet<Text>,
+) -> Vec<(Text, Text)> {
+    const HELPER: &str = concat!(
+        "static __inline__ void writeSecondNativePayload(s16 *baOut, s16 *rgOut, ",
+        "u16 baHigh, u8 baLow, u16 rgHigh, u16 rgLow) {\n",
+        "*rgOut = (s16) (((s32) (rgHigh << 0x10) >> 8) + rgLow);\n",
+        "*baOut = (s16) (((s32) (baHigh << 0x10) >> 8) + baLow);\n}\n",
+    );
+    let helper_name = cs("writeSecondNativePayload");
+    let body = function.body();
+    let has_shadow = re(r"\bwriteSecondNativePayload\b")
+        .search(&function.clean[signature..function.opening], 0)
+        .is_some()
+        || !super::loaded_byte_repairs::declarators(body, &helper_name).is_empty()
+        || super::loaded_byte_repairs::complex_declarator(body, &helper_name);
+    if !contains(context, HELPER)
+        || macros.contains(&helper_name)
+        || has_shadow
+        || re(r"\btypedef\b").search(body, 0).is_some()
+        || [("s16", 16, true), ("s32", 32, true), ("u16", 16, false), ("u8", 8, false)]
+            .iter().any(|&(name, bits, signed)| {
+                super::integer_abi::scalar(&cs(name), context, Some(&cs("mips")), &[])
+                    != Some((bits, signed))
+            })
+    {
+        return vec![];
+    }
+    let clean = &function.clean;
+    let in_function_scope = |at: usize| {
+        super::c_scan::enclosing_block(clean, at as isize, function.opening as isize)
+            == Some(function.opening as isize)
+    };
+    let width = |role: &[char]| {
+        if macros.contains(role) || address_taken(function.body(), role) {
+            return None;
+        }
+        let decl = re_m(&format!(r"^[ \t]*(s16|u16) ({});\r?$", spell(role)));
+        let declarations = finditer(&decl, clean, function.opening + 1, function.end);
+        let [declaration] = declarations.as_slice() else { return None };
+        let at = span(declaration, 2).0;
+        if !in_function_scope(at)
+            || super::loaded_byte_repairs::declarators(function.body(), role)
+                != [at - function.opening - 1]
+        {
+            return None;
+        }
+        Some(spell(group(clean, declaration, 1)))
+    };
+    let mut children = Vec::new();
+    for cursor in super::vertex_texture_scalar_stores::texture_cursors(
+        source, clean, header, function.opening, function.end,
+    ) {
+        let pair = re_m(&format!(
+            concat!(
+                r"^([ \t]*){cursor}->rg = \(s16\) \(({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?\n",
+                r"[ \t]*{cursor}->ba = \(s16\) \(({id})\.({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);(\r?\n)",
+            ),
+            cursor = cursor,
+            id = IDENT,
+        ));
+        for hit in finditer(&pair, clean, function.opening + 1, function.end) {
+            let (start, end) = span(&hit, 0);
+            let green = group(clean, &hit, 2);
+            let red = group(clean, &hit, 3);
+            let opacity = group(clean, &hit, 4);
+            let member = group(clean, &hit, 5);
+            let blue = group(clean, &hit, 6);
+            if source[start..end] != clean[start..end]
+                || width(green).as_deref() != Some("u16")
+                || width(blue).as_deref() != Some("u16")
+                || macros.contains(opacity) || macros.contains(member)
+                || address_taken(function.body(), opacity)
+            {
+                continue;
+            }
+            let (opacity, member) = (spell(opacity), spell(member));
+            let record = re_m(&format!(r"^[ \t]*struct \{{ ([^{{}}\r\n]+) \}} ({opacity});\r?$"));
+            let records = finditer(&record, clean, function.opening + 1, function.end);
+            let [record] = records.as_slice() else { continue };
+            // A plain declarator of this name would shadow the
+            // anonymous record, whose type ends with a brace.
+            if !in_function_scope(span(record, 2).0)
+                || group(clean, record, 1) != cs(&format!("u8 {member};"))
+                || !super::loaded_byte_repairs::declarators(function.body(), &cs(&opacity)).is_empty()
+                || super::loaded_byte_repairs::complex_declarator(function.body(), &cs(&opacity))
+            {
+                continue;
+            }
+            let red = match width(red).as_deref() {
+                Some("s16") => format!("(u16) {}", spell(red)),
+                Some("u16") => spell(red),
+                _ => continue,
+            };
+            let indent = spell(group(clean, &hit, 1));
+            let newline = spell(group(clean, &hit, 7));
+            let call = format!(
+                "{indent}writeSecondNativePayload(&{cursor}->ba, &{cursor}->rg, {}, {opacity}.{member}, {red}, {});{newline}",
+                spell(blue),
+                spell(green),
+            );
+            children.push((cs(FAMILY), edit(source, &[(start, end, cs(&call))])));
+            if children.len() == 24 {
+                return children;
+            }
+        }
+    }
+    children
+}
+
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
     use super::fmt::{list, s, text, tuple};
     if name != "write_halfword_color_pair_through_pointers.variants" {
@@ -268,4 +387,43 @@ void draw(s16 z) {
         }
         assert!(variants(&cs(EXAMPLE), &cs("draw"), &cs("#define ba rg")).is_empty());
     }
+
+    #[test]
+    fn reuses_the_existing_helper_for_inline_color_fields() {
+        let header = concat!(
+            "typedef signed short s16;\ntypedef signed int s32;\n",
+            "typedef unsigned short u16;\ntypedef unsigned char u8;\n",
+        );
+        let prefix = concat!(
+            "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Vertex;\nextern Vertex *out;\n",
+            "static __inline__ void writeSecondNativePayload(s16 *baOut, s16 *rgOut, ",
+            "u16 baHigh, u8 baLow, u16 rgHigh, u16 rgLow) {\n",
+            "*rgOut = (s16) (((s32) (rgHigh << 0x10) >> 8) + rgLow);\n",
+            "*baOut = (s16) (((s32) (baHigh << 0x10) >> 8) + baLow);\n}\n",
+            "void draw(void) {\ns16 red;\nu16 green;\nu16 blue;\nstruct { u8 value; } opacity;\n",
+        );
+        let writes = concat!(
+            "out->rg = (s16) (green + ((s32) (red << 0x10) >> 8));\n",
+            "out->ba = (s16) (opacity.value + ((s32) (blue << 0x10) >> 8));\n",
+        );
+        let source = format!("{prefix}{writes}}}\n");
+        let expected = format!(
+            "{prefix}writeSecondNativePayload(&out->ba, &out->rg, blue, opacity.value, (u16) red, green);\n}}\n"
+        );
+        let propose = |input: &str| variants(&cs(input), &cs("draw"), &cs(header));
+        assert_eq!(propose(&source), [(cs(FAMILY), cs(&expected))]);
+        for invalid in [
+            source.replace(" + baLow);", " + rgLow);"),
+            source.replace("void draw(void) {", "void draw(void) {\nVertex *out;"),
+            source.replace(
+                "void draw(void) {",
+                "void draw(void) {\nvoid (*writeSecondNativePayload)(void);",
+            ),
+            source.replace("struct { u8 value; } opacity;", "struct { u16 value; } opacity;"),
+            source.replace("out->ba = (s16) (opacity.value", "out->ba = (s16) (read_alpha()"),
+        ] {
+            assert!(propose(&invalid).is_empty(), "{invalid}");
+        }
+    }
+
 }
