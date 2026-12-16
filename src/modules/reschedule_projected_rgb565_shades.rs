@@ -15,10 +15,11 @@ const FAMILY: &str = "reschedule_projected_rgb565_shades";
 const RED_GREEN: &str = "reorder_interleaved_rgb565_red_green";
 const ADVANCE_RED: &str = "advance_interleaved_rgb565_red";
 const GROUP_CHANNELS: &str = "group_interleaved_rgb565_channels";
+const GREEN_FIRST: &str = "decode_rgb565_green_before_red";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, RED_GREEN, ADVANCE_RED, GROUP_CHANNELS],
+    families: &[FAMILY, RED_GREEN, ADVANCE_RED, GROUP_CHANNELS, GREEN_FIRST],
     needs: &["source", "name", "header"],
     order: 134,
     lanes: &["beam", "local"],
@@ -391,6 +392,35 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
         matches!(super::pattern_repairs::rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
             && clean[start..end] == source[start..end]
     };
+    let adjacent = re_m(&format!(concat!(
+        r"^([ \t]*({id}) = \(u16\) \(\(u32\) \(({id}) & 0xF800\) >> 8\);\r?\n)",
+        r"([ \t]*({id}) = \(u16\) \(\(u32\) \(\3 & 0x7E0\) >> 3\);\r?\n)"
+    ), id = IDENT));
+    let mut green_first = Vec::new();
+    // The outer scalar checks resolve typedef chains. A local typedef can shadow them.
+    if !body.contains(&'#') && re(r"\btypedef\b").search(body, 0).is_none() {
+        for hit in adjacent.find_all(body) {
+            let (start, end) = absolute(&hit, 0, base);
+            let names = [2, 3, 5].map(|n| group(body, &hit, n));
+            if !complete_statements(start, end)
+                || !plain_names(&names)
+                || names.iter().enumerate().any(|(i, &value)| {
+                    names[..i].contains(&value) || !ordinary_halfword(value, start)
+                })
+            {
+                continue;
+            }
+            if !permits_macros(&context, body, &names) {
+                continue;
+            }
+            let (_, middle) = absolute(&hit, 1, base);
+            let replacement = [&source[middle..end], &source[start..middle]].concat();
+            green_first.push((cs(GREEN_FIRST), edit(source, &[(start, end, replacement)])));
+            if green_first.len() == 16 {
+                break;
+            }
+        }
+    }
     let grouped = re_m(&format!(concat!(
         r"^([ \t]*({id}) = \(u16\) \(\(u32\) \(({id}) & 0x7E0\) >> 3\);\r?\n)",
         r"([ \t]*({id}) = \(\(u32\) \(\3 & 0xF800\) >> 8\);\r?\n)",
@@ -416,6 +446,12 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
         }).collect();
         Some((cs(GROUP_CHANNELS), edit(source, &[(start, end, replacement)])))
     }).take(8).collect();
+    let finish = |mut out: Vec<(Text, Text)>| {
+        out.extend(grouped);
+        green_first.retain(|(_, child)| !out.iter().any(|(_, existing)| existing == child));
+        out.extend(green_first);
+        out
+    };
     for (first_mask, first_shift, second_mask, second_shift, advance) in [
         ("0xF800", 8, "0x7E0", 3, false),
         ("0x7E0", 3, "0xF800", 8, true),
@@ -470,8 +506,7 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
             }
             if out.len() >= 8 {
                 out.truncate(8);
-                out.extend(grouped);
-                return out;
+                return finish(out);
             }
         }
     }
@@ -500,8 +535,7 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
             break;
         }
     }
-    out.extend(grouped);
-    out
+    finish(out)
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -650,6 +684,36 @@ mod tests {
         assert!(variants(&cs(&dependent), &cs("f"), &cs(HEADER)).is_empty());
         let escaping = reordered.replace("\n}\n", "\nuse(&otherRed);\n}\n");
         assert!(variants(&cs(&escaping), &cs("f"), &cs(HEADER)).is_empty());
+    }
+
+    #[test]
+    fn extracts_green_before_red_from_the_same_local_halfword() {
+        let red = "red = (u16) ((u32) (packed & 0xF800) >> 8);\n";
+        let green = "green = (u16) ((u32) (packed & 0x7E0) >> 3);\n";
+        let body = format!("void f(u16 packed) {{\nu16 red; u16 green;\n{red}{green}}}\n");
+        let children = |source: &str, header: &str| {
+            variants(&cs(source), &cs("f"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(GREEN_FIRST))
+                .map(|(_, child)| string(&child))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(children(&body, HEADER), [body.replace(
+            &format!("{red}{green}"), &format!("{green}{red}")
+        )]);
+        for unsafe_source in [
+            body.replace("u16 packed", "volatile u16 packed"),
+            body.replace("u16 red", "volatile u16 red"),
+            body.replace("green =", "packed ="),
+            body.replace("packed & 0x7E0", "red & 0x7E0"),
+            body.replace("u16 green;", "u16 green; use(&green);"),
+            body.replace(red, &format!("if (packed)\n{red}")),
+        ] {
+            assert!(children(&unsafe_source, HEADER).is_empty(), "{unsafe_source}");
+        }
+        let alias = HEADER.replace("typedef unsigned short u16;",
+            "typedef volatile unsigned short Half; typedef Half u16;");
+        assert!(children(&body, &alias).is_empty());
+        assert!(children(&body, &format!("{HEADER}\n#define packed other")).is_empty());
     }
 
     #[test]
