@@ -2,25 +2,26 @@
 use std::collections::BTreeSet;
 
 use super::integer_abi::scalar;
-use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
+use super::integer_repair_support::{address_taken, edit, locals_for, view, View, IDENT};
 use super::loaded_byte_repairs::declarators;
 use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
 use super::narrow_store_repairs::declared;
 use super::paired_case_shade_lifetimes::arms;
-use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span, Edit};
 use super::reuse_disjoint_color_scalar::{
     arm_at, initialized_region, jumps_stay_in_arm, switch_arms,
 };
 use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
+const SPLIT_TRIANGLE_BLUE: &str = "split_projected_triangle_blue_scaling_home";
 const FAMILY: &str = "stage_projected_blue_in_coordinate";
 const FIELD: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, SPLIT_TRIANGLE_BLUE],
     needs: &["source", "name", "header"],
     order: 145,
     lanes: &["beam", "local"],
@@ -31,6 +32,142 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 fn spelling(word: &[char]) -> String {
     word.iter().collect()
+}
+
+fn split_triangle_blue(
+    part: &View,
+    source: &[char],
+    header: &[char],
+    context: &[char],
+    ordinary: impl Fn(&[char], &str, usize) -> bool,
+) -> Vec<(Text, Text)> {
+    let clean = &part.clean;
+    let start = part.opening + 1;
+    let Some(scopes) = switch_arms(clean, part.opening, part.end) else { return vec![]; };
+    let seed = re_m(&format!(
+        r"^[ \t]*({IDENT}) = {IDENT} & 0x1F;\r?\n[ \t]*({IDENT}) = \1 \* 8;\r?\n"
+    ));
+    let capture = re_m(&format!(r"^([ \t]*)({IDENT}) = \({IDENT} & 0x1F\) \* 8;(\r?\n)"));
+    let texture = re_m(&format!(r"^[ \t]*({IDENT}) = M2C_FIELD\({IDENT}, u8 \*, 5\) \* 0x10;\r?$"));
+    let spare_decl = re_m(&format!(r"^[ \t]*s16[ \t]+(uv_{IDENT});\r?$"));
+    let spare: Vec<_> = finditer(&spare_decl, clean, start, part.end).into_iter().filter_map(|decl| {
+        let value = group(clean, &decl, 1);
+        let (lo, _) = span(&decl, 1);
+        let word = re(&format!(r"\b{}\b", spelling(value)));
+        (word.find_all(part.body()).len() == 1 && ordinary(value, "s16", lo + value.len() + 1))
+            .then_some(value.to_vec())
+    }).collect();
+    let mut children = vec![];
+    for first_seed in finditer(&seed, clean, start, part.end) {
+        let first = group(clean, &first_seed, 2);
+        let first_name = spelling(first);
+        let first_at = span(&first_seed, 2);
+        let Some(arm) = arm_at(&scopes, first_at.0) else { continue; };
+        let Some(ranges) = close(clean, arm.2, '{', '}').and_then(|end| arms(clean, arm.2, end))
+            else { continue; };
+        let first_scale = re_m(&format!(
+            concat!(
+                r"^[ \t]*({id}) = \(s32\) \(\(s16\) ({first}) \* ({id})\) / 4096;\r?\n",
+                r"[ \t]*({first}) = \((u16)\) \1;\r?\n",
+                r"[ \t]*if \(\(s16\) \1 >= 0x100\) \{{\r?\n[ \t]*({first}) = 0xFF;\r?\n[ \t]*\}}"
+            ),
+            id = IDENT, first = first_name,
+        ));
+        let [scale_first] = &finditer(&first_scale, clean, first_at.1, arm.1)[..] else { continue; };
+        let scale = spelling(group(clean, scale_first, 3));
+        let first_scale_start = span(scale_first, 0).0;
+        let first_scale_end = span(scale_first, 0).1;
+        for second_seed in finditer(&capture, clean, first_at.1, first_scale_start) {
+            let second = group(clean, &second_seed, 2);
+            let second_name = spelling(second);
+            let second_at = span(&second_seed, 2);
+            let copy_at = span(&second_seed, 0).1;
+            let second_scale = re_m(&format!(
+                concat!(
+                    r"^[ \t]*({id}) = \(s32\) \(\(s16\) ({second}) \* {scale}\) / 4096;\r?\n",
+                    r"[ \t]*({second}) = \(\(s16\) \1 >= 0x100\) \? 0xFF : \(u16\) \1;"
+                ),
+                id = IDENT, second = second_name, scale = scale,
+            ));
+            let [scale_second] = &finditer(&second_scale, clean, first_scale_end, arm.1)[..] else { continue; };
+            let pack = |value: &str| re_m(&format!(
+                r"^[ \t]*s32 ({IDENT}) = \(\(s32\) \(({value}) << 0x10\) >> 8\);\r?\n[ \t]*({IDENT})->ba = \(s16\) \({IDENT}\.{IDENT} \+ \1\);"
+            ));
+            let [first_pack] = &finditer(&pack(&first_name), clean, span(scale_second, 0).1, arm.1)[..] else { continue; };
+            let [second_pack] = &finditer(&pack(&second_name), clean, span(first_pack, 0).1, arm.1)[..] else { continue; };
+            let cursor = spelling(group(clean, first_pack, 3));
+            if group(clean, first_pack, 3) != group(clean, second_pack, 3) { continue; }
+            let [texture_seed] = &finditer(&texture, clean, span(scale_second, 0).1, span(first_pack, 0).0)[..] else { continue; };
+            let coord = group(clean, texture_seed, 1);
+            let coord_name = spelling(coord);
+            let coordinate_store = re_m(&format!(
+                r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 10\) = ({coord_name});\r?$"
+            ));
+            let [tex_store] = &finditer(&coordinate_store, clean, span(second_pack, 0).1, arm.1)[..] else { continue; };
+            let first_sites = [first_at, span(scale_first, 2), span(scale_first, 4), span(scale_first, 6), span(first_pack, 2)];
+            let second_sites = [second_at, span(scale_second, 2), span(scale_second, 3), span(second_pack, 2)];
+            let coord_sites = [span(texture_seed, 1), span(tex_store, 1)];
+            let names = [first, second, coord];
+            let scope = |at| super::c_scan::enclosing_block(clean, at as isize, part.opening as isize);
+            if names.into_iter().collect::<BTreeSet<_>>().len() != names.len()
+                || scope(first_scale_start) != scope(span(scale_second, 0).0)
+            {
+                continue;
+            }
+            let mut regions = Vec::new();
+            for (name, ty, sites) in [
+                (first, "u16", first_sites.as_slice()), (second, "u16", second_sites.as_slice()),
+                (coord, "s16", coord_sites.as_slice()),
+            ] {
+                let text = spelling(name);
+                let binding = re_m(&format!(r"^[ \t]*{ty}[ \t]+({text});\r?$"));
+                let declarations = finditer(&binding, clean, start, arm.0);
+                let [decl] = declarations.as_slice() else { break; };
+                let word = re(&format!(r"\b{text}\b"));
+                if !ordinary(name, ty, sites[0].0)
+                    || declarators(part.body(), name).len() != 1
+                    || super::integer_repair_support::macro_argument_mentions(context, part.body(), &word)
+                    || finditer(&word, clean, arm.0, arm.1).iter().map(|hit| span(hit, 0)).ne(sites.iter().copied())
+                    || !independent_arms(part, &ranges, name, span(decl, 1).0, &word, &binding)
+                    || !arm_flow(&clean[arm.0..arm.1], name).is_some_and(|(flow, offset)| {
+                        confines_live_range(&flow, name, offset + sites[0].0 - arm.0, offset + sites.last().unwrap().1 - arm.0)
+                    })
+                {
+                    break;
+                }
+                let Some(region) = initialized_region(clean, arm, sites[0].0, sites.last().unwrap().0) else { break; };
+                regions.push(region);
+            }
+            if regions.len() != 3 || !jumps_stay_in_arm(clean, start, part.end, &scopes, &BTreeSet::from([arm]), arm, &regions) {
+                continue;
+            }
+            let eol = spelling(group(clean, &second_seed, 3));
+            let indent = spelling(group(clean, &second_seed, 1));
+            let (from, to) = span(scale_first, 5);
+            // Keep the second raw blue until scaling, but publish its result
+            // through the first color's old home. Preserve the unscaled case
+            // by copying the raw value before the conditional.
+            let mut edits: Vec<Edit> = first_sites[..4].iter().map(|&(lo, hi)| (lo, hi, coord.to_vec())).collect();
+            edits.extend([
+                (from, to, cs("s16")),
+                (first_sites[4].0, first_sites[4].1, cs(&format!("((u16){coord_name})"))),
+                (copy_at, copy_at, cs(&format!("{indent}{first_name} = {second_name};{eol}"))),
+                (second_sites[2].0, second_sites[2].1, first.to_vec()),
+                (second_sites[3].0, second_sites[3].1, first.to_vec()),
+            ]);
+            if edits.iter().any(|&(lo, hi, _)| source[lo..hi] != clean[lo..hi]) { continue; }
+            for spare in spare.iter().take(8) {
+                if declared(part, spare, coord_sites[0].0, header).is_none() { continue; }
+                let mut trial = edits.clone();
+                trial.extend(coord_sites.into_iter().map(|(lo, hi)| (lo, hi, spare.clone())));
+                children.push((cs(SPLIT_TRIANGLE_BLUE), edit(source, &trial)));
+                if children.len() == 16 {
+                    return children;
+                }
+            }
+        }
+    }
+    children
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -287,6 +424,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    children.extend(split_triangle_blue(&part, source, &header, &context, ordinary));
     children
 }
 
@@ -377,6 +515,53 @@ break;
             assert!(propose(&SOURCE.replace(old, new)).is_empty(), "{old}");
         }
     }
+    #[test]
+    fn preserves_raw_blue_and_rehomes_only_the_second_scaled_result() {
+        let source = format!("{FIELD}\n") + concat!(
+            "void f(int mode) {\n",
+            "u16 first;\nu16 second;\ns16 thirdT;\ns16 uv_spare;\n",
+            "s32 scale;\ns32 firstScaled;\ns32 secondScaled;\n",
+            "switch (mode) {\ncase 1:\n{\n",
+            "lowBits = packedA & 0x1F;\nfirst = lowBits * 8;\n",
+            "second = (packedB & 0x1F) * 8;\n",
+            "if (scale != 0x1000) {\n",
+            "firstScaled = (s32) ((s16) first * scale) / 4096;\n",
+            "first = (u16) firstScaled;\nif ((s16) firstScaled >= 0x100) {\nfirst = 0xFF;\n}\n",
+            "secondScaled = (s32) ((s16) second * scale) / 4096;\n",
+            "second = ((s16) secondScaled >= 0x100) ? 0xFF : (u16) secondScaled;\n}\n",
+            "thirdS = M2C_FIELD(texture, u8 *, 4) * 0x10;\n",
+            "thirdT = M2C_FIELD(texture, u8 *, 5) * 0x10;\n",
+            "{\ns32 highByte = ((s32) (first << 0x10) >> 8);\n",
+            "out->ba = (s16) (a0.low + highByte);\n}\nout++;\n",
+            "{\ns32 highByte = ((s32) (second << 0x10) >> 8);\n",
+            "out->ba = (s16) (a1.low + highByte);\n}\nout++;\n",
+            "*(s16 *)((u8 *)out + 10) = thirdT;\n}\nbreak;\ndefault:\nbreak;\n}\n}\n",
+        );
+        let expected = source.replace("first = lowBits * 8;", "thirdT = lowBits * 8;")
+            .replace("second = (packedB & 0x1F) * 8;", "second = (packedB & 0x1F) * 8;\nfirst = second;")
+            .replace("(s16) first * scale", "(s16) thirdT * scale")
+            .replace("first = (u16) firstScaled;", "thirdT = (s16) firstScaled;")
+            .replace("first = 0xFF;", "thirdT = 0xFF;")
+            .replace("second = ((s16) secondScaled", "first = ((s16) secondScaled")
+            .replace("thirdT = M2C_FIELD", "uv_spare = M2C_FIELD")
+            .replace("(first << 0x10)", "(((u16)thirdT) << 0x10)")
+            .replace("(second << 0x10)", "(first << 0x10)")
+            .replace("+ 10) = thirdT;", "+ 10) = uv_spare;");
+        let children = |source: &str| {
+            propose(source).into_iter().filter(|(family, _)| *family == cs(SPLIT_TRIANGLE_BLUE))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(children(&source), vec![(cs(SPLIT_TRIANGLE_BLUE), cs(&expected))]);
+        for changed in [
+            source.replace("thirdT = M2C_FIELD", "read(&thirdT);\nthirdT = M2C_FIELD"),
+            source.replace("first = lowBits", "if (mode) first = lowBits"),
+            source.replace("u16 second;", "volatile u16 second;"),
+            source.replace("out++;\n*(s16", "out++;\nread(uv_spare);\n*(s16"),
+        ] {
+            assert!(children(&changed).is_empty(), "{changed}");
+        }
+    }
+
     #[test]
     fn allows_a_coordinate_shared_by_independent_switch_arms() {
         let source = SOURCE
