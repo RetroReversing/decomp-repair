@@ -15,10 +15,11 @@ type Span = (usize, usize);
 const FAMILY: &str = "reuse_mesh_header_face_bound";
 const IN_PLACE: &str = "reuse_in_place_mesh_header_bound";
 const SCALED: &str = "reuse_scaled_mesh_header_bound";
+const DIRECT: &str = "reuse_mesh_header_bound_with_direct_compare";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, IN_PLACE, SCALED],
+    families: &[FAMILY, IN_PLACE, SCALED, DIRECT],
     needs: &["source", "name", "header"],
     order: 116,
     lanes: &["beam", "local"],
@@ -282,6 +283,69 @@ fn carrier(
     })
 }
 
+
+/// The boolean tracks the same comparison before and after the maximum can
+/// change. At its only read, both paths can compare the current maximum.
+fn direct_compare_edits(
+    clean: &[char],
+    header: &[char],
+    start: usize,
+    end: usize,
+    region: Span,
+    maximum: &str,
+    minimum: &str,
+) -> Option<Vec<Edit>> {
+    let comparison = re_m(&format!(
+        r"(?x)
+        (^[ \t]*({IDENT})[ \t]*=[ \t]*{maximum}[ \t]*<[ \t]*({IDENT})[ \t]*;\r?\n)
+        [ \t]*if[ \t]*\([ \t]*{maximum}[ \t]*<[ \t]*{minimum}[ \t]*\)[ \t]*\{{\s*
+        {maximum}[ \t]*=[ \t]*{minimum}[ \t]*;\s*
+        {minimum}[ \t]*=[ \t]*{IDENT}[ \t]*;[ \t]*\r?\n
+        ([ \t]*\2[ \t]*=[ \t]*{maximum}[ \t]*<[ \t]*\3[ \t]*;\r?\n)
+        [ \t]*\}}[ \t]*\r?\n
+        [ \t]*if[ \t]*\([ \t]*(\2[ \t]*!=[ \t]*0)[ \t]*\)[ \t]*\{{"
+    ));
+    let hits = finditer(&comparison, clean, region.0, region.1);
+    let [hit] = hits.as_slice() else {
+        return None;
+    };
+    let predicate = text(group(clean, hit, 2));
+    let right = text(group(clean, hit, 3));
+    if [&predicate[..], &right[..], maximum, minimum]
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .len()
+        != 4
+    {
+        return None;
+    }
+    let body = &clean[start + 1..end - 1];
+    for name in [predicate.as_str(), right.as_str(), maximum] {
+        scalar_declaration(clean, start, end, name)?;
+        if !declarations_safe(body, name)
+            || macro_mentions(clean, name)
+            || macro_mentions(header, name)
+        {
+            return None;
+        }
+    }
+    let (hit_start, hit_end) = span(hit, 0);
+    let predicate_refs = refs(clean, &predicate, start + 1, end - 1);
+    if predicate_refs.len() != 4
+        || !predicate_refs[1..]
+            .iter()
+            .all(|(at, _)| (hit_start..hit_end).contains(at))
+    {
+        return None;
+    }
+    let condition = span(hit, 5);
+    Some(vec![
+        (span(hit, 1).0, span(hit, 1).1, Vec::new()),
+        (span(hit, 4).0, span(hit, 4).1, Vec::new()),
+        (condition.0, condition.1, cs(&format!("{maximum} < {right}"))),
+    ])
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else {
         return Vec::new();
@@ -313,6 +377,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut output = Vec::new();
     let mut in_place_children = Vec::new();
     let mut scaled_children = Vec::new();
+    let mut direct_children = Vec::new();
     for &arm in &arms {
         let (arm_open, arm_end, switch_open) = arm;
         let Some(loop_open) = enclosing_block(clean, switch_open as isize, start as isize)
@@ -492,10 +557,21 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 output.push((cs(FAMILY), edit(source, &both)));
             }
         }
+        if direct_children.len() < 8 {
+            let maximum = text(group(clean, hit, 1));
+            if let Some(compare) = direct_compare_edits(
+                clean, &header, start, stop, region, &maximum, &raw,
+            ) {
+                let mut combined = changes.clone();
+                combined.extend(compare);
+                direct_children.push((cs(DIRECT), edit(source, &combined)));
+            }
+        }
         output.push((cs(FAMILY), edit(source, &changes)));
     }
     output.extend(in_place_children);
     output.extend(scaled_children);
+    output.extend(direct_children);
     output
 }
 
@@ -589,6 +665,32 @@ break;
                 && out.contains("emit(high, active.faceDepth);")
                 && out.contains("emit(high, otherLower);")
         }));
+    }
+
+
+    #[test]
+    fn reuses_the_bound_and_compares_the_current_maximum() {
+        let repeated = BOUNDS.replacen(
+            "high = b;\nif (high < raw) {\nhigh = raw;\nraw = b;\n}",
+            "high = b;\ncompare = high < third;\nif (high < raw) {\nhigh = raw;\nraw = b;\ncompare = high < third;\n}\nif (compare != 0) {\nhigh = third;\n}",
+            1,
+        );
+        let original = sample()
+            .replacen("s32 raw;", "s32 raw;\ns32 third;\ns32 compare;", 1)
+            .replacen("b = payload[1];", "b = payload[1];\nthird = payload[2];", 1)
+            .replacen(BOUNDS, &repeated, 1);
+        let result = variants(&cs(&original), &cs("f"), &[]);
+        let direct: Vec<_> = result.iter().filter(|(name, _)| text(name) == DIRECT).collect();
+        assert_eq!(direct.len(), 1);
+        let child = text(&direct[0].1);
+        assert!(child.contains("if (high < third) {\nhigh = third;"));
+        assert!(child.contains("lower = active.faceDepth >> 2;"));
+        assert!(!child.contains("compare = high < third;"));
+        assert!(!child.contains("if (compare != 0)"));
+
+        let live = original.replacen("emit(high, lower);", "emit(compare, lower);", 1);
+        let result = variants(&cs(&live), &cs("f"), &[]);
+        assert!(!result.iter().any(|(name, _)| text(name) == DIRECT));
     }
 
     #[test]
