@@ -333,20 +333,26 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         !super::loaded_byte_repairs::complex_declarator(&edit(body, &remove), &cs(id))
     };
     let private_coordinate = |id: &str, before: usize| private_value(id, before, false);
-    let late_negate = re_m(&format!(
+    let wrapped_depth = |capture: &str, publish: &str, next: &str| re_m(&format!(
         concat!(
-            r"^[ \t]*({id}) = \(s16\) (-\(s16\) )\(u16\) {id}->z;\r?\n",
+            r"^[ \t]*({id}) = \(s16\) ({capture})\(u16\) {id}->z;\r?\n",
             r"(?:[ \t]*do \{{\s*{id}->s = [^;{{}}\r\n]+;\s*\}} while \(0\);\r?\n)?",
             r"(?:[ \t]*{id}(?:->t)? = {id};\r?\n){{0,3}}",
             r"[ \t]*{id}\(&{id}->ba, &{id}->rg, [^;{{}}\r\n]+\);\r?\n",
-            r"[ \t]*do \{{\s*({id})->z = (\1);\s*\}} while \(0\);\r?\n",
+            r"[ \t]*do \{{\s*({id})->z = ({publish}\1);\s*\}} while \(0\);\r?\n",
             r"[ \t]*\3\+\+;\r?\n",
             r"[ \t]*\*\(s16 \*\)\3 = \(u16\) \(u16\) ({id})->x;\r?\n",
             r"[ \t]*\3->y = \(s16\) -\(s16\) \(u16\) \5->y;\r?\n",
-            r"[ \t]*\1 = \(s16\) -\(s16\) \(u16\) \5->z;"
+            r"[ \t]*\1 = \(s16\) {next}\(u16\) \5->z;"
         ),
         id = IDENT,
+        capture = capture,
+        publish = publish,
+        next = next,
     ));
+    let early_negation = r"-\(s16\) ";
+    let late_negate = wrapped_depth(early_negation, "", early_negation);
+    let restore_deferred = wrapped_depth("", r"\(s16\) -", r"(?:-\(s16\) )?");
     let negate_and_restore = re_m(&format!(
         concat!(
             r"^[ \t]*({id}) = \(s16\) (-\(s16\) )\(u16\) {id}->z;\r?\n",
@@ -361,9 +367,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         id = IDENT,
     ));
     let arch = cs("mips");
-    for (pattern, family, expected_uses) in [
-        (&late_negate, NEGATE_AT_STORE, 3),
-        (&negate_and_restore, NEGATE_RESTORE_AT_STORE, 2),
+    for (pattern, family, expected_uses, already_delayed) in [
+        (&late_negate, NEGATE_AT_STORE, 3, false),
+        (&negate_and_restore, NEGATE_RESTORE_AT_STORE, 2, false),
+        (&restore_deferred, NEGATE_RESTORE_AT_STORE, 3, true),
     ] {
         for hit in finditer(pattern, clean, function.opening + 1, function.end) {
             let (start, end) = span(&hit, 0);
@@ -386,10 +393,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
             // The first shape overwrites the private staged value before another
             // read. Keep its original signed value at publication in the second.
-            let negate = if family == NEGATE_RESTORE_AT_STORE {
-                cs(&format!("{depth} = (s16) -"))
-            } else {
-                cs("(s16) -")
+            let negate = match (family, already_delayed) {
+                (_, true) => cs(&format!("{depth} = ")),
+                (NEGATE_RESTORE_AT_STORE, false) => cs(&format!("{depth} = (s16) -")),
+                _ => cs("(s16) -"),
             };
             result.push((cs(family), edit(source, &[
                 (remove_start, remove_end, vec![]),
@@ -1020,6 +1027,31 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn restores_already_deferred_depth_at_the_wrapped_store() {
+        let types = cs("typedef signed short s16; typedef unsigned short u16;");
+        let source = concat!(
+            "void draw(void) {\ns16 depth;\nout->rg = 1;\nout->ba = 2;\n",
+            "depth = (s16) (u16) screen->z;\n",
+            "do {\nout->s = (s16) tex;\n} while (0);\n",
+            "out->t = v;\nnext = after;\n",
+            "write_color(&out->ba, &out->rg, blue, alpha);\n",
+            "do {\nout->z = (s16) -depth;\n} while (0);\nout++;\n",
+            "*(s16 *)out = (u16) (u16) next->x;\n",
+            "out->y = (s16) -(s16) (u16) next->y;\n",
+            "depth = (s16) (u16) next->z;\nconsume(depth, 0);\n}\n",
+        );
+        let children = |source: &str| {
+            variants(&cs(source), &cs("draw"), &types).into_iter()
+                .filter(|(family, _)| family == &cs(NEGATE_RESTORE_AT_STORE))
+                .collect::<Vec<_>>()
+        };
+        let expected = source.replace("out->z = (s16) -depth;", "out->z = depth = (s16) -depth;");
+        assert_eq!(children(source), vec![(cs(NEGATE_RESTORE_AT_STORE), cs(&expected))]);
+        assert!(children(&source.replace("next = after;", "next = after;\nconsume(depth, 0);")).is_empty());
+        assert!(children(&source.replace("depth = (s16) (u16) next->z;", "if (refresh) depth = (s16) (u16) next->z;")).is_empty());
+    }
+
     #[test]
     fn preserves_the_signed_staged_depth_at_the_packed_vertex_store() {
         let types = cs("typedef signed short s16; typedef unsigned short u16;");
