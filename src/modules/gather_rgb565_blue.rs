@@ -2,7 +2,7 @@
 use super::c_scan::enclosing_block;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, view, IDENT};
-use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,6 +13,7 @@ const NATIVE_BLUE: &str = "stage_native_rgb565_blue_after_red";
 const NATIVE_BLUE_DELAY: &str = "delay_native_rgb565_blue_past_neighbor";
 const NATIVE_GREEN_SHIFT: &str = "shift_native_rgb565_green_before_mask";
 const BLUE_SHIFT: &str = "shift_rgb565_blue_before_mask";
+const OVERLAY_BLUE: &str = "gather_packed_overlay_rgb565_blue";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -25,6 +26,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         NATIVE_BLUE_DELAY,
         NATIVE_GREEN_SHIFT,
         BLUE_SHIFT,
+        OVERLAY_BLUE,
     ],
     needs: &["source", "name", "header"],
     order: 115,
@@ -151,6 +153,75 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ),
         id = IDENT,
     ));
+    let overlay_blue_edits = |pair: &[Decode]| -> Option<[Edit; 2]> {
+        let [red, green] = pair else { return None };
+        if red.channel != Channel::Red || green.channel != Channel::Green
+            || red.word != green.word || !locals(&red.word, red.bounds.0)
+            || re(r"\btypedef\b|\b(?:asm|__asm__)\s+goto\b").search(function.body(), 0).is_some()
+        {
+            return None;
+        }
+        let word = &red.word;
+        let insertion = green.bounds.1;
+        let outer = function.opening as isize;
+        let scope_at = |at| enclosing_block(clean, at as isize, outer);
+        let opening = usize::try_from(scope_at(insertion)?).ok()?;
+        let end = close(clean, opening, '{', '}')?;
+        let capture = re_m(&format!(
+            r"^[ \t]*{word} = M2C_FIELD\([^;{{}}\r\n]*, u16 \*, 6\);\r?\n"
+        ));
+        let [input] = &finditer(&capture, clean, opening + 1, red.bounds.0)[..]
+            else { return None };
+        if scope_at(span(input, 0).0) != Some(opening as isize)
+            || finditer(&re(&format!(r"\b{word}\b")), function.body(), 0, function.body().len()).len() != 5
+        {
+            return None;
+        }
+        let shifted = re_m(&format!(
+            r"^[ \t]*({IDENT}) = \(u32\) \({word} & 0x1F\) << 11;\r?\n"
+        ));
+        let [blue] = &finditer(&shifted, clean, insertion, end)[..] else { return None };
+        let (lo, hi) = span(blue, 0);
+        let dest = spell(group(clean, blue, 1));
+        let declaration = re_m(&format!(r"^[ \t]*u16[ \t]+{dest};[ \t]*\r?$"));
+        let [decl] = &finditer(&declaration, clean, opening + 1, insertion)[..]
+            else { return None };
+        let output = re_m(&format!(
+            r"^[ \t]*{IDENT}->ba = \(s16\) \({IDENT} \+ {dest}\);"
+        ));
+        if scope_at(span(decl, 0).0) != Some(opening as isize)
+            || scope_at(lo) != Some(opening as isize)
+            || source[lo..hi] != clean[lo..hi]
+            || !matches!(super::pattern_repairs::rstrip(&clean[..lo]).last(), Some(';' | '{' | '}'))
+            || macro_uses(&dest)
+            || finditer(&re(&format!(r"\b{dest}\b")), function.body(), 0, function.body().len()).len() != 3
+            || finditer(&output, clean, hi, end).is_empty()
+        {
+            return None;
+        }
+        // Allow jumps wholly inside this interval. An incoming jump
+        // could bypass the newly hoisted capture.
+        let crossed = &clean[insertion..lo];
+        if re_m(r"(?:^|[{};])[ \t\r\n]*(?:case\b[^:]*|default)[ \t]*:").search(crossed, 0).is_some() {
+            return None;
+        }
+        let labels = re(&format!(r"(?<![\w?:])({IDENT})[ \t]*:(?!:)"));
+        for label in labels.find_all(crossed) {
+            let name = spell(group(crossed, &label, 1));
+            let jump = re(&format!(r"\bgoto\s+{name}\b"));
+            let label_address = re(&format!(r"&&\s*{name}\b"));
+            if jump.search(&clean[function.opening..insertion], 0).is_some()
+                || jump.search(&clean[lo..function.end], 0).is_some()
+                || jump.search(&context, 0).is_some()
+                || label_address.search(clean, 0).is_some()
+                || label_address.search(&context, 0).is_some()
+            {
+                return None;
+            }
+        }
+        Some([(insertion, insertion, source[lo..hi].to_vec()), (lo, hi, vec![])])
+    };
+    let mut overlay_blue_sites = Vec::new();
     let mut early_red_edits = Vec::new();
     let mut early_green_edits = Vec::new();
     let mut batches: BTreeMap<(bool, usize), Vec<Edit>> = BTreeMap::new();
@@ -184,6 +255,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         };
         if span(&end, 0).0 != at || group(clean, &start, 1) != group(clean, &end, 1) {
             continue;
+        }
+        if known_texture_reader {
+            overlay_blue_sites.extend(block.windows(2).filter_map(overlay_blue_edits));
         }
         let targets: BTreeSet<&str> = block.iter().map(|line| line.target.as_str()).collect();
         let inputs: BTreeSet<&str> = block.iter().map(|line| line.word.as_str()).collect();
@@ -569,6 +643,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }));
         }
     }
+    proposals.extend(overlay_blue_sites.iter().take(8).map(|site| {
+        (cs(OVERLAY_BLUE), edit(source, site))
+    }));
     proposals
 }
 
@@ -607,6 +684,49 @@ mod tests {
         "M2C_FIELD(cache, u16 *, 2) = tex1;\n",
         "emit(a, b, c, d, e, f);\n}\n}",
     );
+
+    #[test]
+    fn gathers_the_packed_blue_with_its_red_and_green() {
+        let setup = "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))\n";
+        let code = concat!(
+            "void draw(s32 variant) {\n",
+            "u16 word;\nu16 red;\nu16 green;\n",
+            "if (variant) {\nu16 blue;\n",
+            "word = M2C_FIELD(input, u16 *, 6);\n",
+            "M2C_FIELD(cache, u16 *, 0) = tex0;\n",
+            "red = ((u32) (word & 0xF800) >> 8);\n",
+            "green = (u16) ((u32) (word & 0x7E0) >> 3);\n",
+            "M2C_FIELD(cache, u16 *, 2) = tex1;\n",
+            "if (variant > 1) {\ngoto draw_packet;\n}\n",
+            "draw_packet:\n",
+            "consume(red, green);\n",
+            "blue = (u32) (word & 0x1F) << 11;\n",
+            "out->ba = (s16) (alpha + blue);\n",
+            "}\n}\n",
+        );
+        let children = |text: &str| {
+            variants(&cs(&format!("{setup}{text}")), &cs("draw"), &cs(TYPES))
+                .into_iter().filter(|(family, _)| *family == cs(OVERLAY_BLUE))
+                .map(|(_, child)| spell(&child)).collect::<Vec<_>>()
+        };
+        let blue = "blue = (u32) (word & 0x1F) << 11;\n";
+        let expected = code.replace(blue, "").replace(
+            "M2C_FIELD(cache, u16 *, 2)", &format!("{blue}M2C_FIELD(cache, u16 *, 2)"),
+        );
+        assert_eq!(children(code), [format!("{setup}{expected}")]);
+        for rejected in [
+            code.replace("u16 word;", "u16 word;\nif (variant) goto draw_packet;"),
+            code.replace("u16 word;", "u16 word;\nif (variant) goto draw_packet;")
+                .replace("}\ndraw_packet:", "} draw_packet:"),
+            code.replace("consume(red, green);", "consume(red, green, blue);"),
+            code.replace("consume(red, green);", "word = other;"),
+            code.replace("u16 blue;", "volatile u16 blue;"),
+            code.replace("consume(red, green);", "consume(red, green, &word);"),
+            code.replace(blue, &format!("if (variant)\n{blue}")),
+        ] {
+            assert!(children(&rejected).is_empty(), "{rejected}");
+        }
+    }
 
     #[test]
     fn gathers_the_same_component_group_across_matching_blocks() {
