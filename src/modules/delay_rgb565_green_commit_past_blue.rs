@@ -1,4 +1,4 @@
-//! Try committing a staged RGB565 green channel after decoding the blue channel.
+//! Schedule the commit of a staged RGB565 green channel around the blue decode.
 use std::collections::BTreeSet;
 
 use super::integer_abi::scalar;
@@ -8,11 +8,12 @@ use super::pattern_repairs::{contains, finditer, group, re, re_m, rstrip, span};
 use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
+const ADVANCE_GREEN: &str = "advance_rgb565_green_before_blue_copy";
 const FAMILY: &str = "delay_rgb565_green_commit_past_blue";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, ADVANCE_GREEN],
     needs: &["source", "name", "header"],
     order: 137,
     lanes: &["beam", "local"],
@@ -47,35 +48,51 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         r"(\1({id}) = \(u16\) \2;\r?\n)",
         r"(\1({id}) = \(\3 & 0x1F\) \* 8;\r?\n)",
     ), id = IDENT));
+    let copied_blue = re_m(&format!(concat!(
+        r"^([ \t]*)({id}) = \(u32\) \(({id}) & 0x7E0\) >> 3;\r?\n",
+        r"(\1({id}) = \(\3 & 0x1F\) \* 8;\r?\n",
+        r"\1({id}) = \5;\r?\n)",
+        r"(\1({id}) = \(u16\) \2;\r?\n)",
+    ), id = IDENT));
     let mut result = vec![];
-    for hit in finditer(&colors, clean, part.opening + 1, part.end) {
-        let (start, end) = span(&hit, 0);
-        let values = [2, 3, 5, 7].map(|i| group(clean, &hit, i));
-        if !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
-            || source[start..end] != clean[start..end]
-            || values.iter().copied().collect::<BTreeSet<_>>().len() != values.len()
-            || names.find_all(&clean[start..end]).iter().any(|word| {
-                macros.contains(group(&clean[start..end], word, 0))
-            })
-        {
+    for (pattern, family, groups) in [
+        (&colors, FAMILY, &[2, 3, 5, 7][..]),
+        (&copied_blue, ADVANCE_GREEN, &[2, 3, 5, 6, 8][..]),
+    ] {
+        if family == ADVANCE_GREEN && re_m(r"^[ \t]*#|\btypedef\b").search(part.body(), 0).is_some() {
             continue;
         }
-        let value_types = ["u32", "u16", "u16", "u16"];
-        if values.into_iter().zip(value_types).any(|(name, ty)| {
-            address_taken(part.body(), name)
-                || !declared(&part, name, start, header).is_some_and(|(kind, stars)| {
-                    stars.is_empty() && kind == cs(ty)
+        let mut count = 0;
+        for hit in finditer(pattern, clean, part.opening + 1, part.end) {
+            let (start, end) = span(&hit, 0);
+            let values: Vec<_> = groups.iter().map(|&i| group(clean, &hit, i)).collect();
+            if !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+                || source[start..end] != clean[start..end]
+                || values.iter().copied().collect::<BTreeSet<_>>().len() != values.len()
+                || names.find_all(&clean[start..end]).iter().any(|word| {
+                    macros.contains(group(&clean[start..end], word, 0))
                 })
-        }) {
-            continue;
-        }
-        // Both statements read scalars in this scope. The blue decode reads the
-        // original word and cannot change the staged green value or its destination.
-        let (lo, mid) = span(&hit, 4);
-        let replacement = source[mid..end].iter().chain(&source[lo..mid]).copied().collect();
-        result.push((cs(FAMILY), edit(source, &[(lo, end, replacement)])));
-        if result.len() == 12 {
-            break;
+            {
+                continue;
+            }
+            if values.into_iter().enumerate().any(|(i, name)| {
+                let ty = if i == 0 { "u32" } else { "u16" };
+                address_taken(part.body(), name)
+                    || !declared(&part, name, start, header).is_some_and(|(kind, stars)| {
+                        stars.is_empty() && kind == cs(ty)
+                    })
+            }) {
+                continue;
+            }
+            // The blue decode and its copy use only the original word and their
+            // own destinations, so neither can observe or write the green local.
+            let (lo, mid) = span(&hit, 4);
+            let replacement = source[mid..end].iter().chain(&source[lo..mid]).copied().collect();
+            result.push((cs(family), edit(source, &[(lo, end, replacement)])));
+            count += 1;
+            if count == 12 {
+                break;
+            }
         }
     }
     result
@@ -96,6 +113,31 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn commits_the_green_before_the_blue_decode_and_its_copy() {
+        let types = cs("typedef unsigned short u16; typedef unsigned int u32;");
+        let source = concat!(
+            "u32 f(u16 packed) {\nu32 staged;\nu16 green;\nu16 rawBlue;\nu16 blue;\n",
+            "staged = (u32) (packed & 0x7E0) >> 3;\n",
+            "rawBlue = (packed & 0x1F) * 8;\nblue = rawBlue;\n",
+            "green = (u16) staged;\nreturn green + blue;\n}\n",
+        );
+        let run = |code: &str| variants(&cs(code), &cs("f"), &types);
+        let expected = source.replace(
+            "rawBlue = (packed & 0x1F) * 8;\nblue = rawBlue;\ngreen = (u16) staged;",
+            "green = (u16) staged;\nrawBlue = (packed & 0x1F) * 8;\nblue = rawBlue;",
+        );
+        assert_eq!(run(source), vec![(cs(ADVANCE_GREEN), cs(&expected))]);
+        for code in [
+            source.replace("blue = rawBlue;", "green = rawBlue;"),
+            source.replace("blue = rawBlue;", "if (packed) blue = rawBlue;"),
+            source.replace("u16 blue;", "volatile u16 blue;"),
+            source.replace("return green + blue;", "observe(&green);\nreturn green + blue;"),
+        ] {
+            assert!(run(&code).is_empty(), "{code}");
+        }
+    }
 
     #[test]
     fn delays_only_the_copy_from_the_staged_green() {
