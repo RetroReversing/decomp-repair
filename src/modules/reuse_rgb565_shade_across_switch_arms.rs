@@ -752,7 +752,26 @@ fn exchange_bounded_carriers(
     }
     let previous_proposals = proposals.len();
     let scoped_decl = re_m(&format!(r"^[ \t]*(?:s16|u16) ({IDENT});\r?\n"));
-    let donor_decode = re_m(&format!(r"^[ \t]*({IDENT}) = \(?\({IDENT} & 0x1F\) \* 8\)?;\r?$"));
+    let decode_blue = format!(r"({IDENT}) = \(?\({IDENT} & 0x1F\) \* 8\)?;");
+    let donor_decode = re_m(&format!(r"^[ \t]*{decode_blue}\r?$"));
+    // A single assignment in a do/while (0) also initializes the
+    // carrier on the following path. Remove the wrapper from the
+    // lifetime scan while retaining source offsets for jump checks.
+    let once = re_m(&format!(
+        r"^[ \t]*(do[ \t]*\{{)[ \t]*\r?\n[ \t]*{decode_blue}[ \t]*\r?\n[ \t]*(\}}[ \t]*while[ \t]*\([ \t]*0[ \t]*\)[ \t]*;)[ \t]*\r?$"
+    ));
+    let wrappers = finditer(&once, clean, start, end);
+    let normalized = (!wrappers.is_empty()).then(|| {
+        let mut view = clean.to_vec();
+        for hit in &wrappers {
+            for field in [1, 3] {
+                let (lo, hi) = span(hit, field);
+                view[lo..hi].fill(' ');
+            }
+        }
+        view
+    });
+    let lifetime_clean = normalized.as_deref().unwrap_or(clean);
     let mut donor_roles = BTreeMap::<Vec<char>, BTreeSet<Scope>>::new();
     for hit in finditer(&donor_decode, clean, start, end) {
         let name = group(clean, &hit, 1).to_vec();
@@ -815,7 +834,7 @@ fn exchange_bounded_carriers(
             if donor == role || drawn.contains(&arm) || drawn.iter().any(|other| other.2 != arm.2) {
                 continue;
             }
-            let Some(mut life) = private_lifetime(clean, start, end, arms, arm, donor, at, &[]) else { continue };
+            let Some(mut life) = private_lifetime(lifetime_clean, start, end, arms, arm, donor, at, &[]) else { continue };
             life.regions.push(region);
             if !jumps_stay_in_arm(clean, start, end, arms, &life.arms, arm, &life.regions) {
                 continue;
@@ -1449,6 +1468,25 @@ out++;"),
             .map(|(_, child)| child)
             .collect::<Vec<_>>();
         assert_eq!(proposals(source), vec![cs(&expected)]);
+
+        let peer = "shared = (third & 0x1F) * 8;\n";
+        let wrapped = "do {\nshared = (third & 0x1F) * 8;\n} while (0);\n";
+        assert_eq!(
+            proposals(&source.replace(peer, wrapped)),
+            vec![cs(&expected.replace(peer, wrapped))]
+        );
+        for invalid in [
+            wrapped.replace("while (0)", "while (more)"),
+            format!("if (ready)\n{wrapped}"),
+            wrapped.replace("do {\n", "do {\nif (ready) break;\n"),
+            wrapped.replace("do {\n", "goto packed;\ndo {\n").replace(
+                "} while (0);\n",
+                "} while (0);\npacked:\n",
+            ),
+        ] {
+            assert!(proposals(&source.replace(peer, &invalid)).is_empty(), "{invalid}");
+        }
+
         // Both halfwords preserve the original 0..248 through promotion.
         let unsigned = source
             .replace("s16 local;", "u16 local;")
