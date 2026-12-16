@@ -14,6 +14,7 @@ use super::reuse_disjoint_color_scalar::{
 use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
+const STAGE_SCALED_HALFWORD: &str = "stage_scaled_halfword_before_clamp";
 const SPLIT_TRIANGLE_BLUE: &str = "split_projected_triangle_blue_scaling_home";
 const FAMILY: &str = "stage_projected_blue_in_coordinate";
 const FIELD: &str =
@@ -21,7 +22,7 @@ const FIELD: &str =
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SPLIT_TRIANGLE_BLUE],
+    families: &[FAMILY, SPLIT_TRIANGLE_BLUE, STAGE_SCALED_HALFWORD],
     needs: &["source", "name", "header"],
     order: 145,
     lanes: &["beam", "local"],
@@ -425,6 +426,36 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     children.extend(split_triangle_blue(&part, source, &header, &context, ordinary));
+    // Publish the narrowed quotient before testing its signed interpretation.
+    // The private destination cannot alias the quotient or be observed between
+    // the two writes. Keep the original quotient as the comparison operand.
+    let scaled_clamp = re_m(&format!(
+        concat!(
+            r"^[ \t]*({IDENT}) = \(s32\) \(\(s16\) {IDENT} \* {IDENT}\) / 4096;\r?\n",
+            r"([ \t]*)({IDENT}) = \(\(s16\) \1 >= 0x100\) \? 0xFF : \(u16\) \1;(\r?\n)"
+        ),
+        IDENT = IDENT,
+    ));
+    for hit in finditer(&scaled_clamp, clean, part.opening + 1, part.end)
+        .into_iter().filter(|hit| {
+            let (a, b) = span(hit, 0);
+            source[a..b] == clean[a..b]
+                && ordinary(group(clean, hit, 1), "s32", a)
+                && ordinary(group(clean, hit, 3), "u16", a)
+        }).take(6)
+    {
+        let (_, stop) = span(&hit, 0);
+        let start = span(&hit, 2).0;
+        let quotient = spelling(group(clean, &hit, 1));
+        let indent = spelling(group(clean, &hit, 2));
+        let dest = spelling(group(clean, &hit, 3));
+        let eol = spelling(group(clean, &hit, 4));
+        let replacement = format!(
+            "{indent}{dest} = (u16) {quotient};{eol}{indent}if (((s16) {quotient}) >= 0x100) {{{eol}\
+             {indent}{dest} = 0xFF;{eol}{indent}}}{eol}"
+        );
+        children.push((cs(STAGE_SCALED_HALFWORD), edit(source, &[(start, stop, cs(&replacement))])));
+    }
     children
 }
 
@@ -559,6 +590,36 @@ break;
             source.replace("out++;\n*(s16", "out++;\nread(uv_spare);\n*(s16"),
         ] {
             assert!(children(&changed).is_empty(), "{changed}");
+        }
+    }
+
+    #[test]
+    fn stages_a_scaled_halfword_before_the_original_signed_compare() {
+        let source = format!("{FIELD}\n") + concat!(
+            "void f(int mode) {\nu16 raw;\nu16 result;\ns32 quotient;\ns32 scale;\n",
+            "switch (mode) {\ncase 1:\n{\n",
+            "raw = (packed & 0x1F) * 8;\nresult = raw;\n",
+            "if (scale != 0x1000) {\n",
+            "quotient = (s32) ((s16) raw * scale) / 4096;\n",
+            "result = ((s16) quotient >= 0x100) ? 0xFF : (u16) quotient;\n",
+            "}\nconsume(result);\n}\nbreak;\ndefault:\nbreak;\n}\n}\n",
+        );
+        let children = |code: &str| {
+            propose(code).into_iter().filter(|(family, _)| *family == cs(STAGE_SCALED_HALFWORD))
+                .collect::<Vec<_>>()
+        };
+        let expected = source.replace(
+            "result = ((s16) quotient >= 0x100) ? 0xFF : (u16) quotient;",
+            "result = (u16) quotient;\nif (((s16) quotient) >= 0x100) {\nresult = 0xFF;\n}",
+        );
+        assert_eq!(children(&source), vec![(cs(STAGE_SCALED_HALFWORD), cs(&expected))]);
+        for code in [
+            source.replace("u16 result;", "volatile u16 result;"),
+            source.replace("consume(result);", "consume(&result);"),
+            source.replace("s32 quotient;", "volatile s32 quotient;"),
+            source.replace(": (u16) quotient;", ": (u16) raw;"),
+        ] {
+            assert!(children(&code).is_empty(), "{code}");
         }
     }
 
