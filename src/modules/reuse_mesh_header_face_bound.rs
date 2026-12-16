@@ -16,10 +16,11 @@ const FAMILY: &str = "reuse_mesh_header_face_bound";
 const IN_PLACE: &str = "reuse_in_place_mesh_header_bound";
 const SCALED: &str = "reuse_scaled_mesh_header_bound";
 const DIRECT: &str = "reuse_mesh_header_bound_with_direct_compare";
+const EXCHANGE_SCALED: &str = "exchange_scaled_mesh_header_bounds";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, IN_PLACE, SCALED, DIRECT],
+    families: &[FAMILY, IN_PLACE, SCALED, DIRECT, EXCHANGE_SCALED],
     needs: &["source", "name", "header"],
     order: 116,
     lanes: &["beam", "local"],
@@ -113,6 +114,7 @@ fn separate_arm_regions(
     arms: &[Scope],
     start: usize,
     stop: usize,
+    scaled_rhs: bool,
 ) -> Option<Vec<Span>> {
     let mut remaining: Vec<_> = refs(clean, raw, start + 1, stop - 1)
         .into_iter()
@@ -120,13 +122,14 @@ fn separate_arm_regions(
         .collect();
     let mut regions = Vec::new();
     let escaped = raw.replace('.', r"\.");
-    let shift = if raw.contains('.') {
+    let shift = if raw.contains('.') || scaled_rhs {
         format!(r"(?:[ \t]*>>[ \t]*{NUMBER})?")
     } else {
         String::new()
     };
+    let member = if scaled_rhs { r"(?:->|\.)" } else { r"->" };
     let assignment = re(&format!(
-        r"^{escaped}[ \t]*=[ \t]*{IDENT}(?:->{IDENT})?{shift}[ \t]*;"
+        r"^{escaped}[ \t]*=[ \t]*{IDENT}(?:{member}{IDENT})?{shift}[ \t]*;"
     ));
     for &arm in arms {
         let arms_refs: Vec<_> = remaining
@@ -346,6 +349,138 @@ fn direct_compare_edits(
     ])
 }
 
+
+struct ScaledBoundArm {
+    scope: Scope,
+    lower: Span,
+    input: Span,
+    shift: Text,
+}
+
+/// Move the shortened live range to the union in one switch arm and back to a
+/// scalar in another. The raw depth input is unchanged in both arms.
+fn exchange_scaled_bounds(
+    source: &[char],
+    clean: &[char],
+    original_header: &[char],
+    header: &[char],
+    function: Span,
+    parameter: &str,
+    arms: &[Scope],
+) -> Vec<(Text, Text)> {
+    let (start, stop) = function;
+    let pattern = re_m(&format!(
+        r"(?x)
+        ^[ \t]*({IDENT})[ \t]*=[ \t]*\1[ \t]*>>[ \t]*({NUMBER})[ \t]*;\s*
+        ({IDENT}(?:\.{IDENT})?)[ \t]*=[ \t]*({IDENT}\.{IDENT})[ \t]*>>[ \t]*\2[ \t]*;\s*
+        if[ \t]*\([ \t]*\1[ \t]*>=[ \t]*{NUMBER}[ \t]*\)[ \t]*\{{\s*\3[ \t]*=[ \t]*\1[ \t]*;\s*\}}\s*
+        if[ \t]*\([ \t]*\3[ \t]*<[ \t]*-{NUMBER}[ \t]*\)[ \t]*\{{\s*\1[ \t]*=[ \t]*\3[ \t]*;\s*\}}"
+    ));
+    let mut candidates = Vec::new();
+    for &scope in arms {
+        let hits = finditer(&pattern, clean, scope.0 + 1, scope.1);
+        if let [hit] = hits.as_slice() {
+            candidates.push(ScaledBoundArm {
+                scope,
+                lower: span(hit, 3),
+                input: span(hit, 4),
+                shift: group(clean, hit, 2).to_vec(),
+            });
+        }
+    }
+    let mut output = Vec::new();
+    for into_union in &candidates {
+        let lower = text(&clean[into_union.lower.0..into_union.lower.1]);
+        let bound = text(&clean[into_union.input.0..into_union.input.1]);
+        let Some((decl, _)) = scalar_declaration(clean, start, stop, &lower) else {
+            continue;
+        };
+        if !declarations_safe(&clean[start + 1..stop - 1], &lower)
+            || macro_mentions(clean, &lower)
+            || macro_mentions(header, &lower)
+        {
+            continue;
+        }
+        let scope = into_union.scope;
+        let Some(loop_open) = enclosing_block(clean, scope.2 as isize, start as isize)
+            .and_then(|at| usize::try_from(at).ok())
+        else {
+            continue;
+        };
+        let Some(existing) = carrier(clean, header, start, stop, loop_open, parameter) else {
+            continue;
+        };
+        if existing.declare
+            || format!("{}.{}", existing.variable, existing.bound_member) != bound
+            || !refs(clean, &bound, into_union.input.1, scope.1).is_empty()
+            || macro_mentions(clean, &existing.variable)
+            || macro_mentions(header, &existing.variable)
+        {
+            continue;
+        }
+        let Some(mut regions) = separate_arm_regions(clean, &lower, decl, arms, start, stop, true)
+        else {
+            continue;
+        };
+        let Some(bound_regions) =
+            separate_arm_regions(clean, &bound, (0, 0), arms, start, stop, false)
+        else {
+            continue;
+        };
+        regions.extend(bound_regions);
+        let promote = refs(clean, &lower, scope.0 + 1, scope.1);
+        if promote.first() != Some(&into_union.lower) {
+            continue;
+        }
+        let Some(&(_, promote_end)) = promote.last() else {
+            continue;
+        };
+        let bound_text = cs(&bound);
+        let names = [cs(&lower), cs(&existing.variable)];
+        if !macros_safe(
+            source, original_header, &clean[into_union.lower.0..promote_end], &names,
+        ) {
+            continue;
+        }
+
+        for out_of_union in &candidates {
+            let peer = out_of_union.scope;
+            if peer == scope
+                || peer.2 != scope.2
+                || clean[out_of_union.lower.0..out_of_union.lower.1] != bound_text[..]
+                || clean[out_of_union.input.0..out_of_union.input.1] != bound_text[..]
+                || into_union.shift != out_of_union.shift
+                || !refs(clean, &lower, peer.0 + 1, peer.1).is_empty()
+            {
+                continue;
+            }
+            let demote = refs(clean, &bound, out_of_union.input.1, peer.1);
+            let Some(&(_, demote_end)) = demote.last() else {
+                continue;
+            };
+            if !jumps_stay_in_arm(
+                clean, start, stop, arms, &BTreeSet::from([peer]), scope, &regions,
+            ) || !macros_safe(
+                source, original_header, &clean[out_of_union.lower.0..demote_end], &names,
+            ) {
+                continue;
+            }
+            let mut edits: Vec<_> = promote
+                .iter()
+                .map(|&(lo, hi)| (lo, hi, bound_text.clone()))
+                .collect();
+            let lower_text = cs(&lower);
+            edits.push((out_of_union.lower.0, out_of_union.lower.1, lower_text.clone()));
+            edits.extend(demote.into_iter().map(|(lo, hi)| (lo, hi, lower_text.clone())));
+            output.push((cs(EXCHANGE_SCALED), edit(source, &edits)));
+            if output.len() == 12 {
+                return output;
+            }
+        }
+    }
+    output
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else {
         return Vec::new();
@@ -440,7 +575,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let Some(region) = initialized_region(clean, arm, first, last) else {
             continue;
         };
-        let Some(mut regions) = separate_arm_regions(clean, &raw, raw_decl, &arms, start, stop)
+        let Some(mut regions) = separate_arm_regions(clean, &raw, raw_decl, &arms, start, stop, false)
         else {
             continue;
         };
@@ -461,7 +596,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 continue;
             }
             let Some(bound_regions) =
-                separate_arm_regions(clean, &bound, (0, 0), &arms, start, stop)
+                separate_arm_regions(clean, &bound, (0, 0), &arms, start, stop, false)
             else {
                 continue;
             };
@@ -572,6 +707,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     output.extend(in_place_children);
     output.extend(scaled_children);
     output.extend(direct_children);
+    output.extend(exchange_scaled_bounds(
+        source, clean, original_header, &header, (start, stop), &parameter, &arms,
+    ));
     output
 }
 
@@ -667,6 +805,38 @@ break;
         }));
     }
 
+
+
+    #[test]
+    fn exchanges_the_scaled_bound_across_two_arms() {
+        let old = sample()
+            .replace("s32 raw;", "union { s32 *meshHeader; s32 faceDepth; } active;")
+            .replace("flags = &status;", "flags = &status;\nactive.meshHeader = arg;")
+            .replace("payload = arg + 1;", "payload = active.meshHeader + 1;")
+            .replace("count = *arg;", "count = *active.meshHeader;")
+            .replace("*arg = count;", "*active.meshHeader = count;")
+            .replace("raw", "active.faceDepth")
+            .replace("otherLower =", "active.faceDepth =")
+            .replace("(otherLower <", "(active.faceDepth <")
+            .replace("high = otherLower;", "high = active.faceDepth;")
+            .replace("emit(high, otherLower);", "emit(high, active.faceDepth);");
+        let candidates = variants(&cs(&old), &cs("f"), &[]);
+        let swaps: Vec<_> = candidates.iter().filter(|(name, _)| text(name) == EXCHANGE_SCALED).collect();
+        assert_eq!(swaps.len(), 1);
+        let changed = text(&swaps[0].1);
+        let (first, second) = changed.split_once("case 11:").unwrap();
+        assert!(first.contains("active.faceDepth = active.faceDepth >> 2;"));
+        assert!(first.contains("emit(high, active.faceDepth);"));
+        assert!(second.contains("lower = active.faceDepth >> 2;"));
+        assert!(second.contains("emit(high, lower);"));
+        let live = old.replacen(
+            "emit(high, lower);",
+            "emit(high, lower);\nemit(high, active.faceDepth);",
+            1,
+        );
+        assert!(!variants(&cs(&live), &cs("f"), &[])
+            .iter().any(|(name, _)| text(name) == EXCHANGE_SCALED));
+    }
 
     #[test]
     fn reuses_the_bound_and_compares_the_current_maximum() {
