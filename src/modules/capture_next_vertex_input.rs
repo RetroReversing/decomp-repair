@@ -55,7 +55,7 @@ pub fn variants(
     function: &[char],
     header: &[char],
 ) -> Vec<(Vec<char>, Vec<char>)> {
-    if !contains(source, " = -(s32) (u16)") {
+    if !contains(source, " = -(s32) (u16)") && !contains(source, " = (s16) -(s16) (u16)") {
         return vec![];
     }
     let Some(part) = view(source, function) else {
@@ -89,8 +89,10 @@ pub fn variants(
         .into_iter()
         .collect();
     let mut proposals = Vec::new();
+    let mut projected = Vec::new();
 
     for cursor in texture_cursors(source, clean, &header, part.opening, part.end) {
+        projected.extend(projected_pairs(source, &part, &context, &cursor, &local, macro_named));
         let tex = format!(r"[ \t]*{cursor}->[st] = (?:\(s16\) )?{IDENT};\r?\n");
         let color = format!(
             concat!(
@@ -194,7 +196,98 @@ pub fn variants(
             }
         }
     }
+    proposals.extend(projected.into_iter().take(12 - proposals.len()));
     proposals
+}
+
+// A projected payload can write colors inline and read depth after the
+// texture fields. Only cross stores to the typed cursor and a verified
+// scalar normalizer, never an opaque call.
+fn projected_pairs(
+    source: &[char],
+    part: &View,
+    context: &[char],
+    cursor: &str,
+    local: &str,
+    macro_named: impl Fn(&[char]) -> bool,
+) -> Vec<(Vec<char>, Vec<char>)> {
+    let clean = &part.clean;
+    let expression = r"[A-Za-z0-9_.() <>+&-]+";
+    let pair = re_m(&format!(
+        concat!(
+            r"^([ \t]*)\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \2->y;\r?\n",
+            r"[ \t]*({id}) = \(s16\) -\(s16\) \(u16\) \2->z;\r?\n",
+            r"[ \t]*do \{{\r?\n[ \t]*{cursor}->s = \(s16\)[ \t]*{id};\r?\n[ \t]*\}} while \(0\);\r?\n",
+            r"([ \t]*{cursor}->t = {id};\r?\n)",
+            r"([ \t]*{cursor}->rg = \(s16\) {expr};\r?\n[ \t]*{cursor}->ba = \(s16\) {expr};\r?\n)",
+            r"[ \t]*do \{{\r?\n[ \t]*{cursor}->z = \3;\r?\n[ \t]*\}} while \(0\);\r?\n",
+            r"[ \t]*{cursor}\+\+;\r?\n",
+            r"[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) (\6)->y;\r?\n",
+            r"[ \t]*do \{{\r?\n[ \t]*{cursor}->s = ({id})\({id}\);\r?\n[ \t]*\}} while \(0\);\r?\n",
+            r"[ \t]*{cursor}->t = {id};\r?\n",
+            r"[ \t]*\3 = \(s16\) -\(s16\) \(u16\) (\6)->z;\r?\n",
+            r"[ \t]*{id} = {expr};\r?\n",
+            r"[ \t]*{cursor}->rg = \(s16\) {expr};\r?\n[ \t]*{cursor}->z = \3;\r?\n",
+            r"[ \t]*{cursor}->ba = \(s16\) {expr};\r?\n[ \t]*{cursor}\+\+;\r?\n",
+        ),
+        cursor = cursor,
+        id = IDENT,
+        expr = expression,
+    ));
+    let identifier = re(IDENT);
+    let calls = re(&format!(r"\b{IDENT}[ \t]*\(|\)[ \t]*\("));
+    let mut variants = Vec::new();
+    for hit in finditer(&pair, clean, part.opening + 1, part.end) {
+        let (start, end) = span(&hit, 0);
+        let input = group(clean, &hit, 6);
+        let input_name: String = input.iter().collect();
+        let Some(ty) = ordinary_screen_pointer_type(part, context, &input_name, cursor) else {
+            continue;
+        };
+        let current: String = group(clean, &hit, 2).iter().collect();
+        let helper: String = group(clean, &hit, 8).iter().collect();
+        let normalizer = re_m(&format!(
+            concat!(
+                r"^[ \t]*static[ \t]+__inline__[ \t]+s16[ \t]+{}\(s32 ({id})\) \{{\r?\n",
+                r"[ \t]*\1 = \(s32\)\(\(u32\)\1 << 16\);\r?\n",
+                r"[ \t]*\1 >>= 16;\r?\n[ \t]*return \1;\r?\n[ \t]*\}}"
+            ),
+            helper,
+            id = IDENT,
+        ));
+        let helpers = finditer(&normalizer, context, 0, context.len());
+        let [definition] = helpers.as_slice() else { continue };
+        let colors = group(clean, &hit, 5);
+        if source[start..end] != clean[start..end]
+            || ordinary_screen_pointer_type(part, context, &current, cursor).is_none()
+            || current == input_name
+            || scalar(&cs("u32"), context, Some(&cs("mips")), &[]) != Some((32, false))
+            || [&clean[start..end], group(context, definition, 0)]
+                .iter()
+                .any(|slice| identifier.find_all(slice).iter().any(|m| macro_named(group(slice, m, 0))))
+            || contains(colors, "++")
+            || contains(colors, "--")
+            || calls.search(&super::csource::sub(&re(r"\((?:s16|u16|s32|u32)\)"), colors, &[]), 0).is_some()
+        {
+            continue;
+        }
+        let indent: String = group(clean, &hit, 1).iter().collect();
+        let newline = if clean[end - 2] == '\r' { "\r\n" } else { "\n" };
+        let capture = span(&hit, 4).1;
+        let mut edits = vec![
+            (start, start, cs(&format!("{indent}{{{newline}{indent}{ty} *{local};{newline}"))),
+            (capture, capture, cs(&format!("{indent}{local} = {input_name};{newline}"))),
+            (end, end, cs(&format!("{indent}}}{newline}"))),
+        ];
+        edits.extend([6, 7, 9].map(|field| {
+            let (lo, hi) = span(&hit, field);
+            (lo, hi, cs(local))
+        }));
+        variants.push((cs(FAMILY), edit(source, &edits)));
+    }
+    variants
 }
 
 pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
@@ -292,4 +385,49 @@ out++;
         let volatile = HEADER.replace("extern Screen *b;", "extern volatile Screen *b;");
         assert!(variants(&cs(&source), &cs("f"), &cs(&volatile)).is_empty());
     }
+
+    #[test]
+    fn captures_next_input_with_inline_color_and_late_depth() {
+        let normalize = concat!(
+            "static __inline__ s16 narrow(s32 value) {\n",
+            "value = (s32)((u32)value << 16);\nvalue >>= 16;\nreturn value;\n}\n",
+        );
+        let fixture = format!(
+            "{normalize}void f(void) {{\ns16 depth;\ns32 alpha, red, green, blue;\ns16 s, t;\n{}{}{}",
+            concat!(
+                "*(s16 *)out = (u16) (u16) a->x;\nout->y = (s16) -(s16) (u16) a->y;\n",
+                "depth = (s16) -(s16) (u16) a->z;\n",
+                "do {\nout->s = (s16)s;\n} while (0);\nout->t = t;\n",
+                "out->rg = (s16) (red + green);\nout->ba = (s16) (blue + alpha);\n",
+                "do {\nout->z = depth;\n} while (0);\nout++;\n",
+            ),
+            concat!(
+                "*(s16 *)out = (u16) (u16) b->x;\nout->y = (s16) -(s16) (u16) b->y;\n",
+                "do {\nout->s = narrow(s);\n} while (0);\nout->t = t;\n",
+                "depth = (s16) -(s16) (u16) b->z;\n",
+                "alpha = alpha & 0xFF;\nout->rg = (s16) (red + green);\n",
+                "out->z = depth;\nout->ba = (s16) (blue + alpha);\nout++;\n",
+            ),
+            "}\n",
+        );
+        let header = format!("{HEADER}typedef unsigned u32;\n");
+        let expected = fixture
+            .replacen("*(s16 *)out", "{\nScreen *nextScreenVertex;\n*(s16 *)out", 1)
+            .replacen("out->t = t;\n", "out->t = t;\nnextScreenVertex = b;\n", 1)
+            .replace(" b->", " nextScreenVertex->")
+            .replace("out++;\n}\n", "out++;\n}\n}\n");
+        let variants_for = |s: &str, h: &str| variants(&cs(s), &cs("f"), &cs(h));
+        assert_eq!(variants_for(&fixture, &header), [(cs(FAMILY), cs(&expected))]);
+        for source in [
+            fixture.replace("red + green", "observe() + green"),
+            fixture.replace("blue + alpha", "blue + alpha++"),
+            fixture.replace("return value;", "return observe(value);"),
+            fixture.replace("narrow(s)", "unknown(s)"),
+            fixture.replace("b->z", "a->z"),
+        ] {
+            assert!(variants_for(&source, &header).is_empty(), "{source}");
+        }
+        assert!(variants_for(&fixture, &header.replace("extern Screen *b;", "extern volatile Screen *b;")).is_empty());
+    }
+
 }
