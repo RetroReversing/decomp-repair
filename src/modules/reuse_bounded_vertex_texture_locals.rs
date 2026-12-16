@@ -11,12 +11,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "reuse_bounded_vertex_texture_locals";
 const SPLIT_FIRST_NATIVE_T: &str = "split_shared_first_native_texture_t";
+const SCOPE_FIRST_NATIVE_S: &str = "scope_native_quad_first_s";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SPLIT_FIRST_NATIVE_T],
+    families: &[FAMILY, SPLIT_FIRST_NATIVE_T, SCOPE_FIRST_NATIVE_S],
     needs: &["source", "name", "header"],
     order: 133,
     lanes: &["local", "beam"],
@@ -100,6 +101,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     };
     let copy = re_m(&format!(r"^[ \t]*({IDENT}) = ({IDENT});\r?$"));
     let mut first_native_t = BTreeMap::<Text, Vec<Transfer>>::new();
+    let mut first_native_s = BTreeMap::<Text, Vec<(Transfer, bool)>>::new();
     let mut transfers: [Vec<Transfer>; 4] = std::array::from_fn(|_| Vec::new());
     for &arm in &arms {
         let vertices = finditer(&vertex, clean, arm.0, arm.1);
@@ -149,7 +151,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     1
                 };
                 let has_helper = read[6].is_some();
-                if vertex_number == 0 && (component != 1 || has_helper) {
+                if vertex_number == 0 && has_helper {
                     continue;
                 }
                 if has_helper && macro_mentions(group(clean, &read, 3)) {
@@ -217,7 +219,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 };
                 if vertex_number == 0 {
                     if capture[4].is_none() {
-                        first_native_t.entry(transfer.role.clone()).or_default().push(transfer);
+                        if component == 0 {
+                            let quad = clean[arm.0] == '{' && vertices.len() == 4
+                                && vertices.iter().map(|site| group(clean, site, 2)).collect::<BTreeSet<_>>().len() == 4;
+                            first_native_s.entry(transfer.role.clone()).or_default().push((transfer, quad));
+                        } else {
+                            first_native_t.entry(transfer.role.clone()).or_default().push(transfer);
+                        }
                     }
                 } else {
                     transfers[(vertex_number - 1) * 2 + component].push(transfer);
@@ -405,6 +413,68 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    let new_s = cs("firstNativeS");
+    let safe_macros = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*")
+        .find_all(&context).iter().all(|definition| {
+            re(r"\b(?:goto|case|default|switch|setjmp|longjmp|asm|__asm__?)\b")
+                .search(group(&context, definition, 0), 0).is_none()
+        });
+    if safe_macros
+        && !contains(&context, "__LINE__")
+        && !contains(&context, "__COUNTER__")
+        && !contains(clean, "firstNativeS")
+        && !contains(header, "firstNativeS")
+        && re_m(r"^[ \t]*#[ \t]*include\b").search(&context, 0).is_none()
+        && !re(r"\b(?:typedef|longjmp)\b").search(function.body(), 0).is_some()
+        && [("s16", (16, true)), ("u16", (16, false))].iter().all(|(ty, layout)| {
+            super::integer_abi::scalar(&cs(ty), &context, Some(&arch), &[]) == Some(*layout)
+        })
+    {
+        for (role, sites) in first_native_s.into_iter().take(8) {
+            let declaration = &locals[&role];
+            if group(clean, declaration, 2) != cs("s16")
+                || address_taken(function.body(), &role)
+                || super::loaded_byte_repairs::declarators(function.body(), &role).len() != 1
+                || super::loaded_byte_repairs::complex_declarator(function.body(), &role)
+            {
+                continue;
+            }
+            let quad_sites: Vec<_> = sites.iter().filter_map(|(site, quad)| quad.then_some(site)).collect();
+            let quad_arms: BTreeSet<_> = quad_sites.iter().map(|site| site.arm).collect();
+            if quad_sites.len() < 3 || quad_arms.len() != quad_sites.len()
+                || quad_arms.iter().any(|arm| arm.2 != quad_sites[0].arm.2)
+            {
+                continue;
+            }
+            let arm_set: BTreeSet<_> = sites.iter().map(|(site, _)| site.arm).collect();
+            let bound: BTreeSet<_> = sites.iter().flat_map(|(site, _)| [site.writes, site.reads])
+                .chain([span(declaration, 3)]).collect();
+            let mentions: BTreeSet<_> = finditer(
+                &re(&format!(r"\b{}\b", spelling(&role))), clean, start, end,
+            ).iter().map(|hit| span(hit, 0)).collect();
+            let regions: Vec<_> = sites.iter().map(|(site, _)| site.region).collect();
+            if mentions != bound || arm_set.len() != sites.len()
+                || arm_set.iter().any(|arm| arm.2 != quad_sites[0].arm.2)
+                || !jumps_stay_in_arm(clean, start, end, &arms, &arm_set, quad_sites[0].arm, &regions)
+            {
+                continue;
+            }
+            let mut changes = Vec::new();
+            for site in quad_sites {
+                let Some(newline) = re(r"^[ \t]*(\r?\n)").match_at(&clean[site.arm.0+1..site.arm.1], 0) else {
+                    break;
+                };
+                let at = site.arm.0 + 1 + span(&newline, 0).1;
+                let eol = if clean[at-2] == '\r' { "\r\n" } else { "\n" };
+                let indent: Vec<_> = clean[at..site.arm.1].iter().copied().take_while(|c| matches!(c, ' ' | '\t')).collect();
+                changes.push((at, at, [&indent[..], &cs(&format!("s16 firstNativeS;{eol}"))].concat()));
+                changes.extend([site.writes, site.reads].into_iter().map(|(a,b)| (a,b,new_s.clone())));
+            }
+            if changes.len() == quad_arms.len() * 3 {
+                children.push((cs(SCOPE_FIRST_NATIVE_S), edit(source, &changes)));
+            }
+        }
+    }
     children
 }
 
@@ -547,6 +617,37 @@ void draw(s32 mode) {
         assert!(proposals(&source.replace("    }\n}\n", "    }\n    observe(firstT);\n}\n")).is_empty());
         assert!(proposals(&source.replace("s16 firstT;", "volatile s16 firstT;")).is_empty());
         assert!(proposals(&source.replacen("out++;", "observe(&firstT); out++;", 1)).is_empty());
+    }
+
+    #[test]
+    fn scopes_the_first_s_coordinate_in_sibling_quads() {
+        let arm = concat!(
+            "        firstS = ((word >> 8) * 0x10);\n",
+            "        *(s16 *)out = (u16) (u16) first->x;\n",
+            "        out->s = (s16) firstS;\n        out++;\n",
+            "        *(s16 *)out = (u16) (u16) second->x;\n        out++;\n",
+            "        *(s16 *)out = (u16) (u16) third->x;\n        out++;\n",
+            "        *(s16 *)out = (u16) (u16) fourth->x;\n        out++;\n",
+        );
+        let triangle = arm.replace("        *(s16 *)out = (u16) (u16) fourth->x;\n        out++;\n", "");
+        let source = format!(
+            "void draw(s32 mode) {{\n    u16 word;\n    s16 firstS;\n    switch (mode) {{\n    case 1:\n    {{\n{arm}    }}\n    break;\n    case 2:\n    {{\n{arm}    }}\n    break;\n    case 3:\n    {{\n{arm}    }}\n    break;\n    case 4:\n    {{\n{triangle}    }}\n    break;\n    }}\n}}\n"
+        );
+        let header = "typedef signed short s16; typedef unsigned short u16;";
+        let proposals = |input: &str| variants(&cs(input), &cs("draw"), &cs(header))
+            .into_iter().filter(|(family, _)| family == &cs(SCOPE_FIRST_NATIVE_S))
+            .map(|(_, child)| child.iter().collect::<String>()).collect::<Vec<_>>();
+        let local = format!("        s16 firstNativeS;\n{}", arm.replace("firstS", "firstNativeS"));
+        assert_eq!(proposals(&source), vec![source.replace(arm, &local)]);
+        for unsafe_source in [
+            source.replace("    }\n}\n", "    }\n    observe(firstS);\n}\n"),
+            source.replace("s16 firstS;", "volatile s16 firstS;"),
+            source.replacen("out++;", "escape(&firstS);\n        out++;", 1),
+            source.replacen("firstS = ", "if (mode)\n        firstS = ", 1),
+            source.replacen(&format!("    {{\n{arm}    }}\n"), &format!("\n{arm}"), 1),
+        ] {
+            assert!(proposals(&unsafe_source).is_empty());
+        }
     }
 
 }
