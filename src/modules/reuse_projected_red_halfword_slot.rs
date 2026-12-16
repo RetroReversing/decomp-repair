@@ -1,4 +1,4 @@
-//! Reuse an initialized red-channel scalar in a separate projected switch arm.
+//! Reuse an initialized color-channel scalar in a separate projected switch arm.
 use super::c_scan::enclosing_block;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, view, IDENT};
@@ -12,12 +12,13 @@ use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "reuse_projected_red_halfword_slot";
+const GREEN: &str = "reuse_projected_green_halfword_slot";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, GREEN],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -67,7 +68,22 @@ fn live_regions(
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "0xF800") || !contains(source, "<< 0x10") {
+    let mut children = Vec::new();
+    for (family, mask, shift, peer_type) in [
+        (FAMILY, "0xF800", 8, "s32"),
+        (GREEN, "0x7E0", 3, "u16"),
+    ] {
+        children.extend(channel_variants(source, name, header, family, mask, shift, peer_type));
+    }
+    children
+}
+
+fn channel_variants(
+    source: &[char], name: &[char], header: &[char],
+    family: &str, mask: &str, shift: u8, peer_type: &str,
+) -> Vec<(Text, Text)> {
+    let green = family == GREEN;
+    if !contains(source, mask) || !contains(source, "<< 0x10") {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -77,7 +93,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let (start, end) = (function.opening, function.end);
     let body = function.body();
     let context = [header, &['\n'], &clean[..start]].concat();
-    if contains(&context, "##") {
+    if contains(&context, "##")
+        || green && (body.contains(&'#') || contains(body, "typedef") || re_m(r"^[ \t]*#[ \t]*include\b")
+            .search(&context, 0).is_some())
+    {
         return vec![];
     }
     for (name, expected) in [
@@ -88,7 +107,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let alias = re(&format!(r"\btypedef\b[^;{{}}]*\b{name}\s*;"));
         let macro_type = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+{name}\b"));
         if macro_type.search(&context, 0).is_some()
-            || (alias.search(&context, 0).is_some()
+            || ((green || alias.search(&context, 0).is_some())
                 && scalar(&cs(name), &context, Some(&cs("mips")), &[]) != Some(expected))
         {
             return vec![];
@@ -98,23 +117,28 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         return vec![];
     };
     arms.extend(unbraced_arms(clean, start, end));
+    let (low, high) = if green {
+        (format!("({IDENT})"), IDENT.to_owned())
+    } else {
+        (IDENT.to_owned(), format!("({IDENT})"))
+    };
     let packed = re_m(&format!(
-        r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ \(\(s32\) \(({IDENT}) << 0x10\) >> 8\)\);\r?$"
+        r"^[ \t]*{IDENT}->rg = \(s16\) \({low} \+ \(\(s32\) \({high} << 0x10\) >> 8\)\);\r?$"
     ));
     let scaled = re_m(&format!(
         r"^[ \t]*{IDENT} = \(s32\) \(\(s16\) ({IDENT}) \* {IDENT}\) / 4096;\r?$"
     ));
     let direct = re_m(&format!(
-        r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"
+        r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \({IDENT} & {mask}\) >> {shift}\);\r?$"
     ));
     let staged = re_m(&format!(
-        r"^[ \t]*({IDENT}) = \(u32\) \({IDENT} & 0xF800\) >> 8;\r?\n[ \t]*({IDENT}) = \(u16\) \1;\r?$"
+        r"^[ \t]*({IDENT}) = \(u32\) \({IDENT} & {mask}\) >> {shift};\r?\n[ \t]*({IDENT}) = \(u16\) \1;\r?$"
     ));
-    let mut red_arms = BTreeMap::<Text, BTreeSet<Scope>>::new();
+    let mut channel_arms = BTreeMap::<Text, BTreeSet<Scope>>::new();
     for (pattern, capture) in [(&direct, 1), (&staged, 2)] {
         for hit in finditer(pattern, clean, start, end) {
             if let Some(arm) = arm_at(&arms, span(&hit, capture).0) {
-                red_arms
+                channel_arms
                     .entry(group(clean, &hit, capture).to_vec())
                     .or_default()
                     .insert(arm);
@@ -128,15 +152,37 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .or_default()
             .insert(span(&hit, 1).0);
     }
+    let macro_mentions = |id: &[char]| {
+        re_m(&format!(
+            r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b{}\b",
+            spelling(id)
+        ))
+        .search(&context, 0)
+        .is_some()
+    };
     let unobservable = |id: &[char]| {
-        !address_taken(body, id)
-            && !complex_declarator(body, id)
-            && re_m(&format!(
-                r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b{}\b",
-                spelling(id)
-            ))
-            .search(&context, 0)
-            .is_none()
+        if address_taken(body, id) || macro_mentions(id) {
+            return false;
+        }
+        if !complex_declarator(body, id) {
+            return true;
+        }
+        if !green {
+            return false;
+        }
+        // A call that begins with two member addresses cannot be a declaration.
+        let call = re_m(&format!(
+            r"^[ \t]*({IDENT})\(&{IDENT}->{IDENT},[ \t]+&{IDENT}->{IDENT},[ \t]+(?:{IDENT}(?:\.{IDENT})?,[ \t]+)*({})\);\r?$",
+            spelling(id),
+        ));
+        let mut without_arguments = body.to_vec();
+        for site in call.find_all(body) {
+            if !macro_mentions(group(body, &site, 1)) {
+                let (lo, hi) = span(&site, 2);
+                without_arguments[lo..hi].fill(' ');
+            }
+        }
+        !complex_declarator(&without_arguments, id)
     };
     let declarations = re_m(&format!(r"^[ \t]*(u16|s32) ({IDENT});[ \t]*\r?\n"));
     let declarations = finditer(&declarations, clean, start, end);
@@ -150,7 +196,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         };
         if spelling(group(clean, local, 1)) != "u16"
             || !declared_in(clean, decl_start, arm.0)
-            || !red_arms.get(&id).is_some_and(|found| found.contains(&arm))
+            || !channel_arms.get(&id).is_some_and(|found| found.contains(&arm))
             || !unobservable(&id)
             || declarators(body, &id).len() != 1
         {
@@ -189,9 +235,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         for destination in &declarations {
             let peer = group(clean, destination, 2).to_vec();
             let peer_decl = span(destination, 2).0;
-            if spelling(group(clean, destination, 1)) != "s32"
+            if spelling(group(clean, destination, 1)) != peer_type
                 || !declared_in(clean, peer_decl, start)
-                || !red_arms
+                || !channel_arms
                     .get(&peer)
                     .is_some_and(|found| found.len() >= 2 && !found.contains(&arm))
                 || !unobservable(&peer)
@@ -252,7 +298,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 .iter()
                 .filter_map(|&(at, _)| arm_at(&arms, at))
                 .collect();
-            if red_arms[&peer].intersection(&peer_arms).count() < 2 {
+            if channel_arms[&peer].intersection(&peer_arms).count() < 2 {
                 continue;
             }
             let mut regions = source_regions.clone();
@@ -263,7 +309,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             let (lo, hi) = span(local, 0);
             let mut edits: Vec<Edit> = vec![(lo, hi, vec![])];
             edits.extend(uses.iter().map(|&(lo, hi)| (lo, hi, peer.clone())));
-            children.push((cs(FAMILY), edit(source, &edits)));
+            children.push((cs(family), edit(source, &edits)));
             if children.len() == 8 {
                 return children;
             }
@@ -325,6 +371,46 @@ mod tests {
             variants(&cs(SOURCE), &cs("draw"), &[]),
             vec![(cs(FAMILY), cs(&expect))]
         );
+    }
+
+    const GREEN_TYPES: &str = "typedef unsigned short u16; typedef short s16; typedef int s32;";
+
+    fn green_source() -> String {
+        SOURCE.replace("s32 red;", "u16 greenSlot;")
+            .replace("shortRed", "shortGreen")
+            .replace("red", "greenSlot")
+            .replace("0xF800) >> 8", "0x7E0) >> 3")
+            .replace("green + ((s32) (greenSlot << 0x10)", "greenSlot + ((s32) (red << 0x10)")
+            .replace("green + ((s32) (shortGreen << 0x10)", "shortGreen + ((s32) (red << 0x10)")
+    }
+
+    #[test]
+    fn reuses_a_green_halfword_in_the_independent_projected_arm() {
+        let source = green_source().replacen(
+            "dst->rg = (s16) (greenSlot + ((s32) (red << 0x10) >> 8));",
+            concat!(
+                "dst->rg = (s16) (greenSlot + ((s32) (red << 0x10) >> 8));\n",
+                "payload(&dst->rg, &dst->ba, red, greenSlot);",
+            ),
+            1,
+        );
+        let expected = source.replace("u16 shortGreen;\n", "").replace("shortGreen", "greenSlot");
+        assert_eq!(variants(&cs(&source), &cs("draw"), &cs(GREEN_TYPES)), vec![(cs(GREEN), cs(&expected))]);
+    }
+
+    #[test]
+    fn requires_disjoint_green_halves_and_ordinary_halfword_storage() {
+        let source = green_source();
+        for negative in [
+            source.replace("u16 shortGreen;", "volatile u16 shortGreen;"),
+            source.replace("u16 greenSlot;\n", "s32 greenSlot;\n"),
+            source.replace("raw = (u32)", "touch(&shortGreen);\nraw = (u32)"),
+            source.replace("raw = (u32)", "touch(greenSlot);\nraw = (u32)"),
+            source.replace("raw = (u32)", "goto bypass;\nraw = (u32)")
+                .replace("if (light != 0x1000)", "bypass:\nif (light != 0x1000)"),
+        ] {
+            assert!(variants(&cs(&negative), &cs("draw"), &cs(GREEN_TYPES)).is_empty());
+        }
     }
 
     #[test]
