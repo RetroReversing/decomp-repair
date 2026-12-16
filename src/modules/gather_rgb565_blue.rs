@@ -12,6 +12,7 @@ const GREEN_FAMILY: &str = "stage_rgb565_green_before_neighbor";
 const NATIVE_BLUE: &str = "stage_native_rgb565_blue_after_red";
 const NATIVE_BLUE_DELAY: &str = "delay_native_rgb565_blue_past_neighbor";
 const NATIVE_GREEN_SHIFT: &str = "shift_native_rgb565_green_before_mask";
+const GREEN_BEFORE_SHIFTED_BLUE: &str = "order_direct_rgb565_green_before_blue";
 const BLUE_SHIFT: &str = "shift_rgb565_blue_before_mask";
 const OVERLAY_BLUE: &str = "gather_packed_overlay_rgb565_blue";
 const OVERLAY_UNSCALED_BLUE: &str = "stage_unscaled_overlay_rgb565_blue";
@@ -27,6 +28,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         NATIVE_BLUE_DELAY,
         NATIVE_GREEN_SHIFT,
         BLUE_SHIFT,
+        GREEN_BEFORE_SHIFTED_BLUE,
         OVERLAY_BLUE,
         OVERLAY_UNSCALED_BLUE,
     ],
@@ -662,6 +664,28 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     proposals.extend(overlay_blue_sites.iter().take(8).map(|(_, unscaled)| {
         (cs(OVERLAY_UNSCALED_BLUE), edit(source, unscaled))
     }));
+    // Keep the shifted blue expression intact when restoring the order of
+    // the independent green and blue captures from the same private word.
+    let blue_before_green = re_m(&format!(concat!(
+        r"^[ \t]*({id}) = \(u16\) \(\(u32\) \(({id}) & 0xF800\) >> 8\);\r?\n",
+        r"([ \t]*({id}) = \(\(u32\)[ \t]*\2 << 3\) & 0xF8U;\r?\n)",
+        r"([ \t]*({id}) = \(u16\) \(\(u32\) \(\2 & 0x7E0\) >> 3\);\r?\n)"
+    ), id = IDENT));
+    for hit in finditer(&blue_before_green, clean, function.opening + 1, function.end)
+        .into_iter().filter(|hit| {
+            let (start, end) = span(hit, 0);
+            let bindings = [1, 2, 4, 6].map(|id| spell(group(clean, hit, id)));
+            bindings.iter().collect::<BTreeSet<_>>().len() == bindings.len()
+                && bindings.iter().all(|value| locals(value, start))
+                && matches!(super::pattern_repairs::rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+                && source[start..end] == clean[start..end]
+        }).take(8)
+    {
+        let (lo, mid) = span(&hit, 3);
+        let (_, hi) = span(&hit, 5);
+        let replacement = [&source[mid..hi], &source[lo..mid]].concat();
+        proposals.push((cs(GREEN_BEFORE_SHIFTED_BLUE), edit(source, &[(lo, hi, replacement)])));
+    }
     proposals
 }
 
@@ -700,6 +724,35 @@ mod tests {
         "M2C_FIELD(cache, u16 *, 2) = tex1;\n",
         "emit(a, b, c, d, e, f);\n}\n}",
     );
+
+    #[test]
+    fn puts_the_direct_green_before_the_shifted_blue() {
+        let source = concat!(
+            "void draw(void) {\nu16 word;\nu16 red;\nu16 green;\nu16 blue;\n",
+            "word = texture[0];\n",
+            "red = (u16) ((u32) (word & 0xF800) >> 8);\n",
+            "blue = ((u32)word << 3) & 0xF8U;\n",
+            "green = (u16) ((u32) (word & 0x7E0) >> 3);\n",
+            "emit(red, green, blue);\n}\n",
+        );
+        let children = |code: &str| {
+            variants(&cs(code), &cs("draw"), &cs(TYPES)).into_iter()
+                .filter(|(family, _)| *family == cs(GREEN_BEFORE_SHIFTED_BLUE)).collect::<Vec<_>>()
+        };
+        let blue = "blue = ((u32)word << 3) & 0xF8U;\n";
+        let green = "green = (u16) ((u32) (word & 0x7E0) >> 3);\n";
+        let expected = source.replace(&format!("{blue}{green}"), &format!("{green}{blue}"));
+        assert_eq!(children(source), vec![(cs(GREEN_BEFORE_SHIFTED_BLUE), cs(&expected))]);
+        for code in [
+            source.replace("u16 blue;", "volatile u16 blue;"),
+            source.replace("emit(red, green, blue);", "emit(red, green, &blue);"),
+            source.replace("green = (u16)", "blue = (u16)"),
+            source.replace("red = (u16)", "if (word)\nred = (u16)"),
+            source.replace("word & 0x7E0", "red & 0x7E0"),
+        ] {
+            assert!(children(&code).is_empty(), "{code}");
+        }
+    }
 
     #[test]
     fn gathers_the_packed_blue_with_its_red_and_green() {
