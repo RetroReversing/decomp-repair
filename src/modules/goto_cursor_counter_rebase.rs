@@ -256,6 +256,11 @@ fn rewrite(src: &str, name: &str, tail: bool, sort: bool) -> Option<String> {
         }
     }
     let end = end?;
+    // A body opened and closed on one line (`void f(void) { }`) has no lines between: an error report showed the slice
+    // below panic on one ("slice index starts at 2 but ends at 1").
+    if end <= open {
+        return None;
+    }
     let body = &lines[open + 1..end];
     let lp = find_loop(body)?;
     let inner: Vec<String> = body[lp.head + 1..lp.close].iter().map(|l| unfence(l)).collect();
@@ -454,6 +459,12 @@ void func_80042320(s32 arg0, s32 arg1) {
     fn leaves_a_cursor_read_after_the_loop() {
         let src = SRC.replace("func_80048B3C(sp10);", "func_80048B3C(var_a0);");
         assert!(variants(&cs(&src), &cs("func_80042320")).is_empty());
+    }
+
+    #[test]
+    fn leaves_a_body_on_one_line() {
+        assert!(variants(&cs("s32 f();\nvoid f(void) { }\n"), &cs("f")).is_empty());
+        assert!(variants(&cs("void f(void) {}"), &cs("f")).is_empty());
     }
 
     #[test]
