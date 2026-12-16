@@ -1,4 +1,4 @@
-//! Swap the independent scalar and record assignments in a guarded extrema update.
+//! Reorder independent scalar and record assignments or exchange the default inputs in a guarded extrema update.
 use std::collections::BTreeSet;
 
 use super::c_scan::enclosing_block;
@@ -11,10 +11,11 @@ use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
 const FAMILY: &str = "order_depth_extrema_commits";
+const INVERT: &str = "invert_depth_extrema_defaults";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, INVERT],
     needs: &["source", "name", "header"],
     order: 140,
     lanes: &["beam", "local"],
@@ -43,8 +44,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         r"^([ \t]*)({id}) = ({id});[ \t]*\r?\n",
         r"\1({id})\.({id}) = ({id});[ \t]*\r?\n",
         r"\1if \(\3 < \6\) \{{[ \t]*\r?\n",
-        r"([ \t]*\4\.\5 = \3;[ \t]*\r?\n)",
-        r"([ \t]*\2 = \6;[ \t]*\r?\n)",
+        r"(?:([ \t]*\4\.\5 = \3;[ \t]*\r?\n)([ \t]*\2 = \6;[ \t]*\r?\n)",
+        r"|([ \t]*)(\2 = \6;[ \t]*\r?\n)[ \t]*\4\.\5 = \3;[ \t]*(\r?\n))",
         r"\1\}}"
     ), id = IDENT));
     let identifiers = re(IDENT);
@@ -95,10 +96,29 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
-        let (lo, mid) = span(&hit, 7);
-        let (_, hi) = span(&hit, 8);
-        let swapped = source[mid..hi].iter().chain(&source[lo..mid]).copied().collect();
-        output.push((cs(FAMILY), edit(source, &[(lo, hi, swapped)])));
+        if hit[14].is_some() {
+            let (lo, mid) = span(&hit, 7);
+            let (_, hi) = span(&hit, 8);
+            let swapped = source[mid..hi].iter().chain(&source[lo..mid]).copied().collect();
+            output.push((cs(FAMILY), edit(source, &[(lo, hi, swapped)])));
+        } else {
+            // Both branch orientations select the same extrema for equal inputs.
+            let spell = |value: &[char]| value.iter().collect::<String>();
+            let indent = spell(group(clean, &hit, 1));
+            let inner = spell(group(clean, &hit, 9));
+            let newline = spell(group(clean, &hit, 11));
+            let (dst, left, owner, right) = (spell(dst), spell(left), spell(owner), spell(right));
+            let inverted = format!(concat!(
+                "{indent}{owner}.{member} = {left};{newline}",
+                "{indent}{dst} = {right};{newline}",
+                "{indent}if ({right} < {left}) {{{newline}",
+                "{inner}{dst} = {left};{newline}",
+                "{inner}{owner}.{member} = {right};{newline}",
+            ), indent=indent, inner=inner, owner=owner, member=member, left=left,
+               right=right, dst=dst, newline=newline);
+            let (_, hi) = span(&hit, 11);
+            output.push((cs(INVERT), edit(source, &[(start, hi, cs(&inverted))])));
+        }
     }
     output
 }
@@ -136,6 +156,19 @@ mod tests {
             "        maximum = right;\n        local.depth = left;",
         );
         assert_eq!(run(INPUT), vec![(cs(FAMILY),cs(&result))]);
+    }
+
+    #[test]
+    fn exchanges_the_default_extrema_and_reverses_the_comparison() {
+        let source=INPUT.replace(
+            "        local.depth = left;\n        maximum = right;",
+            "        maximum = right;\n        local.depth = left;",
+        );
+        let expected=source.replace(
+            "    maximum = left;\n    local.depth = right;\n    if (left < right) {\n        maximum = right;\n        local.depth = left;",
+            "    local.depth = left;\n    maximum = right;\n    if (right < left) {\n        maximum = left;\n        local.depth = right;",
+        );
+        assert_eq!(run(&source), vec![(cs(INVERT),cs(&expected))]);
     }
 
     #[test]
