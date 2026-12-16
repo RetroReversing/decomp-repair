@@ -236,10 +236,43 @@ fn projected_pairs(
         id = IDENT,
         expr = expression,
     ));
+    let open = r"(?:[ \t]*do \{\r?\n){0,2}";
+    let close = r"(?:[ \t]*\} while \(0\);\r?\n){0,2}";
+    let early_depth = re_m(&format!(
+        concat!(
+            r"^([ \t]*)\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \2->y;\r?\n",
+            r"[ \t]*({id}) = \(s16\) -\(s16\) \(u16\) \2->z;\r?\n",
+            r"{open}[ \t]*{cursor}->s = \(s16\)[ \t]*{id};\r?\n{close}",
+            r"{open}[ \t]*{cursor}->t = {id};\r?\n{close}",
+            r"{open}()([ \t]*{cursor}->rg = \(s16\) {expr};\r?\n{close}",
+            r"[ \t]*{cursor}->ba = \(s16\) {expr};\r?\n)",
+            r"[ \t]*{cursor}->z = \3;\r?\n[ \t]*{cursor}\+\+;\r?\n",
+            r"[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) (\6)->y;\r?\n",
+            r"[ \t]*\3 = \(s16\) -\(s16\) \(u16\) (\6)->z;\r?\n",
+            r"[ \t]*{cursor}->t = {id};\r?\n[ \t]*{cursor}->s = ({id})\({id}\);\r?\n",
+            r"[ \t]*{cursor}->z = \3;\r?\n[ \t]*{id} = {expr};\r?\n",
+            r"[ \t]*{cursor}->rg = \(s16\) {expr};\r?\n",
+            r"[ \t]*{cursor}->ba = \(s16\) {expr};\r?\n[ \t]*{cursor}\+\+;\r?\n",
+        ),
+        cursor = cursor,
+        id = IDENT,
+        expr = expression,
+        open = open,
+        close = close,
+    ));
+    let wrapper = re_m(r"^[ \t]*(do \{|\} while \(0\);)\r?\n");
     let identifier = re(IDENT);
     let calls = re(&format!(r"\b{IDENT}[ \t]*\(|\)[ \t]*\("));
     let mut variants = Vec::new();
-    for hit in finditer(&pair, clean, part.opening + 1, part.end) {
+    let sites = [(&pair, 8, 9), (&early_depth, 9, 8)].into_iter().flat_map(
+        |(pattern, helper, depth)| {
+            finditer(pattern, clean, part.opening + 1, part.end)
+                .into_iter().map(move |hit| (hit, helper, depth))
+        },
+    );
+    for (hit, helper_field, depth_field) in sites {
         let (start, end) = span(&hit, 0);
         let input = group(clean, &hit, 6);
         let input_name: String = input.iter().collect();
@@ -247,7 +280,7 @@ fn projected_pairs(
             continue;
         };
         let current: String = group(clean, &hit, 2).iter().collect();
-        let helper: String = group(clean, &hit, 8).iter().collect();
+        let helper: String = group(clean, &hit, helper_field).iter().collect();
         let normalizer = re_m(&format!(
             concat!(
                 r"^[ \t]*static[ \t]+__inline__[ \t]+s16[ \t]+{}\(s32 ({id})\) \{{\r?\n",
@@ -259,17 +292,27 @@ fn projected_pairs(
         ));
         let helpers = finditer(&normalizer, context, 0, context.len());
         let [definition] = helpers.as_slice() else { continue };
-        let colors = group(clean, &hit, 5);
-        if source[start..end] != clean[start..end]
+        let colors = super::csource::sub(&wrapper, group(clean, &hit, 5), &[]);
+        // A capture in the first color store's wrapper still executes
+        // exactly once. Reject a pair with a partially matched wrapper.
+        let region = &clean[start..end];
+        let balanced = wrapper.find_all(region).iter().try_fold(0_usize, |depth, hit| {
+            if group(region, hit, 1).starts_with(&['d']) {
+                Some(depth + 1)
+            } else {
+                depth.checked_sub(1)
+            }
+        }) == Some(0);
+        if !balanced || source[start..end] != clean[start..end]
             || ordinary_screen_pointer_type(part, context, &current, cursor).is_none()
             || current == input_name
             || scalar(&cs("u32"), context, Some(&cs("mips")), &[]) != Some((32, false))
             || [&clean[start..end], group(context, definition, 0)]
                 .iter()
                 .any(|slice| identifier.find_all(slice).iter().any(|m| macro_named(group(slice, m, 0))))
-            || contains(colors, "++")
-            || contains(colors, "--")
-            || calls.search(&super::csource::sub(&re(r"\((?:s16|u16|s32|u32)\)"), colors, &[]), 0).is_some()
+            || contains(&colors, "++")
+            || contains(&colors, "--")
+            || calls.search(&super::csource::sub(&re(r"\((?:s16|u16|s32|u32)\)"), &colors, &[]), 0).is_some()
         {
             continue;
         }
@@ -281,7 +324,7 @@ fn projected_pairs(
             (capture, capture, cs(&format!("{indent}{local} = {input_name};{newline}"))),
             (end, end, cs(&format!("{indent}}}{newline}"))),
         ];
-        edits.extend([6, 7, 9].map(|field| {
+        edits.extend([6, 7, depth_field].map(|field| {
             let (lo, hi) = span(&hit, field);
             (lo, hi, cs(local))
         }));
@@ -418,6 +461,34 @@ out++;
             .replace("out++;\n}\n", "out++;\n}\n}\n");
         let variants_for = |s: &str, h: &str| variants(&cs(s), &cs("f"), &cs(h));
         assert_eq!(variants_for(&fixture, &header), [(cs(FAMILY), cs(&expected))]);
+
+        let early = fixture
+            .replace(
+                "do {\nout->s = (s16)s;\n} while (0);\nout->t = t;\n",
+                "do {\ndo {\nout->s = (s16)s;\n} while (0);\n} while (0);\ndo {\nout->t = t;\n} while (0);\n",
+            )
+            .replacen(
+                "out->rg = (s16) (red + green);\n",
+                "do {\nout->rg = (s16) (red + green);\n} while (0);\n",
+                1,
+            )
+            .replace("do {\nout->z = depth;\n} while (0);\n", "out->z = depth;\n")
+            .replace(
+                "do {\nout->s = narrow(s);\n} while (0);\nout->t = t;\ndepth = (s16) -(s16) (u16) b->z;\n",
+                "depth = (s16) -(s16) (u16) b->z;\nout->t = t;\nout->s = narrow(s);\n",
+            )
+            .replace(
+                "alpha = alpha & 0xFF;\nout->rg = (s16) (red + green);\nout->z = depth;\n",
+                "out->z = depth;\nalpha = alpha & 0xFF;\nout->rg = (s16) (red + green);\n",
+            );
+        let expected_early = early
+            .replacen("*(s16 *)out", "{\nScreen *nextScreenVertex;\n*(s16 *)out", 1)
+            .replacen("do {\nout->rg", "do {\nnextScreenVertex = b;\nout->rg", 1)
+            .replace(" b->", " nextScreenVertex->")
+            .replace("out++;\n}\n", "out++;\n}\n}\n");
+        assert_eq!(variants_for(&early, &header), [(cs(FAMILY), cs(&expected_early))]);
+        assert!(variants_for(&early.replace("while (0);", "while (again);"), &header).is_empty());
+
         for source in [
             fixture.replace("red + green", "observe() + green"),
             fixture.replace("blue + alpha", "blue + alpha++"),
