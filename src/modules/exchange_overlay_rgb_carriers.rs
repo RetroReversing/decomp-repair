@@ -15,10 +15,11 @@ use std::collections::{BTreeMap, BTreeSet};
 type Text = Vec<char>;
 type Edit = (usize, usize, Text);
 const FAMILY: &str = "exchange_overlay_rgb_carriers";
+const ROTATE: &str = "rotate_overlay_color_bindings";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, ROTATE],
     needs: &["source", "name", "header"],
     order: 112,
     lanes: &["beam", "local"],
@@ -28,7 +29,10 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "->rg =") || !contains(source, "0xF800") || !contains(source, "0x7E0") {
+    if !contains(source, "->rg =")
+        || (!contains(source, "0xF800") && !contains(source, "0x1F) * 8"))
+        || !contains(source, "0x7E0")
+    {
         return vec![];
     }
     let Some(part) = view(source, name) else {
@@ -73,6 +77,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         r"^[ \t]*({IDENT})->ba = \(s16\) \({IDENT}(?:\.{IDENT})? \+ \(\(s32\) \(({IDENT}) << 0x10\) >> 8\)\);"
     ));
     let mut by_pair: BTreeMap<(bool, Text, Text), Vec<Vec<Edit>>> = BTreeMap::new();
+    let mut rotations = Vec::new();
     for opening in finditer(&gate, clean, part.opening, part.end) {
         let from = span(&opening, 1).0;
         let Some((arm, end)) = arm_at(&scopes, from).zip(close(clean, from, '{', '}')) else {
@@ -84,6 +89,54 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         };
         let stores = finditer(&pack, clean, from, end);
         let blue_stores = finditer(&blue_pack, clean, from, end);
+        let prove = |lane: &[char], output, value: &str| {
+            let decl = locals.iter().find(|local| local.name(&part) == lane)?;
+            if decl.type_(&part) != cs("u16")
+                || depth_at(clean, part.opening + 1, decl.start) != 0
+                || decl.end >= arm.2
+                || address_taken(part.body(), lane)
+            {
+                return None;
+            }
+            let spelling: String = lane.iter().collect();
+            let word = re(&format!(r"\b{spelling}\b"));
+            if definitions
+                .iter()
+                .any(|hit| word.search(group(&context, hit, 0), 0).is_some())
+            {
+                return None;
+            }
+            let assignment = re_m(&format!(r"^[ \t]*({spelling}) = {value};"));
+            let writes = finditer(&assignment, clean, from, output);
+            let [write] = writes.as_slice() else {
+                return None;
+            };
+            let write_span = span(write, 1);
+            let refs = finditer(&word, clean, from, end);
+            if refs
+                .iter()
+                .map(|site| span(site, 0).0)
+                .ne([write_span.0, output])
+            {
+                return None;
+            }
+            let declarations = re(&format!(
+                r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{spelling}\b[ \t]*(?=[,;=)\[])"
+            ));
+            let run = initialized_region(clean, arm, write_span.0, output)?;
+            let (flow, offset) = arm_flow(&clean[arm.0..arm.1], lane)?;
+            if run.1 != end
+                || declarations.search(&clean[arm.0..arm.1], 0).is_some()
+                || !independent_arms(&part, &ranges, lane, decl.name_span.0, &word, &declarations)
+                || !confines_live_range(&flow, lane, offset + from - arm.0, offset + end - arm.0)
+            {
+                return None;
+            }
+            Some((write_span, run))
+        };
+        let red_value = format!(r"(?:\(u16\) )?\(\(u32\) \({IDENT} & 0xF800\) >> 8\)");
+        let green_value = format!(r"(?:\(u16\) )?\(\(u32\) \({IDENT} & 0x7E0\) >> 3\)");
+        let blue_value = format!(r"\({IDENT} & 0x1F\) \* 8");
         let red_green = stores
             .windows(2)
             .map(|adjacent| (false, &adjacent[0], &adjacent[1]));
@@ -112,66 +165,6 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             if finditer(&increment, clean, span(first, 0).1, span(next, 0).0).len() != 1 {
                 continue;
             }
-            let prove = |lane: &[char], output, value: &str| {
-                let decl = locals.iter().find(|local| local.name(&part) == lane)?;
-                if decl.type_(&part) != cs("u16")
-                    || depth_at(clean, part.opening + 1, decl.start) != 0
-                    || decl.end >= arm.2
-                    || address_taken(part.body(), lane)
-                {
-                    return None;
-                }
-                let spelling: String = lane.iter().collect();
-                let word = re(&format!(r"\b{spelling}\b"));
-                if definitions
-                    .iter()
-                    .any(|hit| word.search(group(&context, hit, 0), 0).is_some())
-                {
-                    return None;
-                }
-                let assignment = re_m(&format!(r"^[ \t]*({spelling}) = {value};"));
-                let writes = finditer(&assignment, clean, from, output);
-                let [write] = writes.as_slice() else {
-                    return None;
-                };
-                let write_span = span(write, 1);
-                let refs = finditer(&word, clean, from, end);
-                if refs
-                    .iter()
-                    .map(|site| span(site, 0).0)
-                    .ne([write_span.0, output])
-                {
-                    return None;
-                }
-                let declarations = re(&format!(
-                    r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{spelling}\b[ \t]*(?=[,;=)\[])"
-                ));
-                let run = initialized_region(clean, arm, write_span.0, output)?;
-                let (flow, offset) = arm_flow(&clean[arm.0..arm.1], lane)?;
-                if run.1 != end
-                    || declarations.search(&clean[arm.0..arm.1], 0).is_some()
-                    || !independent_arms(
-                        &part,
-                        &ranges,
-                        lane,
-                        decl.name_span.0,
-                        &word,
-                        &declarations,
-                    )
-                    || !confines_live_range(
-                        &flow,
-                        lane,
-                        offset + from - arm.0,
-                        offset + end - arm.0,
-                    )
-                {
-                    return None;
-                }
-                Some((write_span, run))
-            };
-            let red_value = format!(r"(?:\(u16\) )?\(\(u32\) \({IDENT} & 0xF800\) >> 8\)");
-            let green_value = format!(r"(?:\(u16\) )?\(\(u32\) \({IDENT} & 0x7E0\) >> 3\)");
-            let blue_value = format!(r"\({IDENT} & 0x1F\) \* 8");
             let first_value = if blue { &blue_value } else { &red_value };
             let next_value = if blue { &red_value } else { &green_value };
             let first_use = span(first, first_component);
@@ -203,6 +196,72 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     (next_use.0, next_use.1, first_lane.to_vec()),
                 ]);
         }
+        for blue in &blue_stores {
+            let cursor = group(clean, blue, 1);
+            if !cursors.contains(&cursor.iter().collect::<String>()) {
+                continue;
+            }
+            let advance = re_m(&format!(
+                r"^[ \t]*{}\+\+;",
+                cursor.iter().collect::<String>()
+            ));
+            let middle = span(blue, 0);
+            let begins_here = |store| group(clean, store, 1) == cursor;
+            let before = stores.iter().filter(|store| {
+                let stop = span(store, 0).1;
+                stop <= middle.0
+                    && begins_here(store)
+                    && finditer(&advance, clean, stop, middle.0).len() == 1
+            });
+            let after = stores.iter().filter(|store| {
+                let start = span(store, 0).0;
+                middle.1 <= start
+                    && begins_here(store)
+                    && finditer(&advance, clean, middle.1, start).len() == 2
+            });
+            for (first, last) in
+                before.flat_map(|first| after.clone().map(move |last| (first, last)))
+            {
+                let outputs = [span(first, 2), span(blue, 2), span(last, 2)];
+                let lanes = outputs.map(|(a, b)| &clean[a..b]);
+                if lanes.iter().copied().collect::<BTreeSet<_>>().len() != lanes.len() {
+                    continue;
+                }
+                let Some(handle) = prove(lanes[0], outputs[0].0, &green_value)
+                    .zip(prove(lanes[1], outputs[1].0, &blue_value))
+                    .zip(prove(lanes[2], outputs[2].0, &green_value))
+                else {
+                    continue;
+                };
+                let ((first, middle), last) = handle;
+                let initialized = [first.1, middle.1, last.1];
+                if !jumps_stay_in_arm(
+                    clean,
+                    part.opening,
+                    part.end,
+                    &scopes,
+                    &BTreeSet::new(),
+                    arm,
+                    &initialized,
+                ) {
+                    continue;
+                }
+
+                // Keep every decoded value and store at its original position.
+                // Rotate only their nonescaping unsigned-halfword carriers.
+                let writes = [first.0, middle.0, last.0];
+                for destinations in [[2, 0, 1], [1, 2, 0]] {
+                    let mut changes = Vec::with_capacity(6);
+                    for (index, destination) in destinations.into_iter().enumerate() {
+                        let replacement = lanes[destination];
+                        for (a, b) in [writes[index], outputs[index]] {
+                            changes.push((a, b, replacement.to_vec()));
+                        }
+                    }
+                    rotations.push((cs(ROTATE), edit(source, &changes)));
+                }
+            }
+        }
     }
     // The same two bindings may compete for registers in several independent arms.
     let mut proposals = Vec::new();
@@ -224,6 +283,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     proposals.truncate(8);
     blue_proposals.truncate(8);
     proposals.extend(blue_proposals);
+    rotations.truncate(8);
+    proposals.extend(rotations);
     proposals
 }
 
@@ -284,6 +345,50 @@ break;
             .replace("green = (u16)", "red = (u16)")
             .replace("red <<", "green <<")
             .replace("(green +", "(red +")
+    }
+
+    #[test]
+    fn rotates_independent_green_blue_green_bindings() {
+        let input = r#"void draw(void) {
+u16 firstGreen;
+u16 laterBlue;
+u16 lastGreen;
+switch (mode) {
+case 0:
+{
+if (flags != 0x60) {
+firstGreen = (u16) ((u32) (first & 0x7E0) >> 3);
+laterBlue = (second & 0x1F) * 8;
+lastGreen = (u16) ((u32) (last & 0x7E0) >> 3);
+out->rg = (s16) (firstGreen + ((s32) (red << 0x10) >> 8));
+out++;
+out->ba = (s16) (alpha.value + ((s32) (laterBlue << 0x10) >> 8));
+out++;
+out++;
+out->rg = (s16) (lastGreen + ((s32) (red << 0x10) >> 8));
+}
+}
+break;
+}
+}
+"#;
+        let children = variants(&cs(input), &cs("draw"), &cs(HEADER));
+        let rotated: Vec<_> = children
+            .iter()
+            .filter(|(family, _)| *family == cs(ROTATE))
+            .collect();
+        assert_eq!(rotated.len(), 2);
+        let candidate: String = rotated[0].1.iter().collect();
+        assert!(candidate.contains("lastGreen = (u16) ((u32) (first &"));
+        assert!(candidate.contains("firstGreen = (second &"));
+        assert!(candidate.contains("laterBlue = (u16) ((u32) (last &"));
+        assert!(candidate.contains("->rg = (s16) (lastGreen +"));
+        assert!(candidate.contains("(firstGreen << 0x10)"));
+        assert!(candidate.contains("->rg = (s16) (laterBlue +"));
+        let extra_use = input.replace("out++;\nout++;", "check(lastGreen);\nout++;\nout++;");
+        assert!(variants(&cs(&extra_use), &cs("draw"), &cs(HEADER))
+            .iter()
+            .all(|(family, _)| *family != cs(ROTATE)));
     }
 
     #[test]
