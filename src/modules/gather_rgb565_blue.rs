@@ -14,6 +14,7 @@ const NATIVE_BLUE_DELAY: &str = "delay_native_rgb565_blue_past_neighbor";
 const NATIVE_GREEN_SHIFT: &str = "shift_native_rgb565_green_before_mask";
 const BLUE_SHIFT: &str = "shift_rgb565_blue_before_mask";
 const OVERLAY_BLUE: &str = "gather_packed_overlay_rgb565_blue";
+const OVERLAY_UNSCALED_BLUE: &str = "stage_unscaled_overlay_rgb565_blue";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -27,6 +28,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         NATIVE_GREEN_SHIFT,
         BLUE_SHIFT,
         OVERLAY_BLUE,
+        OVERLAY_UNSCALED_BLUE,
     ],
     needs: &["source", "name", "header"],
     order: 115,
@@ -153,7 +155,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ),
         id = IDENT,
     ));
-    let overlay_blue_edits = |pair: &[Decode]| -> Option<[Edit; 2]> {
+    let overlay_blue_edits = |pair: &[Decode]| -> Option<([Edit; 2], [Edit; 2])> {
         let [red, green] = pair else { return None };
         if red.channel != Channel::Red || green.channel != Channel::Green
             || red.word != green.word || !locals(&red.word, red.bounds.0)
@@ -219,7 +221,18 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 return None;
             }
         }
-        Some([(insertion, insertion, source[lo..hi].to_vec()), (lo, hi, vec![])])
+        let target = span(blue, 1).0;
+        let indent = &source[lo..target];
+        let newline = if source[lo..hi].ends_with(&['\r', '\n']) { "\r\n" } else { "\n" };
+        let line = |value: String| [indent.to_vec(), cs(&format!("{dest} = {value};{newline}"))].concat();
+        // The early value is at most 248. Defer the final shift in the
+        // same temporary, which has no read between the two assignments.
+        let hoist = [(insertion, insertion, source[lo..hi].to_vec()), (lo, hi, vec![])];
+        let staged = [
+            (insertion, insertion, line(format!("({word} & 0x1F) * 8"))),
+            (lo, hi, line(format!("(u32){dest} << 8"))),
+        ];
+        Some((hoist, staged))
     };
     let mut overlay_blue_sites = Vec::new();
     let mut early_red_edits = Vec::new();
@@ -643,8 +656,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }));
         }
     }
-    proposals.extend(overlay_blue_sites.iter().take(8).map(|site| {
-        (cs(OVERLAY_BLUE), edit(source, site))
+    proposals.extend(overlay_blue_sites.iter().take(8).map(|(packed, _)| {
+        (cs(OVERLAY_BLUE), edit(source, packed))
+    }));
+    proposals.extend(overlay_blue_sites.iter().take(8).map(|(_, unscaled)| {
+        (cs(OVERLAY_UNSCALED_BLUE), edit(source, unscaled))
     }));
     proposals
 }
@@ -704,16 +720,21 @@ mod tests {
             "out->ba = (s16) (alpha + blue);\n",
             "}\n}\n",
         );
-        let children = |text: &str| {
+        let children = |text: &str, wanted: &str| {
             variants(&cs(&format!("{setup}{text}")), &cs("draw"), &cs(TYPES))
-                .into_iter().filter(|(family, _)| *family == cs(OVERLAY_BLUE))
+                .into_iter().filter(|(family, _)| *family == cs(wanted))
                 .map(|(_, child)| spell(&child)).collect::<Vec<_>>()
         };
         let blue = "blue = (u32) (word & 0x1F) << 11;\n";
         let expected = code.replace(blue, "").replace(
             "M2C_FIELD(cache, u16 *, 2)", &format!("{blue}M2C_FIELD(cache, u16 *, 2)"),
         );
-        assert_eq!(children(code), [format!("{setup}{expected}")]);
+        assert_eq!(children(code, OVERLAY_BLUE), [format!("{setup}{expected}")]);
+        let unscaled = code.replace(blue, "blue = (u32)blue << 8;\n").replace(
+            "M2C_FIELD(cache, u16 *, 2)",
+            "blue = (word & 0x1F) * 8;\nM2C_FIELD(cache, u16 *, 2)",
+        );
+        assert_eq!(children(code, OVERLAY_UNSCALED_BLUE), [format!("{setup}{unscaled}")]);
         for rejected in [
             code.replace("u16 word;", "u16 word;\nif (variant) goto draw_packet;"),
             code.replace("u16 word;", "u16 word;\nif (variant) goto draw_packet;")
@@ -724,7 +745,8 @@ mod tests {
             code.replace("consume(red, green);", "consume(red, green, &word);"),
             code.replace(blue, &format!("if (variant)\n{blue}")),
         ] {
-            assert!(children(&rejected).is_empty(), "{rejected}");
+            assert!(children(&rejected, OVERLAY_BLUE).is_empty(), "{rejected}");
+            assert!(children(&rejected, OVERLAY_UNSCALED_BLUE).is_empty(), "{rejected}");
         }
     }
 
