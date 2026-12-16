@@ -13,9 +13,11 @@
 //! the counts are from the passes.py allocation table.
 //!
 //! Children: local assignment groups and individual assignments, followed by narrow scaled field-store candidates
-//! and groups of RGB565 blue decodes at the start of a shared shade-scaling phase.
+//! and groups of RGB565 decodes at the start of a shared shade-scaling phase. The red companion is offered
+//! once the blue decodes already have one-shot scopes.
 use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
-use super::pattern_repairs::{contains, finditer, group, re_m, span, Edit};
+use super::jutil::{named, named_span};
+use super::pattern_repairs::{contains, finditer, re_m, Edit};
 use super::reuse_disjoint_color_scalar::{arm_at, switch_arms, Scope};
 use super::{cs, csource, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
@@ -160,7 +162,7 @@ fn assignments(b: &[u8], open: usize, end: usize) -> Vec<(usize, usize, String)>
     out
 }
 
-/// Weight the blue decode in each arm that starts its scaling phase just after the RGB565 triple.
+/// Weight a common channel in arms that start scaling immediately after the RGB565 triple.
 fn shade_groups(source: &[char], name: &[char], loops: &[(usize, usize)]) -> Vec<Vec<char>> {
     if !contains(source, " & 0x1F) * 8;") || !contains(source, " != 0x1000)") {
         return vec![];
@@ -173,38 +175,49 @@ fn shade_groups(source: &[char], name: &[char], loops: &[(usize, usize)]) -> Vec
         locals.iter().any(|local| local.end <= before && local.name(&part) == value
             && types.iter().any(|ty| local.type_(&part) == cs(ty)))
     };
-    let decode = re_m(&format!(
+    let blue = re_m(&format!(
         concat!(
-            r"^[ \t]*{id} = \(u32\) \(({id}) & 0xF800\) >> 8;\r?\n",
-            r"[ \t]*{id} = \(u16\) \(\(u32\) \(\1 & 0x7E0\) >> 3\);\r?\n",
-            r"([ \t]*)(({id}) = \(\1 & 0x1F\) \* 8;)(\r?\n)",
-            r"[ \t]*if \(({id}) != 0x1000\) \{{"
+            r"^[ \t]*{id} = \(u32\) \((?P<word>{id}) & 0xF800\) >> 8;\r?\n",
+            r"[ \t]*{id} = \(u16\) \(\(u32\) \((?P=word) & 0x7E0\) >> 3\);\r?\n",
+            r"(?P<indent>[ \t]*)(?P<statement>(?P<target>{id}) = \((?P=word) & 0x1F\) \* 8;)",
+            r"(?P<newline>\r?\n)[ \t]*if \((?P<scale>{id}) != 0x1000\) \{{"
+        ),
+        id = IDENT,
+    ));
+    let red = re_m(&format!(
+        concat!(
+            r"^(?P<indent>[ \t]*)(?P<statement>(?P<target>{id}) = \(u32\) \((?P<word>{id}) & 0xF800\) >> 8;)",
+            r"(?P<newline>\r?\n)[ \t]*{id} = \(u16\) \(\(u32\) \((?P=word) & 0x7E0\) >> 3\);\r?\n",
+            r"[ \t]*do \{{\r?\n[ \t]*{id} = \((?P=word) & 0x1F\) \* 8;\r?\n[ \t]*\}} while \(0\);\r?\n",
+            r"[ \t]*if \((?P<scale>{id}) != 0x1000\) \{{"
         ),
         id = IDENT,
     ));
     let mut groups = BTreeMap::<(usize, Vec<char>, Vec<char>), Vec<(Scope, Edit)>>::new();
-    for hit in finditer(&decode, clean, part.opening, part.end) {
-        let lo = span(&hit, 2).0;
-        let hi = span(&hit, 5).1;
-        let Some(arm) = arm_at(&arms, lo) else { continue };
-        let word = group(clean, &hit, 1);
-        let target = group(clean, &hit, 4);
-        let scale = group(clean, &hit, 6);
-        if !loops.iter().any(|&(open, end)| open < lo && hi < end)
-            || source[lo..hi] != clean[lo..hi]
-            || !is_local(word, lo, &["u16"])
-            || !is_local(target, lo, &["s16", "u16"])
-            || !is_local(scale, lo, &["s32", "u32"])
-            || address_taken(part.body(), target)
-        {
-            continue;
+    for (decode, target_types) in [(&blue, &["s16", "u16"][..]), (&red, &["s16", "u16", "u32"][..])] {
+        for hit in finditer(decode, clean, part.opening, part.end) {
+            let capture = |name| named(decode, clean, &hit, name).unwrap();
+            let lo = named_span(decode, &hit, "indent").unwrap().0;
+            let hi = named_span(decode, &hit, "newline").unwrap().1;
+            let Some(arm) = arm_at(&arms, lo) else { continue };
+            let target = capture("target");
+            let scale = capture("scale");
+            if !loops.iter().any(|&(open, end)| open < lo && hi < end)
+                || source[lo..hi] != clean[lo..hi]
+                || !is_local(capture("word"), lo, &["u16"])
+                || !is_local(target, lo, target_types)
+                || !is_local(scale, lo, &["s32", "u32"])
+                || address_taken(part.body(), target)
+            {
+                continue;
+            }
+            let indent = capture("indent");
+            let statement = capture("statement");
+            let newline = capture("newline");
+            let change = [indent, &cs("do {"), newline, indent, statement, newline,
+                indent, &cs("} while (0);"), newline].concat();
+            groups.entry((arm.2, target.to_vec(), scale.to_vec())).or_default().push((arm, (lo, hi, change)));
         }
-        let indent = group(clean, &hit, 2);
-        let statement = group(clean, &hit, 3);
-        let newline = group(clean, &hit, 5);
-        let change = [indent, &cs("do {"), newline, indent, statement, newline,
-            indent, &cs("} while (0);"), newline].concat();
-        groups.entry((arm.2, target.to_vec(), scale.to_vec())).or_default().push((arm, (lo, hi, change)));
     }
     groups.into_values().filter_map(|sites| {
         let arms: BTreeSet<_> = sites.iter().map(|(arm, _)| arm.0).collect();
@@ -322,7 +335,7 @@ mod tests {
     #[test]
     fn weights_the_blue_decodes_before_scaling_in_two_arms() {
         let src = concat!(
-            "void f(void) {\ns16 blue;\nu16 first;\nu16 second;\ns32 scale;\n",
+            "void f(void) {\ns16 blue;\nu16 red;\nu16 first;\nu16 second;\ns32 scale;\n",
             "do {\nswitch (mode) {\ncase 1:\n{\n",
             "red = (u32) (first & 0xF800) >> 8;\n",
             "green = (u16) ((u32) (first & 0x7E0) >> 3);\n",
@@ -337,6 +350,15 @@ mod tests {
             .replace("blue = (first & 0x1F) * 8;\n", "do {\nblue = (first & 0x1F) * 8;\n} while (0);\n")
             .replace("blue = (second & 0x1F) * 8;\n", "do {\nblue = (second & 0x1F) * 8;\n} while (0);\n");
         assert!(run(src).contains(&expected));
+        let both = expected
+            .replace("red = (u32) (first & 0xF800) >> 8;\n",
+                     "do {\nred = (u32) (first & 0xF800) >> 8;\n} while (0);\n")
+            .replace("red = (u32) (second & 0xF800) >> 8;\n",
+                     "do {\nred = (u32) (second & 0xF800) >> 8;\n} while (0);\n");
+        assert!(!run(src).iter().any(|child| child.contains("do {\nred = (")));
+        assert!(run(&expected).contains(&both));
+        let unrelated = expected.replace("(second & 0x1F) * 8;", "(first & 0x1F) * 8;");
+        assert!(!run(&unrelated).iter().any(|child| child.contains("do {\nred = (")));
         for changed in [
             src.replace("second & 0x7E0", "first & 0x7E0"),
             src.replace("blue = (second & 0x1F) * 8;\n", "blue = (second & 0x1F) * 8;\nred = 0;\n"),
