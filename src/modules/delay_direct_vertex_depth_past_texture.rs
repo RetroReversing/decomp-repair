@@ -14,6 +14,7 @@ const COLOR_ORDER: &str = "reverse_adjacent_vertex_color_stores";
 const DEPTH_AFTER_COLOR: &str = "delay_staged_vertex_depth_past_color";
 const COLOR_BEFORE_TEXTURE: &str = "advance_vertex_blue_alpha_past_texture";
 const TEXTURE_BEFORE_DEFERRED_COLOR: &str = "advance_vertex_t_before_deferred_color";
+const NEGATE_RESTORE_AT_STORE: &str = "publish_and_restore_staged_vertex_depth";
 const NEGATE_AT_STORE: &str = "negate_staged_vertex_depth_at_store";
 type Text = Vec<char>;
 
@@ -24,7 +25,7 @@ struct Site {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, DEPTH_AFTER_COLOR, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH, NEGATE_AT_STORE],
+    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, DEPTH_AFTER_COLOR, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH, NEGATE_AT_STORE, NEGATE_RESTORE_AT_STORE],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -346,32 +347,55 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ),
         id = IDENT,
     ));
+    let negate_and_restore = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = \(s16\) (-\(s16\) )\(u16\) {id}->z;\r?\n",
+            r"[ \t]*do \{{\s*({id})->s = [^;{{}}\r\n]+;\s*\}} while \(0\);\r?\n",
+            r"[ \t]*\3->t = {id};\r?\n",
+            r"[ \t]*{id} = {id} & 0xFF;\r?\n",
+            r"[ \t]*\3->rg = \(s16\) \([^;{{}}\r\n]+\);\r?\n",
+            r"[ \t]*\3->ba = \(s16\) \({id} \+ {id}\);\r?\n",
+            r"[ \t]*\3->z = (\1);\r?\n",
+            r"[ \t]*\3\+\+;"
+        ),
+        id = IDENT,
+    ));
     let arch = cs("mips");
-    for hit in finditer(&late_negate, clean, function.opening + 1, function.end) {
-        let (start, end) = span(&hit, 0);
-        let depth = spell(group(clean, &hit, 1));
-        let depth_word = re(&format!(r"\b{depth}\b"));
-        let (remove_start, remove_end) = span(&hit, 2);
-        let (store_start, _) = span(&hit, 4);
-        if !matches!(clean[..start].iter().rev().find(|ch| !ch.is_whitespace()), Some(';' | '{' | '}'))
-            || source[start..end] != clean[start..end]
-            || !unmapped(&clean[start..end])
-            || finditer(&depth_word, clean, start, end).len() != 3
-            || !private_value(&depth, start, true)
-            || super::integer_repair_support::macro_argument_mentions(&context, function.body(), &depth_word)
-            || !re_m(&format!(r"^[ \t]*s16[ \t]+{depth};"))
-                .search(function.body(), 0).is_some()
-            || scalar(&cs("s16"), &context, Some(&arch), &[]) != Some((16, true))
-            || scalar(&cs("u16"), &context, Some(&arch), &[]) != Some((16, false))
-        {
-            continue;
+    for (pattern, family, expected_uses) in [
+        (&late_negate, NEGATE_AT_STORE, 3),
+        (&negate_and_restore, NEGATE_RESTORE_AT_STORE, 2),
+    ] {
+        for hit in finditer(pattern, clean, function.opening + 1, function.end) {
+            let (start, end) = span(&hit, 0);
+            let depth = spell(group(clean, &hit, 1));
+            let depth_word = re(&format!(r"\b{depth}\b"));
+            let (remove_start, remove_end) = span(&hit, 2);
+            let (store_start, _) = span(&hit, 4);
+            if !matches!(clean[..start].iter().rev().find(|ch| !ch.is_whitespace()), Some(';' | '{' | '}'))
+                || source[start..end] != clean[start..end]
+                || !unmapped(&clean[start..end])
+                || finditer(&depth_word, clean, start, end).len() != expected_uses
+                || !private_value(&depth, start, true)
+                || super::integer_repair_support::macro_argument_mentions(&context, function.body(), &depth_word)
+                || !re_m(&format!(r"^[ \t]*s16[ \t]+{depth};"))
+                    .search(function.body(), 0).is_some()
+                || scalar(&cs("s16"), &context, Some(&arch), &[]) != Some((16, true))
+                || scalar(&cs("u16"), &context, Some(&arch), &[]) != Some((16, false))
+            {
+                continue;
+            }
+            // The first shape overwrites the private staged value before another
+            // read. Keep its original signed value at publication in the second.
+            let negate = if family == NEGATE_RESTORE_AT_STORE {
+                cs(&format!("{depth} = (s16) -"))
+            } else {
+                cs("(s16) -")
+            };
+            result.push((cs(family), edit(source, &[
+                (remove_start, remove_end, vec![]),
+                (store_start, store_start, negate),
+            ])));
         }
-        // The staged short is private, consumed once, then overwritten.
-        // Sign extension precedes the negate in either spelling.
-        result.push((cs(NEGATE_AT_STORE), edit(source, &[
-            (remove_start, remove_end, vec![]),
-            (store_start, store_start, cs("(s16) -")),
-        ])));
     }
     for hit in finditer(&after_staged_depth, clean, function.opening + 1, function.end)
         .into_iter()
@@ -996,6 +1020,34 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preserves_the_signed_staged_depth_at_the_packed_vertex_store() {
+        let types = cs("typedef signed short s16; typedef unsigned short u16;");
+        let source = concat!(
+            "void draw(void) {\ns16 depth;\n",
+            "depth = (s16) -(s16) (u16) screen->z;\n",
+            "do {\nout->s = normalize(tex);\n} while (0);\n",
+            "out->t = v;\nalpha = opacity & 0xFF;\n",
+            "out->rg = (s16) (low + high);\nout->ba = (s16) (blue + alpha);\n",
+            "out->z = depth;\nout++;\nconsume(depth, 0);\n}\n",
+        );
+        let children = |source: &str| {
+            variants(&cs(source), &cs("draw"), &types).into_iter()
+                .filter(|(family, _)| family == &cs(NEGATE_RESTORE_AT_STORE))
+                .collect::<Vec<_>>()
+        };
+        let expected = source.replace("-(s16) (u16) screen->z", "(u16) screen->z")
+            .replace("out->z = depth;", "out->z = depth = (s16) -depth;");
+        assert_eq!(children(source), vec![(cs(NEGATE_RESTORE_AT_STORE), cs(&expected))]);
+        for rejected in [
+            source.replace("blue + alpha", "blue + depth"),
+            source.replace("out->t = v;", "out->t = v;\nlabel:"),
+            source.replace("s16 depth;", "s16 depth;\nobserve(&depth);"),
+        ] {
+            assert!(children(&rejected).is_empty(), "{rejected}");
+        }
+    }
+
     #[test]
     fn moves_the_negation_to_the_only_store_before_refreshing_staged_depth() {
         let header = cs("typedef signed short s16; typedef unsigned short u16;");
