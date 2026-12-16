@@ -4,11 +4,12 @@ use super::pattern_repairs::{contains, finditer, group, re, re_m, span};
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "advance_staged_vertex_depth";
+const ADVANCE_READ: &str = "advance_staged_vertex_depth_read";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, ADVANCE_READ],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -148,7 +149,117 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             break;
         }
     }
+    out.extend(advance_projected_depth_reads(source, &part, header, &context));
     out
+}
+
+// A captured input pointer can supply depth before the two output
+// texture stores, provided the normalizer cannot change that input.
+fn advance_projected_depth_reads(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    header: &[char],
+    context: &[char],
+) -> Vec<(Text, Text)> {
+    let clean = &part.clean;
+    let macros = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({IDENT})"))
+        .find_all(context);
+    let identifier = re(IDENT);
+    let ordinary = |text: &[char]| {
+        !identifier.find_all(text).iter().any(|word| {
+            macros.iter().any(|m| group(text, word, 0) == group(context, m, 1))
+        })
+    };
+    let arch = cs("mips");
+    if [("s16", 16, true), ("s32", 32, true), ("u16", 16, false), ("u32", 32, false)]
+        .iter()
+        .any(|&(ty, bits, signed)| {
+            super::integer_abi::scalar(&cs(ty), context, Some(&arch), &[]) != Some((bits, signed))
+        })
+    {
+        return vec![];
+    }
+    let spell = |chars: &[char]| chars.iter().collect::<String>();
+    let block = |at| super::c_scan::enclosing_block(clean, at as isize, part.opening as isize);
+    let mut proposals = Vec::new();
+    for cursor in super::vertex_texture_scalar_stores::texture_cursors(
+        source, clean, header, part.opening, part.end,
+    ) {
+        let pattern = re_m(&format!(
+            concat!(
+                r"^[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+                r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \1->y;\r?\n",
+                r"([ \t]*do \{{\r?\n[ \t]*{cursor}->s = ({id})\({id}\);\r?\n",
+                r"[ \t]*\}} while \(0\);\r?\n[ \t]*{cursor}->t = {id};\r?\n)",
+                r"([ \t]*({id}) = \(s16\) -\(s16\) \(u16\) \1->z;\r?\n)",
+            ),
+            cursor = cursor,
+            id = IDENT,
+        ));
+        for hit in finditer(&pattern, clean, part.opening + 1, part.end) {
+            let (start, end) = span(&hit, 0);
+            let name = group(clean, &hit, 1);
+            let depth = group(clean, &hit, 5);
+            let pointer = spell(name);
+            let depth_name = spell(depth);
+            let decl = re_m(&format!(r"^[ \t]*({IDENT}) \*({pointer});\r?$"));
+            let declarations = finditer(&decl, clean, part.opening + 1, start);
+            let [declaration] = declarations.as_slice() else { continue };
+            let bind = span(declaration, 2).0;
+            let initializer = re_m(&format!(r"^[ \t]*{pointer} = ({IDENT});\r?$"));
+            let initializers = finditer(&initializer, clean, bind, start);
+            let [initializer] = initializers.as_slice() else { continue };
+            let original = spell(group(clean, initializer, 1));
+            let pointer_type = spell(group(clean, declaration, 1));
+            let helper = spell(group(clean, &hit, 3));
+            let Some((helper_start, helper_end)) =
+                super::capture_next_vertex_input::halfword_normalizer_span(context, &helper)
+            else {
+                continue;
+            };
+            let depth_decl = re_m(&format!(r"^[ \t]*s16 ({depth_name});\r?$"));
+            let depths = finditer(&depth_decl, clean, part.opening + 1, start);
+            let [depth_decl] = depths.as_slice() else { continue };
+            let depth_at = span(depth_decl, 1).0;
+            let commit = re_m(&format!(r"^[ \t]*{cursor}->z = {depth_name};\r?$"));
+            let next = re_m(&format!(r"^[ \t]*{cursor}\+\+;\r?$"));
+            let bound = finditer(&next, clean, end, part.end).first().map(|m| span(m, 0).0);
+            let Some(bound) = bound else { continue };
+            let placement = span(&hit, 2).0;
+            let captured = span(&hit, 4);
+            if source[start..end] != clean[start..end]
+                || !ordinary(&clean[start..end])
+                || !ordinary(&context[helper_start..helper_end])
+                || !ordinary(&clean[bind..span(initializer, 0).1])
+                || block(bind) != block(placement)
+                || block(span(initializer, 1).0) != block(placement)
+                || block(depth_at) != Some(part.opening as isize)
+                || address_taken(part.body(), name)
+                || address_taken(part.body(), depth)
+                || super::loaded_byte_repairs::declarators(part.body(), name)
+                    != [bind - part.opening - 1]
+                || super::loaded_byte_repairs::declarators(part.body(), depth)
+                    != [depth_at - part.opening - 1]
+                || super::stage_repeated_vertex_depth_stores::ordinary_screen_pointer_type(
+                    part, context, &original, &cursor,
+                ).as_deref() != Some(pointer_type.as_str())
+                || finditer(&commit, clean, end, bound).len() != 1
+            {
+                continue;
+            }
+            proposals.push((
+                cs(ADVANCE_READ),
+                edit(source, &[
+                    (placement, placement, source[captured.0..captured.1].to_vec()),
+                    (captured.0, captured.1, vec![]),
+                ]),
+            ));
+            if proposals.len() == 8 {
+                return proposals;
+            }
+        }
+    }
+    proposals
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -206,4 +317,43 @@ mod tests {
             assert!(variants(&cs(&source), &cs("f"), &cs(HEADER)).is_empty());
         }
     }
+
+    #[test]
+    fn advances_a_captured_depth_read_past_texture_without_moving_its_store() {
+        let header = concat!(
+            "typedef short s16;\ntypedef unsigned short u16;\ntypedef int s32;\ntypedef unsigned int u32;\n",
+            "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Output;\n",
+            "typedef struct { s16 pad, x, y, z; s32 clip; } Screen;\n",
+            "extern Output *out;\nextern Screen *next;\n",
+        );
+        let source = concat!(
+            "static __inline__ s16 narrow(s32 value) {\n",
+            "value = (s32)((u32)value << 16);\nvalue >>= 16;\nreturn value;\n}\n",
+            "void f(void) {\ns16 depth;\ns16 s;\ns16 t;\n{\nScreen *captured;\ncaptured = next;\n",
+            "*(s16 *)out = (u16) (u16) captured->x;\n",
+            "out->y = (s16) -(s16) (u16) captured->y;\n",
+            "do {\nout->s = narrow(s);\n} while (0);\nout->t = t;\n",
+            "depth = (s16) -(s16) (u16) captured->z;\n",
+            "out->rg = s;\nout->z = depth;\nout->ba = t;\nout++;\n}\n}\n",
+        );
+        let capture = "depth = (s16) -(s16) (u16) captured->z;\n";
+        let expected = source.replace(capture, "").replace("do {\n", &format!("{capture}do {{\n"));
+        let proposals = |s: &str, h: &str| {
+            variants(&cs(s), &cs("f"), &cs(h))
+                .into_iter()
+                .filter(|(name, _)| name == &cs(ADVANCE_READ))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(proposals(source, header), [(cs(ADVANCE_READ), cs(&expected))]);
+        for invalid in [
+            source.replace("return value;", "return read_value(value);"),
+            source.replace("captured->z", "next->z"),
+            source.replace("out->t = t;", "out->t = read_t();"),
+            source.replace("out->z = depth;", "out->z = t;"),
+        ] {
+            assert!(proposals(&invalid, header).is_empty(), "{invalid}");
+        }
+        assert!(proposals(source, &header.replace("extern Screen *next;", "extern volatile Screen *next;")).is_empty());
+    }
+
 }

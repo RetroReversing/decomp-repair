@@ -281,17 +281,7 @@ fn projected_pairs(
         };
         let current: String = group(clean, &hit, 2).iter().collect();
         let helper: String = group(clean, &hit, helper_field).iter().collect();
-        let normalizer = re_m(&format!(
-            concat!(
-                r"^[ \t]*static[ \t]+__inline__[ \t]+s16[ \t]+{}\(s32 ({id})\) \{{\r?\n",
-                r"[ \t]*\1 = \(s32\)\(\(u32\)\1 << 16\);\r?\n",
-                r"[ \t]*\1 >>= 16;\r?\n[ \t]*return \1;\r?\n[ \t]*\}}"
-            ),
-            helper,
-            id = IDENT,
-        ));
-        let helpers = finditer(&normalizer, context, 0, context.len());
-        let [definition] = helpers.as_slice() else { continue };
+        let Some((helper_start, helper_end)) = halfword_normalizer_span(context, &helper) else { continue };
         let colors = super::csource::sub(&wrapper, group(clean, &hit, 5), &[]);
         // A capture in the first color store's wrapper still executes
         // exactly once. Reject a pair with a partially matched wrapper.
@@ -307,7 +297,7 @@ fn projected_pairs(
             || ordinary_screen_pointer_type(part, context, &current, cursor).is_none()
             || current == input_name
             || scalar(&cs("u32"), context, Some(&cs("mips")), &[]) != Some((32, false))
-            || [&clean[start..end], group(context, definition, 0)]
+            || [&clean[start..end], &context[helper_start..helper_end]]
                 .iter()
                 .any(|slice| identifier.find_all(slice).iter().any(|m| macro_named(group(slice, m, 0))))
             || contains(&colors, "++")
@@ -331,6 +321,21 @@ fn projected_pairs(
         variants.push((cs(FAMILY), edit(source, &edits)));
     }
     variants
+}
+
+pub(super) fn halfword_normalizer_span(context: &[char], helper: &str) -> Option<(usize, usize)> {
+    let normalizer = re_m(&format!(
+        concat!(
+            r"^[ \t]*static[ \t]+__inline__[ \t]+s16[ \t]+{}\(s32 ({id})\) \{{\r?\n",
+            r"[ \t]*\1 = \(s32\)\(\(u32\)\1 << 16\);\r?\n",
+            r"[ \t]*\1 >>= 16;\r?\n[ \t]*return \1;\r?\n[ \t]*\}}"
+        ),
+        helper,
+        id = IDENT,
+    ));
+    let helpers = finditer(&normalizer, context, 0, context.len());
+    let [definition] = helpers.as_slice() else { return None };
+    Some(span(definition, 0))
 }
 
 pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
