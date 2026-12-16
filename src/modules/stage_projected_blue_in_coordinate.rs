@@ -4,9 +4,10 @@ use std::collections::BTreeSet;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
 use super::loaded_byte_repairs::declarators;
-use super::narrow_projected_base_shade::{arm_flow, confines_live_range};
+use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
 use super::narrow_store_repairs::declared;
-use super::pattern_repairs::{contains, finditer, group, re, re_m, span};
+use super::paired_case_shade_lifetimes::arms;
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
 use super::reuse_disjoint_color_scalar::{
     arm_at, initialized_region, jumps_stay_in_arm, switch_arms,
 };
@@ -178,14 +179,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             let uv = group(clean, &uv_load, 1);
             let uv_name = spelling(uv);
             let coord_store = re_m(&format!(
-                r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 10\) = ({uv_name});\r?$"
+                r"^[ \t]*(?:\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 10\)|{cursor}->t) = ({uv_name});\r?$"
             ));
             let writes = finditer(&coord_store, clean, blue_use.1, base_end);
             let [write] = writes.as_slice() else { continue };
             let uv_uses = [span(&uv_load, 1), span(write, 1)];
             let token = re(&format!(r"\b{uv_name}\b"));
             let declaration = re_m(&format!(r"^[ \t]*s16[ \t]+({uv_name});\r?\n"));
-            let declarations = finditer(&declaration, clean, arm.0, start);
+            let declarations = finditer(&declaration, clean, part.opening + 1, start);
             let [binding] = declarations.as_slice() else {
                 continue;
             };
@@ -193,7 +194,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             if raw == uv
                 || !ordinary(uv, "s16", start)
                 || declarators(part.body(), uv) != [span(binding, 1).0 - part.opening - 1]
-                || finditer(&token, clean, bind_end, base_end)
+                || finditer(&token, clean, bind_end.max(arm.0), base_end)
                     .iter()
                     .map(|hit| span(hit, 0))
                     .ne(uv_uses)
@@ -203,10 +204,38 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             let Some(uv_region) = initialized_region(clean, arm, uv_uses[0].0, uv_uses[1].0) else {
                 continue;
             };
+            let Some(ranges) =
+                close(clean, arm.2, '{', '}').and_then(|end| arms(clean, arm.2, end))
+            else {
+                continue;
+            };
+            if bind_start < arm.0
+                && !independent_arms(&part, &ranges, uv, span(binding, 1).0, &token, &declaration)
+            {
+                continue;
+            }
+            let Some(raw_local) = locals.iter().find(|local| local.name(&part) == raw) else {
+                continue;
+            };
+            let raw_declaration = re_m(&format!(r"^[ \t]*u16[ \t]+({raw_name});"));
+            if raw_local.start < arm.0
+                && !independent_arms(
+                    &part,
+                    &ranges,
+                    raw,
+                    raw_local.name_span.0,
+                    &raw_token,
+                    &raw_declaration,
+                )
+            {
+                continue;
+            }
             let mut arm_text = clean[arm.0..arm.1].to_vec();
             // Represent the coordinate as the flow pass's sole tracked binding
             // while retaining all original statement offsets.
-            arm_text[bind_start - arm.0..bind_end - arm.0].fill(' ');
+            if bind_start >= arm.0 {
+                arm_text[bind_start - arm.0..bind_end - arm.0].fill(' ');
+            }
             let live_range = |word: &[char], begin: usize| {
                 arm_flow(&arm_text, word).is_some_and(|(flow, offset)| {
                     confines_live_range(
@@ -347,5 +376,28 @@ break;
         ] {
             assert!(propose(&SOURCE.replace(old, new)).is_empty(), "{old}");
         }
+    }
+    #[test]
+    fn allows_a_coordinate_shared_by_independent_switch_arms() {
+        let source = SOURCE
+            .replace("s16 coordinate;\n", "")
+            .replace("u16 raw;\n", "u16 raw;\ns16 coordinate;\n")
+            .replace(
+                "*(s16 *)((u8 *)output + 10) = coordinate;",
+                "output->t = coordinate;",
+            )
+            .replace(
+                "default:\nbreak;",
+                "case 2:\ncoordinate = 4;\noutput->t = coordinate;\nbreak;\ndefault:\nbreak;",
+            );
+        let candidates = propose(&source);
+        assert_eq!(candidates.len(), 1);
+        assert!(spelling(&candidates[0].1).contains("output->t = raw;"));
+        assert!(propose(&source.replace("coordinate = 4;\n", "")).is_empty());
+        assert!(propose(&source.replace(
+            "default:\nbreak;\n}",
+            "default:\nbreak;\n}\noutput->s = raw;"
+        ))
+        .is_empty());
     }
 }
