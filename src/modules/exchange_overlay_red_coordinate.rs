@@ -1,5 +1,5 @@
 //! Exchange bounded overlay color and texture-coordinate bindings.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::case_temporary_repairs::depth_at;
 use super::integer_abi::scalar;
@@ -9,19 +9,22 @@ use super::narrow_store_repairs::declared;
 use super::paired_case_shade_lifetimes::arms;
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
 use super::reuse_disjoint_color_scalar::{
-    arm_at, initialized_region, jumps_stay_in_arm, switch_arms,
+    arm_at, initialized_region, jumps_stay_in_arm, switch_arms, Scope,
 };
 use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
+type Edit = (usize, usize, Text);
+type Site = (usize, usize);
 const FAMILY: &str = "exchange_overlay_red_coordinate";
+const BLUE: &str = "exchange_overlay_blue_coordinate";
 const GREEN: &str = "exchange_overlay_green_coordinate";
 const FIELD: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, GREEN],
+    families: &[FAMILY, GREEN, BLUE],
     needs: &["source", "name", "header"],
     order: 146,
     lanes: &["beam", "local"],
@@ -35,9 +38,11 @@ fn spelling(word: &[char]) -> String {
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !(contains(source, "& 0xF800) >> 8);") || contains(source, "& 0x7E0) >> 3);"))
-        || !contains(source, "->rg = (s16)")
-    {
+    let has_red_or_green = (contains(source, "& 0xF800) >> 8);")
+        || contains(source, "& 0x7E0) >> 3);"))
+        && contains(source, "->rg = (s16)");
+    let has_blue = contains(source, "& 0x1F) * 8;") && contains(source, "->ba = (s16)");
+    if !has_red_or_green && !has_blue {
         return vec![];
     }
     let Some(part) = view(source, name) else {
@@ -125,6 +130,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         && helper.find_all(&context).len() == 1
         && helper.find_all(part.body()).len() == calls.find_all(part.body()).len();
     let mut result = vec![];
+    let mut blue_groups: BTreeMap<(Text, Text), Vec<Vec<Edit>>> = BTreeMap::new();
+    let mut reusable: Vec<(Text, Scope, [Site; 2])> = Vec::new();
     for entry in finditer(&gate, clean, part.opening + 1, part.end) {
         let (opening, from) = span(&entry, 1);
         let Some(arm) = arm_at(&scopes, opening) else {
@@ -142,14 +149,20 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             (FAMILY, r"0xF800\) >> 8", 0),
             (FAMILY, r"0xF800\) >> 8", 2),
             (GREEN, r"0x7E0\) >> 3", 4),
+            (BLUE, "", 5),
         ] {
             let green = family == GREEN;
             if green && !green_enabled {
                 continue;
             }
-            let decode = re_m(&format!(
-                r"^[ \t]*({IDENT}) = \((u16)\) \(\(u32\) \({IDENT} & {channel}\);\r?$"
-            ));
+            let blue = family == BLUE;
+            let decode = if blue {
+                re_m(&format!(r"^[ \t]*({IDENT}) = \({IDENT} & 0x1F\) \* 8;\r?$"))
+            } else {
+                re_m(&format!(
+                    r"^[ \t]*({IDENT}) = \((u16)\) \(\(u32\) \({IDENT} & {channel}\);\r?$"
+                ))
+            };
             let location = re_m(&format!(
                 r"^[ \t]*({IDENT}) = M2C_FIELD\({IDENT}, u8 \*, {byte}\) \* 0x10;\r?$"
             ));
@@ -158,12 +171,20 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 let color_name = spelling(color);
                 let color_at = span(&seed, 1);
 
-                let color_type = if green || byte == 2 { "u16" } else { "s32" };
+                let color_type = if blue || green || byte == 2 {
+                    "u16"
+                } else {
+                    "s32"
+                };
                 let Some(color_binding) = outer(color, color_type, color_at.0, arm.0) else {
                     continue;
                 };
 
-                let pack = if green {
+                let pack = if blue {
+                    re_m(&format!(
+                        r"^[ \t]*({IDENT})->ba = \(s16\) \({IDENT}(?:\.{IDENT})? \+ \(\(s32\) \(({color_name}) << 0x10\) >> 8\)\);\r?$"
+                    ))
+                } else if green {
                     re_m(&format!(
                         r"^[ \t]*({IDENT})->rg = \(s16\) \(({color_name}) \+ \(\(s32\) \({IDENT} << 0x10\) >> 8\)\);\r?$"
                     ))
@@ -197,6 +218,30 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 else {
                     continue;
                 };
+                let lifetime = |word: &[char], begin| {
+                    arm_flow(&clean[arm.0..arm.1], word).is_some_and(|(flow, offset)| {
+                        confines_live_range(
+                            &flow,
+                            word,
+                            offset + begin - arm.0,
+                            offset + end - arm.0,
+                        )
+                    })
+                };
+                if blue
+                    && lifetime(color, color_at.0)
+                    && jumps_stay_in_arm(
+                        clean,
+                        part.opening + 1,
+                        part.end,
+                        &scopes,
+                        &BTreeSet::from([arm]),
+                        arm,
+                        &[color_region],
+                    )
+                {
+                    reusable.push((color.to_vec(), arm, [color_at, color_use]));
+                }
                 let cursor = spelling(group(clean, read, 1));
                 for load in finditer(&location, clean, span(&seed, 0).1, color_use.0) {
                     let uv = group(clean, &load, 1);
@@ -212,12 +257,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                             r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = ({uv_name});\r?$"
                         )),
                         2 => re_m(&format!(r"^[ \t]*{cursor}->s = \(s16\)\s*({uv_name});\r?$")),
-                        3 => re_m(&format!(r"^[ \t]*{cursor}->t = ({uv_name});\r?$")),
+                        3 | 5 => re_m(&format!(r"^[ \t]*{cursor}->t = ({uv_name});\r?$")),
                         _ => re_m(&format!(
                             r"^[ \t]*{cursor}->s = normalizeVertexHalfword\(({uv_name})\);\r?$"
                         )),
                     };
-                    let (start, stop) = if byte == 3 {
+                    let (start, stop) = if byte == 3 || blue {
                         (color_use.1, end)
                     } else {
                         (span(&load, 0).1, color_use.0)
@@ -239,16 +284,6 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     let Some(uv_region) = initialized_region(clean, arm, uv_at.0, uv_use.0) else {
                         continue;
                     };
-                    let lifetime = |word: &[char], begin| {
-                        arm_flow(&clean[arm.0..arm.1], word).is_some_and(|(flow, offset)| {
-                            confines_live_range(
-                                &flow,
-                                word,
-                                offset + begin - arm.0,
-                                offset + end - arm.0,
-                            )
-                        })
-                    };
                     if !lifetime(color, color_at.0)
                         || !lifetime(uv, uv_at.0)
                         || !jumps_stay_in_arm(
@@ -266,21 +301,62 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     // Decoded color is at most 252 and the coordinate is at most 4080.
                     // Either binding represents both values exactly.
 
-                    let (cast_start, cast_end) = span(&seed, 2);
-                    let changes = [
+                    let mut changes = vec![
                         (color_at.0, color_at.1, uv.to_vec()),
-                        (cast_start, cast_end, cs("s16")),
                         (uv_at.0, uv_at.1, color.to_vec()),
                         (color_use.0, color_use.1, uv.to_vec()),
                         (uv_use.0, uv_use.1, color.to_vec()),
                     ];
+                    if !blue {
+                        let (cast_start, cast_end) = span(&seed, 2);
+                        changes.push((cast_start, cast_end, cs("s16")));
+                    }
                     if changes
                         .iter()
                         .all(|(a, b, _)| source[*a..*b] == clean[*a..*b])
                     {
+                        if blue {
+                            blue_groups
+                                .entry((color.to_vec(), uv.to_vec()))
+                                .or_default()
+                                .push(changes.clone());
+                        }
                         result.push((cs(family), edit(source, &changes)));
                     }
                 }
+            }
+        }
+    }
+    for ((color, uv), groups) in blue_groups {
+        if groups.len() < 2 {
+            continue;
+        }
+        let mut combined: Vec<_> = groups.into_iter().flatten().collect();
+        let disjoint = |edits: &mut Vec<Edit>| {
+            edits.sort_by_key(|(a, _, _)| *a);
+            edits.windows(2).all(|pair| pair[0].1 <= pair[1].0)
+        };
+        if !disjoint(&mut combined) {
+            continue;
+        }
+        result.push((cs(BLUE), edit(source, &combined)));
+        let uv_word = re(&format!(r"\b{}\b", spelling(&uv)));
+        // The same coordinate binding can carry blue in an arm that never
+        // mentions the coordinate. Its first use is the new assignment.
+        let shared: Vec<_> = reusable
+            .iter()
+            .filter(|(name, arm, sites)| {
+                *name == color
+                    && uv_word.search(&clean[arm.0..arm.1], 0).is_none()
+                    && outer(&uv, "s16", sites[0].0, arm.0).is_some()
+                    && sites.iter().all(|&(a, b)| source[a..b] == clean[a..b])
+            })
+            .flat_map(|(_, _, sites)| sites.iter().map(|&(a, b)| (a, b, uv.clone())))
+            .collect();
+        if !shared.is_empty() {
+            combined.extend(shared);
+            if disjoint(&mut combined) {
+                result.push((cs(BLUE), edit(source, &combined)));
             }
         }
     }
@@ -394,6 +470,46 @@ break;
             let candidate = spelling(&result[0].1);
             assert!(candidate.contains(&store.replace("coordinate", "red")));
         }
+    }
+
+    #[test]
+    fn exchanges_blue_and_uses_the_proven_binding_in_an_inactive_arm() {
+        let blue_arm = r#"case 1:
+{
+if (mode != 0x60) {
+blue = (encoded & 0x1F) * 8;
+coordinate = M2C_FIELD(texture, u8 *, 5) * 0x10;
+output->ba = (s16) (alpha.value + ((s32) (blue << 0x10) >> 8));
+output++;
+output->t = coordinate;
+}
+}
+break;
+"#;
+        let inactive = blue_arm
+            .replace("case 1:", "case 3:")
+            .replace("coordinate = M2C_FIELD(texture, u8 *, 5) * 0x10;\n", "")
+            .replace("output->t = coordinate;\n", "");
+        let source = format!(
+            "{FIELD}\nvoid f(int mode) {{\ns16 coordinate;\nu16 blue;\nu16 encoded;\nswitch (mode) {{\n{blue_arm}{}{inactive}}}\n}}",
+            blue_arm.replace("case 1:", "case 2:"),
+        );
+        let children = propose(&source);
+        assert_eq!(children.len(), 4);
+        assert!(children.iter().all(|(family, _)| *family == cs(BLUE)));
+        let combined = spelling(&children.last().unwrap().1);
+        assert_eq!(
+            combined
+                .matches("coordinate = (encoded & 0x1F) * 8;")
+                .count(),
+            3
+        );
+        assert_eq!(combined.matches("output->t = blue;").count(), 2);
+        let referenced = source.replace(
+            &inactive,
+            &inactive.replace("output++;", "output++;\ncoordinate = 0;"),
+        );
+        assert_eq!(propose(&referenced).len(), 3);
     }
 
     #[test]
