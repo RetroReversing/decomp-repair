@@ -597,10 +597,11 @@ fn exchange_bounded_carriers(
         GreenLowTexture,
         EarlierGreenLowTexture,
         EarlierScalarTexture,
+        EarlierMemberTexture,
     }
     use StoreOrder::{
-        BlueFirst, BluePayload, EarlierGreenLowTexture, EarlierScalarTexture, GreenLowTexture,
-        PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst,
+        BlueFirst, BluePayload, EarlierGreenLowTexture, EarlierMemberTexture, EarlierScalarTexture,
+        GreenLowTexture, PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst,
     };
 
     let mut proposals = Vec::new();
@@ -618,13 +619,14 @@ fn exchange_bounded_carriers(
         (GREEN_TEXTURE, &green_decode, &texture_t, GreenLowTexture),
         (GREEN_TEXTURE, &green_decode, &texture_t, EarlierGreenLowTexture),
         (GREEN_TEXTURE, &green_decode, &texture_s_earlier, EarlierScalarTexture),
+        (GREEN_TEXTURE, &green_decode, &texture_s_earlier, EarlierMemberTexture),
     ] {
         let red_first = matches!(order, PackedRedGreen);
         let blue_first = matches!(order, BlueFirst);
         let green = !red_first && !blue_first && matches!(family, GREEN_TEXTURE | GREEN_BLUE | EXCHANGE);
         let blue_payload = matches!(order, BluePayload);
         let green_low_texture = matches!(order, GreenLowTexture | EarlierGreenLowTexture);
-        let earlier_texture = matches!(order, EarlierGreenLowTexture | EarlierScalarTexture);
+        let earlier_texture = matches!(order, EarlierGreenLowTexture | EarlierScalarTexture | EarlierMemberTexture);
         let scalar_texture = matches!(order, ScalarTextureFirst | EarlierScalarTexture);
         let texture_first = earlier_texture || scalar_texture || matches!(order, TextureFirst);
         let high_texture_byte = (family == GREEN_TEXTURE && !green_low_texture) || blue_payload;
@@ -702,7 +704,7 @@ fn exchange_bounded_carriers(
                 };
                 let value_arguments: &[Span] = if blue_first {
                     &green_arguments
-                } else if high_texture_byte && !scalar_texture {
+                } else if high_texture_byte && !earlier_texture && !scalar_texture {
                     &coordinate_arguments
                 } else {
                     &[]
@@ -1359,7 +1361,7 @@ out++;"),
     }
 
     #[test]
-    fn exchanges_green_with_an_earlier_scalar_high_texture_byte() {
+    fn exchanges_green_with_an_earlier_high_texture_byte() {
         let input = concat!(
             "void draw(int mode) {\ns16 green;\ns16 coordinate;\nu16 texture;\nswitch (mode) {\n",
             "case 1:\n{\ntexture = load(word);\ncoordinate = ((texture >> 8) * 0x10);\n",
@@ -1380,6 +1382,10 @@ out++;"),
             .map(|(_, child)| child)
             .collect::<Vec<_>>();
         assert_eq!(proposals(input), vec![cs(&expected)]);
+        let member = input.replace("*(s16 *)((u8 *)out + 8)", "out->s");
+        let expected_member = expected.replace("*(s16 *)((u8 *)out + 8)", "out->s");
+        assert_eq!(proposals(&member), vec![cs(&expected_member)]);
+        assert!(proposals(&member.replace("out->s = (s16) coordinate;", "out->t = (s16) coordinate;")).is_empty());
         for changed in [
             input.replace("u16 texture;", "s16 texture;"),
             input.replace("(u8 *)out + 8", "(u8 *)out + 10"),
