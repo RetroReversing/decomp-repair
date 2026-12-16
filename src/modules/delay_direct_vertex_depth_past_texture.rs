@@ -14,6 +14,7 @@ const COLOR_ORDER: &str = "reverse_adjacent_vertex_color_stores";
 const DEPTH_AFTER_COLOR: &str = "delay_staged_vertex_depth_past_color";
 const COLOR_BEFORE_TEXTURE: &str = "advance_vertex_blue_alpha_past_texture";
 const TEXTURE_BEFORE_DEFERRED_COLOR: &str = "advance_vertex_t_before_deferred_color";
+const NEGATE_AT_STORE: &str = "negate_staged_vertex_depth_at_store";
 type Text = Vec<char>;
 
 struct Site {
@@ -23,7 +24,7 @@ struct Site {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, DEPTH_AFTER_COLOR, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH],
+    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, DEPTH_AFTER_COLOR, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH, NEGATE_AT_STORE],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -331,6 +332,47 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         !super::loaded_byte_repairs::complex_declarator(&edit(body, &remove), &cs(id))
     };
     let private_coordinate = |id: &str, before: usize| private_value(id, before, false);
+    let late_negate = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = \(s16\) (-\(s16\) )\(u16\) {id}->z;\r?\n",
+            r"(?:[ \t]*do \{{\s*{id}->s = [^;{{}}\r\n]+;\s*\}} while \(0\);\r?\n)?",
+            r"(?:[ \t]*{id}(?:->t)? = {id};\r?\n){{0,3}}",
+            r"[ \t]*{id}\(&{id}->ba, &{id}->rg, [^;{{}}\r\n]+\);\r?\n",
+            r"[ \t]*do \{{\s*({id})->z = (\1);\s*\}} while \(0\);\r?\n",
+            r"[ \t]*\3\+\+;\r?\n",
+            r"[ \t]*\*\(s16 \*\)\3 = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*\3->y = \(s16\) -\(s16\) \(u16\) \5->y;\r?\n",
+            r"[ \t]*\1 = \(s16\) -\(s16\) \(u16\) \5->z;"
+        ),
+        id = IDENT,
+    ));
+    let arch = cs("mips");
+    for hit in finditer(&late_negate, clean, function.opening + 1, function.end) {
+        let (start, end) = span(&hit, 0);
+        let depth = spell(group(clean, &hit, 1));
+        let depth_word = re(&format!(r"\b{depth}\b"));
+        let (remove_start, remove_end) = span(&hit, 2);
+        let (store_start, _) = span(&hit, 4);
+        if !matches!(clean[..start].iter().rev().find(|ch| !ch.is_whitespace()), Some(';' | '{' | '}'))
+            || source[start..end] != clean[start..end]
+            || !unmapped(&clean[start..end])
+            || finditer(&depth_word, clean, start, end).len() != 3
+            || !private_value(&depth, start, true)
+            || super::integer_repair_support::macro_argument_mentions(&context, function.body(), &depth_word)
+            || !re_m(&format!(r"^[ \t]*s16[ \t]+{depth};"))
+                .search(function.body(), 0).is_some()
+            || scalar(&cs("s16"), &context, Some(&arch), &[]) != Some((16, true))
+            || scalar(&cs("u16"), &context, Some(&arch), &[]) != Some((16, false))
+        {
+            continue;
+        }
+        // The staged short is private, consumed once, then overwritten.
+        // Sign extension precedes the negate in either spelling.
+        result.push((cs(NEGATE_AT_STORE), edit(source, &[
+            (remove_start, remove_end, vec![]),
+            (store_start, store_start, cs("(s16) -")),
+        ])));
+    }
     for hit in finditer(&after_staged_depth, clean, function.opening + 1, function.end)
         .into_iter()
         .filter(|hit| {
@@ -954,6 +996,42 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn moves_the_negation_to_the_only_store_before_refreshing_staged_depth() {
+        let header = cs("typedef signed short s16; typedef unsigned short u16;");
+        let code = concat!(
+            "void draw(void) {\ns16 depth;\nout->rg = 1;\nout->ba = 2;\n",
+            "depth = (s16) -(s16) (u16) screen->z;\n",
+            "do {\nout->s = (s16) tex;\n} while (0);\n",
+            "out->t = v;\nnext = after;\n",
+            "write_color(&out->ba, &out->rg, blue, alpha);\n",
+            "do {\nout->z = depth;\n} while (0);\nout++;\n",
+            "*(s16 *)out = (u16) (u16) next->x;\n",
+            "out->y = (s16) -(s16) (u16) next->y;\n",
+            "depth = (s16) -(s16) (u16) next->z;\nconsume(depth, 0);\n}\n",
+        );
+        let children = |source: &str| {
+            variants(&cs(source), &cs("draw"), &header).into_iter()
+                .filter(|(family, _)| family == &cs(NEGATE_AT_STORE))
+                .collect::<Vec<_>>()
+        };
+        let expected = code.replace("-(s16) (u16) screen->z", "(u16) screen->z")
+            .replace("out->z = depth;", "out->z = (s16) -depth;");
+        assert_eq!(children(code), vec![(cs(NEGATE_AT_STORE), cs(&expected))]);
+        let macro_header = [header.as_slice(), &cs("\n#define SAVE(value) capture(&(value))\n")].concat();
+        assert!(variants(&cs(&code.replace("consume(depth, 0);", "SAVE(depth);")), &cs("draw"), &macro_header)
+            .iter().all(|(family, _)| family != &cs(NEGATE_AT_STORE)));
+        for changed in [
+            code.replace("blue, alpha", "depth, alpha"),
+            code.replace("depth = (s16) -(s16) (u16) screen->z;", "if (enabled)\ndepth = (s16) -(s16) (u16) screen->z;"),
+            code.replace("s16 depth;", "volatile s16 depth;"),
+            code.replace("depth = (s16) -(s16) (u16) next->z;", "if (refresh) depth = (s16) -(s16) (u16) next->z;"),
+            code.replace("out->rg = 1;", "capture(&depth);\nout->rg = 1;"),
+        ] {
+            assert!(children(&changed).is_empty(), "{changed}");
+        }
+    }
+
     use super::*;
 
     #[test]
