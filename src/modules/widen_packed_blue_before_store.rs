@@ -10,6 +10,7 @@ use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
 
 const FAMILY: &str = "widen_packed_blue_before_store";
+const DEFER_BLUE_PACK: &str = "defer_staged_rgb565_blue_pack";
 const HIGH_BYTE: &str = "stage_packed_blue_high_byte";
 const HIGH_BLUE: &str = "thirdOverlayBlueHigh";
 const LOW_BYTE: &str = "stage_packed_overlay_alpha_byte";
@@ -18,7 +19,7 @@ type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, HIGH_BYTE, LOW_BYTE],
+    families: &[FAMILY, HIGH_BYTE, LOW_BYTE, DEFER_BLUE_PACK],
     needs: &["source", "name", "header"],
     order: 121,
     lanes: &["beam", "local"],
@@ -26,6 +27,87 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     directives: false,
     sdk: false,
 };
+
+fn defer_blue_pack(part: &View, source: &[char], context: &[char]) -> Vec<(Text, Text)> {
+    let clean = &part.clean;
+    let body = part.body();
+    let capture = re_m(&format!(
+        r"^([ \t]*)({IDENT}) = \(u32\) \(({IDENT}) & 0x1F\) << 11;(\r?\n)"
+    ));
+    let macro_body = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
+    let definitions = finditer(&macro_body, context, 0, context.len());
+    let high_bits = fresh(clean, context, "highBlueBits");
+    let mut proposals = Vec::new();
+    for hit in finditer(&capture, clean, part.opening + 1, part.end) {
+        let staged: String = group(clean, &hit, 2).iter().collect();
+        let preferred = staged.strip_suffix("High").filter(|name| !name.is_empty()).unwrap_or("blueComponent");
+        let low = fresh(clean, context, preferred);
+        let high_bits = if low == high_bits {
+            fresh(clean, context, "packedBlueBits")
+        } else {
+            high_bits.clone()
+        };
+        let (capture_start, capture_end) = span(&hit, 0);
+        let word = re(&format!(r"\b{staged}\b"));
+        if word.find_all(body).len() != 3
+            || word.search(&clean[..part.opening], 0).is_some()
+            || definitions.iter().any(|def| word.search(group(context, def, 0), 0).is_some())
+            || super::integer_repair_support::macro_argument_mentions(context, body, &word)
+        {
+            continue;
+        }
+        let Some(open) = enclosing_block(clean, capture_start as isize, part.opening as isize)
+            .and_then(|open| usize::try_from(open).ok()) else { continue; };
+        let Some(end) = close(clean, open, '{', '}') else { continue; };
+        let declaration = re_m(&format!(r"^([ \t]*)u16[ \t]+{staged};[ \t]*\r?$"));
+        let [decl] = &finditer(&declaration, clean, open + 1, capture_start)[..] else { continue; };
+        let store = re_m(&format!(r"^([ \t]*)({IDENT})->ba = \(s16\) \(({IDENT}) \+ {staged}\);"));
+        let [sink] = &finditer(&store, clean, capture_end, end)[..] else { continue; };
+        let (decl_start, decl_end) = span(decl, 0);
+        let (sink_start, sink_end) = span(sink, 0);
+        if enclosing_block(clean, decl_start as isize, part.opening as isize) != Some(open as isize)
+            || [(decl_start, decl_end), (capture_start, capture_end), (sink_start, sink_end)]
+                .into_iter().any(|(lo, hi)| source[lo..hi] != clean[lo..hi])
+            || re(r"\b(?:asm|__asm|__asm__)\b").search(body, 0).is_some()
+            || definitions.iter().any(|def| {
+                let spelling = group(context, def, 0);
+                [2, 3].into_iter().any(|slot| {
+                    let token: String = group(clean, sink, slot).iter().collect();
+                    re(&format!(r"^\s*#\s*define\s+{token}\b")).search(spelling, 0).is_some()
+                })
+            })
+        {
+            continue;
+        }
+        // Decode the same positive component at the original read. Its
+        // unscaled value is at most 248, so the signed packing shifts
+        // produce the same high byte without overflow.
+        let declaration_indent: String = group(clean, decl, 1).iter().collect();
+        let capture_indent: String = group(clean, &hit, 1).iter().collect();
+        let sink_indent: String = group(clean, sink, 1).iter().collect();
+        let input: String = group(clean, &hit, 3).iter().collect();
+        let cursor: String = group(clean, sink, 2).iter().collect();
+        let alpha: String = group(clean, sink, 3).iter().collect();
+        let newline: String = group(clean, &hit, 4).iter().collect();
+        let carriage = if clean[decl_end - 1] == '\r' { "\r" } else { "" };
+        let packed = [
+            "{".to_string(),
+            format!("s32 {high_bits} = (s32) ((u32) {low} << 0x10);"),
+            format!("{high_bits} >>= 8;"),
+            format!("{cursor}->ba = (s16) ({alpha} + {high_bits});"),
+            "}".to_string(),
+        ].join(&format!("{newline}{sink_indent}"));
+        proposals.push((cs(DEFER_BLUE_PACK), edit(source, &[
+            (decl_start, decl_end, cs(&format!("{declaration_indent}s16 {low};{carriage}"))),
+            (capture_start, capture_end, cs(&format!("{capture_indent}{low} = ({input} & 0x1F) * 8;{newline}"))),
+            (sink_start, sink_end, cs(&format!("{sink_indent}{packed}"))),
+        ])));
+        if proposals.len() == 8 {
+            break;
+        }
+    }
+    proposals
+}
 
 fn stage_payload_bytes(part: &View, source: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let direct_blue = contains(part.body(), "& 0x1F) * 8) << 0x10) >> 8");
@@ -58,6 +140,7 @@ fn stage_payload_bytes(part: &View, source: &[char], header: &[char]) -> Vec<(Te
     let alpha = fresh(clean, &context, LOW_ALPHA);
     let tokens = re(IDENT);
     let mut proposals = Vec::new();
+    let deferred = if staged_blue { defer_blue_pack(part, source, &context) } else { Vec::new() };
     for cursor in texture_cursors(source, clean, &header, part.opening, part.end) {
         let stores = re_m(&format!(
             concat!(
@@ -129,11 +212,13 @@ fn stage_payload_bytes(part: &View, source: &[char], header: &[char]) -> Vec<(Te
                 ];
                 proposals.push((cs(family), edit(source, &edits)));
                 if proposals.len() == 8 {
+                    proposals.extend(deferred);
                     return proposals;
                 }
             }
         }
     }
+    proposals.extend(deferred);
     proposals
 }
 
@@ -253,6 +338,31 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn defers_the_rgb565_blue_shift_to_a_packed_halfword_store() {
+        let types = cs("typedef unsigned short u16; typedef short s16; typedef unsigned int u32; typedef int s32;");
+        let code = concat!(
+            "void draw(int input, int alpha) {\n{\nu16 vertexBlueHigh;\n",
+            "vertexBlueHigh = (u32) (input & 0x1F) << 11;\n",
+            "out->rg = 1;\nout->ba = (s16) (alpha + vertexBlueHigh);\n}\n}\n",
+        );
+        let expected = code.replace("u16 vertexBlueHigh;", "s16 vertexBlue;")
+            .replace("vertexBlueHigh = (u32) (input & 0x1F) << 11;", "vertexBlue = (input & 0x1F) * 8;")
+            .replace("out->ba = (s16) (alpha + vertexBlueHigh);", concat!(
+                "{\ns32 highBlueBits = (s32) ((u32) vertexBlue << 0x10);\n",
+                "highBlueBits >>= 8;\nout->ba = (s16) (alpha + highBlueBits);\n}",
+            ));
+        let children = |source: &str| variants(&cs(source), &cs("draw"), &types);
+        assert!(children(code).contains(&(cs(DEFER_BLUE_PACK), cs(&expected))));
+        for changed in [
+            code.replace("out->rg = 1;", "visit(&vertexBlueHigh);"),
+            code.replace("out->rg = 1;", "observe(vertexBlueHigh);"),
+            code.replace("u16 vertexBlueHigh;", "volatile u16 vertexBlueHigh;"),
+        ] {
+            assert!(children(&changed).iter().all(|(family, _)| family != &cs(DEFER_BLUE_PACK)));
+        }
+    }
+
     use super::*;
     const SAMPLE: &str = "void f(u16 value) {\nif (ready) {\ns8 blue;\nblue = (s8)((value & 0x1F) << 3);\n{\ns32 high = ((s32)blue * 256);\nout->ba = (s16) (high + (alpha & 0xFF));\n}\n}\n}";
 
