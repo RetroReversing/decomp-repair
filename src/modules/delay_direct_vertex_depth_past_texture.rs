@@ -1,6 +1,7 @@
 //! Try the texture-first store order for a vertex copied between distinct screen and output records.
+use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, view, IDENT};
-use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
+use super::pattern_repairs::{contains, finditer, group, re, re_m, rstrip, span, Edit};
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeMap;
 
@@ -11,6 +12,7 @@ const SCOPED_DEPTH: &str = "scope_late_vertex_depth_store";
 const TEXTURE_ORDER: &str = "reverse_adjacent_vertex_texture_stores";
 const COLOR_ORDER: &str = "reverse_adjacent_vertex_color_stores";
 const COLOR_BEFORE_TEXTURE: &str = "advance_vertex_blue_alpha_past_texture";
+const TEXTURE_BEFORE_DEFERRED_COLOR: &str = "advance_vertex_t_before_deferred_color";
 type Text = Vec<char>;
 
 struct Site {
@@ -20,7 +22,7 @@ struct Site {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, COLOR_BEFORE_TEXTURE, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH],
+    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -805,6 +807,79 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    // The texture coordinate was captured before these stores. Publishing
+    // it earlier need not move the color calculation or the depth load.
+    let deferred_color = re_m(&format!(
+        concat!(
+            r"^([ \t]*\{{\r?\n",
+            r"[ \t]*s32 ({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*({id})->ba = \(s16\) \(\2 \+ \(({id}) & 0xFF\)\);\r?\n",
+            r"[ \t]*\}}\r?\n",
+            r"[ \t]*\4->z = \(s16\) \(({id})\);\r?\n)",
+            r"([ \t]*\4->t = \(s16\) ({id});\r?\n)",
+            r"[ \t]*\4\+\+;"
+        ),
+        id = IDENT,
+    ));
+    let arch = cs("mips");
+    let output_scalar_types = scalar(&cs("s16"), &context, Some(&arch), &[]) == Some((16, true))
+        && scalar(&cs("u16"), &context, Some(&arch), &[]) == Some((16, false))
+        && scalar(&cs("s32"), &context, Some(&arch), &[]) == Some((32, true));
+    for hit in finditer(&deferred_color, clean, function.opening + 1, function.end)
+        .into_iter()
+        .filter(|hit| {
+            let (start, end) = span(hit, 0);
+            let output = spell(group(clean, hit, 4));
+            let local_scalar = |slot| {
+                let name = group(clean, hit, slot);
+                let id = spell(name);
+                let plain = re_m(&format!(r"^[ \t]*([su](?:8|16|32))[ \t]+{id};[ \t]*$"));
+                let known = finditer(&plain, clean, function.opening + 1, function.end);
+                let body = function.body();
+                let depth_read = re(&format!(r"\(s16\)[ \t]*\({id}\)(?=[ \t]*;)"));
+                // These casts and already verified helper calls use the
+                // name as an operand, including when it is parenthesized.
+                let without_operand_reads: Vec<Edit> = std::iter::once(depth_read)
+                    .chain(narrows.iter().map(|helper| re(&format!(r"\b{helper}\({id}\)"))))
+                    .flat_map(|pattern| {
+                        finditer(&pattern, body, 0, body.len()).iter().map(|hit| {
+                            let (lo, hi) = span(hit, 0);
+                            (lo, hi, vec![' '; hi - lo])
+                        }).collect::<Vec<_>>()
+                    }).collect();
+                let declarations_body = edit(body, &without_operand_reads);
+                !known.is_empty()
+                    && known.iter().all(|decl| scalar(group(clean, decl, 1), &context, Some(&arch), &[]).is_some())
+                    && known.len() == super::loaded_byte_repairs::declarators(&declarations_body, name).len()
+                    && !super::loaded_byte_repairs::complex_declarator(&declarations_body, name)
+                    && !volatile(&id)
+                    && !address_taken(function.body(), name)
+                    && !re(&format!(r"\b{id}\b")).search(parameter_list, 0).is_some()
+                    && known.iter().filter(|decl| {
+                        let at = span(decl, 0).0;
+                        at < start
+                            && super::c_scan::enclosing_block(clean, at as isize, function.opening as isize - 1)
+                                .and_then(|block| super::pattern_repairs::close(clean, block as usize, '{', '}'))
+                                .is_some_and(|end| start < end)
+                    }).count() == 1
+            };
+            output_scalar_types
+                && source[start..end] == clean[start..end]
+                && matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+                && unmapped(&clean[start..end])
+                && external_type(&output).is_some_and(|kind| output_layout(&kind) && !macro_named(&kind))
+                && !volatile(&output)
+                && !shadows_pointer(&output)
+                && !re(&format!(r"\b{output}\b")).search(parameter_list, 0).is_some()
+                && [3, 5, 6, 8].into_iter().all(local_scalar)
+        })
+        .take(12)
+    {
+        let (start, middle) = span(&hit, 1);
+        let (_, end) = span(&hit, 7);
+        let ordered = source[middle..end].iter().chain(&source[start..middle]).copied().collect();
+        result.push((cs(TEXTURE_BEFORE_DEFERRED_COLOR), edit(source, &[(start, end, ordered)])));
+    }
     result
 }
 
@@ -825,6 +900,41 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn advances_t_before_deferred_color_and_depth_stores() {
+        let types = concat!(
+            "typedef unsigned char u8; typedef unsigned short u16;\n",
+            "typedef short s16; typedef int s32;\n",
+            "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Vertex;\n",
+            "extern Vertex *out;\n",
+        );
+        let color = "{\ns32 high = ((s32) (blue << 0x10) >> 8);\nout->ba = (s16) (high + (alpha & 0xFF));\n}\nout->z = (s16) (depth);\n";
+        let texture = "out->t = (s16) texT;\n";
+        let source = format!(
+            "{types}void draw(void) {{\ns16 blue;\nu8 alpha;\ns32 depth;\ns16 texT;\nblue = 1;\nalpha = 2;\ndepth = 3;\ntexT = 4;\nout->rg = (s16) blue;\n{color}{texture}out++;\n}}\n"
+        );
+        let exact = source.replace(&format!("{color}{texture}"), &format!("{texture}{color}"));
+        let created = |s: &str| variants(&cs(s), &cs("draw"), &[])
+            .into_iter().filter(|(family, _)| family == &cs(TEXTURE_BEFORE_DEFERRED_COLOR)).collect::<Vec<_>>();
+        assert_eq!(created(&source), vec![(cs(TEXTURE_BEFORE_DEFERRED_COLOR), cs(&exact))]);
+        let elsewhere = "{\ns32 depth;\ndepth = 0;\n}\n";
+        let earlier = |code: &str| code.replace("blue = 1;", &format!("{elsewhere}blue = 1;"));
+        let separate = |code: &str| earlier(code).replace("s32 depth;\ns16 texT;", "s16 texT;")
+            .replace("depth = 3;", "{\ns32 depth;\ndepth = 3;")
+            .replace("out++;\n}", "out++;\n}\n}");
+        assert_eq!(created(&separate(&source)), vec![(cs(TEXTURE_BEFORE_DEFERRED_COLOR), cs(&separate(&exact)))]);
+        for unsafe_source in [
+            source.replace("texT = 4;", "texT = 4;\nescape(&texT);"),
+            source.replace("alpha & 0xFF", "read_alpha() & 0xFF"),
+            source.replace("u8 alpha;", "volatile u8 alpha;"),
+            source.replace("typedef unsigned char u8;", "typedef volatile unsigned char Byte; typedef Byte u8;"),
+            source.replace("out->rg = (s16) blue;\n{", "out->rg = (s16) blue;\nif (blue) {"),
+            source.replace("out->z", "other->z"),
+        ] {
+            assert!(created(&unsafe_source).is_empty());
+        }
+    }
 
     #[test]
     fn keeps_the_sample_depth_read_before_a_late_write() {
