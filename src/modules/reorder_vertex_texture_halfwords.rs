@@ -80,12 +80,12 @@ pub(super) fn normalizers(context: &[char], macros: &BTreeSet<Text>) -> BTreeSet
 }
 
 
-fn local_byte_member(part: &View, base: &[char], member: &[char], at: usize) -> bool {
+fn local_unsigned_member(part: &View, base: &[char], member: &[char], ty: &str, at: usize) -> bool {
     let clean = &part.clean;
     let base_name: String = base.iter().collect();
     let member_name: String = member.iter().collect();
     let declaration = re_m(&format!(
-        r"^[ \t]*struct\s*\{{\s*u8\s+{member_name}\s*;\s*\}}\s*{base_name}\s*;"
+        r"^[ \t]*struct\s*\{{\s*{ty}\s+{member_name}\s*;\s*\}}\s*{base_name}\s*;"
     ));
     let declarations = finditer(&declaration, clean, part.opening + 1, part.end);
     let [decl] = declarations.as_slice() else { return false };
@@ -101,7 +101,7 @@ fn local_byte_member(part: &View, base: &[char], member: &[char], at: usize) -> 
     let base_word = re(&format!(r"\b{base_name}\b"));
     let member_use = re(&format!(r"\s*\.\s*{member_name}\b"));
     // With no escape, shadow or other use of the record, a store through
-    // the vertex pointer cannot change the byte read by the color write.
+    // the vertex pointer cannot change the member read by the other write.
     finditer(&base_word, clean, part.opening + 1, part.end).iter().all(|hit| {
         let (lo, hi) = span(hit, 0);
         start <= lo && hi <= end || member_use.match_at(clean, hi).is_some()
@@ -151,8 +151,57 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
     let context = [header.as_slice(), &['\n'], &clean[..part.opening]].concat();
     let macros: BTreeSet<Text> = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({IDENT})\b"))
         .find_all(&context).iter().map(|hit| group(&context, hit, 1).to_vec()).collect();
+    if macros.contains(&cs("s")) || macros.contains(&cs("t")) {
+        return out;
+    }
+    if !macros.contains(&cs("u16"))
+        && !macros.contains(&cs("s16"))
+        && scalar(&cs("u16"), &context, Some(&cs("mips")), &[]) == Some((16, false))
+        && re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bu16\s*;").search(&context, 0).is_none()
+    {
+        // A halfword held in a local record can serve as a coordinate
+        // once the preceding color phase has finished with that field.
+        let value = format!(r"(?:\(s16\)[ \t]*)?({IDENT})(?:[ \t]*\.[ \t]*({IDENT}))?");
+        for cursor in &cursors {
+            if macros.contains(&cs(cursor)) {
+                continue;
+            }
+            let pattern = re_m(&format!(concat!(
+                r"^([ \t]*{cursor}[ \t]*->[ \t]*([st])[ \t]*=[ \t]*{value};[ \t]*)\r?\n",
+                r"([ \t]*{cursor}[ \t]*->[ \t]*([st])[ \t]*=[ \t]*{value};[ \t]*)$"
+            ), cursor=cursor, value=value));
+            for hit in finditer(&pattern, clean, part.opening + 1, part.end) {
+                let (first, second) = (span(&hit, 1), span(&hit, 5));
+                if group(clean, &hit, 2) == group(clean, &hit, 6)
+                    || !matches!(rstrip(&clean[..first.0]).last(), Some(';' | '{' | '}'))
+                    || source[first.0..first.1] != clean[first.0..first.1]
+                    || source[second.0..second.1] != clean[second.0..second.1]
+                {
+                    continue;
+                }
+                let inputs_are_independent = |base: usize, member: usize, at: usize| {
+                    let base = group(clean, &hit, base);
+                    if macros.contains(base) || address_taken(part.body(), base) {
+                        return false;
+                    }
+                    if hit[2 * member].is_none() {
+                        return available(&part, &declarations, source, &header, base, at);
+                    }
+                    let member = group(clean, &hit, member);
+                    !macros.contains(member) && local_unsigned_member(&part, base, member, "u16", at)
+                };
+                if (hit[8].is_some() || hit[16].is_some())
+                    && inputs_are_independent(3, 4, first.0)
+                    && inputs_are_independent(7, 8, first.0)
+                {
+                    out.push(swap_stores(source, first, second));
+                    if out.len() == 32 { return out; }
+                }
+            }
+        }
+    }
     let helpers = normalizers(&context, &macros);
-    if helpers.is_empty() || macros.contains(&cs("s")) || macros.contains(&cs("t")) {
+    if helpers.is_empty() {
         return out;
     }
     let expr = format!(r"(?:({IDENT})[ \t]*\([ \t]*({IDENT})[ \t]*\)|(?:\(s16\)[ \t]*)?({IDENT}))");
@@ -220,7 +269,7 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                 || !helpers.contains(group(clean, &hit, 2))
                 || macros.contains(base)
                 || macros.contains(member)
-                || !local_byte_member(&part, base, member, color.0)
+                || !local_unsigned_member(&part, base, member, "u8", color.0)
                 || !available(&part, &declarations, source, &header, group(clean, &hit, 3), first.0)
                 || !available(&part, &declarations, source, &header, group(clean, &hit, 7), color.0)
                 || !available(&part, &declarations, source, &header, group(clean, &hit, 9), first.0)
@@ -276,6 +325,27 @@ mod tests {
             fixture().replace("coordT = 8;", "coordT = 8;\n    draw();").replace(FIRST, &format!("{FIRST}\n    draw();")),
         ] {
             assert!(variants(&cs(&source), &cs("f"), &cs(HEADER)).is_empty());
+        }
+    }
+
+    #[test]
+    fn swaps_a_local_record_halfword_with_a_plain_coordinate() {
+        let record = "    out->t = (s16) texture.value;";
+        let source = fixture().replace("    s16 coordT;", "    struct { u16 value; } texture;")
+            .replace("    coordT = 8;", "    texture.value = 8;")
+            .replace(SECOND, record);
+        let expected = source.replace(&format!("{FIRST}\n{record}"), &format!("{record}\n{FIRST}"));
+        assert_eq!(variants(&cs(&source), &cs("f"), &cs(HEADER)), vec![(cs(FAMILY), cs(&expected))]);
+        assert_eq!(variants(&cs(&expected), &cs("f"), &cs(HEADER)), vec![(cs(FAMILY), cs(&source))]);
+        for changed in [
+            source.replace("texture.value = 8;", "texture.value = 8;\n    escape(&texture.value);"),
+            source.replace("coordS = 7;", "coordS = 7;\n    escape(&coordS);"),
+            source.replace("u16 value;", "volatile u16 value;"),
+            source.replace("texture.value = 8;", "texture.value = 8;\n    use_record(texture);"),
+            source.replace("    out->s", "    if (coordS)\n    out->s"),
+            format!("#define value another_member\n{source}"),
+        ] {
+            assert!(variants(&cs(&changed), &cs("f"), &cs(HEADER)).is_empty());
         }
     }
 
