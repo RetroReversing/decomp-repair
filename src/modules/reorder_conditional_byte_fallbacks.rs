@@ -2,16 +2,19 @@
 //! A shared literal can still change the order and lifetime of GCC's allocated outputs.
 use std::collections::BTreeSet;
 
-use super::integer_repair_support::{edit, locals_for, view, IDENT, NUMBER};
-use super::pattern_repairs::{contains, finditer, group, re, re_m, span};
+use super::integer_abi::scalar;
+use super::integer_repair_support::{address_taken, edit, locals_for, view, View, IDENT, NUMBER};
+use super::narrow_store_repairs::declared;
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
 use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
 const FAMILY: &str = "reorder_conditional_byte_fallbacks";
+const BOUNDED_COUNTER: &str = "bounded_counter_fallback_order";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, BOUNDED_COUNTER],
     needs: &["source", "name", "header"],
     order: 110,
     lanes: &["beam", "local"],
@@ -90,8 +93,160 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         assert_eq!(mid, right_start);
         let swapped = source[mid..hi].iter().chain(&source[lo..mid]).copied().collect();
         candidates.push((cs(FAMILY), edit(source, &[(lo, hi, swapped)])));
+        if lo != span(first, 0).0 || hi != span(third, 0).0 {
+            continue;
+        }
+        if let Some(child) = bounded_counter(
+            source, &function, &header, &context, &macros,
+            (span(first, 0).0, span(third, 0).0, span(third, 0).1),
+            [group(clean, left, 1), group(clean, right, 1)],
+            (group(clean, third, 1), group(clean, third, 2)),
+        ) {
+            candidates.push((cs(BOUNDED_COUNTER), child));
+        }
     }
     candidates
+}
+
+/// A positive signed halfword counter stays in range through a countdown.
+/// Moving the independent record byte ahead of the scalar bytes preserves
+/// the nearby reload decisions that can otherwise change with the test.
+fn bounded_counter(
+    source: &[char],
+    part: &View,
+    header: &[char],
+    context: &[char],
+    macros: &BTreeSet<Text>,
+    (start, moved, stop): (usize, usize, usize),
+    scalars: [&[char]; 2],
+    (record, field): (&[char], &[char]),
+) -> Option<Text> {
+    let clean = &part.clean;
+    let hidden_control = re_m(
+        r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b(?:goto|continue|asm|__asm__?|(?:_+|sig)?setjmp)\b",
+    );
+    if part.body().contains(&'#')
+        || hidden_control.search(context, 0).is_some()
+        || contains(part.body(), "typedef")
+        || re(r"\b(?:asm|__asm__?|(?:_+|sig)?setjmp)\b|\bgoto\s*\*")
+            .search(part.body(), 0).is_some()
+        || [("s16", 16, true), ("s32", 32, true), ("u32", 32, false)]
+            .into_iter().any(|(ty, bits, signed)| {
+                macros.contains(&cs(ty))
+                    || scalar(&cs(ty), context, Some(&cs("mips")), &[]) != Some((bits, signed))
+            })
+    {
+        return None;
+    }
+    let spell = |word: &[char]| word.iter().collect::<String>();
+    let macro_mentions = |id: &[char]| {
+        re_m(&format!(
+            r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b{}\b",
+            spell(id),
+        )).search(context, 0).is_some()
+    };
+    if [scalars[0], scalars[1], record].iter()
+        .any(|id| address_taken(part.body(), id) || macro_mentions(id))
+        || macros.contains(field)
+    {
+        return None;
+    }
+    let record_name = spell(record);
+    let member_name = spell(field);
+    let declaration = re_m(&format!(
+        r"^[ \t]*struct[ \t]*\{{[ \t]*u8 {member_name};[ \t]*\}} {record_name};[ \t]*\r?$"
+    ));
+    let defs = finditer(&declaration, clean, part.opening + 1, start);
+    let [definition] = defs.as_slice() else { return None };
+    let record_at = span(definition, 0).0;
+    let outermost = |at: usize| {
+        super::c_scan::enclosing_block(clean, at as isize, part.opening as isize)
+            == Some(part.opening as isize)
+    };
+    if !outermost(record_at)
+        || super::loaded_byte_repairs::declarators(part.body(), record).len() > 1
+        || super::loaded_byte_repairs::complex_declarator(part.body(), record)
+    {
+        return None;
+    }
+
+    // Only infer the signed object load for this exact field accessor.
+    let field_macro = re_m(r"^[ \t]*#[ \t]*define M2C_FIELD\(expr, type_ptr, offset\) \(\*\(type_ptr\)\(\(s8 \*\)\(expr\) \+ \(offset\)\)\)[ \t]*\r?$");
+    let field_macro_defs = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+M2C_FIELD\b");
+    if field_macro.find_all(context).len() != 1 || field_macro_defs.find_all(context).len() != 1 {
+        return None;
+    }
+    let seed_pattern = re_m(&format!(concat!(
+        r"^[ \t]*({id}) = M2C_FIELD\({id}, s16 \*, {num}\);[ \t]*\r?\n",
+        r"(?:[ \t]*{id} \+= {num};[ \t]*\r?\n)?",
+        r"[ \t]*({id}) = \(u32\) \1;[ \t]*\r?\n",
+        r"(?:[ \t]*{id} = [^;#{{}}\r\n]+;[ \t]*\r?\n){{0,3}}",
+        r"[ \t]*if \(\1 > 0\) (\{{)[ \t]*\r?\n",
+        r"(?:[ \t]*{id} = [^;#{{}}\r\n]+;[ \t]*\r?\n){{0,2}}",
+        r"[ \t]*do (\{{)"
+    ), id = IDENT, num = NUMBER));
+    for site in finditer(&seed_pattern, clean, part.opening + 1, start) {
+        let (begin, finish) = span(&site, 0);
+        let guard = span(&site, 3).0;
+        let opening = span(&site, 4).0;
+        let seed = group(clean, &site, 1);
+        let counter = group(clean, &site, 2);
+        if source[begin..finish] != clean[begin..finish] || seed == counter
+            || [seed, counter].iter().any(|id| {
+                macro_mentions(id) || address_taken(part.body(), id)
+                    || declared(part, id, begin, header) != Some((cs("s32"), vec![]))
+            })
+        {
+            continue;
+        }
+        let Some(loop_end) = close(clean, opening, '{', '}') else { continue };
+        let Some(guard_end) = close(clean, guard, '{', '}') else { continue };
+        if !(finish < start && stop < loop_end && loop_end < guard_end) {
+            continue;
+        }
+        let whole = &clean[begin..loop_end];
+        let word = |id: &[char]| re(&format!(r"\b{}\b", spell(id)));
+        // Seed has only the load, copy and entry test. The loop counter has
+        // only the initial copy and the two occurrences in the latch.
+        if word(seed).find_all(whole).len() != 3 || word(counter).find_all(whole).len() != 3
+            || re(r"\bcontinue\b").search(&clean[opening..loop_end], 0).is_some()
+        {
+            continue;
+        }
+        let latch = re_m(&format!(concat!(
+            r"^[ \t]*({id}) = {count} - 1;[ \t]*\r?\n",
+            r"[ \t]*{count} = \1;[ \t]*\r?\n",
+            r"[ \t]*(\}}) while \(((?:\(s16\) )?)\1 > 0\);"
+        ), id = IDENT, count = spell(counter)));
+        let hits = finditer(&latch, clean, stop, guard_end);
+        let [latch_site] = hits.as_slice() else { continue };
+        let (latch_at, latch_end) = span(latch_site, 0);
+        let (cast, uncast) = span(latch_site, 3);
+        let temp = group(clean, latch_site, 1);
+        if cast == uncast || source[latch_at..latch_end] != clean[latch_at..latch_end]
+            || span(latch_site, 2).1 != loop_end
+            || macro_mentions(temp) || address_taken(part.body(), temp)
+            || declared(part, temp, latch_at, header) != Some((cs("s32"), vec![]))
+        {
+            continue;
+        }
+        let labels = re_m(&format!(r"(?<![\w?:])({IDENT})[ \t]*:(?!:)"));
+        let jumps = re(&format!(r"\bgoto\s+({IDENT})\s*;|&&\s*({IDENT})\b"));
+        let incoming = finditer(&jumps, clean, part.opening + 1, part.end);
+        if finditer(&labels, clean, begin, guard_end).iter().any(|label| {
+            let label = group(clean, label, 1);
+            incoming.iter().any(|jump| {
+                (jump[2].is_some() && group(clean, jump, 1) == label
+                    && !(opening..loop_end).contains(&span(jump, 0).0))
+                    || (jump[4].is_some() && group(clean, jump, 2) == label)
+            })
+        }) {
+            continue;
+        }
+        let stores = [source[moved..stop].to_vec(), source[start..moved].to_vec()].concat();
+        return Some(edit(source, &[(start, stop, stores), (cast, uncast, vec![])]));
+    }
+    None
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -124,6 +279,51 @@ mod tests {
     fn swaps_only_adjacent_scalar_byte_stores() {
         let result = run(INPUT, "");
         assert_eq!(result, vec![(cs(FAMILY), cs(&INPUT.replace("a = 176;\nb = 176;", "b = 176;\na = 176;")))]);
+    }
+
+    const LOOP_TYPES: &str = concat!(
+        "typedef short s16; typedef int s32; typedef unsigned int u32;\n",
+        "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))\n",
+    );
+
+    const GUARDED_LOOP: &str = concat!(
+        "void draw(int mode, int depth, char *face) {\n",
+        "u8 a;\nu8 b;\nstruct { u8 value; } c;\nstruct { u8 value; } d;\n",
+        "s32 seed;\ns32 count;\ns32 remaining;\n",
+        "seed = M2C_FIELD(face, s16 *, 2);\nface += 4;\ncount = (u32) seed;\n",
+        "if (seed > 0) {\ndo {\n",
+        "if (depth) {\nfill(&d);\n} else if (mode) {\n",
+        "a = 176;\nb = 176;\nc.value = 176;\nd.value = 176;\n}\n",
+        "consume(a, b, c.value, d.value);\n",
+        "remaining = count - 1;\ncount = remaining;\n} while ((s16) remaining > 0);\n",
+        "}\n}\n",
+    );
+
+    #[test]
+    fn couples_the_bounded_latch_with_member_first_fallback() {
+        let expected = GUARDED_LOOP.replace("a = 176;\nb = 176;\nc.value = 176;","c.value = 176;\na = 176;\nb = 176;")
+            .replace("(s16) remaining > 0", "remaining > 0");
+        assert!(run(GUARDED_LOOP, LOOP_TYPES).contains(&(cs(BOUNDED_COUNTER), cs(&expected))));
+    }
+
+    #[test]
+    fn requires_the_same_ordinary_counter_and_an_unskipped_guard() {
+        for (from, to) in [
+            ("s16 *, 2", "u16 *, 2"),
+            ("remaining = count - 1", "remaining = count + 1"),
+            ("if (seed > 0)", "if (seed >= 0)"),
+            ("face += 4;", "count = seed;\nface += 4;"),
+            ("if (depth)", "if (count)"),
+            ("fill(&d);", "if (depth) continue;"),
+            ("fill(&d);", "fill(&c);"),
+            ("struct { u8 value; } c;", "volatile struct { u8 value; } c;"),
+            ("struct { u8 value; } c;", "struct { u8 value; } c;\ngoto label;"),
+        ] {
+            let source = GUARDED_LOOP.replace(from, to).replace("consume(a", "label:\nconsume(a");
+            assert!(run(&source, LOOP_TYPES).iter().all(|(family, _)| family != &cs(BOUNDED_COUNTER)), "{to}");
+        }
+        assert!(run(GUARDED_LOOP, &LOOP_TYPES.replace(" + (offset)", " - (offset)"))
+            .iter().all(|(family, _)| family != &cs(BOUNDED_COUNTER)));
     }
 
     #[test]
