@@ -41,7 +41,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let has_red_or_green = (contains(source, "& 0xF800) >> 8);")
         || contains(source, "& 0x7E0) >> 3);"))
         && contains(source, "->rg = (s16)");
-    let has_blue = contains(source, "& 0x1F) * 8;") && contains(source, "->ba = (s16)");
+    let has_blue = contains(source, "& 0x1F) * 8;")
+        && (contains(source, "->ba = (s16)") || contains(source, "->ba,"));
     if !has_red_or_green && !has_blue {
         return vec![];
     }
@@ -129,6 +130,24 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let green_enabled = normalization.find_all(&context).len() == 1
         && helper.find_all(&context).len() == 1
         && helper.find_all(part.body()).len() == calls.find_all(part.body()).len();
+    let payload_definition = re(&format!(
+        concat!(
+            r"\bstatic\s+__inline__\s+void\s+({id})\(",
+            r"s16 \*({id}), s16 \*({id}), u16 ({id}), u8 ({id}), u16 ({id}), u16 ({id})\)\s*\{{",
+            r"\s*\*\3 = \(s16\) \(\(\(s32\) \(\6 << 0x10\) >> 8\) \+ \7\);",
+            r"\s*\*\2 = \(s16\) \(\(\(s32\) \(\4 << 0x10\) >> 8\) \+ \5\);\s*\}}"
+        ),
+        id = IDENT,
+    ));
+    let payloads: Vec<_> = finditer(&payload_definition, &context, 0, context.len()).iter()
+        .map(|hit| spelling(group(&context, hit, 1)))
+        .filter(|name| {
+            let word = re(&format!(r"\b{name}\b"));
+            let call = re(&format!(r"\b{name}\s*\("));
+            word.find_all(&context).len() == 1
+                && word.find_all(part.body()).len() == call.find_all(part.body()).len()
+        })
+        .collect();
     let mut result = vec![];
     let mut blue_groups: BTreeMap<(Text, Text), Vec<Vec<Edit>>> = BTreeMap::new();
     let mut reusable: Vec<(Text, Scope, [Site; 2])> = Vec::new();
@@ -193,7 +212,17 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                         r"^[ \t]*({IDENT})->rg = \(s16\) \({IDENT} \+ \(\(s32\) \(({color_name}) << 0x10\) >> 8\)\);\r?$"
                     ))
                 };
-                let packs = finditer(&pack, clean, span(&seed, 0).1, end);
+                let after_seed = span(&seed, 0).1;
+                let mut packs = finditer(&pack, clean, after_seed, end);
+                let through_helper = blue && packs.is_empty();
+                if through_helper {
+                    for callee in &payloads {
+                        let call = re_m(&format!(
+                            r"^[ \t]*{callee}\((?&)({IDENT})->ba, (?&)\1->rg, ({color_name}), {IDENT}(?:\.{IDENT})?, (?:\(u16\) )?{IDENT}, {IDENT}\);\r?$"
+                        ));
+                        packs.extend(finditer(&call, clean, after_seed, end));
+                    }
+                }
                 let [read] = packs.as_slice() else { continue };
                 let color_use = span(read, 2);
                 let color_token = re(&format!(r"\b{color_name}\b"));
@@ -229,6 +258,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     })
                 };
                 if blue
+                    && !through_helper
                     && lifetime(color, color_at.0)
                     && jumps_stay_in_arm(
                         clean,
@@ -248,9 +278,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     let uv_name = spelling(uv);
                     let uv_at = span(&load, 1);
 
-                    let Some(uv_binding) = outer(uv, "s16", uv_at.0, arm.0) else {
-                        continue;
-                    };
+                    let mut uv_type = "s16";
+                    let mut binding = outer(uv, uv_type, uv_at.0, arm.0);
+                    if through_helper && binding.is_none() {
+                        uv_type = "u16";
+                        binding = outer(uv, uv_type, uv_at.0, arm.0);
+                    }
+                    let Some(uv_binding) = binding else { continue; };
 
                     let store = match byte {
                         0 => re_m(&format!(
@@ -271,7 +305,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     let [write] = stores.as_slice() else { continue };
                     let uv_use = span(write, 1);
                     let word = re(&format!(r"\b{uv_name}\b"));
-                    let uv_decls = re_m(&format!(r"^[ \t]*s16[ \t]+({uv_name});"));
+                    let uv_decls = re_m(&format!(r"^[ \t]*{uv_type}[ \t]+({uv_name});"));
+                    if through_helper && [&color_token, &word].into_iter().any(|local| {
+                        super::integer_repair_support::macro_argument_mentions(&context, part.body(), local)
+                    }) {
+                        continue;
+                    }
                     if finditer(&word, clean, from, end)
                         .iter()
                         .map(|hit| span(hit, 0))
@@ -315,7 +354,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                         .iter()
                         .all(|(a, b, _)| source[*a..*b] == clean[*a..*b])
                     {
-                        if blue {
+                        if blue && !through_helper {
                             blue_groups
                                 .entry((color.to_vec(), uv.to_vec()))
                                 .or_default()
@@ -510,6 +549,40 @@ break;
             &inactive.replace("output++;", "output++;\ncoordinate = 0;"),
         );
         assert_eq!(propose(&referenced).len(), 3);
+    }
+
+    #[test]
+    fn exchanges_blue_and_unsigned_texture_through_an_inline_payload_helper() {
+        let helper = concat!(
+            "static __inline__ void colors(s16 *ba, s16 *rg, u16 b, u8 a, u16 r, u16 g) {\n",
+            "*rg = (s16) (((s32) (r << 0x10) >> 8) + g);\n",
+            "*ba = (s16) (((s32) (b << 0x10) >> 8) + a);\n}\n",
+        );
+        let source = format!(
+            "{FIELD}\n{helper}void f(int mode) {{\n",
+        ) + concat!(
+            "u16 color;\nu16 coordinate;\nu16 encoded;\nswitch (mode) {\n",
+            "case 1:\n{\nif (mode != 0x60) {\n",
+            "color = (encoded & 0x1F) * 8;\n",
+            "coordinate = M2C_FIELD(texture, u8 *, 5) * 0x10;\n",
+            "colors(&out->ba, &out->rg, color, alpha.value, (u16) red, green);\n",
+            "out++;\nout->t = coordinate;\n}\n}\nbreak;\n}\n}\n",
+        );
+        let variants = propose(&source);
+        assert!(variants.iter().any(|(family, text)| {
+            let text = spelling(text);
+            *family == cs(BLUE)
+                && text.contains("coordinate = (encoded & 0x1F) * 8;")
+                && text.contains("colors(&out->ba, &out->rg, coordinate,")
+                && text.contains("out->t = color;")
+        }));
+        for rejected in [
+            source.replace(">> 8) + a", ">> 8) - a"),
+            source.replace("&out->rg", "&next->rg"),
+            source.replace("out->t = coordinate;", "copy(&coordinate);\nout->t = coordinate;"),
+        ] {
+            assert!(propose(&rejected).is_empty());
+        }
     }
 
     #[test]
