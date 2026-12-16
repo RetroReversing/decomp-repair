@@ -12,12 +12,13 @@ const ORDER_DEFAULTS: &str = "order_local_mirrored_byte_defaults";
 const STAGE: &str = "stage_mirrored_byte_default";
 const STAGE_PEERS: &str = "stage_mirrored_byte_defaults_in_peer_arms";
 const PAIRED_PASSES: &str = "exchange_paired_vertex_alpha_sources";
+const CHAIN_ALPHA: &str = "chain_mirrored_alpha_default";
 const WIDEN: &str = "widen_mirrored_byte_scalar";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, STAGE_PEERS, PAIRED_PASSES],
+    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, STAGE_PEERS, PAIRED_PASSES, CHAIN_ALPHA],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -972,6 +973,64 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }));
         }
     }
+    if compatible_byte_types && plain_wide_type && re(r"\btypedef\b").search(body, 0).is_none() {
+        let defaults = re_m(&format!(concat!(
+            r"^([ \t]*)({id}) = ({num});(\r?\n)",
+            r"[ \t]*({id})\.({id}) = \2;\r?\n",
+            r"([ \t]*{id} = (?:\({id} \+ 1\)|{id});\r?\n[ \t]*{id} = -1;\r?\n)",
+            r"[ \t]*({id}) = \3;\r?\n"
+        ), id = IDENT, num = NUMBER));
+        let mut groups: BTreeMap<[String; 5], Vec<Edit>> = BTreeMap::new();
+        for hit in finditer(&defaults, clean, part.opening + 1, part.end) {
+            let (lo, hi) = span(&hit, 0);
+            let [wide, literal, record, field, byte] =
+                [2, 3, 5, 6, 8].map(|i| text(group(clean, &hit, i)));
+            let gap = group(clean, &hit, 7);
+            let owners = [&wide, &record, &byte];
+            let owner_word = re(&format!(r"\b(?:{wide}|{record}|{byte})\b"));
+            if !integer(&cs(&literal)).is_some_and(|value| (0..=255).contains(&value))
+                || !matches!(super::pattern_repairs::rstrip(&clean[..lo]).last(), Some(';' | '{' | '}'))
+                || source[lo..hi] != clean[lo..hi]
+                || owners.into_iter().collect::<BTreeSet<_>>().len() != owners.len()
+                || owner_word.search(gap, 0).is_some()
+                || identifier.find_all(&clean[lo..hi]).iter()
+                    .any(|token| macros.contains(&text(group(&clean[lo..hi], token, 0))))
+                || macro_definitions.iter().any(|definition| {
+                    owner_word.search(group(&context, definition, 0), 0).is_some()
+                })
+                || super::integer_repair_support::macro_argument_mentions(&context, body, &owner_word)
+                || !owners.iter().all(|local| unescaped(clean, body, &header, local))
+                || [(&wide, "u32"), (&byte, "u8")].into_iter().any(|(local, kind)| {
+                    !declares(clean, part.opening, lo, &format!(r"^[ \t]*{kind}[ \t]+{local}[ \t]*;"))
+                        || super::loaded_byte_repairs::declarators(body, &cs(local)).len() != 1
+                })
+                || !declares(clean, part.opening, lo, &format!(
+                    r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{record}\s*;"
+                ))
+                || !super::loaded_byte_repairs::declarators(body, &cs(&record)).is_empty()
+                || re(&format!(r"\}}[ \t\r\n]*{record}\s*(?=[;=,)\[])")).find_all(body).len() != 1
+            {
+                continue;
+            }
+            let indent = text(group(clean, &hit, 1));
+            let newline = text(group(clean, &hit, 4));
+            let gap = text(gap);
+            let replacement = format!(
+                "{indent}{record}.{field} = {wide} = {byte} = {literal};{newline}{gap}"
+            );
+            groups.entry([wide, record, field, byte, literal]).or_default().push((lo, hi, cs(&replacement)));
+        }
+        for sites in groups.values().take(4) {
+            // The literal fits each local, and advancing the byte assignment
+            // cannot change either intervening operation.
+            if sites.len() > 1 && sites.len() <= 8 {
+                output.push((cs(CHAIN_ALPHA), edit(source, sites)));
+            }
+            output.extend(sites.iter().take(4).map(|site| {
+                (cs(CHAIN_ALPHA), edit(source, std::slice::from_ref(site)))
+            }));
+        }
+    }
     output
 }
 
@@ -988,6 +1047,32 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn chains_independent_mirrored_alpha_defaults_without_moving_packet_operations() {
+        let header = cs("typedef unsigned char u8; typedef signed short s16; typedef unsigned int u32;");
+        let initial = "alpha = 0x98;\nmirror.value = alpha;\npage = (globalPage + 1);\nmarker = -1;\nthird = 0x98;\n";
+        let source = format!(
+            "void draw(int mode) {{\nstruct {{ u8 value; }} mirror;\nu32 alpha;\nu8 third;\nint page;\n\
+             if (mode) {{\n{initial}consume(page);\n}} else {{\n{initial}consume(page);\n}}\n}}\n"
+        );
+        let candidates = |code: &str| {
+            variants(&cs(code), &cs("draw"), &header).into_iter()
+                .filter(|(family, _)| *family == cs(CHAIN_ALPHA)).collect::<Vec<_>>()
+        };
+        let moved = "mirror.value = alpha = third = 0x98;\npage = (globalPage + 1);\nmarker = -1;\n";
+        let result = candidates(&source);
+        assert_eq!(result.len(), 3);
+        assert_eq!(result[0], (cs(CHAIN_ALPHA), cs(&source.replace(initial, moved))));
+        for code in [
+            source.replace("globalPage + 1", "third + 1"),
+            source.replace("u8 third;", "volatile u8 third;"),
+            source.replace("consume(page);", "consume(&mirror);"),
+            source.replace("0x98", "0x100"),
+        ] {
+            assert!(candidates(&code).is_empty(), "{code}");
+        }
+    }
+
     #[test]
     fn exchanges_equal_defaults_before_resampling_the_first_overlay_alpha() {
         let header = cs("typedef unsigned char u8; typedef unsigned int u32; typedef short s16; typedef int s32;");
