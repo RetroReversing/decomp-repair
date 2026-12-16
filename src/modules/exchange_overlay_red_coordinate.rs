@@ -1,4 +1,4 @@
-//! Exchange a bounded overlay red channel with the next vertex's texture coordinate.
+//! Exchange bounded overlay color and texture-coordinate bindings.
 use std::collections::BTreeSet;
 
 use super::case_temporary_repairs::depth_at;
@@ -15,12 +15,13 @@ use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
 const FAMILY: &str = "exchange_overlay_red_coordinate";
+const GREEN: &str = "exchange_overlay_green_coordinate";
 const FIELD: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, GREEN],
     needs: &["source", "name", "header"],
     order: 146,
     lanes: &["beam", "local"],
@@ -34,7 +35,9 @@ fn spelling(word: &[char]) -> String {
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "& 0xF800) >> 8);") || !contains(source, "->rg = (s16)") {
+    if !(contains(source, "& 0xF800) >> 8);") || contains(source, "& 0x7E0) >> 3);"))
+        || !contains(source, "->rg = (s16)")
+    {
         return vec![];
     }
     let Some(part) = view(source, name) else {
@@ -111,12 +114,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         Some(*binding)
     };
     let gate = re_m(&format!(r"^[ \t]*if \({IDENT} != 0x60\) (\{{)"));
-    let red = re_m(&format!(
-        r"^[ \t]*({IDENT}) = \((u16)\) \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"
-    ));
-    let location = re_m(&format!(
-        r"^[ \t]*({IDENT}) = M2C_FIELD\({IDENT}, u8 \*, 3\) \* 0x10;\r?$"
-    ));
+    let normalization = re(
+        r"\bstatic\s+__inline__\s+s16\s+normalizeVertexHalfword\(s32 value\)\s*\{\s*value = \(s32\)\(\(u32\)value << 16\);\s*value >>= 16;\s*return value;\s*\}",
+    );
+    let helper = re(r"\bnormalizeVertexHalfword\b");
+    let calls = re(r"->s\s*=\s*normalizeVertexHalfword\(");
+    // Every use in the candidate must refer to the ordinary s32-argument
+    // helper. Exclude macro expansion and any declaration that could shadow it.
+    let green_enabled = normalization.find_all(&context).len() == 1
+        && helper.find_all(&context).len() == 1
+        && helper.find_all(part.body()).len() == calls.find_all(part.body()).len();
     let mut result = vec![];
     for entry in finditer(&gate, clean, part.opening + 1, part.end) {
         let (opening, from) = span(&entry, 1);
@@ -130,110 +137,149 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         else {
             continue;
         };
-        for seed in finditer(&red, clean, from, end) {
-            let color = group(clean, &seed, 1);
-            let color_name = spelling(color);
-            let color_at = span(&seed, 1);
-
-            let Some(color_binding) = outer(color, "s32", color_at.0, arm.0) else {
-                continue;
-            };
-
-            let pack = re_m(&format!(
-                r"^[ \t]*({IDENT})->rg = \(s16\) \({IDENT} \+ \(\(s32\) \(({color_name}) << 0x10\) >> 8\)\);\r?$"
-            ));
-            let packs = finditer(&pack, clean, span(&seed, 0).1, end);
-            let [read] = packs.as_slice() else { continue };
-            let color_use = span(read, 2);
-            let color_token = re(&format!(r"\b{color_name}\b"));
-            let color_decls = re_m(&format!(r"^[ \t]*(?:s32|u16)[ \t]+({color_name});"));
-            if finditer(&color_token, clean, from, end)
-                .iter()
-                .map(|hit| span(hit, 0))
-                .ne([color_at, color_use])
-                || !independent_arms(
-                    &part,
-                    &ranges,
-                    color,
-                    color_binding,
-                    &color_token,
-                    &color_decls,
-                )
-            {
+        for (family, channel, byte) in [
+            (FAMILY, r"0xF800\) >> 8", 3),
+            (FAMILY, r"0xF800\) >> 8", 0),
+            (FAMILY, r"0xF800\) >> 8", 2),
+            (GREEN, r"0x7E0\) >> 3", 4),
+        ] {
+            let green = family == GREEN;
+            if green && !green_enabled {
                 continue;
             }
+            let decode = re_m(&format!(
+                r"^[ \t]*({IDENT}) = \((u16)\) \(\(u32\) \({IDENT} & {channel}\);\r?$"
+            ));
+            let location = re_m(&format!(
+                r"^[ \t]*({IDENT}) = M2C_FIELD\({IDENT}, u8 \*, {byte}\) \* 0x10;\r?$"
+            ));
+            for seed in finditer(&decode, clean, from, end) {
+                let color = group(clean, &seed, 1);
+                let color_name = spelling(color);
+                let color_at = span(&seed, 1);
 
-            let Some(color_region) = initialized_region(clean, arm, color_at.0, color_use.0) else {
-                continue;
-            };
-            let cursor = spelling(group(clean, read, 1));
-            for load in finditer(&location, clean, span(&seed, 0).1, color_use.0) {
-                let uv = group(clean, &load, 1);
-                let uv_name = spelling(uv);
-                let uv_at = span(&load, 1);
-
-                let Some(uv_binding) = outer(uv, "s16", uv_at.0, arm.0) else {
+                let color_type = if green || byte == 2 { "u16" } else { "s32" };
+                let Some(color_binding) = outer(color, color_type, color_at.0, arm.0) else {
                     continue;
                 };
 
-                let store = re_m(&format!(r"^[ \t]*{cursor}->t = ({uv_name});\r?$"));
-                let stores = finditer(&store, clean, color_use.1, end);
-                let [write] = stores.as_slice() else { continue };
-                let uv_use = span(write, 1);
-                let word = re(&format!(r"\b{uv_name}\b"));
-                let uv_decls = re_m(&format!(r"^[ \t]*s16[ \t]+({uv_name});"));
-                if finditer(&word, clean, from, end)
+                let pack = if green {
+                    re_m(&format!(
+                        r"^[ \t]*({IDENT})->rg = \(s16\) \(({color_name}) \+ \(\(s32\) \({IDENT} << 0x10\) >> 8\)\);\r?$"
+                    ))
+                } else {
+                    re_m(&format!(
+                        r"^[ \t]*({IDENT})->rg = \(s16\) \({IDENT} \+ \(\(s32\) \(({color_name}) << 0x10\) >> 8\)\);\r?$"
+                    ))
+                };
+                let packs = finditer(&pack, clean, span(&seed, 0).1, end);
+                let [read] = packs.as_slice() else { continue };
+                let color_use = span(read, 2);
+                let color_token = re(&format!(r"\b{color_name}\b"));
+                let color_decls = re_m(&format!(r"^[ \t]*(?:s32|u16)[ \t]+({color_name});"));
+                if finditer(&color_token, clean, from, end)
                     .iter()
                     .map(|hit| span(hit, 0))
-                    .ne([uv_at, uv_use])
-                    || !independent_arms(&part, &ranges, uv, uv_binding, &word, &uv_decls)
-                {
-                    continue;
-                }
-
-                let Some(uv_region) = initialized_region(clean, arm, uv_at.0, uv_use.0) else {
-                    continue;
-                };
-                let lifetime = |word: &[char], begin| {
-                    arm_flow(&clean[arm.0..arm.1], word).is_some_and(|(flow, offset)| {
-                        confines_live_range(
-                            &flow,
-                            word,
-                            offset + begin - arm.0,
-                            offset + end - arm.0,
-                        )
-                    })
-                };
-                if !lifetime(color, color_at.0)
-                    || !lifetime(uv, uv_at.0)
-                    || !jumps_stay_in_arm(
-                        clean,
-                        part.opening + 1,
-                        part.end,
-                        &scopes,
-                        &BTreeSet::from([arm]),
-                        arm,
-                        &[color_region, uv_region],
+                    .ne([color_at, color_use])
+                    || !independent_arms(
+                        &part,
+                        &ranges,
+                        color,
+                        color_binding,
+                        &color_token,
+                        &color_decls,
                     )
                 {
                     continue;
                 }
-                // Red is at most 248 and the coordinate is at most 4080.
-                // Either signed binding represents both values exactly.
 
-                let (cast_start, cast_end) = span(&seed, 2);
-                let changes = [
-                    (color_at.0, color_at.1, uv.to_vec()),
-                    (cast_start, cast_end, cs("s16")),
-                    (uv_at.0, uv_at.1, color.to_vec()),
-                    (color_use.0, color_use.1, uv.to_vec()),
-                    (uv_use.0, uv_use.1, color.to_vec()),
-                ];
-                if changes
-                    .iter()
-                    .all(|(a, b, _)| source[*a..*b] == clean[*a..*b])
-                {
-                    result.push((cs(FAMILY), edit(source, &changes)));
+                let Some(color_region) = initialized_region(clean, arm, color_at.0, color_use.0)
+                else {
+                    continue;
+                };
+                let cursor = spelling(group(clean, read, 1));
+                for load in finditer(&location, clean, span(&seed, 0).1, color_use.0) {
+                    let uv = group(clean, &load, 1);
+                    let uv_name = spelling(uv);
+                    let uv_at = span(&load, 1);
+
+                    let Some(uv_binding) = outer(uv, "s16", uv_at.0, arm.0) else {
+                        continue;
+                    };
+
+                    let store = match byte {
+                        0 => re_m(&format!(
+                            r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = ({uv_name});\r?$"
+                        )),
+                        2 => re_m(&format!(r"^[ \t]*{cursor}->s = \(s16\)\s*({uv_name});\r?$")),
+                        3 => re_m(&format!(r"^[ \t]*{cursor}->t = ({uv_name});\r?$")),
+                        _ => re_m(&format!(
+                            r"^[ \t]*{cursor}->s = normalizeVertexHalfword\(({uv_name})\);\r?$"
+                        )),
+                    };
+                    let (start, stop) = if byte == 3 {
+                        (color_use.1, end)
+                    } else {
+                        (span(&load, 0).1, color_use.0)
+                    };
+                    let stores = finditer(&store, clean, start, stop);
+                    let [write] = stores.as_slice() else { continue };
+                    let uv_use = span(write, 1);
+                    let word = re(&format!(r"\b{uv_name}\b"));
+                    let uv_decls = re_m(&format!(r"^[ \t]*s16[ \t]+({uv_name});"));
+                    if finditer(&word, clean, from, end)
+                        .iter()
+                        .map(|hit| span(hit, 0))
+                        .ne([uv_at, uv_use])
+                        || !independent_arms(&part, &ranges, uv, uv_binding, &word, &uv_decls)
+                    {
+                        continue;
+                    }
+
+                    let Some(uv_region) = initialized_region(clean, arm, uv_at.0, uv_use.0) else {
+                        continue;
+                    };
+                    let lifetime = |word: &[char], begin| {
+                        arm_flow(&clean[arm.0..arm.1], word).is_some_and(|(flow, offset)| {
+                            confines_live_range(
+                                &flow,
+                                word,
+                                offset + begin - arm.0,
+                                offset + end - arm.0,
+                            )
+                        })
+                    };
+                    if !lifetime(color, color_at.0)
+                        || !lifetime(uv, uv_at.0)
+                        || !jumps_stay_in_arm(
+                            clean,
+                            part.opening + 1,
+                            part.end,
+                            &scopes,
+                            &BTreeSet::from([arm]),
+                            arm,
+                            &[color_region, uv_region],
+                        )
+                    {
+                        continue;
+                    }
+                    // Decoded color is at most 252 and the coordinate is at most 4080.
+                    // Either binding represents both values exactly.
+
+                    let (cast_start, cast_end) = span(&seed, 2);
+                    let changes = [
+                        (color_at.0, color_at.1, uv.to_vec()),
+                        (cast_start, cast_end, cs("s16")),
+                        (uv_at.0, uv_at.1, color.to_vec()),
+                        (color_use.0, color_use.1, uv.to_vec()),
+                        (uv_use.0, uv_use.1, color.to_vec()),
+                    ];
+                    if changes
+                        .iter()
+                        .all(|(a, b, _)| source[*a..*b] == clean[*a..*b])
+                    {
+                        result.push((cs(family), edit(source, &changes)));
+                    }
                 }
             }
         }
@@ -305,6 +351,49 @@ break;
         assert!(candidate.contains("coordinate << 0x10"));
         assert!(candidate.contains("output->t = red;"));
         assert!(candidate.contains("u16 red;\nred = 0;\noutput->rg = red;"));
+    }
+
+    #[test]
+    fn exchanges_green_and_a_normalized_coordinate() {
+        let helper = "static __inline__ s16 normalizeVertexHalfword(s32 value) {value = (s32)((u32)value << 16); value >>= 16; return value;}";
+        let source = SOURCE
+            .replace("void f", &format!("{helper}\nvoid f"))
+            .replace("s32 red;", "u16 red;")
+            .replace("encoded & 0xF800) >> 8", "encoded & 0x7E0) >> 3")
+            .replace("u8 *, 3", "u8 *, 4")
+            .replace("output->rg = (s16) (green + ((s32) (red << 0x10) >> 8));\noutput++;\noutput->t = coordinate;",
+                     "do {\noutput->s = normalizeVertexHalfword(coordinate);\n} while (0);\noutput->rg = (s16) (red + ((s32) (other << 0x10) >> 8));");
+        let result = propose(&source);
+        assert_eq!(result.len(), 1);
+        assert_eq!(spelling(&result[0].0), GREEN);
+        let candidate = spelling(&result[0].1);
+        assert!(candidate.contains("coordinate = (s16) ((u32) (encoded & 0x7E0) >> 3);"));
+        assert!(candidate.contains("normalizeVertexHalfword(red)"));
+        assert!(candidate.contains("output->rg = (s16) (coordinate +"));
+        assert!(propose(&source.replace(helper, "")).is_empty());
+    }
+
+    #[test]
+    fn exchanges_red_with_earlier_halfword_stores() {
+        let packed = "output->rg = (s16) (green + ((s32) (red << 0x10) >> 8));";
+        for (byte, store) in [
+            ("0", "*(s16 *)((u8 *)output + 8) = coordinate;"),
+            ("2", "output->s = (s16)coordinate;"),
+        ] {
+            let source = SOURCE.replace("u8 *, 3", &format!("u8 *, {byte}")).replace(
+                &format!("{packed}\noutput++;\noutput->t = coordinate;"),
+                &format!("{store}\n{packed}"),
+            );
+            let source = if byte == "2" {
+                source.replace("s32 red;", "u16 red;")
+            } else {
+                source
+            };
+            let result = propose(&source);
+            assert_eq!(result.len(), 1);
+            let candidate = spelling(&result[0].1);
+            assert!(candidate.contains(&store.replace("coordinate", "red")));
+        }
     }
 
     #[test]
