@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
 use super::loaded_byte_repairs::{complex_declarator, declarators};
-use super::narrow_projected_base_shade::independent_arms;
+use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
 use super::narrow_store_repairs::declared;
 use super::paired_case_shade_lifetimes::arms;
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
@@ -223,15 +223,40 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             let Some(uv_region) = initialized_region(clean, arm, uv_refs[0].0, uv_refs[1].0) else {
                 continue;
             };
+            let uses: Vec<_> = finditer(&word, clean, arm.0, arm.1)
+                .iter()
+                .map(|hit| span(hit, 0))
+                .collect();
+            let [first, second, later @ ..] = uses.as_slice() else {
+                continue;
+            };
+            if [*first, *second] != uv_refs {
+                continue;
+            }
+            if let Some(&(reload, _)) = later.first() {
+                // The overlay can keep using this coordinate if it starts a
+                // fresh lifetime after both exchanged base values are dead.
+                let after = uv_region.1.max(shade_region.1);
+                if reload <= after
+                    || !finditer(&coordinate, clean, after, arm.1)
+                        .iter()
+                        .any(|hit| group(clean, hit, 1) == uv && span(hit, 1).0 == reload)
+                {
+                    continue;
+                }
+                let Some((flow, offset)) = arm_flow(arm_text, uv) else {
+                    continue;
+                };
+                if !confines_live_range(&flow, uv, offset + first.0 - arm.0, offset + after - arm.0)
+                {
+                    continue;
+                }
+            }
             if protected(uv)
                 || local.end > arm.0
                 || local.type_(&part) != cs("s16")
                 || declarators(part.body(), uv) != [local.name_span.0 - part.opening - 1]
-                || complex_declarator(arm_text, uv)
-                || finditer(&word, clean, arm.0, arm.1)
-                    .iter()
-                    .map(|m| span(m, 0))
-                    .ne(uv_refs)
+                || complex_declarator(&clean[arm.0..uv_region.1], uv)
                 || !independent_arms(&part, &ranges, uv, local.name_span.0, &word, &declarations)
                 || !jumps_stay_in_arm(
                     clean,
@@ -346,5 +371,23 @@ break;
         ] {
             assert!(propose(&SOURCE.replace(old, new)).is_empty(), "{old}");
         }
+    }
+    #[test]
+    fn exchanges_base_coordinate_with_a_fresh_overlay_decode() {
+        let source = SOURCE.replace("u16 green;\n","{\nu16 green;\n").replace(
+            "output->rg = (s16) (green + highColor);",
+            "output->rg = (s16) (green + highColor);\n}\nif (mode != 0x60) {\ncoordinate = M2C_FIELD(texture, u8 *, 4) * 0x10;\noutput->t = coordinate;\n}",
+        );
+        let found = propose(&source);
+        assert_eq!(found.len(), 1);
+        let rewritten = spelling(&found[0].1);
+        assert!(rewritten.contains("green = M2C_FIELD(texture, u8 *, 4) * 0x10;"));
+        assert!(rewritten
+            .contains("coordinate = M2C_FIELD(texture, u8 *, 4) * 0x10;\noutput->t = coordinate;"));
+        assert!(propose(&source.replace(
+            "if (mode != 0x60) {\ncoordinate =",
+            "if (mode != 0x60) {\nif (mode & 1)\ncoordinate =",
+        ))
+        .is_empty());
     }
 }
