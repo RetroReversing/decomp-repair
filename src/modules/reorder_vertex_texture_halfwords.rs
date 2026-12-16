@@ -3,7 +3,7 @@
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, locals_for, view, Decl, View, IDENT};
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, rstrip, span};
-use super::vertex_texture_scalar_stores::texture_cursors;
+use super::vertex_texture_scalar_stores::{scalar_texture_layout, texture_cursors};
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
 
@@ -115,7 +115,7 @@ fn swap_stores(source: &[char], first: (usize, usize), second: (usize, usize)) -
     ]))
 }
 
-pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Text, Text)> {
+fn named_variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "->s") || !contains(source, "->t") {
         return vec![];
     }
@@ -288,6 +288,49 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
     out
 }
 
+pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let mut out = named_variants(source, function, header);
+    if out.len() == 32 || !contains(source, "*(s16") {
+        return out;
+    }
+    let Some(part) = view(source, function) else { return out };
+    let clean = &part.clean;
+    if !scalar_texture_layout(clean, header, part.opening) {
+        return out;
+    }
+    let header = super::csource::blank(header);
+    let declarations = locals_for(&part);
+    for cursor in texture_cursors(source, clean, &header, part.opening, part.end) {
+        for (offset, other) in [(8, 't'), (10, 's')] {
+            let raw = format!(r"\*\(s16[ \t]*\*\)[ \t]*\(\(u8[ \t]*\*\)[ \t]*{cursor}[ \t]*\+[ \t]*{offset}[ \t]*\)");
+            let named = format!(r"{cursor}[ \t]*->[ \t]*{other}");
+            for (first_store, second_store) in [(&raw, &named), (&named, &raw)] {
+                let pattern = re_m(&format!(concat!(
+                    r"^([ \t]*{first_store}[ \t]*=[ \t]*(?:\(s16\)[ \t]*)?({id});[ \t]*)\r?\n",
+                    r"([ \t]*{second_store}[ \t]*=[ \t]*(?:\(s16\)[ \t]*)?({id});[ \t]*)$"
+                ), first_store=first_store, second_store=second_store, id=IDENT));
+                for hit in finditer(&pattern, clean, part.opening + 1, part.end) {
+                    let (first, second) = (span(&hit, 1), span(&hit, 3));
+                    if !matches!(rstrip(&clean[..first.0]).last(), Some(';' | '{' | '}'))
+                        || source[first.0..first.1] != clean[first.0..first.1]
+                        || source[second.0..second.1] != clean[second.0..second.1]
+                        || [2, 4].into_iter().any(|n| {
+                            let value = group(clean, &hit, n);
+                            address_taken(part.body(), value)
+                                || !available(&part, &declarations, source, &header, value, first.0)
+                        })
+                    {
+                        continue;
+                    }
+                    out.push(swap_stores(source, first, second));
+                    if out.len() == 32 { return out; }
+                }
+            }
+        }
+    }
+    out
+}
+
 pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
     use super::fmt::{list, s, text, tuple};
     let [source, function, header] = args else { return None };
@@ -347,6 +390,27 @@ mod tests {
         ] {
             assert!(variants(&cs(&changed), &cs("f"), &cs(HEADER)).is_empty());
         }
+    }
+
+    #[test]
+    fn swaps_a_raw_coordinate_store_with_the_other_named_coordinate() {
+        let raw = "    *(s16 *)((u8 *)out + 8) = (s16) coordS;";
+        let source = fixture().replace(FIRST, raw);
+        let header = format!("typedef unsigned char u8;\n{HEADER}");
+        let expected = source.replace(&format!("{raw}\n{SECOND}"), &format!("{SECOND}\n{raw}"));
+        assert_eq!(variants(&cs(&source), &cs("f"), &cs(&header)), vec![(cs(FAMILY), cs(&expected))]);
+        assert_eq!(variants(&cs(&expected), &cs("f"), &cs(&header)), vec![(cs(FAMILY), cs(&source))]);
+        for changed in [
+            source.replace("out + 8", "out + 10"),
+            source.replace("out + 8", "out + 6"),
+            source.replace("out + 8", "other + 8"),
+            source.replace("coordS = 7;", "coordS = 7;\n    escape(&coordS);"),
+            source.replace("    *(s16 *)", "    if (coordS)\n    *(s16 *)"),
+        ] {
+            assert!(variants(&cs(&changed), &cs("f"), &cs(&header)).is_empty());
+        }
+        let changed_layout = header.replace("s16 x, y, z;", "s16 x, y, z, w;");
+        assert!(variants(&cs(&source), &cs("f"), &cs(&changed_layout)).is_empty());
     }
 
     const NARROWER: &str = "typedef signed int s32; typedef unsigned int u32;\nstatic __inline__ s16 halfword(s32 v) { v = (s32)((u32)v << 16); v >>= 16; return v; }\n";

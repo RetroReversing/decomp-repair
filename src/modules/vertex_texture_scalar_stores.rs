@@ -191,7 +191,7 @@ fn complete_scalar_pairs(
         .collect()
 }
 
-fn scalar_texture_layout(clean: &[char], header: &[char], start: usize) -> bool {
+pub(super) fn scalar_texture_layout(clean: &[char], header: &[char], start: usize) -> bool {
     let context = [&clean[..start], &['\n'], &blank(header)].concat();
     let macros = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:s16|u16|u8|x|y|z|flag|s|t|rg|ba)\b");
     let arch = cs("mips");
