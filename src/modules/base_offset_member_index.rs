@@ -47,16 +47,16 @@ struct Site {
     index: String,
 }
 
-fn word(c: char) -> bool {
+pub(super) fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-fn text(s: &[char]) -> String {
+pub(super) fn text(s: &[char]) -> String {
     s.iter().collect()
 }
 
 /// The index just past the parenthesis closing the one at `open`.
-fn closing(s: &[char], open: usize) -> Option<usize> {
+pub(super) fn closing(s: &[char], open: usize) -> Option<usize> {
     let mut depth = 0i32;
     for (i, &c) in s.iter().enumerate().skip(open) {
         match c {
@@ -75,7 +75,7 @@ fn closing(s: &[char], open: usize) -> Option<usize> {
 }
 
 /// Positions of `target` at bracket depth 0.
-fn top_level(s: &str, target: char) -> Vec<usize> {
+pub(super) fn top_level(s: &str, target: char) -> Vec<usize> {
     let mut depth = 0i32;
     let mut out = vec![];
     for (i, c) in s.char_indices() {
@@ -100,7 +100,7 @@ fn split_at_each<'a>(s: &'a str, cuts: &[usize]) -> Vec<&'a str> {
     parts
 }
 
-fn squeeze(s: &str) -> String {
+pub(super) fn squeeze(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -112,7 +112,7 @@ fn integer_type(t: &str) -> bool {
 }
 
 /// A type whose values are added to in bytes: a 32-bit integer, or a pointer to bytes or `void`.
-fn byte_addressed(t: &str) -> bool {
+pub(super) fn byte_addressed(t: &str) -> bool {
     let t = squeeze(t);
     if integer_type(&t) {
         return true;
@@ -153,7 +153,7 @@ fn leading_cast(s: &str) -> Option<(String, &str)> {
 }
 
 /// `s` without parentheses around all of it.
-fn unwrap_parens(s: &str) -> &str {
+pub(super) fn unwrap_parens(s: &str) -> &str {
     let mut s = s.trim();
     loop {
         let chars: Vec<char> = s.chars().collect();
@@ -166,7 +166,7 @@ fn unwrap_parens(s: &str) -> &str {
 }
 
 /// The additive leaves of an address, each with the outermost cast it carried. `None` when it is not a plain sum.
-fn leaves(expr: &str, cast: Option<String>, out: &mut Vec<(String, Option<String>)>) -> Option<()> {
+pub(super) fn leaves(expr: &str, cast: Option<String>, out: &mut Vec<(String, Option<String>)>) -> Option<()> {
     let expr = unwrap_parens(expr);
     let plus = top_level(expr, '+');
     if !plus.is_empty() {
@@ -190,7 +190,7 @@ fn leaves(expr: &str, cast: Option<String>, out: &mut Vec<(String, Option<String
     Some(())
 }
 
-fn number(s: &str) -> Option<u64> {
+pub(super) fn number(s: &str) -> Option<u64> {
     let s = s.trim().trim_end_matches(['u', 'U', 'l', 'L']);
     if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
         u64::from_str_radix(hex, 16).ok()
@@ -202,7 +202,7 @@ fn number(s: &str) -> Option<u64> {
 }
 
 /// Whether `s` is one operand without side effects: no binary operator at depth 0, no call other than `M2C_FIELD`.
-fn operand(s: &str) -> bool {
+pub(super) fn operand(s: &str) -> bool {
     let s = s.trim();
     if s.is_empty() || s.contains("++") || s.contains("--") || s.replace("==", "").contains('=') {
         return false;
@@ -259,7 +259,7 @@ fn scaled(leaf: &str, size: u64) -> Option<String> {
 }
 
 /// The declared type of a parameter or local of the function.
-fn declared(function: &str, name: &str) -> Option<String> {
+pub(super) fn declared(function: &str, name: &str) -> Option<String> {
     let chars: Vec<char> = function.chars().collect();
     let n: Vec<char> = name.chars().collect();
     for i in 0..chars.len() {
@@ -290,7 +290,7 @@ fn declared(function: &str, name: &str) -> Option<String> {
     None
 }
 
-fn base_is_bytes(function: &str, base: &str, cast: &Option<String>) -> bool {
+pub(super) fn base_is_bytes(function: &str, base: &str, cast: &Option<String>) -> bool {
     if let Some(kind) = cast {
         return byte_addressed(kind);
     }
