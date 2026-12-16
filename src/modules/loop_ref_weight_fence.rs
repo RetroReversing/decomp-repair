@@ -14,7 +14,8 @@
 //!
 //! Children: local assignment groups and individual assignments, followed by narrow scaled field-store candidates
 //! and groups of RGB565 decodes at the start of a shared shade-scaling phase. The red companion is offered
-//! once the blue decodes already have one-shot scopes.
+//! once the blue decodes already have one-shot scopes. It also groups staged
+//! fixed-point shade products for the complete quads in a shared switch.
 use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
 use super::jutil::{named, named_span};
 use super::pattern_repairs::{contains, finditer, re_m, Edit};
@@ -227,6 +228,65 @@ fn shade_groups(source: &[char], name: &[char], loops: &[(usize, usize)]) -> Vec
     }).take(SHADE_GROUP_LIMIT).collect()
 }
 
+/// Weight a shared scale's products across quad arms, allowing one channel to be outlined.
+fn quad_shade_scale_groups(source: &[char], name: &[char], loops: &[(usize, usize)]) -> Vec<Vec<char>> {
+    if !contains(source, " != 0x1000)") || !contains(source, ") / 4096;") {
+        return vec![];
+    }
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let Some(arms) = switch_arms(clean, part.opening, part.end) else { return vec![] };
+    let text: String = clean.iter().collect();
+    let guard = re_m(&format!(r"^[ \t]*if \((?P<scale>{IDENT}) != 0x1000\) (?P<brace>\{{)"));
+    let product = re_m(&format!(
+        concat!(
+            r"^(?P<indent>[ \t]*)(?P<statement>(?P<temp>{id}) = \(s32\) \((?:\(s16\) )?",
+            r"(?P<channel>{id}) \* (?P<scale>{id})\) / 4096;)(?P<newline>\r?\n)",
+            r"[ \t]*{id} = (?:(?:\(u16\)|\(s16\)|\(u32\)) (?P=temp);|",
+            r"\(\(s16\) (?P=temp) >= 0x100\) \? 0xFF : \(u16\) (?P=temp);)"
+        ),
+        id = IDENT,
+    ));
+    let mut groups = BTreeMap::<(usize, Vec<char>), Vec<(Scope, Vec<Edit>)>>::new();
+    for hit in finditer(&guard, clean, part.opening, part.end) {
+        let open = named_span(&guard, &hit, "brace").unwrap().0;
+        let Some(end) = close(text.as_bytes(), open, b'{', b'}') else { continue };
+        let Some(arm) = arm_at(&arms, open) else { continue };
+        if end > arm.1 || !loops.iter().any(|&(lo, hi)| lo < open && end < hi)
+            || contains(&clean[open..end], "while (0)")
+        {
+            continue;
+        }
+        let scale = named(&guard, clean, &hit, "scale").unwrap();
+        let mut changes = Vec::new();
+        let mut channels = BTreeSet::new();
+        for calc in finditer(&product, clean, open + 1, end - 1) {
+            let capture = |name| named(&product, clean, &calc, name).unwrap();
+            let lo = named_span(&product, &calc, "indent").unwrap().0;
+            let hi = named_span(&product, &calc, "newline").unwrap().1;
+            if capture("scale") != scale || source[lo..hi] != clean[lo..hi] {
+                continue;
+            }
+            channels.insert(capture("channel"));
+            let indent = capture("indent");
+            let statement = capture("statement");
+            let newline = capture("newline");
+            changes.push((lo, hi, [indent, &cs("do {"), newline, indent, statement, newline,
+                indent, &cs("} while (0);"), newline].concat()));
+        }
+        // Four RGB triplets, with at most one output handled by an existing helper.
+        if (11..=12).contains(&changes.len()) && changes.len() == channels.len() {
+            groups.entry((arm.2, scale.to_vec())).or_default().push((arm, changes));
+        }
+    }
+    groups.into_values().filter_map(|sites| {
+        let arms: BTreeSet<_> = sites.iter().map(|(arm, _)| arm.0).collect();
+        (arms.len() >= 2 && arms.len() == sites.len()).then(|| {
+            edit(source, &sites.into_iter().flat_map(|(_, changes)| changes).collect::<Vec<_>>())
+        })
+    }).take(SHADE_GROUP_LIMIT).collect()
+}
+
 /// `(family, child)`: see the module comment.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let text: String = source.iter().collect();
@@ -294,6 +354,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
     }
     out.extend(shade_groups(source, &cs(&name), &loops).into_iter().map(|child| (cs(FAMILY), child)));
+    out.extend(quad_shade_scale_groups(source, &cs(&name), &loops).into_iter().map(|child| (cs(FAMILY), child)));
     out
 }
 
@@ -367,6 +428,41 @@ mod tests {
         ] {
             assert!(!run(&changed).iter().any(|child| child.contains("do {\nblue = (")), "{changed}");
         }
+    }
+
+    #[test]
+    fn weights_inlined_quad_shade_products_and_leaves_triangle_products_alone() {
+        let arm = |case, channels, wrap| {
+            let mut statements = String::new();
+            for lane in 0..channels {
+                let calc = format!("t = (s32) ((s16) color{lane} * scale) / 4096;\n");
+                if wrap {
+                    statements.push_str(&format!("do {{\n{calc}}} while (0);\n"));
+                } else {
+                    statements.push_str(&calc);
+                }
+                statements.push_str("shade = (u16) t;\n");
+            }
+            if channels == 11 {
+                statements.push_str("shade = scale_shade(outlined, scale);\n");
+            }
+            format!("case {case}:\n{{\nif (scale != 0x1000) {{\n{statements}}}\n}}\nbreak;\n")
+        };
+        let function = |arms: &[String]| {
+            format!("void f(void) {{\ndo {{\nswitch (mode) {{\n{}}}\n}} while (more);\n}}", arms.concat())
+        };
+        let source = function(&[arm(1, 12, false), arm(2, 11, false), arm(3, 9, false)]);
+        let expected = function(&[arm(1, 12, true), arm(2, 11, true), arm(3, 9, false)]);
+        let variants = |text: &str| {
+            let input = cs(text);
+            let loops = loop_bodies(text.as_bytes(), 0, text.len());
+            quad_shade_scale_groups(&input, &cs("f"), &loops)
+                .into_iter().map(|candidate| candidate.into_iter().collect::<String>()).collect::<Vec<_>>()
+        };
+        assert_eq!(variants(&source), vec![expected.clone()]);
+        assert!(variants(&expected).is_empty());
+        assert!(variants(&function(&[arm(1, 12, false), arm(2, 9, false)])).is_empty());
+        assert!(variants(&source.replace("scale != 0x1000", "other != 0x1000")).is_empty());
     }
 
     #[test]
