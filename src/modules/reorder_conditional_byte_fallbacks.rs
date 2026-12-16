@@ -56,19 +56,18 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         }
         let writes = finditer(&write, clean, start, end);
-        let [first, second, third, fourth] = writes.as_slice() else { continue };
+        let [first, ..] = writes.as_slice() else { continue };
         let objects: BTreeSet<_> = writes.iter().map(|hit| group(clean, hit, 1)).collect();
         let literal = group(clean, first, 3);
-        if objects.len() != 4 || writes.iter().any(|hit| group(clean, hit, 3) != literal)
+        if writes.len() != 4 || objects.len() != 4 || writes.iter().any(|hit| group(clean, hit, 3) != literal)
             || writes.iter().filter(|hit| hit[4].is_some()).count() != 2
         {
             continue;
         }
-        let scalar_pair = [[first, second], [second, third], [third, fourth]].into_iter()
-            .find(|pair| pair.iter().all(|hit| hit[4].is_none()));
-        let Some([left, right]) = scalar_pair else { continue };
-        if ![left, right].into_iter().all(|hit| {
-            let token = group(clean, hit, 1);
+        let mut scalar_writes = writes.iter().filter(|hit| hit[4].is_none());
+        let (Some(left), Some(right)) = (scalar_writes.next(), scalar_writes.next()) else { continue };
+        let scalars = [group(clean, left, 1), group(clean, right, 1)];
+        if !scalars.into_iter().all(|token| {
             let identifier: String = token.iter().collect();
             // Reject other declaration spellings for either moved destination.
             let declarations = re(&format!(
@@ -90,17 +89,19 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
         let (lo, mid) = span(left, 0);
         let (right_start, hi) = span(right, 0);
-        assert_eq!(mid, right_start);
-        let swapped = source[mid..hi].iter().chain(&source[lo..mid]).copied().collect();
-        candidates.push((cs(FAMILY), edit(source, &[(lo, hi, swapped)])));
-        if lo != span(first, 0).0 || hi != span(third, 0).0 {
+        if mid == right_start {
+            let swapped = source[mid..hi].iter().chain(&source[lo..mid]).copied().collect();
+            candidates.push((cs(FAMILY), edit(source, &[(lo, hi, swapped)])));
+        }
+        if lo != span(first, 0).0 {
             continue;
         }
+        let Some(member) = writes.iter().take(3).find(|hit| hit[4].is_some()) else { continue };
         if let Some(child) = bounded_counter(
             source, &function, &header, &context, &macros,
-            (span(first, 0).0, span(third, 0).0, span(third, 0).1),
-            [group(clean, left, 1), group(clean, right, 1)],
-            (group(clean, third, 1), group(clean, third, 2)),
+            (lo, span(member, 0).0, span(member, 0).1),
+            scalars,
+            (group(clean, member, 1), group(clean, member, 2)),
         ) {
             candidates.push((cs(BOUNDED_COUNTER), child));
         }
@@ -185,13 +186,25 @@ fn bounded_counter(
         r"(?:[ \t]*{id} = [^;#{{}}\r\n]+;[ \t]*\r?\n){{0,2}}",
         r"[ \t]*do (\{{)"
     ), id = IDENT, num = NUMBER));
-    for site in finditer(&seed_pattern, clean, part.opening + 1, start) {
-        let (begin, finish) = span(&site, 0);
-        let guard = span(&site, 3).0;
-        let opening = span(&site, 4).0;
-        let seed = group(clean, &site, 1);
-        let counter = group(clean, &site, 2);
-        if source[begin..finish] != clean[begin..finish] || seed == counter
+    let direct_pattern = re_m(&format!(concat!(
+        r"^[ \t]*({id}) = \(u32\)\(M2C_FIELD\({id}, s16 \*, {num}\)\);[ \t]*\r?\n",
+        r"(?:[ \t]*{id} (?:=|\+=) [^;#{{}}\r\n]+;[ \t]*\r?\n){{0,3}}",
+        r"[ \t]*if \(\1 > 0\) (\{{)[ \t]*\r?\n",
+        r"(?:[ \t]*{id} = [^;#{{}}\r\n]+;[ \t]*\r?\n){{0,2}}",
+        r"[ \t]*do (\{{)"
+    ), id = IDENT, num = NUMBER));
+    let separate = finditer(&seed_pattern, clean, part.opening + 1, start);
+    let direct = finditer(&direct_pattern, clean, part.opening + 1, start);
+    for (site, separate) in separate.iter().map(|site| (site, true))
+        .chain(direct.iter().map(|site| (site, false)))
+    {
+        let (begin, finish) = span(site, 0);
+        let counter_group = if separate { 2 } else { 1 };
+        let guard = span(site, counter_group + 1).0;
+        let opening = span(site, counter_group + 2).0;
+        let seed = group(clean, site, 1);
+        let counter = group(clean, site, counter_group);
+        if source[begin..finish] != clean[begin..finish] || separate && seed == counter
             || [seed, counter].iter().any(|id| {
                 macro_mentions(id) || address_taken(part.body(), id)
                     || declared(part, id, begin, header) != Some((cs("s32"), vec![]))
@@ -206,25 +219,31 @@ fn bounded_counter(
         }
         let whole = &clean[begin..loop_end];
         let word = |id: &[char]| re(&format!(r"\b{}\b", spell(id)));
-        // Seed has only the load, copy and entry test. The loop counter has
-        // only the initial copy and the two occurrences in the latch.
-        if word(seed).find_all(whole).len() != 3 || word(counter).find_all(whole).len() != 3
+        // The counter is initialized and decremented exactly once. The
+        // positive guard tests the original load or the counter itself.
+        if separate && word(seed).find_all(whole).len() != 3
+            || word(counter).find_all(whole).len() != if separate { 3 } else { 4 }
             || re(r"\bcontinue\b").search(&clean[opening..loop_end], 0).is_some()
         {
             continue;
         }
         let latch = re_m(&format!(concat!(
             r"^[ \t]*({id}) = {count} - 1;[ \t]*\r?\n",
+            r"(?:[ \t]*({id}) \+= {num};[ \t]*\r?\n)?",
             r"[ \t]*{count} = \1;[ \t]*\r?\n",
             r"[ \t]*(\}}) while \(((?:\(s16\) )?)\1 > 0\);"
-        ), id = IDENT, count = spell(counter)));
+        ), id = IDENT, num = NUMBER, count = spell(counter)));
         let hits = finditer(&latch, clean, stop, guard_end);
         let [latch_site] = hits.as_slice() else { continue };
         let (latch_at, latch_end) = span(latch_site, 0);
-        let (cast, uncast) = span(latch_site, 3);
+        let (cast, uncast) = span(latch_site, 4);
         let temp = group(clean, latch_site, 1);
         if cast == uncast || source[latch_at..latch_end] != clean[latch_at..latch_end]
-            || span(latch_site, 2).1 != loop_end
+            || span(latch_site, 3).1 != loop_end
+            || latch_site[4].is_some() && {
+                let advance = group(clean, latch_site, 2);
+                advance == temp || advance == counter || macro_mentions(advance)
+            }
             || macro_mentions(temp) || address_taken(part.body(), temp)
             || declared(part, temp, latch_at, header) != Some((cs("s32"), vec![]))
         {
@@ -304,6 +323,26 @@ mod tests {
         let expected = GUARDED_LOOP.replace("a = 176;\nb = 176;\nc.value = 176;","c.value = 176;\na = 176;\nb = 176;")
             .replace("(s16) remaining > 0", "remaining > 0");
         assert!(run(GUARDED_LOOP, LOOP_TYPES).contains(&(cs(BOUNDED_COUNTER), cs(&expected))));
+    }
+
+    #[test]
+    fn handles_a_direct_count_guard_and_an_interleaved_address_step() {
+        let input = GUARDED_LOOP
+            .replace("seed = M2C_FIELD(face, s16 *, 2);\nface += 4;\ncount = (u32) seed;",
+                     "count = (u32)(M2C_FIELD(face, s16 *, 2));\nface += 4;")
+            .replace("if (seed > 0)", "if (count > 0)")
+            .replace("b = 176;\nc.value = 176;", "c.value = 176;\nb = 176;")
+            .replace("count = remaining;", "face += 12;\ncount = remaining;");
+        let expected = input.replace("a = 176;\nc.value = 176;", "c.value = 176;\na = 176;")
+            .replace("(s16) remaining > 0", "remaining > 0");
+        assert_eq!(run(&input, LOOP_TYPES), vec![(cs(BOUNDED_COUNTER), cs(&expected))]);
+        for invalid in [
+            input.replace("face += 12;", "remaining += 12;"),
+            input.replace("face += 4;", "count += 4;"),
+            input.replace("if (count > 0)", "if (depth > 0)"),
+        ] {
+            assert!(run(&invalid, LOOP_TYPES).is_empty());
+        }
     }
 
     #[test]
