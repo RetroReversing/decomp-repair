@@ -13,11 +13,12 @@ use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
 const FAMILY: &str = "split_scaled_halfword_commit";
+const FULL_WIDTH: &str = "split_full_width_scaled_halfword_commit";
 const EXPAND: &str = "expand_scaled_halfword_clamp";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXPAND],
+    families: &[FAMILY, EXPAND, FULL_WIDTH],
     needs: &["source", "name", "header"],
     order: 134,
     lanes: &["beam", "local"],
@@ -49,12 +50,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         r"[ \t]*({id}) = \(s32\) \(\(s16\) {id} \* {id}\) / 4096;[ \t]*\r?\n",
         r"\1\}} while \(0\);[ \t]*(\r?\n)",
         r"(\1({id}) = \(u16\) \2;[ \t]*\r?\n)",
-        r"(\1if \(\(s16\) \2 >= (?:0x100|256)\) \{{[ \t]*\r?\n",
+        r"(\1if \((?:\(s16\) )?\2 >= (?:0x100|256)\) \{{[ \t]*\r?\n",
         r"([ \t]*)\5 = (?:0xFF|255);[ \t]*\r?\n)",
         r"\1\}}(?=[ \t]*\r?\n)(?!\s*else\b)"
     ), id = IDENT));
     let sites = finditer(&pattern, clean, part.opening + 1, part.end);
     let mut output = expand_helpers(source, &part, &header, &macros);
+    let mut full_width = Vec::new();
     for hit in sites {
         let (begin, end) = span(&hit, 0);
         let (edit_start, _) = span(&hit, 4);
@@ -81,8 +83,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let replacement = [
             clamp, indent, &cs("} else {"), newline, inner_indent, assignment, indent, &['}'],
         ].concat();
-        output.push((cs(FAMILY), edit(source, &[(edit_start, end, replacement)])));
+        let child = edit(source, &[(edit_start, end, replacement)]);
+        if contains(clamp, "if ((s16) ") {
+            output.push((cs(FAMILY), child));
+        } else {
+            full_width.push((cs(FULL_WIDTH), child));
+        }
     }
+    output.extend(full_width);
     output
 }
 
@@ -197,6 +205,19 @@ mod tests {
             "    if ((s16) value >= 0x100) {\n        green = 0xFF;\n    } else {\n        green = (u16) value;\n    }",
         );
         assert_eq!(run(INPUT), vec![(cs(FAMILY), cs(&output))]);
+    }
+
+    #[test]
+    fn preserves_the_full_width_quotient_in_the_branch() {
+        let input = INPUT.replace("if ((s16) value", "if (value");
+        let expected = input.replace(
+            "    green = (u16) value;\n    if (value >= 0x100) {\n        green = 0xFF;\n    }",
+            "    if (value >= 0x100) {\n        green = 0xFF;\n    } else {\n        green = (u16) value;\n    }",
+        );
+        assert_eq!(run(&input), [(cs(FULL_WIDTH), cs(&expected))]);
+        assert!(run(&input.replace("u16 green;", "volatile u16 green;")).is_empty());
+        assert!(run(&input.replace("consume(green)", "consume(&green)")).is_empty());
+        assert!(run(&input.replace("s32 value;", "u16 value;")).is_empty());
     }
 
     fn helper_input() -> String {
