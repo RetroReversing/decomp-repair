@@ -2,19 +2,25 @@
 use std::collections::BTreeSet;
 
 use super::integer_abi::scalar;
-use super::integer_repair_support::{address_taken, edit, view, IDENT};
+use super::integer_repair_support::{
+    address_taken, edit, locals_for, macro_argument_mentions, view, View, IDENT,
+};
+use super::narrow_projected_base_shade::{arm_flow, independent_arms};
+use super::paired_case_shade_lifetimes::arms;
+use super::reuse_disjoint_color_scalar::{arm_at, switch_arms};
 use super::narrow_store_repairs::declared;
-use super::pattern_repairs::{contains, finditer, group, re, re_m, rstrip, span};
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, rstrip, span};
 use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
 const ADVANCE_GREEN: &str = "advance_rgb565_green_before_blue_copy";
 const DEFER_GREEN: &str = "defer_staged_rgb565_green_commit";
 const FAMILY: &str = "delay_rgb565_green_commit_past_blue";
+const FUSE_GREEN: &str = "fuse_staged_rgb565_green_at_decode";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, ADVANCE_GREEN, DEFER_GREEN],
+    families: &[FAMILY, ADVANCE_GREEN, DEFER_GREEN, FUSE_GREEN],
     needs: &["source", "name", "header"],
     order: 137,
     lanes: &["beam", "local"],
@@ -115,7 +121,111 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    result.extend(fuse_early_green(source, &part, &context, &macros));
     result
+}
+
+fn fuse_early_green(
+    source: &[char],
+    part: &View,
+    context: &[char],
+    macros: &BTreeSet<Text>,
+) -> Vec<(Text, Text)> {
+    let clean = &part.clean;
+    let staged = re_m(&format!(concat!(
+        r"^([ \t]*)({id}) = (\(u32\) \(({id}) & 0x7E0\) >> 3);(\r?\n)",
+        r"\1({id}) = \(\4 & 0x1F\) \* 8;\r?\n",
+        r"\1do \{{\r?\n[ \t]*({id}) = \(u32\) \(({id}) & 0xF800\) >> 8;\r?\n",
+        r"\1\}} while \(0\);\r?\n",
+        r"\1({id}) = \(u16\) \(\(u32\) \(\8 & 0x7E0\) >> 3\);\r?\n",
+        r"\1do \{{\r?\n[ \t]*({id}) = \(\8 & 0x1F\) \* 8;\r?\n",
+        r"\1\}} while \(0\);\r?\n",
+        r"(\1({id}) = \(u16\) \2;\r?\n)",
+        r"(?=\1if \({id} != 0x1000\) \{{)",
+    ), id = IDENT));
+    let hits = finditer(&staged, clean, part.opening + 1, part.end);
+    let arch = cs("mips");
+    if hits.is_empty()
+        || scalar(&cs("s16"), context, Some(&arch), &[]) != Some((16, true))
+        || re(r"\btypedef\b[^;{}]*\b(?:const|volatile|_Atomic)\b[^;{}]*\b(?:s16|u16|u32)\s*;")
+            .search(context, 0).is_some()
+        || re_m(r"^[ 	]*#|\btypedef\b").search(part.body(), 0).is_some()
+    {
+        return vec![];
+    }
+    let definitions = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
+    let control = re(r"\b(?:goto|break|continue|return|case|default|setjmp|longjmp|asm|__asm__?)\b");
+    let definitions = definitions.find_all(context);
+    if definitions.iter().any(|hit| control.search(group(context, hit, 0), 0).is_some()) {
+        return vec![];
+    }
+    let Some(scopes) = switch_arms(clean, part.opening, part.end) else { return vec![] };
+    let declarations = locals_for(part);
+    let names = re(IDENT);
+    let mut children = vec![];
+    for hit in hits {
+        let (start, end) = span(&hit, 0);
+        let raw = group(clean, &hit, 2);
+        let output = group(clean, &hit, 12);
+        let raw_word: String = raw.iter().collect();
+        let output_word: String = output.iter().collect();
+        let protected = re(&format!(r"\b(?:{raw_word}|{output_word})\b"));
+        let values: BTreeSet<_> = [2, 4, 6, 7, 8, 9, 10, 12].into_iter()
+            .map(|i| group(clean, &hit, i)).collect();
+        if values.len() != 8
+            || !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+            || source[start..end] != clean[start..end]
+            || names.find_all(&clean[start..end]).iter()
+                .any(|word| macros.contains(group(&clean[start..end], word, 0)))
+            || definitions.iter().any(|def| protected.search(group(context, def, 0), 0).is_some())
+            || macro_argument_mentions(context, part.body(), &protected)
+            || values.iter().any(|word| address_taken(part.body(), word))
+            || [(raw, "u32"), (output, "u16")].iter().any(|(word, ty)| {
+                !declared(part, word, start, context).is_some_and(|(actual, stars)| {
+                    actual == cs(ty) && stars.is_empty()
+                })
+            })
+        {
+            continue;
+        }
+        let mut raw_declarations = declarations.iter().filter(|decl| decl.name(part) == raw);
+        let Some(decl) = raw_declarations.next() else { continue };
+        if raw_declarations.next().is_some() {
+            continue;
+        }
+        let Some(arm) = arm_at(&scopes, start) else { continue };
+        let Some(switch_end) = close(clean, arm.2, '{', '}') else { continue };
+        let Some(ranges) = arms(clean, arm.2, switch_end) else { continue };
+        let word = re(&format!(r"\b{raw_word}\b"));
+        let bindings = re(&format!(
+            r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{raw_word}\b[ \t]*(?=[,;=)\[])"
+        ));
+        if !independent_arms(part, &ranges, raw, decl.name_span.0, &word, &bindings) {
+            continue;
+        }
+        let Some((flow, offset)) = arm_flow(&clean[arm.0..arm.1], raw) else { continue };
+        // Other arms can assign the staging local independently. This value
+        // must be dead after the copy on every path in the selected arm.
+        let (copy_start, copy_end) = span(&hit, 11);
+        let Some(copy) = flow.at(offset + span(&hit, 12).0 - arm.0) else { continue };
+        if !copy.uses.contains(raw)
+            || copy.successors.iter().any(|&next| flow.nodes[next].live.contains(raw))
+        {
+            continue;
+        }
+        let line_end = span(&hit, 5).1;
+        let replacement = [
+            group(clean, &hit, 1), output, &cs(" = (u16) ("),
+            group(clean, &hit, 3), &cs(");"), group(clean, &hit, 5),
+        ].concat();
+        children.push((cs(FUSE_GREEN), edit(source, &[
+            (start, line_end, replacement), (copy_start, copy_end, vec![]),
+        ])));
+        if children.len() == 12 {
+            break;
+        }
+    }
+    children
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -133,6 +243,40 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fuses_the_green_commit_at_a_dead_staging_value() {
+        let header = cs("typedef unsigned short u16; typedef short s16; typedef unsigned int u32;");
+        let input = concat!(
+            "u32 f(int mode, u16 packed, u16 neighbor, int scale) {\n",
+            "u32 raw;\nu16 green;\nu16 blue;\nu16 nextRed;\nu16 nextGreen;\ns16 nextBlue;\nu32 result;\n",
+            "switch (mode) {\ncase 1:\n{\n",
+            "raw = (u32) (packed & 0x7E0) >> 3;\n",
+            "blue = (packed & 0x1F) * 8;\n",
+            "do {\nnextRed = (u32) (neighbor & 0xF800) >> 8;\n} while (0);\n",
+            "nextGreen = (u16) ((u32) (neighbor & 0x7E0) >> 3);\n",
+            "do {\nnextBlue = (neighbor & 0x1F) * 8;\n} while (0);\n",
+            "green = (u16) raw;\n",
+            "if (scale != 0x1000) {\ngreen *= scale;\n}\n",
+            "result = green + blue + nextRed + nextGreen + nextBlue;\n}\nbreak;\n",
+            "default:\nraw = 0;\nresult = raw;\nbreak;\n}\nreturn result;\n}\n",
+        );
+        let proposed = |code: &str| variants(&cs(code), &cs("f"), &header)
+            .into_iter().filter(|(family, _)| *family == cs(FUSE_GREEN)).collect::<Vec<_>>();
+        let expected = input.replace("raw = (u32) (packed & 0x7E0) >> 3;",
+                                     "green = (u16) ((u32) (packed & 0x7E0) >> 3);")
+                            .replace("green = (u16) raw;\n", "");
+        assert_eq!(proposed(input), vec![(cs(FUSE_GREEN), cs(&expected))]);
+        for invalid in [
+            input.replace("result = green + blue", "result = raw + green + blue"),
+            input.replace("u16 green;", "volatile u16 green;"),
+            input.replace("result = green + blue", "observe(&green);\nresult = green + blue"),
+            input.replace("nextGreen = (u16)", "raw = (u16)"),
+            input.replace("if (scale", "after_copy:\nif (scale"),
+        ] {
+            assert!(proposed(&invalid).is_empty(), "{invalid}");
+        }
+    }
 
     #[test]
     fn commits_the_green_before_the_blue_decode_and_its_copy() {
