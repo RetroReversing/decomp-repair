@@ -110,7 +110,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         locals.push((ty.trim().to_string(), n.trim().to_string()));
         at = end;
     }
-    let decl_end = at;
+    // A body on one line (`{ return 0; }`) has its first newline after the closing brace: `at` is then past
+    // body_end, and `text[from..body_end]` panicked (a crash report: "byte range starts at 888 but ends at 886").
+    let decl_end = at.min(body_end);
     let mut out = vec![];
     let mut from = decl_end;
     while let Some(p) = text[from..body_end].find("if (") {
@@ -175,6 +177,12 @@ mod tests {
         let out = one(src);
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("        temp_v0 = *(s32 *)(T + s0 + 0x6EEC);\n        if (temp_v0 == *(s32 *)(arg0 + 0xD8) && g() == 4) {\n"));
+    }
+
+    #[test]
+    fn a_body_on_one_line_is_left_alone() {
+        assert!(one("s32 f(u8 *p) { return *(s32 *)(p + 4) == 2; }\ns32 g(void) {\n    s32 v;\n}\n").is_empty());
+        assert!(one("s32 f(u8 *p) { s32 v; if (*(s32 *)(p + 4) == 2) { return 1; } return 0; }\n").is_empty());
     }
 
     #[test]
