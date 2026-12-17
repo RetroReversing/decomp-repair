@@ -11,11 +11,13 @@ use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "capture_next_vertex_input";
+const RAW_DEPTH: &str = "capture_native_depth_before_negation";
+const RAW_BLUE: &str = "capture_native_blue_before_packing";
 const STAGE_BLUE: &str = "stage_native_blue_before_screen_capture";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, STAGE_BLUE],
+    families: &[FAMILY, STAGE_BLUE, RAW_BLUE, RAW_DEPTH],
     needs: &["source", "name", "header"],
     order: 126,
     lanes: &["beam", "local"],
@@ -126,6 +128,133 @@ fn stage_blue_before_capture(
     }).take(8).collect()
 }
 
+// Keep the same halfword read at the capture and shift its bits at the
+// eventual store. The staged word must have no other consumers.
+fn capture_raw_blue(
+    source: &[char],
+    part: &View,
+    context: &[char],
+    cursor: &str,
+    macro_named: impl Fn(&[char]) -> bool,
+) -> Vec<(Vec<char>, Vec<char>)> {
+    let clean = &part.clean;
+    let pattern = re_m(&format!(concat!(
+        r"^[ \t]*({id}) = (\(\(s32\) \(({id}) << 0x10\) >> 8\));\r?\n",
+        r"[ \t]*{id} = {id};\r?\n[ \t]*\{{\r?\n",
+        r"[ \t]*s32 {id} = \(\(s32\) \({id} << 0x10\) >> 8\);\r?\n",
+        r"[ \t]*{cursor}->rg = \(s16\) \({id} \+ {id}\);\r?\n[ \t]*\}}\r?\n",
+        r"[ \t]*{cursor}->ba = \(s16\) \((\1) \+ {id}(?:\.{id})?\);"
+    ), cursor=cursor, id=IDENT));
+    let locals = locals_for(part);
+    let words = re(IDENT);
+    finditer(&pattern, clean, part.opening + 1, part.end).iter().filter_map(|site| {
+        let (start, stop) = span(site, 0);
+        let holder = group(clean, site, 1);
+        let color = group(clean, site, 3);
+        let declaration = locals.iter().find(|d| d.name(part) == holder)?;
+        let holder_text: String = holder.iter().collect();
+        let names = re(&format!(r"\b(?:{holder_text}|{})\b", color.iter().collect::<String>()));
+        let uses = re(&format!(r"\b{holder_text}\b"));
+        let references = finditer(&uses, clean, part.opening + 1, part.end);
+        if declaration.type_(part) != cs("s32")
+            || !local_depth(part, start, holder)
+            || references.len() != 3
+            || source[start..stop] != clean[start..stop]
+            || words.find_all(&clean[start..stop]).iter()
+                .any(|word| macro_named(group(&clean[start..stop], word, 0)))
+            || names.search(context, 0).is_some()
+            || macro_argument_mentions(context, part.body(), &names)
+            || !super::stage_repeated_vertex_depth_stores::independent_payload_scalar(part, color, start)
+            || !locals.iter().any(|d| d.name(part) == color
+                && matches!(d.type_(part), ['s' | 'u', '1', '6']))
+            || macro_named(&cs("u32"))
+            || scalar(&cs("u32"), context, Some(&cs("mips")), &[]) != Some((32, false))
+        {
+            return None;
+        }
+        let (a, b) = span(site, 2);
+        let (c, d) = span(site, 4);
+        let edits = [
+            (a, b, cs(&format!("(u16) {}", color.iter().collect::<String>()))),
+            (c, d, cs(&format!("((s32) ((u32) {holder_text} << 0x10) >> 8)"))),
+        ];
+        Some((cs(RAW_BLUE), edit(source, &edits)))
+    }).take(8).collect()
+}
+
+fn capture_raw_depth(
+    source: &[char],
+    part: &View,
+    context: &[char],
+    cursor: &str,
+    macro_named: impl Fn(&[char]) -> bool,
+) -> Vec<(Vec<char>, Vec<char>)> {
+    use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
+    use super::reuse_disjoint_color_scalar::{arm_at, switch_arms};
+    let clean = &part.clean;
+    let pattern = re_m(&format!(concat!(
+        r"^[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+        r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \1->y;\r?\n",
+        r"[ \t]*({id}) = \(s16\) (-\(s32\) )\(u16\) \1->z;\r?\n",
+        r"[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = \(s16\) {id};\r?\n",
+        r"[ \t]*{cursor}->t = \(s16\) {id};\r?\n",
+        r"(?:[ \t]*\{{\r?\n[ \t]*s32 {id} = [^;{{}}\r\n]+;\r?\n",
+        r"[ \t]*{cursor}->(?:rg|ba) = \(s16\) [^;{{}}\r\n]+;\r?\n[ \t]*\}}\r?\n){{2}}",
+        r"[ \t]*{cursor}->z = \(s16\) (\((\2)\));\r?\n",
+        r"[ \t]*{cursor}\+\+;"
+    ), cursor=cursor, id=IDENT));
+    let sites = finditer(&pattern, clean, part.opening + 1, part.end);
+    if sites.is_empty() {
+        return vec![];
+    }
+    let Some(arms) = switch_arms(clean, part.opening, part.end) else { return vec![] };
+    let locals = locals_for(part);
+    let words = re(IDENT);
+    sites.iter().filter_map(|site| {
+        let (start, stop) = span(site, 0);
+        let name = group(clean, site, 2);
+        let text: String = name.iter().collect();
+        let token = re(&format!(r"\b{text}\b"));
+        let decl = locals.iter().find(|d| d.name(part) == name && d.type_(part) == cs("s16"))?;
+        let writes = span(site, 2);
+        let read = span(site, 5);
+        let primary = arm_at(&arms, start)?;
+        let switch_end = super::pattern_repairs::close(clean, primary.2, '{', '}')?;
+        let ranges = super::paired_case_shade_lifetimes::arms(clean, primary.2, switch_end)?;
+        let &(lo, hi) = ranges.iter().find(|&&(lo, hi)| lo <= start && stop <= hi)?;
+        let declaration_pattern = re(&format!(
+            r"\b{IDENT}(?:[ \t]+|\s*\*+\s*){text}\b[ \t]*(?=[,;=)\[])"
+        ));
+        let refs: Vec<_> = finditer(&token, clean, start, stop).iter().map(|hit| span(hit, 0)).collect();
+        if refs != [writes, read]
+            || source[start..stop] != clean[start..stop]
+            || words.find_all(&clean[start..stop]).iter()
+                .any(|word| macro_named(group(&clean[start..stop], word, 0)))
+            || token.search(context, 0).is_some()
+            || macro_argument_mentions(context, part.body(), &token)
+            || !independent_arms(part, &ranges, name, decl.name_span.0, &token, &declaration_pattern)
+        {
+            return None;
+        }
+        let (flow, offset) = arm_flow(&clean[lo..hi], name)?;
+        let write_line = clean[..writes.0].iter().rposition(|&c| c == '\n')? + 1;
+        let read_end = clean[read.1..stop].iter().position(|&c| c == ';')? + read.1 + 1;
+        if !confines_live_range(
+            &flow, name, offset + write_line - lo, offset + read_end - lo,
+        ) {
+            return None;
+        }
+        // Truncation and negation commute modulo a halfword. Keep the
+        // screen read and the vertex store at their original positions.
+        let (a, b) = span(site, 3);
+        let (c, d) = span(site, 4);
+        Some((cs(RAW_DEPTH), edit(source, &[
+            (a, b, vec![]),
+            (c, d, cs(&format!("-(s32) (u16) {text}"))),
+        ])))
+    }).take(8).collect()
+}
+
 pub fn variants(
     source: &[char],
     function: &[char],
@@ -170,6 +299,8 @@ pub fn variants(
 
     for cursor in texture_cursors(source, clean, &header, part.opening, part.end) {
         staged_blue.extend(stage_blue_before_capture(source, &part, &context, &cursor, macro_named));
+        staged_blue.extend(capture_raw_blue(source, &part, &context, &cursor, macro_named));
+        staged_blue.extend(capture_raw_depth(source, &part, &context, &cursor, macro_named));
         projected.extend(projected_pairs(source, &part, &context, &cursor, &local, macro_named));
         let tex = format!(r"[ \t]*{cursor}->[st] = (?:\(s16\) )?{IDENT};\r?\n");
         let color = format!(
@@ -507,6 +638,104 @@ out++;
         }
         let macro_header = format!("{HEADER}\n#define currentBlue blue\n");
         assert!(stage(source, &macro_header).is_empty());
+    }
+
+    #[test]
+    fn defers_packing_a_private_blue_capture() {
+        let source = r#"void f(void) {
+s32 depth;
+u16 blue;
+s16 red, green, alpha;
+{
+Screen *next;
+s32 captured;
+depth = -(s32) (u16) a->z;
+captured = ((s32) (blue << 0x10) >> 8);
+next = b;
+{
+s32 high = ((s32) (red << 0x10) >> 8);
+out->rg = (s16) (high + green);
+}
+out->ba = (s16) (captured + alpha);
+out->z = (s16) (depth);
+out++;
+}
+}
+"#;
+        let header = format!("{HEADER}typedef unsigned int u32;\n");
+        let expected = source
+            .replace("captured = ((s32) (blue << 0x10) >> 8);", "captured = (u16) blue;")
+            .replace("captured + alpha", "((s32) ((u32) captured << 0x10) >> 8) + alpha");
+        let select = |s: &str, h: &str| {
+            variants(&cs(s), &cs("f"), &cs(h)).into_iter()
+                .filter(|(family, _)| *family == cs(RAW_BLUE))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(select(source, &header), [(cs(RAW_BLUE), cs(&expected))]);
+        for invalid in [
+            source.replace("u16 blue;", "volatile u16 blue;"),
+            source.replace("out++;", "observe(captured);\nout++;"),
+            source.replace("out++;", "observe(&captured);\nout++;"),
+        ] {
+            assert!(select(&invalid, &header).is_empty(), "{invalid}");
+        }
+        let macros = format!("{header}#define OBSERVE(x) observe(&(x))\n");
+        assert!(select(&source.replace("out++;", "OBSERVE(blue);\nout++;"), &macros).is_empty());
+    }
+
+    #[test]
+    fn defers_native_depth_negation_until_its_only_use() {
+        let source = r#"void f(int mode) {
+s16 depth;
+switch (mode) {
+case 0:
+{
+*(s16 *)out = (u16) (u16) a->x;
+out->y = (s16) -(s16) (u16) a->y;
+depth = (s16) -(s32) (u16) a->z;
+*(s16 *)((u8 *)out + 8) = (s16) s;
+out->t = (s16) t;
+{
+s32 high = ((s32) (red << 0x10) >> 8);
+out->rg = (s16) (high + green);
+}
+{
+s32 high = ((s32) (blue << 0x10) >> 8);
+out->ba = (s16) (high + alpha);
+}
+out->z = (s16) (depth);
+out++;
+}
+break;
+case 1:
+{
+depth = b->z;
+out->z = depth;
+}
+break;
+}
+}
+"#;
+        let header = format!("{HEADER}typedef unsigned char u8;\n");
+        let expected = source
+            .replace("depth = (s16) -(s32) (u16) a->z;", "depth = (s16) (u16) a->z;")
+            .replace("out->z = (s16) (depth);", "out->z = (s16) -(s32) (u16) depth;");
+        let select = |s: &str| {
+            variants(&cs(s), &cs("f"), &cs(&header)).into_iter()
+                .filter(|(family, _)| *family == cs(RAW_DEPTH))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(select(source), [(cs(RAW_DEPTH), cs(&expected))]);
+        for invalid in [
+            source.replace("s16 depth;", "volatile s16 depth;"),
+            source.replace("out++;", "out++;\nobserve(depth);"),
+            source.replace("out++;", "out++;\nobserve(&depth);"),
+            source.replace("depth = b->z;\n", ""),
+            source.replace("out->z = (s16) (depth);", "entry:\nout->z = (s16) (depth);")
+                .replace("depth = b->z;", "goto entry;"),
+        ] {
+            assert!(select(&invalid).is_empty(), "{invalid}");
+        }
     }
 
     #[test]
