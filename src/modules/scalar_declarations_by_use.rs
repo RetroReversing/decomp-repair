@@ -1,15 +1,16 @@
 //! Order scalar declarations by first use, group simple byte records beside halfwords, and group named spill slots.
 use super::integer_repair_support::{edit, view, IDENT};
-use super::pattern_repairs::{finditer, group, re, re_m, span, Edit};
+use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "scalar_declarations_by_use";
+const SHARED_BLUE_ORDER: &str = "place_shared_blue_after_color_input";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, SHARED_BLUE_ORDER],
     needs: &["source", "name", "header"],
     order: 157,
     lanes: &["beam", "local"],
@@ -93,6 +94,65 @@ fn narrow_spill_runs(
         }
     }
     result
+}
+
+// All positions lie in the already parsed, initializer-free declaration
+// prefix. Try the shared halfword immediately after a later packed shade.
+fn shared_blue_order(
+    source: &[char], clean: &[char], body_start: usize, end: usize,
+    context: &[char], declarations: &[Declaration],
+) -> Vec<Text> {
+    if !contains(&clean[body_start..end], "writeSecondNativePayload")
+        || contains(&clean[body_start..end], "#")
+        || ["__LINE__", "__COUNTER__"].iter().any(|word| contains(context, word))
+        || re_m(r"^[ \t]*#[ \t]*(?:include|undef)\b").search(context, 0).is_some()
+    {
+        return vec![];
+    }
+    let projected = re_m(&format!(
+        r"^[ \t]*({IDENT}) = M2C_FIELD\({IDENT}, u8 \*, 5\) \* 0x10;\r?$"
+    ));
+    let native = re_m(&format!(
+        r"^[ \t]*({IDENT}) = \({IDENT} & 0x1F\) \* 8;\r?$"
+    ));
+    let payload = re_m(&format!(
+        r"^[ \t]*writeSecondNativePayload\(&({id})->ba, &\1->rg, ({id}), ",
+        id=IDENT,
+    ));
+    let packed_inputs = re_m(&format!(
+        concat!(
+            r"^[ \t]*{id} = [^;\r\n]*\(({id}) & 0xF800\)[^;\r\n]*;\r?\n",
+            r"[ \t]*{id} = [^;\r\n]*\(\1 & 0x7E0\)[^;\r\n]*;\r?\n",
+            r"[ \t]*{id} = [^;\r\n]*\(\1 & 0x1F\)[^;\r\n]*;\r?$"
+        ),
+        id=IDENT,
+    ));
+    let names = |pattern, group_index| {
+        finditer(pattern, clean, body_start, end).iter()
+            .map(|hit| group(clean, hit, group_index)).collect::<BTreeSet<_>>()
+    };
+    let projected = names(&projected, 1);
+    let native = names(&native, 1);
+    let payload = names(&payload, 2);
+    let packed_inputs = names(&packed_inputs, 1);
+    let mut proposals = Vec::new();
+    for shared in declarations.iter().filter(|decl| {
+        decl.kind == cs("s16") && projected.contains(decl.name.as_slice())
+            && native.contains(decl.name.as_slice()) && payload.contains(decl.name.as_slice())
+    }) {
+        for anchor in declarations.iter().filter(|decl| {
+            decl.line.0 >= shared.line.1 && decl.kind == cs("u16")
+                && packed_inputs.contains(decl.name.as_slice())
+        }) {
+            let (lo, hi) = shared.line;
+            let at = anchor.line.1;
+            proposals.push(edit(source, &[(lo, hi, vec![]), (at, at, source[lo..hi].to_vec())]));
+            if proposals.len() == 12 {
+                return proposals;
+            }
+        }
+    }
+    proposals
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -330,6 +390,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             proposals.push((cs(FAMILY), child));
         }
     }
+    for child in shared_blue_order(source, clean, at, part.end, &context, &declarations) {
+        if !proposals.iter().any(|(_, saved)| *saved == child) {
+            proposals.push((cs(SHARED_BLUE_ORDER), child));
+        }
+    }
     proposals
 }
 
@@ -350,6 +415,47 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn places_the_shared_blue_declaration_after_a_packed_color_input() {
+        let source = r#"void draw(int mode) {
+s16 shared;
+u16 original;
+u16 later;
+u16 next;
+switch (mode) {
+case 1:
+shared = (original & 0x1F) * 8;
+writeSecondNativePayload(&out->ba, &out->rg, shared, alpha.value, red, green);
+break;
+case 2:
+later = *input;
+red = ((u32) (later & 0xF800) >> 8);
+green = (u16) ((u32) (later & 0x7E0) >> 3);
+blue = ((later & 0x1F) * 8);
+break;
+case 3:
+shared = M2C_FIELD(bytes, u8 *, 5) * 0x10;
+out->t = shared;
+break;
+}
+}
+"#;
+        let expected = source
+            .replace("s16 shared;\n", "")
+            .replace("u16 later;\n", "u16 later;\ns16 shared;\n");
+        let variants_for = |code: &str| variants(&cs(code), &cs("draw"), &[]);
+        assert!(variants_for(source).contains(&(cs(SHARED_BLUE_ORDER), cs(&expected))));
+        for changed in [
+            source.replace("u16 later;", "u16 later = 0;"),
+            source.replace("M2C_FIELD(bytes, u8 *, 5)", "M2C_FIELD(bytes, u8 *, 4)"),
+            source.replace("(later & 0x7E0)", "(next & 0x7E0)"),
+            format!("#define LOC __LINE__\n{source}"),
+        ] {
+            assert!(variants_for(&changed).iter().all(|(family, _)| *family != cs(SHARED_BLUE_ORDER)));
+        }
+    }
+
 
     #[test]
     fn orders_plain_scalars_around_record_and_pointer_declarations() {
