@@ -16,12 +16,13 @@ const SCALAR_FIRST_READ: &str = "read_scalar_first_alpha_mirror";
 const INLINE_ALPHA_ADD: &str = "inline_native_mirrored_alpha_add";
 const COMMUTE_ALPHA: &str = "commute_mirrored_alpha_add";
 const CHAIN_ALPHA: &str = "chain_mirrored_alpha_default";
+const SPLIT_ALPHA: &str = "split_local_mirrored_byte_defaults";
 const WIDEN: &str = "widen_mirrored_byte_scalar";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, STAGE_PEERS, PAIRED_PASSES, CHAIN_ALPHA, SCALAR_FIRST_READ, COMMUTE_ALPHA, INLINE_ALPHA_ADD],
+    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, STAGE_PEERS, PAIRED_PASSES, CHAIN_ALPHA, SPLIT_ALPHA, SCALAR_FIRST_READ, COMMUTE_ALPHA, INLINE_ALPHA_ADD],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -924,6 +925,29 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     output.extend(advanced_peers);
     output.extend(paired_passes(source, name, &header));
     if compatible_byte_types {
+        let ordinary_byte_defaults = |lo: usize, hi: usize, key: &[String]| {
+            let owners = [&key[0], &key[1], &key[2], &key[4]];
+            source[lo..hi] == clean[lo..hi]
+                && owners.iter().collect::<BTreeSet<_>>().len() == owners.len()
+                && !identifier.find_all(&clean[lo..hi]).iter()
+                    .any(|token| macros.contains(&text(group(&clean[lo..hi], token, 0))))
+                && owners.iter().all(|local| {
+                    let word = re(&format!(r"\b{local}\b"));
+                    unescaped(clean, body, &header, local)
+                        && !macro_definitions.iter().any(|definition| {
+                            word.search(group(&context, definition, 0), 0).is_some()
+                        })
+                })
+                && [&key[0], &key[1]].into_iter().all(|local| {
+                    declares(clean, part.opening, lo, &format!(r"^[ \t]*u8[ \t]+{local}[ \t]*;"))
+                        && super::loaded_byte_repairs::declarators(body, &cs(local)).len() == 1
+                })
+                && [(&key[2], &key[3]), (&key[4], &key[5])].into_iter().all(|(owner, field)| {
+                    declares(clean, part.opening, lo, &format!(r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{owner}\s*;"))
+                        && super::loaded_byte_repairs::declarators(body, &cs(owner)).is_empty()
+                        && re(&format!(r"\}}[ \t\r\n]*{owner}\s*(?=[;=,)\[])")).find_all(body).len() == 1
+                })
+        };
         let byte_defaults = re_m(&format!(
             concat!(
                 r"^[ \t]*\}}[ \t]*else[ \t]+if[ \t]*\([ \t]*{id}[ \t]*(?:==|!=)[ \t]*{num}[ \t]*\)[ \t]*\{{[ \t]*\r?\n",
@@ -939,29 +963,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         for site in finditer(&byte_defaults, clean, part.opening + 1, part.end) {
             let key: Vec<_> = [2, 5, 7, 8, 10, 11].into_iter()
                 .map(|slot| text(group(clean, &site, slot))).collect();
-            let owners = [&key[0], &key[1], &key[2], &key[4]];
             let (lo, hi) = span(&site, 0);
             if !integer(group(clean, &site, 3)).is_some_and(|value| (0..=255).contains(&value))
-                || source[lo..hi] != clean[lo..hi]
-                || owners.iter().collect::<BTreeSet<_>>().len() != owners.len()
-                || identifier.find_all(&clean[lo..hi]).iter()
-                    .any(|token| macros.contains(&text(group(&clean[lo..hi], token, 0))))
-                || owners.iter().any(|local| {
-                    let word = re(&format!(r"\b{local}\b"));
-                    !unescaped(clean, body, &header, local)
-                        || macro_definitions.iter().any(|definition| {
-                            word.search(group(&context, definition, 0), 0).is_some()
-                        })
-                })
-                || [&key[0], &key[1]].into_iter().any(|local| {
-                    !declares(clean, part.opening, lo, &format!(r"^[ \t]*u8[ \t]+{local}[ \t]*;"))
-                        || super::loaded_byte_repairs::declarators(body, &cs(local)).len() != 1
-                })
-                || [(&key[2], &key[3]), (&key[4], &key[5])].into_iter().any(|(owner, field)| {
-                    !declares(clean, part.opening, lo, &format!(r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{owner}\s*;"))
-                        || !super::loaded_byte_repairs::declarators(body, &cs(owner)).is_empty()
-                        || re(&format!(r"\}}[ \t\r\n]*{owner}\s*(?=[;=,)\[])")).find_all(body).len() != 1
-                })
+                || !ordinary_byte_defaults(lo, hi, &key)
             {
                 continue;
             }
@@ -980,6 +984,63 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             output.extend(peers.iter().take(4).map(|site| {
                 (cs(ORDER_DEFAULTS), edit(source, std::slice::from_ref(site)))
             }));
+        }
+        if re(r"\btypedef\b").search(body, 0).is_none() {
+            let chain = re_m(&format!(concat!(
+                r"^[ \t]*\}}[ \t]*else[ \t]+if[ \t]*\([ \t]*{id}[ \t]*(?:==|!=)[ \t]*{num}[ \t]*\)[ \t]*\{{[ \t]*\r?\n",
+                r"(([ \t]*)({id}) = ({id})\.({id}) = ({id}) = ({id})\.({id}) = ({num});(\r?\n))",
+                r"[ \t]*\}}"
+            ), id = IDENT, num = NUMBER));
+            let mut count = 0;
+            for hit in finditer(&chain, clean, part.opening + 1, part.end) {
+                let (lo, hi) = span(&hit, 0);
+                let key = [3, 6, 4, 5, 7, 8].map(|i| text(group(clean, &hit, i)));
+                let value = group(clean, &hit, 9);
+                if !integer(value).is_some_and(|value| (0..=255).contains(&value))
+                    || !ordinary_byte_defaults(lo, hi, &key)
+                {
+                    continue;
+                }
+                let [one, two, first_record, first_field, second_record, second_field] = key;
+                let owners = re(&format!(r"\b(?:{one}|{two}|{first_record}|{second_record})\b"));
+                let ordinary_declaration = |pattern: &str| {
+                    finditer(&re_m(pattern), clean, part.opening + 1, lo).first()
+                        .is_some_and(|decl| {
+                            matches!(
+                                super::pattern_repairs::rstrip(&clean[..span(decl, 0).0]).last(),
+                                Some(';' | '{' | '}')
+                            )
+                        })
+                };
+                if super::integer_repair_support::macro_argument_mentions(&context, body, &owners)
+                    || [&one, &two].into_iter().any(|local| {
+                        !ordinary_declaration(&format!(r"^[ \t]*u8[ \t]+{local}[ \t]*;"))
+                    })
+                    || [(&first_record, &first_field), (&second_record, &second_field)]
+                        .into_iter().any(|(record, field)| {
+                            !ordinary_declaration(&format!(
+                                r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{record}\s*;"
+                            ))
+                        })
+                {
+                    continue;
+                }
+                let indent = text(group(clean, &hit, 2));
+                let newline = text(group(clean, &hit, 10));
+                let value = text(value);
+                // Each independent byte destination receives the same bounded
+                // value. Trying the scalars together changes the schedule.
+                let assignments: String = [one, two, format!("{first_record}.{first_field}"),
+                    format!("{second_record}.{second_field}")].into_iter()
+                    .map(|target| format!("{indent}{target} = {value};{newline}"))
+                    .collect();
+                let (start, end) = span(&hit, 1);
+                output.push((cs(SPLIT_ALPHA), edit(source, &[(start, end, cs(&assignments))])));
+                count += 1;
+                if count == 4 {
+                    break;
+                }
+            }
         }
     }
     if compatible_byte_types && plain_wide_type && re(r"\btypedef\b").search(body, 0).is_none() {
@@ -1112,6 +1173,33 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn splits_a_bounded_default_into_independent_local_byte_stores() {
+        let input = concat!(
+            "void f(int fog, int mode) {\nu8 alphaA;\nu8 alphaB;\n",
+            "struct { u8 value; } alphaC;\nstruct { u8 value; } alphaD;\n",
+            "if (fog) {\nobserve(fog);\n} else if (mode != 0x60) {\n",
+            "alphaA = alphaC.value = alphaB = alphaD.value = 0xB0;\n}\n}\n",
+        );
+        let header = cs("typedef unsigned char u8; typedef signed short s16;");
+        let propose = |code: &str, context: &[char]| variants(&cs(code), &cs("f"), context)
+            .into_iter().filter(|(family, _)| *family == cs(SPLIT_ALPHA)).collect::<Vec<_>>();
+        let expected = input.replace("alphaA = alphaC.value = alphaB = alphaD.value = 0xB0;",
+            "alphaA = 0xB0;\nalphaB = 0xB0;\nalphaC.value = 0xB0;\nalphaD.value = 0xB0;");
+        assert_eq!(propose(input, &header), vec![(cs(SPLIT_ALPHA), cs(&expected))]);
+        for change in [
+            input.replace("0xB0","0x100"),
+            input.replace("u8 alphaA;","volatile\nu8 alphaA;"),
+            input.replace("u8 value; } alphaC;","volatile u8 value; } alphaC;"),
+            input.replace("observe(fog);","observe(&alphaC);"),
+            input.replace("alphaD.value =","alphaC.value ="),
+        ] {
+            assert!(propose(&change, &header).is_empty(), "{change}");
+        }
+        let context = cs("typedef unsigned char u8; typedef signed short s16;\n#define CAPTURE(x) observe(&(x))\n");
+        assert!(propose(&input.replace("observe(fog);","CAPTURE(alphaC);"), &context).is_empty());
+    }
+
     #[test]
     fn inlines_a_private_scoped_blue_sum_with_the_mirror_first() {
         let types = cs("typedef unsigned char u8; typedef unsigned short u16; typedef short s16; typedef int s32;");
