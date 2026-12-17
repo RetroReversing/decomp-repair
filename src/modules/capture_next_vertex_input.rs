@@ -16,11 +16,12 @@ const RAW_DEPTH: &str = "capture_native_depth_before_negation";
 const RAW_BLUE: &str = "capture_native_blue_before_packing";
 const SPLIT_BLUE_SHIFTS: &str = "split_captured_native_blue_shifts";
 const BLUE_AROUND_NEXT: &str = "split_blue_around_screen_capture";
+const SCREEN_BETWEEN_COLORS: &str = "capture_screen_between_overlay_colors";
 const STAGE_BLUE: &str = "stage_native_blue_before_screen_capture";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, STAGE_BLUE, RAW_BLUE, SPLIT_BLUE_SHIFTS, RAW_DEPTH, EARLY_DEPTH, BLUE_AROUND_NEXT],
+    families: &[FAMILY, STAGE_BLUE, RAW_BLUE, SPLIT_BLUE_SHIFTS, RAW_DEPTH, EARLY_DEPTH, BLUE_AROUND_NEXT, SCREEN_BETWEEN_COLORS],
     needs: &["source", "name", "header"],
     order: 126,
     lanes: &["beam", "local"],
@@ -439,6 +440,7 @@ pub fn variants(
             staged_blue.extend(schedule_captured_blue(source, &part, &context, &cursor, split_shifts, macro_named));
         }
         staged_blue.extend(split_blue_around_screen_capture(source, &part, &context, &cursor, macro_named));
+        staged_blue.extend(capture_screen_between_overlay_colors(source, &part, &context, &cursor, macro_named));
         staged_blue.extend(schedule_depth_negation(source, &part, &context, &cursor, false, macro_named));
         staged_blue.extend(schedule_depth_negation(source, &part, &context, &cursor, true, macro_named));
         projected.extend(projected_pairs(source, &part, &context, &cursor, &local, macro_named));
@@ -549,6 +551,130 @@ pub fn variants(
     proposals.extend(projected.into_iter().take(12 - proposals.len()));
     proposals.extend(staged_blue);
     proposals
+}
+
+// The pointer belongs to the following projected vertex. Its first read
+// can move across the previous vertex's typed stores and cursor update.
+fn capture_screen_between_overlay_colors(
+    source: &[char],
+    part: &View,
+    context: &[char],
+    cursor: &str,
+    macro_named: impl Fn(&[char]) -> bool,
+) -> Vec<(Vec<char>, Vec<char>)> {
+    let expression = r"[A-Za-z0-9_.() <>+&-]+";
+    let pair = re_m(&format!(
+        concat!(
+            r"^([ \t]*)\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \2->y;\r?\n",
+            r"[ \t]*({id}) = \(s16\) -\(s16\) \(u16\) \2->z;\r?\n",
+            r"[ \t]*{cursor}->t = {id};\r?\n",
+            r"[ \t]*{cursor}->s = ({id})\({id}\);\r?\n",
+            r"([ \t]*{cursor}->rg = \(s16\) {expr};\r?\n)",
+            r"([ \t]*{cursor}->ba = \(s16\) {expr};\r?\n)",
+            r"[ \t]*{cursor}->z = \3;\r?\n[ \t]*{cursor}\+\+;\r?\n",
+            r"[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) (\7)->y;\r?\n",
+            r"[ \t]*\3 = \(s16\) -\(s16\) \(u16\) (\7)->z;\r?\n",
+            r"[ \t]*{cursor}->s = \4\({id}\);\r?\n",
+            r"[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 10\) = {id};\r?\n",
+            r"[ \t]*{cursor}->z = \3;\r?\n",
+            r"[ \t]*{cursor}->rg = \(s16\) {expr};\r?\n",
+            r"[ \t]*\{{\r?\n[ \t]*s32 ({id}) = \(s32\) \(\(u32\) {id} << 0x10\);\r?\n",
+            r"[ \t]*\10 >>= 8;\r?\n",
+            r"[ \t]*{cursor}->ba = \(s16\) {expr};\r?\n[ \t]*\}}\r?\n",
+            r"[ \t]*{cursor}\+\+;\r?\n",
+        ),
+        cursor = cursor,
+        id = IDENT,
+        expr = expression,
+    ));
+    let clean = &part.clean;
+    let sites = finditer(&pair, clean, part.opening + 1, part.end);
+    if sites.is_empty() || scalar(&cs("u32"), context, Some(&cs("mips")), &[]) != Some((32, false))
+    {
+        return vec![];
+    }
+    let text = |chars: &[char]| chars.iter().collect::<String>();
+    let local = text(&fresh(source, context, &cs("stagedThirdScreen")));
+    let words = re(IDENT);
+    let call = re(&format!(r"\b{IDENT}[ \t]*\(|\)[ \t]*\("));
+    let cast = re(r"\((?:s16|u16|s32|u32)\)");
+    sites
+        .iter()
+        .filter_map(|hit| {
+            let (a, b) = span(hit, 0);
+            let helper = text(group(clean, hit, 4));
+            let normalizer = re_m(&format!(
+                concat!(
+                    r"^[ \t]*static[ \t]+__inline__[ \t]+s16[ \t]+{helper}\(s32 ({id})\) \{{\r?\n",
+                    r"[ \t]*return \(s16\)\(u16\)\1;\r?\n[ \t]*\}}",
+                ),
+                helper = helper,
+                id = IDENT,
+            ));
+            let normalizers = finditer(&normalizer, context, 0, context.len());
+            let [definition] = normalizers.as_slice() else {
+                return None;
+            };
+            let next = group(clean, hit, 7);
+            let input = text(next);
+            let current = text(group(clean, hit, 2));
+            let ty = ordinary_screen_pointer_type(part, context, &input, cursor)?;
+            let (after_rg, before_ba) = (span(hit, 5).1, span(hit, 6).0);
+            let (ba_start, ba_end) = span(hit, 6);
+            let ba = &clean[ba_start..ba_end];
+            if source[a..b] != clean[a..b]
+                || !matches!(
+                    super::pattern_repairs::rstrip(&clean[..a]).last(),
+                    Some('{' | ';')
+                )
+                || after_rg != before_ba
+                || ordinary_screen_pointer_type(part, context, &current, cursor).is_none()
+                || input == current
+                || address_taken(part.body(), next)
+                || address_taken(context, next)
+                || [&clean[a..b], group(context, definition, 0)]
+                    .iter()
+                    .any(|region| {
+                        words
+                            .find_all(region)
+                            .iter()
+                            .any(|m| macro_named(group(region, m, 0)))
+                    })
+                || contains(ba, "++")
+                || contains(ba, "--")
+                || call
+                    .search(&super::csource::sub(&cast, ba, &[]), 0)
+                    .is_some()
+            {
+                return None;
+            }
+            let indent = text(group(clean, hit, 1));
+            let newline = if source[b - 2] == '\r' { "\r\n" } else { "\n" };
+            let mut edits = vec![
+                (
+                    a,
+                    a,
+                    cs(&format!(
+                        "{indent}{{{newline}{indent}{ty} *{local};{newline}"
+                    )),
+                ),
+                (
+                    after_rg,
+                    after_rg,
+                    cs(&format!("{indent}{local} = {input};{newline}")),
+                ),
+                (b, b, cs(&format!("{indent}}}{newline}"))),
+            ];
+            edits.extend([7, 8, 9].map(|slot| {
+                let (start, stop) = span(hit, slot);
+                (start, stop, cs(&local))
+            }));
+            Some((cs(SCREEN_BETWEEN_COLORS), edit(source, &edits)))
+        })
+        .take(8)
+        .collect()
 }
 
 // A projected payload can write colors inline and read depth after the
@@ -717,6 +843,53 @@ extern Output *out;
 extern Screen *a;
 extern Screen *b;
 "#;
+
+    const BETWEEN_COLORS: &str = concat!(
+        "void f(void) {\ns16 depth;\nu16 shade;\ns16 coord;\nu16 color;\nu8 alpha;\n",
+        "s16 s;\ns16 t;\n*(s16 *)out = (u16) (u16) a->x;\n",
+        "out->y = (s16) -(s16) (u16) a->y;\n",
+        "depth = (s16) -(s16) (u16) a->z;\n",
+        "out->t = t;\nout->s = narrow(s);\n",
+        "out->rg = (s16) (shade + color);\nout->ba = (s16) ((shade << 8) + alpha);\n",
+        "out->z = depth;\nout++;\n*(s16 *)out = (u16) (u16) b->x;\n",
+        "out->y = (s16) -(s16) (u16) b->y;\ndepth = (s16) -(s16) (u16) b->z;\n",
+        "out->s = narrow(s);\n*(s16 *)((u8 *)out + 10) = t;\nout->z = depth;\n",
+        "out->rg = (s16) (shade + color);\n",
+        "{\ns32 high = (s32) ((u32) color << 0x10);\nhigh >>= 8;\n",
+        "out->ba = (s16) (high + alpha);\n}\nout++;\n}\n",
+    );
+
+    fn captures_between_colors(body: &str, header: &str) -> Vec<String> {
+        variants(&cs(body), &cs("f"), &cs(header))
+            .into_iter()
+            .filter(|(family, _)| family == &cs(SCREEN_BETWEEN_COLORS))
+            .map(|(_, code)| code.into_iter().collect())
+            .collect()
+    }
+
+    #[test]
+    fn places_one_next_screen_read_between_the_overlay_colors() {
+        let header = format!(
+            "{HEADER}typedef unsigned char u8;\ntypedef unsigned int u32;\n\
+             static __inline__ s16 narrow(s32 value) {{\nreturn (s16)(u16)value;\n}}\n"
+        );
+        let children = captures_between_colors(BETWEEN_COLORS, &header);
+        assert_eq!(children.len(), 1);
+        let result = &children[0];
+        assert!(result.contains("out->rg = (s16) (shade + color);\nstagedThirdScreen = b;\nout->ba ="));
+        assert!(result.contains("stagedThirdScreen->x"));
+        assert!(result.contains("stagedThirdScreen->y"));
+        assert!(result.contains("stagedThirdScreen->z"));
+        assert!(!result.contains("b->"));
+        assert!(captures_between_colors(&BETWEEN_COLORS.replace("shade << 8", "vary(shade)"),
+            &header).is_empty());
+        assert!(captures_between_colors(BETWEEN_COLORS,
+            &header.replace("extern Screen *b;", "extern Screen *volatile b;")).is_empty());
+        assert!(captures_between_colors(BETWEEN_COLORS,
+            &header.replace("return (s16)(u16)value;", "return convert(value);")).is_empty());
+        assert!(captures_between_colors(&BETWEEN_COLORS.replace("s16 depth;", "s16 depth;\nescape(&b);"),
+            &header).is_empty());
+    }
 
     const SPLIT_SCREEN: &str = concat!(
         "void f(void) {\ns16 depth;\nu16 blue;\ns16 red;\nu16 green;\nu8 alpha;\ns16 s, t;\n",
