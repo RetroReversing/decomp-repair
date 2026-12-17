@@ -19,6 +19,7 @@ const RED_GREEN_TEXTURE: &str = "cycle_native_red_green_texture_carriers";
 const HIGH_TEXTURE_PAIR: &str = "exchange_native_high_texture_carriers";
 const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
 const GREEN_BLUE: &str = "exchange_native_green_blue_carriers";
+const IDLE_BLUE: &str = "reuse_idle_halfword_for_native_blue";
 const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
 const IDLE_FOG_RED: &str = "reuse_idle_native_fog_red";
 const PACKED_BLUE_GREEN_CYCLE: &str = "cycle_native_packed_blue_green_stack_carriers";
@@ -31,7 +32,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -1636,7 +1637,6 @@ fn exchange_bounded_carriers(
             }
         }
     }
-    let previous_proposals = proposals.len();
     let scoped_decl = re_m(&format!(r"^[ \t]*(?:s16|u16) ({IDENT});\r?\n"));
     let decode_blue = format!(r"({IDENT}) = \(?\({IDENT} & 0x1F\) \* 8\)?;");
     let donor_decode = re_m(&format!(r"^[ \t]*{decode_blue}\r?$"));
@@ -1669,6 +1669,61 @@ fn exchange_bounded_carriers(
         let at = declaration(name, false)?;
         (drawn.len() >= 2 && clean[at - 4..at] == cs("s16 ")).then_some((name, at, drawn))
     }).collect();
+    let packed_blue = re_m(&format!(concat!(
+        r"^[ \t]*s32 ({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n",
+        r"[ \t]*{id}->ba = \(s16\) \(\1 \+ [^;\r\n]+\);\r?$",
+    ), id = IDENT));
+    let plain_halfword = |at: usize| {
+        matches!(clean[..at - 4].iter().rev().find(|c| !c.is_whitespace()), Some(';' | '{' | '}'))
+    };
+    let idle_blue_start = proposals.len();
+    for pack in finditer(&packed_blue, clean, start, end) {
+        let source_role = group(clean, &pack, 2);
+        let Some(source_decl) = declaration_with_payload(source_role, true, true) else { continue };
+        if clean[source_decl - 4..source_decl] != cs("u16 ") || !plain_halfword(source_decl) {
+            continue;
+        }
+        let read = span(&pack, 2);
+        let Some(arm) = arm_at(arms, read.0) else { continue };
+        let token = re(&format!(r"\b{}\b", spelling(source_role)));
+        let sites = finditer(&token, clean, arm.0, arm.1);
+        let [write, use_] = sites.as_slice() else { continue };
+        let write = span(write, 0);
+        if span(use_, 0) != read || !finditer(&donor_decode, clean, arm.0, read.0)
+            .iter().any(|hit| span(hit, 1) == write)
+        {
+            continue;
+        }
+        let Some(region) = initialized_region(clean, arm, write.0, read.0) else { continue };
+        let Some(source_life) = private_lifetime(lifetime_clean, start, end, arms, arm, source_role,
+            source_decl, &[write, read]) else { continue };
+        for &(donor, at, drawn) in &donors {
+            if donor == source_role || drawn.contains(&arm) || !plain_halfword(at) {
+                continue;
+            }
+            let Some(mut life) = private_lifetime(lifetime_clean, start, end, arms, arm, donor, at, &[])
+            else { continue };
+            life.arms.extend(source_life.arms.iter());
+            life.regions.extend(source_life.regions.iter());
+            life.regions.push(region);
+            if !jumps_stay_in_arm(clean, start, end, arms, &life.arms, arm, &life.regions) {
+                continue;
+            }
+            // A decoded blue value is 0 through 248. Preserve the
+            // unsigned halfword at the high-byte shift.
+            proposals.push((cs(IDLE_BLUE), edit(source, &[
+                (write.0, write.1, donor.to_vec()),
+                (read.0, read.1, cs(&format!("((u16){})", spelling(donor)))),
+            ])));
+            if proposals.len() - idle_blue_start == 8 {
+                break;
+            }
+        }
+        if proposals.len() - idle_blue_start == 8 {
+            break;
+        }
+    }
+    let previous_proposals = proposals.len();
     for hit in finditer(&scoped_decl, clean, start, end) {
         let role = group(clean, &hit, 1);
         let before = span(&hit, 1).0;
@@ -1871,6 +1926,33 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reuses_an_unsigned_native_blue_path_in_a_signed_halfword() {
+        let src = concat!(
+            "void draw(int mode) {\nu16 blue;\ns16 peer;\nswitch (mode) {\n",
+            "case 1:\n{\npeer = (raw1 & 0x1F) * 8;\nx = peer;\n}\nbreak;\n",
+            "case 2:\n{\npeer = (raw2 & 0x1F) * 8;\nx = peer;\n}\nbreak;\n",
+            "case 3:\n{\ns32 packed;\nblue = (raw3 & 0x1F) * 8;\n{\n",
+            "s32 high = ((s32) (blue << 0x10) >> 8);\n",
+            "out->ba = (s16) (high + alpha);\n}\n}\nbreak;\n}\n}\n",
+        );
+        let header = cs("typedef short s16; typedef unsigned short u16; typedef int s32;");
+        let propose = |input: &str| variants(&cs(input), &cs("draw"), &header).into_iter()
+            .filter(|(family, _)| *family == cs(IDLE_BLUE)).collect::<Vec<_>>();
+        let expected = src.replace("blue = (raw3", "peer = (raw3")
+            .replace("(blue << 0x10)", "(((u16)peer) << 0x10)");
+        assert_eq!(propose(src), [(cs(IDLE_BLUE), cs(&expected))]);
+        for input in [
+            src.replace("u16 blue;", "volatile\nu16 blue;"),
+            src.replace("s16 peer;", "volatile\ns16 peer;"),
+            src.replace("s32 packed;", "s32 packed;\nx = peer;"),
+            src.replace("x = peer;", "observe(&peer);"),
+            src.replace("blue = (raw3", "if (skip)\nblue = (raw3"),
+        ] {
+            assert!(propose(&input).is_empty(), "{input}");
+        }
+    }
 
     #[test]
     fn reuses_projected_base_green_after_its_last_read() {
