@@ -12,6 +12,7 @@ const GREEN_FAMILY: &str = "stage_rgb565_green_before_neighbor";
 const NATIVE_BLUE: &str = "stage_native_rgb565_blue_after_red";
 const NATIVE_BLUE_DELAY: &str = "delay_native_rgb565_blue_past_neighbor";
 const NATIVE_GREEN_SHIFT: &str = "shift_native_rgb565_green_before_mask";
+const NATIVE_GREEN_MASK: &str = "mask_native_rgb565_green_before_scale";
 const GREEN_BEFORE_SHIFTED_BLUE: &str = "order_direct_rgb565_green_before_blue";
 const BLUE_SHIFT: &str = "shift_rgb565_blue_before_mask";
 const BLUE_MASK: &str = "mask_rgb565_blue_before_scale";
@@ -29,6 +30,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         NATIVE_BLUE,
         NATIVE_BLUE_DELAY,
         NATIVE_GREEN_SHIFT,
+        NATIVE_GREEN_MASK,
         BLUE_SHIFT,
         BLUE_MASK,
         GREEN_BEFORE_SHIFTED_BLUE,
@@ -505,6 +507,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     let mut delayed_blue_sites = Vec::new();
     let mut native_green_edits = Vec::new();
+    let mut native_green_mask_edits = Vec::new();
     if known_texture_reader {
         let native_word = re_m(&format!(
             r"^[ \t]*({IDENT}) = M2C_FIELD\(\(\(\(({IDENT})\[-1\] & 0xFFF\) \* 8\) \+ ({IDENT})\), u16 \*, 6\);\r?\n"
@@ -561,6 +564,27 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             let name = re(&format!(r"\b{target}\b"));
             if name.search(&clean[red_start..lo], 0).is_some() {
                 continue;
+            }
+            // The shifted mask selects original bits 5 through 10. Move
+            // the mask to the packed input while preserving the narrowing cast.
+            let shifted_green = re_m(&format!(
+                r"^[ \t]*({IDENT}) = \(u16\) (\(\(\(\(u32\) {word} >> 3\) & 0xFC\)\));\r?\n"
+            ));
+            if let Some(hit) = shifted_green.search(&clean[..lo], destination) {
+                let (green_start, green_end) = span(&hit, 0);
+                let (a, b) = span(&hit, 2);
+                let green_target = spell(group(clean, &hit, 1));
+                let enclosing =
+                    |pos| enclosing_block(clean, pos as isize, function.opening as isize);
+                if green_target != word
+                    && green_target != target
+                    && locals(&green_target, load_start)
+                    && enclosing(load_start) == enclosing(green_start)
+                    && enclosing(green_start) == enclosing(lo)
+                    && source[green_start..green_end] == clean[green_start..green_end]
+                {
+                    native_green_mask_edits.push((a, b, cs(&format!("((u32) ({word} & 0x7E0) >> 3)"))));
+                }
             }
             if lo == destination {
                 // Keep the first color's blue conversion next to the neighboring
@@ -677,6 +701,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }));
     proposals.extend(blue_mask_edits.iter().take(24).map(|site| {
         (cs(BLUE_MASK), edit(source, std::slice::from_ref(site)))
+    }));
+    proposals.extend(native_green_mask_edits.iter().take(8).map(|site| {
+        (cs(NATIVE_GREEN_MASK), edit(source, std::slice::from_ref(site)))
     }));
     if !native_green_edits.is_empty() {
         proposals.push((cs(NATIVE_GREEN_SHIFT), edit(source, &native_green_edits)));
@@ -1124,6 +1151,32 @@ mod tests {
             assert!(children(&invalid, TYPES).is_empty(), "{invalid}");
         }
         assert!(children(code, &format!("{TYPES}\n#define blue output\n")).is_empty());
+    }
+
+    #[test]
+    fn masks_shifted_native_green_from_the_same_packed_word() {
+        let header = format!("{TYPES}\n#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))");
+        let source = concat!(
+            "void draw(void) {\nu16 packed;\nu16 red;\nu16 green;\nu16 blue;\n",
+            "packed = M2C_FIELD((((texture[-1] & 0xFFF) * 8) + base), u16 *, 6);\n",
+            "red = (u16) ((u32) (packed & 0xF800) >> 8);\n",
+            "green = (u16) ((((u32) packed >> 3) & 0xFC));\n",
+            "blue = (packed & 0x1F) * 8;\nconsume(red, green, blue);\n}\n"
+        );
+        let children = |code: &str| {
+            variants(&cs(code), &cs("draw"), &cs(&header))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(NATIVE_GREEN_MASK))
+                .collect::<Vec<_>>()
+        };
+        let expected = source.replace(
+            "((((u32) packed >> 3) & 0xFC))",
+            "((u32) (packed & 0x7E0) >> 3)",
+        );
+        assert_eq!(children(source), [(cs(NATIVE_GREEN_MASK), cs(&expected))]);
+        assert!(children(&source.replace("0xFC", "0xF8")).is_empty());
+        assert!(children(&source.replace("blue = (packed", "blue = (other")).is_empty());
+        assert!(children(&source.replace("u16 green;", "volatile u16 green;")).is_empty());
     }
 
     #[test]
