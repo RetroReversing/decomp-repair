@@ -5,12 +5,13 @@ use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
 
 const FAMILY: &str = "scope_normalized_vertex_texture_store";
+const UNWRAP: &str = "unwrap_normalized_vertex_texture_store";
 const SIMPLIFY: &str = "simplify_shift_texture_normalizer";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SIMPLIFY],
+    families: &[FAMILY, SIMPLIFY, UNWRAP],
     needs: &["source", "name", "header"],
     order: 110,
     lanes: &["local", "beam"],
@@ -131,6 +132,32 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             children.push((cs(SIMPLIFY), edit(source, &[(lo - source_start, hi - source_start, cast)])));
         }
     }
+    // A single write can stay at the same point in the vertex sequence
+    // without the wrapper. The original helper call still occurs once.
+    if re_m(r"^[ \t]*#[ \t]*(?:include|undef)\b").search(&context, 0).is_none() {
+        let enclosed = re_m(&format!(
+            concat!(
+                r"^[ \t]*(?P<cursor>{id})->y[ \t]*=[^;{{}}\r\n]+;\r?\n",
+                r"(?:[ \t]*{id} = \(s16\) (?:-\(s16\) )?\(u16\) {id}->z;\r?\n)?",
+                r"(?P<wrapper>[ \t]*do[ \t]*\{{\r?\n",
+                r"(?P<write>[ \t]*(?P=cursor)->s[ \t]*=[ \t]*(?P<helper>{id})\([ \t]*{id}[ \t]*\);\r?\n)",
+                r"[ \t]*\}}[ \t]*while[ \t]*\([ \t]*0[ \t]*\);\r?\n)",
+                r"[ \t]*(?P=cursor)->t[ \t]*=[ \t]*(?:\(s16\)[ \t]*)?{id};"
+            ),
+            id = IDENT,
+        ));
+        for hit in finditer(&enclosed, clean, function.opening + 1, function.end).into_iter().take(24) {
+            let helper = group(clean, &hit, 4);
+            let (lo, hi) = span(&hit, 2);
+            let wrapped = &clean[lo..hi];
+            if !definition(helper) || wrapped != &source[lo..hi]
+                || tokens.find_all(wrapped).iter().any(|m| macros.contains(group(wrapped, m, 0)))
+            {
+                continue;
+            }
+            children.push((cs(UNWRAP), edit(source, &[(lo, hi, group(clean, &hit, 3).to_vec())])));
+        }
+    }
     children
 }
 
@@ -151,6 +178,33 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unwraps_the_normalized_s_write_without_moving_the_depth_or_t_write() {
+        let input = concat!(
+            "static __inline__ s16 normalize(s32 x) { return (s16)(u16)x; }\n",
+            "void draw(void) {\n",
+            "out->y = y;\nz = (s16) (u16) in->z;\n",
+            "do {\nout->s = normalize(coord);\n} while (0);\n",
+            "out->t = other;\nout->z = z;\n}\n",
+        );
+        let unwrap = |text: &str, header: &str| {
+            variants(&cs(text), &cs("draw"), &cs(header)).into_iter()
+                .filter(|(family, _)| family == &cs(UNWRAP)).collect::<Vec<_>>()
+        };
+        assert_eq!(unwrap(input, ""), [(cs(UNWRAP), cs(&input.replace("do {\n", "").replace("} while (0);\n", "")))]);
+        for invalid in [
+            input.replace("while (0)", "while (again)"),
+            input.replace("out->s = ", "break;\nout->s = "),
+            input.replace("out->t = ", "otherOut->t = "),
+            input.replace("do {", "do { /* keep this */"),
+            input.replace("static __inline__ ", ""),
+        ] {
+            assert!(unwrap(&invalid, "").is_empty(), "{invalid}");
+        }
+        assert!(unwrap(input, "#define coord complexExpression\n").is_empty());
+    }
+
 
     #[test]
     fn replaces_a_known_shift_normalizer_with_a_signed_halfword_cast() {
