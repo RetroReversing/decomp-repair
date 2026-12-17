@@ -13,12 +13,13 @@ const FAMILY: &str = "stage_repeated_vertex_depth_stores";
 const REUSE_STAGED: &str = "reuse_existing_triangle_depth_carrier";
 const DEFER_PROJECTED: &str = "defer_projected_depth_after_color";
 const RAW_DEPTH_AFTER_COLORS: &str = "stage_raw_vertex_depth_after_packed_colors";
+const NEGATED_DEPTH_AFTER_COLORS: &str = "stage_negated_vertex_depth_after_packed_colors";
 const PACK_BLUE_BEFORE_DEPTH: &str = "pack_vertex_blue_before_depth_store";
 const TEMP: &str = "nativeVertexZ";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, REUSE_STAGED, DEFER_PROJECTED, RAW_DEPTH_AFTER_COLORS, PACK_BLUE_BEFORE_DEPTH],
+    families: &[FAMILY, REUSE_STAGED, DEFER_PROJECTED, RAW_DEPTH_AFTER_COLORS, PACK_BLUE_BEFORE_DEPTH, NEGATED_DEPTH_AFTER_COLORS],
     needs: &["source", "name", "header"],
     order: 125,
     lanes: &["beam", "local"],
@@ -702,6 +703,7 @@ fn schedule_depth_and_packed_colors(
     let depth_name = text(&fresh(source, context, &cs("sourceDepth")));
     let mut proposals = Vec::new();
     let mut blue_proposals = Vec::new();
+    let mut signed_proposals = Vec::new();
     for hit in finditer(&vertex, clean, part.opening + 1, part.end) {
         let (start, end) = span(&hit, 0);
         let input = text(group(clean, &hit, 2));
@@ -758,18 +760,30 @@ fn schedule_depth_and_packed_colors(
                 ))),
                 (ba, after_ba, cs(&format!("{indent}{cursor}->ba = (s16) (({alpha} & 0xFF) + {blue_name});{newline}{indent}}}{newline}"))),
             ]));
-        } else if !masked_alpha && proposals.len() < 8 {
-            proposals.push((RAW_DEPTH_AFTER_COLORS, vec![
-                (start, start, cs(&format!("{indent}{{{newline}{indent}u16 {depth_name};{newline}"))),
-                (store, after_store, cs(&format!("{indent}{depth_name} = (u16) {input}->z;{newline}"))),
-                (advance, advance, cs(&format!("{indent}{cursor}->z = (s16) -(s32) {depth_name};{newline}{indent}}}{newline}"))),
-            ]));
+        } else if !masked_alpha {
+            let scoped_depth = |kind: &str, name: &str, capture: &str, value: &str| vec![
+                (start, start, cs(&format!("{indent}{{{newline}{indent}{kind} {name};{newline}"))),
+                (store, after_store, cs(&format!("{indent}{name} = {capture};{newline}"))),
+                (advance, advance, cs(&format!("{indent}{cursor}->z = {value};{newline}{indent}}}{newline}"))),
+            ];
+            if proposals.len() < 8 {
+                proposals.push((RAW_DEPTH_AFTER_COLORS, scoped_depth(
+                    "u16", &depth_name, &format!("(u16) {input}->z"), &format!("(s16) -(s32) {depth_name}"),
+                )));
+            }
+            if signed_proposals.len() < 8 {
+                let name = text(&fresh(&source[start..end], context, &cs("sourceDepth")));
+                signed_proposals.push((NEGATED_DEPTH_AFTER_COLORS, scoped_depth(
+                    "s16", &name, &format!("(s16) -(s16) (u16) {input}->z"), &name,
+                )));
+            }
         }
-        if proposals.len() == 8 && blue_proposals.len() == 8 {
+        if proposals.len() == 8 && blue_proposals.len() == 8 && signed_proposals.len() == 8 {
             break;
         }
     }
     proposals.extend(blue_proposals);
+    proposals.extend(signed_proposals);
     proposals
 }
 
@@ -1200,6 +1214,16 @@ out++;
                 .collect::<Vec<_>>()
         };
         assert_eq!(candidates(src), [(cs(RAW_DEPTH_AFTER_COLORS), cs(&expected))]);
+        let signed = |input: &str| {
+            variants(&cs(input), &cs("f"), &cs(&header)).into_iter()
+                .filter(|(family, _)| *family == cs(NEGATED_DEPTH_AFTER_COLORS))
+                .collect::<Vec<_>>()
+        };
+        let negated = expected
+            .replace("u16 sourceDepth;", "s16 sourceDepth;")
+            .replace("sourceDepth = (u16)", "sourceDepth = (s16) -(s16) (u16)")
+            .replace("out->z = (s16) -(s32) sourceDepth;", "out->z = sourceDepth;");
+        assert_eq!(signed(src), [(cs(NEGATED_DEPTH_AFTER_COLORS), cs(&negated))]);
         for invalid in [
             src.replace("*(s16 *)out", "if (condition)\n*(s16 *)out"),
             src.replace("out++;", "use(&alpha.byte);\nout++;"),
@@ -1208,7 +1232,7 @@ out++;
             src.replace("alpha.byte +", "get_alpha() +"),
             src.replace("((u8 *)out + 10)", "((u8 *)wrong + 10)"),
         ] {
-            assert!(candidates(&invalid).is_empty(), "{invalid}");
+            assert!(candidates(&invalid).is_empty() && signed(&invalid).is_empty(), "{invalid}");
         }
     }
 
