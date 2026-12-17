@@ -398,7 +398,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     children.extend(alternate_greens);
     children.extend(exchanges);
     children.extend(coordinate_proposals.into_values().flatten().take(24));
-    if blue_texture || scoped_blue || fog_red_texture || split_texture || (contains(source, "struct { u16 ") && low_texture)
+    let overlay_texture = contains(source, " & 0x7E0") && contains(source, ", u8 *, 6) * 0x10;");
+    if blue_texture || scoped_blue || fog_red_texture || split_texture || overlay_texture
+        || (contains(source, "struct { u16 ") && low_texture)
         || (contains(source, " & 0x7E0")
             && (high_texture || low_texture || blue || contains(source, " & 0xF800")))
     {
@@ -576,6 +578,10 @@ fn exchange_bounded_carriers(
         r"^[ \t]*({id})\(&{id}->{id},[ \t]+&{id}->{id},[ \t]+((?:{id}(?:\.{id})?,[ \t]+)*{id}(?:\.{id})?)\);\r?$",
         id = IDENT,
     ));
+    let cast_payload = re_m(&format!(
+        r"^[ \t]*({id})\(&{id}->{id},[ \t]+&{id}->{id},[ \t]+((?:(?:\([su]16\)[ \t]*)?{id}(?:\.{id})?,[ \t]+)*(?:\([su]16\)[ \t]*)?{id}(?:\.{id})?)\);\r?$",
+        id = IDENT,
+    ));
     let blue_payload = re_m(&format!(
         r"^[ \t]*({id})\(&({id})->ba,[ \t]+&\2->rg,[ \t]+({id})(?:,[ \t]+{id}(?:\.{id})?){{3}}\);\r?$",
         id = IDENT,
@@ -614,7 +620,8 @@ fn exchange_bounded_carriers(
         .collect();
     let local_decls = finditer(&local, clean, start, end);
     let payload_calls = finditer(&addressed_payload, clean, start, end);
-    let declaration = |name: &[char], allow_tail_coordinate: bool| {
+    let cast_payload_calls = finditer(&cast_payload, clean, start, end);
+    let declaration_with_payload = |name: &[char], allow_tail_coordinate: bool, allow_cast_payload: bool| {
         let hit = local_decls.iter().find(|hit| group(clean, hit, 1) == name)?;
         let at = span(hit, 1).0;
         if enclosing_block(clean, at as isize, start as isize) != Some(start as isize)
@@ -630,7 +637,7 @@ fn exchange_bounded_carriers(
             return None;
         }
         let mut declaration_scan = body.to_vec();
-        for call in &payload_calls {
+        for call in payload_calls.iter().chain(cast_payload_calls.iter().filter(|_| allow_cast_payload)) {
             if macro_mentions(group(clean, call, 1)) {
                 continue;
             }
@@ -653,6 +660,9 @@ fn exchange_bounded_carriers(
         (!super::loaded_byte_repairs::complex_declarator(&declaration_scan, name)).then_some(at)
     };
 
+    let declaration = |name: &[char], allow_tail_coordinate: bool| {
+        declaration_with_payload(name, allow_tail_coordinate, false)
+    };
     let one_member = re_m(&format!(
         r"^[ \t]*struct \{{ u16 ({IDENT}); \}} ({IDENT});\r?$"
     ));
@@ -1285,6 +1295,85 @@ fn exchange_bounded_carriers(
             }
         }
     }
+    let byte_field = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+M2C_FIELD\b[^\r\n]*");
+    let definitions = finditer(&byte_field, context, 0, context.len());
+    if let [definition] = definitions.as_slice() {
+        if group(context, definition, 0)
+            == cs("#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))")
+        {
+            let texture = re_m(&format!(
+                r"^[ \t]*({IDENT}) = M2C_FIELD\({IDENT}, u8 \*, 6\) \* 0x10;\r?$"
+            ));
+            for hit in finditer(&green_decode, clean, start, end) {
+                let green = group(clean, &hit, 1);
+                let green_write = span(&hit, 1);
+                let Some(arm) = arm_at(arms, green_write.0) else { continue };
+                let Some(open) = enclosing_block(clean, green_write.0 as isize, start as isize) else { continue };
+                let open = open as usize;
+                if open <= arm.0 {
+                    continue;
+                }
+                let Some(stop) = close(clean, open, '{', '}') else { continue };
+                let Some(green_decl) = declaration_with_payload(green, true, true) else { continue };
+                if clean[green_decl - 4..green_decl] != cs("u16 ") {
+                    continue;
+                }
+                let green_name = spelling(green);
+                let write_green = re_m(&format!(
+                    r"^[ \t]*{IDENT}->rg = \(s16\) \(({green_name}) \+ \(\(s32\) \({IDENT} << 0x10\) >> 8\)\);\r?$"
+                ));
+                let [green_store] = &finditer(&write_green, clean, green_write.1, stop)[..] else { continue };
+                let green_read = span(green_store, 1);
+                let store_end = span(green_store, 0).1;
+                for decoded_peer in finditer(&texture, clean, green_write.1, green_read.0) {
+                    let peer = group(clean, &decoded_peer, 1);
+                    let peer_write = span(&decoded_peer, 1);
+                    let Some(peer_decl) = declaration_with_payload(peer, true, true) else { continue };
+                    if clean[peer_decl - 4..peer_decl] != cs("s16 ")
+                        || enclosing_block(clean, peer_write.0 as isize, start as isize) != Some(open as isize)
+                    {
+                        continue;
+                    }
+                    let peer_name = spelling(peer);
+                    let write_peer = re_m(&format!(
+                        r"^[ \t]*{IDENT}->s = ({IDENT})\(({peer_name})\);\r?$"
+                    ));
+                    let [peer_store] = &finditer(&write_peer, clean, store_end, stop)[..] else { continue };
+                    let peer_read = span(peer_store, 2);
+                    let helper = spelling(group(clean, peer_store, 1));
+                    let pure = re(&format!(
+                        r"\bstatic\s+(?:__inline__|inline)\s+s16\s+{helper}\(s32[ \t]+({IDENT})\)\s*\{{\s*return \(s16\)\(u16\)\1;\s*\}}"
+                    ));
+                    if macro_mentions(&cs(&helper)) || pure.search(context, 0).is_none() {
+                        continue;
+                    }
+                    let uses = |name: &str| finditer(&re(&format!(r"\b{name}\b")), clean, open, stop)
+                        .iter().map(|use_| span(use_, 0)).collect::<Vec<_>>();
+                    if uses(&green_name) != [green_write, green_read] || uses(&peer_name) != [peer_write, peer_read] {
+                        continue;
+                    }
+                    let regions = [(green_write.0, stop), (peer_write.0, stop)];
+                    let Some(left) = scalar_flow_lifetime(arm, green, green_decl, regions[0]) else { continue };
+                    let Some(right) = scalar_flow_lifetime(arm, peer, peer_decl, regions[1]) else { continue };
+                    let used = left.arms.union(&right.arms).copied().collect();
+                    if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) {
+                        continue;
+                    }
+                    let (a, b) = green_write;
+                    let (c, d) = peer_write;
+                    let (e, f) = green_read;
+                    let (g, h) = peer_read;
+                    proposals.push((cs(GREEN_TEXTURE), edit(source, &[
+                        (a, b, peer.to_vec()),
+                        (c, d, green.to_vec()),
+                        (e, f, cs(&format!("((u16){peer_name})"))),
+                        (g, h, cs(&format!("((s16){green_name})"))),
+                    ])));
+                }
+            }
+        }
+    }
+
     proposals
 }
 
@@ -1345,6 +1434,47 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exchanges_overlay_green_and_texture_without_touching_the_base_draw() {
+        let header = concat!(
+            "typedef signed short s16;\ntypedef unsigned short u16;\n",
+            "typedef signed int s32;\ntypedef unsigned int u32;\n",
+            "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))\n",
+        );
+        let input = concat!(
+            "static __inline__ s16 normalize(s32 value) { return (s16)(u16)value; }\n",
+            "void draw(void) {\nu16 green;\ns16 coordinate;\n",
+            "switch (selector) {\ncase 1:\n{\n",
+            "green = baseGreen;\ncoordinate = baseTexture;\n",
+            "capture(&out->ba, &out->rg, (u16) coordinate, green);\n",
+            "if (overlay) {\n",
+            "green = (u16) ((u32) (word & 0x7E0) >> 3);\n",
+            "coordinate = M2C_FIELD(cache, u8 *, 6) * 0x10;\n",
+            "out->rg = (s16) (green + ((s32) (red << 0x10) >> 8));\n",
+            "out->s = normalize(coordinate);\n}\n}\nbreak;\n}\n}\n",
+        );
+        let expected = input.replace("green = (u16) ((u32)", "coordinate = (u16) ((u32)")
+            .replace("coordinate = M2C_FIELD", "green = M2C_FIELD")
+            .replace("(s16) (green +", "(s16) (((u16)coordinate) +")
+            .replace("normalize(coordinate)", "normalize(((s16)green))");
+        let propose = |text: &str, context: &str| {
+            variants(&cs(text), &cs("draw"), &cs(context))
+                .into_iter().filter(|(tag, _)| tag == &cs(GREEN_TEXTURE)).collect::<Vec<_>>()
+        };
+        assert_eq!(propose(input, header), [(cs(GREEN_TEXTURE), cs(&expected))]);
+        for invalid in [
+            input.replace("cache, u8 *, 6", "cache, u8 *, 7"),
+            input.replace("out->s = normalize(coordinate);", "out->s = normalize(coordinate);\nobserve(green);"),
+            input.replace("out->s = normalize(coordinate);", "out->s = normalize(coordinate);\nobserve(&coordinate);"),
+            input.replace("return (s16)(u16)value;", "return sample(value);"),
+        ] {
+            assert!(propose(&invalid, header).is_empty(), "{invalid}");
+        }
+        let wrong_macro = header.replace(" + (offset)", " + (offset) + 2");
+        assert!(propose(input, &wrong_macro).is_empty());
+    }
+
 
     #[test]
     fn reuses_an_idle_halfword_for_the_scaled_and_raw_red_draws() {
