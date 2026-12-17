@@ -15,11 +15,12 @@ const EARLY_DEPTH: &str = "negate_native_depth_at_capture";
 const RAW_DEPTH: &str = "capture_native_depth_before_negation";
 const RAW_BLUE: &str = "capture_native_blue_before_packing";
 const SPLIT_BLUE_SHIFTS: &str = "split_captured_native_blue_shifts";
+const BLUE_AROUND_NEXT: &str = "split_blue_around_screen_capture";
 const STAGE_BLUE: &str = "stage_native_blue_before_screen_capture";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, STAGE_BLUE, RAW_BLUE, SPLIT_BLUE_SHIFTS, RAW_DEPTH, EARLY_DEPTH],
+    families: &[FAMILY, STAGE_BLUE, RAW_BLUE, SPLIT_BLUE_SHIFTS, RAW_DEPTH, EARLY_DEPTH, BLUE_AROUND_NEXT],
     needs: &["source", "name", "header"],
     order: 126,
     lanes: &["beam", "local"],
@@ -203,6 +204,111 @@ fn schedule_captured_blue(
     }).take(8).collect()
 }
 
+/// Stage the blue left shift after RG, keeping the next screen read between
+/// the two shifts of the following BA store.
+fn split_blue_around_screen_capture(
+    source: &[char],
+    part: &View,
+    context: &[char],
+    cursor: &str,
+    macro_named: impl Fn(&[char]) -> bool,
+) -> Vec<(Vec<char>, Vec<char>)> {
+    let pattern = re_m(&format!(
+        concat!(
+            r"^([ \t]*)({id})[ \t]+\*({id});\r?\n",
+            r"[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \4->y;\r?\n",
+            r"[ \t]*({id}) = \(s16\) -\(s16\) \(u16\) \4->z;\r?\n",
+            r"[ \t]*{cursor}->s = \(s16\)[ \t]*{id};\r?\n",
+            r"[ \t]*{cursor}->t = {id};\r?\n",
+            r"([ \t]*\3 = ({id});\r?\n)",
+            r"([ \t]*{cursor}->rg = \(s16\) \({id} \+ \(\(s32\) \({id} << 0x10\) >> 8\)\);\r?\n)",
+            r"([ \t]*{cursor}->ba = \(s16\) \(\(\(s32\) \(({id}) << 0x10\) >> 8\) \+ ({id}(?:\.{id})?)\);\r?\n)",
+            r"[ \t]*{cursor}->z = \5;\r?\n",
+            r"[ \t]*{cursor}\+\+;\r?\n",
+            r"[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) \3->x;\r?\n"
+        ),
+        cursor = cursor,
+        id = IDENT,
+    ));
+    let clean = &part.clean;
+    let sites = finditer(&pattern, clean, part.opening + 1, part.end);
+    if sites.is_empty()
+        || macro_named(&cs("u32"))
+        || scalar(&cs("u32"), context, Some(&cs("mips")), &[]) != Some((32, false))
+    {
+        return vec![];
+    }
+    let text = |chars: &[char]| chars.iter().collect::<String>();
+    let fresh_name = text(&fresh(source, context, &cs("packedNativeBlue")));
+    let words = re(IDENT);
+    let locals = locals_for(part);
+    sites
+        .iter()
+        .filter_map(|site| {
+            let (a, b) = span(site, 0);
+            let blue = group(clean, site, 10);
+            let blue_name = text(blue);
+            let input = group(clean, site, 7);
+            let screen = text(input);
+            let ty = text(group(clean, site, 2));
+            let holder = group(clean, site, 3);
+            let blue_word = re(&format!(r"\b{blue_name}\b"));
+            if source[a..b] != clean[a..b]
+                || !matches!(
+                    super::pattern_repairs::rstrip(&clean[..a]).last(),
+                    Some('{' | ';')
+                )
+                || words
+                    .find_all(&clean[a..b])
+                    .iter()
+                    .any(|m| macro_named(group(&clean[a..b], m, 0)))
+                || ordinary_screen_pointer_type(part, context, &screen, cursor).as_deref()
+                    != Some(ty.as_str())
+                || address_taken(part.body(), holder)
+                || address_taken(part.body(), input)
+                || address_taken(context, input)
+                || !locals.iter().any(|decl| {
+                    decl.name(part) == blue && matches!(decl.type_(part), ['s' | 'u', '1', '6'])
+                })
+                || !super::stage_repeated_vertex_depth_stores::independent_payload_scalar(
+                    part, blue, a,
+                )
+                || macro_argument_mentions(context, part.body(), &blue_word)
+            {
+                return None;
+            }
+            let indent = text(group(clean, site, 1));
+            let capture = text(group(source, site, 6));
+            let alpha = text(group(source, site, 11));
+            let (before, after) = (span(site, 6).0, span(site, 6).1);
+            let (ba_start, ba_end) = span(site, 9);
+            let newline = if source[ba_end - 2] == '\r' {
+                "\r\n"
+            } else {
+                "\n"
+            };
+            let replacement = format!(
+                "{indent}{{{newline}{indent}s32 {fresh_name};{newline}\
+             {indent}{fresh_name} = (s32) ((u32) {blue_name} << 0x10);{newline}\
+             {capture}{indent}{cursor}->ba = (s16) (({fresh_name} >> 8) + {alpha});{newline}\
+             {indent}}}{newline}"
+            );
+            Some((
+                cs(BLUE_AROUND_NEXT),
+                edit(
+                    source,
+                    &[
+                        (before, after, vec![]),
+                        (ba_start, ba_end, cs(&replacement)),
+                    ],
+                ),
+            ))
+        })
+        .take(8)
+        .collect()
+}
+
 fn schedule_depth_negation(
     source: &[char],
     part: &View,
@@ -332,6 +438,7 @@ pub fn variants(
         for split_shifts in [false, true] {
             staged_blue.extend(schedule_captured_blue(source, &part, &context, &cursor, split_shifts, macro_named));
         }
+        staged_blue.extend(split_blue_around_screen_capture(source, &part, &context, &cursor, macro_named));
         staged_blue.extend(schedule_depth_negation(source, &part, &context, &cursor, false, macro_named));
         staged_blue.extend(schedule_depth_negation(source, &part, &context, &cursor, true, macro_named));
         projected.extend(projected_pairs(source, &part, &context, &cursor, &local, macro_named));
@@ -610,6 +717,54 @@ extern Output *out;
 extern Screen *a;
 extern Screen *b;
 "#;
+
+    const SPLIT_SCREEN: &str = concat!(
+        "void f(void) {\ns16 depth;\nu16 blue;\ns16 red;\nu16 green;\nu8 alpha;\ns16 s, t;\n",
+        "{\nScreen *next;\n",
+        "*(s16 *)out = (u16) (u16) a->x;\n",
+        "out->y = (s16) -(s16) (u16) a->y;\n",
+        "depth = (s16) -(s16) (u16) a->z;\n",
+        "out->s = (s16)s;\nout->t = t;\nnext = b;\n",
+        "out->rg = (s16) (green + ((s32) (red << 0x10) >> 8));\n",
+        "out->ba = (s16) (((s32) (blue << 0x10) >> 8) + alpha);\n",
+        "out->z = depth;\nout++;\n*(s16 *)out = (u16) (u16) next->x;\n}\n}\n",
+    );
+
+    fn split_screen_proposals(body: &str, header: &str) -> Vec<String> {
+        variants(&cs(body), &cs("f"), &cs(header))
+            .into_iter()
+            .filter(|(family, _)| family == &cs(BLUE_AROUND_NEXT))
+            .map(|(_, code)| code.into_iter().collect())
+            .collect()
+    }
+
+    #[test]
+    fn keeps_the_next_screen_read_between_blue_shifts() {
+        let header = format!("{HEADER}typedef unsigned int u32;\n");
+        let children = split_screen_proposals(SPLIT_SCREEN, &header);
+        assert_eq!(children.len(), 1);
+        assert!(children[0].contains(concat!(
+            "out->rg = (s16) (green + ((s32) (red << 0x10) >> 8));\n",
+            "{\ns32 packedNativeBlue;\npackedNativeBlue = (s32) ((u32) blue << 0x10);\n",
+            "next = b;\nout->ba = (s16) ((packedNativeBlue >> 8) + alpha);\n}\n"
+        )));
+    }
+
+    #[test]
+    fn excludes_nonordinary_screen_capture_and_escaped_color() {
+        let header = format!("{HEADER}typedef unsigned int u32;\n");
+        let volatile = header.replace("extern Screen *b;", "extern Screen *volatile b;");
+        assert!(split_screen_proposals(SPLIT_SCREEN, &volatile).is_empty());
+        for body in [
+            SPLIT_SCREEN.replace("u16 blue;", "u16 blue;\nkeep(&blue);"),
+            SPLIT_SCREEN.replace("next = b;", "next = b;\nunknown();"),
+            SPLIT_SCREEN.replace("u16 blue;", "volatile u16 blue;"),
+            SPLIT_SCREEN.replace("Screen *next;", "Screen *next;\nescape(&next);"),
+            SPLIT_SCREEN.replace("u16 blue;", "u16 blue;\nescape(&b);"),
+        ] {
+            assert!(split_screen_proposals(&body, &header).is_empty());
+        }
+    }
 
     const VERTEX: &str = r#"*(s16 *)out = (u16) (u16) INPUT->x;
 out->y = (s16) -(s16) (u16) INPUT->y;
