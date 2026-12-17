@@ -8,13 +8,14 @@ use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 const FAMILY: &str = "interleave_projected_texture_bytes";
+const ORDER_OVERLAY_WORDS: &str = "schedule_overlay_reads_after_word_updates";
 const OVERLAY: &str = "reorder_projected_overlay_uv_reads";
 const FIELD_ACCESS: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, OVERLAY],
+    families: &[FAMILY, OVERLAY, ORDER_OVERLAY_WORDS],
     needs: &["source", "name", "header"],
     order: 115,
     lanes: &["beam", "local"],
@@ -203,7 +204,79 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    if volatile_type.search(&context, 0).is_none() {
+        out.extend(schedule_overlay_word_updates(source, &part, header, &context, &macros));
+    }
     out
+}
+
+fn schedule_overlay_word_updates(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    header: &[char],
+    context: &[char],
+    macros: &BTreeSet<Text>,
+) -> Vec<(Text, Text)> {
+    use super::integer_repair_support::macro_argument_mentions;
+    use super::schedule_scaled_uv_reads::ordinary_global_texture;
+    let clean = &part.clean;
+    if re_m(r"^[ \t]*#").search(part.body(), 0).is_some()
+        || ["s8", "u8", "s16", "u16", "s32", "u32"].iter().any(|ty| macros.contains(&cs(ty)))
+    {
+        return vec![];
+    }
+
+    let run = re_m(&format!(concat!(
+        r"^[ \t]*M2C_FIELD\(({id}), u16 \*, 2\) = \(u16\) \(\(({id}) \*\)({id})\)->texture\[[0-3]\];\r?\n",
+        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 1\) \* 0x10;\r?\n",
+        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 2\) \* 0x10;\r?\n",
+        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 0\) \* 0x10;\r?\n",
+        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 3\) \* 0x10;\r?\n",
+        r"[ \t]*M2C_FIELD\(\1, u16 \*, 4\) = \(u16\) \(\(\2 \*\)\3\)->texture\[[0-3]\];\r?\n",
+        r"[ \t]*M2C_FIELD\(\1, u16 \*, 6\) = \(u16\) \(\(\2 \*\)\3\)->texture\[[0-3]\];\r?\n",
+        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 5\) \* 0x10;\r?\n",
+        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 4\) \* 0x10;\r?\n",
+        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 6\) \* 0x10;\r?\n",
+        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 7\) \* 0x10;\r?\n"
+    ), id = IDENT));
+    let words = re(IDENT);
+    let arch = cs("mips");
+    finditer(&run, clean, part.opening + 1, part.end).iter().filter_map(|hit| {
+        let (start, end) = span(hit, 0);
+        let region = &clean[start..end];
+        let buffer = group(clean, hit, 1);
+        let input = group(clean, hit, 3);
+        let mut names = BTreeSet::new();
+        if !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+            || source[start..end] != *region
+            || words.find_all(region).iter().any(|m| macros.contains(group(region, m, 0)))
+            || !ordinary_global_texture(part, context, buffer)
+            || !(4..=11).all(|index| {
+                let dest = group(clean, hit, index);
+                dest != buffer && dest != input && names.insert(dest)
+                    && !address_taken(part.body(), dest)
+                    && declared(part, dest, span(hit, index).0, header).is_some_and(|(kind, stars)| {
+                        stars.is_empty()
+                            && matches!(kind.iter().collect::<String>().as_str(), "s16" | "u16" | "s32" | "u32")
+                            && scalar(&kind, context, Some(&arch), &[]).is_some_and(|(bits, _)| bits >= 16)
+                    })
+            })
+        {
+            return None;
+        }
+        let names = names.into_iter().map(|name| name.iter().collect::<String>())
+            .collect::<Vec<_>>().join("|");
+        let tokens = re(&format!(r"\b(?:{names})\b"));
+        if tokens.search(context, 0).is_some() || macro_argument_mentions(context, part.body(), &tokens) {
+            return None;
+        }
+        let lines: Vec<_> = source[start..end].split_inclusive(|&ch| ch == '\n').collect();
+        // Keep the three writes in order and the reads of their two bytes
+        // after each write. Only byte 3 crosses the unrelated later writes.
+        let replacement = [0, 3, 1, 2, 5, 6, 4, 7, 8, 9, 10]
+            .iter().flat_map(|&i| lines[i].iter().copied()).collect();
+        Some((cs(ORDER_OVERLAY_WORDS), edit(source, &[(start, end, replacement)])))
+    }).take(8).collect()
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -292,6 +365,44 @@ typedef signed short s16;
                    vec![(cs(OVERLAY), cs(&expected)), (cs(OVERLAY), cs(&second_pair))]);
         let aliased = source.replace("s1 = M2C_FIELD", "s0 = M2C_FIELD");
         assert!(variants(&cs(&aliased), &cs("draw"), &cs(HEADER)).is_empty());
+    }
+
+    #[test]
+    fn schedules_disjoint_overlay_reads_after_the_word_updates() {
+        let coords = [
+            "t0 = M2C_FIELD(scratch, u8 *, 1) * 0x10;\n",
+            "s1 = M2C_FIELD(scratch, u8 *, 2) * 0x10;\n",
+            "s0 = M2C_FIELD(scratch, u8 *, 0) * 0x10;\n",
+            "t1 = M2C_FIELD(scratch, u8 *, 3) * 0x10;\n",
+        ];
+        let trailer = concat!(
+            "t2 = M2C_FIELD(scratch, u8 *, 5) * 0x10;\n",
+            "s2 = M2C_FIELD(scratch, u8 *, 4) * 0x10;\n",
+            "s3 = M2C_FIELD(scratch, u8 *, 6) * 0x10;\n",
+            "t3 = M2C_FIELD(scratch, u8 *, 7) * 0x10;\n",
+        );
+        let before = coords.concat();
+        let after = [coords[2], coords[0], coords[1], WRITES, coords[3]].concat();
+        let source = fixture(&format!("{before}{WRITES}{trailer}"))
+            .replace("void draw(void)", "extern void *scratch;\nvoid draw(void)")
+            .replace("s16 s0;", "s16 s2;\ns16 t2;\ns16 s3;\ns16 t3;\ns16 s0;");
+        let expected = source.replace(&format!("{before}{WRITES}"), &after);
+        let select = |s: &str, header: &str| {
+            variants(&cs(s), &cs("draw"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(ORDER_OVERLAY_WORDS))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(select(&source, HEADER), [(cs(ORDER_OVERLAY_WORDS), cs(&expected))]);
+        for invalid in [
+            source.replace("extern void *scratch;", "extern void *volatile scratch;"),
+            source.replace("s16 t3;", "s16 t3;\nescape(&t3);"),
+            source.replace("t3 = M2C_FIELD", "s3 = M2C_FIELD"),
+            source.replace("u8 *, 3", "u8 *, 4"),
+        ] {
+            assert!(select(&invalid, HEADER).is_empty(), "{invalid}");
+        }
+        let macros = format!("{HEADER}\n#define ESCAPE(x) escape(&(x))\n");
+        assert!(select(&source.replace("s16 t3;", "s16 t3;\nESCAPE(t3);"), &macros).is_empty());
     }
 
     #[test]
