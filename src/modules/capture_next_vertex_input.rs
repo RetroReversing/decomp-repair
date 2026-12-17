@@ -11,13 +11,14 @@ use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "capture_next_vertex_input";
+const EARLY_DEPTH: &str = "negate_native_depth_at_capture";
 const RAW_DEPTH: &str = "capture_native_depth_before_negation";
 const RAW_BLUE: &str = "capture_native_blue_before_packing";
 const STAGE_BLUE: &str = "stage_native_blue_before_screen_capture";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, STAGE_BLUE, RAW_BLUE, RAW_DEPTH],
+    families: &[FAMILY, STAGE_BLUE, RAW_BLUE, RAW_DEPTH, EARLY_DEPTH],
     needs: &["source", "name", "header"],
     order: 126,
     lanes: &["beam", "local"],
@@ -182,27 +183,34 @@ fn capture_raw_blue(
     }).take(8).collect()
 }
 
-fn capture_raw_depth(
+fn schedule_depth_negation(
     source: &[char],
     part: &View,
     context: &[char],
     cursor: &str,
+    earlier: bool,
     macro_named: impl Fn(&[char]) -> bool,
 ) -> Vec<(Vec<char>, Vec<char>)> {
     use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
     use super::reuse_disjoint_color_scalar::{arm_at, switch_arms};
     let clean = &part.clean;
+    let (read_negation, texture_cast, stored_depth) = if earlier {
+        ("", r"(?:\(s16\) )?", r"-\(s32\) \(u16\) (\2)")
+    } else {
+        (r"-\(s32\) ", r"\(s16\) ", r"\((\2)\)")
+    };
     let pattern = re_m(&format!(concat!(
         r"^[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
         r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \1->y;\r?\n",
-        r"[ \t]*({id}) = \(s16\) (-\(s32\) )\(u16\) \1->z;\r?\n",
+        r"[ \t]*({id}) = \(s16\) ({read_negation})\(u16\) \1->z;\r?\n",
         r"[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = \(s16\) {id};\r?\n",
-        r"[ \t]*{cursor}->t = \(s16\) {id};\r?\n",
+        r"[ \t]*{cursor}->t = {texture_cast}{id};\r?\n",
         r"(?:[ \t]*\{{\r?\n[ \t]*s32 {id} = [^;{{}}\r\n]+;\r?\n",
         r"[ \t]*{cursor}->(?:rg|ba) = \(s16\) [^;{{}}\r\n]+;\r?\n[ \t]*\}}\r?\n){{2}}",
-        r"[ \t]*{cursor}->z = \(s16\) (\((\2)\));\r?\n",
+        r"[ \t]*{cursor}->z = \(s16\) ({stored_depth});\r?\n",
         r"[ \t]*{cursor}\+\+;"
-    ), cursor=cursor, id=IDENT));
+    ), cursor=cursor, id=IDENT, read_negation=read_negation,
+       texture_cast=texture_cast, stored_depth=stored_depth));
     let sites = finditer(&pattern, clean, part.opening + 1, part.end);
     if sites.is_empty() {
         return vec![];
@@ -248,10 +256,12 @@ fn capture_raw_depth(
         // screen read and the vertex store at their original positions.
         let (a, b) = span(site, 3);
         let (c, d) = span(site, 4);
-        Some((cs(RAW_DEPTH), edit(source, &[
-            (a, b, vec![]),
-            (c, d, cs(&format!("-(s32) (u16) {text}"))),
-        ])))
+        let (family, load, store) = if earlier {
+            (EARLY_DEPTH, cs("-(s32) "), cs(&format!("({text})")))
+        } else {
+            (RAW_DEPTH, vec![], cs(&format!("-(s32) (u16) {text}")))
+        };
+        Some((cs(family), edit(source, &[(a, b, load), (c, d, store)])))
     }).take(8).collect()
 }
 
@@ -300,7 +310,8 @@ pub fn variants(
     for cursor in texture_cursors(source, clean, &header, part.opening, part.end) {
         staged_blue.extend(stage_blue_before_capture(source, &part, &context, &cursor, macro_named));
         staged_blue.extend(capture_raw_blue(source, &part, &context, &cursor, macro_named));
-        staged_blue.extend(capture_raw_depth(source, &part, &context, &cursor, macro_named));
+        staged_blue.extend(schedule_depth_negation(source, &part, &context, &cursor, false, macro_named));
+        staged_blue.extend(schedule_depth_negation(source, &part, &context, &cursor, true, macro_named));
         projected.extend(projected_pairs(source, &part, &context, &cursor, &local, macro_named));
         let tex = format!(r"[ \t]*{cursor}->[st] = (?:\(s16\) )?{IDENT};\r?\n");
         let color = format!(
@@ -726,6 +737,16 @@ break;
                 .collect::<Vec<_>>()
         };
         assert_eq!(select(source), [(cs(RAW_DEPTH), cs(&expected))]);
+        let restore = |s: &str| {
+            variants(&cs(s), &cs("f"), &cs(&header)).into_iter()
+                .filter(|(family, _)| *family == cs(EARLY_DEPTH))
+                .collect::<Vec<_>>()
+        };
+        let raw_texture = expected.replace("out->t = (s16) t;", "out->t = t;");
+        let restored = source.replace("out->t = (s16) t;", "out->t = t;");
+        assert_eq!(restore(&raw_texture), [(cs(EARLY_DEPTH), cs(&restored))]);
+        assert!(restore(&raw_texture.replace("out++;", "out++;\nobserve(depth);")).is_empty());
+        assert!(restore(&raw_texture.replace("out++;", "out++;\nobserve(&depth);")).is_empty());
         for invalid in [
             source.replace("s16 depth;", "volatile s16 depth;"),
             source.replace("out++;", "out++;\nobserve(depth);"),
