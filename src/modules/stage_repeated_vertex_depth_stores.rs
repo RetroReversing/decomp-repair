@@ -10,11 +10,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "stage_repeated_vertex_depth_stores";
 const REUSE_STAGED: &str = "reuse_existing_triangle_depth_carrier";
+const DEFER_PROJECTED: &str = "defer_projected_depth_after_color";
 const TEMP: &str = "nativeVertexZ";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, REUSE_STAGED],
+    families: &[FAMILY, REUSE_STAGED, DEFER_PROJECTED],
     needs: &["source", "name", "header"],
     order: 125,
     lanes: &["beam", "local"],
@@ -491,6 +492,148 @@ fn projected_depth_edits(
     moves
 }
 
+// Every old read has a local capture and no entry point between them.
+fn depth_carrier_stores(
+    part: &View,
+    context: &[char],
+    cursor: &str,
+    decl: &Decl,
+    macros: &BTreeSet<Vec<char>>,
+) -> Vec<usize> {
+    let name = text(decl.name(part));
+    let body = part.body();
+    if re(r"\b(?:asm|__asm|__asm__)\b|\bgoto\s*\*").search(body, 0).is_some() {
+        return vec![];
+    }
+    let mentions = re(&format!(r"\b{name}\b"));
+    if mentions.search(context, 0).is_some() {
+        return vec![];
+    }
+    let captures = re_m(&format!(
+        r"^[ 	]*{cursor}->y = [^;{{}}\r\n]+;\r?\n[ \t]*({name}) = (?:\(s16\) -\(s16\)|-\(s32\)|\(s16\)) \(u16\) {IDENT}->z;"
+    ));
+    let stores = re_m(&format!(
+        r"^[ \t]*{cursor}->z = (?:(?:\(s16\) )?\(?({name})\)?|({name}) = \(s16\) -({name}));\r?\n"
+    ));
+    let captures = captures.find_all(body);
+    let stores = stores.find_all(body);
+    if captures.len() != stores.len() {
+        return vec![];
+    }
+    let entry = re(r"\b(?:[A-Za-z_]\w*|case\s+[^:\r\n]+)[ \t]*:");
+    let tokens = re(IDENT);
+    let mut expected = vec![decl.start - part.opening - 1..decl.end - part.opening - 1];
+    let mut ends = Vec::new();
+    let mut previous = 0;
+    for (capture, store) in captures.iter().zip(&stores) {
+        let (write, _) = span(capture, 1);
+        let (read, end) = span(store, 0);
+        if write < previous || write >= read {
+            return vec![];
+        }
+        let interval = &body[write..end];
+        if entry.search(interval, 0).is_some()
+            || tokens.find_all(interval).iter().any(|token| macros.contains(group(interval, token, 0)))
+        {
+            return vec![];
+        }
+        // A read can lie in a nested block, provided the capture's block
+        // stays open from its assignment through that read.
+        let mut braces = 0;
+        for c in &body[write..read] {
+            match c {
+                '{' => braces += 1,
+                '}' => braces -= 1,
+                _ => {}
+            }
+            if braces < 0 {
+                return vec![];
+            }
+        }
+        let (lo, hi) = span(capture, 1);
+        expected.push(lo..hi);
+        for group in 1..=3 {
+            if store[group * 2].is_some() {
+                let (lo, hi) = span(store, group);
+                expected.push(lo..hi);
+            }
+        }
+        ends.push(part.opening + 1 + end);
+        previous = end;
+    }
+    let actual = mentions.find_all(body);
+    if actual.len() != expected.len() || actual.iter().zip(&expected).any(|(hit, bound)| {
+        let (lo, hi) = span(hit, 0);
+        lo < bound.start || hi > bound.end
+    }) {
+        return vec![];
+    }
+    ends
+}
+
+fn defer_projected_depth_edits(
+    part: &View,
+    source: &[char],
+    context: &[char],
+    cursor: &str,
+    declarations: &[&Decl],
+    macros: &BTreeSet<Vec<char>>,
+) -> Vec<Vec<Edit>> {
+    let helpers = normalizers(context, macros);
+    if helpers.is_empty() {
+        return vec![];
+    }
+    let vertex = re_m(&format!(
+        concat!(
+            r"^[ \t]*{cursor}\+\+;\r?\n",
+            r"[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \1->y;\r?\n",
+            r"(([ \t]*){cursor}->z = (\(s16\) -\(s16\) \(u16\) \1->z);(\r?\n))",
+            r"[ \t]*{cursor}->t = ({id});\r?\n",
+            r"[ \t]*{cursor}->s = ({id})\(({id})\);\r?\n",
+            r"[ \t]*{cursor}->rg = \(s16\) \(({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?\n",
+            r"[ \t]*{cursor}->ba = \(s16\) \(({id}) \+ \(\(s32\) \(\(\(u16\)({id})\) << 0x10\) >> 8\)\);\r?\n",
+            r"([ \t]*{cursor}\+\+;)"
+        ),
+        cursor = cursor,
+        id = IDENT,
+    ));
+    let clean = &part.clean;
+    let tokens = re(IDENT);
+    let candidates = finditer(&vertex, clean, part.opening + 1, part.end);
+    let mut moves = Vec::new();
+    for decl in declarations.iter().filter(|decl| decl.type_(part) == cs("s16")) {
+        let stores = depth_carrier_stores(part, context, cursor, decl, macros);
+        for hit in &candidates {
+            let (start, end) = span(hit, 0);
+            let helper = group(clean, hit, 7);
+            if !stores.contains(&start)
+                || source[start..end] != clean[start..end]
+                || tokens.find_all(&clean[start..end]).iter()
+                    .any(|token| macros.contains(group(&clean[start..end], token, 0)))
+                || !ordinary_screen_pointer(part, context, &text(group(clean, hit, 1)), cursor)
+                || !helpers.contains(helper)
+                || re(&format!(r"\b{}\b(?!\s*\()", text(helper))).search(part.body(), 0).is_some()
+                || ![6, 8, 9, 10, 11, 12].into_iter()
+                    .all(|i| independent_payload_scalar(part, group(clean, hit, i), start))
+            {
+                continue;
+            }
+            let carrier = text(decl.name(part));
+            let depth = text(group(clean, hit, 4));
+            let indent = text(group(clean, hit, 3));
+            let newline = text(group(clean, hit, 5));
+            let (store, after_store) = span(hit, 2);
+            let (advance, _) = span(hit, 13);
+            moves.push(vec![
+                (store, after_store, cs(&format!("{indent}{carrier} = {depth};{newline}"))),
+                (advance, advance, cs(&format!("{indent}{cursor}->z = {carrier};{newline}"))),
+            ]);
+        }
+    }
+    moves
+}
+
 pub fn variants(
     source: &[char],
     function: &[char],
@@ -741,6 +884,14 @@ pub fn variants(
             .map(|edits| (cs(FAMILY), edit(source, &edits))),
         );
         proposals.extend(
+            defer_projected_depth_edits(
+                &part, source, &context, &cursor, &reusable_declarations, &macros,
+            )
+            .into_iter()
+            .take(8)
+            .map(|edits| (cs(DEFER_PROJECTED), edit(source, &edits))),
+        );
+        proposals.extend(
             reuse
                 .into_iter()
                 .take(8)
@@ -905,6 +1056,44 @@ out++;
                 "{new}"
             );
         }
+    }
+
+    #[test]
+    fn defers_projected_depth_after_color_with_a_reused_halfword() {
+        let donor = STAGED.replace("do {\n", "")
+            .replace("} while (0);\n", "")
+            .replace("out->t = (s16) coordT;\n", "");
+        let projected = PROJECTED.replace(
+            "out->s = halfword(coordS);\nout->t = coordT;",
+            "out->t = coordT;\nout->s = halfword(coordS);",
+        ).replace("(blue << 0x10)", "(((u16)blue) << 0x10)");
+        let later = STAGED.replace("-(s16) (u16) screen->z", "(u16) screen->z")
+            .replace("out->z = depth;", "out->z = depth = (s16) -depth;");
+        let src = projected_fixture()
+            .replace(PROJECTED, &format!("{donor}{projected}"))
+            .replace(STAGED, &later);
+        let expected = src.replace(&projected, &projected
+            .replace("out->z = (s16) -(s16) (u16) screen->z;", "depth = (s16) -(s16) (u16) screen->z;")
+            .replace("out++;", "out->z = depth;\nout++;"));
+        let candidates = |src: &str, header: &str| {
+            variants(&cs(src), &cs("f"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(DEFER_PROJECTED))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(candidates(&src, HEADER), [(cs(DEFER_PROJECTED), cs(&expected))]);
+
+        for (old, new) in [
+            ("observe(out);", "observe(depth);"),
+            ("observe(out);", "observe(&depth);"),
+            ("s32 blue;", "volatile s32 blue;"),
+            ("return value;", "observe(out); return value;"),
+        ] {
+            assert!(candidates(&src.replace(old, new), HEADER).is_empty(), "{new}");
+        }
+        let entry = src.replace("observe(out);", "goto entry;")
+            .replace("out->z = depth = (s16) -depth;", "entry:\nout->z = depth = (s16) -depth;");
+        assert!(candidates(&entry, HEADER).is_empty());
+        assert!(candidates(&src, &format!("{HEADER}\n#define READ_DEPTH() depth\n")).is_empty());
     }
 
     #[test]
