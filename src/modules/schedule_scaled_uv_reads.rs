@@ -1,17 +1,20 @@
 //! Schedule scaled texture bytes from one eight-byte UV record without moving stores or changing the scale.
 use super::csource::blank;
-use super::integer_repair_support::{address_taken, edit, integer, locals_for, view, View, IDENT};
+use super::integer_repair_support::{
+    address_taken, edit, integer, locals_for, macro_argument_mentions, view, View, IDENT,
+};
 use super::pattern_repairs::{finditer, group, re, re_m, span};
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Text = Vec<char>;
 const FAMILY: &str = "schedule_scaled_uv_reads";
+const PAIRED_BASE: &str = "schedule_paired_base_uv_reads";
 const MACRO_BODY: &str = "(expr,type_ptr,offset)(*(type_ptr)((s8*)(expr)+(offset)))";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, PAIRED_BASE],
     needs: &["source", "name", "header"],
     order: 105,
     lanes: &["draft", "beam", "local"],
@@ -66,6 +69,33 @@ fn scoped_scalar(part: &View, dest: &[char], at: usize, blocks: &[(usize, usize)
     in_scope == 1
 }
 
+fn ordinary_global_texture(part: &View, context: &[char], base: &[char]) -> bool {
+    let base: String = base.iter().collect();
+    let pointer = re_m(&format!(r"^[ \t]*extern[ \t]+(?:void|u8)[ \t]*\*[ \t]*{base}[ \t]*;"));
+    let other_declaration = re(&format!(
+        r"\b(?:{IDENT}[ \t*]+)+(?:\([ \t]*\*[ \t]*)?{base}[ \t]*[=;[(,)]"
+    ));
+    let token = re(&format!(r"\b{base}\b"));
+    if pointer.find_all(context).len() != 1
+        || token.find_all(context).len() != 1
+        || other_declaration.search(part.body(), 0).is_some()
+    {
+        return false;
+    }
+
+    // The verified byte reader uses the base as a value. Other macros
+    // receiving it could declare a shadow or change how the base is read.
+    let field = re(r"^[ \t]*#[ \t]*define[ \t]+M2C_FIELD\b");
+    let mut other_macros = Vec::new();
+    for line in context.split(|&c| c == '\n') {
+        if field.search(line, 0).is_none() {
+            other_macros.extend_from_slice(line);
+            other_macros.push('\n');
+        }
+    }
+    !macro_argument_mentions(&other_macros, part.body(), &token)
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let pattern = re_m(&format!(
         r"^[ \t]*({IDENT})[ \t]*=[ \t]*M2C_FIELD\([ \t]*({IDENT})[ \t]*,[ \t]*u8[ \t]*\*[ \t]*,[ \t]*([0-7])[ \t]*\)[ \t]*\*[ \t]*(?:0[xX]10|16)[ \t]*;[ \t]*\r?\n"
@@ -115,6 +145,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let locals = locals_for(&part);
     let blocks = super::local_web_split::blocks_of(&part.clean, part.opening, part.end);
     let mut result = Vec::new();
+    let mut paired: BTreeMap<Text, Vec<_>> = BTreeMap::new();
+    let has_directives = re_m(r"^[ 	]*#").search(part.body(), 0).is_some();
     for window in reads.windows(8) {
         let (start, _) = span(&window[0], 0);
         let (_, stop) = span(&window[7], 0);
@@ -155,6 +187,24 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if offsets.len() != 8 || offsets[..2] != [0, 1] || offsets[6..] != [6, 7] {
             continue;
         }
+        if !has_directives
+            && offsets == [0, 1, 4, 2, 3, 5, 6, 7]
+            && ordinary_global_texture(&part, &context, base)
+        {
+            let names = destinations.iter().map(|dest| dest.iter().collect::<String>())
+                .collect::<Vec<_>>().join("|");
+            let tokens = re(&format!(r"\b(?:{names})\b"));
+            if tokens.search(&context, 0).is_none()
+                && !macro_argument_mentions(&context, part.body(), &tokens)
+            {
+                let replacement = [0, 1, 2, 4, 3, 5, 6, 7]
+                    .iter()
+                    .flat_map(|i| lines[i].iter().copied())
+                    .collect();
+                paired.entry(source[start..stop].to_vec()).or_default()
+                    .push((start, stop, replacement));
+            }
+        }
         // Keep the first two reads and the last pair in place. Try both
         // orders for the third vertex's components once its loads are adjacent.
         for order in [[0, 1, 2, 3, 4, 5, 6, 7], [0, 1, 2, 3, 5, 4, 6, 7]] {
@@ -170,6 +220,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if result.len() >= 16 {
             break;
         }
+    }
+    // The same live coordinate set can cross independent draw paths.
+    // Update the paired schedules together so both paths retain that layout.
+    for sites in paired.into_values().filter(|sites| sites.len() == 2).take(4) {
+        result.push((cs(PAIRED_BASE), edit(source, &sites)));
     }
     result
 }
@@ -225,6 +280,43 @@ mod tests {
         assert!(a.find("s2 =").unwrap() < a.find("t2 =").unwrap());
         assert!(b.find("t2 =").unwrap() < b.find("s2 =").unwrap());
         assert!(b.contains("submit(s0, t0, s1, t1, s2, t2, s3, t3);"));
+    }
+
+    #[test]
+    fn reschedules_two_identical_base_reads_together() {
+        let start = SOURCE.find("    s0 =").unwrap();
+        let stop = SOURCE.find("    submit(").unwrap();
+        let run = &SOURCE[start..stop];
+        let middle = "    s2 = M2C_FIELD(tex, u8 *, 4) * 0x10;\n    s1 = M2C_FIELD(tex, u8 *, 2) * 0x10;\n";
+        let reordered = "    s1 = M2C_FIELD(tex, u8 *, 2) * 0x10;\n    s2 = M2C_FIELD(tex, u8 *, 4) * 0x10;\n";
+        let src = format!(
+            "{}    if (flag) {{\n{run}    }} else {{\n{run}    }}\n{}",
+            SOURCE[..start].replace("void draw(u8 *tex)", "extern void *tex;\nvoid draw(int flag)"),
+            &SOURCE[stop..],
+        );
+        let select = |input: &str| {
+            variants(&cs(input), &cs("draw"), &cs(HEADER))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(PAIRED_BASE))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(select(&src), [(cs(PAIRED_BASE), cs(&src.replace(middle, reordered)))]);
+        for modified in [
+            src.replacen(run, &run.replace("s2 =", "s3 ="), 1),
+            src.replace("extern void *tex;", "extern void *volatile tex;"),
+            src.replace("int flag)", "int flag, void *volatile tex)"),
+            src.replace("    if (flag)", "    use_pointer(&s2);\n    if (flag)"),
+            format!("#define ESCAPE(x) use_pointer(&(x))\n{}", src.replace(
+                "    if (flag)", "    ESCAPE(s2);\n    if (flag)",
+            )),
+            src.replace("    } else {\n", "    } else {\n        u8 *tex;\n"),
+            src.replace("    } else {\n", "    } else { void *volatile tex;\n"),
+            format!("#define SHADOW(x) void *volatile x;\n{}", src.replace(
+                "    } else {\n", "    } else { SHADOW(tex)\n",
+            )),
+        ] {
+            assert!(select(&modified).is_empty(), "{modified}");
+        }
     }
 
     #[test]
