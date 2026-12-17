@@ -14,11 +14,12 @@ const FAMILY: &str = "capture_next_vertex_input";
 const EARLY_DEPTH: &str = "negate_native_depth_at_capture";
 const RAW_DEPTH: &str = "capture_native_depth_before_negation";
 const RAW_BLUE: &str = "capture_native_blue_before_packing";
+const SPLIT_BLUE_SHIFTS: &str = "split_captured_native_blue_shifts";
 const STAGE_BLUE: &str = "stage_native_blue_before_screen_capture";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, STAGE_BLUE, RAW_BLUE, RAW_DEPTH, EARLY_DEPTH],
+    families: &[FAMILY, STAGE_BLUE, RAW_BLUE, SPLIT_BLUE_SHIFTS, RAW_DEPTH, EARLY_DEPTH],
     needs: &["source", "name", "header"],
     order: 126,
     lanes: &["beam", "local"],
@@ -129,23 +130,37 @@ fn stage_blue_before_capture(
     }).take(8).collect()
 }
 
-// Keep the same halfword read at the capture and shift its bits at the
-// eventual store. The staged word must have no other consumers.
-fn capture_raw_blue(
+// Keep the halfword read in place. Test either delaying both shifts to the
+// store or left-shifting at the capture and right-shifting at the store.
+fn schedule_captured_blue(
     source: &[char],
     part: &View,
     context: &[char],
     cursor: &str,
+    split_shifts: bool,
     macro_named: impl Fn(&[char]) -> bool,
 ) -> Vec<(Vec<char>, Vec<char>)> {
     let clean = &part.clean;
+    let (capture, consume, family) = if split_shifts {
+        (
+            format!(r"^[ \t]*({IDENT}) = (\(u16\) ({IDENT}));\r?\n"),
+            r"\(\(s32\) \(\(u32\) \1 << 0x10\) >> 8\)",
+            SPLIT_BLUE_SHIFTS,
+        )
+    } else {
+        (
+            format!(r"^[ \t]*({IDENT}) = (\(\(s32\) \(({IDENT}) << 0x10\) >> 8\));\r?\n"),
+            r"\1",
+            RAW_BLUE,
+        )
+    };
     let pattern = re_m(&format!(concat!(
-        r"^[ \t]*({id}) = (\(\(s32\) \(({id}) << 0x10\) >> 8\));\r?\n",
+        r"{capture}",
         r"[ \t]*{id} = {id};\r?\n[ \t]*\{{\r?\n",
         r"[ \t]*s32 {id} = \(\(s32\) \({id} << 0x10\) >> 8\);\r?\n",
         r"[ \t]*{cursor}->rg = \(s16\) \({id} \+ {id}\);\r?\n[ \t]*\}}\r?\n",
-        r"[ \t]*{cursor}->ba = \(s16\) \((\1) \+ {id}(?:\.{id})?\);"
-    ), cursor=cursor, id=IDENT));
+        r"[ \t]*{cursor}->ba = \(s16\) \(({consume}) \+ {id}(?:\.{id})?\);"
+    ), cursor=cursor, id=IDENT, capture=capture, consume=consume));
     let locals = locals_for(part);
     let words = re(IDENT);
     finditer(&pattern, clean, part.opening + 1, part.end).iter().filter_map(|site| {
@@ -168,6 +183,8 @@ fn capture_raw_blue(
             || !super::stage_repeated_vertex_depth_stores::independent_payload_scalar(part, color, start)
             || !locals.iter().any(|d| d.name(part) == color
                 && matches!(d.type_(part), ['s' | 'u', '1', '6']))
+            || (split_shifts && [("u16", (16, false)), ("s32", (32, true))].iter()
+                .any(|(ty, width)| scalar(&cs(ty), context, Some(&cs("mips")), &[]) != Some(*width)))
             || macro_named(&cs("u32"))
             || scalar(&cs("u32"), context, Some(&cs("mips")), &[]) != Some((32, false))
         {
@@ -175,11 +192,14 @@ fn capture_raw_blue(
         }
         let (a, b) = span(site, 2);
         let (c, d) = span(site, 4);
-        let edits = [
-            (a, b, cs(&format!("(u16) {}", color.iter().collect::<String>()))),
-            (c, d, cs(&format!("((s32) ((u32) {holder_text} << 0x10) >> 8)"))),
-        ];
-        Some((cs(RAW_BLUE), edit(source, &edits)))
+        let color: String = color.iter().collect();
+        let (capture, consume) = if split_shifts {
+            (format!("(s32) ((u32) {color} << 0x10)"), format!("({holder_text} >> 8)"))
+        } else {
+            (format!("(u16) {color}"), format!("((s32) ((u32) {holder_text} << 0x10) >> 8)"))
+        };
+        let edits = [(a, b, cs(&capture)), (c, d, cs(&consume))];
+        Some((cs(family), edit(source, &edits)))
     }).take(8).collect()
 }
 
@@ -309,7 +329,9 @@ pub fn variants(
 
     for cursor in texture_cursors(source, clean, &header, part.opening, part.end) {
         staged_blue.extend(stage_blue_before_capture(source, &part, &context, &cursor, macro_named));
-        staged_blue.extend(capture_raw_blue(source, &part, &context, &cursor, macro_named));
+        for split_shifts in [false, true] {
+            staged_blue.extend(schedule_captured_blue(source, &part, &context, &cursor, split_shifts, macro_named));
+        }
         staged_blue.extend(schedule_depth_negation(source, &part, &context, &cursor, false, macro_named));
         staged_blue.extend(schedule_depth_negation(source, &part, &context, &cursor, true, macro_named));
         projected.extend(projected_pairs(source, &part, &context, &cursor, &local, macro_named));
@@ -683,6 +705,24 @@ out++;
                 .collect::<Vec<_>>()
         };
         assert_eq!(select(source, &header), [(cs(RAW_BLUE), cs(&expected))]);
+        let split = |input: &str, context: &str| {
+            variants(&cs(input), &cs("f"), &cs(context)).into_iter()
+                .filter(|(family, _)| *family == cs(SPLIT_BLUE_SHIFTS))
+                .collect::<Vec<_>>()
+        };
+        let partial_pack = expected
+            .replace("captured = (u16) blue;", "captured = (s32) ((u32) blue << 0x10);")
+            .replace("((s32) ((u32) captured << 0x10) >> 8) + alpha", "(captured >> 8) + alpha");
+        assert_eq!(split(&expected, &header), [(cs(SPLIT_BLUE_SHIFTS), cs(&partial_pack))]);
+        for invalid in [
+            expected.replace("u16 blue;", "volatile u16 blue;"),
+            expected.replace("out++;", "observe(captured);\nout++;"),
+            expected.replace("out++;", "observe(&(captured));\nout++;"),
+            expected.replace("next = b;", "next = b;\ncaptured = 0;"),
+        ] {
+            assert!(split(&invalid, &header).is_empty(), "{invalid}");
+        }
+
         for invalid in [
             source.replace("u16 blue;", "volatile u16 blue;"),
             source.replace("out++;", "observe(captured);\nout++;"),
