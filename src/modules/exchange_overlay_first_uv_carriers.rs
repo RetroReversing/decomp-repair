@@ -105,12 +105,34 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ),
         i = IDENT,
     ));
-    let mut proposals = Vec::new();
+    let mut regions = BTreeSet::new();
     for opening in finditer(&gate, clean, part.opening, part.end) {
         let from = span(&opening, 1).0;
-        let Some((arm, end)) = arm_at(&scopes, from).zip(close(clean, from, '{', '}')) else {
+        if let Some((arm, end)) = arm_at(&scopes, from).zip(close(clean, from, '{', '}')) {
+            regions.insert((false, from, end, arm));
+        }
+    }
+    // Base draws also stage consecutive T coordinates in a single submission block.
+    for capture in finditer(&load, clean, part.opening, part.end) {
+        let at = span(&capture, 0).0;
+        if group(clean, &capture, 3) != cs("1") {
+            continue;
+        }
+        let Some(arm) = arm_at(&scopes, at) else {
             continue;
         };
+        let Some(from) = enclosing_block(clean, at as isize, arm.0 as isize) else {
+            continue;
+        };
+        let from = from as usize;
+        if let Some(end) = close(clean, from, '{', '}') {
+            if !regions.contains(&(false, from, end, arm)) {
+                regions.insert((true, from, end, arm));
+            }
+        }
+    }
+    let mut proposals = Vec::new();
+    for (base_draw, from, end, arm) in regions {
         let loads = finditer(&load, clean, from, end);
         let at = |byte| {
             let mut matches = loads.iter().filter(|hit| group(clean, hit, 3) == [byte]);
@@ -118,6 +140,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             matches.next().is_none().then_some(first)
         };
         for (first_byte, second_byte, output) in [('0', '1', &store), ('1', '3', &consecutive_t)] {
+            if base_draw && first_byte != '1' {
+                continue;
+            }
             let Some((first, second)) = at(first_byte).zip(at(second_byte)) else {
                 continue;
             };
@@ -199,6 +224,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                         .iter()
                         .map(|m| span(m, 0))
                         .ne(second_refs))
+                || (base_draw
+                    && [&first_word, &second_word]
+                        .into_iter()
+                        .zip([first_refs, second_refs])
+                        .any(|(word, refs)| {
+                            finditer(word, clean, arm.0, arm.1)
+                                .iter()
+                                .map(|m| span(m, 0))
+                                .ne(refs)
+                        }))
                 || (first_shared
                     && finditer(&first_word, clean, from, end)
                         .iter()
@@ -406,6 +441,53 @@ break;
         assert!(variants(&cs(&separated), &cs("draw"), &cs(HEADER))
             .iter()
             .all(|(family, _)| *family != cs(SHARED)));
+    }
+
+    #[test]
+    fn exchanges_consecutive_t_carriers_in_a_base_draw_block() {
+        let source = SAMPLE
+            .replace("s16 t_coord;", "s16 t_coord;\ns16 next_t;")
+            .replace("flags != 0x60", "face_visible")
+            .replace(
+                "out->t = t_coord;\nout++;",
+                "out->t = t_coord;\nout++;\nout->z = 0;\nout->t = next_t;\nout++;",
+            )
+            .replace(
+                "s = M2C_FIELD",
+                "next_t = M2C_FIELD(texture, u8 *, 3) * 0x10;\ns = M2C_FIELD",
+            );
+        let expected = source
+            .replace(
+                "t_coord = M2C_FIELD(texture, u8 *, 1)",
+                "next_t = M2C_FIELD(texture, u8 *, 1)",
+            )
+            .replace(
+                "next_t = M2C_FIELD(texture, u8 *, 3)",
+                "t_coord = M2C_FIELD(texture, u8 *, 3)",
+            )
+            .replace(
+                "out->t = t_coord;\nout++;\nout->z = 0;\nout->t = next_t;",
+                "out->t = next_t;\nout++;\nout->z = 0;\nout->t = t_coord;",
+            );
+        assert_eq!(
+            variants(&cs(&source), &cs("draw"), &cs(HEADER)),
+            [(cs(SHARED), cs(&expected))]
+        );
+        for (original, replacement) in [
+            ("out->z = 0;", "observe(&t_coord);\nout->z = 0;"),
+            (
+                "out++;\n}\n}\nbreak;",
+                "out++;\n}\nobserve(next_t);\n}\nbreak;",
+            ),
+            ("out++;\nout->z = 0;", "out++;\nout++;\nout->z = 0;"),
+        ] {
+            assert!(variants(
+                &cs(&source.replace(original, replacement)),
+                &cs("draw"),
+                &cs(HEADER)
+            )
+            .is_empty());
+        }
     }
 
     #[test]
