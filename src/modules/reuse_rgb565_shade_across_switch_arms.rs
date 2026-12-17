@@ -52,13 +52,17 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let blue = contains(source, " & 0x1F");
     let high_texture = contains(source, " >> 8) * 0x10;") || contains(source, " >> 8) * 0x10);");
     let low_texture = contains(source, " & 0xFF");
+    let split_texture = high_texture && contains(source, " %= 256;")
+        && contains(source, "struct { u16 ");
     let blue_texture = blue && (low_texture || high_texture);
     let fog_red_texture = low_texture && contains(source, " & 0xF800")
         && contains(source, " / 4) + 0xC0");
     let scoped_blue = blue
         && (contains(source, "= (s16)((") || contains(source, " & 0x1F) * 8"))
         && contains(source, "->ba =");
-    if !blue_texture && !scoped_blue && !contains(source, " & 0xF800") && !contains(source, " & 0x7E0") {
+    if !blue_texture && !scoped_blue && !split_texture
+        && !contains(source, " & 0xF800") && !contains(source, " & 0x7E0")
+    {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -391,7 +395,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     children.extend(alternate_greens);
     children.extend(exchanges);
     children.extend(coordinate_proposals.into_values().flatten().take(24));
-    if blue_texture || scoped_blue || fog_red_texture || (contains(source, "struct { u16 ") && low_texture)
+    if blue_texture || scoped_blue || fog_red_texture || split_texture || (contains(source, "struct { u16 ") && low_texture)
         || (contains(source, " & 0x7E0")
             && (high_texture || low_texture || blue || contains(source, " & 0xF800")))
     {
@@ -592,7 +596,7 @@ fn exchange_bounded_carriers(
         let escaped = spelling(&super::escape(name));
         re_m(&format!(r"^[ \t]*s32 {IDENT} = \(\(s32\) \(({escaped}) << 0x10\) >> 8\);\r?$"))
     };
-    let fog_lifetime = |arm: Scope, role: &[char], declaration, region: Span| {
+    let scalar_flow_lifetime = |arm: Scope, role: &[char], declaration, region: Span| {
         use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
         let name = spelling(role);
         let word = re(&format!(r"\b{name}\b"));
@@ -725,7 +729,7 @@ fn exchange_bounded_carriers(
             let Some(shade_region) = initialized_region(clean, arm, shade_write.0, shade_uses[1].0)
             else { continue };
             let shade_life = if fog_red {
-                fog_lifetime(arm, shade, shade_decl, shade_region)
+                scalar_flow_lifetime(arm, shade, shade_decl, shade_region)
             } else {
                 private_lifetime(clean, start, end, arms, arm, shade, shade_decl, &shade_uses)
             };
@@ -798,7 +802,7 @@ fn exchange_bounded_carriers(
                 let Some(peer_region) = initialized_region(clean, arm, peer_write.0, peer_uses[1].0)
                 else { continue };
                 let peer_life = if fog_red {
-                    fog_lifetime(arm, peer, peer_decl, peer_region)
+                    scalar_flow_lifetime(arm, peer, peer_decl, peer_region)
                 } else {
                     private_lifetime(clean, start, end, arms, arm, peer, peer_decl, &peer_uses)
                 };
@@ -818,6 +822,74 @@ fn exchange_bounded_carriers(
                     break 'decodes;
                 }
             }
+        }
+    }
+
+    // The split source word already feeds adjacent S and T stores. Both
+    // destinations convert each assignment to the same unsigned halfword.
+    let split_texture = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = \(\(({id}) >> 8\) \* 0x10\);\r?\n",
+            r"[ \t]*\2 %= 256;\r?\n",
+            r"[ \t]*(({id})\.({id})) = \2 \* 0x10;\r?$"
+        ),
+        id = IDENT,
+    ));
+    let split_start = proposals.len();
+    for split in finditer(&split_texture, clean, start, end) {
+        let high = group(clean, &split, 1);
+        let low = group(clean, &split, 3);
+        let high_write = span(&split, 1);
+        let low_write = span(&split, 3);
+        let Some(arm) = arm_at(arms, high_write.0) else { continue };
+        let Some(high_decl) = declaration(high, false) else { continue };
+        if !unsigned_decls.iter().any(|hit| span(hit, 1).0 == high_decl) {
+            continue;
+        }
+        let Some(low_decl) = record_declaration(group(clean, &split, 4), group(clean, &split, 5))
+        else { continue };
+        let high_text = spelling(high);
+        let low_text = spelling(&super::escape(low));
+        let paired_stores = re_m(&format!(
+            concat!(
+                r"^[ \t]*({id})->s = \(s16\)[ \t]+({high_text});\r?\n",
+                r"[ \t]*\1->t = \(s16\)[ \t]+({low_text});\r?$"
+            ),
+            id = IDENT,
+            high_text = high_text,
+            low_text = low_text,
+        ));
+        let stores = finditer(&paired_stores, clean, low_write.1, arm.1);
+        let [stores] = stores.as_slice() else { continue };
+        let high_uses = [high_write, span(stores, 2)];
+        let low_uses = [low_write, span(stores, 3)];
+        let Some(high_region) = initialized_region(clean, arm, high_write.0, high_uses[1].0)
+        else { continue };
+        let Some(low_region) = initialized_region(clean, arm, low_write.0, low_uses[1].0)
+        else { continue };
+        let high_token = re(&format!(r"\b{high_text}\b"));
+        if !finditer(&high_token, clean, arm.0, arm.1)
+            .iter().map(|hit| span(hit, 0)).eq(high_uses)
+        {
+            continue;
+        }
+        let Some(high_life) = scalar_flow_lifetime(arm, high, high_decl, high_region)
+        else { continue };
+        let Some(low_life) = private_lifetime(clean, start, end, arms, arm, low, low_decl, &low_uses)
+        else { continue };
+        let used = high_life.arms.union(&low_life.arms).copied().collect();
+        let mut regions = high_life.regions;
+        regions.extend(low_life.regions);
+        regions.extend([high_region, low_region]);
+        if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) {
+            continue;
+        }
+        let changes: Vec<_> = high_uses.into_iter().map(|(lo, hi)| (lo, hi, low.to_vec()))
+            .chain(low_uses.into_iter().map(|(lo, hi)| (lo, hi, high.to_vec())))
+            .collect();
+        proposals.push((cs(RED_TEXTURE), edit(source, &changes)));
+        if proposals.len() - split_start == 8 {
+            break;
         }
     }
     let previous_proposals = proposals.len();
@@ -1224,6 +1296,52 @@ break;
         }
     }
 
+
+    #[test]
+    fn exchanges_u16_record_and_scalar_for_a_split_texture_word() {
+        let input = r#"void draw(int mode) {
+u16 high;
+struct { u16 value; } low;
+switch (mode) {
+case 4:
+{
+raw = words[1];
+high = ((raw >> 8) * 0x10);
+raw %= 256;
+low.value = raw * 0x10;
+out->s = (s16) high;
+out->t = (s16) low.value;
+}
+break;
+case 6:
+{
+high = other;
+out->rg = (s16) high;
+}
+break;
+}
+}
+"#;
+        let expected = input.replace("high = ((raw", "low.value = ((raw")
+            .replace("low.value = raw", "high = raw")
+            .replace("out->s = (s16) high;", "out->s = (s16) low.value;")
+            .replace("out->t = (s16) low.value;", "out->t = (s16) high;");
+        let propose = |source: &str| variants(&cs(source), &cs("draw"), &cs(BLUE_HEADER));
+        assert!(propose(input).contains(&(cs(RED_TEXTURE), cs(&expected))));
+        for changed in [
+            input.replace("u16 high;", "s16 high;"),
+            input.replace("struct { u16 value; } low;", "struct { u16 value; u16 extra; } low;"),
+            input.replace("out->s =", "observe(&low.value);\nout->s ="),
+            input.replace("out->s =", "observe(high);\nout->s ="),
+            input.replace("out->t =", "otherOut->t ="),
+            input.replace("raw %= 256;", "raw %= 512;"),
+            input.replace("raw = words[1];", "raw = words[1];\nif (mode)"),
+            input.replace("out->s =", "entry:\nout->s =")
+                .replace("high = other;", "goto entry;\nhigh = other;"),
+        ] {
+            assert!(!propose(&changed).iter().any(|(family, _)| *family == cs(RED_TEXTURE)), "{changed}");
+        }
+    }
     #[test]
     fn exchanges_a_private_red_record_member_with_later_texture_t() {
         let input = BLUE_INPUT
