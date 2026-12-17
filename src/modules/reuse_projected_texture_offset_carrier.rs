@@ -12,11 +12,12 @@ use std::collections::{BTreeMap, BTreeSet};
 type Text = Vec<char>;
 type Span = (usize, usize);
 const FAMILY: &str = "reuse_projected_texture_offset_carrier";
+const OVERLAY_S: &str = "split_overlay_second_s_into_unused_halfword";
 const OVERLAY_T: &str = "reuse_overlay_t_carrier_for_projected_base_s";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, OVERLAY_T],
+    families: &[FAMILY, OVERLAY_T, OVERLAY_S],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["beam", "local"],
@@ -33,8 +34,9 @@ struct VertexS {
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "u8 *, 0) * 0x10;")
-        || !(contains(source, " + 8) = ") || contains(source, "u8 *, 3) * 0x10;"))
+    let overlay_s = contains(source, "u8 *, 2) * 0x10;");
+    if !overlay_s && (!contains(source, "u8 *, 0) * 0x10;")
+        || !(contains(source, " + 8) = ") || contains(source, "u8 *, 3) * 0x10;")))
     {
         return vec![];
     }
@@ -99,7 +101,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
 
     let capture = re_m(&format!(
-        r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([03])\) \* 0x10;\r?$"
+        r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([023])\) \* 0x10;\r?$"
     ));
     let to_member = re_m(&format!(
         r"^[ \t]*({IDENT})->s = ({IDENT})\(({IDENT})\);\r?$"
@@ -150,6 +152,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let mut normalized: BTreeMap<(Text, Text, Text), Vec<VertexS>> = BTreeMap::new();
         let mut offsets = BTreeSet::new();
         let mut wide_normalized: BTreeMap<(Text, Text, Text), Vec<VertexS>> = BTreeMap::new();
+        let mut second_s = Vec::new();
         let mut later_t: BTreeMap<(Text, Text, Text), BTreeSet<Span>> = BTreeMap::new();
         for &(start, stop) in &ranges {
             let gates = finditer(&overlay_gate, clean, start, stop);
@@ -166,11 +169,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 let offset = group(clean, &hit, 3);
                 for (expression, read_group, ty, location) in [
                     (&to_member, 3, "s16", '0'),
+                    (&to_member, 3, "s16", '2'),
                     (&to_offset, 2, "u32", '0'),
                     (&to_member, 3, "u32", '0'),
                     (&to_t, 2, "s32", '3'),
                 ] {
                     if offset != [location]
+                        || (location == '2' && gate.is_none_or(|gate| from < gate))
                         || (location == '3'
                             && (!signed_word || !gate.is_some_and(|gate| from > gate)))
                     {
@@ -198,7 +203,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                             || source[from..until] != clean[from..until]
                             || source[out_from..out_end] != clean[out_from..out_end]
                             || finditer(&mention, clean, from, out_end).len() != 2
-                            || (location == '0'
+                            || (location != '3'
                                 && !confines_live_range(
                                     &flow,
                                     binding,
@@ -223,7 +228,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                             read,
                             lifetime: (from, out_end),
                         };
-                        if read_group == 3 && ty == "s16" {
+                        if location == '2' {
+                            let gate = gate.expect("offset-two capture requires an overlay gate");
+                            if !super::integer_repair_support::macro_argument_mentions(
+                                &context, &clean[gate..stop], &mention,
+                            ) {
+                                second_s.push(site);
+                            }
+                        } else if read_group == 3 && ty == "s16" {
                             normalized.entry(key).or_default().push(site);
                         } else if read_group == 3 {
                             if gate.is_some_and(|gate| out_end < gate) {
@@ -323,6 +335,30 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 result.push((cs(FAMILY), edit(source, &edits)));
             }
         }
+        if second_s.is_empty() {
+            continue;
+        }
+        let unused = super::integer_repair_support::locals_for(&part).into_iter()
+            .filter(|local| local.type_(&part) == cs("s16") && local.end < switch)
+            .filter_map(|local| {
+                let donor = local.name(&part);
+                let (at, _) = declaration("s16", donor, switch)?;
+                let mention = word(donor);
+                let [only] = &finditer(&mention, clean, part.opening + 1, part.end)[..] else {
+                    return None;
+                };
+                (span(only, 0).0 == at && mention.search(&context, 0).is_none())
+                    .then_some(donor.to_vec())
+            }).take(8).collect::<Vec<_>>();
+        for site in second_s.into_iter().take(4) {
+            for donor in &unused {
+                result.push((cs(OVERLAY_S), edit(source, &[
+                    (site.capture.0, site.capture.1, donor.clone()),
+                    (site.read.0, site.read.1, donor.clone()),
+                ])));
+            }
+        }
+
     }
     result
 }
@@ -371,6 +407,33 @@ mod tests {
             .into_iter()
             .map(|(_, code)| code.into_iter().collect())
             .collect()
+    }
+
+    #[test]
+    fn splits_a_bounded_overlay_coordinate_into_an_unused_halfword() {
+        let source = SOURCE.replace("s16 original;", "s16 original;\ns16 spare;\ns16 occupied;")
+            .replace(
+                "original = M2C_FIELD(temp, u8 *, 0) * 0x10;\nif (need_packet) {\nmake_packet();\n}\nout->s = narrow(original);",
+                concat!(
+                    "occupied = 1;\nif (mode != 0x60) {\n",
+                    "original = M2C_FIELD(temp, u8 *, 2) * 0x10;\n",
+                    "out->s = narrow(original);\n}\nuse(occupied);"
+                ),
+            );
+        let expected = source.replace(
+            "original = M2C_FIELD(temp, u8 *, 2) * 0x10;\nout->s = narrow(original);",
+            "spare = M2C_FIELD(temp, u8 *, 2) * 0x10;\nout->s = narrow(spare);",
+        );
+        let select = |s: &str| {
+            variants(&cs(s), &cs("draw"), &cs(HEADER)).into_iter()
+                .filter(|(family, _)| *family == cs(OVERLAY_S))
+                .map(|(_, text)| text.into_iter().collect::<String>()).collect::<Vec<_>>()
+        };
+        assert_eq!(select(&source), [expected]);
+        assert!(select(&source.replace("s16 spare;", "volatile s16 spare;")).is_empty());
+        assert!(select(&source.replace("use(occupied);", "use(spare);")).is_empty());
+        assert!(select(&source.replace("out->s = narrow(original);\n}",
+            "out->s = narrow(original);\nuse(original);\n}")).is_empty());
     }
 
     #[test]
