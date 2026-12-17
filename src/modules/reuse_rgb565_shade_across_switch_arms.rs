@@ -24,6 +24,7 @@ const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
 const IDLE_FOG_RED: &str = "reuse_idle_native_fog_red";
 const PACKED_BLUE_GREEN_CYCLE: &str = "cycle_native_packed_blue_green_stack_carriers";
 const BLUE_GREEN_CYCLE: &str = "cycle_native_blue_green_stack_carriers";
+const OVERLAY_RED: &str = "reuse_base_red_in_overlay";
 const OVERLAY_GREEN: &str = "reuse_base_green_in_overlay";
 const TAIL_GREEN: &str = "reuse_idle_halfword_for_native_tail_green";
 const IDLE_QUAD_RED: &str = "reuse_idle_halfword_for_quad_red";
@@ -32,7 +33,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -423,18 +424,20 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     if compatible_green_types {
         children.extend(reuse_native_tail_green(source, &function, &context, &arms, &decodes, &available));
-        children.extend(reuse_base_green_in_overlay(source, &function, &context, &arms));
+        children.extend(reuse_base_shade_in_overlay(source, &function, &context, &arms, false));
+        children.extend(reuse_base_shade_in_overlay(source, &function, &context, &arms, true));
     }
     children
 }
 
-// The projected base draw can finish using its green halfword before
-// the overlay decodes a new green value for the same output.
-fn reuse_base_green_in_overlay(
+// The projected base draw can finish using its color halfword before
+// the overlay decodes a new value for the same output.
+fn reuse_base_shade_in_overlay(
     source: &[char],
     part: &super::integer_repair_support::View,
     context: &[char],
     arms: &[Scope],
+    red: bool,
 ) -> Vec<(Text, Text)> {
     use super::integer_repair_support::macro_argument_mentions;
     use super::narrow_projected_base_shade::{arm_flow, confines_live_range};
@@ -443,7 +446,8 @@ fn reuse_base_green_in_overlay(
     let clean = &part.clean;
     let body = part.body();
     let (start, end) = (part.opening, part.end);
-    let declarations = re_m(&format!(r"^[ \t]*s16 ({IDENT});\r?$"));
+    let ty = if red { "u16" } else { "s16" };
+    let declarations = re_m(&format!(r"^[ \t]*{ty} ({IDENT});\r?$"));
     let locals: BTreeMap<_, _> = finditer(&declarations, clean, start, end).iter()
         .filter_map(|decl| {
             let at = span(decl, 1).0;
@@ -474,40 +478,80 @@ fn reuse_base_green_in_overlay(
         }
         (!super::loaded_byte_repairs::complex_declarator(&declarations, role)).then_some(at)
     };
-    let packed_overlay = re_m(&format!(concat!(
-        r"^[ \t]*({id})->rg = \(s16\) \(\(\(u16\)({id})\) \+ ",
-        r"\(\(s32\) \({id} << 0x10\) >> 8\)\);\r?$",
-    ), id = IDENT));
-    let base_green = re_m(&format!(
-        r"^[ \t]*({id})->rg = \(s16\) \(\(\(u16\)({id})\) \+ {id}\);\r?$", id = IDENT,
-    ));
+    let (packed_overlay, base_shade, base_output, family) = if red {
+        (
+            re_m(&format!(
+                r"^[ \t]*({id})->rg = \(s16\) \({id} \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?$",
+                id = IDENT,
+            )),
+            re_m(&format!(concat!(
+                r"^[ \t]*s32 ({id}) = \(\(s32\) \((?:\(u32\))?({id}) << 0x10\) >> 8\);\r?\n",
+                r"[ \t]*({id})->rg = \(s16\) \((?:{id}|\(\(u16\){id}\)) \+ \1\);\r?$",
+            ), id = IDENT)),
+            3,
+            OVERLAY_RED,
+        )
+    } else {
+        (
+            re_m(&format!(concat!(
+                r"^[ \t]*({id})->rg = \(s16\) \(\(\(u16\)({id})\) \+ ",
+                r"\(\(s32\) \({id} << 0x10\) >> 8\)\);\r?$",
+            ), id = IDENT)),
+            re_m(&format!(
+                r"^[ \t]*({id})->rg = \(s16\) \(\(\(u16\)({id})\) \+ {id}\);\r?$",
+                id = IDENT,
+            )),
+            1,
+            OVERLAY_GREEN,
+        )
+    };
+    // A one-statement do/while (0) seeds the carrier for the following
+    // straight-line path. Keep offsets when dropping only its delimiters.
+    let normalized = red.then(|| {
+        let once = re_m(&format!(concat!(
+            r"^[ \t]*(do[ \t]*\{{)[ \t]*\r?\n",
+            r"[ \t]*{id} = \(u32\) \({id} & 0xF800\) >> 8;\r?\n",
+            r"[ \t]*(\}}[ \t]*while[ \t]*\([ \t]*0[ \t]*\)[ \t]*;)[ \t]*\r?$",
+        ), id = IDENT));
+        let mut flat = clean.to_vec();
+        for wrapper in finditer(&once, clean, start, end) {
+            for part in [1, 2] {
+                let (lo, hi) = span(&wrapper, part);
+                flat[lo..hi].fill(' ');
+            }
+        }
+        flat
+    });
+    let lifetime_clean = normalized.as_deref().unwrap_or(clean);
     let mut result = Vec::new();
     for pack in finditer(&packed_overlay, clean, start, end) {
         let packed = span(&pack, 2);
-        let green = group(clean, &pack, 2);
-        let green_name = spelling(green);
-        let green_word = re(&format!(r"\b{green_name}\b"));
-        let Some(green_decl) = private(green, &green_word) else { continue };
+        let shade = group(clean, &pack, 2);
+        let shade_name = spelling(shade);
+        let shade_word = re(&format!(r"\b{shade_name}\b"));
+        let Some(shade_decl) = private(shade, &shade_word) else { continue };
         let Some(arm) = arm_at(arms, packed.0) else { continue };
-        let decode = re_m(&format!(
-            r"^[ \t]*({green_name}) = \(u16\) \(\(u32\) \({IDENT} & 0x7E0\) >> 3\);\r?$"
-        ));
+        let decode = if red {
+            re_m(&format!(r"^[ \t]*({shade_name}) = \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"))
+        } else {
+            re_m(&format!(r"^[ \t]*({shade_name}) = \(u16\) \(\(u32\) \({IDENT} & 0x7E0\) >> 3\);\r?$"))
+        };
         let decoded = finditer(&decode, clean, arm.0, packed.0);
         let Some(decoded) = decoded.last() else { continue };
         let write = span(decoded, 1);
         let Some((_, overlay_end)) = initialized_region(clean, arm, write.0, packed.0) else { continue };
-        let green_refs: Vec<_> = finditer(&green_word, clean, arm.0, arm.1).iter()
+        let shade_refs: Vec<_> = finditer(&shade_word, clean, arm.0, arm.1).iter()
             .map(|hit| span(hit, 0)).collect();
-        if green_refs.iter().filter(|&&(at, _)| at >= write.0).copied().collect::<Vec<_>>()
+        if shade_refs.iter().filter(|&&(at, _)| at >= write.0).copied().collect::<Vec<_>>()
             != [write, packed]
         {
             continue;
         }
-        let Some(green_lifetime) = private_lifetime(clean, start, end, arms, arm, green, green_decl, &green_refs)
+        let Some(shade_lifetime) = private_lifetime(lifetime_clean, start, end, arms, arm, shade, shade_decl, &shade_refs)
         else { continue };
-        for base in finditer(&base_green, clean, arm.0, write.0).iter().rev() {
+        for base in finditer(&base_shade, clean, arm.0, write.0).iter().rev() {
             let peer = group(clean, base, 2);
-            if peer == green || group(clean, base, 1) != group(clean, &pack, 1) {
+            if peer == shade || group(clean, base, base_output) != group(clean, &pack, 1) {
                 continue;
             }
             let peer_name = spelling(peer);
@@ -518,10 +562,10 @@ fn reuse_base_green_in_overlay(
             if peer_refs.iter().any(|&(at, _)| at >= write.0) {
                 continue;
             }
-            let Some(mut peer_lifetime) = private_lifetime(clean, start, end, arms, arm, peer, peer_decl, &peer_refs)
+            let Some(mut peer_lifetime) = private_lifetime(lifetime_clean, start, end, arms, arm, peer, peer_decl, &peer_refs)
             else { continue };
-            peer_lifetime.arms.extend(green_lifetime.arms.iter());
-            peer_lifetime.regions.extend(green_lifetime.regions.iter());
+            peer_lifetime.arms.extend(shade_lifetime.arms.iter());
+            peer_lifetime.regions.extend(shade_lifetime.regions.iter());
             peer_lifetime.regions.push((write.0, overlay_end));
             if !jumps_stay_in_arm(clean, start, end, arms, &peer_lifetime.arms, arm, &peer_lifetime.regions) {
                 continue;
@@ -531,11 +575,11 @@ fn reuse_base_green_in_overlay(
             if !confines_live_range(&flow, peer, offset + write.0 - arm.0, offset + overlay_end - arm.0) {
                 continue;
             }
-            let Some((flow, offset)) = arm_flow(arm_text, green) else { continue };
-            if !confines_live_range(&flow, green, offset + write.0 - arm.0, offset + overlay_end - arm.0) {
+            let Some((flow, offset)) = arm_flow(arm_text, shade) else { continue };
+            if !confines_live_range(&flow, shade, offset + write.0 - arm.0, offset + overlay_end - arm.0) {
                 continue;
             }
-            result.push((cs(OVERLAY_GREEN), edit(source, &[
+            result.push((cs(family), edit(source, &[
                 (write.0, write.1, peer.to_vec()), (packed.0, packed.1, peer.to_vec()),
             ])));
             if result.len() == 8 {
@@ -1949,6 +1993,34 @@ mod tests {
             src.replace("s32 packed;", "s32 packed;\nx = peer;"),
             src.replace("x = peer;", "observe(&peer);"),
             src.replace("blue = (raw3", "if (skip)\nblue = (raw3"),
+        ] {
+            assert!(propose(&input).is_empty(), "{input}");
+        }
+    }
+
+    #[test]
+    fn reuses_projected_base_red_after_its_last_read() {
+        let src = concat!(
+            "void draw(void) {\nu16 baseRed;\nu16 overlayRed;\nswitch (mode) {\ncase 1:\n",
+            "baseRed = (u32) (raw0 & 0xF800) >> 8;\n{\n",
+            "s32 high = ((s32) ((u32)baseRed << 0x10) >> 8);\n",
+            "out->rg = (s16) (((u16)green) + high);\n}\n",
+            "if (overlay) {\noverlayRed = ((u32) (raw1 & 0xF800) >> 8);\n",
+            "out->rg = (s16) (green + ((s32) (overlayRed << 0x10) >> 8));\n}\nbreak;\n",
+            "case 2:\n{\ndo {\nbaseRed = (u32) (raw2 & 0xF800) >> 8;\n} while (0);\n",
+            "result = baseRed;\n}\nbreak;\n}\n}\n",
+        );
+        let header = cs("typedef short s16; typedef unsigned short u16; typedef unsigned int u32; typedef int s32;");
+        let propose = |input: &str| variants(&cs(input), &cs("draw"), &header).into_iter()
+            .filter(|(family, _)| *family == cs(OVERLAY_RED)).collect::<Vec<_>>();
+        let expected = src.replace("overlayRed = ((u32)", "baseRed = ((u32)")
+            .replace("(overlayRed << 0x10)", "(baseRed << 0x10)");
+        assert_eq!(propose(src), [(cs(OVERLAY_RED), cs(&expected))]);
+        for input in [
+            src.replace("}\nbreak;\ncase 2:", "}\nuse(baseRed);\nbreak;\ncase 2:"),
+            src.replace("if (overlay)", "escape(&baseRed);\nif (overlay)"),
+            src.replace("} while (0);", "} while (flag);"),
+            src.replace("overlayRed = ((u32)", "if (skip)\noverlayRed = ((u32)"),
         ] {
             assert!(propose(&input).is_empty(), "{input}");
         }
