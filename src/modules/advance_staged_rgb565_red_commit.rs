@@ -8,11 +8,12 @@ use super::pattern_repairs::{contains, finditer, group, re, re_m, rstrip, span};
 use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
+const BEFORE_GREEN: &str = "commit_red_before_green_capture";
 const FAMILY: &str = "advance_staged_rgb565_red_commit";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, BEFORE_GREEN],
     needs: &["source", "name", "header"],
     order: 141,
     lanes: &["beam", "local"],
@@ -182,6 +183,49 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             break;
         }
     }
+    // In this schedule the red commit is already before blue, but it
+    // can move ahead of the independent green capture and commit.
+    let paired = re_m(&format!(
+        concat!(
+            r"^([ \t]*)({id}) = \(u32\) \(({id}) & 0xF800\) >> 8;\r?\n",
+            r"(\1({id}) = \(u32\) \(\3 & 0x7E0\) >> 3;\r?\n)",
+            r"\1({id}) = \(u16\) \5;\r?\n",
+            r"(\1({id}) = \(u16\) \2;\r?\n)",
+            r"\1{id} = \(\3 & 0x1F\) \* 8;\r?$",
+        ),
+        id = IDENT
+    ));
+    let mut paired_children = Vec::new();
+    for hit in finditer(&paired, clean, part.opening + 1, part.end) {
+        let (start, end) = span(&hit, 0);
+        let values = [2, 3, 5, 6, 8].map(|n| group(clean, &hit, n));
+        if source[start..end] != clean[start..end]
+            || !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+            || values.iter().copied().collect::<BTreeSet<_>>().len() != values.len()
+            || values
+                .iter()
+                .zip(["u32", "u16", "u32", "u16", "u16"])
+                .any(|(value, ty)| local_type(value, start) != Some(cs(ty)))
+        {
+            continue;
+        }
+        let (green, _) = span(&hit, 4);
+        let (red_lo, red_hi) = span(&hit, 7);
+        paired_children.push((
+            cs(BEFORE_GREEN),
+            edit(
+                source,
+                &[
+                    (green, green, source[red_lo..red_hi].to_vec()),
+                    (red_lo, red_hi, vec![]),
+                ],
+            ),
+        ));
+        if paired_children.len() == 8 {
+            break;
+        }
+    }
+    children.extend(paired_children);
     children
 }
 
@@ -227,6 +271,32 @@ consume(redOut, greenOut, blue);
 
     fn proposals(source: &str) -> Vec<(Text, Text)> {
         variants(&cs(source), &cs("f"), &cs(HEADER))
+    }
+
+    #[test]
+    fn commits_red_before_the_green_pair_when_both_precede_blue() {
+        let source = SOURCE
+            .replace("redOut = (u16) red;\n", "")
+            .replace("blue = (packed", "redOut = (u16) red;\nblue = (packed");
+        let expected = source
+            .replace("redOut = (u16) red;\n", "")
+            .replace("green = (u32)", "redOut = (u16) red;\ngreen = (u32)");
+        let propose = |input: &str| {
+            proposals(input)
+                .into_iter()
+                .filter_map(|(family, child)| (family == cs(BEFORE_GREEN)).then_some(child))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(propose(&source), [cs(&expected)]);
+        for (from, to) in [
+            ("u16 redOut;", "volatile u16 redOut;"),
+            ("greenOut = (u16) green;", "redOut = (u16) green;"),
+            ("red = (u32)", "if (enabled)\nred = (u32)"),
+            ("redOut = (u16) red;", "redOut = (u16) red; use(&redOut);"),
+            ("green = (u32) (packed", "green = (u32) (packedOther"),
+        ] {
+            assert!(propose(&source.replace(from, to)).is_empty(), "{to}");
+        }
     }
 
     #[test]
