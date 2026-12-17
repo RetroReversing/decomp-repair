@@ -7,12 +7,13 @@ use std::collections::BTreeSet;
 const FAMILY: &str = "scope_normalized_vertex_texture_store";
 const UNWRAP: &str = "unwrap_normalized_vertex_texture_store";
 const UNWRAP_PAYLOAD: &str = "unwrap_overlay_payload_stores";
+const SCOPE_SCALAR_PAIR: &str = "scope_adjacent_vertex_texture_halfwords";
 const SIMPLIFY: &str = "simplify_shift_texture_normalizer";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SIMPLIFY, UNWRAP, UNWRAP_PAYLOAD],
+    families: &[FAMILY, SIMPLIFY, UNWRAP, UNWRAP_PAYLOAD, SCOPE_SCALAR_PAIR],
     needs: &["source", "name", "header"],
     order: 110,
     lanes: &["local", "beam"],
@@ -22,7 +23,9 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "->s = ") || !contains(source, "->t = ") {
+    if !(contains(source, "->s = ") && contains(source, "->t = ")
+        || contains(source, "+ 8) =") && contains(source, "+ 10) ="))
+    {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -192,6 +195,47 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             children.push((cs(UNWRAP_PAYLOAD), edit(source, &[(start, start_ba, replacement)])));
         }
     }
+    // A scalar S/T pair can have its own scope while both stores stay at
+    // the same point in the vertex publication.
+    let scalar_pair = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id})->z = \(s16\) -\(s16\) \(u16\) {id}->z;\r?\n",
+            r"(([ \t]*)\*\(s16 \*\)\(\(u8 \*\)\1 \+ 8\) = {id};(\r?\n)",
+            r"[ \t]*\*\(s16 \*\)\(\(u8 \*\)\1 \+ 10\) = {id};)(\r?\n)",
+            r"(?:[ \t]*\{{\r?\n[ \t]*s32 {id} = [^;{{}}\r\n]+;\r?\n)?",
+            r"[ \t]*\1->rg = \(s16\) [^;{{}}\r\n]+;"
+        ),
+        id = IDENT,
+    ));
+    let mut extra = 0;
+    for hit in finditer(&scalar_pair, clean, function.opening + 1, function.end) {
+        let (lo, hi) = span(&hit, 0);
+        if source[lo..hi] != clean[lo..hi]
+            || tokens.find_all(&clean[lo..hi]).iter()
+                .any(|m| macros.contains(group(&clean[lo..hi], m, 0)))
+        {
+            continue;
+        }
+        let (start, end) = span(&hit, 2);
+        let indent = group(clean, &hit, 3);
+        let newline = group(clean, &hit, 4);
+        let replacement = [
+            indent,
+            &cs("do {"),
+            newline,
+            &source[start..end],
+            newline,
+            indent,
+            &cs("} while (0);"),
+        ]
+        .concat();
+        children.push((cs(SCOPE_SCALAR_PAIR), edit(source, &[(start, end, replacement)])));
+        extra += 1;
+        if extra == 8 {
+            break;
+        }
+    }
+
     children
 }
 
@@ -294,6 +338,33 @@ void f(Vertex *out, s16 y, s32 coord, s16 other) {
             assert!(variants(&cs(&invalid), &cs("f"), &[]).is_empty());
         }
         assert!(variants(&cs(source), &cs("f"), &cs("#define input side_effect()")).is_empty());
+    }
+
+
+    #[test]
+    fn scopes_both_scalar_texture_halfwords_between_depth_and_color() {
+        let input = r#"void f(void) {
+out->z = (s16) -(s16) (u16) in->z;
+*(s16 *)((u8 *)out + 8) = s;
+*(s16 *)((u8 *)out + 10) = t;
+{
+s32 high = ((s32) ((u32)red << 0x10) >> 8);
+out->rg = (s16) (green + high);
+}
+}
+"#;
+        let expected = input
+            .replace("*(s16 *)((u8 *)out + 8)", "do {\n*(s16 *)((u8 *)out + 8)")
+            .replace("+ 10) = t;", "+ 10) = t;\n} while (0);");
+        let select = |input: &str, header: &str| {
+            variants(&cs(input), &cs("f"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(SCOPE_SCALAR_PAIR))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(select(input, ""), [(cs(SCOPE_SCALAR_PAIR), cs(&expected))]);
+        assert!(select(input, "#define t get_t()").is_empty());
+        assert!(select(&input.replace("out + 10", "other + 10"), "").is_empty());
+        assert!(select(&input.replace("= t;", "= t();"), "").is_empty());
     }
 
     #[test]
