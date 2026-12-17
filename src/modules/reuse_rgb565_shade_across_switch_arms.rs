@@ -16,6 +16,7 @@ const COORDINATE: &str = "reuse_coordinate_for_native_green";
 const BLUE_TEXTURE: &str = "exchange_native_blue_texture_carriers";
 const RED_TEXTURE: &str = "exchange_native_red_texture_carriers";
 const RED_GREEN_TEXTURE: &str = "cycle_native_red_green_texture_carriers";
+const HIGH_TEXTURE_PAIR: &str = "exchange_native_high_texture_carriers";
 const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
 const GREEN_BLUE: &str = "exchange_native_green_blue_carriers";
 const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
@@ -24,7 +25,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -959,6 +960,122 @@ fn exchange_bounded_carriers(
             }
         }
     }
+
+    // Two unsigned packed words supply consecutive S coordinates. Their
+    // scaled high bytes fit the signed scalar and unsigned record field.
+    let high_texture_pair = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = \(\(({id}) >> 8\) \* 0x10\);\r?\n",
+            r"[ \t]*{id} = \(\(\2 & 0xFF\) \* 0x10\);\r?\n",
+            r"[ \t]*(({id})\.({id})) = \(\(({id}) >> 8\) \* 0x10\);\r?\n",
+            r"[ \t]*\6 %= 256;\r?$"
+        ),
+        id = IDENT,
+    ));
+    let high_pair_start = proposals.len();
+    if super::integer_abi::scalar(&cs("u32"), context, Some(&arch), &[]) == Some((32, false))
+    {
+        for pair in finditer(&high_texture_pair, clean, start, end) {
+            let first = group(clean, &pair, 1);
+            let second = group(clean, &pair, 3);
+            let first_raw = group(clean, &pair, 2);
+            let second_raw = group(clean, &pair, 6);
+            let first_write = span(&pair, 1);
+            let second_write = span(&pair, 3);
+            let Some(arm) = arm_at(arms, first_write.0) else { continue };
+            let Some(first_decl) = declaration(first, true) else { continue };
+            let Some(second_decl) = record_declaration(group(clean, &pair, 4), group(clean, &pair, 5))
+            else { continue };
+            let Some(raw_decl) = declaration(first_raw, false) else { continue };
+            if !unsigned_decls.iter().any(|hit| span(hit, 1).0 == raw_decl) {
+                continue;
+            }
+            let a = spelling(first_raw);
+            let b = spelling(second_raw);
+            let word = re(&format!(r"\b{b}\b"));
+            let raw_declaration = re_m(&format!(r"^[ \t]*u32 ({b});\r?$"));
+            let declared = finditer(&raw_declaration, clean, start, end);
+            let [declared] = declared.as_slice() else { continue };
+            let raw_at = span(declared, 1).0;
+            if a == b || macro_mentions(second_raw) || address_taken(body, second_raw)
+                || super::loaded_byte_repairs::declarators(body, second_raw) != [raw_at - start - 1]
+                || macro_arguments.iter().any(|args| word.search(args, 0).is_some())
+            {
+                continue;
+            }
+            let captures = re_m(&format!(
+                concat!(
+                    r"^[ \t]*({a}) = ({id})\[-?[0-9]+\];\r?\n",
+                    r"[ \t]*({b}) = \2\[-?[0-9]+\];\r?$"
+                ),
+                id = IDENT,
+                a = a,
+                b = b,
+            ));
+            let inputs = finditer(&captures, clean, arm.0, first_write.0);
+            let [inputs] = inputs.as_slice() else { continue };
+            let in_scope = |binding: usize, first_use, last_use| {
+                enclosing_block(clean, binding as isize, start as isize)
+                    .and_then(|opening| close(clean, opening as usize, '{', '}'))
+                    .is_some_and(|closing| binding < first_use && last_use < closing)
+            };
+            if !in_scope(raw_at, span(inputs, 3).0, span(&pair, 0).1) {
+                continue;
+            }
+            let base = group(clean, inputs, 2);
+            let base_name = spelling(base);
+            let pointer = re_m(&format!(r"^[ \t]*const u16 \*({base_name});\r?$"));
+            let bindings = finditer(&pointer, clean, arm.0, span(inputs, 0).0);
+            let [binding] = bindings.as_slice() else { continue };
+            let binding_at = span(binding, 1).0;
+            if macro_mentions(base)
+                || !in_scope(binding_at, span(inputs, 2).0, span(inputs, 0).1)
+                || super::loaded_byte_repairs::declarators(&clean[arm.0..arm.1], base) != [binding_at - arm.0]
+                || !finditer(&re(&format!(r"\b{a}\b")), clean, span(inputs, 0).1, first_write.0).is_empty()
+                || word.search(&clean[span(inputs, 0).1..second_write.0], 0).is_some()
+            {
+                continue;
+            }
+            let Some(first_input_region) = initialized_region(clean, arm, span(inputs, 1).0, first_write.0)
+            else { continue };
+            let Some(second_input_region) = initialized_region(clean, arm, span(inputs, 3).0, second_write.0)
+            else { continue };
+            let first_s = re_m(&format!(
+                r"^[ \t]*{IDENT}->s = \(s16\)[ \t]+({});\r?$", spelling(first),
+            ));
+            let second_s = re_m(&format!(
+                r"^[ \t]*{IDENT}->s = \(s16\)[ \t]+({});\r?$",
+                spelling(&super::escape(second)),
+            ));
+            let Some(first_uses) = reads(first, arm, first_write, &first_s, &[]) else { continue };
+            let Some(second_uses) = reads(second, arm, second_write, &second_s, &[]) else { continue };
+            if first_uses[1].0 >= second_uses[1].0 {
+                continue;
+            }
+            let Some(first_region) = initialized_region(clean, arm, first_write.0, first_uses[1].0)
+            else { continue };
+            let Some(second_region) = initialized_region(clean, arm, second_write.0, second_uses[1].0)
+            else { continue };
+            let Some(first_life) = scalar_flow_lifetime(arm, first, first_decl, first_region)
+            else { continue };
+            let Some(second_life) = private_lifetime(clean, start, end, arms, arm, second, second_decl, &second_uses)
+            else { continue };
+            let used = first_life.arms.union(&second_life.arms).copied().collect();
+            let mut regions = first_life.regions;
+            regions.extend(second_life.regions);
+            regions.extend([first_input_region, second_input_region, second_region]);
+            if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) {
+                continue;
+            }
+            let changes: Vec<_> = first_uses.into_iter().map(|(lo, hi)| (lo, hi, second.to_vec()))
+                .chain(second_uses.into_iter().map(|(lo, hi)| (lo, hi, first.to_vec())))
+                .collect();
+            proposals.push((cs(HIGH_TEXTURE_PAIR), edit(source, &changes)));
+            if proposals.len() - high_pair_start == 8 {
+                break;
+            }
+        }
+    }
     let previous_proposals = proposals.len();
     let scoped_decl = re_m(&format!(r"^[ \t]*(?:s16|u16) ({IDENT});\r?\n"));
     let decode_blue = format!(r"({IDENT}) = \(?\({IDENT} & 0x1F\) \* 8\)?;");
@@ -1364,6 +1481,62 @@ break;
     }
 
 
+
+
+    #[test]
+    fn exchanges_first_and_second_high_texture_halfwords() {
+        let input = r#"void draw(int mode, const u16 *data) {
+s16 firstS;
+u16 firstT;
+u16 firstWord;
+u16 secondT;
+struct { u16 value; } secondS;
+switch (mode) {
+case 4:
+{
+const u16 *words;
+u32 secondWord;
+words = data;
+firstWord = words[2];
+secondWord = words[1];
+firstS = ((firstWord >> 8) * 0x10);
+firstT = ((firstWord & 0xFF) * 0x10);
+secondS.value = ((secondWord >> 8) * 0x10);
+secondWord %= 256;
+secondT = secondWord * 0x10;
+out->s = (s16) firstS;
+out->t = (s16) firstT;
+out++;
+out->s = (s16) secondS.value;
+out->t = (s16) secondT;
+}
+break;
+}
+}
+"#;
+        let expected = input.replace("firstS = ((firstWord", "secondS.value = ((firstWord")
+            .replace("secondS.value = ((secondWord", "firstS = ((secondWord")
+            .replace("out->s = (s16) firstS;", "out->s = (s16) secondS.value;")
+            .replace("out->s = (s16) secondS.value;\nout->t = (s16) secondT;", "out->s = (s16) firstS;\nout->t = (s16) secondT;");
+        let header = format!("{BLUE_HEADER} typedef unsigned int u32;");
+        let propose = |source: &str| variants(&cs(source), &cs("draw"), &cs(&header));
+        assert!(propose(input).contains(&(cs(HIGH_TEXTURE_PAIR), cs(&expected))));
+        for changed in [
+            input.replace("u16 firstWord;", "s32 firstWord;"),
+            input.replace("const u16 *words;", "const u32 *words;"),
+            format!("const u32 *words;\n{}", input.replace("const u16 *words;", "{\nconst u16 *words;\n}")),
+            format!("u32 secondWord;\n{}", input.replace("u32 secondWord;", "{\nu32 secondWord;\n}")),
+            input.replace("firstS = ((firstWord", "secondWord = external;\nfirstS = ((firstWord"),
+            input.replace("out++;", "observe(&secondS.value);\nout++;"),
+            input.replace("out++;", "observe(firstS);\nout++;"),
+            input.replace("secondWord %= 256;", "secondWord %= 512;"),
+            input.replace("firstWord = words[2];", "if (mode)\nfirstWord = words[2];"),
+            input.replace("firstWord = words[2];", "goto entry;\nfirstWord = words[2];")
+                .replace("firstS = ((firstWord", "entry:\nfirstS = ((firstWord"),
+        ] {
+            assert!(!propose(&changed).iter().any(|(family, _)| *family == cs(HIGH_TEXTURE_PAIR)), "{changed}");
+        }
+    }
 
     #[test]
     fn cycles_native_red_green_and_texture_carriers() {
