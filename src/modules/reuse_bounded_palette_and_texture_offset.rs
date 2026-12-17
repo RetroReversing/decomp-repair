@@ -2,19 +2,23 @@
 //! The palette mask bounds the scaled offset to 62, and an unsigned texel
 //! expanded by 16 fits a signed halfword. The target has a word spill for the
 //! palette offset near the declaration of the reused scratch slot.
+use super::c_scan::enclosing_block;
 use super::csource::blank;
-use super::integer_repair_support::{edit, view, IDENT};
+use super::integer_repair_support::{address_taken, edit, macro_argument_mentions, view, View, IDENT};
 use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
+use super::reuse_disjoint_color_scalar::{arm_at, initialized_region, jumps_stay_in_arm, switch_arms};
 use super::wave6m_util::decode_rows;
+use std::collections::{BTreeMap, BTreeSet};
 use super::{cs, RustRepairMeta};
 
+const COUNT_AND_PALETTE: &str = "reuse_native_palette_and_count_word";
 const FAMILY: &str = "reuse_bounded_palette_and_texture_offset";
 type Text = Vec<char>;
 type Row = (Text, Text, Text);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, COUNT_AND_PALETTE],
     needs: &["source", "name", "rows", "header"],
     order: 126,
     lanes: &["beam", "local"],
@@ -115,6 +119,224 @@ fn extend_existing_offset(source: &[char], clean: &[char], start: usize, end: us
     out
 }
 
+
+// A signed count survives a cursor-only increment unchanged. Let the
+// guard read the countdown directly and reuse a sibling mode's dead
+// word for the bounded palette offset.
+fn reuse_palette_and_count(source: &[char], part: &View, header: &[char]) -> Vec<(Text, Text)> {
+    let (start, end) = (part.opening, part.end);
+    let clean = &part.clean;
+    let body = part.body();
+    let context = [&clean[..start], &['\n'], &blank(header)].concat();
+    let unsafe_context = re_m(concat!(
+        r"^[ \t]*#[ \t]*(?:include\b|(?:define|undef)[ \t]+(?:s16|s32|u16|u32)\b)|##",
+        r"|\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:s16|s32|u16|u32)\s*;",
+    ));
+    if unsafe_context.search(&context, 0).is_some()
+        || re(r"#|\btypedef\b").search(body, 0).is_some()
+        || [
+            ("s16", (16, true)),
+            ("s32", (32, true)),
+            ("u16", (16, false)),
+            ("u32", (32, false)),
+        ]
+        .into_iter()
+        .any(|(ty, layout)| {
+            super::integer_abi::scalar(&cs(ty), &context, Some(&cs("mips")), &[]) != Some(layout)
+        })
+    {
+        return vec![];
+    }
+    let Some(arms) = switch_arms(clean, start, end) else {
+        return vec![];
+    };
+    let entry = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = M2C_FIELD\(({id}), u16 \*, 0\);\r?\n",
+            r"[ \t]*({id}) = (M2C_FIELD\(\2, s16 \*, 2\));\r?\n",
+            r"[ \t]*\2 \+= 4;\r?\n",
+            r"([ \t]*({id}) = \(u32\) \3;\r?\n)",
+            r"[ \t]*{id} = \1 & 0x60;\r?\n",
+            r"[ \t]*({id}) = \(\1 >> 8\) & 0x1F;\r?\n",
+            r"[ \t]*if \((\3) > 0\) \{{\r?\n",
+            r"[ \t]*({id}) = \7 \* 2;\r?$",
+        ),
+        id = IDENT
+    ));
+    let signed_words = re_m(&format!(r"^[ \t]*(s16|s32) ({IDENT});[ \t]*\r?\n"));
+    let decls: BTreeMap<_, _> = finditer(&signed_words, clean, start, end)
+        .into_iter()
+        .filter_map(|hit| {
+            let at = span(&hit, 2).0;
+            (enclosing_block(clean, at as isize, start as isize) == Some(start as isize)).then(
+                || {
+                    (
+                        group(clean, &hit, 2).to_vec(),
+                        (group(clean, &hit, 1), span(&hit, 0), at),
+                    )
+                },
+            )
+        })
+        .collect();
+    let macro_mentions = |name: &str, word: &crate::pyre::Regex| {
+        let definitions = re_m(&format!(
+            r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\\r?\n)*\b{name}\b"
+        ));
+        definitions.search(&context, 0).is_some() || macro_argument_mentions(&context, body, word)
+    };
+    let plain = |name: &[char], ty: &str| {
+        let &(decl_ty, declaration, at) = decls.get(name)?;
+        let name_text = spelling(name);
+        let word = re(&format!(r"\b{name_text}\b"));
+        if decl_ty != cs(ty)
+            || address_taken(body, name)
+            || macro_mentions(&name_text, &word)
+            || super::loaded_byte_repairs::declarators(body, name) != [at - start - 1]
+            || super::loaded_byte_repairs::complex_declarator(body, name)
+        {
+            return None;
+        }
+        Some((word, declaration))
+    };
+    let flag = re_m(&format!(r"^[ \t]*({IDENT}) = {IDENT} & 0x60;\r?$"));
+    let donors: BTreeSet<_> = finditer(&flag, clean, start, end)
+        .into_iter()
+        .map(|hit| group(clean, &hit, 1).to_vec())
+        .collect();
+
+    let mut result = Vec::new();
+    for pattern in finditer(&entry, clean, start, end) {
+        let (old_at, old_end) = span(&pattern, 3);
+        let (guard, guard_end) = span(&pattern, 8);
+        let (write, write_end) = span(&pattern, 9);
+        let old = group(clean, &pattern, 3);
+        let counter = group(clean, &pattern, 6);
+        let offset = group(clean, &pattern, 9);
+        let Some(primary) = arm_at(&arms, old_at) else {
+            continue;
+        };
+        let palette = group(clean, &pattern, 7);
+        let palette_name = spelling(palette);
+        let palette_decl = re_m(&format!(r"^[ \t]*u16 ({palette_name});\r?$"));
+        let palette_word = re(&format!(r"\b{palette_name}\b"));
+        let palette_decls = finditer(&palette_decl, clean, primary.0, old_at);
+        let [palette_decl] = palette_decls.as_slice() else {
+            continue;
+        };
+        let palette_at = span(palette_decl, 1).0;
+        if enclosing_block(clean, palette_at as isize, start as isize) != Some(primary.0 as isize)
+            || super::loaded_byte_repairs::declarators(body, palette) != [palette_at - start - 1]
+            || address_taken(body, palette)
+            || macro_mentions(&palette_name, &palette_word)
+            || finditer(&palette_word, clean, primary.0, primary.1).len() != 3
+        {
+            continue;
+        }
+        let Some((old_word, _)) = plain(old, "s32") else {
+            continue;
+        };
+        let Some((counter_word, _)) = plain(counter, "s32") else {
+            continue;
+        };
+        let Some((offset_word, offset_decl)) = plain(offset, "s16") else {
+            continue;
+        };
+        if finditer(&old_word, clean, start, end).len() != 4
+            || finditer(&counter_word, clean, primary.0, span(&pattern, 0).1).len() != 1
+            || finditer(&offset_word, clean, start, end).len() != 3
+            || [old, counter, offset]
+                .into_iter()
+                .collect::<BTreeSet<_>>()
+                .len()
+                != 3
+        {
+            continue;
+        }
+        let off = spelling(offset);
+        let lookup = re(&format!(r"\*\(u16 \*\)\(\(u8 \*\)({IDENT}) \+ ({off})\)"));
+        let uses = finditer(&lookup, clean, write_end, primary.1);
+        let [use_site] = uses.as_slice() else {
+            continue;
+        };
+        let table = spelling(group(clean, use_site, 1));
+        if re(&format!(r"\bextern\s+u16\s*\*\s*{table}\s*;"))
+            .search(&context, 0)
+            .is_none()
+        {
+            continue;
+        }
+        let (read, read_end) = span(use_site, 2);
+        let Some(offset_region) = initialized_region(clean, primary, write, read) else {
+            continue;
+        };
+        let Some(count_region) = initialized_region(clean, primary, old_at, guard) else {
+            continue;
+        };
+        for donor in &donors {
+            let Some((word, decl)) = plain(donor, "s32") else {
+                continue;
+            };
+            let peer = spelling(donor);
+            let capture = re_m(&format!(r"^[ \t]*({peer}) = {IDENT} & 0x60;\r?$"));
+            let consume = re_m(&format!(r"^[ \t]*{IDENT} = ({peer});\r?$"));
+            let writes = finditer(&capture, clean, start, end);
+            let reads = finditer(&consume, clean, start, end);
+            if writes.len() != reads.len()
+                || finditer(&word, clean, start, end).len() != 2 * writes.len() + 1
+                || decl == offset_decl
+            {
+                continue;
+            }
+            let mut used = BTreeSet::new();
+            let mut regions = vec![offset_region, count_region];
+            let lifetimes_ok = writes.iter().zip(&reads).all(|(assignment, read)| {
+                let a = span(assignment, 1).0;
+                let b = span(read, 1).0;
+                let Some(arm) = arm_at(&arms, a) else {
+                    return false;
+                };
+                if arm == primary
+                    || arm.2 != primary.2
+                    || arm_at(&arms, b) != Some(arm)
+                    || !used.insert(arm)
+                    || b <= a
+                {
+                    return false;
+                }
+                let Some(region) = initialized_region(clean, arm, a, b) else {
+                    return false;
+                };
+                regions.push(region);
+                true
+            });
+            if !lifetimes_ok
+                || !jumps_stay_in_arm(clean, start, end, &arms, &used, primary, &regions)
+            {
+                continue;
+            }
+            let (copy_from, copy_to) = span(&pattern, 5);
+            result.push((
+                cs(COUNT_AND_PALETTE),
+                edit(
+                    source,
+                    &[
+                        (offset_decl.0, offset_decl.1, vec![]),
+                        (old_at, old_end, counter.to_vec()),
+                        (copy_from, copy_to, vec![]),
+                        (guard, guard_end, counter.to_vec()),
+                        (write, write_end, donor.clone()),
+                        (read, read_end, donor.clone()),
+                    ],
+                ),
+            ));
+            if result.len() >= 4 {
+                return result;
+            }
+        }
+    }
+    result
+}
+
 pub fn variants(source: &[char], name: &[char], rows: &[Row], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "0x1F") || !contains(source, "M2C_FIELD") {
         return vec![];
@@ -126,7 +348,9 @@ pub fn variants(source: &[char], name: &[char], rows: &[Row], header: &[char]) -
         return vec![];
     }
     if contains(source, "textureOffset") {
-        return extend_existing_offset(source, clean, part.opening, part.end);
+        let mut result = extend_existing_offset(source, clean, part.opening, part.end);
+        result.extend(reuse_palette_and_count(source, &part, header));
+        return result;
     }
     let labels = finditer(&re(r"\b(?:case\s+[^:{}]+|default)\s*:"), clean, part.opening, part.end);
     if labels.len() < 4 || slots.is_empty() {
@@ -250,6 +474,56 @@ mod tests {
             (cs("r"), cs("sll $v0, $v0, 1"), cs("sll $s0, $v0, 1")),
             (cs("<"), cs("sw $v0, 0x144($sp)"), vec![]),
         ]
+    }
+
+    #[test]
+    fn shares_a_word_flag_carrier_and_reads_the_signed_count_directly() {
+        let source = concat!(
+            "extern u16 *paletteData;\n",
+            "void f(int kind, u8 *cursor) {\ns16 textureOffset;\ns32 snapshot;\ns32 count;\ns32 save;\n",
+            "switch (kind) {\ncase 1:\ncase 2:\n{\nu16 palette;\n",
+            "tag = M2C_FIELD(cursor, u16 *, 0);\nsnapshot = M2C_FIELD(cursor, s16 *, 2);\n",
+            "cursor += 4;\ncount = (u32) snapshot;\nmode = tag & 0x60;\n",
+            "palette = (tag >> 8) & 0x1F;\nif (snapshot > 0) {\n",
+            "textureOffset = palette * 2;\ndo {\n",
+            "result = *(u16 *)((u8 *)paletteData + textureOffset);\n",
+            "count -= 1;\n} while (count > 0);\n}\n}\nbreak;\n",
+            "case 3:\n{\nsave = newTag & 0x60;\nmode = save;\n}\nbreak;\n",
+            "case 4:\n{\nsave = nextTag & 0x60;\nmode = save;\n}\nbreak;\n}\n}\n",
+        );
+        let types = cs(concat!(
+            "typedef short s16; typedef unsigned short u16; ",
+            "typedef int s32; typedef unsigned int u32;"
+        ));
+        let propose = |input: &str| {
+            variants(&cs(input), &cs("f"), &rows(), &types)
+                .into_iter()
+                .filter_map(|(family, child)| (family == cs(COUNT_AND_PALETTE)).then_some(child))
+                .collect::<Vec<_>>()
+        };
+        let want = source
+            .replace("s16 textureOffset;\n", "")
+            .replace("snapshot = M2C_FIELD", "count = M2C_FIELD")
+            .replace("count = (u32) snapshot;\n", "")
+            .replace("if (snapshot > 0)", "if (count > 0)")
+            .replace("textureOffset", "save");
+        assert_eq!(propose(source), [cs(&want)]);
+        for (old, new) in [
+            ("mode = save;", "mode = save;\nescape(&save);"),
+            ("u16 palette;", "volatile u16 palette;"),
+            (
+                "palette = (tag >> 8)",
+                "escape(&palette);\npalette = (tag >> 8)",
+            ),
+            ("cursor += 4;", "observe(count);\ncursor += 4;"),
+            ("mode = save;", "mode = save;\nobserve(textureOffset);"),
+        ] {
+            assert!(propose(&source.replace(old, new)).is_empty(), "{new}");
+        }
+        let jump = source
+            .replace("if (snapshot > 0)", "goto sample;\nif (snapshot > 0)")
+            .replace("result = *", "sample:\nresult = *");
+        assert!(propose(&jump).is_empty());
     }
 
     #[test]
