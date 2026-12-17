@@ -13,10 +13,11 @@ use crate::pyre::Regex;
 
 type Text = Vec<char>;
 const FAMILY: &str = "narrow_projected_base_shade";
+const TRIANGLE_RED_TEXTURE: &str = "exchange_triangle_red_and_texture_halfwords";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, TRIANGLE_RED_TEXTURE],
     needs: &["source", "name", "header"],
     order: 114,
     lanes: &["beam", "local"],
@@ -174,6 +175,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         })
     };
 
+    let triangle_exchanges = exchange_triangle_red_texture(source, &part, &context);
     let mut proposals = Vec::new();
     for (switch, end) in switches(clean, part.opening, part.end) {
         let Some(ranges) = arms(clean, switch, end) else {
@@ -289,12 +291,151 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 }));
                 proposals.push((cs(FAMILY), edit(source, &edits)));
                 if proposals.len() == 6 {
+                    proposals.extend(triangle_exchanges);
                     return proposals;
                 }
             }
         }
     }
+    proposals.extend(triangle_exchanges);
     proposals
+}
+
+
+fn exchange_triangle_red_texture(
+    source: &[char],
+    part: &View,
+    context: &[char],
+) -> Vec<(Text, Text)> {
+    let clean = &part.clean;
+    let field = "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
+    let field_macros = re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+M2C_FIELD\b[^\r\n]*")
+        .find_all(context);
+    let control = re(r"\b(?:goto|break|continue|return|case|setjmp|longjmp)\b");
+    let definitions = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
+    if field_macros.len() != 1 || group(context, &field_macros[0], 0) != cs(field)
+        || scalar(&cs("u8"), context, Some(&cs("mips")), &[]) != Some((8, false))
+        || re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:s16|u16|u8|s32)\b")
+            .search(context, 0).is_some()
+        || definitions.find_all(context).iter().any(|hit| {
+            control.search(group(context, hit, 0), 0).is_some()
+        })
+    {
+        return vec![];
+    }
+    let decode = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = M2C_FIELD\([^;\r\n]+, u16 \*, 6\);\r?\n",
+            r"(?:[ \t]*{id} = M2C_FIELD\([^;\r\n]+, u16 \*, 6\);\r?\n){{2}}",
+            r"[ \t]*({id}) = \(u32\) \(\1 & 0xF800\) >> 8;\r?\n",
+            r"[ \t]*({id}) = \(u16\) \2;\r?$"
+        ),
+        id = IDENT,
+    ));
+    let capture = re_m(&format!(
+        r"^[ \t]*({IDENT}) = M2C_FIELD\({IDENT}, u8 \*, 3\) \* 0x10;\r?$"
+    ));
+    let overlay = re_m(&format!(r"^[ \t]*if \({IDENT} != 0x60\) \{{"));
+    let mut result = Vec::new();
+    for (switch, end) in switches(clean, part.opening, part.end) {
+        let Some(ranges) = arms(clean, switch, end) else { continue };
+        let private = |role: &[char], ty: &str| {
+            let name: String = role.iter().collect();
+            let declaration = re_m(&format!(r"^[ \t]*{ty} ({name});\r?$"));
+            let matches = finditer(&declaration, clean, part.opening, switch);
+            let [binding] = matches.as_slice() else { return None };
+            let at = span(binding, 1).0;
+            let word = re(&format!(r"\b{name}\b"));
+            let declarations = re(&format!(
+                r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{name}\b[ \t]*(?=[,;=)\[])"
+            ));
+            let names_in_macros = re_m(&format!(
+                r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b{name}\b"
+            ));
+            (enclosing_block(clean, at as isize, part.opening as isize) == Some(part.opening as isize)
+                && !address_taken(part.body(), role)
+                && names_in_macros.search(context, 0).is_none()
+                && !super::integer_repair_support::macro_argument_mentions(context, part.body(), &word)
+                && independent_arms(part, &ranges, role, at, &word, &declarations))
+                .then_some(word)
+        };
+        for (start, stop) in ranges.iter().copied() {
+            for hit in finditer(&decode, clean, start, stop) {
+                let (begin, decoded) = span(&hit, 0);
+                let red = group(clean, &hit, 3);
+                let Some(guard) = finditer(&overlay, clean, decoded, stop).into_iter().next()
+                else { continue };
+                let boundary = span(&guard, 0).0;
+                let Some(red_word) = private(red, "s32") else { continue };
+                let reds = finditer(&red_word, clean, start, stop);
+                if reds.len() != 5 || span(&reds[0], 0) != span(&hit, 3)
+                    || reds.iter().any(|site| span(site, 0).1 >= boundary)
+                {
+                    continue;
+                }
+                let red_name: String = red.iter().collect();
+                let scale = re_m(&format!(
+                    r"^[ \t]*({IDENT}) = \(s32\) \(\(s16\) ({red_name}) \* {IDENT}\) / 4096;\r?\n[ \t]*({red_name}) = \(u16\) \1;\r?\n[ \t]*if \(\1 >= 0x100\) \{{\r?\n[ \t]*({red_name}) = 0xFF;\r?\n[ \t]*\}}"
+                ));
+                let pack = re_m(&format!(
+                    r"^[ \t]*s32 {IDENT} = \(\(s32\) \(({red_name}) << 0x10\) >> 8\);\r?$"
+                ));
+                let scaled = finditer(&scale, clean, decoded, boundary);
+                let packed = finditer(&pack, clean, decoded, boundary);
+                let ([scaled], [packed]) = (scaled.as_slice(), packed.as_slice()) else { continue };
+                let pack_span = span(packed, 1);
+                if !reds[1..].iter().map(|site| span(site, 0)).eq([
+                    span(scaled, 2), span(scaled, 3), span(scaled, 4), pack_span,
+                ]) {
+                    continue;
+                }
+
+                for uv in finditer(&capture, clean, decoded, boundary) {
+                    let peer = group(clean, &uv, 1);
+                    let Some(peer_word) = private(peer, "s16") else { continue };
+                    let refs = finditer(&peer_word, clean, start, stop);
+                    let [assign, publish] = refs.as_slice() else { continue };
+                    let first = span(assign, 0);
+                    let second = span(publish, 0);
+                    if first != span(&uv, 1) || second.0 < pack_span.1 || second.1 >= boundary {
+                        continue;
+                    }
+                    let peer_name: String = peer.iter().collect();
+                    let store = re_m(&format!(
+                        r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\){IDENT} \+ 10\) = ({peer_name});\r?$"
+                    ));
+                    if !finditer(&store, clean, first.1, boundary)
+                        .iter().any(|candidate| span(candidate, 1) == second)
+                    {
+                        continue;
+                    }
+                    if [red, peer].into_iter().any(|role| {
+                        arm_flow(&clean[start..stop], role).is_none_or(|(flow, offset)| {
+                            !confines_live_range(&flow, role, offset + begin - start, offset + boundary - start)
+                        })
+                    }) {
+                        continue;
+                    }
+                    let mut edits = Vec::new();
+                    for site in &reds {
+                        let (lo, hi) = span(site, 0);
+                        let replacement = if (lo, hi) == pack_span {
+                            cs(&format!("((u16){peer_name})"))
+                        } else {
+                            peer.to_vec()
+                        };
+                        edits.push((lo, hi, replacement));
+                    }
+                    edits.extend([first, second].map(|(lo, hi)| (lo, hi, red.to_vec())));
+                    result.push((cs(TRIANGLE_RED_TEXTURE), edit(source, &edits)));
+                    if result.len() == 6 {
+                        return result;
+                    }
+                }
+            }
+        }
+    }
+    result
 }
 
 pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
@@ -313,6 +454,79 @@ pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn exchanges_triangle_red_and_second_texture_t() {
+        let input = r#"void draw(int mode) {
+s32 red;
+s16 tex;
+switch (mode) {
+case 11:
+{
+if (visible) {
+a = M2C_FIELD(p, u16 *, 6);
+b = M2C_FIELD(q, u16 *, 6);
+c = M2C_FIELD(r, u16 *, 6);
+raw = (u32) (a & 0xF800) >> 8;
+red = (u16) raw;
+if (scale != 0x1000) {
+scaled = (s32) ((s16) red * scale) / 4096;
+red = (u16) scaled;
+if (scaled >= 0x100) {
+red = 0xFF;
+}
+}
+tex = M2C_FIELD(scratch, u8 *, 3) * 0x10;
+{
+s32 high = ((s32) (red << 0x10) >> 8);
+out->rg = (s16) (green + high);
+}
+*(s16 *)((u8 *)out + 10) = tex;
+if (mode != 0x60) {
+out++;
+}
+}
+}
+break;
+case 3:
+{
+red = 2;
+observe(red);
+}
+break;
+}
+}
+"#;
+        let header = format!(
+            "{HEADER}typedef unsigned char u8;\ntypedef signed char s8;\n\
+             #define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))"
+        );
+        let propose = |source: &str, header: &str| {
+            variants(&cs(source), &cs("draw"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(TRIANGLE_RED_TEXTURE))
+                .collect::<Vec<_>>()
+        };
+        let expected = input.replace("red = (u16)", "tex = (u16)")
+            .replace("((s16) red *", "((s16) tex *")
+            .replace("red = 0xFF;", "tex = 0xFF;")
+            .replace("tex = M2C_FIELD", "red = M2C_FIELD")
+            .replace("(red <<", "(((u16)tex) <<")
+            .replace("+ 10) = tex;", "+ 10) = red;");
+        assert_eq!(propose(input, &header), [(cs(TRIANGLE_RED_TEXTURE), cs(&expected))]);
+        for changed in [
+            input.replace("s16 tex;", "s32 tex;"),
+            input.replace("u8 *, 3", "u16 *, 3"),
+            input.replace("if (mode != 0x60) {", "if (mode != 0x60) {\nobserve(tex);"),
+            input.replace("if (mode != 0x60) {", "if (mode != 0x60) {\nobserve(&red);"),
+            input.replace("scaled = (s32)", "observe(red);\nscaled = (s32)"),
+            input.replace("tex = M2C_FIELD", "entry:\ntex = M2C_FIELD")
+                .replace("red = 2;", "goto entry;\nred = 2;"),
+        ] {
+            assert!(propose(&changed, &header).is_empty(), "{changed}");
+        }
+        assert!(propose(input, &header.replace("(s8 *)(expr)", "(u16 *)(expr)")).is_empty());
+    }
+
     use super::*;
 
     const HEADER: &str = "typedef short s16;\ntypedef unsigned short u16;\ntypedef int s32;\n";
