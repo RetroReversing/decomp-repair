@@ -13,12 +13,13 @@ const FAMILY: &str = "vertex_texture_scalar_stores";
 const NORMALIZE: &str = "normalize_quad_texture_halfword";
 const AFTER_DEPTH: &str = "scalar_texture_after_depth_store";
 const BEFORE_COLOR: &str = "scalar_texture_before_color_store";
+const BASE_T: &str = "scalar_t_before_base_color_and_depth";
 const OVERLAY_T: &str = "scalar_t_before_staged_overlay_depth";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, NORMALIZE, AFTER_DEPTH, BEFORE_COLOR, OVERLAY_T],
+    families: &[FAMILY, NORMALIZE, AFTER_DEPTH, BEFORE_COLOR, OVERLAY_T, BASE_T],
     needs: &["source", "name", "header"],
     order: 120,
     lanes: &["draft", "beam", "local"],
@@ -268,7 +269,7 @@ fn scalar_s_before_color(
         .collect()
 }
 
-fn scalar_t_before_overlay_depth(
+fn scalar_t_before_staged_depth(
     source: &[char], clean: &[char], header: &[char], cursor: &str, start: usize, end: usize,
 ) -> Vec<(Text, Text)> {
     let context = [&clean[..start], &['\n'], &blank(header)].concat();
@@ -281,30 +282,40 @@ fn scalar_t_before_overlay_depth(
     {
         return vec![];
     }
-    let visit = re_m(&format!(
-        concat!(
-            r"^[ \t]*\*\(s16[ \t]*\*\)[ \t]*{p} = \(u16\) \(u16\) (?P<input>{id})->x;\r?\n",
-            r"[ \t]*{p}->y = \(s16\) -\(s16\) \(u16\) (?P=input)->y;\r?\n",
-            r"[ \t]*(?P<depth>{id}) = \(s16\) -\(s16\) \(u16\) (?P=input)->z;\r?\n",
-            r"[ \t]*{p}->s = (?P<helper>{id})\({id}\);\r?\n",
-            r"[ \t]*(?P<field>{p}->t) = {id};\r?\n",
-            r"[ \t]*{p}->z = (?P=depth);\r?\n[ \t]*{p}->rg = "
-        ), p=cursor, id=IDENT,
-    ));
     let tokens = re(IDENT);
     let scalar = cs(&format!("*(s16 *)((u8 *){cursor} + 10)"));
-    finditer(&visit, clean, start, end).into_iter().filter_map(|hit| {
-        let (from, to) = span(&hit, 0);
-        let text = &clean[from..to];
-        if !normalizers.contains(group(clean, &hit, 3))
-            || source[from..to] != clean[from..to]
-            || tokens.find_all(text).iter().any(|token| macros.contains(group(text, token, 0)))
-        {
-            return None;
-        }
-        let (lo, hi) = span(&hit, 4);
-        Some((cs(OVERLAY_T), edit(source, &[(lo, hi, scalar.clone())])))
-    }).take(8).collect()
+    let overlay_tail = format!(r"[ \t]*{cursor}->z = (?P=depth);\r?\n[ \t]*{cursor}->rg = ");
+    let base_tail = format!(concat!(
+        r"[ \t]*{p}->rg = \(s16\) [^;{{}}\r\n]+;\r?\n",
+        r"[ \t]*{p}->ba = \(s16\) [^;{{}}\r\n]+;\r?\n",
+        r"[ \t]*{p}->z = (?P=depth);\r?\n[ \t]*{p}\+\+;"
+    ), p=cursor);
+    let mut children = Vec::new();
+    for (family, tail) in [(OVERLAY_T, overlay_tail), (BASE_T, base_tail)] {
+        let visit = re_m(&format!(
+            concat!(
+                r"^[ \t]*\*\(s16[ \t]*\*\)[ \t]*{p} = \(u16\) \(u16\) (?P<input>{id})->x;\r?\n",
+                r"[ \t]*{p}->y = \(s16\) -\(s16\) \(u16\) (?P=input)->y;\r?\n",
+                r"[ \t]*(?P<depth>{id}) = \(s16\) -\(s16\) \(u16\) (?P=input)->z;\r?\n",
+                r"[ \t]*{p}->s = (?P<helper>{id})\({id}\);\r?\n",
+                r"[ \t]*(?P<field>{p}->t) = {id};\r?\n{tail}"
+            ),
+            p=cursor, id=IDENT, tail=tail,
+        ));
+        children.extend(finditer(&visit, clean, start, end).into_iter().filter_map(|hit| {
+            let (from, to) = span(&hit, 0);
+            let text = &clean[from..to];
+            if !normalizers.contains(group(clean, &hit, 3))
+                || source[from..to] != clean[from..to]
+                || tokens.find_all(text).iter().any(|token| macros.contains(group(text, token, 0)))
+            {
+                return None;
+            }
+            let (lo, hi) = span(&hit, 4);
+            Some((cs(family), edit(source, &[(lo, hi, scalar.clone())])))
+        }).take(8));
+    }
+    children
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -326,7 +337,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut completed = vec![];
     let mut after_depth = vec![];
     let mut before_color = vec![];
-    let mut overlay_t = vec![];
+    let mut staged_t = vec![];
     let scalar_layout = scalar_texture_layout(&clean, header, start);
     for cursor in texture_cursors(source, &clean, header, start, end) {
         normalized.extend(normalize_quad_stores(source, name, header, &cursor, start, end));
@@ -334,7 +345,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if scalar_layout {
             after_depth.extend(scalar_s_after_depth(source, &clean, &cursor, start, end));
             before_color.extend(scalar_s_before_color(source, &clean, &cursor, start, end));
-            overlay_t.extend(scalar_t_before_overlay_depth(source, &clean, header, &cursor, start, end));
+            staged_t.extend(scalar_t_before_staged_depth(source, &clean, header, &cursor, start, end));
         }
         for scalar in finditer(&scalar_texture_pair(&cursor), &clean, start, end).into_iter().take(4) {
             let s_coordinate = as_string(group(&clean, &scalar, 1));
@@ -425,7 +436,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     out.extend(completed.into_iter().take(6));
     out.extend(after_depth.into_iter().take(8));
     out.extend(before_color.into_iter().take(8));
+    let (overlay_t, base_t): (Vec<_>, Vec<_>) = staged_t.into_iter()
+        .partition(|(family, _)| family == &cs(OVERLAY_T));
     out.extend(overlay_t.into_iter().take(8));
+    out.extend(base_t.into_iter().take(8));
     out
 }
 
@@ -468,6 +482,34 @@ mod tests {
             source.replace("cursor->z = depth;", "cursor->z = other;"),
             source.replace("return (s16)(u16)value;", "return convert(value);"),
             source.replace("cursor->t = v;", "cursor->t = v; /* preserve */"),
+        ] {
+            assert!(propose(&invalid, header).is_empty(), "{invalid}");
+        }
+        assert!(propose(&source, &format!("{header}#define v read_texture()\n")).is_empty());
+    }
+
+    #[test]
+    fn writes_t_through_its_offset_before_base_color_and_deferred_depth() {
+        let header = concat!(
+            "typedef signed short s16;\ntypedef unsigned short u16;\n",
+            "typedef signed int s32;\ntypedef unsigned int u32;\ntypedef unsigned char u8;\n",
+        );
+        let source = format!(
+            "{DECLARATIONS}\nstatic __inline__ s16 narrow(s32 value) {{ return (s16)(u16)value; }}\n\
+             void draw(void) {{\n*(s16 *)cursor = (u16) (u16) p->x;\ncursor->y = (s16) -(s16) (u16) p->y;\n\
+             depth = (s16) -(s16) (u16) p->z;\ncursor->s = narrow(u);\ncursor->t = v;\n\
+             cursor->rg = (s16) (r + g);\ncursor->ba = (s16) (b + a);\ncursor->z = depth;\ncursor++;\n}}\n"
+        );
+        let propose = |input: &str, context: &str| variants(&cs(input), &cs("draw"), &cs(context))
+            .into_iter().filter(|(tag, _)| tag == &cs(BASE_T)).collect::<Vec<_>>();
+        let expected = source.replace("cursor->t = v;", "*(s16 *)((u8 *)cursor + 10) = v;");
+        assert_eq!(propose(&source, header), [(cs(BASE_T), cs(&expected))]);
+        for invalid in [
+            source.replace("s16 s, t, rg, ba;", "s16 t, s, rg, ba;"),
+            source.replace("extern Vertex *", "extern volatile Vertex *"),
+            source.replace("cursor->z = depth;", "cursor->z = other;"),
+            source.replace("cursor->ba = (s16) (b + a);\n", ""),
+            source.replace("return (s16)(u16)value;", "return convert(value);"),
         ] {
             assert!(propose(&invalid, header).is_empty(), "{invalid}");
         }
