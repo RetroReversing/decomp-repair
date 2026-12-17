@@ -9,6 +9,7 @@ use super::{cs, RustRepairMeta};
 const FAMILY: &str = "narrow_guarded_halfword_countdown";
 const WHILE: &str = "narrow_guarded_halfword_while";
 const WORD: &str = "widen_guarded_countdown_test";
+const SIGNED_WHILE: &str = "widen_signed_halfword_while_countdown";
 const SPLIT: &str = "split_guard_from_word_countdown";
 const FIELD: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
@@ -16,7 +17,7 @@ type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, WHILE, WORD, SPLIT],
+    families: &[FAMILY, WHILE, WORD, SPLIT, SIGNED_WHILE],
     needs: &["source", "name", "header"],
     order: 130,
     lanes: &["beam", "local"],
@@ -26,7 +27,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "M2C_FIELD") || !contains(source, " - 1;") {
+    if !contains(source, "M2C_FIELD")
+        || !(contains(source, " - 1;") || contains(source, " -= 1;")) {
         return vec![];
     }
     let Some(part) = view(source, name) else { return vec![] };
@@ -85,6 +87,18 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut out = Vec::new();
     let mut widened = Vec::new();
     let body_directives = re_m(r"^[ \t]*#").search(body, 0).is_some();
+    let has_external_entry = |open, end| {
+        let loop_body = &clean[open + 1..end];
+        label.find_all(loop_body).iter().any(|hit| {
+            let target: String = group(loop_body, hit, 1).iter().collect();
+            let jump = re(&format!(r"\bgoto\s+{target}\s*;"));
+            let name = re(&format!(r"\b{target}\b"));
+            jump.search(loop_body, 0).is_none()
+                || name.search(&clean[part.opening + 1..open], 0).is_some()
+                || name.search(&clean[end..part.end], 0).is_some()
+                || definitions.iter().any(|def| name.search(group(&context, def, 0), 0).is_some())
+        })
+    };
     let entries = head.find_all(body).into_iter().map(|entry| (entry, false, false))
         .chain(copied_head.find_all(body).into_iter().map(|entry| (entry, true, false)))
         .chain(plain_head.find_all(body).into_iter().map(|entry| (entry, false, true)));
@@ -133,16 +147,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
-        let loop_body = &clean[open + 1..end];
-        if label.find_all(loop_body).iter().any(|hit| {
-            let target: String = group(loop_body, hit, 1).iter().collect();
-            let jump = re(&format!(r"\bgoto\s+{target}\s*;"));
-            let name = re(&format!(r"\b{target}\b"));
-            jump.search(loop_body, 0).is_none()
-                || name.search(&clean[part.opening + 1..open], 0).is_some()
-                || name.search(&clean[end..part.end], 0).is_some()
-                || definitions.iter().any(|def| name.search(group(&context, def, 0), 0).is_some())
-        }) {
+        if has_external_entry(open, end) {
             continue;
         }
         // The entry guard bounds the count to 1..32767. Each back edge reaches this one decrement.
@@ -227,6 +232,45 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             out.push((cs(FAMILY), edit(source, &[(test_start, test_start, cs("(s16) "))])));
         }
     }
+    if !body_directives {
+        let bounded_while = re_m(&format!(concat!(
+            r"^[ \t]*({id}) = M2C_FIELD\({id}, s16 \*, (?:[0-9]+|0x[0-9A-Fa-f]+)\);\r?\n",
+            r"{setup}[ \t]*while \(((?:\(s16\))) \1 > 0\) \{{"
+        ), id = IDENT, setup = setup));
+        for entry in bounded_while.find_all(body).iter().take(16) {
+            let (from, end_of_header) = span(entry, 0);
+            let start = base + from;
+            let open = base + end_of_header - 1;
+            let Some(end) = close(clean, open, '{', '}') else { continue };
+            let counter = group(body, entry, 1);
+            let count_name: String = counter.iter().collect();
+            let count = re(&format!(r"\b{count_name}\b"));
+            let step = re_m(&format!(r"^[ \t]*{count_name} -= 1;\r?\n[ \t]*\Z"));
+            let loop_body = &clean[open + 1..end - 1];
+            if !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+                || source[start..end] != clean[start..end]
+                || count.find_all(&clean[start..open]).len() != 2
+                || count.find_all(loop_body).len() != 1
+                || step.search(loop_body, 0).is_none()
+                || transfer.search(loop_body, 0).is_some()
+                || has_external_entry(open, end)
+                || declared(&part, counter, start, header) != Some((cs("s32"), vec![]))
+                || address_taken(body, counter)
+                || super::integer_repair_support::macro_argument_mentions(&context, body, &count)
+                || definitions.iter().any(|m| {
+                    let text = group(&context, m, 0);
+                    count.search(text, 0).is_some()
+                        || group(&context, m, 1) == cs("s32")
+                })
+            {
+                continue;
+            }
+            // The entry test admits 1..32767. No iteration changes the count
+            // except to subtract one before testing again.
+            let (lo, hi) = span(entry, 2);
+            widened.push((cs(SIGNED_WHILE), edit(source, &[(base + lo, base + hi, cs("(s32)"))])));
+        }
+    }
     out.extend(widened);
     out
 }
@@ -256,6 +300,29 @@ mod tests {
 
     fn proposals(source: &str) -> Vec<(Text, Text)> {
         variants(&cs(source), &cs("f"), &cs(&format!("{TYPES}\n{FIELD}")))
+    }
+
+    #[test]
+    fn widens_a_signed_halfword_count_with_a_single_decrement() {
+        let source = concat!(
+            "void f(s8 *cursor) {\ns32 remaining;\n",
+            "remaining = M2C_FIELD(cursor, s16 *, 2);\ncursor += 4;\n",
+            "while ((s16) remaining > 0) {\nread(cursor);\ncursor += 12;\n",
+            "remaining -= 1;\n}\n}\n"
+        );
+        assert_eq!(proposals(source), [(cs(SIGNED_WHILE), cs(&source.replace(
+            "while ((s16) remaining", "while ((s32) remaining",
+        )))]);
+        for invalid in [
+            source.replace("s32 remaining;", "u32 remaining;"),
+            source.replace("s16 *, 2", "u16 *, 2"),
+            source.replace("read(cursor);", "remaining = 0x10000;"),
+            source.replace("read(cursor);", "read(&remaining);"),
+            source.replace("cursor += 4;", "goto update;\ncursor += 4;")
+                .replace("remaining -= 1;", "update:\nremaining -= 1;"),
+        ] {
+            assert!(proposals(&invalid).is_empty(), "{invalid}");
+        }
     }
 
     #[test]
