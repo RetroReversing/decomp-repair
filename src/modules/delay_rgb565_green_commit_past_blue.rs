@@ -9,11 +9,12 @@ use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
 const ADVANCE_GREEN: &str = "advance_rgb565_green_before_blue_copy";
+const DEFER_GREEN: &str = "defer_staged_rgb565_green_commit";
 const FAMILY: &str = "delay_rgb565_green_commit_past_blue";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, ADVANCE_GREEN],
+    families: &[FAMILY, ADVANCE_GREEN, DEFER_GREEN],
     needs: &["source", "name", "header"],
     order: 137,
     lanes: &["beam", "local"],
@@ -54,12 +55,27 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         r"\1({id}) = \5;\r?\n)",
         r"(\1({id}) = \(u16\) \2;\r?\n)",
     ), id = IDENT));
+    let before_scale = re_m(&format!(concat!(
+        r"^([ \t]*)({id}) = \(u32\) \(({id}) & 0x7E0\) >> 3;\r?\n",
+        r"(\1({id}) = \(u16\) \2;\r?\n)",
+        r"\1({id}) = \(\3 & 0x1F\) \* 8;\r?\n",
+        r"\1do \{{\r?\n[ \t]*({id}) = \(u32\) \(({id}) & 0xF800\) >> 8;\r?\n",
+        r"\1\}} while \(0\);\r?\n",
+        r"\1({id}) = \(u16\) \(\(u32\) \(\8 & 0x7E0\) >> 3\);\r?\n",
+        r"\1do \{{\r?\n[ \t]*({id}) = \(\8 & 0x1F\) \* 8;\r?\n",
+        r"\1\}} while \(0\);\r?\n",
+        r"(?=\1if \({id} != 0x1000\) \{{)",
+    ), id = IDENT));
     let mut result = vec![];
     for (pattern, family, groups) in [
         (&colors, FAMILY, &[2, 3, 5, 7][..]),
         (&copied_blue, ADVANCE_GREEN, &[2, 3, 5, 6, 8][..]),
+        (&before_scale, DEFER_GREEN, &[2, 3, 5, 6, 7, 8, 9, 10][..]),
     ] {
-        if family == ADVANCE_GREEN && re_m(r"^[ \t]*#|\btypedef\b").search(part.body(), 0).is_some() {
+        if family != FAMILY && re_m(r"^[ \t]*#|\btypedef\b").search(part.body(), 0).is_some() {
+            continue;
+        }
+        if family == DEFER_GREEN && scalar(&cs("s16"), &context, Some(&arch), &[]) != Some((16, true)) {
             continue;
         }
         let mut count = 0;
@@ -76,7 +92,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 continue;
             }
             if values.into_iter().enumerate().any(|(i, name)| {
-                let ty = if i == 0 { "u32" } else { "u16" };
+                let ty = match (family, i) {
+                    (_, 0) => "u32",
+                    (DEFER_GREEN, 7) => "s16",
+                    _ => "u16",
+                };
                 address_taken(part.body(), name)
                     || !declared(&part, name, start, header).is_some_and(|(kind, stars)| {
                         stars.is_empty() && kind == cs(ty)
@@ -84,8 +104,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }) {
                 continue;
             }
-            // The blue decode and its copy use only the original word and their
-            // own destinations, so neither can observe or write the green local.
+            // The intervening decodes have distinct local destinations and use
+            // only their packed inputs, so they cannot observe the green copy.
             let (lo, mid) = span(&hit, 4);
             let replacement = source[mid..end].iter().chain(&source[lo..mid]).copied().collect();
             result.push((cs(family), edit(source, &[(lo, end, replacement)])));
@@ -136,6 +156,41 @@ mod tests {
             source.replace("return green + blue;", "observe(&green);\nreturn green + blue;"),
         ] {
             assert!(run(&code).is_empty(), "{code}");
+        }
+    }
+
+    #[test]
+    fn defers_a_green_copy_until_the_scaling_guard() {
+        let header = cs("typedef unsigned short u16; typedef short s16; typedef unsigned int u32;");
+        let body = concat!(
+            "    blue = (packed & 0x1F) * 8;\n",
+            "    do {\n        red = (u32) (next & 0xF800) >> 8;\n    } while (0);\n",
+            "    nextGreen = (u16) ((u32) (next & 0x7E0) >> 3);\n",
+            "    do {\n        nextBlue = (next & 0x1F) * 8;\n    } while (0);\n",
+        );
+        let copy = "    green = (u16) raw;\n";
+        let source = format!(concat!(
+            "u32 f(u16 packed, u16 next, int scale) {{\n",
+            "    u32 raw;\n    u16 green;\n    u16 blue;\n    u16 red;\n    u16 nextGreen;\n    s16 nextBlue;\n",
+            "    raw = (u32) (packed & 0x7E0) >> 3;\n",
+            "{copy}{body}",
+            "    if (scale != 0x1000) {{\n        green = green * scale;\n    }}\n",
+            "    return green + blue + red + nextGreen + nextBlue;\n}}\n",
+        ), copy = copy, body = body);
+        let run = |text: &str| variants(&cs(text), &cs("f"), &header)
+            .into_iter().filter(|(family, _)| *family == cs(DEFER_GREEN)).collect::<Vec<_>>();
+        let expected = source.replace(&format!("{copy}{body}"), &format!("{body}{copy}"));
+        assert_eq!(run(&source), vec![(cs(DEFER_GREEN), cs(&expected))]);
+        for changed in [
+            source.replace("s16 nextBlue;", "volatile s16 nextBlue;"),
+            source.replace("nextBlue = (next", "green = (next"),
+            source.replace("nextGreen = (u16)", "nextGreen = green + (u16)"),
+            source.replace("nextGreen = (u16)", "label: nextGreen = (u16)"),
+            source.replace("return green", "observe(&green);\n    return green"),
+            source.replace("scale != 0x1000", "scale != 0x100"),
+            format!("#define raw green\n{source}"),
+        ] {
+            assert!(run(&changed).is_empty(), "{changed}");
         }
     }
 
