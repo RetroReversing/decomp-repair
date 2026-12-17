@@ -5,11 +5,12 @@ use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
 
 const FAMILY: &str = "write_halfword_color_pair_through_pointers";
+const INLINE_NATIVE_PAYLOAD: &str = "inline_native_color_payload_with_cursor";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, INLINE_NATIVE_PAYLOAD],
     needs: &["source", "name", "header"],
     order: 135,
     lanes: &["local", "beam"],
@@ -23,7 +24,9 @@ fn spell(text: &[char]) -> String {
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "->rg = ") || !contains(source, "->ba = ") {
+    if (!contains(source, "->rg = ") || !contains(source, "->ba = "))
+        && !contains(source, "writeSecondNativePayload(&")
+    {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -258,10 +261,89 @@ fn reuse_existing_helper(
         }
         Some(spell(group(clean, declaration, 1)))
     };
+    let opacity_member = |opacity: &[char], member: &[char]| {
+        if macros.contains(opacity) || macros.contains(member) || address_taken(body, opacity) {
+            return false;
+        }
+        let (opacity, member) = (spell(opacity), spell(member));
+        let record = re_m(&format!(r"^[ \t]*struct \{{ ([^{{}}\r\n]+) \}} ({opacity});\r?$"));
+        let records = finditer(&record, clean, function.opening + 1, function.end);
+        let [record] = records.as_slice() else { return false };
+        in_function_scope(span(record, 2).0)
+            && group(clean, record, 1) == cs(&format!("u8 {member};"))
+            && super::loaded_byte_repairs::declarators(body, &cs(&opacity)).is_empty()
+            && !super::loaded_byte_repairs::complex_declarator(body, &cs(&opacity))
+    };
+    let mut inline = Vec::new();
     let mut children = Vec::new();
     for cursor in super::vertex_texture_scalar_stores::texture_cursors(
         source, clean, header, function.opening, function.end,
     ) {
+        // The helper already takes both destination addresses before writing
+        // either color. Use that same vertex address for the following Z store.
+        if inline.len() < 8
+            && !re_m(r"^[ \t]*#[ \t]*include\b").search(context, 0).is_some()
+            && !re_m(r"^[ 	]*#").search(body, 0).is_some()
+            && !macros.contains(&cs("z"))
+            && !re(&format!(r"&[ \t]*{cursor}\b(?![ \t]*->)")).search(body, 0).is_some()
+        {
+            let pointer = re_m(&format!(r"^[ \t]*extern[ \t]+({IDENT})[ \t]*\*[ \t]*{cursor};\r?$"));
+            let bindings = finditer(&pointer, context, 0, context.len());
+            if let [binding] = bindings.as_slice() {
+                let kind = group(context, binding, 1);
+                let tail = re_m(&format!(
+                    concat!(
+                        r"^([ \t]*)writeSecondNativePayload\(&{cursor}->ba, &{cursor}->rg, ",
+                        r"({id}), ({id})\.({id}), ({id}), ({id})\);(\r?\n)",
+                        r"[ \t]*{cursor}->z = ({id});\r?\n"
+                    ),
+                    cursor = cursor,
+                    id = IDENT,
+                ));
+                for hit in finditer(&tail, clean, function.opening + 1, function.end)
+                    .into_iter().take(8 - inline.len())
+                {
+                    let (start, end) = span(&hit, 0);
+                    let blue = group(clean, &hit, 2);
+                    let opacity = group(clean, &hit, 3);
+                    let member = group(clean, &hit, 4);
+                    let red = group(clean, &hit, 5);
+                    let green = group(clean, &hit, 6);
+                    let depth = group(clean, &hit, 8);
+                    if source[start..end] != clean[start..end]
+                        || !matches!(
+                            clean[..start].iter().rev().find(|ch| !ch.is_whitespace()),
+                            Some(';' | '{' | '}')
+                        )
+                        || macros.contains(kind)
+                        || macros.contains(depth)
+                        || macros.contains(&cs(&cursor))
+                        || width(green).as_deref() != Some("u16")
+                        || !opacity_member(opacity, member)
+                    {
+                        continue;
+                    }
+                    let unsigned_operand = |value: &[char]| match width(value).as_deref() {
+                        Some("s16") => Some(format!("((u16){})", spell(value))),
+                        Some("u16") => Some(spell(value)),
+                        _ => None,
+                    };
+                    let (Some(blue), Some(red)) = (unsigned_operand(blue), unsigned_operand(red))
+                    else { continue };
+                    let out = super::compiler_phase_repairs::fresh(source, context, "nativeOutput");
+                    let (indent, nl) = (spell(group(clean, &hit, 1)), spell(group(clean, &hit, 7)));
+                    let (kind, green, opacity, member, depth) =
+                        (spell(kind), spell(green), spell(opacity), spell(member), spell(depth));
+                    let text = format!(
+                        "{indent}{{{nl}{indent}{kind} *{out} = {cursor};{nl}\
+                         {indent}{out}->rg = (s16) (((s32) ({red} << 0x10) >> 8) + {green});{nl}\
+                         {indent}{out}->ba = (s16) (((s32) ({blue} << 0x10) >> 8) + {opacity}.{member});{nl}\
+                         {indent}{out}->z = {depth};{nl}{indent}}}{nl}"
+                    );
+                    inline.push((cs(INLINE_NATIVE_PAYLOAD), edit(source, &[(start, end, cs(&text))])));
+                }
+            }
+        }
         let pair = re_m(&format!(
             concat!(
                 r"^([ \t]*){cursor}->rg = \(s16\) \(({id}) \+ \(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?\n",
@@ -280,24 +362,11 @@ fn reuse_existing_helper(
             if source[start..end] != clean[start..end]
                 || width(green).as_deref() != Some("u16")
                 || width(blue).as_deref() != Some("u16")
-                || macros.contains(opacity) || macros.contains(member)
-                || address_taken(function.body(), opacity)
+                || !opacity_member(opacity, member)
             {
                 continue;
             }
             let (opacity, member) = (spell(opacity), spell(member));
-            let record = re_m(&format!(r"^[ \t]*struct \{{ ([^{{}}\r\n]+) \}} ({opacity});\r?$"));
-            let records = finditer(&record, clean, function.opening + 1, function.end);
-            let [record] = records.as_slice() else { continue };
-            // A plain declarator of this name would shadow the
-            // anonymous record, whose type ends with a brace.
-            if !in_function_scope(span(record, 2).0)
-                || group(clean, record, 1) != cs(&format!("u8 {member};"))
-                || !super::loaded_byte_repairs::declarators(function.body(), &cs(&opacity)).is_empty()
-                || super::loaded_byte_repairs::complex_declarator(function.body(), &cs(&opacity))
-            {
-                continue;
-            }
             let red = match width(red).as_deref() {
                 Some("s16") => format!("(u16) {}", spell(red)),
                 Some("u16") => spell(red),
@@ -312,10 +381,12 @@ fn reuse_existing_helper(
             );
             children.push((cs(FAMILY), edit(source, &[(start, end, cs(&call))])));
             if children.len() == 24 {
+                children.extend(inline);
                 return children;
             }
         }
     }
+    children.extend(inline);
     children
 }
 
@@ -422,6 +493,44 @@ void draw(s16 z) {
             ),
             source.replace("struct { u8 value; } opacity;", "struct { u16 value; } opacity;"),
             source.replace("out->ba = (s16) (opacity.value", "out->ba = (s16) (read_alpha()"),
+        ] {
+            assert!(propose(&invalid).is_empty(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn captures_the_cursor_for_native_color_and_depth_stores() {
+        let header = concat!(
+            "typedef signed short s16;\ntypedef signed int s32;\n",
+            "typedef unsigned short u16;\ntypedef unsigned char u8;\n",
+        );
+        let call = "writeSecondNativePayload(&out->ba, &out->rg, blue, opacity.value, red, green);";
+        let source = format!(
+            "typedef struct {{ s16 x, y, z; u16 flag; s16 s, t, rg, ba; }} Vertex;\nextern Vertex *out;\nextern s16 nativeOutput;\n{}\nvoid draw(s16 depth) {{\ns16 blue;\nu16 red;\nu16 green;\nstruct {{ u8 value; }} opacity;\nready();\n{call}\nout->z = depth;\n}}\n",
+            NATIVE_PAYLOAD_HELPER
+        );
+        let propose = |input: &str| variants(&cs(input), &cs("draw"), &cs(header));
+        let children = propose(&source);
+        let [(family, child)] = children.as_slice() else {
+            panic!("expected one inline native payload");
+        };
+        assert_eq!(family, &cs(INLINE_NATIVE_PAYLOAD));
+        let result = spell(child);
+        assert!(result.contains(concat!(
+            "{\nVertex *nativeOutput_ = out;\n",
+            "nativeOutput_->rg = (s16) (((s32) (red << 0x10) >> 8) + green);\n",
+            "nativeOutput_->ba = (s16) (((s32) (((u16)blue) << 0x10) >> 8) + opacity.value);\n",
+            "nativeOutput_->z = depth;\n}\n",
+        )));
+        for invalid in [
+            source.replace("ready();", "if (ready())"),
+            source.replace("ready();", "#if VERTEX\nready();\n#endif"),
+            source.replace("out->z = depth;", "next();\nout->z = depth;"),
+            source.replace("out->z = depth;", "other->z = depth;"),
+            source.replace("u8 value;", "u16 value;"),
+            source.replace("s16 blue;", "s32 blue;"),
+            source.replace(" + baLow);", " + rgLow);"),
+            source.replace("ready();", "escape(&out);"),
         ] {
             assert!(propose(&invalid).is_empty(), "{invalid}");
         }
