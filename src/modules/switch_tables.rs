@@ -2,7 +2,8 @@
 //! `close` (pattern_repairs, a hub not yet ported) is a private copy below.
 //! Domain: a case value Python's `value()` cannot read in a way this port reproduces (a quoted token in `hints` that is not
 //! one plain `'c'` / `'\c'` literal, non-ASCII digits) and anything where Python raises uncaught (an unreadable char label
-//! in `variants`, an empty table, `#define N 010` in `hints`' header) answers `ni`; numbers beyond 2^100 saturate.
+//! in `variants`, an empty table) answers `ni`; a `#define N 010` in `hints`' header is C's octal; numbers beyond 2^100
+//! saturate.
 use super::csource::{blank, find, strip};
 use super::{cs, rx};
 use crate::pyre::{Regex, MULTILINE};
@@ -566,7 +567,12 @@ pub fn hints(source: &[char], name: &[char], tables: &Tables, header: &[char]) -
         let v = if body.len() > 1 && body[0] == '0' && (body[1] == 'x' || body[1] == 'X') {
             digits(&body[2..], 16, false).ok()?
         } else if body.len() > 1 && body[0] == '0' && body.iter().any(|&c| c != '0') {
-            return None;
+            // C reads `010` as octal. The retired Python raised on it (int('010', 0)) and this answered `ni`, so the
+            // app's fallback raised: a crash report from a cross-game donor search. `08` names no number: skipped.
+            match digits(&body[1..], 8, false) {
+                Ok(v) => v,
+                Err(_) => continue,
+            }
         } else {
             digits(body, 10, false).ok()?
         };
@@ -665,5 +671,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(hints(&text(a[0]), &text(a[1]), &tables_of(a[2]), &header).map_or("ni".into(), |r| list(&r, |t| s(t))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_octal_define_in_the_header_is_read_as_c_reads_it() {
+        let src = cs("int f(int x) {\n    switch (x) {\n    case A: return 1;\n    case B: return 2;\n    }\n    return 0;\n}\n");
+        let header = cs("#define A 010\n#define B 08\n#define C 0x10\n");
+        assert!(hints(&src, &cs("f"), &vec![], &header).is_some());
     }
 }
