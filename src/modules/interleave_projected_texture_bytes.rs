@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 const FAMILY: &str = "interleave_projected_texture_bytes";
+const ORDER_HIGH_PAIR: &str = "schedule_overlay_high_texture_bytes";
 const ORDER_OVERLAY_WORDS: &str = "schedule_overlay_reads_after_word_updates";
 const OVERLAY: &str = "reorder_projected_overlay_uv_reads";
 const FIELD_ACCESS: &str =
@@ -15,7 +16,7 @@ const FIELD_ACCESS: &str =
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, OVERLAY, ORDER_OVERLAY_WORDS],
+    families: &[FAMILY, OVERLAY, ORDER_OVERLAY_WORDS, ORDER_HIGH_PAIR],
     needs: &["source", "name", "header"],
     order: 115,
     lanes: &["beam", "local"],
@@ -226,57 +227,69 @@ fn schedule_overlay_word_updates(
         return vec![];
     }
 
-    let run = re_m(&format!(concat!(
-        r"^[ \t]*M2C_FIELD\(({id}), u16 \*, 2\) = \(u16\) \(\(({id}) \*\)({id})\)->texture\[[0-3]\];\r?\n",
-        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 1\) \* 0x10;\r?\n",
-        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 2\) \* 0x10;\r?\n",
-        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 0\) \* 0x10;\r?\n",
-        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 3\) \* 0x10;\r?\n",
-        r"[ \t]*M2C_FIELD\(\1, u16 \*, 4\) = \(u16\) \(\(\2 \*\)\3\)->texture\[[0-3]\];\r?\n",
-        r"[ \t]*M2C_FIELD\(\1, u16 \*, 6\) = \(u16\) \(\(\2 \*\)\3\)->texture\[[0-3]\];\r?\n",
-        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 5\) \* 0x10;\r?\n",
-        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 4\) \* 0x10;\r?\n",
-        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 6\) \* 0x10;\r?\n",
-        r"[ \t]*({id}) = M2C_FIELD\(\1, u8 \*, 7\) \* 0x10;\r?\n"
-    ), id = IDENT));
+    let prefix = format!(
+        r"^[ \t]*M2C_FIELD\(({IDENT}), u16 \*, 2\) = \(u16\) \(\(({IDENT}) \*\)({IDENT})\)->texture\[[0-3]\];\r?\n"
+    );
+    let read = |offset| {
+        format!(r"[ \t]*({IDENT}) = M2C_FIELD\(\1, u8 \*, {offset}\) \* 0x10;\r?\n")
+    };
+    let write = |offset| {
+        format!(r"[ \t]*M2C_FIELD\(\1, u16 \*, {offset}\) = \(u16\) \(\(\2 \*\)\3\)->texture\[[0-3]\];\r?\n")
+    };
+    let schedules = [
+        (
+            ORDER_OVERLAY_WORDS,
+            [read(1), read(2), read(0), read(3), write(4), write(6), read(5), read(4), read(6), read(7)],
+            [0, 3, 1, 2, 5, 6, 4, 7, 8, 9, 10],
+        ),
+        (
+            ORDER_HIGH_PAIR,
+            [read(0), read(1), read(2), write(4), write(6), read(3), read(5), read(4), read(6), read(7)],
+            [0, 1, 2, 3, 4, 5, 6, 8, 7, 9, 10],
+        ),
+    ];
     let words = re(IDENT);
     let arch = cs("mips");
-    finditer(&run, clean, part.opening + 1, part.end).iter().filter_map(|hit| {
-        let (start, end) = span(hit, 0);
-        let region = &clean[start..end];
-        let buffer = group(clean, hit, 1);
-        let input = group(clean, hit, 3);
-        let mut names = BTreeSet::new();
-        if !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
-            || source[start..end] != *region
-            || words.find_all(region).iter().any(|m| macros.contains(group(region, m, 0)))
-            || !ordinary_global_texture(part, context, buffer)
-            || !(4..=11).all(|index| {
-                let dest = group(clean, hit, index);
-                dest != buffer && dest != input && names.insert(dest)
-                    && !address_taken(part.body(), dest)
-                    && declared(part, dest, span(hit, index).0, header).is_some_and(|(kind, stars)| {
-                        stars.is_empty()
-                            && matches!(kind.iter().collect::<String>().as_str(), "s16" | "u16" | "s32" | "u32")
-                            && scalar(&kind, context, Some(&arch), &[]).is_some_and(|(bits, _)| bits >= 16)
-                    })
-            })
-        {
-            return None;
-        }
-        let names = names.into_iter().map(|name| name.iter().collect::<String>())
-            .collect::<Vec<_>>().join("|");
-        let tokens = re(&format!(r"\b(?:{names})\b"));
-        if tokens.search(context, 0).is_some() || macro_argument_mentions(context, part.body(), &tokens) {
-            return None;
-        }
-        let lines: Vec<_> = source[start..end].split_inclusive(|&ch| ch == '\n').collect();
-        // Keep the three writes in order and the reads of their two bytes
-        // after each write. Only byte 3 crosses the unrelated later writes.
-        let replacement = [0, 3, 1, 2, 5, 6, 4, 7, 8, 9, 10]
-            .iter().flat_map(|&i| lines[i].iter().copied()).collect();
-        Some((cs(ORDER_OVERLAY_WORDS), edit(source, &[(start, end, replacement)])))
-    }).take(8).collect()
+    let mut out = Vec::new();
+    for (family, statements, order) in schedules {
+        let run = re_m(&format!("{prefix}{}", statements.concat()));
+        out.extend(finditer(&run, clean, part.opening + 1, part.end).iter().filter_map(|hit| {
+            let (start, end) = span(hit, 0);
+            let region = &clean[start..end];
+            let buffer = group(clean, hit, 1);
+            let input = group(clean, hit, 3);
+            let mut names = BTreeSet::new();
+            if !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+                || source[start..end] != *region
+                || words.find_all(region).iter().any(|m| macros.contains(group(region, m, 0)))
+                || !ordinary_global_texture(part, context, buffer)
+                || !(4..=11).all(|index| {
+                    let dest = group(clean, hit, index);
+                    dest != buffer && dest != input && names.insert(dest)
+                        && !address_taken(part.body(), dest)
+                        && declared(part, dest, span(hit, index).0, header).is_some_and(|(kind, stars)| {
+                            stars.is_empty()
+                                && matches!(kind.iter().collect::<String>().as_str(), "s16" | "u16" | "s32" | "u32")
+                                && scalar(&kind, context, Some(&arch), &[]).is_some_and(|(bits, _)| bits >= 16)
+                        })
+                })
+            {
+                return None;
+            }
+            let names = names.into_iter().map(|name| name.iter().collect::<String>())
+                .collect::<Vec<_>>().join("|");
+            let tokens = re(&format!(r"\b(?:{names})\b"));
+            if tokens.search(context, 0).is_some() || macro_argument_mentions(context, part.body(), &tokens) {
+                return None;
+            }
+            let lines: Vec<_> = source[start..end].split_inclusive(|&ch| ch == '\n').collect();
+            // Keep the three writes in order and the reads of their two bytes
+            // after each write. Only byte 3 crosses the unrelated later writes.
+            let replacement = order.iter().flat_map(|&i| lines[i].iter().copied()).collect();
+            Some((cs(family), edit(source, &[(start, end, replacement)])))
+        }).take(8));
+    }
+    out
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -393,6 +406,20 @@ typedef signed short s16;
                 .collect::<Vec<_>>()
         };
         assert_eq!(select(&source, HEADER), [(cs(ORDER_OVERLAY_WORDS), cs(&expected))]);
+        let reordered = expected.replace(trailer, &[
+            "s2 = M2C_FIELD(scratch, u8 *, 4) * 0x10;\n",
+            "t2 = M2C_FIELD(scratch, u8 *, 5) * 0x10;\n",
+            "s3 = M2C_FIELD(scratch, u8 *, 6) * 0x10;\n",
+            "t3 = M2C_FIELD(scratch, u8 *, 7) * 0x10;\n",
+        ].concat());
+        let high_pair = |s: &str| {
+            variants(&cs(s), &cs("draw"), &cs(HEADER)).into_iter()
+                .filter(|(family, _)| *family == cs(ORDER_HIGH_PAIR))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(high_pair(&expected), [(cs(ORDER_HIGH_PAIR), cs(&reordered))]);
+        assert!(high_pair(&reordered).is_empty());
+        assert!(high_pair(&expected.replace("s16 t3;", "s16 t3;\nescape(&t3);")).is_empty());
         for invalid in [
             source.replace("extern void *scratch;", "extern void *volatile scratch;"),
             source.replace("s16 t3;", "s16 t3;\nescape(&t3);"),
