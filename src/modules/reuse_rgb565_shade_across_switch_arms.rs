@@ -23,6 +23,7 @@ const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
 const IDLE_FOG_RED: &str = "reuse_idle_native_fog_red";
 const PACKED_BLUE_GREEN_CYCLE: &str = "cycle_native_packed_blue_green_stack_carriers";
 const BLUE_GREEN_CYCLE: &str = "cycle_native_blue_green_stack_carriers";
+const OVERLAY_GREEN: &str = "reuse_base_green_in_overlay";
 const TAIL_GREEN: &str = "reuse_idle_halfword_for_native_tail_green";
 const IDLE_QUAD_RED: &str = "reuse_idle_halfword_for_quad_red";
 type Text = Vec<char>;
@@ -30,7 +31,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -421,8 +422,127 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     if compatible_green_types {
         children.extend(reuse_native_tail_green(source, &function, &context, &arms, &decodes, &available));
+        children.extend(reuse_base_green_in_overlay(source, &function, &context, &arms));
     }
     children
+}
+
+// The projected base draw can finish using its green halfword before
+// the overlay decodes a new green value for the same output.
+fn reuse_base_green_in_overlay(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    context: &[char],
+    arms: &[Scope],
+) -> Vec<(Text, Text)> {
+    use super::integer_repair_support::macro_argument_mentions;
+    use super::narrow_projected_base_shade::{arm_flow, confines_live_range};
+    use super::pattern_repairs::rstrip;
+
+    let clean = &part.clean;
+    let body = part.body();
+    let (start, end) = (part.opening, part.end);
+    let declarations = re_m(&format!(r"^[ \t]*s16 ({IDENT});\r?$"));
+    let locals: BTreeMap<_, _> = finditer(&declarations, clean, start, end).iter()
+        .filter_map(|decl| {
+            let at = span(decl, 1).0;
+            (enclosing_block(clean, at as isize, start as isize) == Some(start as isize)
+                && matches!(rstrip(&clean[..span(decl, 0).0]).last(), Some(';' | '{' | '}')))
+                .then(|| (group(clean, decl, 1).to_vec(), at))
+        })
+        .collect();
+    let definitions = re_m(r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\\r?\n)*");
+    let definitions = definitions.find_all(context);
+    let values_in_store = re_m(&format!(r"^[ \t]*{IDENT}->s = {IDENT}\(({IDENT})\);\r?$"));
+    let argument_spans: Vec<_> = finditer(&values_in_store, clean, start, end).iter()
+        .map(|hit| span(hit, 1)).collect();
+    let private = |role: &[char], word: &Regex| -> Option<usize> {
+        let at = *locals.get(role)?;
+        if address_taken(body, role)
+            || super::loaded_byte_repairs::declarators(body, role) != [at - start - 1]
+            || definitions.iter().any(|def| word.search(group(context, def, 0), 0).is_some())
+            || macro_argument_mentions(context, body, word)
+        {
+            return None;
+        }
+        let mut declarations = body.to_vec();
+        for &(lo, hi) in &argument_spans {
+            if &clean[lo..hi] == role {
+                declarations[lo - start - 1..hi - start - 1].fill(' ');
+            }
+        }
+        (!super::loaded_byte_repairs::complex_declarator(&declarations, role)).then_some(at)
+    };
+    let packed_overlay = re_m(&format!(concat!(
+        r"^[ \t]*({id})->rg = \(s16\) \(\(\(u16\)({id})\) \+ ",
+        r"\(\(s32\) \({id} << 0x10\) >> 8\)\);\r?$",
+    ), id = IDENT));
+    let base_green = re_m(&format!(
+        r"^[ \t]*({id})->rg = \(s16\) \(\(\(u16\)({id})\) \+ {id}\);\r?$", id = IDENT,
+    ));
+    let mut result = Vec::new();
+    for pack in finditer(&packed_overlay, clean, start, end) {
+        let packed = span(&pack, 2);
+        let green = group(clean, &pack, 2);
+        let green_name = spelling(green);
+        let green_word = re(&format!(r"\b{green_name}\b"));
+        let Some(green_decl) = private(green, &green_word) else { continue };
+        let Some(arm) = arm_at(arms, packed.0) else { continue };
+        let decode = re_m(&format!(
+            r"^[ \t]*({green_name}) = \(u16\) \(\(u32\) \({IDENT} & 0x7E0\) >> 3\);\r?$"
+        ));
+        let decoded = finditer(&decode, clean, arm.0, packed.0);
+        let Some(decoded) = decoded.last() else { continue };
+        let write = span(decoded, 1);
+        let Some((_, overlay_end)) = initialized_region(clean, arm, write.0, packed.0) else { continue };
+        let green_refs: Vec<_> = finditer(&green_word, clean, arm.0, arm.1).iter()
+            .map(|hit| span(hit, 0)).collect();
+        if green_refs.iter().filter(|&&(at, _)| at >= write.0).copied().collect::<Vec<_>>()
+            != [write, packed]
+        {
+            continue;
+        }
+        let Some(green_lifetime) = private_lifetime(clean, start, end, arms, arm, green, green_decl, &green_refs)
+        else { continue };
+        for base in finditer(&base_green, clean, arm.0, write.0).iter().rev() {
+            let peer = group(clean, base, 2);
+            if peer == green || group(clean, base, 1) != group(clean, &pack, 1) {
+                continue;
+            }
+            let peer_name = spelling(peer);
+            let peer_word = re(&format!(r"\b{peer_name}\b"));
+            let Some(peer_decl) = private(peer, &peer_word) else { continue };
+            let peer_refs: Vec<_> = finditer(&peer_word, clean, arm.0, arm.1).iter()
+                .map(|hit| span(hit, 0)).collect();
+            if peer_refs.iter().any(|&(at, _)| at >= write.0) {
+                continue;
+            }
+            let Some(mut peer_lifetime) = private_lifetime(clean, start, end, arms, arm, peer, peer_decl, &peer_refs)
+            else { continue };
+            peer_lifetime.arms.extend(green_lifetime.arms.iter());
+            peer_lifetime.regions.extend(green_lifetime.regions.iter());
+            peer_lifetime.regions.push((write.0, overlay_end));
+            if !jumps_stay_in_arm(clean, start, end, arms, &peer_lifetime.arms, arm, &peer_lifetime.regions) {
+                continue;
+            }
+            let arm_text = &clean[arm.0..arm.1];
+            let Some((flow, offset)) = arm_flow(arm_text, peer) else { continue };
+            if !confines_live_range(&flow, peer, offset + write.0 - arm.0, offset + overlay_end - arm.0) {
+                continue;
+            }
+            let Some((flow, offset)) = arm_flow(arm_text, green) else { continue };
+            if !confines_live_range(&flow, green, offset + write.0 - arm.0, offset + overlay_end - arm.0) {
+                continue;
+            }
+            result.push((cs(OVERLAY_GREEN), edit(source, &[
+                (write.0, write.1, peer.to_vec()), (packed.0, packed.1, peer.to_vec()),
+            ])));
+            if result.len() == 8 {
+                return result;
+            }
+        }
+    }
+    result
 }
 
 // A verified inline tail accepts green by value. An idle unsigned
@@ -1751,6 +1871,32 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reuses_projected_base_green_after_its_last_read() {
+        let src = concat!(
+            "void draw(void) {\ns16 baseGreen;\ns16 overlayGreen;\nswitch (mode) {\ncase 1:\n",
+            "baseGreen = (s16) ((u32) (raw0 & 0x7E0) >> 3);\n",
+            "out->rg = (s16) (((u16)baseGreen) + highColor);\n",
+            "if (overlay) {\noverlayGreen = (u16) ((u32) (raw1 & 0x7E0) >> 3);\n",
+            "out->rg = (s16) (((u16)overlayGreen) + ((s32) (red << 0x10) >> 8));\n}\nbreak;\n",
+            "default:\nbreak;\n}\n}\n",
+        );
+        let header = cs("typedef short s16; typedef unsigned short u16; typedef unsigned int u32; typedef int s32;");
+        let propose = |input: &str| variants(&cs(input), &cs("draw"), &header).into_iter()
+            .filter(|(family, _)| *family == cs(OVERLAY_GREEN)).collect::<Vec<_>>();
+        let expected = src.replace("overlayGreen = (u16)", "baseGreen = (u16)")
+            .replace("((u16)overlayGreen)", "((u16)baseGreen)");
+        assert_eq!(propose(src), [(cs(OVERLAY_GREEN), cs(&expected))]);
+        for input in [
+            src.replace("}\nbreak;", "}\nuse(baseGreen);\nbreak;"),
+            src.replace("if (overlay)", "escape(&baseGreen);\nif (overlay)"),
+            src.replace("default:\nbreak;", "default:\nuse(overlayGreen);\nbreak;"),
+            src.replace("overlayGreen = (u16)", "if (skip)\noverlayGreen = (u16)"),
+        ] {
+            assert!(propose(&input).is_empty(), "{input}");
+        }
+    }
 
     #[test]
     fn exchanges_overlay_green_and_texture_without_touching_the_base_draw() {
