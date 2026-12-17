@@ -15,6 +15,7 @@ const EXCHANGE: &str = "exchange_native_red_green_carriers";
 const COORDINATE: &str = "reuse_coordinate_for_native_green";
 const BLUE_TEXTURE: &str = "exchange_native_blue_texture_carriers";
 const RED_TEXTURE: &str = "exchange_native_red_texture_carriers";
+const RED_GREEN_TEXTURE: &str = "cycle_native_red_green_texture_carriers";
 const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
 const GREEN_BLUE: &str = "exchange_native_green_blue_carriers";
 const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
@@ -23,7 +24,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -487,7 +488,11 @@ fn exchange_bounded_carriers(
         r"^[ \t]*{id}->s = ({id})\(({id})\);\r?$",
         id = IDENT,
     ));
-    let coordinate_arguments: Vec<_> = [&vertex_tail, &converted_coordinate]
+    let parenthesized_store = re_m(&format!(
+        r"^[ \t]*({id})->[stz] = \(s16\)[ \t]+\(({id})\);\r?$",
+        id = IDENT,
+    ));
+    let coordinate_arguments: Vec<_> = [&vertex_tail, &converted_coordinate, &parenthesized_store]
         .into_iter()
         .flat_map(|pattern| finditer(pattern, clean, start, end))
         .filter(|call| !macro_mentions(group(clean, call, 1)))
@@ -524,7 +529,7 @@ fn exchange_bounded_carriers(
             }
         }
         if allow_tail_coordinate {
-            // A coordinate passed by value can resemble a complex declarator.
+            // Parenthesized or plain value uses can resemble complex declarators.
             for &(lo, hi) in &coordinate_arguments {
                 if &clean[lo..hi] == name {
                     declaration_scan[lo - start - 1..hi - start - 1].fill(' ');
@@ -890,6 +895,68 @@ fn exchange_bounded_carriers(
         proposals.push((cs(RED_TEXTURE), edit(source, &changes)));
         if proposals.len() - split_start == 8 {
             break;
+        }
+    }
+
+    // The two RGB565 channels and the scaled texture byte fit either
+    // halfword type. Their consumers still see the same promoted values.
+    let cycle_start = proposals.len();
+    'cycle: for decoded in finditer(&scalar_red_decode, clean, start, end) {
+        let red = group(clean, &decoded, 1);
+        let red_write = span(&decoded, 1);
+        let Some(arm) = arm_at(arms, red_write.0) else { continue };
+        let Some(red_decl) = declaration(red, true) else { continue };
+        let Some(red_uses) = reads(red, arm, red_write, &packed_high(red), &[])
+        else { continue };
+        let Some(red_region) = initialized_region(clean, arm, red_write.0, red_uses[1].0)
+        else { continue };
+        let Some(red_life) = scalar_flow_lifetime(arm, red, red_decl, red_region)
+        else { continue };
+        for decoded_green in finditer(&green_decode, clean, red_write.1, red_uses[1].0) {
+            let green = group(clean, &decoded_green, 1);
+            let green_write = span(&decoded_green, 1);
+            let Some(green_decl) = declaration(green, true) else { continue };
+            let green_store = re_m(&format!(
+                r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ ({})\);\r?$",
+                spelling(green),
+            ));
+            let Some(green_uses) = reads(green, arm, green_write, &green_store, &[])
+            else { continue };
+            let Some(green_region) = initialized_region(clean, arm, green_write.0, green_uses[1].0)
+            else { continue };
+            let Some(green_life) = scalar_flow_lifetime(arm, green, green_decl, green_region)
+            else { continue };
+            for decoded_texture in finditer(&texture_t, clean, green_write.1, red_uses[1].0) {
+                let texture = group(clean, &decoded_texture, 1);
+                let texture_write = span(&decoded_texture, 1);
+                let Some(texture_decl) = declaration(texture, true) else { continue };
+                let texture_store = re_m(&format!(
+                    r"^[ \t]*{IDENT}->t = \(s16\)[ \t]+({});\r?$",
+                    spelling(texture),
+                ));
+                let Some(texture_uses) = reads(texture, arm, texture_write, &texture_store, &[])
+                else { continue };
+                if !(red_uses[1].0 < green_uses[1].0 && green_uses[1].0 < texture_uses[1].0) {
+                    continue;
+                }
+                let Some(texture_region) = initialized_region(clean, arm, texture_write.0, texture_uses[1].0)
+                else { continue };
+                let Some(texture_life) = scalar_flow_lifetime(arm, texture, texture_decl, texture_region)
+                else { continue };
+                let mut used = red_life.arms.clone();
+                used.extend(green_life.arms.iter().chain(&texture_life.arms).copied());
+                if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &[red_region, green_region, texture_region]) {
+                    continue;
+                }
+                let changes: Vec<_> = [(red_uses, green), (green_uses, texture), (texture_uses, red)]
+                    .into_iter()
+                    .flat_map(|(uses, keep)| uses.map(|(lo, hi)| (lo, hi, keep.to_vec())))
+                    .collect();
+                proposals.push((cs(RED_GREEN_TEXTURE), edit(source, &changes)));
+                if proposals.len() - cycle_start == 8 {
+                    break 'cycle;
+                }
+            }
         }
     }
     let previous_proposals = proposals.len();
@@ -1296,6 +1363,62 @@ break;
         }
     }
 
+
+
+    #[test]
+    fn cycles_native_red_green_and_texture_carriers() {
+        let input = r#"void draw(int mode) {
+u16 red;
+s16 green;
+s16 texture;
+switch (mode) {
+case 0:
+{
+red = (u16) ((u32) (first & 0xF800) >> 8);
+green = (u16) ((u32) (second & 0x7E0) >> 3);
+texture = ((uv & 0xFF) * 0x10);
+{
+s32 high = ((s32) (red << 0x10) >> 8);
+out->rg = (s16) (high + firstGreen);
+}
+out++;
+{
+s32 high = ((s32) (otherRed << 0x10) >> 8);
+out->rg = (s16) (high + green);
+}
+out->t = (s16) texture;
+}
+break;
+case 1:
+{
+red = other;
+green = depth;
+out->rg = (s16) red;
+out->z = (s16) (green);
+}
+break;
+}
+}
+"#;
+        let expected = input.replace("red = (u16)", "green = (u16)")
+            .replace("green = (u16) ((u32) (second", "texture = (u16) ((u32) (second")
+            .replace("texture = ((uv", "red = ((uv")
+            .replace("(red <<", "(green <<")
+            .replace("(high + green)", "(high + texture)")
+            .replace("(s16) texture;", "(s16) red;");
+        let propose = |source: &str| variants(&cs(source), &cs("draw"), &cs(BLUE_HEADER));
+        assert!(propose(input).contains(&(cs(RED_GREEN_TEXTURE), cs(&expected))));
+        for changed in [
+            input.replace("texture = ((uv & 0xFF)", "texture = ((uv & 0xFFFF)"),
+            input.replace("out++;", "observe(green);\nout++;"),
+            input.replace("out++;", "observe(&texture);\nout++;"),
+            input.replace("red = other;\n", ""),
+            input.replace("green = (u16)", "if (mode)\ngreen = (u16)"),
+            input.replace("out++;", "entry:\nout++;").replace("red = other;", "goto entry;\nred = other;"),
+        ] {
+            assert!(!propose(&changed).iter().any(|(family, _)| *family == cs(RED_GREEN_TEXTURE)), "{changed}");
+        }
+    }
 
     #[test]
     fn exchanges_u16_record_and_scalar_for_a_split_texture_word() {
