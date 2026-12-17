@@ -5,12 +5,13 @@ use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
 
 const FAMILY: &str = "write_halfword_color_pair_through_pointers";
+const INLINE_STAGED_PAYLOAD: &str = "inline_native_color_payload_before_staged_depth";
 const INLINE_NATIVE_PAYLOAD: &str = "inline_native_color_payload_with_cursor";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INLINE_NATIVE_PAYLOAD],
+    families: &[FAMILY, INLINE_NATIVE_PAYLOAD, INLINE_STAGED_PAYLOAD],
     needs: &["source", "name", "header"],
     order: 135,
     lanes: &["local", "beam"],
@@ -275,13 +276,14 @@ fn reuse_existing_helper(
             && !super::loaded_byte_repairs::complex_declarator(body, &cs(&opacity))
     };
     let mut inline = Vec::new();
+    let mut direct = Vec::new();
     let mut children = Vec::new();
     for cursor in super::vertex_texture_scalar_stores::texture_cursors(
         source, clean, header, function.opening, function.end,
     ) {
         // The helper already takes both destination addresses before writing
         // either color. Use that same vertex address for the following Z store.
-        if inline.len() < 8
+        if (inline.len() < 8 || direct.len() < 8)
             && !re_m(r"^[ \t]*#[ \t]*include\b").search(context, 0).is_some()
             && !re_m(r"^[ 	]*#").search(body, 0).is_some()
             && !macros.contains(&cs("z"))
@@ -291,6 +293,47 @@ fn reuse_existing_helper(
             let bindings = finditer(&pointer, context, 0, context.len());
             if let [binding] = bindings.as_slice() {
                 let kind = group(context, binding, 1);
+                let staged = re_m(&format!(concat!(
+                    r"^(([ \t]*)writeSecondNativePayload\(&{cursor}->ba, &{cursor}->rg, ",
+                    r"({id}), ({id})\.({id}), \(u16\) ({id}), ({id})\);(\r?\n))",
+                    r"[ \t]*do \{{\r?\n[ \t]*{cursor}->z = ({id}) = \(s16\) -\9;\r?\n",
+                    r"[ \t]*\}} while \(0\);\r?\n[ \t]*{cursor}\+\+;"
+                ), cursor=cursor, id=IDENT));
+                for hit in finditer(&staged, clean, function.opening + 1, function.end)
+                    .into_iter().take(8 - direct.len())
+                {
+                    let (start, end) = span(&hit, 1);
+                    let (indent, nl) = (spell(group(clean, &hit, 2)), spell(group(clean, &hit, 8)));
+                    let (blue, opacity, member, red, green) = (
+                        group(clean, &hit, 3), group(clean, &hit, 4), group(clean, &hit, 5),
+                        group(clean, &hit, 6), group(clean, &hit, 7),
+                    );
+                    let names = [blue, opacity, red, green].map(spell).join("|");
+                    let tokens = re(&format!(r"\b(?:{names})\b"));
+                    // The original call evaluates every input before either store.
+                    // Unescaped locals cannot be modified by the first store.
+                    if source[start..end] != clean[start..end]
+                        || !matches!(clean[..start].iter().rev().find(|ch| !ch.is_whitespace()),
+                            Some(';' | '{' | '}'))
+                        || macros.contains(kind)
+                        || macros.contains(&cs(&cursor))
+                        || tokens.search(context, 0).is_some()
+                        || super::integer_repair_support::macro_argument_mentions(context, body, &tokens)
+                        || width(blue).as_deref() != Some("u16")
+                        || width(red).as_deref() != Some("s16")
+                        || width(green).as_deref() != Some("u16")
+                        || !opacity_member(opacity, member)
+                    {
+                        continue;
+                    }
+                    let (blue, opacity, member, red, green) =
+                        (spell(blue), spell(opacity), spell(member), spell(red), spell(green));
+                    let text = format!(
+                        "{indent}{cursor}->rg = (s16) (((s32) (((u16) {red}) << 0x10) >> 8) + {green});{nl}\
+                         {indent}{cursor}->ba = (s16) (((s32) ({blue} << 0x10) >> 8) + {opacity}.{member});{nl}"
+                    );
+                    direct.push((cs(INLINE_STAGED_PAYLOAD), edit(source, &[(start, end, cs(&text))])));
+                }
                 let tail = re_m(&format!(
                     concat!(
                         r"^([ \t]*)writeSecondNativePayload\(&{cursor}->ba, &{cursor}->rg, ",
@@ -382,11 +425,13 @@ fn reuse_existing_helper(
             children.push((cs(FAMILY), edit(source, &[(start, end, cs(&call))])));
             if children.len() == 24 {
                 children.extend(inline);
+                children.extend(direct);
                 return children;
             }
         }
     }
     children.extend(inline);
+    children.extend(direct);
     children
 }
 
@@ -496,6 +541,41 @@ void draw(s16 z) {
         ] {
             assert!(propose(&invalid).is_empty(), "{invalid}");
         }
+    }
+
+    #[test]
+    fn inlines_the_two_colors_without_moving_the_deferred_depth_store() {
+        let header = concat!(
+            "typedef signed short s16;\ntypedef signed int s32;\n",
+            "typedef unsigned short u16;\ntypedef unsigned char u8;\n",
+        );
+        let call = "writeSecondNativePayload(&out->ba, &out->rg, blue, opacity.value, (u16) red, green);";
+        let source = format!(
+            "typedef struct {{ s16 x, y, z; u16 flag; s16 s, t, rg, ba; }} Vertex;\nextern Vertex *out;\n{}\nvoid draw(s16 depth) {{\ns16 red;\nu16 blue;\nu16 green;\nstruct {{ u8 value; }} opacity;\nready();\n{call}\ndo {{\nout->z = depth = (s16) -depth;\n}} while (0);\nout++;\n}}\n",
+            NATIVE_PAYLOAD_HELPER,
+        );
+        let expected = source.replace(call, concat!(
+            "out->rg = (s16) (((s32) (((u16) red) << 0x10) >> 8) + green);\n",
+            "out->ba = (s16) (((s32) (blue << 0x10) >> 8) + opacity.value);",
+        ));
+        let select = |s: &str, h: &str| {
+            variants(&cs(s), &cs("draw"), &cs(h)).into_iter()
+                .filter(|(family, _)| *family == cs(INLINE_STAGED_PAYLOAD))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(select(&source, header), [(cs(INLINE_STAGED_PAYLOAD), cs(&expected))]);
+        for invalid in [
+            source.replace("ready();", "if (ready())"),
+            source.replace("ready();", "escape(&blue);"),
+            source.replace("ready();", "escape(&out);"),
+            source.replace("u8 value;", "volatile u8 value;"),
+            source.replace(" + baLow);", " + rgLow);"),
+            source.replace("out->z = depth", "other->z = depth"),
+        ] {
+            assert!(select(&invalid, header).is_empty(), "{invalid}");
+        }
+        let macro_header = format!("{header}#define LEAK(x) escape(&(x))\n");
+        assert!(select(&source.replace("ready();", "LEAK(opacity);"), &macro_header).is_empty());
     }
 
     #[test]
