@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 
 use super::c_scan::enclosing_block;
 use super::integer_abi::scalar;
-use super::integer_repair_support::{address_taken, edit, view, IDENT};
+use super::integer_repair_support::{address_taken, edit, macro_argument_mentions, view, View, IDENT};
 use super::narrow_store_repairs::declared;
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, rstrip, span};
 use super::vertex_texture_scalar_stores::texture_cursors;
@@ -11,10 +11,11 @@ use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
 const FAMILY: &str = "inline_vertex_alpha_mask";
+const DELAY_PACKET_ALPHA: &str = "delay_packet_path_alpha_commit";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, DELAY_PACKET_ALPHA],
     needs: &["source", "name", "header"],
     order: 138,
     lanes: &["beam", "local"],
@@ -24,7 +25,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "& 0xFF;") || !contains(source, "->ba = ") {
+    let packet = contains(source, "].remaining == 0") && contains(source, " = 0x");
+    if !packet && !(contains(source, "& 0xFF;") && contains(source, "->ba = ")) {
         return vec![];
     }
     let Some(part) = view(source, name) else { return vec![] };
@@ -101,6 +103,80 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             break;
         }
     }
+    if packet {
+        result.extend(delay_packet_alpha(&part, source, &context, &macros));
+    }
+    result
+}
+
+fn delay_packet_alpha(
+    part: &View,
+    source: &[char],
+    context: &[char],
+    macros: &BTreeSet<Vec<char>>,
+) -> Vec<(Text, Text)> {
+    if re_m(r"^[ \t]*#").search(part.body(), 0).is_some()
+        || macros.contains(&cs("u8"))
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bu8\s*;")
+            .search(context, 0).is_some()
+    {
+        return vec![];
+    }
+    let setup = re_m(&format!(
+        concat!(
+            r"^([ \t]*){id}\.{id} = {id} = ({id}) = (0x[0-9a-fA-F]{{1,2}});(\r?\n)",
+            r"\1({id}) = (?:\({id} \+ 1\)|{id});\r?\n",
+            r"\1{id} = -1;\r?\n",
+            r"\1({id})\.({id}) = \3;\r?\n",
+            r"\1{id} = \(s16\)\6\.\7;\r?\n",
+            r"(\1if \({id}\[\5\]\.remaining == 0\) \{{)",
+        ),
+        id = IDENT,
+    ));
+    let clean = &part.clean;
+    let names = re(IDENT);
+    let definitions = re_m(r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\\r?\n)*");
+    let definitions = definitions.find_all(context);
+    let mut result = Vec::new();
+    for hit in finditer(&setup, clean, part.opening + 1, part.end) {
+        let (start, end) = span(&hit, 0);
+        let region = &clean[start..end];
+        let alpha = group(clean, &hit, 2);
+        let name: String = alpha.iter().collect();
+        let word = re(&format!(r"\b{name}\b"));
+        let declaration = re_m(&format!(r"^[ \t]*u8[ \t]+({name});[ \t]*\r?$"));
+        let declarations = finditer(&declaration, clean, part.opening + 1, start);
+        let [decl] = declarations.as_slice() else { continue };
+        if source[start..end] != *region
+            || !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+            || enclosing_block(clean, span(decl, 1).0 as isize, part.opening as isize)
+                != Some(part.opening as isize)
+            || super::loaded_byte_repairs::declarators(part.body(), alpha).len() != 1
+            || word.find_all(region).len() != 1
+            || address_taken(part.body(), alpha)
+            || definitions.iter().any(|def| word.search(group(context, def, 0), 0).is_some())
+            || macro_argument_mentions(context, part.body(), &word)
+            || names.find_all(region).iter().any(|token| macros.contains(group(region, token, 0)))
+        {
+            continue;
+        }
+        // The alpha is an unescaped local. None of the intervening
+        // stores observes it, and the literal already fits the byte
+        // target being removed from the chain.
+        let (remove, _) = span(&hit, 2);
+        let (literal, _) = span(&hit, 3);
+        let (paste, _) = span(&hit, 8);
+        let assignment = [
+            group(clean, &hit, 1), alpha, &cs(" = "),
+            group(clean, &hit, 3), &cs(";"), group(clean, &hit, 4),
+        ].concat();
+        result.push((cs(DELAY_PACKET_ALPHA), edit(source, &[
+            (remove, literal, vec![]), (paste, paste, assignment),
+        ])));
+        if result.len() == 8 {
+            break;
+        }
+    }
     result
 }
 
@@ -117,6 +193,42 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delays_a_private_alpha_assignment_until_packet_setup_finishes() {
+        let header = cs("typedef signed short s16; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned char u8; typedef int s32;");
+        let src = r#"void draw(void) {
+u8 alpha;
+if (mode) {
+first.value = shade0 = alpha = 0x98;
+bucket = (nextBucket + 1);
+lastPage = -1;
+second.value = 0x98;
+shade1 = (s16)second.value;
+if (buckets[bucket].remaining == 0) {
+allocate();
+}
+}
+use(alpha);
+}
+"#;
+        let expected = src.replace("shade0 = alpha =", "shade0 =")
+            .replace("if (buckets[bucket]", "alpha = 0x98;\nif (buckets[bucket]");
+        let choose = |input: &str| {
+            variants(&cs(input), &cs("draw"), &header).into_iter()
+                .filter(|(family, _)| *family == cs(DELAY_PACKET_ALPHA))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(choose(src), [(cs(DELAY_PACKET_ALPHA), cs(&expected))]);
+        for invalid in [
+            src.replace("use(alpha);", "use(&alpha);"),
+            src.replace("bucket = (nextBucket + 1);", "bucket = alpha;"),
+            src.replace("u8 alpha;", "volatile u8 alpha;"),
+            src.replace("first.value =", "if (unknown)\nfirst.value ="),
+        ] {
+            assert!(choose(&invalid).is_empty(), "{invalid}");
+        }
+    }
 
     #[test]
     fn inlines_only_the_single_alpha_read_at_the_blue_alpha_store() {
