@@ -1,4 +1,4 @@
-//! Share the bounded third texture T coordinate across disjoint draw arms.
+//! Share bounded texture and shade carriers across disjoint draw arms.
 use super::c_scan::enclosing_block;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, view, IDENT};
@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 
 const FAMILY: &str = "reuse_projected_third_texture_t";
 const NATIVE_BLUE: &str = "reuse_projected_tail_for_native_blue";
+const NATIVE_TRIANGLE_BLUE: &str = "reuse_projected_blue_in_native_triangles";
 const FIELD: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 type Span = (usize, usize);
@@ -19,7 +20,7 @@ type Match = Vec<Option<usize>>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, NATIVE_BLUE],
+    families: &[FAMILY, NATIVE_BLUE, NATIVE_TRIANGLE_BLUE],
     needs: &["source", "name", "header"],
     order: 134,
     lanes: &["local", "beam"],
@@ -139,7 +140,9 @@ fn candidate(
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "u8 *, 5)")
-        || (!contains(source, "& 0xFF") && !contains(source, "writeSecondNativePayload"))
+        || (!contains(source, "& 0xFF")
+            && !contains(source, "writeSecondNativePayload")
+            && !contains(source, "& 0x1F) * 8;"))
     {
         return vec![];
     }
@@ -280,7 +283,30 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     children.extend(native_blue_reuse(source, &function, &context, &arms, &declarations));
+    children.extend(native_triangle_blue_reuse(source, &function, &context, &arms));
     children
+}
+
+fn macro_arguments<'a>(
+    clean: &'a [char],
+    context: &[char],
+    start: usize,
+    end: usize,
+) -> Option<Vec<&'a [char]>> {
+    let macro_names = re_m(&format!(
+        r"^[ \t]*#[ \t]*define[ \t]+({IDENT})\b"
+    ));
+    let mut macro_arguments = Vec::new();
+    for definition in finditer(&macro_names, context, 0, context.len()) {
+        let name = spelling(group(context, &definition, 1));
+        let call = re(&format!(r"\b{name}[ \t]*\("));
+        for hit in finditer(&call, clean, start, end) {
+            let open = span(&hit, 0).1 - 1;
+            let close = super::pattern_repairs::close(clean, open, '(', ')')?;
+            macro_arguments.push(&clean[open + 1..close]);
+        }
+    }
+    Some(macro_arguments)
 }
 
 fn native_blue_reuse(
@@ -309,21 +335,9 @@ fn native_blue_reuse(
         return vec![];
     }
 
-    let macro_names = re_m(&format!(
-        r"^[ \t]*#[ \t]*define[ \t]+({IDENT})\b"
-    ));
-    let mut macro_arguments = Vec::new();
-    for definition in finditer(&macro_names, context, 0, context.len()) {
-        let name = spelling(group(context, &definition, 1));
-        let call = re(&format!(r"\b{name}[ \t]*\("));
-        for hit in finditer(&call, clean, start, end) {
-            let open = span(&hit, 0).1 - 1;
-            let Some(close) = super::pattern_repairs::close(clean, open, '(', ')') else {
-                return vec![];
-            };
-            macro_arguments.push(&clean[open + 1..close]);
-        }
-    }
+    let Some(macro_arguments) = macro_arguments(clean, context, start, end) else {
+        return vec![];
+    };
 
     let payload = re_m(&format!(
         r"^[ \t]*writeSecondNativePayload\(&({id})->ba, &\1->rg, ({id}), {id}\.{id}, (?:\(u16\) )?{id}, {id}\);\r?$",
@@ -431,6 +445,138 @@ fn native_blue_reuse(
             ])));
             if children.len() == 6 {
                 return children;
+            }
+        }
+    }
+    children
+}
+
+
+fn native_triangle_blue_reuse(
+    source: &[char],
+    function: &super::integer_repair_support::View,
+    context: &[char],
+    arms: &[Scope],
+) -> Vec<(Text, Text)> {
+    use super::integer_repair_support::address_taken;
+    use super::loaded_byte_repairs::declarators;
+    use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
+
+    let clean = &function.clean;
+    let (start, end) = (function.opening, function.end);
+    if re(r"\b(?:typedef|setjmp|longjmp)\b").search(function.body(), 0).is_some()
+        || re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b(?:goto|case|default|switch|break|continue|setjmp|longjmp|asm|__asm__?)\b")
+            .search(context, 0).is_some()
+        || scalar(&cs("u16"), context, Some(&cs("mips")), &[]) != Some((16, false))
+        || scalar(&cs("u32"), context, Some(&cs("mips")), &[]) != Some((32, false))
+    {
+        return vec![];
+    }
+
+    let Some(macro_arguments) = macro_arguments(clean, context, start, end) else {
+        return vec![];
+    };
+    let binding = |name: &str, ty: &str| {
+        let declaration = re_m(&format!(r"^[ \t]*{ty} ({name});\r?$"));
+        let found = finditer(&declaration, clean, start, end);
+        let [declaration] = found.as_slice() else { return None };
+        let at = span(declaration, 1).0;
+        let word = re(&format!(r"\b{name}\b"));
+        (enclosing_block(clean, at as isize, start as isize) == Some(start as isize)
+            && declarators(function.body(), &cs(name)) == [at - start - 1]
+            && !address_taken(function.body(), &cs(name))
+            && !mentions_macro(context, &cs(name))
+            && !macro_arguments.iter().any(|args| word.search(args, 0).is_some()))
+            .then_some((at, word))
+    };
+    let declarations = |name: &str| {
+        re(&format!(
+            r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{name}\b[ \t]*(?=[,;=)\[])"
+        ))
+    };
+
+    let projected = re_m(&format!(
+        r"^[ \t]*({IDENT}) = M2C_FIELD\({IDENT}, u8 \*, 5\) \* 0x10;\r?$"
+    ));
+    let decode = re_m(&format!(
+        r"^[ \t]*({id}) = (?:(?:\({id} & 0x1F\) \* 8)|(?:\(\(u32\){id} << 3\) & 0xF8U));\r?$",
+        id = IDENT,
+    ));
+    let mut candidates = BTreeSet::new();
+    for assignment in finditer(&decode, clean, start, end) {
+        candidates.insert(group(clean, &assignment, 1).to_vec());
+    }
+
+    let mut children = Vec::new();
+    let mut pairs = BTreeSet::new();
+    for capture in finditer(&projected, clean, start, end) {
+        let keep = group(clean, &capture, 1);
+        let name = spelling(keep);
+        let Some(projected_arm) = arm_at(arms, span(&capture, 0).0) else { continue };
+        let publish = re_m(&format!(r"^[ \t]*{IDENT}->t = {name};\r?$"));
+        if finditer(&publish, clean, span(&capture, 0).1, projected_arm.1).len() != 1 {
+            continue;
+        }
+        let Some((outer, keep_word)) = binding(&name, "s16") else { continue };
+        let Some(ranges) = super::pattern_repairs::close(clean, projected_arm.2, '{', '}')
+            .and_then(|stop| super::paired_case_shade_lifetimes::arms(clean, projected_arm.2, stop))
+        else { continue };
+        if !independent_arms(function, &ranges, keep, outer, &keep_word, &declarations(&name)) {
+            continue;
+        }
+
+        // Check the remaining cases as complete arms, including cases whose
+        // statements are directly in the switch body without braces.
+        let same_switch: Vec<_> = ranges
+            .iter()
+            .map(|&(from, to)| (from, to, projected_arm.2))
+            .collect();
+        let Some(projected_arm) = arm_at(&same_switch, span(&capture, 0).0) else { continue };
+        for role in &candidates {
+            if role == keep || !pairs.insert((keep.to_vec(), role.clone())) {
+                continue;
+            }
+            let name = spelling(role);
+            let Some((outer, role_word)) = binding(&name, "u16") else { continue };
+            if !independent_arms(function, &ranges, role, outer, &role_word, &declarations(&name)) {
+                continue;
+            }
+            let packed = re_m(&format!(
+                r"^[ \t]*{IDENT}->ba = \(s16\) \({IDENT}\.{IDENT} \+ \(\(s32\) \(({name}) << 0x10\) >> 8\)\);\r?$"
+            ));
+            let mut used = BTreeSet::from([projected_arm]);
+            let mut regions = Vec::new();
+            let mut edits = Vec::new();
+            for &arm in &same_switch {
+                if arm == projected_arm
+                    || keep_word.search(&clean[arm.0..arm.1], 0).is_some()
+                {
+                    continue;
+                }
+                let refs = finditer(&role_word, clean, arm.0, arm.1);
+                let [write, read] = refs.as_slice() else { continue };
+                let (write, read) = (span(write, 0), span(read, 0));
+                if !finditer(&decode, clean, arm.0, read.0).iter().any(|hit| span(hit, 1) == write)
+                    || !finditer(&packed, clean, write.1, arm.1).iter().any(|hit| span(hit, 1) == read)
+                {
+                    continue;
+                }
+                let Some(region) = initialized_region(clean, arm, write.0, read.0) else { continue };
+                let Some((flow, offset)) = arm_flow(&clean[arm.0..arm.1], role) else { continue };
+                if !confines_live_range(&flow, role, offset + region.0 - arm.0, offset + region.1 - arm.0) {
+                    continue;
+                }
+                regions.push(region);
+                used.insert(arm);
+                edits.extend([write, read].map(|(lo, hi)| (lo, hi, keep.to_vec())));
+            }
+            if regions.len() >= 2
+                && jumps_stay_in_arm(clean, start, end, &same_switch, &used, projected_arm, &regions)
+            {
+                children.push((cs(NATIVE_TRIANGLE_BLUE), edit(source, &edits)));
+                if children.len() == 6 {
+                    return children;
+                }
             }
         }
     }
@@ -546,6 +692,62 @@ break;
         ] {
             assert!(variants(&cs(&changed), &cs("draw"), &cs(&header))
                 .iter().all(|(family, _)| *family != cs(NATIVE_BLUE)));
+        }
+    }
+
+
+    #[test]
+    fn shares_projected_halfword_with_both_native_triangle_arms() {
+        let body = r#"void draw(s32 mode, void *scratch, Vertex *out, u16 word) {
+s16 projected;
+u16 blue;
+switch (mode) {
+case 1:
+{
+blue = ((u32)word << 3) & 0xF8U;
+out->ba = (s16) (fade.value + ((s32) (blue << 0x10) >> 8));
+}
+break;
+case 3:
+if (mode) {
+blue = (word & 0x1F) * 8;
+out->ba = (s16) (fade.value + ((s32) (blue << 0x10) >> 8));
+}
+break;
+case 8:
+{
+projected = M2C_FIELD(scratch, u8 *, 5) * 0x10;
+out->t = projected;
+}
+break;
+}
+}
+"#;
+        let header = format!("{HEADER} typedef unsigned short u16; typedef unsigned int u32;");
+        let source = format!("{FIELD}\n{body}");
+        let propose = |source: &str| {
+            variants(&cs(source), &cs("draw"), &cs(&header))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(NATIVE_TRIANGLE_BLUE))
+                .map(|(_, child)| spelling(&child))
+                .collect::<Vec<_>>()
+        };
+        let expected = source
+            .replace("\nblue = ", "\nprojected = ")
+            .replace("(blue << 0x10)", "(projected << 0x10)");
+        assert_eq!(propose(&source), [expected]);
+        for unsafe_source in [
+            source.replace("(word & 0x1F) * 8", "word * 8"),
+            source.replace("if (mode) {", "if (mode) {\nobserve(projected);"),
+            source.replace("if (mode) {", "if (mode) {\nobserve(&blue);"),
+            source.replace("case 8:\n{", "case 8:\n{\nobserve(projected);"),
+            source.replace("case 8:\n{", "case 8:\n{\ngoto entry;")
+                .replace("blue = (word & 0x1F)", "entry:\nblue = (word & 0x1F)"),
+            format!("#define KEEP(x) (escaped = &(x))\n{}", source.replace(
+                "out->t = projected;", "KEEP(projected);\nout->t = projected;",
+            )),
+        ] {
+            assert!(propose(&unsafe_source).is_empty(), "{unsafe_source}");
         }
     }
 
