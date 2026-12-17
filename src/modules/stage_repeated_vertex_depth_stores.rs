@@ -13,11 +13,12 @@ const FAMILY: &str = "stage_repeated_vertex_depth_stores";
 const REUSE_STAGED: &str = "reuse_existing_triangle_depth_carrier";
 const DEFER_PROJECTED: &str = "defer_projected_depth_after_color";
 const RAW_DEPTH_AFTER_COLORS: &str = "stage_raw_vertex_depth_after_packed_colors";
+const PACK_BLUE_BEFORE_DEPTH: &str = "pack_vertex_blue_before_depth_store";
 const TEMP: &str = "nativeVertexZ";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, REUSE_STAGED, DEFER_PROJECTED, RAW_DEPTH_AFTER_COLORS],
+    families: &[FAMILY, REUSE_STAGED, DEFER_PROJECTED, RAW_DEPTH_AFTER_COLORS, PACK_BLUE_BEFORE_DEPTH],
     needs: &["source", "name", "header"],
     order: 125,
     lanes: &["beam", "local"],
@@ -662,13 +663,13 @@ fn private_byte_field(part: &View, record: &[char], field: &[char], before: usiz
     record_token.find_all(part.body()).iter().all(|hit| allowed.contains(&span(hit, 0).0))
 }
 
-fn stage_raw_depth_after_packed_colors(
+fn schedule_depth_and_packed_colors(
     part: &View,
     source: &[char],
     context: &[char],
     cursor: &str,
     macros: &BTreeSet<Vec<char>>,
-) -> Vec<Vec<Edit>> {
+) -> Vec<(&'static str, Vec<Edit>)> {
     if !contains(part.body(), "+ 8) =")
         || !contains(part.body(), "} while (0);")
         || re_m(r"^[ \t]*#").search(part.body(), 0).is_some()
@@ -685,10 +686,10 @@ fn stage_raw_depth_after_packed_colors(
             r"[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = ({id});\r?\n",
             r"[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 10\) = ({id});\r?\n",
             r"[ \t]*\}} while \(0\);\r?\n",
-            r"[ \t]*\{{\r?\n[ \t]*s32 ({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*\{{\r?\n[ \t]*s32 ({id}) = \(\(s32\) \((?:\(u32\))?({id}) << 0x10\) >> 8\);\r?\n",
             r"[ \t]*{cursor}->rg = \(s16\) \(({id}) \+ \7\);\r?\n[ \t]*\}}\r?\n",
-            r"[ \t]*\{{\r?\n[ \t]*s32 ({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n",
-            r"[ \t]*{cursor}->ba = \(s16\) \(({id})(?:\.({id}))? \+ \10\);\r?\n[ \t]*\}}\r?\n",
+            r"([ \t]*\{{\r?\n[ \t]*s32 ({id}) = (\(\(s32\) \(({id}) << 0x10\) >> 8\));\r?\n",
+            r"[ \t]*{cursor}->ba = \(s16\) \((?:({id})(?:\.({id}))?|\(({id}) & 0xFF\)) \+ \11\);\r?\n[ \t]*\}}\r?\n)",
             r"([ \t]*{cursor}\+\+;)"
         ),
         id = IDENT,
@@ -700,6 +701,7 @@ fn stage_raw_depth_after_packed_colors(
     let definitions = definitions.find_all(context);
     let depth_name = text(&fresh(source, context, &cs("sourceDepth")));
     let mut proposals = Vec::new();
+    let mut blue_proposals = Vec::new();
     for hit in finditer(&vertex, clean, part.opening + 1, part.end) {
         let (start, end) = span(&hit, 0);
         let input = text(group(clean, &hit, 2));
@@ -709,21 +711,23 @@ fn stage_raw_depth_after_packed_colors(
             || !ordinary_screen_pointer(part, context, &input, cursor)
             || tokens.find_all(&clean[start..end]).iter()
                 .any(|token| macros.contains(group(&clean[start..end], token, 0)))
-            || ![5, 6, 8, 9, 11].into_iter()
+            || ![5, 6, 8, 9, 13].into_iter()
                 .all(|i| independent_payload_scalar(part, group(clean, &hit, i), start))
         {
             continue;
         }
-        let alpha = group(clean, &hit, 12);
-        let ordinary_alpha = if hit.get(26).copied().flatten().is_some() {
-            private_byte_field(part, alpha, group(clean, &hit, 13), start)
+        let masked_alpha = hit.get(32).copied().flatten().is_some();
+        let alpha = group(clean, &hit, if masked_alpha { 16 } else { 14 });
+        let ordinary_alpha = if hit.get(30).copied().flatten().is_some() {
+            private_byte_field(part, alpha, group(clean, &hit, 15), start)
         } else {
             independent_payload_scalar(part, alpha, start)
         };
         if !ordinary_alpha {
             continue;
         }
-        let payload_names = [5, 6, 8, 9, 11, 12].map(|i| text(group(clean, &hit, i))).join("|");
+        let payload_names = [5, 6, 8, 9, 13].map(|i| group(clean, &hit, i));
+        let payload_names = payload_names.into_iter().chain([alpha]).map(text).collect::<Vec<_>>().join("|");
         let payload = re(&format!(r"\b(?:{payload_names})\b"));
         if definitions.iter().any(|definition| payload.search(group(context, definition, 0), 0).is_some())
             || macro_argument_mentions(context, part.body(), &payload)
@@ -733,16 +737,39 @@ fn stage_raw_depth_after_packed_colors(
         let indent = text(group(clean, &hit, 1));
         let newline = text(group(clean, &hit, 4));
         let (store, after_store) = span(&hit, 3);
-        let (advance, _) = span(&hit, 14);
-        proposals.push(vec![
-            (start, start, cs(&format!("{indent}{{{newline}{indent}u16 {depth_name};{newline}"))),
-            (store, after_store, cs(&format!("{indent}{depth_name} = (u16) {input}->z;{newline}"))),
-            (advance, advance, cs(&format!("{indent}{cursor}->z = (s16) -(s32) {depth_name};{newline}{indent}}}{newline}"))),
-        ]);
-        if proposals.len() == 8 {
+        let (advance, _) = span(&hit, 17);
+        if masked_alpha && blue_proposals.len() < 8 {
+            let former_local = group(clean, &hit, 11);
+            if former_local == alpha || former_local == group(clean, &hit, 13) {
+                continue;
+            }
+            // The new names need to be fresh within this vertex block.
+            // A sibling can keep using the same depth name.
+            let region = &source[start..end];
+            let depth_name = text(&fresh(region, context, &cs("sourceDepth")));
+            let blue_name = text(&fresh(region, context, &cs("packedThirdBlue")));
+            let expression = text(group(clean, &hit, 12));
+            let alpha = text(alpha);
+            let (ba, after_ba) = span(&hit, 10);
+            blue_proposals.push((PACK_BLUE_BEFORE_DEPTH, vec![
+                (start, start, cs(&format!("{indent}{{{newline}{indent}u16 {depth_name};{newline}{indent}s32 {blue_name};{newline}"))),
+                (store, after_store, cs(&format!(
+                    "{indent}{depth_name} = (u16) {input}->z;{newline}{indent}{blue_name} = {expression};{newline}{indent}{cursor}->z = (s16) -(s32) {depth_name};{newline}"
+                ))),
+                (ba, after_ba, cs(&format!("{indent}{cursor}->ba = (s16) (({alpha} & 0xFF) + {blue_name});{newline}{indent}}}{newline}"))),
+            ]));
+        } else if !masked_alpha && proposals.len() < 8 {
+            proposals.push((RAW_DEPTH_AFTER_COLORS, vec![
+                (start, start, cs(&format!("{indent}{{{newline}{indent}u16 {depth_name};{newline}"))),
+                (store, after_store, cs(&format!("{indent}{depth_name} = (u16) {input}->z;{newline}"))),
+                (advance, advance, cs(&format!("{indent}{cursor}->z = (s16) -(s32) {depth_name};{newline}{indent}}}{newline}"))),
+            ]));
+        }
+        if proposals.len() == 8 && blue_proposals.len() == 8 {
             break;
         }
     }
+    proposals.extend(blue_proposals);
     proposals
 }
 
@@ -1004,9 +1031,9 @@ pub fn variants(
             .map(|edits| (cs(DEFER_PROJECTED), edit(source, &edits))),
         );
         proposals.extend(
-            stage_raw_depth_after_packed_colors(&part, source, &context, &cursor, &macros)
+            schedule_depth_and_packed_colors(&part, source, &context, &cursor, &macros)
                 .into_iter()
-                .map(|edits| (cs(RAW_DEPTH_AFTER_COLORS), edit(source, &edits))),
+                .map(|(family, edits)| (cs(family), edit(source, &edits))),
         );
         proposals.extend(
             reuse
@@ -1180,6 +1207,60 @@ out++;
             src.replace("u16 red;", "volatile u16 red;"),
             src.replace("alpha.byte +", "get_alpha() +"),
             src.replace("((u8 *)out + 10)", "((u8 *)wrong + 10)"),
+        ] {
+            assert!(candidates(&invalid).is_empty(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn packs_the_blue_term_between_the_raw_depth_read_and_store() {
+        let src = r#"void f(void) {
+s16 s;
+s16 t;
+u16 red;
+u16 green;
+s16 blue;
+u8 alpha;
+{
+u16 sourceDepth;
+sourceDepth = 1;
+observe(sourceDepth);
+}
+*(s16 *)out = (u16) (u16) screen->x;
+out->y = (s16) -(s16) (u16) screen->y;
+out->z = (s16) -(s16) (u16) screen->z;
+do {
+*(s16 *)((u8 *)out + 8) = s;
+*(s16 *)((u8 *)out + 10) = t;
+} while (0);
+{
+s32 packed = ((s32) ((u32)red << 0x10) >> 8);
+out->rg = (s16) (green + packed);
+}
+{
+s32 packed = ((s32) (blue << 0x10) >> 8);
+out->ba = (s16) ((alpha & 0xFF) + packed);
+}
+out++;
+}
+"#;
+        let expected = src
+            .replace("*(s16 *)out", "{\nu16 sourceDepth;\ns32 packedThirdBlue;\n*(s16 *)out")
+            .replace("out->z = (s16) -(s16) (u16) screen->z;",
+                "sourceDepth = (u16) screen->z;\npackedThirdBlue = ((s32) (blue << 0x10) >> 8);\nout->z = (s16) -(s32) sourceDepth;")
+            .replace("{\ns32 packed = ((s32) (blue << 0x10) >> 8);\nout->ba = (s16) ((alpha & 0xFF) + packed);",
+                "out->ba = (s16) ((alpha & 0xFF) + packedThirdBlue);");
+        let header = format!("{HEADER}\ntypedef unsigned char u8;");
+        let candidates = |input: &str| {
+            variants(&cs(input), &cs("f"), &cs(&header)).into_iter()
+                .filter(|(family, _)| *family == cs(PACK_BLUE_BEFORE_DEPTH))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(candidates(src), [(cs(PACK_BLUE_BEFORE_DEPTH), cs(&expected))]);
+        for invalid in [
+            src.replace("s16 blue;", "volatile s16 blue;"),
+            src.replace("(alpha & 0xFF)", "(packed & 0xFF)"),
+            src.replace("out++;", "use(&blue);\nout++;"),
         ] {
             assert!(candidates(&invalid).is_empty(), "{invalid}");
         }
