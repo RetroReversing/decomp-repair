@@ -26,6 +26,7 @@ const IDLE_FOG_RED: &str = "reuse_idle_native_fog_red";
 const PACKED_BLUE_GREEN_CYCLE: &str = "cycle_native_packed_blue_green_stack_carriers";
 const BLUE_GREEN_CYCLE: &str = "cycle_native_blue_green_stack_carriers";
 const OVERLAY_RED: &str = "reuse_base_red_in_overlay";
+const IDLE_OVERLAY_RED: &str = "reuse_idle_overlay_red_halfword";
 const OVERLAY_GREEN: &str = "reuse_base_green_in_overlay";
 const TAIL_GREEN: &str = "reuse_idle_halfword_for_native_tail_green";
 const IDLE_QUAD_RED: &str = "reuse_idle_halfword_for_quad_red";
@@ -34,7 +35,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -425,20 +426,28 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     if compatible_green_types {
         children.extend(reuse_native_tail_green(source, &function, &context, &arms, &decodes, &available));
-        children.extend(reuse_base_shade_in_overlay(source, &function, &context, &arms, false));
-        children.extend(reuse_base_shade_in_overlay(source, &function, &context, &arms, true));
+        children.extend(reuse_base_shade_in_overlay(source, &function, &context, &arms, OverlayCarrier::Green));
+        children.extend(reuse_base_shade_in_overlay(source, &function, &context, &arms, OverlayCarrier::Red));
+        children.extend(reuse_base_shade_in_overlay(source, &function, &context, &arms, OverlayCarrier::TextureS));
     }
     children
 }
 
-// The projected base draw can finish using its color halfword before
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OverlayCarrier {
+    Green,
+    Red,
+    TextureS,
+}
+
+// The projected base draw can finish using a halfword before
 // the overlay decodes a new value for the same output.
 fn reuse_base_shade_in_overlay(
     source: &[char],
     part: &super::integer_repair_support::View,
     context: &[char],
     arms: &[Scope],
-    red: bool,
+    carrier: OverlayCarrier,
 ) -> Vec<(Text, Text)> {
     use super::integer_repair_support::macro_argument_mentions;
     use super::narrow_projected_base_shade::{arm_flow, confines_live_range};
@@ -447,23 +456,38 @@ fn reuse_base_shade_in_overlay(
     let clean = &part.clean;
     let body = part.body();
     let (start, end) = (part.opening, part.end);
-    let ty = if red { "u16" } else { "s16" };
-    let declarations = re_m(&format!(r"^[ \t]*{ty} ({IDENT});\r?$"));
+    let texture = carrier == OverlayCarrier::TextureS;
+    let red = carrier == OverlayCarrier::Red;
+    if texture && (!contains(body, ", u8 *,") || re(r"\btypedef\b").search(body, 0).is_some()) {
+        return vec![];
+    }
+    let declarations = re_m(&format!(r"^[ \t]*(u16|s16) ({IDENT});\r?$"));
     let locals: BTreeMap<_, _> = finditer(&declarations, clean, start, end).iter()
         .filter_map(|decl| {
-            let at = span(decl, 1).0;
+            let at = span(decl, 2).0;
             (enclosing_block(clean, at as isize, start as isize) == Some(start as isize)
                 && matches!(rstrip(&clean[..span(decl, 0).0]).last(), Some(';' | '{' | '}')))
-                .then(|| (group(clean, decl, 1).to_vec(), at))
+                .then(|| (group(clean, decl, 2).to_vec(), (at, group(clean, decl, 1))))
         })
         .collect();
     let definitions = re_m(r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\\r?\n)*");
     let definitions = definitions.find_all(context);
     let values_in_store = re_m(&format!(r"^[ \t]*{IDENT}->s = {IDENT}\(({IDENT})\);\r?$"));
-    let argument_spans: Vec<_> = finditer(&values_in_store, clean, start, end).iter()
+    let mut argument_spans: Vec<_> = finditer(&values_in_store, clean, start, end).iter()
         .map(|hit| span(hit, 1)).collect();
-    let private = |role: &[char], word: &Regex| -> Option<usize> {
-        let at = *locals.get(role)?;
+    if texture {
+        // An explicitly cast store value is also an expression, even
+        // when its local operand is parenthesized like a declarator.
+        let cast_store = re_m(&format!(
+            r"^[ \t]*{IDENT}->{IDENT} = \(s16\) \(({IDENT})\);\r?$"
+        ));
+        argument_spans.extend(finditer(&cast_store, clean, start, end).iter().map(|hit| span(hit, 1)));
+    }
+    let private = |role: &[char], word: &Regex, ty: &str| -> Option<usize> {
+        let &(at, declared_type) = locals.get(role)?;
+        if declared_type != cs(ty) {
+            return None;
+        }
         if address_taken(body, role)
             || super::loaded_byte_repairs::declarators(body, role) != [at - start - 1]
             || definitions.iter().any(|def| word.search(group(context, def, 0), 0).is_some())
@@ -491,6 +515,16 @@ fn reuse_base_shade_in_overlay(
             ), id = IDENT)),
             3,
             OVERLAY_RED,
+        )
+    } else if texture {
+        (
+            re_m(&format!(concat!(
+                r"^[ \t]*({id})->rg = \(s16\) \(\(\(u16\){id}\) \+ ",
+                r"\(\(s32\) \(({id}) << 0x10\) >> 8\)\);\r?$",
+            ), id = IDENT)),
+            re_m(&format!(r"^[ \t]*({IDENT})->s = ({IDENT})\(({IDENT})\);\r?$")),
+            1,
+            IDLE_OVERLAY_RED,
         )
     } else {
         (
@@ -524,16 +558,25 @@ fn reuse_base_shade_in_overlay(
         flat
     });
     let lifetime_clean = normalized.as_deref().unwrap_or(clean);
+    let overlays = re_m(&format!(r"^[ \t]*if \({IDENT} != 0x60\) (\{{)\r?$"));
+    let overlay_blocks: BTreeSet<_> = if texture {
+        finditer(&overlays, clean, start, end).iter().map(|hit| span(hit, 1).0).collect()
+    } else {
+        BTreeSet::new()
+    };
+    let ty = if red || texture { "u16" } else { "s16" };
     let mut result = Vec::new();
     for pack in finditer(&packed_overlay, clean, start, end) {
         let packed = span(&pack, 2);
         let shade = group(clean, &pack, 2);
         let shade_name = spelling(shade);
         let shade_word = re(&format!(r"\b{shade_name}\b"));
-        let Some(shade_decl) = private(shade, &shade_word) else { continue };
+        let Some(shade_decl) = private(shade, &shade_word, ty) else { continue };
         let Some(arm) = arm_at(arms, packed.0) else { continue };
         let decode = if red {
             re_m(&format!(r"^[ \t]*({shade_name}) = \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"))
+        } else if texture {
+            re_m(&format!(r"^[ \t]*({shade_name}) = \(u16\) \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"))
         } else {
             re_m(&format!(r"^[ \t]*({shade_name}) = \(u16\) \(\(u32\) \({IDENT} & 0x7E0\) >> 3\);\r?$"))
         };
@@ -541,6 +584,15 @@ fn reuse_base_shade_in_overlay(
         let Some(decoded) = decoded.last() else { continue };
         let write = span(decoded, 1);
         let Some((_, overlay_end)) = initialized_region(clean, arm, write.0, packed.0) else { continue };
+        let base_end = if texture {
+            let Some(block) = enclosing_block(clean, write.0 as isize, arm.0 as isize) else { continue };
+            if !overlay_blocks.contains(&(block as usize)) {
+                continue;
+            }
+            block as usize
+        } else {
+            write.0
+        };
         let shade_refs: Vec<_> = finditer(&shade_word, clean, arm.0, arm.1).iter()
             .map(|hit| span(hit, 0)).collect();
         if shade_refs.iter().filter(|&&(at, _)| at >= write.0).copied().collect::<Vec<_>>()
@@ -550,17 +602,20 @@ fn reuse_base_shade_in_overlay(
         }
         let Some(shade_lifetime) = private_lifetime(lifetime_clean, start, end, arms, arm, shade, shade_decl, &shade_refs)
         else { continue };
-        for base in finditer(&base_shade, clean, arm.0, write.0).iter().rev() {
-            let peer = group(clean, base, 2);
+        for base in finditer(&base_shade, clean, arm.0, base_end).iter().rev() {
+            let peer = group(clean, base, if texture { 3 } else { 2 });
             if peer == shade || group(clean, base, base_output) != group(clean, &pack, 1) {
                 continue;
             }
             let peer_name = spelling(peer);
             let peer_word = re(&format!(r"\b{peer_name}\b"));
-            let Some(peer_decl) = private(peer, &peer_word) else { continue };
+            let Some(peer_decl) = private(peer, &peer_word, if texture { "s16" } else { ty }) else { continue };
             let peer_refs: Vec<_> = finditer(&peer_word, clean, arm.0, arm.1).iter()
                 .map(|hit| span(hit, 0)).collect();
             if peer_refs.iter().any(|&(at, _)| at >= write.0) {
+                continue;
+            }
+            if texture && !is_finished_base_texture(clean, context, arm, group(clean, base, 2), span(base, 3), &peer_name, &peer_refs) {
                 continue;
             }
             let Some(mut peer_lifetime) = private_lifetime(lifetime_clean, start, end, arms, arm, peer, peer_decl, &peer_refs)
@@ -580,8 +635,9 @@ fn reuse_base_shade_in_overlay(
             if !confines_live_range(&flow, shade, offset + write.0 - arm.0, offset + overlay_end - arm.0) {
                 continue;
             }
+            let packed_peer = if texture { cs(&format!("(u32) (u16) {peer_name}")) } else { peer.to_vec() };
             result.push((cs(family), edit(source, &[
-                (write.0, write.1, peer.to_vec()), (packed.0, packed.1, peer.to_vec()),
+                (write.0, write.1, peer.to_vec()), (packed.0, packed.1, packed_peer),
             ])));
             if result.len() == 8 {
                 return result;
@@ -589,6 +645,41 @@ fn reuse_base_shade_in_overlay(
         }
     }
     result
+}
+
+// The base draw has to consume the signed coordinate before it can hold
+// a masked red value. Its pack explicitly converts back to unsigned.
+fn is_finished_base_texture(
+    clean: &[char],
+    context: &[char],
+    arm: Scope,
+    helper: &[char],
+    output: Span,
+    peer: &str,
+    references: &[Span],
+) -> bool {
+    let [capture, read] = references else { return false };
+    if *read != output {
+        return false;
+    }
+    let helper = spelling(helper);
+    let normalization = re_m(&format!(concat!(
+        r"^[ \t]*static[ \t]+__inline__[ \t]+s16[ \t]+{helper}\(s32 ({id})\) \{{\r?\n",
+        r"[ \t]*return \(s16\)\(u16\)\1;\r?\n[ \t]*\}}[ \t]*\r?$",
+    ), helper = helper, id = IDENT));
+    let shadow = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+{helper}\b"));
+    if finditer(&normalization, context, 0, context.len()).len() != 1
+        || shadow.search(context, 0).is_some()
+    {
+        return false;
+    }
+    let coordinate = re_m(&format!(
+        r"^[ \t]*({peer}) = {id}\({id}, u8 \*, [0-9]+\) \* 0x10;\r?$",
+        id = IDENT,
+    ));
+    finditer(&coordinate, clean, arm.0, output.0)
+        .iter()
+        .any(|hit| span(hit, 1) == *capture)
 }
 
 // A verified inline tail accepts green by value. An idle unsigned
@@ -2017,6 +2108,40 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reuses_a_finished_base_texture_coordinate_for_overlay_red() {
+        let source = concat!(
+            "static __inline__ s16 halfword(s32 value) {\nreturn (s16)(u16)value;\n}\n",
+            "void draw(void) {\ns16 textureS;\nu16 red;\nswitch (mode) {\ncase 1:\n{\n",
+            "textureS = FIELD(texture, u8 *, 2) * 0x10;\n",
+            "red = (u16) ((u32) (base & 0xF800) >> 8);\n",
+            "out->s = halfword(textureS);\nout->rg = (s16) (green + ((s32) (red << 0x10) >> 8));\n",
+            "if (flag != 0x60) {\nred = (u16) ((u32) (overlay & 0xF800) >> 8);\n",
+            "out->rg = (s16) (((u16)green) + ((s32) (red << 0x10) >> 8));\n}\n",
+            "}\nbreak;\ncase 2:\n{\ntextureS = 7;\nout->s = (s16) (textureS);\n}\nbreak;\n}\n}\n",
+        );
+        let types = cs("typedef short s16; typedef unsigned short u16; typedef unsigned int u32; typedef int s32;");
+        let propose = |input: &str| {
+            variants(&cs(input), &cs("draw"), &types).into_iter()
+                .filter_map(|(family, child)| (family == cs(IDLE_OVERLAY_RED)).then_some(child))
+                .collect::<Vec<_>>()
+        };
+        let expected = source.replace("red = (u16) ((u32) (overlay", "textureS = (u16) ((u32) (overlay")
+            .replace("(((u16)green) + ((s32) (red", "(((u16)green) + ((s32) ((u32) (u16) textureS");
+        assert_eq!(propose(source), [cs(&expected)]);
+        for (before, after) in [
+            ("out->s = halfword(textureS);", "escape(&textureS);\nout->s = halfword(textureS);"),
+            ("if (flag != 0x60) {", "if (flag != 0x60) {\nconsume(textureS);"),
+            ("return (s16)(u16)value;", "return (s16)(u16)(value + 1);"),
+        ] {
+            let rejected = source.replace(before, after);
+            assert!(propose(&rejected).is_empty(), "{rejected}");
+        }
+        let jump = source.replace("if (flag != 0x60) {", "goto pack;\nif (flag != 0x60) {")
+            .replace("out->rg = (s16) (((u16)green)", "pack:\nout->rg = (s16) (((u16)green)");
+        assert!(propose(&jump).is_empty());
+    }
 
     #[test]
     fn exchanges_an_earlier_s_capture_with_wide_fog_red() {
