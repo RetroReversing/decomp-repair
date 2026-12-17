@@ -2,18 +2,19 @@
 use std::collections::BTreeSet;
 
 use super::integer_abi::scalar;
-use super::integer_repair_support::{address_taken, edit, view, IDENT};
+use super::integer_repair_support::{address_taken, edit, macro_argument_mentions, view, IDENT};
 use super::narrow_store_repairs::declared;
 use super::pattern_repairs::{contains, finditer, group, re, re_m, rstrip, span};
 use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
+const INLINE_PAIRED: &str = "inline_paired_rgb565_captures";
 const BEFORE_GREEN: &str = "commit_red_before_green_capture";
 const FAMILY: &str = "advance_staged_rgb565_red_commit";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, BEFORE_GREEN],
+    families: &[FAMILY, BEFORE_GREEN, INLINE_PAIRED],
     needs: &["source", "name", "header"],
     order: 141,
     lanes: &["beam", "local"],
@@ -226,6 +227,77 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     children.extend(paired_children);
+
+    // Each scalar can be replaced at its immediately following commit
+    // when all its reads belong to such self-contained pairs.
+    let adjacent = re_m(&format!(
+        concat!(
+            r"^([ \t]*)({id}) = (\(u32\) \(({id}) & 0xF800\) >> 8);\r?\n",
+            r"\1({id}) = \(u16\) \2;(\r?\n)",
+            r"\1({id}) = (\(u32\) \(\4 & 0x7E0\) >> 3);\r?\n",
+            r"\1({id}) = \(u16\) \7;\r?\n",
+            r"(\1{id}) = \(\4 & 0x1F\) \* 8;\r?$",
+        ),
+        id = IDENT
+    ));
+    let definitions = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\\r?\n)*").find_all(&context);
+    let private_stage = |value: &[char]| {
+        let name = spelling(value);
+        let word = re(&format!(r"\b{name}\b"));
+        let declarations = super::loaded_byte_repairs::declarators(part.body(), value);
+        let stages = re_m(&format!(
+            concat!(
+                r"^[ \t]*{name} = \(u32\) \({id} & 0x(?:F800\) >> 8|7E0\) >> 3);\r?\n",
+                r"[ \t]*{id} = \(u16\) {name};\r?$",
+            ),
+            name = name,
+            id = IDENT
+        ));
+        let pairs = stages.find_all(part.body());
+        declarations.len() == 1
+            && word.find_all(part.body()).len() == 2 * pairs.len() + 1
+            && pairs.iter().all(|pair| {
+                let at = part.opening + 1 + span(pair, 0).0;
+                matches!(rstrip(&clean[..at]).last(), Some(';' | '{' | '}'))
+            })
+            && !definitions
+                .iter()
+                .any(|hit| word.search(group(&context, hit, 0), 0).is_some())
+            && !macro_argument_mentions(&context, part.body(), &word)
+    };
+    let mut inline_children = Vec::new();
+    for hit in finditer(&adjacent, clean, part.opening + 1, part.end) {
+        let (start, end) = span(&hit, 0);
+        let values = [2, 4, 5, 7, 9].map(|n| group(clean, &hit, n));
+        if source[start..end] != clean[start..end]
+            || !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+            || values.iter().copied().collect::<BTreeSet<_>>().len() != values.len()
+            || values
+                .iter()
+                .zip(["u32", "u16", "u16", "u32", "u16"])
+                .any(|(value, ty)| local_type(value, start) != Some(cs(ty)))
+            || !private_stage(values[0])
+            || !private_stage(values[3])
+        {
+            continue;
+        }
+        let newline = spelling(group(clean, &hit, 6));
+        let indent = spelling(group(clean, &hit, 1));
+        let red = spelling(group(clean, &hit, 3));
+        let green = spelling(group(clean, &hit, 8));
+        let red_dst = spelling(values[2]);
+        let green_dst = spelling(values[4]);
+        let (end_of_pair, _) = span(&hit, 10);
+        inline_children.push((cs(INLINE_PAIRED), edit(source, &[(
+            start,
+            end_of_pair,
+            cs(&format!("{indent}{red_dst} = (u16) ({red});{newline}{indent}{green_dst} = (u16) ({green});{newline}")),
+        )])));
+        if inline_children.len() == 8 {
+            break;
+        }
+    }
+    children.extend(inline_children);
     children
 }
 
@@ -271,6 +343,53 @@ consume(redOut, greenOut, blue);
 
     fn proposals(source: &str) -> Vec<(Text, Text)> {
         variants(&cs(source), &cs("f"), &cs(HEADER))
+    }
+
+    #[test]
+    fn folds_each_adjacent_capture_into_its_halfword_commit() {
+        let source = SOURCE
+            .replace("redOut = (u16) red;\n", "")
+            .replace("green = (u32)", "redOut = (u16) red;\ngreen = (u32)")
+            .replace(
+                "consume(redOut, greenOut, blue);",
+                concat!(
+                    "consume(redOut, greenOut, blue);\n",
+                    "green = (u32) (packedOther & 0x7E0) >> 3;\n",
+                    "greenOut = (u16) green;",
+                ),
+            );
+        let expected = source
+            .replace(
+                "red = (u32) (packed & 0xF800) >> 8;\nredOut = (u16) red;",
+                "redOut = (u16) ((u32) (packed & 0xF800) >> 8);",
+            )
+            .replace(
+                "green = (u32) (packed & 0x7E0) >> 3;\ngreenOut = (u16) green;",
+                "greenOut = (u16) ((u32) (packed & 0x7E0) >> 3);",
+            );
+        let propose = |input: &str| {
+            proposals(input)
+                .into_iter()
+                .filter_map(|(family, child)| (family == cs(INLINE_PAIRED)).then_some(child))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(propose(&source), [cs(&expected)]);
+        for (before, after) in [
+            ("copy = greenOut;", "copy = green;"),
+            ("copy = greenOut;", "copy = red;"),
+            ("copy = greenOut;", "escape(&red);\ncopy = greenOut;"),
+            ("u32 red;", "volatile u32 red;"),
+            ("greenOut = (u16) green;", "packed = (u16) green;"),
+            (
+                "green = (u32) (packedOther",
+                "if (condition)\ngreen = (u32) (packedOther",
+            ),
+        ] {
+            assert!(
+                propose(&source.replace(before, after)).is_empty(),
+                "{after}"
+            );
+        }
     }
 
     #[test]
