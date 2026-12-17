@@ -1,7 +1,8 @@
 //! Hold each negated depth in the same signed word until its vertex payload
 //! has been written in a triangle or quad run. The cursor still advances once per vertex.
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, locals_for, refs, view, Decl, View, IDENT};
+use super::integer_repair_support::{address_taken, edit, locals_for, macro_argument_mentions, refs, view, Decl, View, IDENT};
+use super::loop_storage_shapes::fresh;
 use super::pattern_repairs::{contains, finditer, close, group, re, re_m, span, Edit};
 use super::reorder_vertex_texture_halfwords::normalizers;
 use super::vertex_texture_scalar_stores::texture_cursors;
@@ -11,11 +12,12 @@ use std::collections::{BTreeMap, BTreeSet};
 const FAMILY: &str = "stage_repeated_vertex_depth_stores";
 const REUSE_STAGED: &str = "reuse_existing_triangle_depth_carrier";
 const DEFER_PROJECTED: &str = "defer_projected_depth_after_color";
+const RAW_DEPTH_AFTER_COLORS: &str = "stage_raw_vertex_depth_after_packed_colors";
 const TEMP: &str = "nativeVertexZ";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, REUSE_STAGED, DEFER_PROJECTED],
+    families: &[FAMILY, REUSE_STAGED, DEFER_PROJECTED, RAW_DEPTH_AFTER_COLORS],
     needs: &["source", "name", "header"],
     order: 125,
     lanes: &["beam", "local"],
@@ -634,6 +636,116 @@ fn defer_projected_depth_edits(
     moves
 }
 
+fn private_byte_field(part: &View, record: &[char], field: &[char], before: usize) -> bool {
+    let (record_text, field) = (text(record), text(field));
+    let record_decl = re_m(&format!(
+        r"^[ \t]*struct\s*\{{\s*u8\s+{field};\s*\}}\s+({record_text});"
+    ));
+    let declarations = record_decl.find_all(part.body());
+    let [decl] = declarations.as_slice() else { return false };
+    let offset = part.opening + 1;
+    let declaration = span(decl, 1).0;
+    if offset + declaration >= before
+        || super::c_scan::enclosing_block(&part.clean, (offset + declaration) as isize, part.opening as isize)
+            != Some(part.opening as isize)
+        || address_taken(part.body(), record)
+    {
+        return false;
+    }
+    // A single byte field may be used like a scalar. An unknown use could
+    // introduce shadowing or let another object observe it.
+    let access = re(&format!(r"\b({record_text})\.{field}\b"));
+    let mut allowed: BTreeSet<_> = access.find_all(part.body()).iter()
+        .map(|hit| span(hit, 1).0).collect();
+    allowed.insert(declaration);
+    let record_token = re(&format!(r"\b{record_text}\b"));
+    record_token.find_all(part.body()).iter().all(|hit| allowed.contains(&span(hit, 0).0))
+}
+
+fn stage_raw_depth_after_packed_colors(
+    part: &View,
+    source: &[char],
+    context: &[char],
+    cursor: &str,
+    macros: &BTreeSet<Vec<char>>,
+) -> Vec<Vec<Edit>> {
+    if !contains(part.body(), "+ 8) =")
+        || !contains(part.body(), "} while (0);")
+        || re_m(r"^[ \t]*#").search(part.body(), 0).is_some()
+        || scalar(&cs("u8"), context, Some(&cs("mips")), &[]) != Some((8, false))
+    {
+        return vec![];
+    }
+    let vertex = re_m(&format!(
+        concat!(
+            r"^([ \t]*)\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \2->y;\r?\n",
+            r"([ \t]*{cursor}->z = \(s16\) -\(s16\) \(u16\) \2->z;(\r?\n))",
+            r"[ \t]*do \{{\r?\n",
+            r"[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = ({id});\r?\n",
+            r"[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 10\) = ({id});\r?\n",
+            r"[ \t]*\}} while \(0\);\r?\n",
+            r"[ \t]*\{{\r?\n[ \t]*s32 ({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*{cursor}->rg = \(s16\) \(({id}) \+ \7\);\r?\n[ \t]*\}}\r?\n",
+            r"[ \t]*\{{\r?\n[ \t]*s32 ({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*{cursor}->ba = \(s16\) \(({id})(?:\.({id}))? \+ \10\);\r?\n[ \t]*\}}\r?\n",
+            r"([ \t]*{cursor}\+\+;)"
+        ),
+        id = IDENT,
+        cursor = cursor,
+    ));
+    let clean = &part.clean;
+    let tokens = re(IDENT);
+    let definitions = re_m(r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\\r?\n)*");
+    let definitions = definitions.find_all(context);
+    let depth_name = text(&fresh(source, context, &cs("sourceDepth")));
+    let mut proposals = Vec::new();
+    for hit in finditer(&vertex, clean, part.opening + 1, part.end) {
+        let (start, end) = span(&hit, 0);
+        let input = text(group(clean, &hit, 2));
+        let statement_boundary = clean[..start].iter().rfind(|c| !c.is_whitespace());
+        if !matches!(statement_boundary, Some(';' | '{' | '}' | ':'))
+            || source[start..end] != clean[start..end]
+            || !ordinary_screen_pointer(part, context, &input, cursor)
+            || tokens.find_all(&clean[start..end]).iter()
+                .any(|token| macros.contains(group(&clean[start..end], token, 0)))
+            || ![5, 6, 8, 9, 11].into_iter()
+                .all(|i| independent_payload_scalar(part, group(clean, &hit, i), start))
+        {
+            continue;
+        }
+        let alpha = group(clean, &hit, 12);
+        let ordinary_alpha = if hit.get(26).copied().flatten().is_some() {
+            private_byte_field(part, alpha, group(clean, &hit, 13), start)
+        } else {
+            independent_payload_scalar(part, alpha, start)
+        };
+        if !ordinary_alpha {
+            continue;
+        }
+        let payload_names = [5, 6, 8, 9, 11, 12].map(|i| text(group(clean, &hit, i))).join("|");
+        let payload = re(&format!(r"\b(?:{payload_names})\b"));
+        if definitions.iter().any(|definition| payload.search(group(context, definition, 0), 0).is_some())
+            || macro_argument_mentions(context, part.body(), &payload)
+        {
+            continue;
+        }
+        let indent = text(group(clean, &hit, 1));
+        let newline = text(group(clean, &hit, 4));
+        let (store, after_store) = span(&hit, 3);
+        let (advance, _) = span(&hit, 14);
+        proposals.push(vec![
+            (start, start, cs(&format!("{indent}{{{newline}{indent}u16 {depth_name};{newline}"))),
+            (store, after_store, cs(&format!("{indent}{depth_name} = (u16) {input}->z;{newline}"))),
+            (advance, advance, cs(&format!("{indent}{cursor}->z = (s16) -(s32) {depth_name};{newline}{indent}}}{newline}"))),
+        ]);
+        if proposals.len() == 8 {
+            break;
+        }
+    }
+    proposals
+}
+
 pub fn variants(
     source: &[char],
     function: &[char],
@@ -892,6 +1004,11 @@ pub fn variants(
             .map(|edits| (cs(DEFER_PROJECTED), edit(source, &edits))),
         );
         proposals.extend(
+            stage_raw_depth_after_packed_colors(&part, source, &context, &cursor, &macros)
+                .into_iter()
+                .map(|edits| (cs(RAW_DEPTH_AFTER_COLORS), edit(source, &edits))),
+        );
+        proposals.extend(
             reuse
                 .into_iter()
                 .take(8)
@@ -1017,6 +1134,56 @@ out->rg = (s16) (low + ((s32) (high << 0x10) >> 8));
 out->ba = (s16) (alpha + ((s32) (blue << 0x10) >> 8));
 out++;
 "#;
+
+    #[test]
+    fn captures_raw_depth_before_scoped_texture_and_non_escaping_colors() {
+        let src = r#"void f(void) {
+s16 s;
+s16 t;
+u16 red;
+u16 green;
+u16 blue;
+struct { u8 byte; } alpha;
+*(s16 *)out = (u16) (u16) screen->x;
+out->y = (s16) -(s16) (u16) screen->y;
+out->z = (s16) -(s16) (u16) screen->z;
+do {
+*(s16 *)((u8 *)out + 8) = s;
+*(s16 *)((u8 *)out + 10) = t;
+} while (0);
+{
+s32 packed = ((s32) (red << 0x10) >> 8);
+out->rg = (s16) (green + packed);
+}
+{
+s32 packed = ((s32) (blue << 0x10) >> 8);
+out->ba = (s16) (alpha.byte + packed);
+}
+out++;
+}
+"#;
+        let expected = src
+            .replace("*(s16 *)out", "{\nu16 sourceDepth;\n*(s16 *)out")
+            .replace("out->z = (s16) -(s16) (u16) screen->z;", "sourceDepth = (u16) screen->z;")
+            .replace("out++;", "out->z = (s16) -(s32) sourceDepth;\n}\nout++;");
+        let header = format!("{HEADER}\ntypedef unsigned char u8;");
+        let candidates = |input: &str| {
+            variants(&cs(input), &cs("f"), &cs(&header)).into_iter()
+                .filter(|(family, _)| *family == cs(RAW_DEPTH_AFTER_COLORS))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(candidates(src), [(cs(RAW_DEPTH_AFTER_COLORS), cs(&expected))]);
+        for invalid in [
+            src.replace("*(s16 *)out", "if (condition)\n*(s16 *)out"),
+            src.replace("out++;", "use(&alpha.byte);\nout++;"),
+            src.replace("out++;", "use(&green);\nout++;"),
+            src.replace("u16 red;", "volatile u16 red;"),
+            src.replace("alpha.byte +", "get_alpha() +"),
+            src.replace("((u8 *)out + 10)", "((u8 *)wrong + 10)"),
+        ] {
+            assert!(candidates(&invalid).is_empty(), "{invalid}");
+        }
+    }
 
     fn projected_fixture() -> String {
         format!(
