@@ -247,6 +247,11 @@ fn schedule_overlay_word_updates(
             [read(0), read(1), read(2), write(4), write(6), read(3), read(5), read(4), read(6), read(7)],
             [0, 1, 2, 3, 4, 5, 6, 8, 7, 9, 10],
         ),
+        (
+            ORDER_OVERLAY_WORDS,
+            [write(4), write(6), read(1), read(4), read(2), read(0), read(3), read(5), read(6), read(7)],
+            [0, 6, 3, 5, 1, 2, 7, 8, 4, 9, 10],
+        ),
     ];
     let words = re(IDENT);
     let arch = cs("mips");
@@ -283,8 +288,8 @@ fn schedule_overlay_word_updates(
                 return None;
             }
             let lines: Vec<_> = source[start..end].split_inclusive(|&ch| ch == '\n').collect();
-            // Keep the three writes in order and the reads of their two bytes
-            // after each write. Only byte 3 crosses the unrelated later writes.
+            // Keep the three writes in order. Each byte read stays after the write
+            // that covers its offset, though it can cross an unrelated write.
             let replacement = order.iter().flat_map(|&i| lines[i].iter().copied()).collect();
             Some((cs(family), edit(source, &[(start, end, replacement)])))
         }).take(8));
@@ -406,6 +411,12 @@ typedef signed short s16;
                 .collect::<Vec<_>>()
         };
         assert_eq!(select(&source, HEADER), [(cs(ORDER_OVERLAY_WORDS), cs(&expected))]);
+        let late_reads: Vec<_> = trailer.split_inclusive('\n').collect();
+        let word_first = [WRITES, coords[0], late_reads[1], coords[1], coords[2],
+                          coords[3], late_reads[0], late_reads[2], late_reads[3]].concat();
+        let reordered_source = source.replace(&format!("{before}{WRITES}{trailer}"), &word_first);
+        assert_eq!(select(&reordered_source, HEADER), [(cs(ORDER_OVERLAY_WORDS), cs(&expected))]);
+        assert!(select(&reordered_source.replace("s16 s2;", "s16 s2;\nescape(&s2);"), HEADER).is_empty());
         let reordered = expected.replace(trailer, &[
             "s2 = M2C_FIELD(scratch, u8 *, 4) * 0x10;\n",
             "t2 = M2C_FIELD(scratch, u8 *, 5) * 0x10;\n",
