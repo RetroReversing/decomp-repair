@@ -280,7 +280,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
 
                     let mut uv_type = "s16";
                     let mut binding = outer(uv, uv_type, uv_at.0, arm.0);
-                    if through_helper && binding.is_none() {
+                    if blue && binding.is_none() {
                         uv_type = "u16";
                         binding = outer(uv, uv_type, uv_at.0, arm.0);
                     }
@@ -291,6 +291,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                             r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = ({uv_name});\r?$"
                         )),
                         2 => re_m(&format!(r"^[ \t]*{cursor}->s = \(s16\)\s*({uv_name});\r?$")),
+                        5 if uv_type == "u16" && !through_helper => re_m(&format!(
+                            r"^[ \t]*{cursor}->t = \(s16\)\s*({uv_name});\r?$"
+                        )),
                         3 | 5 => re_m(&format!(r"^[ \t]*{cursor}->t = ({uv_name});\r?$")),
                         _ => re_m(&format!(
                             r"^[ \t]*{cursor}->s = normalizeVertexHalfword\(({uv_name})\);\r?$"
@@ -549,6 +552,28 @@ break;
             &inactive.replace("output++;", "output++;\ncoordinate = 0;"),
         );
         assert_eq!(propose(&referenced).len(), 3);
+    }
+
+    #[test]
+    fn exchanges_blue_and_unsigned_texture_with_a_signed_publication() {
+        let source = format!(concat!(
+            "{}\nvoid f(int mode) {{\nu16 coordinate;\nu16 blue;\nu16 encoded;\n",
+            "switch (mode) {{\ncase 1:\n{{\nif (mode != 0x60) {{\n",
+            "blue = (encoded & 0x1F) * 8;\n",
+            "coordinate = M2C_FIELD(texture, u8 *, 5) * 0x10;\n",
+            "output->ba = (s16) (alpha.value + ((s32) (blue << 0x10) >> 8));\n",
+            "output++;\noutput->t = (s16) coordinate;\n",
+            "}}\n}}\nbreak;\n}}\n}}"
+        ), FIELD);
+        let children = propose(&source);
+        let [(family, child)] = children.as_slice() else { panic!("expected one exchange") };
+        assert_eq!(family, &cs(BLUE));
+        let child = spelling(child);
+        assert!(child.contains("coordinate = (encoded & 0x1F) * 8;"));
+        assert!(child.contains("blue = M2C_FIELD(texture, u8 *, 5) * 0x10;"));
+        assert!(child.contains("output->t = (s16) blue;"));
+        assert!(propose(&source.replace("(s16) coordinate", "coordinate")).is_empty());
+        assert!(propose(&source.replace("output++;", "escape(&coordinate);\noutput++;")).is_empty());
     }
 
     #[test]
