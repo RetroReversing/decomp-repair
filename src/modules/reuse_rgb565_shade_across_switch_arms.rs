@@ -20,12 +20,13 @@ const HIGH_TEXTURE_PAIR: &str = "exchange_native_high_texture_carriers";
 const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
 const GREEN_BLUE: &str = "exchange_native_green_blue_carriers";
 const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
+const IDLE_QUAD_RED: &str = "reuse_idle_halfword_for_quad_red";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -402,6 +403,118 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             && (high_texture || low_texture || blue || contains(source, " & 0xF800")))
     {
         children.extend(exchange_bounded_carriers(source, &function, &arms, &context));
+    }
+    if contains(body, " >= 0x100) {") && contains(body, " & 0xF800") {
+        children.extend(reuse_idle_quad_red(source, &function, &arms, &context, &available));
+    }
+    children
+}
+
+// An unused function-scope halfword can carry a complete, narrower-scope
+// shade without changing which draw phase initializes it.
+fn reuse_idle_quad_red(
+    source: &[char],
+    function: &super::integer_repair_support::View,
+    arms: &[Scope],
+    context: &[char],
+    available: &BTreeMap<Text, usize>,
+) -> Vec<(Text, Text)> {
+    let clean = &function.clean;
+    let body = function.body();
+    let (start, end) = (function.opening, function.end);
+    if re_m(r"^[ \t]*#[ \t]*include\b").search(context, 0).is_some()
+        || re_m(r"^[ \t]*#|\btypedef\b").search(body, 0).is_some()
+        || super::integer_abi::scalar(&cs("u16"), context, Some(&cs("mips")), &[])
+            != Some((16, false))
+    {
+        return vec![];
+    }
+    let shade_name = re(r"(?i)shade|color|red");
+    let idle: Vec<_> = available.iter().filter(|(role, _)| {
+        let word = re(&format!(r"\b{}\b", spelling(role)));
+        shade_name.search(role, 0).is_some()
+            && word.search(context, 0).is_none()
+            && finditer(&word, body, 0, body.len()).len() == 1
+    }).take(8).collect();
+    if idle.is_empty() {
+        return vec![];
+    }
+
+    let declared = re_m(&format!(r"^[ \t]*u16 ({IDENT});\r?\n"));
+    let mut children = Vec::new();
+    for local in finditer(&declared, clean, start, end) {
+        let at = span(&local, 1).0;
+        let Some(arm) = arm_at(arms, at) else { continue };
+        if enclosing_block(clean, at as isize, start as isize) != Some(arm.0 as isize) {
+            continue;
+        }
+        let role = group(clean, &local, 1);
+        let role_name = spelling(role);
+        let word = re(&format!(r"\b{role_name}\b"));
+        let refs = finditer(&word, body, 0, body.len());
+        if refs.len() != 8 || word.search(context, 0).is_some()
+            || address_taken(body, role)
+            || super::integer_repair_support::macro_argument_mentions(context, body, &word)
+        {
+            continue;
+        }
+        let refs: Vec<_> = refs.iter().map(|hit| {
+            let (lo, hi) = span(hit, 0);
+            (lo + start + 1, hi + start + 1)
+        }).collect();
+        if refs[0].0 != at || refs[7].1 >= arm.1 {
+            continue;
+        }
+
+        let phase = re_m(&format!(
+            concat!(
+                r"^[ \t]*s32 (?P<quot>{id}) = \(s32\) \(\(s16\) {role} \* {id}\) / 4096;\r?\n",
+                r"[ \t]*if \((?P=quot) >= 0x100\) \{{\r?\n",
+                r"[ \t]*{role} = 0xFF;\r?\n[ \t]*\}} else \{{\r?\n",
+                r"[ \t]*{role} = \(u16\) (?P=quot);\r?\n[ \t]*\}}",
+            ),
+            role = role_name,
+            id = IDENT,
+        ));
+        let pack = re_m(&format!(
+            r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ \(\(s32\) \({role_name} << 0x10\) >> 8\)\);\r?$"
+        ));
+        let overlay = re_m(&format!(
+            r"^[ \t]*{role_name} = \(u16\) \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"
+        ));
+        let seed = re_m(&format!(r"^[ \t]*{role_name} = \(u16\) {IDENT};\r?$"));
+        let is_line = |line: &Regex, reference: Span| {
+            let (lo, hi) = reference;
+            let front = clean[..lo].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+            let tail = clean[hi..].iter().position(|&c| c == '\n').map_or(clean.len(), |i| hi + i);
+            line.search(&clean[front..tail], 0).is_some()
+        };
+        let phases = finditer(&phase, clean, refs[1].1, refs[5].0);
+        if let [phase] = phases.as_slice() {
+            let (lo, hi) = span(phase, 0);
+            if !refs[2..5].iter().all(|&(a, b)| lo <= a && b <= hi)
+                || !is_line(&seed, refs[1]) || !is_line(&pack, refs[5])
+                || !is_line(&overlay, refs[6]) || !is_line(&pack, refs[7])
+            {
+                continue;
+            }
+        } else {
+            continue;
+        }
+        let (lo, hi) = span(&local, 0);
+        if clean[lo..hi] != source[lo..hi] {
+            continue;
+        }
+        for &(peer, _) in idle.iter().filter(|(_, declaration)| **declaration < at)
+            .take(8 - children.len())
+        {
+            let mut changes = vec![(lo, hi, Vec::new())];
+            changes.extend(refs[1..].iter().map(|&(a, b)| (a, b, peer.clone())));
+            children.push((cs(IDLE_QUAD_RED), edit(source, &changes)));
+        }
+        if children.len() >= 8 {
+            break;
+        }
     }
     children
 }
@@ -1232,6 +1345,48 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reuses_an_idle_halfword_for_the_scaled_and_raw_red_draws() {
+        let header = concat!(
+            "typedef unsigned short u16;\ntypedef signed short s16;\n",
+            "typedef unsigned int u32;\ntypedef signed int s32;\n",
+        );
+        let source = concat!(
+            "void draw(void) {\nu16 peerShade;\nswitch (mode) {\ncase 1:\n{\n",
+            "u16 localRed;\n",
+            "decoded = (u32) (raw & 0xF800) >> 8;\n",
+            "localRed = (u16) decoded;\n",
+            "if (scaled) {\n{\n",
+            "s32 quotient = (s32) ((s16) localRed * scale) / 4096;\n",
+            "if (quotient >= 0x100) {\nlocalRed = 0xFF;\n",
+            "} else {\nlocalRed = (u16) quotient;\n}\n}\n}\n",
+            "out->rg = (s16) (green + ((s32) (localRed << 0x10) >> 8));\n",
+            "if (overlay) {\nlocalRed = (u16) ((u32) (raw2 & 0xF800) >> 8);\n",
+            "out->rg = (s16) (green + ((s32) (localRed << 0x10) >> 8));\n}\n",
+            "}\nbreak;\n}\n}\n",
+        );
+        let propose = |input: &str, context: &str| {
+            variants(&cs(input), &cs("draw"), &cs(context)).into_iter()
+                .filter(|(family, _)| family == &cs(IDLE_QUAD_RED)).collect::<Vec<_>>()
+        };
+        let expected = source.replace("u16 localRed;\n", "").replace("localRed", "peerShade");
+        assert_eq!(propose(source, header), [(cs(IDLE_QUAD_RED), cs(&expected))]);
+
+        for invalid in [
+            source.replace("switch (mode)", "peerShade = 0;\nswitch (mode)"),
+            source.replace("u16 peerShade;\n", "").replace("break;\n}\n}", "break;\n}\nu16 peerShade;\n}"),
+            source.replace("u16 peerShade;", "s16 peerShade;"),
+            source.replace("out->rg", "out->ba"),
+            source.replace("localRed = 0xFF;", "localRed = 0xFE;"),
+            source.replace("if (overlay) {", "escape(&localRed);\nif (overlay) {"),
+        ] {
+            assert!(propose(&invalid, header).is_empty(), "{invalid}");
+        }
+        let macro_header = format!("{header}#define peerShade unrelated\n");
+        assert!(propose(source, &macro_header).is_empty());
+    }
+
 
     const SOURCE: &str = concat!(
         "void draw(int mode) {\nu16 peerRed;\nu16 triangleRed;\nu16 peerGreen;\nu16 triangleGreen;\n",
