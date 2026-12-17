@@ -1,7 +1,9 @@
 //! Load the following screen pointer while the current vertex writes its
 //! color payload. Keep the vertex cursor's original publication point.
 use super::integer_abi::scalar;
-use super::integer_repair_support::{address_taken, edit, view, View, IDENT};
+use super::integer_repair_support::{
+    address_taken, edit, locals_for, macro_argument_mentions, view, View, IDENT,
+};
 use super::loop_storage_shapes::fresh;
 use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::stage_repeated_vertex_depth_stores::ordinary_screen_pointer_type;
@@ -9,10 +11,11 @@ use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "capture_next_vertex_input";
+const STAGE_BLUE: &str = "stage_native_blue_before_screen_capture";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, STAGE_BLUE],
     needs: &["source", "name", "header"],
     order: 126,
     lanes: &["beam", "local"],
@@ -48,6 +51,79 @@ pub(super) fn local_depth(part: &View, start: usize, name: &[char]) -> bool {
         && finditer(&declaration, clean, block + 1, start)
             .iter()
             .any(|hit| enclosing(span(hit, 0).0) == Some(block as isize))
+}
+
+fn stage_blue_before_capture(
+    source: &[char],
+    part: &View,
+    context: &[char],
+    cursor: &str,
+    macro_named: impl Fn(&[char]) -> bool,
+) -> Vec<(Vec<char>, Vec<char>)> {
+    let clean = &part.clean;
+    let pattern = re_m(&format!(concat!(
+        r"^([ \t]*)({id})[ \t]+\*({id});\r?\n",
+        r"[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+        r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \4->y;\r?\n",
+        r"[ \t]*({id}) = -\(s32\) \(u16\) \4->z;\r?\n",
+        r"[ \t]*{cursor}->s = \(s16\) {id};\r?\n",
+        r"[ \t]*{cursor}->t = \(s16\) {id};\r?\n",
+        r"([ \t]*\3 = ({id});\r?\n)",
+        r"[ \t]*\{{\r?\n[ \t]*s32 ({id}) = \(\(s32\) \({id} << 0x10\) >> 8\);\r?\n",
+        r"[ \t]*{cursor}->rg = \(s16\) \(\8 \+ {id}\);\r?\n[ \t]*\}}\r?\n",
+        r"([ \t]*\{{\r?\n[ \t]*s32 ({id}) = (\(\(s32\) \(({id}) << 0x10\) >> 8\));\r?\n",
+        r"[ \t]*{cursor}->ba = \(s16\) \(\10 \+ ({id}(?:\.{id})?)\);\r?\n[ \t]*\}}\r?\n)",
+        r"[ \t]*{cursor}->z = \(s16\) \(\5\);\r?\n[ \t]*{cursor}\+\+;\r?\n",
+        r"[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) \3->x;\r?\n"
+    ), cursor=cursor, id=IDENT));
+    let sites = finditer(&pattern, clean, part.opening + 1, part.end);
+    if sites.is_empty() {
+        return vec![];
+    }
+    let locals = locals_for(part);
+    let fresh_name: String = fresh(source, context, &cs("capturedNativeBlue")).into_iter().collect();
+    let token = re(IDENT);
+    let define = re_m(r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
+    let defines = finditer(&define, context, 0, context.len());
+    sites.into_iter().filter_map(|hit| {
+        let (lo, hi) = span(&hit, 0);
+        let blue = group(clean, &hit, 12);
+        let blue_text: String = blue.iter().collect();
+        let blue_word = re(&format!(r"\b{blue_text}\b"));
+        let blue_decl = locals.iter().find(|decl| decl.name(part) == blue)?;
+        let block = super::c_scan::enclosing_block(clean, lo as isize, part.opening as isize)?;
+        let enclosing = |at| super::c_scan::enclosing_block(clean, at as isize, part.opening as isize);
+        let blue_end = enclosing(blue_decl.start)
+            .and_then(|open| usize::try_from(open).ok())
+            .and_then(|open| super::pattern_repairs::close(clean, open, '{', '}'))?;
+        let type_name: String = group(clean, &hit, 2).iter().collect();
+        let next: String = group(clean, &hit, 7).iter().collect();
+        if source[lo..hi] != clean[lo..hi]
+            || token.find_all(&clean[lo..hi]).iter().any(|name| macro_named(group(&clean[lo..hi], name, 0)))
+            || !matches!(super::pattern_repairs::rstrip(&clean[..lo]).last(), Some(';' | '{'))
+            || enclosing(span(&hit, 6).0) != Some(block)
+            || blue_decl.end >= lo || blue_end < hi
+            || (blue_decl.type_(part) != cs("s16") && blue_decl.type_(part) != cs("u16"))
+            || defines.iter().any(|m| blue_word.search(group(context, m, 0), 0).is_some())
+            || macro_argument_mentions(context, part.body(), &blue_word)
+            || ordinary_screen_pointer_type(part, context, &next, cursor).as_deref() != Some(&type_name)
+        {
+            return None;
+        }
+        let indent: String = group(clean, &hit, 1).iter().collect();
+        let next_line = span(&hit, 6).0;
+        let (ba_start, ba_end) = span(&hit, 9);
+        let after_decl = clean[lo..next_line].iter().position(|&c| c == '\n')? + lo + 1;
+        let newline = if clean[after_decl - 2] == '\r' { "\r\n" } else { "\n" };
+        let value: String = group(clean, &hit, 11).iter().collect();
+        let alpha: String = group(clean, &hit, 13).iter().collect();
+        let edits = [
+            (after_decl, after_decl, cs(&format!("{indent}s32 {fresh_name};{newline}"))),
+            (next_line, next_line, cs(&format!("{indent}{fresh_name} = {value};{newline}"))),
+            (ba_start, ba_end, cs(&format!("{indent}{cursor}->ba = (s16) ({fresh_name} + {alpha});{newline}"))),
+        ];
+        Some((cs(STAGE_BLUE), edit(source, &edits)))
+    }).take(8).collect()
 }
 
 pub fn variants(
@@ -90,8 +166,10 @@ pub fn variants(
         .collect();
     let mut proposals = Vec::new();
     let mut projected = Vec::new();
+    let mut staged_blue = Vec::new();
 
     for cursor in texture_cursors(source, clean, &header, part.opening, part.end) {
+        staged_blue.extend(stage_blue_before_capture(source, &part, &context, &cursor, macro_named));
         projected.extend(projected_pairs(source, &part, &context, &cursor, &local, macro_named));
         let tex = format!(r"[ \t]*{cursor}->[st] = (?:\(s16\) )?{IDENT};\r?\n");
         let color = format!(
@@ -192,11 +270,13 @@ pub fn variants(
             edits.extend(next.uses.iter().map(|&(lo, hi)| (lo, hi, cs(&local))));
             proposals.push((cs(FAMILY), edit(source, &edits)));
             if proposals.len() == 12 {
+                proposals.extend(staged_blue);
                 return proposals;
             }
         }
     }
     proposals.extend(projected.into_iter().take(12 - proposals.len()));
+    proposals.extend(staged_blue);
     proposals
 }
 
@@ -392,6 +472,41 @@ out++;
             VERTEX.replace("INPUT", "a"),
             VERTEX.replace("INPUT", "b")
         )
+    }
+
+    #[test]
+    fn stages_only_blue_arithmetic_before_the_screen_capture() {
+        let source = concat!(
+            "void f(void) {\ns32 depth;\ns16 blue;\ns16 s, t, red, green, alpha;\n",
+            "{\nScreen *nextScreenVertex;\n",
+            "*(s16 *)out = (u16) (u16) a->x;\n",
+            "out->y = (s16) -(s16) (u16) a->y;\n",
+            "depth = -(s32) (u16) a->z;\n",
+            "out->s = (s16) s;\nout->t = (s16) t;\n",
+            "nextScreenVertex = b;\n",
+            "{\ns32 packed = ((s32) (red << 0x10) >> 8);\nout->rg = (s16) (packed + green);\n}\n",
+            "{\ns32 packed = ((s32) (blue << 0x10) >> 8);\nout->ba = (s16) (packed + alpha);\n}\n",
+            "out->z = (s16) (depth);\nout++;\n",
+            "*(s16 *)out = (u16) (u16) nextScreenVertex->x;\n}\n}\n",
+        );
+        let expected = source.replace("Screen *nextScreenVertex;\n", "Screen *nextScreenVertex;\ns32 capturedNativeBlue;\n")
+            .replace("nextScreenVertex = b;", "capturedNativeBlue = ((s32) (blue << 0x10) >> 8);\nnextScreenVertex = b;")
+            .replace("{\ns32 packed = ((s32) (blue << 0x10) >> 8);\nout->ba = (s16) (packed + alpha);\n}\n",
+                     "out->ba = (s16) (capturedNativeBlue + alpha);\n");
+        let stage = |source: &str, header: &str| {
+            variants(&cs(source), &cs("f"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(STAGE_BLUE)).collect::<Vec<_>>()
+        };
+        assert_eq!(stage(source, HEADER), [(cs(STAGE_BLUE), cs(&expected))]);
+        for invalid in [
+            source.replace("s16 blue;", "volatile s16 blue;"),
+            source.replace("Screen *nextScreenVertex;", "Screen *nextScreenVertex;\nobserve(&blue);"),
+            source.replace("nextScreenVertex = b;", "nextScreenVertex = b;\nblue = 1;"),
+        ] {
+            assert!(stage(&invalid, HEADER).is_empty(), "{invalid}");
+        }
+        let macro_header = format!("{HEADER}\n#define currentBlue blue\n");
+        assert!(stage(source, &macro_header).is_empty());
     }
 
     #[test]
