@@ -69,7 +69,7 @@ fn scoped_scalar(part: &View, dest: &[char], at: usize, blocks: &[(usize, usize)
     in_scope == 1
 }
 
-fn ordinary_global_texture(part: &View, context: &[char], base: &[char]) -> bool {
+pub(super) fn ordinary_global_texture(part: &View, context: &[char], base: &[char]) -> bool {
     let base: String = base.iter().collect();
     let pointer = re_m(&format!(r"^[ \t]*extern[ \t]+(?:void|u8)[ \t]*\*[ \t]*{base}[ \t]*;"));
     let other_declaration = re(&format!(
