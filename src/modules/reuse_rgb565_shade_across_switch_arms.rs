@@ -20,13 +20,15 @@ const HIGH_TEXTURE_PAIR: &str = "exchange_native_high_texture_carriers";
 const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
 const GREEN_BLUE: &str = "exchange_native_green_blue_carriers";
 const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
+const IDLE_FOG_RED: &str = "reuse_idle_native_fog_red";
+const BLUE_GREEN_CYCLE: &str = "cycle_native_blue_green_stack_carriers";
 const IDLE_QUAD_RED: &str = "reuse_idle_halfword_for_quad_red";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, IDLE_FOG_RED],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -409,7 +411,210 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     if contains(body, " >= 0x100) {") && contains(body, " & 0xF800") {
         children.extend(reuse_idle_quad_red(source, &function, &arms, &context, &available));
     }
+    if contains(body, " << 0x10) >> 8)") && contains(body, ", u8 *, 6) * 0x10;") {
+        children.extend(cycle_native_blue_green(source, &function, &arms, &context));
+    }
+    if contains(body, " / 4) + 0xC0") {
+        children.extend(reuse_idle_fog_red(source, &function, &arms, &context, &available));
+    }
     children
+}
+
+// The blue and green values fit either signed or unsigned halfwords.
+// Rename all three simultaneous live values to distinct homes.
+fn cycle_native_blue_green(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    arms: &[Scope],
+    context: &[char],
+) -> Vec<(Text, Text)> {
+    use super::integer_abi::scalar;
+    use super::integer_repair_support::{locals_for, macro_argument_mentions};
+    let clean = &part.clean;
+    let (start, end) = (part.opening, part.end);
+    if re_m(r"^[ \t]*#|\b(?:asm|__asm|__asm__|longjmp|siglongjmp)\b")
+        .search(part.body(), 0).is_some()
+        || re_m(r"^[ \t]*#[ \t]*include\b").search(context, 0).is_some()
+        || re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:s16|u16|s32|u32)\b")
+            .search(context, 0).is_some()
+        || [("s16", true), ("u16", false)].into_iter().any(|(name, signed)| {
+            scalar(&cs(name), context, Some(&cs("mips")), &[]) != Some((16, signed))
+        })
+    {
+        return vec![];
+    }
+    let capture = re_m(&format!(concat!(
+        r"^[ \t]*({id}) = \(({id}) & 0x1F\) \* 8;\r?\n",
+        r"[ \t]*{id} = \(u16\) \(\(u32\) \(({id}) & 0xF800\) >> 8\);\r?\n",
+        r"[ \t]*({id}) = \(u16\) \(\(u32\) \(\3 & 0x7E0\) >> 3\);\r?\n",
+        r"[ \t]*{id} = [^;{{}}\r\n]+;\r?\n",
+        r"[ \t]*({id}) = \(\3 & 0x1F\) \* 8;"
+    ), id = IDENT));
+    let donor = re_m(&format!(
+        r"^[ \t]*({IDENT}) = M2C_FIELD\({IDENT}, u8 \*, 6\) \* 0x10;"
+    ));
+    let candidates: BTreeSet<_> = finditer(&donor, clean, start, end).iter()
+        .map(|hit| group(clean, hit, 1).to_vec()).collect();
+    let locals = locals_for(part);
+    let declaration = |name: &[char]| locals.iter().find(|d| {
+        d.name(part) == name && matches!(d.type_(part), ['s' | 'u', '1', '6'])
+            && enclosing_block(clean, d.start as isize, start as isize) == Some(start as isize)
+    });
+    let macro_decls = re_m(r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\\r?\n)*");
+    let macro_decls = finditer(&macro_decls, context, 0, context.len());
+    let safe_word = |name: &[char]| {
+        let word = re(&format!(r"\b{}\b", spelling(name)));
+        (!macro_decls.iter().any(|m| word.search(group(context, m, 0), 0).is_some())
+            && !macro_argument_mentions(context, part.body(), &word))
+            .then_some(word)
+    };
+    let mut children = Vec::new();
+    for hit in finditer(&capture, clean, start, end) {
+        let (lo, hi) = span(&hit, 0);
+        let Some(arm) = arm_at(arms, lo) else { continue };
+        if group(clean, &hit, 2) == group(clean, &hit, 3)
+            || source[lo..hi] != clean[lo..hi]
+        {
+            continue;
+        }
+        let first_blue = group(clean, &hit, 1);
+        let green = group(clean, &hit, 4);
+        let second_blue = group(clean, &hit, 5);
+        let read_patterns = [
+            format!(r"^[ \t]*s32 {IDENT} = \(\(s32\) \(({}) << 0x10\) >> 8\);", spelling(first_blue)),
+            format!(r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ ({})\);", spelling(green)),
+            format!(r"^[ \t]*{IDENT} = \(u16\) ({});", spelling(second_blue)),
+        ];
+        let mut old_lives = BTreeSet::new();
+        let mut active_regions = Vec::new();
+        let mut sites = Vec::new();
+        for ((role, group_index), read) in [(first_blue, 1), (green, 4), (second_blue, 5)].into_iter().zip(read_patterns) {
+            let Some(decl) = declaration(role) else { break };
+            let Some(word) = safe_word(role) else { break };
+            let refs = finditer(&word, clean, arm.0, arm.1);
+            let [write, read_ref] = refs.as_slice() else { break };
+            let spans = [span(write, 0), span(read_ref, 0)];
+            if spans[0] != span(&hit, group_index)
+                || !finditer(&re_m(&read), clean, hi, arm.1).iter().any(|r| span(r, 1) == spans[1])
+            {
+                break;
+            }
+            let Some(region) = initialized_region(clean, arm, spans[0].0, spans[1].0) else { break };
+            let Some(lifetime) = private_lifetime(
+                clean, start, end, arms, arm, role, decl.name_span.0, &spans,
+            ) else { break };
+            old_lives.extend(lifetime.arms);
+            active_regions.extend(lifetime.regions);
+            active_regions.push(region);
+            sites.push(spans);
+        }
+        if sites.len() != 3 || first_blue == green || first_blue == second_blue || green == second_blue {
+            continue;
+        }
+        for texture in &candidates {
+            let Some(decl) = declaration(texture) else { continue };
+            let Some(word) = safe_word(texture) else { continue };
+            if decl.type_(part) != cs("s16") || !finditer(&word, clean, arm.0, arm.1).is_empty() {
+                continue;
+            }
+            let Some(lifetime) = private_lifetime(
+                clean, start, end, arms, arm, texture, decl.name_span.0, &[],
+            ) else { continue };
+            let used = old_lives.union(&lifetime.arms).copied().collect();
+            let regions = [&active_regions[..], &lifetime.regions].concat();
+            if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) {
+                continue;
+            }
+            let changes: Vec<_> = sites.iter().zip([green, texture.as_slice(), first_blue])
+                .flat_map(|(pair, role)| pair.iter().map(move |&(a, b)| (a, b, role.to_vec())))
+                .collect();
+            children.push((cs(BLUE_GREEN_CYCLE), edit(source, &changes)));
+            if children.len() >= 4 {
+                return children;
+            }
+        }
+    }
+    children
+}
+
+fn reuse_idle_fog_red(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    arms: &[Scope],
+    context: &[char],
+    available: &BTreeMap<Text, usize>,
+) -> Vec<(Text, Text)> {
+    use super::integer_repair_support::{locals_for, macro_argument_mentions};
+    let clean = &part.clean;
+    let (start, end) = (part.opening, part.end);
+    if super::integer_abi::scalar(&cs("u16"), context, Some(&cs("mips")), &[]) != Some((16, false))
+        || re_m(r"^[ \t]*#[ \t]*include\b").search(context, 0).is_some()
+        || re_m(r"^[ \t]*#|\btypedef\b|\b(?:asm|__asm|__asm__)\b").search(part.body(), 0).is_some()
+    {
+        return vec![];
+    }
+    let captures = re_m(&format!(
+        r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \({IDENT} & 0xF800\) >> 8\);"
+    ));
+    let sites = finditer(&captures, clean, start, end);
+    let locals = locals_for(part);
+    let plain = |role: &[char]| locals.iter().any(|d| {
+        d.name(part) == role && d.type_(part) == cs("u16")
+            && enclosing_block(clean, d.start as isize, start as isize) == Some(start as isize)
+    });
+    let safe_word = |role: &[char]| {
+        let word = re(&format!(r"\b{}\b", spelling(role)));
+        (word.search(context, 0).is_none() && !macro_argument_mentions(context, part.body(), &word))
+            .then_some(word)
+    };
+    let mut result = Vec::new();
+    for hit in &sites {
+        let write = span(hit, 1);
+        let role = group(clean, hit, 1);
+        let Some(arm) = arm_at(arms, write.0) else { continue };
+        let Some(&decl) = available.get(role).filter(|_| plain(role)) else { continue };
+        let Some(word) = safe_word(role) else { continue };
+        let refs = finditer(&word, clean, arm.0, arm.1);
+        let [first, fog, pack] = refs.as_slice() else { continue };
+        let spans = [span(first, 0), span(fog, 0), span(pack, 0)];
+        let red = spelling(role);
+        let fog = re_m(&format!(
+            r"^[ \t]*{IDENT}\.{IDENT} = \(u8\)\(\({IDENT}\.{IDENT} \* \(\(\(s16\) ({red}) / 4\) \+ 0xC0\)\) / 256\);"
+        ));
+        let pack = re_m(&format!(
+            r"^[ \t]*{IDENT}->rg = \(s16\) \(\(\(s32\) \(({red}) << 0x10\) >> 8\) \+ {IDENT}\);"
+        ));
+        if spans[0] != write
+            || !finditer(&fog, clean, write.1, arm.1).iter().any(|r| span(r, 1) == spans[1])
+            || !finditer(&pack, clean, spans[1].1, arm.1).iter().any(|r| span(r, 1) == spans[2])
+        {
+            continue;
+        }
+        let Some(region) = initialized_region(clean, arm, write.0, spans[2].0) else { continue };
+        let Some(old) = private_lifetime(clean, start, end, arms, arm, role, decl, &spans) else { continue };
+        let donors: BTreeSet<_> = sites.iter().filter_map(|peer| {
+            let name = group(clean, peer, 1);
+            (arm_at(arms, span(peer, 0).0) != Some(arm) && plain(name)).then_some(name.to_vec())
+        }).collect();
+        for peer in donors {
+            let Some(&decl) = available.get(&peer) else { continue };
+            let Some(word) = safe_word(&peer) else { continue };
+            if !finditer(&word, clean, arm.0, arm.1).is_empty() {
+                continue;
+            }
+            let Some(life) = private_lifetime(clean, start, end, arms, arm, &peer, decl, &[]) else { continue };
+            let used = old.arms.union(&life.arms).copied().collect();
+            let regions = [&old.regions[..], &life.regions, &[region]].concat();
+            if jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) {
+                let changes = spans.map(|(a, b)| (a, b, peer.clone()));
+                result.push((cs(IDLE_FOG_RED), edit(source, &changes)));
+                if result.len() >= 8 {
+                    return result;
+                }
+            }
+        }
+    }
+    result
 }
 
 // An unused function-scope halfword can carry a complete, narrower-scope
@@ -1820,6 +2025,111 @@ break;
                 .replace("firstS = ((firstWord", "entry:\nfirstS = ((firstWord"),
         ] {
             assert!(!propose(&changed).iter().any(|(family, _)| *family == cs(HIGH_TEXTURE_PAIR)), "{changed}");
+        }
+    }
+
+    #[test]
+    fn reuses_a_red_halfword_across_an_independent_native_fog_arm() {
+        let source = r#"void draw(int mode) {
+u16 red;
+u16 peerRed;
+switch (mode) {
+case 0:
+{
+red = (u16) ((u32) (packed & 0xF800) >> 8);
+if (fog) {
+alpha.value = (u8)((alpha.value * (((s16) red / 4) + 0xC0)) / 256);
+}
+out->rg = (s16) (((s32) (red << 0x10) >> 8) + green);
+}
+break;
+case 1:
+{
+peerRed = (u16) ((u32) (other & 0xF800) >> 8);
+out->rg = (s16) peerRed;
+}
+break;
+}
+}
+"#;
+        let expected = source
+            .replace("red = (u16)", "peerRed = (u16)")
+            .replace("(s16) red / 4", "(s16) peerRed / 4")
+            .replace("(red <<", "(peerRed <<");
+        let select = |input: &str| {
+            variants(&cs(input), &cs("draw"), &cs("typedef unsigned short u16;"))
+                .into_iter().filter(|(family, _)| *family == cs(IDLE_FOG_RED))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(select(source), [(cs(IDLE_FOG_RED), cs(&expected))]);
+        for invalid in [
+            source.replace("u16 peerRed;", "volatile u16 peerRed;"),
+            source.replace("if (fog) {", "if (fog) {\nobserve(&red);"),
+            source.replace("if (fog) {", "if (fog) {\nobserve(peerRed);"),
+            source.replace("out->rg = (s16) (((s32)", "entry:\nout->rg = (s16) (((s32)")
+                .replace("case 1:\n{", "case 1:\n{\ngoto entry;"),
+        ] {
+            assert!(select(&invalid).is_empty(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn cycles_two_native_blue_values_and_the_second_green() {
+        let source = r#"void draw(int mode) {
+u16 blue0;
+s16 green1;
+s16 blue1;
+s16 texture;
+switch (mode) {
+case 0:
+{
+blue0 = (first & 0x1F) * 8;
+red = (u16) ((u32) (second & 0xF800) >> 8);
+green1 = (u16) ((u32) (second & 0x7E0) >> 3);
+third = load();
+blue1 = (second & 0x1F) * 8;
+{
+s32 high = ((s32) (blue0 << 0x10) >> 8);
+out->ba = (s16) (high + alpha);
+}
+out++;
+captured = (u16) blue1;
+out->rg = (s16) (high + green1);
+out->ba = (s16) (((s32) ((u32) captured << 0x10) >> 8) + alpha);
+}
+break;
+case 1:
+{
+texture = M2C_FIELD(projected, u8 *, 6) * 0x10;
+out->s = texture;
+}
+break;
+}
+}
+"#;
+        let expected = source
+            .replace("blue0 = (first", "green1 = (first")
+            .replace("green1 = (u16)", "texture = (u16)")
+            .replace("blue1 = (second", "blue0 = (second")
+            .replace("(blue0 <<", "(green1 <<")
+            .replace("captured = (u16) blue1", "captured = (u16) blue0")
+            .replace("high + green1", "high + texture");
+        let header = "typedef signed short s16; typedef unsigned short u16;";
+        let select = |input: &str| {
+            variants(&cs(input), &cs("draw"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(BLUE_GREEN_CYCLE))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(select(source), [(cs(BLUE_GREEN_CYCLE), cs(&expected))]);
+        for invalid in [
+            source.replace("s16 texture;", "volatile s16 texture;"),
+            source.replace("out++;", "use(blue0);\nout++;"),
+            source.replace("out++;", "use(&texture);\nout++;"),
+            source.replace("blue1 = (second", "blue1 = (third"),
+            source.replace("out++;", "first_store:\nout++;")
+                .replace("case 1:\n{", "case 1:\n{\ngoto first_store;"),
+        ] {
+            assert!(select(&invalid).is_empty(), "{invalid}");
         }
     }
 
