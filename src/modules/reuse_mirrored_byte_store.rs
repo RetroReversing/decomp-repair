@@ -12,13 +12,14 @@ const ORDER_DEFAULTS: &str = "order_local_mirrored_byte_defaults";
 const STAGE: &str = "stage_mirrored_byte_default";
 const STAGE_PEERS: &str = "stage_mirrored_byte_defaults_in_peer_arms";
 const PAIRED_PASSES: &str = "exchange_paired_vertex_alpha_sources";
+const SCALAR_FIRST_READ: &str = "read_scalar_first_alpha_mirror";
 const CHAIN_ALPHA: &str = "chain_mirrored_alpha_default";
 const WIDEN: &str = "widen_mirrored_byte_scalar";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, STAGE_PEERS, PAIRED_PASSES, CHAIN_ALPHA],
+    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, STAGE_PEERS, PAIRED_PASSES, CHAIN_ALPHA, SCALAR_FIRST_READ],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -288,6 +289,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut output = Vec::new();
     let mut by_run = Vec::new();
     let mut byte_first_reads = Vec::new();
+    let mut scalar_first_reads = Vec::new();
     let mut per_arm = Vec::new();
     let mut literal_orders = Vec::new();
     let mut scalar_orders = Vec::new();
@@ -629,8 +631,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 }
                 continue;
             }
-            if !byte_writes.is_empty()
-                && (scalar_orders.len() < 8 || byte_first_reads.len() < 8)
+            if (!byte_writes.is_empty() || !writes.is_empty())
+                && (scalar_orders.len() < 8 || byte_first_reads.len() < 8 || scalar_first_reads.len() < 8)
             {
                 let already_byte_first = |from, to| {
                     byte_writes.iter().find(|m| {
@@ -646,11 +648,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     .or_else(|| literal_pair(first, then_prefix).map(|(_, value)| value));
                 let else_value = else_byte.as_ref().map(|(_, value)| *value)
                     .or_else(|| literal_pair(second, else_prefix).map(|(_, value)| value));
-                if let (Some((left, initial)), Some((right, alternative))) =
-                    (&then_byte, &else_byte)
-                {
-                    if initial == alternative && private_mirror && plain_wide_type
-                        && byte_first_reads.len() < 8
+                let (family, children) = if then_byte.is_some() && else_byte.is_some() {
+                    (FAMILY, &mut byte_first_reads)
+                } else {
+                    (SCALAR_FIRST_READ, &mut scalar_first_reads)
+                };
+                let then_init = then_byte.or_else(|| literal_pair(first, then_prefix));
+                let else_init = else_byte.or_else(|| literal_pair(second, else_prefix));
+                if let (Some((left, initial)), Some((right, alternative))) = (then_init, else_init) {
+                    if initial == alternative && private_mirror && plain_wide_type && children.len() < 8
                     {
                         if let Some(read) = sink.search(&clean[join..end - 1], 0) {
                             let (lo, hi) = span(&read, 1);
@@ -694,8 +700,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                                 })
                             {
                                 let child = edit(source, &[(join + lo, join + hi, cs(&member))]);
-                                if !byte_first_reads.iter().any(|(_, earlier)| *earlier == child) {
-                                    byte_first_reads.push((cs(FAMILY), child));
+                                if !children.iter().any(|(_, earlier)| *earlier == child) {
+                                    children.push((cs(family), child));
                                 }
                             }
                         }
@@ -907,6 +913,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     output.extend(byte_first_reads);
+    output.extend(scalar_first_reads);
     output.extend(literal_orders.into_iter().take(8));
     output.extend(scalar_orders);
     output.extend(widened_scalars.into_iter().take(4));
@@ -1109,6 +1116,32 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn reads_a_scalar_first_mirror_after_both_packet_branches() {
+        let source = concat!(
+            "void draw(int mode) {\nu32 alpha;\nstruct { u8 low; } saved;\n",
+            "if (mode == 1) {\nalpha = 0x98;\nsaved.low = alpha;\n",
+            "if (publish()) {\ngoto render;\n}\nrender:\npublish();\n",
+            "} else {\nalpha = 0x98;\nsaved.low = alpha;\npublish();\n}\n",
+            "vertex->ba = (s16) (alpha + blue);\n",
+            "alpha = fog();\nsaved.low = alpha;\nvertex->ba = (s16) (alpha + overlay);\n}\n",
+        );
+        let types = cs("typedef unsigned char u8; typedef signed short s16; typedef unsigned int u32;");
+        let children = |code: &str| {
+            variants(&cs(code), &cs("draw"), &types).into_iter()
+                .filter(|(family, _)| *family == cs(SCALAR_FIRST_READ)).collect::<Vec<_>>()
+        };
+        let expected = source.replace("alpha + blue", "saved.low + blue");
+        assert_eq!(children(source), vec![(cs(SCALAR_FIRST_READ), cs(&expected))]);
+        for changed in [
+            source.replacen("alpha = 0x98;", "alpha = 0x97;", 1),
+            source.replace("vertex->ba = (s16) (alpha + blue);", "saved.low = fog();\nvertex->ba = (s16) (alpha + blue);"),
+            source.replace("if (mode == 1) {", "goto render;\nif (mode == 1) {"),
+        ] {
+            assert!(children(&changed).is_empty(), "{changed}");
+        }
+    }
 
     #[test]
     fn reads_a_byte_first_mirror_before_the_overlay_changes_it() {
