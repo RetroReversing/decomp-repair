@@ -12,10 +12,11 @@ use std::collections::{BTreeMap, BTreeSet};
 type Text = Vec<char>;
 type Span = (usize, usize);
 const FAMILY: &str = "reuse_projected_texture_offset_carrier";
+const OVERLAY_T: &str = "reuse_overlay_t_carrier_for_projected_base_s";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, OVERLAY_T],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["beam", "local"],
@@ -28,10 +29,13 @@ struct VertexS {
     arm: Span,
     capture: Span,
     read: Span,
+    lifetime: Span,
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "u8 *, 0) * 0x10;") || !contains(source, " + 8) = ") {
+    if !contains(source, "u8 *, 0) * 0x10;")
+        || !(contains(source, " + 8) = ") || contains(source, "u8 *, 3) * 0x10;"))
+    {
         return vec![];
     }
     let Some(part) = view(source, name) else {
@@ -95,7 +99,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
 
     let capture = re_m(&format!(
-        r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, 0\) \* 0x10;\r?$"
+        r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([03])\) \* 0x10;\r?$"
     ));
     let to_member = re_m(&format!(
         r"^[ \t]*({IDENT})->s = ({IDENT})\(({IDENT})\);\r?$"
@@ -103,6 +107,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let to_offset = re_m(&format!(
         r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\)({IDENT}) \+ 8\) = ({IDENT});\r?$"
     ));
+    let to_t = re_m(&format!(r"^[ \t]*({IDENT})->t = ({IDENT});\r?$"));
+    let overlay_gate = re_m(&format!(r"^[ \t]*if \({IDENT} != 0x60\) \{{"));
+    let signed_word = scalar(&cs("s32"), &context, Some(&cs("mips")), &[]) == Some((32, true))
+        && re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bs32\s*;")
+            .search(&context, 0)
+            .is_none()
+        && !names.contains(&cs("s32"));
     let spell = |text: &[char]| text.iter().collect::<String>();
     let word = |binding: &[char]| re(&format!(r"\b{}\b", spell(binding)));
     let hidden = |binding: &[char]| {
@@ -122,7 +133,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         };
         let from = span(head, 0).0;
         if depth_at(clean, part.opening + 1, from) != 0
-            || finditer(&bindings, clean, part.opening + 1, part.end).len() != 1
+            || (ty != "s32" && finditer(&bindings, clean, part.opening + 1, part.end).len() != 1)
             || address_taken(part.body(), binding)
             || hidden(binding)
         {
@@ -138,17 +149,39 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         };
         let mut normalized: BTreeMap<(Text, Text, Text), Vec<VertexS>> = BTreeMap::new();
         let mut offsets = BTreeSet::new();
+        let mut wide_normalized: BTreeMap<(Text, Text, Text), Vec<VertexS>> = BTreeMap::new();
+        let mut later_t: BTreeMap<(Text, Text, Text), BTreeSet<Span>> = BTreeMap::new();
         for &(start, stop) in &ranges {
+            let gates = finditer(&overlay_gate, clean, start, stop);
+            let gate = if let [only] = gates.as_slice() {
+                Some(span(only, 0).0)
+            } else {
+                None
+            };
             for hit in finditer(&capture, clean, start, stop) {
                 let binding = group(clean, &hit, 1);
                 let scratch = group(clean, &hit, 2);
                 let cap = span(&hit, 1);
                 let (from, until) = span(&hit, 0);
-                for (expression, read_group, ty) in [(&to_member, 3, "s16"), (&to_offset, 2, "u32")]
-                {
+                let offset = group(clean, &hit, 3);
+                for (expression, read_group, ty, location) in [
+                    (&to_member, 3, "s16", '0'),
+                    (&to_offset, 2, "u32", '0'),
+                    (&to_member, 3, "u32", '0'),
+                    (&to_t, 2, "s32", '3'),
+                ] {
+                    if offset != [location]
+                        || (location == '3'
+                            && (!signed_word || !gate.is_some_and(|gate| from > gate)))
+                    {
+                        continue;
+                    }
                     let Some((outer, binding_re)) = declaration(ty, binding, switch) else {
                         continue;
                     };
+                    if location == '3' && binding_re.search(&clean[start..stop], 0).is_some() {
+                        continue;
+                    }
                     let mention = word(binding);
                     let Some((flow, flow_start)) = arm_flow(&clean[start..stop], binding) else {
                         continue;
@@ -165,12 +198,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                             || source[from..until] != clean[from..until]
                             || source[out_from..out_end] != clean[out_from..out_end]
                             || finditer(&mention, clean, from, out_end).len() != 2
-                            || !confines_live_range(
-                                &flow,
-                                binding,
-                                flow_start + from - start,
-                                flow_start + out_end - start,
-                            )
+                            || (location == '0'
+                                && !confines_live_range(
+                                    &flow,
+                                    binding,
+                                    flow_start + from - start,
+                                    flow_start + out_end - start,
+                                ))
                             || !independent_arms(
                                 &part,
                                 &ranges,
@@ -182,20 +216,76 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                         {
                             continue;
                         }
-                        if read_group == 3 {
-                            normalized
-                                .entry((scratch.to_vec(), cursor.to_vec(), binding.to_vec()))
-                                .or_default()
-                                .push(VertexS {
-                                    arm: (start, stop),
-                                    capture: cap,
-                                    read,
-                                });
+                        let key = (scratch.to_vec(), cursor.to_vec(), binding.to_vec());
+                        let site = VertexS {
+                            arm: (start, stop),
+                            capture: cap,
+                            read,
+                            lifetime: (from, out_end),
+                        };
+                        if read_group == 3 && ty == "s16" {
+                            normalized.entry(key).or_default().push(site);
+                        } else if read_group == 3 {
+                            if gate.is_some_and(|gate| out_end < gate) {
+                                wide_normalized.entry(key).or_default().push(site);
+                            }
+                        } else if location == '3' {
+                            let gate = gate.expect("offset-three capture requires an overlay gate");
+                            if mention.search(&clean[start..gate], 0).is_none() {
+                                later_t.entry(key).or_default().insert((start, stop));
+                            }
                         } else {
-                            offsets.insert((scratch.to_vec(), cursor.to_vec(), binding.to_vec()));
+                            offsets.insert(key);
                         }
                     }
                 }
+            }
+        }
+        for ((scratch, cursor, binding), sites) in &wide_normalized {
+            for ((raw, destination, donor), eligible) in &later_t {
+                if raw != scratch || destination != cursor || donor == binding {
+                    continue;
+                }
+                let selected: Vec<_> = sites
+                    .iter()
+                    .filter(|site| {
+                        let (start, stop) = site.arm;
+                        if !eligible.contains(&site.arm) {
+                            return false;
+                        }
+                        let Some((flow, offset)) = arm_flow(&clean[start..stop], donor) else {
+                            return false;
+                        };
+                        confines_live_range(
+                            &flow,
+                            donor,
+                            offset + site.lifetime.0 - start,
+                            offset + site.lifetime.1 - start,
+                        )
+                    })
+                    .collect();
+                if selected.len() < 2
+                    || selected
+                        .iter()
+                        .map(|site| site.arm)
+                        .collect::<BTreeSet<_>>()
+                        .len()
+                        != selected.len()
+                {
+                    continue;
+                }
+                // The overlay T carrier is assigned anew after the base
+                // S read, and independent_arms excluded incoming live values.
+                let edits: Vec<Edit> = selected
+                    .iter()
+                    .flat_map(|site| {
+                        [
+                            (site.capture.0, site.capture.1, donor.clone()),
+                            (site.read.0, site.read.1, donor.clone()),
+                        ]
+                    })
+                    .collect();
+                result.push((cs(OVERLAY_T), edit(source, &edits)));
             }
         }
         for ((scratch, cursor, binding), sites) in &normalized {
@@ -311,5 +401,38 @@ mod tests {
             assert!(children(&code, HEADER).is_empty(), "{code}");
         }
         assert!(children(SOURCE, &format!("{HEADER}#define shared next_texture()\n")).is_empty());
+    }
+
+    #[test]
+    fn shares_the_later_overlay_t_storage_in_both_base_arms() {
+        let overlay = "out->s = narrow(original);\nif (mode != 0x60) {\n\
+            later = M2C_FIELD(temp, u8 *, 3) * 0x10;\n\
+            do {\nout->t = later;\n} while (0);\n}\n";
+        let source = SOURCE
+            .replace("s16 original;", "u32 original;\ns32 later;")
+            .replace("out->s = narrow(original);\n", overlay);
+        let expected = source
+            .replace("original = M2C_FIELD", "later = M2C_FIELD")
+            .replace("narrow(original)", "narrow(later)");
+        assert_eq!(children(&source, HEADER), [expected]);
+        for invalid in [
+            source.replacen(
+                "out->s = narrow(original);",
+                "consume(later);\nout->s = narrow(original);",
+                1,
+            ),
+            source.replacen("out->t = later;", "consume(&later);\nout->t = later;", 1),
+            source.replacen("u8 *, 3) * 0x10", "u8 *, 1) * 0x10", 1),
+            source.replacen("if (mode != 0x60) {", "if (mode != 0) {", 1),
+            source
+                .replacen(
+                    "later = M2C_FIELD(temp, u8 *, 3) * 0x10;",
+                    "goto check_t;\nlater = M2C_FIELD(temp, u8 *, 3) * 0x10;",
+                    1,
+                )
+                .replacen("out->t = later;", "check_t:\nout->t = later;", 1),
+        ] {
+            assert!(children(&invalid, HEADER).is_empty(), "{invalid}");
+        }
     }
 }
