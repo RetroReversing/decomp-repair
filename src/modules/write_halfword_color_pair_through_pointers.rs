@@ -201,6 +201,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     children
 }
 
+pub(super) const NATIVE_PAYLOAD_HELPER: &str = concat!(
+    "static __inline__ void writeSecondNativePayload(s16 *baOut, s16 *rgOut, ",
+    "u16 baHigh, u8 baLow, u16 rgHigh, u16 rgLow) {\n",
+    "*rgOut = (s16) (((s32) (rgHigh << 0x10) >> 8) + rgLow);\n",
+    "*baOut = (s16) (((s32) (baHigh << 0x10) >> 8) + baLow);\n}\n",
+);
+
 // The previously emitted helper is safe to reuse when its exact
 // implementation and the types of the two output fields are known.
 fn reuse_existing_helper(
@@ -211,12 +218,6 @@ fn reuse_existing_helper(
     context: &[char],
     macros: &BTreeSet<Text>,
 ) -> Vec<(Text, Text)> {
-    const HELPER: &str = concat!(
-        "static __inline__ void writeSecondNativePayload(s16 *baOut, s16 *rgOut, ",
-        "u16 baHigh, u8 baLow, u16 rgHigh, u16 rgLow) {\n",
-        "*rgOut = (s16) (((s32) (rgHigh << 0x10) >> 8) + rgLow);\n",
-        "*baOut = (s16) (((s32) (baHigh << 0x10) >> 8) + baLow);\n}\n",
-    );
     let helper_name = cs("writeSecondNativePayload");
     let body = function.body();
     let has_shadow = re(r"\bwriteSecondNativePayload\b")
@@ -224,7 +225,7 @@ fn reuse_existing_helper(
         .is_some()
         || !super::loaded_byte_repairs::declarators(body, &helper_name).is_empty()
         || super::loaded_byte_repairs::complex_declarator(body, &helper_name);
-    if !contains(context, HELPER)
+    if !contains(context, NATIVE_PAYLOAD_HELPER)
         || macros.contains(&helper_name)
         || has_shadow
         || re(r"\btypedef\b").search(body, 0).is_some()
