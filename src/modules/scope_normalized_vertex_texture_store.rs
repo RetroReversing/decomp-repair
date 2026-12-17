@@ -1,4 +1,4 @@
-//! Scope a normalized texture store or its contiguous texture and color writes.
+//! Give individual vertex stores or adjacent texture and color writes their own scopes.
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{contains, finditer, group, re, re_m, rstrip, span};
 use super::{cs, RustRepairMeta};
@@ -8,12 +8,13 @@ const FAMILY: &str = "scope_normalized_vertex_texture_store";
 const UNWRAP: &str = "unwrap_normalized_vertex_texture_store";
 const UNWRAP_PAYLOAD: &str = "unwrap_overlay_payload_stores";
 const SCOPE_SCALAR_PAIR: &str = "scope_adjacent_vertex_texture_halfwords";
+const SCOPE_DEPTH: &str = "scope_vertex_depth_before_texture";
 const SIMPLIFY: &str = "simplify_shift_texture_normalizer";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SIMPLIFY, UNWRAP, UNWRAP_PAYLOAD, SCOPE_SCALAR_PAIR],
+    families: &[FAMILY, SIMPLIFY, UNWRAP, UNWRAP_PAYLOAD, SCOPE_SCALAR_PAIR, SCOPE_DEPTH],
     needs: &["source", "name", "header"],
     order: 110,
     lanes: &["local", "beam"],
@@ -207,6 +208,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ),
         id = IDENT,
     ));
+    let depth_scope_safe = re_m(r"\b(?:__LINE__|__COUNTER__)\b|^[ \t]*#[ \t]*(?:include|undef)\b|##")
+        .search(&context, 0).is_none()
+        && re_m(r"\b(?:__LINE__|__COUNTER__)\b|^[ \t]*#")
+            .search(function.body(), 0).is_none();
     let mut extra = 0;
     for hit in finditer(&scalar_pair, clean, function.opening + 1, function.end) {
         let (lo, hi) = span(&hit, 0);
@@ -230,6 +235,19 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ]
         .concat();
         children.push((cs(SCOPE_SCALAR_PAIR), edit(source, &[(start, end, replacement)])));
+        if depth_scope_safe {
+            // Keep the negated depth store in source order, independently of the
+            // following S/T pair. The one-shot scope changes its scheduling.
+            let depth_end = start - 1 - usize::from(source[start - 2] == '\r');
+            let depth_newline = &source[depth_end..start];
+            let depth = &source[lo..depth_end];
+            let indent_len = depth.iter().take_while(|&&ch| ch == ' ' || ch == '\t').count();
+            let indent = &depth[..indent_len];
+            let replacement = [
+                indent, &cs("do {"), depth_newline, depth, depth_newline, indent, &cs("} while (0);"),
+            ].concat();
+            children.push((cs(SCOPE_DEPTH), edit(source, &[(lo, depth_end, replacement)])));
+        }
         extra += 1;
         if extra == 8 {
             break;
@@ -365,6 +383,39 @@ out->rg = (s16) (green + high);
         assert!(select(input, "#define t get_t()").is_empty());
         assert!(select(&input.replace("out + 10", "other + 10"), "").is_empty());
         assert!(select(&input.replace("= t;", "= t();"), "").is_empty());
+    }
+
+    #[test]
+    fn scopes_only_the_negated_depth_before_scalar_texture_stores() {
+        let input = concat!(
+            "void draw(void) {\n",
+            "  out->z = (s16) -(s16) (u16) in->z;\n",
+            "  *(s16 *)((u8 *)out + 8) = s;\n",
+            "  *(s16 *)((u8 *)out + 10) = t;\n",
+            "  out->rg = (s16) packed;\n",
+            "}\n",
+        );
+        let select = |source: &str, header: &str| {
+            variants(&cs(source), &cs("draw"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(SCOPE_DEPTH))
+                .collect::<Vec<_>>()
+        };
+        let expected = input.replace(
+            "  out->z = (s16) -(s16) (u16) in->z;",
+            "  do {\n  out->z = (s16) -(s16) (u16) in->z;\n  } while (0);",
+        );
+        assert_eq!(select(input, ""), [(cs(SCOPE_DEPTH), cs(&expected))]);
+        let crlf = |s: &str| s.replace('\n', "\r\n");
+        assert_eq!(select(&crlf(input), ""), [(cs(SCOPE_DEPTH), cs(&crlf(&expected)))]);
+        let mixed_endings = input.replace("= s;\n", "= s;\r\n");
+        let mixed_expected = expected.replace("= s;\n", "= s;\r\n");
+        assert_eq!(select(&mixed_endings, ""), [(cs(SCOPE_DEPTH), cs(&mixed_expected))]);
+        assert!(select(&expected, "").is_empty());
+        assert!(select(input, "#define in next_vertex()").is_empty());
+        assert!(select(input, "#define packed __LINE__").is_empty());
+        assert!(select(input, "#include \"layout.h\"").is_empty());
+        assert!(select(&input.replace("out + 10", "other + 10"), "").is_empty());
+        assert!(select(&input.replace("packed;", "__LINE__;"), "").is_empty());
     }
 
     #[test]
