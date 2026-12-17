@@ -23,13 +23,14 @@ const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
 const IDLE_FOG_RED: &str = "reuse_idle_native_fog_red";
 const PACKED_BLUE_GREEN_CYCLE: &str = "cycle_native_packed_blue_green_stack_carriers";
 const BLUE_GREEN_CYCLE: &str = "cycle_native_blue_green_stack_carriers";
+const TAIL_GREEN: &str = "reuse_idle_halfword_for_native_tail_green";
 const IDLE_QUAD_RED: &str = "reuse_idle_halfword_for_quad_red";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -417,6 +418,99 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     if contains(body, " / 4) + 0xC0") {
         children.extend(reuse_idle_fog_red(source, &function, &arms, &context, &available));
+    }
+    if compatible_green_types {
+        children.extend(reuse_native_tail_green(source, &function, &context, &arms, &decodes, &available));
+    }
+    children
+}
+
+// A verified inline tail accepts green by value. An idle unsigned
+// halfword already used for green in a sibling arm can hold that input.
+fn reuse_native_tail_green(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    context: &[char],
+    arms: &[Scope],
+    decodes: &[Decode],
+    available: &BTreeMap<Text, usize>,
+) -> Vec<(Text, Text)> {
+    use super::integer_repair_support::macro_argument_mentions;
+    let signature = re_m(&format!(
+        concat!(
+            r"^[ \t]*static[ \t]+(?:inline|__inline__)[ \t]+void[ \t]+({id})\({id}\s*\*\s*{id},\s*",
+            r"s16\s+{id},\s*s16\s+{id},\s*u16\s+{id},\s*u16\s+{id},\s*",
+            r"u16\s+{id},\s*u8\s+{id},\s*s16\s+{id}\)\s*\{{"
+        ),
+        id = IDENT,
+    ));
+    let definitions = re_m(r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\\r?\n)*");
+    let definitions = definitions.find_all(context);
+    let macro_safe = |word: &crate::pyre::Regex| {
+        !definitions.iter().any(|def| word.search(group(context, def, 0), 0).is_some())
+            && !macro_argument_mentions(context, part.body(), word)
+    };
+    let independent = |name: &[char], word: &crate::pyre::Regex| {
+        !address_taken(part.body(), name)
+            && super::loaded_byte_repairs::declarators(part.body(), name).len() == 1
+            && macro_safe(word)
+    };
+    let clean = &part.clean;
+    let (start, end) = (part.opening, part.end);
+    let mut children = Vec::new();
+    for helper in signature.find_all(context) {
+        let name = spelling(group(context, &helper, 1));
+        if !macro_safe(&re(&format!(r"\b{name}\b"))) {
+            continue;
+        }
+        let tail = re_m(&format!(
+            r"^[ \t]*{name}\(({id}), {id}, {id}, {id}, ({id}), {id}, {id}(?:\.{id})?, \(s16\) {id}\);\r?\n[ \t]*\1\+\+;",
+            id = IDENT,
+        ));
+        for hit in finditer(&tail, clean, start, end) {
+            let (lo, hi) = span(&hit, 0);
+            let read = span(&hit, 2);
+            let role = group(clean, &hit, 2);
+            let Some(arm) = arm_at(arms, lo) else { continue };
+            let Some(&decl) = available.get(role) else { continue };
+            let Some(decode) = decodes.iter().find(|decode| {
+                !decode.red && decode.role == role && decode.arm == arm && decode.write.1 < read.0
+            }) else { continue };
+            let word = re(&format!(r"\b{}\b", spelling(role)));
+            let mentions: Vec<_> = finditer(&word, clean, arm.0, arm.1).iter()
+                .map(|hit| span(hit, 0)).collect();
+            if source[lo..hi] != clean[lo..hi] || mentions != [decode.write, read]
+                || !independent(role, &word)
+            {
+                continue;
+            }
+            let Some(region) = initialized_region(clean, arm, decode.write.0, read.0) else { continue };
+            let Some(old) = private_lifetime(
+                clean, start, end, arms, arm, role, decl, &[decode.write, read],
+            ) else { continue };
+            let peers: BTreeSet<_> = decodes.iter().filter(|peer| !peer.red && peer.arm != arm)
+                .map(|peer| peer.role.as_slice()).collect();
+            for peer in peers {
+                let Some(&peer_decl) = available.get(peer) else { continue };
+                let word = re(&format!(r"\b{}\b", spelling(peer)));
+                if word.search(&clean[arm.0..arm.1], 0).is_some() || !independent(peer, &word) {
+                    continue;
+                }
+                let Some(idle) = private_lifetime(clean, start, end, arms, arm, peer, peer_decl, &[])
+                    else { continue };
+                let relevant = old.arms.union(&idle.arms).copied().collect();
+                let regions = [&[region], old.regions.as_slice(), idle.regions.as_slice()].concat();
+                if !jumps_stay_in_arm(clean, start, end, arms, &relevant, arm, &regions) {
+                    continue;
+                }
+                let (from, to) = decode.write;
+                let edits = [(from, to, peer.to_vec()), (read.0, read.1, peer.to_vec())];
+                children.push((cs(TAIL_GREEN), edit(source, &edits)));
+                if children.len() == 8 {
+                    return children;
+                }
+            }
+        }
     }
     children
 }
@@ -2086,6 +2180,50 @@ break;
             source.replace("if (fog) {", "if (fog) {\nobserve(peerRed);"),
             source.replace("out->rg = (s16) (((s32)", "entry:\nout->rg = (s16) (((s32)")
                 .replace("case 1:\n{", "case 1:\n{\ngoto entry;"),
+        ] {
+            assert!(select(&invalid).is_empty(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn reuses_an_idle_green_halfword_for_an_inline_tail_argument() {
+        let src = r#"static __inline__ void tail(Vertex *out, s16 s, s16 t, u16 r, u16 g, u16 b, u8 a, s16 z) {
+out->rg = g;
+}
+void draw(int mode) {
+u16 tailGreen;
+u16 sharedGreen;
+switch (mode) {
+case 0:
+{
+tailGreen = (u16) ((u32) (color & 0x7E0) >> 3);
+tail(out, s, t, red, tailGreen, blue, alpha, (s16) depth);
+out++;
+}
+break;
+case 1:
+{
+sharedGreen = (u16) ((u32) (peer & 0x7E0) >> 3);
+out->rg = (s16) (red + sharedGreen);
+}
+break;
+}
+}
+"#;
+        let expected = src.replace("tailGreen =", "sharedGreen =")
+            .replace("red, tailGreen, blue", "red, sharedGreen, blue");
+        let header = "typedef signed short s16; typedef unsigned short u16; typedef unsigned int u32;";
+        let select = |input: &str| {
+            variants(&cs(input), &cs("draw"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(TAIL_GREEN))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(select(src), [(cs(TAIL_GREEN), cs(&expected))]);
+        for invalid in [
+            src.replace("u16 g,", "u16 *g,"),
+            src.replace("out++;", "other++;"),
+            src.replace("out++;", "out++;\nescape(&tailGreen);"),
+            src.replace("tail(out,","use(sharedGreen);\ntail(out,"),
         ] {
             assert!(select(&invalid).is_empty(), "{invalid}");
         }
