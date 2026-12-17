@@ -293,8 +293,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .iter()
             .all(|hit| !macro_named(&spell(group(fragment, hit, 0))))
     };
-    let private_value = |id: &str, before: usize, allow_depth_reads: bool| {
-        let body = function.body();
+    let private_value_in = |id: &str, before: usize, allow_depth_reads: bool, body: &[char]| {
         let declaration = re_m(&format!(r"^[ \t]*[su](?:16|32)[ \t]+{id};"));
         let visible = finditer(&declaration, clean, function.opening + 1, before).iter().any(|hit| {
             let at = span(hit, 0).0;
@@ -332,6 +331,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }));
         }
         !super::loaded_byte_repairs::complex_declarator(&edit(body, &remove), &cs(id))
+    };
+    let private_value = |id: &str, before: usize, allow_depth_reads: bool| {
+        private_value_in(id, before, allow_depth_reads, function.body())
     };
     let private_coordinate = |id: &str, before: usize| private_value(id, before, false);
 
@@ -763,6 +765,72 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     .take(2)
                     .map(|site| (cs(COLOR_ORDER), edit(source, std::slice::from_ref(site)))),
             );
+        }
+    }
+    let inline_colors = re_m(&format!(
+        concat!(
+            r"^(?P<blue>[ \t]*(?P<out>{id})->ba = \(s16\) \(\(\(s32\) \((?P<b>{id}) << 0x10\) >> 8\)",
+            r" \+ (?P<a>{id})\.(?P<member>{id})\);\r?\n)",
+            r"(?P<red>[ \t]*(?P=out)->rg = \(s16\) \((?P<g>{id}) \+ \(\(s32\) \((?P<r>{id}) << 0x10\) >> 8\)\);\r?\n)"
+        ),
+        id = IDENT,
+    ));
+    if !re_m(r"^[ \t]*#[ \t]*include\b").search(&context, 0).is_some()
+        && !re(r"\btypedef\b").search(function.body(), 0).is_some()
+    {
+        let hits = finditer(&inline_colors, clean, function.opening + 1, function.end);
+        let scalar_body = (!hits.is_empty()).then(|| {
+            // These pointer arguments distinguish a call from any C declarator.
+            // Leave the original body intact for the escape and macro checks.
+            let payload_call = re_m(&format!(
+                r"^[ \t]*{IDENT}\(&{IDENT}->ba, &{IDENT}->rg, [^;{{}}\r\n]+\);"
+            ));
+            let body = function.body();
+            let calls = finditer(&payload_call, body, 0, body.len()).iter().map(|call| {
+                let (lo, hi) = span(call, 0);
+                (lo, hi, vec![' '; hi - lo])
+            }).collect::<Vec<_>>();
+            edit(body, &calls)
+        });
+        for hit in hits.into_iter().take(12) {
+            let (start, end) = span(&hit, 0);
+            let output = spell(group(clean, &hit, 2));
+            if source[start..end] != clean[start..end]
+                || !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+                || !known_output(&output) || !unmapped(&clean[start..end])
+                || re(&format!(r"(?&)\s*{output}\b(?!\s*->)")).search(function.body(), 0).is_some()
+            {
+                continue;
+            }
+            let ordinary_local = |index| {
+                let id = spell(group(clean, &hit, index));
+                !super::integer_repair_support::macro_argument_mentions(
+                    &context, function.body(), &re(&format!(r"\b{id}\b")),
+                ) && !address_taken(function.body(), &cs(&id))
+                    && scalar_body.as_ref().is_some_and(|body| private_value_in(&id, start, false, body))
+            };
+            if ![3, 7, 8].into_iter().all(ordinary_local) {
+                continue;
+            }
+            let alpha = group(clean, &hit, 4);
+            let member = spell(group(clean, &hit, 5));
+            let name = spell(alpha);
+            let decl = re_m(&format!(r"^[ \t]*struct\s*\{{\s*u8\s+{member}\s*;\s*\}}\s*{name}\s*;$"));
+            let declarations = finditer(&decl, clean, function.opening + 1, start);
+            let [declaration] = declarations.as_slice() else { continue };
+            let at = span(declaration, 0).0;
+            if super::c_scan::enclosing_block(clean, at as isize, function.opening as isize - 1)
+                != Some(function.opening as isize)
+                || volatile(&name) || address_taken(function.body(), alpha)
+                || super::loaded_byte_repairs::complex_declarator(function.body(), alpha)
+                || super::integer_repair_support::macro_argument_mentions(
+                    &context, function.body(), &re(&format!(r"\b{name}\b")),
+                )
+            {
+                continue;
+            }
+            let replacement = [group(clean, &hit, 6), group(clean, &hit, 1)].concat();
+            result.push((cs(COLOR_ORDER), edit(source, &[(start, end, replacement)])));
         }
     }
     // Keep the input read in its original place and publish the independent
@@ -1564,6 +1632,34 @@ mod tests {
         );
         assert!(colors(&ordered.replace("u16 red;", "volatile u16 red;")).is_empty());
         assert!(colors(&ordered.replace("s16 u;", "s16 u;\nescape(&opacity);")).is_empty());
+    }
+
+    #[test]
+    fn reverses_adjacent_inline_color_stores_with_private_inputs() {
+        let seed = source().replace(
+            "s16 u;",
+            "s16 u;\nu16 red;\nu16 blue;\nu16 green;\nstruct { u8 value; } opacity;",
+        );
+        let ba = "out->ba = (s16) (((s32) (blue << 0x10) >> 8) + opacity.value);\n";
+        let rg = "out->rg = (s16) (green + ((s32) (red << 0x10) >> 8));\n";
+        let old = format!("{ba}{rg}");
+        let initial = seed.replacen("out->rg = rg;\nout->ba = ba;\n", &old, 1);
+        let expected = initial.replace(&old, &format!("{rg}{ba}"));
+        let colors = |text: &str, header: &str| {
+            variants(&cs(text), &cs("draw"), &cs(header)).into_iter()
+                .filter(|(family, _)| family == &cs(COLOR_ORDER)).collect::<Vec<_>>()
+        };
+        assert_eq!(colors(&initial, ""), [(cs(COLOR_ORDER), cs(&expected))]);
+        for invalid in [
+            initial.replace("u16 blue;", "volatile u16 blue;"),
+            initial.replace("u16 green;", "u16 green;\nescape(&green);"),
+            initial.replace("struct { u8 value; }", "struct { u16 value; }"),
+            initial.replace(ba, &format!("if (ready())\n{ba}")),
+            initial.replace("opacity.value", "opacity.value + read_alpha()"),
+        ] {
+            assert!(colors(&invalid, "").is_empty(), "{invalid}");
+        }
+        assert!(colors(&initial, "#define red changed\n").is_empty());
     }
 
     #[test]
