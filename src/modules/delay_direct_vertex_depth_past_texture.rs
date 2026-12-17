@@ -13,6 +13,7 @@ const TEXTURE_ORDER: &str = "reverse_adjacent_vertex_texture_stores";
 const COLOR_ORDER: &str = "reverse_adjacent_vertex_color_stores";
 const DEPTH_AFTER_COLOR: &str = "delay_staged_vertex_depth_past_color";
 const COLOR_BEFORE_TEXTURE: &str = "advance_vertex_blue_alpha_past_texture";
+const TEXTURE_BEFORE_RG: &str = "advance_native_t_before_rg";
 const TEXTURE_BEFORE_DEFERRED_COLOR: &str = "advance_vertex_t_before_deferred_color";
 const NEGATE_RESTORE_AT_STORE: &str = "publish_and_restore_staged_vertex_depth";
 const NEGATE_AT_STORE: &str = "negate_staged_vertex_depth_at_store";
@@ -26,7 +27,7 @@ struct Site {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, DEPTH_AFTER_COLOR, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH, NEGATE_AT_STORE, NEGATE_RESTORE_AT_STORE, RAW_DEPTH_AROUND_TEXTURE],
+    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, DEPTH_AFTER_COLOR, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, TEXTURE_BEFORE_RG, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH, NEGATE_AT_STORE, NEGATE_RESTORE_AT_STORE, RAW_DEPTH_AROUND_TEXTURE],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -1094,44 +1095,43 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let output_scalar_types = scalar(&cs("s16"), &context, Some(&arch), &[]) == Some((16, true))
         && scalar(&cs("u16"), &context, Some(&arch), &[]) == Some((16, false))
         && scalar(&cs("s32"), &context, Some(&arch), &[]) == Some((32, true));
+    let local_scalar = |name: &[char], start: usize| {
+        let id = spell(name);
+        let plain = re_m(&format!(r"^[ \t]*([su](?:8|16|32))[ \t]+{id};[ \t]*$"));
+        let known = finditer(&plain, clean, function.opening + 1, function.end);
+        let body = function.body();
+        let depth_read = re(&format!(r"\(s16\)[ \t]*\({id}\)(?=[ \t]*;)"));
+        // These casts and already verified helper calls use the
+        // name as an operand, including when it is parenthesized.
+        let without_operand_reads: Vec<Edit> = std::iter::once(depth_read)
+            .chain(narrows.iter().map(|helper| re(&format!(r"\b{helper}\({id}\)"))))
+            .flat_map(|pattern| {
+                finditer(&pattern, body, 0, body.len()).iter().map(|hit| {
+                    let (lo, hi) = span(hit, 0);
+                    (lo, hi, vec![' '; hi - lo])
+                }).collect::<Vec<_>>()
+            }).collect();
+        let declarations_body = edit(body, &without_operand_reads);
+        !known.is_empty()
+            && known.iter().all(|decl| scalar(group(clean, decl, 1), &context, Some(&arch), &[]).is_some())
+            && known.len() == super::loaded_byte_repairs::declarators(&declarations_body, name).len()
+            && !super::loaded_byte_repairs::complex_declarator(&declarations_body, name)
+            && !volatile(&id)
+            && !address_taken(function.body(), name)
+            && !re(&format!(r"\b{id}\b")).search(parameter_list, 0).is_some()
+            && known.iter().filter(|decl| {
+                let at = span(decl, 0).0;
+                at < start
+                    && super::c_scan::enclosing_block(clean, at as isize, function.opening as isize - 1)
+                        .and_then(|block| super::pattern_repairs::close(clean, block as usize, '{', '}'))
+                        .is_some_and(|end| start < end)
+            }).count() == 1
+    };
     for hit in finditer(&deferred_color, clean, function.opening + 1, function.end)
         .into_iter()
         .filter(|hit| {
             let (start, end) = span(hit, 0);
             let output = spell(group(clean, hit, 4));
-            let local_scalar = |slot| {
-                let name = group(clean, hit, slot);
-                let id = spell(name);
-                let plain = re_m(&format!(r"^[ \t]*([su](?:8|16|32))[ \t]+{id};[ \t]*$"));
-                let known = finditer(&plain, clean, function.opening + 1, function.end);
-                let body = function.body();
-                let depth_read = re(&format!(r"\(s16\)[ \t]*\({id}\)(?=[ \t]*;)"));
-                // These casts and already verified helper calls use the
-                // name as an operand, including when it is parenthesized.
-                let without_operand_reads: Vec<Edit> = std::iter::once(depth_read)
-                    .chain(narrows.iter().map(|helper| re(&format!(r"\b{helper}\({id}\)"))))
-                    .flat_map(|pattern| {
-                        finditer(&pattern, body, 0, body.len()).iter().map(|hit| {
-                            let (lo, hi) = span(hit, 0);
-                            (lo, hi, vec![' '; hi - lo])
-                        }).collect::<Vec<_>>()
-                    }).collect();
-                let declarations_body = edit(body, &without_operand_reads);
-                !known.is_empty()
-                    && known.iter().all(|decl| scalar(group(clean, decl, 1), &context, Some(&arch), &[]).is_some())
-                    && known.len() == super::loaded_byte_repairs::declarators(&declarations_body, name).len()
-                    && !super::loaded_byte_repairs::complex_declarator(&declarations_body, name)
-                    && !volatile(&id)
-                    && !address_taken(function.body(), name)
-                    && !re(&format!(r"\b{id}\b")).search(parameter_list, 0).is_some()
-                    && known.iter().filter(|decl| {
-                        let at = span(decl, 0).0;
-                        at < start
-                            && super::c_scan::enclosing_block(clean, at as isize, function.opening as isize - 1)
-                                .and_then(|block| super::pattern_repairs::close(clean, block as usize, '{', '}'))
-                                .is_some_and(|end| start < end)
-                    }).count() == 1
-            };
             output_scalar_types
                 && source[start..end] == clean[start..end]
                 && matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
@@ -1140,7 +1140,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 && !volatile(&output)
                 && !shadows_pointer(&output)
                 && !re(&format!(r"\b{output}\b")).search(parameter_list, 0).is_some()
-                && [3, 5, 6, 8].into_iter().all(local_scalar)
+                && [3, 5, 6, 8].into_iter().all(|slot| local_scalar(group(clean, hit, slot), start))
         })
         .take(12)
     {
@@ -1148,6 +1148,49 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let (_, end) = span(&hit, 7);
         let ordered = source[middle..end].iter().chain(&source[start..middle]).copied().collect();
         result.push((cs(TEXTURE_BEFORE_DEFERRED_COLOR), edit(source, &[(start, end, ordered)])));
+    }
+    // A captured native T can precede the independent red/green
+    // calculation while keeping both color writes and the later Z.
+    let native_t_after_rg = re_m(&format!(
+        concat!(
+            r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\)({id}) \+ 8\) = \(s16\) ({id});\r?\n",
+            r"([ \t]*\{{\r?\n",
+            r"[ \t]*s32 ({id}) = \(\(s32\) \(\(u32\)[ \t]*({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*\1->rg = \(s16\) \(\4 \+ ({id})\);\r?\n[ \t]*\}}\r?\n)",
+            r"([ \t]*\1->t = \(s16\) ({id});\r?\n)",
+            r"[ \t]*\{{\r?\n",
+            r"[ \t]*s32 ({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*\1->ba = \(s16\) \(\9 \+ \(({id}) & 0xFF\)\);\r?\n[ \t]*\}}\r?\n",
+            r"[ \t]*\1->z = \(s16\) \(({id})\);\r?\n[ \t]*\1\+\+;",
+        ),
+        id = IDENT,
+    ));
+    if output_scalar_types
+        && scalar(&cs("u8"), &context, Some(&arch), &[]) == Some((8, false))
+        && scalar(&cs("u32"), &context, Some(&arch), &[]) == Some((32, false))
+    {
+        for hit in finditer(&native_t_after_rg, clean, function.opening + 1, function.end)
+            .into_iter()
+            .filter(|hit| {
+                let (start, end) = span(hit, 0);
+                let output = spell(group(clean, hit, 1));
+                source[start..end] == clean[start..end]
+                    && matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+                    && unmapped(&clean[start..end])
+                    && external_type(&output).is_some_and(|kind| output_layout(&kind) && !macro_named(&kind))
+                    && !volatile(&output)
+                    && !shadows_pointer(&output)
+                    && !re(&format!(r"\b{output}\b")).search(parameter_list, 0).is_some()
+                    && [2, 5, 6, 8, 10, 11, 12].into_iter()
+                        .all(|slot| local_scalar(group(clean, hit, slot), start))
+            })
+            .take(12)
+        {
+            let (start, middle) = span(&hit, 3);
+            let (_, end) = span(&hit, 7);
+            let ordered = source[middle..end].iter().chain(&source[start..middle]).copied().collect();
+            result.push((cs(TEXTURE_BEFORE_RG), edit(source, &[(start, end, ordered)])));
+        }
     }
     result
 }
@@ -1168,6 +1211,41 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn advances_t_between_the_s_store_and_red_green_block() {
+        let types = concat!(
+            "typedef unsigned char u8; typedef unsigned short u16;\n",
+            "typedef short s16; typedef int s32; typedef unsigned int u32;\n",
+            "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Vertex;\n",
+            "extern Vertex *out;\n",
+        );
+        let rg = "{\ns32 high = ((s32) ((u32)red << 0x10) >> 8);\nout->rg = (s16) (high + green);\n}\n";
+        let t = "out->t = (s16) texT;\n";
+        let source = format!(
+            concat!("{types}void draw(void) {{\ns16 texS;\nu16 texT;\nu16 red;\nu16 green;\n",
+                "u16 blue;\nu8 alpha;\ns32 depth;\ntexS = 1;\ntexT = 2;\nred = 3;\ngreen = 4;\n",
+                "blue = 5;\nalpha = 6;\ndepth = 7;\n*(s16 *)((u8 *)out + 8) = (s16) texS;\n{rg}{t}",
+                "{{\ns32 high = ((s32) (blue << 0x10) >> 8);\nout->ba = (s16) (high + (alpha & 0xFF));\n}}\n",
+                "out->z = (s16) (depth);\nout++;\n}}\n"),
+            types = types, rg = rg, t = t,
+        );
+        let expected = source.replace(&format!("{rg}{t}"), &format!("{t}{rg}"));
+        let propose = |input: &str| variants(&cs(input), &cs("draw"), &[])
+            .into_iter().filter_map(|(family, child)| (family == cs(TEXTURE_BEFORE_RG)).then_some(child))
+            .collect::<Vec<_>>();
+        assert_eq!(propose(&source), [cs(&expected)]);
+        for (before, after) in [
+            ("u16 texT;", "volatile u16 texT;"),
+            ("u16 red;", "u16 red;\nVertex *out;"),
+            ("texT = 2;", "texT = 2;\nescape(&texT);"),
+            ("high + green", "high + get_green()"),
+            ("+ 8) = (s16) texS;", "+ 10) = (s16) texS;"),
+            ("unsigned char u8", "unsigned int u8"),
+        ] {
+            assert!(propose(&source.replace(before, after)).is_empty(), "{after}");
+        }
+    }
 
     #[test]
     fn stages_the_raw_screen_depth_before_scalar_texture_stores() {
