@@ -21,6 +21,7 @@ const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
 const GREEN_BLUE: &str = "exchange_native_green_blue_carriers";
 const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
 const IDLE_FOG_RED: &str = "reuse_idle_native_fog_red";
+const PACKED_BLUE_GREEN_CYCLE: &str = "cycle_native_packed_blue_green_stack_carriers";
 const BLUE_GREEN_CYCLE: &str = "cycle_native_blue_green_stack_carriers";
 const IDLE_QUAD_RED: &str = "reuse_idle_halfword_for_quad_red";
 type Text = Vec<char>;
@@ -28,7 +29,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, IDLE_FOG_RED],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -469,6 +470,7 @@ fn cycle_native_blue_green(
             .then_some(word)
     };
     let mut children = Vec::new();
+    let mut packed_children = Vec::new();
     for hit in finditer(&capture, clean, start, end) {
         let (lo, hi) = span(&hit, 0);
         let Some(arm) = arm_at(arms, lo) else { continue };
@@ -488,21 +490,31 @@ fn cycle_native_blue_green(
         let mut old_lives = BTreeSet::new();
         let mut active_regions = Vec::new();
         let mut sites = Vec::new();
+        let mut family = BLUE_GREEN_CYCLE;
         for ((role, group_index), read) in [(first_blue, 1), (green, 4), (second_blue, 5)].into_iter().zip(read_patterns) {
             let Some(decl) = declaration(role) else { break };
             let Some(word) = safe_word(role) else { break };
             let refs = finditer(&word, clean, arm.0, arm.1);
             let [write, read_ref] = refs.as_slice() else { break };
             let spans = [span(write, 0), span(read_ref, 0)];
-            if spans[0] != span(&hit, group_index)
-                || !finditer(&re_m(&read), clean, hi, arm.1).iter().any(|r| span(r, 1) == spans[1])
-            {
+            let reads_role = |pattern: &str| {
+                finditer(&re_m(pattern), clean, hi, arm.1)
+                    .iter().any(|r| span(r, 1) == spans[1])
+            };
+            let packed_read = group_index == 5 && reads_role(&format!(
+                r"^[ \t]*{IDENT} = \(\(s32\) \(({}) << 0x10\) >> 8\);",
+                spelling(second_blue),
+            ));
+            if spans[0] != span(&hit, group_index) || !(packed_read || reads_role(&read)) {
                 break;
             }
             let Some(region) = initialized_region(clean, arm, spans[0].0, spans[1].0) else { break };
             let Some(lifetime) = private_lifetime(
                 clean, start, end, arms, arm, role, decl.name_span.0, &spans,
             ) else { break };
+            if packed_read {
+                family = PACKED_BLUE_GREEN_CYCLE;
+            }
             old_lives.extend(lifetime.arms);
             active_regions.extend(lifetime.regions);
             active_regions.push(region);
@@ -511,7 +523,15 @@ fn cycle_native_blue_green(
         if sites.len() != 3 || first_blue == green || first_blue == second_blue || green == second_blue {
             continue;
         }
+        let output = if family == PACKED_BLUE_GREEN_CYCLE {
+            &mut packed_children
+        } else {
+            &mut children
+        };
         for texture in &candidates {
+            if output.len() == 4 {
+                break;
+            }
             let Some(decl) = declaration(texture) else { continue };
             let Some(word) = safe_word(texture) else { continue };
             if decl.type_(part) != cs("s16") || !finditer(&word, clean, arm.0, arm.1).is_empty() {
@@ -528,12 +548,10 @@ fn cycle_native_blue_green(
             let changes: Vec<_> = sites.iter().zip([green, texture.as_slice(), first_blue])
                 .flat_map(|(pair, role)| pair.iter().map(move |&(a, b)| (a, b, role.to_vec())))
                 .collect();
-            children.push((cs(BLUE_GREEN_CYCLE), edit(source, &changes)));
-            if children.len() >= 4 {
-                return children;
-            }
+            output.push((cs(family), edit(source, &changes)));
         }
     }
+    children.extend(packed_children);
     children
 }
 
@@ -2121,6 +2139,19 @@ break;
                 .collect::<Vec<_>>()
         };
         assert_eq!(select(source), [(cs(BLUE_GREEN_CYCLE), cs(&expected))]);
+        let pack_at_capture = |input: &str, blue: &str| {
+            input
+                .replace(&format!("captured = (u16) {blue}"), &format!("captured = ((s32) ({blue} << 0x10) >> 8)"))
+                .replace("(((s32) ((u32) captured << 0x10) >> 8) + alpha)", "(captured + alpha)")
+        };
+        let packed = pack_at_capture(source, "blue1");
+        let matching = |input: &str| {
+            variants(&cs(input), &cs("draw"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(PACKED_BLUE_GREEN_CYCLE))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(matching(&packed), [(cs(PACKED_BLUE_GREEN_CYCLE), cs(&pack_at_capture(&expected, "blue0")))]);
+        assert!(matching(&packed.replace("out++;", "use(&blue1);\nout++;")).is_empty());
         for invalid in [
             source.replace("s16 texture;", "volatile s16 texture;"),
             source.replace("out++;", "use(blue0);\nout++;"),
