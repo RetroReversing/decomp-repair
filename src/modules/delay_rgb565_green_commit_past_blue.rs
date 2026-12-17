@@ -1,5 +1,5 @@
 //! Schedule the commit of a staged RGB565 green channel around the blue decode.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::integer_abi::scalar;
 use super::integer_repair_support::{
@@ -9,7 +9,7 @@ use super::narrow_projected_base_shade::{arm_flow, independent_arms};
 use super::paired_case_shade_lifetimes::arms;
 use super::reuse_disjoint_color_scalar::{arm_at, switch_arms};
 use super::narrow_store_repairs::declared;
-use super::pattern_repairs::{close, contains, finditer, group, re, re_m, rstrip, span};
+use super::pattern_repairs::{close, contains, finditer, group, re, re_m, rstrip, span, Edit};
 use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
@@ -17,10 +17,15 @@ const ADVANCE_GREEN: &str = "advance_rgb565_green_before_blue_copy";
 const DEFER_GREEN: &str = "defer_staged_rgb565_green_commit";
 const FAMILY: &str = "delay_rgb565_green_commit_past_blue";
 const FUSE_GREEN: &str = "fuse_staged_rgb565_green_at_decode";
+const FUSE_BEFORE_BLUE_MASK: &str = "fuse_rgb565_green_before_in_place_blue";
+const FUSE_REPEATED_BEFORE_BLUE_MASK: &str = "fuse_repeated_rgb565_green_before_in_place_blue";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, ADVANCE_GREEN, DEFER_GREEN, FUSE_GREEN],
+    families: &[
+        FAMILY, ADVANCE_GREEN, DEFER_GREEN, FUSE_GREEN,
+        FUSE_BEFORE_BLUE_MASK, FUSE_REPEATED_BEFORE_BLUE_MASK,
+    ],
     needs: &["source", "name", "header"],
     order: 137,
     lanes: &["beam", "local"],
@@ -30,7 +35,9 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "& 0x7E0) >> 3") || !contains(source, "& 0x1F) * 8;") {
+    if !contains(source, "& 0x7E0) >> 3")
+        || !(contains(source, "& 0x1F) * 8;") || contains(source, "&= 0x1F;"))
+    {
         return vec![];
     }
     let Some(part) = view(source, name) else { return vec![] };
@@ -122,8 +129,105 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     result.extend(fuse_early_green(source, &part, &context, &macros));
+    result.extend(fuse_green_before_blue_mask(source, &part, &context, &macros));
     result
 }
+
+fn fuse_green_before_blue_mask(
+    source: &[char],
+    part: &View,
+    context: &[char],
+    macros: &BTreeSet<Text>,
+) -> Vec<(Text, Text)> {
+    if !contains(part.body(), "&= 0x1F;")
+        || re_m(r"^[ \t]*#[ \t]*undef\b|\\\r?\n|\b(?:__LINE__|__COUNTER__)\b")
+            .search(context, 0).is_some()
+        || re(r"\b(?:typedef|asm|__asm__?|setjmp|_setjmp|sigsetjmp|longjmp|__LINE__|__COUNTER__)\b")
+            .search(part.body(), 0).is_some()
+    {
+        return vec![];
+    }
+    let clean = &part.clean;
+    let pair = re_m(&format!(concat!(
+        r"^([ \t]*)({id}) = (\(u32\) \(({id}) & 0x7E0\) >> 3);(\r?\n)",
+        r"\1({id}) = \(u16\) (\2);(\r?\n)"
+    ), id = IDENT));
+    let pairs = finditer(&pair, clean, part.opening + 1, part.end);
+    if pairs.is_empty() {
+        return vec![];
+    }
+    let definitions = re_m(r"^[ \t]*#[ \t]*define\b[^\n]*").find_all(context);
+    let declarations = locals_for(part);
+    let names = re(IDENT);
+    let mut singles = Vec::new();
+    let mut groups: BTreeMap<Text, Vec<Edit>> = BTreeMap::new();
+    for hit in &pairs {
+        let (start, end) = span(hit, 0);
+        let raw = group(clean, hit, 4);
+        let green = group(clean, hit, 6);
+        let temporary = group(clean, hit, 2);
+        let raw_word: String = raw.iter().collect();
+        let indent: String = group(clean, hit, 1).iter().collect();
+        let blue = re(&format!(r"^{indent}{raw_word} &= 0x1F;\r?\n{indent}{IDENT} = {raw_word} \* 8;"));
+        if blue.match_at(&clean[end..part.end], 0).is_none()
+            || [raw, green, temporary].into_iter().collect::<BTreeSet<_>>().len() != 3
+            || !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+            || source[start..end] != clean[start..end]
+            || names.find_all(&clean[start..end]).iter()
+                .any(|word| macros.contains(group(&clean[start..end], word, 0)))
+            || [(raw, "u16"), (green, "u16"), (temporary, "u32")].into_iter().any(|(word, ty)| {
+                !declared(part, word, start, context).is_some_and(|(actual, stars)| {
+                    actual == cs(ty) && stars.is_empty()
+                })
+            })
+        {
+            continue;
+        }
+        let tmp: String = temporary.iter().collect();
+        let token = re(&format!(r"\b{tmp}\b"));
+        let Some(decl) = declarations.iter().find(|decl| decl.name(part) == temporary) else {
+            continue;
+        };
+        if definitions.iter().any(|def| token.search(group(context, def, 0), 0).is_some())
+            || macro_argument_mentions(context, part.body(), &token)
+            || re(&format!(r"(?&)\s*\(*\s*{tmp}\b")).search(part.body(), 0).is_some()
+        {
+            continue;
+        }
+        // Each write to the temporary is read by the adjacent narrowed copy.
+        // Count all pairs, including decodes that do not use an in-place blue mask.
+        let mut occurrences = vec![decl.name_span.0];
+        for other in pairs.iter().filter(|pair| group(clean, pair, 2) == temporary) {
+            if !matches!(rstrip(&clean[..span(other, 0).0]).last(), Some(';' | '{' | '}')) {
+                continue;
+            }
+            occurrences.push(span(other, 2).0);
+            occurrences.push(span(other, 7).0);
+        }
+        occurrences.sort_unstable();
+        let actual: Vec<_> = token.find_all(part.body()).iter()
+            .map(|word| part.opening + 1 + span(word, 0).0).collect();
+        if occurrences != actual {
+            continue;
+        }
+        let replacement = [
+            group(clean, hit, 1), green, &cs(" = (u16) ("),
+            group(clean, hit, 3), &cs(");"), group(clean, hit, 8),
+        ].concat();
+        let edit = (start, end, replacement);
+        groups.entry(green.to_vec()).or_default().push(edit.clone());
+        singles.push(edit);
+        if singles.len() == 12 {
+            break;
+        }
+    }
+    let mut children: Vec<_> = singles.into_iter()
+        .map(|site| (cs(FUSE_BEFORE_BLUE_MASK), edit(source, &[site]))).collect();
+    children.extend(groups.into_values().filter(|sites| sites.len() > 1)
+        .map(|sites| (cs(FUSE_REPEATED_BEFORE_BLUE_MASK), edit(source, &sites))));
+    children
+}
+
 
 fn fuse_early_green(
     source: &[char],
@@ -243,6 +347,44 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fuses_green_decodes_before_repeated_in_place_blue_masks() {
+        let source = concat!(
+            "void f(int mode) {\nu16 a;\nu16 b;\nu32 stage;\nu16 green;\nu16 blue;\n",
+            "switch (mode) {\ncase 0: {\na = input();\n",
+            "stage = (u32) (a & 0x7E0) >> 3;\ngreen = (u16) stage;\n",
+            "a &= 0x1F;\nblue = a * 8;\nbreak;\n}\n",
+            "case 1: {\nb = input();\n",
+            "stage = (u32) (b & 0x7E0) >> 3;\ngreen = (u16) stage;\n",
+            "b &= 0x1F;\nblue = b * 8;\nbreak;\n}\n",
+            "default: {\na = input();\n",
+            "stage = (u32) (a & 0x7E0) >> 3;\ngreen = (u16) stage;\n",
+            "blue = (a & 0x1F) * 8;\nbreak;\n}\n}\nconsume(green, blue);\n}\n",
+        );
+        let types = "typedef unsigned short u16; typedef unsigned int u32;";
+        let select = |source: &str, header: &str| variants(&cs(source), &cs("f"), &cs(header))
+            .into_iter().filter(|(family, _)| {
+                *family == cs(FUSE_BEFORE_BLUE_MASK) || *family == cs(FUSE_REPEATED_BEFORE_BLUE_MASK)
+            }).collect::<Vec<_>>();
+        let expected = source
+            .replacen("stage = (u32) (a & 0x7E0) >> 3;\ngreen = (u16) stage;", "green = (u16) ((u32) (a & 0x7E0) >> 3);", 1)
+            .replace("stage = (u32) (b & 0x7E0) >> 3;\ngreen = (u16) stage;", "green = (u16) ((u32) (b & 0x7E0) >> 3);");
+        let children = select(source, types);
+        assert_eq!(children.len(), 3);
+        assert!(children.contains(&(cs(FUSE_REPEATED_BEFORE_BLUE_MASK), cs(&expected))));
+        for invalid in [
+            source.replace("consume(green, blue);", "consume(stage, blue);"),
+            source.replace("consume(green, blue);", "consume(&(stage), blue);"),
+            source.replacen("stage = (u32)", "if (mode)\nstage = (u32)", 1),
+            source.replace("u32 stage;", "volatile u32 stage;"),
+        ] {
+            assert!(select(&invalid, types).is_empty());
+        }
+        let macro_observer = format!("{types}\n#define OBSERVE() consume(stage)");
+        assert!(select(source, &macro_observer).is_empty());
+    }
+
 
     #[test]
     fn fuses_the_green_commit_at_a_dead_staging_value() {
