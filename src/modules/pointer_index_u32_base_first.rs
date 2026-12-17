@@ -1,11 +1,20 @@
 //! Rust-only repair: rewrite pointer element address `p = &base[idx];` or `p = base + idx;`
-//! as an unsigned base-first integer sum `p = (T *)((u32)base + (u32)idx * sizeof(T));`.
+//! as an unsigned base-first integer sum `p = (T *)((u32)base + (u32)idx * sizeof(T));`,
+//! and rewrite byte-pointer shifted-index addresses `base + (idx << K)` (plus any single-assign
+//! `temp = idx << K;` staging `base + temp`) as `(u32)base + ((u32)idx << K)`.
 //!
-//! Under IDO 5.3 `-O2`, `&arg0[i]` and `arg0 + i` emit `addu dst, offset, base` (scaled index
-//! first), and signed `(T *)(i * 4 + (s32)arg0)` can perturb register allocation / spilling.
-//! Casting both operands to `u32` with the base first emits `addu dst, base, offset` with
-//! identical register allocation (score 5 -> 0 on Aero Fighters Assault `func_802A1B60` and
-//! its sibling cluster).
+//! Under IDO 5.3 `-O2`:
+//! - `&arg0[i]` and `arg0 + i` emit `addu dst, offset, base` (scaled index first), and signed
+//!   `(T *)(i * 4 + (s32)arg0)` can perturb register allocation / spilling. Casting both
+//!   operands to `u32` with the base first emits `addu dst, base, offset` with identical
+//!   register allocation (score 5 -> 0 on Aero Fighters Assault `func_802A1B60` and its sibling
+//!   cluster).
+//! - For byte pointers (`u8 *`, `s8 *`, `char *`, `void *`) indexed by a `u8` loop counter
+//!   `base + (i << K) + off`, IDO 5.3 splits the `u8` counter into two induction registers
+//!   (an extra `move $a0, $zero` before the loop) and emits index-first `addu`. Rewriting to
+//!   `(u32)base + ((u32)i << K) + off` eliminates the IV split and fixes `addu` order (score
+//!   120 -> 0 on Aero Fighters Assault `func_80301D60`).
+use std::collections::BTreeMap;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{group, re, re_m, span};
 use super::{cs, RustRepairMeta};
@@ -89,6 +98,128 @@ fn element(clean: &[char], glob: &str, ty: &str) -> Option<(usize, String)> {
     None
 }
 
+const BYTE_PTR_TY: &str = r"u8|s8|unsigned\s+char|signed\s+char|char|void";
+
+fn is_byte_ptr(clean: &[char], ident: &str) -> bool {
+    let decl = re_m(&format!(
+        r"^[ \t]*(?:extern[ \t]+)?(?:{BYTE_PTR_TY})[ \t]*\*[ \t]*{ident}\b"
+    ));
+    if decl.search(clean, 0).is_some() {
+        return true;
+    }
+    let arg = re(&format!(
+        r"[(,][ \t]*(?:{BYTE_PTR_TY})[ \t]*\*[ \t]*{ident}[ \t]*[,)]"
+    ));
+    arg.search(clean, 0).is_some()
+}
+
+fn preceded_by_member_or_u32(body: &[char], start: usize) -> bool {
+    let mut i = start;
+    while i > 0 && py_isspace(body[i - 1]) {
+        i -= 1;
+    }
+    if i > 0 && matches!(body[i - 1], '.' | '>') {
+        return true;
+    }
+    if i >= 5 {
+        let tail: String = body[i - 5..i].iter().collect();
+        if tail == "(u32)" {
+            return true;
+        }
+    }
+    false
+}
+
+fn shifted_byte_ptr_variants(
+    source: &[char],
+    clean: &[char],
+    body: &[char],
+    opening: usize,
+) -> Vec<(Vec<char>, Vec<char>)> {
+    // Map single-assigned `temp = idx << K;` locals to `(idx, K)`.
+    let stage_re = re_m(&format!(
+        r"^[ \t]*({IDENT})\s*=\s*\(?\s*({IDENT})\s*<<\s*(\d+)\s*\)?\s*;"
+    ));
+    let mut staged: BTreeMap<String, (String, String)> = BTreeMap::new();
+    for hit in stage_re.find_all(body) {
+        let tmp: String = group(body, &hit, 1).iter().collect();
+        let idx: String = group(body, &hit, 2).iter().collect();
+        let sh: String = group(body, &hit, 3).iter().collect();
+        if tmp == idx {
+            continue;
+        }
+        // Only inline if `tmp` is assigned once in the body.
+        let assign_re = re(&format!(r"\b{tmp}\s*=(?!=)"));
+        if assign_re.find_all(body).len() == 1 {
+            staged.insert(tmp, (idx, sh));
+        }
+    }
+
+    // Group edits by `(base, idx, shift)`.
+    let mut groups: BTreeMap<(String, String, String), Vec<(usize, usize, Vec<char>)>> =
+        BTreeMap::new();
+
+    // Direct: `base + (idx << K)`
+    let direct_re = re(&format!(
+        r"\b({IDENT})\s*\+\s*\(\s*({IDENT})\s*<<\s*(\d+)\s*\)"
+    ));
+    for hit in direct_re.find_all(body) {
+        let (h0, h1) = span(&hit, 0);
+        if preceded_by_member_or_u32(body, h0) {
+            continue;
+        }
+        let base: String = group(body, &hit, 1).iter().collect();
+        let idx: String = group(body, &hit, 2).iter().collect();
+        let sh: String = group(body, &hit, 3).iter().collect();
+        if !is_byte_ptr(clean, &base) {
+            continue;
+        }
+        let repl = cs(&format!("(u32){base} + ((u32){idx} << {sh})"));
+        groups
+            .entry((base, idx, sh))
+            .or_default()
+            .push((opening + h0, opening + h1, repl));
+    }
+
+    // Staged: `base + temp` where `temp = idx << K;`
+    for (tmp, (idx, sh)) in &staged {
+        let staged_use_re = re(&format!(r"\b({IDENT})\s*\+\s*{tmp}\b"));
+        for hit in staged_use_re.find_all(body) {
+            let (h0, h1) = span(&hit, 0);
+            if preceded_by_member_or_u32(body, h0) {
+                continue;
+            }
+            let base: String = group(body, &hit, 1).iter().collect();
+            if !is_byte_ptr(clean, &base) {
+                continue;
+            }
+            let repl = cs(&format!("(u32){base} + ((u32){idx} << {sh})"));
+            groups
+                .entry((base, idx.clone(), sh.clone()))
+                .or_default()
+                .push((opening + h0, opening + h1, repl));
+        }
+    }
+
+    let mut out = Vec::new();
+    for (_, mut edits) in groups.into_iter().take(LIMIT) {
+        edits.sort_by_key(|e| (e.0, e.1));
+        let mut dedup: Vec<(usize, usize, Vec<char>)> = Vec::with_capacity(edits.len());
+        for e in edits {
+            if let Some(last) = dedup.last() {
+                if e.0 < last.1 {
+                    continue;
+                }
+            }
+            dedup.push(e);
+        }
+        if !dedup.is_empty() {
+            out.push((cs(FAMILY), edit(source, &dedup)));
+        }
+    }
+    out
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -139,10 +270,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         found.push((part.opening + h0, part.opening + h1, cs(&text)));
     }
     found.truncate(LIMIT);
-    found
+    let mut out: Vec<(Vec<char>, Vec<char>)> = found
         .iter()
         .map(|one| (cs(FAMILY), edit(source, std::slice::from_ref(one))))
-        .collect()
+        .collect();
+    out.extend(shifted_byte_ptr_variants(source, clean, body, part.opening));
+    out
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -200,6 +333,40 @@ mod tests {
              \x20   s32 *p;\n\
              \x20   p = &arg0[3];\n\
              \x20   return *p;\n\
+             }\n",
+        );
+        assert!(variants(&src, &cs("func")).is_empty());
+    }
+
+    #[test]
+    fn rewrites_byte_ptr_shifted_index_and_staged_temp() {
+        let src = cs(
+            "void func(u8 *arg0, u8 arg1) {\n\
+             \x20   u8 i;\n\
+             \x20   for (i = 0; i < 0xFF; i++) {\n\
+             \x20       int temp;\n\
+             \x20       temp = i << 5;\n\
+             \x20       if ((*(s32 *)(arg0 + temp + 0x18)) >= 0 && (f32)(*(s32 *)(arg0 + (i << 5) + 0x18)) < 99999.0f) {\n\
+             \x20           arg0[0x2020] = i;\n\
+             \x20           return;\n\
+             \x20       }\n\
+             \x20   }\n\
+             }\n",
+        );
+        let res = variants(&src, &cs("func"));
+        assert_eq!(res.len(), 1);
+        assert_eq!(to_string(&res[0].0), FAMILY);
+        let out = to_string(&res[0].1);
+        assert!(out.contains("*(s32 *)((u32)arg0 + ((u32)i << 5) + 0x18)) >= 0"));
+        assert!(out.contains("*(s32 *)((u32)arg0 + ((u32)i << 5) + 0x18)) < 99999.0f"));
+        assert!(!out.contains("arg0 + temp"));
+    }
+
+    #[test]
+    fn skips_already_u32_cast_byte_ptr_shift() {
+        let src = cs(
+            "s32 func(u8 *arg0, u8 i) {\n\
+             \x20   return *(s32 *)((u32)arg0 + ((u32)i << 5) + 0x18);\n\
              }\n",
         );
         assert!(variants(&src, &cs("func")).is_empty());
