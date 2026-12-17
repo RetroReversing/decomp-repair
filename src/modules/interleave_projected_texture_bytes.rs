@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 const FAMILY: &str = "interleave_projected_texture_bytes";
+const DELAY_PALETTE: &str = "delay_overlay_palette_through_texture";
 const ORDER_HIGH_PAIR: &str = "schedule_overlay_high_texture_bytes";
 const ORDER_OVERLAY_WORDS: &str = "schedule_overlay_reads_after_word_updates";
 const OVERLAY: &str = "reorder_projected_overlay_uv_reads";
@@ -16,7 +17,7 @@ const FIELD_ACCESS: &str =
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, OVERLAY, ORDER_OVERLAY_WORDS, ORDER_HIGH_PAIR],
+    families: &[FAMILY, OVERLAY, ORDER_OVERLAY_WORDS, ORDER_HIGH_PAIR, DELAY_PALETTE],
     needs: &["source", "name", "header"],
     order: 115,
     lanes: &["beam", "local"],
@@ -252,6 +253,11 @@ fn schedule_overlay_word_updates(
             [write(4), write(6), read(1), read(4), read(2), read(0), read(3), read(5), read(6), read(7)],
             [0, 6, 3, 5, 1, 2, 7, 8, 4, 9, 10],
         ),
+        (
+            DELAY_PALETTE,
+            [read(0), read(1), read(3), read(2), write(4), write(6), read(5), read(4), read(6), read(7)],
+            [0, 1, 2, 4, 3, 5, 6, 7, 8, 9, 10],
+        ),
     ];
     let words = re(IDENT);
     let arch = cs("mips");
@@ -290,11 +296,70 @@ fn schedule_overlay_word_updates(
             let lines: Vec<_> = source[start..end].split_inclusive(|&ch| ch == '\n').collect();
             // Keep the three writes in order. Each byte read stays after the write
             // that covers its offset, though it can cross an unrelated write.
+            if family == DELAY_PALETTE {
+                let (palette_start, palette_end) = overlay_palette_assignment(
+                    source, part, header, context, macros, start, end,
+                )?;
+                let replacement = order[..9].iter().map(|&i| lines[i])
+                    .chain([&source[palette_start..palette_end]])
+                    .chain(order[9..].iter().map(|&i| lines[i]))
+                    .flatten().copied().collect();
+                return Some((cs(family), edit(source, &[
+                    (palette_start, palette_end, vec![]), (start, end, replacement),
+                ])));
+            }
             let replacement = order.iter().flat_map(|&i| lines[i].iter().copied()).collect();
             Some((cs(family), edit(source, &[(start, end, replacement)])))
         }).take(8));
     }
     out
+}
+
+fn overlay_palette_assignment(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    header: &[char],
+    context: &[char],
+    macros: &BTreeSet<Text>,
+    start: usize,
+    end: usize,
+) -> Option<(usize, usize)> {
+    use super::c_scan::enclosing_block;
+    let clean = &part.clean;
+    let block = usize::try_from(enclosing_block(clean, start as isize, part.opening as isize)?).ok()?;
+    let assignment = re_m(&format!(r"^[ \t]*({IDENT}) = ({IDENT}) >> 0xC;\r?\n"));
+    let previous = finditer(&assignment, clean, block + 1, start);
+    let [palette] = previous.as_slice() else { return None };
+    let (from, to) = span(palette, 0);
+    let (dest, packed) = (group(clean, palette, 1), group(clean, palette, 2));
+    let name = |word: &[char]| word.iter().collect::<String>();
+    let (dest_name, packed_name) = (name(dest), name(packed));
+    let packed_word = re(&format!(r"\b{packed_name}\b"));
+    let masked = re(&format!(r"\(({packed_name}) & 0xFFF\)"));
+    let straight = re(&format!(
+        r"\A(?:[ \t]*(?:{IDENT}|M2C_FIELD\([^;\r\n]+\)) = [^;{{}}\r\n]+;\r?\n)*\Z"
+    ));
+    let calls = re(&format!(r"\b(?!M2C_FIELD\b){IDENT}[ \t]*\("));
+    let between = &clean[to..start];
+    let touched = &clean[to..end];
+    if source[from..end] != clean[from..end]
+        || !matches!(rstrip(&clean[..from]).last(), Some(';' | '{' | '}'))
+        || straight.search(between, 0).is_none()
+        || calls.search(between, 0).is_some()
+        || dest == packed
+        || [dest, packed].into_iter().any(|local| {
+            address_taken(part.body(), local)
+                || re(&format!(r"\b{}\b", name(local))).search(context, 0).is_some()
+                || declared(part, local, from, header) != Some((cs("u16"), vec![]))
+        })
+        || re(&format!(r"\b{dest_name}\b")).search(touched, 0).is_some()
+        || re(IDENT).find_all(between).iter().any(|site| macros.contains(group(between, site, 0)))
+        || packed_word.find_all(touched).iter().map(|hit| span(hit, 0))
+            .ne(masked.find_all(between).iter().map(|hit| span(hit, 1)))
+    {
+        return None;
+    }
+    Some((from, to))
 }
 
 pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
@@ -383,6 +448,34 @@ typedef signed short s16;
                    vec![(cs(OVERLAY), cs(&expected)), (cs(OVERLAY), cs(&second_pair))]);
         let aliased = source.replace("s1 = M2C_FIELD", "s0 = M2C_FIELD");
         assert!(variants(&cs(&aliased), &cs("draw"), &cs(HEADER)).is_empty());
+    }
+
+    #[test]
+    fn schedules_overlay_palette_after_the_two_later_byte_reads() {
+        let first = READS.lines().collect::<Vec<_>>();
+        let later = concat!(
+            "t2 = M2C_FIELD(scratch, u8 *, 5) * 0x10;\n",
+            "s2 = M2C_FIELD(scratch, u8 *, 4) * 0x10;\n",
+            "s3 = M2C_FIELD(scratch, u8 *, 6) * 0x10;\n",
+            "t3 = M2C_FIELD(scratch, u8 *, 7) * 0x10;\n",
+        );
+        let original = first.iter().take(2).chain([&first[3], &first[2]])
+            .map(|line| format!("{line}\n")).collect::<String>();
+        let source = fixture(&format!("{original}{WRITES}{later}"))
+            .replace("void draw(void)", "extern void *scratch;\nvoid draw(void)")
+            .replace("s16 s0;", "s16 s2;\ns16 t2;\ns16 s3;\ns16 t3;\nu16 packed;\nu16 palette;\ns16 s0;")
+            .replace("M2C_FIELD(scratch, u16 *, 2)", "packed = 0;\npalette = packed >> 0xC;\ns3 = (packed & 0xFFF);\nM2C_FIELD(scratch, u16 *, 2)");
+        let expected = source.replace(&original, READS)
+            .replace("palette = packed >> 0xC;\n", "")
+            .replace("s3 = M2C_FIELD", "palette = packed >> 0xC;\ns3 = M2C_FIELD");
+        let select = |s: &str| {
+            variants(&cs(s), &cs("draw"), &cs(HEADER)).into_iter()
+                .filter(|(family, _)| *family == cs(DELAY_PALETTE)).collect::<Vec<_>>()
+        };
+        assert_eq!(select(&source), [(cs(DELAY_PALETTE), cs(&expected))]);
+        assert!(select(&source.replace("s3 = (packed & 0xFFF);", "packed = 0;")).is_empty());
+        assert!(select(&source.replace("s3 = (packed & 0xFFF);", "s3 = palette;")).is_empty());
+        assert!(select(&source.replace("packed = 0;", "packed = 0;\nescape(&palette);")).is_empty());
     }
 
     #[test]
