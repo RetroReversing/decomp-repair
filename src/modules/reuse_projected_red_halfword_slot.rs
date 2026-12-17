@@ -13,12 +13,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "reuse_projected_red_halfword_slot";
 const GREEN: &str = "reuse_projected_green_halfword_slot";
+const CLAMPED_GREEN: &str = "reuse_clamped_green_halfword";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, GREEN],
+    families: &[FAMILY, GREEN, CLAMPED_GREEN],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -75,6 +76,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     ] {
         children.extend(channel_variants(source, name, header, family, mask, shift, peer_type));
     }
+    children.extend(clamped_green(source, name, header));
     children
 }
 
@@ -318,6 +320,142 @@ fn channel_variants(
     children
 }
 
+fn clamped_green(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    use super::integer_repair_support::macro_argument_mentions;
+    use super::pattern_repairs::rstrip;
+
+    if !contains(source, " & 0x7E0") || !contains(source, " >= 0x100)") {
+        return vec![];
+    }
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let body = part.body();
+    let (start, end) = (part.opening, part.end);
+    let context = [&clean[..start], &['\n'], &super::csource::blank(header)].concat();
+    if body.contains(&'#') || contains(&context, "##")
+        || re(r"\b(?:typedef|_Atomic|asm|__asm__?)\b").search(body, 0).is_some()
+        || re_m(r"^[ \t]*#[ \t]*(?:include\b|(?:define|undef)[ \t]+(?:s16|u16|s32|u32)\b)")
+            .search(&context, 0).is_some()
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u16|s16)\s*;")
+            .search(&context, 0).is_some()
+        || [("s16", (16, true)), ("u16", (16, false)), ("s32", (32, true)), ("u32", (32, false))].into_iter()
+            .any(|(ty, bits)| scalar(&cs(ty), &context, Some(&cs("mips")), &[]) != Some(bits))
+    {
+        return vec![];
+    }
+    let Some(mut arms) = switch_arms(clean, start, end) else { return vec![] };
+    arms.extend(unbraced_arms(clean, start, end));
+    let locals = re_m(&format!(r"^[ \t]*(u16|s16) ({IDENT});\r?$"));
+    let locals: BTreeMap<_, _> = finditer(&locals, clean, start, end).iter()
+        .filter_map(|m| {
+            let at = span(m, 2).0;
+            (declared_in(clean, at, start)
+                && matches!(rstrip(&clean[..span(m, 0).0]).last(), Some(';' | '{' | '}')))
+                .then(|| (group(clean, m, 2).to_vec(), (group(clean, m, 1).to_vec(), at)))
+        })
+        .collect();
+    let definitions = re_m(r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\\r?\n)*");
+    let definitions = definitions.find_all(&context);
+    let normalized = re_m(&format!(r"^[ \t]*{IDENT}->s = {IDENT}\(({IDENT})\);\r?$"));
+    let normalized: Vec<_> = finditer(&normalized, clean, start, end).iter().map(|m| span(m, 1)).collect();
+    let private = |role: &[char], at: usize, word: &crate::pyre::Regex| {
+        if address_taken(body, role)
+            || declarators(body, role) != [at - start - 1]
+            || definitions.iter().any(|def| word.search(group(&context, def, 0), 0).is_some())
+            || macro_argument_mentions(&context, body, word)
+        {
+            return false;
+        }
+        let mut declarations = body.to_vec();
+        for &(lo, hi) in &normalized {
+            if &clean[lo..hi] == role {
+                declarations[lo - start - 1..hi - start - 1].fill(' ');
+            }
+        }
+        !complex_declarator(&declarations, role)
+    };
+    let decode = re_m(&format!(
+        r"^[ \t]*({IDENT}) = \((?:u16|s16)\) \(\(u32\) \({IDENT} & 0x7E0\) >> 3\);\r?$"
+    ));
+    let decodes = finditer(&decode, clean, start, end);
+    let mut donors = BTreeMap::<Text, BTreeSet<Scope>>::new();
+    for hit in &decodes {
+        let role = group(clean, hit, 1);
+        if let Some(arm) = arm_at(&arms, span(hit, 1).0) {
+            donors.entry(role.to_vec()).or_default().insert(arm);
+        }
+    }
+    let pack = re_m(&format!(r"^[ \t]*{IDENT}->rg = \(s16\) \(({IDENT}) \+ {IDENT}\);\r?$"));
+    let mut children = Vec::new();
+    let find_roles = |word: &crate::pyre::Regex, decl| {
+        finditer(word, clean, start, end).iter().map(|m| span(m, 0))
+            .filter(|&(at, _)| at != decl).collect::<Vec<_>>()
+    };
+    let ranges = |role_name: &str, word: &crate::pyre::Regex, sites: &[Span]| {
+        let assignments = re_m(&format!(r"^[ \t]*({role_name}) = ([^;={{}}\r\n]+);\r?$"));
+        let writes = finditer(&assignments, clean, start, end).iter()
+            .filter(|m| word.search(group(clean, m, 2), 0).is_none())
+            .map(|m| span(m, 1).0).collect();
+        live_regions(clean, &arms, sites, &writes)
+    };
+    for hit in finditer(&pack, clean, start, end) {
+        let packed = span(&hit, 1);
+        let old = group(clean, &hit, 1);
+        let Some((ty, old_decl)) = locals.get(old) else { continue };
+        let Some(arm) = arm_at(&arms, packed.0) else { continue };
+        let old_name = spelling(old);
+        let old_word = re(&format!(r"\b{old_name}\b"));
+        if ty != &cs("u16") || !private(old, *old_decl, &old_word) {
+            continue;
+        }
+        let sites = find_roles(&old_word, *old_decl);
+        let local: Vec<_> = sites.iter().copied().filter(|&(at, _)| arm_at(&arms, at) == Some(arm)).collect();
+        let [raw, scale, store, clamp, final_read] = local.as_slice() else { continue };
+        if *final_read != packed || !decodes.iter().any(|m| span(m, 1) == *raw) {
+            continue;
+        }
+        let staged = re_m(&format!(concat!(
+            r"^[ \t]*({id}) = \(s32\) \(\(s16\) ({old}) \* {id}\) / 4096;\r?\n",
+            r"[ \t]*({old}) = \(u16\) \1;\r?\n",
+            r"[ \t]*if \(\(s16\) \1 >= 0x100\) \{{\r?\n",
+            r"[ \t]*({old}) = 0xFF;\r?\n[ \t]*\}}",
+        ), id = IDENT, old = old_name));
+        if !finditer(&staged, clean, raw.1, packed.0).iter().any(|m| {
+            [span(m, 2), span(m, 3), span(m, 4)] == [*scale, *store, *clamp]
+        }) {
+            continue;
+        }
+        let Some(old_ranges) = ranges(&old_name, &old_word, &sites) else { continue };
+        for (peer, peer_scopes) in &donors {
+            let Some((ty, decl)) = locals.get(peer) else { continue };
+            let peer_name = spelling(peer);
+            let word = re(&format!(r"\b{peer_name}\b"));
+            if ty != &cs("s16") || peer_scopes.len() < 2 || !private(peer, *decl, &word) {
+                continue;
+            }
+            let sites = find_roles(&word, *decl);
+            if sites.iter().any(|&(at, _)| arm_at(&arms, at).is_none_or(|owner| owner == arm || owner.2 != arm.2)) {
+                continue;
+            }
+            let Some(mut regions) = ranges(&peer_name, &word, &sites) else { continue };
+            regions.extend(old_ranges.iter().copied());
+            let used = sites.iter().filter_map(|&(at, _)| arm_at(&arms, at)).collect();
+            if !jumps_stay_in_arm(clean, start, end, &arms, &used, arm, &regions) {
+                continue;
+            }
+            // The scale already reads the signed interpretation of these
+            // bits. Keep the unsigned interpretation at the output store.
+            let mut edits: Vec<Edit> = local[..4].iter().map(|&(lo, hi)| (lo, hi, peer.clone())).collect();
+            edits.push((packed.0, packed.1, cs(&format!("((u16){peer_name})"))));
+            children.push((cs(CLAMPED_GREEN), edit(source, &edits)));
+            if children.len() == 8 {
+                return children;
+            }
+        }
+    }
+    children
+}
+
 pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
     use super::fmt::{list, s, text, tuple};
     if method != "reuse_projected_red_halfword_slot.variants" {
@@ -335,6 +473,33 @@ pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reuses_a_signed_halfword_for_one_clamped_green_path() {
+        let src = concat!(
+            "void draw(int mode) {\nu16 green;\ns16 peer;\ns32 scaled;\nswitch (mode) {\n",
+            "case 1:\n{\npeer = (s16) ((u32) (raw1 & 0x7E0) >> 3);\nout->rg = (s16) (peer + high);\n}\nbreak;\n",
+            "case 2:\n{\npeer = (u16) ((u32) (raw2 & 0x7E0) >> 3);\nout->rg = (s16) (peer + high);\n}\nbreak;\n",
+            "case 3:\n{\ngreen = (u16) ((u32) (raw3 & 0x7E0) >> 3);\nif (factor != 4096) {\n",
+            "scaled = (s32) ((s16) green * factor) / 4096;\ngreen = (u16) scaled;\n",
+            "if ((s16) scaled >= 0x100) {\ngreen = 0xFF;\n}\n}\n",
+            "out->rg = (s16) (green + high);\n}\nbreak;\ndefault:\nbreak;\n}\n}\n",
+        );
+        let header = cs("typedef short s16; typedef unsigned short u16; typedef int s32; typedef unsigned int u32;");
+        let propose = |input: &str| clamped_green(&cs(input), &cs("draw"), &header);
+        let expected = src.replace("green = ", "peer = ").replace("(s16) green *", "(s16) peer *")
+            .replace("(green + high)", "(((u16)peer) + high)");
+        assert_eq!(propose(src), [(cs(CLAMPED_GREEN), cs(&expected))]);
+        for input in [
+            src.replace("if (factor", "hold = peer;\nif (factor"),
+            src.replace("case 2:\n{\npeer =", "case 2:\n{\nhold = peer;\npeer ="),
+            src.replace("u16 green;", "volatile u16 green;"),
+            src.replace("green = 0xFF;", "green = 0xFE;"),
+            src.replace("default:\nbreak;", "default:\nobserve(&peer);\nbreak;"),
+        ] {
+            assert!(propose(&input).is_empty(), "{input}");
+        }
+    }
 
     const SOURCE: &str = concat!(
         "void draw(int mode) {\ns32 red;\ns32 raw;\ns32 value;\n",
