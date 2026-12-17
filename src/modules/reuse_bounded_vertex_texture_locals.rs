@@ -12,12 +12,13 @@ use std::collections::{BTreeMap, BTreeSet};
 const FAMILY: &str = "reuse_bounded_vertex_texture_locals";
 const SPLIT_FIRST_NATIVE_T: &str = "split_shared_first_native_texture_t";
 const SCOPE_FIRST_NATIVE_S: &str = "scope_native_quad_first_s";
+const EXCHANGE_NATIVE_TAIL_UV: &str = "exchange_native_quad_tail_uv";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SPLIT_FIRST_NATIVE_T, SCOPE_FIRST_NATIVE_S],
+    families: &[FAMILY, SPLIT_FIRST_NATIVE_T, SCOPE_FIRST_NATIVE_S, EXCHANGE_NATIVE_TAIL_UV],
     needs: &["source", "name", "header"],
     order: 133,
     lanes: &["local", "beam"],
@@ -100,6 +101,33 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         .is_some()
     };
     let copy = re_m(&format!(r"^[ \t]*({IDENT}) = ({IDENT});\r?$"));
+    let native_capture = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = (?:\(\(({id}) & 0xFF\) \* 0x10\)",
+            r"|\(({id}) >> 8\) \* 0x10);\r?$"
+        ),
+        id = IDENT,
+    ));
+    let arch = cs("mips");
+    let control_macro = re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*")
+        .find_all(&context)
+        .iter()
+        .any(|definition| {
+            re(r"\b(?:goto|case|default|break|continue|setjmp|longjmp|asm|__asm__?)\b")
+                .search(group(&context, definition, 0), 0).is_some()
+        });
+    let native_cursors = if !control_macro && !re_m(r"^[ \t]*#|\btypedef\b")
+        .search(function.body(), 0).is_some()
+        && !re_m(r"^[ \t]*#[ \t]*(?:include|undef)\b").search(&context, 0).is_some()
+        && [("s16", (16, true)), ("u16", (16, false))].iter().all(|(ty, layout)| {
+            super::integer_abi::scalar(&cs(ty), &context, Some(&arch), &[]) == Some(*layout)
+        })
+    {
+        super::vertex_texture_scalar_stores::texture_cursors(source, clean, header, start, end)
+    } else {
+        Vec::new()
+    };
+    let mut native_tail_edits = Vec::new();
     let mut first_native_t = BTreeMap::<Text, Vec<Transfer>>::new();
     let mut first_native_s = BTreeMap::<Text, Vec<(Transfer, bool)>>::new();
     let mut transfers: [Vec<Transfer>; 4] = std::array::from_fn(|_| Vec::new());
@@ -111,6 +139,19 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let definitions = finditer(&assign, clean, arm.0, arm.1);
         let copies = finditer(&copy, clean, arm.0, arm.1);
         let mut vertices_seen = Vec::new();
+        let mut tail: [Vec<Transfer>; 2] = Default::default();
+        let native_quad = clean[arm.0] == '{'
+            && vertices.len() == 4
+            && vertices.iter().map(|site| group(clean, site, 2)).collect::<BTreeSet<_>>().len() == 4
+            && native_cursors.iter().any(|cursor| {
+                let cursor = cs(cursor);
+                vertices.iter().all(|site| group(clean, site, 1) == cursor)
+            });
+        let native_inputs = if native_quad {
+            finditer(&native_capture, clean, arm.0, arm.1)
+        } else {
+            Vec::new()
+        };
         for (index, write_x) in vertices.iter().enumerate() {
             let cursor = spelling(group(clean, write_x, 1));
             let coordinate_source = group(clean, write_x, 2);
@@ -124,7 +165,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     vertices_seen.len() - 1
                 }
             };
-            if vertex_number > 2 {
+            if vertex_number > 2 && !native_quad {
                 continue;
             }
             let from = span(write_x, 0).1;
@@ -151,6 +192,37 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     1
                 };
                 let has_helper = read[6].is_some();
+                let tail_half = match (vertex_number, component, has_helper) {
+                    (2, 1, false) if native_quad => Some(0),
+                    (3, 0, false) if native_quad => Some(1),
+                    _ => None,
+                };
+                if let Some(half) = tail_half {
+                    let reads = span(&read, 5);
+                    let role = &clean[reads.0..reads.1];
+                    for capture in &native_inputs {
+                        let writes = span(capture, 1);
+                        if capture[(2 + half) * 2].is_none() {
+                            continue;
+                        }
+                        let raw = group(clean, capture, 2 + half);
+                        if writes.0 >= reads.0 || role != group(clean, capture, 1)
+                            || raw.is_empty() || raw == role || macro_mentions(raw)
+                            || !locals.get(raw).is_some_and(|decl| {
+                                group(clean, decl, 2) == cs("u16")
+                                    && super::loaded_byte_repairs::declarators(function.body(), raw).len() == 1
+                            })
+                        {
+                            continue;
+                        }
+                        if let Some(region) = initialized_region(clean, arm, writes.0, reads.0) {
+                            tail[half].push(Transfer { role: role.to_vec(), arm, writes, reads, region });
+                        }
+                    }
+                }
+                if vertex_number > 2 {
+                    continue;
+                }
                 if vertex_number == 0 && has_helper {
                     continue;
                 }
@@ -230,6 +302,47 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 } else {
                     transfers[(vertex_number - 1) * 2 + component].push(transfer);
                 }
+            }
+        }
+        if let ([third_t], [fourth_s]) = (tail[0].as_slice(), tail[1].as_slice()) {
+            let pair = [third_t, fourth_s];
+            let switch_ranges = super::pattern_repairs::close(clean, arm.2, '{', '}')
+                .and_then(|stop| super::paired_case_shade_lifetimes::arms(clean, arm.2, stop));
+            if third_t.role != fourth_s.role
+                && third_t.writes.0 < fourth_s.writes.0
+                && third_t.reads.0 < fourth_s.reads.0
+                && third_t.region.1 == fourth_s.region.1
+                && jumps_stay_in_arm(clean, start, end, &arms, &BTreeSet::new(), arm,
+                    &[third_t.region, fourth_s.region])
+                && switch_ranges.is_some_and(|ranges| pair.into_iter().all(|site| {
+                    let role = &site.role;
+                    let name = spelling(role);
+                    let Some(declaration) = locals.get(role) else {
+                        return false;
+                    };
+                    let word = re(&format!(r"\b{name}\b"));
+                    let declaration_pattern = re(&format!(
+                        r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{name}\b[ \t]*(?=[,;=)\[])"
+                    ));
+                    matches!(spelling(group(clean, declaration, 2)).as_str(), "s16" | "u16")
+                        && !macro_mentions(role)
+                        && !address_taken(function.body(), role)
+                        && super::loaded_byte_repairs::declarators(function.body(), role).len() == 1
+                        && finditer(&word, clean, arm.0, arm.1).iter()
+                            .map(|hit| span(hit, 0)).eq([site.writes, site.reads])
+                        && super::narrow_projected_base_shade::independent_arms(
+                            &function, &ranges, role, span(declaration, 3).0, &word, &declaration_pattern,
+                        )
+                }))
+            {
+                // Both captures are bounded by 4080. Exchange only the two definitions
+                // and their paired consumers, preserving the original stores and reads.
+                native_tail_edits.push([
+                    (third_t.writes.0, third_t.writes.1, fourth_s.role.clone()),
+                    (third_t.reads.0, third_t.reads.1, fourth_s.role.clone()),
+                    (fourth_s.writes.0, fourth_s.writes.1, third_t.role.clone()),
+                    (fourth_s.reads.0, fourth_s.reads.1, third_t.role.clone()),
+                ]);
             }
         }
     }
@@ -475,6 +588,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    children.extend(native_tail_edits.into_iter().take(6)
+        .map(|edits| (cs(EXCHANGE_NATIVE_TAIL_UV), edit(source, &edits))));
     children
 }
 
@@ -543,6 +658,63 @@ void draw(s32 mode) {
             .into_iter()
             .map(|(_, child)| child.iter().collect())
             .collect()
+    }
+
+    const TAIL_HEADER: &str = r#"typedef short s16;
+typedef unsigned short u16;
+typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Vertex;
+extern Vertex *out;
+"#;
+    const TAIL: &str = r#"void draw(s32 mode) {
+s16 third_t;
+u16 fourth_s;
+u16 third;
+u16 fourth;
+switch (mode) {
+case 2:
+case 6:
+{
+third = source[2];
+third_t = ((third & 0xFF) * 0x10);
+fourth = source[3];
+fourth_s = (fourth >> 8) * 0x10;
+*(s16 *)out = (u16) (u16) first->x;
+out++;
+*(s16 *)out = (u16) (u16) second->x;
+out++;
+*(s16 *)out = (u16) (u16) next->x;
+out->t = (s16) third_t;
+out++;
+*(s16 *)out = (u16) (u16) last->x;
+out->s = (s16) fourth_s;
+out++;
+}
+break;
+}
+}
+"#;
+
+    #[test]
+    fn exchanges_the_two_bounded_native_quad_tail_coordinates() {
+        let expected = TAIL
+            .replace("third_t = ((third", "fourth_s = ((third")
+            .replace("fourth_s = (fourth", "third_t = (fourth")
+            .replace("out->t = (s16) third_t;", "out->t = (s16) fourth_s;")
+            .replace("out->s = (s16) fourth_s;", "out->s = (s16) third_t;");
+        assert_eq!(
+            variants(&cs(TAIL), &cs("draw"), &cs(TAIL_HEADER)),
+            [(cs(EXCHANGE_NATIVE_TAIL_UV), cs(&expected))]
+        );
+        for changed in [
+            TAIL.replace("out->t = (s16) third_t;", "observe(&third_t);\nout->t = (s16) third_t;"),
+            TAIL.replace("u16 fourth;", "s16 fourth;"),
+            TAIL.replace("fourth_s = (fourth >> 8) * 0x10;", "if (ready)\nfourth_s = (fourth >> 8) * 0x10;"),
+            TAIL.replace("out->s = (s16) fourth_s;", "label:\nout->s = (s16) fourth_s;")
+                .replace("third = source[2];", "goto label;\nthird = source[2];"),
+        ] {
+            assert!(variants(&cs(&changed), &cs("draw"), &cs(TAIL_HEADER))
+                .iter().all(|(family, _)| *family != cs(EXCHANGE_NATIVE_TAIL_UV)));
+        }
     }
 
     #[test]
