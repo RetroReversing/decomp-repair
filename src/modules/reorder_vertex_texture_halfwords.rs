@@ -51,26 +51,39 @@ fn available(
 }
 
 
+pub(super) fn shift_normalizer_pattern() -> crate::pyre::Regex {
+    re(&format!(
+        concat!(
+            r"\bstatic\s+(?:__inline__|inline)\s+s16\s+({id})\s*\(\s*s32\s+({id})\s*\)\s*\{{\s*",
+            r"(\2\s*=\s*\(s32\)\s*\(\s*\(u32\)\s*\2\s*<<\s*16\s*\)\s*;\s*",
+            r"\2\s*>>=\s*16\s*;\s*return\s+\2\s*;)\s*\}}"
+        ), id = IDENT,
+    ))
+}
+
 pub(super) fn normalizers(context: &[char], macros: &BTreeSet<Text>) -> BTreeSet<Text> {
+    let arch = cs("mips");
     if re_m(r"^[ \t]*#[ \t]*include\b").search(context, 0).is_some()
-        || scalar(&cs("s16"), context, Some(&cs("mips")), &[]) != Some((16, true))
-        || scalar(&cs("s32"), context, Some(&cs("mips")), &[]) != Some((32, true))
-        || scalar(&cs("u32"), context, Some(&cs("mips")), &[]) != Some((32, false))
+        || scalar(&cs("s16"), context, Some(&arch), &[]) != Some((16, true))
+        || scalar(&cs("s32"), context, Some(&arch), &[]) != Some((32, true))
+        || scalar(&cs("u32"), context, Some(&arch), &[]) != Some((32, false))
     {
         return BTreeSet::new();
     }
 
-    // Recognize the exact scalar helper emitted by vertex_texture_scalar_stores.
     // An arbitrary inline function can read or modify the other coordinate.
-    let helper = re(&format!(
-        concat!(
-            r"\bstatic\s+(?:__inline__|inline)\s+s16\s+({id})\s*\(\s*s32\s+({id})\s*\)\s*\{{\s*",
-            r"\2\s*=\s*\(s32\)\s*\(\s*\(u32\)\s*\2\s*<<\s*16\s*\)\s*;\s*",
-            r"\2\s*>>=\s*16\s*;\s*return\s+\2\s*;\s*\}}"
-        ), id = IDENT,
-    ));
+    let mut definitions = shift_normalizer_pattern().find_all(context);
+    if scalar(&cs("u16"), context, Some(&arch), &[]) == Some((16, false)) {
+        let cast = re(&format!(
+            concat!(
+                r"\bstatic\s+(?:__inline__|inline)\s+s16\s+({id})\s*\(\s*s32\s+({id})\s*\)\s*\{{\s*",
+                r"return\s+\(s16\)\s*\(u16\)\s*\2\s*;\s*\}}"
+            ), id = IDENT,
+        ));
+        definitions.extend(cast.find_all(context));
+    }
     let tokens = re(IDENT);
-    helper.find_all(context).iter().filter_map(|hit| {
+    definitions.iter().filter_map(|hit| {
         let definition = group(context, hit, 0);
         if tokens.find_all(definition).iter().any(|word| macros.contains(group(definition, word, 0))) {
             return None;
