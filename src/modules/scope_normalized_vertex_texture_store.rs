@@ -1,17 +1,18 @@
 //! Scope a normalized texture store or its contiguous texture and color writes.
 use super::integer_repair_support::{edit, view, IDENT};
-use super::pattern_repairs::{contains, finditer, group, re, re_m, span};
+use super::pattern_repairs::{contains, finditer, group, re, re_m, rstrip, span};
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
 
 const FAMILY: &str = "scope_normalized_vertex_texture_store";
 const UNWRAP: &str = "unwrap_normalized_vertex_texture_store";
+const UNWRAP_PAYLOAD: &str = "unwrap_overlay_payload_stores";
 const SIMPLIFY: &str = "simplify_shift_texture_normalizer";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SIMPLIFY, UNWRAP],
+    families: &[FAMILY, SIMPLIFY, UNWRAP, UNWRAP_PAYLOAD],
     needs: &["source", "name", "header"],
     order: 110,
     lanes: &["local", "beam"],
@@ -158,6 +159,39 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             children.push((cs(UNWRAP), edit(source, &[(lo, hi, group(clean, &hit, 3).to_vec())])));
         }
     }
+    if re(r"\b(?:__LINE__|__COUNTER__)\b|(?m:^[ \t]*#)").search(function.body(), 0).is_none()
+        && re_m(r"\b(?:__LINE__|__COUNTER__)\b|^[ \t]*#[ \t]*(?:include|undef)\b|##")
+            .search(&context, 0).is_none()
+    {
+        let payload = re_m(&format!(concat!(
+            r"^[ \t]*do \{{\r?\n([ \t]*do \{{\r?\n)?",
+            r"([ \t]*({id})->s = (?:\(s16\)[ \t]*)?{id};\r?\n)",
+            r"([ \t]*\}} while \(0\);\r?\n)?[ \t]*\}} while \(0\);\r?\n",
+            r"[ \t]*do \{{\r?\n([ \t]*\3->t = (?:\(s16\)[ \t]*)?{id};\r?\n)",
+            r"[ \t]*\}} while \(0\);\r?\n",
+            r"[ \t]*do \{{\r?\n([ \t]*{id} = {id};\r?\n)",
+            r"([ \t]*\3->rg = \(s16\) [^;{{}}\r\n]+;\r?\n)",
+            r"[ \t]*\}} while \(0\);\r?\n",
+            r"([ \t]*\3->ba = \(s16\) [^;{{}}\r\n]+;\r?$)"
+        ), id = IDENT));
+        for hit in finditer(&payload, clean, function.opening + 1, function.end).iter().take(8) {
+            let (start, stop) = span(hit, 0);
+            let body = &clean[start..stop];
+            if group(clean, hit, 1).is_empty() != group(clean, hit, 4).is_empty()
+                || !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+                || source[start..stop] != *body
+                || tokens.find_all(body).iter().any(|word| macros.contains(group(body, word, 0)))
+            {
+                continue;
+            }
+            // These blocks contain assignments only, so opening them keeps
+            // their evaluation order and introduces no declarations.
+            let start_ba = span(hit, 8).0;
+            let replacement = [2, 5, 6, 7].iter()
+                .flat_map(|&i| group(clean, hit, i).iter().copied()).collect();
+            children.push((cs(UNWRAP_PAYLOAD), edit(source, &[(start, start_ba, replacement)])));
+        }
+    }
     children
 }
 
@@ -237,6 +271,30 @@ void f(Vertex *out, s16 y, s32 coord, s16 other) {
     out->t = other;
 }
 ";
+
+    #[test]
+    fn opens_the_adjacent_overlay_payload_assignments_together() {
+        let source = concat!(
+            "void f(void) {\n",
+            "do {\ndo {\nout->s = (s16) s;\n} while (0);\n} while (0);\n",
+            "do {\nout->t = t;\n} while (0);\n",
+            "do {\nnext = input;\nout->rg = (s16) (r + g);\n} while (0);\n",
+            "out->ba = (s16) (b + a);\n}\n"
+        );
+        let expected = source.replace("do {\n", "").replace("} while (0);\n", "");
+        assert_eq!(variants(&cs(source), &cs("f"), &[]),
+                   [(cs(UNWRAP_PAYLOAD), cs(&expected))]);
+        for invalid in [
+            source.replace("do {\ndo {", "if (enabled)\ndo {\ndo {"),
+            source.replace("next = input;", "s32 next = input;"),
+            source.replace("next = input;", "continue;\nnext = input;"),
+            source.replace("out->t = t;", "other->t = t;"),
+            source.replace("} while (0);", "} while (enabled);"),
+        ] {
+            assert!(variants(&cs(&invalid), &cs("f"), &[]).is_empty());
+        }
+        assert!(variants(&cs(source), &cs("f"), &cs("#define input side_effect()")).is_empty());
+    }
 
     #[test]
     fn scopes_only_the_normalized_texture_store() {
