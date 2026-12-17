@@ -14,6 +14,7 @@ const NATIVE_BLUE_DELAY: &str = "delay_native_rgb565_blue_past_neighbor";
 const NATIVE_GREEN_SHIFT: &str = "shift_native_rgb565_green_before_mask";
 const GREEN_BEFORE_SHIFTED_BLUE: &str = "order_direct_rgb565_green_before_blue";
 const BLUE_SHIFT: &str = "shift_rgb565_blue_before_mask";
+const BLUE_MASK: &str = "mask_rgb565_blue_before_scale";
 const OVERLAY_BLUE: &str = "gather_packed_overlay_rgb565_blue";
 const OVERLAY_PACK_AT_STORE: &str = "pack_captured_overlay_blue_at_store";
 const OVERLAY_UNSCALED_BLUE: &str = "stage_unscaled_overlay_rgb565_blue";
@@ -29,6 +30,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         NATIVE_BLUE_DELAY,
         NATIVE_GREEN_SHIFT,
         BLUE_SHIFT,
+        BLUE_MASK,
         GREEN_BEFORE_SHIFTED_BLUE,
         OVERLAY_BLUE,
         OVERLAY_UNSCALED_BLUE,
@@ -406,36 +408,49 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
-    // Moving the shift before the mask still selects only the same five
-    // input bits, but it exposes a different low-byte form to the compiler.
+    // Both orders select the same five bits. Keep the conversions as
+    // separate candidates because they expose different scheduling to GCC.
     let blue_product = re_m(&format!(
         r"^[ \t]*({IDENT}) = (\(({IDENT}) & 0x1F\) \* 8);\r?\n"
     ));
-    let mut blue_shift_edits = Vec::new();
-    for hit in finditer(&blue_product, clean, function.opening + 1, function.end) {
-        let (start, _) = span(&hit, 0);
-        let (lo, hi) = span(&hit, 2);
-        let word = spell(group(clean, &hit, 3));
-        let target = spell(group(clean, &hit, 1));
-        if target == word
-            || !locals(&word, start)
-            || !locals(&target, start)
-            || source[lo..hi] != clean[lo..hi]
-        {
-            continue;
+    let shifted_product = re_m(&format!(
+        r"^[ \t]*({IDENT}) = (\(\(u32\)[ \t]*({IDENT}) << 3\) & 0xF8U);\r?\n"
+    ));
+    let blue_edits = |pattern, shift_first| {
+        let mut edits = Vec::new();
+        for hit in finditer(pattern, clean, function.opening + 1, function.end) {
+            let (start, _) = span(&hit, 0);
+            let (lo, hi) = span(&hit, 2);
+            let word = spell(group(clean, &hit, 3));
+            let target = spell(group(clean, &hit, 1));
+            if target == word
+                || !locals(&word, start)
+                || !locals(&target, start)
+                || source[lo..hi] != clean[lo..hi]
+            {
+                continue;
+            }
+            let scope = enclosing_block(clean, start as isize, function.opening as isize);
+            let first = start.saturating_sub(640).max(function.opening + 1);
+            if decodes[..2].iter().all(|(_, pattern)| {
+                finditer(pattern, clean, first, start).iter().any(|peer| {
+                    group(clean, peer, 2) == cs(&word)
+                        && enclosing_block(clean, span(peer, 0).0 as isize, function.opening as isize)
+                            == scope
+                })
+            }) {
+                let replacement = if shift_first {
+                    format!("((u32){word} << 3) & 0xF8U")
+                } else {
+                    format!("({word} & 0x1F) * 8")
+                };
+                edits.push((lo, hi, cs(&replacement)));
+            }
         }
-        let scope = enclosing_block(clean, start as isize, function.opening as isize);
-        let first = start.saturating_sub(640).max(function.opening + 1);
-        if decodes[..2].iter().all(|(_, pattern)| {
-            finditer(pattern, clean, first, start).iter().any(|peer| {
-                group(clean, peer, 2) == cs(&word)
-                    && enclosing_block(clean, span(peer, 0).0 as isize, function.opening as isize)
-                        == scope
-            })
-        }) {
-            blue_shift_edits.push((lo, hi, cs(&format!("((u32){word} << 3) & 0xF8U"))));
-        }
-    }
+        edits
+    };
+    let blue_shift_edits = blue_edits(&blue_product, true);
+    let blue_mask_edits = blue_edits(&shifted_product, false);
 
     let mut native_blue_edits = Vec::new();
     let mut delayed_blue_pairs = Vec::new();
@@ -659,6 +674,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }));
     proposals.extend(blue_shift_edits.iter().take(24).map(|site| {
         (cs(BLUE_SHIFT), edit(source, std::slice::from_ref(site)))
+    }));
+    proposals.extend(blue_mask_edits.iter().take(24).map(|site| {
+        (cs(BLUE_MASK), edit(source, std::slice::from_ref(site)))
     }));
     if !native_green_edits.is_empty() {
         proposals.push((cs(NATIVE_GREEN_SHIFT), edit(source, &native_green_edits)));
@@ -1077,6 +1095,35 @@ mod tests {
             cs(&source.replace("(input & 0x1F) * 8", "((u32)input << 3) & 0xF8U")),
         )]);
         assert!(children(&source.replace("input & 0x7E0", "unrelated & 0x7E0")).is_empty());
+    }
+
+    #[test]
+    fn masks_native_blue_before_scaling_when_the_sibling_channels_match() {
+        let code = concat!(
+            "void draw(u16 packed) {\nu16 word;\nu16 red;\nu16 green;\ns16 blue;\n",
+            "word = packed;\n",
+            "red = (u16) ((u32) (word & 0xF800) >> 8);\n",
+            "green = (u16) ((u32) (word & 0x7E0) >> 3);\n",
+            "blue = ((u32)word << 3) & 0xF8U;\n",
+            "consume(red, green, blue);\n}\n"
+        );
+        let children = |source: &str, header: &str| {
+            variants(&cs(source), &cs("draw"), &cs(header))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(BLUE_MASK))
+                .collect::<Vec<_>>()
+        };
+        let expected = code.replace("((u32)word << 3) & 0xF8U", "(word & 0x1F) * 8");
+        assert_eq!(children(code, TYPES), [(cs(BLUE_MASK), cs(&expected))]);
+        for invalid in [
+            code.replace("word & 0x7E0", "packed & 0x7E0"),
+            code.replace("s16 blue;", "volatile s16 blue;"),
+            code.replace("consume(red, green, blue)", "consume(red, green, &blue)"),
+            code.replace(" & 0xF8U;", " & 0xF0U;"),
+        ] {
+            assert!(children(&invalid, TYPES).is_empty(), "{invalid}");
+        }
+        assert!(children(code, &format!("{TYPES}\n#define blue output\n")).is_empty());
     }
 
     #[test]
