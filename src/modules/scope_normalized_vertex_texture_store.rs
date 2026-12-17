@@ -5,11 +5,12 @@ use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
 
 const FAMILY: &str = "scope_normalized_vertex_texture_store";
+const SIMPLIFY: &str = "simplify_shift_texture_normalizer";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, SIMPLIFY],
     needs: &["source", "name", "header"],
     order: 110,
     lanes: &["local", "beam"],
@@ -102,6 +103,34 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             break;
         }
     }
+    if !macros.contains(&cs("u16"))
+        && re_m(r"^[ \t]*#[ \t]*(?:include|undef)\b").search(&context, 0).is_none()
+        && super::integer_abi::scalar(&cs("u16"), &context, Some(&cs("mips")), &[])
+            == Some((16, false))
+    {
+        use super::reorder_vertex_texture_halfwords::{normalizers, shift_normalizer_pattern};
+        let known = normalizers(&context, &macros);
+        let source_start = header.len() + 1;
+        for definition in shift_normalizer_pattern().find_all(&context) {
+            let helper = group(&context, &definition, 1);
+            let (lo, hi) = span(&definition, 3);
+            let full = group(&context, &definition, 0);
+            if lo < source_start || !known.contains(helper)
+                || tokens.find_all(full).iter().any(|word| macros.contains(group(full, word, 0)))
+                || source[lo - source_start..hi - source_start] != context[lo..hi]
+            {
+                continue;
+            }
+            let helper: String = helper.iter().collect();
+            let texture = re(&format!(r"\b{IDENT}->s\s*=\s*{helper}\s*\("));
+            if texture.search(function.body(), 0).is_none() {
+                continue;
+            }
+            let arg: String = group(&context, &definition, 2).iter().collect();
+            let cast = cs(&format!("return (s16)(u16){arg};"));
+            children.push((cs(SIMPLIFY), edit(source, &[(lo - source_start, hi - source_start, cast)])));
+        }
+    }
     children
 }
 
@@ -122,6 +151,29 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replaces_a_known_shift_normalizer_with_a_signed_halfword_cast() {
+        let header = cs("typedef short s16; typedef unsigned short u16; typedef int s32; typedef unsigned int u32;");
+        let source = SAMPLE.replace(
+            "return (s16)value;",
+            "value = (s32)((u32)value << 16);\nvalue >>= 16;\nreturn value;",
+        );
+        let expected = SAMPLE.replace("return (s16)value;", "return (s16)(u16)value;");
+        assert!(variants(&cs(&source), &cs("f"), &header).contains(&(cs(SIMPLIFY), cs(&expected))));
+        assert!(super::super::reorder_vertex_texture_halfwords::normalizers(
+            &[header.as_slice(), &cs(&expected)].concat(), &BTreeSet::new(),
+        ).contains(&cs("normalize")));
+        for changed in [
+            source.replace("value >>= 16;", "value >>= 15;"),
+            source.replace("out->s = normalize(coord);", "out->s = coord;"),
+            format!("#define u16 s32\n{source}"),
+        ] {
+            assert!(variants(&cs(&changed), &cs("f"), &header)
+                .iter().all(|(family, _)| *family != cs(SIMPLIFY)));
+        }
+    }
+
 
     const SAMPLE: &str = "
 static __inline__ s16 normalize(s32 value) { return (s16)value; }
