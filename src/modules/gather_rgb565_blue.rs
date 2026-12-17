@@ -15,6 +15,7 @@ const NATIVE_GREEN_SHIFT: &str = "shift_native_rgb565_green_before_mask";
 const GREEN_BEFORE_SHIFTED_BLUE: &str = "order_direct_rgb565_green_before_blue";
 const BLUE_SHIFT: &str = "shift_rgb565_blue_before_mask";
 const OVERLAY_BLUE: &str = "gather_packed_overlay_rgb565_blue";
+const OVERLAY_PACK_AT_STORE: &str = "pack_captured_overlay_blue_at_store";
 const OVERLAY_UNSCALED_BLUE: &str = "stage_unscaled_overlay_rgb565_blue";
 type Text = Vec<char>;
 
@@ -31,6 +32,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         GREEN_BEFORE_SHIFTED_BLUE,
         OVERLAY_BLUE,
         OVERLAY_UNSCALED_BLUE,
+        OVERLAY_PACK_AT_STORE,
     ],
     needs: &["source", "name", "header"],
     order: 115,
@@ -675,6 +677,71 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     proposals.extend(overlay_blue_sites.iter().take(8).map(|(_, unscaled)| {
         (cs(OVERLAY_UNSCALED_BLUE), edit(source, unscaled))
     }));
+    // The captured five bits fit a signed halfword after multiplication by
+    // eight. Expand them to the original packed value only at the BA write.
+    let early_packed = re_m(&format!(
+        concat!(
+            r"^[ \t]*{id} = (?:\([su]16\) )?\(\(u32\) \((?P<word>{id}) & 0xF800\) >> 8\);\r?\n",
+            r"[ \t]*{id} = (?:\(u16\) )?\(\(u32\) \((?P=word) & 0x7E0\) >> 3\);\r?\n",
+            r"(?P<capture>(?P<pad>[ \t]*)(?P<dest>{id}) = \(u32\) \((?P=word) & 0x1F\) << 11;\r?\n)"
+        ),
+        id = IDENT,
+    ));
+    if !re_m(r"^[ \t]*#[ \t]*include\b").search(&context, 0).is_some()
+        && !re(r"\btypedef\b").search(function.body(), 0).is_some()
+    {
+        for hit in finditer(&early_packed, clean, function.opening + 1, function.end).into_iter().take(12) {
+            let (lo, hi) = span(&hit, 2);
+            let word = spell(group(clean, &hit, 1));
+            let dest = spell(group(clean, &hit, 4));
+            let outer = function.opening as isize;
+            let Some(scope) = enclosing_block(clean, lo as isize, outer) else { continue };
+            let Some(stop) = close(clean, scope as usize, '{', '}') else { continue };
+            if word == dest || !locals(&word, lo) || macro_uses(&dest)
+                || address_taken(function.body(), &cs(&dest))
+                || source[lo..hi] != clean[lo..hi]
+                || finditer(&re(&format!(r"\b{dest}\b")), function.body(), 0, function.body().len()).len() != 3
+            {
+                continue;
+            }
+            let declaration = re_m(&format!(r"^[ \t]*(u16)[ \t]+{dest};[ \t]*\r?$"));
+            let [decl] = &finditer(&declaration, clean, scope as usize + 1, lo)[..] else { continue };
+            let (type_lo, type_hi) = span(decl, 1);
+            if enclosing_block(clean, type_lo as isize, outer) != Some(scope)
+                || source[type_lo..type_hi] != clean[type_lo..type_hi]
+            {
+                continue;
+            }
+            let store = re_m(&format!(
+                r"^([ \t]*)({IDENT})->ba = \(s16\) \(\(\(u32\) \(({IDENT}) & 0xFF\)\) \+ {dest}\);(\r?\n)"
+            ));
+            let [write] = &finditer(&store, clean, hi, stop)[..] else { continue };
+            let (start, end) = span(write, 0);
+            let output = spell(group(clean, write, 2));
+            let alpha = spell(group(clean, write, 3));
+            if source[start..end] != clean[start..end]
+                || [&output, &alpha].into_iter().any(|name| macro_uses(name))
+                || macro_uses("ba")
+            {
+                continue;
+            }
+            let temporary = super::compiler_phase_repairs::fresh(source, &context, "highThirdBlue");
+            let indent = spell(group(clean, write, 1));
+            let newline = spell(group(clean, write, 4));
+            let padding = spell(group(clean, &hit, 3));
+            let capture_newline = if source[lo..hi].ends_with(&['\r', '\n']) { "\r\n" } else { "\n" };
+            let capture = cs(&format!("{padding}{dest} = ({word} & 0x1F) * 8;{capture_newline}"));
+            let packed = cs(&format!(
+                "{indent}{{{newline}{indent}s32 {temporary} = (s32) ((u32) {dest} << 0x10);{newline}\
+                 {indent}{temporary} >>= 8;{newline}\
+                 {indent}{output}->ba = (s16) (((u32) ({alpha} & 0xFF)) + {temporary});{newline}\
+                 {indent}}}{newline}"
+            ));
+            proposals.push((cs(OVERLAY_PACK_AT_STORE), edit(source, &[
+                (type_lo, type_hi, cs("s16")), (lo, hi, capture), (start, end, packed),
+            ])));
+        }
+    }
     // Keep the shifted blue expression intact when restoring the order of
     // the independent green and blue captures from the same private word.
     let blue_before_green = re_m(&format!(concat!(
@@ -818,6 +885,36 @@ mod tests {
         ] {
             assert!(children(&rejected, OVERLAY_BLUE).is_empty(), "{rejected}");
             assert!(children(&rejected, OVERLAY_UNSCALED_BLUE).is_empty(), "{rejected}");
+        }
+    }
+
+    #[test]
+    fn packs_the_bounded_signed_blue_halfword_at_the_write() {
+        let source = concat!(
+            "void draw(void) {\nu16 word;\nu16 red;\nu16 green;\nu16 blue;\n",
+            "word = input;\nred = ((u32) (word & 0xF800) >> 8);\n",
+            "green = (u16) ((u32) (word & 0x7E0) >> 3);\n",
+            "blue = (u32) (word & 0x1F) << 11;\n",
+            "out->rg = (s16) (red + green);\n",
+            "out->ba = (s16) (((u32) (alpha & 0xFF)) + blue);\n}\n",
+        );
+        let select = |input: &str| variants(&cs(input), &cs("draw"), &cs(TYPES))
+            .into_iter().filter(|(tag, _)| tag == &cs(OVERLAY_PACK_AT_STORE)).collect::<Vec<_>>();
+        let expected = source.replace("u16 blue;", "s16 blue;")
+            .replace("blue = (u32) (word & 0x1F) << 11;", "blue = (word & 0x1F) * 8;")
+            .replace("out->ba = (s16) (((u32) (alpha & 0xFF)) + blue);", concat!(
+                "{\ns32 highThirdBlue = (s32) ((u32) blue << 0x10);\n",
+                "highThirdBlue >>= 8;\nout->ba = (s16) (((u32) (alpha & 0xFF)) + highThirdBlue);\n}"
+            ));
+        assert_eq!(select(source), [(cs(OVERLAY_PACK_AT_STORE), cs(&expected))]);
+        for invalid in [
+            source.replace("u16 blue;", "volatile u16 blue;"),
+            source.replace("out->rg", "escape(&blue);\nout->rg"),
+            source.replace("word & 0x1F", "word & 0xFF"),
+            source.replace("alpha & 0xFF", "f() & 0xFF"),
+            source.replace("out->rg", "use(blue);\nout->rg"),
+        ] {
+            assert!(select(&invalid).is_empty(), "{invalid}");
         }
     }
 
