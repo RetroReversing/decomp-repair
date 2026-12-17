@@ -53,6 +53,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let high_texture = contains(source, " >> 8) * 0x10;") || contains(source, " >> 8) * 0x10);");
     let low_texture = contains(source, " & 0xFF");
     let blue_texture = blue && (low_texture || high_texture);
+    let fog_red_texture = low_texture && contains(source, " & 0xF800")
+        && contains(source, " / 4) + 0xC0");
     let scoped_blue = blue
         && (contains(source, "= (s16)((") || contains(source, " & 0x1F) * 8"))
         && contains(source, "->ba =");
@@ -389,7 +391,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     children.extend(alternate_greens);
     children.extend(exchanges);
     children.extend(coordinate_proposals.into_values().flatten().take(24));
-    if blue_texture || scoped_blue || (contains(source, "struct { u16 ") && low_texture)
+    if blue_texture || scoped_blue || fog_red_texture || (contains(source, "struct { u16 ") && low_texture)
         || (contains(source, " & 0x7E0")
             && (high_texture || low_texture || blue || contains(source, " & 0xF800")))
     {
@@ -567,6 +569,9 @@ fn exchange_bounded_carriers(
     let scalar_red_decode = re_m(&format!(
         r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \(({IDENT}) & 0xF800\) >> 8\);\r?$"
     ));
+    let fog_red_decode = re_m(&format!(
+        r"^[ \t]*({IDENT}) = \(u32\) \({IDENT} & 0xF800\) >> 8;\r?$"
+    ));
     let texture_t = re_m(&format!(r"^[ \t]*({IDENT}) = \(\({IDENT} & 0xFF\) \* 0x10\);\r?$"));
     let texture_s = re_m(&format!(r"^[ \t]*({IDENT}) = \(({IDENT}) >> 8\) \* 0x10;\r?$"));
     let texture_s_earlier = re_m(&format!(r"^[ \t]*({IDENT}) = \(\(({IDENT}) >> 8\) \* 0x10\);\r?$"));
@@ -587,6 +592,32 @@ fn exchange_bounded_carriers(
         let escaped = spelling(&super::escape(name));
         re_m(&format!(r"^[ \t]*s32 {IDENT} = \(\(s32\) \(({escaped}) << 0x10\) >> 8\);\r?$"))
     };
+    let fog_lifetime = |arm: Scope, role: &[char], declaration, region: Span| {
+        use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
+        let name = spelling(role);
+        let word = re(&format!(r"\b{name}\b"));
+        let declaration_pattern = re(&format!(
+            r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{name}\b[ \t]*(?=[,;=)\[])"
+        ));
+        let switch_end = close(clean, arm.2, '{', '}')?;
+        let ranges = super::paired_case_shade_lifetimes::arms(clean, arm.2, switch_end)?;
+        // In a separate arm a capture can be inside its own block while
+        // the local stays live for a later draw. Check that lifetime in the
+        // arm's control flow rather than requiring it to end at the brace.
+        if !independent_arms(function, &ranges, role, declaration, &word, &declaration_pattern) {
+            return None;
+        }
+        let (flow, offset) = arm_flow(&clean[arm.0..arm.1], role)?;
+        if !confines_live_range(
+            &flow, role, offset + region.0 - arm.0, offset + region.1 - arm.0,
+        ) {
+            return None;
+        }
+        let used = finditer(&word, clean, start, end).iter()
+            .filter_map(|hit| arm_at(arms, span(hit, 0).0)).collect();
+        Some(Lifetime { arms: used, regions: vec![region] })
+    };
+
     enum StoreOrder {
         PrimaryFirst,
         TextureFirst,
@@ -598,9 +629,11 @@ fn exchange_bounded_carriers(
         EarlierGreenLowTexture,
         EarlierScalarTexture,
         EarlierMemberTexture,
+        EarlierFogRedTexture,
     }
     use StoreOrder::{
-        BlueFirst, BluePayload, EarlierGreenLowTexture, EarlierMemberTexture, EarlierScalarTexture,
+        BlueFirst, BluePayload, EarlierFogRedTexture, EarlierGreenLowTexture, EarlierMemberTexture,
+        EarlierScalarTexture,
         GreenLowTexture, PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst,
     };
 
@@ -620,23 +653,25 @@ fn exchange_bounded_carriers(
         (GREEN_TEXTURE, &green_decode, &texture_t, EarlierGreenLowTexture),
         (GREEN_TEXTURE, &green_decode, &texture_s_earlier, EarlierScalarTexture),
         (GREEN_TEXTURE, &green_decode, &texture_s_earlier, EarlierMemberTexture),
+        (RED_TEXTURE, &fog_red_decode, &texture_t, EarlierFogRedTexture),
     ] {
         let red_first = matches!(order, PackedRedGreen);
         let blue_first = matches!(order, BlueFirst);
         let green = !red_first && !blue_first && matches!(family, GREEN_TEXTURE | GREEN_BLUE | EXCHANGE);
         let blue_payload = matches!(order, BluePayload);
         let green_low_texture = matches!(order, GreenLowTexture | EarlierGreenLowTexture);
-        let earlier_texture = matches!(order, EarlierGreenLowTexture | EarlierScalarTexture | EarlierMemberTexture);
+        let fog_red = matches!(order, EarlierFogRedTexture);
+        let earlier_texture = fog_red || matches!(order, EarlierGreenLowTexture | EarlierScalarTexture | EarlierMemberTexture);
         let scalar_texture = matches!(order, ScalarTextureFirst | EarlierScalarTexture);
         let texture_first = earlier_texture || scalar_texture || matches!(order, TextureFirst);
         let high_texture_byte = (family == GREEN_TEXTURE && !green_low_texture) || blue_payload;
-        let allow_tail_coordinate = high_texture_byte || green_low_texture;
+        let allow_tail_coordinate = high_texture_byte || green_low_texture || fog_red;
         let first = proposals.len();
         'decodes: for decoded in finditer(decode, clean, start, end) {
             let shade = group(clean, &decoded, 1);
             let shade_write = span(&decoded, 1);
             let Some(arm) = arm_at(arms, shade_write.0) else { continue };
-            let shade_decl = if family == RED_TEXTURE {
+            let shade_decl = if family == RED_TEXTURE && !fog_red {
                 record_declaration(group(clean, &decoded, 2), group(clean, &decoded, 3))
             } else {
                 declaration(shade, allow_tail_coordinate)
@@ -652,18 +687,49 @@ fn exchange_bounded_carriers(
                     r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ ({})\);\r?$",
                     spelling(shade)
                 ))
+            } else if fog_red {
+                re_m(&format!(
+                    r"^[ \t]*s32 {IDENT} = \(\(s32\) \(\(u32\)({}) << 0x10\) >> 8\);\r?$",
+                    spelling(shade),
+                ))
             } else {
                 packed_high(shade)
             };
             let shade_arguments: &[Span] = if blue_payload { &blue_arguments } else { &[] };
-            let Some(shade_uses) = reads(shade, arm, shade_write, &pack, shade_arguments) else { continue };
+            let shade_uses = if fog_red {
+                let name = spelling(shade);
+                let word = re(&format!(r"\b{name}\b"));
+                let alpha = re_m(&format!(
+                    r"^[ \t]*({IDENT}) = \(u8\)\(\(\(\1 & 0xFF\) \* \(\(\(s16\)({name}) / 4\) \+ 0xC0\)\) / 256\);\r?$"
+                ));
+                let uses = finditer(&word, clean, arm.0, arm.1);
+                let [write, scaled, high] = uses.as_slice() else { continue };
+                let high = span(high, 0);
+                let scaled = span(scaled, 0);
+                if span(write, 0) != shade_write
+                    || !finditer(&alpha, clean, shade_write.1, high.0).iter()
+                        .any(|hit| span(hit, 2) == scaled)
+                    || !finditer(&pack, clean, scaled.1, arm.1).iter()
+                        .any(|hit| span(hit, 1) == high)
+                {
+                    continue;
+                }
+                vec![shade_write, high, scaled]
+            } else {
+                let Some(uses) = reads(shade, arm, shade_write, &pack, shade_arguments) else { continue };
+                uses.to_vec()
+            };
             if blue_payload && !blue_arguments.contains(&shade_uses[1]) {
                 continue;
             }
             let Some(shade_region) = initialized_region(clean, arm, shade_write.0, shade_uses[1].0)
             else { continue };
-            let Some(shade_life) = private_lifetime(clean, start, end, arms, arm, shade, shade_decl, &shade_uses)
-            else { continue };
+            let shade_life = if fog_red {
+                fog_lifetime(arm, shade, shade_decl, shade_region)
+            } else {
+                private_lifetime(clean, start, end, arms, arm, shade, shade_decl, &shade_uses)
+            };
+            let Some(shade_life) = shade_life else { continue };
             let (peer_start, peer_end) = if earlier_texture {
                 (arm.0, shade_write.0)
             } else {
@@ -731,8 +797,12 @@ fn exchange_bounded_carriers(
                 }
                 let Some(peer_region) = initialized_region(clean, arm, peer_write.0, peer_uses[1].0)
                 else { continue };
-                let Some(peer_life) = private_lifetime(clean, start, end, arms, arm, peer, peer_decl, &peer_uses)
-                else { continue };
+                let peer_life = if fog_red {
+                    fog_lifetime(arm, peer, peer_decl, peer_region)
+                } else {
+                    private_lifetime(clean, start, end, arms, arm, peer, peer_decl, &peer_uses)
+                };
+                let Some(peer_life) = peer_life else { continue };
                 let used = shade_life.arms.union(&peer_life.arms).copied().collect();
                 let mut regions = shade_life.regions.clone();
                 regions.extend(peer_life.regions);
@@ -740,7 +810,7 @@ fn exchange_bounded_carriers(
                 if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) {
                     continue;
                 }
-                let changes: Vec<_> = shade_uses.into_iter().map(|(lo, hi)| (lo, hi, peer.to_vec()))
+                let changes: Vec<_> = shade_uses.iter().copied().map(|(lo, hi)| (lo, hi, peer.to_vec()))
                     .chain(peer_uses.into_iter().map(|(lo, hi)| (lo, hi, shade.to_vec())))
                     .collect();
                 proposals.push((cs(family), edit(source, &changes)));
@@ -1102,6 +1172,57 @@ out->t = (s16) coordinate;"),
             .iter().any(|(family, _)| family == &cs(BLUE_TEXTURE)));
     }
 
+
+    #[test]
+    fn exchanges_fog_red_with_an_earlier_texture_t() {
+        let input = r#"void draw(int mode) {
+u16 color;
+s16 texture_t;
+switch (mode) {
+case 2:
+{
+texture_t = ((packed & 0xFF) * 0x10);
+color = (u32) (shade & 0xF800) >> 8;
+if (fog) {
+alpha = (u8)(((alpha & 0xFF) * (((s16)color / 4) + 0xC0)) / 256);
+}
+out->t = (s16) texture_t;
+out++;
+{
+s32 high = ((s32) ((u32)color << 0x10) >> 8);
+out->rg = (s16) (high + green);
+}
+}
+break;
+case 3:
+{
+{
+color = 64;
+}
+texture_t = 32;
+out->rg = (s16) (color + texture_t);
+}
+break;
+}
+}
+"#;
+        let expected = input
+            .replace("texture_t = ((packed", "color = ((packed")
+            .replace("color = (u32)", "texture_t = (u32)")
+            .replace("(s16)color / 4", "(s16)texture_t / 4")
+            .replace("out->t = (s16) texture_t;", "out->t = (s16) color;")
+            .replace("(u32)color <<", "(u32)texture_t <<");
+        assert!(variants(&cs(input), &cs("draw"), &cs(BLUE_HEADER))
+            .contains(&(cs(RED_TEXTURE), cs(&expected))));
+        for changed in [
+            input.replace("if (fog) {", "observe(&texture_t);\nif (fog) {"),
+            input.replace("out->t = (s16) texture_t;", "observe(color);\nout->t = (s16) texture_t;"),
+            input.replace("color = (u32)", "if (ready)\ncolor = (u32)"),
+        ] {
+            assert!(variants(&cs(&changed), &cs("draw"), &cs(BLUE_HEADER))
+                .iter().all(|(family, _)| *family != cs(RED_TEXTURE)));
+        }
+    }
 
     #[test]
     fn exchanges_a_private_red_record_member_with_later_texture_t() {
