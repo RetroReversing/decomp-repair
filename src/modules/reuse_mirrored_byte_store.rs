@@ -13,13 +13,14 @@ const STAGE: &str = "stage_mirrored_byte_default";
 const STAGE_PEERS: &str = "stage_mirrored_byte_defaults_in_peer_arms";
 const PAIRED_PASSES: &str = "exchange_paired_vertex_alpha_sources";
 const SCALAR_FIRST_READ: &str = "read_scalar_first_alpha_mirror";
+const COMMUTE_ALPHA: &str = "commute_mirrored_alpha_add";
 const CHAIN_ALPHA: &str = "chain_mirrored_alpha_default";
 const WIDEN: &str = "widen_mirrored_byte_scalar";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, STAGE_PEERS, PAIRED_PASSES, CHAIN_ALPHA, SCALAR_FIRST_READ],
+    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, STAGE_PEERS, PAIRED_PASSES, CHAIN_ALPHA, SCALAR_FIRST_READ, COMMUTE_ALPHA],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -1038,6 +1039,39 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }));
         }
     }
+    if compatible_byte_types
+        && super::integer_abi::scalar(&cs("u16"), &context, Some(&arch), &[]) == Some((16, false))
+        && re(r"\btypedef\b").search(body, 0).is_none()
+        && re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bu16\s*;").search(&context, 0).is_none()
+    {
+        let add = re_m(&format!(concat!(
+            r"^[ \t]*{id}->ba = \(s16\) \((({id})\.({id})) \+ ",
+            r"(\(\(s32\) \(({id}) << 0x10\) >> 8\))\);"
+        ), id = IDENT));
+        for hit in finditer(&add, clean, part.opening + 1, part.end).into_iter().filter(|hit| {
+            let (lo, hi) = span(hit, 0);
+            let [owner, field, high] = [2, 3, 5].map(|i| text(group(clean, hit, i)));
+            source[lo..hi] == clean[lo..hi]
+                && declares(clean, part.opening, lo, &format!(
+                    r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{owner}\s*;"
+                ))
+                && super::loaded_byte_repairs::declarators(body, &cs(&owner)).is_empty()
+                && re(&format!(r"\}}[ \t\r\n]*{owner}\s*(?=[;=,)\[])")).find_all(body).len() == 1
+                && super::narrow_store_repairs::declared(&part, &cs(&high), lo, &header)
+                    .is_some_and(|(kind, stars)| stars.is_empty() && (kind == cs("s16") || kind == cs("u16")))
+                && [&owner, &high].into_iter().all(|local| unescaped(clean, body, &header, local))
+                && !identifier.find_all(&clean[lo..hi]).iter()
+                    .any(|token| macros.contains(&text(group(&clean[lo..hi], token, 0))))
+        }).take(8) {
+            // Both operands are reads of private scalars. Preserve the shift
+            // and casts while offering the opposite operand order.
+            let (lo, _) = span(&hit, 1);
+            let (_, hi) = span(&hit, 4);
+            let alpha = text(group(clean, &hit, 1));
+            let shifted = text(group(clean, &hit, 4));
+            output.push((cs(COMMUTE_ALPHA), edit(source, &[(lo, hi, cs(&format!("{shifted} + {alpha}")))])));
+        }
+    }
     output
 }
 
@@ -1054,6 +1088,33 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn offers_shifted_blue_first_when_adding_a_private_mirrored_alpha() {
+        let types = cs("typedef unsigned char u8; typedef unsigned short u16; typedef short s16; typedef int s32;");
+        let source = concat!(
+            "void draw(void) {\nstruct { u8 alpha; } mirror;\nu16 blue;\n",
+            "mirror.alpha = 0x98;\nblue = 80;\n",
+            "vertex->ba = (s16) (mirror.alpha + ((s32) (blue << 0x10) >> 8));\n}\n",
+        );
+        let candidates = |code: &str| {
+            variants(&cs(code), &cs("draw"), &types).into_iter()
+                .filter(|(family, _)| *family == cs(COMMUTE_ALPHA)).collect::<Vec<_>>()
+        };
+        let expected = source.replace(
+            "mirror.alpha + ((s32) (blue << 0x10) >> 8)",
+            "((s32) (blue << 0x10) >> 8) + mirror.alpha",
+        );
+        assert_eq!(candidates(source), vec![(cs(COMMUTE_ALPHA), cs(&expected))]);
+        for code in [
+            source.replace("u16 blue;", "volatile u16 blue;"),
+            source.replace("blue << 0x10", "modify(blue) << 0x10"),
+            source.replace("mirror.alpha = 0x98;", "mirror.alpha = 0x98;\nobserve(&mirror);"),
+            source.replace("u8 alpha;", "volatile u8 alpha;"),
+        ] {
+            assert!(candidates(&code).is_empty(), "{code}");
+        }
+    }
+
     #[test]
     fn chains_independent_mirrored_alpha_defaults_without_moving_packet_operations() {
         let header = cs("typedef unsigned char u8; typedef signed short s16; typedef unsigned int u32;");
