@@ -19,6 +19,7 @@ const RED_GREEN_TEXTURE: &str = "cycle_native_red_green_texture_carriers";
 const HIGH_TEXTURE_PAIR: &str = "exchange_native_high_texture_carriers";
 const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
 const GREEN_BLUE: &str = "exchange_native_green_blue_carriers";
+const BLUE_BLUE: &str = "exchange_native_blue_halfwords";
 const IDLE_BLUE: &str = "reuse_idle_halfword_for_native_blue";
 const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
 const IDLE_FOG_RED: &str = "reuse_idle_native_fog_red";
@@ -33,7 +34,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -1259,6 +1260,7 @@ fn exchange_bounded_carriers(
         (RED_TEXTURE, &red_decode, &texture_t, PrimaryFirst),
         (GREEN_TEXTURE, &green_decode, &texture_s, PrimaryFirst),
         (GREEN_BLUE, &green_decode, &blue_decode, PrimaryFirst),
+        (BLUE_BLUE, &blue_decode, &blue_decode, PrimaryFirst),
         (EXCHANGE, &green_decode, &scalar_red_decode, PrimaryFirst),
         (EXCHANGE, &scalar_red_decode, &green_decode, PackedRedGreen),
         (GREEN_TEXTURE, &green_decode, &texture_s_earlier, TextureFirst),
@@ -1407,7 +1409,7 @@ fn exchange_bounded_carriers(
                 }
                 let read = if red_first || blue_first {
                     re_m(&format!(r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ ({})\);\r?$", spelling(peer)))
-                } else if matches!(family, GREEN_BLUE | EXCHANGE) {
+                } else if matches!(family, GREEN_BLUE | BLUE_BLUE | EXCHANGE) {
                     packed_high(peer)
                 } else if scalar_texture {
                     re_m(&format!(
@@ -2933,6 +2935,38 @@ out++;"),
             input.replace("green = a;\n", ""),
         ] {
             assert!(proposals(&changed).is_empty(), "{changed}");
+        }
+    }
+
+    #[test]
+    fn exchanges_two_bounded_blue_halfwords_in_one_switch_arm() {
+        let input = concat!(
+            "void draw(int mode) {\nu16 firstBlue;\ns16 secondBlue;\nswitch (mode) {\n",
+            "case 1:\n{\nfirstBlue = (word & 0x1F) * 8;\nsecondBlue = (other & 0x1F) * 8;\n",
+            "{\ns32 high = ((s32) (firstBlue << 0x10) >> 8);\n",
+            "out->ba = (s16) (high + alpha);\n}\nout++;\n",
+            "{\ns32 high = ((s32) (secondBlue << 0x10) >> 8);\n",
+            "out->ba = (s16) (high + alpha);\n}\n}\nbreak;\n",
+            "case 2:\n{\nfirstBlue = a;\nsecondBlue = b;\n",
+            "out->ba = firstBlue + secondBlue;\n}\nbreak;\n}\n}\n",
+        );
+        let expected = input
+            .replace("firstBlue = (word", "secondBlue = (word")
+            .replace("secondBlue = (other", "firstBlue = (other")
+            .replace("firstBlue << 0x10", "swap << 0x10")
+            .replace("secondBlue << 0x10", "firstBlue << 0x10")
+            .replace("swap << 0x10", "secondBlue << 0x10");
+        let proposals = |source: &str| variants(&cs(source), &cs("draw"), &cs(BLUE_HEADER))
+            .into_iter().filter(|(family, _)| family == &cs(BLUE_BLUE)).collect::<Vec<_>>();
+        assert_eq!(proposals(input), [(cs(BLUE_BLUE), cs(&expected))]);
+        for invalid in [
+            input.replace("u16 firstBlue;", "volatile u16 firstBlue;"),
+            input.replace("out++;", "observe(secondBlue);\nout++;"),
+            input.replace("out++;", "observe(&firstBlue);\nout++;"),
+            input.replace("firstBlue = a;\n", ""),
+            input.replace("firstBlue = (word", "firstBlue = (word + 0x100"),
+        ] {
+            assert!(proposals(&invalid).is_empty(), "{invalid}");
         }
     }
 
