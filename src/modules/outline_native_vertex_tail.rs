@@ -2,19 +2,26 @@
 use super::c_scan::enclosing_block;
 use super::capture_next_vertex_input::local_depth;
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, locals_for, view, Decl, View, IDENT};
+use super::integer_repair_support::{
+    address_taken, edit, locals_for, macro_argument_mentions, refs, view, Decl, View, IDENT,
+};
 use super::loop_storage_shapes::fresh;
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
+use super::reuse_disjoint_color_scalar::{
+    arm_at, initialized_region, jumps_stay_in_arm, switch_arms,
+};
+use super::reuse_native_triangle_red_halfword::unbraced_arms;
 use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
 
 const FAMILY: &str = "outline_native_vertex_tail";
+const REUSE_DEPTH: &str = "reuse_native_vertex_tail_depth_carrier";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, REUSE_DEPTH],
     needs: &["source", "name", "header"],
     order: 126,
     lanes: &["beam", "local"],
@@ -53,6 +60,127 @@ fn tail_helper(ty: &str, name: &str) -> String {
         name = name,
         ty = ty,
     )
+}
+
+fn reuse_tail_depth(
+    part: &View,
+    context: &[char],
+    macros: &BTreeSet<String>,
+    locals: &[Decl],
+    cursor: &str,
+    kind: &str,
+) -> Vec<(Text, Text)> {
+    let (start, stop) = (part.opening, part.end);
+    let clean = &part.clean;
+    let helper = re_m(&format!(r"^static __inline__ void ({IDENT})\("));
+    let helpers = finditer(&helper, clean, 0, start);
+    if helpers.is_empty() {
+        return vec![];
+    }
+    let Some(mut arms) = switch_arms(clean, start, stop) else { return vec![] };
+    arms.extend(unbraced_arms(clean, start, stop));
+    let macro_text = re_m(r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
+    let definitions = finditer(&macro_text, context, 0, context.len());
+    let macro_mentions = |word: &crate::pyre::Regex| {
+        definitions.iter().any(|hit| word.search(group(context, hit, 0), 0).is_some())
+    };
+    let mut proposals = Vec::new();
+    for candidate in helpers {
+        let helper_name = spell(group(clean, &candidate, 1));
+        let helper_start = span(&candidate, 0).0;
+        let newline = if contains(&clean[helper_start..start], "\r\n") { "\r\n" } else { "\n" };
+        let definition = cs(&tail_helper(kind, &helper_name).replace('\n', newline));
+        if !part.source[helper_start..start].starts_with(&definition) || macros.contains(&helper_name) {
+            continue;
+        }
+        let tail = re_m(&format!(concat!(
+            r"^[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \1->y;\r?\n",
+            r"[ \t]*({id}) = \(s16\) -\(s32\) \(u16\) \1->z;\r?\n",
+            r"[ \t]*{helper_name}\({cursor}(?:, {id}){{6}}, \(s16\) (\2)\);\r?\n",
+            r"[ \t]*{cursor}\+\+;\r?\n"
+        ), id = IDENT, cursor = cursor, helper_name = helper_name));
+        for hit in finditer(&tail, clean, start + 1, stop) {
+            let (lo, hi) = span(&hit, 0);
+            let replaced = [span(&hit, 2), span(&hit, 3)];
+            let old = group(clean, &hit, 2);
+            let old_name = spell(old);
+            let word = re(&format!(r"\b{old_name}\b"));
+            let old_bindings: Vec<_> = locals.iter().filter(|decl| decl.name(part) == old).collect();
+            let [old_decl] = old_bindings.as_slice() else { continue };
+            let Some(arm) = arm_at(&arms, lo) else { continue };
+            let block = enclosing_block(clean, lo as isize, start as isize).unwrap_or(-1);
+            let Ok(block) = usize::try_from(block) else { continue };
+            let Some(end) = close(clean, block, '{', '}') else { continue };
+            if part.source[lo..hi] != clean[lo..hi] || hi >= end || !clean[hi..end - 1].iter().all(|c| c.is_whitespace())
+                || old_decl.type_(part) != cs("s16") || !visible(part, old_decl, lo)
+                || macros.contains(&old_name) || address_taken(part.body(), old)
+                || macro_mentions(&word) || macro_argument_mentions(context, part.body(), &word)
+                || word.search(&clean[hi..arm.1], 0).is_some()
+            {
+                continue;
+            }
+
+            // Every remaining use of the old halfword needs a fresh write
+            // on its own path. This also proves the next loop iteration
+            // cannot read the removed staging assignment.
+            let write = re_m(&format!(r"^[ \t]*({old_name}) = ([^;={{}}\r\n]+);\r?$"));
+            let writes: BTreeSet<_> = finditer(&write, clean, start + 1, stop).iter()
+                .filter(|hit| word.search(group(clean, hit, 2), 0).is_none())
+                .map(|hit| span(hit, 1).0).collect();
+            let mut live = Vec::new();
+            let mut used = BTreeSet::new();
+            if !refs(part, old_decl).into_iter().filter(|r| !replaced.contains(r)).all(|(at, _)| {
+                let Some(owner) = arm_at(&arms, at).filter(|owner| owner.2 == arm.2) else { return false };
+                if live.iter().any(|&(lo, hi)| lo <= at && at < hi) {
+                    return true;
+                }
+                if !writes.contains(&at) {
+                    return false;
+                }
+                let Some(expiry) = initialized_region(clean, owner, at, at) else { return false };
+                live.push(expiry);
+                used.insert(owner);
+                true
+            }) {
+                continue;
+            }
+            live.push((replaced[0].0, hi));
+            if !jumps_stay_in_arm(clean, start, stop, &arms, &used, arm, &live) {
+                continue;
+            }
+
+            let candidates = re_m(&format!(r"^[ \t]*s32[ \t]+({IDENT});\r?$"));
+            for decl in finditer(&candidates, clean, block + 1, lo) {
+                let (decl_start, decl_end) = span(&decl, 0);
+                if enclosing_block(clean, decl_start as isize, start as isize) != Some(block as isize) {
+                    continue;
+                }
+                let carrier = group(clean, &decl, 1);
+                let name = spell(carrier);
+                let word = re(&format!(r"\b{name}\b"));
+                if macros.contains(&name) || address_taken(&clean[block..end], carrier)
+                    || macro_mentions(&word) || macro_argument_mentions(context, &clean[block..end], &word)
+                {
+                    continue;
+                }
+                let uses: Vec<_> = finditer(&word, clean, decl_end, end).iter()
+                    .map(|hit| span(hit, 0)).collect();
+                let staged = re_m(&format!(r"^[ \t]*({name}) = -\(s32\) \(u16\) {IDENT}->z;\r?$"));
+                let publish = re_m(&format!(r"^[ \t]*{cursor}->z = \(s16\) \(({name})\);\r?$"));
+                let writes = finditer(&staged, clean, decl_end, lo);
+                let reads = finditer(&publish, clean, decl_end, lo);
+                if let ([first, second], [first_read, second_read]) = (&writes[..], &reads[..]) {
+                    if uses != [span(first, 1), span(first_read, 1), span(second, 1), span(second_read, 1)] {
+                        continue;
+                    }
+                    let edits = replaced.map(|(lo, hi)| (lo, hi, carrier.to_vec()));
+                    proposals.push((cs(REUSE_DEPTH), edit(&part.source, &edits)));
+                }
+            }
+        }
+    }
+    proposals
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -123,6 +251,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let locals = locals_for(&part);
     let helper_name = spell(&fresh(source, &context, &cs("writeNativeQuadVertexTail")));
     let mut proposals = Vec::new();
+    let mut reuse = Vec::new();
     for cursor in texture_cursors(source, &part.clean, header, part.opening, part.end) {
         let pointer = re_m(&format!(
             r"^[ \t]*extern[ \t]+({IDENT})[ \t]*\*[ \t]*{cursor};"
@@ -143,6 +272,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
+        reuse.extend(reuse_tail_depth(&part, &context, &macros, &locals, &cursor, kind));
         let pattern = re_m(&format!(
             concat!(
                 r"^[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
@@ -214,10 +344,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             ];
             proposals.push((cs(FAMILY), edit(source, &edits)));
             if proposals.len() >= 8 {
+                proposals.extend(reuse);
                 return proposals;
             }
         }
     }
+    proposals.extend(reuse);
     proposals
 }
 
@@ -256,6 +388,46 @@ mod tests {
         "{\ns32 high = ((s32) (b << 0x10) >> 8);\ncursor->ba = (s16) (high + opacity);\n}\n",
         "cursor->z = (s16) (depth);\ncursor++;\n}\n",
     );
+
+    fn reuse_fixture() -> String {
+        tail_helper("Vertex", "writeTail") + concat!(
+            "void draw(s32 kind) {\ns16 previous;\n",
+            "s16 u;\ns16 v;\nu16 r;\nu16 g;\nu16 b;\nu8 opacity;\n",
+            "u = 1;\nv = 2;\nr = 3;\ng = 4;\nb = 5;\nopacity = 6;\n",
+            "switch (kind) {\ncase 1:\n{\n",
+            "s32 depth;\n",
+            "depth = -(s32) (u16) screen->z;\ncursor->z = (s16) (depth);\ncursor++;\n",
+            "{\ndepth = -(s32) (u16) screen->z;\ncursor->z = (s16) (depth);\ncursor++;\n}\n",
+            "*(s16 *)cursor = (u16) (u16) screen->x;\n",
+            "cursor->y = (s16) -(s16) (u16) screen->y;\n",
+            "previous = (s16) -(s32) (u16) screen->z;\n",
+            "writeTail(cursor, u, v, r, g, b, opacity, (s16) previous);\n",
+            "cursor++;\n}\nbreak;\ncase 2:\n{\ns32 depth;\n",
+            "depth = 1;\nprevious = 2;\nconsume(previous);\nconsume(depth);\n}\nbreak;\n}\n}\n",
+        )
+    }
+
+    #[test]
+    fn reuses_a_consumed_depth_carrier_at_the_inline_tail() {
+        let input = reuse_fixture();
+        let children = |code: &str, header: &str| {
+            variants(&cs(code), &cs("draw"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(REUSE_DEPTH)).collect::<Vec<_>>()
+        };
+        let expected = input.replace("previous = (s16) -(s32)", "depth = (s16) -(s32)")
+            .replace("(s16) previous);", "(s16) depth);");
+        assert_eq!(children(&input, HEADER), [(cs(REUSE_DEPTH), cs(&expected))]);
+        for invalid in [
+            input.replace("previous = 2;\n", ""),
+            input.replace("writeTail(cursor,", "consume(depth);\nwriteTail(cursor,"),
+            input.replace("out->z = z;", "out->z = (s16)(z + 1);"),
+            input.replace("previous = 2;", "escape(&previous);\nprevious = 2;"),
+        ] {
+            assert!(children(&invalid, HEADER).is_empty(), "{invalid}");
+        }
+        let hidden = format!("{HEADER}\n#define previousDepth depth\n");
+        assert!(children(&input, &hidden).is_empty());
+    }
 
     #[test]
     fn keeps_the_coordinate_reads_and_cursor_publication() {
