@@ -191,7 +191,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let [decl] = &finditer(&declaration, clean, opening + 1, insertion)[..]
             else { return None };
         let output = re_m(&format!(
-            r"^[ \t]*{IDENT}->ba = \(s16\) \({IDENT} \+ {dest}\);"
+            r"^[ \t]*{IDENT}->ba = \(s16\) \((?:{IDENT}|\(\(u32\) \({IDENT} & 0xFF\)\)) \+ {dest}\);"
         ));
         if scope_at(span(decl, 0).0) != Some(opening as isize)
             || scope_at(lo) != Some(opening as isize)
@@ -240,16 +240,24 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut early_red_edits = Vec::new();
     let mut early_green_edits = Vec::new();
     let mut batches: BTreeMap<(bool, usize), Vec<Edit>> = BTreeMap::new();
+    let signed_red = re_m(&format!(
+        r"^[ \t]*({IDENT}) = \(s16\) \(\(u32\) \(({IDENT}) & 0xF800\) >> 8\);\r?\n"
+    ));
     for start in finditer(&first_texture, clean, function.opening + 1, function.end) {
         let start_at = span(&start, 0).0;
         let mut at = span(&start, 0).1;
         let mut block = Vec::new();
+        let mut has_signed_red = false;
         while block.len() < 16 {
             let Some((channel, line)) = decodes.iter().find_map(|(channel, pattern)| {
                 pattern
                     .search(clean, at)
                     .filter(|hit| span(hit, 0).0 == at)
                     .map(|hit| (*channel, hit))
+            }).or_else(|| {
+                let hit = signed_red.search(clean, at).filter(|hit| span(hit, 0).0 == at)?;
+                has_signed_red = true;
+                Some((Channel::Red, hit))
             }) else {
                 break;
             };
@@ -273,6 +281,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
         if known_texture_reader {
             overlay_blue_sites.extend(block.windows(2).filter_map(overlay_blue_edits));
+        }
+        if has_signed_red {
+            continue;
         }
         let targets: BTreeSet<&str> = block.iter().map(|line| line.target.as_str()).collect();
         let inputs: BTreeSet<&str> = block.iter().map(|line| line.word.as_str()).collect();
@@ -783,6 +794,13 @@ mod tests {
             "M2C_FIELD(cache, u16 *, 2)", &format!("{blue}M2C_FIELD(cache, u16 *, 2)"),
         );
         assert_eq!(children(code, OVERLAY_BLUE), [format!("{setup}{expected}")]);
+        let overlay_form = |text: &str| {
+            text.replace("red = ((u32)", "red = (s16) ((u32)")
+                .replace("(alpha + blue)", "(((u32) (alpha & 0xFF)) + blue)")
+        };
+        assert_eq!(children(&overlay_form(code), OVERLAY_BLUE), [format!("{setup}{}", overlay_form(&expected))]);
+        let side_effect = overlay_form(code).replace("alpha & 0xFF", "read_alpha() & 0xFF");
+        assert!(children(&side_effect, OVERLAY_BLUE).is_empty());
         let unscaled = code.replace(blue, "blue = (u32)blue << 8;\n").replace(
             "M2C_FIELD(cache, u16 *, 2)",
             "blue = (word & 0x1F) * 8;\nM2C_FIELD(cache, u16 *, 2)",
