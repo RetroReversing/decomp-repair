@@ -4,12 +4,13 @@ use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::reuse_disjoint_color_scalar::{
-    initialized_region, jumps_stay_in_arm, switch_arms, Scope,
+    arm_at, initialized_region, jumps_stay_in_arm, switch_arms, Scope,
 };
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
 
 const FAMILY: &str = "reuse_projected_third_texture_t";
+const NATIVE_BLUE: &str = "reuse_projected_tail_for_native_blue";
 const FIELD: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 type Span = (usize, usize);
@@ -18,7 +19,7 @@ type Match = Vec<Option<usize>>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, NATIVE_BLUE],
     needs: &["source", "name", "header"],
     order: 134,
     lanes: &["local", "beam"],
@@ -137,7 +138,9 @@ fn candidate(
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "u8 *, 5)") || !contains(source, "& 0xFF") {
+    if !contains(source, "u8 *, 5)")
+        || (!contains(source, "& 0xFF") && !contains(source, "writeSecondNativePayload"))
+    {
         return vec![];
     }
     let Some(function) = view(source, name) else {
@@ -276,6 +279,161 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             break;
         }
     }
+    children.extend(native_blue_reuse(source, &function, &context, &arms, &declarations));
+    children
+}
+
+fn native_blue_reuse(
+    source: &[char],
+    function: &super::integer_repair_support::View,
+    context: &[char],
+    arms: &[Scope],
+    declarations: &[Match],
+) -> Vec<(Text, Text)> {
+    use super::integer_repair_support::address_taken;
+    use super::loaded_byte_repairs::declarators;
+    use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
+    use super::write_halfword_color_pair_through_pointers::NATIVE_PAYLOAD_HELPER;
+
+    let clean = &function.clean;
+    let (start, end) = (function.opening, function.end);
+    let helper = cs("writeSecondNativePayload");
+    if !contains(context, NATIVE_PAYLOAD_HELPER)
+        || mentions_macro(context, &helper)
+        || !declarators(function.body(), &helper).is_empty()
+        || re(r"\b(?:typedef|setjmp|longjmp)\b").search(function.body(), 0).is_some()
+        || re_m(r"^[ \t]*#[ \t]*define\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b(?:goto|case|default|switch|break|continue|setjmp|longjmp|asm|__asm__?)\b")
+            .search(context, 0).is_some()
+        || scalar(&cs("u16"), context, Some(&cs("mips")), &[]) != Some((16, false))
+    {
+        return vec![];
+    }
+
+    let macro_names = re_m(&format!(
+        r"^[ \t]*#[ \t]*define[ \t]+({IDENT})\b"
+    ));
+    let mut macro_arguments = Vec::new();
+    for definition in finditer(&macro_names, context, 0, context.len()) {
+        let name = spelling(group(context, &definition, 1));
+        let call = re(&format!(r"\b{name}[ \t]*\("));
+        for hit in finditer(&call, clean, start, end) {
+            let open = span(&hit, 0).1 - 1;
+            let Some(close) = super::pattern_repairs::close(clean, open, '(', ')') else {
+                return vec![];
+            };
+            macro_arguments.push(&clean[open + 1..close]);
+        }
+    }
+
+    let payload = re_m(&format!(
+        r"^[ \t]*writeSecondNativePayload\(&({id})->ba, &\1->rg, ({id}), {id}\.{id}, (?:\(u16\) )?{id}, {id}\);\r?$",
+        id = IDENT,
+    ));
+    let mut children = Vec::new();
+    for donor in declarations {
+        let keep = group(clean, donor, 3);
+        let relative_name = span(donor, 3).0;
+        let Some(projected_arm) = arm_at(arms, relative_name) else { continue };
+        if group(clean, donor, 2) != cs("s16")
+            || !declared_in(clean, donor, projected_arm.0)
+            || address_taken(function.body(), keep)
+            || declarators(function.body(), keep) != [relative_name - start - 1]
+        {
+            continue;
+        }
+        let name = spelling(keep);
+        let token = re(&format!(r"\b{name}\b"));
+        if macro_arguments.iter().any(|args| token.search(args, 0).is_some())
+            || finditer(&token, clean, start, end).iter()
+                .any(|hit| arm_at(arms, span(hit, 0).0) != Some(projected_arm))
+        {
+            continue;
+        }
+        let copy = re_m(&format!(r"^[ \t]*{name} = \(s16\)[ \t]*({IDENT});\r?$"));
+        let capture = re_m(&format!(r"^[ \t]*{name} = M2C_FIELD\({IDENT}, u8 \*, 5\) \* 0x10;\r?$"));
+        let publish = re_m(&format!(r"^[ \t]*{IDENT}->t = {name};\r?$"));
+        let copies = finditer(&copy, clean, projected_arm.0, projected_arm.1);
+        let Some(initial) = copies.first() else { continue };
+        if finditer(&capture, clean, span(initial, 0).1, projected_arm.1).len() != 1
+            || finditer(&publish, clean, span(initial, 0).1, projected_arm.1).len() != 1
+        {
+            continue;
+        }
+        let anchor_name = spelling(group(clean, initial, 1));
+        let anchor = re_m(&format!(r"^[ \t]*u16 {anchor_name};\r?\n"));
+        let anchors = finditer(&anchor, clean, start, end);
+        let [anchor] = anchors.as_slice() else { continue };
+        let (anchor_begin, insertion) = span(anchor, 0);
+        if enclosing_block(clean, anchor_begin as isize, start as isize) != Some(start as isize) {
+            continue;
+        }
+
+        // Analyze the arm with the local declaration removed: the existing
+        // writes must initialize the shared storage on every path to a read.
+        let (declaration_begin, declaration_end) = span(donor, 0);
+        let mut body = clean[projected_arm.0..projected_arm.1].to_vec();
+        body[declaration_begin - projected_arm.0..declaration_end - projected_arm.0].fill(' ');
+        if arm_flow(&body, keep).is_none() {
+            continue;
+        }
+        let Some(ranges) = super::pattern_repairs::close(clean, projected_arm.2, '{', '}')
+            .and_then(|stop| super::paired_case_shade_lifetimes::arms(clean, projected_arm.2, stop))
+        else {
+            continue;
+        };
+        for call in finditer(&payload, clean, start, end) {
+            let read = span(&call, 2);
+            let role = group(clean, &call, 2);
+            let Some(native_arm) = arm_at(arms, read.0) else { continue };
+            if native_arm == projected_arm || native_arm.2 != projected_arm.2 || role == keep
+                || mentions_macro(context, role) || address_taken(function.body(), role)
+            {
+                continue;
+            }
+            let name = spelling(role);
+            let native_decl = re_m(&format!(r"^[ \t]*(?:s16|u16) ({name});\r?$"));
+            let native_decls = finditer(&native_decl, clean, start, end);
+            let [native_decl] = native_decls.as_slice() else { continue };
+            let native_at = span(native_decl, 1).0;
+            if enclosing_block(clean, native_at as isize, start as isize) != Some(start as isize)
+                || declarators(function.body(), role) != [native_at - start - 1]
+            {
+                continue;
+            }
+            let token = re(&format!(r"\b{name}\b"));
+            let declarations = re(&format!(
+                r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{name}\b[ \t]*(?=[,;=)\[])"
+            ));
+            if !independent_arms(function, &ranges, role, native_at, &token, &declarations) {
+                continue;
+            }
+            let write = re_m(&format!(r"^[ \t]*({name}) = \({IDENT} & 0x1F\) \* 8;\r?$"));
+            let captures = finditer(&write, clean, native_arm.0, read.0);
+            let [capture] = captures.as_slice() else { continue };
+            let write = span(capture, 1);
+            let mentions = finditer(&token, clean, native_arm.0, native_arm.1);
+            if !mentions.iter().map(|hit| span(hit, 0)).eq([write, read]) {
+                continue;
+            }
+            let Some(region) = initialized_region(clean, native_arm, write.0, read.0) else { continue };
+            let Some((flow, offset)) = arm_flow(&clean[native_arm.0..native_arm.1], role) else { continue };
+            if !confines_live_range(&flow, role, offset + region.0 - native_arm.0, offset + region.1 - native_arm.0)
+                || !jumps_stay_in_arm(clean, start, end, arms,
+                    &BTreeSet::from([projected_arm, native_arm]), native_arm, &[region])
+            {
+                continue;
+            }
+            children.push((cs(NATIVE_BLUE), edit(source, &[
+                (declaration_begin, declaration_end, vec![]),
+                (insertion, insertion, source[declaration_begin..declaration_end].to_vec()),
+                (write.0, write.1, keep.to_vec()),
+                (read.0, read.1, keep.to_vec()),
+            ])));
+            if children.len() == 6 {
+                return children;
+            }
+        }
+    }
     children
 }
 
@@ -338,6 +496,57 @@ break;
             .into_iter()
             .map(|(_, child)| spelling(&child))
             .collect()
+    }
+
+    #[test]
+    fn shares_a_projected_tail_halfword_with_native_blue() {
+        let head = format!(
+            "{FIELD}\n{}\n",
+            super::super::write_halfword_color_pair_through_pointers::NATIVE_PAYLOAD_HELPER
+        );
+        let body = r#"void draw(s32 mode, void *scratch, Vertex *out, u16 word) {
+s16 blue;
+u16 savedBlue;
+switch (mode) {
+case 1:
+{
+blue = (word & 0x1F) * 8;
+writeSecondNativePayload(&out->ba, &out->rg, blue, fade.value, red, green);
+}
+break;
+case 2:
+{
+s16 projected;
+savedBlue = word;
+projected = (s16)savedBlue;
+out->ba = (s16) (((s32) ((u16)projected << 0x10) >> 8) + fade.value);
+projected = M2C_FIELD(scratch, u8 *, 5) * 0x10;
+out->t = projected;
+}
+break;
+}
+}
+"#;
+        let header = format!("{HEADER} typedef unsigned short u16;");
+        let source = format!("{head}{body}");
+        let expected = source
+            .replace("s16 projected;\nsavedBlue = ", "savedBlue = ")
+            .replace("u16 savedBlue;\n", "u16 savedBlue;\ns16 projected;\n")
+            .replace("blue = (word", "projected = (word")
+            .replace("&out->rg, blue,", "&out->rg, projected,");
+        assert!(variants(&cs(&source), &cs("draw"), &cs(&header))
+            .contains(&(cs(NATIVE_BLUE), cs(&expected))));
+        for changed in [
+            source.replace("s16 blue;\n", ""),
+            source.replace("break;\n}\n}\n", "break;\n}\nobserve(blue);\n}\n"),
+            source.replace("blue = (word & 0x1F)", "observe(blue);\nblue = (word & 0x1F)"),
+            source.replace("savedBlue = word;", "observe(projected);\nsavedBlue = word;"),
+            source.replace("out->t = projected;", "observe(&projected);\nout->t = projected;"),
+            format!("#define KEEP(x) (escaped = &(x))\n{}", source.replace("out->t = projected;", "KEEP(projected);\nout->t = projected;")),
+        ] {
+            assert!(variants(&cs(&changed), &cs("draw"), &cs(&header))
+                .iter().all(|(family, _)| *family != cs(NATIVE_BLUE)));
+        }
     }
 
     #[test]
