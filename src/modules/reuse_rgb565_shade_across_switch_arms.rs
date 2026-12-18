@@ -18,6 +18,7 @@ const RED_TEXTURE: &str = "exchange_native_red_texture_carriers";
 const RED_GREEN_TEXTURE: &str = "cycle_native_red_green_texture_carriers";
 const HIGH_TEXTURE_PAIR: &str = "exchange_native_high_texture_carriers";
 const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
+const REBIND_GREEN_TEXTURE: &str = "rebind_native_green_and_texture_s";
 const GREEN_BLUE: &str = "exchange_native_green_blue_carriers";
 const BLUE_BLUE: &str = "exchange_native_blue_halfwords";
 const RED_BLUE: &str = "exchange_native_red_blue_carriers";
@@ -37,7 +38,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -2256,6 +2257,128 @@ fn exchange_bounded_carriers(
         }
     }
 
+    // The earlier S uses the old green local. Move green into a halfword
+    // already used for that channel in a sibling arm but idle here.
+    let green_store = re_m(&format!(
+        r"^[ \t]*({IDENT})->rg = \(s16\) \(\(\(s32\) \({IDENT} << 0x10\) >> 8\) \+ ({IDENT})\);\r?$"
+    ));
+    let scalar_s_store = re_m(&format!(
+        r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\)({IDENT}) \+ 8\) = \(s16\)[ \t]*({IDENT});\r?$"
+    ));
+    let greens = finditer(&green_decode, clean, start, end);
+    let rewrite_start = proposals.len();
+    'rebind: for green_pack in finditer(&green_store, clean, start, end) {
+        let green = group(clean, &green_pack, 2);
+        let green_use = span(&green_pack, 2);
+        let Some(arm) = arm_at(arms, green_use.0) else { continue };
+        let Some(green_decl) = declaration(green, true) else { continue };
+        let green_defs: Vec<_> = greens.iter().filter(|hit| {
+            group(clean, hit, 1) == green && arm.0 < span(hit, 1).0 && span(hit, 1).1 < green_use.0
+        }).collect();
+        let [green_def] = green_defs.as_slice() else { continue };
+        let green_write = span(green_def, 1);
+        let green_token = re(&format!(r"\b{}\b", spelling(green)));
+        if !finditer(&green_token, clean, arm.0, arm.1).iter()
+            .map(|hit| span(hit, 0)).eq([green_write, green_use])
+        {
+            continue;
+        }
+        let Some(green_region) = initialized_region(clean, arm, green_write.0, green_use.0)
+        else { continue };
+        let Some(green_life) = scalar_flow_lifetime(arm, green, green_decl, green_region)
+        else { continue };
+        let output = group(clean, &green_pack, 1);
+        for texture_store in finditer(&scalar_s_store, clean, green_write.1, green_use.0) {
+            let texture = group(clean, &texture_store, 2);
+            let texture_use = span(&texture_store, 2);
+            let cursor = group(clean, &texture_store, 1);
+            let interval = (span(&texture_store, 0).1, span(&green_pack, 0).0);
+            let cursor_name = spelling(cursor);
+            let cursor_write = re(&format!(
+                r"(?:\+\+|--)\s*\b{cursor_name}\b|\b{cursor_name}\s*(?:\+\+|--|[-+*/%&|^<>]?=(?:[^=]|$))",
+            ));
+            if address_taken(&clean[interval.0..interval.1], cursor)
+                || !finditer(&cursor_write, clean, interval.0, interval.1).is_empty()
+            {
+                continue;
+            }
+            if cursor != output {
+                let output_name = spelling(output);
+                let alias = re_m(&format!(
+                    r"^[ \t]*{IDENT}[ \t]+\*[ \t]*{output_name} = {cursor_name};\r?$",
+                ));
+                if finditer(&alias, clean, interval.0, interval.1).len() != 1
+                    || finditer(&re(&format!(r"\b{output_name}\b")), clean, interval.0, interval.1).len() != 1
+                {
+                    continue;
+                }
+            }
+            let Some(texture_decl) = declaration(texture, true) else { continue };
+            let texture_defs: Vec<_> = finditer(&texture_s_earlier, clean, arm.0, green_write.0)
+                .into_iter().filter(|hit| group(clean, hit, 1) == texture).collect();
+            let [texture_def] = texture_defs.as_slice() else { continue };
+            let Some(raw_decl) = declaration(group(clean, texture_def, 2), false) else { continue };
+            if !unsigned_decls.iter().any(|hit| span(hit, 1).0 == raw_decl) {
+                continue;
+            }
+            let texture_write = span(texture_def, 1);
+            let texture_token = re(&format!(r"\b{}\b", spelling(texture)));
+            if !finditer(&texture_token, clean, arm.0, arm.1).iter()
+                .map(|hit| span(hit, 0)).eq([texture_write, texture_use])
+            {
+                continue;
+            }
+            let Some(texture_region) = initialized_region(clean, arm, texture_write.0, texture_use.0)
+            else { continue };
+            let Some(texture_life) = scalar_flow_lifetime(arm, texture, texture_decl, texture_region)
+            else { continue };
+            let Some(ranges) = close(clean, arm.2, '{', '}')
+                .and_then(|stop| super::paired_case_shade_lifetimes::arms(clean, arm.2, stop))
+            else { continue };
+            let mut checked = BTreeSet::new();
+            for other in &greens {
+                let idle = group(clean, other, 1);
+                let Some(other_arm) = arm_at(arms, span(other, 1).0) else { continue };
+                if other_arm == arm || other_arm.2 != arm.2 || !checked.insert(idle) {
+                    continue;
+                }
+                let Some(idle_decl) = declaration(idle, true) else { continue };
+                if clean[idle_decl - 4..idle_decl] != cs("s16 ") {
+                    continue;
+                }
+                let idle_name = spelling(idle);
+                let token = re(&format!(r"\b{idle_name}\b"));
+                let decls = re(&format!(
+                    r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{idle_name}\b[ \t]*(?=[,;=)\[])"
+                ));
+                if token.search(&clean[arm.0..arm.1], 0).is_some()
+                    || !super::narrow_projected_base_shade::independent_arms(
+                        function, &ranges, idle, idle_decl, &token, &decls,
+                    )
+                {
+                    continue;
+                }
+                let mut used: BTreeSet<_> = green_life.arms.union(&texture_life.arms).copied().collect();
+                used.extend(finditer(&token, clean, start, end).iter()
+                    .filter_map(|hit| arm_at(arms, span(hit, 0).0)));
+                if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &[green_region, texture_region]) {
+                    continue;
+                }
+                let changes = [green_write, green_use].into_iter()
+                    .map(|(lo, hi)| (lo, hi, idle.to_vec()))
+                    .chain([texture_write, texture_use].into_iter()
+                        .map(|(lo, hi)| (lo, hi, green.to_vec())))
+                    .collect::<Vec<_>>();
+                if changes.iter().all(|(lo, hi, _)| source[*lo..*hi] == clean[*lo..*hi]) {
+                    proposals.push((cs(REBIND_GREEN_TEXTURE), edit(source, &changes)));
+                    if proposals.len() - rewrite_start == 8 {
+                        break 'rebind;
+                    }
+                }
+            }
+        }
+    }
+
     proposals
 }
 
@@ -2703,6 +2826,60 @@ mod tests {
         assert_eq!(proposals(input), vec![cs(&expected)]);
         assert!(proposals(&input.replace("coordinate = a;\n", "")).is_empty());
         assert!(proposals(&input.replace("green = (u16)", "coordinate = a;\ngreen = (u16)")).is_empty());
+    }
+
+    #[test]
+    fn rebinds_native_green_and_earlier_texture_s_together() {
+        let input = r#"void draw(int mode) {
+u16 word;
+u16 green_word;
+u16 green_peer;
+s16 green;
+s16 texture_s;
+s16 borrowed;
+switch (mode) {
+case 1:
+{
+texture_s = ((word >> 8) * 0x10);
+green = (u16) ((u32) (green_word & 0x7E0) >> 3);
+*(s16 *)((u8 *)cursor + 8) = (s16) texture_s;
+{
+OutputVertex *nativeOutput = cursor;
+nativeOutput->rg = (s16) (((s32) (red << 0x10) >> 8) + green);
+}
+}
+break;
+case 2:
+{
+borrowed = (u16) ((u32) (green_peer & 0x7E0) >> 3);
+cursor->rg = (s16) (high + borrowed);
+}
+break;
+}
+}
+"#;
+        let header = cs("typedef unsigned short u16; typedef signed short s16; typedef int s32; typedef unsigned int u32; typedef unsigned char u8;");
+        let expected = input.replace("texture_s = ((word", "green = ((word")
+            .replace("(s16) texture_s;", "(s16) green;")
+            .replace("green = (u16) ((u32) (green_word", "borrowed = (u16) ((u32) (green_word")
+            .replace(">> 8) + green);", ">> 8) + borrowed);");
+        let read = |source: &str| variants(&cs(source), &cs("draw"), &header)
+            .into_iter().filter(|(family, _)| *family == cs(REBIND_GREEN_TEXTURE))
+            .collect::<Vec<_>>();
+        assert_eq!(read(input), [(cs(REBIND_GREEN_TEXTURE), cs(&expected))]);
+        for invalid in [
+            input.replace("u16 word;", "s16 word;"),
+            input.replace("s16 borrowed;", "volatile s16 borrowed;"),
+            input.replace("green = (u16)", "use(borrowed);\ngreen = (u16)"),
+            input.replace("texture_s = ((word", "use(&texture_s);\ntexture_s = ((word"),
+            input.replace("OutputVertex *nativeOutput = cursor;", "OutputVertex *nativeOutput = other;"),
+            input.replace("OutputVertex *nativeOutput = cursor;", "cursor++;\nOutputVertex *nativeOutput = cursor;"),
+            input.replace("OutputVertex *nativeOutput = cursor;", "cursor = other;\nOutputVertex *nativeOutput = cursor;"),
+            input.replace("OutputVertex *nativeOutput = cursor;", "OutputVertex *nativeOutput = cursor;\nnativeOutput = other;"),
+            input.replace("borrowed = (u16) ((u32) (green_peer & 0x7E0) >> 3);\n", ""),
+        ] {
+            assert!(read(&invalid).is_empty(), "{invalid}");
+        }
     }
 
     #[test]
