@@ -1066,8 +1066,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let interleaved_defaults = re_m(&format!(
             concat!(
                 r"^[ \t]*\}}[ \t]*else[ \t]+if[ \t]*\([ \t]*{id}[ \t]*(?:==|!=)[ \t]*{num}[ \t]*\)[ \t]*\{{[ \t]*\r?\n",
-                r"([ \t]*({id})\.({id}) = ({num});\r?\n)",
-                r"([ \t]*({id}) = \4;\r?\n)",
+                r"([ \t]*({id})(?:\.({id}))? = ({num});\r?\n)",
+                r"([ \t]*({id})(?:\.({id}))? = \4;\r?\n)",
                 r"([ \t]*({id}) = \4;\r?\n)",
                 r"[ \t]*({id})\.({id}) = \4;\r?\n",
                 r"[ \t]*\}}"
@@ -1077,7 +1077,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         output.extend(finditer(&interleaved_defaults, clean, part.opening + 1, part.end)
             .iter()
             .filter_map(|site| {
-                let key: Vec<_> = [6, 8, 2, 3, 9, 10].into_iter()
+                let (key_slots, record_line) = match (site[6].is_some(), site[14].is_some()) {
+                    (true, false) => ([6, 9, 2, 3, 10, 11], 1),
+                    (false, true) => ([2, 9, 6, 7, 10, 11], 5),
+                    _ => return None,
+                };
+                let key: Vec<_> = key_slots.into_iter()
                     .map(|slot| text(group(clean, site, slot))).collect();
                 let (lo, hi) = span(site, 0);
                 if !integer(group(clean, site, 4)).is_some_and(|value| (0..=255).contains(&value))
@@ -1085,8 +1090,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 {
                     return None;
                 }
-                let (a, b) = span(site, 1);
-                let (c, d) = span(site, 7);
+                let (a, b) = span(site, record_line);
+                let (c, d) = span(site, 8);
                 let changed = [&source[c..d], &source[b..c], &source[a..b]].concat();
                 Some((cs(ORDER_DEFAULTS), edit(source, &[(a, d, changed)])))
             })
@@ -1607,6 +1612,14 @@ vertex->ba = (s16) (alpha + overlay);
         assert_eq!(children(source), [cs(&source.replace(
             "second.low = 0xB0;\nthird = 0xB0;\nfourth = 0xB0;",
             "fourth = 0xB0;\nthird = 0xB0;\nsecond.low = 0xB0;",
+        ))]);
+        let alternating = source.replace(
+            "second.low = 0xB0;\nthird = 0xB0;\nfourth = 0xB0;",
+            "third = 0xB0;\nsecond.low = 0xB0;\nfourth = 0xB0;",
+        );
+        assert_eq!(children(&alternating), [cs(&alternating.replace(
+            "second.low = 0xB0;\nfourth = 0xB0;",
+            "fourth = 0xB0;\nsecond.low = 0xB0;",
         ))]);
         assert!(children(&source.replace("u8 fourth;", "volatile u8 fourth;")).is_empty());
         assert!(children(&source.replace("render();", "observe(&second);")).is_empty());
