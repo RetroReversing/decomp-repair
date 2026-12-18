@@ -19,10 +19,11 @@ const FAMILY: &str = "exchange_overlay_first_uv_carriers";
 const SHARED: &str = "exchange_overlay_shared_uv_carriers";
 const LATER_S: &str = "exchange_overlay_later_s_carriers";
 const LATER_T: &str = "exchange_overlay_later_t_carriers";
+const CYCLE: &str = "rotate_overlay_first_st_second_t";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SHARED, LATER_S, LATER_T],
+    families: &[FAMILY, SHARED, LATER_S, LATER_T, CYCLE],
     needs: &["source", "name", "header"],
     order: 111,
     lanes: &["beam", "local"],
@@ -138,6 +139,17 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
     });
     let volatile_wide = re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u16|s32|u32)\s*;")
         .search(&context, 0).is_some();
+    let three_stores = re_m(&format!(
+        concat!(
+            r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\)({i}) \+ 8\) = ({i});\r?\n",
+            r"[ \t]*\1->t = ({i});\r?\n",
+            r"(?:(?![ \t]*\1(?:\+\+;|->t = ))[^\r\n]+\r?\n){{0,16}}",
+            r"[ \t]*\1\+\+;\r?\n",
+            r"(?:(?![ \t]*\1(?:\+\+;|->t = ))[^\r\n]+\r?\n){{0,16}}",
+            r"[ \t]*\1->t = ({i});"
+        ),
+        i = IDENT,
+    ));
     let mut regions = BTreeSet::new();
     for opening in finditer(&gate, clean, part.opening, part.end) {
         let from = span(&opening, 1).0;
@@ -166,6 +178,7 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
     }
     let mut proposals = Vec::new();
     let mut later_t = Vec::new();
+    let mut cycles = Vec::new();
     for (base_draw, from, end, arm) in regions {
         let loads = finditer(&load, clean, from, end);
         let at = |byte| {
@@ -173,6 +186,97 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
             let first = matches.next()?;
             matches.next().is_none().then_some(first)
         };
+        if !base_draw && !volatile_wide && cycles.len() < 6 {
+            let rotate = || {
+                let captures = [at('0')?, at('1')?, at('3')?];
+                let [first_s, first_t, second_t] = captures.map(|hit| group(clean, hit, 1));
+                let names = [first_s, first_t, second_t];
+                let buffer = group(clean, captures[0], 2);
+                if first_s == first_t || first_s == second_t || first_t == second_t
+                    || captures.iter().any(|hit| group(clean, hit, 2) != buffer)
+                {
+                    return None;
+                }
+                let decl = |name: &[char]| locals.iter().find(|d| d.name(&part) == name);
+                let declarations_at = [decl(first_s)?, decl(first_t)?, decl(second_t)?];
+                if [declarations_at[0], declarations_at[2]].iter().any(|d| {
+                    depth_at(clean, part.opening + 1, d.start) != 0 || d.end >= arm.2
+                        || !safe_wide(d.type_(&part))
+                }) || declarations_at[1].type_(&part) != cs("s16")
+                    || enclosing_block(clean, declarations_at[1].start as isize, arm.0 as isize) != Some(from as isize)
+                    || declarations_at[1].end >= span(captures[1], 0).0
+                {
+                    return None;
+                }
+
+                let after_loads = captures.iter().map(|hit| span(hit, 0).1).max()?;
+                let stores = finditer(&three_stores, clean, after_loads, end).into_iter()
+                    .find(|hit| names.iter().enumerate().all(|(i, &name)| group(clean, hit, i + 2) == name))?;
+                let cursor = group(clean, &stores, 1);
+                if !cursors.contains(&spelling(cursor)) { return None; }
+                let restore = re_m(&format!(
+                    r"^[ \t]*({first}) = {IDENT};\r?\n[ \t]*{cursor}->t = ({first});",
+                    first = spelling(first_s), cursor = spelling(cursor),
+                ));
+                let restores = finditer(&restore, clean, span(&stores, 0).1, end);
+                let [restore] = restores.as_slice() else { return None };
+                let words = |name: &[char]| re(&format!(r"\b{}\b", spelling(name)));
+                if [first_s, first_t, second_t, buffer, cursor].into_iter().any(|name| {
+                    definitions.iter().any(|hit| words(name).search(group(&context, hit, 0), 0).is_some())
+                }) {
+                    return None;
+                }
+
+                let refs = captures.map(|hit| span(hit, 1));
+                let reads = [span(&stores, 2), span(&stores, 3), span(&stores, 4)];
+                let checks = [
+                    vec![refs[0], reads[0], span(restore, 1), span(restore, 2)],
+                    vec![declarations_at[1].name_span, refs[1], reads[1]],
+                    vec![refs[2], reads[2]],
+                ];
+                if names.iter().zip(checks).any(|(&name, expected)| {
+                    finditer(&words(name), clean, from, end).iter()
+                        .map(|hit| span(hit, 0)).ne(expected)
+                }) || words(first_t).find_all(part.body()).len() != 3 {
+                    return None;
+                }
+                let live = [
+                    initialized_region(clean, arm, refs[0].0, reads[0].0)?,
+                    initialized_region(clean, arm, refs[1].0, reads[1].0)?,
+                    initialized_region(clean, arm, refs[2].0, reads[2].0)?,
+                ];
+                if live.iter().any(|&(_, stop)| stop != end)
+                    || !jumps_stay_in_arm(clean, part.opening, part.end, &scopes, &BTreeSet::new(), arm, &live)
+                {
+                    return None;
+                }
+                let ranges = close(clean, arm.2, '{', '}').and_then(|stop| arms(clean, arm.2, stop))?;
+                for index in [0, 2] {
+                    let name = names[index];
+                    let form = re(&format!(
+                        r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{}\b[ \t]*(?=[,;=)\[])",
+                        spelling(name)
+                    ));
+                    if !independent_arms(&part, &ranges, name, declarations_at[index].name_span.0, &words(name), &form)
+                        || !arm_flow(&clean[arm.0..arm.1], name).is_some_and(|(flow, offset)| {
+                            confines_live_range(&flow, name, offset + from - arm.0, offset + end - arm.0)
+                        })
+                    {
+                        return None;
+                    }
+                }
+                // The later restore starts a separate lifetime of first_s.
+                // Rewrite only the three byte captures and their first reads.
+                let rotated = [second_t, first_s, first_t];
+                let changes: Vec<_> = (0..3).flat_map(|i| {
+                    [refs[i], reads[i]].map(|(a,b)| (a,b,rotated[i].to_vec()))
+                }).collect();
+                Some((cs(CYCLE), edit(source, &changes)))
+            };
+            if let Some(cycle) = rotate() {
+                cycles.push(cycle);
+            }
+        }
         for (first_byte, second_byte, output) in [
             ('0', '1', &store),
             ('1', '3', &consecutive_t),
@@ -359,6 +463,7 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
         }
     }
     proposals.extend(later_t);
+    proposals.extend(cycles);
     proposals
 }
 
@@ -576,6 +681,64 @@ break;
 }
 }
 "#;
+
+    const FIRST_CYCLE_QUAD: &str = r#"#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
+void draw(void) {
+s16 firstS;
+u16 secondT;
+switch (mode) {
+case 0:
+{
+if (flags != 0x60) {
+s16 firstT;
+firstS = M2C_FIELD(texture, u8 *, 0) * 0x10;
+firstT = M2C_FIELD(texture, u8 *, 1) * 0x10;
+secondT = M2C_FIELD(texture, u8 *, 3) * 0x10;
+*(s16 *)((u8 *)out + 8) = firstS;
+out->t = firstT;
+out++;
+out->t = secondT;
+out++;
+firstS = lateT;
+out->t = firstS;
+out++;
+}
+}
+break;
+case 1:
+{
+firstS = 20;
+observe(firstS);
+}
+break;
+}
+}
+"#;
+
+    #[test]
+    fn rotates_the_first_three_coordinates_without_touching_the_later_reuse() {
+        let expected = FIRST_CYCLE_QUAD
+            .replace("firstS = M2C_FIELD(texture, u8 *, 0)", "secondT = M2C_FIELD(texture, u8 *, 0)")
+            .replace("firstT = M2C_FIELD(texture, u8 *, 1)", "firstS = M2C_FIELD(texture, u8 *, 1)")
+            .replace("secondT = M2C_FIELD(texture, u8 *, 3)", "firstT = M2C_FIELD(texture, u8 *, 3)")
+            .replace("+ 8) = firstS;", "+ 8) = secondT;")
+            .replace("out->t = firstT;", "out->t = firstS;")
+            .replace("out->t = secondT;", "out->t = firstT;");
+        let cycles: Vec<_> = variants(&cs(FIRST_CYCLE_QUAD), &cs("draw"), &cs(HEADER))
+            .into_iter().filter(|(family, _)| *family == cs(CYCLE)).collect();
+        assert_eq!(cycles, [(cs(CYCLE), cs(&expected))]);
+    }
+
+    #[test]
+    fn rejects_a_cycle_if_the_old_first_s_remains_live() {
+        for source in [
+            FIRST_CYCLE_QUAD.replace("firstS = lateT;", "observe(firstS);\nfirstS = lateT;"),
+            FIRST_CYCLE_QUAD.replace("firstS = lateT;", "observe(firstS);"),
+            FIRST_CYCLE_QUAD.replace("out->t = secondT;", "escape(&secondT);\nout->t = secondT;"),
+        ] {
+            assert!(!variants(&cs(&source), &cs("draw"), &cs(HEADER)).iter().any(|(family, _)| *family == cs(CYCLE)));
+        }
+    }
 
     const LATER_T_QUAD: &str = r#"#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
 void draw(void) {
