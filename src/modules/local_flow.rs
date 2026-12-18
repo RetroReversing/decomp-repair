@@ -562,6 +562,23 @@ pub fn function_volatile(part: &View) -> Text {
     out
 }
 
+/// Whether the analysis can run before a caller collects declaration candidates.
+/// Only explicit ordinary locals can opt in to analysis of unrelated volatile accesses.
+pub(crate) fn permits_flow(part: &View, unrelated_candidates: Option<&[Decl]>) -> bool {
+    if rx(&[&cs(r"\b(?:asm|__asm__|setjmp|_setjmp|sigsetjmp|longjmp)\b")], 0).search(&part.clean, 0).is_some() {
+        return false;
+    }
+    if rx(&[&cs(r"\bvolatile\b")], 0).search(&function_volatile(part), 0).is_none() {
+        return true;
+    }
+    unrelated_candidates.is_some_and(|decls| {
+        !decls.is_empty() && {
+            let ordinary = locals_for(part);
+            decls.iter().all(|d| ordinary.contains(d))
+        }
+    })
+}
+
 /// `analyze(source, name, declarations=None, allow_unrelated_volatile=False)`: conservative liveness, or `None` ("no
 /// advice") for extensions and escaped control flow. Nesting beyond [`MAX_DEPTH`] also gives `None`; use
 /// [`analyze_checked`] to tell that apart.
@@ -580,15 +597,8 @@ pub fn analyze_checked(
         Some(p) => p,
         None => return Ok(None),
     };
-    if rx(&[&cs(r"\b(?:asm|__asm__|setjmp|_setjmp|sigsetjmp|longjmp)\b")], 0).search(&part.clean, 0).is_some() {
+    if !permits_flow(&part, declarations.filter(|_| allow_unrelated_volatile)) {
         return Ok(None);
-    }
-    if rx(&[&cs(r"\bvolatile\b")], 0).search(&function_volatile(&part), 0).is_some() {
-        let ordinary = locals_for(&part);
-        match declarations {
-            Some(d) if allow_unrelated_volatile && !d.is_empty() && d.iter().all(|x| ordinary.contains(x)) => {}
-            _ => return Ok(None),
-        }
     }
     match Flow::new(part, declarations) {
         Ok(f) => Ok(Some(f)),
