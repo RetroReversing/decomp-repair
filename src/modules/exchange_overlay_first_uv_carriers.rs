@@ -129,7 +129,7 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
             r"(?:(?![ \t]*\1(?:\+\+;|->t = ))[^\r\n]+\r?\n){{0,16}}",
             r"[ \t]*\1\+\+;\r?\n",
             r"(?:(?![ \t]*\1(?:\+\+;|->t = ))[^\r\n]+\r?\n){{0,16}}",
-            r"[ \t]*\1->t = \(s16\)[ \t]*({i});"
+            r"[ \t]*\1->t = (?:\(s16\)[ \t]*)?({i});"
         ),
         i = IDENT,
     ));
@@ -325,7 +325,17 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
                 continue;
             }
             let after_loads = span(first, 0).1.max(span(second, 0).1);
-            let pairs = finditer(output, clean, after_loads, end);
+            let from_store = if later {
+                // A direct T store may also end the preceding pair. Start at this
+                // capture's own store so a non-overlapping scan cannot skip it.
+                let start = re_m(&format!(r"^[ \t]*{IDENT}->t = {};", spelling(first_name)));
+                let stores = finditer(&start, clean, after_loads, end);
+                let [store] = stores.as_slice() else { continue };
+                span(store, 0).0
+            } else {
+                after_loads
+            };
+            let pairs = finditer(output, clean, from_store, end);
             let Some(pair) = pairs
                 .iter()
                 .find(|m| group(clean, m, 2) == first_name && group(clean, m, 3) == second_name)
@@ -787,11 +797,22 @@ break;
     }
 
     #[test]
+    fn exchanges_consecutive_direct_t_stores() {
+        let source = LATER_T_QUAD.replace("out->t = (s16) thirdT;", "out->t = thirdT;")
+            .replace("+ 8) = firstS;\nout++;", "+ 8) = firstS;\nout->t = firstS;\nout++;");
+        let expected = source
+            .replace("secondT = M2C_FIELD(texture, u8 *, 3)", "thirdT = M2C_FIELD(texture, u8 *, 3)")
+            .replace("thirdT = M2C_FIELD(texture, u8 *, 5)", "secondT = M2C_FIELD(texture, u8 *, 5)")
+            .replace("out->t = secondT;\nout++;\nout->t = thirdT;", "out->t = thirdT;\nout++;\nout->t = secondT;");
+        assert_eq!(variants(&cs(&source), &cs("draw"), &cs(HEADER)), [(cs(LATER_T), cs(&expected))]);
+    }
+
+    #[test]
     fn refuses_an_extra_read_or_volatile_later_t() {
         for source in [
             LATER_T_QUAD.replace("out->t = secondT;", "observe(secondT);\nout->t = secondT;"),
             LATER_T_QUAD.replace("u16 thirdT;", "volatile u16 thirdT;"),
-            LATER_T_QUAD.replace("out->t = (s16) thirdT;", "out->t = thirdT;"),
+            LATER_T_QUAD.replace("out->t = (s16) thirdT;", "out->t = thirdT + 1;"),
             LATER_T_QUAD.replace("case 0:\n{\n", "case 0:\n{\nu16 secondT;\n"),
         ] {
             assert!(!variants(&cs(&source), &cs("draw"), &cs(HEADER)).iter().any(|(family, _)| *family == cs(LATER_T)));
