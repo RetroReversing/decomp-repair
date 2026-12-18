@@ -1268,6 +1268,9 @@ fn exchange_bounded_carriers(
     };
 
     let blue_decode = re_m(&format!(r"^[ \t]*({IDENT}) = \({IDENT} & 0x1F\) \* 8;\r?$"));
+    let wrapped_blue_decode = re_m(&format!(
+        r"^[ \t]*({IDENT}) = \(\({IDENT} & 0x1F\) \* 8\);\r?$"
+    ));
     let red_decode = re_m(&format!(
         r"^[ \t]*(({IDENT})\.({IDENT})) = \(u16\) \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"
     ));
@@ -1331,6 +1334,7 @@ fn exchange_bounded_carriers(
         TextureFirst,
         ScalarTextureFirst,
         PackedRedGreen,
+        InlineGreenBeforeBlue,
         BlueFirst,
         BluePayload,
         GreenLowTexture,
@@ -1343,7 +1347,7 @@ fn exchange_bounded_carriers(
     use StoreOrder::{
         BlueFirst, BluePayload, EarlierFogRedTexture, EarlierGreenLowTexture, EarlierMemberTexture,
         EarlierScalarTexture, EarlierWideFogRedTexture,
-        GreenLowTexture, PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst,
+        GreenLowTexture, InlineGreenBeforeBlue, PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst,
     };
 
     // Both values are at most 248, so either signedness of the halfword
@@ -1410,6 +1414,7 @@ fn exchange_bounded_carriers(
         (RED_TEXTURE, &red_decode, &texture_t, PrimaryFirst),
         (GREEN_TEXTURE, &green_decode, &texture_s, PrimaryFirst),
         (GREEN_BLUE, &green_decode, &blue_decode, PrimaryFirst),
+        (GREEN_BLUE, &green_decode, &wrapped_blue_decode, InlineGreenBeforeBlue),
         (BLUE_BLUE, &blue_decode, &blue_decode, PrimaryFirst),
         (EXCHANGE, &green_decode, &scalar_red_decode, PrimaryFirst),
         (EXCHANGE, &scalar_red_decode, &green_decode, PackedRedGreen),
@@ -1425,6 +1430,7 @@ fn exchange_bounded_carriers(
         (RED_TEXTURE, &scalar_red_decode, &texture_s_earlier, EarlierWideFogRedTexture),
     ] {
         let red_first = matches!(order, PackedRedGreen);
+        let inline_green = matches!(order, InlineGreenBeforeBlue);
         let blue_first = matches!(order, BlueFirst);
         let green = !red_first && !blue_first && matches!(family, GREEN_TEXTURE | GREEN_BLUE | EXCHANGE);
         let blue_payload = matches!(order, BluePayload);
@@ -1474,7 +1480,12 @@ fn exchange_bounded_carriers(
             if family == EXCHANGE && clean[shade_decl - 4..shade_decl] != cs("s16 ") {
                 continue;
             }
-            let pack = if green {
+            let pack = if inline_green {
+                re_m(&format!(
+                    r"^[ \t]*{IDENT}->rg = \(s16\) \(\(\(s32\) \({IDENT} << 0x10\) >> 8\) \+ ({})\);\r?$",
+                    spelling(shade)
+                ))
+            } else if green {
                 re_m(&format!(
                     r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ ({})\);\r?$",
                     spelling(shade)
@@ -1523,7 +1534,7 @@ fn exchange_bounded_carriers(
             }
             let Some(shade_region) = initialized_region(clean, arm, shade_write.0, shade_uses[1].0)
             else { continue };
-            let shade_life = if fog_red {
+            let shade_life = if fog_red || inline_green {
                 scalar_flow_lifetime(arm, shade, shade_decl, shade_region)
             } else {
                 private_lifetime(clean, start, end, arms, arm, shade, shade_decl, &shade_uses)
@@ -1602,7 +1613,7 @@ fn exchange_bounded_carriers(
                 }
                 let Some(peer_region) = initialized_region(clean, arm, peer_write.0, peer_uses[1].0)
                 else { continue };
-                let peer_life = if fog_red {
+                let peer_life = if fog_red || inline_green {
                     scalar_flow_lifetime(arm, peer, peer_decl, peer_region)
                 } else {
                     private_lifetime(clean, start, end, arms, arm, peer, peer_decl, &peer_uses)
@@ -2167,6 +2178,37 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exchanges_inline_green_and_a_later_vertex_blue() {
+        let source = concat!(
+            "void draw(void) {\nu16 green;\ns16 blue;\n",
+            "switch (mode) {\ncase 6:\n{\n",
+            "green = (u16) ((u32) (second & 0x7E0) >> 3);\n",
+            "blue = ((third & 0x1F) * 8);\n",
+            "out->rg = (s16) (((s32) (red << 0x10) >> 8) + green);\n",
+            "out++;\n{\ns32 high = ((s32) (blue << 0x10) >> 8);\n",
+            "out->ba = (s16) (high + alpha);\n}\n",
+            "}\nbreak;\ncase 3:\ngreen = 5;\nblue = 8;\nuse(green + blue);\nbreak;\n}\n}\n",
+        );
+        let types = cs("typedef short s16; typedef unsigned short u16; typedef unsigned int u32; typedef int s32;");
+        let propose = |input: &str| variants(&cs(input), &cs("draw"), &types).into_iter()
+            .filter_map(|(family, child)| (family == cs(GREEN_BLUE)).then(|| spelling(&child)))
+            .collect::<Vec<_>>();
+        let expected = source.replace("green = (u16)", "blue = (u16)")
+            .replace("blue = ((third", "green = ((third")
+            .replace(">> 8) + green);", ">> 8) + blue);")
+            .replace("(blue <<", "(green <<");
+        assert_eq!(propose(source), [expected]);
+        for invalid in [
+            source.replace("third & 0x1F", "third & 0xFFFF"),
+            source.replace("out++;", "borrow(&green);\nout++;"),
+            source.replace("case 3:\n", "case 3:\nuse(blue);\n"),
+            source.replace("out->rg = ", "out->s = "),
+        ] {
+            assert!(propose(&invalid).is_empty());
+        }
+    }
 
     #[test]
     fn exchanges_bounded_red_and_blue_packed_high_carriers() {
