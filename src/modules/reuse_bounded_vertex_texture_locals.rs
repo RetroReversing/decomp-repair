@@ -1,6 +1,6 @@
 //! Reuse a signed halfword for transfers to the same vertex coordinate.
 use super::c_scan::enclosing_block;
-use super::integer_repair_support::{address_taken, edit, view, IDENT};
+use super::integer_repair_support::{address_taken, edit, macro_argument_mentions, view, View, IDENT};
 use super::pattern_repairs::{contains, finditer, group, re, re_m, span, Edit};
 use super::reuse_disjoint_color_scalar::{
     arm_at, initialized_region, jumps_stay_in_arm, switch_arms, Scope,
@@ -12,13 +12,14 @@ use std::collections::{BTreeMap, BTreeSet};
 const FAMILY: &str = "reuse_bounded_vertex_texture_locals";
 const SPLIT_FIRST_NATIVE_T: &str = "split_shared_first_native_texture_t";
 const SCOPE_FIRST_NATIVE_S: &str = "scope_native_quad_first_s";
+const ROTATE_NATIVE_TEXTURE_TRIPLET: &str = "rotate_native_texture_triplet";
 const EXCHANGE_NATIVE_TAIL_UV: &str = "exchange_native_quad_tail_uv";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SPLIT_FIRST_NATIVE_T, SCOPE_FIRST_NATIVE_S, EXCHANGE_NATIVE_TAIL_UV],
+    families: &[FAMILY, SPLIT_FIRST_NATIVE_T, SCOPE_FIRST_NATIVE_S, EXCHANGE_NATIVE_TAIL_UV, ROTATE_NATIVE_TEXTURE_TRIPLET],
     needs: &["source", "name", "header"],
     order: 133,
     lanes: &["local", "beam"],
@@ -38,6 +39,183 @@ struct Transfer {
 
 fn spelling(text: &[char]) -> String {
     text.iter().collect()
+}
+
+// Two consecutive packed coordinates can use three captured halfwords
+// with different storage. Rotate their complete private lifetimes.
+fn rotate_native_texture_triplet(
+    source: &[char],
+    function: &View,
+    context: &[char],
+    arms: &[Scope],
+    arm: Scope,
+    cursor: &[char],
+    vertex_positions: [usize; 4],
+    scalar_decls: &BTreeMap<Text, Vec<Option<usize>>>,
+    macro_mentions: &impl Fn(&[char]) -> bool,
+) -> Vec<(Text, Text)> {
+    let clean = &function.clean;
+    let (start, end) = (function.opening, function.end);
+    let body = function.body();
+    let capture = re_m(&format!(
+        concat!(
+            r"^[ \t]*(({id})\.({id})) = \(\(({id}) & 0xFF\) \* 0x10\);\r?\n",
+            r"[ \t]*({id}) = \(\(({id}) >> 8\) \* 0x10\);\r?\n",
+            r"[ \t]*({id}) = \(\(\6 & 0xFF\) \* 0x10\);\r?$",
+        ),
+        id = IDENT
+    ));
+    let Some(switch_ranges) = super::pattern_repairs::close(clean, arm.2, '{', '}')
+        .and_then(|end| super::paired_case_shade_lifetimes::arms(clean, arm.2, end))
+    else {
+        return vec![];
+    };
+    let cursor = spelling(cursor);
+    let [_, second, third, fourth] = vertex_positions;
+    let mut result = Vec::new();
+    for hit in finditer(&capture, clean, arm.0, vertex_positions[0]) {
+        let owners = [2, 5, 7].map(|n| group(clean, &hit, n));
+        let fields = [1, 5, 7].map(|n| group(clean, &hit, n));
+        let labels = fields.map(spelling);
+        let words = owners.map(|name| re(&format!(r"\b{}\b", spelling(name))));
+        let inputs = [4, 6].map(|n| group(clean, &hit, n));
+        if owners.iter().copied().collect::<BTreeSet<_>>().len() != 3
+            || inputs.iter().any(|input| {
+                !scalar_decls
+                    .get(*input)
+                    .is_some_and(|decl| group(clean, decl, 2) == cs("u16"))
+                    || super::loaded_byte_repairs::declarators(body, input).len() != 1
+                    || macro_mentions(input)
+                    || owners.contains(input)
+            })
+            || owners.iter().zip(&words).any(|(role, word)| {
+                address_taken(body, role)
+                    || macro_mentions(role)
+                    || macro_argument_mentions(context, body, word)
+            })
+        {
+            continue;
+        }
+        let object = spelling(owners[0]);
+        let member = spelling(group(clean, &hit, 3));
+        let record = re_m(&format!(
+            r"^[ \t]*struct\s*\{{\s*u16\s+{member};\s*\}}\s+({object});\r?$"
+        ));
+        let declarations = finditer(&record, clean, start, end);
+        let [record] = declarations.as_slice() else {
+            continue;
+        };
+        let object_at = span(record, 1).0;
+        if enclosing_block(clean, object_at as isize, start as isize) != Some(start as isize)
+            || !super::loaded_byte_repairs::declarators(body, owners[0]).is_empty()
+            || re(&format!(r"\}}\s*{object}\s*(?=[;=,)\[])"))
+                .find_all(body)
+                .len()
+                != 1
+            || super::loaded_byte_repairs::complex_declarator(body, owners[0])
+        {
+            continue;
+        }
+
+        let stores = [
+            re_m(&format!(
+                r"^[ \t]*{cursor}->t = \(s16\) ({});\r?$",
+                spelling(&super::escape(fields[0]))
+            )),
+            re_m(&format!(
+                r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = \(s16\) ({});\r?$",
+                labels[1]
+            )),
+            re_m(&format!(
+                r"^[ \t]*{cursor}->t = \(s16\) ({});\r?$",
+                labels[2]
+            )),
+        ];
+        let mut reads = Vec::new();
+        let mut regions = Vec::new();
+        let writes = [1, 5, 7].map(|n| span(&hit, n));
+        let slots = [(second, third), (third, fourth), (third, fourth)];
+        for i in 0..3 {
+            let sites = finditer(&stores[i], clean, slots[i].0, slots[i].1);
+            let [store] = sites.as_slice() else { break };
+            let read = span(store, 1);
+            let Some(region) = initialized_region(clean, arm, writes[i].0, read.0) else {
+                break;
+            };
+            if !finditer(&words[i], clean, arm.0, arm.1)
+                .iter()
+                .map(|hit| span(hit, 0).0)
+                .eq([writes[i].0, read.0])
+            {
+                break;
+            }
+            reads.push(read);
+            regions.push(region);
+        }
+        if reads.len() != 3
+            || reads[1].0 >= reads[2].0
+            || !owners[1..].iter().zip(&words[1..]).all(|(role, word)| {
+                let Some(decl) = scalar_decls.get(*role) else {
+                    return false;
+                };
+                let name = spelling(role);
+                let declaration = re(&format!(
+                    r"\b{IDENT}(?:[ \t]+|\s*\*+\s*){name}\b[ \t]*(?=[,;=)\[])"
+                ));
+                group(clean, decl, 2) == cs("u16")
+                    && super::loaded_byte_repairs::declarators(body, role).len() == 1
+                    && super::narrow_projected_base_shade::independent_arms(
+                        function,
+                        &switch_ranges,
+                        role,
+                        span(decl, 3).0,
+                        word,
+                        &declaration,
+                    )
+            })
+        {
+            continue;
+        }
+        let other_record_write = re_m(&format!(
+            r"^[ \t]*({object})\.{member} = \(\({IDENT} (?:>> 8|& 0xFF)\) \* 0x10\);\r?$"
+        ));
+        let other_record_read = re_m(&format!(
+            r"^[ \t]*{cursor}->[st] = \(s16\) ({object})\.{member};\r?$"
+        ));
+        let mut used = BTreeSet::new();
+        let mut covered = BTreeSet::from([object_at, writes[0].0, reads[0].0]);
+        for &sibling in arms
+            .iter()
+            .filter(|&&scope| scope != arm && scope.2 == arm.2)
+        {
+            let writes = finditer(&other_record_write, clean, sibling.0, sibling.1);
+            let reads = finditer(&other_record_read, clean, sibling.0, sibling.1);
+            if let ([write], [read]) = (writes.as_slice(), reads.as_slice()) {
+                let (write, read) = (span(write, 1).0, span(read, 1).0);
+                if write < read {
+                    if let Some(region) = initialized_region(clean, sibling, write, read) {
+                        covered.extend([write, read]);
+                        used.insert(sibling);
+                        regions.push(region);
+                    }
+                }
+            }
+        }
+        if !finditer(&words[0], clean, start, end)
+            .iter()
+            .all(|hit| covered.contains(&span(hit, 0).0))
+            || !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions)
+        {
+            continue;
+        }
+        let mut edits = Vec::with_capacity(6);
+        for (i, role) in [fields[1], fields[2], fields[0]].into_iter().enumerate() {
+            edits.push((writes[i].0, writes[i].1, role.to_vec()));
+            edits.push((reads[i].0, reads[i].1, role.to_vec()));
+        }
+        result.push((cs(ROTATE_NATIVE_TEXTURE_TRIPLET), edit(source, &edits)));
+    }
+    result
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -128,6 +306,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         Vec::new()
     };
     let mut native_tail_edits = Vec::new();
+    let mut native_triplets = Vec::new();
     let mut first_native_t = BTreeMap::<Text, Vec<Transfer>>::new();
     let mut first_native_s = BTreeMap::<Text, Vec<(Transfer, bool)>>::new();
     let mut transfers: [Vec<Transfer>; 4] = std::array::from_fn(|_| Vec::new());
@@ -147,6 +326,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 let cursor = cs(cursor);
                 vertices.iter().all(|site| group(clean, site, 1) == cursor)
             });
+        if native_quad {
+            let positions = std::array::from_fn(|i| span(&vertices[i], 0).0);
+            native_triplets.extend(rotate_native_texture_triplet(
+                source, &function, &context, &arms, arm, group(clean, &vertices[0], 1), positions, &locals,
+                &macro_mentions,
+            ));
+        }
         let native_inputs = if native_quad {
             finditer(&native_capture, clean, arm.0, arm.1)
         } else {
@@ -588,6 +774,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    children.extend(native_triplets.into_iter().take(6));
     children.extend(native_tail_edits.into_iter().take(6)
         .map(|edits| (cs(EXCHANGE_NATIVE_TAIL_UV), edit(source, &edits))));
     children
@@ -693,6 +880,52 @@ break;
 }
 }
 "#;
+
+    #[test]
+    fn rotates_the_second_t_and_the_following_native_pair() {
+        let source = concat!(
+            "void draw(s32 mode) {\n",
+            "struct { u16 value; } captured;\nu16 high;\nu16 low;\nu16 second;\nu16 third;\n",
+            "switch (mode) {\ncase 1:\n{\n",
+            "second = source[1];\nthird = source[2];\n",
+            "captured.value = ((second & 0xFF) * 0x10);\n",
+            "high = ((third >> 8) * 0x10);\nlow = ((third & 0xFF) * 0x10);\n",
+            "*(s16 *)out = (u16) (u16) first->x;\nout++;\n",
+            "*(s16 *)out = (u16) (u16) next->x;\nout->t = (s16) captured.value;\nout++;\n",
+            "*(s16 *)out = (u16) (u16) following->x;\n",
+            "*(s16 *)((u8 *)out + 8) = (s16) high;\nout->t = (s16) low;\nout++;\n",
+            "*(s16 *)out = (u16) (u16) last->x;\nout++;\n}\nbreak;\n",
+            "case 2:\n{\ncaptured.value = ((second >> 8) * 0x10);\n",
+            "out->s = (s16) captured.value;\n}\nbreak;\n}\n}\n",
+        );
+        let expected = source
+            .replace("captured.value = ((second &", "high = ((second &")
+            .replace("high = ((third >>", "low = ((third >>")
+            .replace("low = ((third &", "captured.value = ((third &")
+            .replace("out->t = (s16) captured.value;", "out->t = (s16) high;")
+            .replace("out + 8) = (s16) high;", "out + 8) = (s16) low;")
+            .replace("out->t = (s16) low;", "out->t = (s16) captured.value;");
+        let propose = |input: &str| variants(&cs(input), &cs("draw"), &cs(TAIL_HEADER))
+            .into_iter().filter_map(|(family, child)| {
+                (family == cs(ROTATE_NATIVE_TEXTURE_TRIPLET)).then_some(child)
+            }).collect::<Vec<_>>();
+        assert_eq!(propose(source), [cs(&expected)]);
+        for (before, after) in [
+            ("third = source[2];", "third = source[2];\nescape(&captured);"),
+            ("u16 third;", "s16 third;"),
+            ("out->t = (s16) low;", "observe(high);\nout->t = (s16) low;"),
+            ("captured.value = ((second >> 8) * 0x10);", "observe(captured.value);"),
+            ("out->t = (s16) low;", "arrived:\nout->t = (s16) low;"),
+        ] {
+            let rejected = source.replace(before, after);
+            let rejected = if after.starts_with("arrived:") {
+                rejected.replace("second = source[1];", "goto arrived;\nsecond = source[1];")
+            } else {
+                rejected
+            };
+            assert!(propose(&rejected).is_empty(), "{after}");
+        }
+    }
 
     #[test]
     fn exchanges_the_two_bounded_native_quad_tail_coordinates() {
