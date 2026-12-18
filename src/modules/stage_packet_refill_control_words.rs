@@ -1,4 +1,4 @@
-//! Store the refill count and the two packet control words through one branch-local scalar.
+//! Stage packet refill control words through a branch-local scalar.
 use super::arm_block_support::brace_pairs;
 use super::compiler_phase_repairs::fresh;
 use super::integer_abi::scalar;
@@ -9,10 +9,11 @@ use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 const FAMILY: &str = "stage_packet_refill_control_words";
+const LOW_WATER: &str = "stage_native_refill_opcodes";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, LOW_WATER],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -23,6 +24,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 struct Site {
     enclosing: (usize, usize),
+    switch_arm: Option<(usize, usize)>,
     edits: Vec<Edit>,
 }
 
@@ -41,9 +43,21 @@ fn stage_store(
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let mut out = variants_for_guard(source, name, header, false);
+    out.extend(variants_for_guard(source, name, header, true));
+    out
+}
+
+fn variants_for_guard(source: &[char], name: &[char], header: &[char], low_water: bool) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
-    let guard = re_m(r"^([ \t]*)if[ \t]*\(([^;{}=\r\n]+\.remaining)[ \t]*==[ \t]*0\)[ \t]*\{(\r?\n)");
+    let (guard, family, local_stem) = if low_water {
+        (re_m(r"^([ \t]*)if[ \t]*\(([^;{}=\r\n]+->remaining)[ \t]*<[ \t]*2\)[ \t]*\{(\r?\n)"),
+            LOW_WATER, "refillControl")
+    } else {
+        (re_m(r"^([ \t]*)if[ \t]*\(([^;{}=\r\n]+\.remaining)[ \t]*==[ \t]*0\)[ \t]*\{(\r?\n)"),
+            FAMILY, "controlWord")
+    };
     let gates = finditer(&guard, clean, part.opening + 1, part.end);
     if gates.is_empty() {
         return vec![];
@@ -67,7 +81,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let opcode = re_m(&format!(
         r"^([ \t]*)(\(\({IDENT}[ \t]*\*[ \t]*\)[ \t]*{IDENT}\)\[-1\]\.w0)[ \t]*=[ \t]*(\(u32\)[ \t]*\(({NUMBER})\));"
     ));
-    let local = cs(&fresh(source, header, "controlWord"));
+    let local = cs(&fresh(source, header, local_stem));
+    let arm_markers = if low_water {
+        let cases = re_m(r"^[ \t]*(?:case[ \t]+[^:\r\n]+|default)[ \t]*:");
+        finditer(&cases, clean, part.opening + 1, part.end).iter()
+            .map(|m| span(m, 0).0).collect()
+    } else {
+        Vec::new()
+    };
     let mut sites = Vec::new();
     for gate in gates {
         let (start, open) = span(&gate, 0);
@@ -106,31 +127,56 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let newline = &source[newline_start..open];
         let declaration = [indent, &cs("u32 "), &local, &cs(";"), newline].concat();
         let mut edits = Vec::new();
-        let mut staged_count = stage_store(source, slot, 2, &local, newline);
-        if staged_count[0].0 == open {
-            staged_count[0].2.splice(..0, declaration);
-        } else {
+        if low_water {
             edits.push((open, open, declaration));
+        } else {
+            let mut staged_count = stage_store(source, slot, 2, &local, newline);
+            if staged_count[0].0 == open {
+                staged_count[0].2.splice(..0, declaration);
+            } else {
+                edits.push((open, open, declaration));
+            }
+            edits.extend(staged_count);
         }
-        edits.extend(staged_count);
         edits.extend(stage_store(source, link, 3, &local, newline));
         edits.extend(stage_store(source, end, 3, &local, newline));
-        sites.push(Site { enclosing, edits });
+        let prior_arms = arm_markers.partition_point(|&marker| marker < start);
+        let switch_arm = prior_arms.checked_sub(1).and_then(|arm| {
+            let marker = arm_markers[arm];
+            let &(block, block_end) = braces.iter().find(|&&(a, b)| a < marker && marker < b)?;
+            (stop <= block_end).then_some((block, arm))
+        });
+        sites.push(Site { enclosing, switch_arm, edits });
         if sites.len() == 16 {
             break;
         }
     }
     let mut out = Vec::new();
-    for (i, left) in sites.iter().enumerate() {
-        for right in &sites[i + 1..] {
-            let (left_close, right_open) = (left.enclosing.1, right.enclosing.0);
-            if left_close < right_open && super::csource::strip(&clean[left_close + 1..right_open]) == cs("else") {
-                let edits = [left.edits.as_slice(), right.edits.as_slice()].concat();
-                out.push((cs(FAMILY), edit(source, &edits)));
+    if low_water {
+        for width in [3, 2] {
+            for cohort in sites.windows(width) {
+                let adjacent = cohort.windows(2).all(|pair| {
+                    matches!((pair[0].switch_arm, pair[1].switch_arm),
+                        (Some((a, i)), Some((b, j))) if a == b && i + 1 == j)
+                });
+                if adjacent {
+                    let edits: Vec<_> = cohort.iter().flat_map(|site| site.edits.iter().cloned()).collect();
+                    out.push((cs(family), edit(source, &edits)));
+                }
+            }
+        }
+    } else {
+        for (i, left) in sites.iter().enumerate() {
+            for right in &sites[i + 1..] {
+                let (left_close, right_open) = (left.enclosing.1, right.enclosing.0);
+                if left_close < right_open && super::csource::strip(&clean[left_close + 1..right_open]) == cs("else") {
+                    let edits = [left.edits.as_slice(), right.edits.as_slice()].concat();
+                    out.push((cs(family), edit(source, &edits)));
+                }
             }
         }
     }
-    out.extend(sites.into_iter().map(|site| (cs(FAMILY), edit(source, &site.edits))));
+    out.extend(sites.into_iter().map(|site| (cs(family), edit(source, &site.edits))));
     out
 }
 
@@ -176,6 +222,23 @@ mod tests {
         assert_eq!(children[0], (cs(FAMILY), cs(&paired)));
         let crlf = |text: &str| text.replace('\n', "\r\n");
         assert_eq!(variants(&cs(&crlf(&source)), &cs("emit"), &cs(HEADER))[0].1, cs(&crlf(&paired)));
+    }
+
+    #[test]
+    fn stages_opcodes_in_consecutive_low_water_arms_without_moving_the_count() {
+        let refill = ARM.replace("slots[index].remaining", "bucket->remaining").replace("== 0", "< 2");
+        let source = format!("void emit(void) {{\nswitch (mode) {{\ncase 1:\n{refill}break;\ncase 2:\n{refill}break;\ncase 3:\n{refill}break;\n}}\n}}\n");
+        let children = variants(&cs(&source), &cs("emit"), &cs(HEADER));
+        assert_eq!(children.len(), 6);
+        assert_eq!(children[0].0, cs(LOW_WATER));
+        let combined: String = children[0].1.iter().collect();
+        assert_eq!(combined.matches("u32 refillControl;").count(), 3);
+        assert_eq!(combined.matches("bucket->remaining = 0x10;").count(), 3);
+        assert_eq!(combined.matches(".w0 = refillControl;").count(), 6);
+        let separated = source.replace("case 2:", "case 5:\n break;\ncase 2:");
+        let children = variants(&cs(&separated), &cs("emit"), &cs(HEADER));
+        assert_eq!(children.len(), 4);
+        assert!(children.iter().all(|(_, child)| child.iter().collect::<String>().matches("u32 refillControl;").count() <= 2));
     }
 
     #[test]
