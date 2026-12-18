@@ -16,9 +16,10 @@ use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 const FAMILY: &str = "exchange_packed_native_uv";
+const QUAD_S: &str = "exchange_native_quad_s_carriers";
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, QUAD_S],
     needs: &["source", "name", "header"],
     order: 131,
     lanes: &["beam", "local"],
@@ -60,6 +61,129 @@ fn plain_local(
                     .is_some_and(|end| end <= first)
         })
         .then_some(binding + part.opening + 1)
+}
+
+// Two S coordinates may use the same bounded type even when one carrier
+// has arm scope and the other is a reused function local.
+fn quad_s_swaps(
+    source: &[char],
+    part: &View,
+    ranges: &[(usize, usize)],
+    switch: usize,
+    cursors: &[String],
+    local_value: &impl Fn(&[char]) -> bool,
+) -> Vec<(Text, Text)> {
+    let clean = &part.clean;
+    let scale = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = \(\(({id}) >> 8\) \* 0x10\);\r?\n",
+            r"[ \t]*{id} = \(\(\2 & 0xFF\) \* 0x10\);\r?$"
+        ),
+        id = IDENT,
+    ));
+    let scopes: Vec<_> = ranges.iter().map(|&(a, b)| (a, b, switch)).collect();
+    let mut result = Vec::new();
+    for &(a, b) in ranges {
+        let arm = (a, b, switch);
+        for cursor in cursors {
+            let store = re_m(&format!(
+                r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = \(s16\) ({IDENT});\r?$"
+            ));
+            let captures = finditer(&scale, clean, a, b);
+            let stores = finditer(&store, clean, a, b);
+            let mut lanes = Vec::new();
+            for capture in &captures {
+                let value = group(clean, capture, 1);
+                let raw = group(clean, capture, 2);
+                let write = span(capture, 1);
+                if !local_value(value)
+                    || !local_value(raw)
+                    || plain_local(part, raw, "u16", write.0, span(capture, 0).1).is_none()
+                {
+                    continue;
+                }
+                let reads = stores
+                    .iter()
+                    .filter(|m| span(m, 1).0 > write.0 && group(clean, m, 1) == value)
+                    .collect::<Vec<_>>();
+                let [read] = &reads[..] else { continue };
+                let consume = span(read, 1);
+                let Some(binding) = plain_local(part, value, "s16|u16|s32|u32", write.0, consume.0)
+                else {
+                    continue;
+                };
+                let spelling: String = value.iter().collect();
+                let word = re(&format!(r"\b{spelling}\b"));
+                if !finditer(&word, clean, a, b)
+                    .into_iter()
+                    .map(|m| span(&m, 0))
+                    .filter(|&(start, _)| start != binding)
+                    .eq([write, consume])
+                {
+                    continue;
+                }
+                let Some(region) = initialized_region(clean, arm, write.0, consume.0) else {
+                    continue;
+                };
+                if binding < a {
+                    let declarations = re(&format!(
+                        r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{spelling}\b[ \t]*(?=[,;=)\[])"
+                    ));
+                    if !independent_arms(part, ranges, value, binding, &word, &declarations) {
+                        continue;
+                    }
+                } else if !enclosing_block(clean, binding as isize, a as isize)
+                    .and_then(|open| usize::try_from(open).ok())
+                    .and_then(|open| close(clean, open, '{', '}'))
+                    .is_some_and(|end| end <= b)
+                {
+                    continue;
+                }
+                if !jumps_stay_in_arm(
+                    clean,
+                    part.opening,
+                    part.end,
+                    &scopes,
+                    &BTreeSet::new(),
+                    arm,
+                    &[region],
+                ) {
+                    continue;
+                }
+                lanes.push((value, raw, write, consume, binding));
+            }
+            for (i, &(left, left_raw, left_write, left_read, left_binding)) in
+                lanes.iter().enumerate()
+            {
+                for &(right, right_raw, right_write, right_read, right_binding) in &lanes[i + 1..] {
+                    let shared_scope = |value: &[char], binding| {
+                        plain_local(part, value, "s16|u16|s32|u32", left_write.0, right_read.0)
+                            == Some(binding)
+                    };
+                    if left_raw == right_raw
+                        || !shared_scope(left, left_binding)
+                        || !shared_scope(right, right_binding)
+                        || left_read.0 <= right_write.0
+                        || left_read.0 >= right_read.0
+                    {
+                        continue;
+                    }
+                    let changes = [
+                        (left_write, right),
+                        (left_read, right),
+                        (right_write, left),
+                        (right_read, left),
+                    ]
+                    .map(|((lo, hi), value)| (lo, hi, value.to_vec()));
+                    result.push((cs(QUAD_S), edit(source, &changes)));
+                    if result.len() == 12 {
+                        return result;
+                    }
+                }
+            }
+        }
+    }
+    result
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -121,10 +245,21 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     };
     let cursors = texture_cursors(source, clean, header, part.opening, part.end);
     let mut result = Vec::new();
+    let mut quad_swaps = Vec::new();
     for (switch, end) in switches(clean, part.opening, part.end) {
         let Some(ranges) = arms(clean, switch, end) else {
             continue;
         };
+        if quad_swaps.len() < 12 {
+            quad_swaps.extend(quad_s_swaps(
+                source,
+                &part,
+                &ranges,
+                switch,
+                &cursors,
+                &local_value,
+            ));
+        }
         let scopes: Vec<_> = ranges.iter().map(|&(a, b)| (a, b, switch)).collect();
         for &(a, b) in &ranges {
             for pair in finditer(&scales, clean, a, b) {
@@ -213,12 +348,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     .map(|((lo, hi), value)| (lo, hi, value.to_vec()));
                     result.push((cs(FAMILY), edit(source, &changes)));
                     if result.len() == 12 {
+                        result.extend(quad_swaps.into_iter().take(12));
                         return result;
                     }
                 }
             }
         }
     }
+    result.extend(quad_swaps.into_iter().take(12));
     result
 }
 
@@ -296,5 +433,52 @@ break;
         ] {
             assert!(variants(&cs(&bad), &cs("draw"), &cs(HEADER)).is_empty());
         }
+    }
+
+    fn quad_s_fixture() -> String {
+        SOURCE
+            .replace("u16 packed;\n", "u16 packed;\nu16 thirdPacked;\nu16 thirdS;\nu16 thirdT;\n")
+            .replace("s32 horizontal;\n", "")
+            .replace("packed = words[0];", "s16 horizontal;\npacked = words[0];\nthirdPacked = words[2];")
+            .replace("vertical = ((packed & 0xFF) * 0x10);",
+                "vertical = ((packed & 0xFF) * 0x10);\nthirdS = ((thirdPacked >> 8) * 0x10);\nthirdT = ((thirdPacked & 0xFF) * 0x10);")
+            .replace("out->t = (s16) vertical;\n",
+                "out->t = (s16) vertical;\nout++;\n*(s16 *)((u8 *)out + 8) = (s16) thirdS;\nout->t = (s16) thirdT;\n")
+    }
+
+    #[test]
+    fn trades_two_native_s_coordinates_between_arm_and_function_scope() {
+        let source = quad_s_fixture();
+        let got = variants(&cs(&source), &cs("draw"), &cs(HEADER));
+        let child: String = got
+            .iter()
+            .find(|(family, _)| family == &cs(QUAD_S))
+            .expect("S exchange")
+            .1
+            .iter()
+            .collect();
+        assert!(child.contains("thirdS = ((packed >> 8) * 0x10);"));
+        assert!(child.contains("horizontal = ((thirdPacked >> 8) * 0x10);"));
+        assert!(child.contains("*(s16 *)((u8 *)out + 8) = (s16) thirdS;\nout->t = (s16) vertical;"));
+        assert!(
+            child.contains("*(s16 *)((u8 *)out + 8) = (s16) horizontal;\nout->t = (s16) thirdT;")
+        );
+    }
+
+    #[test]
+    fn rejects_a_read_of_the_previous_s_coordinate_after_the_switch() {
+        let source = quad_s_fixture().replace("\n}\n}\n", "\n}\nuse(thirdS);\n}\n");
+        let got = variants(&cs(&source), &cs("draw"), &cs(HEADER));
+        assert!(!got.iter().any(|(family, _)| family == &cs(QUAD_S)));
+    }
+
+    #[test]
+    fn rejects_trading_a_carrier_declared_after_the_other_capture() {
+        let source = quad_s_fixture().replace("u16 thirdS;\n", "").replace(
+            "thirdS = ((thirdPacked",
+            "u16 thirdS;\nthirdS = ((thirdPacked",
+        );
+        let got = variants(&cs(&source), &cs("draw"), &cs(HEADER));
+        assert!(!got.iter().any(|(family, _)| family == &cs(QUAD_S)));
     }
 }
