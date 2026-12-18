@@ -14,6 +14,12 @@
 //!   `temp_a2 = arg0 & 0xFF;`, `*p = temp_a2;` and `*p` reads at score 50: narrowing alone regressed to 270, while
 //!   dropping the home pointer, narrowing `arg0` to `u8`, and inlining `temp_a2` together went 50 -> 0.
 //!
+//! - An N64 C++ method (`func_802D17B8`, IDO 5.3 -O2) whose `u8 arg1` arrived as `s32 arg1` behind
+//!   `int *__repair_home1 = &arg1;` and was passed as `func_80320CFC(arg0, (*__repair_home1) & 0xFF)` with a wide
+//!   callee prototype `s32 func_80320CFC(void *, s32);` at score 10: dropping the home and narrowing `arg1` alone
+//!   regressed 10 -> 35, while also dropping `& 0xFF` and narrowing the callee's prototype parameter to `u8` went
+//!   10 -> 0.
+//!
 //! Every use of the home must be a dereference (`*home`, `(*home)` or `home[0]`) or a redundant store of the
 //! parameter (or its masked local) back into the home slot; anything else keeps the scaffolding.
 //! The narrow type is a guess for `__repair_homeN`, so the mask the reads carry (`& 0xFF`, `& 0xFFFF`) orders the
@@ -106,9 +112,189 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
             out.push((cs(FAMILY), edit(source, &combined)));
         }
+        // Combined child: drop home + narrow param + drop redundant `& 0xFF`/`& 0xFFFF` mask on a call
+        // argument + narrow the callee's local prototype parameter to match.
+        if let Some(combined) = build_callee_proto_narrow_edits(
+            clean,
+            0,
+            sig_at,
+            body_from,
+            part.end,
+            (m[0].unwrap(), m[1].unwrap()),
+            (ts, te),
+            &home,
+            &param,
+            &edits[1..],
+            primary_mask.0,
+            primary_mask.1,
+        ) {
+            out.push((cs(FAMILY), edit(source, &combined)));
+        }
     }
     offset_home_variants(source, clean, name, body_from, part.end, &mut out);
     out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_callee_proto_narrow_edits(
+    clean: &[char],
+    proto_from: usize,
+    proto_end: usize,
+    body_from: usize,
+    body_end: usize,
+    decl_span: (usize, usize),
+    param_ty_span: (usize, usize),
+    home: &str,
+    param: &str,
+    deref_edits: &[(usize, usize, Vec<char>)],
+    narrow_ty: &str,
+    mask: &str,
+) -> Option<Vec<(usize, usize, Vec<char>)>> {
+    let mask_pat = mask_regex(mask);
+    let deref_pat = format!(r"(?:\(\s*\*\s*{h}\s*\)|\*\s*{h}\b|\b{h}\s*\[\s*0\s*\])", h = home);
+    let masked_arg_re = re(&format!(r"^\(?\s*{d}\s*&\s*{m}\s*\)?$", d = deref_pat, m = mask_pat));
+    let call_re = re(r"\b([A-Za-z_]\w*)\s*\(");
+
+    let mut proto_edits: Vec<(usize, usize, Vec<char>)> = vec![];
+    let mut masked_spans: Vec<(usize, usize)> = vec![];
+
+    for cm in finditer(&call_re, clean, body_from, body_end) {
+        let callee = text(clean, cm[2].unwrap(), cm[3].unwrap());
+        if matches!(callee.as_str(), "if" | "while" | "for" | "switch" | "return" | "sizeof") {
+            continue;
+        }
+        let open_paren = cm[1].unwrap() - 1;
+        let Some(close_paren) = matching_paren(clean, open_paren, body_end) else {
+            continue;
+        };
+        let args = split_top_level_commas(clean, open_paren + 1, close_paren);
+        for (arg_idx, (as_, ae)) in args.into_iter().enumerate() {
+            let trimmed = trim_span(clean, as_, ae);
+            if trimmed.0 >= trimmed.1 {
+                continue;
+            }
+            let arg_text = text(clean, trimmed.0, trimmed.1);
+            if finditer(&masked_arg_re, &cs(&arg_text), 0, arg_text.len()).is_empty() {
+                continue;
+            }
+            if let Some((pts, pte)) = find_callee_wide_param_span(clean, proto_from, proto_end, &callee, arg_idx) {
+                if !proto_edits.iter().any(|&(s, e, _)| s == pts && e == pte) {
+                    proto_edits.push((pts, pte, cs(narrow_ty)));
+                }
+                masked_spans.push(trimmed);
+            }
+        }
+    }
+
+    if proto_edits.is_empty() {
+        return None;
+    }
+
+    let mut combined: Vec<(usize, usize, Vec<char>)> = vec![
+        (decl_span.0, decl_span.1, vec![]),
+        (param_ty_span.0, param_ty_span.1, cs(narrow_ty)),
+    ];
+    combined.extend(proto_edits);
+    for &(ms, me) in &masked_spans {
+        combined.push((ms, me, cs(param)));
+    }
+    for &(us, ue, ref repl) in deref_edits {
+        if !span_contains(&masked_spans, us, ue) {
+            combined.push((us, ue, repl.clone()));
+        }
+    }
+    Some(combined)
+}
+
+fn matching_paren(clean: &[char], open: usize, limit: usize) -> Option<usize> {
+    if open >= limit || clean[open] != '(' {
+        return None;
+    }
+    let mut depth = 0usize;
+    for i in open..limit {
+        match clean[i] {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn split_top_level_commas(clean: &[char], from: usize, to: usize) -> Vec<(usize, usize)> {
+    let mut out = vec![];
+    let mut depth = 0usize;
+    let mut start = from;
+    for i in from..to {
+        match clean[i] {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                out.push((start, i));
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if start < to || !out.is_empty() {
+        out.push((start, to));
+    }
+    out
+}
+
+fn trim_span(clean: &[char], mut s: usize, mut e: usize) -> (usize, usize) {
+    while s < e && clean[s].is_whitespace() {
+        s += 1;
+    }
+    while e > s && clean[e - 1].is_whitespace() {
+        e -= 1;
+    }
+    (s, e)
+}
+
+fn find_callee_wide_param_span(
+    clean: &[char],
+    from: usize,
+    to: usize,
+    callee: &str,
+    arg_idx: usize,
+) -> Option<(usize, usize)> {
+    let proto_re = re(&format!(r"\b{}\s*\(", callee));
+    let wide_param_re = re(r"^(s32|int|u32|unsigned int|M2C_UNK)(?:\s+[A-Za-z_]\w*)?$");
+    for pm in finditer(&proto_re, clean, from, to) {
+        let open_paren = pm[1].unwrap() - 1;
+        let Some(close_paren) = matching_paren(clean, open_paren, to) else {
+            continue;
+        };
+        let mut after = close_paren + 1;
+        while after < to && clean[after].is_whitespace() {
+            after += 1;
+        }
+        if after >= to || clean[after] != ';' {
+            continue;
+        }
+        let params = split_top_level_commas(clean, open_paren + 1, close_paren);
+        let Some(&(ps, pe)) = params.get(arg_idx) else {
+            continue;
+        };
+        let (ts, te) = trim_span(clean, ps, pe);
+        if ts >= te {
+            continue;
+        }
+        let ptext = text(clean, ts, te);
+        let pchars = cs(&ptext);
+        if let Some(wm) = finditer(&wide_param_re, &pchars, 0, pchars.len()).into_iter().next() {
+            let ws = wm[2].unwrap();
+            let we = wm[3].unwrap();
+            return Some((ts + ws, ts + we));
+        }
+    }
+    None
 }
 
 fn find_home_masked_temp(
@@ -522,5 +708,18 @@ mod tests {
             "void f(s32 arg0, s32 other) {\n    u8 *p = (u8 *) &arg0 + 3;\n    *p = other;\n    use_fn(*p);\n}\n",
         );
         assert!(variants(&src, &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn repair_home_masked_call_arg_narrows_callee_prototype() {
+        let src = cs(
+            "s32 callee(void *, s32);\n\nvoid f(u8 *arg0, s32 arg1) {\n    int *__repair_home1 = &arg1;\n    callee(arg0, (*__repair_home1) & 0xFF);\n}\n",
+        );
+        let res = variants(&src, &cs("f"));
+        let combined = s(&res.last().unwrap().1);
+        assert!(combined.contains("s32 callee(void *, u8);"), "{combined}");
+        assert!(combined.contains("void f(u8 *arg0, u8 arg1)"), "{combined}");
+        assert!(!combined.contains("__repair_home1"), "{combined}");
+        assert!(combined.contains("callee(arg0, arg1);"), "{combined}");
     }
 }
