@@ -18,10 +18,11 @@ use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 const FAMILY: &str = "stage_refill_and_reuse_triangle_red";
+const NAMED_REFILL: &str = "reuse_named_refill_count_for_reserve";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, NAMED_REFILL],
     needs: &["source", "name", "header", "asm", "flags"],
     order: 132,
     lanes: &["beam", "local"],
@@ -70,6 +71,36 @@ fn root_binding(part: &View, ty: &str, name: &[char]) -> Option<usize> {
     .then_some(at)
 }
 
+fn plain_refill_bindings(
+    part: &View,
+    context: &[char],
+    asm: &[char],
+    at: usize,
+    names: [&str; 4],
+    clean_local: &impl Fn(&[char]) -> bool,
+) -> bool {
+    let [kind, buckets, cursor, global] = names;
+    clean_local(&cs(cursor))
+        && clean_local(&cs(global))
+        && [&global, &buckets].iter().all(|name| {
+            let name = cs(name);
+            declarators(context, &name).len() == 1 && declarators(part.body(), &name).is_empty()
+        })
+        && root_binding(part, r"void[ \t]*\*[ \t]*", &cs(cursor)).is_some_and(|pos| pos < at)
+        && re_m(&format!(r"\bextern[ \t]+void[ \t]*\*[ \t]*{global}[ \t]*;"))
+            .search(context, 0)
+            .is_some()
+        && re(&format!(
+            r"\btypedef\s+struct\s*\{{\s*void\s*\*\s*packet;\s*s32\s+remaining;\s*\}}\s*{kind}\s*;"
+        ))
+        .search(context, 0)
+        .is_some()
+        && re(&format!(r"\bextern\s+{kind}\s+{buckets}\s*\[\s*\]\s*;"))
+            .search(context, 0)
+            .is_some()
+        && target_reuses_refill_register(asm, global)
+}
+
 fn refill_edits(
     part: &View,
     context: &[char],
@@ -105,26 +136,15 @@ fn refill_edits(
         target(8),
     );
     let (lo, hi) = span(found, 0);
-    if !clean_local(&cs(&cursor))
-        || !clean_local(&cs(&cmd))
-        || !clean_local(&cs(&global))
-        || [&global, &buckets].iter().any(|name| {
-            let name = cs(name);
-            declarators(context, &name).len() != 1 || !declarators(part.body(), &name).is_empty()
-        })
-        || root_binding(part, r"void[ \t]*\*[ \t]*", &cs(&cursor))? >= lo
-        || re_m(&format!(r"\bextern[ \t]+void[ \t]*\*[ \t]*{global}[ \t]*;"))
-            .search(context, 0)
-            .is_none()
-        || re(&format!(
-            r"\btypedef\s+struct\s*\{{\s*void\s*\*\s*packet;\s*s32\s+remaining;\s*\}}\s*{kind}\s*;"
-        ))
-        .search(context, 0)
-        .is_none()
-        || re(&format!(r"\bextern\s+{kind}\s+{buckets}\s*\[\s*\]\s*;"))
-            .search(context, 0)
-            .is_none()
-        || !target_reuses_refill_register(asm, &global)
+    if !clean_local(&cs(&cmd))
+        || !plain_refill_bindings(
+            part,
+            context,
+            asm,
+            lo,
+            [&kind, &buckets, &cursor, &global],
+            clean_local,
+        )
     {
         return None;
     }
@@ -140,6 +160,62 @@ fn refill_edits(
         guard = target(1),
     );
     Some(((lo, hi, cs(&setup)), lo))
+}
+
+fn named_refill_edits(
+    part: &View,
+    context: &[char],
+    arm: Scope,
+    asm: &[char],
+    clean_local: &impl Fn(&[char]) -> bool,
+) -> Option<[Edit; 2]> {
+    let pattern = re_m(&format!(
+        concat!(
+            r"^[ \t]*(s32) ({id}) = 0x10;\n",
+            r"[ \t]*if \((\(\(({id}) \*\)\(\(u8 \*\)({id}) \+ {id}\)\))->remaining < 2\) \{{\n",
+            r"([ \t]*)({id}) = ({id});\n",
+            r"\6\3->remaining = (\2);\n",
+            r"(\6\8 = \7 - 0x88;)\n",
+            r"\6if \(\3->packet != 0\) \{{\n"
+        ),
+        id = IDENT,
+    ));
+    let clean = &part.clean;
+    let matches = finditer(&pattern, clean, arm.0, arm.1);
+    let [hit] = &matches[..] else { return None };
+    let count = group(clean, hit, 2);
+    let (lo, hi) = span(hit, 0);
+    let scope = enclosing_block(clean, lo as isize, arm.0 as isize)? as usize;
+    let end = close(clean, scope, '{', '}')?;
+    let name = |index| spelling(group(clean, hit, index));
+    let (kind, buckets, indent, cursor, global) = (name(4), name(5), name(6), name(7), name(8));
+    if hi >= end
+        || end > arm.1
+        || !clean_local(count)
+        || !finditer(&word(count), clean, scope, end)
+            .iter()
+            .map(|m| span(m, 0))
+            .eq([span(hit, 2), span(hit, 9)])
+        || !plain_refill_bindings(
+            part,
+            context,
+            asm,
+            lo,
+            [&kind, &buckets, &cursor, &global],
+            clean_local,
+        )
+    {
+        return None;
+    }
+    let count = spelling(count);
+    let updated =
+        format!("{indent}{count} = (u32)({cursor} - 0x88);\n{indent}{global} = (void *) {count};");
+    let (type_lo, type_hi) = span(hit, 1);
+    let (update_lo, update_hi) = span(hit, 10);
+    Some([
+        (type_lo, type_hi, cs("u32")),
+        (update_lo, update_hi, cs(&updated)),
+    ])
 }
 
 fn red_edits(
@@ -245,10 +321,7 @@ pub fn variants(
     asm: &[char],
     flags: &[Text],
 ) -> Vec<(Text, Text)> {
-    if !contains(source, "->remaining = 0x10;")
-        || !contains(source, " & 0xF800) >> 8")
-        || !contains(asm, "-0x88")
-    {
+    if !contains(source, "->remaining < 2") || !contains(asm, "-0x88") {
         return vec![];
     }
     let has = |flag: &str| flags.iter().any(|x| *x == cs(flag));
@@ -311,10 +384,21 @@ pub fn variants(
         .collect::<Text>();
     let temporary = fresh(source, header, "reserveValue");
     let mut result = Vec::new();
+    let mut named = Vec::new();
     for (switch, end) in switches(clean, part.opening, part.end) {
         let Some(ranges) = arms(clean, switch, end) else {
             continue;
         };
+        for &(lo, hi) in &ranges {
+            if named.len() == 12 {
+                break;
+            }
+            if let Some(edits) =
+                named_refill_edits(&part, &context, (lo, hi, switch), &ops, &clean_local)
+            {
+                named.push((cs(NAMED_REFILL), edit(source, &edits)));
+            }
+        }
         for pair in ranges.windows(2) {
             let prior = (pair[0].0, pair[0].1, switch);
             let next = (pair[1].0, pair[1].1, switch);
@@ -330,10 +414,12 @@ pub fn variants(
             edits.push(refill);
             result.push((cs(FAMILY), edit(source, &edits)));
             if result.len() == 8 {
+                result.extend(named);
                 return result;
             }
         }
     }
+    result.extend(named);
     result
 }
 
@@ -452,5 +538,40 @@ sw $v1, %lo(reserveEnd)($at)
         ] {
             assert!(propose(&bad, ASM, &["-mips3", "-mgas"]).is_empty());
         }
+    }
+
+    fn named_count_fixture() -> String {
+        SOURCE
+            .replace(
+                "if (((Bucket *)((u8 *)buckets + offset))->remaining < 2) {",
+                "{\ns32 availableSlots = 0x10;\nif (((Bucket *)((u8 *)buckets + offset))->remaining < 2) {",
+            )
+            .replace("->remaining = 0x10;", "->remaining = availableSlots;")
+            .replace("}\n{\ns32 quadColor", "}\n}\n{\ns32 quadColor")
+            .replace("u32 control;\n", "")
+            .replace("control = 0x06010000;\nsend(control);", "send(0x06010000);")
+    }
+
+    #[test]
+    fn reuses_an_existing_named_count_as_the_updated_reserve_address() {
+        let original = named_count_fixture();
+        let got = propose(&original, ASM, &["-mips3", "-mgas"]);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].0, cs(NAMED_REFILL));
+        let changed: String = got[0].1.iter().collect();
+        assert!(changed.contains("u32 availableSlots = 0x10;"));
+        assert!(changed.contains(
+            "availableSlots = (u32)(cursor - 0x88);\nreserveEnd = (void *) availableSlots;"
+        ));
+        assert!(changed.contains("u16 triangleRed;"));
+    }
+
+    #[test]
+    fn keeps_a_named_count_that_is_read_after_refilling() {
+        let source = named_count_fixture().replace(
+            "}\n}\n{\ns32 quadColor",
+            "}\nsend(availableSlots);\n}\n{\ns32 quadColor",
+        );
+        assert!(propose(&source, ASM, &["-mips3", "-mgas"]).is_empty());
     }
 }
