@@ -1,6 +1,7 @@
 //! Exchange bounded overlay color and texture-coordinate bindings.
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::c_scan::enclosing_block;
 use super::case_temporary_repairs::depth_at;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, view, IDENT};
@@ -127,9 +128,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let calls = re(r"->s\s*=\s*normalizeVertexHalfword\(");
     // Every use in the candidate must refer to the ordinary s32-argument
     // helper. Exclude macro expansion and any declaration that could shadow it.
-    let green_enabled = normalization.find_all(&context).len() == 1
-        && helper.find_all(&context).len() == 1
+    let cast_normalization = re(
+        r"\bstatic\s+__inline__\s+s16\s+normalizeVertexHalfword\(s32 value\)\s*\{\s*return\s+\(s16\)\s*\(u16\)\s*value;\s*\}",
+    );
+    let helper_is_direct = helper.find_all(&context).len() == 1
         && helper.find_all(part.body()).len() == calls.find_all(part.body()).len();
+    let green_enabled = helper_is_direct && normalization.find_all(&context).len() == 1;
+    let fourth_green_enabled = helper_is_direct
+        && (green_enabled || cast_normalization.find_all(&context).len() == 1);
     let payload_definition = re(&format!(
         concat!(
             r"\bstatic\s+__inline__\s+void\s+({id})\(",
@@ -168,10 +174,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             (FAMILY, r"0xF800\) >> 8", 0),
             (FAMILY, r"0xF800\) >> 8", 2),
             (GREEN, r"0x7E0\) >> 3", 4),
+            (GREEN, r"0x7E0\) >> 3", 6),
             (BLUE, "", 5),
         ] {
             let green = family == GREEN;
-            if green && !green_enabled {
+            let fourth_green = green && byte == 6;
+            if green && !(if fourth_green { fourth_green_enabled } else { green_enabled }) {
                 continue;
             }
             let blue = family == BLUE;
@@ -278,13 +286,33 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     let uv_name = spelling(uv);
                     let uv_at = span(&load, 1);
 
-                    let mut uv_type = "s16";
-                    let mut binding = outer(uv, uv_type, uv_at.0, arm.0);
-                    if blue && binding.is_none() {
-                        uv_type = "u16";
-                        binding = outer(uv, uv_type, uv_at.0, arm.0);
-                    }
-                    let Some(uv_binding) = binding else { continue; };
+                    let word = re(&format!(r"\b{uv_name}\b"));
+                    let (uv_binding, uv_type) = if fourth_green {
+                        let declarations = re_m(&format!(r"^[ \t]*u16[ \t]+({uv_name});[ \t]*\r?$"));
+                        let locals = finditer(&declarations, clean, from, uv_at.0);
+                        let [declaration] = locals.as_slice() else { continue };
+                        let local = span(declaration, 1).0;
+                        if enclosing_block(clean, local as isize, arm.0 as isize) != Some(opening as isize)
+                            || declarations.find_all(part.body()).len() != 1
+                            || word.find_all(part.body()).len() != 3
+                            || address_taken(part.body(), uv)
+                            || definitions.iter().any(|hit| word.search(group(&context, hit, 0), 0).is_some())
+                            || !declared(&part, uv, uv_at.0, &header)
+                                .is_some_and(|(ty, stars)| ty == cs("u16") && stars.is_empty())
+                        {
+                            continue;
+                        }
+                        (local, "u16")
+                    } else {
+                        let mut kind = "s16";
+                        let mut binding = outer(uv, kind, uv_at.0, arm.0);
+                        if blue && binding.is_none() {
+                            kind = "u16";
+                            binding = outer(uv, kind, uv_at.0, arm.0);
+                        }
+                        let Some(binding) = binding else { continue };
+                        (binding, kind)
+                    };
 
                     let store = match byte {
                         0 => re_m(&format!(
@@ -295,11 +323,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                             r"^[ \t]*{cursor}->t = \(s16\)\s*({uv_name});\r?$"
                         )),
                         3 | 5 => re_m(&format!(r"^[ \t]*{cursor}->t = ({uv_name});\r?$")),
+                        6 => re_m(&format!(
+                            r"^[ \t]*{cursor}->s = normalizeVertexHalfword\(\(\(s16\)({uv_name})\)\);\r?$"
+                        )),
                         _ => re_m(&format!(
                             r"^[ \t]*{cursor}->s = normalizeVertexHalfword\(({uv_name})\);\r?$"
                         )),
                     };
-                    let (start, stop) = if byte == 3 || blue {
+                    let (start, stop) = if byte == 3 || blue || fourth_green {
                         (color_use.1, end)
                     } else {
                         (span(&load, 0).1, color_use.0)
@@ -307,18 +338,19 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     let stores = finditer(&store, clean, start, stop);
                     let [write] = stores.as_slice() else { continue };
                     let uv_use = span(write, 1);
-                    let word = re(&format!(r"\b{uv_name}\b"));
                     let uv_decls = re_m(&format!(r"^[ \t]*{uv_type}[ \t]+({uv_name});"));
                     if through_helper && [&color_token, &word].into_iter().any(|local| {
                         super::integer_repair_support::macro_argument_mentions(&context, part.body(), local)
                     }) {
                         continue;
                     }
+                    let local_decl = fourth_green.then_some((uv_binding, uv_binding + uv.len()));
                     if finditer(&word, clean, from, end)
                         .iter()
                         .map(|hit| span(hit, 0))
-                        .ne([uv_at, uv_use])
-                        || !independent_arms(&part, &ranges, uv, uv_binding, &word, &uv_decls)
+                        .ne(local_decl.into_iter().chain([uv_at, uv_use]))
+                        || (!fourth_green
+                            && !independent_arms(&part, &ranges, uv, uv_binding, &word, &uv_decls))
                     {
                         continue;
                     }
@@ -327,7 +359,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                         continue;
                     };
                     if !lifetime(color, color_at.0)
-                        || !lifetime(uv, uv_at.0)
+                        || (!fourth_green && !lifetime(uv, uv_at.0))
+                        || (fourth_green && uv_region.1 != end)
                         || !jumps_stay_in_arm(
                             clean,
                             part.opening + 1,
@@ -349,7 +382,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                         (color_use.0, color_use.1, uv.to_vec()),
                         (uv_use.0, uv_use.1, color.to_vec()),
                     ];
-                    if !blue {
+                    if !blue && !fourth_green {
                         let (cast_start, cast_end) = span(&seed, 2);
                         changes.push((cast_start, cast_end, cs("s16")));
                     }
@@ -454,6 +487,59 @@ break;
 }
 }
 "#;
+
+    const FOURTH_S: &str = r#"#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
+static __inline__ s16 normalizeVertexHalfword(s32 value) {
+    return (s16)(u16)value;
+}
+void f(int mode) {
+u16 green;
+switch (mode) {
+case 1:
+{
+if (mode != 0x60) {
+u16 localS;
+green = (u16) ((u32) (sample & 0x7E0) >> 3);
+localS = M2C_FIELD(texture, u8 *, 6) * 0x10;
+output->rg = (s16) (green + ((s32) (red << 0x10) >> 8));
+output++;
+output->s = normalizeVertexHalfword(((s16)localS));
+}
+}
+break;
+case 2:
+{
+green = 16;
+observe(green);
+}
+break;
+}
+}
+"#;
+
+    #[test]
+    fn exchanges_local_fourth_s_with_green_without_changing_either_cast() {
+        let expected = FOURTH_S
+            .replace("green = (u16)", "localS = (u16)")
+            .replace("localS = M2C_FIELD", "green = M2C_FIELD")
+            .replace("(green +", "(localS +")
+            .replace("((s16)localS)", "((s16)green)");
+        assert_eq!(propose(FOURTH_S), [(cs(GREEN), cs(&expected))]);
+    }
+
+    #[test]
+    fn rejects_fourth_s_when_the_binding_or_normalizer_differs() {
+        for source in [
+            FOURTH_S.replace("return (s16)(u16)value;", "return (s16)(u16)(value + 1);"),
+            FOURTH_S.replace("u16 localS;", "volatile u16 localS;"),
+            FOURTH_S.replace("output++;", "output++;\nescape(&localS);"),
+            FOURTH_S.replace("output++;", "output++;\nobserve(green);"),
+            FOURTH_S.replace("u16 localS;", "{\nu16 localS;")
+                .replace("normalizeVertexHalfword(((s16)localS));", "normalizeVertexHalfword(((s16)localS));\n}"),
+        ] {
+            assert!(propose(&source).is_empty(), "{source}");
+        }
+    }
 
     fn propose(src: &str) -> Vec<(Text, Text)> {
         variants(&cs(src), &cs("f"), &cs(HEADER))
