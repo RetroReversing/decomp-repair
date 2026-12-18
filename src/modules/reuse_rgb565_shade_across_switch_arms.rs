@@ -20,6 +20,7 @@ const HIGH_TEXTURE_PAIR: &str = "exchange_native_high_texture_carriers";
 const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
 const GREEN_BLUE: &str = "exchange_native_green_blue_carriers";
 const BLUE_BLUE: &str = "exchange_native_blue_halfwords";
+const RED_BLUE: &str = "exchange_native_red_blue_carriers";
 const IDLE_BLUE: &str = "reuse_idle_halfword_for_native_blue";
 const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
 const IDLE_FOG_RED: &str = "reuse_idle_native_fog_red";
@@ -35,7 +36,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -1345,7 +1346,65 @@ fn exchange_bounded_carriers(
         GreenLowTexture, PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst,
     };
 
+    // Both values are at most 248, so either signedness of the halfword
+    // preserves the extraction and the subsequent packed high byte.
+    let paired_red_blue = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = \(\(u32\) \(({id}) & 0xF800\) >> 8\);\r?\n",
+            r"[ \t]*{id} = \(u16\) \(\(u32\) \(\2 & 0x7E0\) >> 3\);\r?\n",
+            r"[ \t]*({id}) = \(s16\)\(\(\2 & 0x1F\) << 3\);\r?$"
+        ),
+        id = IDENT,
+    ));
     let mut proposals = Vec::new();
+    if super::integer_abi::scalar(&cs("u32"), context, Some(&arch), &[]) == Some((32, false))
+        && !re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+u32\b").search(context, 0).is_some()
+    {
+        for decoded in finditer(&paired_red_blue, clean, start, end) {
+            let red = group(clean, &decoded, 1);
+            let blue = group(clean, &decoded, 3);
+            if red == blue {
+                continue;
+            }
+            let red_write = span(&decoded, 1);
+            let blue_write = span(&decoded, 3);
+            let Some(arm) = arm_at(arms, red_write.0) else { continue };
+            if arm_at(arms, blue_write.0) != Some(arm) {
+                continue;
+            }
+            let Some(red_decl) = declaration(red, false) else { continue };
+            let Some(blue_decl) = declaration(blue, false) else { continue };
+            let red_name = spelling(red);
+            let blue_name = spelling(blue);
+            let red_pack = re_m(&format!(
+                r"^[ \t]*s32 {IDENT} = \(\(s32\) \(\(u32\)({red_name}) << 0x10\) >> 8\);\r?$",
+            ));
+            let Some(red_uses) = reads(red, arm, red_write, &red_pack, &[]) else { continue };
+            let Some(blue_uses) = reads(blue, arm, blue_write, &packed_high(blue), &[]) else { continue };
+            if red_uses[1].0 >= blue_uses[1].0 {
+                continue;
+            }
+            let Some(red_region) = initialized_region(clean, arm, red_write.0, red_uses[1].0)
+            else { continue };
+            let Some(blue_region) = initialized_region(clean, arm, blue_write.0, blue_uses[1].0)
+            else { continue };
+            let Some(red_life) = scalar_flow_lifetime(arm, red, red_decl, red_region) else { continue };
+            let Some(blue_life) = scalar_flow_lifetime(arm, blue, blue_decl, blue_region) else { continue };
+            let used = red_life.arms.union(&blue_life.arms).copied().collect();
+            let regions = [red_region, blue_region];
+            if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) {
+                continue;
+            }
+            let changes: Vec<_> = red_uses.into_iter().map(|(lo, hi)| (lo, hi, blue.to_vec()))
+                .chain(blue_uses.into_iter().map(|(lo, hi)| (lo, hi, red.to_vec())))
+                .collect();
+            proposals.push((cs(RED_BLUE), edit(source, &changes)));
+            if proposals.len() == 8 {
+                break;
+            }
+        }
+    }
+
     for (family, decode, peer_decode, order) in [
         (BLUE_TEXTURE, &blue_decode, &texture_t, PrimaryFirst),
         (RED_TEXTURE, &red_decode, &texture_t, PrimaryFirst),
@@ -2108,6 +2167,40 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exchanges_bounded_red_and_blue_packed_high_carriers() {
+        let source = concat!(
+            "void draw(void) {\nu16 shadeR;\ns16 shadeB;\ns16 shadeG;\n",
+            "switch (mode) {\ncase 4:\n{\n",
+            "shadeR = ((u32) (packed & 0xF800) >> 8);\n",
+            "shadeG = (u16) ((u32) (packed & 0x7E0) >> 3);\n",
+            "shadeB = (s16)((packed & 0x1F) << 3);\n",
+            "{\ns32 high = ((s32) ((u32)shadeR << 0x10) >> 8);\n",
+            "out->rg = (s16) (high + shadeG);\n}\n",
+            "{\ns32 high = ((s32) (shadeB << 0x10) >> 8);\n",
+            "out->ba = (s16) (high + alpha);\n}\n",
+            "}\nbreak;\ncase 0:\nshadeR = 2;\nshadeB = 3;\nput(shadeR + shadeB);\nbreak;\n}\n}\n",
+        );
+        let types = cs("typedef short s16; typedef unsigned short u16; typedef unsigned int u32; typedef int s32;");
+        let propose = |input: &str| variants(&cs(input), &cs("draw"), &types).into_iter()
+            .filter_map(|(family, child)| (family == cs(RED_BLUE)).then(|| spelling(&child)))
+            .collect::<Vec<_>>();
+        let expected = source.replace("shadeR = ((u32)", "shadeB = ((u32)")
+            .replace("shadeB = (s16)((packed", "shadeR = (s16)((packed")
+            .replace("((u32)shadeR <<", "((u32)shadeB <<")
+            .replace("(shadeB <<", "(shadeR <<");
+        assert_eq!(propose(source), [expected]);
+        for unsafe_input in [
+            source.replace("packed & 0x1F", "other & 0x1F"),
+            source.replace("packed & 0x1F", "packed & 0xFFFF"),
+            source.replace("out->rg = ", "observe(&shadeR);\nout->rg = "),
+            source.replace("break;\ncase 0:", "break;\ncase 0:\nput(shadeB);"),
+            source.replace("out->ba = ", "label:\nout->ba = ").replace("shadeR = 2;", "goto label;\nshadeR = 2;"),
+        ] {
+            assert!(propose(&unsafe_input).is_empty());
+        }
+    }
 
     #[test]
     fn reuses_a_finished_base_texture_coordinate_for_overlay_red() {
