@@ -1,17 +1,19 @@
 //! dead_local_stage_repairs.py: an operand staged in a local that is dead at the statement. Complete.
 use super::csource::{blank, find, strip};
 use super::global_pointer_run_repairs::{blocks as blocks_of, statements};
-use super::pattern_repairs::{close, close_paren, finditer, group, lstrip, re, re_m, rstrip, slice, slice_from, span};
+use super::pattern_repairs::{close, close_paren, group, lstrip, re, re_m, rstrip, slice, slice_from, span};
 use super::product_operand_reuse_repairs::{binary_operators, compound, strip_side};
-use super::wave3_m_util::fullmatch;
 use super::{cs, rx};
-use crate::scan::py_isspace;
-use std::collections::HashSet;
+use crate::scan::{py_isalnum, py_isspace};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 type Text = Vec<char>;
 type Out = Vec<(String, Text)>;
 
 const FAMILY: &str = "dead_local_stage";
+// Answers carry the whole source through the registry and callers' proposal caches.
+const MAX_SOURCE_BYTES: usize = 16_000_000;
 const IDENT: &str = r"[A-Za-z_]\w*";
 
 fn txt(t: &[char]) -> String {
@@ -21,6 +23,26 @@ fn txt(t: &[char]) -> String {
 /// `[m.start() for m in finditer(r'(?<![\w.>])name\b', text) if lo <= m.start() < hi]`.
 fn mentions(text: &[char], name: &str, lo: usize, hi: usize) -> Vec<usize> {
     re(&format!(r"(?<![\w.>]){name}\b")).find_all(text).iter().map(|m| m[0].unwrap()).filter(|&s| lo <= s && s < hi).collect()
+}
+
+fn index_mentions<'a>(clean: &[char], locals: impl Iterator<Item = &'a Text>) -> HashMap<Text, Vec<usize>> {
+    let mut names: HashMap<_, _> = locals.map(|name| (name.clone(), Vec::new())).collect();
+    let word = |c| c == '_' || py_isalnum(c);
+    let mut start = 0;
+    while start < clean.len() {
+        if !word(clean[start]) {
+            start += 1;
+            continue;
+        }
+        let end = clean[start..].iter().position(|&c| !word(c)).map_or(clean.len(), |len| start + len);
+        if start == 0 || !matches!(clean[start - 1], '.' | '>') {
+            if let Some(positions) = names.get_mut(&clean[start..end]) {
+                positions.push(start);
+            }
+        }
+        start = end;
+    }
+    names
 }
 
 fn is_write(text: &[char], start: usize, end: usize) -> bool {
@@ -91,17 +113,19 @@ pub fn loops_of(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize
 
 #[allow(clippy::too_many_arguments)]
 pub fn dead(clean: &[char], end: usize, blocks: &[(usize, usize)], loops: &[(usize, usize)], name: &str, stop: usize, start: usize) -> bool {
-    let later = mentions(clean, name, stop, end);
-    let inner: Vec<&(usize, usize)> = loops.iter().filter(|lp| lp.0 <= start && start < lp.1).collect();
-    let paths: Vec<Vec<usize>> = if let Some(lp) = inner.iter().min_by_key(|lp| lp.1 - lp.0) {
-        let within: Vec<usize> = later.iter().copied().filter(|&p| p < lp.1).collect();
-        let wrap = mentions(clean, name, lp.0, start);
-        let outside: Vec<usize> = later.iter().copied().filter(|&p| p >= lp.1).collect();
-        vec![[within.clone(), wrap].concat(), [within, outside].concat()]
+    dead_at(clean, blocks, loops, name, &mentions(clean, name, 0, end), stop, start)
+}
+
+fn dead_at(clean: &[char], blocks: &[(usize, usize)], loops: &[(usize, usize)], name: &str, occurrences: &[usize], stop: usize, start: usize) -> bool {
+    let later = &occurrences[occurrences.partition_point(|&p| p < stop)..];
+    let inner = loops.iter().filter(|lp| lp.0 <= start && start < lp.1).min_by_key(|lp| lp.1 - lp.0);
+    if let Some(lp) = inner {
+        let within = &later[..later.partition_point(|&p| p < lp.1)];
+        let wrap = &occurrences[occurrences.partition_point(|&p| p < lp.0)..occurrences.partition_point(|&p| p < start)];
+        covered(clean, blocks, name, &[within, wrap].concat()) && covered(clean, blocks, name, later)
     } else {
-        vec![later]
-    };
-    paths.iter().all(|path| covered(clean, blocks, name, path))
+        covered(clean, blocks, name, later)
+    }
 }
 
 fn spans_of(clean: &[char], hit: &[Option<usize>]) -> Vec<(usize, usize)> {
@@ -127,26 +151,53 @@ fn spans_of(clean: &[char], hit: &[Option<usize>]) -> Vec<(usize, usize)> {
     spans
 }
 
-fn spread<T: Clone>(candidates: Vec<T>) -> Vec<T> {
-    if candidates.len() <= 8 {
-        return candidates;
+fn spread(count: usize, limit: usize) -> Vec<usize> {
+    let take = count.min(limit);
+    if count <= 8 || take == 0 {
+        return (0..take).collect();
     }
-    let mut ordered = vec![candidates[0].clone()];
-    let mut seen = HashSet::new();
-    seen.insert(0usize);
-    let mut divisions = 2usize;
-    while ordered.len() < candidates.len() {
-        let mut boundary = 1;
-        while boundary < divisions {
-            let index = boundary * candidates.len() / divisions;
+    let mut ordered = vec![0];
+    let mut seen = HashSet::from([0]);
+    let mut divisions = 2;
+    while ordered.len() < take {
+        for boundary in (1..divisions).step_by(2) {
+            let index = boundary * count / divisions;
             if seen.insert(index) {
-                ordered.push(candidates[index].clone());
+                ordered.push(index);
+                if ordered.len() == take {
+                    break;
+                }
             }
-            boundary += 2;
         }
         divisions *= 2;
     }
     ordered
+}
+
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+struct Stage<'a> {
+    start: usize,
+    operand_start: usize,
+    operand_end: usize,
+    local: &'a str,
+    pointer: bool,
+}
+
+impl Stage<'_> {
+    fn render(self, source: &[char], clean: &[char]) -> Text {
+        let Self { start, operand_start, operand_end, local, pointer } = self;
+        let operand = txt(&clean[operand_start..operand_end]);
+        let stage = if pointer { format!("{local} = (void *) {operand};") } else { format!("{local} = {operand};") };
+        let read = if pointer { format!("(u32) {local}") } else { local.to_string() };
+        let mut text = Vec::with_capacity(source.len() + stage.len() + read.len() + 1);
+        text.extend_from_slice(&source[..start]);
+        text.extend(stage.chars());
+        text.push(' ');
+        text.extend_from_slice(&source[start..operand_start]);
+        text.extend(read.chars());
+        text.extend_from_slice(&source[operand_end..]);
+        text
+    }
 }
 
 fn replace_first(t: &[char], old: &[char], new: &[char]) -> Text {
@@ -284,9 +335,15 @@ pub fn variants(source: &[char], name: &[char]) -> Out {
     let pointers = find_all_names(&pointer_re, body, 1);
     let blocks = blocks_of(&clean, opening, end);
     let loops = loops_of(&clean, opening, end);
-    let priority = reuse_initialized_load(source, &clean, opening, end, &blocks, &integers);
-    let mut result: Out = vec![];
-    let mut seen: HashSet<Text> = priority.iter().map(|(_, t)| t.clone()).collect();
+    let mut out = reuse_initialized_load(source, &clean, opening, end, &blocks, &integers);
+    let index_key = format!("dead_local_stage.mentions\u{0}{}", txt(name));
+    let mentions = crate::index::cached(source, &index_key, || {
+        Rc::new(index_mentions(&clean[..end], integers.iter().chain(&pointers)))
+    });
+    let locals: Vec<_> = integers.iter().map(|name| (name, false)).chain(pointers.iter().map(|name| (name, true)))
+        .map(|(name, pointer)| (txt(name), &mentions[name.as_slice()], pointer)).collect();
+    let mut stages = Vec::new();
+    let mut seen = HashSet::new();
     let assign = rx(&[&cs(&format!(r"([^=;{{}}]+?)\s*([-+*&|^]|<<|>>)?=(?!=)\s*([^;{{}}]+);\Z"))], 0);
     let leading = re(r"\s*(?:return|goto|case)\b");
     let loaded_re = re(r"\*\s*\(");
@@ -298,6 +355,7 @@ pub fn variants(source: &[char], name: &[char]) -> Out {
             if leading.match_at(slice(&clean, start, stop), 0).is_some() {
                 continue;
             }
+            let mut availability = vec![None; locals.len()];
             for (a, b) in spans_of(&clean, &hit) {
                 let operand = slice(&clean, a, b);
                 let stripped = strip_side(operand);
@@ -305,36 +363,35 @@ pub fn variants(source: &[char], name: &[char]) -> Out {
                 if !(loaded || compound(operand)) || number.match_at(operand, 0).is_some() {
                     continue;
                 }
-                let mut candidates: Vec<(&Text, bool)> = integers.iter().map(|v| (v, false)).collect();
-                if loaded {
-                    candidates.extend(pointers.iter().map(|v| (v, true)));
-                }
-                for (local, pointer) in candidates {
-                    let l = txt(local);
-                    if re(&format!(r"(?<![\w.>]){l}\b")).search(slice(&clean, start, stop), 0).is_some()
-                        || !dead(&clean, end, &blocks, &loops, &l, stop, start)
-                    {
+                for (idx, (name, occurrences, pointer)) in locals.iter().enumerate() {
+                    if *pointer && !loaded {
                         continue;
                     }
-                    let operand_s = txt(operand);
-                    let stage = if pointer { format!("{l} = (void *) {operand_s};") } else { format!("{l} = {operand_s};") };
-                    let read = if pointer { format!("(u32) {l}") } else { l.clone() };
-                    let mut text = slice(source, 0, start).to_vec();
-                    text.extend(cs(&stage));
-                    text.push(' ');
-                    text.extend_from_slice(slice(source, start, a));
-                    text.extend(cs(&read));
-                    text.extend_from_slice(slice(source, b, stop));
-                    text.extend_from_slice(slice_from(source, stop));
-                    if seen.insert(text.clone()) {
-                        result.push((FAMILY.to_string(), text));
+                    let available = *availability[idx].get_or_insert_with(|| {
+                        let at = occurrences.partition_point(|&p| p < start);
+                        occurrences.get(at).is_none_or(|&p| p >= stop)
+                            && dead_at(&clean, &blocks, &loops, name, occurrences, stop, start)
+                    });
+                    if available {
+                        let stage = Stage { start, operand_start: a, operand_end: b, local: name, pointer: *pointer };
+                        if seen.insert(stage) {
+                            stages.push(stage);
+                        }
                     }
                 }
             }
         }
     }
-    let mut out = priority;
-    out.extend(spread(result));
+
+    let source_bytes: usize = source.iter().map(|c| c.len_utf8()).sum();
+    let limit = (MAX_SOURCE_BYTES / source_bytes.max(1)).max(1).saturating_sub(out.len());
+    let mut seen: HashSet<Text> = out.iter().map(|(_, text)| text.clone()).collect();
+    for index in spread(stages.len(), limit) {
+        let text = stages[index].render(source, &clean);
+        if seen.insert(text.clone()) {
+            out.push((FAMILY.to_string(), text));
+        }
+    }
     out
 }
 
@@ -346,5 +403,53 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn indexed_mentions_agree_with_the_liveness_pattern() {
+        let source = cs("old = snow_old + input.old + input->old + old + old\u{96ea}; \u{96ea}old old;");
+        let local = cs("old");
+        let indexed = index_mentions(&source, [&local].into_iter());
+        assert_eq!(indexed[local.as_slice()], mentions(&source, "old", 0, source.len()));
+    }
+
+    #[test]
+    fn capped_spread_keeps_the_original_order_prefix() {
+        assert_eq!(spread(7, 4), vec![0, 1, 2, 3]);
+        assert_eq!(spread(20, 8), vec![0, 10, 5, 15, 2, 7, 12, 17]);
+        for count in 0..100 {
+            let all = spread(count, count);
+            let half = count / 2;
+            assert_eq!(spread(count, half), all[..half]);
+            assert_eq!(all.iter().collect::<HashSet<_>>().len(), count);
+        }
+    }
+
+    #[test]
+    fn long_function_emits_only_the_sources_that_fit_the_budget() {
+        let mut source = String::from("void fn(s32 n) {\n");
+        for i in 0..48 {
+            source.push_str(&format!("s32 staged_{i};\n"));
+        }
+        for i in 0..150 {
+            source.push_str(&format!("result[{i}] |= n & 0xFF;\n"));
+        }
+        source.push_str(&"/* pad */\n".repeat(4_500));
+        source.push_str("}\n");
+        let out = variants(&cs(&source), &cs("fn"));
+        assert_eq!(out.len(), MAX_SOURCE_BYTES / source.len());
+        assert!(txt(&out[0].1).contains("staged_0 = "));
+        let mut positions = HashSet::new();
+        for (family, text) in out {
+            assert_eq!(family, FAMILY);
+            let child = txt(&text);
+            positions.insert(child.find(" = n & 0xFF; result").expect("whole operand staged"));
+        }
+        assert!(positions.len() > 30, "sample candidate sites throughout the body");
     }
 }
