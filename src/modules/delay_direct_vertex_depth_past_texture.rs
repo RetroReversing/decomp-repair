@@ -17,6 +17,7 @@ const TEXTURE_BEFORE_RG: &str = "advance_native_t_before_rg";
 const TEXTURE_BEFORE_DEFERRED_COLOR: &str = "advance_vertex_t_before_deferred_color";
 const NEGATE_RESTORE_AT_STORE: &str = "publish_and_restore_staged_vertex_depth";
 const NEGATE_AT_STORE: &str = "negate_staged_vertex_depth_at_store";
+const DEFER_LOCAL_VERTEX_DEPTH: &str = "defer_local_vertex_depth_negation";
 const RAW_DEPTH_AROUND_TEXTURE: &str = "stage_raw_vertex_depth_around_texture";
 type Text = Vec<char>;
 
@@ -27,7 +28,7 @@ struct Site {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, DEPTH_AFTER_COLOR, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, TEXTURE_BEFORE_RG, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH, NEGATE_AT_STORE, NEGATE_RESTORE_AT_STORE, RAW_DEPTH_AROUND_TEXTURE],
+    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, DEPTH_AFTER_COLOR, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, TEXTURE_BEFORE_RG, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH, NEGATE_AT_STORE, NEGATE_RESTORE_AT_STORE, RAW_DEPTH_AROUND_TEXTURE, DEFER_LOCAL_VERTEX_DEPTH],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -407,6 +408,70 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     (lo, hi, cs(&replacement)),
                 ])));
             }
+        }
+    }
+    // The depth local has no observer between its one capture and store.
+    // Keep the screen read in place and defer only the signed conversion.
+    let local_vertex_depth = re_m(&format!(
+        concat!(
+            r"^[ \t]*\{{\r?\n",
+            r"[ \t]*(s16) ({id});\r?\n",
+            r"[ \t]*\*\(s16 \*\)({id}) = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*\3->y = \(s16\) -\(s16\) \(u16\) \4->y;\r?\n",
+            r"[ \t]*\2 = (\(s16\) -\(s16\) \(u16\)) \4->z;\r?\n",
+            r"[ \t]*do \{{\r?\n",
+            r"[ \t]*\*\(s16 \*\)\(\(u8 \*\)\3 \+ 8\) = {id};\r?\n",
+            r"[ \t]*\*\(s16 \*\)\(\(u8 \*\)\3 \+ 10\) = {id};\r?\n",
+            r"[ \t]*\}} while \(0\);\r?\n",
+            r"[ \t]*\{{\r?\n",
+            r"[ \t]*s32 ({id}) = \(\(s32\) \({id} << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*\3->rg = \(s16\) \({id}(?:\.{id})? \+ \6\);\r?\n",
+            r"[ \t]*\}}\r?\n",
+            r"[ \t]*\{{\r?\n",
+            r"[ \t]*s32 ({id}) = \(\(s32\) \({id} << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*\3->ba = \(s16\) \({id}(?:\.{id})? \+ \7\);\r?\n",
+            r"[ \t]*\}}\r?\n",
+            r"[ \t]*\3->z = (\2);\r?\n",
+            r"[ \t]*\}}[ \t]*\r?\n[ \t]*\3\+\+;",
+        ),
+        id = IDENT,
+    ));
+    let arch = cs("mips");
+    if !re_m(r"^[ \t]*#[ \t]*include\b").search(&context, 0).is_some()
+        && [("s16", (16, true)), ("u16", (16, false)), ("s32", (32, true)), ("u8", (8, false))]
+            .iter()
+            .all(|(ty, layout)| {
+                !macro_named(ty) && scalar(&cs(ty), &context, Some(&arch), &[]) == Some(*layout)
+            })
+    {
+        for hit in finditer(&local_vertex_depth, clean, function.opening + 1, function.end)
+            .into_iter()
+            .take(12)
+        {
+            let (start, end) = span(&hit, 0);
+            let temp = spell(group(clean, &hit, 2));
+            let output = spell(group(clean, &hit, 3));
+            let input = spell(group(clean, &hit, 4));
+            let word = re(&format!(r"\b{temp}\b"));
+            if source[start..end] != clean[start..end]
+                || !unmapped(&clean[start..end])
+                || !known_output(&output)
+                || re(&format!(r"\b{input}\b")).search(parameter_list, 0).is_some()
+                || word.find_all(&clean[start..end]).len() != 3
+                || super::stage_repeated_vertex_depth_stores::ordinary_screen_pointer_type(
+                    &function, &context, &input, &output,
+                ).is_none()
+            {
+                continue;
+            }
+            let (declare_lo, declare_hi) = span(&hit, 1);
+            let (capture_lo, capture_hi) = span(&hit, 5);
+            let (publish_lo, publish_hi) = span(&hit, 8);
+            result.push((cs(DEFER_LOCAL_VERTEX_DEPTH), edit(source, &[
+                (declare_lo, declare_hi, cs("u16")),
+                (capture_lo, capture_hi, cs("(u16)")),
+                (publish_lo, publish_hi, cs(&format!("(s16) -(s32) {temp}"))),
+            ])));
         }
     }
     let wrapped_depth = |capture: &str, publish: &str, next: &str| re_m(&format!(
@@ -1245,6 +1310,48 @@ mod tests {
         ] {
             assert!(propose(&source.replace(before, after)).is_empty(), "{after}");
         }
+    }
+
+    #[test]
+    fn defers_scoped_depth_negation_to_the_only_output_write() {
+        let types = concat!(
+            "typedef unsigned char u8;\n",
+            "typedef short s16; typedef unsigned short u16; typedef int s32;\n",
+            "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Output;\n",
+            "typedef struct { s16 pad, x, y, z; int packed; } Screen;\n",
+            "extern Output *out;\nextern Screen *screen;\n",
+        );
+        let source = concat!(
+            "void draw(void) {\nout->rg = 1;\nout->ba = 2;\n",
+            "{\ns16 depth;\n",
+            "*(s16 *)out = (u16) (u16) screen->x;\n",
+            "out->y = (s16) -(s16) (u16) screen->y;\n",
+            "depth = (s16) -(s16) (u16) screen->z;\n",
+            "do {\n*(s16 *)((u8 *)out + 8) = texS;\n",
+            "*(s16 *)((u8 *)out + 10) = texT;\n} while (0);\n",
+            "{\ns32 high = ((s32) (red << 0x10) >> 8);\nout->rg = (s16) (green + high);\n}\n",
+            "{\ns32 high = ((s32) (blue << 0x10) >> 8);\nout->ba = (s16) (alpha.value + high);\n}\n",
+            "out->z = depth;\n}\nout++;\n}\n",
+        );
+        let expected = source.replace("s16 depth;", "u16 depth;")
+            .replace("depth = (s16) -(s16) (u16)", "depth = (u16)")
+            .replace("out->z = depth;", "out->z = (s16) -(s32) depth;");
+        let propose = |source: &str, types: &str| {
+            variants(&cs(source), &cs("draw"), &cs(types)).into_iter()
+                .filter(|(family, _)| family == &cs(DEFER_LOCAL_VERTEX_DEPTH))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(propose(source, types), [(cs(DEFER_LOCAL_VERTEX_DEPTH), cs(&expected))]);
+        for changed in [
+            source.replace(" = texT;", " = depth;"),
+            source.replace("out->z = depth;", "observe(&depth);\nout->z = depth;"),
+            source.replace("screen->z;", "otherScreen->z;"),
+            source.replace("void draw(void)", "void draw(Screen *screen)"),
+        ] {
+            assert!(propose(&changed, types).is_empty(), "{changed}");
+        }
+        assert!(propose(source, &types.replace("Screen *screen", "volatile Screen *screen")).is_empty());
+        assert!(propose(source, &format!("{types}\n#define alpha observe()")).is_empty());
     }
 
     #[test]
