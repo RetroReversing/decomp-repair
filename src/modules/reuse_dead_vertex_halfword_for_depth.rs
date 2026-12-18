@@ -9,6 +9,7 @@ use super::loaded_byte_repairs::declarators;
 use super::narrow_projected_base_shade::{arm_flow, independent_arms};
 use super::paired_case_shade_lifetimes::arms;
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
+use super::loop_storage_shapes::fresh;
 use super::reuse_disjoint_color_scalar::{
     arm_at, initialized_region, jumps_stay_in_arm, switch_arms,
 };
@@ -16,10 +17,11 @@ use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
 const FAMILY: &str = "reuse_dead_vertex_halfword_for_depth";
+const MOVE_DEPTH_ARM: &str = "move_signed_native_depth_between_arms";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, MOVE_DEPTH_ARM],
     needs: &["source", "name", "header"],
     order: 139,
     lanes: &["beam", "local"],
@@ -48,8 +50,142 @@ fn ambiguous_binding(body: &[char], name: &str) -> bool {
     .is_some()
 }
 
+// Give a delayed quad store its own raw value and use the signed halfword
+// for an immediately published triangle depth in an independent arm.
+fn move_signed_depth_between_arms(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    header: &[char],
+    context: &[char],
+    scopes: &[(usize, usize, usize)],
+    locals: &[super::integer_repair_support::Decl],
+    macro_mentions: &impl Fn(&[char]) -> bool,
+) -> Vec<(Text, Text)> {
+    let clean = &part.clean;
+    let body = part.body();
+    if body.contains(&'#') || !contains(body, " = (s16) -(s32) (u16) ") {
+        return vec![];
+    }
+    let cursor_sites = super::vertex_texture_scalar_stores::texture_cursors(
+        source, clean, header, part.opening, part.end,
+    );
+    let split = re_m(&format!(r"^[ \t]*({IDENT}) = \(s16\) -\(s32\) \(u16\) ({IDENT})->z;"));
+    let fresh_depth = spelling(&fresh(source, context, &cs("rawThirdNativeDepth")));
+    let mut result = Vec::new();
+    for hit in finditer(&split, clean, part.opening + 1, part.end) {
+        let (start, stop) = span(&hit, 0);
+        let carrier = group(clean, &hit, 1);
+        let input = group(clean, &hit, 2);
+        let name = spelling(carrier);
+        let Some(decl) = locals.iter().find(|decl| decl.name(part) == carrier) else { continue };
+        let Some(origin) = arm_at(scopes, start) else { continue };
+        let Some(switch_end) = close(clean, origin.2, '{', '}') else { continue };
+        let Some(ranges) = arms(clean, origin.2, switch_end) else { continue };
+        let token = re(&format!(r"\b{name}\b"));
+        let declaration = re(&format!(r"\b{IDENT}(?:[ \t]+|\s*\*+\s*){name}\b[ \t]*(?=[,;=)\[])"));
+        if decl.type_(part) != cs("s16")
+            || decl.end >= origin.0
+            || depth_at(clean, part.opening + 1, decl.start) != 0
+            || declarators(body, carrier) != [decl.name_span.0 - part.opening - 1]
+            || ambiguous_binding(body, &name)
+            || address_taken(body, carrier)
+            || macro_mentions(carrier)
+            || macro_mentions(input)
+            || super::integer_repair_support::macro_argument_mentions(context, body, &token)
+            || !independent_arms(part, &ranges, carrier, decl.name_span.0, &token, &declaration)
+            || source[start..stop] != clean[start..stop]
+        {
+            continue;
+        }
+        let screen = spelling(input);
+        let screen_local = re_m(&format!(r"^([ \t]*){IDENT} \*({screen});(\r?\n)"));
+        let declarations = finditer(&screen_local, clean, origin.0, start);
+        let [screen_decl] = declarations.as_slice() else { continue };
+        let (_, insert) = span(screen_decl, 0);
+        let Some(block_end) = enclosing_block(clean, span(screen_decl, 2).0 as isize, origin.0 as isize)
+            .and_then(|at| usize::try_from(at).ok())
+            .and_then(|at| close(clean, at, '{', '}'))
+            .filter(|&end| stop < end)
+        else {
+            continue;
+        };
+        let indent = spelling(group(clean, screen_decl, 1));
+        let newline = spelling(group(clean, screen_decl, 3));
+        for cursor in &cursor_sites {
+            let vertex = re_m(&format!(
+                r"^[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({IDENT})->x;\r?$"
+            ));
+            let vertices = finditer(&vertex, clean, origin.0, origin.1);
+            if vertices.len() != 4 || group(clean, &vertices[2], 1) != input
+                || start <= span(&vertices[2], 0).0 || start >= span(&vertices[3], 0).0
+            {
+                continue;
+            }
+            let publish = re_m(&format!(
+                r"^[ \t]*{cursor}->z = (\(s16\) \({name}\));\r?\n[ \t]*{cursor}\+\+;"
+            ));
+            let stores = finditer(&publish, clean, stop, block_end);
+            let [store] = stores.as_slice() else { continue };
+            let uses = finditer(&token, clean, origin.0, origin.1);
+            let [_, _, write, read] = uses.as_slice() else { continue };
+            let stage_site = span(&hit, 1);
+            let final_site = span(store, 1);
+            if span(write, 0) != stage_site
+                || span(read, 0) != (final_site.0 + "(s16) (".len(), final_site.1 - 1)
+            {
+                continue;
+            }
+            let Some(region) = initialized_region(clean, origin, stage_site.0, final_site.0) else { continue };
+            let direct = re_m(&format!(
+                r"^([ \t]*){cursor}->z = \(s16\) -\(s16\) \(u16\) ({IDENT})->z;(\r?\n)"
+            ));
+            for &other in scopes.iter().filter(|&&other| other != origin && other.2 == origin.2) {
+                if token.search(&clean[other.0..other.1], 0).is_some() {
+                    continue;
+                }
+                let triangle = finditer(&vertex, clean, other.0, other.1);
+                let [_, _, last] = triangle.as_slice() else { continue };
+                let screen = group(clean, last, 1);
+                if super::stage_repeated_vertex_depth_stores::ordinary_screen_pointer_type(
+                    part, context, &spelling(screen), cursor,
+                ).is_none() || macro_mentions(screen) {
+                    continue;
+                }
+                let writes = finditer(&direct, clean, span(last, 0).1, other.1);
+                let [write] = writes.as_slice() else { continue };
+                let (lo, hi) = span(write, 0);
+                if group(clean, write, 2) != screen || source[lo..hi] != clean[lo..hi]
+                    || !matches!(clean[..lo].iter().rev().find(|c| !c.is_whitespace()), Some(';' | '{'))
+                    || !jumps_stay_in_arm(
+                        clean, part.opening, part.end, scopes,
+                        &BTreeSet::from([other]), origin, &[region, (lo, hi)],
+                    )
+                {
+                    continue;
+                }
+                let capture = format!("{fresh_depth} = (u16) {}->z;", spelling(input));
+                let padding = spelling(group(clean, write, 1));
+                let eol = spelling(group(clean, write, 3));
+                result.push((cs(MOVE_DEPTH_ARM), edit(source, &[
+                    (insert, insert, cs(&format!("{indent}u16 {fresh_depth};{newline}"))),
+                    (stage_site.0, stop, cs(&capture)),
+                    (final_site.0, final_site.1, cs(&format!("(s16) -(s32) (u16) {fresh_depth}"))),
+                    (lo, hi, cs(&format!(
+                        "{padding}{name} = (s16) -(s32) (u16) {}->z;{eol}\
+                         {padding}{cursor}->z = {name};{eol}", spelling(screen),
+                    ))),
+                ])));
+                if result.len() == 8 { return result; }
+            }
+        }
+    }
+    result
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !contains(source, "= -(s32) (u16) ") || !contains(source, "& 0xF800") {
+    if !(contains(source, "= -(s32) (u16) ") || contains(source, "= (s16) -(s32) (u16) "))
+        || !contains(source, "& 0xF800")
+    {
         return vec![];
     }
     let Some(part) = view(source, name) else {
@@ -109,7 +245,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let gotos = re(&format!(r"\bgoto\s+({IDENT})\s*;"));
     let mut result = vec![];
 
-    for hit in finditer(&negate, clean, part.opening, part.end) {
+    'depth_candidates: for hit in finditer(&negate, clean, part.opening, part.end) {
         let (start, end) = span(&hit, 0);
         let depth = group(clean, &hit, 1);
         if source[start..end] != clean[start..end]
@@ -290,10 +426,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 ),
             ));
             if result.len() == 8 {
-                return result;
+                break 'depth_candidates;
             }
         }
     }
+    result.extend(move_signed_depth_between_arms(
+        source, &part, header, &context, &scopes, &locals, &macro_mentions,
+    ));
     result
 }
 
@@ -314,6 +453,51 @@ pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transfers_the_signed_depth_lifetime_to_an_independent_triangle() {
+        let types = concat!(
+            "typedef short s16;\ntypedef unsigned short u16;\n",
+            "typedef int s32;\ntypedef unsigned int u32;\n",
+            "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Output;\n",
+            "typedef struct { s16 pad, x, y, z; int projected; } Screen;\n",
+            "extern Output *out;\nextern Screen *p0;\nextern Screen *p1;\n",
+            "extern Screen *p2;\nextern Screen *p3;\n",
+        );
+        let source = concat!(
+            "void draw(int mode, u16 raw) {\ns16 shade;\n",
+            "switch (mode) {\ncase 0:\n{\n",
+            "shade = (u16) ((u32) (raw & 0xF800) >> 8);\n",
+            "*(s16 *)out = (u16) (u16) p0->x;\nout++;\n",
+            "{\nScreen *sample;\n",
+            "*(s16 *)out = (u16) (u16) p1->x;\n",
+            "out->rg = (s16) (((s32) (shade << 0x10) >> 8));\nout++;\n",
+            "sample = p2;\n*(s16 *)out = (u16) (u16) sample->x;\n",
+            "shade = (s16) -(s32) (u16) sample->z;\nout->ba = 0;\n",
+            "out->z = (s16) (shade);\nout++;\n}\n",
+            "*(s16 *)out = (u16) (u16) p3->x;\nout++;\n}\nbreak;\n",
+            "case 1:\n{\n*(s16 *)out = (u16) (u16) p0->x;\nout++;\n",
+            "*(s16 *)out = (u16) (u16) p1->x;\nout++;\n",
+            "*(s16 *)out = (u16) (u16) p2->x;\n",
+            "out->z = (s16) -(s16) (u16) p2->z;\nout++;\n}\nbreak;\n}\n}\n",
+        );
+        let expected = source.replace("Screen *sample;\n", "Screen *sample;\nu16 rawThirdNativeDepth;\n")
+            .replace("shade = (s16) -(s32) (u16) sample->z;", "rawThirdNativeDepth = (u16) sample->z;")
+            .replace("out->z = (s16) (shade);", "out->z = (s16) -(s32) (u16) rawThirdNativeDepth;")
+            .replace("out->z = (s16) -(s16) (u16) p2->z;", "shade = (s16) -(s32) (u16) p2->z;\nout->z = shade;");
+        let propose = |source: &str| variants(&cs(source), &cs("draw"), &cs(types))
+            .into_iter().filter_map(|(family, child)| (family == cs(MOVE_DEPTH_ARM)).then_some(child))
+            .collect::<Vec<_>>();
+        assert_eq!(propose(source), [cs(&expected)]);
+        for changed in [
+            source.replace("out->ba = 0;", "out->ba = shade;"),
+            source.replace("sample = p2;", "observe(&shade);\nsample = p2;"),
+            source.replace("out->z = (s16) -(s16) (u16) p2->z;", "out->z = (s16) -(s16) (u16) p3->z;"),
+            source.replace("case 1:\n{", "case 1:\n{\nobserve(shade);"),
+        ] {
+            assert!(propose(&changed).is_empty(), "{changed}");
+        }
+    }
 
     const HEADER: &str =
         "typedef short s16; typedef unsigned short u16; typedef int s32; typedef unsigned int u32;";
