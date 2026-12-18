@@ -2,13 +2,14 @@
 use super::c_scan::enclosing_block;
 use super::case_temporary_repairs::depth_at;
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, locals_for, view, IDENT};
+use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
 use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
 use super::paired_case_shade_lifetimes::arms;
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
 use super::reuse_disjoint_color_scalar::{
     arm_at, initialized_region, jumps_stay_in_arm, switch_arms,
 };
+use super::reorder_vertex_texture_halfwords::normalizers;
 use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
@@ -16,10 +17,11 @@ use std::collections::BTreeSet;
 type Text = Vec<char>;
 const FAMILY: &str = "exchange_overlay_first_uv_carriers";
 const SHARED: &str = "exchange_overlay_shared_uv_carriers";
+const LATER_S: &str = "exchange_overlay_later_s_carriers";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SHARED],
+    families: &[FAMILY, SHARED, LATER_S],
     needs: &["source", "name", "header"],
     order: 111,
     lanes: &["beam", "local"],
@@ -32,7 +34,7 @@ fn spelling(token: &[char]) -> String {
     token.iter().collect()
 }
 
-pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "u8 *, 0) * 0x10") || !contains(source, "*(s16 *)((u8 *)") {
         return vec![];
     }
@@ -306,6 +308,137 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     proposals
 }
 
+fn later_s_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !contains(source, "u8 *, 2) * 0x10") || !contains(source, "u8 *, 4) * 0x10") {
+        return vec![];
+    }
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let prelude = super::csource::blank(header);
+    let context = [&prelude, &cs("\n"), &clean[..part.opening]].concat();
+    let macro_line = re_m(r"^[ \t]*#[ \t]*define[ \t]+((?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*)");
+    let macro_name = re_m(&format!(r"^[ \t]*#[ \t]*define[ \t]+({IDENT})\b"));
+    let macros: BTreeSet<_> = macro_name.find_all(&context).iter()
+        .map(|hit| group(&context, hit, 1).to_vec()).collect();
+    let macro_lines = macro_line.find_all(&context);
+    let side_effects = re(r"\b(?:goto|case|default|setjmp|longjmp|asm|__asm__?)\b");
+    let field = re_m(r"^[ \t]*#[ \t]*define[ \t]+M2C_FIELD\b[^\r\n]*");
+    let fields = field.find_all(&context);
+    let [definition] = fields.as_slice() else { return vec![] };
+    if group(&context, definition, 0)
+        != cs("#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))")
+        || contains(&context, "##")
+        || re_m(r"^[ \t]*#[ \t]*(?:include|undef)\b").search(&context, 0).is_some()
+        || re_m(r"^[ \t]*#|\btypedef\b").search(part.body(), 0).is_some()
+        || macro_lines.iter().any(|hit| side_effects.search(group(&context, hit, 1), 0).is_some())
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:s8|u8|s16|u16)\s*;")
+            .search(&context, 0).is_some()
+        || [("s8", 8, true), ("u8", 8, false), ("s16", 16, true), ("u16", 16, false)]
+            .into_iter().any(|(ty, width, signed)| {
+                scalar(&cs(ty), &context, Some(&cs("mips")), &[]) != Some((width, signed))
+            })
+    {
+        return vec![];
+    }
+    let trusted = normalizers(&context, &macros);
+    let cursors = texture_cursors(source, clean, &prelude, part.opening, part.end);
+    let Some(scopes) = switch_arms(clean, part.opening, part.end) else { return vec![] };
+    let locals = locals_for(&part);
+    let word = |name: &[char]| re(&format!(r"\b{}\b", spelling(name)));
+    let overlay = re_m(&format!(r"^[ \t]*if \({IDENT} != 0x60\) (\{{)"));
+    let decode = re_m(&format!(
+        r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([24])\) \* 0x10;"
+    ));
+    let cast_store = re_m(&format!(r"^[ \t]*({IDENT})->s = \(s16\)[ \t]*({IDENT});"));
+    let normal_store = re_m(&format!(r"^[ \t]*({IDENT})->s = ({IDENT})\(({IDENT})\);"));
+    let mut out = Vec::new();
+    for gate in finditer(&overlay, clean, part.opening, part.end) {
+        let start = span(&gate, 1).0;
+        let Some((arm, end)) = arm_at(&scopes, start).zip(close(clean, start, '{', '}')) else { continue };
+        let captures = finditer(&decode, clean, start, end);
+        let [first, second] = captures.as_slice() else { continue };
+        let (early, late, buffer) = (group(clean, first, 1), group(clean, second, 1), group(clean, first, 2));
+        if group(clean, first, 3) != cs("2") || group(clean, second, 3) != cs("4")
+            || early == late || buffer != group(clean, second, 2) {
+            continue;
+        }
+        let decl = |name: &[char]| {
+            let mut matches = locals.iter().filter(|d| d.name(&part) == name);
+            let first = matches.next()?;
+            matches.next().is_none().then_some(first)
+        };
+        let Some((early_decl, late_decl)) = decl(early).zip(decl(late)) else { continue };
+        let Some(late_scope) = enclosing_block(clean, late_decl.start as isize, arm.0 as isize) else { continue };
+        let Some(late_end) = close(clean, late_scope as usize, '{', '}') else { continue };
+        if early_decl.end >= arm.2 || depth_at(clean, part.opening + 1, early_decl.start) != 0
+            || late_scope as usize >= start || late_end < end || late_decl.end >= start
+            || [early_decl, late_decl].iter()
+                .any(|d| ![cs("s16"), cs("u16")].iter().any(|ty| ty == d.type_(&part)))
+            || [early,late].iter().any(|name| address_taken(part.body(), name))
+        {
+            continue;
+        }
+        let writes = finditer(&cast_store, clean, span(second, 0).1, end);
+        let Some(first_store) = writes.iter().find(|hit| group(clean, hit, 2) == early) else { continue };
+        let cursor = group(clean, first_store, 1);
+        if !cursors.contains(&spelling(cursor)) { continue; }
+        let writes = finditer(&normal_store, clean, span(first_store, 0).1, end);
+        let Some(second_store) = writes.iter().find(|hit| {
+            group(clean, hit, 1) == cursor
+                && group(clean, hit, 3) == late
+                && trusted.contains(group(clean, hit, 2))
+        }) else { continue };
+        let advance = re(&format!(r"\b{}\+\+;", spelling(cursor)));
+        if finditer(&advance, clean, span(first_store, 0).1, span(second_store, 0).0).len() != 1
+            || [early, late, buffer, cursor].iter().any(|name| {
+                macros.contains(*name) || macro_lines.iter()
+                    .any(|hit| word(name).search(group(&context, hit, 1), 0).is_some())
+            })
+        {
+            continue;
+        }
+
+        let first_refs = [span(first, 1), span(first_store, 2)];
+        let second_refs = [span(second, 1), span(second_store, 3)];
+        let names_stay_in_scope = finditer(&word(early), clean, start, end)
+            .iter().map(|hit| span(hit, 0)).eq(first_refs)
+            && finditer(&word(late), clean, part.opening, part.end)
+                .iter().map(|hit| span(hit, 0))
+                .eq([late_decl.name_span, second_refs[0], second_refs[1]]);
+        let Some((early_region, late_region)) = initialized_region(clean, arm, first_refs[0].0, first_refs[1].0)
+            .zip(initialized_region(clean, arm, second_refs[0].0, second_refs[1].0)) else { continue };
+        if !names_stay_in_scope || early_region.1 != end || late_region.1 != end
+            || !jumps_stay_in_arm(clean, part.opening, part.end, &scopes, &BTreeSet::new(), arm, &[early_region, late_region])
+        {
+            continue;
+        }
+        let Some(ranges) = close(clean, arm.2, '{', '}').and_then(|stop| arms(clean, arm.2, stop)) else { continue };
+        let declarations = re(&format!(
+            r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{}\b[ \t]*(?=[,;=)\[])",
+            spelling(early)
+        ));
+        if !independent_arms(&part, &ranges, early, early_decl.name_span.0, &word(early), &declarations)
+            || !arm_flow(&clean[arm.0..arm.1], early).is_some_and(|(flow, offset)| {
+                confines_live_range(&flow, early, offset + start - arm.0, offset + end - arm.0)
+            })
+        {
+            continue;
+        }
+        // Both loads expand an unsigned byte to at most 4080. Either halfword
+        // carries that value, and the casts and output store order remain intact.
+        let changes: Vec<_> = first_refs.into_iter().map(|(a,b)| (a,b,late.to_vec()))
+            .chain(second_refs.into_iter().map(|(a,b)| (a,b,early.to_vec()))).collect();
+        out.push((cs(LATER_S), edit(source, &changes)));
+    }
+    out
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let mut result = first_variants(source, name, header);
+    result.extend(later_s_variants(source, name, header));
+    result
+}
+
 pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
     use super::fmt::{list, s, text, tuple};
     let [source, name, header] = args else {
@@ -328,6 +461,8 @@ mod tests {
 typedef unsigned char u8;
 typedef short s16;
 typedef unsigned short u16;
+typedef int s32;
+typedef unsigned int u32;
 typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Vertex;
 extern Vertex *out;
 "#;
@@ -357,6 +492,59 @@ break;
 }
 }
 "#;
+
+    const QUAD: &str = r#"#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
+static __inline__ s16 narrow(s32 value) { return (s16)(u16)value; }
+void draw(void) {
+u16 sharedS;
+switch (mode) {
+case 0:
+{
+s16 thirdS;
+sharedS = 16;
+observe(sharedS);
+if (flags != 0x60) {
+sharedS = M2C_FIELD(texture, u8 *, 2) * 0x10;
+thirdS = M2C_FIELD(texture, u8 *, 4) * 0x10;
+out->s = (s16)sharedS;
+out++;
+out->s = narrow(thirdS);
+out++;
+}
+}
+break;
+case 1:
+{
+sharedS = 20;
+observe(sharedS);
+}
+break;
+}
+}
+"#;
+
+    #[test]
+    fn exchanges_complete_second_and_third_s_carriers() {
+        let expected = QUAD
+            .replace("sharedS = M2C_FIELD(texture, u8 *, 2)", "thirdS = M2C_FIELD(texture, u8 *, 2)")
+            .replace("thirdS = M2C_FIELD(texture, u8 *, 4)", "sharedS = M2C_FIELD(texture, u8 *, 4)")
+            .replace("out->s = (s16)sharedS;", "out->s = (s16)thirdS;")
+            .replace("out->s = narrow(thirdS);", "out->s = narrow(sharedS);");
+        assert_eq!(variants(&cs(QUAD), &cs("draw"), &cs(HEADER)), [(cs(LATER_S), cs(&expected))]);
+    }
+
+    #[test]
+    fn rejects_escaping_live_or_unproven_later_coordinates() {
+        for source in [
+            QUAD.replace("out->s = narrow(thirdS);", "inspect(&thirdS);\nout->s = narrow(thirdS);"),
+            QUAD.replace("out->s = narrow(thirdS);", "out->s = unknown(thirdS);"),
+            QUAD.replace("out++;\n}\n}", "out++;\n}\nobserve(sharedS);\n}"),
+            QUAD.replace("out++;\nout->s = narrow(thirdS);", "out->s = narrow(thirdS);"),
+            QUAD.replace("s16 thirdS;", "volatile s16 thirdS;"),
+        ] {
+            assert!(later_s_variants(&cs(&source), &cs("draw"), &cs(HEADER)).is_empty());
+        }
+    }
 
     #[test]
     fn exchanges_the_two_initialized_texture_carriers() {
