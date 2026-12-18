@@ -15,6 +15,7 @@ const EXCHANGE: &str = "exchange_native_red_green_carriers";
 const COORDINATE: &str = "reuse_coordinate_for_native_green";
 const BLUE_TEXTURE: &str = "exchange_native_blue_texture_carriers";
 const RED_TEXTURE: &str = "exchange_native_red_texture_carriers";
+const UV_CYCLE: &str = "cycle_native_uv_carriers";
 const RED_UV_CYCLE: &str = "cycle_native_red_and_uv_carriers";
 const RED_GREEN_TEXTURE: &str = "cycle_native_red_green_texture_carriers";
 const HIGH_TEXTURE_PAIR: &str = "exchange_native_high_texture_carriers";
@@ -41,7 +42,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE, NATIVE_TRIANGLE_RED, RED_UV_CYCLE, REBIND_RED_TEXTURE],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE, NATIVE_TRIANGLE_RED, RED_UV_CYCLE, REBIND_RED_TEXTURE, UV_CYCLE],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -1800,6 +1801,7 @@ fn exchange_bounded_carriers(
         ),
         id = IDENT,
     ));
+    let mut uv_cycles = Vec::new();
     // A red channel and any scaled texture byte fit either halfword type.
     // The four assignments and their consumers move together.
     if super::integer_abi::scalar(&cs("u32"), context, Some(&arch), &[]) == Some((32, false))
@@ -1868,6 +1870,21 @@ fn exchange_bounded_carriers(
                 let Some(life) = scalar_flow_lifetime(arm, role, decl, region) else { continue 'uv_cycle };
                 regions.push(region);
                 used.extend(life.arms);
+            }
+            // The three texture coordinates can also move without touching
+            // the decoded red. The fourth coordinate retains its own carrier.
+            if uv_cycles.len() < 8
+                && BTreeSet::from([first_s, second_s, second_t]).len() == 3
+                && jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions)
+            {
+                let changes: Vec<_> = [
+                    ([first_write, first_read], second_t),
+                    ([second_regions[0].1, second_regions[0].2], first_s),
+                    ([second_regions[1].1, second_regions[1].2], second_s),
+                ].into_iter().flat_map(|(sites, peer)| {
+                    sites.into_iter().map(move |(lo, hi)| (lo, hi, peer.to_vec()))
+                }).collect();
+                uv_cycles.push((cs(UV_CYCLE), edit(source, &changes)));
             }
             for decoded in finditer(&paired_red_blue, clean, arm.0, first_write.0) {
                 let red = group(clean, &decoded, 1);
@@ -2751,6 +2768,7 @@ fn exchange_bounded_carriers(
         }
     }
 
+    proposals.extend(uv_cycles);
     proposals
 }
 
@@ -2995,12 +3013,24 @@ mod tests {
             .replace("out->t = (s16) secondT;", "out->t = (s16) red;")
             .replace("(u32)red << 0x10", "(u32)secondS << 0x10");
         assert_eq!(propose(input), [(cs(RED_UV_CYCLE), cs(&expect))]);
+        let texture_only = |source: &str| variants(&cs(source), &cs("f"), &header)
+            .into_iter().filter(|(family, _)| family == &cs(UV_CYCLE)).collect::<Vec<_>>();
+        let expected_uv = input
+            .replace("firstS = ((firstWord", "secondT = ((firstWord")
+            .replace("secondS = ((nextWord", "firstS = ((nextWord")
+            .replace("secondT = ((nextWord", "secondS = ((nextWord")
+            .replace("(s16) secondS;", "(s16) firstS;")
+            .replace("out->s = (s16) firstS;\nout->t = (s16) firstT;",
+                "out->s = (s16) secondT;\nout->t = (s16) firstT;")
+            .replace("(s16) secondT;\n{", "(s16) secondS;\n{");
+        assert_eq!(texture_only(input), [(cs(UV_CYCLE), cs(&expected_uv))]);
         for invalid in [
             input.replace("u16 nextWord;", "s32 nextWord;"),
             input.replace("firstS = ((firstWord", "touch(&firstS);\nfirstS = ((firstWord"),
             input.replace("out->t = (s16) secondT;", "out->t = (s16) secondT;\nout->t = secondS;"),
         ] {
             assert!(propose(&invalid).is_empty(), "{invalid}");
+            assert!(texture_only(&invalid).is_empty(), "{invalid}");
         }
     }
 
