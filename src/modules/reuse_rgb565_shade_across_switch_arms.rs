@@ -19,6 +19,7 @@ const RED_UV_CYCLE: &str = "cycle_native_red_and_uv_carriers";
 const RED_GREEN_TEXTURE: &str = "cycle_native_red_green_texture_carriers";
 const HIGH_TEXTURE_PAIR: &str = "exchange_native_high_texture_carriers";
 const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
+const REBIND_RED_TEXTURE: &str = "rebind_red_and_texture_s";
 const REBIND_GREEN_TEXTURE: &str = "rebind_native_green_and_texture_s";
 const GREEN_BLUE: &str = "exchange_native_green_blue_carriers";
 const BLUE_BLUE: &str = "exchange_native_blue_halfwords";
@@ -40,7 +41,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE, NATIVE_TRIANGLE_RED, RED_UV_CYCLE],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE, NATIVE_TRIANGLE_RED, RED_UV_CYCLE, REBIND_RED_TEXTURE],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -443,7 +444,181 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             source, &function, &context, &arms, &decodes, &ordinary_coordinate,
         ));
     }
+    children.extend(rebind_red_and_texture_s(source, &function, &arms, &context, &available));
     children
+}
+
+// Keep the texture's signed type while giving its former carrier the bounded
+// red channel. The texture and red remain live together until vertex output.
+fn rebind_red_and_texture_s(
+    source: &[char],
+    function: &super::integer_repair_support::View,
+    arms: &[Scope],
+    context: &[char],
+    available: &BTreeMap<Text, usize>,
+) -> Vec<(Text, Text)> {
+    type Changes = Vec<(usize, usize, Text)>;
+    let clean = &function.clean;
+    let (start, end) = (function.opening, function.end);
+    let arch = cs("mips");
+    let scalar = |name: &str| super::integer_abi::scalar(&cs(name), context, Some(&arch), &[]);
+    if scalar("s16") != Some((16, true)) || scalar("u16") != Some((16, false))
+        || scalar("u32") != Some((32, false))
+        || re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:s16|u16|u32)\b").search(context, 0).is_some()
+    {
+        return vec![];
+    }
+    let definition = re_m(&format!(
+        r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \({IDENT} & 0xF800\) >> 8\);\r?$"
+    ));
+    let staged = re_m(&format!(concat!(
+        r"^[ \t]*({id}) = \(u32\) \({id} & 0xF800\) >> 8;\r?\n",
+        r"[ \t]*({id}) = \(u16\) (\1);\r?$"
+    ), id = IDENT));
+    let signed = re_m(&format!(r"^[ \t]*s16 ({IDENT});\r?$"));
+    let packing = re_m(&format!(
+        r"^[ \t]*{IDENT}->rg = \(s16\) [^;\r\n]*\(\(s32\) \(({IDENT}) << 0x10\) >> 8\)[^;\r\n]*;\r?$"
+    ));
+    let texture_def = re_m(&format!(
+        r"^[ \t]*({IDENT}) = (?:\({IDENT} >> 8\)|{IDENT}\([^;\r\n]+, u8 \*, [0-9]+\)) \* 0x10;\r?$"
+    ));
+    let texture_read = re_m(&format!(concat!(
+        r"^[ \t]*(?:{id}->s = \(s16\) ({id})|",
+        r"({id})\(&({id})->t, &\3->s, {id}, ({id})\));\r?$"
+    ), id = IDENT));
+    let macro_reference = |name: &str| re_m(&format!(
+        r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*\b{name}\b"
+    )).search(context, 0).is_some();
+    let all_texture_writes = finditer(&texture_def, clean, start, end);
+    let all_texture_reads = finditer(&texture_read, clean, start, end);
+    let signed_decls: BTreeMap<_, _> = finditer(&signed, clean, start, end).iter()
+        .filter_map(|hit| {
+            let at = span(hit, 1).0;
+            (enclosing_block(clean, at as isize, start as isize) == Some(start as isize))
+                .then(|| (group(clean, hit, 1).to_vec(), at))
+        }).collect();
+    let mut changes_by_carrier: BTreeMap<(Text, usize), Vec<Changes>> = BTreeMap::new();
+    for pack in finditer(&packing, clean, start, end) {
+        let red_pack = span(&pack, 1);
+        let red = group(clean, &pack, 1);
+        let Some(&red_decl) = available.get(red) else { continue };
+        let Some(arm) = arm_at(arms, red_pack.0) else { continue };
+        if clean.get(arm.0 + 1) != Some(&'\n') || macro_reference(&spelling(red))
+            || address_taken(&clean[start..end], red)
+        {
+            continue;
+        }
+        let red_name = spelling(red);
+        let red_token = re(&format!(r"\b{red_name}\b"));
+        let red_refs: Vec<_> = finditer(&red_token, clean, arm.0, arm.1)
+            .iter().map(|hit| span(hit, 0)).collect();
+        let mut shapes: Vec<Vec<Span>> = Vec::new();
+        for write in finditer(&definition, clean, arm.0, red_pack.0) {
+            if group(clean, &write, 1) != red { continue; }
+            let fog = re(&format!(r"\(\(\(s16\) {red_name} / 4\) \+ 0xC0\)"));
+            let effects = finditer(&fog, clean, span(&write, 0).1, red_pack.0);
+            let [effect] = effects.as_slice() else { continue };
+            let read = finditer(&red_token, clean, span(effect, 0).0, span(effect, 0).1);
+            if let [read] = read.as_slice() {
+                shapes.push(vec![span(&write, 1), span(read, 0), red_pack]);
+            }
+        }
+        for write in finditer(&staged, clean, arm.0, red_pack.0) {
+            if group(clean, &write, 2) != red { continue; }
+            let raw_name = spelling(group(clean, &write, 1));
+            let raw_token = re(&format!(r"\b{raw_name}\b"));
+            if macro_reference(&raw_name) || address_taken(&clean[start..end], group(clean, &write, 1))
+                || finditer(&raw_token, clean, span(&write, 0).0, span(&write, 0).1).len() != 2
+            {
+                continue;
+            }
+            let clamp = re_m(&format!(concat!(
+                r"^[ \t]*s32 ({id}) = \(s32\) \(\(s16\) ({red}) \* {id}\) / 4096;\r?\n",
+                r"[ \t]*if \(\1 >= 0x100\) \{{\r?\n",
+                r"[ \t]*({red}) = 0xFF;\r?\n[ \t]*\}} else \{{\r?\n",
+                r"[ \t]*({red}) = \(u16\) \1;\r?\n[ \t]*\}}\r?$"
+            ), id = IDENT, red = red_name));
+            for clamp in finditer(&clamp, clean, span(&write, 0).1, red_pack.0) {
+                shapes.push(vec![span(&write, 2), span(&clamp, 2), span(&clamp, 3), span(&clamp, 4), red_pack]);
+            }
+        }
+        if !shapes.contains(&red_refs) { continue; }
+        let Some(red_region) = initialized_region(clean, arm, red_refs[0].0, red_pack.0) else { continue };
+        let Some(red_life) = private_lifetime(clean, start, end, arms, arm, red, red_decl, &red_refs)
+        else { continue };
+        for write in &all_texture_writes {
+            let texture_write = span(write, 1);
+            if !(red_refs[0].0 < texture_write.0 && texture_write.0 < red_pack.0) { continue; }
+            let texture = group(clean, write, 1);
+            let Some(&texture_decl) = signed_decls.get(texture) else { continue };
+            let texture_name = spelling(texture);
+            let stem = texture_name.strip_suffix('S').unwrap_or(&texture_name);
+            let new_name = format!("{stem}TextureS");
+            let new_token = re(&format!(r"\b{new_name}\b"));
+            if new_token.search(clean, 0).is_some() || new_token.search(context, 0).is_some()
+                || macro_reference(&texture_name) || address_taken(&clean[start..end], texture)
+            {
+                continue;
+            }
+            let token = re(&format!(r"\b{texture_name}\b"));
+            let refs: Vec<_> = finditer(&token, clean, arm.0, arm.1)
+                .iter().map(|hit| span(hit, 0)).collect();
+            let [first, second, tail @ ..] = refs.as_slice() else { continue };
+            if *first != texture_write || !all_texture_reads.iter().any(|hit| {
+                (hit[2].is_some() && span(hit, 1) == *second)
+                    || (hit[8].is_some() && span(hit, 4) == *second
+                        && !macro_reference(&spelling(group(clean, hit, 2))))
+            }) {
+                continue;
+            }
+            let Some(texture_region) = initialized_region(clean, arm, first.0, second.0) else { continue };
+            let mut regions = vec![red_region, texture_region];
+            if let Some(later) = tail.first() {
+                if later.0 <= red_pack.0.max(second.0)
+                    || !finditer(&definition, clean, second.1, arm.1).iter().any(|hit| span(hit, 1) == *later)
+                {
+                    continue;
+                }
+                let Some(region) = initialized_region(clean, arm, later.0, tail.last().unwrap().0)
+                else { continue };
+                regions.push(region);
+            }
+            let Some(texture_life) = private_lifetime(clean, start, end, arms, arm, texture, texture_decl, &refs)
+            else { continue };
+            let used = red_life.arms.union(&texture_life.arms).copied().collect();
+            regions.extend(red_life.regions.iter().chain(&texture_life.regions).copied());
+            if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) { continue; }
+            let insert = arm.0 + 2;
+            let indent: Text = clean[insert..].iter().take_while(|&&c| c == ' ' || c == '\t').copied().collect();
+            let mut changes = vec![(insert, insert, [indent, cs(&format!("s16 {new_name};\n"))].concat())];
+            changes.extend(red_refs.iter().map(|&(lo, hi)| {
+                let spelling = if (lo, hi) == red_pack {
+                    format!("(u32) (u16) {texture_name}")
+                } else {
+                    texture_name.clone()
+                };
+                (lo, hi, cs(&spelling))
+            }));
+            changes.extend([first, second].map(|&(lo, hi)| (lo, hi, cs(&new_name))));
+            if changes.iter().all(|(lo, hi, _)| source[*lo..*hi] == clean[*lo..*hi]) {
+                let group = changes_by_carrier.entry((texture.to_vec(), arm.2)).or_default();
+                if group.len() < 4 && !group.iter().any(|other| other[0].0 == insert) {
+                    group.push(changes);
+                }
+            }
+        }
+    }
+    let mut proposals = Vec::new();
+    for group in changes_by_carrier.into_values() {
+        for (index, changes) in group.iter().enumerate() {
+            proposals.push((cs(REBIND_RED_TEXTURE), edit(source, changes)));
+            for peer in &group[..index] {
+                proposals.push((cs(REBIND_RED_TEXTURE), edit(source, &[peer.clone(), changes.clone()].concat())));
+            }
+        }
+    }
+    proposals.truncate(16);
+    proposals
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -2745,6 +2920,51 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rebinds_red_in_two_arms_when_texture_moves_to_a_scoped_local() {
+        let input = concat!(
+            "void f(int kind) {\nu16 red;\ns16 secondS;\nu32 part;\n",
+            "switch (kind) {\ncase 0:\n{\n",
+            "red = (u16) ((u32) (raw & 0xF800) >> 8);\n",
+            "secondS = (word >> 8) * 0x10;\n",
+            "alpha = (u8)((alpha * (((s16) red / 4) + 0xC0)) / 256);\n",
+            "v->rg = (s16) (((s32) (red << 0x10) >> 8) + green);\n",
+            "w->s = (s16) secondS;\n",
+            "}\nbreak;\ncase 1:\n{\n",
+            "part = (u32) (raw & 0xF800) >> 8;\nred = (u16) part;\n",
+            "{\ns32 q = (s32) ((s16) red * scale) / 4096;\n",
+            "if (q >= 0x100) {\nred = 0xFF;\n} else {\nred = (u16) q;\n}\n}\n",
+            "firstT = FIELD(uv, u8 *, 1) * 0x10;\nsecondS = FIELD(uv, u8 *, 2) * 0x10;\n",
+            "store_uv(&v->t, &v->s, t, secondS);\n",
+            "v->rg = (s16) (green + ((s32) (red << 0x10) >> 8));\n",
+            "if (overlay) {\nsecondS = (u16) ((u32) (next & 0xF800) >> 8);\n",
+            "v->rg = (s16) (((s32) ((u32) (u16) secondS << 0x10) >> 8) + green);\n",
+            "}\n}\nbreak;\n}\n}\n",
+        );
+        let types = "typedef short s16;\ntypedef unsigned short u16;\ntypedef unsigned int u32;";
+        let propose = |code: &str, header: &str| {
+            variants(&cs(code), &cs("f"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(REBIND_RED_TEXTURE))
+                .map(|(_, child)| spelling(&child)).collect::<Vec<_>>()
+        };
+        let variants = propose(input, types);
+        assert_eq!(variants.len(), 3);
+        let pair = variants.iter().find(|out| out.matches("s16 secondTextureS;").count() == 2).unwrap();
+        assert_eq!(pair.matches("((u32) (u16) secondS << 0x10)").count(), 3);
+        assert!(pair.contains("w->s = (s16) secondTextureS;"));
+        assert!(pair.contains("store_uv(&v->t, &v->s, t, secondTextureS);"));
+        assert!(pair.contains("secondS = (u16) q;"));
+        assert!(pair.contains("((s16) secondS / 4)"));
+        assert!(pair.contains("secondS = (u16) ((u32) (next & 0xF800) >> 8);"));
+        assert!(propose(input, &format!("{types}\n#define secondS alias")).is_empty());
+        assert!(propose(&input.replace("w->s = (s16) secondS;", "touch(&secondS);\nw->s = (s16) secondS;"), types).is_empty());
+        let extra_read = input.replace("if (overlay) {", "save(secondS);\nif (overlay) {");
+        assert_eq!(propose(&extra_read, types).len(), 1);
+        let jump = input.replace("case 0:\n{", "case 0:\n{\ngoto shade;")
+            .replace("store_uv", "shade:\nstore_uv");
+        assert!(propose(&jump, types).is_empty());
+    }
 
     #[test]
     fn rotates_native_red_and_three_bounded_texture_halfwords() {
