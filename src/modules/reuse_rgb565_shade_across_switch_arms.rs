@@ -32,13 +32,14 @@ const IDLE_OVERLAY_RED: &str = "reuse_idle_overlay_red_halfword";
 const OVERLAY_GREEN: &str = "reuse_base_green_in_overlay";
 const IDLE_SCALED_GREEN: &str = "reuse_idle_scaled_green_halfword";
 const TAIL_GREEN: &str = "reuse_idle_halfword_for_native_tail_green";
+const NATIVE_TRIANGLE_RED: &str = "reuse_shared_native_triangle_red";
 const IDLE_QUAD_RED: &str = "reuse_idle_halfword_for_quad_red";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE, NATIVE_TRIANGLE_RED],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -407,6 +408,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    children.extend(reuse_native_triangle_red(
+        source, clean, start, end, &arms, &available, &private, &context,
+    ));
     children.extend(alternate_greens);
     children.extend(exchanges);
     children.extend(coordinate_proposals.into_values().flatten().take(24));
@@ -548,23 +552,7 @@ fn reuse_base_shade_in_overlay(
             OVERLAY_GREEN,
         )
     };
-    // A one-statement do/while (0) seeds the carrier for the following
-    // straight-line path. Keep offsets when dropping only its delimiters.
-    let normalized = red.then(|| {
-        let once = re_m(&format!(concat!(
-            r"^[ \t]*(do[ \t]*\{{)[ \t]*\r?\n",
-            r"[ \t]*{id} = \(u32\) \({id} & 0xF800\) >> 8;\r?\n",
-            r"[ \t]*(\}}[ \t]*while[ \t]*\([ \t]*0[ \t]*\)[ \t]*;)[ \t]*\r?$",
-        ), id = IDENT));
-        let mut flat = clean.to_vec();
-        for wrapper in finditer(&once, clean, start, end) {
-            for part in [1, 2] {
-                let (lo, hi) = span(&wrapper, part);
-                flat[lo..hi].fill(' ');
-            }
-        }
-        flat
-    });
+    let normalized = red.then(|| normalize_red_once(clean, start, end)).flatten();
     let lifetime_clean = normalized.as_deref().unwrap_or(clean);
     let overlays = re_m(&format!(r"^[ \t]*if \({IDENT} != 0x60\) (\{{)\r?$"));
     let overlay_blocks: BTreeSet<_> = if texture {
@@ -2382,6 +2370,115 @@ fn exchange_bounded_carriers(
     proposals
 }
 
+// A one-statement do/while (0) seeds the carrier for the following
+// straight-line path. Keep offsets when dropping only its delimiters.
+fn normalize_red_once(clean: &[char], start: usize, end: usize) -> Option<Text> {
+    let once = re_m(&format!(concat!(
+        r"^[ \t]*(do[ \t]*\{{)[ \t]*\r?\n",
+        r"[ \t]*{id} = \(u32\) \({id} & 0xF800\) >> 8;\r?\n",
+        r"[ \t]*(\}}[ \t]*while[ \t]*\([ \t]*0[ \t]*\)[ \t]*;)[ \t]*\r?$",
+    ), id = IDENT));
+    let wrappers = finditer(&once, clean, start, end);
+    if wrappers.is_empty() {
+        return None;
+    }
+    let mut flat = clean.to_vec();
+    for wrapper in wrappers {
+        for part in [1, 2] {
+            let (lo, hi) = span(&wrapper, part);
+            flat[lo..hi].fill(' ');
+        }
+    }
+    Some(flat)
+}
+
+fn reuse_native_triangle_red(
+    source: &[char],
+    clean: &[char],
+    start: usize,
+    end: usize,
+    arms: &[Scope],
+    available: &BTreeMap<Text, usize>,
+    private: &impl Fn(&[char]) -> bool,
+    context: &[char],
+) -> Vec<(Text, Text)> {
+    if !contains(source, "->fields.indices[0]") {
+        return vec![];
+    }
+    let decode = re_m(&format!(
+        r"^[ \t]*({IDENT}) = \(\(u32\) \(({IDENT}) & 0xF800\) >> 8\);\r?$"
+    ));
+    let writes = finditer(&decode, clean, start, end);
+    let pack = re_m(&format!(concat!(
+        r"^[ \t]*s32 ({id}) = \(\(s32\) \(\(u32\)({id}) << 0x10\) >> 8\);\r?\n",
+        r"[ \t]*{id}->rg = \(s16\) \(\1 \+ {id}\);\r?$",
+    ), id = IDENT));
+    let normalized = normalize_red_once(clean, start, end);
+    let lifetime_clean = normalized.as_deref().unwrap_or(clean);
+    let mut children = Vec::new();
+    for hit in finditer(&pack, clean, start, end) {
+        let role = group(clean, &hit, 2);
+        let read = span(&hit, 2);
+        let Some(arm) = arm_at(arms, read.0) else { continue };
+        let Some(&decl) = available.get(role).filter(|_| private(role)) else { continue };
+        let token = re(&format!(r"\b{}\b", spelling(role)));
+        let sites = finditer(&token, clean, start, end);
+        let [declaration, assignment, use_] = sites.as_slice() else { continue };
+        let write = span(assignment, 0);
+        if span(declaration, 0).0 != decl || span(use_, 0) != read || write.0 < arm.0 {
+            continue;
+        }
+        let Some(decoded) = writes.iter().find(|site| span(site, 1) == write) else { continue };
+        let color = spelling(group(clean, decoded, 2));
+        let mesh = re_m(&format!(
+            r"^[ \t]*{color} = M2C_FIELD\([^;\r\n]*->fields\.indices\[0\][^;\r\n]*, u16 \*, 6\);\r?$"
+        ));
+        if finditer(&mesh, clean, arm.0, write.0).len() != 1 {
+            continue;
+        }
+        let Some(region) = initialized_region(clean, arm, write.0, read.0) else { continue };
+        let mut seen = BTreeSet::new();
+        for donor in &writes {
+            let donor_at = span(donor, 1).0;
+            let Some(other) = arm_at(arms, donor_at) else { continue };
+            if other == arm || other.2 != arm.2 {
+                continue;
+            }
+            let peer = group(clean, donor, 1);
+            let Some(&peer_decl) = available.get(peer).filter(|_| private(peer)) else { continue };
+            let peer_name = spelling(peer);
+            let emit = re_m(&format!(
+                r"^[ \t]*{IDENT}->rg = \(s16\) \({IDENT} \+ \(\(s32\) \({peer_name} << 0x10\) >> 8\)\);\r?$"
+            ));
+            let [output] = &finditer(&emit, clean, donor_at, other.1)[..] else { continue };
+            if initialized_region(clean, other, donor_at, span(output, 0).0).is_none()
+                || !seen.insert(peer)
+            {
+                continue;
+            }
+            let Some(mut life) = private_lifetime(lifetime_clean, start, end, arms, arm, peer, peer_decl, &[])
+            else { continue };
+            let peer_token = re(&format!(r"\b{peer_name}\b"));
+            if super::integer_repair_support::macro_argument_mentions(
+                context, &clean[start..end], &peer_token,
+            ) {
+                continue;
+            }
+            life.regions.push(region);
+            if jumps_stay_in_arm(clean, start, end, arms, &life.arms, arm, &life.regions) {
+                children.push((cs(NATIVE_TRIANGLE_RED), edit(source, &[
+                    (write.0, write.1, peer.to_vec()),
+                    (read.0, read.1, peer.to_vec()),
+                ])));
+            }
+            if children.len() == 8 {
+                return children;
+            }
+        }
+    }
+    children
+}
+
 fn private_lifetime(
     clean: &[char],
     start: usize,
@@ -2439,6 +2536,32 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reuses_a_shared_red_halfword_in_one_native_triangle() {
+        let source = concat!(
+            "void f(int kind) {\nu16 shared;\nu16 native;\nswitch (kind) {\n",
+            "case 1:\n{\nraw = M2C_FIELD(face->fields.indices[0] * 8 + mesh, u16 *, 6);\n",
+            "native = ((u32) (raw & 0xF800) >> 8);\n",
+            "{\ns32 packed = ((s32) ((u32)native << 0x10) >> 8);\n",
+            "out->rg = (s16) (packed + green);\n}\n}\nbreak;\n",
+            "case 2:\n{\nshared = ((u32) (shade & 0xF800) >> 8);\n",
+            "out->rg = (s16) (green + ((s32) (shared << 0x10) >> 8));\n}\nbreak;\n",
+            "case 3:\n{\ndo {\nshared = (u32) (shade & 0xF800) >> 8;\n} while (0);\n",
+            "out->s = (s16) shared;\n}\nbreak;\n}\n}",
+        );
+        let proposals = |text: &str| {
+            variants(&cs(text), &cs("f"), &[])
+                .into_iter().filter(|(family, _)| family == &cs(NATIVE_TRIANGLE_RED))
+                .map(|(_, child)| spelling(&child)).collect::<Vec<_>>()
+        };
+        assert_eq!(proposals(source), [source.replace("native =", "shared =")
+            .replace("(u32)native", "(u32)shared")]);
+        assert!(proposals(&source.replace("shared = (u32) (shade & 0xF800) >> 8;", "shared += shade;")).is_empty());
+        assert!(proposals(&source.replace("out->s = (s16) shared;", "leak(&shared);")).is_empty());
+        assert!(proposals(&source.replace("case 2:\n{", "case 2:\n{\ngoto inside;")
+            .replace("s32 packed", "inside:\ns32 packed")).is_empty());
+    }
 
     #[test]
     fn reuses_an_idle_signed_halfword_for_scaled_green() {
