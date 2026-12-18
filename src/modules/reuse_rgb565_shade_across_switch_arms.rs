@@ -1334,7 +1334,7 @@ fn exchange_bounded_carriers(
         TextureFirst,
         ScalarTextureFirst,
         PackedRedGreen,
-        InlineGreenBeforeBlue,
+        WrappedBlueAfterGreen,
         BlueFirst,
         BluePayload,
         GreenLowTexture,
@@ -1347,7 +1347,7 @@ fn exchange_bounded_carriers(
     use StoreOrder::{
         BlueFirst, BluePayload, EarlierFogRedTexture, EarlierGreenLowTexture, EarlierMemberTexture,
         EarlierScalarTexture, EarlierWideFogRedTexture,
-        GreenLowTexture, InlineGreenBeforeBlue, PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst,
+        GreenLowTexture, WrappedBlueAfterGreen, PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst,
     };
 
     // Both values are at most 248, so either signedness of the halfword
@@ -1414,7 +1414,7 @@ fn exchange_bounded_carriers(
         (RED_TEXTURE, &red_decode, &texture_t, PrimaryFirst),
         (GREEN_TEXTURE, &green_decode, &texture_s, PrimaryFirst),
         (GREEN_BLUE, &green_decode, &blue_decode, PrimaryFirst),
-        (GREEN_BLUE, &green_decode, &wrapped_blue_decode, InlineGreenBeforeBlue),
+        (GREEN_BLUE, &green_decode, &wrapped_blue_decode, WrappedBlueAfterGreen),
         (BLUE_BLUE, &blue_decode, &blue_decode, PrimaryFirst),
         (EXCHANGE, &green_decode, &scalar_red_decode, PrimaryFirst),
         (EXCHANGE, &scalar_red_decode, &green_decode, PackedRedGreen),
@@ -1430,7 +1430,7 @@ fn exchange_bounded_carriers(
         (RED_TEXTURE, &scalar_red_decode, &texture_s_earlier, EarlierWideFogRedTexture),
     ] {
         let red_first = matches!(order, PackedRedGreen);
-        let inline_green = matches!(order, InlineGreenBeforeBlue);
+        let wrapped_blue = matches!(order, WrappedBlueAfterGreen);
         let blue_first = matches!(order, BlueFirst);
         let green = !red_first && !blue_first && matches!(family, GREEN_TEXTURE | GREEN_BLUE | EXCHANGE);
         let blue_payload = matches!(order, BluePayload);
@@ -1480,9 +1480,9 @@ fn exchange_bounded_carriers(
             if family == EXCHANGE && clean[shade_decl - 4..shade_decl] != cs("s16 ") {
                 continue;
             }
-            let pack = if inline_green {
+            let pack = if wrapped_blue {
                 re_m(&format!(
-                    r"^[ \t]*{IDENT}->rg = \(s16\) \(\(\(s32\) \({IDENT} << 0x10\) >> 8\) \+ ({})\);\r?$",
+                    r"^[ \t]*{IDENT}->rg = \(s16\) \((?:{IDENT}|\(\(s32\) \({IDENT} << 0x10\) >> 8\)) \+ ({})\);\r?$",
                     spelling(shade)
                 ))
             } else if green {
@@ -1534,7 +1534,7 @@ fn exchange_bounded_carriers(
             }
             let Some(shade_region) = initialized_region(clean, arm, shade_write.0, shade_uses[1].0)
             else { continue };
-            let shade_life = if fog_red || inline_green {
+            let shade_life = if fog_red || wrapped_blue {
                 scalar_flow_lifetime(arm, shade, shade_decl, shade_region)
             } else {
                 private_lifetime(clean, start, end, arms, arm, shade, shade_decl, &shade_uses)
@@ -1613,7 +1613,7 @@ fn exchange_bounded_carriers(
                 }
                 let Some(peer_region) = initialized_region(clean, arm, peer_write.0, peer_uses[1].0)
                 else { continue };
-                let peer_life = if fog_red || inline_green {
+                let peer_life = if fog_red || wrapped_blue {
                     scalar_flow_lifetime(arm, peer, peer_decl, peer_region)
                 } else {
                     private_lifetime(clean, start, end, arms, arm, peer, peer_decl, &peer_uses)
@@ -2199,7 +2199,16 @@ mod tests {
             .replace("blue = ((third", "green = ((third")
             .replace(">> 8) + green);", ">> 8) + blue);")
             .replace("(blue <<", "(green <<");
+        let partial = "out->rg = (s16) (((s32) (red << 0x10) >> 8) + green);";
+        let split = "{\ns32 redHigh = ((s32) (red << 0x10) >> 8);\nout->rg = (s16) (redHigh + green);\n}";
+        let split_source = source.replace(partial, split);
+        let split_expected = expected.replace(
+            &partial.replace(" + green", " + blue"),
+            &split.replace(" + green", " + blue"),
+        );
         assert_eq!(propose(source), [expected]);
+        assert_eq!(propose(&split_source), [split_expected]);
+        assert!(propose(&split_source.replace("redHigh + green", "redHigh + (green + green)")).is_empty());
         for invalid in [
             source.replace("third & 0x1F", "third & 0xFFFF"),
             source.replace("out++;", "borrow(&green);\nout++;"),
