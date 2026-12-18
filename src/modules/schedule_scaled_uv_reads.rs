@@ -10,11 +10,12 @@ use std::collections::{BTreeMap, BTreeSet};
 type Text = Vec<char>;
 const FAMILY: &str = "schedule_scaled_uv_reads";
 const PAIRED_BASE: &str = "schedule_paired_base_uv_reads";
+const SINGLE_BASE: &str = "schedule_single_base_uv_reads";
 const MACRO_BODY: &str = "(expr,type_ptr,offset)(*(type_ptr)((s8*)(expr)+(offset)))";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, PAIRED_BASE],
+    families: &[FAMILY, PAIRED_BASE, SINGLE_BASE],
     needs: &["source", "name", "header"],
     order: 105,
     lanes: &["draft", "beam", "local"],
@@ -223,8 +224,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     // The same live coordinate set can cross independent draw paths.
     // Update the paired schedules together so both paths retain that layout.
-    for sites in paired.into_values().filter(|sites| sites.len() == 2).take(4) {
-        result.push((cs(PAIRED_BASE), edit(source, &sites)));
+    for sites in paired.values().filter(|sites| sites.len() == 2).take(4) {
+        result.push((cs(PAIRED_BASE), edit(source, sites)));
+    }
+    for sites in paired.values().filter(|sites| sites.len() == 1).take(4) {
+        result.push((cs(SINGLE_BASE), edit(source, sites)));
     }
     result
 }
@@ -316,6 +320,31 @@ mod tests {
             )),
         ] {
             assert!(select(&modified).is_empty(), "{modified}");
+        }
+    }
+
+    #[test]
+    fn reschedules_an_independent_base_read_run() {
+        let source = SOURCE.replace("void draw(u8 *tex)", "extern void *tex;\nvoid draw(void)");
+        let first = "    s2 = M2C_FIELD(tex, u8 *, 4) * 0x10;\n";
+        let second = "    s1 = M2C_FIELD(tex, u8 *, 2) * 0x10;\n";
+        let select = |input: &str| {
+            variants(&cs(input), &cs("draw"), &cs(HEADER))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(SINGLE_BASE))
+                .collect::<Vec<_>>()
+        };
+
+        let expected = source.replace(&format!("{first}{second}"), &format!("{second}{first}"));
+        assert_eq!(select(&source), [(cs(SINGLE_BASE), cs(&expected))]);
+        for invalid in [
+            source.replace("extern void *tex;", "extern void *volatile tex;"),
+            source.replace(first, &format!("{first}    tex = other;\n")),
+            source.replace("draw(void)", "draw(void *tex)"),
+            source.replace("    s16 s2;", "    volatile s16 s2;"),
+            source.replace("    s16 s2;", "    s16 s2;\n    escape(&s2);"),
+        ] {
+            assert!(select(&invalid).is_empty(), "{invalid}");
         }
     }
 
