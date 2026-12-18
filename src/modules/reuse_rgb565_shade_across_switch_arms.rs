@@ -29,6 +29,7 @@ const BLUE_GREEN_CYCLE: &str = "cycle_native_blue_green_stack_carriers";
 const OVERLAY_RED: &str = "reuse_base_red_in_overlay";
 const IDLE_OVERLAY_RED: &str = "reuse_idle_overlay_red_halfword";
 const OVERLAY_GREEN: &str = "reuse_base_green_in_overlay";
+const IDLE_SCALED_GREEN: &str = "reuse_idle_scaled_green_halfword";
 const TAIL_GREEN: &str = "reuse_idle_halfword_for_native_tail_green";
 const IDLE_QUAD_RED: &str = "reuse_idle_halfword_for_quad_red";
 type Text = Vec<char>;
@@ -36,7 +37,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -431,6 +432,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         children.extend(reuse_base_shade_in_overlay(source, &function, &context, &arms, OverlayCarrier::Red));
         children.extend(reuse_base_shade_in_overlay(source, &function, &context, &arms, OverlayCarrier::TextureS));
     }
+    if compatible_green_types && contains(body, " / 4096;") {
+        children.extend(reuse_idle_scaled_green(
+            source, &function, &context, &arms, &decodes, &ordinary_coordinate,
+        ));
+    }
     children
 }
 
@@ -771,6 +777,105 @@ fn reuse_native_tail_green(
         }
     }
     children
+}
+
+// Use a signed halfword already used by another arm for green. Keep
+// each original cast at its use, including the unsigned pack operand.
+fn reuse_idle_scaled_green(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    context: &[char],
+    arms: &[Scope],
+    decodes: &[Decode],
+    ordinary_coordinate: &impl Fn(&[char]) -> bool,
+) -> Vec<(Text, Text)> {
+    use super::integer_repair_support::macro_argument_mentions;
+    use super::loaded_byte_repairs::declarators;
+    let clean = &part.clean;
+    let body = part.body();
+    let (start, end) = (part.opening, part.end);
+    let definitions = re_m(r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*")
+        .find_all(context);
+    let control = re(r"\b(?:goto|break|continue|return|case|setjmp|longjmp)\b");
+    if definitions.iter().any(|def| control.search(group(context, def, 0), 0).is_some()) {
+        return vec![];
+    }
+    let private_signed = |value: &[char], word: &Regex| {
+        let name = spelling(value);
+        let declaration = re_m(&format!(r"^[ \t]*s16 ({name});\r?$"));
+        let declarations = finditer(&declaration, clean, start, end);
+        let [binding] = declarations.as_slice() else { return None };
+        let at = span(binding, 1).0;
+        (enclosing_block(clean, at as isize, start as isize) == Some(start as isize)
+            && !address_taken(body, value)
+            && re(&format!(r"(?&)\s*\(+\s*{name}\b")).search(body, 0).is_none()
+            && declarators(body, value) == [at - start - 1]
+            && ordinary_coordinate(value)
+            && !definitions.iter().any(|def| word.search(group(context, def, 0), 0).is_some())
+            && !macro_argument_mentions(context, body, word))
+            .then_some(at)
+    };
+    let mut proposals = Vec::new();
+    for decode in decodes.iter().filter(|decode| !decode.red) {
+        let shade = &decode.role;
+        let arm = decode.arm;
+        let name = spelling(shade);
+        let word = re(&format!(r"\b{name}\b"));
+        let scaled = re_m(&format!(
+            concat!(
+                r"^[ \t]*({id}) = \(s32\) \(\(s16\) ({name}) \* {id}\) / 4096;\r?\n",
+                r"[ \t]*({name}) = \(u16\) \1;\r?\n",
+                r"[ \t]*if \(\(s16\) \1 >= 0x100\) \{{\r?\n",
+                r"[ \t]*({name}) = 0xFF;\r?\n[ \t]*\}}"
+            ),
+            id = IDENT,
+            name = name,
+        ));
+        let packed = re_m(&format!(
+            r"^[ \t]*{IDENT}->rg = \(s16\) \(\(\(u16\)({name})\) \+ {IDENT}\);\r?$"
+        ));
+        let scale_hits = finditer(&scaled, clean, decode.write.1, arm.1);
+        let [scale] = scale_hits.as_slice() else { continue };
+        let pack_hits = finditer(&packed, clean, span(scale, 0).1, arm.1);
+        let [pack] = pack_hits.as_slice() else { continue };
+        let refs = [decode.write, span(scale, 2), span(scale, 3), span(scale, 4), span(pack, 1)];
+        if !finditer(&word, clean, arm.0, arm.1)
+            .iter().map(|hit| span(hit, 0)).eq(refs)
+        {
+            continue;
+        }
+        let Some(decl) = private_signed(shade, &word) else { continue };
+        let Some(region) = initialized_region(clean, arm, refs[0].0, refs[4].0) else { continue };
+        let Some(old) = private_lifetime(clean, start, end, arms, arm, shade, decl, &refs)
+        else { continue };
+        let peers: BTreeSet<_> = decodes.iter()
+            .filter(|peer| !peer.red && peer.arm != arm && peer.arm.2 == arm.2)
+            .map(|peer| peer.role.as_slice()).collect();
+        for peer in peers {
+            let peer_word = re(&format!(r"\b{}\b", spelling(peer)));
+            if peer_word.search(&clean[arm.0..arm.1], 0).is_some() {
+                continue;
+            }
+            let Some(peer_decl) = private_signed(peer, &peer_word) else { continue };
+            let Some(idle) = private_lifetime(clean, start, end, arms, arm, peer, peer_decl, &[])
+            else { continue };
+            let relevant = old.arms.union(&idle.arms).copied().collect();
+            let regions = [&[region], old.regions.as_slice(), idle.regions.as_slice()].concat();
+            if !jumps_stay_in_arm(clean, start, end, arms, &relevant, arm, &regions) {
+                continue;
+            }
+            let cast = cs(&format!("((s16){})", spelling(peer)));
+            let edits = refs.into_iter().enumerate().map(|(i, (lo, hi))| {
+                let value = if i == 1 || i == 4 { cast.clone() } else { peer.to_vec() };
+                (lo, hi, value)
+            }).collect::<Vec<_>>();
+            proposals.push((cs(IDLE_SCALED_GREEN), edit(source, &edits)));
+            if proposals.len() == 12 {
+                return proposals;
+            }
+        }
+    }
+    proposals
 }
 
 // The blue and green values fit either signed or unsigned halfwords.
@@ -2211,6 +2316,43 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reuses_an_idle_signed_halfword_for_scaled_green() {
+        let source = concat!(
+            "void draw(void) {\ns16 peer;\ns16 green;\ns32 quotient;\n",
+            "switch (mode) {\ncase 1:\n{\n",
+            "peer = (u16) ((u32) (first & 0x7E0) >> 3);\n",
+            "out->rg = (s16) (((u16)peer) + high);\n}\nbreak;\n",
+            "case 2:\n{\ngreen = (u16) ((u32) (second & 0x7E0) >> 3);\n",
+            "if (scale != 0x1000) {\n",
+            "quotient = (s32) ((s16) green * scale) / 4096;\n",
+            "green = (u16) quotient;\nif ((s16) quotient >= 0x100) {\ngreen = 0xFF;\n}\n}\n",
+            "out->rg = (s16) (((u16)green) + high);\n}\nbreak;\n}\n}\n",
+        );
+        let types = cs("typedef short s16; typedef int s32; typedef unsigned short u16; typedef unsigned int u32;");
+        let select = |program: &str, header: &[char]| {
+            variants(&cs(program), &cs("draw"), header).into_iter()
+                .filter_map(|(family, child)| (family == cs(IDLE_SCALED_GREEN)).then_some(child))
+                .collect::<Vec<_>>()
+        };
+        let expected = source.replace("green = ", "peer = ")
+            .replace("(s16) green *", "(s16) ((s16)peer) *")
+            .replace("(u16)green)", "(u16)((s16)peer))");
+        assert_eq!(select(source, &types), [cs(&expected)]);
+        for changed in [
+            source.replace("case 2:\n{", "case 2:\n{\npeer = 1; use(peer);"),
+            source.replace("case 2:\n{", "case 2:\n{\nobserve(&(peer));"),
+            source.replace("case 2:\n{", "case 2:\n{\nif (mode) goto publish;")
+                .replace("out->rg = (s16) (((u16)green)", "publish:;\nout->rg = (s16) (((u16)green)"),
+            source.replace("green = (u16) quotient;", "green = (u16) quotient;\nuse(green);"),
+            source.replace("s16 peer;", "volatile s16 peer;"),
+        ] {
+            assert!(select(&changed, &types).is_empty(), "{changed}");
+        }
+        let macros = [types.as_slice(), &cs("\n#define TAKE(x) observe(&(x))\n")].concat();
+        assert!(select(&source.replace("case 2:\n{", "case 2:\n{\nTAKE(peer);"), &macros).is_empty());
+    }
 
     #[test]
     fn exchanges_inline_green_and_a_later_vertex_blue() {
