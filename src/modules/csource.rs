@@ -5,8 +5,8 @@
 //! for arguments Python reads in its own way (negative slice indexes, a condition nested deeper than 100).
 use super::{cs, escape, rx};
 use crate::pyre::{Regex, MULTILINE};
-use crate::scan::py_isspace;
-use std::collections::BTreeSet;
+use crate::scan::{py_isalnum, py_isspace};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
 // ------------------------------------------------------------------------------------------ str helpers (shared)
@@ -18,6 +18,58 @@ pub fn strip(t: &[char]) -> &[char] {
     while a < b && py_isspace(t[a]) { a += 1; }
     while b > a && py_isspace(t[b - 1]) { b -= 1; }
     &t[a..b]
+}
+
+/// Positions of unqualified scalar mentions, with the same word boundaries as the repair patterns.
+pub(crate) fn index_mentions<'a>(clean: &[char], locals: impl Iterator<Item = &'a Vec<char>>) -> HashMap<Vec<char>, Vec<usize>> {
+    let mut names: HashMap<_, _> = locals.map(|name| (name.clone(), Vec::new())).collect();
+    let word = |c| c == '_' || py_isalnum(c);
+    let mut start = 0;
+    while start < clean.len() {
+        if !word(clean[start]) {
+            start += 1;
+            continue;
+        }
+        let end = clean[start..].iter().position(|&c| !word(c)).map_or(clean.len(), |len| start + len);
+        if start == 0 || !matches!(clean[start - 1], '.' | '>') {
+            if let Some(positions) = names.get_mut(&clean[start..end]) {
+                positions.push(start);
+            }
+        }
+        start = end;
+    }
+    names
+}
+
+/// Keep proposal sites distributed when only a prefix can be materialized.
+pub(crate) fn spread_candidate_indices(count: usize, limit: usize) -> Vec<usize> {
+    let take = count.min(limit);
+    if count <= 8 || take == 0 {
+        return (0..take).collect();
+    }
+    let mut ordered = vec![0];
+    let mut seen = HashSet::from([0]);
+    let mut divisions = 2;
+    while ordered.len() < take {
+        for boundary in (1..divisions).step_by(2) {
+            let index = boundary * count / divisions;
+            if seen.insert(index) {
+                ordered.push(index);
+                if ordered.len() == take {
+                    break;
+                }
+            }
+        }
+        divisions *= 2;
+    }
+    ordered
+}
+
+/// Bound source copies carried through the registry and proposal caches.
+pub(crate) fn source_output_limit(source: &[char]) -> usize {
+    const MAX_SOURCE_BYTES: usize = 16_000_000;
+    let source_bytes: usize = source.iter().map(|c| c.len_utf8()).sum();
+    (MAX_SOURCE_BYTES / source_bytes.max(1)).max(1)
 }
 
 /// `text.rfind(ch, 0, end)` (`end` clipped to the text, as Python clips); -1 when absent.

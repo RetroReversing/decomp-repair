@@ -1,19 +1,17 @@
 //! dead_local_stage_repairs.py: an operand staged in a local that is dead at the statement. Complete.
-use super::csource::{blank, find, strip};
+use super::csource::{blank, find, index_mentions, source_output_limit, spread_candidate_indices as spread, strip};
 use super::global_pointer_run_repairs::{blocks as blocks_of, statements};
 use super::pattern_repairs::{close, close_paren, group, lstrip, re, re_m, rstrip, slice, slice_from, span};
 use super::product_operand_reuse_repairs::{binary_operators, compound, strip_side};
 use super::{cs, rx};
-use crate::scan::{py_isalnum, py_isspace};
-use std::collections::{HashMap, HashSet};
+use crate::scan::py_isspace;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 type Text = Vec<char>;
 type Out = Vec<(String, Text)>;
 
 const FAMILY: &str = "dead_local_stage";
-// Answers carry the whole source through the registry and callers' proposal caches.
-const MAX_SOURCE_BYTES: usize = 16_000_000;
 const IDENT: &str = r"[A-Za-z_]\w*";
 
 fn txt(t: &[char]) -> String {
@@ -23,26 +21,6 @@ fn txt(t: &[char]) -> String {
 /// `[m.start() for m in finditer(r'(?<![\w.>])name\b', text) if lo <= m.start() < hi]`.
 fn mentions(text: &[char], name: &str, lo: usize, hi: usize) -> Vec<usize> {
     re(&format!(r"(?<![\w.>]){name}\b")).find_all(text).iter().map(|m| m[0].unwrap()).filter(|&s| lo <= s && s < hi).collect()
-}
-
-fn index_mentions<'a>(clean: &[char], locals: impl Iterator<Item = &'a Text>) -> HashMap<Text, Vec<usize>> {
-    let mut names: HashMap<_, _> = locals.map(|name| (name.clone(), Vec::new())).collect();
-    let word = |c| c == '_' || py_isalnum(c);
-    let mut start = 0;
-    while start < clean.len() {
-        if !word(clean[start]) {
-            start += 1;
-            continue;
-        }
-        let end = clean[start..].iter().position(|&c| !word(c)).map_or(clean.len(), |len| start + len);
-        if start == 0 || !matches!(clean[start - 1], '.' | '>') {
-            if let Some(positions) = names.get_mut(&clean[start..end]) {
-                positions.push(start);
-            }
-        }
-        start = end;
-    }
-    names
 }
 
 fn is_write(text: &[char], start: usize, end: usize) -> bool {
@@ -149,29 +127,6 @@ fn spans_of(clean: &[char], hit: &[Option<usize>]) -> Vec<(usize, usize)> {
         spans.push((base + position + oplen + (right.len() - lstrip(right).len()), trimmed.1));
     }
     spans
-}
-
-fn spread(count: usize, limit: usize) -> Vec<usize> {
-    let take = count.min(limit);
-    if count <= 8 || take == 0 {
-        return (0..take).collect();
-    }
-    let mut ordered = vec![0];
-    let mut seen = HashSet::from([0]);
-    let mut divisions = 2;
-    while ordered.len() < take {
-        for boundary in (1..divisions).step_by(2) {
-            let index = boundary * count / divisions;
-            if seen.insert(index) {
-                ordered.push(index);
-                if ordered.len() == take {
-                    break;
-                }
-            }
-        }
-        divisions *= 2;
-    }
-    ordered
 }
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
@@ -383,8 +338,7 @@ pub fn variants(source: &[char], name: &[char]) -> Out {
         }
     }
 
-    let source_bytes: usize = source.iter().map(|c| c.len_utf8()).sum();
-    let limit = (MAX_SOURCE_BYTES / source_bytes.max(1)).max(1).saturating_sub(out.len());
+    let limit = source_output_limit(source).saturating_sub(out.len());
     let mut seen: HashSet<Text> = out.iter().map(|(_, text)| text.clone()).collect();
     for index in spread(stages.len(), limit) {
         let text = stages[index].render(source, &clean);
@@ -442,7 +396,7 @@ mod tests {
         source.push_str(&"/* pad */\n".repeat(4_500));
         source.push_str("}\n");
         let out = variants(&cs(&source), &cs("fn"));
-        assert_eq!(out.len(), MAX_SOURCE_BYTES / source.len());
+        assert_eq!(out.len(), source_output_limit(&cs(&source)));
         assert!(txt(&out[0].1).contains("staged_0 = "));
         let mut positions = HashSet::new();
         for (family, text) in out {
