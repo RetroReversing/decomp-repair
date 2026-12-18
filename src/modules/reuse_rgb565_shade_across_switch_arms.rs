@@ -15,6 +15,7 @@ const EXCHANGE: &str = "exchange_native_red_green_carriers";
 const COORDINATE: &str = "reuse_coordinate_for_native_green";
 const BLUE_TEXTURE: &str = "exchange_native_blue_texture_carriers";
 const RED_TEXTURE: &str = "exchange_native_red_texture_carriers";
+const RED_UV_CYCLE: &str = "cycle_native_red_and_uv_carriers";
 const RED_GREEN_TEXTURE: &str = "cycle_native_red_green_texture_carriers";
 const HIGH_TEXTURE_PAIR: &str = "exchange_native_high_texture_carriers";
 const GREEN_TEXTURE: &str = "exchange_native_green_texture_carriers";
@@ -39,7 +40,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE, NATIVE_TRIANGLE_RED],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE, NATIVE_TRIANGLE_RED, RED_UV_CYCLE],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -1615,6 +1616,124 @@ fn exchange_bounded_carriers(
         }
     }
 
+    let adjacent_uv_pairs = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = \(\(({id}) >> 8\) \* 0x10\);\r?\n",
+            r"[ \t]*{id} = \(\(\2 & 0xFF\) \* 0x10\);\r?\n",
+            r"[ \t]*({id}) = \(\(({id}) >> 8\) \* 0x10\);\r?\n",
+            r"[ \t]*({id}) = \(\(\4 & 0xFF\) \* 0x10\);\r?$",
+        ),
+        id = IDENT,
+    ));
+    // A red channel and any scaled texture byte fit either halfword type.
+    // The four assignments and their consumers move together.
+    if super::integer_abi::scalar(&cs("u32"), context, Some(&arch), &[]) == Some((32, false))
+        && !re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+u32\b").search(context, 0).is_some()
+    {
+        let first = proposals.len();
+        'uv_cycle: for pair in finditer(&adjacent_uv_pairs, clean, start, end) {
+            let first_s = group(clean, &pair, 1);
+            let second_s = group(clean, &pair, 3);
+            let second_t = group(clean, &pair, 5);
+            let first_write = span(&pair, 1);
+            let Some(arm) = arm_at(arms, first_write.0) else { continue };
+            let first_token = re(&format!(r"\b{}\b", spelling(first_s)));
+            let arm_body = &clean[arm.0..arm.1];
+            let Some(local) = local_decls.iter().find(|decl| {
+                let at = span(decl, 1).0;
+                group(clean, decl, 1) == first_s && arm.0 < at && at < first_write.0
+            }) else { continue };
+            let first_decl = span(local, 1);
+            if enclosing_block(clean, first_decl.0 as isize, start as isize) != Some(arm.0 as isize)
+                || macro_mentions(first_s)
+                || address_taken(arm_body, first_s)
+                || super::loaded_byte_repairs::declarators(arm_body, first_s).len() != 1
+                || super::loaded_byte_repairs::complex_declarator(arm_body, first_s)
+                || macro_arguments.iter().any(|args| first_token.search(args, 0).is_some())
+                || ![2, 4].into_iter().all(|n| {
+                    let word = group(clean, &pair, n);
+                    declaration(word, false).is_some_and(|decl| {
+                        unsigned_decls.iter().any(|hit| span(hit, 1).0 == decl)
+                    })
+                })
+            {
+                continue;
+            }
+            let first_sites = finditer(&first_token, clean, arm.0, arm.1);
+            let [decl, capture, consume] = first_sites.as_slice() else { continue };
+            let first_read = span(consume, 0);
+            let first_store = re_m(&format!(
+                r"^[ \t]*{IDENT}->s = \(s16\)[ \t]*({});\r?$", spelling(first_s)
+            ));
+            if span(decl, 0) != first_decl || span(capture, 0) != first_write
+                || !finditer(&first_store, clean, first_write.1, arm.1).iter()
+                    .any(|hit| span(hit, 1) == first_read)
+            {
+                continue;
+            }
+            let Some(first_region) = initialized_region(clean, arm, first_write.0, first_read.0)
+            else { continue };
+            let second_store = re_m(&format!(
+                r"^[ \t]*({IDENT})->s = \(s16\)[ \t]*({});\r?\n[ \t]*\1->t = \(s16\)[ \t]*({});\r?$",
+                spelling(second_s), spelling(second_t)
+            ));
+            let stores = finditer(&second_store, clean, first_read.1, arm.1);
+            let [store] = stores.as_slice() else { continue };
+            let second_regions = [(second_s, span(&pair, 3), span(store, 2)),
+                                  (second_t, span(&pair, 5), span(store, 3))];
+            let mut regions = vec![first_region];
+            let mut used = BTreeSet::new();
+            for (role, write, read) in second_regions {
+                let Some(decl) = declaration(role, false) else { continue 'uv_cycle };
+                let token = re(&format!(r"\b{}\b", spelling(role)));
+                if !finditer(&token, clean, arm.0, arm.1).iter().map(|hit| span(hit, 0)).eq([write, read]) {
+                    continue 'uv_cycle;
+                }
+                let Some(region) = initialized_region(clean, arm, write.0, read.0) else { continue 'uv_cycle };
+                let Some(life) = scalar_flow_lifetime(arm, role, decl, region) else { continue 'uv_cycle };
+                regions.push(region);
+                used.extend(life.arms);
+            }
+            for decoded in finditer(&paired_red_blue, clean, arm.0, first_write.0) {
+                let red = group(clean, &decoded, 1);
+                let red_write = span(&decoded, 1);
+                if BTreeSet::from([red, first_s, second_s, second_t]).len() != 4 {
+                    continue;
+                }
+                let Some(red_decl) = declaration(red, false) else { continue };
+                let red_pack = re_m(&format!(
+                    r"^[ \t]*s32 {IDENT} = \(\(s32\) \(\(u32\)({}) << 0x10\) >> 8\);\r?$",
+                    spelling(red),
+                ));
+                let Some(red_uses) = reads(red, arm, red_write, &red_pack, &[]) else { continue };
+                if red_uses[1].0 <= second_regions[1].2.0 {
+                    continue;
+                }
+                let Some(red_region) = initialized_region(clean, arm, red_write.0, red_uses[1].0)
+                else { continue };
+                let Some(red_life) = scalar_flow_lifetime(arm, red, red_decl, red_region) else { continue };
+                let used = used.union(&red_life.arms).copied().collect();
+                let mut regions = regions.clone();
+                regions.push(red_region);
+                if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) {
+                    continue;
+                }
+                let changes: Vec<_> = [
+                    (red_uses, second_s),
+                    ([first_write, first_read], second_t),
+                    ([second_regions[0].1, second_regions[0].2], first_s),
+                    ([second_regions[1].1, second_regions[1].2], red),
+                ].into_iter().flat_map(|(sites, peer)| {
+                    sites.into_iter().map(move |(lo, hi)| (lo, hi, peer.to_vec()))
+                }).collect();
+                proposals.push((cs(RED_UV_CYCLE), edit(source, &changes)));
+                if proposals.len() - first == 8 {
+                    break 'uv_cycle;
+                }
+            }
+        }
+    }
+
     for (family, decode, peer_decode, order) in [
         (BLUE_TEXTURE, &blue_decode, &texture_t, PrimaryFirst),
         (RED_TEXTURE, &red_decode, &texture_t, PrimaryFirst),
@@ -2626,6 +2745,44 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rotates_native_red_and_three_bounded_texture_halfwords() {
+        let input = concat!(
+            "void f(int kind) {\nu16 red;\ns16 secondS;\nu16 secondT;\nu16 firstWord;\nu16 nextWord;\n",
+            "switch (kind) {\ncase 0:\n{\ns16 firstS;\nfirstWord = words[1];\nnextWord = words[2];\n",
+            "red = ((u32) (raw & 0xF800) >> 8);\n",
+            "green = (u16) ((u32) (raw & 0x7E0) >> 3);\n",
+            "blue = (s16)((raw & 0x1F) << 3);\n",
+            "firstS = ((firstWord >> 8) * 0x10);\nfirstT = ((firstWord & 0xFF) * 0x10);\n",
+            "secondS = ((nextWord >> 8) * 0x10);\nsecondT = ((nextWord & 0xFF) * 0x10);\n",
+            "out->s = (s16) firstS;\nout->t = (s16) firstT;\nout++;\n",
+            "out->s = (s16) secondS;\nout->t = (s16) secondT;\n",
+            "{\ns32 pack = ((s32) ((u32)red << 0x10) >> 8);\nout->rg = (s16) (pack + green);\n}\n",
+            "}\nbreak;\ncase 6:\n{\ns16 firstS;\nfirstS = 0;\nout->s = firstS;\n}\nbreak;\n}\n}",
+        );
+        let header = cs("typedef signed short s16; typedef unsigned short u16;\n\
+                         typedef signed int s32; typedef unsigned int u32;\n#define WORD_VALUE(x) ((u32)(x))");
+        let propose = |source: &str| variants(&cs(source), &cs("f"), &header)
+            .into_iter().filter(|(family, _)| family == &cs(RED_UV_CYCLE)).collect::<Vec<_>>();
+        let expect = input
+            .replace("red = ((u32)", "secondS = ((u32)")
+            .replace("firstS = ((firstWord", "secondT = ((firstWord")
+            .replace("secondS = ((nextWord", "firstS = ((nextWord")
+            .replace("secondT = ((nextWord", "red = ((nextWord")
+            .replace("(s16) firstS;", "(s16) secondT;")
+            .replace("(s16) secondS;", "(s16) firstS;")
+            .replace("out->t = (s16) secondT;", "out->t = (s16) red;")
+            .replace("(u32)red << 0x10", "(u32)secondS << 0x10");
+        assert_eq!(propose(input), [(cs(RED_UV_CYCLE), cs(&expect))]);
+        for invalid in [
+            input.replace("u16 nextWord;", "s32 nextWord;"),
+            input.replace("firstS = ((firstWord", "touch(&firstS);\nfirstS = ((firstWord"),
+            input.replace("out->t = (s16) secondT;", "out->t = (s16) secondT;\nout->t = secondS;"),
+        ] {
+            assert!(propose(&invalid).is_empty(), "{invalid}");
+        }
+    }
 
     #[test]
     fn exchanges_native_red_with_the_high_byte_of_an_unsigned_halfword() {
