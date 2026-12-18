@@ -300,9 +300,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let func_end_byte: usize = source[..func_end_char].iter().map(|c| c.len_utf8()).sum();
 
     let prelude = &src_str[..func_start_byte];
-    let prelude_clean = &clean_str[..func_start_byte];
+    // The blanked text has the source's characters, not its bytes (a multi-byte character in a comment or string is
+    // one space there): slice it by characters. Slicing it at the source's byte offsets panicked (an error report).
+    let prelude_clean = &to_string(&clean[..func_start_char]);
     let body = &src_str[brace_byte..func_end_byte];
-    let body_clean = &clean_str[brace_byte..func_end_byte];
+    let body_clean = &to_string(&clean[brace_char..func_end_char]);
 
     // Match two consecutive assignment statements:
     //   <indent><idx_var> = <idx_expr>;
@@ -485,6 +487,16 @@ void func_test(u8 arg0) {
         let c1 = to_string(&out[1].1);
         assert!(c1.contains("void alSndpDeallocate(void *, s16);"), "{c1}");
         assert!(c1.contains("s32 alSndpGetState(void *);"), "{c1}");
+    }
+
+    #[test]
+    fn multibyte_characters_in_comments_are_not_a_panic() {
+        let commented = SAMPLE.replace("extern s8 *gSfxPlayer;", "extern s8 *gSfxPlayer; /* caf\u{e9} \u{2014} \u{1f600} */")
+            .replace("    s32 temp_v;", "    s32 temp_v; // na\u{ef}ve \u{2014} \u{1f600}");
+        let out = variants(&cs(&commented), &cs("func_test"), &[]);
+        assert_eq!(out.len(), 2);
+        assert!(to_string(&out[0].1).contains("temp_a3 = entry_temp_v->field;"));
+        assert!(to_string(&out[0].1).contains("\u{1f600}"));
     }
 
     #[test]
