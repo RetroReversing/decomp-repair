@@ -457,6 +457,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut native_blue_edits = Vec::new();
     let mut delayed_blue_pairs = Vec::new();
     let mut advanced_shifted_blue = Vec::new();
+    let mut advanced_masked_blue = Vec::new();
     if known_texture_reader {
         let pair = re_m(&format!(concat!(
             r"^[ \t]*({id}) = M2C_FIELD\([^;{{}}\r\n]+, u16 \*, 6\);\r?\n",
@@ -503,6 +504,35 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
             let replacement = [&source[blue_start..blue_end], &source[before_start..before_end]].concat();
             advanced_shifted_blue.push((before_start, blue_end, replacement));
+        }
+
+        let masked_blue = re_m(&format!(concat!(
+            r"^[ \t]*({id}) = (?:\(u16\) )?\(\(u32\) \(({id}) & 0x7E0\) >> 3\);\r?\n",
+            r"[ \t]*({id}) = (?:\(u16\) )?\(\(u32\) \(\2 & 0xF800\) >> 8\);\r?\n",
+            r"([ \t]*({id}) = M2C_FIELD\(([^;{{}}\r\n]+), u16 \*, 6\);\r?\n",
+            r"[ \t]*({id}) = (?:\(u16\) )?\(\(u32\) \(\5 & 0xF800\) >> 8\);\r?\n",
+            r"[ \t]*({id}) = (?:\(u16\) )?\(\(u32\) \(\5 & 0x7E0\) >> 3\);\r?\n)",
+            r"([ \t]*({id}) = \(\2 & 0x1F\) \* 8;\r?\n)"
+        ), id = IDENT));
+        for hit in finditer(&masked_blue, clean, function.opening + 1, function.end) {
+            let (start, end) = span(&hit, 0);
+            let (peer_start, peer_end) = span(&hit, 4);
+            let (blue_start, blue_end) = span(&hit, 9);
+            let bindings = [1, 2, 3, 5, 7, 8, 10].map(|id| spell(group(clean, &hit, id)));
+            let blue = &bindings[6];
+            let address = group(clean, &hit, 6);
+            if bindings.iter().collect::<BTreeSet<_>>().len() != bindings.len()
+                || !bindings.iter().all(|value| locals(value, start))
+                || re(&format!(r"\b{blue}\b|=|\+\+|--")).search(address, 0).is_some()
+                || !matches!(super::pattern_repairs::rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+                || source[start..end] != clean[start..end]
+            {
+                continue;
+            }
+            // The peer load and its decodes cannot overwrite the first word or its blue.
+            // Keep those three statements in their original order.
+            let replacement = [&source[blue_start..blue_end], &source[peer_start..peer_end]].concat();
+            advanced_masked_blue.push((peer_start, blue_end, replacement));
         }
     }
     let mut delayed_blue_sites = Vec::new();
@@ -693,9 +723,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     proposals.extend(delayed_blue_pairs.iter().take(8).map(|site| {
         (cs(NATIVE_BLUE_DELAY), edit(source, std::slice::from_ref(site)))
     }));
-    proposals.extend(advanced_shifted_blue.iter().take(8).map(|site| {
-        (cs(NATIVE_BLUE), edit(source, std::slice::from_ref(site)))
-    }));
+    for sites in [&advanced_shifted_blue, &advanced_masked_blue] {
+        proposals.extend(sites.iter().take(8).map(|site| {
+            (cs(NATIVE_BLUE), edit(source, std::slice::from_ref(site)))
+        }));
+    }
     proposals.extend(blue_shift_edits.iter().take(24).map(|site| {
         (cs(BLUE_SHIFT), edit(source, std::slice::from_ref(site)))
     }));
@@ -1308,6 +1340,42 @@ mod tests {
             source.replace("neighbor = M2C_FIELD", "packed = M2C_FIELD"),
             source.replace("draw_out(red, blue", "draw_out(red, &blue"),
             source.replace("u16 blue;", "volatile u16 blue;"),
+        ] {
+            assert!(advanced(&changed).is_empty(), "{changed}");
+        }
+    }
+
+    #[test]
+    fn advances_masked_blue_before_the_next_words_load_and_decodes() {
+        let header = format!("{TYPES}\n#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))");
+        let source = concat!(
+            "void draw(void) {\nu16 packed;\nu16 peer;\nu16 blue;\nu16 red;\nu16 green;\n",
+            "u16 peerRed;\nu16 peerGreen;\n",
+            "packed = M2C_FIELD(colors, u16 *, 6);\n",
+            "green = (u16) ((u32) (packed & 0x7E0) >> 3);\n",
+            "red = (u16) ((u32) (packed & 0xF800) >> 8);\n",
+            "peer = M2C_FIELD(other, u16 *, 6);\n",
+            "peerRed = ((u32) (peer & 0xF800) >> 8);\n",
+            "peerGreen = (u16) ((u32) (peer & 0x7E0) >> 3);\n",
+            "blue = (packed & 0x1F) * 8;\n",
+            "draw_out(red, blue, green, peerRed, peerGreen);\n}"
+        );
+        let advanced = |text: &str| {
+            variants(&cs(text), &cs("draw"), &cs(&header))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(NATIVE_BLUE))
+                .map(|(_, next)| spell(&next))
+                .collect::<Vec<_>>()
+        };
+        let blue = "blue = (packed & 0x1F) * 8;\n";
+        let expected = source.replace(blue, "").replace("peer = ", &format!("{blue}peer = "));
+        assert_eq!(advanced(source), vec![expected]);
+        for changed in [
+            source.replace("M2C_FIELD(other,", "M2C_FIELD(other + blue,"),
+            source.replace("M2C_FIELD(other,", "M2C_FIELD(other + (packed = value),"),
+            source.replace("peerGreen = (u16)", "blue = (u16)"),
+            source.replace("u16 peerRed;", "volatile u16 peerRed;"),
+            source.replace("draw_out(red, blue", "draw_out(red, &blue"),
         ] {
             assert!(advanced(&changed).is_empty(), "{changed}");
         }
