@@ -436,7 +436,13 @@ fn go(source: &[char], name: &[char], header: &[char], int_bits: Option<i64>) ->
     let mut result: Vec<(String, String)> = vec![];
     let mut seen: HashSet<String> = HashSet::new();
     seen.insert(source.iter().collect());
-    let mut add = |label: &str, text: String| {
+    let mut add = |label: &str, edits: Vec<Edit>| {
+        // Keep checking later expressions for parse errors, but the caller can
+        // only see the first LIMIT unique sources.
+        if result.len() == LIMIT {
+            return;
+        }
+        let text = apply(source, edits);
         if seen.insert(text.clone()) {
             result.push((label.to_string(), text));
         }
@@ -466,36 +472,35 @@ fn go(source: &[char], name: &[char], header: &[char], int_bits: Option<i64>) ->
             let runs = run(&sh, site, statement, first, register_pure, &tmp);
             let cat = |head: Vec<Edit>, tail: &[Edit]| -> Vec<Edit> { head.into_iter().chain(tail.iter().cloned()).collect() };
             if first.kind != "num" || nodes.len() > 1 {
-                add("temporary_hoist", apply(source, cat(vec![hold.clone(), decl.clone()], &uses)));
+                add("temporary_hoist", cat(vec![hold.clone(), decl.clone()], &uses));
                 if let Some(early) = earliest(&sh, site, first, register_pure) {
                     let up = assignment(source, &early, &tmp, &expression)?;
-                    add("temporary_hoist", apply(source, cat(vec![up.clone(), decl.clone()], &uses)));
+                    add("temporary_hoist", cat(vec![up.clone(), decl.clone()], &uses));
                     if site.block != function_block {
                         let bd = declaration_edit(source, &all, site.block, &tmp, &ty);
-                        add("temporary_hoist_block", apply(source, cat(vec![up, bd], &uses)));
+                        add("temporary_hoist_block", cat(vec![up, bd], &uses));
                     }
                 }
                 if site.block != function_block {
                     let bd = declaration_edit(source, &all, site.block, &tmp, &ty);
-                    add("temporary_hoist_block", apply(source, cat(vec![hold.clone(), bd], &uses)));
+                    add("temporary_hoist_block", cat(vec![hold.clone(), bd], &uses));
                 }
                 if nodes.len() > 1 {
-                    add("temporary_hoist", apply(source, vec![hold.clone(), decl.clone(), uses[0].clone()]));
+                    add("temporary_hoist", vec![hold.clone(), decl.clone(), uses[0].clone()]);
                 }
             }
             if !runs.is_empty() {
                 let mut e = cat(vec![hold.clone(), decl.clone()], &uses);
                 e.extend(runs);
-                add("temporary_hoist", apply(source, e));
+                add("temporary_hoist", e);
             }
         }
         for (expression, replacement, ty) in pairs(source, &types, statement, &tmp)? {
             let decl = declaration_edit(source, &all, function_block, &tmp, &ty);
             let hold = assignment(source, site, &tmp, &expression)?;
-            add("temporary_hoist_pair", apply(source, vec![hold, decl, replacement]));
+            add("temporary_hoist_pair", vec![hold, decl, replacement]);
         }
     }
-    result.truncate(LIMIT);
     Ok(result)
 }
 
@@ -513,5 +518,28 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(&t.chars().collect::<Vec<_>>())])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modules::cs;
+
+    #[test]
+    fn later_hoists_keep_the_original_proposal_prefix() {
+        let prefix = "int update(int a, int b) {\nint value;\n";
+        let short_tail: String = (1..80).map(|i| format!("value = a + b * {i};\n")).collect();
+        let short_source = format!("{prefix}{short_tail}return value;\n}}\n");
+        let long_tail: String = (80..160).map(|i| format!("value = a + b * {i};\n")).collect();
+        let long_source = format!("{prefix}{short_tail}{long_tail}return value;\n}}\n");
+        let short = variants(&cs(&short_source), &cs("update"), &[], None).unwrap();
+        let long = variants(&cs(&long_source), &cs("update"), &[], None).unwrap();
+        assert_eq!(short.len(), LIMIT);
+        assert_eq!(long.len(), LIMIT);
+        for ((expected_family, expected), (actual_family, actual)) in short.iter().zip(&long) {
+            assert_eq!(expected_family, actual_family);
+            assert_eq!(expected, &actual.replace(&long_tail, ""));
+        }
     }
 }
