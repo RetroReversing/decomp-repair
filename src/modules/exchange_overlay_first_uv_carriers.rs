@@ -195,6 +195,7 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
     let mut later_t = Vec::new();
     let mut cycles = Vec::new();
     let mut front_cycles = Vec::new();
+    let mut exchanges_before_reuse = Vec::new();
     for (base_draw, from, end, arm) in regions {
         let loads = finditer(&load, clean, from, end);
         let at = |byte| {
@@ -392,7 +393,6 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
             let later = first_byte == '3';
             if (base_draw && first_byte != '1')
                 || (later && (volatile_wide || later_t.len() == 6))
-                || (!later && proposals.len() == 6)
             {
                 continue;
             }
@@ -417,6 +417,12 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
                 == Some(from as isize);
             let first_shared =
                 depth_at(clean, part.opening + 1, first_decl.start) == 0 && first_decl.end < arm.2;
+            let before_reuse = first_byte == '1' && first_local && !base_draw;
+            if (before_reuse && exchanges_before_reuse.len() == 6)
+                || (!before_reuse && !later && proposals.len() == 6)
+            {
+                continue;
+            }
             let types_fit = if later {
                 first_shared && safe_wide(first_decl.type_(&part)) && safe_wide(second_decl.type_(&part))
             } else {
@@ -424,7 +430,7 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
             };
             if !types_fit
                 || (!first_local && !first_shared)
-                || (first_byte == '1' && !first_shared)
+                || (first_byte == '1' && !first_shared && !before_reuse)
                 || depth_at(clean, part.opening + 1, second_decl.start) != 0
                 || second_decl.end >= arm.2
                 || first_decl.end >= span(first, 0).0
@@ -483,9 +489,31 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
             else {
                 continue;
             };
-            let shadowed_here = later && [first_name, second_name].into_iter().any(|name| {
+            let late_reuse = if before_reuse {
+                let restore = re_m(&format!(
+                    r"^[ \t]*({second}) = {IDENT};\r?\n[ \t]*{cursor}->t = ({second});",
+                    second = spelling(second_name),
+                    cursor = spelling(cursor),
+                ));
+                let restores = finditer(&restore, clean, span(pair, 0).1, end);
+                let [restore] = restores.as_slice() else { continue };
+                let write = span(restore, 1);
+                let read = span(restore, 2);
+                if initialized_region(clean, arm, write.0, read.0).map(|(_, stop)| stop) != Some(end)
+                    || !arm_flow(&clean[arm.0..arm.1], second_name).is_some_and(|(flow, offset)| {
+                        confines_live_range(&flow, second_name, offset + from - arm.0, offset + end - arm.0)
+                    })
+                {
+                    continue;
+                }
+                Some([write, read])
+            } else {
+                None
+            };
+            let shadowed_here = (later || before_reuse) && [first_name, second_name].into_iter().any(|name| {
                 address_taken(part.body(), name)
-                    || declarations(name).search(&clean[arm.0..arm.1], 0).is_some()
+                    || (name != first_name || later)
+                        && declarations(name).search(&clean[arm.0..arm.1], 0).is_some()
             });
             if blocked
                 || shadowed_here
@@ -496,7 +524,7 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
                     && finditer(&second_word, clean, arm.0, arm.1)
                         .iter()
                         .map(|m| span(m, 0))
-                        .ne(second_refs))
+                        .ne(second_refs.into_iter().chain(late_reuse.into_iter().flatten())))
                 || (base_draw
                     && [&first_word, &second_word]
                         .into_iter()
@@ -571,6 +599,9 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
                 // Both source bytes expand to at most 4080, so either integer carrier
                 // holds the same value before the signed-halfword output.
                 later_t.push((cs(LATER_T), edit(source, &changes)));
+            } else if before_reuse {
+                // The later assignment begins a new lifetime of the shared T.
+                exchanges_before_reuse.push((cs(FAMILY), edit(source, &changes)));
             } else {
                 proposals.push((
                     cs(if first_shared { SHARED } else { FAMILY }),
@@ -582,6 +613,7 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
     proposals.extend(later_t);
     proposals.extend(cycles);
     proposals.extend(front_cycles);
+    proposals.extend(exchanges_before_reuse);
     proposals
 }
 
@@ -918,6 +950,65 @@ break;
         ] {
             assert!(!variants(&cs(&source), &cs("draw"), &cs(HEADER)).iter()
                 .any(|(family, _)| *family == cs(FRONT_CYCLE)));
+        }
+    }
+
+    const FRONT_T_REUSE_QUAD: &str = r#"#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
+void draw(void) {
+s16 sharedT;
+s16 firstS;
+switch (mode) {
+case 0:
+{
+if (flags != 0x60) {
+s16 localT;
+firstS = M2C_FIELD(texture, u8 *, 0) * 0x10;
+localT = M2C_FIELD(texture, u8 *, 1) * 0x10;
+sharedT = M2C_FIELD(texture, u8 *, 3) * 0x10;
+*(s16 *)((u8 *)out + 8) = firstS;
+out->t = localT;
+out++;
+out->t = sharedT;
+out++;
+out->t = thirdT;
+out++;
+sharedT = fourthT;
+out->t = sharedT;
+out++;
+}
+}
+break;
+case 1:
+{
+sharedT = 20;
+observe(sharedT);
+}
+break;
+}
+}
+"#;
+
+    #[test]
+    fn exchanges_front_t_coordinates_before_the_shared_carrier_is_reassigned() {
+        let expected = FRONT_T_REUSE_QUAD
+            .replace("localT = M2C_FIELD(texture, u8 *, 1)", "sharedT = M2C_FIELD(texture, u8 *, 1)")
+            .replace("sharedT = M2C_FIELD(texture, u8 *, 3)", "localT = M2C_FIELD(texture, u8 *, 3)")
+            .replace("out->t = localT;\nout++;\nout->t = sharedT;",
+                "out->t = sharedT;\nout++;\nout->t = localT;");
+        assert!(variants(&cs(FRONT_T_REUSE_QUAD), &cs("draw"), &cs(HEADER))
+            .contains(&(cs(FAMILY), cs(&expected))));
+    }
+
+    #[test]
+    fn refuses_to_exchange_a_front_t_coordinate_still_needed_at_the_last_store() {
+        for source in [
+            FRONT_T_REUSE_QUAD.replace("sharedT = fourthT;\n", ""),
+            FRONT_T_REUSE_QUAD.replace("sharedT = fourthT;", "sharedT = sharedT;"),
+            FRONT_T_REUSE_QUAD.replace("sharedT = fourthT;", "observe(localT);\nsharedT = fourthT;"),
+            FRONT_T_REUSE_QUAD.replace("sharedT = 20;", "escape(&sharedT);\nsharedT = 20;"),
+        ] {
+            assert!(!variants(&cs(&source), &cs("draw"), &cs(HEADER))
+                .iter().any(|(family, _)| *family == cs(FAMILY)));
         }
     }
 
