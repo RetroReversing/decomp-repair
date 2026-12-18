@@ -396,6 +396,10 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
     let mut adjacent_orders = Vec::new();
     // The outer scalar checks resolve typedef chains. A local typedef can shadow them.
     if !body.contains(&'#') && re(r"\btypedef\b").search(body, 0).is_none() {
+        let signed_halfword = plain_names(&[&cs("s16")])
+            && !re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bs16\s*;")
+                .search(&context, 0).is_some()
+            && scalar(&cs("s16"), &context, Some(&arch), &[]) == Some((16, true));
         let next_blue = format!(r"(?=[ \t]*{IDENT} = \(\3 & 0x1F\) \* 8;)");
         for (family, first_mask, first_shift, second_mask, second_shift, tail) in [
             (GREEN_FIRST, "0xF800", 8, "0x7E0", 3, ""),
@@ -411,7 +415,15 @@ fn interleaved_red_green(source: &[char], name: &[char], header: &[char]) -> Vec
                 if !complete_statements(start, end)
                     || !plain_names(&names)
                     || names.iter().enumerate().any(|(i, &value)| {
-                        names[..i].contains(&value) || !ordinary_halfword(value, start)
+                        if names[..i].contains(&value) {
+                            return true;
+                        }
+                        // The red and green extracts fit in either halfword type.
+                        // Keep the packed input unsigned and the signed destinations unaliased.
+                        let signed_destination = family == RED_FIRST && i != 1 && signed_halfword
+                            && !address_taken(body, value)
+                            && declared(&part, value, start, header) == Some((cs("s16"), vec![]));
+                        !signed_destination && !ordinary_halfword(value, start)
                     })
                     || !permits_macros(&context, body, &names)
                 {
@@ -717,6 +729,39 @@ mod tests {
             "typedef volatile unsigned short Half; typedef Half u16;");
         assert!(children(&body, &alias).is_empty());
         assert!(children(&body, &format!("{HEADER}\n#define packed other")).is_empty());
+    }
+
+    #[test]
+    fn allows_signed_red_first_destinations_without_moving_volatile_stores() {
+        let header = format!("{HEADER}\ntypedef short s16;");
+        let green = "green = (u16) ((u32) (packed & 0x7E0) >> 3);\n";
+        let red = "red = (u16) ((u32) (packed & 0xF800) >> 8);\n";
+        let code = format!(
+            "void f(u16 packed) {{\ns16 green; u16 red; u16 blue;\n{green}{red}blue = (packed & 0x1F) * 8;\n}}\n"
+        );
+        let children = |source: &str, header: &str| {
+            variants(&cs(source), &cs("f"), &cs(header)).into_iter()
+                .filter(|(family, _)| *family == cs(RED_FIRST))
+                .map(|(_, child)| string(&child))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(children(&code, &header), [code.replace(
+            &format!("{green}{red}"), &format!("{red}{green}")
+        )]);
+        for unsafe_source in [
+            code.replace("s16 green", "volatile s16 green"),
+            code.replace("s16 green;", "s16 green; use(&green);"),
+            code.replace("u16 packed", "s16 packed"),
+        ] {
+            assert!(children(&unsafe_source, &header).is_empty(), "{unsafe_source}");
+        }
+        for unsafe_header in [
+            header.replace("typedef short s16;", "typedef volatile short s16;"),
+            header.replace("typedef short s16;", "typedef volatile short Half; typedef Half s16;"),
+            format!("{header}\n#define s16 u16"),
+        ] {
+            assert!(children(&code, &unsafe_header).is_empty(), "{unsafe_header}");
+        }
     }
 
     #[test]
