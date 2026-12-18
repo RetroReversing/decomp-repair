@@ -1525,9 +1525,9 @@ fn exchange_bounded_carriers(
         }
     }
 
-    // A remainder on an unsigned word bounds the scaled low byte to
-    // 4080. Its texture halfword can exchange storage with decoded red.
-    if contains(source, " %= 256;")
+    // The unsigned remainder and the upper byte of a halfword both
+    // bound the scaled texture value to 4080.
+    if (contains(source, " %= 256;") || contains(source, " >> 8) * 0x10);"))
         && super::integer_abi::scalar(&cs("u32"), context, Some(&arch), &[]) == Some((32, false))
         && !re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+u32\b|\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bu32\s*;")
             .search(context, 0).is_some()
@@ -1537,65 +1537,79 @@ fn exchange_bounded_carriers(
         ));
         let unsigned_local = re_m(&format!(r"^[ \t]*u(?:16|32) ({IDENT});\r?$"));
         let words = finditer(&unsigned_local, clean, start, end);
-        let first = proposals.len();
-        'red: for decoded in finditer(&paired_red_blue, clean, start, end) {
-            let red = group(clean, &decoded, 1);
-            let red_write = span(&decoded, 1);
-            let Some(arm) = arm_at(arms, red_write.0) else { continue };
-            let Some(red_decl) = declaration(red, false) else { continue };
-            let red_pack = re_m(&format!(
-                r"^[ \t]*s32 {IDENT} = \(\(s32\) \(\(u32\)({}) << 0x10\) >> 8\);\r?$",
-                spelling(red)
-            ));
-            let Some(red_uses) = reads(red, arm, red_write, &red_pack, &[]) else { continue };
-            let Some(red_region) = initialized_region(clean, arm, red_write.0, red_uses[1].0)
-            else { continue };
-            let Some(red_life) = scalar_flow_lifetime(arm, red, red_decl, red_region) else { continue };
-            for decoded_t in finditer(&modulo_texture, clean, red_write.1, red_uses[1].0) {
-                let word = group(clean, &decoded_t, 1);
-                let texture = group(clean, &decoded_t, 2);
-                let truncate_at = span(&decoded_t, 1).0;
-                let texture_write = span(&decoded_t, 2);
-                let word_token = re(&format!(r"\b{}\b", spelling(word)));
-                if word == texture || texture == red || macro_mentions(word)
-                    || address_taken(body, word)
-                    || super::loaded_byte_repairs::declarators(body, word).len() != 1
-                    || super::loaded_byte_repairs::complex_declarator(body, word)
-                    || macro_arguments.iter().any(|args| word_token.search(args, 0).is_some())
-                    || !words.iter().any(|hit| {
-                        let at = span(hit, 1).0;
-                        group(clean, hit, 1) == word && at < truncate_at
-                            && matches!(
-                                super::pattern_repairs::rstrip(&clean[..span(hit, 0).0]).last(),
-                                Some(';' | '{' | '}')
-                            )
-                            && enclosing_block(clean, at as isize, start as isize)
-                                == enclosing_block(clean, truncate_at as isize, start as isize)
-                    })
-                {
-                    continue;
-                }
-                let Some(texture_decl) = declaration(texture, false) else { continue };
-                let read_t = re_m(&format!(
-                    r"^[ \t]*{IDENT}->t = \(s16\)[ \t]*({});\r?$", spelling(texture)
+        for (decode, word_field, texture_field, field) in [
+            (&modulo_texture, 1, 2, "t"),
+            (&texture_s_earlier, 2, 1, "s"),
+        ] {
+            let first = proposals.len();
+            'red: for decoded in finditer(&paired_red_blue, clean, start, end) {
+                let red = group(clean, &decoded, 1);
+                let red_write = span(&decoded, 1);
+                let Some(arm) = arm_at(arms, red_write.0) else { continue };
+                let Some(red_decl) = declaration(red, false) else { continue };
+                let red_pack = re_m(&format!(
+                    r"^[ \t]*s32 {IDENT} = \(\(s32\) \(\(u32\)({}) << 0x10\) >> 8\);\r?$",
+                    spelling(red)
                 ));
-                let Some(texture_uses) = reads(texture, arm, texture_write, &read_t, &[])
+                let Some(red_uses) = reads(red, arm, red_write, &red_pack, &[]) else { continue };
+                let Some(red_region) = initialized_region(clean, arm, red_write.0, red_uses[1].0)
                 else { continue };
-                let Some(texture_region) = initialized_region(
-                    clean, arm, truncate_at, texture_uses[1].0,
-                ) else { continue };
-                let Some(texture_life) = scalar_flow_lifetime(arm, texture, texture_decl, texture_region)
-                else { continue };
-                let used = red_life.arms.union(&texture_life.arms).copied().collect();
-                if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &[red_region, texture_region]) {
-                    continue;
-                }
-                let changes: Vec<_> = red_uses.into_iter().map(|(lo, hi)| (lo, hi, texture.to_vec()))
-                    .chain(texture_uses.into_iter().map(|(lo, hi)| (lo, hi, red.to_vec())))
-                    .collect();
-                proposals.push((cs(RED_TEXTURE), edit(source, &changes)));
-                if proposals.len() - first == 8 {
-                    break 'red;
+                let Some(red_life) = scalar_flow_lifetime(arm, red, red_decl, red_region) else { continue };
+                for coordinate in finditer(decode, clean, red_write.1, red_uses[1].0) {
+                    let word = group(clean, &coordinate, word_field);
+                    let texture = group(clean, &coordinate, texture_field);
+                    let entry = span(&coordinate, 1).0;
+                    let texture_write = span(&coordinate, texture_field);
+                    let word_token = re(&format!(r"\b{}\b", spelling(word)));
+                    if word == texture || texture == red || macro_mentions(word)
+                        || address_taken(body, word)
+                        || super::loaded_byte_repairs::declarators(body, word).len() != 1
+                        || super::loaded_byte_repairs::complex_declarator(body, word)
+                        || macro_arguments.iter().any(|args| word_token.search(args, 0).is_some())
+                        || !words.iter().any(|hit| {
+                            let at = span(hit, 1).0;
+                            if group(clean, hit, 1) != word || at >= entry
+                                || !matches!(
+                                    super::pattern_repairs::rstrip(&clean[..span(hit, 0).0]).last(),
+                                    Some(';' | '{' | '}')
+                                )
+                            {
+                                return false;
+                            }
+                            let Some(block) = enclosing_block(clean, at as isize, start as isize)
+                            else { return false };
+                            if field == "t" {
+                                enclosing_block(clean, entry as isize, start as isize) == Some(block)
+                            } else {
+                                clean[at - 4..at] == cs("u16 ")
+                                    && close(clean, block as usize, '{', '}').is_some_and(|end| entry < end)
+                            }
+                        })
+                    {
+                        continue;
+                    }
+                    let Some(texture_decl) = declaration(texture, false) else { continue };
+                    let read_coordinate = re_m(&format!(
+                        r"^[ \t]*{IDENT}->{field} = \(s16\)[ \t]*({});\r?$", spelling(texture)
+                    ));
+                    let Some(texture_uses) = reads(texture, arm, texture_write, &read_coordinate, &[])
+                    else { continue };
+                    let Some(texture_region) = initialized_region(
+                        clean, arm, entry, texture_uses[1].0,
+                    ) else { continue };
+                    let Some(texture_life) = scalar_flow_lifetime(arm, texture, texture_decl, texture_region)
+                    else { continue };
+                    let used = red_life.arms.union(&texture_life.arms).copied().collect();
+                    if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &[red_region, texture_region]) {
+                        continue;
+                    }
+                    let changes: Vec<_> = red_uses.into_iter().map(|(lo, hi)| (lo, hi, texture.to_vec()))
+                        .chain(texture_uses.into_iter().map(|(lo, hi)| (lo, hi, red.to_vec())))
+                        .collect();
+                    proposals.push((cs(RED_TEXTURE), edit(source, &changes)));
+                    if proposals.len() - first == 8 {
+                        break 'red;
+                    }
                 }
             }
         }
@@ -2612,6 +2626,37 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exchanges_native_red_with_the_high_byte_of_an_unsigned_halfword() {
+        let input = concat!(
+            "void f(int kind) {\ns16 red;\nu16 texture;\nu16 word;\nswitch (kind) {\n",
+            "case 4:\n{\nword = input[1];\n",
+            "red = ((u32) (raw & 0xF800) >> 8);\n",
+            "green = (u16) ((u32) (raw & 0x7E0) >> 3);\n",
+            "blue = (s16)((raw & 0x1F) << 3);\n",
+            "texture = ((word >> 8) * 0x10);\n",
+            "out->s = (s16) texture;\n",
+            "{\ns32 packed = ((s32) ((u32)red << 0x10) >> 8);\n",
+            "out->rg = (s16) (packed + green);\n}\n}\nbreak;\n}\n}",
+        );
+        let header = cs("typedef signed short s16; typedef unsigned short u16;\n\
+                         typedef signed int s32; typedef unsigned int u32;");
+        let propose = |source: &str| variants(&cs(source), &cs("f"), &header)
+            .into_iter().filter(|(family, _)| family == &cs(RED_TEXTURE)).collect::<Vec<_>>();
+        let expected = input.replace("red =", "swap_marker =").replace("texture =", "red =")
+            .replace("swap_marker =", "texture =")
+            .replace("(s16) texture", "(s16) red").replace("(u32)red <<", "(u32)texture <<");
+        assert_eq!(propose(input), [(cs(RED_TEXTURE), cs(&expected))]);
+        for invalid in [
+            input.replace("u16 word;", "s16 word;"),
+            input.replace("u16 word;", "u32 word;"),
+            input.replace("u16 word;", "{\nu16 word;\n}"),
+            input.replace("word = input[1];", "touch(&word);\nword = input[1];"),
+        ] {
+            assert!(propose(&invalid).is_empty(), "{invalid}");
+        }
+    }
 
     #[test]
     fn exchanges_native_red_with_an_unsigned_modulo_texture() {
