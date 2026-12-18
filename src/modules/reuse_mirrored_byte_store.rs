@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const FAMILY: &str = "reuse_mirrored_byte_store";
 const INITIALIZE: &str = "initialize_mirrored_byte_first";
 const RESTORE: &str = "initialize_mirrored_scalar_first";
+const ORDER_BASE_DEFAULTS: &str = "order_mirrored_base_alpha_defaults";
 const ORDER_DEFAULTS: &str = "order_local_mirrored_byte_defaults";
 const STAGE: &str = "stage_mirrored_byte_default";
 const STAGE_PEERS: &str = "stage_mirrored_byte_defaults_in_peer_arms";
@@ -22,7 +23,7 @@ type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, STAGE_PEERS, PAIRED_PASSES, CHAIN_ALPHA, SPLIT_ALPHA, SCALAR_FIRST_READ, COMMUTE_ALPHA, INLINE_ALPHA_ADD],
+    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, ORDER_BASE_DEFAULTS, STAGE_PEERS, PAIRED_PASSES, CHAIN_ALPHA, SPLIT_ALPHA, SCALAR_FIRST_READ, COMMUTE_ALPHA, INLINE_ALPHA_ADD],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -948,6 +949,83 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                         && re(&format!(r"\}}[ \t\r\n]*{owner}\s*(?=[;=,)\[])")).find_all(body).len() == 1
                 })
         };
+        if plain_wide_type && re_m(r"^[ 	]*#[ 	]*include\b").search(&context, 0).is_none() {
+            let setup = re_m(&format!(
+                concat!(
+                    r"^([ \t]*({id}) = ({num});\r?\n)",
+                    r"([ \t]*({id}) = -1;\r?\n",
+                    r"[ \t]*({id}) = \3;\r?\n",
+                    r"[ \t]*({id})\.({id}) = \6;\r?\n",
+                    r"[ \t]*({id}) = \3;\r?\n)",
+                    r"([ \t]*({id}) = \3;\r?\n",
+                    r"[ \t]*({id})\.({id}) = \11;\r?\n)"
+                ),
+                id = IDENT, num = NUMBER,
+            ));
+            let mut ordered = Vec::new();
+            for hit in finditer(&setup, clean, part.opening + 1, part.end) {
+                let (start, stop) = span(&hit, 0);
+                let binding = |i| text(group(clean, &hit, i));
+                let owners = [2, 5, 6, 7, 9, 11, 12].map(binding);
+                if !integer(group(clean, &hit, 3)).is_some_and(|v| (0..=255).contains(&v))
+                    || !matches!(clean[..start].iter().rev().find(|c| !c.is_whitespace()), Some(';' | '{'))
+                    || owners.iter().collect::<BTreeSet<_>>().len() != owners.len()
+                    || source[start..stop] != clean[start..stop]
+                    || identifier.find_all(&clean[start..stop]).iter()
+                        .any(|tok| macros.contains(&text(group(&clean[start..stop], tok, 0))))
+                {
+                    continue;
+                }
+                let word = |owner: &str| re(&format!(r"\b{owner}\b"));
+                if owners.iter().any(|owner| {
+                    !unescaped(clean, body, &header, owner)
+                        || super::integer_repair_support::macro_argument_mentions(
+                            &context, body, &word(owner),
+                        )
+                }) {
+                    continue;
+                }
+                let ordinary_scalar = |owner: &str, kind: &str| {
+                    declares(clean, part.opening, start, &format!(r"^[ \t]*{kind}[ \t]+{owner}[ \t]*;"))
+                        && super::loaded_byte_repairs::declarators(body, &cs(owner)).len() == 1
+                };
+                let ordinary_record = |owner: &str, field: &str| {
+                    declares(clean, part.opening, start, &format!(
+                        r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{owner}\s*;"
+                    ))
+                        && super::loaded_byte_repairs::declarators(body, &cs(owner)).is_empty()
+                        && re(&format!(r"\}}\s*{owner}\s*(?=[;=,)\[])")).find_all(body).len() == 1
+                };
+                let [fourth, reset, mirror_scalar, mirror, opacity, first_scalar, first] = &owners;
+                if !ordinary_scalar(fourth, "u8")
+                    || !ordinary_scalar(opacity, "u8")
+                    || !ordinary_scalar(mirror_scalar, "s16")
+                    || !ordinary_scalar(first_scalar, "u32")
+                    || !ordinary_record(mirror, &binding(8))
+                    || !ordinary_record(first, &binding(13))
+                    || !re_m(&format!(r"^[ \t]*extern[ \t]+s(?:16|32)[ \t]+{reset}[ \t]*;"))
+                        .search(&context, 0).is_some()
+                    || !super::loaded_byte_repairs::declarators(body, &cs(reset)).is_empty()
+                {
+                    continue;
+                }
+                // Only the private equal-value defaults change order. The
+                // reset and the intervening mirrored assignments stay together.
+                let (early, middle) = span(&hit, 1);
+                let (_, late) = span(&hit, 4);
+                let replacement = [&source[late..stop], &source[middle..late], &source[early..middle]].concat();
+                ordered.push((start, stop, replacement));
+                if ordered.len() == 8 {
+                    break;
+                }
+            }
+            output.extend(ordered.iter().map(|site| {
+                (cs(ORDER_BASE_DEFAULTS), edit(source, std::slice::from_ref(site)))
+            }));
+            if ordered.len() == 2 {
+                output.push((cs(ORDER_BASE_DEFAULTS), edit(source, &ordered)));
+            }
+        }
         let byte_defaults = re_m(&format!(
             concat!(
                 r"^[ \t]*\}}[ \t]*else[ \t]+if[ \t]*\([ \t]*{id}[ \t]*(?:==|!=)[ \t]*{num}[ \t]*\)[ \t]*\{{[ \t]*\r?\n",
@@ -1480,6 +1558,41 @@ vertex->ba = (s16) (alpha + overlay);
         assert!(children(&code.replace("u8 second;", "volatile u8 second;")).is_empty());
         assert!(children(&code.replace("render();", "observe(&primary);")).is_empty());
         assert!(children(&code.replace("primary.low = 0xB0;", "primary.low = 0x98;")).is_empty());
+    }
+
+    #[test]
+    fn exchanges_the_first_mirrored_alpha_with_the_later_vertex_default() {
+        let types = concat!(
+            "typedef unsigned char u8;\ntypedef short s16;\ntypedef unsigned int u32;\n",
+            "extern s16 reset;\n",
+        );
+        let source = concat!(
+            "void draw(int mode) {\nu8 fourth;\nu8 opacity;\ns16 middle;\nu32 first;\n",
+            "struct { u8 value; } middleAlpha;\nstruct { u8 value; } firstAlpha;\n",
+            "if (mode == 0x60) {\n",
+            "fourth = 0x98;\nreset = -1;\nmiddle = 0x98;\nmiddleAlpha.value = middle;\n",
+            "opacity = 0x98;\nfirst = 0x98;\nfirstAlpha.value = first;\n",
+            "result = firstAlpha.value + fourth;\n}\n}\n",
+        );
+        let expected = source
+            .replace("fourth = 0x98;\nreset", "first = 0x98;\nfirstAlpha.value = first;\nreset")
+            .replace("opacity = 0x98;\nfirst = 0x98;\nfirstAlpha.value = first;",
+                "opacity = 0x98;\nfourth = 0x98;");
+        let propose = |source: &str, header: &str| {
+            variants(&cs(source), &cs("draw"), &cs(header)).into_iter()
+                .filter_map(|(family, child)| (family == cs(ORDER_BASE_DEFAULTS)).then_some(child))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(propose(source, types), [cs(&expected)]);
+        for changed in [
+            source.replace("result = firstAlpha.value + fourth;", "observe(&firstAlpha);"),
+            source.replace("u8 fourth;", "volatile u8 fourth;"),
+            source.replace("firstAlpha.value = first;", "firstAlpha.value = middle;"),
+            source.replace("reset = -1;", "observe(fourth);\nreset = -1;"),
+        ] {
+            assert!(propose(&changed, types).is_empty(), "{changed}");
+        }
+        assert!(propose(source, &format!("{types}\n#define value read()")).is_empty());
     }
 
     #[test]
