@@ -143,9 +143,10 @@ fn find_externs(source: &[char], masked: &[char], limit: usize) -> Vec<ExternDec
 }
 
 fn find_accesses(source: &[char], masked: &[char], body: usize, fe: usize) -> Vec<Access> {
-    // Matches both:
+    // Matches:
     //   *(T *)((u8 *)(SYM[0] + IDX * STRIDE) + OFF)
     //   *(T *)((u8 *)(SYM + IDX * STRIDE) + OFF)
+    //   *(T *)((u8 *)SYM + (IDX * STRIDE + OFF))
     //   *(T *)(SYM[0] + IDX * STRIDE + OFF)
     //   *(T *)(SYM + IDX * STRIDE + OFF)
     //   *(T *)((u8 *)SYM + IDX * STRIDE + OFF)
@@ -156,10 +157,32 @@ fn find_accesses(source: &[char], masked: &[char], body: usize, fe: usize) -> Ve
         r"([A-Za-z_]\w*)(?:[ \t]*\[[ \t]*0[ \t]*\])?",
         r"[ \t]*\+[ \t]*(?:\([ \t]*)?([A-Za-z_]\w*)[ \t]*\*[ \t]*(0x[0-9A-Fa-f]+|\d+)(?:[ \t]*\))?",
         r"(?:[ \t]*\))?",
-        r"[ \t]*\+[ \t]*(0x[0-9A-Fa-f]+|\d+)[ \t]*\)",
+        r"[ \t]*\+[ \t]*(0x[0-9A-Fa-f]+|\d+)[ \t]*(?:\)[ \t]*)?\)",
     ));
     let mut out = Vec::new();
     for m in finditer(&rx, masked, body, fe) {
+        let start = m[0].unwrap();
+        let mut end = m[1].unwrap();
+        // If the optional trailing `)` consumed an enclosing `)` (e.g. `if (*(u8 *)(...))`),
+        // trim back to balanced parentheses.
+        let mut opens = 0i32;
+        let mut closes = 0i32;
+        for &ch in &masked[start..end] {
+            if ch == '(' {
+                opens += 1;
+            } else if ch == ')' {
+                closes += 1;
+            }
+        }
+        while closes > opens && end > start {
+            end -= 1;
+            if masked[end] == ')' {
+                closes -= 1;
+            }
+        }
+        if opens != closes {
+            continue;
+        }
         let ty: String = group(source, &m, 1).iter().collect();
         let sym: String = group(source, &m, 2).iter().collect();
         let index: String = group(source, &m, 3).iter().collect();
@@ -170,8 +193,8 @@ fn find_accesses(source: &[char], masked: &[char], body: usize, fe: usize) -> Ve
             continue;
         };
         out.push(Access {
-            start: m[0].unwrap(),
-            end: m[1].unwrap(),
+            start,
+            end,
             ty,
             sym,
             index,
@@ -356,7 +379,84 @@ fn strip_param_copy_scaffold(source: &[char], name: &[char]) -> Option<Vec<char>
     Some(next)
 }
 
-fn apply_pool_retype(source: &[char], name: &[char]) -> Vec<Vec<char>> {
+/// Drop an unused `pad` local, unwrap a `do { ... } while (0);` fence, and drop a stray
+/// trailing `idx * STRIDE` argument on a call (m2c artifact when the pool offset is spilled
+/// in `$a2` across a call).
+fn strip_stray_stride_arg_and_pad(
+    source: &[char],
+    name: &[char],
+    indices: &[String],
+    stride: i64,
+) -> Option<Vec<char>> {
+    let (fs, fe) = find(source, name)?;
+    let masked = blank(source);
+    let body = (fs..fe).find(|&k| masked[k] == '{')?;
+    let body_orig: String = source[body..fe].iter().collect();
+    let mut body_text = body_orig.clone();
+    let mut changed = false;
+
+    // 1. Remove unused `s32 pad;` / `u32 pad;` / `s32 padN;` declarations.
+    let full_body = body_text.clone();
+    let mut kept = Vec::new();
+    for line in body_text.lines() {
+        let t = line.trim();
+        if let Some(semi) = t.strip_suffix(';') {
+            let parts: Vec<&str> = semi.split_whitespace().collect();
+            if parts.len() == 2
+                && matches!(parts[0], "s32" | "u32" | "int")
+                && parts[1].starts_with("pad")
+                && parts[1].chars().all(is_ident_char)
+                && count_ident_occurrences(&full_body, parts[1]) == 1
+            {
+                changed = true;
+                continue;
+            }
+        }
+        kept.push(line.to_string());
+    }
+    body_text = kept.join("\n");
+
+    // 2. Unwrap `do { if (...) { ... } } while (0);` wrapper lines.
+    if body_text.contains("do { if (") && body_text.contains("} } while (0);") {
+        let next_text = body_text
+            .replacen("do { if (", "if (", 1)
+            .replacen("} } while (0);", "}", 1);
+        if next_text != body_text {
+            body_text = next_text;
+            changed = true;
+        }
+    }
+
+    // 3. Drop a trailing `, <idx> * <stride>` argument in a call expression.
+    let call_rx = re(r",[ \t]*([A-Za-z_]\w*)[ \t]*\*[ \t]*(0x[0-9A-Fa-f]+|\d+)[ \t]*\)");
+    let body_chars: Vec<char> = body_text.chars().collect();
+    let body_masked = blank(&body_chars);
+    let mut edits: Vec<(usize, usize)> = Vec::new();
+    for m in finditer(&call_rx, &body_masked, 0, body_chars.len()) {
+        let idx_name: String = group(&body_chars, &m, 1).iter().collect();
+        let num_str: String = group(&body_chars, &m, 2).iter().collect();
+        if indices.iter().any(|x| x == &idx_name) && parse_num(&num_str) == Some(stride) {
+            edits.push((m[0].unwrap(), m[1].unwrap() - 1));
+        }
+    }
+    if !edits.is_empty() {
+        let mut next_chars = body_chars;
+        for (s, e) in edits.into_iter().rev() {
+            next_chars.splice(s..e, std::iter::empty());
+        }
+        body_text = next_chars.into_iter().collect();
+        changed = true;
+    }
+
+    if !changed || body_text == body_orig {
+        return None;
+    }
+    let mut next = source.to_vec();
+    next.splice(body..fe, body_text.chars());
+    Some(next)
+}
+
+fn apply_pool_retype(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<String>, i64)> {
     let Some((fs, fe)) = find(source, name) else {
         return vec![];
     };
@@ -374,7 +474,7 @@ fn apply_pool_retype(source: &[char], name: &[char]) -> Vec<Vec<char>> {
     }
     let body_masked: String = masked[body..fe].iter().collect();
 
-    let mut out: Vec<Vec<char>> = Vec::new();
+    let mut out: Vec<(Vec<char>, Vec<String>, i64)> = Vec::new();
     for ext in &externs {
         let list: Vec<&Access> = accesses.iter().filter(|a| a.sym == ext.sym).collect();
         if list.is_empty() {
@@ -451,8 +551,14 @@ fn apply_pool_retype(source: &[char], name: &[char]) -> Vec<Vec<char>> {
         for (s, e, rep) in edits.into_iter().rev() {
             next.splice(s..e, rep.chars());
         }
-        if !out.iter().any(|t| *t == next) {
-            out.push(next);
+        let mut indices: Vec<String> = Vec::new();
+        for a in &list {
+            if !indices.iter().any(|x| x == &a.index) {
+                indices.push(a.index.clone());
+            }
+        }
+        if !out.iter().any(|(t, _, _)| *t == next) {
+            out.push((next, indices, stride));
         }
     }
     out
@@ -460,13 +566,18 @@ fn apply_pool_retype(source: &[char], name: &[char]) -> Vec<Vec<char>> {
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut out: Vec<(Vec<char>, Vec<char>)> = Vec::new();
-    for cand in apply_pool_retype(source, name) {
+    for (cand, indices, stride) in apply_pool_retype(source, name) {
         if !out.iter().any(|(_, t)| *t == cand) {
-            out.push((cs(FAMILY), cand));
+            out.push((cs(FAMILY), cand.clone()));
+        }
+        if let Some(cleaned) = strip_stray_stride_arg_and_pad(&cand, name, &indices, stride) {
+            if !out.iter().any(|(_, t)| *t == cleaned) {
+                out.push((cs(FAMILY), cleaned));
+            }
         }
     }
     if let Some(stripped) = strip_param_copy_scaffold(source, name) {
-        for cand in apply_pool_retype(&stripped, name) {
+        for (cand, _, _) in apply_pool_retype(&stripped, name) {
             if !out.iter().any(|(_, t)| *t == cand) {
                 out.push((cs(FAMILY), cand));
             }
@@ -557,5 +668,43 @@ f32 f(u8 a)
 }
 "#;
         assert!(texts(oob, "f").is_empty());
+    }
+
+    #[test]
+    fn handles_parenthesized_stride_offset_and_stray_offset_call_arg() {
+        let src = r#"s32 trace_log();
+extern char sMsg[];
+extern s32 gPool;
+extern u16 gCount;
+
+u8 alloc_slot(void) {
+    u8 i;
+    s32 pad;
+
+    i = 0;
+    do { if (gCount > 0) {
+        do {
+            if (*(u8 *)((u8 *)gPool + (i * 0xB4 + 0xAC)) == 0) {
+                trace_log(sMsg, i, i * 0xB4);
+                *(u8 *)((u8 *)gPool + i * 0xB4 + 0xAC) = 1;
+                return i;
+            }
+            i++;
+        } while ((s32)i < (s32)gCount);
+    } } while (0);
+    return 0xFF;
+}
+"#;
+        let out = texts(src, "alloc_slot");
+        assert_eq!(out.len(), 2, "{out:?}");
+        // First child: pure struct pointer retype matching both parenthesized and flat forms.
+        assert!(out[0].contains("extern PoolRecord *gPool;"), "{}", out[0]);
+        assert!(out[0].contains("if (gPool[i].fAC == 0)"), "{}", out[0]);
+        assert!(out[0].contains("gPool[i].fAC = 1;"), "{}", out[0]);
+        // Second child: also drops unused `pad`, unwraps `do { if (...) } while (0);`, and drops stray `i * 0xB4`.
+        assert!(out[1].contains("extern PoolRecord *gPool;"), "{}", out[1]);
+        assert!(out[1].contains("trace_log(sMsg, i);"), "{}", out[1]);
+        assert!(!out[1].contains("s32 pad;"), "{}", out[1]);
+        assert!(!out[1].contains("while (0)"), "{}", out[1]);
     }
 }
