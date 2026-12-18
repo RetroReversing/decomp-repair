@@ -11,7 +11,11 @@
 //! plain C function-pointer cast `((T (*)(PARAMS))expr)(p, 0)` / `(*(T (**)(PARAMS))expr)(p, 0)` get the same on the
 //! pointer type written in the call. When the saved candidate has both directions swapped across two calls (a direct
 //! call with `0.0f` where the target has `or $aN, $zero, $zero` and an indirect call with `0` where the target has
-//! `addiu $aN, $zero, 0`), each single flip and their non-overlapping pair are offered.
+//! `addiu $aN, $zero, 0`), each single flip and their non-overlapping pair are offered. When the same call already
+//! passes another `0.0f` argument, IDO 7.1 CSEs two `0.0f` literals into `mtc1 $zero, $f0; mfc1 $aM, $f0; mfc1 $aN, $f0`
+//! instead of two `addiu $aN, $zero, 0`, whereas passing integer `0` to an `f32` parameter avoids the CSE and emits
+//! `addiu $aN, $zero, 0`; so when another argument in the call is `0.0f`, we also emit the prototype-only `f32`
+//! retype (keeping `0` at the call site) and, if both are already `f32`/`0.0f`, dropping one `0.0f` back to `0`.
 use super::integer_repair_support::{edit, view};
 use super::{cs, RustRepairMeta};
 
@@ -219,18 +223,22 @@ fn cast_pointer_parameters(t: &[char], open: usize, close: usize) -> Option<(usi
     fn_ptr_type_params(t, j + 1, cast_close)
 }
 
-type EditPair = [(usize, usize, Vec<char>); 2];
+type EditList = Vec<(usize, usize, Vec<char>)>;
 
 fn spans_overlap(a: (usize, usize), b: (usize, usize)) -> bool {
     a.0 < b.1 && b.0 < a.1
 }
 
-fn pairs_disjoint(a: &EditPair, b: &EditPair) -> bool {
+fn edits_disjoint(a: &EditList, b: &EditList) -> bool {
     !a.iter().any(|x| b.iter().any(|y| spans_overlap((x.0, x.1), (y.0, y.1))))
 }
 
 fn is_float_param(p: &str) -> bool {
     p == "f32" || p.starts_with("f32 ") || p == "float" || p.starts_with("float ")
+}
+
+fn is_float_zero(s: &str) -> bool {
+    matches!(s, "0.0f" | "0.0F")
 }
 
 /// Collect single-call rewrites for `0 -> 0.0f` (`li_edits`) and `0.0f -> 0` (`move_edits`).
@@ -240,8 +248,8 @@ fn collect_edits(
     args: &[(usize, usize)],
     li_regs: &[usize],
     move_regs: &[usize],
-    li_edits: &mut Vec<EditPair>,
-    move_edits: &mut Vec<EditPair>,
+    li_edits: &mut Vec<EditList>,
+    move_edits: &mut Vec<EditList>,
 ) {
     let params: Vec<String> = {
         let inner = trimmed(t, decl);
@@ -255,26 +263,38 @@ fn collect_edits(
         return;
     }
     for &n in li_regs {
-        if n >= args.len() || trimmed(t, args[n]) != "0" {
+        if n >= args.len() {
             continue;
         }
-        let mut new_params = params.clone();
-        new_params[n] = "f32".to_string();
-        li_edits.push([
-            (decl.0, decl.1, cs(&new_params.join(", "))),
-            (args[n].0, args[n].1, cs(if n == 0 { "0.0f" } else { " 0.0f" })),
-        ]);
+        let arg_text = trimmed(t, args[n]);
+        let has_other_fzero = args.iter().enumerate().any(|(idx, &sp)| idx != n && is_float_zero(&trimmed(t, sp)));
+        if arg_text == "0" {
+            let mut new_params = params.clone();
+            new_params[n] = "f32".to_string();
+            let new_decl = (decl.0, decl.1, cs(&new_params.join(", ")));
+            if has_other_fzero && !is_float_param(&params[n]) {
+                // Keep `0` at the call site so IDO 7.1 does not CSE two `0.0f` literals into mtc1/mfc1.
+                li_edits.push(vec![new_decl.clone()]);
+            }
+            li_edits.push(vec![
+                new_decl,
+                (args[n].0, args[n].1, cs(if n == 0 { "0.0f" } else { " 0.0f" })),
+            ]);
+        } else if is_float_zero(&arg_text) && is_float_param(&params[n]) && has_other_fzero {
+            // Break IDO 7.1's CSE of duplicate `0.0f` arguments by passing `0` to the `f32` parameter.
+            li_edits.push(vec![(args[n].0, args[n].1, cs(if n == 0 { "0" } else { " 0" }))]);
+        }
     }
     for &n in move_regs {
         if n >= args.len()
-            || !matches!(trimmed(t, args[n]).as_str(), "0.0f" | "0.0F")
+            || !is_float_zero(&trimmed(t, args[n]))
             || !is_float_param(&params[n])
         {
             continue;
         }
         let mut new_params = params.clone();
         new_params[n] = "s32".to_string();
-        move_edits.push([
+        move_edits.push(vec![
             (decl.0, decl.1, cs(&new_params.join(", "))),
             (args[n].0, args[n].1, cs(if n == 0 { "0" } else { " 0" })),
         ]);
@@ -342,8 +362,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
             if pairs >= 8 {
                 break;
             }
-            if pairs_disjoint(a, b) {
-                let combined = [a[0].clone(), a[1].clone(), b[0].clone(), b[1].clone()];
+            if edits_disjoint(a, b) {
+                let mut combined = Vec::with_capacity(a.len() + b.len());
+                combined.extend(a.iter().cloned());
+                combined.extend(b.iter().cloned());
                 push(&combined);
                 pairs += 1;
             }
@@ -437,5 +459,29 @@ mod tests {
     fn a_pointer_call_with_another_argument_count_is_left_alone() {
         let src = "void f(void *a, void *o) {\n    M2C_FIELD(o, M2C_UNK (**)(void *), 0x54)(a + 0xE28, 0);\n}\n";
         assert!(run(src, ASM).is_empty());
+    }
+
+    #[test]
+    fn sibling_fzero_emits_prototype_only_f32_retype() {
+        let asm = "addiu $a0, $zero, 9\naddiu $a1, $zero, 3\naddiu $a2, $zero, 0\naddiu $a3, $zero, 0\njal func_B\n";
+        let src = "void func_B(s32, s32, f32, void *, s32);\nvoid f(void) {\n    func_B(9, 3, 0.0f, 0, 0);\n}\n";
+        let out = run(src, asm);
+        assert!(
+            out.iter().any(|s| s.contains("void func_B(s32, s32, f32, f32, s32);")
+                && s.contains("func_B(9, 3, 0.0f, 0, 0);")),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    fn duplicate_fzero_args_drop_one_to_integer_zero() {
+        let asm = "addiu $a0, $zero, 9\naddiu $a1, $zero, 3\naddiu $a2, $zero, 0\naddiu $a3, $zero, 0\njal func_B\n";
+        let src = "void func_B(s32, s32, f32, f32, s32);\nvoid f(void) {\n    func_B(9, 3, 0.0f, 0.0f, 0);\n}\n";
+        let out = run(src, asm);
+        assert!(
+            out.iter().any(|s| s.contains("void func_B(s32, s32, f32, f32, s32);")
+                && s.contains("func_B(9, 3, 0.0f, 0, 0);")),
+            "{out:?}"
+        );
     }
 }
