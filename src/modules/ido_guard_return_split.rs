@@ -347,7 +347,7 @@ fn inline_parameter_copies(source: &[char], name: &[char], params: &[(String, St
             let Some(block_end) = close_of(&clean, ms, '{', '}') else { continue };
             let inside = st(&clean[me..block_end]);
             let assigned = |v: &str| {
-                re(&format!(r"(?:\b{v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+\s*{v}\b|--\s*{v}\b|\b{v}\s*(?:\+\+|--)|&\s*{v}\b)"))
+                re(&format!(r"(?:\b{v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+\s*{v}\b|--\s*{v}\b|\b{v}\s*(?:\+\+|--)|(?&)\s*\(*\s*{v}\b)"))
                     .search(&cs(&inside), 0)
                     .is_some()
             };
@@ -510,6 +510,17 @@ mod tests {
         let src = "void f(u8 *p) {\n    if (p && p[0]) {\n        u8 v = p[1];\n        p[2] = v;\n    }\n}\n";
         let res = children(src);
         assert!(res.iter().any(|(_, c)| c.contains("    if (!p) {\n        return;\n    }\n    if (!(p[0])) {\n        return;\n    }\n    {\n        u8 v = p[1];")), "{res:?}");
+    }
+
+    #[test]
+    fn parameter_copy_distinguishes_address_of_from_and() {
+        let params = [("a".to_owned(), "u32".to_owned())];
+        let plain = cs("void f(u32 a) { { u32 q = a; observe(mask & q, flag && q); } }");
+        let result = inline_parameter_copies(&plain, &cs("f"), &params).unwrap();
+        assert!(st(&result).contains("observe(mask & a, flag && a)"));
+
+        let addressed = cs("void f(u32 a) { { u32 q = a; observe(&(q)); } }");
+        assert!(inline_parameter_copies(&addressed, &cs("f"), &params).is_none());
     }
 
     #[test]
