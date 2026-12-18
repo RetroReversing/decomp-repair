@@ -5,7 +5,7 @@ use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, rstrip, span, Edit};
 use super::narrow_store_repairs::declared;
-use super::stage_repeated_vertex_depth_stores::independent_payload_scalar;
+use super::stage_repeated_vertex_depth_stores::{independent_payload_scalar, private_byte_field};
 use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
@@ -299,6 +299,39 @@ fn order_packed_blue(part: &View, source: &[char], header: &[char]) -> Vec<(Text
     if changes.len() > 1 {
         children.push((cs(BLUE_FIRST), edit(source, &changes)));
     }
+
+    let field_stores = re_m(&format!(
+        r"^[ \t]*({IDENT})->ba = \(s16\) \((({IDENT})\.({IDENT})) \+ (\(\(s32\) \(\(\(u16\)({IDENT})\) << 0x10\) >> 8\))\);\r?\n[ \t]*\1\+\+;"
+    ));
+    let mut fields = Vec::new();
+    for store in finditer(&field_stores, clean, part.opening + 1, part.end) {
+        let cursor = group(clean, &store, 1);
+        let record = group(clean, &store, 3);
+        let member = group(clean, &store, 4);
+        let blue = group(clean, &store, 6);
+        let at = span(&store, 0).0;
+        if !known.contains(&string(cursor))
+            || [cursor, record, member, blue].into_iter().any(|name| macros.contains(name))
+            || !private_byte_field(part, record, member, at)
+            || !independent_payload_scalar(part, blue, at)
+            || !declared(part, blue, at, &header)
+                .is_some_and(|(ty, stars)| matches!(string(&ty).as_str(), "u16" | "s16") && stars.is_empty())
+        {
+            continue;
+        }
+        let (a, _) = span(&store, 2);
+        let (_, b) = span(&store, 5);
+        if source[a..b] == clean[a..b] {
+            fields.push((a, b, [group(clean, &store, 5), &cs(" + "), group(clean, &store, 2)].concat()));
+        }
+        if fields.len() == 8 { break; }
+    }
+    children.extend(fields.iter().map(|change| {
+        (cs(BLUE_FIRST), edit(source, std::slice::from_ref(change)))
+    }));
+    if fields.len() > 1 {
+        children.push((cs(BLUE_FIRST), edit(source, &fields)));
+    }
     children
 }
 
@@ -472,6 +505,30 @@ mod tests {
             input.replace("out->ba", "other->ba"),
         ] {
             assert!(children(&changed).iter().all(|(family, _)| family != &cs(BLUE_FIRST)));
+        }
+    }
+
+    #[test]
+    fn orders_blue_before_a_private_alpha_byte_field() {
+        let header = [cs(HIGH_HEADER), cs("typedef unsigned char u8;")].concat();
+        let code = concat!(
+            "void draw(u16 input) {\nstruct { u8 value; } alpha;\ns16 blue;\n",
+            "alpha.value = 0xB0;\nblue = (input & 0x1F) * 8;\n",
+            "out->ba = (s16) (alpha.value + ((s32) (((u16)blue) << 0x10) >> 8));\nout++;\n}\n",
+        );
+        let expected = code.replace(
+            "alpha.value + ((s32) (((u16)blue) << 0x10) >> 8)",
+            "((s32) (((u16)blue) << 0x10) >> 8) + alpha.value",
+        );
+        let variants_for = |input: &str| variants(&cs(input), &cs("draw"), &header);
+        assert!(variants_for(code).contains(&(cs(BLUE_FIRST), cs(&expected))));
+        for changed in [
+            code.replace("alpha.value =", "escape(&alpha);\nalpha.value ="),
+            code.replace("u8 value;", "volatile u8 value;"),
+            code.replace("s16 blue;", "volatile s16 blue;"),
+            code.replace("out++;", "other++;"),
+        ] {
+            assert!(variants_for(&changed).iter().all(|(family, _)| family != &cs(BLUE_FIRST)));
         }
     }
 

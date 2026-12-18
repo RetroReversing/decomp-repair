@@ -638,7 +638,7 @@ fn defer_projected_depth_edits(
     moves
 }
 
-fn private_byte_field(part: &View, record: &[char], field: &[char], before: usize) -> bool {
+pub(super) fn private_byte_field(part: &View, record: &[char], field: &[char], before: usize) -> bool {
     let (record_text, field) = (text(record), text(field));
     let record_decl = re_m(&format!(
         r"^[ \t]*struct\s*\{{\s*u8\s+{field};\s*\}}\s+({record_text});"
