@@ -11,11 +11,12 @@ use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
 
 const FAMILY: &str = "rebase_overlay_vertex_payload";
+const RED_AND_ORDER: &str = "reuse_overlay_red_and_texture_order";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, RED_AND_ORDER],
     needs: &["source", "name", "header"],
     order: 135,
     lanes: &["beam", "local"],
@@ -44,13 +45,27 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         || !re_m(r"^[ \t]*#[ \t]*define M2C_FIELD\(expr, type_ptr, offset\) \(\*\(type_ptr\)\(\(s8 \*\)\(expr\) \+ \(offset\)\)\)\r?$")
             .search(&context, 0).is_some()
         || re(r"\bcapturedOverlayS\b").search(&context, 0).is_some()
-        || re(r"\bcapturedOverlayS\b").search(part.body(), 0).is_some()
+
     {
         return vec![];
     }
     let Some(arms) = switch_arms(clean, part.opening, part.end) else {
         return vec![];
     };
+    let scoped = contains(part.body(), "u16 capturedOverlayS;");
+    if !scoped && re(r"\bcapturedOverlayS\b").search(part.body(), 0).is_some() {
+        return vec![];
+    }
+    let s_store = r"([ 	]*\4->s = ({id})\({id}\);\r?\n)";
+    let t_store = r"([ 	]*\4->t = {id};\r?\n)";
+    let textures = if scoped {
+        [t_store, s_store]
+    } else {
+        [s_store, t_store]
+    }
+    .concat()
+    .replace("{id}", IDENT);
+    let (s_group, t_group, normalizer_group) = if scoped { (8, 7, 9) } else { (7, 9, 8) };
     // The whole local block is recognized so its removal does not broaden
     // the scope of any other declaration or move a label.
     let shape = re_m(&format!(
@@ -59,7 +74,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             r"[ \t]*\*\(s16 \*\)({id}) = \(u16\) \(u16\) ({id})->x;\r?\n",
             r"[ \t]*\4->y = \(s16\) -\(s16\) \(u16\) \5->y;\r?\n",
             r"[ \t]*({id}) = \(s16\) -\(s16\) \(u16\) \5->z;\r?\n",
-            r"([ \t]*\4->s = ({id})\({id}\);\r?\n)([ \t]*\4->t = {id};\r?\n)",
+            r"{textures}",
             r"[ \t]*\4->rg = \(s16\) \(\(\(u16\){id}\) \+ \(\(s32\) \(((?:\(u32\) \(u16\) )({id})) << 0x10\) >> 8\)\);\r?\n",
             r"([ \t]*\3 = ({id});\r?\n)",
             r"[ \t]*\4->ba = \(s16\) \(\(\(s32\) \({id} << 0x10\) >> 8\) \+ {id}\.{id}\);\r?\n",
@@ -67,7 +82,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             r"[ \t]*\*\(s16 \*\)\4 = \(u16\) \(u16\) (\3)->x;\r?\n",
             r"[ \t]*\4->y = \(s16\) -\(s16\) \(u16\) (\3)->y;\r?\n",
             r"[ \t]*\6 = \(s16\) -\(s16\) \(u16\) (\3)->z;\r?\n",
-            r"[ \t]*\4->s = \8\({id}\);\r?\n",
+            r"[ \t]*\4->s = \{normalizer_group}\({id}\);\r?\n",
             r"[ \t]*\*\(s16 \*\)\(\(u8 \*\)\4 \+ 10\) = {id};\r?\n",
             r"[ \t]*\4->z = \6;\r?\n",
             r"[ \t]*\4->rg = \(s16\) \({id} \+ \(\(s32\) \({id} << 0x10\) >> 8\)\);\r?\n",
@@ -76,18 +91,19 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             r"[ \t]*\4->ba = \(s16\) \(\(\(u32\) \({id} & 0xFF\)\) \+ \17\);\r?\n",
             r"[ \t]*\}}\r?\n[ \t]*\4\+\+;\r?\n([ \t]*\}}\r?\n)"
         ),
-        id = IDENT
+        id = IDENT,
+        textures = textures,
+        normalizer_group = normalizer_group
     ));
     let word = |value: &str| re(&format!(r"\b{value}\b"));
-    let plain_local = |ty: &str, value: &str| {
+    let plain_local = |ty: &str, value: &str, scope: usize| {
         let decl = re_m(&format!(r"^[ \t]*{ty} ({value});\r?$"));
         let [entry] = &finditer(&decl, clean, part.opening, part.end)[..] else {
             return false;
         };
         let at = span(entry, 1).0;
         declarators(clean, &cs(value)) == [at]
-            && enclosing_block(clean, at as isize, part.opening as isize)
-                == Some(part.opening as isize)
+            && enclosing_block(clean, at as isize, part.opening as isize) == Some(scope as isize)
     };
     let external = |value: &str| {
         let decl = re_m(&format!(r"^[ \t]*extern ({IDENT}) \*({value});\r?$"));
@@ -132,7 +148,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             name(3),
             name(4),
             name(5),
-            name(8),
+            name(normalizer_group),
             name(11),
             name(13),
         );
@@ -152,7 +168,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             || external(&second).as_deref() != Some(screen_type.as_str())
             || external(&third).as_deref() != Some(screen_type.as_str())
             || word(&staged).find_all(part.body()).len() != 5
-            || !plain_local("s16", &red)
+            || !plain_local("s16", &red, part.opening)
         {
             continue;
         }
@@ -174,7 +190,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         };
         let shared_red = string(group(clean, base_hit, 2));
-        if !plain_local("u16", &shared_red)
+        if !plain_local("u16", &shared_red, part.opening)
             || word(&shared_red).search(&clean[open..end], 0).is_some()
         {
             continue;
@@ -192,7 +208,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         };
         let coord = string(group(clean, coord_read, 1));
-        if !plain_local("u16", &coord) {
+        let coord_scope = if scoped { open } else { part.opening };
+        if !plain_local("u16", &coord, coord_scope) || (scoped && coord != "capturedOverlayS") {
             continue;
         }
         let coord_write = re_m(&format!(
@@ -202,7 +219,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         };
         if word(&red).find_all(&clean[open..end]).len() != 2
-            || word(&coord).find_all(&clean[open..end]).len() != 2
+            || word(&coord).find_all(&clean[open..end]).len() != 2 + usize::from(scoped)
             || [
                 &red,
                 &shared_red,
@@ -307,10 +324,22 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         {
             continue;
         }
-        let (s0, s1) = span(&hit, 7);
-        let (t0, t1) = span(&hit, 9);
-        let order = [&source[t0..t1], &source[s0..s1]].concat();
-        let mut edits = Vec::new();
+        let (s0, s1) = span(&hit, s_group);
+        let (t0, t1) = span(&hit, t_group);
+        let (a, b) = span(&hit, 10);
+        let (decode_start, decode_end) = span(decode, 1);
+        let mut edits = vec![
+            (a, b, cs(&shared_red)),
+            (decode_start, decode_end, cs(&shared_red)),
+        ];
+        if scoped {
+            // With an already local coordinate, keep the proven screen capture
+            // and emit the other order of the two independent halfword stores.
+            let order = [&source[s0..s1], &source[t0..t1]].concat();
+            edits.push((t0, s1, order));
+            children.push((cs(RED_AND_ORDER), edit(source, &edits)));
+            continue;
+        }
         for n in [1, 12, 18] {
             let (a, b) = span(&hit, n);
             edits.push((a, b, vec![]));
@@ -319,10 +348,6 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             let (a, b) = span(&hit, n);
             edits.push((a, b, cs(&third)));
         }
-        let (a, b) = span(&hit, 10);
-        edits.push((a, b, cs(&shared_red)));
-        let (a, b) = span(decode, 1);
-        edits.push((a, b, cs(&shared_red)));
         for m in [coord_read, coord_write] {
             let (a, b) = span(m, 1);
             edits.push((a, b, cs("capturedOverlayS")));
@@ -335,7 +360,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             continue;
         }
         edits.push((at, at, cs("u16 capturedOverlayS;\n")));
-        edits.push((s0, t1, order));
+        edits.push((s0, t1, [&source[t0..t1], &source[s0..s1]].concat()));
         children.push((cs(FAMILY), edit(source, &edits)));
     }
     children
@@ -447,6 +472,36 @@ break;
         assert!(child.contains("out->s = narrow(((s16)capturedOverlayS));"));
         assert!(child.contains("depth = (s16) -(s16) (u16) third->z;"));
         assert!(!child.contains("staged"));
+    }
+
+    #[test]
+    fn keeps_the_staged_screen_with_a_scoped_texture_coordinate() {
+        let source = SOURCE
+            .replace("u16 coord;\n", "")
+            .replace(
+                "if (mode != 0x60) {\n",
+                "if (mode != 0x60) {\nu16 capturedOverlayS;\n",
+            )
+            .replace("coord = ", "capturedOverlayS = ")
+            .replace("((s16)coord)", "((s16)capturedOverlayS)")
+            .replace(
+                "out->s = narrow(sValue);\nout->t = tValue;",
+                "out->t = tValue;\nout->s = narrow(sValue);",
+            );
+        let candidates = children(&source);
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(string(&candidates[0].0), RED_AND_ORDER);
+        let child = string(&candidates[0].1);
+        assert!(child.contains("u16 capturedOverlayS;\nsharedRed ="));
+        assert!(child.contains("out->s = narrow(sValue);\nout->t = tValue;"));
+        assert!(child.contains("((s32) (sharedRed << 0x10) >> 8)"));
+        assert!(child.contains("staged = third;"));
+        assert!(child.contains("depth = (s16) -(s16) (u16) staged->z;"));
+        assert!(children(
+            &source.replace("u16 capturedOverlayS;", "volatile u16 capturedOverlayS;")
+        )
+        .is_empty());
+        assert!(children(&source.replace("out->t = tValue;", "out->t = out->s;")).is_empty());
     }
 
     #[test]
