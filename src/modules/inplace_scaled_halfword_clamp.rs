@@ -1,7 +1,7 @@
 //! Saturate fixed-point scaling through the stored halfword.
 use super::c_scan::enclosing_block;
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, locals_for, macro_argument_mentions, view, IDENT};
+use super::integer_repair_support::{address_taken, edit, locals_for, macro_argument_mentions, view, View, IDENT};
 use super::pattern_repairs::{contains, finditer, group, re, re_m, span};
 use super::{cs, RustRepairMeta};
 
@@ -19,6 +19,72 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     sdk: false,
 };
 
+// A decoded RGB565 lane is at most 252. Multiplying by a signed halfword
+// stays within s32, and dividing by 4096 gives at most 2016 in magnitude.
+fn bounded_rgb565(part: &View, context: &[char], at: usize, input: &[char], scale: &[char]) -> bool {
+    let clean = &part.clean;
+    let body = part.body();
+    let input_name: String = input.iter().collect();
+    let scale_name: String = scale.iter().collect();
+    let Some(guard) = enclosing_block(clean, at as isize, part.opening as isize) else {
+        return false;
+    };
+    let guard = guard as usize;
+    let compare = re(&format!(r"if \({scale_name} != 0x1000\) \{{$"));
+    let Some(guard_start) = compare.search(&clean[..=guard], 0).map(|m| span(&m, 0).0) else {
+        return false;
+    };
+
+    let decoded = re_m(&format!(
+        r"^[ \t]*{input_name} = \(u16\) \(\(u32\) \(({IDENT}) & (?:0x7E0\) >> 3|0xF800\) >> 8)\);"
+    ));
+    let Some(producer) = finditer(&decoded, clean, part.opening + 1, guard_start).last().cloned() else {
+        return false;
+    };
+    let (start, end) = span(&producer, 0);
+    let packed: String = group(clean, &producer, 1).iter().collect();
+    let decode_macros = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:{packed}|u32)\b"));
+    let labels = re(r"(?:^|[;{}])\s*(?:(?:case\b[^:;{}]*|default)|[A-Za-z_]\w*)\s*:");
+    if enclosing_block(clean, start as isize, part.opening as isize)
+        != enclosing_block(clean, guard_start as isize, part.opening as isize)
+        || !matches!(super::pattern_repairs::rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+        || re(&format!(r"\b{input_name}\b")).search(&clean[end..at], 0).is_some()
+        || labels.search(&clean[end..at], 0).is_some()
+        || decode_macros.search(context, 0).is_some()
+        || address_taken(body, input)
+        || address_taken(body, scale)
+        || re(&format!(r"(?&)\s*\(+\s*(?:{input_name}|{scale_name})\b")).search(body, 0).is_some()
+    {
+        return false;
+    }
+
+    let scale_store = re_m(&format!(r"^[ \t]*{scale_name} = \*({IDENT});"));
+    let Some(store) = scale_store.search(body, 0) else { return false };
+    let (store_start, store_end) = span(&store, 0);
+    let pointer: String = group(body, &store, 1).iter().collect();
+    let mutations = re(&format!(
+        r"(?:\+\+|--)\s*\(*\s*\b{scale_name}\b|\b{scale_name}\b\s*\)*\s*(?:\+\+|--|(?:(?:[+*/%&|^-]|<<|>>)?=)(?!=))"
+    ));
+    if mutations.find_all(body).len() != 1
+        || (part.opening + 1 + store_end) >= at
+        || re(&format!(r"\b{pointer}\b")).search(context, 0).is_some()
+    {
+        return false;
+    }
+
+    // Require a single pointer declaration, with no redeclaration in an
+    // inner block. A differently typed load may not fit a signed halfword.
+    let pointer_decl = re_m(&format!(r"^[ \t]*s16[ \t]+\*[ \t]*{pointer}[ \t]*;"));
+    let pointer_decls = re(&format!(
+        r"(?:\b{IDENT}\s+\*+\s*|\b{IDENT}\s+|,\s*\*+\s*){pointer}\s*(?=[;=,\[)])"
+    ));
+    let Some(decl) = pointer_decl.search(&body[..store_start], 0) else { return false };
+    pointer_decls.find_all(body).len() == 1
+        && enclosing_block(clean, (part.opening + 1 + span(&decl, 0).0) as isize, part.opening as isize)
+            == Some(part.opening as isize)
+        && scalar(&cs("u32"), context, Some(&cs("mips")), &[]) == Some((32, false))
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     if !contains(source, "/ 4096") || !contains(source, "while (0)") {
         return vec![];
@@ -30,8 +96,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let pattern = re_m(&format!(
         concat!(
             r"^([ \t]*)do \{{\r?\n[ \t]*({id}) = \(s32\) \(\(s16\) ({id}) \* ({id})\) / 4096;\r?\n",
-            r"[ \t]*\}} while \(0\);\r?\n[ \t]*({id}) = \(s16\) \2;\r?\n",
-            r"[ \t]*if \(\(s16\) \2 >= 0x100\) \{{\r?\n[ \t]*\5 = 0xFF;\r?\n[ \t]*\}}"
+            r"[ \t]*\}} while \(0\);\r?\n[ \t]*({id}) = \((s16|u16)\) \2;\r?\n",
+            r"[ \t]*if \((\(s16\) )?\2 >= 0x100\) \{{\r?\n[ \t]*\5 = 0xFF;\r?\n[ \t]*\}}"
         ),
         id = IDENT,
     ));
@@ -67,6 +133,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         .is_some();
     let mut out = Vec::new();
     let mut distinct_stores = Vec::new();
+    let mut bounded_stores = Vec::new();
     for site in sites {
         let (a, b) = span(&site, 0);
         if source[a..b] != clean[a..b] {
@@ -98,7 +165,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         };
         let Some(storage) = halfword_type(shade) else { continue };
-        let legacy = shade == input && storage == "s16";
+        let wide = site[14].is_none();
+        let unsigned_store = group(clean, &site, 6) == cs("u16");
+        let legacy = !wide && !unsigned_store && shade == input && storage == "s16";
+        if (!wide && unsigned_store) || (wide && (!unsigned_store || storage != "u16" || shade != input)) {
+            continue;
+        }
         if !typed(temp, "s32") || !typed(scale, "s32") || halfword_type(input).is_none() {
             continue;
         }
@@ -118,6 +190,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 || type_define.search(&context[start..end], 0).is_some()
         }) || macro_argument_mentions(&context, part.body(), &affected)
         {
+            continue;
+        }
+
+        if wide && !bounded_rgb565(&part, &context, a, input, scale) {
             continue;
         }
 
@@ -162,15 +238,22 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
              {indent}if ((s16) {shade} >= 0x100) {{{newline}\
              {indent}{shade} = 0xFF;{newline}{indent}}}"
         );
-        let children = if legacy { &mut out } else { &mut distinct_stores };
+        let children = if wide {
+            &mut bounded_stores
+        } else if legacy {
+            &mut out
+        } else {
+            &mut distinct_stores
+        };
         if children.len() < 12 {
             children.push((cs(FAMILY), edit(source, &[(a, b, cs(&replacement))])));
         }
-        if out.len() == 12 && distinct_stores.len() == 12 {
+        if out.len() == 12 && distinct_stores.len() == 12 && bounded_stores.len() == 12 {
             break;
         }
     }
     out.extend(distinct_stores);
+    out.extend(bounded_stores);
     out
 }
 
@@ -267,4 +350,37 @@ mod tests {
         }
         assert!(run(&body, &header.replace("typedef unsigned", "typedef volatile unsigned")).is_empty());
     }
+    #[test]
+    fn folds_wide_rgb565_compare_when_both_factors_are_bounded() {
+        let header = format!("{HEADER}typedef unsigned short u16;\ntypedef unsigned int u32;\n");
+        let body = concat!(
+            "u16 draw(u16 packed, void *base) {\ns16 *samples;\ns32 scale;\nu16 shade;\ns32 wide;\n",
+            "samples = (s16 *)base;\nscale = *samples;\n",
+            "shade = (u16) ((u32) (packed & 0x7E0) >> 3);\n",
+            "if (scale != 0x1000) {\n",
+            "do {\nwide = (s32) ((s16) shade * scale) / 4096;\n} while (0);\n",
+            "shade = (u16) wide;\nif (wide >= 0x100) {\nshade = 0xFF;\n}\n}\nreturn shade;\n}\n",
+        );
+        let output = run(body, &header);
+        assert_eq!(output.len(), 1);
+        let child: String = output[0].1.iter().collect();
+        assert!(child.contains("shade = (u16) (((s32) ((s16) shade * scale)) / 4096);"));
+        assert!(child.contains("if ((s16) shade >= 0x100) {"));
+        let macro_body = body.replace("packed & 0x7E0", "PACKED & 0x7E0");
+        assert!(run(&macro_body, &format!("{header}#define PACKED packed ? 0xFFFF : packed\n")).is_empty());
+        for changed in [
+            body.replace("0x7E0", "0xFFFF"),
+            body.replace("s16 *samples;", "s32 *samples;"),
+            body.replace("scale = *samples;", "scale = *samples;\nscale <<= 16;"),
+            body.replace("scale = *samples;", "scale = *samples;\n*( & (scale) ) = 0x200000;"),
+            body.replace("do {", "entry:\ndo {").replace("return shade;", "if (packed) goto entry;\nreturn shade;"),
+            body.replace("shade = (u16) ((u32)", "if (packed)\nshade = (u16) ((u32)"),
+            body.replace("do {", "shade += packed;\ndo {"),
+            body.replace("if (scale != 0x1000) {", "if (scale != 0x1000) {\n u16 shade = packed;"),
+            body.replace("return shade;", "return shade + wide;"),
+        ] {
+            assert!(run(&changed, &header).is_empty(), "{changed}");
+        }
+    }
+
 }
