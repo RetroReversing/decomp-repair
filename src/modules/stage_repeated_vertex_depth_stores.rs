@@ -664,6 +664,72 @@ fn private_byte_field(part: &View, record: &[char], field: &[char], before: usiz
     record_token.find_all(part.body()).iter().all(|hit| allowed.contains(&span(hit, 0).0))
 }
 
+fn pack_blue_before_wrapped_depth(
+    part: &View,
+    source: &[char],
+    context: &[char],
+    cursor: &str,
+    macros: &BTreeSet<Vec<char>>,
+) -> Vec<(&'static str, Vec<Edit>)> {
+    let clean = &part.clean;
+    let vertex = re_m(&format!(
+        concat!(
+            r"^([ \t]*)\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \2->y;(\r?\n)",
+            r"([ \t]*do \{{\r?\n",
+            r"[ \t]*{cursor}->z = \(s16\) -\(s16\) \(u16\) \2->z;\r?\n",
+            r"[ \t]*\}} while \(0\);\r?\n)",
+            r"[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = ({id});\r?\n",
+            r"[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 10\) = ({id});\r?\n",
+            r"[ \t]*\{{\r?\n[ \t]*s32 ({id}) = \(\(s32\) \((?:\(u32\))?({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*{cursor}->rg = \(s16\) \(({id}) \+ \7\);\r?\n[ \t]*\}}\r?\n",
+            r"([ \t]*\{{\r?\n[ \t]*s32 ({id}) = (\(\(s32\) \(({id}) << 0x10\) >> 8\));\r?\n",
+            r"[ \t]*{cursor}->ba = \(s16\) \(\(({id}) & 0xFF\) \+ \11\);\r?\n[ \t]*\}}\r?\n)",
+            r"[ \t]*{cursor}\+\+;"
+        ),
+        id = IDENT,
+        cursor = cursor,
+    ));
+    let tokens = re(IDENT);
+    let mut output = Vec::new();
+    for hit in finditer(&vertex, clean, part.opening + 1, part.end) {
+        let (start, end) = span(&hit, 0);
+        let input = text(group(clean, &hit, 2));
+        let region = &clean[start..end];
+        let payload = [5, 6, 8, 9, 13, 14].map(|i| group(clean, &hit, i));
+        if !matches!(clean[..start].iter().rfind(|c| !c.is_whitespace()), Some(';' | '{' | '}' | ':'))
+            || region != &source[start..end]
+            || !ordinary_screen_pointer(part, context, &input, cursor)
+            || tokens.find_all(region).iter().any(|token| macros.contains(group(region, token, 0)))
+            || payload.iter().any(|scalar| !independent_payload_scalar(part, scalar, start))
+        {
+            continue;
+        }
+        let names = payload.into_iter().map(text).collect::<Vec<_>>().join("|");
+        if macro_argument_mentions(context, part.body(), &re(&format!(r"\b(?:{names})\b"))) {
+            continue;
+        }
+        let indent = text(group(clean, &hit, 1));
+        let newline = text(group(clean, &hit, 3));
+        let blue_name = text(&fresh(source, context, &cs("packedBlue")));
+        let expression = text(group(clean, &hit, 12));
+        let alpha = text(group(clean, &hit, 14));
+        let depth = span(&hit, 4).0;
+        let (ba, after_ba) = span(&hit, 10);
+        // Move just the scalar calculation. Leave the wrapped depth store and
+        // both texture writes in their original order.
+        output.push((PACK_BLUE_BEFORE_DEPTH, vec![
+            (start, start, cs(&format!("{indent}{{{newline}{indent}s32 {blue_name};{newline}"))),
+            (depth, depth, cs(&format!("{indent}{blue_name} = {expression};{newline}"))),
+            (ba, after_ba, cs(&format!(
+                "{indent}{cursor}->ba = (s16) (({alpha} & 0xFF) + {blue_name});{newline}{indent}}}{newline}"
+            ))),
+        ]));
+        if output.len() == 8 { break; }
+    }
+    output
+}
+
 fn schedule_depth_and_packed_colors(
     part: &View,
     source: &[char],
@@ -784,6 +850,7 @@ fn schedule_depth_and_packed_colors(
     }
     proposals.extend(blue_proposals);
     proposals.extend(signed_proposals);
+    proposals.extend(pack_blue_before_wrapped_depth(part, source, context, cursor, macros));
     proposals
 }
 
@@ -1287,6 +1354,55 @@ out++;
             src.replace("out++;", "use(&blue);\nout++;"),
         ] {
             assert!(candidates(&invalid).is_empty(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn stages_blue_before_wrapped_depth_without_moving_vertex_stores() {
+        let source = r#"void f(void) {
+s16 s;
+s16 t;
+u16 red;
+u16 green;
+s16 blue;
+u8 alpha;
+*(s16 *)out = (u16) (u16) screen->x;
+out->y = (s16) -(s16) (u16) screen->y;
+do {
+out->z = (s16) -(s16) (u16) screen->z;
+} while (0);
+*(s16 *)((u8 *)out + 8) = s;
+*(s16 *)((u8 *)out + 10) = t;
+{
+s32 packed = ((s32) ((u32)red << 0x10) >> 8);
+out->rg = (s16) (green + packed);
+}
+{
+s32 packed = ((s32) (blue << 0x10) >> 8);
+out->ba = (s16) ((alpha & 0xFF) + packed);
+}
+out++;
+}
+"#;
+        let expected = source
+            .replace("*(s16 *)out", "{\ns32 packedBlue;\n*(s16 *)out")
+            .replace("do {\n", "packedBlue = ((s32) (blue << 0x10) >> 8);\ndo {\n")
+            .replace("{\ns32 packed = ((s32) (blue << 0x10) >> 8);\nout->ba = (s16) ((alpha & 0xFF) + packed);",
+                "out->ba = (s16) ((alpha & 0xFF) + packedBlue);");
+        let header = cs(&format!("{HEADER}\ntypedef unsigned char u8;"));
+        let candidates = |input: &str| {
+            variants(&cs(input), &cs("f"), &header).into_iter()
+                .filter(|(family, _)| *family == cs(PACK_BLUE_BEFORE_DEPTH))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(candidates(source), [(cs(PACK_BLUE_BEFORE_DEPTH), cs(&expected))]);
+        for rejected in [
+            source.replace("s16 blue;", "volatile s16 blue;"),
+            source.replace("out++;", "escape(&blue);\nout++;"),
+            source.replace("} while (0);", "} while (active);"),
+            source.replace("screen->z", "different->z"),
+        ] {
+            assert!(candidates(&rejected).is_empty(), "{rejected}");
         }
     }
 
