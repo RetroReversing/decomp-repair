@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::c_scan::enclosing_block;
 use super::case_temporary_repairs::depth_at;
 use super::integer_abi::scalar;
-use super::integer_repair_support::{address_taken, edit, view, IDENT};
+use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
 use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
 use super::narrow_store_repairs::declared;
 use super::paired_case_shade_lifetimes::arms;
@@ -20,12 +20,13 @@ type Site = (usize, usize);
 const FAMILY: &str = "exchange_overlay_red_coordinate";
 const BLUE: &str = "exchange_overlay_blue_coordinate";
 const GREEN: &str = "exchange_overlay_green_coordinate";
+const COUPLED: &str = "rotate_overlay_green_blue_coordinate";
 const FIELD: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, GREEN, BLUE],
+    families: &[FAMILY, GREEN, BLUE, COUPLED],
     needs: &["source", "name", "header"],
     order: 146,
     lanes: &["beam", "local"],
@@ -154,6 +155,24 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 && word.find_all(part.body()).len() == call.find_all(part.body()).len()
         })
         .collect();
+    let mut idle_coordinates = Vec::new();
+    if fourth_green_enabled && contains(part.body(), " >>= 8;") {
+        let body = part.body();
+        let mut counts = BTreeMap::new();
+        for matched in re(&format!(r"\b{IDENT}\b")).find_all(body) {
+            *counts.entry(group(body, &matched, 0)).or_insert(0) += 1;
+        }
+        idle_coordinates = locals_for(&part)
+            .iter()
+            .filter(|decl| {
+                decl.type_(&part) == cs("s16") && counts.get(decl.name(&part)) == Some(&1)
+            })
+            .map(|decl| decl.name(&part).to_vec())
+            .collect();
+        // Prefer unused halfwords whose names end in the coordinate byte index.
+        idle_coordinates.sort_by_key(|name| name.last() != Some(&'6'));
+    }
+    let mut coupled = Vec::new();
     let mut result = vec![];
     let mut blue_groups: BTreeMap<(Text, Text), Vec<Vec<Edit>>> = BTreeMap::new();
     let mut reusable: Vec<(Text, Scope, [Site; 2])> = Vec::new();
@@ -169,6 +188,161 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         else {
             continue;
         };
+        if !idle_coordinates.is_empty() && coupled.len() < 8 {
+            let green_decode = re_m(&format!(
+                r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \({IDENT} & 0x7E0\) >> 3\);\r?$"
+            ));
+            let blue_decode = re_m(&format!(
+                r"^[ \t]*({IDENT}) = \({IDENT} & 0x1F\) \* 8;\r?$"
+            ));
+            let green_pack = re_m(&format!(
+                r"^[ \t]*({IDENT})->rg = \(s16\) \(\(\(s32\) \(\(\(u16\)[ \t]*{IDENT}\) << 0x10\) >> 8\) \+ ({IDENT})\);\r?$"
+            ));
+            let split_blue = re_m(&format!(
+                concat!(
+                    r"^[ \t]*s32 ({i}) = \(s32\) \(\(u32\) ({i}) << 0x10\);\r?\n",
+                    r"[ \t]*\1 >>= 8;\r?\n",
+                    r"[ \t]*({i})->ba = \(s16\) \({i} \+ \1\);\r?$"
+                ),
+                i = IDENT,
+            ));
+            let s_load = re_m(&format!(
+                r"^[ \t]*({IDENT}) = M2C_FIELD\({IDENT}, u8 \*, 6\) \* 0x10;\r?$"
+            ));
+            let s_store = re_m(&format!(
+                r"^[ \t]*({IDENT})->s = normalizeVertexHalfword\(({IDENT})\);\r?$"
+            ));
+            let words = |name: &[char]| re(&format!(r"\b{}\b", spelling(name)));
+            let sites = |name: &[char], start, end| {
+                finditer(&words(name), clean, start, end)
+                    .iter()
+                    .map(|matched| span(matched, 0))
+                    .collect::<Vec<_>>()
+            };
+            let lifetime = |name: &[char], bind, initial, final_use, kind| {
+                let token = words(name);
+                let declarations = re_m(&format!(
+                    r"^[ \t]*{kind}[ \t]+({});", spelling(name)
+                ));
+                if sites(name, from, end) != [initial, final_use]
+                    || !independent_arms(&part, &ranges, name, bind, &token, &declarations)
+                {
+                    return None;
+                }
+                let (flow, offset) = arm_flow(&clean[arm.0..arm.1], name)?;
+                if !confines_live_range(
+                    &flow, name, offset + from - arm.0, offset + end - arm.0,
+                ) {
+                    return None;
+                }
+                initialized_region(clean, arm, initial.0, final_use.0)
+            };
+            for green_store in finditer(&green_pack, clean, from, end) {
+                let proposal = || {
+                    let green_use = span(&green_store, 2);
+                    let green = group(clean, &green_store, 2);
+                    let cursor = group(clean, &green_store, 1);
+                    let blue_stores: Vec<_> = finditer(&split_blue, clean, span(&green_store, 0).1, end)
+                        .into_iter().filter(|hit| group(clean, hit, 3) == cursor).collect();
+                    let [blue_store] = blue_stores.as_slice() else { return None };
+                    let coordinates: Vec<_> = finditer(&s_store, clean, span(blue_store, 0).1, end)
+                        .into_iter().filter(|hit| group(clean, hit, 1) == cursor).collect();
+                    let [coordinate_store] = coordinates.as_slice() else { return None };
+                    let increment = re_m(&format!(r"^[ \t]*{}\+\+;\r?$", spelling(cursor)));
+                    if [(&green_store, blue_store), (blue_store, coordinate_store)]
+                        .into_iter().any(|(before, after)| {
+                            finditer(&increment, clean, span(before, 0).1, span(after, 0).0).len() != 1
+                        })
+                    {
+                        return None;
+                    }
+                    let blue = group(clean, blue_store, 2);
+                    let blue_use = span(blue_store, 2);
+                    let coordinate = group(clean, coordinate_store, 2);
+                    let coordinate_use = span(coordinate_store, 2);
+                    if [green, blue, coordinate].into_iter().collect::<BTreeSet<_>>().len() != 3 {
+                        return None;
+                    }
+                    let green_sites: Vec<_> = finditer(&green_decode, clean, from, green_use.0)
+                        .into_iter().filter(|hit| group(clean, hit, 1) == green).collect();
+                    let [green_def] = green_sites.as_slice() else { return None };
+                    let green_write = span(green_def, 1);
+                    let blue_sites: Vec<_> = finditer(&blue_decode, clean, green_write.1, green_use.0)
+                        .into_iter().filter(|hit| group(clean, hit, 1) == blue).collect();
+                    let [blue_def] = blue_sites.as_slice() else { return None };
+                    let blue_write = span(blue_def, 1);
+                    let coordinate_sites: Vec<_> = finditer(&s_load, clean, blue_write.1, green_use.0)
+                        .into_iter().filter(|hit| group(clean, hit, 1) == coordinate).collect();
+                    let [coordinate_def] = coordinate_sites.as_slice() else { return None };
+                    let coordinate_write = span(coordinate_def, 1);
+                    let declaration = re_m(&format!(
+                        r"^[ \t]*s16[ \t]+({});[ \t]*\r?\n", spelling(blue)
+                    ));
+                    let blue_declarations = finditer(&declaration, clean, from, green_write.0);
+                    let [blue_declaration] = blue_declarations.as_slice() else { return None };
+                    let blue_binding = span(blue_declaration, 1);
+                    if sites(blue, part.opening + 1, part.end) != [blue_binding, blue_write, blue_use]
+                        || enclosing_block(clean, blue_binding.0 as isize, arm.0 as isize) != Some(opening as isize)
+                        || address_taken(part.body(), blue)
+                        || definitions.iter().any(|hit| words(blue).search(group(&context, hit, 0), 0).is_some())
+                        || !declared(&part, blue, blue_write.0, &header)
+                            .is_some_and(|(ty, stars)| ty == cs("s16") && stars.is_empty())
+                    {
+                        return None;
+                    }
+                    let green_binding = outer(green, "u16", green_write.0, arm.0)?;
+                    let coordinate_binding = outer(coordinate, "s16", coordinate_write.0, arm.0)?;
+                    let regions = [
+                        lifetime(green, green_binding, green_write, green_use, "u16")?,
+                        lifetime(coordinate, coordinate_binding, coordinate_write, coordinate_use, "s16")?,
+                        initialized_region(clean, arm, blue_write.0, blue_use.0)?,
+                    ];
+                    if !jumps_stay_in_arm(
+                        clean, part.opening + 1, part.end, &scopes, &BTreeSet::from([arm]), arm, &regions,
+                    ) || [green, blue, coordinate].into_iter().any(|name| {
+                        super::integer_repair_support::macro_argument_mentions(&context, part.body(), &words(name))
+                    }) {
+                        return None;
+                    }
+                    let blue_remove = span(blue_declaration, 0);
+                    let changes = [
+                        (green_write, coordinate), (green_use, coordinate),
+                        (blue_write, green), (blue_use, green),
+                    ];
+                    let replaceable = [blue_remove, coordinate_write, coordinate_use]
+                        .into_iter().chain(changes.iter().map(|(site, _)| *site))
+                        .all(|(a, b)| source[a..b] == clean[a..b]);
+                    replaceable.then(|| (blue_remove, coordinate_write, coordinate_use, changes))
+                };
+                let Some((blue_remove, coordinate_write, coordinate_use, changes)) = proposal() else {
+                    continue;
+                };
+                for idle in &idle_coordinates {
+                    if outer(idle, "s16", coordinate_write.0, arm.0).is_none()
+                        || super::integer_repair_support::macro_argument_mentions(
+                            &context, part.body(), &words(idle),
+                        )
+                    {
+                        continue;
+                    }
+                    // A masked shade is at most 252. The unsigned byte
+                    // coordinate times sixteen is at most 4080.
+                    let mut edits: Vec<_> = changes.iter().map(|((a, b), value)| (*a, *b, value.to_vec())).collect();
+                    edits.extend([
+                        (blue_remove.0, blue_remove.1, Vec::new()),
+                        (coordinate_write.0, coordinate_write.1, idle.clone()),
+                        (coordinate_use.0, coordinate_use.1, idle.clone()),
+                    ]);
+                    coupled.push((cs(COUPLED), edit(source, &edits)));
+                    if coupled.len() == 8 {
+                        break;
+                    }
+                }
+                if coupled.len() == 8 {
+                    break;
+                }
+            }
+        }
         for (family, channel, byte) in [
             (FAMILY, r"0xF800\) >> 8", 3),
             (FAMILY, r"0xF800\) >> 8", 0),
@@ -435,6 +609,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
         }
     }
+    result.extend(coupled);
     result
 }
 
@@ -487,6 +662,71 @@ break;
 }
 }
 "#;
+
+    #[test]
+    fn rotates_overlay_green_blue_and_fourth_s_together() {
+        let original = r#"#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
+static __inline__ s16 normalizeVertexHalfword(s32 value) {
+    return (s16)(u16)value;
+}
+void f(int mode) {
+u16 green;
+s16 fourth;
+s16 idle6;
+u16 wordA;
+u16 wordB;
+u16 red;
+u8 alpha;
+switch (mode) {
+case 1:
+{
+if (mode != 0x60) {
+s16 blue;
+green = (u16) ((u32) (wordA & 0x7E0) >> 3);
+blue = (wordB & 0x1F) * 8;
+fourth = M2C_FIELD(texture, u8 *, 6) * 0x10;
+cursor->rg = (s16) (((s32) (((u16) red) << 0x10) >> 8) + green);
+cursor++;
+{
+s32 packed = (s32) ((u32) blue << 0x10);
+packed >>= 8;
+cursor->ba = (s16) (alpha + packed);
+}
+cursor++;
+cursor->s = normalizeVertexHalfword(fourth);
+}
+}
+break;
+}
+}
+"#;
+        let expected = original
+            .replace("s16 blue;\n", "")
+            .replace("green = (u16)", "fourth = (u16)")
+            .replace("+ green);", "+ fourth);")
+            .replace("blue = (wordB", "green = (wordB")
+            .replace("(u32) blue <<", "(u32) green <<")
+            .replace("fourth = M2C_FIELD", "idle6 = M2C_FIELD")
+            .replace("normalizeVertexHalfword(fourth)", "normalizeVertexHalfword(idle6)");
+        let rotation = |source: &str| {
+            variants(&cs(source), &cs("f"), &cs(HEADER))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(COUPLED))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rotation(original), [(cs(COUPLED), cs(&expected))]);
+        for invalid in [
+            original.replace("s16 idle6;", "volatile s16 idle6;"),
+            original.replace("s16 blue;", "volatile s16 blue;"),
+            original.replace("blue = (wordB", "use(&blue);\nblue = (wordB"),
+            original.replace("fourth = M2C_FIELD", "use(blue);\nfourth = M2C_FIELD"),
+            original.replace("cursor++;\ncursor->s", "cursor->s"),
+            original.replace("if (mode != 0x60) {", "goto inside;\nif (mode != 0x60) {")
+                .replace("cursor->rg =", "inside:\ncursor->rg"),
+        ] {
+            assert!(rotation(&invalid).is_empty(), "{invalid}");
+        }
+    }
 
     const FOURTH_S: &str = r#"#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
 static __inline__ s16 normalizeVertexHalfword(s32 value) {
