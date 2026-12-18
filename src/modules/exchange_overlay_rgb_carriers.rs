@@ -16,10 +16,11 @@ type Text = Vec<char>;
 type Edit = (usize, usize, Text);
 const FAMILY: &str = "exchange_overlay_rgb_carriers";
 const ROTATE: &str = "rotate_overlay_color_bindings";
+const ROTATE_RG: &str = "rotate_overlay_rg_and_order_blue";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, ROTATE],
+    families: &[FAMILY, ROTATE, ROTATE_RG],
     needs: &["source", "name", "header"],
     order: 112,
     lanes: &["beam", "local"],
@@ -76,8 +77,23 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let blue_pack = re_m(&format!(
         r"^[ \t]*({IDENT})->ba = \(s16\) \({IDENT}(?:\.{IDENT})? \+ \(\(s32\) \(({IDENT}) << 0x10\) >> 8\)\);"
     ));
+    let packed_rg = re_m(&format!(
+        r"^[ \t]*({IDENT})->rg = \(s16\) \(({IDENT}|\(\(u16\){IDENT}\)) \+ \(\(s32\) \(({IDENT}) << 0x10\) >> 8\)\);"
+    ));
+    let separate_blue = re_m(&format!(
+        concat!(
+            r"^([ \t]*({i}) = \(u16\) \(\(u32\) \(({i}) & 0x7E0\) >> 3\);\r?\n)",
+            r"([ \t]*({i}) = \(\(u32\) \(({i}) & 0xF800\) >> 8\);\r?\n)",
+            r"([ \t]*({i}) = \(u16\) \(\(u32\) \(\6 & 0x7E0\) >> 3\);\r?\n)",
+            r"([ \t]*({i}) = \(\3 & 0x1F\) \* 8;\r?\n)"
+        ),
+        i = IDENT,
+    ));
+    let narrow_colors = scalar(&cs("s16"), &context, Some(&cs("mips")), &[]) == Some((16, true))
+        && re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bs16\s*;").search(&context, 0).is_none();
     let mut by_pair: BTreeMap<(bool, Text, Text), Vec<Vec<Edit>>> = BTreeMap::new();
     let mut rotations = Vec::new();
+    let mut paired_rotations = Vec::new();
     for opening in finditer(&gate, clean, part.opening, part.end) {
         let from = span(&opening, 1).0;
         let Some((arm, end)) = arm_at(&scopes, from).zip(close(clean, from, '{', '}')) else {
@@ -196,6 +212,87 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     (next_use.0, next_use.1, first_lane.to_vec()),
                 ]);
         }
+        if narrow_colors && paired_rotations.len() < 8 {
+            let captures = finditer(&separate_blue, clean, from, end);
+            let approved_rg = finditer(&packed_rg, clean, from, end);
+            for pair in approved_rg.windows(3) {
+                let rotate = || {
+                    let [first, middle, last] = pair else { return None };
+                    let cursor = group(clean, first, 1);
+                    if !cursors.contains(&cursor.iter().collect::<String>())
+                        || [middle, last].iter().any(|store| group(clean, store, 1) != cursor)
+                    {
+                        return None;
+                    }
+                    let advance = re_m(&format!(
+                        r"^[ \t]*{}\+\+;",
+                        cursor.iter().collect::<String>()
+                    ));
+                    if [(first, middle), (middle, last)].iter().any(|(before, after)| {
+                        finditer(&advance, clean, span(before, 0).1, span(after, 0).0).len() != 1
+                    }) {
+                        return None;
+                    }
+                    let outputs = [span(first, 2), span(middle, 3), span(last, 2)];
+                    let lanes = outputs.map(|(a, b)| &clean[a..b]);
+                    let [green, red, tail] = lanes;
+                    let [(green_write, green_run), (red_write, red_run), (tail_write, tail_run)] = [
+                        prove(green, outputs[0].0, &green_value)?,
+                        prove(red, outputs[1].0, &red_value)?,
+                        prove(tail, outputs[2].0, &green_value)?,
+                    ];
+                    let capture = captures.iter().find(|hit| {
+                        span(hit, 2) == green_write && span(hit, 5) == red_write
+                    })?;
+                    let other_names = [3, 6, 8, 10].map(|i| group(clean, capture, i));
+                    if lanes.into_iter().chain(other_names).collect::<BTreeSet<_>>().len() != 7
+                        || !jumps_stay_in_arm(clean, part.opening, part.end, &scopes, &BTreeSet::new(),
+                            arm, &[green_run, red_run, tail_run])
+                    {
+                        return None;
+                    }
+                    for (i, name) in other_names.into_iter().enumerate() {
+                        let mut declarations = locals.iter().filter(|local| local.name(&part) == name);
+                        let decl = declarations.next()?;
+                        let type_ = decl.type_(&part);
+                        let word = re(&format!(r"\b{}\b", name.iter().collect::<String>()));
+                        if declarations.next().is_some() || decl.end >= span(capture, 0).0
+                            || (type_ != cs("u16") && (i != 2 || type_ != cs("s16")))
+                            || address_taken(part.body(), name)
+                            || definitions.iter().any(|hit| word.search(group(&context, hit, 0), 0).is_some())
+                        {
+                            return None;
+                        }
+                    }
+
+                    // The second blue decode reads the same sampled color as the
+                    // preceding green. Put them together before the third color.
+                    let (start, stop) = span(capture, 0);
+                    let (first_start, first_end) = span(capture, 1);
+                    let (red_start, red_end) = span(capture, 4);
+                    let (third_start, third_end) = span(capture, 7);
+                    let (blue_start, blue_end) = span(capture, 9);
+                    let reordered = [
+                        &source[first_start..green_write.0], tail, &source[green_write.1..first_end],
+                        &source[blue_start..blue_end],
+                        &source[red_start..red_write.0], green, &source[red_write.1..red_end],
+                        &source[third_start..third_end],
+                    ].concat();
+                    let mut changes = vec![
+                        (start, stop, reordered),
+                        (tail_write.0, tail_write.1, red.to_vec()),
+                    ];
+                    for ((start, stop), replacement) in outputs.into_iter().zip([tail, green, red]) {
+                        changes.push((start, stop, replacement.to_vec()));
+                    }
+                    Some((cs(ROTATE_RG), edit(source, &changes)))
+                };
+                if let Some(proposal) = rotate() {
+                    paired_rotations.push(proposal);
+                    if paired_rotations.len() == 8 { break; }
+                }
+            }
+        }
         for blue in &blue_stores {
             let cursor = group(clean, blue, 1);
             if !cursors.contains(&cursor.iter().collect::<String>()) {
@@ -285,6 +382,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     proposals.extend(blue_proposals);
     rotations.truncate(8);
     proposals.extend(rotations);
+    proposals.extend(paired_rotations);
     proposals
 }
 
@@ -313,6 +411,79 @@ typedef unsigned int u32;
 typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Vertex;
 extern Vertex *out;
 "#;
+
+    const RG_WITH_SPLIT_BLUE: &str = r#"void draw(void) {
+u16 green;
+u16 red;
+u16 tail;
+u16 second;
+u16 third;
+u16 secondBlue;
+s16 thirdGreen;
+switch (mode) {
+case 0:
+{
+if (flags != 0x60) {
+second = sample2;
+third = sample3;
+green = (u16) ((u32) (second & 0x7E0) >> 3);
+red = ((u32) (third & 0xF800) >> 8);
+thirdGreen = (u16) ((u32) (third & 0x7E0) >> 3);
+secondBlue = (second & 0x1F) * 8;
+tail = (u16) ((u32) (sample4 & 0x7E0) >> 3);
+out->rg = (s16) (green + ((s32) (otherRed << 0x10) >> 8));
+observe(secondBlue);
+out++;
+out->rg = (s16) (((u16)thirdGreen) + ((s32) (red << 0x10) >> 8));
+out++;
+out->rg = (s16) (tail + ((s32) (fourthRed << 0x10) >> 8));
+out++;
+}
+}
+break;
+}
+}
+"#;
+
+    #[test]
+    fn rotates_rg_lanes_and_restores_the_split_blue_decode_order() {
+        let before = concat!(
+            "green = (u16) ((u32) (second & 0x7E0) >> 3);\n",
+            "red = ((u32) (third & 0xF800) >> 8);\n",
+            "thirdGreen = (u16) ((u32) (third & 0x7E0) >> 3);\n",
+            "secondBlue = (second & 0x1F) * 8;\n"
+        );
+        let after = concat!(
+            "tail = (u16) ((u32) (second & 0x7E0) >> 3);\n",
+            "secondBlue = (second & 0x1F) * 8;\n",
+            "green = ((u32) (third & 0xF800) >> 8);\n",
+            "thirdGreen = (u16) ((u32) (third & 0x7E0) >> 3);\n"
+        );
+        let expected = RG_WITH_SPLIT_BLUE
+            .replace(before, after)
+            .replace("tail = (u16) ((u32) (sample4", "red = (u16) ((u32) (sample4")
+            .replace("(green + ((s32) (otherRed", "(tail + ((s32) (otherRed")
+            .replace("((s32) (red << 0x10)", "((s32) (green << 0x10)")
+            .replace("(tail + ((s32) (fourthRed", "(red + ((s32) (fourthRed");
+        let rotations: Vec<_> = variants(&cs(RG_WITH_SPLIT_BLUE), &cs("draw"), &cs(HEADER))
+            .into_iter().filter(|(family, _)| *family == cs(ROTATE_RG)).collect();
+        assert_eq!(rotations, [(cs(ROTATE_RG), cs(&expected))]);
+    }
+
+    #[test]
+    fn rejects_unproven_color_moves() {
+        for source in [
+            RG_WITH_SPLIT_BLUE.replace("secondBlue = (second", "secondBlue = (third"),
+            RG_WITH_SPLIT_BLUE.replace("secondBlue = (second", "thirdGreen = (second"),
+            RG_WITH_SPLIT_BLUE.replace("red = ((u32)", "sample();\nred = ((u32)"),
+            RG_WITH_SPLIT_BLUE.replace("observe(secondBlue);", "observe(secondBlue);\nobserve(tail);"),
+            RG_WITH_SPLIT_BLUE.replace("second = sample2;", "escape(&second);\nsecond = sample2;"),
+            RG_WITH_SPLIT_BLUE.replace("out++;\nout->rg", "out++;\nout++;\nout->rg"),
+        ] {
+            assert!(!variants(&cs(&source), &cs("draw"), &cs(HEADER)).iter()
+                .any(|(family, _)| *family == cs(ROTATE_RG)));
+        }
+    }
 
     fn arm(index: usize) -> String {
         format!(
