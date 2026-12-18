@@ -100,7 +100,8 @@ fn locals(clean: &str, opening: usize, end: usize) -> Vec<Local> {
         let words: Vec<&str> = decl.split_whitespace().collect();
         let skip = usize::from(words.first() == Some(&"register"));
         let simple = words.len() >= skip + 2 && words.iter().all(|w| ident(w));
-        if ["return", "goto", "break", "continue"].contains(&words[0]) {
+        // (`;` alone, an empty statement, has no words: the declarations end there too; indexing it panicked)
+        if words.is_empty() || ["return", "goto", "break", "continue"].contains(&words[0]) {
             break;
         }
         if simple {
@@ -513,6 +514,14 @@ u8 func_8003F300(s8 (*arg0)[4], u8 arg1, u8 arg2, u8 arg3, u8 arg4)
             .into_iter()
             .map(|(f, c)| (f.into_iter().collect(), c.into_iter().collect()))
             .collect()
+    }
+
+    #[test]
+    fn an_empty_statement_after_the_locals_is_not_a_panic() {
+        // An error report: `;` alone among the declarations indexed an empty word list.
+        let source = SOURCE.replace("  register s32 temp_s6;\n", "  register s32 temp_s6;\n  ;\n");
+        let _ = children(&source, "");
+        let _ = children("void func_8003F300(void)\n{\n  ;\n}\n", "");
     }
 
     #[test]
