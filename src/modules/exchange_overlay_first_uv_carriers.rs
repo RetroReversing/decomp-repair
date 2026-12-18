@@ -2,7 +2,7 @@
 use super::c_scan::enclosing_block;
 use super::case_temporary_repairs::depth_at;
 use super::integer_abi::scalar;
-use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
+use super::integer_repair_support::{address_taken, edit, locals_for, view, Decl, IDENT};
 use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
 use super::paired_case_shade_lifetimes::arms;
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
@@ -18,10 +18,11 @@ type Text = Vec<char>;
 const FAMILY: &str = "exchange_overlay_first_uv_carriers";
 const SHARED: &str = "exchange_overlay_shared_uv_carriers";
 const LATER_S: &str = "exchange_overlay_later_s_carriers";
+const LATER_T: &str = "exchange_overlay_later_t_carriers";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SHARED, LATER_S],
+    families: &[FAMILY, SHARED, LATER_S, LATER_T],
     needs: &["source", "name", "header"],
     order: 111,
     lanes: &["beam", "local"],
@@ -88,7 +89,7 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
     let locals = locals_for(&part);
     let gate = re_m(&format!(r"^[ \t]*if \({IDENT} != 0x60\) (\{{)"));
     let load = re_m(&format!(
-        r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([013])\) \* 0x10;"
+        r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([0135])\) \* 0x10;"
     ));
     let store = re_m(&format!(
         concat!(
@@ -107,6 +108,36 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
         ),
         i = IDENT,
     ));
+    // A different switch arm can shadow an outer coordinate without affecting
+    // the two overlay reads. Resolve the outer declaration, then check those
+    // shadows and all of the outer lifetime boundaries below.
+    let outer_declaration = re_m(&format!(r"^[ \t]*((?:s|u)(?:16|32))[ \t]+({IDENT});"));
+    let outer: Vec<_> = finditer(&outer_declaration, clean, part.opening + 1, part.end)
+        .into_iter()
+        .filter(|hit| depth_at(clean, part.opening + 1, span(hit, 0).0) == 0)
+        .map(|hit| Decl {
+            start: span(&hit, 0).0,
+            end: span(&hit, 0).1,
+            type_span: span(&hit, 1),
+            name_span: span(&hit, 2),
+        })
+        .collect();
+    let later_t_stores = re_m(&format!(
+        concat!(
+            r"^[ \t]*({i})->t = ({i});\r?\n",
+            r"(?:(?![ \t]*\1(?:\+\+;|->t = ))[^\r\n]+\r?\n){{0,16}}",
+            r"[ \t]*\1\+\+;\r?\n",
+            r"(?:(?![ \t]*\1(?:\+\+;|->t = ))[^\r\n]+\r?\n){{0,16}}",
+            r"[ \t]*\1->t = \(s16\)[ \t]*({i});"
+        ),
+        i = IDENT,
+    ));
+    let wider_types = [("s16", 16, true), ("u16", 16, false), ("s32", 32, true), ("u32", 32, false)];
+    let safe_wide = |declaration: &[char]| wider_types.iter().any(|&(ty, width, signed)| {
+        declaration == cs(ty) && scalar(&cs(ty), &context, Some(&cs("mips")), &[]) == Some((width, signed))
+    });
+    let volatile_wide = re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u16|s32|u32)\s*;")
+        .search(&context, 0).is_some();
     let mut regions = BTreeSet::new();
     for opening in finditer(&gate, clean, part.opening, part.end) {
         let from = span(&opening, 1).0;
@@ -134,6 +165,7 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
         }
     }
     let mut proposals = Vec::new();
+    let mut later_t = Vec::new();
     for (base_draw, from, end, arm) in regions {
         let loads = finditer(&load, clean, from, end);
         let at = |byte| {
@@ -141,8 +173,16 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
             let first = matches.next()?;
             matches.next().is_none().then_some(first)
         };
-        for (first_byte, second_byte, output) in [('0', '1', &store), ('1', '3', &consecutive_t)] {
-            if base_draw && first_byte != '1' {
+        for (first_byte, second_byte, output) in [
+            ('0', '1', &store),
+            ('1', '3', &consecutive_t),
+            ('3', '5', &later_t_stores),
+        ] {
+            let later = first_byte == '3';
+            if (base_draw && first_byte != '1')
+                || (later && (volatile_wide || later_t.len() == 6))
+                || (!later && proposals.len() == 6)
+            {
                 continue;
             }
             let Some((first, second)) = at(first_byte).zip(at(second_byte)) else {
@@ -154,10 +194,11 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
             if first_name == second_name || buffer != group(clean, second, 2) {
                 continue;
             }
-            let Some((first_decl, second_decl)) = locals
+            let candidates = if later { &outer } else { &locals };
+            let Some((first_decl, second_decl)) = candidates
                 .iter()
                 .find(|d| d.name(&part) == first_name)
-                .zip(locals.iter().find(|d| d.name(&part) == second_name))
+                .zip(candidates.iter().find(|d| d.name(&part) == second_name))
             else {
                 continue;
             };
@@ -165,8 +206,12 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
                 == Some(from as isize);
             let first_shared =
                 depth_at(clean, part.opening + 1, first_decl.start) == 0 && first_decl.end < arm.2;
-            if first_decl.type_(&part) != cs("s16")
-                || second_decl.type_(&part) != cs("s16")
+            let types_fit = if later {
+                first_shared && safe_wide(first_decl.type_(&part)) && safe_wide(second_decl.type_(&part))
+            } else {
+                first_decl.type_(&part) == cs("s16") && second_decl.type_(&part) == cs("s16")
+            };
+            if !types_fit
                 || (!first_local && !first_shared)
                 || (first_byte == '1' && !first_shared)
                 || depth_at(clean, part.opening + 1, second_decl.start) != 0
@@ -217,7 +262,12 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
             else {
                 continue;
             };
+            let shadowed_here = later && [first_name, second_name].into_iter().any(|name| {
+                address_taken(part.body(), name)
+                    || declarations(name).search(&clean[arm.0..arm.1], 0).is_some()
+            });
             if blocked
+                || shadowed_here
                 || first_run.1 != end
                 || second_run.1 != end
                 || (first_local && first_word.find_all(part.body()).len() != 3)
@@ -296,15 +346,19 @@ fn first_variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text,
                         .map(|(a, b)| (a, b, first_name.to_vec())),
                 )
                 .collect();
-            proposals.push((
-                cs(if first_shared { SHARED } else { FAMILY }),
-                edit(source, &changes),
-            ));
-            if proposals.len() == 6 {
-                return proposals;
+            if later {
+                // Both source bytes expand to at most 4080, so either integer carrier
+                // holds the same value before the signed-halfword output.
+                later_t.push((cs(LATER_T), edit(source, &changes)));
+            } else {
+                proposals.push((
+                    cs(if first_shared { SHARED } else { FAMILY }),
+                    edit(source, &changes),
+                ));
             }
         }
     }
+    proposals.extend(later_t);
     proposals
 }
 
@@ -522,6 +576,64 @@ break;
 }
 }
 "#;
+
+    const LATER_T_QUAD: &str = r#"#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
+void draw(void) {
+s16 firstS;
+s32 secondT;
+u16 thirdT;
+switch (mode) {
+case 0:
+{
+if (flags != 0x60) {
+firstS = M2C_FIELD(texture, u8 *, 0) * 0x10;
+secondT = M2C_FIELD(texture, u8 *, 3) * 0x10;
+thirdT = M2C_FIELD(texture, u8 *, 5) * 0x10;
+*(s16 *)((u8 *)out + 8) = firstS;
+out++;
+out->t = secondT;
+out++;
+out->t = (s16) thirdT;
+out++;
+}
+}
+break;
+case 1:
+{
+secondT = 32;
+observe(secondT);
+}
+break;
+}
+}
+"#;
+
+    #[test]
+    fn exchanges_bounded_later_t_coordinates_of_different_widths() {
+        let expected = LATER_T_QUAD
+            .replace("secondT = M2C_FIELD(texture, u8 *, 3)", "thirdT = M2C_FIELD(texture, u8 *, 3)")
+            .replace("thirdT = M2C_FIELD(texture, u8 *, 5)", "secondT = M2C_FIELD(texture, u8 *, 5)")
+            .replace("out->t = secondT;", "out->t = thirdT;")
+            .replace("out->t = (s16) thirdT;", "out->t = (s16) secondT;");
+        assert_eq!(variants(&cs(LATER_T_QUAD), &cs("draw"), &cs(HEADER)), [(cs(LATER_T), cs(&expected))]);
+        let independent = |text: &str| text.replace("case 1:\n{\n", "case 1:\n{\nu16 secondT;\n");
+        assert_eq!(
+            variants(&cs(&independent(LATER_T_QUAD)), &cs("draw"), &cs(HEADER)),
+            [(cs(LATER_T), cs(&independent(&expected)))],
+        );
+    }
+
+    #[test]
+    fn refuses_an_extra_read_or_volatile_later_t() {
+        for source in [
+            LATER_T_QUAD.replace("out->t = secondT;", "observe(secondT);\nout->t = secondT;"),
+            LATER_T_QUAD.replace("u16 thirdT;", "volatile u16 thirdT;"),
+            LATER_T_QUAD.replace("out->t = (s16) thirdT;", "out->t = thirdT;"),
+            LATER_T_QUAD.replace("case 0:\n{\n", "case 0:\n{\nu16 secondT;\n"),
+        ] {
+            assert!(!variants(&cs(&source), &cs("draw"), &cs(HEADER)).iter().any(|(family, _)| *family == cs(LATER_T)));
+        }
+    }
 
     #[test]
     fn exchanges_complete_second_and_third_s_carriers() {
