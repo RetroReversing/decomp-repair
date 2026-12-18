@@ -6,9 +6,10 @@ use super::integer_repair_support::{
     address_taken, edit, macro_argument_mentions, view, View, IDENT,
 };
 use super::loaded_byte_repairs::declarators;
+use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
 use super::paired_case_shade_lifetimes::arms;
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
-use super::reuse_disjoint_color_scalar::jumps_stay_in_arm;
+use super::reuse_disjoint_color_scalar::{initialized_region, jumps_stay_in_arm};
 use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeSet;
@@ -26,7 +27,13 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     sdk: false,
 };
 
-fn plain_local(part: &View, name: &[char], types: &str, first: usize, last: usize) -> bool {
+fn plain_local(
+    part: &View,
+    name: &[char],
+    types: &str,
+    first: usize,
+    last: usize,
+) -> Option<usize> {
     let spelling: String = name.iter().collect();
     let declaration = re_m(&format!(r"^[ \t]*(?:{types})[ \t]+({spelling});\r?$"));
     let sites: Vec<_> = finditer(&declaration, &part.clean, part.opening + 1, first)
@@ -39,17 +46,20 @@ fn plain_local(part: &View, name: &[char], types: &str, first: usize, last: usiz
                 .is_some_and(|end| last < end)
         })
         .collect();
-    let [site] = &sites[..] else { return false };
+    let [site] = &sites[..] else { return None };
     let binding = span(site, 1).0 - part.opening - 1;
-    declarators(part.body(), name).into_iter().all(|other| {
-        let at = other + part.opening + 1;
-        other == binding
-            || at > last
-            || enclosing_block(&part.clean, at as isize, part.opening as isize)
-                .and_then(|begin| usize::try_from(begin).ok())
-                .and_then(|begin| close(&part.clean, begin, '{', '}'))
-                .is_some_and(|end| end <= first)
-    })
+    declarators(part.body(), name)
+        .into_iter()
+        .all(|other| {
+            let at = other + part.opening + 1;
+            other == binding
+                || at > last
+                || enclosing_block(&part.clean, at as isize, part.opening as isize)
+                    .and_then(|begin| usize::try_from(begin).ok())
+                    .and_then(|begin| close(&part.clean, begin, '{', '}'))
+                    .is_some_and(|end| end <= first)
+        })
+        .then_some(binding + part.opening + 1)
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -126,7 +136,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     || raw == high
                     || raw == low
                     || ![high, low, raw].into_iter().all(local_value)
-                    || !plain_local(&part, raw, "u16", first, second)
+                    || plain_local(&part, raw, "u16", first, second).is_none()
                 {
                     continue;
                 }
@@ -143,29 +153,52 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     let stores = finditer(&publication, clean, second, b);
                     let [store] = &stores[..] else { continue };
                     let last = span(store, 0).1;
-                    let region = (first, last);
+                    let arm = (a, b, switch);
+                    let Some(region) = initialized_region(clean, arm, span(&pair, 1).0, last)
+                    else {
+                        continue;
+                    };
                     let same_live_range = |value: &[char], def, consume| {
-                        finditer(&mention(value), clean, a, b)
+                        let spelling: String = value.iter().collect();
+                        let word = mention(value);
+                        let declarations = re(&format!(
+                            r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{spelling}\b[ \t]*(?=[,;=)\[])"
+                        ));
+                        finditer(&word, clean, a, b)
                             .iter()
                             .map(|m| span(m, 0))
                             .eq([def, consume])
                             && plain_local(&part, value, "s16|u16|s32|u32", first, last)
+                                .is_some_and(|outer| {
+                                    independent_arms(
+                                        &part,
+                                        &ranges,
+                                        value,
+                                        outer,
+                                        &word,
+                                        &declarations,
+                                    )
+                                })
+                            && arm_flow(&clean[a..b], value).is_some_and(|(flow, offset)| {
+                                confines_live_range(
+                                    &flow,
+                                    value,
+                                    offset + first - a,
+                                    offset + last - a,
+                                )
+                            })
                     };
                     // The source word is an unsigned halfword, so both scaled
                     // bytes fit every admitted carrier without narrowing.
                     if !same_live_range(high, span(&pair, 1), span(store, 1))
                         || !same_live_range(low, span(&pair, 3), span(store, 2))
-                        || !enclosing_block(clean, first as isize, a as isize)
-                            .and_then(|open| usize::try_from(open).ok())
-                            .and_then(|open| close(clean, open, '{', '}'))
-                            .is_some_and(|finish| last < finish)
                         || !jumps_stay_in_arm(
                             clean,
                             part.opening,
                             part.end,
                             &scopes,
                             &BTreeSet::new(),
-                            (a, b, switch),
+                            arm,
                             &[region],
                         )
                     {
@@ -251,6 +284,8 @@ break;
         for bad in [
             SOURCE.replace("u16 packed;", "s16 packed;"),
             SOURCE.replace("u16 vertical;", "u8 vertical;"),
+            SOURCE.replace("out->s = (s16) horizontal;", "out->s = (s16) vertical;"),
+            SOURCE.replace("\n}\n}\n", "\n}\nuse(vertical);\n}\n"),
             SOURCE.replace(
                 "out->t = (s16) vertical;",
                 "out->t = (s16) vertical;\nuse(&horizontal);",
