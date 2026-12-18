@@ -1193,6 +1193,27 @@ fn exchange_bounded_carriers(
         .filter(|call| !macro_mentions(group(clean, call, 1)))
         .map(|call| span(&call, 2))
         .collect();
+    // The earlier S value may be passed by value to the paired texture
+    // store helper. Check its full definition before recognizing arguments.
+    let texture_helper_definition = re(concat!(
+        r"\bstatic\s+__inline__\s+void\s+writeTriangleUv\(s16 \*sOut, s16 \*tOut, s16 s, s16 t\)\s*\{\s*",
+        r"\*sOut = s;\s*\*tOut = t;\s*\}",
+    ));
+    let mut texture_helper_arguments = Vec::new();
+    if !["writeTriangleUv", "s16", "sOut", "tOut", "s", "t"].iter()
+        .any(|name| macro_mentions(&cs(name)))
+        && texture_helper_definition.find_all(&clean[..start]).len() == 1
+    {
+        let texture_pair_call = re_m(&format!(
+            r"^[ \t]*writeTriangleUv\(&({id})->s, &\1->t, ({id}), ({id})\);\r?$",
+            id = IDENT,
+        ));
+        texture_helper_arguments.extend(
+            finditer(&texture_pair_call, clean, start, end).iter()
+                .filter(|call| (1..=3).all(|slot| !macro_mentions(group(clean, call, slot))))
+                .map(|call| span(call, 2))
+        );
+    }
     let local_decls = finditer(&local, clean, start, end);
     let payload_calls = finditer(&addressed_payload, clean, start, end);
     let cast_payload_calls = finditer(&cast_payload, clean, start, end);
@@ -1226,7 +1247,7 @@ fn exchange_bounded_carriers(
         }
         if allow_tail_coordinate {
             // Parenthesized or plain value uses can resemble complex declarators.
-            for &(lo, hi) in &coordinate_arguments {
+            for &(lo, hi) in coordinate_arguments.iter().chain(&texture_helper_arguments) {
                 if &clean[lo..hi] == name {
                     declaration_scan[lo - start - 1..hi - start - 1].fill(' ');
                 }
@@ -1341,11 +1362,12 @@ fn exchange_bounded_carriers(
         EarlierGreenLowTexture,
         EarlierScalarTexture,
         EarlierMemberTexture,
+        EarlierHelperTexture,
         EarlierFogRedTexture,
         EarlierWideFogRedTexture,
     }
     use StoreOrder::{
-        BlueFirst, BluePayload, EarlierFogRedTexture, EarlierGreenLowTexture, EarlierMemberTexture,
+        BlueFirst, BluePayload, EarlierFogRedTexture, EarlierGreenLowTexture, EarlierHelperTexture, EarlierMemberTexture,
         EarlierScalarTexture, EarlierWideFogRedTexture,
         GreenLowTexture, WrappedBlueAfterGreen, PackedRedGreen, PrimaryFirst, ScalarTextureFirst, TextureFirst,
     };
@@ -1426,6 +1448,7 @@ fn exchange_bounded_carriers(
         (GREEN_TEXTURE, &green_decode, &texture_t, EarlierGreenLowTexture),
         (GREEN_TEXTURE, &green_decode, &texture_s_earlier, EarlierScalarTexture),
         (GREEN_TEXTURE, &green_decode, &texture_s_earlier, EarlierMemberTexture),
+        (GREEN_TEXTURE, &green_decode, &texture_s_earlier, EarlierHelperTexture),
         (RED_TEXTURE, &fog_red_decode, &texture_t, EarlierFogRedTexture),
         (RED_TEXTURE, &scalar_red_decode, &texture_s_earlier, EarlierWideFogRedTexture),
     ] {
@@ -1437,7 +1460,12 @@ fn exchange_bounded_carriers(
         let green_low_texture = matches!(order, GreenLowTexture | EarlierGreenLowTexture);
         let wide_fog_red = matches!(order, EarlierWideFogRedTexture);
         let fog_red = wide_fog_red || matches!(order, EarlierFogRedTexture);
-        let earlier_texture = fog_red || matches!(order, EarlierGreenLowTexture | EarlierScalarTexture | EarlierMemberTexture);
+        let helper_texture = matches!(order, EarlierHelperTexture);
+        let earlier_texture = fog_red || helper_texture
+            || matches!(order, EarlierGreenLowTexture | EarlierScalarTexture | EarlierMemberTexture);
+        if helper_texture && texture_helper_arguments.is_empty() {
+            continue;
+        }
         let scalar_texture = wide_fog_red || matches!(order, ScalarTextureFirst | EarlierScalarTexture);
         let texture_first = !wide_fog_red && (earlier_texture || scalar_texture || matches!(order, TextureFirst));
         let high_texture_byte = wide_fog_red || (family == GREEN_TEXTURE && !green_low_texture) || blue_payload;
@@ -1534,7 +1562,7 @@ fn exchange_bounded_carriers(
             }
             let Some(shade_region) = initialized_region(clean, arm, shade_write.0, shade_uses[1].0)
             else { continue };
-            let shade_life = if fog_red || wrapped_blue {
+            let shade_life = if fog_red || wrapped_blue || helper_texture {
                 scalar_flow_lifetime(arm, shade, shade_decl, shade_region)
             } else {
                 private_lifetime(clean, start, end, arms, arm, shade, shade_decl, &shade_uses)
@@ -1586,12 +1614,17 @@ fn exchange_bounded_carriers(
                 };
                 let value_arguments: &[Span] = if blue_first {
                     &green_arguments
+                } else if helper_texture {
+                    &texture_helper_arguments
                 } else if high_texture_byte && !earlier_texture && !scalar_texture {
                     &coordinate_arguments
                 } else {
                     &[]
                 };
                 let Some(peer_uses) = reads(peer, arm, peer_write, &read, value_arguments) else { continue };
+                if helper_texture && !texture_helper_arguments.contains(&peer_uses[1]) {
+                    continue;
+                }
                 if (peer_uses[1].0 < shade_uses[1].0) != texture_first {
                     continue;
                 }
@@ -1613,7 +1646,7 @@ fn exchange_bounded_carriers(
                 }
                 let Some(peer_region) = initialized_region(clean, arm, peer_write.0, peer_uses[1].0)
                 else { continue };
-                let peer_life = if fog_red || wrapped_blue {
+                let peer_life = if fog_red || wrapped_blue || helper_texture {
                     scalar_flow_lifetime(arm, peer, peer_decl, peer_region)
                 } else {
                     private_lifetime(clean, start, end, arms, arm, peer, peer_decl, &peer_uses)
@@ -3381,6 +3414,24 @@ out++;"),
         let expected_member = expected.replace("*(s16 *)((u8 *)out + 8)", "out->s");
         assert_eq!(proposals(&member), vec![cs(&expected_member)]);
         assert!(proposals(&member.replace("out->s = (s16) coordinate;", "out->t = (s16) coordinate;")).is_empty());
+        let helper = concat!(
+            "static __inline__ void writeTriangleUv(s16 *sOut, s16 *tOut, s16 s, s16 t) {\n",
+            "    *sOut = s;\n    *tOut = t;\n}\n",
+        );
+        let call = "writeTriangleUv(&out->s, &out->t, coordinate, texture);";
+        let addressed = format!("{helper}{}", member.replace("out->s = (s16) coordinate;", call));
+        let expected_addressed = format!("{helper}{}",
+            expected_member.replace("out->s = (s16) green;", &call.replace("coordinate", "green")));
+        assert_eq!(proposals(&addressed), vec![cs(&expected_addressed)]);
+        for changed in [
+            addressed.replace("*sOut = s;", "*sOut = t;"),
+            addressed.replace("&out->t", "&other->t"),
+            addressed.replace("coordinate, texture", "texture, coordinate"),
+            addressed.replace("void draw", "#define writeTriangleUv(a,b,c,d) observe(&c)\nvoid draw"),
+        ] {
+            assert!(proposals(&changed).is_empty(), "{changed}");
+        }
+
         for changed in [
             input.replace("u16 texture;", "s16 texture;"),
             input.replace("(u8 *)out + 8", "(u8 *)out + 10"),
