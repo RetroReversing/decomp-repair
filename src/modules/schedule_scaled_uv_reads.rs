@@ -11,11 +11,12 @@ type Text = Vec<char>;
 const FAMILY: &str = "schedule_scaled_uv_reads";
 const PAIRED_BASE: &str = "schedule_paired_base_uv_reads";
 const SINGLE_BASE: &str = "schedule_single_base_uv_reads";
+const BASE_TAIL: &str = "schedule_base_uv_tail_reads";
 const MACRO_BODY: &str = "(expr,type_ptr,offset)(*(type_ptr)((s8*)(expr)+(offset)))";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, PAIRED_BASE, SINGLE_BASE],
+    families: &[FAMILY, PAIRED_BASE, SINGLE_BASE, BASE_TAIL],
     needs: &["source", "name", "header"],
     order: 105,
     lanes: &["draft", "beam", "local"],
@@ -147,6 +148,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let blocks = super::local_web_split::blocks_of(&part.clean, part.opening, part.end);
     let mut result = Vec::new();
     let mut paired: BTreeMap<Text, Vec<_>> = BTreeMap::new();
+    let mut base_tails = Vec::new();
     let has_directives = re_m(r"^[ 	]*#").search(part.body(), 0).is_some();
     for window in reads.windows(8) {
         let (start, _) = span(&window[0], 0);
@@ -188,8 +190,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if offsets.len() != 8 || offsets[..2] != [0, 1] || offsets[6..] != [6, 7] {
             continue;
         }
+        let displaced_middle = offsets == [0, 1, 4, 2, 3, 5, 6, 7];
+        let sequential = offsets == [0, 1, 2, 3, 4, 5, 6, 7];
         if !has_directives
-            && offsets == [0, 1, 4, 2, 3, 5, 6, 7]
+            && (displaced_middle || sequential)
             && ordinary_global_texture(&part, &context, base)
         {
             let names = destinations.iter().map(|dest| dest.iter().collect::<String>())
@@ -198,12 +202,19 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             if tokens.search(&context, 0).is_none()
                 && !macro_argument_mentions(&context, part.body(), &tokens)
             {
-                let replacement = [0, 1, 2, 4, 3, 5, 6, 7]
-                    .iter()
-                    .flat_map(|i| lines[i].iter().copied())
-                    .collect();
-                paired.entry(source[start..stop].to_vec()).or_default()
-                    .push((start, stop, replacement));
+                if displaced_middle {
+                    let replacement = [0, 1, 2, 4, 3, 5, 6, 7]
+                        .iter()
+                        .flat_map(|i| lines[i].iter().copied())
+                        .collect();
+                    paired.entry(source[start..stop].to_vec()).or_default()
+                        .push((start, stop, replacement));
+                } else if base_tails.len() < 4 {
+                    let (first, _) = span(&window[5], 0);
+                    let (_, last) = span(&window[6], 0);
+                    let replacement = [lines[&6], lines[&5]].concat();
+                    base_tails.push((cs(BASE_TAIL), edit(source, &[(first, last, replacement)])));
+                }
             }
         }
         // Keep the first two reads and the last pair in place. Try both
@@ -230,6 +241,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     for sites in paired.values().filter(|sites| sites.len() == 1).take(4) {
         result.push((cs(SINGLE_BASE), edit(source, sites)));
     }
+    result.extend(base_tails);
     result
 }
 
@@ -343,6 +355,42 @@ mod tests {
             source.replace("draw(void)", "draw(void *tex)"),
             source.replace("    s16 s2;", "    volatile s16 s2;"),
             source.replace("    s16 s2;", "    s16 s2;\n    escape(&s2);"),
+        ] {
+            assert!(select(&invalid).is_empty(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn exchanges_adjacent_tail_coordinates_in_a_sequential_base_run() {
+        let middle = concat!(
+            "    s2 = M2C_FIELD(tex, u8 *, 4) * 0x10;\n",
+            "    s1 = M2C_FIELD(tex, u8 *, 2) * 0x10;\n",
+            "    t1 = M2C_FIELD(tex, u8 *, 3) * 0x10;\n",
+        );
+        let sequential = concat!(
+            "    s1 = M2C_FIELD(tex, u8 *, 2) * 0x10;\n",
+            "    t1 = M2C_FIELD(tex, u8 *, 3) * 0x10;\n",
+            "    s2 = M2C_FIELD(tex, u8 *, 4) * 0x10;\n",
+        );
+        let source = SOURCE
+            .replace("void draw(u8 *tex)", "extern void *tex;\nvoid draw(void)")
+            .replace(middle, sequential);
+        let first = "    t2 = M2C_FIELD(tex, u8 *, 5) * 0x10;\n";
+        let second = "    s3 = M2C_FIELD(tex, u8 *, 6) * 0x10;\n";
+        let select = |input: &str| {
+            variants(&cs(input), &cs("draw"), &cs(HEADER))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(BASE_TAIL))
+                .collect::<Vec<_>>()
+        };
+        let expected = source.replace(&format!("{first}{second}"), &format!("{second}{first}"));
+        assert_eq!(select(&source), [(cs(BASE_TAIL), cs(&expected))]);
+        for invalid in [
+            source.replace("extern void *tex;", "extern void *volatile tex;"),
+            source.replace(first, &format!("{first}    tex = other;\n")),
+            source.replace("draw(void)", "draw(void *tex)"),
+            source.replace("    s16 s3;", "    volatile s16 s3;"),
+            source.replace("    s16 s3;", "    s16 s3;\n    escape(&s3);"),
         ] {
             assert!(select(&invalid).is_empty(), "{invalid}");
         }
