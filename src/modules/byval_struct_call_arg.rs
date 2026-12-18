@@ -1,5 +1,6 @@
-//! Pack 2..=4 consecutive 4-byte word loads passed to a callee (either staged
-//! through a local `s32 tmp[N]` array or loaded inline in the argument list)
+//! Pack 2..=4 consecutive 4-byte word loads passed to a callee (staged through
+//! a local `s32 tmp[N]` array, loaded inline in the argument list, or unpacked
+//! as `dst.f[0], ..., dst.f[k-1]` from a local struct / staged struct copy)
 //! into a by-value struct argument, updating the callee's file-scope prototype
 //! when present.
 //!
@@ -474,6 +475,186 @@ fn inline_args_variants(
     results
 }
 
+/// Parse `<var>.<field>[<idx>]` (stripping outer parens/whitespace).
+/// Returns `(field_name, index)`.
+fn parse_struct_array_field(expr: &str, var: &str) -> Option<(String, usize)> {
+    let s = strip_outer_parens(expr);
+    let pat = re(&format!(r"^{var}\.({IDENT})\s*\[\s*(\d+)\s*\]$"));
+    let chars = cs(s);
+    let m = pat.search(&chars, 0)?;
+    let field = to_string(group(&chars, &m, 1));
+    let idx: usize = to_string(group(&chars, &m, 2)).parse().ok()?;
+    Some((field, idx))
+}
+
+fn is_primitive_or_keyword_type(ty: &str) -> bool {
+    matches!(
+        ty,
+        "void"
+            | "s8"
+            | "u8"
+            | "s16"
+            | "u16"
+            | "s32"
+            | "u32"
+            | "s64"
+            | "u64"
+            | "f32"
+            | "f64"
+            | "int"
+            | "char"
+            | "short"
+            | "long"
+            | "float"
+            | "double"
+            | "unsigned"
+            | "signed"
+            | "return"
+            | "goto"
+            | "typedef"
+            | "extern"
+            | "static"
+            | "register"
+            | "volatile"
+            | "const"
+    )
+}
+
+/// Pattern 3: local struct variable `T dst;` (optionally staged via `dst = src;`)
+/// whose first `2..=4` array-field words `dst.f[0], ..., dst.f[k-1]` are passed as
+/// consecutive arguments to a callee. Rewrites the call to pass `src` (removing
+/// the staging local and assignment) or `dst` directly by value, and updates the
+/// callee's file-scope prototype with `T`.
+fn staged_struct_copy_variants(
+    source: &[char],
+    clean: &[char],
+    opening: usize,
+    end: usize,
+    def_start: usize,
+) -> Vec<Vec<Edit>> {
+    let mut results = Vec::new();
+    let decl_pat = re_m(&format!(
+        r"^[ \t]*((?:struct[ \t]+)?{IDENT})[ \t]+({IDENT})[ \t]*;[ \t]*\r?\n"
+    ));
+    let call_pat = re(&format!(r"\b({IDENT})\s*\("));
+
+    for dm in finditer(&decl_pat, clean, opening + 1, end) {
+        let (d0, d1) = span(&dm, 0);
+        if clean[d0..d1] != source[d0..d1] {
+            continue;
+        }
+        let ty = to_string(group(clean, &dm, 1));
+        if is_primitive_or_keyword_type(ty.trim()) {
+            continue;
+        }
+        let var = to_string(group(clean, &dm, 2));
+
+        let assign_pat = re_m(&format!(
+            r"^[ \t]*{var}[ \t]*=[ \t]*([^;\n]+);[ \t]*\r?\n"
+        ));
+        let mut assigns: Vec<(usize, usize, String)> = Vec::new();
+        for am in finditer(&assign_pat, clean, d1, end) {
+            let (a0, a1) = span(&am, 0);
+            if clean[a0..a1] != source[a0..a1] {
+                continue;
+            }
+            let rhs = to_string(group(clean, &am, 1)).trim().to_string();
+            if !rhs.is_empty() {
+                assigns.push((a0, a1, rhs));
+            }
+        }
+
+        let total_occ = re(&format!(r"\b{var}\b"))
+            .find_all(&clean[opening..end])
+            .len();
+
+        for cm in finditer(&call_pat, clean, d1, end) {
+            let (c0, c1) = span(&cm, 0);
+            let callee = to_string(group(clean, &cm, 1));
+            if matches!(callee.as_str(), "if" | "while" | "for" | "switch" | "return") {
+                continue;
+            }
+            let lparen = c1 - 1;
+            let Some(rparen) = find_matching_paren(clean, lparen, end) else {
+                continue;
+            };
+            let args = split_top_level(clean, lparen, rparen);
+            if args.len() < 2 {
+                continue;
+            }
+            let parsed: Vec<Option<(String, usize)>> = args
+                .iter()
+                .map(|&(s, e)| parse_struct_array_field(&to_string(&clean[s..e]), &var))
+                .collect();
+
+            let mut i = 0;
+            while i + 1 < parsed.len() {
+                let Some((ref field, idx0)) = parsed[i] else {
+                    i += 1;
+                    continue;
+                };
+                if idx0 != 0 {
+                    i += 1;
+                    continue;
+                }
+                let mut run = 1usize;
+                while i + run < parsed.len() && run < 4 {
+                    if let Some((ref f2, idx2)) = parsed[i + run] {
+                        if f2 == field && idx2 == run {
+                            run += 1;
+                            continue;
+                        }
+                    }
+                    break;
+                }
+                if run >= 2 {
+                    let mut rep_start = args[i].0;
+                    while rep_start < args[i].1
+                        && (clean[rep_start] == ' ' || clean[rep_start] == '\t')
+                    {
+                        rep_start += 1;
+                    }
+                    let rep_end = args[i + run - 1].1;
+                    if clean[rep_start..rep_end] == source[rep_start..rep_end] {
+                        let mut edits: Vec<Edit> = Vec::new();
+                        if let Some((_proto_ls, proto_edit)) = find_callee_proto_edit(
+                            source,
+                            clean,
+                            def_start,
+                            &callee,
+                            args.len(),
+                            i,
+                            run,
+                            &ty,
+                        ) {
+                            edits.push(proto_edit);
+                        }
+
+                        // If `var` is a pure staging copy `var = rhs;` before this call,
+                        // remove both the local declaration and the staging copy, passing `rhs`.
+                        let staged = assigns.len() == 1
+                            && assigns[0].1 <= c0
+                            && total_occ == 1 + 1 + run;
+                        if staged {
+                            let (a0, a1, ref rhs) = assigns[0];
+                            edits.push((d0, d1, vec![]));
+                            edits.push((a0, a1, vec![]));
+                            edits.push((rep_start, rep_end, cs(rhs)));
+                        } else {
+                            edits.push((rep_start, rep_end, cs(&var)));
+                        }
+                        results.push(edits);
+                    }
+                    i += run;
+                } else {
+                    i += 1;
+                }
+            }
+        }
+    }
+    results
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -485,6 +666,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
 
     let mut edit_sets = tmp_array_variants(source, clean, part.opening, part.end, def_start);
     edit_sets.extend(inline_args_variants(source, clean, part.opening, part.end, def_start));
+    edit_sets.extend(staged_struct_copy_variants(source, clean, part.opening, part.end, def_start));
 
     let mut out: Vec<(Text, Text)> = Vec::new();
     let mut seen: HashSet<Text> = HashSet::new();
@@ -566,5 +748,50 @@ void caller(void *arg0) {\n\
         );
         let res = variants(&src, &cs("caller"));
         assert!(res.is_empty());
+    }
+
+    #[test]
+    fn packs_staged_struct_copy_byval_arg() {
+        let src = cs(
+            "typedef struct { s32 f[16]; } Blk;\n\
+s32 func_802208B4(s32, s32, s32, s32);\n\
+void func_80221B2C(s32 arg0)\n\
+{\n\
+    Blk dst;\n\
+    Blk sp48;\n\
+    Blk sp88;\n\
+\n\
+    func_802291F8(&sp48, &sp88);\n\
+    dst = sp48;\n\
+    func_802208B4(dst.f[0], dst.f[1], dst.f[2], dst.f[3]);\n\
+}\n",
+        );
+        let res = variants(&src, &cs("func_80221B2C"));
+        assert_eq!(res.len(), 1);
+        let out = to_string(&res[0].1);
+        assert!(out.contains("s32 func_802208B4(Blk);"));
+        assert!(out.contains("func_802208B4(sp48);"));
+        assert!(!out.contains("Blk dst;"));
+        assert!(!out.contains("dst = sp48;"));
+    }
+
+    #[test]
+    fn packs_direct_struct_array_fields_byval_arg() {
+        let src = cs(
+            "typedef struct { s32 f[16]; } Blk;\n\
+void callee(s32, s32, s32, s32);\n\
+void caller(void)\n\
+{\n\
+    Blk sp48;\n\
+    init(&sp48);\n\
+    callee(sp48.f[0], sp48.f[1], sp48.f[2], sp48.f[3]);\n\
+}\n",
+        );
+        let res = variants(&src, &cs("caller"));
+        assert_eq!(res.len(), 1);
+        let out = to_string(&res[0].1);
+        assert!(out.contains("void callee(Blk);"));
+        assert!(out.contains("Blk sp48;"));
+        assert!(out.contains("callee(sp48);"));
     }
 }
