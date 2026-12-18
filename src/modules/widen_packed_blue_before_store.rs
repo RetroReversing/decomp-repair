@@ -4,6 +4,7 @@ use super::compiler_phase_repairs::fresh;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, rstrip, span, Edit};
+use super::narrow_store_repairs::declared;
 use super::stage_repeated_vertex_depth_stores::independent_payload_scalar;
 use super::vertex_texture_scalar_stores::texture_cursors;
 use super::{cs, RustRepairMeta};
@@ -15,11 +16,12 @@ const HIGH_BYTE: &str = "stage_packed_blue_high_byte";
 const HIGH_BLUE: &str = "thirdOverlayBlueHigh";
 const LOW_BYTE: &str = "stage_packed_overlay_alpha_byte";
 const LOW_ALPHA: &str = "thirdOverlayAlphaLow";
+const BLUE_FIRST: &str = "order_packed_blue_before_alpha";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, HIGH_BYTE, LOW_BYTE, DEFER_BLUE_PACK],
+    families: &[FAMILY, HIGH_BYTE, LOW_BYTE, DEFER_BLUE_PACK, BLUE_FIRST],
     needs: &["source", "name", "header"],
     order: 121,
     lanes: &["beam", "local"],
@@ -222,6 +224,88 @@ fn stage_payload_bytes(part: &View, source: &[char], header: &[char]) -> Vec<(Te
     proposals
 }
 
+fn order_packed_blue(part: &View, source: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    if !contains(part.body(), "->ba = (s16)") || !contains(part.body(), "& 0x1F) * 8;") {
+        return vec![];
+    }
+    let clean = &part.clean;
+    let header = super::csource::blank(header);
+    let context = [&header, &cs("\n"), &clean[..part.opening]].concat();
+    let macros: BTreeSet<_> = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({IDENT})\b"))
+        .find_all(&context).iter().map(|hit| group(&context, hit, 1).to_vec()).collect();
+    if contains(&context, "##")
+        || re_m(r"^[ \t]*#[ \t]*include\b").search(&context, 0).is_some()
+        || re_m(r"^[ \t]*#|\btypedef\b").search(part.body(), 0).is_some()
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u8|s16|u16|s32)\s*;")
+            .search(&context, 0).is_some()
+        || [("u8", 8, false), ("s16", 16, true), ("u16", 16, false), ("s32", 32, true)]
+            .into_iter().any(|(ty, width, signed)| {
+                macros.contains(&cs(ty))
+                    || scalar(&cs(ty), &context, Some(&cs("mips")), &[]) != Some((width, signed))
+            })
+    {
+        return vec![];
+    }
+
+    let known = texture_cursors(source, clean, &header, part.opening, part.end);
+    let stores = re_m(&format!(
+        r"^[ \t]*({IDENT})->ba = \(s16\) \(({IDENT}) \+ (\(\(s32\) \(({IDENT}) << 0x10\) >> 8\))\);\r?\n[ \t]*\1\+\+;"
+    ));
+    let gates = re_m(&format!(r"^[ \t]*if \({IDENT} != 0x60\) (\{{)"));
+    let overlays = finditer(&gates, clean, part.opening + 1, part.end);
+    let mut changes = Vec::new();
+    for store in finditer(&stores, clean, part.opening + 1, part.end) {
+        let cursor = group(clean, &store, 1);
+        let alpha = group(clean, &store, 2);
+        let blue = group(clean, &store, 4);
+        let at = span(&store, 0).0;
+        if alpha == blue || !known.contains(&string(cursor))
+            || [cursor, alpha, blue].into_iter().any(|name| macros.contains(name))
+            || [(alpha, "u8"), (blue, "u16")].into_iter().any(|(name, kind)| {
+                !declared(part, name, at, &header).is_some_and(|(ty, stars)| ty == cs(kind) && stars.is_empty())
+                    || super::integer_repair_support::address_taken(part.body(), name)
+            })
+        {
+            continue;
+        }
+        let Some(open) = overlays.iter().rev().find_map(|gate| {
+            let opening = span(gate, 1).0;
+            (opening < at && close(clean, opening, '{', '}').is_some_and(|end| at < end))
+                .then_some(opening)
+        }) else { continue };
+        let decode = re_m(&format!(
+            r"^[ \t]*{} = \({IDENT} & 0x1F\) \* 8;\r?$", string(blue)
+        ));
+        let token = re(&format!(r"\b{}\b", string(blue)));
+        let definitions = finditer(&decode, clean, open + 1, at);
+        let [definition] = definitions.as_slice() else { continue };
+        let start = span(definition, 0).0;
+        // Keep the same bounded blue value and the same alpha byte. The
+        // source order changes which operand GCC chooses as the accumulator.
+        if finditer(&token, clean, start, at).len() != 1 {
+            continue;
+        }
+        let (a, _) = span(&store, 2);
+        let (_, b) = span(&store, 3);
+        if source[a..b] != clean[a..b] {
+            continue;
+        }
+        changes.push((a, b, [group(clean, &store, 3), &cs(" + "), alpha].concat()));
+        if changes.len() == 8 { break; }
+    }
+    let mut children: Vec<_> = changes.iter().map(|change| {
+        (cs(BLUE_FIRST), edit(source, std::slice::from_ref(change)))
+    }).collect();
+    if changes.len() > 1 {
+        children.push((cs(BLUE_FIRST), edit(source, &changes)));
+    }
+    children
+}
+
+fn string(chars: &[char]) -> String {
+    chars.iter().collect()
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -322,6 +406,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     choices.extend(groups.iter().map(|site| (cs(FAMILY), edit(source, site))));
     choices.extend(stage_payload_bytes(&part, source, header));
+    choices.extend(order_packed_blue(&part, source, header));
     choices
 }
 
@@ -364,6 +449,32 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn orders_bounded_packed_blue_before_alpha_in_a_nested_store() {
+        let header = [cs(HIGH_HEADER), cs("typedef unsigned char u8;")].concat();
+        let input = concat!(
+            "void draw(u16 input, u8 opacity) {\nu16 blue;\n",
+            "if (mode != 0x60) {\nblue = (input & 0x1F) * 8;\nif (emit) {\n",
+            "out->ba = (s16) (opacity + ((s32) (blue << 0x10) >> 8));\nout++;\n",
+            "}\n}\n}\n",
+        );
+        let expected = input.replace(
+            "opacity + ((s32) (blue << 0x10) >> 8)",
+            "((s32) (blue << 0x10) >> 8) + opacity",
+        );
+        let children = |text: &str| variants(&cs(text), &cs("draw"), &header);
+        assert!(children(input).contains(&(cs(BLUE_FIRST), cs(&expected))));
+        for changed in [
+            input.replace("u8 opacity", "volatile u8 opacity"),
+            input.replace("0x1F", "0x3F"),
+            input.replace("if (emit) {", "blue = 0;\nif (emit) {"),
+            input.replace("out->ba", "other->ba"),
+        ] {
+            assert!(children(&changed).iter().all(|(family, _)| family != &cs(BLUE_FIRST)));
+        }
+    }
+
     const SAMPLE: &str = "void f(u16 value) {\nif (ready) {\ns8 blue;\nblue = (s8)((value & 0x1F) << 3);\n{\ns32 high = ((s32)blue * 256);\nout->ba = (s16) (high + (alpha & 0xFF));\n}\n}\n}";
 
     const HIGH_HEADER: &str = r#"
