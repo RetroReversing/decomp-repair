@@ -1063,6 +1063,34 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 (cs(ORDER_DEFAULTS), edit(source, std::slice::from_ref(site)))
             }));
         }
+        let interleaved_defaults = re_m(&format!(
+            concat!(
+                r"^[ \t]*\}}[ \t]*else[ \t]+if[ \t]*\([ \t]*{id}[ \t]*(?:==|!=)[ \t]*{num}[ \t]*\)[ \t]*\{{[ \t]*\r?\n",
+                r"([ \t]*({id})\.({id}) = ({num});\r?\n)",
+                r"([ \t]*({id}) = \4;\r?\n)",
+                r"([ \t]*({id}) = \4;\r?\n)",
+                r"[ \t]*({id})\.({id}) = \4;\r?\n",
+                r"[ \t]*\}}"
+            ),
+            id = IDENT, num = NUMBER,
+        ));
+        output.extend(finditer(&interleaved_defaults, clean, part.opening + 1, part.end)
+            .iter()
+            .filter_map(|site| {
+                let key: Vec<_> = [6, 8, 2, 3, 9, 10].into_iter()
+                    .map(|slot| text(group(clean, site, slot))).collect();
+                let (lo, hi) = span(site, 0);
+                if !integer(group(clean, site, 4)).is_some_and(|value| (0..=255).contains(&value))
+                    || !ordinary_byte_defaults(lo, hi, &key)
+                {
+                    return None;
+                }
+                let (a, b) = span(site, 1);
+                let (c, d) = span(site, 7);
+                let changed = [&source[c..d], &source[b..c], &source[a..b]].concat();
+                Some((cs(ORDER_DEFAULTS), edit(source, &[(a, d, changed)])))
+            })
+            .take(4));
         if re(r"\btypedef\b").search(body, 0).is_none() {
             let chain = re_m(&format!(concat!(
                 r"^[ \t]*\}}[ \t]*else[ \t]+if[ \t]*\([ \t]*{id}[ \t]*(?:==|!=)[ \t]*{num}[ \t]*\)[ \t]*\{{[ \t]*\r?\n",
@@ -1558,6 +1586,31 @@ vertex->ba = (s16) (alpha + overlay);
         assert!(children(&code.replace("u8 second;", "volatile u8 second;")).is_empty());
         assert!(children(&code.replace("render();", "observe(&primary);")).is_empty());
         assert!(children(&code.replace("primary.low = 0xB0;", "primary.low = 0x98;")).is_empty());
+    }
+
+    #[test]
+    fn swaps_interleaved_scalar_and_record_defaults() {
+        let source = concat!(
+            "void draw(int mode) {\nu8 third;\nu8 fourth;\n",
+            "struct { u8 low; } first;\nstruct { u8 low; } second;\n",
+            "if (mode) {\nrender();\n} else if (mode != 0x60) {\n",
+            "second.low = 0xB0;\nthird = 0xB0;\nfourth = 0xB0;\nfirst.low = 0xB0;\n",
+            "}\n}\n",
+        );
+        let types = cs("typedef unsigned char u8; typedef short s16;");
+        let children = |source: &str| {
+            variants(&cs(source), &cs("draw"), &types).into_iter()
+                .filter(|(family, _)| *family == cs(ORDER_DEFAULTS))
+                .map(|(_, child)| child)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(children(source), [cs(&source.replace(
+            "second.low = 0xB0;\nthird = 0xB0;\nfourth = 0xB0;",
+            "fourth = 0xB0;\nthird = 0xB0;\nsecond.low = 0xB0;",
+        ))]);
+        assert!(children(&source.replace("u8 fourth;", "volatile u8 fourth;")).is_empty());
+        assert!(children(&source.replace("render();", "observe(&second);")).is_empty());
+        assert!(children(&source.replace("third = 0xB0;", "third = 0x98;")).is_empty());
     }
 
     #[test]
