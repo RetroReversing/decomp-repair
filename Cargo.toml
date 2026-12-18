@@ -1,6 +1,6 @@
 [package]
 name = "decomprepair-core"
-version = "0.6.1058"
+version = "0.6.1059"
 edition = "2021"
 license = "AGPL-3.0-only"
 
