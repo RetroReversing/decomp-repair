@@ -97,7 +97,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     if group(&context, reader, 0)
         != cs("#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))")
         || contains(&context, "##")
-        || re_m(r"^[ \t]*#|\b(?:typedef|asm|__asm__|volatile|setjmp|longjmp)\b")
+        || re_m(r"^[ \t]*#|\b(?:typedef|asm|__asm__|setjmp|longjmp)\b")
             .search(part.body(), 0)
             .is_some()
         || [
@@ -243,20 +243,28 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 let ([set_base], [set_overlay]) = (&matching_base[..], &matching_later[..]) else {
                     continue;
                 };
-                let owns_mentions = |binding: &[char], locations: [Span; 3]| {
-                    let actual = finditer(&mention(binding), clean, part.opening + 1, part.end);
+                let owns_mentions = |binding: &[char],
+                                     owner_start: usize,
+                                     owner_end: usize,
+                                     locations: [Span; 3]| {
+                    let actual = finditer(&mention(binding), clean, owner_start, owner_end);
                     actual.len() == locations.len()
                         && actual.iter().all(|m| {
                             let (lo, hi) = span(m, 0);
                             locations.iter().any(|&(x, y)| x <= lo && hi <= y)
                         })
                 };
-                if !owns_mentions(donor, [span(decl, 0), span(base, 1), span(set_base, 2)])
-                    || !owns_mentions(
-                        removed,
-                        [span(&retire, 0), span(over, 1), span(set_overlay, 2)],
-                    )
-                {
+                if !owns_mentions(
+                    donor,
+                    a,
+                    b,
+                    [span(decl, 0), span(base, 1), span(set_base, 2)],
+                ) || !owns_mentions(
+                    removed,
+                    part.opening + 1,
+                    part.end,
+                    [span(&retire, 0), span(over, 1), span(set_overlay, 2)],
+                ) {
                     continue;
                 }
                 let target_edits = [
@@ -380,19 +388,21 @@ out->ba = (s16) (((s32) (((u16)blue) << 0x10) >> 8) + alpha.value);
 if (mode != 0x60) {
     out++;
 }
-break;
 }
+break;
 case 3: {
 s16 secondS;
+s16 secondT;
+secondT = 4;
 secondS = M2C_FIELD(texture, u8 *, 2) * 0x10;
-uv(&out->s, &out->t, secondS, 4);
+uv(&out->s, &out->t, secondS, secondT);
 out++;
 if (mode != 0x60) {
 overlayS = M2C_FIELD(texture, u8 *, 2) * 0x10;
 out->s = narrow(overlayS);
 }
-break;
 }
+break;
 }
 }
 "#;
