@@ -19,10 +19,11 @@ use std::collections::BTreeSet;
 type Text = Vec<char>;
 const FAMILY: &str = "stage_refill_and_reuse_triangle_red";
 const NAMED_REFILL: &str = "reuse_named_refill_count_for_reserve";
+const SCOPED_REFILL: &str = "scope_staged_refill_count_to_branch";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, NAMED_REFILL],
+    families: &[FAMILY, NAMED_REFILL, SCOPED_REFILL],
     needs: &["source", "name", "header", "asm", "flags"],
     order: 132,
     lanes: &["beam", "local"],
@@ -167,18 +168,27 @@ fn named_refill_edits(
     context: &[char],
     arm: Scope,
     asm: &[char],
+    scoped: bool,
     clean_local: &impl Fn(&[char]) -> bool,
 ) -> Option<[Edit; 2]> {
+    let ty = if scoped { "u32" } else { "s32" };
+    let assignments = if scoped {
+        r"(\6(\2) = \(u32\)\(\7 - 0x88\);\n\6\8 = \(void \*\) (\2);)\n"
+    } else {
+        r"(\6\8 = \7 - 0x88;)\n"
+    };
     let pattern = re_m(&format!(
         concat!(
-            r"^[ \t]*(s32) ({id}) = 0x10;\n",
+            r"^[ \t]*({ty}) ({id}) = 0x10;\n",
             r"[ \t]*if \((\(\(({id}) \*\)\(\(u8 \*\)({id}) \+ {id}\)\))->remaining < 2\) \{{\n",
             r"([ \t]*)({id}) = ({id});\n",
             r"\6\3->remaining = (\2);\n",
-            r"(\6\8 = \7 - 0x88;)\n",
+            r"{assignments}",
             r"\6if \(\3->packet != 0\) \{{\n"
         ),
+        ty = ty,
         id = IDENT,
+        assignments = assignments,
     ));
     let clean = &part.clean;
     let matches = finditer(&pattern, clean, arm.0, arm.1);
@@ -189,13 +199,18 @@ fn named_refill_edits(
     let end = close(clean, scope, '{', '}')?;
     let name = |index| spelling(group(clean, hit, index));
     let (kind, buckets, indent, cursor, global) = (name(4), name(5), name(6), name(7), name(8));
+    let references = if scoped {
+        &[2, 9, 11, 12][..]
+    } else {
+        &[2, 9][..]
+    };
     if hi >= end
         || end > arm.1
         || !clean_local(count)
         || !finditer(&word(count), clean, scope, end)
             .iter()
             .map(|m| span(m, 0))
-            .eq([span(hit, 2), span(hit, 9)])
+            .eq(references.iter().map(|&n| span(hit, n)))
         || !plain_refill_bindings(
             part,
             context,
@@ -208,9 +223,17 @@ fn named_refill_edits(
         return None;
     }
     let count = spelling(count);
+    let (type_lo, type_hi) = span(hit, 1);
+    if scoped {
+        // The initializer is constant, and every reference is inside the
+        // taken refill arm. Keep the same value and move its declaration.
+        let old_end = lo + clean[lo..hi].iter().position(|&c| c == '\n')? + 1;
+        let new_at = span(hit, 6).0;
+        let setup = cs(&format!("{indent}u32 {count} = 0x10;\n"));
+        return Some([(lo, old_end, vec![]), (new_at, new_at, setup)]);
+    }
     let updated =
         format!("{indent}{count} = (u32)({cursor} - 0x88);\n{indent}{global} = (void *) {count};");
-    let (type_lo, type_hi) = span(hit, 1);
     let (update_lo, update_hi) = span(hit, 10);
     Some([
         (type_lo, type_hi, cs("u32")),
@@ -393,10 +416,17 @@ pub fn variants(
             if named.len() == 12 {
                 break;
             }
-            if let Some(edits) =
-                named_refill_edits(&part, &context, (lo, hi, switch), &ops, &clean_local)
-            {
-                named.push((cs(NAMED_REFILL), edit(source, &edits)));
+            for (scoped, family) in [(false, NAMED_REFILL), (true, SCOPED_REFILL)] {
+                if let Some(edits) = named_refill_edits(
+                    &part,
+                    &context,
+                    (lo, hi, switch),
+                    &ops,
+                    scoped,
+                    &clean_local,
+                ) {
+                    named.push((cs(family), edit(source, &edits)));
+                }
             }
         }
         for pair in ranges.windows(2) {
@@ -573,5 +603,26 @@ sw $v1, %lo(reserveEnd)($at)
             "}\nsend(availableSlots);\n}\n{\ns32 quadColor",
         );
         assert!(propose(&source, ASM, &["-mips3", "-mgas"]).is_empty());
+    }
+
+    #[test]
+    fn moves_an_already_staged_count_into_its_only_branch() {
+        let original = named_count_fixture();
+        let staged = propose(&original, ASM, &["-mips3", "-mgas"]);
+        let staged: String = staged[0].1.iter().collect();
+        let scoped = propose(&staged, ASM, &["-mips3", "-mgas"]);
+        assert_eq!(scoped.len(), 1);
+        assert_eq!(scoped[0].0, cs(SCOPED_REFILL));
+        let child: String = scoped[0].1.iter().collect();
+        let guard = "if (((Bucket *)((u8 *)buckets + offset))->remaining < 2) {";
+        assert!(child.contains(&format!(
+            "{guard}\nu32 availableSlots = 0x10;\ncursor = reserveEnd;"
+        )));
+        assert_eq!(child.matches("u32 availableSlots = 0x10;").count(), 1);
+        let escaped = staged.replace(
+            "}\n}\n{\ns32 quadColor",
+            "}\nsend(availableSlots);\n}\n{\ns32 quadColor",
+        );
+        assert!(propose(&escaped, ASM, &["-mips3", "-mgas"]).is_empty());
     }
 }
