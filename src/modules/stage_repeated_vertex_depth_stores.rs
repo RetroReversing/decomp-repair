@@ -14,12 +14,13 @@ const REUSE_STAGED: &str = "reuse_existing_triangle_depth_carrier";
 const DEFER_PROJECTED: &str = "defer_projected_depth_after_color";
 const RAW_DEPTH_AFTER_COLORS: &str = "stage_raw_vertex_depth_after_packed_colors";
 const NEGATED_DEPTH_AFTER_COLORS: &str = "stage_negated_vertex_depth_after_packed_colors";
+const CAPTURE_DEPTH_BEFORE_BLUE: &str = "capture_vertex_depth_before_packed_blue";
 const PACK_BLUE_BEFORE_DEPTH: &str = "pack_vertex_blue_before_depth_store";
 const TEMP: &str = "nativeVertexZ";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, REUSE_STAGED, DEFER_PROJECTED, RAW_DEPTH_AFTER_COLORS, PACK_BLUE_BEFORE_DEPTH, NEGATED_DEPTH_AFTER_COLORS],
+    families: &[FAMILY, REUSE_STAGED, DEFER_PROJECTED, RAW_DEPTH_AFTER_COLORS, PACK_BLUE_BEFORE_DEPTH, NEGATED_DEPTH_AFTER_COLORS, CAPTURE_DEPTH_BEFORE_BLUE],
     needs: &["source", "name", "header"],
     order: 125,
     lanes: &["beam", "local"],
@@ -730,6 +731,65 @@ fn pack_blue_before_wrapped_depth(
     output
 }
 
+fn capture_depth_before_packed_blue(
+    part: &View,
+    source: &[char],
+    context: &[char],
+    cursor: &str,
+    macros: &BTreeSet<Vec<char>>,
+) -> Vec<(&'static str, Vec<Edit>)> {
+    let clean = &part.clean;
+    let vertex = re_m(&format!(
+        concat!(
+            r"^[ \t]*\*\(s16 \*\){cursor} = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*{cursor}->y = \(s16\) -\(s16\) \(u16\) \1->y;(\r?\n)",
+            r"(([ \t]*)({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n)",
+            r"[ \t]*do \{{\r?\n",
+            r"[ \t]*{cursor}->z = \(s16\) -\(s16\) ((?:\(u16\) )\1->z);\r?\n",
+            r"[ \t]*\}} while \(0\);\r?\n"
+        ),
+        cursor = cursor,
+        id = IDENT,
+    ));
+    let tokens = re(IDENT);
+    let definitions = re_m(r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*")
+        .find_all(context);
+    let depth = text(&fresh(source, context, &cs("thirdDepth")));
+    let mut proposals = Vec::new();
+    for hit in finditer(&vertex, clean, part.opening + 1, part.end) {
+        let (start, end) = span(&hit, 0);
+        let input = text(group(clean, &hit, 1));
+        let names = [group(clean, &hit, 5), group(clean, &hit, 6)];
+        let region = &clean[start..end];
+        let payload = re(&format!(r"\b(?:{}|{})\b", text(names[0]), text(names[1])));
+        if region != &source[start..end]
+            || !matches!(clean[..start].iter().rfind(|c| !c.is_whitespace()), Some(';' | '{' | '}' | ':'))
+            || !ordinary_screen_pointer(part, context, &input, cursor)
+            || tokens.find_all(region).iter().any(|token| macros.contains(group(region, token, 0)))
+            || names.iter().any(|name| !independent_payload_scalar(part, name, start))
+            || definitions.iter().any(|def| payload.search(group(context, def, 0), 0).is_some())
+            || macro_argument_mentions(context, part.body(), &payload)
+        {
+            continue;
+        }
+        let indent = text(group(clean, &hit, 4));
+        let newline = text(group(clean, &hit, 2));
+        let pack = span(&hit, 3).0;
+        let (read, after_read) = span(&hit, 7);
+        // The staged scalar assignment is independent of the input depth.
+        // Leave its wrapped output store and all other stores in place.
+        proposals.push((CAPTURE_DEPTH_BEFORE_BLUE, vec![
+            (pack, pack, cs(&format!("{indent}{{{newline}{indent}u16 {depth} = (u16) {input}->z;{newline}"))),
+            (read, after_read, cs(&depth)),
+            (end, end, cs(&format!("{indent}}}{newline}"))),
+        ]));
+        if proposals.len() == 8 {
+            break;
+        }
+    }
+    proposals
+}
+
 fn schedule_depth_and_packed_colors(
     part: &View,
     source: &[char],
@@ -851,6 +911,7 @@ fn schedule_depth_and_packed_colors(
     proposals.extend(blue_proposals);
     proposals.extend(signed_proposals);
     proposals.extend(pack_blue_before_wrapped_depth(part, source, context, cursor, macros));
+    proposals.extend(capture_depth_before_packed_blue(part, source, context, cursor, macros));
     proposals
 }
 
@@ -1175,6 +1236,40 @@ out++;
             "void f(void) {{\ns16 coordS;\ns16 coordT;\ns32 high, low, blue, alpha;\n{}",
             VERTEX.repeat(4)
         ) + "}\n"
+    }
+
+    #[test]
+    fn captures_depth_before_a_pure_packed_blue_assignment() {
+        let src = concat!(
+            "void f(void) {\ns16 blue;\ns32 packedBlue;\ns16 s;\n",
+            "*(s16 *)out = (u16) (u16) screen->x;\n",
+            "out->y = (s16) -(s16) (u16) screen->y;\n",
+            "packedBlue = ((s32) (blue << 0x10) >> 8);\n",
+            "do {\nout->z = (s16) -(s16) (u16) screen->z;\n} while (0);\n",
+            "*(s16 *)((u8 *)out + 8) = s;\n",
+            "out->ba = (s16) packedBlue;\n}\n"
+        );
+        let header = format!("{HEADER}\ntypedef unsigned char u8;");
+        let run = |program: &str, types: &str| {
+            variants(&cs(program), &cs("f"), &cs(types)).into_iter()
+                .filter(|(family, _)| *family == cs(CAPTURE_DEPTH_BEFORE_BLUE))
+                .collect::<Vec<_>>()
+        };
+        let desired = src.replace("packedBlue = ", "{\nu16 thirdDepth = (u16) screen->z;\npackedBlue = ")
+            .replace("-(s16) (u16) screen->z;", "-(s16) thirdDepth;")
+            .replace("} while (0);", "} while (0);\n}");
+        assert_eq!(run(src, &header), [(cs(CAPTURE_DEPTH_BEFORE_BLUE), cs(&desired))]);
+        let hidden_escape = format!("{header}\n#define OBSERVE_COLOR() observe(&packedBlue)\n");
+        assert!(run(&src.replace("*(s16 *)out", "OBSERVE_COLOR();\n*(s16 *)out"), &hidden_escape).is_empty());
+        for changed in [
+            src.replace("s16 blue;", "volatile s16 blue;"),
+            src.replace("s32 packedBlue;", "volatile s32 packedBlue;"),
+            src.replace("blue <<", "observe(blue) <<"),
+            src.replace("out->ba", "observe(&blue);\nout->ba"),
+            src.replace("do {", "entry: do {"),
+        ] {
+            assert!(run(&changed, &header).is_empty(), "{changed}");
+        }
     }
 
     #[test]
