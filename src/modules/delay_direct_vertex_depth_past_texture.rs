@@ -18,6 +18,7 @@ const TEXTURE_BEFORE_DEFERRED_COLOR: &str = "advance_vertex_t_before_deferred_co
 const NEGATE_RESTORE_AT_STORE: &str = "publish_and_restore_staged_vertex_depth";
 const NEGATE_AT_STORE: &str = "negate_staged_vertex_depth_at_store";
 const DEFER_LOCAL_VERTEX_DEPTH: &str = "defer_local_vertex_depth_negation";
+const SCOPE_RAW_DEPTH_THROUGH_COLORS: &str = "scope_raw_vertex_depth_through_colors";
 const RAW_DEPTH_AROUND_TEXTURE: &str = "stage_raw_vertex_depth_around_texture";
 type Text = Vec<char>;
 
@@ -28,7 +29,7 @@ struct Site {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, DEPTH_AFTER_COLOR, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, TEXTURE_BEFORE_RG, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH, NEGATE_AT_STORE, NEGATE_RESTORE_AT_STORE, RAW_DEPTH_AROUND_TEXTURE, DEFER_LOCAL_VERTEX_DEPTH],
+    families: &[FAMILY, TEXTURE_ORDER, COLOR_ORDER, DEPTH_AFTER_COLOR, COLOR_BEFORE_TEXTURE, TEXTURE_BEFORE_DEFERRED_COLOR, TEXTURE_BEFORE_RG, STAGED_DEPTH, REUSE_STAGED_DEPTH, SCOPED_DEPTH, NEGATE_AT_STORE, NEGATE_RESTORE_AT_STORE, RAW_DEPTH_AROUND_TEXTURE, DEFER_LOCAL_VERTEX_DEPTH, SCOPE_RAW_DEPTH_THROUGH_COLORS],
     needs: &["source", "name", "header"],
     order: 109,
     lanes: &["beam", "local"],
@@ -474,6 +475,110 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             ])));
         }
     }
+    // Keep the source depth beside the other screen reads and publish
+    // its negation after both packed color stores.
+    let raw_depth_through_colors = re_m(&format!(
+        concat!(
+            r"^([ \t]*)\*\(s16 \*\)({id}) = \(u16\) \(u16\) ({id})->x;\r?\n",
+            r"[ \t]*\2->y = \(s16\) -\(s16\) \(u16\) \3->y;\r?\n",
+            r"([ \t]*\2->([st]) = \(s16\) {id};\r?\n",
+            r"[ \t]*\2->([st]) = \(s16\) {id};\r?\n)",
+            r"[ \t]*({id}) = \(s16\) -\(s32\) \(u16\) \3->z;\r?\n",
+            r"[ \t]*\2->z = \7;\r?\n",
+            r"([ \t]*\{{\r?\n",
+            r"[ \t]*s32 ({id}) = \(\(s32\) \((?:\(u32\))?{id} << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*\2->rg = \(s16\) \(\9 \+ {id}\);\r?\n",
+            r"[ \t]*\}}\r?\n",
+            r"[ \t]*\{{\r?\n",
+            r"[ \t]*s32 ({id}) = \(\(s32\) \((?:\(u32\))?{id} << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*\2->ba = \(s16\) \(\10 \+ \({id} & 0xFF\)\);\r?\n",
+            r"[ \t]*\}}\r?\n)",
+            r"[ \t]*\2\+\+;\r?$",
+        ),
+        id = IDENT,
+    ));
+    let raw_third_name = (0..16).map(|i| {
+        if i == 0 { "rawThirdDepth".to_owned() } else { format!("rawThirdDepth{i}") }
+    }).find(|raw| {
+        let token = re(&format!(r"\b{raw}\b"));
+        token.search(clean, 0).is_none() && token.search(&context, 0).is_none()
+    });
+    let cast_helper = re(&format!(
+        r"\bstatic[ \t]+__inline__[ \t]+s16[ \t]+({id})\(s32[ \t]+({id})\)\s*\{{\s*return\s+\(s16\)\s*\(u16\)\s*\2;\s*\}}",
+        id = IDENT,
+    ));
+    let private_scoped_depth = |depth: &str, before: usize| {
+        if private_value(depth, before, true) {
+            return true;
+        }
+        let body = function.body();
+        let mut calls = Vec::<Edit>::new();
+        for definition in finditer(&cast_helper, &context, 0, context.len()) {
+            let helper = spell(group(&context, &definition, 1));
+            if macro_named(&helper) || shadows_pointer(&helper) {
+                continue;
+            }
+            // A plain value in a known normalizer's store cannot be a
+            // parenthesized local declaration.
+            let call = re(&format!(r"->[st]\s*=\s*({helper}\({depth}\));"));
+            calls.extend(finditer(&call, body, 0, body.len()).iter().map(|hit| {
+                let (lo, hi) = span(hit, 1);
+                (lo, hi, vec![' '; hi - lo])
+            }));
+        }
+        !calls.is_empty() && private_value_in(depth, before, true, &edit(body, &calls))
+    };
+    if let Some(raw) = raw_third_name {
+        if !re_m(r"^[ \t]*#[ \t]*include\b").search(&context, 0).is_some()
+            && [("s16", (16, true)), ("u16", (16, false)), ("s32", (32, true))]
+                .iter().all(|(ty, layout)| {
+                    !macro_named(ty) && scalar(&cs(ty), &context, Some(&arch), &[]) == Some(*layout)
+                })
+        {
+            for hit in finditer(&raw_depth_through_colors, clean, function.opening + 1, function.end)
+                .into_iter().take(12)
+            {
+                let (start, end) = span(&hit, 0);
+                let output = spell(group(clean, &hit, 2));
+                let input = spell(group(clean, &hit, 3));
+                let depth = spell(group(clean, &hit, 7));
+                let depth_word = re(&format!(r"\b{depth}\b"));
+                if clean[start..end] != source[start..end]
+                    || group(clean, &hit, 5) == group(clean, &hit, 6)
+                    || !matches!(rstrip(&clean[..start]).last(), Some(';' | '{' | '}'))
+                    || !unmapped(&clean[start..end])
+                    || !known_output(&output)
+                    || re(&format!(r"\b{input}\b")).search(parameter_list, 0).is_some()
+                    || super::stage_repeated_vertex_depth_stores::ordinary_screen_pointer_type(
+                        &function, &context, &input, &output,
+                    ).is_none()
+                    || !private_scoped_depth(&depth, start)
+                    || super::integer_repair_support::macro_argument_mentions(&context, function.body(), &depth_word)
+                    || finditer(&depth_word, clean, start, end).len() != 2
+                {
+                    continue;
+                }
+                let indent = spell(group(clean, &hit, 1));
+                let (tex_lo, tex_hi) = span(&hit, 4);
+                let (color_lo, color_hi) = span(&hit, 8);
+                let newline = if clean.get(tex_hi - 2) == Some(&'\r') { "\r\n" } else { "\n" };
+                let screen = spell(&source[start..tex_lo]);
+                let texture = spell(&source[tex_lo..tex_hi]);
+                let colors = spell(&source[color_lo..color_hi]);
+                let advance = spell(&source[color_hi..end]).trim_end_matches('\r').to_owned();
+                let replacement = format!(
+                    "{indent}{{{newline}{indent}u16 {raw};{newline}{screen}\
+                     {indent}{raw} = (u16) {input}->z;{newline}{texture}{colors}\
+                     {indent}{depth} = (s16) -(s32) {raw};{newline}\
+                     {indent}{output}->z = {depth};{newline}{advance}{newline}{indent}}}"
+                );
+                result.push((cs(SCOPE_RAW_DEPTH_THROUGH_COLORS), edit(source, &[
+                    (start, end, cs(&replacement)),
+                ])));
+            }
+        }
+    }
+
     let wrapped_depth = |capture: &str, publish: &str, next: &str| re_m(&format!(
         concat!(
             r"^[ \t]*({id}) = \(s16\) ({capture})\(u16\) {id}->z;\r?\n",
@@ -1276,6 +1381,55 @@ pub fn dispatch(name: &str, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn scopes_raw_screen_depth_through_texture_and_both_colors() {
+        let types = concat!(
+            "typedef unsigned char u8; typedef unsigned short u16;\n",
+            "typedef short s16; typedef int s32; typedef unsigned int u32;\n",
+            "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Output;\n",
+            "typedef struct { s16 zero, x, y, z; u16 screen; } Screen;\n",
+            "extern Output *out;\nextern Screen *in;\n",
+        );
+        let xy = "*(s16 *)out = (u16) (u16) in->x;\nout->y = (s16) -(s16) (u16) in->y;\n";
+        let uv = "out->t = (s16) texT;\nout->s = (s16) texS;\n";
+        let colors = concat!(
+            "{\ns32 packed = ((s32) ((u32)red << 0x10) >> 8);\nout->rg = (s16) (packed + green);\n}\n",
+            "{\ns32 packed = ((s32) (blue << 0x10) >> 8);\nout->ba = (s16) (packed + (alpha & 0xFF));\n}\n",
+        );
+        let prologue = concat!(
+            "void draw(void) {\ns16 depth;\ns16 texS;\ns16 texT;\nu16 red;\nu16 green;\nu16 blue;\nu8 alpha;\n",
+            "texS = 1;\ntexT = 2;\nred = 3;\ngreen = 4;\nblue = 5;\nalpha = 6;\n",
+        );
+        let input = format!(
+            "{types}{prologue}{xy}{uv}depth = (s16) -(s32) (u16) in->z;\nout->z = depth;\n{colors}out++;\n}}\n"
+        );
+        let expected = format!(
+            "{types}{prologue}{{\nu16 rawThirdDepth;\n{xy}rawThirdDepth = (u16) in->z;\n{uv}{colors}\
+             depth = (s16) -(s32) rawThirdDepth;\nout->z = depth;\nout++;\n}}\n}}\n"
+        );
+        let propose = |source: &str| variants(&cs(source), &cs("draw"), &[])
+            .into_iter().filter_map(|(family, child)| {
+                (family == cs(SCOPE_RAW_DEPTH_THROUGH_COLORS)).then(|| child.into_iter().collect::<String>())
+            }).collect::<Vec<_>>();
+        assert_eq!(propose(&input), [expected.clone()]);
+        let later = "out->s = textureValue(depth);\n";
+        let normalizer = "static __inline__ s16 textureValue(s32 x) { return (s16)(u16)x; }\n";
+        let with_helper = |source: &str| {
+            source.replace("void draw(void)", &format!("{normalizer}void draw(void)"))
+        };
+        let input_with_helper = with_helper(&input.replace("out++;\n", &format!("out++;\n{later}")));
+        let expected_with_helper = with_helper(&expected.replace("out++;\n}\n", &format!("out++;\n}}\n{later}")));
+        assert_eq!(propose(&input_with_helper), [expected_with_helper]);
+        for (before, after) in [
+            ("s16 depth;", "volatile s16 depth;"),
+            ("texS = 1;", "leak(&depth);\ntexS = 1;"),
+            ("packed + green", "packed + depth"),
+            ("extern Screen *in;", "extern volatile Screen *in;"),
+        ] {
+            assert!(propose(&input.replace(before, after)).is_empty(), "{after}");
+        }
+    }
 
     #[test]
     fn advances_t_between_the_s_store_and_red_green_block() {
