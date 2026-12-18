@@ -11,7 +11,7 @@
 use super::allocator_call_guards::dominators;
 use super::csource::{find_char, rfind_char, sl, strip};
 use super::integer_repair_support::{locals_for, refs, view, Decl, View, IDENT};
-use super::local_flow::{analyze_checked, TooDeep};
+use super::local_flow::{analyze_checked, permits_flow, TooDeep};
 use super::pattern_repairs::{close, close_paren, finditer, group, re, rstrip, slice, slice_from, splice, Edit};
 use super::phase_lifetime_repairs::reaching;
 use super::{cs, escape, rx};
@@ -417,6 +417,11 @@ pub type Found = Vec<Private>;
 /// `_private_regions(source, name, only=None)`: `None` when there is nothing to say.
 pub fn private_regions(source: &[char], name: &[char], only: Option<&BTreeSet<Text>>) -> R<Option<Found>> {
     let Some((part, e)) = body(source, name) else { return Ok(None) };
+    if !permits_flow(&part, None) {
+        // The outline still reports malformed bodies when liveness declines the rewrite.
+        arms_top(&part.clean, part.opening + 1, e - 1)?;
+        return Ok(None);
+    }
     let decls = declarations(&part);
     let flow = analyze_checked(source, name, Some(&decls), false)?;
     let arm_list = arms_top(&part.clean, part.opening + 1, e - 1)?;
@@ -1201,6 +1206,9 @@ pub fn web_split(source: &[char], name: &[char]) -> R<Option<(Text, Vec<Text>)>>
 /// keeps the declarations of that name.
 pub fn web_split_with(source: &[char], name: &[char], extra: &[Decl], only: Option<&[char]>) -> R<Option<(Text, Vec<Text>)>> {
     let Some((part, _)) = body(source, name) else { return Ok(None) };
+    if !permits_flow(&part, None) {
+        return Ok(None);
+    }
     let clean = &part.clean;
     let mut decls = declarations(&part);
     decls.extend_from_slice(extra);
@@ -1840,4 +1848,29 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         },
         _ => "ni".into(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opaque_flow_declines_before_checking_private_locals() {
+        let name = t("draw");
+        let source = t("void draw(int q) {
+            int saved;
+            if (q) {
+                saved = *(const int *volatile *)input;
+                sink(saved);
+            }
+        }");
+        let (part, _) = body(&source, &name).unwrap();
+        let ordinary = locals_for(&part);
+        assert_eq!(ordinary.len(), 1);
+        assert!(!permits_flow(&part, None));
+        assert!(!permits_flow(&part, Some(&[])));
+        assert!(permits_flow(&part, Some(&ordinary)));
+        assert!(private_regions(&source, &name, None).unwrap().is_none());
+        assert!(web_split(&source, &name).unwrap().is_none());
+    }
 }
