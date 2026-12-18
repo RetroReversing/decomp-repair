@@ -82,9 +82,99 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             all.push((ts, te, cs(narrow)));
             out.push((cs(FAMILY), edit(source, &all)));
         }
+        // Combined child: drop home + narrow param + inline redundant masked temp (`temp = (*__repair_homeN) & 0xFF;`).
+        let primary_mask = if body.contains("0xFFFF") && !body.contains("0xFF)") && !body.contains("0xFF;") {
+            ("u16", "0xFFFF")
+        } else {
+            ("u8", "0xFF")
+        };
+        if let Some((tname, tdrop)) = find_home_masked_temp(clean, body_from, part.end, &home, &param, primary_mask.1) {
+            let mut combined: Vec<(usize, usize, Vec<char>)> = vec![(m[0].unwrap(), m[1].unwrap(), vec![]), (ts, te, cs(primary_mask.0))];
+            for &(s, e) in &tdrop {
+                combined.push((s, e, vec![]));
+            }
+            for &(us, ue, ref repl) in &edits[1..] {
+                if !span_contains(&tdrop, us, ue) {
+                    combined.push((us, ue, repl.clone()));
+                }
+            }
+            let tuse_re = re(&format!(r"\b{}\b", tname));
+            for u in finditer(&tuse_re, clean, body_from, part.end) {
+                if !span_contains(&tdrop, u[0].unwrap(), u[1].unwrap()) {
+                    combined.push((u[0].unwrap(), u[1].unwrap(), cs(&param)));
+                }
+            }
+            out.push((cs(FAMILY), edit(source, &combined)));
+        }
     }
     offset_home_variants(source, clean, name, body_from, part.end, &mut out);
     out
+}
+
+fn find_home_masked_temp(
+    clean: &[char],
+    body_from: usize,
+    body_end: usize,
+    home: &str,
+    param: &str,
+    mask: &str,
+) -> Option<(String, Vec<(usize, usize)>)> {
+    let mask_pat = mask_regex(mask);
+    let deref_pat = format!(r"(?:\(\s*\*\s*{h}\s*\)|\*\s*{h}\b|\b{h}\s*\[\s*0\s*\])", h = home);
+    let inline_re = re(&format!(
+        r"[ \t]*(?:s32|int|u32|unsigned int|s16|u16|s8|u8)\s+([A-Za-z_]\w*)\s*=\s*\(?\s*{d}\s*&\s*{m}\s*\)?\s*;[ \t]*\n?",
+        d = deref_pat,
+        m = mask_pat,
+    ));
+    let mut candidates: Vec<(String, Vec<(usize, usize)>)> = vec![];
+    for m in finditer(&inline_re, clean, body_from, body_end) {
+        let temp = text(clean, m[2].unwrap(), m[3].unwrap());
+        if temp != param && temp != home {
+            candidates.push((temp, vec![(m[0].unwrap(), m[1].unwrap())]));
+        }
+    }
+    let assign_re = re(&format!(
+        r"[ \t]*([A-Za-z_]\w*)\s*=\s*\(?\s*{d}\s*&\s*{m}\s*\)?\s*;[ \t]*\n?",
+        d = deref_pat,
+        m = mask_pat,
+    ));
+    for m in finditer(&assign_re, clean, body_from, body_end) {
+        let temp = text(clean, m[2].unwrap(), m[3].unwrap());
+        if temp == param || temp == home {
+            continue;
+        }
+        let decl_re = re(&format!(
+            r"[ \t]*(?:s32|int|u32|unsigned int|s16|u16|s8|u8)\s+{t}\s*;[ \t]*\n?",
+            t = temp,
+        ));
+        let decls: Vec<_> = finditer(&decl_re, clean, body_from, body_end);
+        if decls.len() == 1 {
+            candidates.push((
+                temp,
+                vec![
+                    (decls[0][0].unwrap(), decls[0][1].unwrap()),
+                    (m[0].unwrap(), m[1].unwrap()),
+                ],
+            ));
+        }
+    }
+    for (temp, drop_spans) in candidates {
+        let mut_re = re(&format!(
+            r"\b{t}\s*(?:=[^=]|\+=|-=|\*=|/=|%=|&=|\|=|\^=|<<=|>>=|\+\+|--)|(?:\+\+|--|(?&))\s*{t}\b",
+            t = temp,
+        ));
+        let mut mutated_outside = false;
+        for u in finditer(&mut_re, clean, body_from, body_end) {
+            if !span_contains(&drop_spans, u[0].unwrap(), u[1].unwrap()) {
+                mutated_outside = true;
+                break;
+            }
+        }
+        if !mutated_outside {
+            return Some((temp, drop_spans));
+        }
+    }
+    None
 }
 
 fn narrow_pair_for(ptr_ty: &str, off: &str) -> Option<(&'static str, &'static str, &'static str)> {
@@ -360,10 +450,30 @@ mod tests {
     fn home_is_dropped_and_parameter_narrowed() {
         let src = cs("void f(u8 *arg0, s32 arg1) {\nint *__repair_home1 = &arg1;\n\n    int temp;\n    temp = *__repair_home1 & 0xFF;\n    if (temp) {\n        g(arg0);\n    }\n}\n");
         let res = variants(&src, &cs("f"));
-        assert_eq!(res.len(), 5);
+        assert_eq!(res.len(), 6);
         assert!(s(&res[0].1).contains("s32 arg1) {") && !s(&res[0].1).contains("__repair_home1"));
         let first = s(&res[1].1);
         assert!(first.contains("void f(u8 *arg0, u8 arg1)") && first.contains("temp = arg1 & 0xFF;") && !first.contains("__repair_home1"), "{first}");
+        let combined = s(&res[5].1);
+        assert!(
+            combined.contains("void f(u8 *arg0, u8 arg1)")
+                && !combined.contains("__repair_home1")
+                && !combined.contains("temp")
+                && combined.contains("if (arg1)"),
+            "{combined}"
+        );
+    }
+
+    #[test]
+    fn repair_home_with_parenthesised_deref_masked_temp_is_inlined() {
+        let src = cs(
+            "void f(s32 arg0)\n{\n  int *__repair_home0 = &arg0;\n  s32 temp_s5;\n  temp_s5 = (*__repair_home0) & 0xFF;\n  if (temp_s5 != 0) {\n    g(temp_s5);\n  }\n}\n",
+        );
+        let res = variants(&src, &cs("f"));
+        let combined = s(&res.last().unwrap().1);
+        assert!(combined.contains("void f(u8 arg0)"), "{combined}");
+        assert!(!combined.contains("__repair_home0") && !combined.contains("temp_s5"), "{combined}");
+        assert!(combined.contains("if (arg0 != 0)") && combined.contains("g(arg0);"), "{combined}");
     }
 
     #[test]
