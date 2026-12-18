@@ -2295,9 +2295,11 @@ fn exchange_bounded_carriers(
             let interval = (span(&texture_store, 0).1, span(&green_pack, 0).0);
             let cursor_name = spelling(cursor);
             let cursor_write = re(&format!(
-                r"(?:\+\+|--|&)\s*\b{cursor_name}\b|\b{cursor_name}\s*(?:\+\+|--|[-+*/%&|^<>]?=(?:[^=]|$))",
+                r"(?:\+\+|--)\s*\b{cursor_name}\b|\b{cursor_name}\s*(?:\+\+|--|[-+*/%&|^<>]?=(?:[^=]|$))",
             ));
-            if !finditer(&cursor_write, clean, interval.0, interval.1).is_empty() {
+            if address_taken(&clean[interval.0..interval.1], cursor)
+                || !finditer(&cursor_write, clean, interval.0, interval.1).is_empty()
+            {
                 continue;
             }
             if cursor != output {
