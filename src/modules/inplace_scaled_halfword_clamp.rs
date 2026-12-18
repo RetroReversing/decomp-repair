@@ -53,7 +53,7 @@ fn bounded_rgb565(part: &View, context: &[char], at: usize, input: &[char], scal
         || decode_macros.search(context, 0).is_some()
         || address_taken(body, input)
         || address_taken(body, scale)
-        || re(&format!(r"&\s*\(+\s*(?:{input_name}|{scale_name})\b")).search(body, 0).is_some()
+        || re(&format!(r"(?&)\s*\(+\s*(?:{input_name}|{scale_name})\b")).search(body, 0).is_some()
     {
         return false;
     }
