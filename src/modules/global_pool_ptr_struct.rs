@@ -114,6 +114,7 @@ struct ExternDecl {
     start: usize,
     end: usize,
     sym: String,
+    is_ptr: bool,
 }
 
 struct Access {
@@ -126,17 +127,108 @@ struct Access {
     offset: i64,
 }
 
+struct ElemAddr {
+    start: usize,
+    end: usize,
+    sym: String,
+    index: String,
+    stride: i64,
+}
+
+fn merge_field_type(existing: &str, incoming: &str) -> Option<String> {
+    if existing == incoming {
+        return Some(existing.to_string());
+    }
+    let is_byte = |t: &str| matches!(t, "u8" | "s8" | "char");
+    let is_half = |t: &str| matches!(t, "u16" | "s16" | "short");
+    let is_word = |t: &str| matches!(t, "u32" | "s32" | "int");
+    if is_byte(existing) && is_byte(incoming) {
+        Some("u8".to_string())
+    } else if is_half(existing) && is_half(incoming) {
+        Some("u16".to_string())
+    } else if is_word(existing) && is_word(incoming) {
+        Some("u32".to_string())
+    } else {
+        None
+    }
+}
+
 fn find_externs(source: &[char], masked: &[char], limit: usize) -> Vec<ExternDecl> {
     let rx = re(
-        r"extern[ \t]+(?:s32|u32|int|s8|u8|char|void)[ \t]*(?:\*[ \t]*)?([A-Za-z_]\w*)[ \t]*(?:\[[ \t]*\])?[ \t]*;",
+        r"extern[ \t]+(?:s32|u32|int|s8|u8|char|void)[ \t]*(\*[ \t]*)?([A-Za-z_]\w*)[ \t]*(?:\[[ \t]*\])?[ \t]*;",
     );
     let mut out = Vec::new();
     for m in finditer(&rx, masked, 0, limit) {
-        let sym: String = group(source, &m, 1).iter().collect();
+        let is_ptr = m.get(2).and_then(|x| *x).is_some();
+        let sym: String = group(source, &m, 2).iter().collect();
         out.push(ExternDecl {
             start: m[0].unwrap(),
             end: m[1].unwrap(),
             sym,
+            is_ptr,
+        });
+    }
+    out
+}
+
+fn find_elem_addrs(
+    source: &[char],
+    masked: &[char],
+    body: usize,
+    fe: usize,
+    accesses: &[Access],
+) -> Vec<ElemAddr> {
+    // Matches bare element-address expressions not inside a deref access:
+    //   gPool + idx * STRIDE
+    //   (char *)gPool + idx * STRIDE
+    //   gPool[0] + idx * STRIDE
+    let rx = re(concat!(
+        r"(?:\([ \t]*(?:u8|s8|char|void)[ \t]*\*[ \t]*\)[ \t]*)?",
+        r"([A-Za-z_]\w*)(?:[ \t]*\[[ \t]*0[ \t]*\])?",
+        r"[ \t]*\+[ \t]*(?:\([ \t]*)?([A-Za-z_]\w*)[ \t]*\*[ \t]*(0x[0-9A-Fa-f]+|\d+)(?:[ \t]*\))?",
+    ));
+    let mut out = Vec::new();
+    for m in finditer(&rx, masked, body, fe) {
+        let start = m[0].unwrap();
+        let mut end = m[1].unwrap();
+        // Trim back any unmatched trailing `)` (e.g. from an enclosing call `f(gPool + idx * 180)`).
+        let mut opens = 0i32;
+        let mut closes = 0i32;
+        for &ch in &masked[start..end] {
+            if ch == '(' {
+                opens += 1;
+            } else if ch == ')' {
+                closes += 1;
+            }
+        }
+        while closes > opens && end > start {
+            end -= 1;
+            if masked[end] == ')' {
+                closes -= 1;
+            }
+        }
+        if opens != closes {
+            continue;
+        }
+        if accesses.iter().any(|a| a.start <= start && end <= a.end) {
+            continue;
+        }
+        // Reject if immediately followed by `+` or `-` (part of a larger offset expression).
+        let next_non_ws = masked[end..fe].iter().find(|c| !c.is_ascii_whitespace());
+        if matches!(next_non_ws, Some('+') | Some('-')) {
+            continue;
+        }
+        let sym: String = group(source, &m, 1).iter().collect();
+        let index: String = group(source, &m, 2).iter().collect();
+        let Some(stride) = parse_num(&group(source, &m, 3).iter().collect::<String>()) else {
+            continue;
+        };
+        out.push(ElemAddr {
+            start,
+            end,
+            sym,
+            index,
+            stride,
         });
     }
     out
@@ -456,6 +548,100 @@ fn strip_stray_stride_arg_and_pad(
     Some(next)
 }
 
+/// Inline single-assignment staged stride-offset locals (`s32 off; ... off = idx * STRIDE;`)
+/// so `find_accesses` and `find_elem_addrs` see `idx * STRIDE` directly.
+fn inline_stride_offset_locals(source: &[char], name: &[char]) -> Option<Vec<char>> {
+    let (fs, fe) = find(source, name)?;
+    let masked = blank(source);
+    let body = (fs..fe).find(|&k| masked[k] == '{')?;
+    let body_orig: String = source[body..fe].iter().collect();
+    let mut body_text = body_orig.clone();
+    let mut changed = false;
+
+    for _ in 0..3 {
+        let mut did_inline = false;
+        let current_lines: Vec<String> = body_text.lines().map(|l| l.to_string()).collect();
+        let mut decl_vars: Vec<(usize, String)> = Vec::new();
+        for (idx, line) in current_lines.iter().enumerate() {
+            let t = line.trim();
+            if let Some(semi) = t.strip_suffix(';') {
+                let parts: Vec<&str> = semi.split_whitespace().collect();
+                if parts.len() == 2
+                    && matches!(parts[0], "s32" | "u32" | "int")
+                    && parts[1].chars().all(is_ident_char)
+                {
+                    decl_vars.push((idx, parts[1].to_string()));
+                }
+            }
+        }
+        for (decl_idx, var) in decl_vars {
+            if body_text.contains(&format!("&{var}")) {
+                continue;
+            }
+            let mut assign_lines: Vec<(usize, String)> = Vec::new();
+            let mut bad_write = false;
+            for (i, line) in current_lines.iter().enumerate() {
+                if i == decl_idx {
+                    continue;
+                }
+                let t = line.trim();
+                if let Some(rhs) = t
+                    .strip_prefix(&format!("{var} = "))
+                    .and_then(|r| r.strip_suffix(';'))
+                {
+                    assign_lines.push((i, rhs.trim().to_string()));
+                } else if t.contains(&format!("{var}++"))
+                    || t.contains(&format!("{var}--"))
+                    || t.contains(&format!("{var} +="))
+                    || t.contains(&format!("{var} -="))
+                    || t.contains(&format!("{var}="))
+                {
+                    bad_write = true;
+                    break;
+                }
+            }
+            if bad_write || assign_lines.len() != 1 {
+                continue;
+            }
+            let (assign_idx, rhs) = &assign_lines[0];
+            // Match `<ident> * <stride>` where stride is a literal in 4..=0x1000.
+            let Some(star) = rhs.find('*') else {
+                continue;
+            };
+            let lhs_tok = rhs[..star].trim();
+            let rhs_tok = rhs[star + 1..].trim();
+            if lhs_tok.is_empty()
+                || !lhs_tok.chars().all(is_ident_char)
+                || lhs_tok == var
+                || !parse_num(rhs_tok).is_some_and(|n| (4..=0x1000).contains(&n))
+            {
+                continue;
+            }
+            let mut rebuilt = Vec::with_capacity(current_lines.len());
+            for (i, line) in current_lines.iter().enumerate() {
+                if i == decl_idx || i == *assign_idx {
+                    continue;
+                }
+                rebuilt.push(replace_ident_whole(line, &var, rhs));
+            }
+            body_text = rebuilt.join("\n");
+            changed = true;
+            did_inline = true;
+            break;
+        }
+        if !did_inline {
+            break;
+        }
+    }
+
+    if !changed || body_text == body_orig {
+        return None;
+    }
+    let mut next = source.to_vec();
+    next.splice(body..fe, body_text.chars());
+    Some(next)
+}
+
 fn apply_pool_retype(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<String>, i64)> {
     let Some((fs, fe)) = find(source, name) else {
         return vec![];
@@ -472,6 +658,7 @@ fn apply_pool_retype(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<Stri
     if accesses.is_empty() {
         return vec![];
     }
+    let elem_addrs = find_elem_addrs(source, &masked, body, fe, &accesses);
     let body_masked: String = masked[body..fe].iter().collect();
 
     let mut out: Vec<(Vec<char>, Vec<String>, i64)> = Vec::new();
@@ -480,12 +667,17 @@ fn apply_pool_retype(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<Stri
         if list.is_empty() {
             continue;
         }
-        // Every mention of `ext.sym` in the function body must be one of our matched accesses.
-        if count_ident_occurrences(&body_masked, &ext.sym) != list.len() {
+        let addrs: Vec<&ElemAddr> = elem_addrs.iter().filter(|e| e.sym == ext.sym).collect();
+        // Every mention of `ext.sym` in the function body must be one of our matched accesses
+        // or bare element-address expressions.
+        if count_ident_occurrences(&body_masked, &ext.sym) != list.len() + addrs.len() {
             continue;
         }
         let stride = list[0].stride;
-        if !(4..=0x1000).contains(&stride) || !list.iter().all(|a| a.stride == stride) {
+        if !(4..=0x1000).contains(&stride)
+            || !list.iter().all(|a| a.stride == stride)
+            || !addrs.iter().all(|e| e.stride == stride)
+        {
             continue;
         }
         // Collect unique (offset, ty) pairs and verify alignment / non-overlap / bounds.
@@ -496,8 +688,11 @@ fn apply_pool_retype(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<Stri
                 ok = false;
                 break;
             }
-            match members.iter().find(|(o, _)| *o == a.offset) {
-                Some((_, t)) => ok &= *t == a.ty,
+            match members.iter_mut().find(|(o, _)| *o == a.offset) {
+                Some((_, t)) => match merge_field_type(t, &a.ty) {
+                    Some(merged) => *t = merged,
+                    None => ok = false,
+                },
                 None => members.push((a.offset, a.ty.clone())),
             }
         }
@@ -539,6 +734,14 @@ fn apply_pool_retype(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<Stri
             .iter()
             .map(|a| (a.start, a.end, format!("{}[{}].f{:X}", a.sym, a.index, a.offset)))
             .collect();
+        for e in &addrs {
+            let rep = if ext.is_ptr {
+                format!("&{}[{}]", e.sym, e.index)
+            } else {
+                format!("(s32)&{}[{}]", e.sym, e.index)
+            };
+            edits.push((e.start, e.end, rep));
+        }
         edits.push((
             ext.start,
             ext.end,
@@ -566,20 +769,29 @@ fn apply_pool_retype(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<Stri
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut out: Vec<(Vec<char>, Vec<char>)> = Vec::new();
-    for (cand, indices, stride) in apply_pool_retype(source, name) {
+    let mut push_unique = |cand: Vec<char>| {
         if !out.iter().any(|(_, t)| *t == cand) {
-            out.push((cs(FAMILY), cand.clone()));
+            out.push((cs(FAMILY), cand));
         }
+    };
+    for (cand, indices, stride) in apply_pool_retype(source, name) {
+        push_unique(cand.clone());
         if let Some(cleaned) = strip_stray_stride_arg_and_pad(&cand, name, &indices, stride) {
-            if !out.iter().any(|(_, t)| *t == cleaned) {
-                out.push((cs(FAMILY), cleaned));
-            }
+            push_unique(cleaned);
+        }
+    }
+    if let Some(inlined) = inline_stride_offset_locals(source, name) {
+        for (cand, _, _) in apply_pool_retype(&inlined, name) {
+            push_unique(cand);
         }
     }
     if let Some(stripped) = strip_param_copy_scaffold(source, name) {
         for (cand, _, _) in apply_pool_retype(&stripped, name) {
-            if !out.iter().any(|(_, t)| *t == cand) {
-                out.push((cs(FAMILY), cand));
+            push_unique(cand);
+        }
+        if let Some(inlined) = inline_stride_offset_locals(&stripped, name) {
+            for (cand, _, _) in apply_pool_retype(&inlined, name) {
+                push_unique(cand);
             }
         }
     }
@@ -706,5 +918,54 @@ u8 alloc_slot(void) {
         assert!(out[1].contains("trace_log(sMsg, i);"), "{}", out[1]);
         assert!(!out[1].contains("s32 pad;"), "{}", out[1]);
         assert!(!out[1].contains("while (0)"), "{}", out[1]);
+    }
+
+    #[test]
+    fn handles_staged_stride_offset_elem_addr_and_mixed_byte_sign() {
+        let src = r#"s32 reset_item(s32);
+s32 stop_voice(u8);
+s32 fault_assert(s32 *, s32 *, s32);
+extern s32 gPool;
+extern u16 gCount;
+extern char sMsg[];
+extern char sFile[];
+void reset_slot(u8 arg0)
+{
+    u8 idx;
+    s32 i;
+    s32 off;
+    idx = arg0;
+    i = idx;
+    if (idx >= gCount) {
+        fault_assert((s32 *) sMsg, (s32 *) sFile, 0x115);
+    }
+    if (i < gCount) {
+        off = idx * 180;
+        if (*(s32 *) ((char *) gPool + off + 0xA0) != 0x11) {
+            stop_voice(*(u8 *) ((char *) gPool + off + 0xAD));
+            *(s32 *) ((char *) gPool + off + 0xA0) = 0;
+            *(s8 *) ((char *) gPool + off + 0xAD) = 0x11;
+            *(s8 *) ((char *) gPool + off + 0xB0) = 0;
+        }
+        reset_item(gPool + off);
+    }
+}
+"#;
+        let out = texts(src, "reset_slot");
+        assert_eq!(out.len(), 2, "{out:?}");
+        // First child: inlines `off = idx * 180`, keeps `idx`/`i`, retypes `gPool`, merges u8/s8 at 0xAD to u8, rewrites `gPool + off` to `(s32)&gPool[idx]`.
+        assert!(out[0].contains("extern PoolRecord *gPool;"), "{}", out[0]);
+        assert!(out[0].contains("    u8 fAD;\n"), "{}", out[0]);
+        assert!(out[0].contains("gPool[idx].fA0 != 0x11"), "{}", out[0]);
+        assert!(out[0].contains("reset_item((s32)&gPool[idx]);"), "{}", out[0]);
+        assert!(!out[0].contains("off"), "{}", out[0]);
+        // Second child: also strips `idx`/`i` param-copy locals and indexes directly by `arg0`.
+        assert!(out[1].contains("extern PoolRecord *gPool;"), "{}", out[1]);
+        assert!(out[1].contains("gPool[arg0].fA0 != 0x11"), "{}", out[1]);
+        assert!(out[1].contains("stop_voice(gPool[arg0].fAD);"), "{}", out[1]);
+        assert!(out[1].contains("reset_item((s32)&gPool[arg0]);"), "{}", out[1]);
+        assert!(!out[1].contains("idx"), "{}", out[1]);
+        assert!(!out[1].contains("s32 i;"), "{}", out[1]);
+        assert!(!out[1].contains("off"), "{}", out[1]);
     }
 }
