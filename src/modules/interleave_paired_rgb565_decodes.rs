@@ -1,4 +1,4 @@
-//! Interleave the channels of two independent RGB565 decodes.
+//! Reorder the channels of two independent RGB565 decodes.
 use super::integer_abi::scalar;
 use super::integer_repair_support::{edit, macro_argument_mentions, view};
 use super::narrow_store_repairs::declared;
@@ -7,11 +7,12 @@ use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
 const NAME: &str = "interleave_paired_rgb565_decodes";
+const SWAP: &str = "swap_independent_rgb565_decodes";
 const ID: &str = r"[A-Za-z_][A-Za-z_0-9]*";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: NAME,
-    families: &[NAME],
+    families: &[NAME, SWAP],
     needs: &["source", "name", "header"],
     order: 139,
     lanes: &["beam", "local"],
@@ -62,6 +63,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         r"(?P<bb>[ \t]*(?P<bb_out>{id}) = \((?P=b) & 0x1F\) \* 8;\r?\n)))",
     ), id = ID));
     let mut children = Vec::new();
+    let mut swapped = Vec::new();
     for hit in finditer(&pairs, clean, part.opening + 1, part.end) {
         let (start, end) = super::wave10_p_util::gspan(&hit, &pairs, "sequence").unwrap();
         if source[start..end] != clean[start..end]
@@ -101,10 +103,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         // pairs while keeping the two blue writes last changes scheduling.
         let replacement = ["br", "bg", "ar", "ag", "bb", "ab"].map(line).concat();
         children.push((cs(NAME), edit(source, &[(start, end, replacement)])));
+        // The target can also compute all three channels from the second
+        // captured word before it uses any channel from the first.
+        let replacement = ["br", "bg", "bb", "ar", "ag", "ab"].map(line).concat();
+        swapped.push((cs(SWAP), edit(source, &[(start, end, replacement)])));
         if children.len() == 8 {
             break;
         }
     }
+    children.extend(swapped);
     children
 }
 
@@ -137,7 +144,13 @@ mod tests {
         let expected = format!("{}{}use(ar, bg);\n}}", head, [3, 4, 0, 1, 5, 2].map(|i| lines[i]).concat());
         let header = cs("typedef unsigned short u16; typedef short s16; typedef unsigned int u32;");
         let propose = |input: &str| variants(&cs(input), &cs("process"), &header);
-        assert_eq!(propose(&src), [(cs(NAME), cs(&expected))]);
+        let swapped = format!("{}{}use(ar, bg);\n}}", head, [3, 4, 5, 0, 1, 2].map(|i| lines[i]).concat());
+        assert_eq!(propose(&src), [(cs(NAME), cs(&expected)), (cs(SWAP), cs(&swapped))]);
+
+        let repeated = format!("{}{}\n}}", head, format!("{}use(ar, bg);\n", lines.concat()).repeat(10));
+        let families: Vec<_> = propose(&repeated).into_iter().map(|(family, _)| family).collect();
+        assert_eq!(&families[..8], vec![cs(NAME); 8]);
+        assert_eq!(&families[8..], vec![cs(SWAP); 8]);
         for input in [
             src.replace("u16 ab;", "volatile\nu16 ab;"),
             src.replace("u16 a,", "volatile const\nu16 a,"),
