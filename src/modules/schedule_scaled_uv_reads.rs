@@ -14,11 +14,12 @@ const SINGLE_BASE: &str = "schedule_single_base_uv_reads";
 const BASE_TAIL: &str = "schedule_base_uv_tail_reads";
 const DISPLACED_PAIRS: &str = "schedule_displaced_base_uv_pairs";
 const STAGE_MIDDLE: &str = "stage_displaced_uv_middle_pair";
+const FIRST_UV_HOMES: &str = "reuse_projected_quad_first_uv_homes";
 const MACRO_BODY: &str = "(expr,type_ptr,offset)(*(type_ptr)((s8*)(expr)+(offset)))";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, PAIRED_BASE, SINGLE_BASE, BASE_TAIL, DISPLACED_PAIRS, STAGE_MIDDLE],
+    families: &[FAMILY, PAIRED_BASE, SINGLE_BASE, BASE_TAIL, DISPLACED_PAIRS, STAGE_MIDDLE, FIRST_UV_HOMES],
     needs: &["source", "name", "header"],
     order: 105,
     lanes: &["draft", "beam", "local"],
@@ -120,6 +121,293 @@ fn stage_middle(lines: [&[char]; 2]) -> Option<Text> {
         first_dest.trim(),
         first_scale.trim(),
     )))
+}
+
+fn first_uv_carriers(
+    part: &View,
+    context: &[char],
+    reads: &[Vec<Option<usize>>],
+) -> Vec<(Text, Text)> {
+    use super::c_scan::enclosing_block;
+    use super::integer_repair_support::refs;
+    use super::reuse_disjoint_color_scalar::{
+        arm_at, assignment_region, jumps_stay_in_arm, switch_arms, Scope,
+    };
+
+    let clean = &part.clean;
+    let lo = part.opening + 1;
+    let hi = part.end;
+    let Some(arms) = switch_arms(clean, lo, hi) else {
+        return vec![];
+    };
+    let locals = locals_for(part);
+    let get = |name: &[char], ty: &str| {
+        locals.iter().find(|decl| {
+            decl.name(part) == name
+                && decl.type_(part) == cs(ty)
+                && enclosing_block(clean, decl.start as isize, part.opening as isize)
+                    == Some(part.opening as isize)
+        })
+    };
+    let published = re_m(&format!(
+        r"^[ \t]*(?:{IDENT}->t|\*\(s16 \*\)\(\(u8 \*\){IDENT} \+ 10\)) = ({IDENT});"
+    ));
+    let normalized = re_m(&format!(r"^[ \t]*{IDENT}->s = {IDENT}\(({IDENT})\);"));
+    struct Pair {
+        arm: Scope,
+        base: Text,
+        s: Text,
+        t: Text,
+        sw: (usize, usize),
+        tw: (usize, usize),
+        tr: (usize, usize),
+    }
+    let mut pairs = Vec::new();
+    for pair in reads.windows(2) {
+        let (a, stop) = span(&pair[0], 0);
+        let (next, b) = span(&pair[1], 0);
+        let base = group(clean, &pair[0], 2);
+        let s = group(clean, &pair[0], 1);
+        let t = group(clean, &pair[1], 1);
+        if stop != next
+            || group(clean, &pair[0], 3) != cs("0")
+            || group(clean, &pair[1], 3) != cs("1")
+            || group(clean, &pair[1], 2) != base
+            || s == t
+            || !ordinary_global_texture(part, context, base)
+            || get(t, "s16").is_none()
+        {
+            continue;
+        }
+        let Some(arm) = arm_at(&arms, a) else {
+            continue;
+        };
+        let Some(read) = finditer(&published, clean, b, arm.1)
+            .into_iter()
+            .find(|m| group(clean, m, 1) == t)
+        else {
+            continue;
+        };
+        let tw = span(&pair[1], 1);
+        let tr = span(&read, 1);
+        let mentions = refs(part, get(t, "s16").unwrap());
+        if mentions
+            .iter()
+            .filter(|&&(x, _)| tw.0 <= x && x <= tr.0)
+            .count()
+            != 2
+            || assignment_region(clean, arm, tw.0, tr.0, true).is_none()
+        {
+            continue;
+        }
+        pairs.push(Pair {
+            arm,
+            base: base.to_vec(),
+            s: s.to_vec(),
+            t: t.to_vec(),
+            sw: span(&pair[0], 1),
+            tw,
+            tr,
+        });
+    }
+
+    // A reused scalar must have an independent initialization before every
+    // read, including other arms and later overlay uses of the old carrier.
+    let lifetimes = |name: &[char], ty: &str, switch: usize| {
+        let decl = get(name, ty)?;
+        let token: String = name.iter().collect();
+        let token = re(&format!(r"\b{token}\b"));
+        if token.search(context, 0).is_some()
+            || macro_argument_mentions(context, part.body(), &token)
+        {
+            return None;
+        }
+        let assign = re(r"^[ \t]*=[^=;][^;]*;");
+        let per_arm = refs(part, decl);
+        let mut sites = BTreeSet::new();
+        let mut spans = Vec::new();
+        let mut active = Vec::new();
+        for (a, b) in per_arm {
+            let arm = arm_at(&arms, a)?;
+            if arm.2 != switch {
+                return None;
+            }
+            active.retain(|&(owner, end)| owner == arm && a < end);
+            let line = clean[..a]
+                .iter()
+                .rposition(|&c| c == '\n')
+                .map_or(0, |i| i + 1);
+            // Only bare assignments can start a new initialized lifetime.
+            let assignment = if clean[line..a].iter().all(|ch| matches!(ch, ' ' | '\t')) {
+                assign.search(&clean[b..arm.1], 0)
+            } else {
+                None
+            };
+            if let Some(assignment) = assignment {
+                let rhs_end = b + span(&assignment, 0).1;
+                if token.search(&clean[b..rhs_end], 0).is_some() {
+                    return None;
+                }
+                let span = assignment_region(clean, arm, a, rhs_end, true)?;
+                active.push((arm, span.1));
+                sites.insert(arm);
+                spans.push(span);
+            } else if active.is_empty() {
+                return None;
+            }
+        }
+        Some((sites, spans))
+    };
+
+    let mut output = Vec::new();
+    let mut seen = BTreeSet::new();
+    for head in &pairs {
+        if !seen.insert(head.t.clone()) {
+            continue;
+        }
+        let cohort: Vec<_> = pairs.iter().filter(|p| p.t == head.t).collect();
+        if cohort.len() != 3
+            || cohort
+                .iter()
+                .any(|p| p.arm.2 != head.arm.2 || p.base != head.base)
+            || refs(part, get(&head.t, "s16").unwrap()).len() != 2 * cohort.len()
+        {
+            continue;
+        }
+        let selected: BTreeSet<_> = cohort.iter().map(|p| p.arm).collect();
+        if selected.len() != cohort.len() {
+            continue;
+        }
+        let Some((_, old_regions)) = lifetimes(&head.t, "s16", head.arm.2) else {
+            continue;
+        };
+        let mut s_options = Vec::new();
+        for p in &cohort {
+            if get(&p.s, "u32").is_none() {
+                continue;
+            }
+            let Some(r) = finditer(
+                &normalized,
+                clean,
+                p.arm.0.max(p.tr.0.saturating_sub(160)),
+                p.tr.0,
+            )
+            .into_iter()
+            .find(|r| group(clean, r, 1) == p.s) else {
+                continue;
+            };
+            let sr = span(&r, 1);
+            let Some((source_arms, source_regions)) = lifetimes(&p.s, "u32", p.arm.2) else {
+                continue;
+            };
+            if refs(part, get(&p.s, "u32").unwrap())
+                .iter()
+                .filter(|&&(a, _)| p.arm.0 < a && a < p.arm.1)
+                .copied()
+                .collect::<Vec<_>>()
+                != [p.sw, sr]
+            {
+                continue;
+            }
+            let Some(new) = assignment_region(clean, p.arm, p.sw.0, sr.0, true) else {
+                continue;
+            };
+            for other in &locals {
+                let name = other.name(part);
+                if get(name, "u16").is_none() {
+                    continue;
+                }
+                let old = refs(part, other);
+                let prior: Vec<_> = old
+                    .iter()
+                    .filter(|&&(x, _)| p.arm.0 < x && x < p.sw.0)
+                    .collect();
+                // Prefer a halfword already staged immediately before this UV
+                // group for another non-overlapping value in the same arm.
+                if prior.len() != 2
+                    || p.sw.0 - prior[1].1 > 2400
+                    || old.iter().any(|&(x, _)| p.sw.0 <= x && x < sr.1)
+                {
+                    continue;
+                }
+                let Some((mut arms_used, spans)) = lifetimes(name, "u16", p.arm.2) else {
+                    continue;
+                };
+                if old.iter().any(|&(x, _)| {
+                    sr.1 <= x
+                        && x < p.arm.1
+                        && spans
+                            .iter()
+                            .rev()
+                            .find(|&&(start, end)| start <= x && x < end)
+                            .is_some_and(|&(start, _)| start < p.sw.0)
+                }) {
+                    continue;
+                }
+                arms_used.extend(&source_arms);
+                let mut regions = spans;
+                regions.extend(&source_regions);
+                regions.push(new);
+                s_options.push((p.arm, p.sw, sr, name.to_vec(), arms_used, regions));
+            }
+        }
+        for peer in &pairs {
+            if peer.t == head.t
+                || peer.base != head.base
+                || peer.arm.2 != head.arm.2
+                || selected.contains(&peer.arm)
+            {
+                continue;
+            }
+            let Some((peer_arms, peer_regions)) = lifetimes(&peer.t, "s16", head.arm.2) else {
+                continue;
+            };
+            if !selected.is_disjoint(&peer_arms)
+                || peer_arms.len() < 2
+                || pairs
+                    .iter()
+                    .filter(|p| p.t == peer.t && p.base == head.base && p.arm.2 == head.arm.2)
+                    .map(|p| p.arm)
+                    .collect::<BTreeSet<_>>()
+                    .len()
+                    < 2
+            {
+                continue;
+            }
+            let mut affected = selected.clone();
+            affected.extend(&peer_arms);
+            let mut regions = old_regions.clone();
+            regions.extend(&peer_regions);
+            let changes: Vec<_> = cohort
+                .iter()
+                .flat_map(|p| [p.tw, p.tr])
+                .map(|(a, b)| (a, b, peer.t.clone()))
+                .collect();
+            if !jumps_stay_in_arm(clean, lo, hi, &arms, &affected, head.arm, &regions) {
+                continue;
+            }
+            for (arm, write, read, carrier, carrier_arms, carrier_regions) in
+                s_options.iter().take(6)
+            {
+                let mut scope = affected.clone();
+                scope.extend(carrier_arms);
+                let mut proven = regions.clone();
+                proven.extend(carrier_regions);
+                if !jumps_stay_in_arm(clean, lo, hi, &arms, &scope, *arm, &proven) {
+                    continue;
+                }
+                let mut edits = changes.clone();
+                edits.push((write.0, write.1, carrier.clone()));
+                let name: String = carrier.iter().collect();
+                edits.push((read.0, read.1, cs(&format!("((u32){name})"))));
+                let candidate = (cs(FIRST_UV_HOMES), edit(&part.source, &edits));
+                if output.len() < 8 && !output.contains(&candidate) {
+                    output.push(candidate);
+                }
+            }
+        }
+    }
+    output
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -299,6 +587,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     result.extend(base_tails);
     result.extend(displaced_pairs);
     result.extend(staged_middles);
+    if !has_directives {
+        result.extend(first_uv_carriers(&part, &context, &reads));
+    }
     result
 }
 
@@ -342,6 +633,70 @@ mod tests {
     submit(s0, t0, s1, t1, s2, t2, s3, t3);
 }
 "#;
+
+    #[test]
+    fn reuses_first_coordinates_only_with_independent_switch_lifetimes() {
+        let mut source = String::from(
+            "extern void *tex;\nvoid draw(int mode) {\n    u32 firstS;\n    u16 scratch;\n    s16 quadT;\n    s16 triangleT;\n    switch (mode) {\n",
+        );
+        for case in 0..5 {
+            let t = if case < 3 { "quadT" } else { "triangleT" };
+            source.push_str(&format!("    case {case}:\n    {{\n"));
+            if case == 0 {
+                source.push_str("        if (mode == 0) {\n            scratch = 3;\n            consume(scratch);\n        }\n");
+            }
+            source.push_str(&format!(
+                "        firstS = M2C_FIELD(tex, u8 *, 0) * 0x10;\n        {t} = M2C_FIELD(tex, u8 *, 1) * 0x10;\n        dst->s = narrow(firstS);\n        dst->t = {t};\n    }}\n    break;\n",
+            ));
+        }
+        source.push_str("    }\n}\n");
+        let select = |text: &str| {
+            variants(&cs(text), &cs("draw"), &cs(HEADER))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(FIRST_UV_HOMES))
+                .collect::<Vec<_>>()
+        };
+        let proposed = select(&source);
+        let expected = source
+            .replace("quadT =", "triangleT =")
+            .replace("->t = quadT;", "->t = triangleT;")
+            .replacen("firstS = M2C_FIELD", "scratch = M2C_FIELD", 1)
+            .replacen("narrow(firstS)", "narrow(((u32)scratch))", 1);
+        assert_eq!(proposed, [(cs(FIRST_UV_HOMES), cs(&expected))]);
+        for malformed in [
+            source.replace(
+                "    switch (mode)",
+                "    consume(firstS);\n    switch (mode)",
+            ),
+            source.replace(
+                "    switch (mode)",
+                "    keep(&scratch);\n    switch (mode)",
+            ),
+            source
+                .replacen(
+                    "        dst->t = quadT;",
+                    "        landing: dst->t = quadT;",
+                    1,
+                )
+                .replacen(
+                    "        if (mode == 0) {",
+                    "        if (mode == 0) goto landing;\n        if (mode == 0) {",
+                    1,
+                ),
+            source.replacen(
+                "        dst->t = quadT;",
+                "        dst->t = quadT;\n        consume(scratch);",
+                1,
+            ),
+            source.replacen(
+                "        dst->s = narrow(firstS);",
+                "        dst->s = narrow(firstS);\n        consume(triangleT);",
+                1,
+            ),
+        ] {
+            assert!(select(&malformed).is_empty(), "{malformed}");
+        }
+    }
 
     #[test]
     fn tries_both_adjacent_orders_for_the_displaced_pair() {

@@ -175,13 +175,23 @@ pub(super) fn initialized_region(
     write: usize,
     read: usize,
 ) -> Option<(usize, usize)> {
+    assignment_region(clean, arm, write, read, false)
+}
+
+pub(super) fn assignment_region(
+    clean: &[char],
+    arm: Scope,
+    write: usize,
+    read: usize,
+    after_block: bool,
+) -> Option<(usize, usize)> {
     let block = enclosing_block(clean, write as isize, arm.0 as isize)? as usize;
     let end = close(clean, block, '{', '}')?;
     let prefix = &clean[block..write];
     let previous = prefix.iter().rev().find(|c| !c.is_whitespace())?;
     let unclosed_expression = prefix.iter().filter(|&&c| c == '(').count()
         != prefix.iter().filter(|&&c| c == ')').count();
-    if unclosed_expression || !matches!(previous, ';' | '{') || read >= end {
+    if unclosed_expression || !(matches!(previous, ';' | '{') || after_block && *previous == '}') || read >= end {
         return None;
     }
     let case_entry = re(r"\b(?:case\s+[^:]+|default\s*):");
