@@ -1,6 +1,7 @@
 //! Reuse a completed base draw shade when the overlay decodes a texture coordinate.
 use super::c_scan::enclosing_block;
 use super::case_temporary_repairs::depth_at;
+use super::exchange_packed_native_uv::outlined_pair_variants;
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, macro_argument_mentions, view, View, IDENT};
 use super::loaded_byte_repairs::{complex_declarator, declarators};
@@ -16,6 +17,7 @@ use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "reuse_draw_shade_for_overlay_texture";
+const BALANCE_S: &str = "balance_native_overlay_s_halfwords";
 const TRIANGLE_S: &str = "reuse_shared_halfword_for_overlay_triangle_s";
 const FIELD: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
@@ -24,7 +26,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, TRIANGLE_S],
+    families: &[FAMILY, TRIANGLE_S, BALANCE_S],
     needs: &["source", "name", "header"],
     order: 135,
     lanes: &["beam", "local"],
@@ -75,6 +77,8 @@ fn shared_triangle_s(
     helpers: &BTreeSet<Text>,
     scopes: &[Scope],
     cursors: &[String],
+    function: &[char],
+    header: &[char],
 ) -> Vec<(Text, Text)> {
     let clean = &part.clean;
     let gate = re_m(&format!(r"^[ \t]*if \({IDENT} != 0x60\) (\{{)"));
@@ -114,6 +118,7 @@ fn shared_triangle_s(
     }
 
     let mut result = Vec::new();
+    let mut paired = Vec::new();
     for (index, &arm) in scopes.iter().enumerate() {
         for phase in finditer(&gate, clean, arm.0, arm.1) {
             let (open, _) = span(&phase, 1);
@@ -131,8 +136,17 @@ fn shared_triangle_s(
                 }
                 let decl_re = re_m(&format!(r"^[ \t]*s16 ({});[ \t]*\r?\n", spelling(coord)));
                 let locals = finditer(&decl_re, clean, arm.0, open);
-                let [decl] = locals.as_slice() else { continue };
-                let decl_at = span(decl, 1).0;
+                let local = match locals.as_slice() {
+                    [decl] => Some(decl),
+                    [] if paired.len() < 12 => None,
+                    _ => continue,
+                };
+                let shared = donors.iter().find(|&&(sibling, name, _)| {
+                    sibling != index && name == coord
+                });
+                if local.is_none() && shared.is_none() {
+                    continue;
+                }
                 let stores: Vec<_> = finditer(&direct, clean, span(&capture, 0).1, end)
                     .into_iter()
                     .filter(|hit| group(clean, hit, 2) == coord
@@ -141,24 +155,45 @@ fn shared_triangle_s(
                 let [store] = stores.as_slice() else { continue };
                 let write = span(&capture, 1);
                 let read = span(store, 2);
-                let retire = span(decl, 0);
                 let Some(live) = initialized_region(clean, arm, write.0, read.0) else { continue };
-                if !clean_binding(clean, arm, coord, decl_at)
-                    || token_ranges(clean, arm, &spelling(coord)) != [span(decl, 1), write, read]
-                    || !enclosing_block(clean, decl_at as isize, arm.0 as isize)
-                        .and_then(|block| close(clean, block as usize, '{', '}'))
-                        .is_some_and(|limit| read.1 < limit)
-                    || !jumps_stay_in_arm(
-                        clean, part.opening, part.end, scopes, &BTreeSet::new(), arm, &[live],
-                    )
-                    || [retire, span(&capture, 0), span(store, 0)].iter()
-                        .any(|&(lo, hi)| source[lo..hi] != clean[lo..hi])
+                let retire = if let Some(decl) = local {
+                    let decl_at = span(decl, 1).0;
+                    if !clean_binding(clean, arm, coord, decl_at)
+                        || token_ranges(clean, arm, &spelling(coord)) != [span(decl, 1), write, read]
+                        || !enclosing_block(clean, decl_at as isize, arm.0 as isize)
+                            .and_then(|block| close(clean, block as usize, '{', '}'))
+                            .is_some_and(|limit| read.1 < limit)
+                    {
+                        continue;
+                    }
+                    Some(span(decl, 0))
+                } else {
+                    if token_ranges(clean, (open, arm.1, arm.2), &spelling(coord)) != [write, read] {
+                        continue;
+                    }
+                    None
+                };
+                if !jumps_stay_in_arm(
+                    clean, part.opening, part.end, scopes, &BTreeSet::new(), arm, &[live],
+                ) || retire.into_iter().chain([span(&capture, 0), span(store, 0)])
+                    .any(|(lo, hi)| source[lo..hi] != clean[lo..hi])
                 {
                     continue;
                 }
 
                 let Some(ranges) = close(clean, arm.2, '{', '}')
                     .and_then(|end| arms(clean, arm.2, end)) else { continue };
+                let independent = |name: &[char], at| {
+                    let token = word(name);
+                    let name_text = spelling(name);
+                    let declaration = re(&format!(
+                        r"\b{IDENT}(?:[ 	]+|\s*\*+\s*)(?:\([ 	*]*)*{name_text}\b[ 	]*(?=[,;=)\[])"
+                    ));
+                    independent_arms(part, &ranges, name, at, &token, &declaration)
+                };
+                if retire.is_none() && !shared.is_some_and(|&(_, name, at)| independent(name, at)) {
+                    continue;
+                }
                 let mut seen = BTreeSet::new();
                 for &(sibling, donor, at) in &donors {
                     if sibling == index || donor == coord || !seen.insert(donor)
@@ -166,25 +201,34 @@ fn shared_triangle_s(
                     {
                         continue;
                     }
-                    let word = word(donor);
-                    let name = spelling(donor);
-                    let declaration = re(&format!(
-                        r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{name}\b[ \t]*(?=[,;=)\[])"
-                    ));
-                    if !independent_arms(part, &ranges, donor, at, &word, &declaration) {
+                    if !independent(donor, at) {
                         continue;
                     }
-                    let edits = [
-                        (retire.0, retire.1, vec![]),
+                    let replacements = [
                         (write.0, write.1, donor.to_vec()),
                         (read.0, read.1, donor.to_vec()),
                     ];
-                    result.push((cs(TRIANGLE_S), edit(source, &edits)));
-                    if result.len() == 12 { return result; }
+                    if let Some((lo, hi)) = retire {
+                        if result.len() < 12 {
+                            let edits = [(lo, hi, vec![]), replacements[0].clone(), replacements[1].clone()];
+                            result.push((cs(TRIANGLE_S), edit(source, &edits)));
+                        }
+                    } else if paired.len() < 12 {
+                        // The overlay and the native tail use the same two halfwords
+                        // in separate switch arms. Try the reassignments together.
+                        let retargeted = edit(source, &replacements);
+                        paired.extend(
+                            outlined_pair_variants(&retargeted, function, header, (coord, donor))
+                                .into_iter()
+                                .take(12 - paired.len())
+                                .map(|child| (cs(BALANCE_S), child)),
+                        );
+                    }
                 }
             }
         }
     }
+    result.extend(paired);
     result
 }
 
@@ -237,7 +281,7 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
         r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, 4\) \* (?:0x10|16);\r?\n"
     ));
     let cursors = texture_cursors(source, clean, &header, part.opening, part.end);
-    let shared = shared_triangle_s(source, &part, &context, &macros, &helpers, &arms, &cursors);
+    let shared = shared_triangle_s(source, &part, &context, &macros, &helpers, &arms, &cursors, function, &header);
     let mut proposals = Vec::new();
     for overlay in finditer(&gate, clean, part.opening + 1, part.end) {
         let (gate_at, from) = span(&overlay, 0);
@@ -512,6 +556,67 @@ break;
             TRIANGLE.replace("out->s = coordinate;", "observe(&shared);\nout->s = coordinate;"),
             TRIANGLE.replace("out->s = coordinate;", "out->s = coordinate;\nobserve(shared);"),
             TRIANGLE.replace("out->s = coordinate;", "out->s = coordinate;\nobserve(&coordinate);"),
+        ] {
+            assert!(children(&bad).is_empty(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn retargets_shared_overlay_s_with_the_native_tail_exchange() {
+        let helper = concat!(
+            "static __inline__ void publishTail(Vertex *vertex, s16 s, s16 t, u16 red, u16 green, u16 blue, u8 alpha, s16 z) {\n",
+            "vertex->s = s;\nvertex->t = t;\nvertex->rg = (red << 8) + green;\n",
+            "vertex->ba = (blue << 8) + alpha;\nvertex->z = z;\n}\n",
+        );
+        let native = concat!(
+            "case 0:\n{\n",
+            "packedFirst = M2C_FIELD(texture, u16 *, 0);\n",
+            "packedLast = M2C_FIELD(texture, u16 *, 2);\n",
+            "other = ((packedFirst >> 8) * 0x10);\n",
+            "firstT = ((packedFirst & 0xFF) * 0x10);\n",
+            "shared = (packedLast >> 8) * 0x10;\n",
+            "lastT = (packedLast & 0xFF) * 0x10;\n",
+            "*(s16 *)((u8 *)out + 8) = (s16) other;\n",
+            "out->t = firstT;\nout++;\n",
+            "publishTail(out, shared, lastT, 0, 0, 0, 0, 0);\n",
+            "}\nbreak;\n",
+        );
+        let source = format!("{helper}{TRIANGLE}")
+            .replace("u16 shared;\n", concat!(
+                "u16 shared;\nu16 other;\n",
+                "u16 packedFirst;\nu16 packedLast;\nu16 firstT;\nu16 lastT;\n",
+            ))
+            .replace("case 4:\n", &format!("{native}case 4:\n"))
+            .replace("out->s = halfword(shared);\nout++;\n", concat!(
+                "out->s = halfword(shared);\nout++;\n",
+                "other = M2C_FIELD(texture, u8 *, 4) * 0x10;\n",
+                "out->s = halfword(other);\nout++;\n",
+            ))
+            .replace("s16 coordinate;\n", "")
+            .replace("coordinate = M2C_FIELD", "other = M2C_FIELD")
+            .replace("out->s = coordinate;", "out->s = other;");
+        let expected = source
+            .replace("other = ((packedFirst", "shared = ((packedFirst")
+            .replace("shared = (packedLast", "other = (packedLast")
+            .replace("+ 8) = (s16) other;", "+ 8) = (s16) shared;")
+            .replace("publishTail(out, shared,", "publishTail(out, other,")
+            .replace(concat!(
+                "other = M2C_FIELD(texture, u8 *, 4) * 0x10;\n",
+                "out->s = other;",
+            ), concat!(
+                "shared = M2C_FIELD(texture, u8 *, 4) * 0x10;\n",
+                "out->s = shared;",
+            ));
+        let children = |code: &str| variants(&cs(code), &cs("f"), &cs(HEADER))
+            .into_iter()
+            .filter(|(family, _)| family == &cs(BALANCE_S))
+            .collect::<Vec<_>>();
+        assert_eq!(children(&source), [(cs(BALANCE_S), cs(&expected))]);
+        for bad in [
+            source.replace("publishTail(out, shared,", "differentTail(out, shared,"),
+            source.replace("publishTail(out, shared, lastT,", "publishTail(out, shared, shared,"),
+            source.replace("out->s = other;", "out->s = other;\nobserve(shared);"),
+            source.replace("out->s = halfword(other);", "observe(other);"),
         ] {
             assert!(children(&bad).is_empty(), "{bad}");
         }
