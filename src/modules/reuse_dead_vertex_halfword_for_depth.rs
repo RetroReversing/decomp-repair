@@ -11,17 +11,18 @@ use super::paired_case_shade_lifetimes::arms;
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
 use super::loop_storage_shapes::fresh;
 use super::reuse_disjoint_color_scalar::{
-    arm_at, initialized_region, jumps_stay_in_arm, switch_arms,
+    arm_at, initialized_region, jumps_stay_in_arm, switch_arms, Scope,
 };
 use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
 const FAMILY: &str = "reuse_dead_vertex_halfword_for_depth";
 const MOVE_DEPTH_ARM: &str = "move_signed_native_depth_between_arms";
+const INLINE_TERMINAL_DEPTH: &str = "inline_terminal_native_vertex_depth";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, MOVE_DEPTH_ARM],
+    families: &[FAMILY, MOVE_DEPTH_ARM, INLINE_TERMINAL_DEPTH],
     needs: &["source", "name", "header"],
     order: 139,
     lanes: &["beam", "local"],
@@ -182,8 +183,120 @@ fn move_signed_depth_between_arms(
     result
 }
 
+// A reused color carrier can be dead after publishing the already captured
+// depth. Keep its earlier RGB lifetime and inline only the final conversion.
+fn inline_terminal_depth(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    header: &[char],
+    context: &[char],
+    scopes: &[Scope],
+    locals: &[super::integer_repair_support::Decl],
+    macro_mentions: &impl Fn(&[char]) -> bool,
+) -> Vec<(Text, Text)> {
+    let clean = &part.clean;
+    let body = part.body();
+    if body.contains(&'#') || !contains(body, " = (s16) -(s32) ") {
+        return vec![];
+    }
+    let cursors = super::vertex_texture_scalar_stores::texture_cursors(
+        source, clean, header, part.opening, part.end,
+    );
+    let terminal = re_m(&format!(
+        concat!(
+            r"^[ \t]*({id}) = (\(s16\) -\(s32\) ({id}));\r?\n",
+            r"[ \t]*({id})->z = (\1);\r?\n[ \t]*\4\+\+;\r?$",
+        ),
+        id = IDENT,
+    ));
+    let mut result = Vec::new();
+    for hit in finditer(&terminal, clean, part.opening + 1, part.end) {
+        let (lo, hi) = span(&hit, 0);
+        let carrier = group(clean, &hit, 1);
+        let raw = group(clean, &hit, 3);
+        let cursor = spelling(group(clean, &hit, 4));
+        if source[lo..hi] != clean[lo..hi]
+            || !cursors.contains(&cursor)
+            || !matches!(clean[..lo].iter().rev().find(|c| !c.is_whitespace()), Some(';' | '{' | '}'))
+            || [carrier, raw].into_iter().any(|word| address_taken(body, word) || macro_mentions(word))
+        {
+            continue;
+        }
+        let Some(origin) = arm_at(scopes, lo) else { continue };
+        let Some(switch_end) = close(clean, origin.2, '{', '}') else { continue };
+        let Some(ranges) = arms(clean, origin.2, switch_end) else { continue };
+        let Some(decl) = locals.iter().find(|decl| decl.name(part) == carrier) else { continue };
+        let name = spelling(carrier);
+        let word = re(&format!(r"\b{name}\b"));
+        let declaration = re(&format!(r"\b{IDENT}(?:[ \t]+|\s*\*+\s*){name}\b[ \t]*(?=[,;=)\[])"));
+        let uses = finditer(&word, clean, origin.0, origin.1);
+        if decl.type_(part) != cs("s16")
+            || depth_at(clean, part.opening + 1, decl.start) != 0
+            || declarators(body, carrier) != [decl.name_span.0 - part.opening - 1]
+            || ambiguous_binding(body, &name)
+            || !independent_arms(part, &ranges, carrier, decl.name_span.0, &word, &declaration)
+            || super::integer_repair_support::macro_argument_mentions(context, body, &word)
+            || uses.len() < 4
+            || uses[uses.len() - 2..].iter().map(|m| span(m, 0)).ne([span(&hit, 1), span(&hit, 5)])
+        {
+            continue;
+        }
+        let Some(block) = enclosing_block(clean, lo as isize, origin.0 as isize)
+            .and_then(|at| usize::try_from(at).ok())
+        else { continue };
+        let Some(block_end) = close(clean, block, '{', '}').filter(|&end| hi <= end)
+        else { continue };
+        let raw_name = spelling(raw);
+        let raw_decl = re_m(&format!(r"^[ \t]*u16 ({raw_name});\r?$"));
+        let declarations = finditer(&raw_decl, clean, block, lo);
+        let [raw_binding] = declarations.as_slice() else { continue };
+        let raw_at = span(raw_binding, 1).0;
+        if declarators(body, raw) != [raw_at - part.opening - 1]
+            || enclosing_block(clean, raw_at as isize, origin.0 as isize) != Some(block as isize)
+        {
+            continue;
+        }
+        let capture = re_m(&format!(r"^[ \t]*({raw_name}) = \(u16\) {IDENT}->z;\r?$"));
+        let captures = finditer(&capture, clean, raw_at, lo);
+        let [capture] = captures.as_slice() else { continue };
+        let raw_word = re(&format!(r"\b{raw_name}\b"));
+        if finditer(&raw_word, clean, block, block_end).iter().map(|m| span(m, 0))
+            .ne([span(raw_binding, 1), span(capture, 1), span(&hit, 3)])
+            || super::integer_repair_support::macro_argument_mentions(context, body, &raw_word)
+        {
+            continue;
+        }
+        let raw_written = span(capture, 0).1;
+        let packed = re_m(&format!(r"^[ \t]*{cursor}->(rg|ba)[ \t]*="));
+        let colors = finditer(&packed, clean, raw_written, lo);
+        if !matches!(colors.as_slice(), [rg, ba]
+            if group(clean, rg, 1) == cs("rg") && group(clean, ba, 1) == cs("ba"))
+        {
+            continue;
+        }
+        let Some(raw_region) = initialized_region(clean, origin, span(capture, 1).0, span(&hit, 3).0)
+        else { continue };
+        if !jumps_stay_in_arm(clean, part.opening, part.end, scopes, &BTreeSet::new(), origin,
+            &[raw_region, (lo, block_end)])
+        {
+            continue;
+        }
+        let expr = span(&hit, 2);
+        let read = span(&hit, 5);
+        let line_end = clean[expr.1..read.0].iter().position(|&c| c == '\n')
+            .map(|offset| expr.1 + offset + 1);
+        let Some(line_end) = line_end else { continue };
+        result.push((cs(INLINE_TERMINAL_DEPTH), edit(source, &[
+            (lo, line_end, vec![]),
+            (read.0, read.1, source[expr.0..expr.1].to_vec()),
+        ])));
+        if result.len() == 4 { break; }
+    }
+    result
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
-    if !(contains(source, "= -(s32) (u16) ") || contains(source, "= (s16) -(s32) (u16) "))
+    if !(contains(source, "= -(s32) (u16) ") || contains(source, "= (s16) -(s32) "))
         || !contains(source, "& 0xF800")
     {
         return vec![];
@@ -433,6 +546,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     result.extend(move_signed_depth_between_arms(
         source, &part, header, &context, &scopes, &locals, &macro_mentions,
     ));
+    result.extend(inline_terminal_depth(
+        source, &part, header, &context, &scopes, &locals, &macro_mentions,
+    ));
     result
 }
 
@@ -453,6 +569,43 @@ pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn publishes_terminal_depth_without_overwriting_the_dead_color() {
+        let header = concat!(
+            "typedef short s16; typedef unsigned short u16; typedef int s32; typedef unsigned int u32;\n",
+            "typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Output;\n",
+            "typedef struct { s16 pad, x, y, z; int projected; } Screen;\n",
+            "extern Output *out; extern Screen *vertex;\n",
+        );
+        let source = concat!(
+            "void draw(int mode, u16 packed) {\ns16 shade;\n",
+            "switch (mode) {\ncase 1:\n{\nu16 rawDepth;\n",
+            "shade = (u16) ((u32) (packed & 0xF800) >> 8);\n",
+            "*(s16 *)out = (u16) (u16) vertex->x;\n",
+            "rawDepth = (u16) vertex->z;\n",
+            "{\nout->rg = (s16) (shade + 1);\nout->ba = 0;\n}\n",
+            "shade = (s16) -(s32) rawDepth;\nout->z = shade;\nout++;\n",
+            "}\nbreak;\ncase 2:\nshade = 7;\nout->s = shade;\nbreak;\n}\n}\n",
+        );
+        let expected = source.replace(
+            "shade = (s16) -(s32) rawDepth;\nout->z = shade;",
+            "out->z = (s16) -(s32) rawDepth;",
+        );
+        let propose = |src: &str| variants(&cs(src), &cs("draw"), &cs(header)).into_iter()
+            .filter_map(|(family, child)| (family == cs(INLINE_TERMINAL_DEPTH)).then_some(child))
+            .collect::<Vec<_>>();
+        assert_eq!(propose(source), [cs(&expected)]);
+        for unsafe_input in [
+            source.replace("out++;", "out++;\nkeep(shade);"),
+            source.replace("out->rg = ", "keep(&shade);\nout->rg = "),
+            source.replace("u16 rawDepth;", "s32 rawDepth;"),
+            source.replace("rawDepth = (u16) vertex->z;", "rawDepth = (u16) vertex->z;\nkeep(rawDepth);"),
+            source.replace("out->ba = 0;", "other->ba = 0;"),
+        ] {
+            assert!(propose(&unsafe_input).is_empty(), "{unsafe_input}");
+        }
+    }
 
     #[test]
     fn transfers_the_signed_depth_lifetime_to_an_independent_triangle() {
