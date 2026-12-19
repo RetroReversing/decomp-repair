@@ -17,13 +17,14 @@ const SCALAR_FIRST_READ: &str = "read_scalar_first_alpha_mirror";
 const INLINE_ALPHA_ADD: &str = "inline_native_mirrored_alpha_add";
 const COMMUTE_ALPHA: &str = "commute_mirrored_alpha_add";
 const CHAIN_ALPHA: &str = "chain_mirrored_alpha_default";
+const STAGE_TRIANGLE_ALPHA: &str = "stage_mirrored_triangle_alpha";
 const SPLIT_ALPHA: &str = "split_local_mirrored_byte_defaults";
 const WIDEN: &str = "widen_mirrored_byte_scalar";
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, ORDER_BASE_DEFAULTS, STAGE_PEERS, PAIRED_PASSES, CHAIN_ALPHA, SPLIT_ALPHA, SCALAR_FIRST_READ, COMMUTE_ALPHA, INLINE_ALPHA_ADD],
+    families: &[FAMILY, INITIALIZE, RESTORE, WIDEN, STAGE, ORDER_DEFAULTS, ORDER_BASE_DEFAULTS, STAGE_PEERS, PAIRED_PASSES, CHAIN_ALPHA, SPLIT_ALPHA, STAGE_TRIANGLE_ALPHA, SCALAR_FIRST_READ, COMMUTE_ALPHA, INLINE_ALPHA_ADD],
     needs: &["source", "name", "header"],
     order: 117,
     lanes: &["draft", "beam", "local"],
@@ -252,6 +253,110 @@ fn paired_passes(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, 
     }
     children.truncate(4);
     children
+}
+
+
+// Give the second byte a scalar source and keep the three alpha defaults in
+// their own sequence before the bucket lookup. The source changes the
+// allocation of the third default at the refill branch on SN GCC.
+fn staged_triangle_defaults(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else { return vec![]; };
+    let clean = &part.clean;
+    let body = part.body();
+    let mut context = blank(header);
+    context.push('\n');
+    context.extend_from_slice(&clean[..part.opening]);
+    let arch = cs("mips");
+    if body.contains(&'#')
+        || contains(&context, "##")
+        || re_m(r"^[ \t]*#[ \t]*(?:include\b|define[ \t]+(?:u8|u32|s16|s32)\b)").search(&context, 0).is_some()
+        || re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\b(?:u8|u32|s16|s32)\s*;")
+            .search(&context, 0).is_some()
+        || [("u8", (8, false)), ("u32", (32, false)), ("s16", (16, true)), ("s32", (32, true))]
+            .into_iter().any(|(ty, layout)| {
+                super::integer_abi::scalar(&cs(ty), &context, Some(&arch), &[]) != Some(layout)
+            })
+    {
+        return vec![];
+    }
+    let setup = re_m(&format!(
+        concat!(
+            r"^[ \t]*if[ \t]*\([ \t]*{id}[ \t]*(?:==|!=)[ \t]*{num}[ \t]*\)[ \t]*\{{[ \t]*\r?\n",
+            r"(([ \t]*)({id})\.({id}) = ({id}) = ({id}) = ({num});(\r?\n))",
+            r"([ \t]*({id}) = \(({id}) \+ {num}\);\r?\n[ \t]*({id}) = -1;\r?\n)",
+            r"[ \t]*({id})\.({id}) = \7;\r?\n",
+            r"[ \t]*({id}) = \(s16\)\13\.\14;\r?\n",
+            r"(?=[ \t]*if[ \t]*\()",
+        ),
+        id = IDENT, num = NUMBER,
+    ));
+    let mut output = Vec::new();
+    for hit in finditer(&setup, clean, part.opening + 1, part.end) {
+        let slot = |i| text(group(clean, &hit, i));
+        let (lo, _) = span(&hit, 1);
+        let (_, hi) = span(&hit, 0);
+        let locals = [3, 5, 6, 10, 13, 15].map(slot);
+        let externals = [11, 12].map(slot);
+        let names: BTreeSet<_> = locals.iter().chain(&externals).collect();
+        let word = re(&format!(
+            r"\b(?:{})\b", names.iter().map(|name| name.as_str()).collect::<Vec<_>>().join("|"),
+        ));
+        let macros = re_m(r"^[ \t]*#[ \t]*define[^\n]*");
+        if !integer(group(clean, &hit, 7)).is_some_and(|value| (0..=255).contains(&value))
+            || source[lo..hi] != clean[lo..hi]
+            || names.len() != locals.len() + externals.len()
+            || finditer(&macros, &context, 0, context.len()).iter().any(|line| {
+                word.search(group(&context, line, 0), 0).is_some()
+            })
+            || super::integer_repair_support::macro_argument_mentions(&context, body, &word)
+            || locals.iter().any(|local| !unescaped(clean, body, header, local))
+        {
+            continue;
+        }
+        let [first, first_scalar, last, bucket, second, second_scalar] = &locals;
+        let [bucket_base, reset] = &externals;
+        let scalar = |local: &str, ty: &str| {
+            declares(clean, part.opening, lo, &format!(r"^[ \t]*{ty}[ \t]+{local}[ \t]*;"))
+                && super::loaded_byte_repairs::declarators(body, &cs(local)).len() == 1
+        };
+        let record = |local: &str, field: &str| {
+            declares(clean, part.opening, lo, &format!(
+                r"^[ \t]*struct\s*\{{\s*u8\s+{field}\s*;\s*\}}\s*{local}\s*;"
+            ))
+                && super::loaded_byte_repairs::declarators(body, &cs(local)).is_empty()
+                && re(&format!(r"\}}\s*{local}\s*(?=[;=,)\[])")).find_all(body).len() == 1
+        };
+        let external = |global: &str, ty: &str| {
+            re_m(&format!(r"^[ \t]*extern[ \t]+{ty}[ \t]+{global}[ \t]*;"))
+                .search(&context, 0).is_some()
+                && super::loaded_byte_repairs::declarators(body, &cs(global)).is_empty()
+        };
+        let first_field = slot(4);
+        let second_field = slot(14);
+        if !record(first, &first_field) || !record(second, &second_field)
+            || !scalar(first_scalar, "u32") || !scalar(second_scalar, "s16")
+            || !scalar(last, "u8") || !scalar(bucket, "s32")
+            || !external(bucket_base, "s32") || !external(reset, "s(?:16|32)")
+        {
+            continue;
+        }
+        let indent = slot(2);
+        let value = slot(7);
+        let nl = slot(8);
+        let gap = slot(9);
+        let replacement = format!(
+            "{indent}{second_scalar} = {value};{nl}\
+             {indent}{first_scalar} = {value};{nl}\
+             {indent}{first}.{first_field} = {value};{nl}\
+             {indent}{second}.{second_field} = (u8){second_scalar};{nl}\
+             {indent}{last} = {value};{nl}{gap}"
+        );
+        output.push((cs(STAGE_TRIANGLE_ALPHA), edit(source, &[(lo, hi, cs(&replacement))])));
+        if output.len() == 4 {
+            break;
+        }
+    }
+    output
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -925,6 +1030,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     output.extend(staged_peers);
     output.extend(advanced_peers);
     output.extend(paired_passes(source, name, &header));
+    output.extend(staged_triangle_defaults(source, name, &header));
     if compatible_byte_types {
         let ordinary_byte_defaults = |lo: usize, hi: usize, key: &[String]| {
             let owners = [&key[0], &key[1], &key[2], &key[4]];
@@ -1284,6 +1390,89 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    const HEADER: &str = concat!(
+        "typedef unsigned char u8;\n",
+        "typedef signed short s16;\n",
+        "typedef signed int s32;\n",
+        "typedef unsigned int u32;\n",
+    );
+    const TRIANGLE_ALPHA_SOURCE: &str = r#"
+extern s32 page;
+extern s16 lastPage;
+s32 render(s32 flag) {
+    struct { u8 value; } first;
+    struct { u8 value; } second;
+    u32 firstAlpha;
+    s16 secondAlpha;
+    u8 lastAlpha;
+    s32 bucket;
+    if (flag == 0x60) {
+        first.value = firstAlpha = lastAlpha = 0x98;
+        bucket = (page + 1);
+        lastPage = -1;
+        second.value = 0x98;
+        secondAlpha = (s16)second.value;
+        if (bucket) {
+            return first.value + lastAlpha;
+        }
+        return firstAlpha + secondAlpha;
+    }
+    return 0;
+}
+"#;
+
+    fn triangle_alpha_proposals(input: &str, header: &str) -> Vec<(Text, Text)> {
+        variants(&cs(input), &cs("render"), &cs(header))
+            .into_iter().filter(|(family, _)| *family == cs(STAGE_TRIANGLE_ALPHA)).collect()
+    }
+
+    #[test]
+    fn stages_the_scalar_source_before_the_triangle_alpha_byte() {
+        let original = concat!(
+            "        first.value = firstAlpha = lastAlpha = 0x98;\n",
+            "        bucket = (page + 1);\n",
+            "        lastPage = -1;\n",
+            "        second.value = 0x98;\n",
+            "        secondAlpha = (s16)second.value;\n",
+        );
+        let staged = concat!(
+            "        secondAlpha = 0x98;\n",
+            "        firstAlpha = 0x98;\n",
+            "        first.value = 0x98;\n",
+            "        second.value = (u8)secondAlpha;\n",
+            "        lastAlpha = 0x98;\n",
+            "        bucket = (page + 1);\n",
+            "        lastPage = -1;\n",
+        );
+        let expected = TRIANGLE_ALPHA_SOURCE.replace(original, staged);
+        assert_eq!(
+            triangle_alpha_proposals(TRIANGLE_ALPHA_SOURCE, HEADER),
+            vec![(cs(STAGE_TRIANGLE_ALPHA), cs(&expected))]
+        );
+    }
+
+    #[test]
+    fn keeps_observable_or_ambiguous_triangle_alpha_assignments() {
+        for (pattern, replacement) in [
+            ("0x98", "0x100"),
+            ("extern s16 lastPage;", "extern volatile s16 lastPage;"),
+            ("extern s32 page;", "extern volatile s32 page;"),
+            ("s16 secondAlpha;", "volatile s16 secondAlpha;"),
+            ("u8 value; } second;", "volatile u8 value; } second;"),
+            ("return firstAlpha + secondAlpha;", "return readAlpha(&secondAlpha);"),
+            ("bucket = (page + 1);", "bucket = adjust(page);"),
+            ("lastPage = -1;", "lastPage = secondAlpha;"),
+            ("if (bucket) {", "second.value = 0x70;\n        if (bucket) {"),
+        ] {
+            let changed = TRIANGLE_ALPHA_SOURCE.replace(pattern, replacement);
+            assert_ne!(TRIANGLE_ALPHA_SOURCE, changed, "{pattern}");
+            assert!(triangle_alpha_proposals(&changed, HEADER).is_empty(), "{pattern}");
+        }
+        let header = format!("{HEADER}\n#define readAlpha(x) (*(volatile s16 *)&(x))\n");
+        let changed = TRIANGLE_ALPHA_SOURCE.replace("return firstAlpha + secondAlpha;", "return readAlpha(secondAlpha);");
+        assert!(triangle_alpha_proposals(&changed, &header).is_empty());
+    }
+
     #[test]
     fn splits_a_bounded_default_into_independent_local_byte_stores() {
         let input = concat!(
