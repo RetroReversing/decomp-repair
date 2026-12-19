@@ -17,9 +17,10 @@ use std::collections::BTreeSet;
 type Text = Vec<char>;
 const FAMILY: &str = "exchange_packed_native_uv";
 const QUAD_S: &str = "exchange_native_quad_s_carriers";
+const OUTLINED_QUAD_S: &str = "exchange_native_quad_tail_s_carriers";
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, QUAD_S],
+    families: &[FAMILY, QUAD_S, OUTLINED_QUAD_S],
     needs: &["source", "name", "header"],
     order: 131,
     lanes: &["beam", "local"],
@@ -63,6 +64,30 @@ fn plain_local(
         .then_some(binding + part.opening + 1)
 }
 
+// The inline form has a typed S argument followed by the other native
+// vertex fields. Match the parameter it actually writes to the S member.
+fn native_tail_helpers(context: &[char], macros: &BTreeSet<Text>) -> Vec<String> {
+    let definition = re_m(&format!(
+        concat!(
+            r"^[ \t]*static[ \t]+(?:__inline__|inline)[ \t]+void[ \t]+({id})\(",
+            r"{id}[ \t]*\*[ \t]*({id}),[ \t]*s16[ \t]+({id}),[ \t]*s16[ \t]+{id},",
+            r"[ \t]*u16[ \t]+{id},[ \t]*u16[ \t]+{id},[ \t]*u16[ \t]+{id},",
+            r"[ \t]*u8[ \t]+{id},[ \t]*s16[ \t]+{id}\)[ \t]*\{{[ \t]*\r?\n",
+            r"[ \t]*\2->s[ \t]*=[ \t]*\3;\r?$"
+        ),
+        id = IDENT,
+    ));
+    let words = re(IDENT);
+    finditer(&definition, context, 0, context.len())
+        .into_iter()
+        .filter_map(|hit| {
+            let text = group(context, &hit, 0);
+            (!words.find_all(text).iter().any(|word| macros.contains(group(text, word, 0))))
+                .then(|| group(context, &hit, 1).iter().collect())
+        })
+        .collect()
+}
+
 // Two S coordinates may use the same bounded type even when one carrier
 // has arm scope and the other is a reused function local.
 fn quad_s_swaps(
@@ -71,16 +96,23 @@ fn quad_s_swaps(
     ranges: &[(usize, usize)],
     switch: usize,
     cursors: &[String],
+    tail_helpers: &[String],
     local_value: &impl Fn(&[char]) -> bool,
 ) -> Vec<(Text, Text)> {
     let clean = &part.clean;
-    let scale = re_m(&format!(
+    let outlined = !tail_helpers.is_empty();
+    let shape = if outlined {
+        concat!(
+            r"^[ \t]*({id}) = \(?\(({id}) >> 8\) \* 0x10\)?;\r?\n",
+            r"[ \t]*{id}(?:\.{id})? = \(?\(\2 & 0xFF\) \* 0x10\)?;\r?$",
+        )
+    } else {
         concat!(
             r"^[ \t]*({id}) = \(\(({id}) >> 8\) \* 0x10\);\r?\n",
-            r"[ \t]*{id} = \(\(\2 & 0xFF\) \* 0x10\);\r?$"
-        ),
-        id = IDENT,
-    ));
+            r"[ \t]*{id} = \(\(\2 & 0xFF\) \* 0x10\);\r?$",
+        )
+    };
+    let scale = re_m(&shape.replace("{id}", IDENT));
     let scopes: Vec<_> = ranges.iter().map(|&(a, b)| (a, b, switch)).collect();
     let mut result = Vec::new();
     for &(a, b) in ranges {
@@ -90,13 +122,31 @@ fn quad_s_swaps(
                 r"^[ \t]*\*\(s16 \*\)\(\(u8 \*\){cursor} \+ 8\) = \(s16\) ({IDENT});\r?$"
             ));
             let captures = finditer(&scale, clean, a, b);
-            let stores = finditer(&store, clean, a, b);
+            let mut stores: Vec<_> = finditer(&store, clean, a, b)
+                .into_iter()
+                .map(|hit| (span(&hit, 1), false))
+                .collect();
+            for helper in tail_helpers {
+                let call = re_m(&format!(
+                    r"^[ \t]*{helper}\({cursor},[ \t]*({IDENT}),[^;\r\n]+\);\r?$"
+                ));
+                stores.extend(
+                    finditer(&call, clean, a, b)
+                        .into_iter()
+                        .map(|hit| (span(&hit, 1), true)),
+                );
+            }
             let mut lanes = Vec::new();
             for capture in &captures {
                 let value = group(clean, capture, 1);
                 let raw = group(clean, capture, 2);
                 let write = span(capture, 1);
-                if !local_value(value)
+                let (start, end) = span(capture, 0);
+                if (outlined && clean[start..end].split(|&c| c == '\n').any(|line| {
+                    line.iter().filter(|&&c| c == '(').count()
+                        != line.iter().filter(|&&c| c == ')').count()
+                }))
+                    || !local_value(value)
                     || !local_value(raw)
                     || plain_local(part, raw, "u16", write.0, span(capture, 0).1).is_none()
                 {
@@ -104,10 +154,11 @@ fn quad_s_swaps(
                 }
                 let reads = stores
                     .iter()
-                    .filter(|m| span(m, 1).0 > write.0 && group(clean, m, 1) == value)
+                    .copied()
+                    .filter(|&((lo, hi), _)| lo > write.0 && &clean[lo..hi] == value)
                     .collect::<Vec<_>>();
-                let [read] = &reads[..] else { continue };
-                let consume = span(read, 1);
+                let [(consume, tail_call)] = reads.as_slice() else { continue };
+                let consume = *consume;
                 let Some(binding) = plain_local(part, value, "s16|u16|s32|u32", write.0, consume.0)
                 else {
                     continue;
@@ -150,17 +201,19 @@ fn quad_s_swaps(
                 ) {
                     continue;
                 }
-                lanes.push((value, raw, write, consume, binding));
+                lanes.push((value, raw, write, consume, binding, *tail_call));
             }
-            for (i, &(left, left_raw, left_write, left_read, left_binding)) in
+            for (i, &(left, left_raw, left_write, left_read, left_binding, left_tail)) in
                 lanes.iter().enumerate()
             {
-                for &(right, right_raw, right_write, right_read, right_binding) in &lanes[i + 1..] {
+                for &(right, right_raw, right_write, right_read, right_binding, right_tail)
+                    in &lanes[i + 1..]
+                {
                     let shared_scope = |value: &[char], binding| {
                         plain_local(part, value, "s16|u16|s32|u32", left_write.0, right_read.0)
                             == Some(binding)
                     };
-                    if left_raw == right_raw
+                    if left_tail || right_tail != outlined || left_raw == right_raw
                         || !shared_scope(left, left_binding)
                         || !shared_scope(right, right_binding)
                         || left_read.0 <= right_write.0
@@ -175,7 +228,8 @@ fn quad_s_swaps(
                         (right_read, left),
                     ]
                     .map(|((lo, hi), value)| (lo, hi, value.to_vec()));
-                    result.push((cs(QUAD_S), edit(source, &changes)));
+                    let family = if outlined { OUTLINED_QUAD_S } else { QUAD_S };
+                    result.push((cs(family), edit(source, &changes)));
                     if result.len() == 12 {
                         return result;
                     }
@@ -246,6 +300,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let cursors = texture_cursors(source, clean, header, part.opening, part.end);
     let mut result = Vec::new();
     let mut quad_swaps = Vec::new();
+    let mut outlined_swaps = Vec::new();
+    let mut tail_helpers = native_tail_helpers(&context, &names);
+    tail_helpers.retain(|name| declarators(part.body(), &cs(name)).is_empty());
     for (switch, end) in switches(clean, part.opening, part.end) {
         let Some(ranges) = arms(clean, switch, end) else {
             continue;
@@ -257,7 +314,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 &ranges,
                 switch,
                 &cursors,
+                &[],
                 &local_value,
+            ));
+        }
+        if !tail_helpers.is_empty() && outlined_swaps.len() < 12 {
+            outlined_swaps.extend(quad_s_swaps(
+                source, &part, &ranges, switch, &cursors, &tail_helpers, &local_value,
             ));
         }
         let scopes: Vec<_> = ranges.iter().map(|&(a, b)| (a, b, switch)).collect();
@@ -349,6 +412,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                     result.push((cs(FAMILY), edit(source, &changes)));
                     if result.len() == 12 {
                         result.extend(quad_swaps.into_iter().take(12));
+                        result.extend(outlined_swaps.into_iter().take(12));
                         return result;
                     }
                 }
@@ -356,6 +420,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
     }
     result.extend(quad_swaps.into_iter().take(12));
+    result.extend(outlined_swaps.into_iter().take(12));
     result
 }
 
@@ -463,6 +528,52 @@ break;
         assert!(
             child.contains("*(s16 *)((u8 *)out + 8) = (s16) horizontal;\nout->t = (s16) thirdT;")
         );
+    }
+
+    fn outlined_quad_s_fixture() -> String {
+        quad_s_fixture()
+            .replace("extern Vertex *out;", concat!(
+                "extern Vertex *out;\n",
+                "static __inline__ void publishTail(Vertex *vertex, s16 s, s16 t, u16 red, u16 green, u16 blue, u8 alpha, s16 z) {\n",
+                "vertex->s = s;\nvertex->t = t;\nvertex->rg = (red << 8) + green;\n",
+                "vertex->ba = (blue << 8) + alpha;\nvertex->z = z;\n}\n",
+            ))
+            .replace("u16 vertical;", "struct { u16 value; } lateral;")
+            .replace("vertical = ((packed", "lateral.value = ((packed")
+            .replace("(s16) vertical;", "(s16) lateral.value;")
+            .replace("thirdS = ((thirdPacked >> 8) * 0x10);", "thirdS = (thirdPacked >> 8) * 0x10;")
+            .replace("thirdT = ((thirdPacked & 0xFF) * 0x10);", "thirdT = (thirdPacked & 0xFF) * 0x10;")
+            .replace(
+                "*(s16 *)((u8 *)out + 8) = (s16) thirdS;\nout->t = (s16) thirdT;",
+                "publishTail(out, thirdS, thirdT, 0, 0, 0, 0, 0);",
+            )
+    }
+
+    #[test]
+    fn exchanges_a_direct_s_store_with_the_outlined_tail_s_argument() {
+        let source = outlined_quad_s_fixture();
+        let got = variants(&cs(&source), &cs("draw"), &cs(HEADER));
+        let expected = source
+            .replace("horizontal = ((packed", "thirdS = ((packed")
+            .replace("thirdS = (thirdPacked", "horizontal = (thirdPacked")
+            .replace("= (s16) horizontal;\nout->t", "= (s16) thirdS;\nout->t")
+            .replace("publishTail(out, thirdS,", "publishTail(out, horizontal,");
+        assert_eq!(
+            got.iter().filter(|(family, _)| family == &cs(OUTLINED_QUAD_S)).collect::<Vec<_>>(),
+            vec![&(cs(OUTLINED_QUAD_S), cs(&expected))]
+        );
+
+        for bad in [
+            source.replace("vertex->s = s;", "vertex->s = t;"),
+            source.replace("publishTail(out, thirdS,", "someOtherCall(out, thirdS,"),
+            source.replace("publishTail(out, thirdS, thirdT,", "publishTail(out, thirdS, thirdS,"),
+            source.replace("u16 thirdPacked;", "s16 thirdPacked;"),
+            source.replace("\n}\n}\n", "\n}\nuse(thirdS);\n}\n"),
+        ] {
+            assert!(!variants(&cs(&bad), &cs("draw"), &cs(HEADER))
+                .iter()
+                .any(|(family, _)| family == &cs(OUTLINED_QUAD_S)));
+        }
     }
 
     #[test]
