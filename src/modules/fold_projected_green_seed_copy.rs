@@ -15,10 +15,11 @@ use std::collections::BTreeSet;
 type Text = Vec<char>;
 const FAMILY: &str = "fold_projected_green_seed_copy";
 const BLUE: &str = "fold_projected_blue_seed_copy";
+const DEFER_GREEN: &str = "defer_projected_green_copy_to_clamp";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, BLUE],
+    families: &[FAMILY, BLUE, DEFER_GREEN],
     needs: &["source", "name", "header"],
     order: 144,
     lanes: &["beam", "local"],
@@ -104,6 +105,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             .map(move |hit| (*family, *cast, hit))
     });
     let mut children = vec![];
+    let mut deferred = vec![];
     for (family, cast, found) in found {
         let (start, end) = span(&found, 0);
         let raw = group(clean, &found, 2);
@@ -113,10 +115,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let Some(arm) = arm_at(&scopes, start) else {
             continue;
         };
-        if raw == out
-            || protected(raw)
-            || protected(out)
-            || [(raw, "u16"), (out, "s16")].into_iter().any(|(word, ty)| {
+        if raw == out || protected(raw) || protected(out) {
+            continue;
+        }
+        if family == FAMILY {
+            if let Some(child) = defer_green_copy(source, &part, &header, &scopes, arm, &found) {
+                deferred.push((cs(DEFER_GREEN), child));
+            }
+        }
+        if [(raw, "u16"), (out, "s16")].into_iter().any(|(word, ty)| {
                 !declared(&part, word, start, &header)
                     .is_some_and(|(kind, stars)| kind == cs(ty) && stars.is_empty())
                     || declarators(part.body(), word).len() != 1
@@ -205,7 +212,73 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             ),
         ));
     }
+    children.extend(deferred);
     children
+}
+
+fn defer_green_copy(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    header: &[char],
+    scopes: &[super::reuse_disjoint_color_scalar::Scope],
+    arm: super::reuse_disjoint_color_scalar::Scope,
+    seed: &[Option<usize>],
+) -> Option<Text> {
+    let clean = &part.clean;
+    let (start, end) = span(seed, 0);
+    let raw = group(clean, seed, 2);
+    let out = group(clean, seed, 4);
+    let raw_name = spelling(raw);
+    let out_name = spelling(out);
+    let clamp = re_m(&format!(
+        concat!(
+            r"^[ \t]*do \{{\r?\n([ \t]*)({id}) = \(s32\) \(\(s16\) ({raw}) \* {id}\) / 4096;\r?\n",
+            r"[ \t]*\}} while \(0\);\r?\n[ \t]*if \(\(s16\) \2 >= 0x100\) \{{\r?\n",
+            r"[ \t]*{out} = 0xFF;\r?\n[ \t]*\}} else \{{\r?\n",
+            r"[ \t]*{out} = \(u16\) \2;\r?\n[ \t]*\}}",
+        ),
+        id = IDENT, raw = raw_name, out = out_name
+    ));
+    let hits = finditer(&clamp, clean, end, arm.1);
+    let [site] = hits.as_slice() else { return None };
+    let (clamp_start, clamp_end) = span(site, 0);
+    let read = span(site, 3).0;
+    let region = initialized_region(clean, arm, span(seed, 2).0, read)?;
+    let names = re(&format!(r"\b(?:{raw_name}|{out_name})\b"));
+    if source[start..end] != clean[start..end]
+        || source[clamp_start..clamp_end] != clean[clamp_start..clamp_end]
+        || names.search(&clean[end..clamp_start], 0).is_some()
+        || [raw, out].into_iter().any(|word| {
+            [start, read].into_iter().any(|at| {
+                !declared(part, word, at, header)
+                    .is_some_and(|(kind, stars)| kind == cs("u16") && stars.is_empty())
+            }) || complex_declarator(&clean[arm.0..clamp_end], word)
+        })
+        || declarators(&clean[arm.0..clamp_end], out).len() != 1
+    {
+        return None;
+    }
+    let raw_decl = locals_for(part).into_iter().find(|local| local.name(part) == raw)?;
+    let word = re(&format!(r"\b{raw_name}\b"));
+    let declaration = re_m(&format!(r"^[ \t]*u16[ \t]+({raw_name});"));
+    let ranges = close(clean, arm.2, '{', '}').and_then(|stop| arms(clean, arm.2, stop))?;
+    let (flow, offset) = arm_flow(&clean[arm.0..arm.1], raw)?;
+    if !independent_arms(part, &ranges, raw, raw_decl.name_span.0, &word, &declaration)
+        || !confines_live_range(&flow, raw, offset + start - arm.0, offset + clamp_end - arm.0)
+        || !jumps_stay_in_arm(
+            clean, part.opening + 1, part.end, scopes, &BTreeSet::from([arm]), arm, &[region],
+        )
+    {
+        return None;
+    }
+    let indent = spelling(group(clean, seed, 1));
+    let clamp_indent = spelling(group(clean, site, 1));
+    let decode = spelling(group(clean, seed, 3));
+    let newline = if source[end - 2..end] == cs("\r\n") { "\r\n" } else { "\n" };
+    let direct = cs(&format!("{indent}{out_name} = (u16) {decode};{newline}"));
+    let copy = cs(&format!("{clamp_indent}{raw_name} = (u16) {out_name};{newline}"));
+    let insert = span(site, 1).0;
+    Some(edit(source, &[(start, end, direct), (insert, insert, copy)]))
 }
 
 pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
@@ -285,6 +358,22 @@ break;
             assert!(propose(&SOURCE.replace(old, new)).is_empty(), "{old}");
         }
     }
+    #[test]
+    fn delays_the_raw_copy_to_the_unsigned_green_scale() {
+        let source = SOURCE.replace("s16 green;\n", "")
+            .replace("case 1:\n{\n", "case 1:\n{\nu16 green;\n")
+            .replace("green = (s16) calc;\n", "")
+            .replace("green = 0xFF;\n}", "green = 0xFF;\n} else {\ngreen = (u16) calc;\n}")
+            .replace("default:\nbreak;", "default:\n{\nu16 green;\ngreen = 3;\noutput->s = green;\n}\nbreak;");
+        let expected = source
+            .replace("raw = (u16) ((u32) (packed & 0x7E0) >> 3);\ngreen = raw;",
+                     "green = (u16) ((u32) (packed & 0x7E0) >> 3);")
+            .replace("do {\ncalc", "do {\nraw = (u16) green;\ncalc");
+        assert!(propose(&source).contains(&(cs(DEFER_GREEN), cs(&expected))));
+        let reads_raw = source.replace("if (scale !=", "output->s = raw;\nif (scale !=");
+        assert!(propose(&reads_raw).iter().all(|(family, _)| *family != cs(DEFER_GREEN)));
+    }
+
     #[test]
     fn directs_blue_decode_and_rejects_a_live_value_after_the_switch() {
         let source = SOURCE
