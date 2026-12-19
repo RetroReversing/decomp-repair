@@ -2,6 +2,7 @@
 //! The two values must be independent scalar locals, so neither store can affect the other's value.
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, locals_for, view, Decl, View, IDENT};
+use super::loaded_byte_repairs::{complex_declarator, declarators};
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, rstrip, span};
 use super::vertex_texture_scalar_stores::{scalar_texture_layout, texture_cursors};
 use super::{cs, RustRepairMeta};
@@ -50,6 +51,53 @@ fn available(
     })
 }
 
+
+/// Repeated simple declarations in disjoint blocks still name a single
+/// scalar at this store. Reject unknown or overlapping bindings.
+fn available_in_disjoint_blocks(
+    part: &View, context: &[char], value: &[char], pair: (usize, usize),
+) -> bool {
+    let (at, end_of_pair) = pair;
+    let body = part.body();
+    let declared = declarators(body, value);
+    // The recognized helper call is already known to be an expression.
+    // Keep its parenthesized argument out of the declarator scan.
+    if declared.len() < 2
+        || complex_declarator(&part.clean[part.opening + 1..at], value)
+        || complex_declarator(&part.clean[end_of_pair..part.end], value)
+    {
+        return false;
+    }
+    let spelling: String = value.iter().collect();
+    let plain = re_m(&format!(r"^[ \t]*(s16|u16|s32|u32)[ \t]+({spelling})[ \t]*;"));
+    let hits = finditer(&plain, &part.clean, part.opening + 1, part.end);
+    if hits.iter().map(|hit| span(hit, 2).0 - part.opening - 1).collect::<Vec<_>>() != declared {
+        return false;
+    }
+    let mut visible = 0;
+    for hit in &hits {
+        let (start, end) = span(hit, 0);
+        let ty: String = group(&part.clean, hit, 1).iter().collect();
+        if !matches!(rstrip(&part.clean[..start]).last(), Some(';' | '{' | '}'))
+            || re(&format!(r"\btypedef\b[^;{{}}]*\bvolatile\b[^;{{}}]*\b{ty}\s*;"))
+                .search(context, 0).is_some()
+        {
+            return false;
+        }
+        let Some(block) = super::c_scan::enclosing_block(&part.clean, start as isize, part.opening as isize)
+            .filter(|&block| block >= 0)
+        else {
+            return false;
+        };
+        let Some(close) = close(&part.clean, block as usize, '{', '}') else {
+            return false;
+        };
+        if end < at && at < close {
+            visible += 1;
+        }
+    }
+    visible == 1
+}
 
 pub(super) fn shift_normalizer_pattern() -> crate::pyre::Regex {
     re(&format!(
@@ -313,7 +361,8 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
     }
     let header = super::csource::blank(header);
     let declarations = locals_for(&part);
-    for cursor in texture_cursors(source, clean, &header, part.opening, part.end) {
+    let cursors = texture_cursors(source, clean, &header, part.opening, part.end);
+    for cursor in &cursors {
         for (offset, other) in [(8, 't'), (10, 's')] {
             let raw = format!(r"\*\(s16[ \t]*\*\)[ \t]*\(\(u8[ \t]*\*\)[ \t]*{cursor}[ \t]*\+[ \t]*{offset}[ \t]*\)");
             let named = format!(r"{cursor}[ \t]*->[ \t]*{other}");
@@ -331,6 +380,59 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                             let value = group(clean, &hit, n);
                             address_taken(part.body(), value)
                                 || !available(&part, &declarations, source, &header, value, first.0)
+                        })
+                    {
+                        continue;
+                    }
+                    out.push(swap_stores(source, first, second));
+                    if out.len() == 32 { return out; }
+                }
+            }
+        }
+    }
+    // Mixed member/offset stores can also use the same proven narrowing
+    // helper as a pair of member stores. A body directive can redefine
+    // that helper or change which statements are adjacent.
+    if re_m(r"^[ \t]*#").search(part.body(), 0).is_some() {
+        return out;
+    }
+    let context = [header.as_slice(), &['\n'], &clean[..part.opening]].concat();
+    let macros: BTreeSet<Text> = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({IDENT})\b"))
+        .find_all(&context).iter().map(|hit| group(&context, hit, 1).to_vec()).collect();
+    let helpers = normalizers(&context, &macros);
+    if helpers.is_empty() {
+        return out;
+    }
+    for cursor in &cursors {
+        if macros.contains(&cs(cursor)) {
+            continue;
+        }
+        for (offset, field) in [(8, 't'), (10, 's')] {
+            let raw = format!(
+                r"\*\(s16[ \t]*\*\)[ \t]*\(\(u8[ \t]*\*\)[ \t]*{cursor}[ \t]*\+[ \t]*{offset}[ \t]*\)[ \t]*=[ \t]*(?:\(s16\)[ \t]*)?({IDENT})"
+            );
+            let named = format!(
+                r"{cursor}[ \t]*->[ \t]*{field}[ \t]*=[ \t]*({IDENT})[ \t]*\([ \t]*({IDENT})[ \t]*\)"
+            );
+            for (first_store, second_store, helper, inputs) in [
+                (&raw, &named, 4, [2, 5]),
+                (&named, &raw, 2, [3, 5]),
+            ] {
+                let pattern = re_m(&format!(
+                    r"^([ \t]*{first_store};[ \t]*)\r?\n([ \t]*{second_store};[ \t]*)$"
+                ));
+                let second_capture = if helper == 4 { 3 } else { 4 };
+                for hit in finditer(&pattern, clean, part.opening + 1, part.end) {
+                    let (first, second) = (span(&hit, 1), span(&hit, second_capture));
+                    if !matches!(rstrip(&clean[..first.0]).last(), Some(';' | '{' | '}'))
+                        || source[first.0..second.1] != clean[first.0..second.1]
+                        || !helpers.contains(group(clean, &hit, helper))
+                        || inputs.into_iter().any(|n| {
+                            let value = group(clean, &hit, n);
+                            macros.contains(value)
+                                || address_taken(part.body(), value)
+                                || !(available(&part, &declarations, source, &header, value, first.0)
+                                    || available_in_disjoint_blocks(&part, &context, value, (first.0, second.1)))
                         })
                     {
                         continue;
@@ -436,6 +538,53 @@ mod tests {
         let expected = source.replace(&format!("{first}\n{second}"), &format!("{second}\n{first}"));
         assert_eq!(variants(&cs(&source), &cs("f"), &cs(HEADER)), vec![(cs(FAMILY), cs(&expected))]);
         assert_eq!(variants(&cs(&expected), &cs("f"), &cs(HEADER)), vec![(cs(FAMILY), cs(&source))]);
+    }
+
+    #[test]
+    fn swaps_a_normalized_member_and_the_other_raw_texture_halfword() {
+        let header = format!("typedef unsigned char u8;\n{HEADER}");
+        for (first, second) in [
+            ("    out->s = halfword(coordS);", "    *(s16 *)((u8 *)out + 10) = coordT;"),
+            ("    out->t = halfword(coordT);", "    *(s16 *)((u8 *)out + 8) = coordS;"),
+        ] {
+            let source = format!("{NARROWER}{}", fixture().replace(FIRST, first).replace(SECOND, second));
+            let expected = source.replace(&format!("{first}\n{second}"), &format!("{second}\n{first}"));
+            assert_eq!(variants(&cs(&source), &cs("f"), &cs(&header)), vec![(cs(FAMILY), cs(&expected))]);
+            assert_eq!(variants(&cs(&expected), &cs("f"), &cs(&header)), vec![(cs(FAMILY), cs(&source))]);
+            for changed in [
+                source.replace("return v;", "return external(v);"),
+                source.replace("coordT = 8;", "coordT = 8;\n    escape(&coordT);"),
+                source.replace("s16 coordS;", "volatile s16 coordS;"),
+                source.replace("((u8 *)out", "((u8 *)other"),
+                source.replace(first, &format!("    if (coordT)\n{first}")),
+                source.replace(second, &format!("    /* pair boundary */\n{second}")),
+                format!("#define coordT alias\n{source}"),
+                source.replace(first, &format!("#define halfword(v) effect(v)\n{first}")),
+            ] {
+                assert!(variants(&cs(&changed), &cs("f"), &cs(&header)).is_empty(), "{changed}");
+            }
+            let wrong_layout = header.replace("s16 x, y, z;", "s16 x, y, z, w;");
+            assert!(variants(&cs(&source), &cs("f"), &cs(&wrong_layout)).is_empty());
+        }
+    }
+
+    #[test]
+    fn resolves_a_repeated_coordinate_local_in_its_own_block() {
+        let header = format!("typedef unsigned char u8;\n{HEADER}");
+        let first = "    out->s = halfword(coordS);";
+        let second = "    *(s16 *)((u8 *)out + 10) = coordT;";
+        let source = format!(
+            "{NARROWER}void f(void) {{\n    s16 coordT;\n    coordT = 8;\n    {{\n    u16 coordS;\n    coordS = 0;\n    }}\n    {{\n    u16 coordS;\n    coordS = 7;\n{first}\n{second}\n    }}\n}}\n"
+        );
+        let expected = source.replace(&format!("{first}\n{second}"), &format!("{second}\n{first}"));
+        assert_eq!(variants(&cs(&source), &cs("f"), &cs(&header)), vec![(cs(FAMILY), cs(&expected))]);
+        for changed in [
+            source.replace("u16 coordS;\n    coordS = 7;", "volatile u16 coordS;\n    coordS = 7;"),
+            source.replace("s16 coordT;", "s16 coordT;\n    u16 coordS;"),
+            source.replace("coordS = 7;", "coordS = 7;\n    escape(&coordS);"),
+        ] {
+            assert!(variants(&cs(&changed), &cs("f"), &cs(&header)).is_empty(), "{changed}");
+        }
     }
 
     #[test]
