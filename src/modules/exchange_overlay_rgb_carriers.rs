@@ -17,10 +17,19 @@ type Edit = (usize, usize, Text);
 const FAMILY: &str = "exchange_overlay_rgb_carriers";
 const ROTATE: &str = "rotate_overlay_color_bindings";
 const ROTATE_RG: &str = "rotate_overlay_rg_and_order_blue";
+const REUSE_GREEN: &str = "reuse_first_overlay_green_carrier";
+
+struct FirstGreen {
+    arm: (usize, usize, usize),
+    lane: Text,
+    write: (usize, usize),
+    read: (usize, usize),
+    live: (usize, usize),
+}
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, ROTATE, ROTATE_RG],
+    families: &[FAMILY, ROTATE, ROTATE_RG, REUSE_GREEN],
     needs: &["source", "name", "header"],
     order: 112,
     lanes: &["beam", "local"],
@@ -94,6 +103,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut by_pair: BTreeMap<(bool, Text, Text), Vec<Vec<Edit>>> = BTreeMap::new();
     let mut rotations = Vec::new();
     let mut paired_rotations = Vec::new();
+    let mut first_greens = Vec::new();
     for opening in finditer(&gate, clean, part.opening, part.end) {
         let from = span(&opening, 1).0;
         let Some((arm, end)) = arm_at(&scopes, from).zip(close(clean, from, '{', '}')) else {
@@ -153,6 +163,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let red_value = format!(r"(?:\(u16\) )?\(\(u32\) \({IDENT} & 0xF800\) >> 8\)");
         let green_value = format!(r"(?:\(u16\) )?\(\(u32\) \({IDENT} & 0x7E0\) >> 3\)");
         let blue_value = format!(r"\({IDENT} & 0x1F\) \* 8");
+        if let Some(first) = stores.first() {
+            let cursor: String = group(clean, first, 1).iter().collect();
+            let lane = group(clean, first, 2);
+            let read = span(first, 2);
+            if cursors.contains(&cursor) {
+                if let Some((write, live)) = prove(lane, read.0, &green_value) {
+                    first_greens.push(FirstGreen { arm, lane: lane.to_vec(), write, read, live });
+                }
+            }
+        }
         let red_green = stores
             .windows(2)
             .map(|adjacent| (false, &adjacent[0], &adjacent[1]));
@@ -383,6 +403,40 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     rotations.truncate(8);
     proposals.extend(rotations);
     proposals.extend(paired_rotations);
+
+    // The first vertex in a sibling arm can use the same green halfword
+    // when the donor has no lifetime at all in this arm.
+    let mut reused = BTreeSet::new();
+    for site in &first_greens {
+        for peer in &first_greens {
+            if site.arm == peer.arm || site.arm.2 != peer.arm.2 || site.lane == peer.lane {
+                continue;
+            }
+            let name: String = peer.lane.iter().collect();
+            let word = re(&format!(r"\b{name}\b"));
+            if word.search(&clean[site.arm.0..site.arm.1], 0).is_some()
+                || !jumps_stay_in_arm(
+                    clean,
+                    part.opening,
+                    part.end,
+                    &scopes,
+                    &BTreeSet::from([peer.arm]),
+                    site.arm,
+                    &[site.live, peer.live],
+                )
+                || !reused.insert((site.write, peer.lane.clone()))
+            {
+                continue;
+            }
+            proposals.push((cs(REUSE_GREEN), edit(source, &[
+                (site.write.0, site.write.1, peer.lane.clone()),
+                (site.read.0, site.read.1, peer.lane.clone()),
+            ])));
+            if reused.len() == 8 {
+                return proposals;
+            }
+        }
+    }
     proposals
 }
 
@@ -482,6 +536,42 @@ break;
         ] {
             assert!(!variants(&cs(&source), &cs("draw"), &cs(HEADER)).iter()
                 .any(|(family, _)| *family == cs(ROTATE_RG)));
+        }
+    }
+
+    fn first_green_fixture() -> String {
+        let arm = |case, name| format!(concat!(
+            "case {0}:\n{{\nif (flags != 0x60) {{\n",
+            "red = (u16) ((u32) (sample & 0xF800) >> 8);\n",
+            "{1} = (u16) ((u32) (sample & 0x7E0) >> 3);\n",
+            "out->rg = (s16) ({1} + ((s32) (red << 0x10) >> 8));\n",
+            "out++;\n}}\n}}\nbreak;\n",
+        ), case, name);
+        format!("void draw(void) {{\nu16 green;\nu16 peer;\nu16 red;\nswitch (mode) {{\n{}{}}}\n}}\n",
+                arm(0, "green"), arm(1, "peer"))
+    }
+
+    #[test]
+    fn reuses_the_first_green_carrier_from_a_sibling_overlay() {
+        let source = first_green_fixture();
+        let expected = source.replacen("green = (u16)", "peer = (u16)", 1)
+            .replacen("(green +", "(peer +", 1);
+        let proposals = variants(&cs(&source), &cs("draw"), &cs(HEADER));
+        assert!(proposals.contains(&(cs(REUSE_GREEN), cs(&expected))));
+    }
+
+    #[test]
+    fn keeps_the_donor_when_its_old_value_is_observed() {
+        let source = first_green_fixture();
+        let outside = source.replace("break;\n}\n}", "break;\n}\nconsume(peer);\n}");
+        let shadow = source.replace("case 0:\n{\n", "case 0:\n{\nu16 peer;\n");
+        let bypass = source.replace("case 0:\n{\n", "case 0:\n{\nif (skip) goto publish;\n")
+            .replacen("out->rg =", "publish:\nout->rg =", 1);
+        for rejected in [outside, shadow, bypass] {
+            let expected = rejected.replacen("green = (u16)", "peer = (u16)", 1)
+                .replacen("(green +", "(peer +", 1);
+            assert!(!variants(&cs(&rejected), &cs("draw"), &cs(HEADER))
+                .contains(&(cs(REUSE_GREEN), cs(&expected))));
         }
     }
 
