@@ -2,6 +2,7 @@
 //! The two values must be independent scalar locals, so neither store can affect the other's value.
 use super::integer_abi::scalar;
 use super::integer_repair_support::{address_taken, edit, locals_for, view, Decl, View, IDENT};
+use super::loaded_byte_repairs::{complex_declarator, declarators};
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, rstrip, span};
 use super::vertex_texture_scalar_stores::{scalar_texture_layout, texture_cursors};
 use super::{cs, RustRepairMeta};
@@ -50,6 +51,45 @@ fn available(
     })
 }
 
+
+/// Repeated simple declarations in disjoint blocks still name a single
+/// scalar at this store. Reject unknown or overlapping bindings.
+fn available_in_disjoint_blocks(part: &View, context: &[char], value: &[char], at: usize) -> bool {
+    let body = part.body();
+    let declared = declarators(body, value);
+    if declared.len() < 2 || complex_declarator(body, value) {
+        return false;
+    }
+    let spelling: String = value.iter().collect();
+    let plain = re_m(&format!(r"^[ \t]*(s16|u16|s32|u32)[ \t]+({spelling})[ \t]*;"));
+    let hits = finditer(&plain, &part.clean, part.opening + 1, part.end);
+    if hits.iter().map(|hit| span(hit, 2).0 - part.opening - 1).collect::<Vec<_>>() != declared {
+        return false;
+    }
+    let mut visible = 0;
+    for hit in &hits {
+        let (start, end) = span(hit, 0);
+        let ty: String = group(&part.clean, hit, 1).iter().collect();
+        if !matches!(rstrip(&part.clean[..start]).last(), Some(';' | '{' | '}'))
+            || re(&format!(r"\btypedef\b[^;{{}}]*\bvolatile\b[^;{{}}]*\b{ty}\s*;"))
+                .search(context, 0).is_some()
+        {
+            return false;
+        }
+        let Some(block) = super::c_scan::enclosing_block(&part.clean, start as isize, part.opening as isize)
+            .filter(|&block| block >= 0)
+        else {
+            return false;
+        };
+        let Some(close) = close(&part.clean, block as usize, '{', '}') else {
+            return false;
+        };
+        if end < at && at < close {
+            visible += 1;
+        }
+    }
+    visible == 1
+}
 
 pub(super) fn shift_normalizer_pattern() -> crate::pyre::Regex {
     re(&format!(
@@ -379,7 +419,8 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                             let value = group(clean, &hit, n);
                             macros.contains(value)
                                 || address_taken(part.body(), value)
-                                || !available(&part, &declarations, source, &header, value, first.0)
+                                || !(available(&part, &declarations, source, &header, value, first.0)
+                                    || available_in_disjoint_blocks(&part, &context, value, first.0))
                         })
                     {
                         continue;
@@ -511,6 +552,25 @@ mod tests {
             }
             let wrong_layout = header.replace("s16 x, y, z;", "s16 x, y, z, w;");
             assert!(variants(&cs(&source), &cs("f"), &cs(&wrong_layout)).is_empty());
+        }
+    }
+
+    #[test]
+    fn resolves_a_repeated_coordinate_local_in_its_own_block() {
+        let header = format!("typedef unsigned char u8;\n{HEADER}");
+        let first = "    out->s = halfword(coordS);";
+        let second = "    *(s16 *)((u8 *)out + 10) = coordT;";
+        let source = format!(
+            "{NARROWER}void f(void) {{\n    s16 coordT;\n    coordT = 8;\n    {{\n    u16 coordS;\n    coordS = 0;\n    }}\n    {{\n    u16 coordS;\n    coordS = 7;\n{first}\n{second}\n    }}\n}}\n"
+        );
+        let expected = source.replace(&format!("{first}\n{second}"), &format!("{second}\n{first}"));
+        assert_eq!(variants(&cs(&source), &cs("f"), &cs(&header)), vec![(cs(FAMILY), cs(&expected))]);
+        for changed in [
+            source.replace("u16 coordS;\n    coordS = 7;", "volatile u16 coordS;\n    coordS = 7;"),
+            source.replace("s16 coordT;", "s16 coordT;\n    u16 coordS;"),
+            source.replace("coordS = 7;", "coordS = 7;\n    escape(&coordS);"),
+        ] {
+            assert!(variants(&cs(&changed), &cs("f"), &cs(&header)).is_empty(), "{changed}");
         }
     }
 
