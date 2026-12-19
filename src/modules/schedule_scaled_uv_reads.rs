@@ -12,11 +12,12 @@ const FAMILY: &str = "schedule_scaled_uv_reads";
 const PAIRED_BASE: &str = "schedule_paired_base_uv_reads";
 const SINGLE_BASE: &str = "schedule_single_base_uv_reads";
 const BASE_TAIL: &str = "schedule_base_uv_tail_reads";
+const DISPLACED_PAIRS: &str = "schedule_displaced_base_uv_pairs";
 const MACRO_BODY: &str = "(expr,type_ptr,offset)(*(type_ptr)((s8*)(expr)+(offset)))";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, PAIRED_BASE, SINGLE_BASE, BASE_TAIL],
+    families: &[FAMILY, PAIRED_BASE, SINGLE_BASE, BASE_TAIL, DISPLACED_PAIRS],
     needs: &["source", "name", "header"],
     order: 105,
     lanes: &["draft", "beam", "local"],
@@ -149,6 +150,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut result = Vec::new();
     let mut paired: BTreeMap<Text, Vec<_>> = BTreeMap::new();
     let mut base_tails = Vec::new();
+    let mut displaced_pairs = Vec::new();
     let has_directives = re_m(r"^[ 	]*#").search(part.body(), 0).is_some();
     for window in reads.windows(8) {
         let (start, _) = span(&window[0], 0);
@@ -187,13 +189,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             }
             offsets.push(index);
         }
-        if offsets.len() != 8 || offsets[..2] != [0, 1] || offsets[6..] != [6, 7] {
+        if offsets.len() != 8 || offsets[..2] != [0, 1] {
             continue;
         }
         let displaced_middle = offsets == [0, 1, 4, 2, 3, 5, 6, 7];
         let sequential = offsets == [0, 1, 2, 3, 4, 5, 6, 7];
+        let displaced_middle_and_tail = offsets == [0, 1, 2, 4, 3, 6, 5, 7];
         if !has_directives
-            && (displaced_middle || sequential)
+            && (displaced_middle || sequential || displaced_middle_and_tail)
             && ordinary_global_texture(&part, &context, base)
         {
             let names = destinations.iter().map(|dest| dest.iter().collect::<String>())
@@ -209,13 +212,27 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                         .collect();
                     paired.entry(source[start..stop].to_vec()).or_default()
                         .push((start, stop, replacement));
-                } else if base_tails.len() < 4 {
+                } else if sequential && base_tails.len() < 4 {
                     let (first, _) = span(&window[5], 0);
                     let (_, last) = span(&window[6], 0);
                     let replacement = [lines[&6], lines[&5]].concat();
                     base_tails.push((cs(BASE_TAIL), edit(source, &[(first, last, replacement)])));
+                } else if displaced_middle_and_tail
+                    && displaced_pairs.len() < 4
+                    && !destinations.iter().any(|dest| address_taken(part.body(), dest))
+                {
+                    // Move the next vertex's S read ahead of the second pair,
+                    // and restore the adjacent byte reads at offsets five and six.
+                    let replacement = [0, 1, 4, 2, 3, 5, 6, 7]
+                        .iter()
+                        .flat_map(|i| lines[i].iter().copied())
+                        .collect();
+                    displaced_pairs.push((cs(DISPLACED_PAIRS), edit(source, &[(start, stop, replacement)])));
                 }
             }
+        }
+        if offsets[6..] != [6, 7] {
+            continue;
         }
         // Keep the first two reads and the last pair in place. Try both
         // orders for the third vertex's components once its loads are adjacent.
@@ -242,6 +259,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         result.push((cs(SINGLE_BASE), edit(source, sites)));
     }
     result.extend(base_tails);
+    result.extend(displaced_pairs);
     result
 }
 
@@ -391,6 +409,32 @@ mod tests {
             source.replace("draw(void)", "draw(void *tex)"),
             source.replace("    s16 s3;", "    volatile s16 s3;"),
             source.replace("    s16 s3;", "    s16 s3;\n    escape(&s3);"),
+        ] {
+            assert!(select(&invalid).is_empty(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn schedules_displaced_middle_and_tail_pairs_together() {
+        let expected = SOURCE.replace("void draw(u8 *tex)", "extern void *tex;\nvoid draw(void)");
+        let read = |dest, offset| format!("    {dest} = M2C_FIELD(tex, u8 *, {offset}) * 0x10;\n");
+        let (s1, s2, t2, s3) = (read("s1", 2), read("s2", 4), read("t2", 5), read("s3", 6));
+        let source = expected
+            .replace(&format!("{s2}{s1}"), &format!("{s1}{s2}"))
+            .replace(&format!("{t2}{s3}"), &format!("{s3}{t2}"));
+        let select = |input: &str| {
+            variants(&cs(input), &cs("draw"), &cs(HEADER))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(DISPLACED_PAIRS))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(select(&source), [(cs(DISPLACED_PAIRS), cs(&expected))]);
+        for invalid in [
+            source.replace("extern void *tex;", "extern void *volatile tex;"),
+            source.replace("    s16 s2;", "    volatile s16 s2;"),
+            source.replace("    s16 s2;", "    s16 s2;\n    escape(&s2);"),
+            source.replace(&s2, &format!("    tex[4] = 0;\n{s2}")),
+            source.replace(&s2, &read("s1", 4)),
         ] {
             assert!(select(&invalid).is_empty(), "{invalid}");
         }
