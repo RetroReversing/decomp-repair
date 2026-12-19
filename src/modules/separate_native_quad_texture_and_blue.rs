@@ -32,11 +32,11 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     sdk: false,
 };
 
-struct Lifetime {
-    name: String,
-    write: Span,
-    read: Span,
-    region: Span,
+pub(super) struct Lifetime {
+    pub(super) name: String,
+    pub(super) write: Span,
+    pub(super) read: Span,
+    pub(super) region: Span,
 }
 
 fn lifetime(part: &View, arm: Scope, write: Span, read: Span) -> Option<Lifetime> {
@@ -72,15 +72,15 @@ fn declaration(part: &View, name: &str, before: usize, types: &str) -> Option<Sp
     Some(span(site, 0))
 }
 
-struct Quad {
-    arm: Scope,
-    cursor: String,
-    uv_s: Option<Lifetime>,
+pub(super) struct Quad {
+    pub(super) arm: Scope,
+    pub(super) cursor: String,
+    pub(super) uv_s: Option<Lifetime>,
     uv_t: Lifetime,
-    blue: Lifetime,
+    pub(super) blue: Lifetime,
 }
 
-fn quad(part: &View, arm: Scope) -> Option<Quad> {
+pub(super) fn quad(part: &View, arm: Scope) -> Option<Quad> {
     let clean = &part.clean;
     let stores = re_m(&format!(
         r"^[ \t]*({IDENT})->s = \(s16\) ({IDENT});\r?\n[ \t]*\1->t = \(s16\) ({IDENT});\r?$",
