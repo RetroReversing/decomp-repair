@@ -13,11 +13,12 @@ const PAIRED_BASE: &str = "schedule_paired_base_uv_reads";
 const SINGLE_BASE: &str = "schedule_single_base_uv_reads";
 const BASE_TAIL: &str = "schedule_base_uv_tail_reads";
 const DISPLACED_PAIRS: &str = "schedule_displaced_base_uv_pairs";
+const STAGE_MIDDLE: &str = "stage_displaced_uv_middle_pair";
 const MACRO_BODY: &str = "(expr,type_ptr,offset)(*(type_ptr)((s8*)(expr)+(offset)))";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, PAIRED_BASE, SINGLE_BASE, BASE_TAIL, DISPLACED_PAIRS],
+    families: &[FAMILY, PAIRED_BASE, SINGLE_BASE, BASE_TAIL, DISPLACED_PAIRS, STAGE_MIDDLE],
     needs: &["source", "name", "header"],
     order: 105,
     lanes: &["draft", "beam", "local"],
@@ -99,6 +100,28 @@ pub(super) fn ordinary_global_texture(part: &View, context: &[char], base: &[cha
     !macro_argument_mentions(&other_macros, part.body(), &token)
 }
 
+fn stage_middle(lines: [&[char]; 2]) -> Option<Text> {
+    let first: String = lines[0].iter().collect();
+    let second: String = lines[1].iter().collect();
+    let (first_dest, first_rhs) = first.split_once('=')?;
+    let (second_dest, second_rhs) = second.split_once('=')?;
+    let (first_read, first_scale) = first_rhs.rsplit_once('*')?;
+    let (second_read, second_scale) = second_rhs.rsplit_once('*')?;
+    let indent = &first[..first.len() - first.trim_start_matches([' ', '\t']).len()];
+    let newline = if first.ends_with("\r\n") { "\r\n" } else { "\n" };
+    Some(cs(&format!(
+        "{indent}{{{newline}{indent}u8 uvByte2 = {};{newline}\
+         {indent}u8 uvByte3 = {};{newline}{indent}{} = uvByte3 * {}{newline}\
+         {indent}{} = uvByte2 * {}{newline}{indent}}}{newline}",
+        first_read.trim(),
+        second_read.trim(),
+        second_dest.trim(),
+        second_scale.trim(),
+        first_dest.trim(),
+        first_scale.trim(),
+    )))
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let pattern = re_m(&format!(
         r"^[ \t]*({IDENT})[ \t]*=[ \t]*M2C_FIELD\([ \t]*({IDENT})[ \t]*,[ \t]*u8[ \t]*\*[ \t]*,[ \t]*([0-7])[ \t]*\)[ \t]*\*[ \t]*(?:0[xX]10|16)[ \t]*;[ \t]*\r?\n"
@@ -151,7 +174,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut paired: BTreeMap<Text, Vec<_>> = BTreeMap::new();
     let mut base_tails = Vec::new();
     let mut displaced_pairs = Vec::new();
+    let mut staged_middles = Vec::new();
     let has_directives = re_m(r"^[ 	]*#").search(part.body(), 0).is_some();
+    let reserved = re(r"\b(?:uvByte[23]|__LINE__|__COUNTER__)\b");
+    let can_stage = reserved.search(source, 0).is_none() && reserved.search(header, 0).is_none();
     for window in reads.windows(8) {
         let (start, _) = span(&window[0], 0);
         let (_, stop) = span(&window[7], 0);
@@ -212,6 +238,18 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                         .collect();
                     paired.entry(source[start..stop].to_vec()).or_default()
                         .push((start, stop, replacement));
+                    if can_stage
+                        && staged_middles.len() < 4
+                        && [3, 4].into_iter().all(|i| {
+                            !address_taken(part.body(), group(source, &window[i], 1))
+                        })
+                    {
+                        if let Some(replacement) = stage_middle([lines[&2], lines[&3]]) {
+                            staged_middles.push((cs(STAGE_MIDDLE), edit(source, &[(
+                                span(&window[3], 0).0, span(&window[4], 0).1, replacement,
+                            )])));
+                        }
+                    }
                 } else if sequential && base_tails.len() < 4 {
                     let (first, _) = span(&window[5], 0);
                     let (_, last) = span(&window[6], 0);
@@ -260,6 +298,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     result.extend(base_tails);
     result.extend(displaced_pairs);
+    result.extend(staged_middles);
     result
 }
 
@@ -435,6 +474,39 @@ mod tests {
             source.replace("    s16 s2;", "    s16 s2;\n    escape(&s2);"),
             source.replace(&s2, &format!("    tex[4] = 0;\n{s2}")),
             source.replace(&s2, &read("s1", 4)),
+        ] {
+            assert!(select(&invalid).is_empty(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn captures_independent_bytes_and_scales_the_second_one_first() {
+        let source = SOURCE.replace("void draw(u8 *tex)", "extern void *tex;\nvoid draw(void)");
+        let old = concat!(
+            "    s1 = M2C_FIELD(tex, u8 *, 2) * 0x10;\n",
+            "    t1 = M2C_FIELD(tex, u8 *, 3) * 0x10;\n",
+        );
+        let new = concat!(
+            "    {\n",
+            "    u8 uvByte2 = M2C_FIELD(tex, u8 *, 2);\n",
+            "    u8 uvByte3 = M2C_FIELD(tex, u8 *, 3);\n",
+            "    t1 = uvByte3 * 0x10;\n",
+            "    s1 = uvByte2 * 0x10;\n",
+            "    }\n",
+        );
+        let select = |input: &str| {
+            variants(&cs(input), &cs("draw"), &cs(HEADER))
+                .into_iter()
+                .filter(|(family, _)| *family == cs(STAGE_MIDDLE))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(select(&source), [(cs(STAGE_MIDDLE), cs(&source.replace(old, new)))]);
+        for invalid in [
+            source.replace("extern void *tex;", "extern void *volatile tex;"),
+            source.replace("    s16 t1;", "    volatile s16 t1;"),
+            source.replace("    s16 t1;", "    s16 t1;\n    escape(&t1);"),
+            source.replace("    s16 t1;", "    s16 t1;\n    u8 uvByte3;"),
+            source.replace("    t1 = M2C_FIELD", "    tex[2] = 0;\n    t1 = M2C_FIELD"),
         ] {
             assert!(select(&invalid).is_empty(), "{invalid}");
         }
