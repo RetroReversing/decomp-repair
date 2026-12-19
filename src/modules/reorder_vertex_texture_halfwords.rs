@@ -391,7 +391,11 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
         }
     }
     // Mixed member/offset stores can also use the same proven narrowing
-    // helper as a pair of member stores.
+    // helper as a pair of member stores. A body directive can redefine
+    // that helper or change which statements are adjacent.
+    if re_m(r"^[ \t]*#").search(part.body(), 0).is_some() {
+        return out;
+    }
     let context = [header.as_slice(), &['\n'], &clean[..part.opening]].concat();
     let macros: BTreeSet<Text> = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({IDENT})\b"))
         .find_all(&context).iter().map(|hit| group(&context, hit, 1).to_vec()).collect();
@@ -555,6 +559,7 @@ mod tests {
                 source.replace(first, &format!("    if (coordT)\n{first}")),
                 source.replace(second, &format!("    /* pair boundary */\n{second}")),
                 format!("#define coordT alias\n{source}"),
+                source.replace(first, &format!("#define halfword(v) effect(v)\n{first}")),
             ] {
                 assert!(variants(&cs(&changed), &cs("f"), &cs(&header)).is_empty(), "{changed}");
             }
