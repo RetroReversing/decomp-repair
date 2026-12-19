@@ -37,12 +37,13 @@ const IDLE_SCALED_GREEN: &str = "reuse_idle_scaled_green_halfword";
 const TAIL_GREEN: &str = "reuse_idle_halfword_for_native_tail_green";
 const NATIVE_TRIANGLE_RED: &str = "reuse_shared_native_triangle_red";
 const IDLE_QUAD_RED: &str = "reuse_idle_halfword_for_quad_red";
+const RED_GREEN_T: &str = "cycle_native_triangle_red_green_t";
 type Text = Vec<char>;
 type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE, NATIVE_TRIANGLE_RED, RED_UV_CYCLE, REBIND_RED_TEXTURE, UV_CYCLE],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE, NATIVE_TRIANGLE_RED, RED_UV_CYCLE, REBIND_RED_TEXTURE, UV_CYCLE, RED_GREEN_T],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -446,6 +447,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ));
     }
     children.extend(rebind_red_and_texture_s(source, &function, &arms, &context, &available));
+    children.extend(cycle_native_triangle_red_green_t(source, &function, &arms, &context, header));
     children
 }
 
@@ -2889,6 +2891,174 @@ fn reuse_native_triangle_red(
     children
 }
 
+// A bounded red channel, T coordinate and green channel stay live together.
+// Move all three definitions and reads so no live value is overwritten.
+fn cycle_native_triangle_red_green_t(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    arms: &[Scope],
+    context: &[char],
+    header: &[char],
+) -> Vec<(Text, Text)> {
+    use super::integer_abi::scalar;
+    use super::integer_repair_support::{locals_for, macro_argument_mentions};
+    let clean = &part.clean;
+    let body = part.body();
+    let (start, end) = (part.opening, part.end);
+    if !contains(body, " & 0xFF) * 0x10);") || !contains(body, " & 0x7E0) >> 3)")
+        || re_m(r"^[ \t]*#|\b(?:asm|__asm|__asm__|longjmp|siglongjmp)\b").search(body, 0).is_some()
+        || re_m(r"^[ \t]*#[ \t]*include\b").search(context, 0).is_some()
+        || re(r"\btypedef\b[^;{}]*\b(?:volatile|_Atomic)\b[^;{}]*\b[su]16\s*;")
+            .search(context, 0).is_some()
+        || [("s16", 16, true), ("u16", 16, false), ("s32", 32, true), ("u32", 32, false)]
+            .into_iter().any(|(ty, width, signed)| {
+                scalar(&cs(ty), context, Some(&cs("mips")), &[]) != Some((width, signed))
+            })
+    {
+        return vec![];
+    }
+    let directives = re_m(r"^[ \t]*#[ \t]*(?:define|undef)\b(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*");
+    let macros = finditer(&directives, context, 0, context.len());
+    let macro_free = |word: &crate::pyre::Regex| {
+        !macros.iter().any(|hit| word.search(group(context, hit, 0), 0).is_some())
+    };
+    let definition = re_m(&format!(concat!(
+        r"^[ \t]*static[ \t]+(?:inline|__inline__)[ \t]+void[ \t]+({id})\(",
+        r"s16[ \t]+\*[ \t]*({id}),[ \t]*s16[ \t]+\*[ \t]*({id}),[ \t]*",
+        r"s16[ \t]+({id}),[ \t]*s16[ \t]+({id})\)[ \t]*\{{\s*",
+        r"\*\2\s*=\s*\4;\s*\*\3\s*=\s*\5;\s*\}}"
+    ), id = IDENT));
+    let helpers = finditer(&definition, context, 0, context.len());
+    let [helper] = helpers.as_slice() else { return vec![] };
+    let helper_name = group(context, helper, 1);
+    let helper_word = re(&format!(r"\b{}\b", spelling(helper_name)));
+    let definition_words = group(context, helper, 0);
+    let macro_name = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({IDENT})\b"));
+    if finditer(&helper_word, context, 0, context.len()).len() != 1
+        || !macro_free(&helper_word)
+        || !super::loaded_byte_repairs::declarators(body, helper_name).is_empty()
+        || super::loaded_byte_repairs::complex_declarator(body, helper_name)
+        || finditer(&macro_name, context, 0, context.len()).iter().any(|hit| {
+            let name = spelling(group(context, hit, 1));
+            matches!(name.as_str(), "s16" | "u16" | "s32" | "u32")
+                || re(&format!(r"\b{name}\b")).search(definition_words, 0).is_some()
+        })
+    {
+        return vec![];
+    }
+    let helper_name = spelling(helper_name);
+    let locals = locals_for(part);
+    let local = |name: &[char], signed: bool| {
+        let word = re(&format!(r"\b{}\b", spelling(name)));
+        let declaration = locals.iter().find(|d| {
+            d.name(part) == name
+                && (d.type_(part) == cs("s16") || (!signed && d.type_(part) == cs("u16")))
+                && enclosing_block(clean, d.start as isize, start as isize) == Some(start as isize)
+        })?;
+        if !macro_free(&word) || address_taken(body, name)
+            || macro_argument_mentions(context, body, &word)
+            || super::loaded_byte_repairs::declarators(body, name).len() != 1
+        {
+            return None;
+        }
+        Some((word, declaration.name_span.0))
+    };
+    let channel = |mask: &str, shift: u8| re_m(&format!(
+        r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \({IDENT} & {mask}\) >> {shift}\);\r?$"
+    ));
+    let red = channel("0xF800", 8);
+    let green = channel("0x7E0", 3);
+    let t = re_m(&format!(r"^[ \t]*({IDENT}) = \(\({IDENT} & 0xFF\) \* 0x10\);\r?$"));
+    let cursors = super::vertex_texture_scalar_stores::texture_cursors(source, clean, header, start, end);
+    let mut children = Vec::new();
+    for cursor in cursors {
+        if !macro_free(&re(&format!(r"\b{cursor}\b"))) {
+            continue;
+        }
+        let red_store = re_m(&format!(concat!(
+            r"^[ \t]*s32 ({id}) = \(\(s32\) \(({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*{cursor}->rg = \(s16\) \(\1 \+ {id}\);\r?$"
+        ), id = IDENT, cursor = cursor));
+        let uv_green_store = re_m(&format!(concat!(
+            r"^[ \t]*{helper}\(&{cursor}->s, &{cursor}->t, {id}, ({id})\);\r?\n",
+            r"[ \t]*\{{\r?\n[ \t]*s32 ({id}) = \(\(s32\) \(",
+            r"(?:\(u32\)\(u16\))?({id}) << 0x10\) >> 8\);\r?\n",
+            r"[ \t]*{cursor}->rg = \(s16\) \(\2 \+ ({id})\);\r?\n[ \t]*\}}"
+        ), helper = helper_name, cursor = cursor, id = IDENT));
+        let stores = finditer(&uv_green_store, clean, start, end);
+        let life = |arm: Scope, read: Span, write: &crate::pyre::Regex, signed: bool| {
+            let name = &clean[read.0..read.1];
+            let (token, decl) = local(name, signed)?;
+            let refs = finditer(&token, clean, arm.0, arm.1);
+            let [def, use_] = refs.as_slice() else { return None };
+            let def = span(def, 0);
+            if span(use_, 0) != read
+                || !finditer(write, clean, arm.0, read.0).iter().any(|hit| span(hit, 1) == def)
+            {
+                return None;
+            }
+            let sites = [def, read];
+            let mut life = private_lifetime(clean, start, end, arms, arm, name, decl, &sites)?;
+            life.regions.push(initialized_region(clean, arm, def.0, read.0)?);
+            Some((sites, life))
+        };
+        for store in &stores {
+            let uv = span(store, 1);
+            let g = span(store, 4);
+            let Some(arm) = arm_at(arms, uv.0) else { continue };
+            let Some((uv_sites, uv_life)) = life(arm, uv, &t, true) else { continue };
+            let Some((g_sites, g_life)) = life(arm, g, &green, true) else { continue };
+            let mut seen = BTreeSet::new();
+            for peer in &stores {
+                let peer_read = span(peer, 4);
+                let Some(peer_arm) = arm_at(arms, peer_read.0) else { continue };
+                if peer_arm == arm || peer_arm.2 != arm.2 {
+                    continue;
+                }
+                let donor = &clean[peer_read.0..peer_read.1];
+                let Some((donor_word, decl)) = local(donor, true) else { continue };
+                if donor_word.search(&clean[arm.0..arm.1], 0).is_some()
+                    || !seen.insert(donor)
+                    || life(peer_arm, peer_read, &green, true).is_none()
+                {
+                    continue;
+                }
+                let Some(donor_life) = private_lifetime(clean, start, end, arms, arm, donor, decl, &[])
+                else { continue };
+                for pack in finditer(&red_store, clean, g_sites[0].1, uv.0) {
+                    let r = span(&pack, 2);
+                    let Some((r_sites, r_life)) = life(arm, r, &red, false) else { continue };
+                    if !(r_sites[0].0 < uv_sites[0].0 && uv_sites[0].0 < g_sites[0].0)
+                        || !distinct_roles(clean, [r, uv, g])
+                    {
+                        continue;
+                    }
+                    let lives = [&r_life, &uv_life, &g_life, &donor_life];
+                    let used = lives.iter().flat_map(|life| life.arms.iter().copied()).collect();
+                    let regions = lives.iter().flat_map(|life| life.regions.iter().copied()).collect::<Vec<_>>();
+                    if !jumps_stay_in_arm(clean, start, end, arms, &used, arm, &regions) {
+                        continue;
+                    }
+                    let changes = [r_sites, uv_sites, g_sites].into_iter()
+                        .zip([&clean[uv.0..uv.1], &clean[g.0..g.1], donor])
+                        .flat_map(|(sites, name)| sites.into_iter().map(move |(a, b)| (a, b, name.to_vec())))
+                        .collect::<Vec<_>>();
+                    children.push((cs(RED_GREEN_T), edit(source, &changes)));
+                    if children.len() == 8 {
+                        return children;
+                    }
+                }
+            }
+        }
+    }
+    children
+}
+
+fn distinct_roles(clean: &[char], [a, b, c]: [Span; 3]) -> bool {
+    let role = |(lo, hi)| &clean[lo..hi];
+    role(a) != role(b) && role(a) != role(c) && role(b) != role(c)
+}
+
 fn private_lifetime(
     clean: &[char],
     start: usize,
@@ -3993,6 +4163,78 @@ break;
                 .replace("case 1:\n{", "case 1:\n{\ngoto first_store;"),
         ] {
             assert!(select(&invalid).is_empty(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn moves_native_triangle_red_green_and_t_together() {
+        let input = r#"typedef struct { s16 x, y, z; u16 flag; s16 s, t, rg, ba; } Vertex;
+extern Vertex *cursor;
+static __inline__ void write_uv(s16 *sOut, s16 *tOut, s16 s, s16 t) {
+    *sOut = s;
+    *tOut = t;
+}
+void draw(int mode, u16 first, u16 second, u16 tex) {
+u16 red;
+s16 texture_t;
+s16 green;
+s16 peer_green;
+switch (mode) {
+case 1:
+if (tex) {
+red = (u16) ((u32) (first & 0xF800) >> 8);
+texture_t = ((tex & 0xFF) * 0x10);
+green = (u16) ((u32) (second & 0x7E0) >> 3);
+{
+s32 high = ((s32) (red << 0x10) >> 8);
+cursor->rg = (s16) (high + first);
+}
+cursor++;
+write_uv(&cursor->s, &cursor->t, first, texture_t);
+{
+s32 high = ((s32) (first << 0x10) >> 8);
+cursor->rg = (s16) (high + green);
+}
+}
+break;
+case 2:
+if (tex) {
+peer_green = (u16) ((u32) (second & 0x7E0) >> 3);
+write_uv(&cursor->s, &cursor->t, first, second);
+{
+s32 high = ((s32) ((u32)(u16)first << 0x10) >> 8);
+cursor->rg = (s16) (high + peer_green);
+}
+}
+break;
+default:
+break;
+}
+}
+"#;
+        let header = cs("typedef unsigned short u16; typedef signed short s16; typedef int s32; typedef unsigned int u32;");
+        let expected = input
+            .replace("\nred = ", "\ntexture_t = ")
+            .replace("(red <<", "(texture_t <<")
+            .replace("\ntexture_t = ((", "\ngreen = ((")
+            .replace(", first, texture_t);", ", first, green);")
+            .replace("\ngreen = (u16)", "\npeer_green = (u16)")
+            .replace("high + green);", "high + peer_green);");
+        let generate = |source: &str| {
+            variants(&cs(source), &cs("draw"), &header)
+                .into_iter().filter(|(family, _)| *family == cs(RED_GREEN_T))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(generate(input), [(cs(RED_GREEN_T), cs(&expected))]);
+        for invalid in [
+            input.replace("*tOut = t;", "*tOut = s;"),
+            input.replace("s16 peer_green;", "unsigned char peer_green;"),
+            input.replace("case 1:", "case 1:\n*(&peer_green) = 0;"),
+            input.replace("second & 0x7E0", "second & 0x3E0"),
+            input.replace("switch (mode) {", "goto skip;\nswitch (mode) {")
+                .replace("cursor++;\n", "skip:\ncursor++;\n"),
+        ] {
+            assert!(generate(&invalid).is_empty(), "{invalid}");
         }
     }
 
