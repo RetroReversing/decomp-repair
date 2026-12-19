@@ -54,10 +54,18 @@ fn available(
 
 /// Repeated simple declarations in disjoint blocks still name a single
 /// scalar at this store. Reject unknown or overlapping bindings.
-fn available_in_disjoint_blocks(part: &View, context: &[char], value: &[char], at: usize) -> bool {
+fn available_in_disjoint_blocks(
+    part: &View, context: &[char], value: &[char], pair: (usize, usize),
+) -> bool {
+    let (at, end_of_pair) = pair;
     let body = part.body();
     let declared = declarators(body, value);
-    if declared.len() < 2 || complex_declarator(body, value) {
+    // The recognized helper call is already known to be an expression.
+    // Keep its parenthesized argument out of the declarator scan.
+    if declared.len() < 2
+        || complex_declarator(&part.clean[part.opening + 1..at], value)
+        || complex_declarator(&part.clean[end_of_pair..part.end], value)
+    {
         return false;
     }
     let spelling: String = value.iter().collect();
@@ -420,7 +428,7 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                             macros.contains(value)
                                 || address_taken(part.body(), value)
                                 || !(available(&part, &declarations, source, &header, value, first.0)
-                                    || available_in_disjoint_blocks(&part, &context, value, first.0))
+                                    || available_in_disjoint_blocks(&part, &context, value, (first.0, second.1)))
                         })
                     {
                         continue;
