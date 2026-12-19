@@ -313,7 +313,8 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
     }
     let header = super::csource::blank(header);
     let declarations = locals_for(&part);
-    for cursor in texture_cursors(source, clean, &header, part.opening, part.end) {
+    let cursors = texture_cursors(source, clean, &header, part.opening, part.end);
+    for cursor in &cursors {
         for (offset, other) in [(8, 't'), (10, 's')] {
             let raw = format!(r"\*\(s16[ \t]*\*\)[ \t]*\(\(u8[ \t]*\*\)[ \t]*{cursor}[ \t]*\+[ \t]*{offset}[ \t]*\)");
             let named = format!(r"{cursor}[ \t]*->[ \t]*{other}");
@@ -330,6 +331,54 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                         || [2, 4].into_iter().any(|n| {
                             let value = group(clean, &hit, n);
                             address_taken(part.body(), value)
+                                || !available(&part, &declarations, source, &header, value, first.0)
+                        })
+                    {
+                        continue;
+                    }
+                    out.push(swap_stores(source, first, second));
+                    if out.len() == 32 { return out; }
+                }
+            }
+        }
+    }
+    // Mixed member/offset stores can also use the same proven narrowing
+    // helper as a pair of member stores.
+    let context = [header.as_slice(), &['\n'], &clean[..part.opening]].concat();
+    let macros: BTreeSet<Text> = re_m(&format!(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({IDENT})\b"))
+        .find_all(&context).iter().map(|hit| group(&context, hit, 1).to_vec()).collect();
+    let helpers = normalizers(&context, &macros);
+    if helpers.is_empty() {
+        return out;
+    }
+    for cursor in &cursors {
+        if macros.contains(&cs(cursor)) {
+            continue;
+        }
+        for (offset, field) in [(8, 't'), (10, 's')] {
+            let raw = format!(
+                r"\*\(s16[ \t]*\*\)[ \t]*\(\(u8[ \t]*\*\)[ \t]*{cursor}[ \t]*\+[ \t]*{offset}[ \t]*\)[ \t]*=[ \t]*(?:\(s16\)[ \t]*)?({IDENT})"
+            );
+            let named = format!(
+                r"{cursor}[ \t]*->[ \t]*{field}[ \t]*=[ \t]*({IDENT})[ \t]*\([ \t]*({IDENT})[ \t]*\)"
+            );
+            for (first_store, second_store, helper, inputs) in [
+                (&raw, &named, 4, [2, 5]),
+                (&named, &raw, 2, [3, 5]),
+            ] {
+                let pattern = re_m(&format!(
+                    r"^([ \t]*{first_store};[ \t]*)\r?\n([ \t]*{second_store};[ \t]*)$"
+                ));
+                let second_capture = if helper == 4 { 3 } else { 4 };
+                for hit in finditer(&pattern, clean, part.opening + 1, part.end) {
+                    let (first, second) = (span(&hit, 1), span(&hit, second_capture));
+                    if !matches!(rstrip(&clean[..first.0]).last(), Some(';' | '{' | '}'))
+                        || source[first.0..second.1] != clean[first.0..second.1]
+                        || !helpers.contains(group(clean, &hit, helper))
+                        || inputs.into_iter().any(|n| {
+                            let value = group(clean, &hit, n);
+                            macros.contains(value)
+                                || address_taken(part.body(), value)
                                 || !available(&part, &declarations, source, &header, value, first.0)
                         })
                     {
@@ -436,6 +485,33 @@ mod tests {
         let expected = source.replace(&format!("{first}\n{second}"), &format!("{second}\n{first}"));
         assert_eq!(variants(&cs(&source), &cs("f"), &cs(HEADER)), vec![(cs(FAMILY), cs(&expected))]);
         assert_eq!(variants(&cs(&expected), &cs("f"), &cs(HEADER)), vec![(cs(FAMILY), cs(&source))]);
+    }
+
+    #[test]
+    fn swaps_a_normalized_member_and_the_other_raw_texture_halfword() {
+        let header = format!("typedef unsigned char u8;\n{HEADER}");
+        for (first, second) in [
+            ("    out->s = halfword(coordS);", "    *(s16 *)((u8 *)out + 10) = coordT;"),
+            ("    out->t = halfword(coordT);", "    *(s16 *)((u8 *)out + 8) = coordS;"),
+        ] {
+            let source = format!("{NARROWER}{}", fixture().replace(FIRST, first).replace(SECOND, second));
+            let expected = source.replace(&format!("{first}\n{second}"), &format!("{second}\n{first}"));
+            assert_eq!(variants(&cs(&source), &cs("f"), &cs(&header)), vec![(cs(FAMILY), cs(&expected))]);
+            assert_eq!(variants(&cs(&expected), &cs("f"), &cs(&header)), vec![(cs(FAMILY), cs(&source))]);
+            for changed in [
+                source.replace("return v;", "return external(v);"),
+                source.replace("coordT = 8;", "coordT = 8;\n    escape(&coordT);"),
+                source.replace("s16 coordS;", "volatile s16 coordS;"),
+                source.replace("((u8 *)out", "((u8 *)other"),
+                source.replace(first, &format!("    if (coordT)\n{first}")),
+                source.replace(second, &format!("    /* pair boundary */\n{second}")),
+                format!("#define coordT alias\n{source}"),
+            ] {
+                assert!(variants(&cs(&changed), &cs("f"), &cs(&header)).is_empty(), "{changed}");
+            }
+            let wrong_layout = header.replace("s16 x, y, z;", "s16 x, y, z, w;");
+            assert!(variants(&cs(&source), &cs("f"), &cs(&wrong_layout)).is_empty());
+        }
     }
 
     #[test]
