@@ -1,8 +1,11 @@
 //! Reuse a completed base draw shade when the overlay decodes a texture coordinate.
 use super::c_scan::enclosing_block;
+use super::case_temporary_repairs::depth_at;
 use super::integer_abi::scalar;
-use super::integer_repair_support::{edit, view, IDENT};
+use super::integer_repair_support::{address_taken, edit, macro_argument_mentions, view, View, IDENT};
 use super::loaded_byte_repairs::{complex_declarator, declarators};
+use super::narrow_projected_base_shade::independent_arms;
+use super::paired_case_shade_lifetimes::arms;
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
 use super::reorder_vertex_texture_halfwords::normalizers;
 use super::reuse_disjoint_color_scalar::{
@@ -13,6 +16,7 @@ use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "reuse_draw_shade_for_overlay_texture";
+const TRIANGLE_S: &str = "reuse_shared_halfword_for_overlay_triangle_s";
 const FIELD: &str =
     "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))";
 type Text = Vec<char>;
@@ -20,7 +24,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, TRIANGLE_S],
     needs: &["source", "name", "header"],
     order: 135,
     lanes: &["beam", "local"],
@@ -59,6 +63,129 @@ fn token_ranges(clean: &[char], arm: Scope, value: &str) -> Vec<Span> {
         .iter()
         .map(|hit| span(hit, 0))
         .collect()
+}
+
+// A later S coordinate can use a function halfword already used for
+// texture S in another arm. Both decodes multiply an unsigned byte by 16.
+fn shared_triangle_s(
+    source: &[char],
+    part: &View,
+    context: &[char],
+    macros: &BTreeSet<Text>,
+    helpers: &BTreeSet<Text>,
+    scopes: &[Scope],
+    cursors: &[String],
+) -> Vec<(Text, Text)> {
+    let clean = &part.clean;
+    let gate = re_m(&format!(r"^[ \t]*if \({IDENT} != 0x60\) (\{{)"));
+    let decode = re_m(&format!(
+        r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, ([46])\) \* 0x10;\r?$"
+    ));
+    let normalized = re_m(&format!(r"^[ \t]*({IDENT})->s = ({IDENT})\(({IDENT})\);\r?$"));
+    let direct = re_m(&format!(r"^[ \t]*({IDENT})->s = ({IDENT});\r?$"));
+    let word = |name: &[char]| re(&format!(r"\b{}\b", spelling(name)));
+    let ordinary = |name: &[char]| {
+        !macros.contains(name)
+            && !address_taken(part.body(), name)
+            && !macro_argument_mentions(context, part.body(), &word(name))
+    };
+    let mut donors = Vec::new();
+    for (index, &(lo, hi, _)) in scopes.iter().enumerate() {
+        for hit in finditer(&decode, clean, lo, hi) {
+            let donor = group(clean, &hit, 1);
+            let declaration = re_m(&format!(r"^[ \t]*u16 ({});[ \t]*\r?$", spelling(donor)));
+            let matches = finditer(&declaration, clean, part.opening + 1, lo);
+            let [decl] = matches.as_slice() else { continue };
+            let at = span(decl, 1).0;
+            if depth_at(clean, part.opening + 1, at) != 0
+                || declarators(part.body(), donor) != [at - part.opening - 1]
+                || !ordinary(donor)
+            {
+                continue;
+            }
+            if finditer(&normalized, clean, span(&hit, 0).1, hi).iter().any(|store| {
+                group(clean, store, 3) == donor
+                    && helpers.contains(group(clean, store, 2))
+                    && cursors.contains(&spelling(group(clean, store, 1)))
+            }) {
+                donors.push((index, donor, at));
+            }
+        }
+    }
+
+    let mut result = Vec::new();
+    for (index, &arm) in scopes.iter().enumerate() {
+        for phase in finditer(&gate, clean, arm.0, arm.1) {
+            let (open, _) = span(&phase, 1);
+            let Some(end) = close(clean, open, '{', '}').filter(|&end| end < arm.1) else { continue };
+            if goto_returns_to_base(clean, arm, open) {
+                continue;
+            }
+            for capture in finditer(&decode, clean, open, end) {
+                let coord = group(clean, &capture, 1);
+                let buffer = group(clean, &capture, 2);
+                if group(clean, &capture, 3) != cs("4")
+                    || !ordinary(coord) || macros.contains(buffer)
+                {
+                    continue;
+                }
+                let decl_re = re_m(&format!(r"^[ \t]*s16 ({});[ \t]*\r?\n", spelling(coord)));
+                let locals = finditer(&decl_re, clean, arm.0, open);
+                let [decl] = locals.as_slice() else { continue };
+                let decl_at = span(decl, 1).0;
+                let stores: Vec<_> = finditer(&direct, clean, span(&capture, 0).1, end)
+                    .into_iter()
+                    .filter(|hit| group(clean, hit, 2) == coord
+                        && cursors.contains(&spelling(group(clean, hit, 1))))
+                    .collect();
+                let [store] = stores.as_slice() else { continue };
+                let write = span(&capture, 1);
+                let read = span(store, 2);
+                let retire = span(decl, 0);
+                let Some(live) = initialized_region(clean, arm, write.0, read.0) else { continue };
+                if !clean_binding(clean, arm, coord, decl_at)
+                    || token_ranges(clean, arm, &spelling(coord)) != [span(decl, 1), write, read]
+                    || !enclosing_block(clean, decl_at as isize, arm.0 as isize)
+                        .and_then(|block| close(clean, block as usize, '{', '}'))
+                        .is_some_and(|limit| read.1 < limit)
+                    || !jumps_stay_in_arm(
+                        clean, part.opening, part.end, scopes, &BTreeSet::new(), arm, &[live],
+                    )
+                    || [retire, span(&capture, 0), span(store, 0)].iter()
+                        .any(|&(lo, hi)| source[lo..hi] != clean[lo..hi])
+                {
+                    continue;
+                }
+
+                let Some(ranges) = close(clean, arm.2, '{', '}')
+                    .and_then(|end| arms(clean, arm.2, end)) else { continue };
+                let mut seen = BTreeSet::new();
+                for &(sibling, donor, at) in &donors {
+                    if sibling == index || donor == coord || !seen.insert(donor)
+                        || !token_ranges(clean, (open, arm.1, arm.2), &spelling(donor)).is_empty()
+                    {
+                        continue;
+                    }
+                    let word = word(donor);
+                    let name = spelling(donor);
+                    let declaration = re(&format!(
+                        r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{name}\b[ \t]*(?=[,;=)\[])"
+                    ));
+                    if !independent_arms(part, &ranges, donor, at, &word, &declaration) {
+                        continue;
+                    }
+                    let edits = [
+                        (retire.0, retire.1, vec![]),
+                        (write.0, write.1, donor.to_vec()),
+                        (read.0, read.1, donor.to_vec()),
+                    ];
+                    result.push((cs(TRIANGLE_S), edit(source, &edits)));
+                    if result.len() == 12 { return result; }
+                }
+            }
+        }
+    }
+    result
 }
 
 pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Text, Text)> {
@@ -110,6 +237,7 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
         r"^[ \t]*({IDENT}) = M2C_FIELD\(({IDENT}), u8 \*, 4\) \* (?:0x10|16);\r?\n"
     ));
     let cursors = texture_cursors(source, clean, &header, part.opening, part.end);
+    let shared = shared_triangle_s(source, &part, &context, &macros, &helpers, &arms, &cursors);
     let mut proposals = Vec::new();
     for overlay in finditer(&gate, clean, part.opening + 1, part.end) {
         let (gate_at, from) = span(&overlay, 0);
@@ -241,11 +369,13 @@ pub fn variants(source: &[char], function: &[char], header: &[char]) -> Vec<(Tex
                 ];
                 proposals.push((cs(FAMILY), edit(source, &edits)));
                 if proposals.len() == 8 {
+                    proposals.extend(shared);
                     return proposals;
                 }
             }
         }
     }
+    proposals.extend(shared);
     proposals
 }
 
@@ -327,6 +457,64 @@ break;
             variants(&cs(SOURCE), &cs("f"), &cs(HEADER)),
             [(cs(FAMILY), cs(&expected))]
         );
+    }
+
+    const TRIANGLE: &str = r#"static __inline__ s16 halfword(s32 value) {
+    value = (s32)((u32)value << 16);
+    value >>= 16;
+    return value;
+}
+void f(void) {
+u16 shared;
+switch (mode) {
+case 4:
+{
+if (flags != 0x60) {
+shared = M2C_FIELD(texture, u8 *, 6) * 0x10;
+out->s = halfword(shared);
+out++;
+}
+}
+break;
+case 9:
+{
+while (count > 0) {
+s16 coordinate;
+if (flags != 0x60) {
+coordinate = M2C_FIELD(texture, u8 *, 4) * 0x10;
+out->s = coordinate;
+out->rg = (s16) shade_value;
+out++;
+}
+count--;
+}
+}
+break;
+}
+}
+"#;
+
+    #[test]
+    fn reuses_a_shared_texture_halfword_for_a_direct_overlay_store() {
+        let children = |code: &str| variants(&cs(code), &cs("f"), &cs(HEADER))
+            .into_iter()
+            .filter(|(family, _)| family == &cs(TRIANGLE_S))
+            .collect::<Vec<_>>();
+        let expected = TRIANGLE
+            .replace("s16 coordinate;\n", "")
+            .replace("coordinate = M2C_FIELD", "shared = M2C_FIELD")
+            .replace("out->s = coordinate;", "out->s = shared;");
+        assert_eq!(children(TRIANGLE), [(cs(TRIANGLE_S), cs(&expected))]);
+        for bad in [
+            TRIANGLE.replace("u16 shared;", "u8 shared;"),
+            TRIANGLE.replace("out->s = halfword(shared);", "other_use(shared);"),
+            TRIANGLE.replace("u8 *, 4) * 0x10;", "u8 *, 2) * 0x10;"),
+            TRIANGLE.replace("out->s = coordinate;", "observe(&shared);\nout->s = coordinate;"),
+            TRIANGLE.replace("out->s = coordinate;", "out->s = coordinate;\nobserve(shared);"),
+            TRIANGLE.replace("out->s = coordinate;", "out->s = coordinate;\nobserve(&coordinate);"),
+        ] {
+            assert!(children(&bad).is_empty(), "{bad}");
+        }
     }
 
     #[test]
