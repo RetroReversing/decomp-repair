@@ -98,6 +98,7 @@ fn quad_s_swaps(
     cursors: &[String],
     tail_helpers: &[String],
     local_value: &impl Fn(&[char]) -> bool,
+    only_pair: Option<(&[char], &[char])>,
 ) -> Vec<(Text, Text)> {
     let clean = &part.clean;
     let outlined = !tail_helpers.is_empty();
@@ -213,7 +214,9 @@ fn quad_s_swaps(
                         plain_local(part, value, "s16|u16|s32|u32", left_write.0, right_read.0)
                             == Some(binding)
                     };
-                    if left_tail || right_tail != outlined || left_raw == right_raw
+                    if only_pair.is_some_and(|(a, b)| {
+                        (left, right) != (a, b) && (left, right) != (b, a)
+                    }) || left_tail || right_tail != outlined || left_raw == right_raw
                         || !shared_scope(left, left_binding)
                         || !shared_scope(right, right_binding)
                         || left_read.0 <= right_write.0
@@ -241,6 +244,21 @@ fn quad_s_swaps(
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    variants_for_pair(source, name, header, None)
+}
+
+pub(super) fn outlined_pair_variants(
+    source: &[char], name: &[char], header: &[char], pair: (&[char], &[char]),
+) -> Vec<Text> {
+    variants_for_pair(source, name, header, Some(pair))
+        .into_iter()
+        .map(|(_, code)| code)
+        .collect()
+}
+
+fn variants_for_pair(
+    source: &[char], name: &[char], header: &[char], only_pair: Option<(&[char], &[char])>,
+) -> Vec<(Text, Text)> {
     if !contains(source, " & 0xFF) * 0x10") || !contains(source, " + 8) = (s16)") {
         return vec![];
     }
@@ -307,7 +325,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let Some(ranges) = arms(clean, switch, end) else {
             continue;
         };
-        if quad_swaps.len() < 12 {
+        if only_pair.is_none() && quad_swaps.len() < 12 {
             quad_swaps.extend(quad_s_swaps(
                 source,
                 &part,
@@ -316,12 +334,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 &cursors,
                 &[],
                 &local_value,
+                None,
             ));
         }
         if !tail_helpers.is_empty() && outlined_swaps.len() < 12 {
             outlined_swaps.extend(quad_s_swaps(
-                source, &part, &ranges, switch, &cursors, &tail_helpers, &local_value,
+                source, &part, &ranges, switch, &cursors, &tail_helpers, &local_value, only_pair,
             ));
+        }
+        if only_pair.is_some() {
+            continue;
         }
         let scopes: Vec<_> = ranges.iter().map(|&(a, b)| (a, b, switch)).collect();
         for &(a, b) in &ranges {
