@@ -281,11 +281,11 @@ fn staged_triangle_defaults(source: &[char], name: &[char], header: &[char]) -> 
     }
     let setup = re_m(&format!(
         concat!(
-            r"^[ \t]*if[ \t]*\([ \t]*{id}[ \t]*(?:==|!=)[ \t]*{num}[ \t]*\)[ \t]*\{{[ \t]*\r?\n",
+            r"^[ \t]*(?:if[ \t]*\([ \t]*{id}[ \t]*(?:==|!=)[ \t]*{num}[ \t]*\)|\}}[ \t]*else)[ \t]*\{{[ \t]*\r?\n",
             r"(([ \t]*)({id})\.({id}) = ({id}) = ({id}) = ({num});(\r?\n))",
-            r"([ \t]*({id}) = \(({id}) \+ {num}\);\r?\n[ \t]*({id}) = -1;\r?\n)",
+            r"([ \t]*({id}) = (?:\(({id}) \+ {num}\)|({id}));\r?\n[ \t]*({id}) = -1;\r?\n)",
             r"[ \t]*({id})\.({id}) = \7;\r?\n",
-            r"[ \t]*({id}) = \(s16\)\13\.\14;\r?\n",
+            r"[ \t]*({id}) = \(s16\)\14\.\15;\r?\n",
             r"(?=[ \t]*if[ \t]*\()",
         ),
         id = IDENT, num = NUMBER,
@@ -295,8 +295,11 @@ fn staged_triangle_defaults(source: &[char], name: &[char], header: &[char]) -> 
         let slot = |i| text(group(clean, &hit, i));
         let (lo, _) = span(&hit, 1);
         let (_, hi) = span(&hit, 0);
-        let locals = [3, 5, 6, 10, 13, 15].map(slot);
-        let externals = [11, 12].map(slot);
+        let locals = [3, 5, 6, 10, 14, 16].map(slot);
+        let bucket_load = re(&format!(r"=[ 	]*\(?({IDENT})"));
+        let gap = group(clean, &hit, 9);
+        let Some(base) = bucket_load.search(gap, 0) else { continue; };
+        let externals = [text(group(gap, &base, 1)), slot(13)];
         let names: BTreeSet<_> = locals.iter().chain(&externals).collect();
         let word = re(&format!(
             r"\b(?:{})\b", names.iter().map(|name| name.as_str()).collect::<Vec<_>>().join("|"),
@@ -332,7 +335,7 @@ fn staged_triangle_defaults(source: &[char], name: &[char], header: &[char]) -> 
                 && super::loaded_byte_repairs::declarators(body, &cs(global)).is_empty()
         };
         let first_field = slot(4);
-        let second_field = slot(14);
+        let second_field = slot(15);
         if !record(first, &first_field) || !record(second, &second_field)
             || !scalar(first_scalar, "u32") || !scalar(second_scalar, "s16")
             || !scalar(last, "u8") || !scalar(bucket, "s32")
@@ -1447,6 +1450,20 @@ s32 render(s32 flag) {
         let expected = TRIANGLE_ALPHA_SOURCE.replace(original, staged);
         assert_eq!(
             triangle_alpha_proposals(TRIANGLE_ALPHA_SOURCE, HEADER),
+            vec![(cs(STAGE_TRIANGLE_ALPHA), cs(&expected))]
+        );
+    }
+
+    #[test]
+    fn stages_a_sibling_default_with_a_direct_bucket_load() {
+        let before = "    if (flag == 0x60) {";
+        let sibling = "    if (flag == 0x60) {\n        return 0;\n    } else {";
+        let input = TRIANGLE_ALPHA_SOURCE.replace(before, sibling).replace("(page + 1)", "page");
+        let direct = triangle_alpha_proposals(TRIANGLE_ALPHA_SOURCE, HEADER);
+        let [(_, child)] = direct.as_slice() else { panic!("expected the original repair"); };
+        let expected = text(child).replace(before, sibling).replace("(page + 1)", "page");
+        assert_eq!(
+            triangle_alpha_proposals(&input, HEADER),
             vec![(cs(STAGE_TRIANGLE_ALPHA), cs(&expected))]
         );
     }
