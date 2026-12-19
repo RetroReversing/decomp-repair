@@ -16,10 +16,11 @@ type Text = Vec<char>;
 const FAMILY: &str = "fold_projected_green_seed_copy";
 const BLUE: &str = "fold_projected_blue_seed_copy";
 const DEFER_GREEN: &str = "defer_projected_green_copy_to_clamp";
+const DEFER_BLUE_PAIR: &str = "defer_paired_projected_blue_copies";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, BLUE, DEFER_GREEN],
+    families: &[FAMILY, BLUE, DEFER_GREEN, DEFER_BLUE_PAIR],
     needs: &["source", "name", "header"],
     order: 144,
     lanes: &["beam", "local"],
@@ -213,6 +214,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         ));
     }
     children.extend(deferred);
+    if let Some(child) = defer_blue_pair(source, &part, &header, &scopes, &protected) {
+        children.push((cs(DEFER_BLUE_PAIR), child));
+    }
     children
 }
 
@@ -279,6 +283,111 @@ fn defer_green_copy(
     let copy = cs(&format!("{clamp_indent}{raw_name} = (u16) {out_name};{newline}"));
     let insert = span(site, 1).0;
     Some(edit(source, &[(start, end, direct), (insert, insert, copy)]))
+}
+
+fn defer_blue_pair(
+    source: &[char],
+    part: &super::integer_repair_support::View,
+    header: &[char],
+    scopes: &[super::reuse_disjoint_color_scalar::Scope],
+    protected: &impl Fn(&[char]) -> bool,
+) -> Option<Text> {
+    let clean = &part.clean;
+    let seed = re_m(&format!(
+        r"^([ \t]*)({IDENT}) = (\({IDENT} & 0x1F\) \* 8);\r?\n\1({IDENT}) = (?:\(s16\)[ \t]*)?\2;\r?\n"
+    ));
+    let mut sites = vec![];
+    for found in finditer(&seed, clean, part.opening + 1, part.end) {
+        let (start, end) = span(&found, 0);
+        let raw = group(clean, &found, 2);
+        let out = group(clean, &found, 4);
+        if raw == out
+            || [raw, out].into_iter().any(|word| {
+                protected(word)
+                    || declarators(part.body(), word).len() != 1
+                    || complex_declarator(part.body(), word)
+                    || !declared(part, word, start, header)
+                        .is_some_and(|(kind, stars)| kind == cs("u16") && stars.is_empty())
+            })
+        {
+            continue;
+        }
+        let Some(arm) = arm_at(scopes, start) else { continue };
+        let raw_name = spelling(raw);
+        let out_name = spelling(out);
+        let direct = re_m(&format!(
+            concat!(
+                r"^([ \t]*){out} = \(u16\) \(\(\(s32\) \(\(s16\) ({raw}) \* {id}\)\) / 4096\);\r?\n",
+                r"[ \t]*if \(\(s16\) {out} >= 0x100\) \{{\r?\n[ \t]*{out} = 0xFF;\r?\n[ \t]*\}}",
+            ),
+            raw = raw_name, out = out_name, id = IDENT,
+        ));
+        let staged = re_m(&format!(
+            concat!(
+                r"^[ \t]*do \{{\r?\n([ \t]*)({id}) = \(s32\) \(\(s16\) ({raw}) \* {id}\) / 4096;\r?\n",
+                r"[ \t]*\}} while \(0\);\r?\n[ \t]*{out} = \(u16\) \2;\r?\n",
+                r"[ \t]*if \(\(s16\) \2 >= 0x100\) \{{\r?\n[ \t]*{out} = 0xFF;\r?\n[ \t]*\}}",
+            ),
+            raw = raw_name, out = out_name, id = IDENT,
+        ));
+        let direct_hits = finditer(&direct, clean, end, arm.1);
+        let staged_hits = finditer(&staged, clean, end, arm.1);
+        let (site, read_group, is_staged) = match (direct_hits.as_slice(), staged_hits.as_slice()) {
+            ([hit], []) => (hit, 2, false),
+            ([], [hit]) => (hit, 3, true),
+            _ => continue,
+        };
+        let (clamp_start, clamp_end) = span(site, 0);
+        let read = span(site, read_group).0;
+        let Some(region) = initialized_region(clean, arm, span(&found, 2).0, read) else {
+            continue;
+        };
+        let names = re(&format!(r"\b(?:{raw_name}|{out_name})\b"));
+        if source[start..end] != clean[start..end]
+            || source[clamp_start..clamp_end] != clean[clamp_start..clamp_end]
+            || names.search(&clean[end..clamp_start], 0).is_some()
+            || !jumps_stay_in_arm(
+                clean, part.opening + 1, part.end, scopes, &BTreeSet::from([arm]), arm, &[region],
+            )
+        {
+            continue;
+        }
+        let Some((flow, offset)) = arm_flow(&clean[arm.0..arm.1], raw) else { continue };
+        if !confines_live_range(&flow, raw, offset + start - arm.0, offset + clamp_end - arm.0) {
+            continue;
+        }
+        let indent = spelling(group(clean, &found, 1));
+        let clamp_indent = spelling(group(clean, site, 1));
+        let decode = spelling(group(clean, &found, 3));
+        let newline = if source[end - 2..end] == cs("\r\n") { "\r\n" } else { "\n" };
+        let insert = span(site, 1).0;
+        let changes = [
+            (start, end, cs(&format!("{indent}{out_name} = {decode};{newline}"))),
+            (insert, insert, cs(&format!("{clamp_indent}{raw_name} = (u16) {out_name};{newline}"))),
+        ];
+        sites.push((arm, raw, out, is_staged, changes));
+    }
+
+    // The direct and staged forms select different compiler allocation paths.
+    // Offer the coherent change across the two arms as one candidate.
+    let [(left, raw, out, staged, left_edits), (right, other_raw, other_out, other_staged, right_edits)] =
+        sites.as_slice()
+    else {
+        return None;
+    };
+    if left == right || left.2 != right.2 || raw != other_raw || out != other_out || staged == other_staged {
+        return None;
+    }
+    let local = locals_for(part).into_iter().find(|local| local.name(part) == *raw)?;
+    let raw_name = spelling(raw);
+    let word = re(&format!(r"\b{raw_name}\b"));
+    let declaration = re_m(&format!(r"^[ \t]*u16[ \t]+({raw_name});"));
+    let ranges = close(clean, left.2, '{', '}').and_then(|stop| arms(clean, left.2, stop))?;
+    if !independent_arms(part, &ranges, raw, local.name_span.0, &word, &declaration) {
+        return None;
+    }
+    let edits = [left_edits.as_slice(), right_edits.as_slice()].concat();
+    Some(edit(source, &edits))
 }
 
 pub fn dispatch(method: &str, args: &[&str]) -> Option<String> {
@@ -372,6 +481,68 @@ break;
         assert!(propose(&source).contains(&(cs(DEFER_GREEN), cs(&expected))));
         let reads_raw = source.replace("if (scale !=", "output->s = raw;\nif (scale !=");
         assert!(propose(&reads_raw).iter().all(|(family, _)| *family != cs(DEFER_GREEN)));
+    }
+
+    #[test]
+    fn defers_the_unsigned_blue_pair_across_distinct_clamp_shapes() {
+        let source = r#"void f(int mode, Uv *output) {
+u16 raw;
+u16 blue;
+u16 packed;
+s32 calc;
+s32 scale;
+switch (mode) {
+case 1:
+{
+packed = 0x7FFF;
+scale = 345;
+raw = (packed & 0x1F) * 8;
+blue = (s16)raw;
+if (scale != 0x1000) {
+blue = (u16) (((s32) ((s16) raw * scale)) / 4096);
+if ((s16) blue >= 0x100) {
+blue = 0xFF;
+}
+}
+output->rg = blue;
+raw = 8;
+output->s = raw;
+}
+break;
+case 2:
+{
+packed = 0x7FFE;
+scale = 346;
+raw = (packed & 0x1F) * 8;
+blue = raw;
+if (scale != 0x1000) {
+do {
+calc = (s32) ((s16) raw * scale) / 4096;
+} while (0);
+blue = (u16) calc;
+if ((s16) calc >= 0x100) {
+blue = 0xFF;
+}
+}
+output->rg = blue;
+}
+break;
+default:
+break;
+}
+}
+"#;
+        let expected = source
+            .replace("raw = (packed & 0x1F) * 8;\nblue = (s16)raw;", "blue = (packed & 0x1F) * 8;")
+            .replace("raw = (packed & 0x1F) * 8;\nblue = raw;", "blue = (packed & 0x1F) * 8;")
+            .replace("blue = (u16) (((s32)", "raw = (u16) blue;\nblue = (u16) (((s32)")
+            .replace("do {\ncalc", "do {\nraw = (u16) blue;\ncalc");
+        assert!(propose(source).contains(&(cs(DEFER_BLUE_PAIR), cs(&expected))));
+        let live_raw = source.replace("raw = 8;\n", "");
+        let observes_blue = source.replace("do {", "output->s = blue;\ndo {");
+        for invalid in [&live_raw, &observes_blue] {
+            assert!(propose(invalid).iter().all(|(family, _)| *family != cs(DEFER_BLUE_PAIR)));
+        }
     }
 
     #[test]
