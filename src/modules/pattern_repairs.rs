@@ -99,11 +99,17 @@ pub fn slice(t: &[char], a: usize, b: usize) -> &[char] {
 }
 
 /// The span of capture group `k` of a match (the group must have taken part).
+///
+/// `#[track_caller]`: a group that didn't take part panics, and the error report named only this line (an app's crash
+/// report, "pattern_repairs.rs:103"), not which of the hundreds of repairs that use it asked. The panic now names the
+/// caller's line.
+#[track_caller]
 pub fn span(m: &[Option<usize>], k: usize) -> (usize, usize) {
     (m[2 * k].unwrap(), m[2 * k + 1].unwrap())
 }
 
-/// The text of capture group `k` of a match in `t` (the group must have taken part).
+/// The text of capture group `k` of a match in `t` (the group must have taken part; see `span`).
+#[track_caller]
 pub fn group<'a>(t: &'a [char], m: &[Option<usize>], k: usize) -> &'a [char] {
     let (a, b) = span(m, k);
     &t[a..b]
