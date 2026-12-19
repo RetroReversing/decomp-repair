@@ -134,6 +134,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         return vec![];
     }
     let context = [header, &['\n'], &clean[..part.opening]].concat();
+    // Text-based liveness cannot see a local name assembled by the preprocessor.
+    if contains(&context, "##") {
+        return vec![];
+    }
     if [("u16", false), ("s16", true), ("u32", false), ("s32", true)]
         .iter()
         .any(|(ty, signed)| {
@@ -353,6 +357,13 @@ break;
         for source in [with_read, with_other_color] {
             assert!(propose(&source, HEADER).is_empty());
         }
+    }
+
+    #[test]
+    fn refuses_a_carrier_hidden_by_token_pasting() {
+        let header = format!("{HEADER}\n#define JOIN(a, b) a ## b\n");
+        let source = SOURCE.replace("break;\n}\n}\n", "break;\n}\nsend(JOIN(draw, Red));\n}\n");
+        assert!(propose(&source, &header).is_empty());
     }
 
     #[test]
