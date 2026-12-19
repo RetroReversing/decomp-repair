@@ -18,6 +18,14 @@ const FAMILY: &str = "exchange_overlay_rgb_carriers";
 const ROTATE: &str = "rotate_overlay_color_bindings";
 const ROTATE_RG: &str = "rotate_overlay_rg_and_order_blue";
 const REUSE_GREEN: &str = "reuse_first_overlay_green_carrier";
+const EXCHANGE_GREEN: &str = "exchange_adjacent_overlay_green_carriers";
+
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+enum Pair {
+    RedGreen,
+    BlueRed,
+    GreenGreen,
+}
 
 struct FirstGreen {
     arm: (usize, usize, usize),
@@ -29,7 +37,7 @@ struct FirstGreen {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, ROTATE, ROTATE_RG, REUSE_GREEN],
+    families: &[FAMILY, ROTATE, ROTATE_RG, REUSE_GREEN, EXCHANGE_GREEN],
     needs: &["source", "name", "header"],
     order: 112,
     lanes: &["beam", "local"],
@@ -100,7 +108,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     ));
     let narrow_colors = scalar(&cs("s16"), &context, Some(&cs("mips")), &[]) == Some((16, true))
         && re(r"\btypedef\b[^;{}]*\bvolatile\b[^;{}]*\bs16\s*;").search(&context, 0).is_none();
-    let mut by_pair: BTreeMap<(bool, Text, Text), Vec<Vec<Edit>>> = BTreeMap::new();
+    let mut by_pair: BTreeMap<(Pair, Text, Text), Vec<Vec<Edit>>> = BTreeMap::new();
     let mut rotations = Vec::new();
     let mut paired_rotations = Vec::new();
     let mut first_greens = Vec::new();
@@ -175,16 +183,22 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         }
         let red_green = stores
             .windows(2)
-            .map(|adjacent| (false, &adjacent[0], &adjacent[1]));
+            .map(|adjacent| (Pair::RedGreen, &adjacent[0], &adjacent[1]));
         let blue_red = blue_stores.iter().flat_map(|blue| {
             stores
                 .iter()
                 .filter(move |red| span(blue, 0).1 <= span(red, 0).0)
-                .map(move |red| (true, blue, red))
+                .map(move |red| (Pair::BlueRed, blue, red))
         });
-        for (blue, first, next) in red_green.chain(blue_red) {
-            let next_component = if blue { 3 } else { 2 };
-            let first_component = if blue { 2 } else { 3 };
+        let green_green = stores
+            .windows(2)
+            .map(|adjacent| (Pair::GreenGreen, &adjacent[0], &adjacent[1]));
+        for (kind, first, next) in red_green.chain(blue_red).chain(green_green) {
+            let (first_component, next_component, first_value, next_value) = match kind {
+                Pair::RedGreen => (3, 2, &red_value, &green_value),
+                Pair::BlueRed => (2, 3, &blue_value, &red_value),
+                Pair::GreenGreen => (2, 2, &green_value, &green_value),
+            };
             let cursor = group(clean, first, 1);
             let first_lane = group(clean, first, first_component);
             let next_lane = group(clean, next, next_component);
@@ -201,8 +215,6 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             if finditer(&increment, clean, span(first, 0).1, span(next, 0).0).len() != 1 {
                 continue;
             }
-            let first_value = if blue { &blue_value } else { &red_value };
-            let next_value = if blue { &red_value } else { &green_value };
             let first_use = span(first, first_component);
             let next_use = span(next, next_component);
             let Some(((first_write, first_run), (next_write, next_run))) =
@@ -223,7 +235,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 continue;
             }
             by_pair
-                .entry((blue, first_lane.to_vec(), next_lane.to_vec()))
+                .entry((kind, first_lane.to_vec(), next_lane.to_vec()))
                 .or_default()
                 .push(vec![
                     (first_write.0, first_write.1, next_lane.to_vec()),
@@ -383,23 +395,26 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     // The same two bindings may compete for registers in several independent arms.
     let mut proposals = Vec::new();
     let mut blue_proposals = Vec::new();
-    for ((blue, _, _), changes) in by_pair {
-        let proposals = if blue {
-            &mut blue_proposals
-        } else {
-            &mut proposals
+    let mut green_proposals = Vec::new();
+    for ((kind, _, _), changes) in by_pair {
+        let (proposals, family) = match kind {
+            Pair::RedGreen => (&mut proposals, FAMILY),
+            Pair::BlueRed => (&mut blue_proposals, FAMILY),
+            Pair::GreenGreen => (&mut green_proposals, EXCHANGE_GREEN),
         };
-        if changes.len() > 1 {
+        if changes.len() > 1 && kind != Pair::GreenGreen {
             let combined: Vec<_> = changes.iter().flatten().cloned().collect();
-            proposals.push((cs(FAMILY), edit(source, &combined)));
+            proposals.push((cs(family), edit(source, &combined)));
         }
         for change in changes {
-            proposals.push((cs(FAMILY), edit(source, &change)));
+            proposals.push((cs(family), edit(source, &change)));
         }
     }
     proposals.truncate(8);
     blue_proposals.truncate(8);
+    green_proposals.truncate(8);
     proposals.extend(blue_proposals);
+    proposals.extend(green_proposals);
     rotations.truncate(8);
     proposals.extend(rotations);
     proposals.extend(paired_rotations);
@@ -572,6 +587,34 @@ break;
                 .replacen("(green +", "(peer +", 1);
             assert!(!variants(&cs(&rejected), &cs("draw"), &cs(HEADER))
                 .contains(&(cs(REUSE_GREEN), cs(&expected))));
+        }
+    }
+
+    #[test]
+    fn exchanges_two_green_halfwords_without_moving_either_store() {
+        let source = first_green_fixture().replacen(
+            "red = (u16)",
+            "peer = (u16) ((u32) (nextSample & 0x7E0) >> 3);\nred = (u16)",
+            1,
+        ).replacen("out++;", concat!(
+            "out++;\n",
+            "out->rg = (s16) (peer + ((s32) (nextRed << 0x10) >> 8));\n",
+            "out++;",
+        ), 1);
+        let (first, rest) = source.split_once("case 1:").unwrap();
+        let (preamble, arm) = first.split_once("case 0:").unwrap();
+        let replacement = arm.replace("peer", "placeholder")
+            .replace("green", "peer").replace("placeholder", "green");
+        let expected = format!("{preamble}case 0:{replacement}case 1:{rest}");
+        let proposals = variants(&cs(&source), &cs("draw"), &cs(HEADER));
+        assert!(proposals.contains(&(cs(EXCHANGE_GREEN), cs(&expected))));
+
+        for guarded in [
+            source.replacen("out++;", "observe(peer);\nout++;", 1),
+            source.replacen("out++;", "out++;\nout++;", 1),
+        ] {
+            assert!(variants(&cs(&guarded), &cs("draw"), &cs(HEADER))
+                .iter().all(|(family, _)| *family != cs(EXCHANGE_GREEN)));
         }
     }
 
