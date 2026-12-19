@@ -1,7 +1,9 @@
 //! Exchange two initialized shade carriers across adjacent overlay vertices.
 use super::case_temporary_repairs::depth_at;
 use super::integer_abi::scalar;
-use super::integer_repair_support::{address_taken, edit, locals_for, view, IDENT};
+use super::integer_repair_support::{
+    address_taken, edit, locals_for, macro_argument_mentions, view, IDENT,
+};
 use super::narrow_projected_base_shade::{arm_flow, confines_live_range, independent_arms};
 use super::paired_case_shade_lifetimes::arms;
 use super::pattern_repairs::{close, contains, finditer, group, re, re_m, span};
@@ -19,6 +21,7 @@ const ROTATE: &str = "rotate_overlay_color_bindings";
 const ROTATE_RG: &str = "rotate_overlay_rg_and_order_blue";
 const REUSE_GREEN: &str = "reuse_first_overlay_green_carrier";
 const EXCHANGE_GREEN: &str = "exchange_adjacent_overlay_green_carriers";
+const REUSE_GREEN_BLUE: &str = "reuse_overlay_green_blue_carriers";
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 enum Pair {
@@ -37,7 +40,7 @@ struct FirstGreen {
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, ROTATE, ROTATE_RG, REUSE_GREEN, EXCHANGE_GREEN],
+    families: &[FAMILY, ROTATE, ROTATE_RG, REUSE_GREEN, EXCHANGE_GREEN, REUSE_GREEN_BLUE],
     needs: &["source", "name", "header"],
     order: 112,
     lanes: &["beam", "local"],
@@ -112,6 +115,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut rotations = Vec::new();
     let mut paired_rotations = Vec::new();
     let mut first_greens = Vec::new();
+    let green_decode = re_m(&format!(
+        r"^[ \t]*({IDENT}) = \(u16\) \(\(u32\) \(({IDENT}) & 0x7E0\) >> 3\);[ \t]*\r?$"
+    ));
+    let siblings = finditer(&green_decode, clean, part.opening, part.end);
+    let consecutive = re_m(&format!(
+        concat!(r"^[ \t]*({i}) = \(u16\) \(\(u32\) \(({i}) & 0x7E0\) >> 3\);\r?\n",
+                r"[ \t]*({i}) = \(\2 & 0x1F\) \* 8;[ \t]*\r?$"),
+        i = IDENT,
+    ));
+    let mut green_blue_reuses = Vec::new();
     for opening in finditer(&gate, clean, part.opening, part.end) {
         let from = span(&opening, 1).0;
         let Some((arm, end)) = arm_at(&scopes, from).zip(close(clean, from, '{', '}')) else {
@@ -178,6 +191,99 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             if cursors.contains(&cursor) {
                 if let Some((write, live)) = prove(lane, read.0, &green_value) {
                     first_greens.push(FirstGreen { arm, lane: lane.to_vec(), write, read, live });
+                }
+            }
+        }
+        if narrow_colors && green_blue_reuses.len() < 8 {
+            for pair in finditer(&consecutive, clean, from, end) {
+                let green = group(clean, &pair, 1);
+                let blue = group(clean, &pair, 3);
+                let Some(pack) = stores.iter().find(|site| group(clean, site, 2) == green) else {
+                    continue;
+                };
+                let cursor: String = group(clean, pack, 1).iter().collect();
+                if !cursors.contains(&cursor) || green == blue {
+                    continue;
+                }
+                let blue_name: String = blue.iter().collect();
+                let capture = re_m(&format!(
+                    r"^[ \t]*({IDENT}) = \(s32\) \(\(u32\) ({blue_name}) << 0x10\);[ \t]*\r?$"
+                ));
+                let captures = finditer(&capture, clean, span(pack, 0).1, end);
+                let [capture] = captures.as_slice() else { continue };
+                let packed: String = group(clean, capture, 1).iter().collect();
+                let publication = re_m(&format!(
+                    r"^[ \t]*{cursor}->ba = \(s16\) \(\({packed} >> 8\) \+ {IDENT}(?:\.{IDENT})?\);"
+                ));
+                let publications = finditer(&publication, clean, span(capture, 0).1, end);
+                let [publication] = publications.as_slice() else { continue };
+                let advance = re_m(&format!(r"^[ \t]*{cursor}\+\+;"));
+                if !finditer(&advance, clean, span(pack, 0).1, span(publication, 0).0).is_empty() {
+                    continue;
+                }
+
+                let green_read = span(pack, 2);
+                let blue_read = span(capture, 2);
+                let Some(((green_write, green_run), (blue_write, blue_run))) =
+                    prove(green, green_read.0, &green_value).zip(prove(blue, blue_read.0, &blue_value))
+                else {
+                    continue;
+                };
+                if green_write != span(&pair, 1) || blue_write != span(&pair, 3) {
+                    continue;
+                }
+                let mut used = BTreeSet::new();
+                for sibling in &siblings {
+                    let Some(peer) = arm_at(&scopes, span(sibling, 1).0) else { continue };
+                    let donor = group(clean, sibling, 1);
+                    if peer == arm || peer.2 != arm.2 || used.contains(donor) {
+                        continue;
+                    }
+                    let Some(decl) = locals.iter().find(|decl| decl.name(&part) == donor) else {
+                        continue;
+                    };
+                    if decl.type_(&part) != cs("s16")
+                        || depth_at(clean, part.opening + 1, decl.start) != 0
+                        || decl.end >= arm.2
+                    {
+                        continue;
+                    }
+                    let name: String = donor.iter().collect();
+                    let word = re(&format!(r"\b{name}\b"));
+                    let declarations = re(&format!(
+                        r"\b{IDENT}(?:[ \t]+|\s*\*+\s*)(?:\([ \t*]*)*{name}\b[ \t]*(?=[,;=)\[])"
+                    ));
+                    if word.search(&clean[from..end], 0).is_some()
+                        || definitions.iter().any(|hit| word.search(group(&context, hit, 0), 0).is_some())
+                        || macro_argument_mentions(&context, part.body(), &word)
+                        || !independent_arms(&part, &ranges, donor, decl.name_span.0, &word, &declarations)
+                    {
+                        continue;
+                    }
+                    let Some((flow, offset)) = arm_flow(&clean[arm.0..arm.1], donor) else { continue };
+                    if !confines_live_range(&flow, donor, offset + from - arm.0, offset + end - arm.0)
+                        || !jumps_stay_in_arm(
+                            clean, part.opening, part.end, &scopes, &BTreeSet::from([peer]), arm,
+                            &[green_run, blue_run],
+                        )
+                    {
+                        continue;
+                    }
+                    // Both masked components are positive and fit either halfword.
+                    // Move the green out before giving its former binding to blue.
+                    used.insert(donor.to_vec());
+                    green_blue_reuses.push((cs(REUSE_GREEN_BLUE), edit(source, &[
+                        (green_write.0, green_write.1, donor.to_vec()),
+                        (green_read.0, green_read.1, donor.to_vec()),
+                        (blue_write.0, blue_write.1, green.to_vec()),
+                        (blue_read.0, blue_read.1, green.to_vec()),
+                    ])));
+                    if green_blue_reuses.len() == 8 {
+                        break;
+                    }
+                }
+                if green_blue_reuses.len() == 8 {
+                    break;
                 }
             }
         }
@@ -418,6 +524,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     rotations.truncate(8);
     proposals.extend(rotations);
     proposals.extend(paired_rotations);
+    proposals.extend(green_blue_reuses);
 
     // The first vertex in a sibling arm can use the same green halfword
     // when the donor has no lifetime at all in this arm.
@@ -616,6 +723,32 @@ break;
             assert!(variants(&cs(&guarded), &cs("draw"), &cs(HEADER))
                 .iter().all(|(family, _)| *family != cs(EXCHANGE_GREEN)));
         }
+    }
+
+    #[test]
+    fn reuses_a_signed_green_halfword_and_passes_the_old_binding_to_blue() {
+        let source = first_green_fixture()
+            .replace("u16 peer;", "s16 peer;")
+            .replacen("green = (u16) ((u32) (sample & 0x7E0) >> 3);\n", concat!(
+                "green = (u16) ((u32) (sample & 0x7E0) >> 3);\n",
+                "blue = (sample & 0x1F) * 8;\n",
+            ), 1)
+            .replace("u16 red;", "u16 red;\nu16 blue;\ns32 packed;")
+            .replacen("out++;", concat!(
+                "packed = (s32) ((u32) blue << 0x10);\n",
+                "out->ba = (s16) ((packed >> 8) + alpha.value);\n",
+                "out++;",
+            ), 1);
+        let expected = source.replacen("green = (u16)", "peer = (u16)", 1)
+            .replacen("(green +", "(peer +", 1)
+            .replacen("blue = (sample", "green = (sample", 1)
+            .replacen("(u32) blue <<", "(u32) green <<", 1);
+        let proposals = variants(&cs(&source), &cs("draw"), &cs(HEADER));
+        assert!(proposals.contains(&(cs(REUSE_GREEN_BLUE), cs(&expected))));
+
+        let observed = source.replacen("out->rg =", "observe(peer);\nout->rg =", 1);
+        assert!(variants(&cs(&observed), &cs("draw"), &cs(HEADER)).iter()
+            .all(|(family, _)| *family != cs(REUSE_GREEN_BLUE)));
     }
 
     fn arm(index: usize) -> String {
