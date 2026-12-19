@@ -26,6 +26,7 @@ const GREEN_BLUE: &str = "exchange_native_green_blue_carriers";
 const BLUE_BLUE: &str = "exchange_native_blue_halfwords";
 const RED_BLUE: &str = "exchange_native_red_blue_carriers";
 const IDLE_BLUE: &str = "reuse_idle_halfword_for_native_blue";
+const PACKED_BLUE_PEER: &str = "reuse_packed_blue_halfword_across_arms";
 const REUSE_SCOPED_BLUE: &str = "reuse_scoped_native_blue_carrier";
 const IDLE_FOG_RED: &str = "reuse_idle_native_fog_red";
 const PACKED_BLUE_GREEN_CYCLE: &str = "cycle_native_packed_blue_green_stack_carriers";
@@ -43,7 +44,7 @@ type Span = (usize, usize);
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE, NATIVE_TRIANGLE_RED, RED_UV_CYCLE, REBIND_RED_TEXTURE, UV_CYCLE, RED_GREEN_T],
+    families: &[FAMILY, EXCHANGE, COORDINATE, BLUE_TEXTURE, RED_TEXTURE, GREEN_TEXTURE, GREEN_BLUE, BLUE_BLUE, RED_BLUE, REUSE_SCOPED_BLUE, RED_GREEN_TEXTURE, HIGH_TEXTURE_PAIR, IDLE_QUAD_RED, BLUE_GREEN_CYCLE, PACKED_BLUE_GREEN_CYCLE, IDLE_FOG_RED, TAIL_GREEN, OVERLAY_GREEN, IDLE_BLUE, OVERLAY_RED, IDLE_OVERLAY_RED, IDLE_SCALED_GREEN, REBIND_GREEN_TEXTURE, NATIVE_TRIANGLE_RED, RED_UV_CYCLE, REBIND_RED_TEXTURE, UV_CYCLE, RED_GREEN_T, PACKED_BLUE_PEER],
     needs: &["source", "name", "header"],
     order: 132,
     lanes: &["beam", "local"],
@@ -2513,6 +2514,71 @@ fn exchange_bounded_carriers(
             break;
         }
     }
+
+    // A peer can already pack its bounded blue directly from an unsigned
+    // halfword. Keep the shift exactly as written when both types agree.
+    let shifted_blue = re_m(&format!(
+        r"^[ \t]*({IDENT}) = \(s16\)\(\({IDENT} & 0x1F\) << 3\);\r?$",
+    ));
+    let packed_sites = finditer(&packed_blue, clean, start, end);
+    let packed_life = |pack: &[Option<usize>], decoded: &Regex| {
+        let read = span(pack, 2);
+        let role = &clean[read.0..read.1];
+        let at = declaration_with_payload(role, true, true)?;
+        if clean[at - 4..at] != cs("u16 ") || !plain_halfword(at) {
+            return None;
+        }
+        let arm = arm_at(arms, read.0)?;
+        let token = re(&format!(r"\b{}\b", spelling(role)));
+        let refs = finditer(&token, clean, arm.0, arm.1);
+        let [write, use_] = refs.as_slice() else { return None };
+        let write = span(write, 0);
+        if span(use_, 0) != read
+            || !finditer(decoded, clean, arm.0, read.0).iter().any(|hit| span(hit, 1) == write)
+        {
+            return None;
+        }
+        let region = initialized_region(clean, arm, write.0, read.0)?;
+        Some((arm, role, at, [write, read], region))
+    };
+    let packed_peers: Vec<_> = packed_sites.iter().filter_map(|site| {
+        packed_life(site, &shifted_blue)
+    }).collect();
+    let peer_scan = normalize_red_once(lifetime_clean, start, end);
+    let peer_scan = peer_scan.as_deref().unwrap_or(lifetime_clean);
+    let peer_start = proposals.len();
+    for (arm, role, at, replaced, region) in packed_sites.iter().filter_map(|site| {
+        packed_life(site, &donor_decode)
+    }) {
+        let Some(source_life) = private_lifetime(
+            peer_scan, start, end, arms, arm, role, at, &replaced,
+        ) else { continue };
+        let mut seen = BTreeSet::new();
+        for &(peer_arm, donor, donor_at, _, _) in &packed_peers {
+            if peer_arm == arm || peer_arm.2 != arm.2 || !seen.insert(donor) {
+                continue;
+            }
+            let Some(mut life) = private_lifetime(
+                peer_scan, start, end, arms, arm, donor, donor_at, &[],
+            ) else { continue };
+            life.arms.extend(&source_life.arms);
+            life.regions.extend(&source_life.regions);
+            life.regions.push(region);
+            if !jumps_stay_in_arm(clean, start, end, arms, &life.arms, arm, &life.regions) {
+                continue;
+            }
+            proposals.push((cs(PACKED_BLUE_PEER), edit(source, &replaced.map(|(lo, hi)| {
+                (lo, hi, donor.to_vec())
+            }))));
+            if proposals.len() - peer_start == 8 {
+                break;
+            }
+        }
+        if proposals.len() - peer_start == 8 {
+            break;
+        }
+    }
+
     let previous_proposals = proposals.len();
     for hit in finditer(&scoped_decl, clean, start, end) {
         let role = group(clean, &hit, 1);
@@ -3478,6 +3544,63 @@ mod tests {
             src.replace("if (fog)", "escape(&red);\nif (fog)"),
         ] {
             assert!(propose(&invalid).iter().all(|(family,_)| *family != cs(RED_TEXTURE)), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn keeps_the_unsigned_shift_when_reusing_packed_blue_across_arms() {
+        let source = r#"void draw(int mode, u16 color, u16 peerColor, int alpha) {
+u16 blue;
+u16 peer;
+switch (mode) {
+case 1:
+if (mode) {
+peer = (s16)((peerColor & 0x1F) << 3);
+{
+s32 high = ((s32) (peer << 0x10) >> 8);
+out->ba = (s16) (high + alpha);
+}
+}
+break;
+case 2:
+if (mode) {
+blue = ((color & 0x1F) * 8);
+{
+s32 high = ((s32) (blue << 0x10) >> 8);
+out->ba = (s16) (high + alpha);
+}
+}
+break;
+case 3:
+if (mode) {
+do {
+blue = (u32) (color & 0xF800) >> 8;
+} while (0);
+out->rg = blue;
+}
+break;
+default:
+break;
+}
+}
+"#;
+        let header = cs("typedef short s16; typedef unsigned short u16; typedef int s32; typedef unsigned int u32;");
+        let propose = |input: &str| variants(&cs(input), &cs("draw"), &header)
+            .into_iter().filter(|(family, _)| *family == cs(PACKED_BLUE_PEER))
+            .collect::<Vec<_>>();
+        let expected = source.replace("blue = ((color", "peer = ((color")
+            .replace("(blue << 0x10)", "(peer << 0x10)");
+        assert_eq!(propose(source), [(cs(PACKED_BLUE_PEER), cs(&expected))]);
+        for invalid in [
+            source.replace("u16 peer;", "s16 peer;"),
+            source.replace("peerColor & 0x1F", "peerColor & 0xFF"),
+            source.replace("(peer << 0x10)", "(peerColor << 0x10)"),
+            source.replace("blue = ((color", "read_state(peer);\nblue = ((color"),
+            source.replace("blue = ((color", "observe(&peer);\nblue = ((color"),
+            source.replace("switch (mode) {", "goto bypass;\nswitch (mode) {")
+                .replace("s32 high = ((s32) (blue", "bypass:\ns32 high = ((s32) (blue"),
+        ] {
+            assert!(propose(&invalid).is_empty(), "{invalid}");
         }
     }
 
