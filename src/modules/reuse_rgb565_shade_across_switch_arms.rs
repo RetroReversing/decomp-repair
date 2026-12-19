@@ -1645,19 +1645,27 @@ fn exchange_bounded_carriers(
 
     // Both values are at most 248, so either signedness of the halfword
     // preserves the extraction and the subsequent packed high byte.
-    let paired_red_blue = re_m(&format!(
+    let paired_red_green = format!(
         concat!(
             r"^[ \t]*({id}) = \(\(u32\) \(({id}) & 0xF800\) >> 8\);\r?\n",
             r"[ \t]*{id} = \(u16\) \(\(u32\) \(\2 & 0x7E0\) >> 3\);\r?\n",
-            r"[ \t]*({id}) = \(s16\)\(\(\2 & 0x1F\) << 3\);\r?$"
         ),
         id = IDENT,
+    );
+    let paired_red_blue = re_m(&format!(
+        r"{paired_red_green}[ \t]*({IDENT}) = \(s16\)\(\(\2 & 0x1F\) << 3\);\r?$",
+    ));
+    let multiplied_blue = re_m(&format!(
+        r"{paired_red_green}[ \t]*({IDENT}) = \(\(\2 & 0x1F\) \* 8\);\r?$",
     ));
     let mut proposals = Vec::new();
     if super::integer_abi::scalar(&cs("u32"), context, Some(&arch), &[]) == Some((32, false))
         && !re_m(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+u32\b").search(context, 0).is_some()
     {
-        for decoded in finditer(&paired_red_blue, clean, start, end) {
+        // Keep the existing shift-form proposals first under the candidate cap.
+        let mut pairs = finditer(&paired_red_blue, clean, start, end);
+        pairs.extend(finditer(&multiplied_blue, clean, start, end));
+        for decoded in pairs {
             let red = group(clean, &decoded, 1);
             let blue = group(clean, &decoded, 3);
             if red == blue {
@@ -3222,8 +3230,14 @@ mod tests {
             .replace("shadeB = (s16)((packed", "shadeR = (s16)((packed")
             .replace("((u32)shadeR <<", "((u32)shadeB <<")
             .replace("(shadeB <<", "(shadeR <<");
-        assert_eq!(propose(source), [expected]);
+        assert_eq!(propose(source), [expected.clone()]);
+        let multiplied = source.replace("(s16)((packed & 0x1F) << 3)", "((packed & 0x1F) * 8)");
+        let multiplied_expected = expected.replace("(s16)((packed & 0x1F) << 3)", "((packed & 0x1F) * 8)");
+        assert_eq!(propose(&multiplied), [multiplied_expected]);
         for unsafe_input in [
+            multiplied.replace("packed & 0x1F) * 8", "packed & 0xFF) * 8"),
+            multiplied.replace("packed & 0x1F) * 8", "packed & 0x1F) * 16"),
+            multiplied.replace("packed & 0x1F) * 8", "other & 0x1F) * 8"),
             source.replace("packed & 0x1F", "other & 0x1F"),
             source.replace("packed & 0x1F", "packed & 0xFFFF"),
             source.replace("out->rg = ", "observe(&shadeR);\nout->rg = "),
