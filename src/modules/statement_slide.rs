@@ -309,6 +309,8 @@ pub fn runs_min(clean: &[char], start: usize, end: usize, minimum: usize) -> R<V
     while i < end {
         let c = clean[i];
         if c == '{' {
+            // A bare block ends the run around it: a statement must not slide across the block's own writes.
+            runs.push(std::mem::take(stack.last_mut().ok_or(())?));
             stack.push(vec![]);
             i += 1;
         } else if c == '}' {
@@ -424,5 +426,22 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Ok(v) => list(&v, |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod bare_block_tests {
+    use super::*;
+
+    #[test]
+    fn never_slides_a_statement_across_a_bare_block() {
+        // `t <<= 2` must stay after the block that assigns `t`
+        let src = "void f(s32 y, s32 k) {\n    s32 t;\n    s32 a;\n    s32 b;\n    a = y + 1;\n    b = y + 2;\n    {\n        s32 p = y + 16;\n        t = k - p;\n    }\n    t <<= 2;\n    a = a + 3;\n    b = b + 4;\n    g(a, b, t);\n}\n";
+        let kids = variants(&cs(src), &cs("f"), &[]).unwrap();
+        for (_, k) in &kids {
+            let k = st(k);
+            let shift = k.find("t <<= 2;").unwrap();
+            assert!(shift > k.find("t = k - p;").unwrap(), "{k}");
+        }
     }
 }
