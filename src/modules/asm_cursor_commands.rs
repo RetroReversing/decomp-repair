@@ -268,6 +268,28 @@ pub fn commands(asm: &[char]) -> R<Vec<(Text, Vec<Cmd>)>> {
         .collect())
 }
 
+/// Per stretch of the target, every constant word it stores through a cursor global: (cursor, offset from the
+/// cursor's value at the stretch's start, word). Unlike `commands`, a stretch whose other words are computed still
+/// shows its constants, so a family can read the order the game built its commands in.
+pub fn constant_words(asm: &[char]) -> R<Vec<Vec<(Text, i128, i128)>>> {
+    let mut out = vec![];
+    for ops in stretches(asm) {
+        let (_, writes) = follow(&ops)?;
+        let mut found = vec![];
+        for (symbol, list) in writes {
+            for (at, size, stored) in list {
+                if let (4, Some(Val::Const(word))) = (size, stored) {
+                    found.push((symbol.clone(), at, word & 0xFFFF_FFFF));
+                }
+            }
+        }
+        if !found.is_empty() {
+            out.push(found);
+        }
+    }
+    Ok(out)
+}
+
 /// `repeated_commands(asm)`.
 pub fn repeated_commands(asm: &[char]) -> R<Vec<(Text, Vec<Cmd>)>> {
     let mut out = vec![];
