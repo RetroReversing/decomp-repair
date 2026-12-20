@@ -118,8 +118,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(
                     (base + opening + 1 + g1.0, base + opening + 1 + st[1].unwrap() - 1, chars(&local))
                 })
                 .collect();
+            // Before the first store only when that store is at the block's own level: inside a nested arm, the set
+            // would not reach the stores in the other arm (they would read the local uninitialised).
+            let nested = inside[..f0[0].unwrap()].iter().map(|&c| (c == '{') as i64 - (c == '}') as i64).sum::<i64>() != 0;
             let mut places = vec![head];
-            if before_first != head {
+            if before_first != head && !nested {
                 places.push(before_first);
             }
             for place in places {
@@ -150,5 +153,26 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kids(src: &str) -> Vec<String> {
+        variants(&chars(src), &chars("f"), &[]).unwrap().into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn never_sets_the_local_in_one_arm_for_stores_in_the_other() {
+        let src = "void f(s32 n) {\n    while (n) {\n        if (n > 4) {\n            a = 0x800;\n            k();\n        } else {\n            b = 0x800;\n        }\n        n--;\n    }\n}\n";
+        let k = kids(src);
+        assert!(!k.is_empty(), "{k:#?}");
+        for t in &k {
+            // the set comes before the `if`, never inside its first arm
+            let set = t.find("do { size = 0x800; } while (0);").unwrap();
+            assert!(set < t.find("if (n > 4)").unwrap(), "{t}");
+        }
     }
 }
