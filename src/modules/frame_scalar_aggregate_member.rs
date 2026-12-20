@@ -1,0 +1,607 @@
+//! Rust-only repair: m2c frame scalars whose `spXX` offsets fall inside a frame aggregate declared at a lower
+//! `spYY` are that aggregate's elements: write them as named members of a flat view of its type, and drop the scalars.
+//!
+//! ```text
+//! typedef struct { f32 m[4][4]; } Mtx;          typedef struct { f32 m[4][4]; } Mtx;
+//!                                               typedef struct { f32 m00; f32 m01; ... f32 m33; } MtxFields;
+//! void *f(u8 *arg0) {                           void *f(u8 *arg0) {
+//!     Mtx spA0;                                     Mtx spA0;
+//!     Mtx sp60;                                     MtxFields sp60;
+//!     f32 sp48;                                     f32 sp48;
+//!     f32 sp90;                       ->
+//!     ...                                           ...
+//!     sp60 = spA0;                                  sp60 = *(MtxFields *)&spA0;
+//!     sp90 = sp48;                                  sp60.m30 = sp48;
+//!     guMtxF2L(&sp60.m[0][0], p);                   guMtxF2L(&sp60.m00, p);
+//! ```
+//!
+//! Measured (IDO 5.3 `-O1 -mips1 -G 0`, a 214-instruction display-list and matrix builder in an N64 puzzle game,
+//! 59 -> 53 after `packed_body_layout`, then 0 with `declaration_scope_hoist`, `ido_sp_declaration_order` and
+//! `store_run_order`): m2c named the stores of a call's result into the matrix's translation row `sp90`, `sp94`,
+//! `sp98`, three scalars beside a `Mtx sp60` whose 64 bytes already cover 0x60..0x9F. Declared as scalars they take
+//! three more frame homes (the frame was 0xE8 where the target's is 0xE0) and move every slot below them. Written as
+//! `sp60.m[3][0]`, `((f32 *)&sp60)[12]` or `*(f32 *)((s8 *)&sp60 + 0x30)` the frame is right, but IDO 5.3 at `-O1`
+//! addresses a constant array element of a frame struct through a register (`addiu $t4, $sp, 0x60` then
+//! `swc1 $f16, 0x30($t4)`; all three spellings 1350), while a named member of a frame struct is stored straight off
+//! `$sp` (`swc1 $f16, 0x90($sp)`), as the target does. A flat struct of named members over the same bytes is what gave
+//! that, so the original was presumably a named-member matrix type; the view is that type's layout, nothing more.
+//!
+//! Child, per aggregate: the aggregate is a `spXX` local whose type is a `typedef struct { T name[N]...; }` in the
+//! source (one array member of a scalar type of known width); the scalars are `T spYY;` locals with
+//! `XX < YY < XX + size`, at a multiple of `T`'s width, never address-taken. The child adds
+//! `typedef struct { T name<i><j>; ... } <Type>Fields;` after the type's typedef, declares the aggregate with it,
+//! writes each scalar as its element's member and each constant element `spXX.name[i][j]` as its member, copies whole
+//! values of the original type through a cast (`sp60 = *(MtxFields *)&spA0;`, `spA0 = *(Mtx *)&sp60;`), and removes
+//! the scalars' declarations. Any other use of the aggregate (a variable index, a member it does not have) declines.
+//! With several such aggregates, the combination is one more child.
+use super::{cs, RustRepairMeta};
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "frame_scalar_aggregate_member",
+    families: &["frame_scalar_aggregate_member"],
+    needs: &["source", "name"],
+    order: 159,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+const FAMILY: &str = "frame_scalar_aggregate_member";
+const MAX_ELEMENTS: usize = 256;
+
+fn width(t: &str) -> Option<usize> {
+    match t {
+        "s8" | "u8" | "char" => Some(1),
+        "s16" | "u16" | "short" => Some(2),
+        "s32" | "u32" | "f32" | "int" | "float" => Some(4),
+        "s64" | "u64" | "f64" | "double" => Some(8),
+        _ => None,
+    }
+}
+
+fn word(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || c == b'_'
+}
+
+fn skip_ws(b: &[u8], mut i: usize) -> usize {
+    while i < b.len() && b[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    i
+}
+
+fn skip_ws_back(b: &[u8], mut i: usize) -> usize {
+    // returns the index just after the previous non-space byte (0 when none)
+    while i > 0 && b[i - 1].is_ascii_whitespace() {
+        i -= 1;
+    }
+    i
+}
+
+/// The identifier starting at `i`, as its end.
+fn ident_end(b: &[u8], i: usize) -> Option<usize> {
+    if i >= b.len() || !(b[i].is_ascii_alphabetic() || b[i] == b'_') {
+        return None;
+    }
+    let mut j = i;
+    while j < b.len() && word(b[j]) {
+        j += 1;
+    }
+    Some(j)
+}
+
+/// The identifier ending at `end` (exclusive), as its start.
+fn ident_start(b: &[u8], end: usize) -> Option<usize> {
+    let mut i = end;
+    while i > 0 && word(b[i - 1]) {
+        i -= 1;
+    }
+    if i == end || b[i].is_ascii_digit() {
+        None
+    } else {
+        Some(i)
+    }
+}
+
+/// The index of the bracket that closes the one at `open`.
+fn matching(b: &[u8], open: usize, o: u8, c: u8) -> Option<usize> {
+    let mut depth = 0i32;
+    for (k, &ch) in b.iter().enumerate().skip(open) {
+        if ch == o {
+            depth += 1;
+        } else if ch == c {
+            depth -= 1;
+            if depth == 0 {
+                return Some(k);
+            }
+        }
+    }
+    None
+}
+
+fn number(t: &str) -> Option<usize> {
+    let t = t.trim().trim_end_matches(|c| c == 'u' || c == 'U');
+    if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+        usize::from_str_radix(h, 16).ok()
+    } else {
+        t.parse().ok()
+    }
+}
+
+/// A `typedef struct [tag] { T member[N]...; } Name;` with one array member of a scalar type.
+struct Aggregate {
+    name: String,
+    elem: String,
+    member: String,
+    dims: Vec<usize>,
+    end: usize,
+}
+
+impl Aggregate {
+    fn count(&self) -> usize {
+        self.dims.iter().product()
+    }
+    fn view(&self) -> String {
+        format!("{}Fields", self.name)
+    }
+    fn member_name(&self, flat: usize) -> String {
+        let mut idx = Vec::new();
+        let mut rest = flat;
+        for k in (0..self.dims.len()).rev() {
+            idx.push(rest % self.dims[k]);
+            rest /= self.dims[k];
+        }
+        idx.reverse();
+        if self.dims.iter().all(|&d| d <= 10) {
+            format!("{}{}", self.member, idx.iter().map(|i| i.to_string()).collect::<String>())
+        } else {
+            format!("{}_{}", self.member, idx.iter().map(|i| i.to_string()).collect::<Vec<_>>().join("_"))
+        }
+    }
+    fn typedef(&self) -> String {
+        let members: Vec<String> = (0..self.count()).map(|k| format!("{} {};", self.elem, self.member_name(k))).collect();
+        format!("\ntypedef struct {{ {} }} {};", members.join(" "), self.view())
+    }
+}
+
+fn aggregates(t: &str) -> Vec<Aggregate> {
+    let b = t.as_bytes();
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(p) = t[from..].find("typedef") {
+        let at = from + p;
+        from = at + 7;
+        if (at > 0 && word(b[at - 1])) || (at + 7 < b.len() && word(b[at + 7])) {
+            continue;
+        }
+        let mut i = skip_ws(b, at + 7);
+        if !t[i..].starts_with("struct") || ident_end(b, i) != Some(i + 6) {
+            continue;
+        }
+        i = skip_ws(b, i + 6);
+        if let Some(e) = ident_end(b, i) {
+            i = skip_ws(b, e);
+        }
+        if i >= b.len() || b[i] != b'{' {
+            continue;
+        }
+        let Some(close) = matching(b, i, b'{', b'}') else { continue };
+        let body = &t[i + 1..close];
+        let mut j = skip_ws(b, close + 1);
+        let Some(ne) = ident_end(b, j) else { continue };
+        let name = t[j..ne].to_string();
+        j = skip_ws(b, ne);
+        if j >= b.len() || b[j] != b';' {
+            continue;
+        }
+        let pieces: Vec<&str> = body.split(';').map(str::trim).filter(|s| !s.is_empty()).collect();
+        if pieces.len() != 1 || !body.trim_end().ends_with(';') {
+            continue;
+        }
+        let piece = pieces[0];
+        let pb = piece.as_bytes();
+        let Some(te) = ident_end(pb, 0) else { continue };
+        let elem = piece[..te].to_string();
+        if width(&elem).is_none() {
+            continue;
+        }
+        let ms = skip_ws(pb, te);
+        let Some(me) = ident_end(pb, ms) else { continue };
+        let member = piece[ms..me].to_string();
+        let mut dims = Vec::new();
+        let mut k = skip_ws(pb, me);
+        let mut ok = true;
+        while k < pb.len() {
+            if pb[k] != b'[' {
+                ok = false;
+                break;
+            }
+            let Some(c) = matching(pb, k, b'[', b']') else {
+                ok = false;
+                break;
+            };
+            match number(&piece[k + 1..c]) {
+                Some(n) if n > 0 => dims.push(n),
+                _ => {
+                    ok = false;
+                    break;
+                }
+            }
+            k = skip_ws(pb, c + 1);
+        }
+        if !ok || dims.is_empty() || dims.iter().product::<usize>() > MAX_ELEMENTS {
+            continue;
+        }
+        out.push(Aggregate { name, elem, member, dims, end: j + 1 });
+    }
+    out
+}
+
+/// The function's body as (index of `{`, index of its `}`).
+fn body(t: &str, name: &str) -> Option<(usize, usize)> {
+    let b = t.as_bytes();
+    let mut from = 0;
+    while let Some(p) = t[from..].find(name) {
+        let at = from + p;
+        from = at + name.len();
+        if (at > 0 && word(b[at - 1])) || (from < b.len() && word(b[from])) {
+            continue;
+        }
+        let i = skip_ws(b, from);
+        if i >= b.len() || b[i] != b'(' {
+            continue;
+        }
+        let Some(close) = matching(b, i, b'(', b')') else { continue };
+        let j = skip_ws(b, close + 1);
+        if j < b.len() && b[j] == b'{' {
+            return Some((j, matching(b, j, b'{', b'}')?));
+        }
+    }
+    None
+}
+
+/// A `T spXX;` declaration: type, name, offset, the span of the declaration `T spXX;`.
+struct Decl {
+    ty: String,
+    name: String,
+    offset: usize,
+    start: usize,
+    ty_end: usize,
+    end: usize,
+}
+
+fn declarations(t: &str, open: usize, close: usize) -> Vec<Decl> {
+    let b = t.as_bytes();
+    let mut out = Vec::new();
+    let mut i = open + 1;
+    while i < close {
+        if !(b[i].is_ascii_alphabetic() || b[i] == b'_') || word(b[i - 1]) {
+            i += 1;
+            continue;
+        }
+        let e = ident_end(b, i).unwrap();
+        let id = &t[i..e];
+        let semi = skip_ws(b, e);
+        let hex = id.strip_prefix("sp").filter(|h| !h.is_empty() && h.bytes().all(|c| c.is_ascii_hexdigit()));
+        if let (Some(hex), true) = (hex, semi < close && b[semi] == b';') {
+            let te = skip_ws_back(b, i);
+            if te < i {
+                if let Some(ts) = ident_start(b, te) {
+                    let before = skip_ws_back(b, ts);
+                    if before == open + 1 || matches!(b[before - 1], b';' | b'{' | b'}') {
+                        if let Ok(offset) = usize::from_str_radix(hex, 16) {
+                            out.push(Decl {
+                                ty: t[ts..te].to_string(),
+                                name: id.to_string(),
+                                offset,
+                                start: ts,
+                                ty_end: te,
+                                end: semi + 1,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        i = e;
+    }
+    out
+}
+
+/// Whole-word occurrences of `name` in `t[from..to]`.
+fn occurrences(t: &str, name: &str, from: usize, to: usize) -> Vec<usize> {
+    let b = t.as_bytes();
+    let mut out = Vec::new();
+    let mut k = from;
+    while let Some(p) = t[k..to].find(name) {
+        let at = k + p;
+        let end = at + name.len();
+        if !(at > 0 && word(b[at - 1])) && !(end < b.len() && word(b[end])) && !(at > 0 && b[at - 1] == b'.') {
+            out.push(at);
+        }
+        k = end;
+    }
+    out
+}
+
+/// The span to delete for a declaration: its whole line when nothing else is on it, else the text and the spaces after.
+fn removal(t: &str, d: &Decl) -> (usize, usize) {
+    let b = t.as_bytes();
+    let line_start = t[..d.start].rfind('\n').map_or(0, |p| p + 1);
+    let line_end = t[d.end..].find('\n').map_or(t.len(), |p| d.end + p);
+    if t[line_start..d.start].trim().is_empty() && t[d.end..line_end].trim().is_empty() && line_end < t.len() {
+        return (line_start, line_end + 1);
+    }
+    let mut e = d.end;
+    while e < b.len() && b[e] == b' ' {
+        e += 1;
+    }
+    (d.start, e)
+}
+
+type Edit = (usize, usize, String);
+
+/// The edits that fold one aggregate's scalars into it, or `None` when a use of it is not understood.
+fn fold(t: &str, open: usize, close: usize, decls: &[Decl], agg: &Aggregate, d: &Decl) -> Option<Vec<Edit>> {
+    let b = t.as_bytes();
+    let w = width(&agg.elem)?;
+    let size = w * agg.count();
+    let inside: Vec<&Decl> = decls.iter().filter(|o| o.offset > d.offset && o.offset < d.offset + size).collect();
+    if inside.is_empty() {
+        return None;
+    }
+    // every local inside the extent must be one of its elements
+    if inside.iter().any(|o| o.ty != agg.elem || (o.offset - d.offset) % w != 0) {
+        return None;
+    }
+    let mut edits: Vec<Edit> = vec![(d.start, d.ty_end, agg.view())];
+    let declared = |n: &str| decls.iter().any(|o| o.name == n && o.ty == agg.name);
+    for m in &inside {
+        if decls.iter().filter(|o| o.name == m.name).count() != 1 {
+            return None;
+        }
+        let member = format!("{}.{}", d.name, agg.member_name((m.offset - d.offset) / w));
+        for at in occurrences(t, &m.name, open + 1, close) {
+            if at >= m.start && at < m.end {
+                continue;
+            }
+            let before = skip_ws_back(b, at);
+            if before > 0 && b[before - 1] == b'&' {
+                return None;
+            }
+            edits.push((at, at + m.name.len(), member.clone()));
+        }
+        let (s, e) = removal(t, m);
+        edits.push((s, e, String::new()));
+    }
+    for at in occurrences(t, &d.name, open + 1, close) {
+        if at >= d.start && at < d.end {
+            continue;
+        }
+        let end = at + d.name.len();
+        let next = skip_ws(b, end);
+        // a constant element: name.member[i][j]
+        if next < close && b[next] == b'.' {
+            let ms = skip_ws(b, next + 1);
+            let me = ident_end(b, ms)?;
+            if t[ms..me] != agg.member {
+                return None;
+            }
+            let mut k = skip_ws(b, me);
+            let mut idx = Vec::new();
+            while idx.len() < agg.dims.len() && k < close && b[k] == b'[' {
+                let c = matching(b, k, b'[', b']')?;
+                idx.push(number(&t[k + 1..c])?);
+                k = skip_ws(b, c + 1);
+            }
+            if idx.len() != agg.dims.len() || idx.iter().zip(&agg.dims).any(|(i, n)| i >= n) {
+                return None;
+            }
+            let last = t[..k].trim_end().len();
+            let flat = idx.iter().zip(&agg.dims).fold(0, |acc, (i, n)| acc * n + i);
+            edits.push((at, last, format!("{}.{}", d.name, agg.member_name(flat))));
+            continue;
+        }
+        let before = skip_ws_back(b, at);
+        let prev = if before > 0 { b[before - 1] } else { b' ' };
+        // the address of the whole aggregate stays
+        if prev == b'&' && !(next < close && (b[next] == b'[' || b[next] == b'.')) {
+            continue;
+        }
+        // a whole copy into it: name = other;
+        if next < close && b[next] == b'=' && b.get(next + 1) != Some(&b'=') && matches!(prev, b';' | b'{' | b'}') {
+            let rs = skip_ws(b, next + 1);
+            let re = ident_end(b, rs)?;
+            let semi = skip_ws(b, re);
+            if semi < close && b[semi] == b';' && declared(&t[rs..re]) && t[rs..re] != d.name {
+                edits.push((rs, re, format!("*({} *)&{}", agg.view(), &t[rs..re])));
+                continue;
+            }
+            return None;
+        }
+        // a whole copy out of it: other = name;
+        if prev == b'=' && next < close && b[next] == b';' {
+            let eq = before - 1;
+            if eq > 0 && b"=<>!+-*/%&|^".contains(&b[eq - 1]) {
+                return None;
+            }
+            let le = skip_ws_back(b, eq);
+            let ls = ident_start(b, le)?;
+            let lb = skip_ws_back(b, ls);
+            if declared(&t[ls..le]) && t[ls..le] != d.name && (lb == 0 || matches!(b[lb - 1], b';' | b'{' | b'}')) {
+                edits.push((at, end, format!("*({} *)&{}", agg.name, d.name)));
+                continue;
+            }
+            return None;
+        }
+        return None;
+    }
+    Some(edits)
+}
+
+fn apply(t: &str, mut edits: Vec<Edit>) -> Option<String> {
+    edits.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    for pair in edits.windows(2) {
+        if pair[1].1 > pair[0].0 {
+            return None;
+        }
+    }
+    let mut out = t.to_string();
+    for (s, e, r) in edits {
+        out.replace_range(s..e, &r);
+    }
+    Some(out)
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let t: String = source.iter().collect();
+    let name: String = name.iter().collect();
+    if name.is_empty() || !t.is_ascii() {
+        return Vec::new();
+    }
+    let Some((open, close)) = body(&t, &name) else { return Vec::new() };
+    let types = aggregates(&t[..open]);
+    if types.is_empty() {
+        return Vec::new();
+    }
+    let decls = declarations(&t, open, close);
+    let mut folds: Vec<(usize, Vec<Edit>)> = Vec::new();
+    for d in &decls {
+        let Some(k) = types.iter().position(|a| a.name == d.ty) else { continue };
+        if t.contains(&types[k].view()) {
+            continue;
+        }
+        if let Some(edits) = fold(&t, open, close, &decls, &types[k], d) {
+            folds.push((k, edits));
+        }
+    }
+    let mut out: Vec<(Vec<char>, Vec<char>)> = Vec::new();
+    let mut push = |chosen: &[&(usize, Vec<Edit>)]| {
+        let mut edits: Vec<Edit> = Vec::new();
+        let mut kinds: Vec<usize> = Vec::new();
+        for (k, e) in chosen {
+            edits.extend(e.iter().cloned());
+            if !kinds.contains(k) {
+                kinds.push(*k);
+            }
+        }
+        for k in kinds {
+            edits.push((types[k].end, types[k].end, types[k].typedef()));
+        }
+        if let Some(child) = apply(&t, edits) {
+            let child: Vec<char> = child.chars().collect();
+            if child != source && !out.iter().any(|(_, c)| c == &child) {
+                out.push((cs(FAMILY), child));
+            }
+        }
+    };
+    for f in &folds {
+        push(&[f]);
+    }
+    if folds.len() > 1 {
+        let all: Vec<&(usize, Vec<Edit>)> = folds.iter().collect();
+        push(&all);
+    }
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "frame_scalar_aggregate_member.variants" => {
+            if a.len() < 2 {
+                return None;
+            }
+            let v = variants(&text(a[0]), &text(a[1]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kids(src: &str, name: &str) -> Vec<String> {
+        variants(&cs(src), &cs(name)).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    // the display-list builder's loop (IDO 5.3 -O1), laid out one statement per line, as it stood at 59
+    const BUILDER: &str = "typedef struct { f32 m[4][4]; } Mtx;\nextern s32 guMtxF2L(void *, void *);\nextern void func_800AFBBC(void *, void *, void *);\nextern void func_800B04BC(f32 *, f32, f32, f32);\nextern char D_8011FEB0[];\n\nvoid *f(u8 *arg0) {\n    Mtx spA0;\n    Mtx sp60;\n    s32 sp44;\n    f32 sp48;\n    f32 sp4C;\n    f32 sp50;\n    f32 sp54;\n    f32 sp5C;\n    f32 sp58;\n    f32 sp90;\n    f32 sp94;\n    f32 sp98;\n    func_800B04BC(&spA0.m[0][0], 0.0f, 0.0f, 1.0f);\n    sp60 = spA0;\n    sp44 = 0;\n    do {\n    sp54 = sp44 * 16.0f;\n    func_800AFBBC(&sp48, &spA0.m[0][0], &sp54);\n    sp90 = sp48;\n    sp94 = sp4C;\n    sp98 = sp50;\n    guMtxF2L(&sp60.m[0][0], (sp44 << 6) + D_8011FEB0);\n    } while (++sp44 < 8);\n    return arg0;\n}\n";
+
+    #[test]
+    fn translation_row_scalars_become_matrix_members() {
+        let out = kids(BUILDER, "f");
+        assert_eq!(out.len(), 1, "{out:#?}");
+        let c = &out[0];
+        assert!(c.contains("typedef struct { f32 m[4][4]; } Mtx;\ntypedef struct { f32 m00; f32 m01;"), "{c}");
+        assert!(c.contains("f32 m33; } MtxFields;\n"), "{c}");
+        assert!(c.contains("    Mtx spA0;\n    MtxFields sp60;\n    s32 sp44;\n"), "{c}");
+        assert!(c.contains("    f32 sp58;\n    func_800B04BC(&spA0.m[0][0], 0.0f, 0.0f, 1.0f);\n"), "{c}");
+        assert!(c.contains("    sp60 = *(MtxFields *)&spA0;\n"), "{c}");
+        assert!(c.contains("    sp60.m30 = sp48;\n    sp60.m31 = sp4C;\n    sp60.m32 = sp50;\n"), "{c}");
+        assert!(c.contains("    guMtxF2L(&sp60.m00, (sp44 << 6) + D_8011FEB0);\n"), "{c}");
+        assert!(!c.contains("sp90") && !c.contains("sp94") && !c.contains("sp98"), "{c}");
+        // spA0 covers 0xA0..0xDF: nothing of it changes
+        assert!(!c.contains("spA0.m3"));
+    }
+
+    #[test]
+    fn packed_declarations_are_removed_in_place() {
+        let src = "typedef struct { f32 m[4][4]; } Mtx;\nvoid f(void) {\n    Mtx sp60; f32 sp90; f32 sp48; sp90 = sp48; g(&sp60.m[0][0]);\n}\n";
+        let out = kids(src, "f");
+        assert_eq!(out.len(), 1, "{out:#?}");
+        assert!(out[0].contains("    MtxFields sp60; f32 sp48; sp60.m30 = sp48; g(&sp60.m00);\n"), "{}", out[0]);
+    }
+
+    #[test]
+    fn copies_out_of_the_aggregate_are_cast_back() {
+        let src = "typedef struct { s32 w[4]; } Q;\nvoid f(void) {\n    Q sp20;\n    Q sp10;\n    s32 sp28;\n    sp28 = 3;\n    sp10 = sp20;\n    h(&sp10);\n}\n";
+        let out = kids(src, "f");
+        assert_eq!(out.len(), 1, "{out:#?}");
+        let c = &out[0];
+        assert!(c.contains("typedef struct { s32 w0; s32 w1; s32 w2; s32 w3; } QFields;"), "{c}");
+        assert!(c.contains("    QFields sp20;\n    Q sp10;\n    sp20.w2 = 3;\n    sp10 = *(Q *)&sp20;\n    h(&sp10);\n"), "{c}");
+    }
+
+    #[test]
+    fn declines_what_it_cannot_rewrite() {
+        // an address-taken scalar
+        let a = "typedef struct { f32 m[4][4]; } Mtx;\nvoid f(void) {\n    Mtx sp60;\n    f32 sp90;\n    g(&sp90);\n}\n";
+        assert!(kids(a, "f").is_empty());
+        // a variable element index
+        let b = "typedef struct { f32 m[4][4]; } Mtx;\nvoid f(s32 i) {\n    Mtx sp60;\n    f32 sp90;\n    sp90 = sp60.m[i][0];\n}\n";
+        assert!(kids(b, "f").is_empty());
+        // a scalar of another type inside the extent
+        let c = "typedef struct { f32 m[4][4]; } Mtx;\nvoid f(void) {\n    Mtx sp60;\n    s16 sp90;\n    sp90 = 1;\n}\n";
+        assert!(kids(c, "f").is_empty());
+        // a scalar off the element grid
+        let d = "typedef struct { s32 w[4]; } Q;\nvoid f(void) {\n    Q sp20;\n    s32 sp22;\n    sp22 = 1;\n}\n";
+        assert!(kids(d, "f").is_empty());
+        // nothing inside the aggregate
+        let e = "typedef struct { f32 m[4][4]; } Mtx;\nvoid f(void) {\n    Mtx sp60;\n    f32 sp58;\n    sp58 = 1.0f;\n}\n";
+        assert!(kids(e, "f").is_empty());
+        // a type that is not one scalar array
+        let g = "typedef struct { f32 x; f32 y; } V;\nvoid f(void) {\n    V sp60;\n    f32 sp64;\n    sp64 = 1.0f;\n}\n";
+        assert!(kids(g, "f").is_empty());
+    }
+
+    #[test]
+    fn two_aggregates_give_each_and_both() {
+        let src = "typedef struct { s32 w[4]; } Q;\nvoid f(void) {\n    Q sp40;\n    s32 sp44;\n    Q sp20;\n    s32 sp2C;\n    sp44 = 1;\n    sp2C = 2;\n}\n";
+        let out = kids(src, "f");
+        assert_eq!(out.len(), 3, "{out:#?}");
+        let both = out.iter().find(|c| c.contains("sp40.w1 = 1;") && c.contains("sp20.w3 = 2;")).expect("combined child");
+        assert_eq!(both.matches("} QFields;").count(), 1, "{both}");
+    }
+
+    #[test]
+    fn dispatch_decodes_its_arguments() {
+        let src = "u:typedef struct \\B s32 w\\L4\\R; \\D Q;\\Nvoid f\\Pvoid\\Q \\B\\N    Q sp20;\\N    s32 sp24;\\N    sp24 \\E 1;\\N\\D\\N";
+        let answer = dispatch("frame_scalar_aggregate_member.variants", &[src, "u:f"]).unwrap();
+        assert!(answer.starts_with("[(") && answer != "[]", "{answer}");
+        assert!(dispatch("frame_scalar_aggregate_member.variants", &["u:x"]).is_none());
+    }
+}
