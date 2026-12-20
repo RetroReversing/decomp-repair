@@ -1,5 +1,6 @@
 //! tail_guard_else.py: a void function's `if (c) { A; return; } REST` nested in its last block, written as `if`/`else`.
 //! Complete.
+use super::pattern_repairs::blank_tail;
 use super::c_scan::{close, enclosing_block, header_before};
 use super::guard_shape_repairs::opposite;
 use super::integer_repair_support::{edit, view};
@@ -80,7 +81,7 @@ fn in_tail(clean: &[char], mut opening: usize, body: usize) -> bool {
 }
 
 fn trailing_blank(t: &[char]) -> Text {
-    let m = re(r"[ \t]*$").search(t, 0).unwrap();
+    let m = blank_tail(t);
     t[m[0].unwrap()..m[1].unwrap()].to_vec()
 }
 

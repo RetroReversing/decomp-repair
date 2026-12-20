@@ -1,5 +1,6 @@
 //! join_copy_arm_anchor.py: a join copy kept by a first reference above the join; the flag stores follow their guards.
 //! Complete for every argument.
+use super::pattern_repairs::blank_tail;
 use super::integer_repair_support::{edit, view, View, IDENT, INTEGER};
 use super::pattern_repairs::{close_paren, finditer, group, re, re_m, slice, Edit};
 use super::{cs, escape};
@@ -43,7 +44,7 @@ fn gotos(part: &View, label: &[char]) -> Vec<(usize, usize)> {
 }
 
 fn trailing_blanks(t: &[char]) -> Text {
-    let m = re(r"[ \t]*$").search(t, 0).unwrap();
+    let m = blank_tail(t);
     t[m[0].unwrap()..m[1].unwrap()].to_vec()
 }
 

@@ -2,6 +2,7 @@
 //! Public: `rebase`, `word_captures`, `store_orders`, `counter_storage`, `conversion_orders`, `index_widths`, `operand_orders`,
 //! `byte_cases`, `variants` and `sequences`, each `(source, name, header, arch, asm)`. Complete. `None` only where the Python raises
 //! (an `int` beyond `i128`, a model access that indexes a missing size, or a scalar root with no declaration span to qualify).
+use super::pattern_repairs::blank_tail;
 use super::csource::{blank, sub, sub_with};
 use super::indexed_record_support::{indexed_bases, part, Records, Value, IDENT, INDEX};
 use super::integer_repair_support::{edit, integer};
@@ -663,7 +664,7 @@ pub fn byte_cases(source: &[char], name: &[char], header: &[char], _arch: Option
         let a = mp.opening + 1 + case_start + statements[0][2].unwrap();
         let b = mp.opening + 1 + case_start + statements[2][3].unwrap();
         let before = slice(source, 0, a);
-        let indent = st(&before[re(r"[ \t]*$").search(before, 0).unwrap()[0].unwrap()..]);
+        let indent = st(&before[blank_tail(before)[0].unwrap()..]);
         let original: Vec<Text> = statements.iter().map(|m| group(body, m, 1).to_vec()).collect();
         let mut orders: Vec<Vec<Text>> = vec![original.iter().rev().cloned().collect()];
         orders.extend(permutations(&original));

@@ -452,6 +452,23 @@ void f(u8 *arg0, s16 arg1) {
     }
 
     #[test]
+    fn a_byte_subscript_without_a_scale_does_not_panic() {
+        // An error report: `(base + idx)` takes the pattern's `idx1` branch, so `idx` didn't take part and reading it
+        // panicked (struct_preinc_subscript.rs:260).
+        let src = "\
+void f(u8 *arg0, s8 arg1) {
+    s8 t;
+    t = M2C_FIELD(arg0, s8 *, 0x10) + 1;
+    M2C_FIELD(arg0, s8 *, 0x10) = t;
+    if (arg1 != M2C_FIELD((arg0 + t), s8 *, 0x20)) {
+        M2C_FIELD(arg0, s8 *, 0x10) = 0;
+    }
+}
+";
+        let _ = run(src, "f");
+    }
+
+    #[test]
     fn skips_when_temp_is_used_later() {
         let src = "\
 s16 f(u8 *arg0, s16 arg1) {

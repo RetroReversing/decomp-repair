@@ -1,5 +1,6 @@
 //! switch_arm_tail_hoist.py: hoist a step shared by every arm of a guarded `switch` and its `else` block after the `if`.
 //! Exports both `shared_exit` and `variants`.
+use super::pattern_repairs::blank_tail;
 use super::csource::{splitlines, strip};
 use super::integer_repair_support::view;
 use super::pattern_repairs::{close, finditer, group, re, rstrip, Edit};
@@ -73,7 +74,6 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Tex
     let bad_run_re = re(r"(?<![\w])(?:return|goto|break)\b");
     let break_re = re(r"(?<![\w])break\s*;");
     let end_jump_re = re(r"(?:\bbreak|\bgoto\s+\w+|\breturn\b[^;{}]*)\s*;\s*$");
-    let indent_re = re(r"[ \t]*$");
 
     for (brace, end, body) in switches(clean, part.opening, part.end) {
         let other = if end + 1 <= clean.len() {
@@ -147,7 +147,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Tex
         }
         let other_grp = &clean[other[0].unwrap()..other[1].unwrap()];
         let close_if = end + 1 + other_grp.iter().position(|&c| c == '}').unwrap();
-        let indent_m = indent_re.search(&source[..close_if], 0).unwrap();
+        let indent_m = blank_tail(&source[..close_if]);
         let indent = &source[indent_m[0].unwrap()..indent_m[1].unwrap()];
         let mut ins = vec!['\n'];
         ins.extend_from_slice(indent);

@@ -1,6 +1,7 @@
 //! zero_difference_locals.py: the differences a condition tests against zero, each named in a local before the `if`.
 //! Public Python-named function: `variants(source, name, header)`. Python's `lru_cache` on `_integer_declared` is not
 //! reproduced (it only saves recompiling). `re.S` patterns are written with `[\s\S]`.
+use super::pattern_repairs::blank_tail;
 use super::csource::strip;
 use super::integer_repair_support::{edit, view, IDENT, INTEGER, NUMBER};
 use super::pattern_repairs::{close, finditer, group, re, re_m, rstrip, slice, slice_from, span, Edit};
@@ -377,7 +378,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String,
             }
             let before_if = slice(source, 0, at);
             let indent = {
-                let m = re(r"[ \t]*$").search(before_if, 0).unwrap();
+                let m = blank_tail(before_if);
                 before_if[m[0].unwrap()..m[1].unwrap()].to_vec()
             };
             let names: Vec<String> = (0..chosen.len()).map(|i| format!("zdiff{i}")).collect();

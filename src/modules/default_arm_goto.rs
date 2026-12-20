@@ -1,5 +1,6 @@
 //! default_arm_goto.py: a default value assigned before a guarded lookup, written as the `else` arm the guard's skip
 //! jumps into (`goto` a label in the else arm).
+use super::pattern_repairs::blank_tail;
 use super::integer_repair_support::{edit, view};
 use super::pattern_repairs::{close, finditer, group, re, rstrip, slice, span, IDENT};
 use crate::scan::py_isspace;
@@ -78,7 +79,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
         let skipped = if group(clean, &guard, 2) == chars("!=") { "==" } else { "!=" };
         let indent: String = {
-            let m = re(r"[ \t]*$").search(&clean[..h0], 0).unwrap();
+            let m = blank_tail(&clean[..h0]);
             clean[span(&m, 0).0..span(&m, 0).1].iter().collect()
         };
         let base = opening + 1;

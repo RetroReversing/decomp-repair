@@ -1,5 +1,6 @@
 //! guard_return_copy_hoist.py: a plain copy written just after an early-return guard, moved above the guard.
 //! Complete for every argument. `copies` is the function `selected_argument_call_split` calls (`only` = its keyword).
+use super::pattern_repairs::blank_tail;
 use super::csource::{blank, find};
 use super::pattern_repairs::{group, re, slice};
 use super::wave3_m_util::grp;
@@ -110,7 +111,7 @@ pub fn copies(source: &[char], name: &[char], only: Option<&[char]>) -> Vec<Text
         let copy_end = arm_end + 1 + copy[1].unwrap();
         let statement = &source[copy_start..copy_end];
         let before = &source[..at];
-        let ind = re(r"[ \t]*$").search(before, 0).unwrap();
+        let ind = blank_tail(before);
         let indent = &before[ind[0].unwrap()..ind[1].unwrap()];
         let rest = re(r"[ \t]*\n?").match_at(slice(source, copy_end, source.len()), 0).unwrap()[1].unwrap();
         let mut gap: &[char] = &source[at..copy_start];

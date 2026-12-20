@@ -1,5 +1,6 @@
 //! declaration_scope_sink_repairs.py: a local declared at the top of the function, moved into the one block that uses it.
 //! Complete for every argument of `variants(source, name)` and `array_variants(source, name)`.
+use super::pattern_repairs::blank_tail;
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{finditer, re, re_m, slice, Edit};
 use super::{cs, escape};
@@ -76,7 +77,7 @@ fn redeclared_count(clean: &[char], local: &[char], body_start: usize, body_end:
 }
 
 fn indent_trailing(t: &[char]) -> Text {
-    let m = re(r"[ \t]*$").search(t, 0).unwrap();
+    let m = blank_tail(t);
     t[m[0].unwrap()..m[1].unwrap()].to_vec()
 }
 

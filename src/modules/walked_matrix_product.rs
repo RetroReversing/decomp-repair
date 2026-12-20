@@ -1,6 +1,7 @@
 //! walked_matrix_product.py: m2c's walked 4x4 float matrix product, written back as the two indexed loops it came from.
 //! `variants` answers `Err(())` (`ni`) where the Python raises (a load index out of range of the loads found, a number
 //! beyond 128 bits) or `arm_block_support` hands back.
+use super::pattern_repairs::blank_tail;
 use super::arm_block_support::{brace_pairs, statements};
 use super::csource::{rfind_char, strip, sub, sub_with};
 use super::integer_repair_support::{edit, view, IDENT};
@@ -539,7 +540,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Vec<(Strin
         edits.push((s, e, cs(&format!("f32 {}[4][4];", st(buf)))));
     }
     let gap = slice(source, lo, top[0].0);
-    let trailing = re(r"[ \t]*$").search(gap, 0).unwrap();
+    let trailing = blank_tail(gap);
     let mut indent = slice(gap, trailing[0].unwrap(), trailing[1].unwrap()).to_vec();
     if indent.is_empty() {
         indent = cs("    ");

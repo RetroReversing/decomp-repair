@@ -1,4 +1,5 @@
 //! arm_argument_copy_join.py: a call's first argument copied on two paths of the switch before it. Complete.
+use super::pattern_repairs::blank_tail;
 use super::integer_repair_support::{edit, view, View, IDENT, NUMBER};
 use super::pattern_repairs::{close, close_paren, finditer, re, re_m, rstrip, slice};
 use super::wave3_m_util::grp;
@@ -204,7 +205,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let kind = pointer_type(slice(clean, part.opening, part.end), &pointer).unwrap();
     let last = arms.len() - 1;
     let pad: Text = {
-        let m = re(r"[ \t]*$").search(slice(clean, 0, arms[0].0), 0).unwrap();
+        let m = blank_tail(slice(clean, 0, arms[0].0));
         let t = slice(clean, 0, arms[0].0);
         t[m[0].unwrap()..m[1].unwrap()].to_vec()
     };

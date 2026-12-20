@@ -3,6 +3,7 @@
 //! they yield. `combine` (which replays two children through `difflib.SequenceMatcher`) stays in Python and is not exposed here.
 //! `None` (`ni`) only where the Python raises (a model access that indexes a missing size, an `int` beyond `i128`, a comma-declared
 //! scalar whose declaration span is read).
+use super::pattern_repairs::blank_tail;
 use super::call_lifetime_repairs::block_path;
 use super::csource::{blank, sub};
 use super::indexed_record_support::{Records, Value, IDENT, INDEX};
@@ -67,7 +68,7 @@ fn words(t: &[char]) -> BTreeSet<Text> {
 }
 fn line_insertion(source: &[char], position: usize, declaration: &str) -> Edit {
     let before = slice(source, 0, position);
-    let m = re(r"[ \t]*$").search(before, 0).unwrap();
+    let m = blank_tail(before);
     let indent = st(&before[m[0].unwrap()..]);
     (position, position, cs(&format!("{declaration}\n{indent}")))
 }
