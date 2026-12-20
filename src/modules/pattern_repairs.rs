@@ -98,6 +98,19 @@ pub fn slice(t: &[char], a: usize, b: usize) -> &[char] {
     if a >= b { &t[0..0] } else { &t[a..b] }
 }
 
+/// What `re.search(r"[ \t]*$", t)` finds, as its captures `[start, end]`: the spaces and tabs that end `t`, or that end it
+/// just before a final newline. Scanned by hand: that regex search can give up once its step budget is spent on a long
+/// source, and the repairs that unwrapped its "no match" to read an indentation panicked (an error report:
+/// implied_loop_guard.rs:197). This never fails.
+pub fn blank_tail(t: &[char]) -> Vec<Option<usize>> {
+    let end = if t.last() == Some(&'\n') { t.len() - 1 } else { t.len() };
+    let mut start = end;
+    while start > 0 && matches!(t[start - 1], ' ' | '\t') {
+        start -= 1;
+    }
+    vec![Some(start), Some(end)]
+}
+
 /// The span of capture group `k` of a match (the group must have taken part).
 ///
 /// `#[track_caller]`: a group that didn't take part panics, and the error report named only this line (an app's crash
@@ -108,11 +121,16 @@ pub fn span(m: &[Option<usize>], k: usize) -> (usize, usize) {
     (m[2 * k].unwrap(), m[2 * k + 1].unwrap())
 }
 
-/// The text of capture group `k` of a match in `t` (the group must have taken part; see `span`).
-#[track_caller]
+/// The text of capture group `k` of a match in `t`, empty when the group didn't take part (Python's `m.group(k) or ''`).
+///
+/// It used to panic like `span`, and repairs that read an optional group (`(?:... (?P<bval>...))?`, one branch of an
+/// alternation) crashed the deep search on the source that left it out (error reports: loop_guard_continue_switch.rs:333,
+/// struct_preinc_subscript.rs:260). Every such caller already treats an empty group as "not there".
 pub fn group<'a>(t: &'a [char], m: &[Option<usize>], k: usize) -> &'a [char] {
-    let (a, b) = span(m, k);
-    &t[a..b]
+    match (m.get(2 * k).copied().flatten(), m.get(2 * k + 1).copied().flatten()) {
+        (Some(a), Some(b)) => &t[a..b],
+        _ => &t[0..0],
+    }
 }
 
 /// Python `text[:start] + replacement + text[end:]` for each edit in `edits`, applied in the order given, with slices
@@ -566,4 +584,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         },
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod blank_tail_tests {
+    use super::*;
+
+    #[test]
+    fn blank_tail_finds_what_the_regex_finds() {
+        for text in ["x  ", "x\t \n", "x\n", "", "x\n  ", "  \n\n", "  ", "\n", "a \n b\t"] {
+            let t = cs(text);
+            assert_eq!(blank_tail(&t), re(r"[ \t]*$").search(&t, 0).unwrap(), "{text:?}");
+        }
+    }
 }

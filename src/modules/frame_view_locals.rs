@@ -1,5 +1,6 @@
 //! frame_view_locals.py: m2c's frame union (`m2c_initial_frame`) written as the plain locals and arrays it stands for.
 //! Complete (Python raising on oversized integers answers `ni`).
+use super::pattern_repairs::blank_tail;
 use super::integer_repair_support::view;
 use super::pattern_repairs::{close, finditer, re, slice, slice_from, splice};
 use super::wave13_c_util::*;
@@ -201,7 +202,7 @@ pub fn variants(source: &[char], name: &[char]) -> R<Vec<(Text, Text)>> {
             }
             edits.push((body_start + h[0].unwrap(), body_start + h[1].unwrap(), t));
         }
-        let ind = re(r"[ \t]*$").search(slice(clean, 0, start), 0).unwrap();
+        let ind = blank_tail(slice(clean, 0, start));
         let indent: Text = slice(clean, 0, start)[ind[0].unwrap()..ind[1].unwrap()].to_vec();
         let mut lines: Vec<Text> = vec![];
         for &offset in &order {

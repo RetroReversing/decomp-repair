@@ -503,6 +503,39 @@ s32 func_80223E48(void) {
     }
 
     #[test]
+    fn a_counted_do_while_without_a_limit_assignment_does_not_panic() {
+        // An error report: the init pattern's optional `bound = N;` group didn't take part, and reading it panicked
+        // (loop_guard_continue_switch.rs:333).
+        let src = "\
+s32 func_80223E48(void) {
+    char *p;
+    s32 i;
+
+    p = gChannelRecords;
+    i = 0;
+    do {
+        if (p[0x18] != 0) {
+            if (p[0] == 1) {
+                if (func_80223F08(i) == 0) {
+                    return 0;
+                }
+            } else {
+                func_80231A24(sUnknownControllerMsg, i);
+                return 0;
+            }
+        }
+        i++;
+        p += 0x1C;
+    } while (i != 6);
+    return 1;
+}
+";
+        let out = run(src, "func_80223E48");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("for (i = 0; i < 6; i++, p += 0x1C)"), "{}", out[0]);
+    }
+
+    #[test]
     fn rewrites_for_loop_guard_wrapping_existing_switch() {
         let src = "\
 s32 f(void) {

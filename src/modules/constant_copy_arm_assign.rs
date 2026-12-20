@@ -1,5 +1,6 @@
 //! constant_copy_arm_assign.py: `if (c) { a = b; }` between two locals holding one literal, rewritten with the literal
 //! assigned in both arms. Left to Python (`None`) only for a literal that does not fit an `i128`.
+use super::pattern_repairs::blank_tail;
 use super::csource::rfind_char;
 use super::integer_repair_support::{view, IDENT};
 use super::pattern_repairs::{close, close_paren, finditer, py_int, re, slice, slice_from};
@@ -130,7 +131,7 @@ fn run(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, ()> {
         let num = re(NUMBER).search(&val[eq..], 0).unwrap();
         let number = val[eq + num[0].unwrap()..eq + num[1].unwrap()].to_vec();
         let before = slice(source, 0, start);
-        let ind = re(r"[ \t]*$").search(before, 0).unwrap();
+        let ind = blank_tail(before);
         let indent = before[ind[0].unwrap()..ind[1].unwrap()].to_vec();
         let step = if indent.contains(&'\t') { cs("\t") } else { cs("    ") };
         let mut arm = indent.clone();

@@ -1,6 +1,7 @@
 //! targeted_switch_labels.py: relabel explicit cases using a closed permutation of linked destinations.
 //! A row of `differences` travels as `(table, target, candidate, case)`; the Python rows are dicts with those keys.
 //! Every function answers `Err(())` where the Python raises (`int(literal, 0)` past 128 bits).
+use super::pattern_repairs::blank_tail;
 use super::call_lifetime_repairs::block_path;
 use super::csource::{splitlines, strip};
 use super::integer_repair_support::{edit, view, View};
@@ -157,7 +158,7 @@ fn relabel(source: &[char], name: &[char], rows: &[Row]) -> R<Vec<(String, Text)
 
 fn lead_before(source: &[char], at: usize) -> Text {
     let head = sl(source, 0, at);
-    let m = re(r"[ \t]*$").search(head, 0).unwrap();
+    let m = blank_tail(head);
     head[m[0].unwrap()..m[1].unwrap()].to_vec()
 }
 

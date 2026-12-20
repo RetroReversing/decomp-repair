@@ -1,5 +1,6 @@
 //! narrow_test_share_repairs.py: a signed narrow cast of one variable tested twice, computed once in a local.
 //! Complete for every argument (the typed `statement_start_before` kernel answers as the pure-Python loop ported here).
+use super::pattern_repairs::blank_tail;
 use super::cs;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, re, re_m, Edit};
@@ -85,7 +86,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             while start < clean.len() && py_isspace(clean[start]) { start += 1 }
             let indent = {
                 let head = &clean[..start];
-                let m = re(r"[ \t]*$").search(head, 0).unwrap();
+                let m = blank_tail(head);
                 head[m[0].unwrap()..m[1].unwrap()].to_vec()
             };
             let local = format!("{FRESH}_{variable}");

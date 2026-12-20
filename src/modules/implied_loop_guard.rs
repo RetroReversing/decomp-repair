@@ -2,7 +2,7 @@
 //! that does not fit an `i128` (Python's `int` is unbounded): that answers `None` ("keep the Python").
 use super::csource::{find_char, rfind_char, sl, strip};
 use super::integer_repair_support::{edit, integer, view, View, IDENT, NUMBER};
-use super::pattern_repairs::{close, finditer, group, re, rstrip, slice, slice_from, span, Edit};
+use super::pattern_repairs::{blank_tail, close, finditer, group, re, rstrip, slice, slice_from, span, Edit};
 use super::{cs, escape};
 use crate::scan::py_isspace;
 
@@ -194,7 +194,7 @@ fn run(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
         let inside = skip(clean, g.opening + 1, g.after);
         let ind: Text = {
             let prefix = slice(source, 0, g.start);
-            let m = re(r"[ \t]*$").search(prefix, 0).unwrap();
+            let m = blank_tail(prefix);
             prefix[m[0].unwrap()..m[1].unwrap()].to_vec()
         };
         if let Some(lp) = for_re.match_at(clean, inside) {
@@ -235,5 +235,25 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => Some("ni".into()),
         },
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_spent_regex_budget_does_not_panic() {
+        // An error report: the indentation search ran out of regex steps on a long source and its "no match" was unwrapped
+        // (implied_loop_guard.rs:197). A small budget and a long prefix make the same thing happen here.
+        let mut src = String::from("void f(s16 i) {\n    s16 j;\n");
+        for k in 0..200 {
+            src.push_str(&format!("    use({k});\n"));
+        }
+        src.push_str("    if (i < 9) {\n        for (j = 0; j < 9; j++) {\n            use(j);\n        }\n    }\n}\n");
+        let before = crate::pyre::set_step_budget(500);
+        let out = std::panic::catch_unwind(|| variants(&cs(&src), &cs("f")));
+        crate::pyre::set_step_budget(before);
+        assert!(out.is_ok(), "the family panicked");
     }
 }

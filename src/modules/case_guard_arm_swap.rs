@@ -1,5 +1,6 @@
 //! case_guard_arm_swap.py: a switch case's early-exit guard with its arm and the rest of the case exchanged.
 //! Complete; `None` ("keep the Python") only where a scanner reports an index error (never for a located function).
+use super::pattern_repairs::blank_tail;
 use super::branch_polarity_repairs::negate_any;
 use super::c_scan::{close, enclosing_block, header_before};
 use super::cs;
@@ -103,7 +104,7 @@ fn flatten(source: &[char], name: &[char]) -> Text {
 }
 
 fn trailing_blank(t: &[char]) -> Text {
-    let m = re(r"[ \t]*$").search(t, 0).unwrap();
+    let m = blank_tail(t);
     t[m[0].unwrap()..m[1].unwrap()].to_vec()
 }
 
