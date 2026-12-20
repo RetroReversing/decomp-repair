@@ -1,0 +1,612 @@
+//! Rust-only repair: give every `spXX` local of an IDO function the frame home its name says, by declaring the
+//! `spXX` locals highest offset first and filling each hole between two homes with an unused pad local, or by
+//! growing the lower local (an array, or an address-taken scalar made an array) up to the home above it.
+//!
+//! ```text
+//! void f(OSThread *t) {                         void f(OSThread *t) {
+//!     s32 sp5C;                                     s32 sp88C;
+//!     s32 sp88C;                                    s32 pad884[2];
+//!     OSMesg sp880;                                 OSMesg sp880;
+//!     char sp68[0x7F0];                  ->         char sp68[0x7F0];
+//!     s32 sp60;                                     s32 pad858[10];      (or sp68[0x818])
+//!     u16 sp30;                                     s32 sp60; s32 sp5C; ...
+//!     ...                                           u16 sp30[0xC];      (&sp30 -> sp30, sp30 -> sp30[0])
+//!     osContGetReadData(&sp30);                     ...
+//!     x = sp30;                                     osContGetReadData(sp30);
+//! }                                                 x = sp30[0];
+//! ```
+//!
+//! Why (N64 IDO 5.3 `-O1 -mips1 -G 0`, a 672-instruction fault-screen thread, 812 -> 400 with these edits alone, then
+//! 0 with its matched predecessors as compiler context): at `-O1` every declared local has a frame home, laid out
+//! top-down in declaration order. Measured with small probes under that compiler: a scalar takes its own size and
+//! alignment (a `u16` after an `s32` at 0x2C sits at 0x2A, an `s32` after it at 0x24... aligned down), an `f64` aligns
+//! to 8, and an array or struct aligns to at least 4 (`u8 p[0x12]` below 0x34 lands at 0x20, not 0x22). m2c names
+//! each local by the target's offset, but drops the unused locals that pushed the homes apart (here two words at 0x884,
+//! one at 0x64 and two at 0x50) and sizes buffers and pads from what it saw read (`u16 sp30` for a four-controller
+//! `OSContPad` array at 0x30..0x48). `ido_sp_declaration_order` sorts the `spXX` locals but fills holes only with the
+//! draft's own other locals, so the frame kept every home after the first hole wrong. A hole that a 4-aligned pad
+//! cannot leave (a `u16` must start at 0x30 under a home at 0x48) is closed by growing the lower local into an array;
+//! a scalar grown that way has its uses rewritten (`&x` -> `x`, `x` -> `x[0]`), which also gives the target's
+//! `addiu; lhu 0(..)` read of the element instead of a direct `lhu 0x30($sp)`.
+//!
+//! Two children: pads first (growing only where no pad fits), and growth first (a pad where nothing can grow).
+//! Sizes come from scalar and pointer types and from the simple typedefs of the header and the file (aliases and
+//! structs of such members, `OSMesg` and `OSMesgQueue` here); a local of any other type keeps its home unchecked.
+//! Hypothesis (IDO is proprietary): the same top-down layout holds at `-O2` for the locals that stay in memory;
+//! the children are judged as usual.
+use std::collections::{HashMap, HashSet};
+
+use super::csource::find;
+use super::declaration_front::declaration_block;
+use super::{cs, RustRepairMeta};
+
+const FAMILY: &str = "ido_sp_frame_gaps";
+/// The largest hole this fills: a bigger one is more likely a missing aggregate than a pad.
+const MAX_GAP: usize = 0x1000;
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header"],
+    order: 161,
+    lanes: &["draft", "beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+#[derive(Clone, Debug)]
+struct Local {
+    line: String,
+    indent: String,
+    ty: String,
+    name: String,
+    /// `Some(n)` for an array of `n` elements (one dimension; deeper arrays are left alone).
+    count: Option<usize>,
+    /// Size of one element, when the type is a known scalar, pointer or simple typedef.
+    elem: Option<usize>,
+    /// Alignment of one element.
+    elem_align: usize,
+    /// A struct typedef: aligned like an array, to at least a word.
+    aggregate: bool,
+    offset: Option<usize>,
+}
+
+impl Local {
+    fn size(&self) -> Option<usize> {
+        Some(self.elem? * self.count.unwrap_or(1))
+    }
+    fn align(&self) -> Option<usize> {
+        self.elem?;
+        Some(if self.count.is_some() || self.aggregate { self.elem_align.max(4) } else { self.elem_align })
+    }
+}
+
+fn parse_hex_offset(name: &str) -> Option<usize> {
+    let hex = name.strip_prefix("sp")?;
+    if hex.is_empty() || hex.len() > 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    usize::from_str_radix(hex, 16).ok()
+}
+
+fn parse_int(s: &str) -> Option<usize> {
+    let t = s.trim();
+    match t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+        Some(hex) => usize::from_str_radix(hex, 16).ok(),
+        None => t.parse().ok(),
+    }
+}
+
+fn scalar_size(ty: &str) -> Option<usize> {
+    if ty.contains('*') {
+        return Some(4);
+    }
+    let words: Vec<&str> =
+        ty.split_whitespace().filter(|w| !matches!(*w, "const" | "volatile" | "register" | "signed")).collect();
+    match words.as_slice() {
+        ["s8"] | ["u8"] | ["char"] | ["unsigned", "char"] => Some(1),
+        ["s16"] | ["u16"] | ["short"] | ["unsigned", "short"] => Some(2),
+        ["s32"] | ["u32"] | ["f32"] | ["int"] | ["float"] | ["long"] | ["unsigned"] | ["unsigned", "int"]
+        | ["unsigned", "long"] => Some(4),
+        ["s64"] | ["u64"] | ["f64"] | ["double"] | ["long", "long"] | ["unsigned", "long", "long"] => Some(8),
+        _ => None,
+    }
+}
+
+/// (size, alignment, is a struct) of the typedef names the source and header define simply enough to lay out.
+type Types = HashMap<String, (usize, usize, bool)>;
+
+fn type_shape(ty: &str, types: &Types) -> Option<(usize, usize, bool)> {
+    if let Some(size) = scalar_size(ty) {
+        return Some((size, size, false));
+    }
+    let words: Vec<&str> =
+        ty.split_whitespace().filter(|w| !matches!(*w, "const" | "volatile" | "register" | "struct")).collect();
+    match words.as_slice() {
+        [one] => types.get(*one).copied(),
+        _ => None,
+    }
+}
+
+/// Simple typedefs, in order: `typedef <scalar or pointer> T;` and `typedef struct [tag] { members } T;` whose members
+/// are scalars, pointers, known typedefs or one-dimensional arrays of them (a struct tag is known by its typedef).
+fn typedefs(text: &str) -> Types {
+    let mut types = Types::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while let Some(at) = text_find(&chars, "typedef", i) {
+        let mut depth = 0i32;
+        let mut end = at;
+        while end < chars.len() {
+            match chars[end] {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                ';' if depth == 0 => break,
+                _ => {}
+            }
+            end += 1;
+        }
+        let stmt: String = chars[at + 7..end.min(chars.len())].iter().collect();
+        i = end + 1;
+        let stmt = stmt.trim();
+        let (body, name) = match (stmt.find('{'), stmt.rfind('}')) {
+            (Some(open), Some(close)) if open < close => (Some((&stmt[..open], &stmt[open + 1..close])), stmt[close + 1..].trim()),
+            _ => {
+                let start = stmt.rfind(|c: char| !is_ident(c)).map_or(0, |k| k + 1);
+                (None, &stmt[start..])
+            }
+        };
+        if name.is_empty() || !name.chars().all(is_ident) {
+            continue;
+        }
+        let shape = match body {
+            None => {
+                let ty = stmt[..stmt.len() - name.len()].trim();
+                if ty.contains('(') || ty.contains('[') {
+                    None
+                } else {
+                    type_shape(ty, &types)
+                }
+            }
+            Some((head, members)) => {
+                if !head.trim().starts_with("struct") {
+                    None
+                } else {
+                    struct_shape(members, &types)
+                }
+            }
+        };
+        if let Some(shape) = shape {
+            types.insert(name.to_string(), shape);
+            if let Some((head, _)) = body {
+                if let Some(tag) = head.trim().strip_prefix("struct").map(str::trim).filter(|t| !t.is_empty()) {
+                    types.entry(tag.to_string()).or_insert(shape);
+                }
+            }
+        }
+    }
+    types
+}
+
+fn text_find(chars: &[char], word: &str, from: usize) -> Option<usize> {
+    let key: Vec<char> = word.chars().collect();
+    (from..chars.len()).find(|&i| {
+        chars[i..].starts_with(&key)
+            && (i == 0 || !is_ident(chars[i - 1]))
+            && chars.get(i + key.len()).map_or(true, |&c| !is_ident(c))
+    })
+}
+
+fn struct_shape(members: &str, types: &Types) -> Option<(usize, usize, bool)> {
+    let (mut size, mut align) = (0usize, 1usize);
+    for member in members.split(';').map(str::trim).filter(|m| !m.is_empty()) {
+        if member.contains(['{', '}', '(', ':']) {
+            return None;
+        }
+        for (k, decl) in member.split(',').enumerate() {
+            let decl = decl.trim();
+            let (decl, count) = match decl.find('[') {
+                Some(at) => (&decl[..at], parse_int(decl[at + 1..].trim_end_matches(']'))?),
+                None => (decl, 1),
+            };
+            let start = decl.rfind(|c: char| !is_ident(c)).map_or(0, |i| i + 1);
+            // `T a, *b;`: the type is the first declarator's text before its name.
+            let ty = if k == 0 { decl[..start].to_string() } else { String::new() };
+            let first: String = member[..member.find(|c: char| c == ',').unwrap_or(member.len())].to_string();
+            let base = if k == 0 { ty } else {
+                let s0 = first.rfind(|c: char| !is_ident(c)).map_or(0, |i| i + 1);
+                first[..s0].trim_end_matches('*').to_string() + if decl[..start].contains('*') { "*" } else { "" }
+            };
+            let (msize, malign, _) = type_shape(base.trim(), types)?;
+            size = size.div_ceil(malign) * malign + msize * count;
+            align = align.max(malign);
+        }
+    }
+    (size > 0).then(|| (size.div_ceil(align) * align, align, true))
+}
+
+/// `TYPE name;` or `TYPE name[N];`, one declarator, no initializer.
+fn parse_local(line: &str, types: &Types) -> Option<Local> {
+    let body = line.trim().strip_suffix(';')?;
+    if body.contains(['=', ',', '(', '{', '}'])
+        || ["static ", "extern ", "typedef ", "struct {", "union "].iter().any(|p| body.starts_with(p))
+    {
+        return None;
+    }
+    let (decl, count) = match body.find('[') {
+        Some(at) => {
+            let rest = &body[at + 1..];
+            let close = rest.find(']')?;
+            if !rest[close + 1..].trim().is_empty() {
+                return None;
+            }
+            (&body[..at], Some(parse_int(&rest[..close])?))
+        }
+        None => (body, None),
+    };
+    let decl = decl.trim_end();
+    let start = decl.rfind(|c: char| !c.is_ascii_alphanumeric() && c != '_').map_or(0, |i| i + 1);
+    let name = &decl[start..];
+    let ty = decl[..start].trim();
+    if name.is_empty() || ty.is_empty() || name.as_bytes()[0].is_ascii_digit() {
+        return None;
+    }
+    let indent: String = line.chars().take_while(|c| c.is_whitespace() && *c != '\n').collect();
+    Some(Local {
+        line: line.to_string(),
+        indent,
+        ty: ty.to_string(),
+        name: name.to_string(),
+        count,
+        elem: type_shape(ty, types).map(|t| t.0),
+        elem_align: type_shape(ty, types).map_or(1, |t| t.1),
+        aggregate: type_shape(ty, types).is_some_and(|t| t.2),
+        offset: parse_hex_offset(name),
+    })
+}
+
+fn align_down(value: usize, align: usize) -> usize {
+    value / align * align
+}
+
+/// Where IDO puts a local of `size`/`align` declared right after one whose home starts at `cursor`.
+fn place(cursor: usize, size: usize, align: usize) -> Option<usize> {
+    Some(align_down(cursor.checked_sub(size)?, align))
+}
+
+#[derive(Clone, Debug)]
+enum Fix {
+    /// An unused pad of this many bytes declared just above the local.
+    Pad(usize),
+    /// The local grown to this many elements.
+    Grow(usize),
+}
+
+fn pad_fix(cursor: usize, size: usize, align: usize, home: usize) -> Option<Fix> {
+    let hole = cursor - home;
+    let fits = |bytes: usize| cursor.checked_sub(bytes).and_then(|low| place(align_down(low, 4), size, align)) == Some(home);
+    (1..=hole / 4).map(|w| w * 4).find(|&b| fits(b)).or_else(|| (1..=hole).find(|&b| fits(b))).map(Fix::Pad)
+}
+
+fn grow_fix(local: &Local, cursor: usize, home: usize) -> Option<Fix> {
+    let elem = local.elem?;
+    if local.aggregate {
+        return None;
+    }
+    let count = (cursor - home) / elem;
+    if count <= local.count.unwrap_or(1) || count < 2 {
+        return None;
+    }
+    (place(cursor, elem * count, local.elem_align.max(4)) == Some(home)).then_some(Fix::Grow(count))
+}
+
+fn is_ident(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// `&name` -> `name` and every other `name` -> `name[0]` in `code` (the statements after the declarations).
+fn scalar_to_array_uses(code: &str, name: &str) -> String {
+    let chars: Vec<char> = code.chars().collect();
+    let key: Vec<char> = name.chars().collect();
+    let mut out = String::with_capacity(code.len() + 16);
+    let mut i = 0;
+    while i < chars.len() {
+        let at_word = chars[i..].starts_with(&key)
+            && (i == 0 || !is_ident(chars[i - 1]))
+            && chars.get(i + key.len()).map_or(true, |&c| !is_ident(c));
+        if !at_word {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        // An address-of right before the name: drop it (the array decays to the same address).
+        let trimmed = out.trim_end().to_string();
+        let addr = trimmed.ends_with('&') && !trimmed.ends_with("&&");
+        if addr {
+            out.truncate(trimmed.len() - 1);
+            out.push_str(name);
+        } else {
+            out.push_str(name);
+            out.push_str("[0]");
+        }
+        i += key.len();
+    }
+    out
+}
+
+/// Whether `code` takes `name`'s address: only such a scalar may become an array (a register-kept one has no array
+/// shape in the original's code).
+fn address_taken(code: &str, name: &str) -> bool {
+    let chars: Vec<char> = code.chars().collect();
+    let key: Vec<char> = name.chars().collect();
+    (0..chars.len()).any(|i| {
+        chars[i..].starts_with(&key)
+            && (i == 0 || !is_ident(chars[i - 1]))
+            && chars.get(i + key.len()).map_or(true, |&c| !is_ident(c))
+            && chars[..i].iter().rev().find(|c| !c.is_whitespace()) == Some(&'&')
+            && (i < 2 || chars[..i].iter().rev().filter(|c| !c.is_whitespace()).nth(1) != Some(&'&'))
+    })
+}
+
+fn layout(sp: &[Local], prefer_pad: bool, code: &str) -> Vec<Option<Fix>> {
+    let mut fixes = vec![None; sp.len()];
+    for i in 1..sp.len() {
+        let cursor = sp[i - 1].offset.unwrap();
+        let local = &sp[i];
+        let home = local.offset.unwrap();
+        let (Some(size), Some(align)) = (local.size(), local.align()) else { continue };
+        let Some(at) = place(cursor, size, align) else { continue };
+        if at <= home || cursor - home > MAX_GAP {
+            continue;
+        }
+        let pad = || pad_fix(cursor, size, align, home);
+        let grow = || grow_fix(local, cursor, home);
+        fixes[i] = if local.count.is_none() {
+            // A scalar keeps its shape unless no pad can place it and its address is taken (a `u16 sp30` read
+            // through `&sp30` was a four-controller `OSContPad` array).
+            pad().or_else(|| if address_taken(code, &local.name) { grow() } else { None })
+        } else if prefer_pad {
+            pad().or_else(grow)
+        } else {
+            grow().or_else(pad)
+        };
+    }
+    fixes
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let Some((start, end)) = find(source, name) else { return vec![] };
+    let body: String = source[start..end].iter().collect();
+    let Some((lines, decl_start, decl_end)) = declaration_block(&body) else { return vec![] };
+    if decl_end <= decl_start + 1 {
+        return vec![];
+    }
+    let types = {
+        let text: String = header.iter().chain(source[..start].iter()).collect();
+        typedefs(&text)
+    };
+    let mut locals = Vec::new();
+    for line in &lines[decl_start..decl_end] {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Some(local) = parse_local(line, &types) else { return vec![] };
+        locals.push(local);
+    }
+    let (mut sp, rest): (Vec<Local>, Vec<Local>) = locals.into_iter().partition(|l| l.offset.is_some());
+    if sp.len() < 2 {
+        return vec![];
+    }
+    sp.sort_by(|a, b| b.offset.cmp(&a.offset));
+    if sp.windows(2).any(|w| w[0].offset == w[1].offset) {
+        return vec![];
+    }
+    let taken: HashSet<String> = {
+        let text: String = source.iter().collect();
+        text.split(|c: char| !is_ident(c)).map(String::from).collect()
+    };
+    let prefix: String = source[..start].iter().collect();
+    let suffix: String = source[end..].iter().collect();
+    let head: String = lines[..decl_start].concat();
+    let tail: String = lines[decl_end..].concat();
+    let original: String = lines[decl_start..decl_end].concat();
+
+    let mut out = Vec::new();
+    let mut seen = HashSet::from([original]);
+    for prefer_pad in [true, false] {
+        let fixes = layout(&sp, prefer_pad, &tail);
+        if fixes.iter().all(Option::is_none) {
+            continue;
+        }
+        let mut block = String::new();
+        let mut code = tail.clone();
+        for (local, fix) in sp.iter().zip(&fixes) {
+            match fix {
+                Some(Fix::Pad(bytes)) => {
+                    let low = local.offset.unwrap() + local.size().unwrap_or(0);
+                    let low = (low + 3) & !3;
+                    let mut pad = format!("pad{low:X}");
+                    while taken.contains(&pad) {
+                        pad.push('_');
+                    }
+                    if bytes % 4 == 0 {
+                        block.push_str(&format!("{}s32 {pad}[{}];\n", local.indent, bytes / 4));
+                    } else {
+                        block.push_str(&format!("{}u8 {pad}[{bytes:#X}];\n", local.indent));
+                    }
+                    block.push_str(&local.line);
+                }
+                Some(Fix::Grow(count)) => {
+                    block.push_str(&format!("{}{} {}[{count:#X}];\n", local.indent, local.ty, local.name));
+                    if local.count.is_none() {
+                        code = scalar_to_array_uses(&code, &local.name);
+                    }
+                }
+                None => block.push_str(&local.line),
+            }
+        }
+        // The draft's other locals keep homes too: below the named ones, where they push no `spXX` home.
+        for local in &rest {
+            block.push_str(&local.line);
+        }
+        if !seen.insert(block.clone() + &code) {
+            continue;
+        }
+        let full = format!("{prefix}{head}{block}{code}{suffix}");
+        out.push((cs(FAMILY), cs(&full)));
+    }
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "ido_sp_frame_gaps.variants" => {
+            let v = variants(&text(a[0]), &text(a[1]), &text(a.get(2).copied().unwrap_or("")));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FAULT: &str = "\
+void f(void *t) {
+    s32 sp5C;
+    s32 sp88C;
+    s32 sp880;
+    char sp68[0x7F0];
+    s32 sp60;
+    s32 sp4C;
+    u16 sp4A;
+    u16 sp48;
+    u16 sp30;
+    void *sp2C;
+
+    sp2C = t;
+    sp4C = 0;
+    sp5C = 1;
+    sp88C = 0;
+    sp60 = sp880;
+    g(sp68, &sp880);
+    h(&sp30);
+    sp48 = sp4A = sp30;
+}
+";
+
+    fn children(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &[]).into_iter().map(|(f, t)| {
+            assert_eq!(f.iter().collect::<String>(), FAMILY);
+            t.iter().collect()
+        }).collect()
+    }
+
+    #[test]
+    fn pads_holes_and_grows_a_scalar_no_pad_can_place() {
+        let res = children(FAULT);
+        assert_eq!(res.len(), 2, "{res:#?}");
+        // Pads first: two words above sp880, ten above the buffer, one above sp60, three above sp4C; sp30 can only
+        // reach 0x30 under sp48 as an array (a 4-aligned pad would leave it at 0x32).
+        let expected = "\
+    s32 sp88C;
+    s32 pad884[2];
+    s32 sp880;
+    s32 pad858[10];
+    char sp68[0x7F0];
+    s32 pad64[1];
+    s32 sp60;
+    s32 sp5C;
+    s32 pad50[3];
+    s32 sp4C;
+    u16 sp4A;
+    u16 sp48;
+    u16 sp30[0xC];
+    void *sp2C;
+";
+        assert!(res[0].contains(expected), "{}", res[0]);
+        assert!(res[0].contains("h(sp30);") && res[0].contains("sp48 = sp4A = sp30[0];"), "{}", res[0]);
+        assert!(res[0].contains("sp2C = t;"), "{}", res[0]);
+        // Growth first: the buffer itself reaches sp880's home.
+        assert!(res[1].contains("    char sp68[0x818];\n    s32 pad64[1];\n"), "{}", res[1]);
+    }
+
+    #[test]
+    fn lays_out_simple_typedefs_from_the_header() {
+        // OSMesg is a pointer and the queue a 24-byte struct in the header: the two words above the message are a hole.
+        let header = "typedef void *OSMesg;\ntypedef struct OSMesgQueue_s { void *a; void *b; s32 c, d, e; OSMesg *m; } OSMesgQueue;\n";
+        let src = "\
+void f(void) {
+    s32 sp88C;
+    OSMesg sp880;
+    OSMesgQueue sp868;
+    char sp68[0x800];
+    g(&sp88C, &sp880, &sp868, sp68);
+}
+";
+        let res: Vec<String> =
+            variants(&cs(src), &cs("f"), &cs(header)).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert_eq!(res.len(), 1, "{res:#?}");
+        assert!(res[0].contains("    s32 sp88C;\n    s32 pad884[2];\n    OSMesg sp880;\n    OSMesgQueue sp868;\n"), "{}", res[0]);
+        let types = typedefs(header);
+        assert_eq!(types.get("OSMesgQueue"), Some(&(24, 4, true)));
+        assert_eq!(types.get("OSMesg"), Some(&(4, 4, false)));
+    }
+
+    #[test]
+    fn never_makes_an_array_of_a_scalar_whose_address_is_not_taken() {
+        // sp30 under sp48 needs an array to start at 0x30, but nothing takes its address: no fix for it, and with
+        // no other hole there is no child.
+        let src = "\
+void f(void) {
+    u16 sp48;
+    u16 sp30;
+    g(sp48, sp30);
+}
+";
+        assert!(children(src).is_empty());
+    }
+
+    #[test]
+    fn leaves_a_layout_that_already_fits() {
+        let src = "\
+void f(void) {
+    s32 sp2C;
+    u16 sp2A;
+    u8 sp29;
+    s32 sp24;
+    g(&sp2C, &sp2A, &sp29, &sp24);
+}
+";
+        assert!(children(src).is_empty());
+    }
+
+    #[test]
+    fn aggregates_align_to_a_word() {
+        // u8 p[0x12] declared under 0x34 lands at 0x20 (aligned down to 4), so sp20 needs no pad and sp1E none either.
+        let src = "\
+void f(void) {
+    s32 sp34;
+    u8 sp20[0x12];
+    u16 sp1E;
+    g(&sp34, sp20, &sp1E);
+}
+";
+        assert!(children(src).is_empty());
+    }
+
+    #[test]
+    fn skips_unparsed_declarations() {
+        let src = "\
+void f(void) {
+    s32 sp34, sp30;
+    s32 sp20;
+    g(&sp34, &sp30, &sp20);
+}
+";
+        assert!(children(src).is_empty());
+    }
+}
