@@ -20,6 +20,17 @@
 //! (`Struct *p = &D_X;`) keeps the `$at`-based stores and lets `as1` elide the
 //! second `lui $at` across adjacent fields (observed on `func_8021EB98` in
 //! `aero-fighters-assaul`: 100 -> 0).
+//!
+//! The same pair is also offered without the pointer, as family
+//! `tentative_global_pair_direct` (`D_X.field_0 = ...; D_X.field_1 = ...;`).
+//! IDO `-O1` has no `uopt`, so nothing CSEs the struct's address into a
+//! register there, and a function-local pointer only costs a frame slot and a
+//! load: an `-O1` display-list setter (IDO 5.3, 42 instructions) whose target
+//! stores two adjacent bytes through one `lui $at` scored 160 with two
+//! `extern s8` globals, 160 with an `extern` struct, 965 with an `extern u8 [2]`,
+//! no better through the pointer, and 0 with the tentative struct written
+//! directly. As above, that `as1` shares `%hi` only for a symbol defined in the
+//! unit is a hypothesis drawn from these probes, not read in IDO's source.
 
 use super::integer_repair_support::{edit, view};
 use super::pattern_repairs::{finditer, group, re, re_m, Edit};
@@ -27,7 +38,7 @@ use super::{cs, escape, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "tentative_global_pair_struct",
-    families: &["tentative_global_pair_struct"],
+    families: &["tentative_global_pair_struct", "tentative_global_pair_direct"],
     needs: &["source", "name"],
     order: 184,
     lanes: &["draft", "beam", "local"],
@@ -236,58 +247,70 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 continue;
             }
 
-            let mut edits: Vec<Edit> = Vec::new();
-            let rep0 = format!("{ptr_name}->field_0");
-            let rep1 = format!("{ptr_name}->field_1");
-            let Some(c1) = collect_symbol_edits(
-                source,
-                part.opening + 1,
-                part.end,
-                &d1.ty,
-                &d1.sym,
-                &rep0,
-                &mut edits,
-            ) else {
-                continue;
-            };
-            let Some(c2) = collect_symbol_edits(
-                source,
-                part.opening + 1,
-                part.end,
-                &d2.ty,
-                &d2.sym,
-                &rep1,
-                &mut edits,
-            ) else {
-                continue;
-            };
-            if c1 == 0 || c2 == 0 {
-                continue;
-            }
-
-            let new_decl = format!(
-                "{indent}typedef struct {{ {ty} field_0; {ty} field_1; }} {struct_ty};\n{indent}{struct_ty} {sym1};\n",
-                indent = d1.indent,
-                ty = d1.ty,
-                struct_ty = struct_ty,
-                sym1 = d1.sym,
-            );
-            edits.push((d1.start, d1.end, cs(&new_decl)));
-            edits.push((d2.start, d2.end, vec![]));
-            edits.push((
-                part.opening + 1,
-                part.opening + 1,
-                cs(&format!("\n    {struct_ty} *{ptr_name} = &{};", d1.sym)),
-            ));
-
-            let candidate = edit(source, &edits);
-            if candidate != source {
-                let pair = (cs("tentative_global_pair_struct"), candidate);
-                if !out.contains(&pair) {
-                    out.push(pair);
+            for direct in [false, true] {
+                let (rep0, rep1) = if direct {
+                    (format!("{}.field_0", d1.sym), format!("{}.field_1", d1.sym))
+                } else {
+                    (format!("{ptr_name}->field_0"), format!("{ptr_name}->field_1"))
+                };
+                let mut edits: Vec<Edit> = Vec::new();
+                let Some(c1) = collect_symbol_edits(
+                    source,
+                    part.opening + 1,
+                    part.end,
+                    &d1.ty,
+                    &d1.sym,
+                    &rep0,
+                    &mut edits,
+                ) else {
+                    continue;
+                };
+                let Some(c2) = collect_symbol_edits(
+                    source,
+                    part.opening + 1,
+                    part.end,
+                    &d2.ty,
+                    &d2.sym,
+                    &rep1,
+                    &mut edits,
+                ) else {
+                    continue;
+                };
+                if c1 == 0 || c2 == 0 {
+                    continue;
                 }
-                if out.len() >= LIMIT {
-                    return out;
+
+                let new_decl = format!(
+                    "{indent}typedef struct {{ {ty} field_0; {ty} field_1; }} {struct_ty};\n{indent}{struct_ty} {sym1};\n",
+                    indent = d1.indent,
+                    ty = d1.ty,
+                    struct_ty = struct_ty,
+                    sym1 = d1.sym,
+                );
+                edits.push((d1.start, d1.end, cs(&new_decl)));
+                edits.push((d2.start, d2.end, vec![]));
+                if !direct {
+                    edits.push((
+                        part.opening + 1,
+                        part.opening + 1,
+                        cs(&format!("\n    {struct_ty} *{ptr_name} = &{};", d1.sym)),
+                    ));
+                }
+
+                let candidate = edit(source, &edits);
+                if candidate != source {
+                    let family = if direct {
+                        "tentative_global_pair_direct"
+                    } else {
+                        "tentative_global_pair_struct"
+                    };
+                    let pair = (cs(family), candidate);
+                    if !out.contains(&pair) {
+                        out.push(pair);
+                    }
+                    if out.len() >= LIMIT {
+                        return out;
+                    }
                 }
             }
         }
@@ -328,7 +351,7 @@ void func_8021EB98(u8 *arg0) {
         .chars()
         .collect();
         let out = variants(&src, &cs("func_8021EB98"));
-        assert_eq!(out.len(), 1);
+        assert_eq!(out.len(), 2);
         assert_eq!(out[0].0, cs("tentative_global_pair_struct"));
         let txt: String = out[0].1.iter().collect();
         assert!(txt.contains(
@@ -359,12 +382,73 @@ void f(s16 a, s16 b, s16 c) {
         .chars()
         .collect();
         let out = variants(&src, &cs("f"));
-        assert_eq!(out.len(), 1);
+        assert_eq!(out.len(), 2);
         let txt: String = out[0].1.iter().collect();
         assert!(txt.contains("__repair_tentative_D_8024E724 D_8024E724;"));
         assert!(txt.contains("__ptr_D_8024E724->field_0 = a;"));
         assert!(txt.contains("__ptr_D_8024E724->field_1 = b;"));
         assert!(txt.contains("D_8024E730 = c;"));
+    }
+
+    #[test]
+    fn offers_direct_member_stores_without_pointer() {
+        // An IDO 5.3 -O1 display-list setter: the target stores both bytes
+        // through one `lui $at`; only the direct tentative struct gave it.
+        let src: Vec<char> = "\
+extern s8 D_800D0560;
+extern s8 D_8011FC50;
+extern s8 D_8011FC51;
+
+void func_80070EC8(s32 arg0) {
+    D_8011FC50 = 2;
+    D_8011FC51 = 1;
+    func_8006FC8C(1, 0);
+    D_800D0560 = 0;
+}
+"
+        .chars()
+        .collect();
+        let out = variants(&src, &cs("func_80070EC8"));
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[1].0, cs("tentative_global_pair_direct"));
+        let txt: String = out[1].1.iter().collect();
+        assert!(txt.contains(
+            "typedef struct { s8 field_0; s8 field_1; } __repair_tentative_D_8011FC50;\n__repair_tentative_D_8011FC50 D_8011FC50;\n"
+        ));
+        assert!(!txt.contains("extern s8 D_8011FC51;"));
+        assert!(!txt.contains("__ptr_"));
+        assert!(txt.contains("    D_8011FC50.field_0 = 2;\n    D_8011FC50.field_1 = 1;\n"));
+        assert!(txt.contains("extern s8 D_800D0560;"));
+        assert!(txt.contains("D_800D0560 = 0;"));
+        // The pointer form stays first, for the -O2 functions it was written for.
+        assert_eq!(out[0].0, cs("tentative_global_pair_struct"));
+        let ptr: String = out[0].1.iter().collect();
+        assert!(ptr.contains("__ptr_D_8011FC50->field_1 = 1;"));
+    }
+
+    #[test]
+    fn direct_form_rewrites_base_pointer_scaffolding() {
+        let src: Vec<char> = "\
+extern u8 D_8024E750;
+extern u8 D_8024E751;
+
+void f(u8 *arg0) {
+    u8 *__base_D_8024E750;
+
+    __base_D_8024E750 = &D_8024E750;
+
+    (*__base_D_8024E750) = arg0[8];
+    D_8024E751 = arg0[9];
+}
+"
+        .chars()
+        .collect();
+        let out = variants(&src, &cs("f"));
+        let txt: String = out[1].1.iter().collect();
+        assert_eq!(out[1].0, cs("tentative_global_pair_direct"));
+        assert!(!txt.contains("__base_D_8024E750"));
+        assert!(txt.contains("D_8024E750.field_0 = arg0[8];"));
+        assert!(txt.contains("D_8024E750.field_1 = arg0[9];"));
     }
 
     #[test]
