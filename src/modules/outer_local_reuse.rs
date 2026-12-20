@@ -21,6 +21,9 @@
 //! - after the block, `O` is either not mentioned again or its next mention assigns it (`O = ...`, not `==`), so the
 //!   value the block leaves in `O` is never read.
 //!
+//! - inside a loop, `O` is not read again through the back edge: it is not in the loop's condition, and its first
+//!   mention in the body is an assignment at the body's top level (a loop-carried accumulator is never taken over).
+//!
 //! The declaration of `L` is removed and every whole-word `L` in the block becomes `O`.
 use super::integer_repair_support::{edit, view_with_defines, IDENT, INTEGER};
 use super::pattern_repairs::{finditer, re};
@@ -132,6 +135,87 @@ fn dead_after(clean: &[char], word: &[char], from: usize, to: usize) -> bool {
     clean.get(k) == Some(&'=') && clean.get(k + 1) != Some(&'=')
 }
 
+/// The loops whose bodies hold `at`, innermost first: `(body_open, body_close, header)`, where `header` is the
+/// `(...)` of a `while`/`for` before the body or of a `do`'s `while` after it.
+fn loops_around(clean: &[char], open: usize, end: usize, at: usize) -> Vec<(usize, usize, (usize, usize))> {
+    let mut out = vec![];
+    let mut k = at;
+    while let Some((bopen, bclose)) = block_around(clean, open, end, k) {
+        k = bopen;
+        let mut b = bopen;
+        while b > open && clean[b - 1].is_whitespace() {
+            b -= 1;
+        }
+        let word_before = |to: usize| -> String {
+            let from = (open..to).rev().find(|&i| !ident_char(clean[i])).map_or(open, |i| i + 1);
+            s(&clean[from..to])
+        };
+        if b > open && clean[b - 1] == ')' {
+            let mut depth = 0i64;
+            let mut p = b - 1;
+            loop {
+                match clean[p] {
+                    ')' => depth += 1,
+                    '(' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                if p <= open {
+                    break;
+                }
+                p -= 1;
+            }
+            let mut q = p;
+            while q > open && clean[q - 1].is_whitespace() {
+                q -= 1;
+            }
+            let w = word_before(q);
+            if w == "while" || w == "for" {
+                out.push((bopen, bclose, (p, b)));
+            }
+        } else if word_before(b) == "do" {
+            // `do { ... } while (...)`: the condition after the body
+            let mut q = bclose;
+            while q < end && clean[q].is_whitespace() {
+                q += 1;
+            }
+            let hstart = (q..end).find(|&i| clean[i] == '(').unwrap_or(q);
+            let hend = (hstart..end).find(|&i| clean[i] == ';').unwrap_or(hstart);
+            out.push((bopen, bclose, (hstart, hend)));
+        }
+    }
+    out
+}
+
+/// Whether `word`'s value at the end of the block `[bstart, bend)` is never read again through an enclosing loop's
+/// back edge: in every enclosing loop, `word` is not in the loop's condition, and its first mention in the body
+/// before the block (or, with none there, after the block) assigns it at the body's top level.
+fn dead_around_loops(clean: &[char], depth: &[i64], word: &[char], open: usize, end: usize, bstart: usize, bend: usize) -> bool {
+    for (lopen, lclose, (hstart, hend)) in loops_around(clean, open, end, bstart) {
+        if !mentions(clean, word, hstart, hend).is_empty() {
+            return false;
+        }
+        let first = mentions(clean, word, lopen + 1, bstart)
+            .first()
+            .or(mentions(clean, word, bend, lclose).first())
+            .copied();
+        let Some(at) = first else { continue };
+        let mut k = at + word.len();
+        while k < lclose && (clean[k] == ' ' || clean[k] == '\t') {
+            k += 1;
+        }
+        let assigns = clean.get(k) == Some(&'=') && clean.get(k + 1) != Some(&'=');
+        if !assigns || depth[at] != depth[lopen] + 1 {
+            return false;
+        }
+    }
+    true
+}
+
 fn norm(ty: &str) -> String {
     ty.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -204,7 +288,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             }
             let o = cs(oname);
             // `O` may be read or written in the block only before `L`'s first use: from there on its value is dead.
-            if mentions(clean, &o, bstart, bend).iter().any(|&k| k >= uses[0]) || !dead_after(clean, &o, bend, end.saturating_sub(1)) {
+            if mentions(clean, &o, bstart, bend).iter().any(|&k| k >= uses[0]) || !dead_after(clean, &o, bend, end.saturating_sub(1))
+                || !dead_around_loops(clean, &depth, &o, open, end, bstart, bend)
+            {
                 continue;
             }
             let mut edits = vec![(decl_span.0, decl_span.1, vec![])];
@@ -275,5 +361,22 @@ mod tests {
     fn leaves_an_outer_variable_read_after_the_block_or_of_another_type() {
         let src = "void f(void) {\n    s32 keep;\n    s16 other;\n    keep = 1;\n    {\n        s32 t;\n        t = g();\n        h(t);\n    }\n    h(keep);\n}\n";
         assert!(variants(&cs(src), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn leaves_a_loop_carried_variable_alone() {
+        // `acc` is read at the top of every pass: a block of the loop must not take it over, though nothing after the
+        // loop reads it.
+        let src = "void f(s32 n, s32 d) {\n    s32 acc;\n    s32 i;\n    acc = 0;\n    for (i = 0; i < n; i++) {\n        acc += d;\n        if (i & 1) {\n            s32 t;\n            t = n - i;\n            h(t, acc);\n        }\n    }\n}\n";
+        let kids: Vec<String> = variants(&cs(src), &cs("f")).iter().map(|x| s(&x.1)).collect();
+        assert!(!kids.iter().any(|k| k.contains("acc = n - i")), "{kids:?}");
+        // a variable the loop sets first at its top level is free again at the end of the pass
+        let fresh = src.replace("        acc += d;\n", "        acc = d;\n").replace("h(t, acc)", "h(t, d)");
+        let kids: Vec<String> = variants(&cs(&fresh), &cs("f")).iter().map(|x| s(&x.1)).collect();
+        assert!(kids.iter().any(|k| k.contains("acc = n - i")), "{kids:?}");
+        // read in the loop's condition
+        let cond = src.replace("i < n; i++", "i < acc; i++").replace("        acc += d;\n", "        acc = d;\n").replace("h(t, acc)", "h(t, d)");
+        let kids: Vec<String> = variants(&cs(&cond), &cs("f")).iter().map(|x| s(&x.1)).collect();
+        assert!(!kids.iter().any(|k| k.contains("acc = n - i")), "{kids:?}");
     }
 }
