@@ -24,7 +24,7 @@ fn truthy(v: Option<usize>) -> Option<usize> { v.filter(|&x| x != 0) }
 
 /// `_loops(clean, opening, end)`: the span of every loop, `None` when one has no braces. `stop` of `None` inside means the
 /// Python's `None` stop (it makes the whole answer `None`).
-fn loops(clean: &[char], opening: usize, end: usize) -> Option<Vec<(usize, usize)>> {
+pub(crate) fn loops(clean: &[char], opening: usize, end: usize) -> Option<Vec<(usize, usize)>> {
     let mut spans: Vec<(usize, Option<usize>)> = vec![];
     let kinds = re(r"\b(for|while|do)\b");
     let brace = re(r"\s*\{");

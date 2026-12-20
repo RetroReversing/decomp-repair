@@ -1,6 +1,7 @@
 //! disjoint_local_merge_repairs.py: two locals of one type whose lives never overlap, written as one variable. Complete.
 use super::csource::code_only;
 use super::integer_repair_support::{address_taken, locals_for, view, Decl, View, IDENT};
+use super::guarded_loop_for::written_before_read;
 use super::line_scan::{apply, lines, loops};
 use super::pattern_repairs::{close_paren, group, re, rstrip, slice, slice_from, span, Edit};
 use super::statement_scope_weight::statement_end;
@@ -157,6 +158,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     }
     let body = lines(&part, source);
     let spans: Vec<(usize, usize)> = loops(&body).iter().map(|&(d, _, _, w)| (body[d].start, body[w].end)).collect();
+    // `line_scan::loops` reads only m2c's `do` / `{` / `}` / `while` lines; the liveness check below needs every loop
+    // (`while (...) {`, `for (...) {`). A loop without braces leaves the answer `None`: only the m2c ones are known then.
+    let mut every = spans.clone();
+    every.extend(super::disjoint_scalar_merge::loops(&part.clean, part.opening, part.end).unwrap_or_default());
     let top_tested = top_tested_ranges(&part);
     let mut usage: HashMap<Text, (usize, usize)> = HashMap::new();
     let mut live_through_loop: HashMap<Text, usize> = HashMap::new();
@@ -199,7 +204,18 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             if live_through_loop.get(a).is_some_and(|&loop_end| ub.0 < loop_end) {
                 continue;
             }
-            if spans.iter().any(|&(s, e)| s <= ua.1 && ub.0 <= e) && !(assigned_first(&part, a, early.end) && assigned_first(&part, b, late.end)) {
+            // Both lives in one loop: the merged variable carries the late value round the back edge into the next pass,
+            // so each name has to be written before it is read inside that loop, not only after its declaration. A
+            // colour accumulator set before the loop and updated at its top (`acc += d;`) was merged with a block-local
+            // later in the body, and every pass after the first started from the block-local's value. A name declared
+            // inside the loop is new on every pass: its reads count from its declaration.
+            let carried = |s: usize, e: usize| {
+                !(assigned_first(&part, a, early.end)
+                    && assigned_first(&part, b, late.end)
+                    && written_before_read(&part.clean, s.max(early.end), s, e, a)
+                    && written_before_read(&part.clean, s.max(late.end), s, e, b))
+            };
+            if every.iter().any(|&(s, e)| s <= ua.1 && ub.0 <= e && carried(s, e)) {
                 continue;
             }
             ranked.push(Ranked { dist: ub.0 - ua.1, a: a.to_vec(), b: b.to_vec(), early, late, width: !same && !in_word });
@@ -287,6 +303,18 @@ mod tests {
             let source = cs(&format!("void f(s16 n) {{\n    s16 i;\n    s16 x;\n    {loop_}\n}}"));
             assert!(variants(&source, &cs("f")).is_empty());
         }
+    }
+
+    #[test]
+    fn rejects_merging_into_a_value_the_next_pass_reads() {
+        // `acc` is read at the loop's top on every pass after the first: merging the block-local into it is wrong.
+        let source = cs("void f(s32 n, s32 d, s32 y) {\n    s32 acc;\n    s32 i;\n    s32 span;\n\n    acc = n << 8;\n    i = 0;\n    while (i < n) {\n        acc += d;\n        out(acc, i);\n        span = y + 16;\n        out(span, 0);\n        i += 16;\n    }\n}\n");
+        let children = variants(&source, &cs("f"));
+        assert!(children.iter().all(|(_, t)| !t.iter().collect::<String>().contains("acc = y + 16")), "{children:?}");
+        // the same locals, with `acc` set afresh before its first read in each pass, may share a register
+        let fresh = cs("void f(s32 n, s32 d, s32 y) {\n    s32 acc;\n    s32 i;\n    s32 span;\n\n    acc = n << 8;\n    i = 0;\n    while (i < n) {\n        acc = d;\n        out(acc, i);\n        span = y + 16;\n        out(span, 0);\n        i += 16;\n    }\n}\n");
+        let kids = variants(&fresh, &cs("f"));
+        assert!(kids.iter().any(|(_, t)| t.iter().collect::<String>().contains("acc = y + 16")), "{kids:?}");
     }
 
     #[test]

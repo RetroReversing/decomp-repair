@@ -97,7 +97,11 @@ fn is_local(part: &View, ident: &[char]) -> bool {
     let mut text = signature(part);
     text.push(';');
     text.extend_from_slice(part.body());
+    // A name after a comma counts too: `s32 r0, g0, b0, b;` declares `b`. Missed, the family took a local for a global
+    // and typed its temporary from a header struct's `u8 b;` member, so `b += db` went through a byte. A call argument
+    // after a comma (`f(a, b, c)`) may also read as local: that only declines, which is safe.
     re(&format!(r"[\w*]\s*\b{}\s*(?=[;=,)\[])", esc(ident))).search(&text, 0).is_some()
+        || re(&format!(r",\s*\b{}\s*(?=[;=,\[])", esc(ident))).search(&text, 0).is_some()
 }
 
 fn extern_(context: &[char], ident: &[char]) -> Option<(Text, bool)> {
@@ -333,5 +337,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             }
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_local_declared_in_a_list_is_never_taken_for_a_global() {
+        let header = cs("typedef struct {\n    u8 r;\n    u8 g;\n    u8 b;\n} Colour;\n");
+        let source = cs("void f(s32 n, s32 d) {\n    s32 r0, g0, b0, b;\n\n    b = n << 8;\n    b += d;\n    out(b);\n}\n");
+        let kids = variants(&source, &cs("f"), &header, None).ok().unwrap_or_default();
+        assert!(kids.iter().all(|(_, t)| !t.iter().collect::<String>().contains("u8 upd")), "{kids:?}");
     }
 }
