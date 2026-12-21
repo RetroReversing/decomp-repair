@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "clamp_assign_call_argument",
+  "description": "An if/else that clamps a variable in place right before the one call that reads it, written as the assignment-armed `?:` in that argument (`if (f < v) { v -= f; } else { v = 0; } g(v);` as `g((f < v) ? (v -= f) : (v = 0));`): the clamp's code then sits among the call's argument stores and its zero arm stores the argument directly (SN GCC 2.7.2 sprite fade, 4120 -> 600 with ternary_orientation_flip giving 0).",
+  "families": [
+    "clamp_assign_call_argument",
+    "clamp_assign_call_argument_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>[^\\s()?:;,<>=!&|]+)\\s*(?P<op><=|>=|<|>|==|!=)\\s*(?P<v>@IDENT@)\\s*\\)\\s*\\{\\s*(?P=v)\\s*(?P<aop>[-+|&^]?=)\\s*(?P<x>[^;{}]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<y>[^;{}]+?)\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P<call>@IDENT@\\s*\\((?:[^;{}]*?,\\s*)?)(?P=v)(?=\\s*[,)])(?P<post>[^;{}]*;)",
+      "replace": "{lead}{call}({a} {op} {v}) ? ({v} {aop} {x:strip}) : ({v} = {y:strip}){post}"
+    }
+  ],
+  "children": {
+    "all": "clamp_assign_call_argument",
+    "each": {
+      "family": "clamp_assign_call_argument_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
