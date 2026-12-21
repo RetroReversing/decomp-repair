@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_addr_diff_cast",
+  "description": "An uncast symbol address minus a cast symbol address (`(&end - (s32) &start)` -> `((s32) &end - (s32) &start)`): m2c emits `(&sym1 - (s32) &sym2)` for symbol-distance sizes (such as N64 ucode_boot_size), where `sym1` is declared as a 4-byte `M2C_UNK`/`s32` extern so C pointer arithmetic multiplies `(s32) &sym2` by `sizeof(sym1)` and emits an extra `sll r, r, 2` before `subu`. Casting the left operand to the same integer type removes the stray shift. 695 -> 620 on an N64 frame-end function (func_80221BC4, IDO 7.1 -O2).",
+  "families": [
+    "m2c_addr_diff_cast",
+    "m2c_addr_diff_cast_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 89,
+  "gate": [
+    {
+      "asm_has": [
+        "subu",
+        "sub"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[=(,+?:;]\\s*)&\\s*(?P<lhs>@IDENT@)\\s*-\\s*(?P<cast>\\(\\s*(?:s32|u32|int|unsigned\\s+int|long|unsigned\\s+long)\\s*\\))\\s*&\\s*(?P<rhs>@IDENT@)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{cast} &{lhs} - {cast} &{rhs}"
+    }
+  ],
+  "children": {
+    "all": "m2c_addr_diff_cast",
+    "each": {
+      "family": "m2c_addr_diff_cast_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
