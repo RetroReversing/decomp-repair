@@ -369,3 +369,6 @@ argument are read as written. Results come back as JSON; a tuple is `{"t": [...]
 `ni` for text that is not JSON. `rules.json_repr`, `rules.compile_summary`, `rules.run` (JSON rule, source, name, asm, header)
 and `rules.load_files` (folder label, `[[file name, text], ...]`) exist for the differential tests. The command line adds
 `decomprepair rules check FILE.json...` and `decomprepair rules list` (folders from `DECOMP_REPAIR_RULES`).
+`DECOMP_REPAIR_SHIPPED_RULES` names a folder whose `*.json` files replace the compiled-in shipped rules, keeping their
+`builtin:rules/<name>.json` labels: a caller whose built library has the same Rust source as a new release installs that
+release by copying its `rules/`. A missing or empty folder leaves the compiled-in rules.

@@ -76,7 +76,9 @@ skips the families that need it.
 ## Rules
 
 A repair can be a JSON file instead of a module (`rules/abs_idiom.json` is one; the schema is in `src/modules/rules.rs` and
-`src/rule_files.rs`). The shipped rules are compiled into the library; every folder in `DECOMP_REPAIR_RULES` (separated
+`src/rule_files.rs`). The shipped rules are compiled into the library (a folder
+named by `DECOMP_REPAIR_SHIPPED_RULES` replaces them, so a release that changes only `rules/` runs on a library already
+built); every folder in `DECOMP_REPAIR_RULES` (separated
 like PATH) is read too, the first rule with an id wins, and a file that is not a valid rule is skipped with a sentence.
 
 ```bash
@@ -134,6 +136,9 @@ Write it as a JSON rule first: most repairs find one C shape and write another, 
    compiled and no cargo test is run to add one: check it with a `decomprepair` that is already built
    (`decomprepair rules check rules/<id>.json`, then `DECOMP_REPAIR_RULES=rules decomprepair run rule:<id> FILE.c
    --function F` on C that has the shape, and on C that hasn't). The release workflow tests every shipped rule.
+   A build made with `DECOMP_REPAIR_LOOSE_RULES=1` (decompdecomp's slots) reads `rules/` when it runs, so editing a
+   rule there recompiles nothing and its test in `tests/registry_rules.rs` sees the new file at once. Every other
+   build compiles the rules in.
 3. A rule almost can: add the one capability it lacks to the rule engine (`src/modules/rules.rs`, `src/rule_files.rs`),
    named for what it checks or writes and not for your function, with its own tests; then write the rule. Rules that
    exist must load unchanged, and an unknown key must still be refused with a sentence.

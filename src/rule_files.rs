@@ -3,7 +3,9 @@
 //! `directories`, `files`, `_load`, `loaded`, `skipped`, `repairs`), so a rule an agent writes into a folder is a repair.
 //!
 //! Where rules come from (the first file with an id wins; a second file with the same id is reported, not run):
-//! - the rules shipped with the library (`rules/*.json`, compiled into the binary, labelled `builtin:rules/<name>.json`);
+//! - the rules shipped with the library (`rules/*.json`, compiled into the binary, labelled `builtin:rules/<name>.json`). When
+//!   `DECOMP_REPAIR_SHIPPED_RULES` names a folder with rule files in it, those are the shipped rules instead of the compiled
+//!   ones (same labels, same precedence): a release that changes only `rules/` then needs no new build of the library;
 //! - every folder in the `DECOMP_REPAIR_RULES` environment variable (separated like PATH).
 //! A file that is not a valid rule is skipped and listed by `Loaded::skipped` with a sentence saying why; it never stops the
 //! others. The sentences are Python's, word for word, and the tests compare them with the recorded Python answers. The
@@ -24,6 +26,9 @@ use std::sync::{Arc, Mutex};
 
 pub const SCHEMA: i64 = 1;
 pub const ENVIRONMENT: &str = "DECOMP_REPAIR_RULES";
+/// The folder that stands in for the compiled-in shipped rules: a caller that installs a release whose Rust is unchanged keeps
+/// its built library and points this at the release's `rules/`.
+pub const SHIPPED_ENVIRONMENT: &str = "DECOMP_REPAIR_SHIPPED_RULES";
 pub const PREFIX: &str = "rule:";
 pub const LANES: [&str; 3] = ["draft", "beam", "local"];
 pub const ARCHS: [&str; 4] = ["mips", "ppc", "x86", "arm"];
@@ -39,7 +44,8 @@ const KEYS: [&str; 11] = [
 ];
 
 // `BUNDLED`: the rules shipped with the library, (file name, text) sorted by file name. The build script writes it from
-// `rules/*.json`, so shipping a rule is adding its file: no Rust to edit, and nobody compiles the library to add one.
+// `rules/*.json`, so shipping a rule is adding its file: no Rust to edit. With `DECOMP_REPAIR_LOOSE_RULES=1` at build
+// time it is empty and `LOOSE_RULES` is the checkout's `rules/`, read when the library runs.
 include!(concat!(env!("OUT_DIR"), "/rules_generated.rs"));
 
 /// The label of a shipped rule's file in `source` fields and sentences.
@@ -576,9 +582,32 @@ pub fn directories() -> Vec<Option<std::path::PathBuf>> {
     out
 }
 
-/// `[(path, text)]` of the shipped rules, in file order.
+/// `[(path, text)]` of the library's own shipped rules, in file order.
 pub fn bundled() -> Vec<RuleFile> {
+    if let Some(folder) = LOOSE_RULES {
+        return builtin_files(std::path::Path::new(folder));
+    }
     BUNDLED.iter().map(|(name, text)| RuleFile { path: format!("{BUILTIN_PREFIX}{name}"), text: Ok(text.to_string()) }).collect()
+}
+
+/// The folder `DECOMP_REPAIR_SHIPPED_RULES` names; None when it is unset, missing or holds no rule, and then the library's own
+/// rules are the shipped ones (a folder removed under a running program never leaves it without rules).
+fn shipped_folder() -> Option<std::path::PathBuf> {
+    let folder = std::path::PathBuf::from(std::env::var_os(SHIPPED_ENVIRONMENT)?);
+    (!folder.as_os_str().is_empty() && !json_paths(&folder).is_empty()).then_some(folder)
+}
+
+/// The rules of a folder that stands in for the compiled-in ones, labelled as those are.
+fn builtin_files(folder: &std::path::Path) -> Vec<RuleFile> {
+    json_paths(folder)
+        .iter()
+        .map(|p| RuleFile { path: format!("{BUILTIN_PREFIX}{}", p.file_name().unwrap().to_string_lossy()), text: read_text(p) })
+        .collect()
+}
+
+/// `[(path, text)]` of the shipped rules now: the folder's when one is named, else the library's own.
+pub fn shipped() -> Vec<RuleFile> {
+    shipped_folder().map_or_else(bundled, |folder| builtin_files(&folder))
 }
 
 /// The paths of the `*.json` entries of `folder`, sorted.
@@ -633,7 +662,7 @@ pub fn files() -> Vec<RuleFile> {
     let mut out = vec![];
     for folder in directories() {
         match folder {
-            None => out.extend(bundled()),
+            None => out.extend(shipped()),
             Some(dir) if dir.is_dir() => {
                 for path in json_paths(&dir) {
                     out.push(RuleFile { path: path.to_string_lossy().into_owned(), text: read_text(&path) });
@@ -645,19 +674,26 @@ pub fn files() -> Vec<RuleFile> {
     out
 }
 
+/// `signature`'s entries for the files of one folder.
+fn stat_rules(folder: &std::path::Path, out: &mut Vec<(String, u128, u64)>) {
+    for path in json_paths(folder) {
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        let ns = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+        out.push((path.to_string_lossy().into_owned(), ns, meta.len()));
+    }
+}
+
 /// What the rule files are now (path, modification time in ns, size): `loaded` reads them again when it changes.
 pub fn signature() -> Vec<(String, u128, u64)> {
     let mut out = vec![];
     for folder in directories() {
         match folder {
-            None => out.extend(BUNDLED.iter().map(|(n, t)| (format!("{BUILTIN_PREFIX}{n}"), 0, t.len() as u64))),
-            Some(dir) if dir.is_dir() => {
-                for path in json_paths(&dir) {
-                    let Ok(meta) = std::fs::metadata(&path) else { continue };
-                    let ns = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
-                    out.push((path.to_string_lossy().into_owned(), ns, meta.len()));
-                }
-            }
+            None => match (shipped_folder(), LOOSE_RULES) {
+                (Some(folder), _) => stat_rules(&folder, &mut out),
+                (None, Some(folder)) => stat_rules(std::path::Path::new(folder), &mut out),
+                (None, None) => out.extend(BUNDLED.iter().map(|(n, t)| (format!("{BUILTIN_PREFIX}{n}"), 0, t.len() as u64))),
+            },
+            Some(dir) if dir.is_dir() => stat_rules(&dir, &mut out),
             Some(_) => {}
         }
     }

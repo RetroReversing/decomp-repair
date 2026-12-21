@@ -147,7 +147,10 @@ pub fn declaration_ends(part: &View) -> Vec<usize> {
     ends
 }
 
-/// `positioned_variants(source, name, frame_delta)`.
+/// `positioned_variants(source, name, frame_delta)`: the frame's growth as unused words, one word or all of them, at each
+/// place in the declarations. A function that declares nothing gets them as its only locals (Rust only: the Python made no
+/// child there): a 45-instruction N64 snapshot copy (IDO 7.1 `-g3 -O1 -mips1`) whose C was exact but for a frame 32 bytes
+/// smaller than the target's, 7 -> 0.
 pub fn positioned_variants(source: &[char], name: &[char], frame_delta: isize) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     if !(4..=32).contains(&frame_delta) || frame_delta % 4 != 0 {
@@ -158,9 +161,6 @@ pub fn positioned_variants(source: &[char], name: &[char], frame_delta: isize) -
         return vec![];
     }
     let ends = declaration_ends(&part);
-    if ends.is_empty() {
-        return vec![];
-    }
     let mut gaps = ends.clone();
     if !gaps.contains(&(part.opening + 1)) {
         gaps.push(part.opening + 1);
@@ -254,5 +254,35 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "frame_padding_repairs.positioned_variants" => Some(pairs(positioned_variants(&text(a[0]), &text(a[1]), int(a[2])))),
         "frame_padding_repairs.forwarded_variants" => Some("ni".into()),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn positioned(source: &str, delta: isize) -> Vec<String> {
+        positioned_variants(&cs(source), &cs("f"), delta).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_function_without_locals_gets_the_whole_growth_as_its_only_ones() {
+        let source = "s32 f(void *p, s32 q) {\n    if (g(p, q) != 0) {\n        return 1;\n    }\n    return 0;\n}\n";
+        let found = positioned(source, 32);
+        assert_eq!(found.len(), 2, "{found:#?}");
+        let words: String = (0..8).map(|i| format!("\n    s32 __repair_unused_frame_{i};")).collect();
+        assert!(found[1].starts_with(&format!("s32 f(void *p, s32 q) {{{words}\n    if (g(p, q) != 0)")), "{}", found[1]);
+        // No growth, or one no small set of words explains: nothing.
+        assert!(positioned(source, 0).is_empty() && positioned(source, 36).is_empty() && positioned(source, 6).is_empty());
+        // A child is not padded again.
+        assert!(positioned(&found[1], 32).is_empty());
+    }
+
+    #[test]
+    fn declared_locals_keep_their_places() {
+        let found = positioned("void f(void) {\n    s32 a;\n    g(&a);\n}\n", 4);
+        assert_eq!(found.len(), 2, "{found:#?}");
+        assert!(found[0].contains("s32 a;\n    s32 __repair_unused_frame_0;"), "{}", found[0]);
+        assert!(found[1].contains("{\n    s32 __repair_unused_frame_0;\n    s32 a;"), "{}", found[1]);
     }
 }

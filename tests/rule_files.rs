@@ -13,7 +13,7 @@ const PLUS_ONE: &str = r#"{"schema": 1, "id": "plus_one", "families": ["plus_one
   "children": {"all": "plus_one"}}"#;
 const SOURCE: &str = "void f(void)\n{\n    i = i + 1;\n}\n";
 
-/// The one test that reads DECOMP_REPAIR_RULES: environment variables are shared by every test thread.
+/// Held by the tests that set DECOMP_REPAIR_RULES or DECOMP_REPAIR_SHIPPED_RULES: environment variables are shared by every test thread.
 static ENV: Mutex<()> = Mutex::new(());
 
 fn file(path: &str, text: &str) -> RuleFile {
@@ -212,6 +212,34 @@ fn a_folder_on_disk_is_read_in_file_order_and_listed_beside_the_shipped_rules() 
     assert_eq!(rf::check_file(&one.join("nothing.json")).len(), 1);
     let _ = std::fs::remove_dir_all(&one);
     let _ = std::fs::remove_dir_all(&two);
+}
+
+#[test]
+fn a_named_folder_stands_in_for_the_compiled_in_rules() {
+    // a release that changes only rules/ is installed by pointing the library already built at the new folder
+    let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
+    let release = temp_folder("shipped");
+    let mine = temp_folder("mine");
+    let changed = PLUS_ONE.replace("\"id\": \"plus_one\"", "\"id\": \"abs_idiom\"");
+    std::fs::write(release.join("abs_idiom.json"), &changed).unwrap(); // a shipped rule rewritten by the release
+    std::fs::write(release.join("plus_one.json"), PLUS_ONE).unwrap(); // and one it adds
+    std::fs::write(mine.join("plus_one.json"), PLUS_ONE).unwrap();
+    std::env::set_var(rf::ENVIRONMENT, &mine);
+    std::env::set_var(rf::SHIPPED_ENVIRONMENT, &release);
+    let loaded = rf::load();
+    assert_eq!(loaded.rules.iter().map(|r| r.path.as_str()).collect::<Vec<_>>(), ["builtin:rules/abs_idiom.json", "builtin:rules/plus_one.json"]);
+    assert_eq!(loaded.get("abs_idiom").unwrap().families, ["plus_one"]); // the folder's, not the compiled-in one
+    assert!(loaded.skipped[0].1.contains("already used by builtin:rules/plus_one.json")); // a user's file still can't shadow it
+    std::fs::remove_file(release.join("plus_one.json")).unwrap();
+    assert!(!rf::load().get("plus_one").unwrap().path.starts_with(rf::BUILTIN_PREFIX)); // a changed folder is read again
+    // an empty or missing folder leaves the compiled-in rules
+    std::fs::remove_file(release.join("abs_idiom.json")).unwrap();
+    assert_eq!(rf::shipped(), rf::bundled());
+    let _ = std::fs::remove_dir_all(&release);
+    assert_eq!(rf::shipped(), rf::bundled());
+    std::env::remove_var(rf::SHIPPED_ENVIRONMENT);
+    std::env::remove_var(rf::ENVIRONMENT);
+    let _ = std::fs::remove_dir_all(&mine);
 }
 
 #[test]
