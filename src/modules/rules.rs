@@ -92,13 +92,47 @@ pub fn asm_has(asm: &[char], wanted: &[AsmItem]) -> bool {
 }
 
 /// A `where` guard: `group_equals_any` (`others` = the groups compared with), `group_differs` (`others` = the groups it
-/// must differ from, every one: "the two operands are not the same variable") or `declared_type`.
+/// must differ from, every one), `declared_type`, or `asm_matches` (`asm` = the pattern, `group` and `others` empty).
 #[derive(Clone, Debug)]
 pub struct Guard {
     pub equals_any: bool,
     pub differs: bool,
     pub group: String,
     pub others: Vec<String>,
+    pub asm: Option<String>,
+}
+
+/// The `{group}` slots of an `asm_matches` pattern. A name starts with a letter, so a count (`a{2}`) is never one.
+const ASM_SLOT: &str = r"\{([A-Za-z_]\w*)\}";
+
+/// The names an `asm_matches` pattern takes from its site.
+pub fn asm_slots(pattern: &[char]) -> Vec<String> {
+    finditer(&re(ASM_SLOT), pattern, 0, pattern.len()).iter().map(|m| pattern[m[2].unwrap()..m[3].unwrap()].iter().collect()).collect()
+}
+
+/// An `asm_matches` pattern with each `{group}` replaced by `value(group)`, taken literally.
+pub fn fill_asm_slots(pattern: &[char], value: impl Fn(&str) -> Text) -> Text {
+    let (mut out, mut at): (Text, usize) = (vec![], 0);
+    for m in finditer(&re(ASM_SLOT), pattern, 0, pattern.len()) {
+        out.extend_from_slice(&pattern[at..m[0].unwrap()]);
+        let name: String = pattern[m[2].unwrap()..m[3].unwrap()].iter().collect();
+        out.extend(escape(&value(&name)));
+        at = m[1].unwrap();
+    }
+    out.extend_from_slice(&pattern[at..]);
+    out
+}
+
+/// The target's assembly as `asm_matches` reads it: one instruction or label a line, without splat's `/* offset address
+/// word */` prefix and with single spaces, so a pattern need not know how the listing was laid out.
+pub fn asm_code(asm: &[char]) -> Text {
+    let text: String = asm.iter().collect();
+    let lines: Vec<String> = text
+        .lines()
+        .map(|l| l.rsplit("*/").next().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|l| !l.is_empty())
+        .collect();
+    cs(&lines.join("\n"))
 }
 
 #[derive(Clone, Debug)]
@@ -152,6 +186,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     }
     let top = find(source, name)?.0;
     let top = source[..top.min(source.len())].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+    let asks_asm = rule.sites.iter().any(|s| s.guards.iter().any(|g| g.asm.is_some()));
+    let code = if asks_asm { asm_code(asm) } else { vec![] };
     let template_re = re(r"\{(\w+)(?::(strip))?\}");
     let (mut found, mut taken): (Vec<Edit>, Vec<(usize, usize)>) = (vec![], vec![]);
     for (pattern, site) in &compiled {
@@ -161,6 +197,12 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 continue;
             }
             let holds = site.guards.iter().all(|g| {
+                if let Some(wanted) = &g.asm {
+                    let filled = fill_asm_slots(&cs(wanted), |n| {
+                        strip(group_text(&part.clean, &hit, &pattern.names, n).unwrap_or(&[])).to_vec()
+                    });
+                    return Regex::new(&filled, MULTILINE).is_ok_and(|p| p.search(&code, 0).is_some());
+                }
                 let value = strip(group_text(&part.clean, &hit, &pattern.names, &g.group).unwrap_or(&[]));
                 if g.equals_any {
                     g.others.iter().any(|o| strip(group_text(&part.clean, &hit, &pattern.names, o).unwrap_or(&[])) == value)
@@ -258,7 +300,13 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                         .into_iter()
                         .map(|g| {
                             let p = items(g);
+                            let kind: String = text(p[0]).iter().collect();
+                            if kind == "asm_matches" {
+                                let asm = Some(text(p[1]).iter().collect());
+                                return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm };
+                            }
                             Guard {
+                                asm: None,
                                 equals_any: text(p[0]).iter().collect::<String>() == "group_equals_any",
                                 differs: text(p[0]).iter().collect::<String>() == "group_differs",
                                 group: text(p[1]).iter().collect(),

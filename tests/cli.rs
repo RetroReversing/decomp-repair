@@ -37,7 +37,7 @@ fn answers_one_json_line_per_input() {
 #[test]
 fn list_and_version() {
     let (out, ok) = run(&["list"], "");
-    assert!(ok && out.lines().any(|l| l == "add_assign_operand_order"));
+    assert!(ok && out.lines().any(|l| l == "adjacent_byte_load_swap"));
     let (out, ok) = run(&["--version"], "");
     assert!(ok && out.starts_with("decomprepair "));
 }

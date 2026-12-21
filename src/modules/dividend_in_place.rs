@@ -1,5 +1,12 @@
 //! dividend_in_place.py: a quotient or remainder taken in the variable that holds its dividend. `None` where Python
 //! raises (`int(offset, 0)` of a literal with leading zeros, or a huge one).
+//!
+//! Added since: a dividend that is a conversion, `x = (s32) f % 60;`, written `x = (s32) f; x %= 60;`. The rest of the
+//! module wants a sum in parentheses and refuses a cast before it, so it never read this. Case: a 266-instruction N64
+//! statistics printer (SN GCC 2.7.2 build 0006, `-G0 -mips3 -O2`), 105 -> 0. It takes two remainders in a row,
+//! `m = (s32) (t * K) % 60; s = (s32) u % 60;`, and the target converts the first straight into the saved register that
+//! ends up holding its remainder (`mfc1 $s0; mult $s0, $a3; ...; subu $s0, $s0, $v0`), where the quotient got that register
+//! here. All 21 rows are registers. Each remainder is a child of its own: the other one in place scores 2525, both 2450.
 use super::integer_repair_support::{edit, locals_for, view, View, IDENT, NUMBER};
 use super::pattern_repairs::{finditer, group, re, rstrip};
 use super::wave3_m_util::{fullmatch, strip};
@@ -107,6 +114,68 @@ fn indent(source: &[char], at: usize) -> Text {
     if strip(line).is_empty() { line.to_vec() } else { vec![] }
 }
 
+/// One operand with nothing beside it: names, calls, subscripts, members and parenthesised groups, with unary operators
+/// only in front. After a group an operator could be either (`(a) - b`, `(T) -b`), so it is refused.
+fn operand(text: &[char]) -> bool {
+    let (mut depth, mut seen, mut at) = (0i64, false, 0);
+    while at < text.len() {
+        let c = text[at];
+        if c == '(' || c == '[' {
+            depth += 1;
+            seen = true;
+        } else if c == ')' || c == ']' {
+            depth -= 1;
+        } else if depth == 0 && c == '-' && text.get(at + 1) == Some(&'>') {
+            at += 1;
+        } else if depth == 0 && c.is_ascii_punctuation() && c != '_' && c != '.' {
+            if seen || !"*&-~".contains(c) {
+                return false;
+            }
+        } else if !py_isspace(c) {
+            seen = true;
+        }
+        at += 1;
+    }
+    seen && depth == 0
+}
+
+/// `x = (T) f % K;` as `x = (T) f; x %= K;`, for a local as wide and as signed as `T`: one child per statement.
+fn converted(source: &[char], part: &View, stmts: &[(usize, usize)]) -> Vec<(String, Text)> {
+    let signed = |ty: &[char]| -> Option<bool> {
+        if full(r"s32|(?:signed\s+)?int|signed", ty).is_some() {
+            Some(true)
+        } else {
+            full(r"u32|unsigned(?:\s+int)?", ty).map(|_| false)
+        }
+    };
+    let locals: Vec<(Text, bool)> =
+        locals_for(part).iter().filter_map(|d| Some((d.name(part).to_vec(), signed(strip(d.type_(part)))?))).collect();
+    let shape = re(&format!(r"({IDENT})\s*=\s*\(\s*([a-z][\w\s]*?)\s*\)\s*([^;=]+?)\s*([%/])\s*({NUMBER})\s*;"));
+    let mut out = vec![];
+    for &(first, end) in stmts {
+        let statement = &part.clean[first..end];
+        let Some(hit) = shape.match_at(statement, 0) else { continue };
+        let (name, kind) = (group(statement, &hit, 1), signed(group(statement, &hit, 2)));
+        if hit[1] != Some(statement.len())
+            || kind.is_none()
+            || !locals.iter().any(|(local, sign)| local == name && Some(*sign) == kind)
+            || !operand(group(statement, &hit, 3))
+        {
+            continue;
+        }
+        let pad = indent(source, first);
+        let gap = if pad.is_empty() { " ".to_string() } else { format!("\n{}", st(&pad)) };
+        // the dividend from the source itself: a comment inside it stays
+        let dividend = st(&source[first..first + hit[7].unwrap()]);
+        let (name, op, k) = (st(name), st(group(statement, &hit, 4)), st(group(statement, &hit, 5)));
+        out.push((FAMILY.to_string(), edit(source, &[(first, end, cs(&format!("{dividend};{gap}{name} {op}= {k};")))])));
+        if out.len() == LIMIT {
+            break;
+        }
+    }
+    out
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(part) = view(source, name) else { return Some(vec![]) };
@@ -206,6 +275,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         }
     }
     out.truncate(LIMIT);
+    out.extend(converted(source, &part, &stmts));
     Some(out)
 }
 
@@ -217,5 +287,53 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".into(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = "void show(f32 t, f32 u) {\n    s32 m;\n    s32 s;\n\n    m = (s32) (t * 0.5f) % 60;\n    s = (s32) u % 60;\n    print(m, s);\n}\n";
+
+    fn children(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("show")).unwrap().into_iter().map(|(_, child)| st(&child)).collect()
+    }
+
+    #[test]
+    fn a_converted_dividend_is_divided_in_its_own_variable() {
+        let first = SOURCE.replace("0.5f) % 60;", "0.5f);\n    m %= 60;");
+        let second = SOURCE.replace("u % 60;", "u;\n    s %= 60;");
+        assert_eq!(children(SOURCE), vec![first.clone(), second]);
+        // the other statement is still offered, and nothing is left after it
+        let both = children(&first);
+        assert_eq!(both, vec![first.replace("u % 60;", "u;\n    s %= 60;")]);
+        assert!(children(&both[0]).is_empty());
+    }
+
+    #[test]
+    fn quotients_members_and_unsigned_locals() {
+        let source = "void show(Rec *r) {\n    u32 n;\n\n    if (r) { n = (u32) r->t[2].v / 3600; }\n    print(n);\n}\n";
+        assert_eq!(children(source), vec![source.replace("v / 3600;", "v; n /= 3600;")]);
+    }
+
+    #[test]
+    fn only_one_operand_of_the_locals_own_type() {
+        for (from, to) in [
+            ("s = (s32) u % 60", "s = (s32) u * 2 % 60"),   // (u * 2) % 60 is the product's remainder
+            ("s = (s32) u % 60", "s = (s32) u % 60 + 1"),   // not the whole value
+            ("s = (s32) u % 60", "s = (u32) u % 60"),       // signedness decides the remainder
+            ("s = (s32) u % 60", "s = (s16) u % 60"),
+            ("s = (s32) u % 60", "gS = (s32) u % 60"),      // no local
+            ("s = (s32) u % 60", "s = (s32) (m) - u % 60"), // an operator after a group
+            ("    s32 s;", "    s16 s;"),
+        ] {
+            let source = SOURCE.replace(from, to);
+            assert_ne!(source, SOURCE);
+            assert_eq!(children(&source).len(), 1, "{to}");
+        }
+        // a branch's lone statement cannot become two
+        let lone = SOURCE.replace("    s = (s32)", "    if (m) s = (s32)").replace("    m = (s32)", "    if (u) m = (s32)");
+        assert!(children(&lone).is_empty());
     }
 }
