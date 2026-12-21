@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "frame_pair_inline_setter",
+  "families": [
+    "frame_pair_inline_setter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "nor",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u16 sp10;[ \\t]*\\n[ \\t]*u16 sp12;",
+      "replace": "{lead}HalfPair spPair;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = M2C_FIELD\\((?P<o>@IDENT@), u16 \\*, (?P<x>0x[0-9A-F]+)\\) \\+ M2C_FIELD\\((?P=o), u16 \\*, (?P<d>0x[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=o), u16 \\*, (?P=x)\\) = (?P=t);[ \\t]*\\n[ \\t]*sp10 = (?P=t);[ \\t]*\\n[ \\t]*sp12 = M2C_FIELD\\((?P=o), u16 \\*, (?P<y>0x[0-9A-F]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, {x}\\((?P<b>\\$\\w+)\\)\\nlhu \\$\\w+, {d}\\((?P=b)\\)\\nlhu \\$\\w+, {y}\\((?P=b)\\)\\naddu "
+        }
+      ],
+      "replace": "{lead}half_pair_set(&M2C_FIELD({o}, HalfPair *, {x}), M2C_FIELD({o}, HalfPair *, {x}).x + M2C_FIELD({o}, s16 *, {d}), M2C_FIELD({o}, HalfPair *, {x}).y + 0);\n{lead}half_pair_set(&spPair, M2C_FIELD({o}, HalfPair *, {x}).x, M2C_FIELD({o}, HalfPair *, {x}).y);\n{lead}{t} = spPair.x;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)sp10 = (?P<k>-?(?:0x[0-9A-F]+|[0-9]+)) - (?P<t>@IDENT@);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P<o>@IDENT@), u16 \\*, (?P<d>0x[0-9A-F]+)\\) = \\(u16\\) \\(~M2C_FIELD\\((?P=o), u16 \\*, (?P=d)\\) \\+ 1\\);",
+      "replace": "{lead}{\n{lead}    s16 step = M2C_FIELD({o}, s16 *, {d});\n{lead}    spPair.x = {k} - (s16) {t};\n{lead}    M2C_FIELD({o}, s16 *, {d}) = half_negated(step);\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>-?(?:0x[0-9A-F]+|[0-9]+));[ \\t]*\\n[ \\t]*if \\(\\(\\(s16\\) (?P<t>@IDENT@) < (?P<a>-?(?:0x[0-9A-F]+|[0-9]+))\\) \\|\\| \\((?P=v) = (?P<k2>-?(?:0x[0-9A-F]+|[0-9]+)), \\(\\(\\(s16\\) (?P=t) < (?P<c>-?(?:0x[0-9A-F]+|[0-9]+))\\) == 0\\)\\)\\) \\{\\s*sp10 = (?P=v) - (?P=t);\\s*M2C_FIELD\\((?P<o>@IDENT@), u16 \\*, (?P<d>0x[0-9A-F]+)\\) = \\(u16\\) \\(~M2C_FIELD\\((?P=o), u16 \\*, (?P=d)\\) \\+ 1\\);\\s*\\}",
+      "replace": "{lead}if ((s16) {t} < {a}) {\n{lead}    {\n{lead}        s16 step = M2C_FIELD({o}, s16 *, {d});\n{lead}        spPair.x = {k} - (s16) {t};\n{lead}        M2C_FIELD({o}, s16 *, {d}) = half_negated(step);\n{lead}    }\n{lead}} else if ((s16) {t} >= {c}) {\n{lead}    {\n{lead}        s16 step = M2C_FIELD({o}, s16 *, {d});\n{lead}        spPair.x = {k2} - (s16) {t};\n{lead}        M2C_FIELD({o}, s16 *, {d}) = half_negated(step);\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<o>@IDENT@), u16 \\*, (?P<x>0x[0-9A-F]+)\\) = sp10;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=o), u16 \\*, 0x[0-9A-F]+\\) = sp12;",
+      "replace": "{lead}half_pair_set(&M2C_FIELD({o}, HalfPair *, {x}), spPair.x, spPair.y);"
+    },
+    {
+      "match": "\\bsp10\\b",
+      "replace": "spPair.x"
+    },
+    {
+      "match": "\\bsp12\\b",
+      "replace": "spPair.y"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bHalfPair\\b",
+    "text": "typedef struct {\n    s16 x;\n    s16 y;\n} HalfPair;\nstatic inline void half_pair_set(HalfPair *pair, s16 x, s16 y) {\n    pair->x = x;\n    pair->y = y;\n}\nstatic inline s16 half_negated(s16 value) {\n    return ~value + 1;\n}\n"
+  },
+  "children": {
+    "all": "frame_pair_inline_setter"
+  }
+}
