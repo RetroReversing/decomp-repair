@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "unaligned_word_copy",
+  "description": "m2c's unaligned word (`d = M2C_UNALIGNED32(s);`, from lwl/lwr and swl/swr) written as the copy of a four-byte struct of chars, `*(M2C_UNALIGNED_WORD *)&(d) = *(M2C_UNALIGNED_WORD *)&(s);`. m2c's macro has no definition, so a draft that keeps it calls a function of that name where the game moves a word between unaligned places. In 48 such drafts of four N64 games built with KMC GCC 2.7.2 the copy brought the compiled code from 56% to 76% of the target's instructions in order (median) and was the closest of four spellings in 47; a packed struct with one word scored the same, and this one needs no attribute, so IDO compiles it too. The loads into stack words that m2c invents for a struct copied through the stack are copies as well: the game has no such locals.",
+  "families": [
+    "unaligned_word_copy",
+    "unaligned_word_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 660,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;=\\n{}]+?)\\s*=\\s*M2C_UNALIGNED32\\((?P<arg>[^();\\n]*(?:\\([^();\\n]*(?:\\([^();\\n]*(?:\\([^();\\n]*\\)[^();\\n]*)?\\)[^();\\n]*)?\\)[^();\\n]*)?)\\)\\s*;",
+      "replace": "{lead}*(M2C_UNALIGNED_WORD *)&({lhs:strip}) = *(M2C_UNALIGNED_WORD *)&({arg:strip});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}\\s*M2C_UNALIGNED_WORD\\s*;",
+    "text": "typedef struct { char b[4]; } M2C_UNALIGNED_WORD;\n"
+  },
+  "children": {
+    "all": "unaligned_word_copy",
+    "each": {
+      "family": "unaligned_word_copy_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

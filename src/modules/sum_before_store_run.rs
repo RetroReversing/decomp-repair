@@ -35,6 +35,11 @@ fn split_sum(text: &[char]) -> Option<(Text, Text)> {
     let (mut depth, mut cut): (i64, Option<usize>) = (0, None);
     for (at, &c) in inner.iter().enumerate() {
         depth += "([".contains(c) as i64 - ")]".contains(c) as i64;
+        if depth < 0 {
+            // `(f32) (A + B)`: the first `(` closes before the last `)`, so these are not one pair of parentheses
+            // around a sum (the candidate read `temp_sum = f32) (A + B;`).
+            return None;
+        }
         if depth == 0 && inner[at..].starts_with(&[' ', '+', ' ']) && cut.is_none() {
             cut = Some(at);
         } else if depth == 0 && "-*/<>?:|&".contains(c) && at > 0 && inner[at - 1] == ' ' {
@@ -168,5 +173,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "sum_before_store_run.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cast_before_the_sum_is_not_its_parentheses() {
+        // `(f32) (A + B)` lost its first and last character: `temp_sum = f32) (A + B;`
+        assert_eq!(split_sum(&cs("(f32) (M2C_FIELD(a, f32 *, 4) + M2C_FIELD(b, f32 *, 4))")), None);
+        assert_eq!(split_sum(&cs("(x + y)")), Some((cs("x"), cs("y"))));
+        let source = cs("void f(void *a, void *b, void *r) {\n    M2C_FIELD(r, f32 *, 0) = (f32) (M2C_FIELD(a, f32 *, 0) + M2C_FIELD(b, f32 *, 0));\n    M2C_FIELD(r, f32 *, 4) = (f32) (M2C_FIELD(a, f32 *, 4) + M2C_FIELD(b, f32 *, 4));\n    M2C_FIELD(r, f32 *, 8) = (f32) (M2C_FIELD(a, f32 *, 8) + M2C_FIELD(b, f32 *, 8));\n}\n");
+        assert!(variants(&source, &cs("f")).is_empty());
     }
 }

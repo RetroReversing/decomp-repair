@@ -31,6 +31,13 @@ fn to_string(slice: &[char]) -> String {
     slice.iter().collect()
 }
 
+/// Whether the `*var` at `found` is the one in the declaration `char *var;` itself. Every candidate of the two char
+/// table families rewrote it (`char *(s16 *)var;`), so none of 16,135 measured trials compiled.
+fn declares(found: &[Option<usize>], declaration: &[Option<usize>]) -> bool {
+    let at = found[0].unwrap();
+    declaration[0].unwrap() <= at && at < declaration[1].unwrap()
+}
+
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -76,6 +83,9 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
             let use_re = re(&format!(r"\*\s*\b{}\b", var));
             let mut edits = vec![];
             for um in finditer(&use_re, clean, part.opening, part.end) {
+                if declares(&um, &dm) {
+                    continue;
+                }
                 edits.push((um[0].unwrap(), um[1].unwrap(), cs(&format!("*(s16 *){var}"))));
             }
             if !edits.is_empty() {
@@ -93,6 +103,9 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
             let mut ptr_edits = vec![];
             let mut word_edits = vec![];
             for um in finditer(&use_re, clean, part.opening, part.end) {
+                if declares(&um, &dm) {
+                    continue;
+                }
                 ptr_edits.push((um[0].unwrap(), um[1].unwrap(), cs(&format!("*(char **){var}"))));
                 word_edits.push((um[0].unwrap(), um[1].unwrap(), cs(&format!("*(s32 *){var}"))));
             }
@@ -141,5 +154,17 @@ mod tests {
         let asm = cs("lh $v0, %lo(D_8011B8C8)($at)\n");
         let res = variants(&src, &cs("func"), &asm);
         assert!(res.iter().any(|(f, t)| to_string(f) == FAM_LH && to_string(t).contains("*(s16 *)temp")));
+    }
+
+    #[test]
+    fn leaves_the_declaration_alone() {
+        let src = cs("void func(s16 arg0) {\n    char *temp;\n    s32 x;\n    temp = D_8011B8C8 + (arg0 * 2);\n    x = *temp * 0x14;\n}\n");
+        let res = variants(&src, &cs("func"), &cs("lh $v0, 0($a0)\nlw $v1, 4($a0)\n"));
+        assert_eq!(res.len(), 3);
+        for (family, text) in &res {
+            let text = to_string(text);
+            assert!(text.contains("    char *temp;\n"), "{}: {text}", to_string(family));
+            assert!(text.contains("x = *(") && text.contains("temp * 0x14;"), "{text}");
+        }
     }
 }
