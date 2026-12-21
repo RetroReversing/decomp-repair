@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "scaled_int_staged_in_float_local",
+  "description": "An integer scaled by a float constant and converted back, `x = (s32) ((f32) g * K);`, worked out in place in the float local the function sets later: `f = (f32) g; f *= K; x = (s32) f;`. The target converts, multiplies and truncates in that local's own call-saved register (`cvt.s.w $f20,$f20; mul.s $f20,$f20,$f0; trunc.w.s $f0,$f20`); an expression takes a scratch register. Taken only where the local is not mentioned before the statement, its next mention sets it, and no loop, goto or switch comes before that. One N64 function (SN GCC 2.7.2 build 0006): 745 -> 400 from the m2c draft, 350 -> 0 as the last step.",
+  "families": [
+    "scaled_int_staged_in_float_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*(?:f32|float)[ \\t]+(?P<f>@IDENT@)[ \\t]*;)(?P<a>(?:(?!\\b(?P=f)\\b|\\b(?:for|goto|switch)\\b|\\bwhile\\b(?! \\(0\\))(?!\\(0\\)))[\\s\\S])*?)(?<=[;{}]\\n)(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<c>\\([su]\\d+\\)[ \\t]*|\\([su]\\d+\\)[ \\t]*\\([su]\\d+\\)[ \\t]*|)\\([ \\t]*\\((?:f32|float)\\)[ \\t]*(?P<g>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>-?[0-9.]+f|@IDENT@)[ \\t]*\\)[ \\t]*;(?P<z>(?:(?!\\b(?P=f)\\b|\\b(?:for|goto|switch)\\b|\\bwhile\\b(?! \\(0\\))(?!\\(0\\)))[\\s\\S])*?\\b(?P=f)[ \\t]*=(?!=)(?![^;]*\\b(?P=f)\\b))",
+      "where": [
+        {
+          "asm_matches": "^cvt\\.s\\.w (?P<r>\\$f(?:s\\d+|2\\d|3\\d)), (?P=r)\\nmul\\.s (?P=r), (?P=r), \\$\\w+\\n(?:nop\\n)?trunc\\.w\\.s "
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "x",
+              "g",
+              "k"
+            ]
+          }
+        }
+      ],
+      "replace": "{d}{a}{lead}{f} = (f32) {g};\n{lead}{f} *= {k};\n{lead}{x} = {c}{f};{z}"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*(?:f32|float)[ \\t]+(?P<f>@IDENT@)[ \\t]*;)(?P<a>(?:(?!\\b(?P=f)\\b|\\b(?:for|goto|switch)\\b|\\bwhile\\b(?! \\(0\\))(?!\\(0\\)))[\\s\\S])*?)(?<=[;{}]\\n)(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\((?:f32|float)\\)[ \\t]*(?P<g>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>-?[0-9.]+f|@IDENT@)[ \\t]*;(?P<z>(?:(?!\\b(?P=f)\\b|\\b(?:for|goto|switch)\\b|\\bwhile\\b(?! \\(0\\))(?!\\(0\\)))[\\s\\S])*?\\b(?P=f)[ \\t]*=(?!=)(?![^;]*\\b(?P=f)\\b))",
+      "where": [
+        {
+          "asm_matches": "^cvt\\.s\\.w (?P<r>\\$f(?:s\\d+|2\\d|3\\d)), (?P=r)\\nmul\\.s (?P=r), (?P=r), \\$\\w+\\n(?:nop\\n)?trunc\\.w\\.s "
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "x",
+              "g",
+              "k"
+            ]
+          }
+        }
+      ],
+      "replace": "{d}{a}{lead}{f} = (f32) {g};\n{lead}{f} *= {k};\n{lead}{x} = {f};{z}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "scaled_int_staged_in_float_local",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

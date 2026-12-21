@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "id": "pointer_table_subscript",
+  "description": "An entry of a global pointer table read through a cast sum, m2c's `**(s32 *)((i * 8) + &T)` (which does not compile: one `*` too many for the cast) or `*(s32 **)((i * 8) + (s8 *) &T)`, written as a subscript: `((s32 **) &T)[i * 2]`. GCC 2.7.2 marks a load as part of an aggregate for a subscript and not for a cast sum, so only the subscripted load is free of a store to a scalar global and the scheduler may take it above one. One N64 display-list function (SN GCC 2.7.2 build 0006): 180 -> 0 as the last step.",
+  "families": [
+    "pointer_table_subscript",
+    "pointer_table_subscript_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\*[ \\t]*\\((?P<ty>@IDENT@)[ \\t]*\\*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?P<i>(?:\\([su](?:8|16|32)\\)[ \\t]*)?@IDENT@)[ \\t]*\\*[ \\t]*(?:0x)?8[ \\t]*\\)[ \\t]*\\+[ \\t]*(?:\\((?:s8|u8|char)[ \\t]*\\*\\)[ \\t]*)?&[ \\t]*(?P<sym>@IDENT@)\\b[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), (?P=r), (?P=b)$"
+        }
+      ],
+      "replace": "*(({ty} **) &{sym})[{i} * 2]"
+    },
+    {
+      "match": "\\*[ \\t]*\\*[ \\t]*\\((?P<ty>@IDENT@)[ \\t]*\\*\\)[ \\t]*\\([ \\t]*(?:\\((?:s8|u8|char)[ \\t]*\\*\\)[ \\t]*)?&[ \\t]*(?P<sym>@IDENT@)\\b[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>(?:\\([su](?:8|16|32)\\)[ \\t]*)?@IDENT@)[ \\t]*\\*[ \\t]*(?:0x)?8[ \\t]*\\)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), (?P=r), (?P=b)$"
+        }
+      ],
+      "replace": "*(({ty} **) &{sym})[{i} * 2]"
+    },
+    {
+      "match": "\\*[ \\t]*\\*[ \\t]*\\((?P<ty>@IDENT@)[ \\t]*\\*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?P<i>(?:\\([su](?:8|16|32)\\)[ \\t]*)?@IDENT@)[ \\t]*\\*[ \\t]*(?:0x)?4[ \\t]*\\)[ \\t]*\\+[ \\t]*(?:\\((?:s8|u8|char)[ \\t]*\\*\\)[ \\t]*)?&[ \\t]*(?P<sym>@IDENT@)\\b[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), (?P=r), (?P=b)$"
+        }
+      ],
+      "replace": "*(({ty} **) &{sym})[{i}]"
+    },
+    {
+      "match": "\\*[ \\t]*\\*[ \\t]*\\((?P<ty>@IDENT@)[ \\t]*\\*\\)[ \\t]*\\([ \\t]*(?:\\((?:s8|u8|char)[ \\t]*\\*\\)[ \\t]*)?&[ \\t]*(?P<sym>@IDENT@)\\b[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>(?:\\([su](?:8|16|32)\\)[ \\t]*)?@IDENT@)[ \\t]*\\*[ \\t]*(?:0x)?4[ \\t]*\\)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), (?P=r), (?P=b)$"
+        }
+      ],
+      "replace": "*(({ty} **) &{sym})[{i}]"
+    },
+    {
+      "match": "\\*[ \\t]*\\((?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*\\*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?P<i>(?:\\([su](?:8|16|32)\\)[ \\t]*)?@IDENT@)[ \\t]*\\*[ \\t]*(?:0x)?8[ \\t]*\\)[ \\t]*\\+[ \\t]*(?:\\((?:s8|u8|char)[ \\t]*\\*\\)[ \\t]*)?&[ \\t]*(?P<sym>@IDENT@)\\b[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), (?P=r), (?P=b)$"
+        }
+      ],
+      "replace": "(({ty} **) &{sym})[{i} * 2]"
+    },
+    {
+      "match": "\\*[ \\t]*\\((?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*\\*\\)[ \\t]*\\([ \\t]*(?:\\((?:s8|u8|char)[ \\t]*\\*\\)[ \\t]*)?&[ \\t]*(?P<sym>@IDENT@)\\b[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>(?:\\([su](?:8|16|32)\\)[ \\t]*)?@IDENT@)[ \\t]*\\*[ \\t]*(?:0x)?8[ \\t]*\\)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), (?P=r), (?P=b)$"
+        }
+      ],
+      "replace": "(({ty} **) &{sym})[{i} * 2]"
+    },
+    {
+      "match": "\\*[ \\t]*\\((?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*\\*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?P<i>(?:\\([su](?:8|16|32)\\)[ \\t]*)?@IDENT@)[ \\t]*\\*[ \\t]*(?:0x)?4[ \\t]*\\)[ \\t]*\\+[ \\t]*(?:\\((?:s8|u8|char)[ \\t]*\\*\\)[ \\t]*)?&[ \\t]*(?P<sym>@IDENT@)\\b[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), (?P=r), (?P=b)$"
+        }
+      ],
+      "replace": "(({ty} **) &{sym})[{i}]"
+    },
+    {
+      "match": "\\*[ \\t]*\\((?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*\\*\\)[ \\t]*\\([ \\t]*(?:\\((?:s8|u8|char)[ \\t]*\\*\\)[ \\t]*)?&[ \\t]*(?P<sym>@IDENT@)\\b[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>(?:\\([su](?:8|16|32)\\)[ \\t]*)?@IDENT@)[ \\t]*\\*[ \\t]*(?:0x)?4[ \\t]*\\)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), (?P=r), (?P=b)$"
+        }
+      ],
+      "replace": "(({ty} **) &{sym})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "pointer_table_subscript",
+    "each": {
+      "family": "pointer_table_subscript_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
