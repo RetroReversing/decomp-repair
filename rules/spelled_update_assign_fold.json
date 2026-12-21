@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "spelled_update_assign_fold",
+  "description": "A value m2c built in two statements with the update spelled out, `x = E; x = x * e;`, written as the one assignment the game had: `x = (E) * e;`. `split_assign_compound_fold` folds only the compound form (`x = E; x *= e;`) and `self_assign_to_compound` makes that form without changing the code, so a greedy chain never takes the neutral first step. With the split, KMC GCC 2.7.2 computes `E` straight into `x`'s register; folded, the sum goes to a scratch first (`add.s $f2, $f4, $f20; mul.s $f20, $f2, $f0`). Case: an N64 racing game's steering smoothing (127 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), `out = (x + cur) * 0.5f` in the else arm of a dead-zone clamp, 10 -> 0 after the clamp's result locals were merged. Only `+ - * & | ^ <<` fold (the same low bits whatever the width of `x`, as in split_assign_compound_fold), and only when `e` does not read `x`.",
+  "families": [
+    "spelled_update_assign_fold",
+    "spelled_update_assign_fold_one"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=(?!=)\\s*(?P<rhs>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=x)\\s*=(?!=)\\s*(?P=x)\\s*(?P<op><<|[-+*&|^])\\s*(?P<e>(?:(?!\\b(?P=x)\\b)[^;{}\\n])+?)\\s*;",
+      "replace": "{lead}{x} = ({rhs:strip}) {op} {e:strip};"
+    }
+  ],
+  "children": {
+    "all": "spelled_update_assign_fold",
+    "each": {
+      "family": "spelled_update_assign_fold_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
