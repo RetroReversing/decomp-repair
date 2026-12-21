@@ -8,6 +8,7 @@ use super::csource::{blank, strip as pystrip};
 use super::escape;
 use super::identical_arm_collapse_repairs;
 use super::integer_repair_support::{edit, view, IDENT};
+use super::local_read_fence;
 use super::loop_invariant_key_copy;
 use super::pattern_repairs::{close, close_paren, finditer, group, re, re_m, rstrip, slice, span, Edit};
 use super::phase_storage_split_repairs;
@@ -1344,7 +1345,9 @@ pub fn plain(source: &[char], name: &[char], header: &[char]) -> Option<Option<T
 }
 
 fn plain_uncached(source: &[char], name: &[char], header: &[char]) -> Option<Option<Text>> {
-    let text = unfence(source, name).unwrap_or_else(|| source.to_vec());
+    // (first the scratch copies local_read_fence writes: unfenced they stay a block with a pointer of its own)
+    let text = local_read_fence::opened(source, name).unwrap_or_else(|| source.to_vec());
+    let text = unfence(&text, name).unwrap_or(text);
     let stripped = strip(&text, name, header)?;
     let text = stripped.unwrap_or(text);
     Some(if text != source { Some(text) } else { None })
@@ -1370,5 +1373,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, x)| tuple(&[fs(&t(f)), fs(x)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_writes_out_a_fenced_scratch_copy() {
+        let source = |middle: &str| t(&format!("void f(Blk *p, u32 k) {{\n    p->start += k;\n    {middle}\n    p->end += k;\n}}\n"));
+        let fenced = source("{ Blk *__fence_p; do { __fence_p = p; } while (0); __fence_p->size -= k; }");
+        assert_eq!(plain(&fenced, &t("f"), &[]).unwrap().map(|x| s(&x)), Some(s(&source("p->size -= k;"))));
+        assert_eq!(plain(&source("p->size -= k;"), &t("f"), &[]), Some(None));
     }
 }
