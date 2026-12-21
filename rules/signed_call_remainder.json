@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "signed_call_remainder",
+  "description": "A signed remainder of a call's result whose matched prototype returns u32 (a random-number routine): m2c keeps the unsigned type, so `f() % 100` compiles to multu where the target has mult, and `f() % 8` stays spelled as its sign-bias block, `v = f(); t = v; if ((s32) t < 0) { v = t + 7; } X = (t - (((s32) v >> 3) * 8)) + 2;`. Both are `(s32) f() % K`. The target's code decides: mult of $v0 after the call, or the sra/sll/subu run of that power of two. remainder_in_place needs the dividend reused for the result and does not see an expression around the block. A 411-instruction N64 player-select screen (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2): 880 -> 0 together, 80 with the constant remainder alone, 800 with the power of two alone.",
+  "families": [
+    "signed_call_remainder",
+    "signed_call_remainder_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\([^;{}()]*\\))\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=v)\\s*;\\s*if\\s*\\(\\s*(?:\\(s32\\)\\s*)?(?P=t)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=t)\\s*\\+\\s*7\\s*;\\s*\\}\\s*(?P<head>[^;{}]*?)\\(\\s*(?P=t)\\s*-\\s*\\(\\s*\\(\\s*(?:\\(s32\\)\\s*)?(?P=v)\\s*>>\\s*3\\s*\\)\\s*\\*\\s*8\\s*\\)\\s*\\)(?P<tail>[^;{}]*;)(?![^\\0]*\\b(?:(?P=v)|(?P=t))\\b)",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]+(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?\\nsra \\$\\w+, \\$\\w+, (?:0x)?3\\nsll \\$\\w+, \\$\\w+, (?:0x)?3\\nsubu "
+        }
+      ],
+      "replace": "{lead}{head}((s32) {call} % 8){tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\([^;{}()]*\\))\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=v)\\s*;\\s*if\\s*\\(\\s*(?:\\(s32\\)\\s*)?(?P=t)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=t)\\s*\\+\\s*3\\s*;\\s*\\}\\s*(?P<head>[^;{}]*?)\\(\\s*(?P=t)\\s*-\\s*\\(\\s*\\(\\s*(?:\\(s32\\)\\s*)?(?P=v)\\s*>>\\s*2\\s*\\)\\s*\\*\\s*4\\s*\\)\\s*\\)(?P<tail>[^;{}]*;)(?![^\\0]*\\b(?:(?P=v)|(?P=t))\\b)",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]+(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?\\nsra \\$\\w+, \\$\\w+, (?:0x)?2\\nsll \\$\\w+, \\$\\w+, (?:0x)?2\\nsubu "
+        }
+      ],
+      "replace": "{lead}{head}((s32) {call} % 4){tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\([^;{}()]*\\))\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=v)\\s*;\\s*if\\s*\\(\\s*(?:\\(s32\\)\\s*)?(?P=t)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=t)\\s*\\+\\s*(?:15|0xF)\\s*;\\s*\\}\\s*(?P<head>[^;{}]*?)\\(\\s*(?P=t)\\s*-\\s*\\(\\s*\\(\\s*(?:\\(s32\\)\\s*)?(?P=v)\\s*>>\\s*4\\s*\\)\\s*\\*\\s*(?:16|0x10)\\s*\\)\\s*\\)(?P<tail>[^;{}]*;)(?![^\\0]*\\b(?:(?P=v)|(?P=t))\\b)",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]+(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?\\nsra \\$\\w+, \\$\\w+, (?:0x)?4\\nsll \\$\\w+, \\$\\w+, (?:0x)?4\\nsubu "
+        }
+      ],
+      "replace": "{lead}{head}((s32) {call} % 16){tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\([^;{}()]*\\))\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=v)\\s*;\\s*if\\s*\\(\\s*(?:\\(s32\\)\\s*)?(?P=t)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=t)\\s*\\+\\s*(?:31|0x1F)\\s*;\\s*\\}\\s*(?P<head>[^;{}]*?)\\(\\s*(?P=t)\\s*-\\s*\\(\\s*\\(\\s*(?:\\(s32\\)\\s*)?(?P=v)\\s*>>\\s*5\\s*\\)\\s*\\*\\s*(?:32|0x20)\\s*\\)\\s*\\)(?P<tail>[^;{}]*;)(?![^\\0]*\\b(?:(?P=v)|(?P=t))\\b)",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]+(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?\\nsra \\$\\w+, \\$\\w+, (?:0x)?5\\nsll \\$\\w+, \\$\\w+, (?:0x)?5\\nsubu "
+        }
+      ],
+      "replace": "{lead}{head}((s32) {call} % 32){tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\([^;{}()]*\\))\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=v)\\s*;\\s*if\\s*\\(\\s*(?:\\(s32\\)\\s*)?(?P=t)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=t)\\s*\\+\\s*(?:63|0x3F)\\s*;\\s*\\}\\s*(?P<head>[^;{}]*?)\\(\\s*(?P=t)\\s*-\\s*\\(\\s*\\(\\s*(?:\\(s32\\)\\s*)?(?P=v)\\s*>>\\s*6\\s*\\)\\s*\\*\\s*(?:64|0x40)\\s*\\)\\s*\\)(?P<tail>[^;{}]*;)(?![^\\0]*\\b(?:(?P=v)|(?P=t))\\b)",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]+(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?\\nsra \\$\\w+, \\$\\w+, (?:0x)?6\\nsll \\$\\w+, \\$\\w+, (?:0x)?6\\nsubu "
+        }
+      ],
+      "replace": "{lead}{head}((s32) {call} % 64){tail}"
+    },
+    {
+      "match": "(?<![\\w)] )(?<![\\w)])(?P<call>@IDENT@\\([^;{}()]*\\)) % (?P<k>(?:0x)?[0-9A-Fa-f]+)\\b",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]+(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?\\nmult \\$v0, "
+        }
+      ],
+      "replace": "(s32) {call} % {k}"
+    }
+  ],
+  "children": {
+    "all": "signed_call_remainder",
+    "each": {
+      "family": "signed_call_remainder_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
