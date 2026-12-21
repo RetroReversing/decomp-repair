@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "column_offset_base_index",
+  "description": "A grid cell read as one flat index, `p->grid[row * p->w + col]`, written as the column's pointer indexed by the row offset, `(p->grid + col)[row * p->w]`. GCC 2.7.2 then adds the column (scaled) to the base before it multiplies the row, as the target does (`sll col, 3; addu base; mflo; sll; addu`), where the flat form sums the index first and keeps the sum live across the multiply. Case: an N64 puzzle game's board scans, 8-byte cells (SN GCC 2.7.2 build 0006, -G0 -mips3 -mgp32 -mfp32 -O2): a 140-instruction scan 625 -> 0 alone, and the same edit in every cell access of four more functions with that board.",
+  "families": [
+    "column_offset_base_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "mflo"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<base>@IDENT@->@IDENT@)\\[\\s*(?P<row>@IDENT@\\s*\\*\\s*@IDENT@->@IDENT@)\\s*\\+\\s*(?P<col>@IDENT@)\\s*\\]",
+      "where": [
+        {
+          "declared_type": {
+            "group": "col",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({base} + {col})[{row:strip}]"
+    }
+  ],
+  "children": {
+    "all": "column_offset_base_index",
+    "each": {
+      "family": "column_offset_base_index",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
