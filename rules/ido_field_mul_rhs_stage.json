@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "ido_field_mul_rhs_stage",
+  "description": "Stage the parenthesized right-hand expression of a struct-field product (`dst = base->field * (rhs);`) into `dst` before multiplying (`dst = rhs; dst = base->field * dst;`). Under IDO 7.1 (`cfe`) -O2, Sethi-Ullman tree evaluation evaluates the heavier right-hand expression before loading `base->field`, rotating the float temporary ring (`$f6`/`$f8`/`$f10`) and flipping `mul.s` operand order. Staging `rhs` into `dst` first keeps `base->field` as the left `mul.s` operand and restores the target's float register allocation (aero-fighters-assaul `drawSlotOverlayMode0`, 140 -> 10 under ido-7.1 -O2 -mips2).",
+  "families": [
+    "ido_field_mul_rhs_stage",
+    "ido_field_mul_rhs_stage_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)->(?P<field>@IDENT@)[ \\t]*\\*[ \\t]*\\((?P<rhs>[^;\\n{}]+)\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "base"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = {rhs:strip};\n{lead}{dst} = {base}->{field} * {dst};"
+    }
+  ],
+  "children": {
+    "all": "ido_field_mul_rhs_stage",
+    "each": {
+      "family": "ido_field_mul_rhs_stage_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
