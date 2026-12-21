@@ -460,10 +460,12 @@ fn the_judges_rows_order_the_pool_as_the_python_orders_it() {
         }
         families
     };
-    for rows in [register_cycle_rows(), scheduling_rows()] {
+    // The scheduling rows prefer no family that stands later in this source's pool: the one they moved up was
+    // `shared_branch_locals`, whose candidate here was not C (#3830). Only the register rows still reorder it.
+    for (rows, reorders) in [(register_cycle_rows(), true), (scheduling_rows(), false)] {
         let ranked = search::generate_ranked(&cfg, SOURCE, &HashSet::new(), Some(&rows));
         assert_eq!(ranked.iter().map(|p| &p.1).collect::<HashSet<_>>(), plain.iter().map(|p| &p.1).collect::<HashSet<_>>(), "the same candidates, in another order");
-        assert_ne!(ranked, plain, "{rows:?} must change the order");
+        assert!(!reorders || ranked != plain, "{rows:?} must change the order");
         // the families come in the order `order` gives them (the round robin keeps the first appearance)
         let expected = search_rows::order(&first_appearance(&plain), &rows, None);
         assert_eq!(first_appearance(&ranked), expected);
