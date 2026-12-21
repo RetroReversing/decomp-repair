@@ -83,6 +83,59 @@ fn drop_declaration(line: &str, v: &str) -> String {
     format!("{ind}{} {};\n", &t[..sp], rest.join(", "))
 }
 
+/// Does a loop around `at` also hold one of the positions `refs`? Then a value `y` read there is read again on the next pass,
+/// after whatever the loop sets in between, and writing a later local's call result into `y` would clobber it.
+fn loop_around_reads(b: &[char], at: usize, refs: &[usize]) -> bool {
+    let mut open: Vec<(usize, bool)> = vec![];
+    for i in 0..at {
+        match b[i] {
+            '{' => {
+                let head: String = b[..i].iter().collect();
+                let head = head.trim_end();
+                let is_loop = head.ends_with("do")
+                    || (head.ends_with(')') && {
+                        let mut depth = 0i32;
+                        let mut start = None;
+                        for (k, c) in head.char_indices().rev() {
+                            match c {
+                                ')' => depth += 1,
+                                '(' => {
+                                    depth -= 1;
+                                    if depth == 0 {
+                                        start = Some(k);
+                                        break;
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        start.is_some_and(|k| {
+                            let w = head[..k].trim_end();
+                            w.ends_with("for") || w.ends_with("while")
+                        })
+                    });
+                open.push((i, is_loop));
+            }
+            '}' => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    open.iter().filter(|(_, l)| *l).any(|&(o, _)| {
+        let mut depth = 0i32;
+        let close = (o..b.len()).find(|&i| {
+            match b[i] {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        });
+        close.is_some_and(|c| refs.iter().any(|&r| r > o && r < c))
+    })
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some((s, e)) = find(source, name) else { return vec![] };
     let body: String = source[s..e].iter().collect();
@@ -101,6 +154,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
             let Some(&y0) = refs[yi].first() else { continue };
             if y0 >= x0 || refs[yi].iter().any(|&p| p > x0) || assigned_call(&chars, y0, y).as_deref() != Some(callee.as_str()) {
+                continue;
+            }
+            if loop_around_reads(&chars, x0, &refs[yi]) {
                 continue;
             }
             let mut t2: Vec<char> = chars.clone();
@@ -164,5 +220,15 @@ mod tests {
     fn needs_the_same_callee() {
         let src = SRC.replace("b = sqrtf(y)", "b = cosf(y)");
         assert!(all(&src).is_empty());
+    }
+
+    #[test]
+    fn a_value_read_in_the_loop_that_sets_the_later_result_is_not_overwritten() {
+        // `h(y)` reads the value set before the loop on every pass: `x = g(2)` written into `y` would clobber it
+        let src = "void f(void) {\n    f32 y;\n    f32 x;\n    s32 i;\n    y = g(1);\n    i = 0;\n    do {\n        h(y);\n        x = g(2);\n        k(x);\n        i += 1;\n    } while (i < 4);\n}\n";
+        assert!(all(src).is_empty(), "{:#?}", all(src));
+        // the earlier local used only before a later loop is still reused
+        let ok = "void f(void) {\n    f32 y;\n    f32 x;\n    s32 i;\n    y = g(1);\n    h(y);\n    i = 0;\n    do {\n        x = g(2);\n        k(x);\n        i += 1;\n    } while (i < 4);\n}\n";
+        assert!(!all(ok).is_empty());
     }
 }

@@ -15,7 +15,7 @@ fn esc(t: &[char]) -> String { escape(t).iter().collect() }
 fn step(text: &[char], name: &[char]) -> Vec<(usize, usize)> {
     let n = esc(name);
     let p = format!(r"(?<![\w.>])(?:{n}\s*\+=\s*1|{n}\s*=\s*{n}\s*\+\s*1|{n}\s*\+\+|\+\+\s*{n})\s*;[ \t]*\n?");
-    re(&p).find_all(text).iter().map(|m| span(m, 0)).collect()
+    re(&p).find_all(text).iter().filter(|m| !super::pointer_walk_to_index::follows_pointer_cast(text, m[0].unwrap())).map(|m| span(m, 0)).collect()
 }
 
 /// `variants(source, name)`. `None`: `own_loop_statements` would raise in Python.
