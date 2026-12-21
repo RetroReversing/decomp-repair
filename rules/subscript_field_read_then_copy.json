@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "subscript_field_read_then_copy",
+  "description": "`i = p->f; v = T[i];` becomes `v = T[p->f]; i = p->f;`: the field is read for the subscript first and copied to the local after. Under SN GCC 2.7.2 (sn-n64-272-0006 -O2) the two forms load the field once each way, but the target's order keeps the table value and the copy in the registers the target uses, with an extra move of the copy. Case: an N64 puzzle game, several draw functions that pass both the table entry and the index on (455 -> 0, 2167 -> 0).",
+  "families": [
+    "subscript_field_read_then_copy",
+    "subscript_field_read_then_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<idx>@IDENT@)\\s*=\\s*(?P<src>@IDENT@\\s*->\\s*@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<val>@IDENT@)\\s*=\\s*(?P<base>@IDENT@\\s*->\\s*@IDENT@|@IDENT@)\\s*\\[\\s*(?P=idx)\\s*\\]\\s*;",
+      "replace": "{lead}{val} = {base:strip}[{src}];\n{lead}{idx} = {src};"
+    }
+  ],
+  "children": {
+    "all": "subscript_field_read_then_copy",
+    "each": {
+      "family": "subscript_field_read_then_copy_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
