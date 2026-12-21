@@ -23,6 +23,24 @@ fn contains(t: &[char], sub: &[char]) -> bool {
 
 type Edit = (usize, usize, Text);
 
+/// Does `seg` close a block it did not open?
+fn leaves_block(seg: &[char]) -> bool {
+    let mut depth = 0i64;
+    for &c in seg {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(span) = find(source, name) else { return vec![] };
     let clean = blank(source);
@@ -95,6 +113,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let start = de + m[0].unwrap();
             let end = if i + 1 < defs.len() { de + defs[i + 1][0].unwrap() } else { body.len() };
             let seg = &body[start..end];
+            // a segment that runs out of the block its definition is in reaches reads that another definition (the other
+            // arm of an `if`, an earlier set) also reaches: renaming them leaves that value unread
+            if leaves_block(seg) {
+                continue;
+            }
             if rx(&[&cs(r"\b(?:for|while|goto|switch)\b")], 0).search(seg, 0).is_some() {
                 continue;
             }
@@ -180,3 +203,28 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 }
 #[allow(dead_code)]
 fn _r(_: &Regex) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn splits(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).into_iter().filter(|(f, _)| *f == cs("split_scalar_lifetime")).map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_definition_in_one_arm_does_not_rename_a_read_in_the_other() {
+        let src = "f32 f(f32 a, f32 b, s32 c) {\n    f32 s;\n    s = a;\n    if (c) {\n        s = 0.0f;\n        b = a;\n    } else {\n        b = s * 2.0f;\n        s = b;\n    }\n    return b + s;\n}\n";
+        for v in splits(src) {
+            // no child may read the fresh name where nothing sets it
+            assert!(!(v.contains("__repair_s_1 = 0.0f") && v.contains("b = __repair_s_1 * 2.0f")), "{v}");
+        }
+    }
+
+    #[test]
+    fn a_definition_and_its_reads_in_straight_line_are_still_split() {
+        let src = "f32 f(f32 a, f32 b) {\n    f32 s;\n    s = a;\n    b = s * 2.0f;\n    s = b;\n    b = s + a;\n    s = a * 3.0f;\n    return b + s;\n}\n";
+        let got = splits(src);
+        assert!(got.iter().any(|v| v.contains("__repair_s_1 = b;") && v.contains("b = __repair_s_1 + a;")), "{got:#?}");
+    }
+}
