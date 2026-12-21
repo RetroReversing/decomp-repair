@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "frame_pair_position_copy",
+  "description": "A sprite's x set from its object (`s = o + 4; s->x = o->px;`) through a position pair on the stack, `at.x = o->px; at.y = s->y; s->x = at.x;`: m2c drops the pair because nothing reads its y, and the draft is one frame slot and two `sh ...($sp)` short.",
+  "families": [
+    "frame_pair_position_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<q>@IDENT@) \\+ (?P<k>(?:0x)?[0-9A-Fa-f]+);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p), u16 \\*, (?P<d>(?:0x)?[0-9A-Fa-f]+)\\) = \\(u16\\) M2C_FIELD\\((?P=q), u16 \\*, (?P<s>(?:0x)?[0-9A-Fa-f]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<x>\\$\\w+), {s}\\(\\$\\w+\\)$[\\s\\S]{0,120}?^sh (?P=x), 0x10\\(\\$sp\\)$[\\s\\S]{0,120}?^sh \\$\\w+, 0x12\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{p} = {q} + {k};\n{lead}{\n{lead}    struct { u16 x, y; } at;\n{lead}    at.x = M2C_FIELD({q}, u16 *, {s});\n{lead}    at.y = M2C_FIELD({q}, u16 *, {k} + {d} + 2);\n{lead}    M2C_FIELD({p}, u16 *, {d}) = at.x;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "frame_pair_position_copy"
+  }
+}

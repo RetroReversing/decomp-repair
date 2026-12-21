@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "table_offset_term_local",
+  "description": "A table entry plus a term in the loop counter (`t = T[k] + (i * K - C); p[i]->x = t;`) stored through a pointer read from an array, with the pointer and then the counter's term in locals of their own: GCC's loop pass then steps the term as a register of its own, started at `-C`, after the pointers.",
+  "families": [
+    "table_offset_term_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<entry>@IDENT@\\[[^;{}=]*\\]) \\+ \\((?P<term>(?:\\(-(?:0x)?[0-9A-Fa-f]+\\)|-(?:0x)?[0-9A-Fa-f]+) \\+ (?P<i>@IDENT@) \\* (?:0x)?[0-9A-Fa-f]+|(?P<j>@IDENT@) \\* (?:0x)?[0-9A-Fa-f]+ - (?:0x)?[0-9A-Fa-f]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P<p>M2C_FIELD\\([^;{}=]*\\)), (?P<ty>[su]16 \\*), (?P<off>(?:0x)?[0-9A-Fa-f]+)\\) = (?P=t);(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    void *target = {p};\n{lead}    s32 term = {term};\n{lead}    M2C_FIELD(target, {ty}, {off}) = {entry} + term;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "table_offset_term_local"
+  }
+}

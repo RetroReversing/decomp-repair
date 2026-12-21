@@ -19,7 +19,7 @@
   ],
   "sites": [
     {
-      "match": "\\(s16\\) (?P<read>M2C_FIELD\\(@IDENT@, s32 \\*, (?P<k>0x[0-9A-F]+)\\))",
+      "match": "\\(s16\\) (?P<read>M2C_FIELD\\((?:@IDENT@|\\([^(){};]*\\)), s32 \\*, (?P<k>0x[0-9A-F]+)\\))",
       "where": [
         {
           "asm_matches": "^lh \\$\\w+, {k}\\(\\$\\w+\\)$"
