@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "equal_global_table_index",
+  "description": "Inside `if (T[i][j].m == G) {`, another table indexed by that same member, `U[T[i][j].m]`, written with the global the test proved equal: `U[G]`. GCC 2.7.2's cse gives both one register (the member's, `lw $a3; bne $a3,$v1; ... sll $v0,$a3,2`) while the member named twice is loaded again after any store in between, and a local for it moves the global's load behind the member's. A mission-title lookup of an N64 menu (99 instructions, sn-n64-272-0006 -G0 -mips3 -O2): member read again 175, a local 220, the global 0. Only up to the first use, with no finished call and no write of the global, the table or its indexes before it.",
+  "families": [
+    "equal_global_table_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<c>(?P<x>(?P<t>@IDENT@)(?P<s>\\[(?P<i>@IDENT@)\\])?(?P<r>\\[(?P<j>@IDENT@)\\])?(?:\\.|->)(?P<m>@IDENT@))\\s*==\\s*(?P<g>@IDENT@))(?P<a>\\s*\\)\\s*\\{(?:(?!\\) ?;|\\b(?P=g)\\b|\\b(?P=t)\\b|\\+\\+|--|[-+*/%&|^<>]=|\\b(?P=i) ?=|\\b(?P=j) ?=)[^{}])*?\\[)\\s*(?P=x)\\s*\\]",
+      "replace": "if ({c}{a}{g}]"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<c>(?P<g>@IDENT@)\\s*==\\s*(?P<x>(?P<t>@IDENT@)(?P<s>\\[(?P<i>@IDENT@)\\])?(?P<r>\\[(?P<j>@IDENT@)\\])?(?:\\.|->)(?P<m>@IDENT@)))(?P<a>\\s*\\)\\s*\\{(?:(?!\\) ?;|\\b(?P=g)\\b|\\b(?P=t)\\b|\\+\\+|--|[-+*/%&|^<>]=|\\b(?P=i) ?=|\\b(?P=j) ?=)[^{}])*?\\[)\\s*(?P=x)\\s*\\]",
+      "replace": "if ({c}{a}{g}]"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "equal_global_table_index",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

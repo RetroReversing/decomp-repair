@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "join_guard_into_else_arm",
+  "description": "An `if (G) { f(); }` written after an if/else, moved into the else arm: `} else { X; } if (G) { f(); }` becomes `} else { X; if (G) { f(); } }`. m2c puts the guard at the join because GCC cross-jumps the arms' equal tails, but then every arm tests it. Taken only where the target has an unconditional jump to the label right after that call, so some arm passes the guard. Case: an N64 frame-setup routine (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 300 -> 0 as the last step.",
+  "families": [
+    "join_guard_into_else_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<body>[^{}]*;[ \\t]*\\n)(?P=lead)\\}[ \\t]*\\n(?P<guard>(?P=lead)if[ \\t]*\\([^{};]*\\)[ \\t]*\\{\\s*(?P<callee>@IDENT@)\\s*\\([^{};]*\\)\\s*;\\s*\\}[ \\t]*\\n)(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^j (?P<l>\\.?\\w+)\\n[\\s\\S]*?^jal {callee}\\n[^\\n]+\\n(?P=l):"
+        }
+      ],
+      "replace": "{lead}} else {\n{body}{guard}{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "join_guard_into_else_arm"
+  }
+}

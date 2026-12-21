@@ -82,6 +82,57 @@ fn replace_all(t: &[char], from: &[char], to: &[char]) -> Text {
     out
 }
 
+/// Every place the clean `text` writes the variable `n`: an assignment (its declaration's initialiser too), a compound one,
+/// `++`/`--` on either side, `(n) = ...`. A cast in front (`(s8 *) n += 2`) is one too.
+fn writes(text: &[char], n: &[char]) -> Vec<usize> {
+    let n = esc(n);
+    let set = r"(?:\+\+|--|(?:<<|>>|[-+*/%&|^])?=(?!=))";
+    let r = re(&format!(r"(?<![\w.>]){n}\s*{set}|(?:\+\+|--)\s*\(*\s*{n}\b|(?<![\w*\s])\s*\(\s*{n}\s*\)\s*{set}"));
+    r.find_all(text).iter().map(|m| m[0].unwrap()).collect()
+}
+
+/// Whether the clean `text` may take the address of `n` itself (`&n[1]` is an element's). `a & n` reads the same and is
+/// refused with it.
+fn address_taken(text: &[char], n: &[char]) -> bool {
+    re(&format!(r"(?<!&)&\s*\(*\s*{}\b(?!\s*(?:\[|->))", esc(n))).search(text, 0).is_some()
+}
+
+fn mentions(text: &[char], n: &[char]) -> Vec<usize> {
+    re(&format!(r"(?<![\w.])(?<!->){}\b", esc(n))).find_all(text).iter().map(|m| m[0].unwrap()).collect()
+}
+
+/// Where the code that can run between `from` and a use at `last` ends in the clean `text`: past `last`, to the end of the
+/// blocks around it that opened after `from` (a loop runs its later statements before the use's next pass; a do-while's
+/// condition too), and to the last `goto` back to a label in between.
+fn reach(text: &[char], from: usize, last: usize) -> usize {
+    let (mut depth, mut least) = (0i64, 0i64);
+    for &c in &text[from..last] {
+        depth += (c == '{') as i64 - (c == '}') as i64;
+        least = least.min(depth);
+    }
+    let mut end = last;
+    while end < text.len() && depth > least {
+        depth += (text[end] == '{') as i64 - (text[end] == '}') as i64;
+        end += 1;
+    }
+    if re(r"\s*while\b").match_at(&text[end..], 0).is_some() {
+        end = text[end..].iter().position(|&c| c == ';').map_or(text.len(), |p| end + p);
+    }
+    for label in re_m(&format!(r"^[ \t]*({IDENT})\s*:(?!:)")).find_all(&text[from..end]) {
+        let to = esc(group(&text[from..end], &label, 1));
+        if let Some(jump) = re(&format!(r"\bgoto\s+{to}\s*;")).find_all(text).last() {
+            end = end.max(jump[1].unwrap());
+        }
+    }
+    end
+}
+
+/// Whether `n` keeps its value from `from` to every use up to `last`.
+fn steady(text: &[char], n: &[char], from: usize, last: usize) -> bool {
+    let end = reach(text, from, last);
+    writes(&text[from..end], n).is_empty()
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(sp) = find(source, name) else { return Some(vec![]) };
@@ -92,12 +143,31 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     };
     let Some(end) = close(&clean, opening, '{', '}') else { return Some(vec![]) };
     let body: Text = slice(source, opening, end).to_vec();
+    let code: Text = slice(&clean, opening, end).to_vec();
     let mut result: Vec<(String, Text)> = vec![];
     let scale_re = re_m(&format!(r"^[ \t]*({IDENT})\s*=\s*({IDENT})\s*\*\s*({NUMBER})\s*;[ \t]*\n"));
     for scale in scale_re.find_all(&body) {
         let (temp, index) = (group(&body, &scale, 1).to_vec(), group(&body, &scale, 2).to_vec());
         let size = int_auto(group(&body, &scale, 3)).ok()?;
         if size < 2 {
+            continue;
+        }
+        // Writing `index * size` where the local is read is only the same program when this is the local's one definition
+        // and it reaches every read with the index unchanged. An offset stepped in a loop (`off = i * S; do { .. off += K; }`)
+        // became the first record on every pass, and the wrong program scored better than the right one.
+        let (at, past) = (scale[0].unwrap(), scale[1].unwrap());
+        let uses = mentions(&code, &temp);
+        let defined = writes(&code, &temp);
+        let own = mentions(slice(&code, at, past), &temp).first().map(|p| at + p);
+        if defined.len() != 1 || Some(defined[0]) != own || address_taken(&code, &temp) || index == temp {
+            continue;
+        }
+        let declared_at = re_m(&format!(r"^[ \t]*(?:{IDENT}\s+)+(?:[*\s]*{IDENT}\s*,)*[*\s]*{}\s*[;,]", esc(&temp))).find_all(&code).len();
+        if uses.iter().filter(|&&u| u < at).count() > declared_at {
+            continue;
+        }
+        let last = uses.last().copied().unwrap_or(past).max(past);
+        if !steady(&code, &index, past, last) {
             continue;
         }
         let t = esc(&temp);
@@ -129,6 +199,16 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         pointers.sort_by_key(|x| x.0);
         for (astart, aend, p, pbase, kind) in pointers.into_iter().rev() {
             let pe = esc(&p);
+            // The same for the pointer made from it: its uses move to where the pointer is read, so nothing may set it before
+            // (another arm's value) or change the index or the base in between.
+            let now = blank(&text);
+            let assigned = astart + mentions(&now[astart..], &p).first().copied().unwrap_or(0);
+            let early = mentions(&now[..assigned], &p).len();
+            let declared = re_m(&format!(r"^[ \t]*(?:unsigned\s+|signed\s+)?{IDENT}\s*\*\s*{pe}\s*;")).find_all(&now[..assigned]).len();
+            let last = aend + mentions(&now[aend..], &p).last().copied().unwrap_or(0);
+            if early > declared || address_taken(&now, &p) || !steady(&now, &index, aend, last) || !steady(&now, &pbase, aend, last) {
+                continue;
+            }
             let mut rest: Text = slice(&text, aend, text.len()).to_vec();
             let r1 = re(&format!(r"M2C_FIELD\(\s*{pe}\s*,\s*({IDENT})\s*\*\s*,\s*({NUMBER})\s*\)"));
             rest = sub_try(&r1, &rest, |tx, m| Ok(row(group(tx, m, 1), &pbase, &index, size, int_auto(group(tx, m, 2))?)))?;
@@ -314,5 +394,59 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "row_subscript_repairs.address_variants" => Some(out(address_variants(&text(a[0]), &text(a[1])))),
         "row_subscript_repairs.staged_variants" => Some(out(staged_variants(&text(a[0]), &text(a[1])))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rows(body: &str) -> Vec<String> {
+        let head = "extern u8 T[];\nextern s32 gRow;\nvoid f(s32 row, s16 v) {\n    s32 off;\n    s32 i;\n    s16 *p;\n\n";
+        let source = cs(&format!("{head}{body}}}\n"));
+        variants(&source, &cs("f")).unwrap().into_iter().filter(|(f, _)| f == FAMILY).map(|(_, t)| st(&t)).collect()
+    }
+
+    const READ: &str = "    M2C_FIELD((off + T), s16 *, 8) = v;\n";
+
+    #[test]
+    fn an_offset_with_one_definition_becomes_the_row() {
+        let got = rows(&format!("    off = row * 0xC0;\n{READ}"));
+        assert_eq!(got.len(), 1);
+        assert!(got[0].contains("((s16 (*)[0x60]) T)[row][0x4] = v;"), "{}", got[0]);
+        assert!(!got[0].contains("off"), "{}", got[0]);
+        // in a loop that steps something else, and in one that computes it again on each pass
+        assert_eq!(rows(&format!("    off = row * 0xC0;\n    i = 0;\n    do {{\n    {READ}        i += 1;\n    }} while (i < 4);\n")).len(), 1);
+        assert_eq!(rows(&format!("    i = 0;\n    do {{\n    off = i * 0xC0;\n    {READ}        i += 1;\n    }} while (i < 4);\n")).len(), 1);
+        // a pointer made from it
+        assert_eq!(rows("    off = row * 0xC0;\n    p = off + T;\n    p[1] = v;\n").len(), 1);
+    }
+
+    #[test]
+    fn an_offset_that_changes_anywhere_is_left_alone() {
+        // the case: every pass of the loop stored record 0
+        for step in ["off += 0x10;", "off = off + 0x10;", "off -= 0x10;", "off <<= 1;", "off |= 1;", "off++;", "++off;", "--off;", "off--;", "(s32) off += 2;", "(off) += 2;", "g(&off);", "g(& (off));"] {
+            let body = format!("    off = row * 0xC0;\n    do {{\n    {READ}        {step}\n    }} while (v < 0xC);\n");
+            assert_eq!(rows(&body), Vec::<String>::new(), "{step}");
+        }
+        // a comparison is not a write
+        assert_eq!(rows(&format!("    off = row * 0xC0;\n{READ}    if (off == 4) {{\n        g();\n    }}\n")).len(), 1);
+        // another definition in an arm, and a read before the definition that a loop brings back
+        assert!(rows(&format!("    off = row * 0xC0;\n    if (v) {{\n        off = 4;\n    }}\n{READ}")).is_empty());
+        assert!(rows(&format!("    do {{\n{READ}        off = row * 0xC0;\n{READ}    }} while (v);\n")).is_empty());
+    }
+
+    #[test]
+    fn an_index_or_base_that_changes_before_the_read_is_left_alone() {
+        assert!(rows(&format!("    off = row * 0xC0;\n    row += 1;\n{READ}")).is_empty());
+        assert!(rows(&format!("    off = row * 0xC0;\n    do {{\n{READ}        row++;\n    }} while (row < 4);\n")).is_empty());
+        assert!(rows(&format!("    off = row * 0xC0;\n    do {{\n{READ}    }} while (++row < 4);\n")).is_empty());
+        assert!(rows(&format!("    off = row * 0xC0;\nloop_1:\n{READ}    row += 1;\n    if (row < 4) {{\n        goto loop_1;\n    }}\n")).is_empty());
+        // changed after the last read, outside any loop
+        assert_eq!(rows(&format!("    off = row * 0xC0;\n{READ}    row += 1;\n")).len(), 1);
+        // a pointer another arm sets, and one read after the index moved on
+        let set = rows("    off = row * 0xC0;\n    p = q;\n    if (v) {\n    p = off + T;\n    }\n    p[1] = v;\n");
+        assert!(set.is_empty(), "{set:?}");
+        assert!(rows("    off = row * 0xC0;\n    p = off + T;\n    row += 1;\n    p[1] = v;\n").is_empty());
     }
 }
