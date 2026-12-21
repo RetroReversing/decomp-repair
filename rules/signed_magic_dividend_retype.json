@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "signed_magic_dividend_retype",
+  "description": "An unsigned local divided by a constant retyped s32 when the target multiplies with mult (the signed magic number), where GCC divides an unsigned value with multu.",
+  "families": [
+    "signed_magic_dividend_retype"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    },
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u32|unsigned int) (?P<v>@IDENT@)(?P<mid>;[\\s\\S]*?\\b(?P=v)\\b(?:\\s*&\\s*0x[0-9A-Fa-f]+)?\\)?\\s*[/%]\\s*(?:0x[0-9A-Fa-f]+|[0-9]+))\\b",
+      "replace": "{lead}s32 {v}{mid}"
+    }
+  ],
+  "children": {
+    "all": "signed_magic_dividend_retype"
+  }
+}
