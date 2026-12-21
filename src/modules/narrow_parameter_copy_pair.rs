@@ -39,11 +39,11 @@ const LIMIT: usize = 6;
 
 type Text = Vec<char>;
 
-fn st(t: &[char]) -> String {
+pub(super) fn st(t: &[char]) -> String {
     t.iter().collect()
 }
 
-fn is_word(kind: &str) -> bool {
+pub(super) fn is_word(kind: &str) -> bool {
     matches!(kind, "s32" | "u32" | "int" | "signed int" | "unsigned int" | "unsigned" | "signed")
 }
 
@@ -74,7 +74,7 @@ pub fn copied_twice(asm: &[char]) -> Vec<usize> {
 }
 
 /// Every mention of `name` in the body (declarations included; the caller skips those).
-fn mentions(part: &View, name: &str) -> Vec<(usize, usize)> {
+pub(super) fn mentions(part: &View, name: &str) -> Vec<(usize, usize)> {
     let word = re(&format!(r"(?<![\w.>]){}\b", st(&escape(&cs(name)))));
     word.find_all(slice(&part.clean, 0, part.end))
         .into_iter()
@@ -84,14 +84,14 @@ fn mentions(part: &View, name: &str) -> Vec<(usize, usize)> {
 }
 
 /// Whether a statement starts at `at`: after `;`, a brace, a label, `else`, `do` or a control statement's `)`.
-fn statement_start(part: &View, at: usize) -> bool {
+pub(super) fn statement_start(part: &View, at: usize) -> bool {
     let before = rstrip(slice(&part.clean, part.opening, at));
     let Some(&last) = before.last() else { return false };
     ";{})".contains(last) || re(r"\b(?:else|do)$").search(before, 0).is_some()
 }
 
 /// The bits a read of the variable at `s..e` uses: 8 or 16, `None` when it may use the whole word.
-fn read_width(part: &View, s: usize, e: usize) -> Option<u32> {
+pub(super) fn read_width(part: &View, s: usize, e: usize) -> Option<u32> {
     let before = rstrip(slice(&part.clean, part.opening, s));
     let after = slice(&part.clean, e, part.end);
     if re(r"^\s*(?:\+\+|--|\[|\(|->|\.)").search(after, 0).is_some() {
@@ -183,7 +183,7 @@ fn rstrip_len(text: &[char], param: &str) -> usize {
     at.unwrap_or(0)
 }
 
-fn words(t: &[char]) -> String {
+pub(super) fn words(t: &[char]) -> String {
     st(t).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -242,7 +242,7 @@ fn copy_group(part: &View, param: &str, locals: &[(String, (usize, usize))]) -> 
 }
 
 /// Whether the mention at `s..e` is the whole right side of an assignment statement to a member of the group.
-fn copies_into(part: &View, s: usize, e: usize, members: &[String]) -> bool {
+pub(super) fn copies_into(part: &View, s: usize, e: usize, members: &[String]) -> bool {
     if re(r"^\s*;").match_at(slice(&part.clean, e, part.end), 0).is_none() {
         return false;
     }
