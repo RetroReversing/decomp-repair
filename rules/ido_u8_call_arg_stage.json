@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "ido_u8_call_arg_stage",
+  "description": "A call statement passing a narrow-cast or 16-bit-masked sum of an indexed byte or global (`fn(..., (u16)(arr[K] + 1))` or `fn(..., (arr[K] + 1) & 0xFFFF)`) rewritten by staging the byte read in a block-local `u8` (`{ u8 __stage_u8 = arr[K]; fn(..., (u16)(__stage_u8 + 1)); }`) when the target emits `lbu` and `andi ..., 0xffff`. Under IDO -O2, staging the byte load into a block-local `u8` causes `uopt` to load the byte into `$v0` (`lui $v0; lbu $v0; addiu $a1, $v0, K`) instead of loading directly into the argument register `$a1`. Case: Aero Fighters Assault `func_802A6920` (131 insns, ido-5.3 -O2 -mips2), where staging `menuCursorFlags[0x4B]` into a block-local `u8` closed the last 3 register rows (15 -> 0).",
+  "families": [
+    "ido_u8_call_arg_stage",
+    "ido_u8_call_arg_stage_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    },
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)\\s*\\((?P<pre>[^;{}()]*?,\\s*)\\(\\s*u16\\s*\\)\\s*\\(\\s*(?P<src>@IDENT@\\s*\\[[^\\]\\n;{}]+\\])\\s*(?P<op>[+-])\\s*(?P<k>[0-9]+|0x[0-9a-fA-F]+)\\s*\\)(?P<post>(?:\\s*,[^;{}()]*)?)\\)\\s*;",
+      "replace": "{lead}{ u8 __stage_u8 = {src:strip}; {fn}({pre}(u16)(__stage_u8 {op} {k}){post}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)\\s*\\((?P<pre>[^;{}()]*?,\\s*)\\(\\s*(?P<src>@IDENT@\\s*\\[[^\\]\\n;{}]+\\])\\s*(?P<op>[+-])\\s*(?P<k>[0-9]+|0x[0-9a-fA-F]+)\\s*\\)\\s*&\\s*0x[fF]{4}(?P<post>(?:\\s*,[^;{}()]*)?)\\)\\s*;",
+      "replace": "{lead}{ u8 __stage_u8 = {src:strip}; {fn}({pre}(__stage_u8 {op} {k}) & 0xFFFF{post}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)\\s*\\((?P<pre>[^;{}()]*?,\\s*)\\(\\s*u16\\s*\\)\\s*\\(\\s*(?P<src>@IDENT@)\\s*(?P<op>[+-])\\s*(?P<k>[0-9]+|0x[0-9a-fA-F]+)\\s*\\)(?P<post>(?:\\s*,[^;{}()]*)?)\\)\\s*;",
+      "replace": "{lead}{ u8 __stage_u8 = {src:strip}; {fn}({pre}(u16)(__stage_u8 {op} {k}){post}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)\\s*\\((?P<pre>[^;{}()]*?,\\s*)\\(\\s*(?P<src>@IDENT@)\\s*(?P<op>[+-])\\s*(?P<k>[0-9]+|0x[0-9a-fA-F]+)\\s*\\)\\s*&\\s*0x[fF]{4}(?P<post>(?:\\s*,[^;{}()]*)?)\\)\\s*;",
+      "replace": "{lead}{ u8 __stage_u8 = {src:strip}; {fn}({pre}(__stage_u8 {op} {k}) & 0xFFFF{post}); }"
+    }
+  ],
+  "children": {
+    "all": "ido_u8_call_arg_stage",
+    "each": {
+      "family": "ido_u8_call_arg_stage_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
