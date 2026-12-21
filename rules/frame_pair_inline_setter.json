@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "id": "frame_pair_inline_setter",
+  "description": "A position stepped, copied to a halfword pair in the frame, reflected off two limits (its step negated as `~v + 1`) and stored back, written through an inline pair setter and an inline negate. The target shows them by a dead `lhu` of y before the first store, the stepped x copied to a second register, and both halves loaded together before the last stores; no order of plain member stores gives those. One child with every site, since the edits only pay off together. Case: N64 puzzle game actors (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 2071 -> 0 twice and 1101 -> 0.",
   "families": [
     "frame_pair_inline_setter"
   ],
