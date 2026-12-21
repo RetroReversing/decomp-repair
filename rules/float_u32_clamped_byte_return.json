@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "float_u32_clamped_byte_return",
+  "description": "Collapse a staged float-to-unsigned-int conversion with an unsigned dead `if (v < 0) { v = -1; }` clamp and byte-masked return (`f = expr; v = (u32)f; if (v < 0) { v = -1; } return v & 0xFF;`, or the same without the float local or without the dead clamp) into a direct byte-cast return (`return (u8)(expr);`). IDO's `f32 -> u32` lowering emits `bltz $v0, ...; addiu $v0, -1` internally, so decompiled/edited C often reproduces a dead `if (v < 0) v = -1;` check and stages `f`/`v` in locals, which shifts float registers (`$f0/$f4` instead of `$f4/$f6`) and prevents IDO 5.3 from emitting the direct `u8` return sequence. Controlled measurement on `aero-fighters-assaul` `func_8031829C` (41 insns): `ido-7.1 -O2 -mips2` 1115 -> 1075 (all 8 float-regalloc rows fixed), `ido-5.3 -O2 -mips2` 1115 -> 0 (exact match).",
+  "families": [
+    "float_u32_clamped_byte_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.w.s",
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\s*=\\s*(?P<expr>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*\\(\\s*(?:u32|unsigned(?:\\s+int|\\s+long)?)\\s*\\)\\s*\\(?\\s*(?P=f)\\s*\\)?\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*-\\s*1\\s*;\\s*\\}(?!\\s*else\\b)[ \\t]*\\n[ \\t]*return\\s+\\(?\\s*(?P=v)\\s*&\\s*(?:0x[fF][fF]|255)[uU]?\\s*\\)?\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}return (u8)({expr:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\(\\s*(?:u32|unsigned(?:\\s+int|\\s+long)?)\\s*\\)\\s*(?P<expr>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*-\\s*1\\s*;\\s*\\}(?!\\s*else\\b)[ \\t]*\\n[ \\t]*return\\s+\\(?\\s*(?P=v)\\s*&\\s*(?:0x[fF][fF]|255)[uU]?\\s*\\)?\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}return (u8)({expr:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\s*=\\s*(?P<expr>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*\\(\\s*(?:u32|unsigned(?:\\s+int|\\s+long)?)\\s*\\)\\s*\\(?\\s*(?P=f)\\s*\\)?\\s*;[ \\t]*\\n[ \\t]*return\\s+\\(?\\s*(?P=v)\\s*&\\s*(?:0x[fF][fF]|255)[uU]?\\s*\\)?\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}return (u8)({expr:strip});"
+    }
+  ],
+  "children": {
+    "all": "float_u32_clamped_byte_return"
+  }
+}
