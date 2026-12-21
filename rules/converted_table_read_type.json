@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "converted_table_read_type",
+  "description": "A read of a byte or halfword table that m2c typed `f32` because its value goes straight into a float: `x = *(f32 *)(i + T);` becomes `x = *(s8 *)(i + T);` (u8, s16, u16 by the target's load) when the target loads T's element with lb/lbu/lh/lhu, moves it with mtc1 and converts it with cvt.s.w. The conversion is the C one; the f32 read is a different program.",
+  "families": [
+    "converted_table_read_type"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<pre>[=(,+\\-*/]\\s*)\\*\\s*\\(\\s*(?:f32|float)\\s*\\*\\s*\\)\\s*(?P<addr>\\(\\s*(?:\\([^;(){}]*\\))?[^;(){}]*[+]\\s*(?P<sym>@IDENT@)\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<h>\\$\\w+), %hi\\({sym}\\)\\naddiu (?P<b>\\$\\w+), (?P=h), %lo\\({sym}\\)\\n(?:(?!lui |addiu |addu |mtc1 |cvt|j|b)[^\\n]*\\n)?addu (?P<a>\\$\\w+), \\$\\w+, \\$\\w+\\nlb (?P<v>\\$\\w+), (?:0x0|0)?\\((?P=a)\\)\\n(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?mtc1 (?P=v), (?P<f>\\$\\w+)\\n(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?cvt\\.s\\.w \\$\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "{pre}*(s8 *){addr}"
+    },
+    {
+      "match": "(?P<pre>[=(,+\\-*/]\\s*)\\*\\s*\\(\\s*(?:f32|float)\\s*\\*\\s*\\)\\s*(?P<addr>\\(\\s*(?:\\([^;(){}]*\\))?[^;(){}]*[+]\\s*(?P<sym>@IDENT@)\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<h>\\$\\w+), %hi\\({sym}\\)\\naddiu (?P<b>\\$\\w+), (?P=h), %lo\\({sym}\\)\\n(?:(?!lui |addiu |addu |mtc1 |cvt|j|b)[^\\n]*\\n)?addu (?P<a>\\$\\w+), \\$\\w+, \\$\\w+\\nlbu (?P<v>\\$\\w+), (?:0x0|0)?\\((?P=a)\\)\\n(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?mtc1 (?P=v), (?P<f>\\$\\w+)\\n(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?cvt\\.s\\.w \\$\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "{pre}*(u8 *){addr}"
+    },
+    {
+      "match": "(?P<pre>[=(,+\\-*/]\\s*)\\*\\s*\\(\\s*(?:f32|float)\\s*\\*\\s*\\)\\s*(?P<addr>\\(\\s*(?:\\([^;(){}]*\\))?[^;(){}]*[+]\\s*(?P<sym>@IDENT@)\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<h>\\$\\w+), %hi\\({sym}\\)\\naddiu (?P<b>\\$\\w+), (?P=h), %lo\\({sym}\\)\\n(?:(?!lui |addiu |addu |mtc1 |cvt|j|b)[^\\n]*\\n)?addu (?P<a>\\$\\w+), \\$\\w+, \\$\\w+\\nlh (?P<v>\\$\\w+), (?:0x0|0)?\\((?P=a)\\)\\n(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?mtc1 (?P=v), (?P<f>\\$\\w+)\\n(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?cvt\\.s\\.w \\$\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "{pre}*(s16 *){addr}"
+    },
+    {
+      "match": "(?P<pre>[=(,+\\-*/]\\s*)\\*\\s*\\(\\s*(?:f32|float)\\s*\\*\\s*\\)\\s*(?P<addr>\\(\\s*(?:\\([^;(){}]*\\))?[^;(){}]*[+]\\s*(?P<sym>@IDENT@)\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<h>\\$\\w+), %hi\\({sym}\\)\\naddiu (?P<b>\\$\\w+), (?P=h), %lo\\({sym}\\)\\n(?:(?!lui |addiu |addu |mtc1 |cvt|j|b)[^\\n]*\\n)?addu (?P<a>\\$\\w+), \\$\\w+, \\$\\w+\\nlhu (?P<v>\\$\\w+), (?:0x0|0)?\\((?P=a)\\)\\n(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?mtc1 (?P=v), (?P<f>\\$\\w+)\\n(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?cvt\\.s\\.w \\$\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "{pre}*(u16 *){addr}"
+    }
+  ],
+  "children": {
+    "all": "converted_table_read_type"
+  }
+}
