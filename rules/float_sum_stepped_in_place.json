@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "float_sum_stepped_in_place",
+  "description": "A float local set to the sum of two memory reads in one expression (`v = A[i] + B[j];`, or the declaration `f32 v = A[i] + B[j];`), written as the source stepped it: `v = A[i]; v += B[j];`. KMC GCC 2.7.2 gives the one-expression sum a fresh pseudo and the local a second one joined by a copy, so the first load, the add.s and the clamp after it land one float register round (`lwc1 $f0; lwc1 $f2; add.s $f0, $f0, $f2` and `mov.s $f4` for the clamp's result); with the local loaded first and stepped in place every value lives in the local's register (`lwc1 $f2; lwc1 $f0; add.s $f2, $f2, $f0; ... mov.s $f2, $f0; jr $ra; mov.s $f0, $f2`). A clamp-to-zero car setup reader in an N64 racing game went 220 -> 0 with this edit alone; its matched twin was written the same way. Only plain reads (names, subscripts, fields) are split, never a longer sum, so float evaluation order is unchanged.",
+  "families": [
+    "float_sum_stepped_in_place",
+    "float_sum_stepped_in_place_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>(?:f32|f64|float|double)[ \\t]+)?(?P<v>@IDENT@)\\s*=\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<a>@IDENT@(?:\\s*\\[[^\\[\\];{}\\n=+]*(?:\\[[^\\[\\];{}\\n=+]*\\][^\\[\\];{}\\n=+]*)?\\]|\\s*->\\s*@IDENT@|\\s*\\.\\s*@IDENT@)?(?:\\s*\\[[^\\[\\];{}\\n=+]*(?:\\[[^\\[\\];{}\\n=+]*\\][^\\[\\];{}\\n=+]*)?\\]|\\s*->\\s*@IDENT@|\\s*\\.\\s*@IDENT@)?)\\s*\\+\\s*(?P<b>@IDENT@(?:\\s*\\[[^\\[\\];{}\\n=+]*(?:\\[[^\\[\\];{}\\n=+]*\\][^\\[\\];{}\\n=+]*)?\\]|\\s*->\\s*@IDENT@|\\s*\\.\\s*@IDENT@)?(?:\\s*\\[[^\\[\\];{}\\n=+]*(?:\\[[^\\[\\];{}\\n=+]*\\][^\\[\\];{}\\n=+]*)?\\]|\\s*->\\s*@IDENT@|\\s*\\.\\s*@IDENT@)?)\\s*;",
+      "replace": "{lead}{ty}{v} = {a:strip};\n{lead}{v} += {b:strip};"
+    }
+  ],
+  "children": {
+    "all": "float_sum_stepped_in_place",
+    "each": {
+      "family": "float_sum_stepped_in_place_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
