@@ -13,6 +13,8 @@ Answers the Python implementation gave, recorded before the Python was removed f
 A line is `<expected answer>TAB<the runner's input line>`; the encodings are in `src/modules/fmt.rs`. An expected answer of `ni` is
 a case where the Python raised: the Rust must hand it back too. Per function the corpus keeps a few cases where the repair fires,
 a couple where it does not, and the cases where Python raised, smallest first, so the whole corpus stays small enough to replay in seconds.
+`{shipped rules}` in an expected answer stands for the ids of `rules/*.json`, filled in when the test runs, so shipping a rule
+changes no line.
 
 ## Regenerating it
 
