@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "stepped_offset_record_store",
-  "description": "A counted loop that stores one member of each record of a table row, drafted by m2c as `off = row * R; do { t = *src; src += 1; i += 1; M2C_FIELD(off + TABLE, T *, K) = (t + ...); off += S; } while (i < N);`, written as subscripts by the counter: `((struct { u8 pad[K]; T v; ... } *) (TABLE + row * R))[i].v = (src[i] + ...)`. Why (SN GCC 2.7.2 -O2): the store through a raw pointer may alias every fixed-address global, so a global read on the right is reloaded in the loop; the store to a struct member at a varying address cannot (true_dependence), so loop.c hoists that read, and it makes the stepped registers itself.",
+  "description": "A counted loop that stores one member of each record of a table row, drafted by m2c as `off = row * R; do { t = *src; src += 1; i += 1; M2C_FIELD(off + TABLE, T *, K) = (t + ...); off += S; } while (i < N);`, written as subscripts by the counter: `((struct { u8 pad[K]; T v; ... } *) (TABLE + row * R))[i].v = (src[i] + ...)`. Why (SN GCC 2.7.2 -O2): the store through a raw pointer may alias every fixed-address global, so a global read on the right is reloaded in the loop; the store to a struct member at a varying address cannot (true_dependence), so loop.c hoists that read, and it makes the stepped registers itself. The source pointer's step may be written as elements (`+= 1`) or, as m2c does, bytes (`+= 2` for a halfword).",
   "families": [
     "stepped_offset_record_store"
   ],
@@ -11,7 +11,7 @@
   "order": 85,
   "sites": [
     {
-      "match": "^(?P<pre>[ \\t]*(?P<i>@IDENT@)\\s*=\\s*0\\s*;[^{}]*?)^(?P<lead>[ \\t]*)(?P<off>@IDENT@)\\s*=\\s*(?P<row>@IDENT@\\s*\\*\\s*(?:0[xX][0-9a-fA-F]+|\\d+))\\s*;[ \\t]*\\n[ \\t]*do\\s*\\{[ \\t]*\\n[ \\t]*(?P<tmp>@IDENT@)\\s*=\\s*\\*\\s*(?P<src>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=src)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n(?P<in>[ \\t]*)(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\s*\\(?\\s*(?P=off)\\s*\\+\\s*(?P<table>&?\\s*@IDENT@)\\s*\\)?\\s*,\\s*(?P<type>[su](?:8|16|32)|f32)\\s*\\*\\s*,\\s*(?P<at>0[xX][0-9a-fA-F]+|\\d+)\\s*\\)\\s*=\\s*(?P<head>(?:\\([su](?:8|16|32)\\)\\s*)?\\(?\\s*)(?P=tmp)\\b(?P<tail>[^;\\n]*);[ \\t]*\\n[ \\t]*(?P=off)\\s*\\+=\\s*(?P<step>0[xX][0-9a-fA-F]+)\\s*;[ \\t]*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*(?P<test><\\s*[^;\\n]+)\\)\\s*;(?![\\s\\S]*\\b(?:(?P=off)|(?P=tmp)|(?P=src))\\b)",
+      "match": "^(?P<pre>[ \\t]*(?P<i>@IDENT@)\\s*=\\s*0\\s*;[^{}]*?)^(?P<lead>[ \\t]*)(?P<off>@IDENT@)\\s*=\\s*(?P<row>@IDENT@\\s*\\*\\s*(?:0[xX][0-9a-fA-F]+|\\d+))\\s*;[ \\t]*\\n[ \\t]*do\\s*\\{[ \\t]*\\n[ \\t]*(?P<tmp>@IDENT@)\\s*=\\s*\\*\\s*(?P<src>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=src)\\s*\\+=\\s*(?P<walk>[124])\\s*;[ \\t]*\\n(?P<in>[ \\t]*)(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\s*\\(?\\s*(?P=off)\\s*\\+\\s*(?P<table>&?\\s*@IDENT@)\\s*\\)?\\s*,\\s*(?P<type>[su](?:8|16|32)|f32)\\s*\\*\\s*,\\s*(?P<at>0[xX][0-9a-fA-F]+|\\d+)\\s*\\)\\s*=\\s*(?P<head>(?:\\([su](?:8|16|32)\\)\\s*)?\\(?\\s*)(?P=tmp)\\b(?P<tail>[^;\\n]*);[ \\t]*\\n[ \\t]*(?P=off)\\s*\\+=\\s*(?P<step>0[xX][0-9a-fA-F]+)\\s*;[ \\t]*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*(?P<test><\\s*[^;\\n]+)\\)\\s*;(?![\\s\\S]*\\b(?:(?P=off)|(?P=tmp)|(?P=src))\\b)",
       "where": [
         {
           "group_differs": {
@@ -34,6 +34,9 @@
         },
         {
           "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), {step}$"
+        },
+        {
+          "asm_matches": "^addiu (?P<w>\\$\\w+), (?P=w), (?:0x)?{walk}$"
         }
       ],
       "replace": "{pre}{lead}do {\n{in}((struct { u8 pad[{at}]; {type} v; u8 rest[{step} - {at} - sizeof({type})]; } *) ({table} + {row}))[{i}].v = {head}{src}[{i}]{tail};\n{in}{i} += 1;\n{lead}} while ({i} {test});"
