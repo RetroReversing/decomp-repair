@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "row_table_compound_add",
+  "description": "m2c's read of a halfword table of rows added to a variable, `G = G + (*(s16 *) (T + ((k << 5) + (i * 2))));`, written as the source's compound add of the row array's element, `G += ((s16 (*)[16]) T)[k][i];` (row of 2^(s-1) halfwords for a shift s of 3 to 8). IDO -O1 then evaluates the row's shift and the scaled column into the temporaries the target has; the two halves only pay off together (the row subscript alone and the `+=` alone each leave the score unchanged, 1280 and 1300). Case: an N64 lap-advance function (223 insns, ido-5.3 -g3 -O1 -mips1), 1280 -> 0.",
+  "families": [
+    "row_table_compound_add"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P=d)\\s*\\+\\s*\\(?\\s*\\*\\s*\\(\\s*(?P<ty>s16|u16)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*\\(\\s*(?P<k>@IDENT@)\\s*<<\\s*3\\s*\\)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*2\\s*\\)\\s*\\)\\s*\\)\\s*\\)?\\s*;",
+      "replace": "{lead}{d} += (({ty} (*)[4]) {b})[{k}][{i}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P=d)\\s*\\+\\s*\\(?\\s*\\*\\s*\\(\\s*(?P<ty>s16|u16)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*\\(\\s*(?P<k>@IDENT@)\\s*<<\\s*4\\s*\\)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*2\\s*\\)\\s*\\)\\s*\\)\\s*\\)?\\s*;",
+      "replace": "{lead}{d} += (({ty} (*)[8]) {b})[{k}][{i}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P=d)\\s*\\+\\s*\\(?\\s*\\*\\s*\\(\\s*(?P<ty>s16|u16)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*\\(\\s*(?P<k>@IDENT@)\\s*<<\\s*5\\s*\\)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*2\\s*\\)\\s*\\)\\s*\\)\\s*\\)?\\s*;",
+      "replace": "{lead}{d} += (({ty} (*)[16]) {b})[{k}][{i}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P=d)\\s*\\+\\s*\\(?\\s*\\*\\s*\\(\\s*(?P<ty>s16|u16)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*\\(\\s*(?P<k>@IDENT@)\\s*<<\\s*6\\s*\\)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*2\\s*\\)\\s*\\)\\s*\\)\\s*\\)?\\s*;",
+      "replace": "{lead}{d} += (({ty} (*)[32]) {b})[{k}][{i}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P=d)\\s*\\+\\s*\\(?\\s*\\*\\s*\\(\\s*(?P<ty>s16|u16)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*\\(\\s*(?P<k>@IDENT@)\\s*<<\\s*7\\s*\\)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*2\\s*\\)\\s*\\)\\s*\\)\\s*\\)?\\s*;",
+      "replace": "{lead}{d} += (({ty} (*)[64]) {b})[{k}][{i}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P=d)\\s*\\+\\s*\\(?\\s*\\*\\s*\\(\\s*(?P<ty>s16|u16)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*\\(\\s*(?P<k>@IDENT@)\\s*<<\\s*8\\s*\\)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*2\\s*\\)\\s*\\)\\s*\\)\\s*\\)?\\s*;",
+      "replace": "{lead}{d} += (({ty} (*)[128]) {b})[{k}][{i}];"
+    }
+  ],
+  "children": {
+    "all": "row_table_compound_add"
+  }
+}
