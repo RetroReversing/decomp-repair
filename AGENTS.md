@@ -30,7 +30,8 @@ cargo test --release --test golden           # only when you changed an answer t
 - The library only proposes C. It never compiles, never judges a match and never depends on its callers
   (decompdecomp). Callers compile and compare.
 - Everything stays `std`-only so builds and tests work offline.
-- Write a new repair as a JSON rule first (`rules/<id>.json`), and widen the rule engine when a rule can't yet say the
+- Write a new repair as a JSON rule first (`rules/<id>.json`, one file, no Rust to edit, no cargo build or test: README.md
+  has the two checks), and widen the rule engine when a rule can't yet say the
   rewrite. Only a real analysis (walking blocks or scopes, liveness, computing what to write from the target's code) is a
   new module, `src/modules/<name>.rs` with `variants`, `dispatch` and `REPAIR_META`, and its pull request says which rule
   capability was considered and why it can't carry the rewrite (README.md, "Adding a repair"). Do not edit the generated module table by hand; the build script derives it from the files.

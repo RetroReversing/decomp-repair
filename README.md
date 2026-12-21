@@ -130,8 +130,10 @@ regenerate it. `tests/cli.rs` covers the command line.
 Write it as a JSON rule first: most repairs find one C shape and write another, which is what a rule says. In this order:
 
 1. A rule or family that nearly does it exists (`decomprepair rules list`, `decomprepair registry`): extend it.
-2. A rule can say it: add `rules/<id>.json` and its line in `BUNDLED` (`src/rule_files.rs`), with a case in
-   `tests/registry_rules.rs` (it is listed, it proposes the child on small made-up C, its gate shuts it).
+2. A rule can say it: add `rules/<id>.json`, and nothing else. The build script ships every file of `rules/`. Nothing is
+   compiled and no cargo test is run to add one: check it with a `decomprepair` that is already built
+   (`decomprepair rules check rules/<id>.json`, then `DECOMP_REPAIR_RULES=rules decomprepair run rule:<id> FILE.c
+   --function F` on C that has the shape, and on C that hasn't). The release workflow tests every shipped rule.
 3. A rule almost can: add the one capability it lacks to the rule engine (`src/modules/rules.rs`, `src/rule_files.rs`),
    named for what it checks or writes and not for your function, with its own tests; then write the rule. Rules that
    exist must load unchanged, and an unknown key must still be refused with a sentence.

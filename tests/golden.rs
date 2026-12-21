@@ -21,9 +21,18 @@ fn corpus(group: &str) -> Vec<PathBuf> {
     files
 }
 
+/// The ids of the shipped rules as the corpus writes a list's items. An expected answer that lists them has `{shipped rules}`
+/// there: adding a file to `rules/` changes no recorded line.
+fn shipped_rules() -> String {
+    let loaded = decomprepair_core::rule_files::load_files(&decomprepair_core::rule_files::bundled());
+    let hex = |id: &str| id.chars().map(|c| format!("{:x}", c as u32)).collect::<Vec<_>>().join(".");
+    loaded.rules.iter().map(|r| format!("s:{}", hex(&r.id))).collect::<Vec<_>>().join(",")
+}
+
 /// Run `runner` over every corpus file of `group`; returns (cases checked, mismatches as messages).
 fn replay(runner: &str, group: &str) -> (usize, Vec<String>) {
     let (mut checked, mut wrong) = (0usize, vec![]);
+    let shipped = shipped_rules();
     for file in corpus(group) {
         let text = std::fs::read_to_string(&file).unwrap();
         let rows: Vec<(&str, &str)> = text.lines().filter(|l| !l.is_empty()).map(|l| l.split_once('\t').expect("corpus line")).collect();
@@ -38,7 +47,8 @@ fn replay(runner: &str, group: &str) -> (usize, Vec<String>) {
         for (i, (expected, line)) in rows.iter().enumerate() {
             checked += 1;
             let got = answers.get(i).copied().unwrap_or("<no answer>");
-            if got != *expected {
+            let expected = expected.replace("{shipped rules}", &shipped);
+            if got != expected {
                 let shown: String = line.chars().take(120).collect();
                 wrong.push(format!("{}: {shown}\n   expected {}\n   got      {}", file.file_name().unwrap().to_string_lossy(),
                     expected.chars().take(200).collect::<String>(), got.chars().take(200).collect::<String>()));

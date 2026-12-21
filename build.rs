@@ -100,6 +100,24 @@ fn main() {
     }
     out.push_str("];\n");
     fs::write(out_dir.join("modules_generated.rs"), out).expect("write modules_generated.rs");
+    fs::write(out_dir.join("rules_generated.rs"), shipped_rules(&manifest.join("rules"))).expect("write rules_generated.rs");
+}
+
+/// `BUNDLED`, the shipped rules: every `*.json` of `folder` with its text, sorted by file name.
+fn shipped_rules(folder: &std::path::Path) -> String {
+    println!("cargo:rerun-if-changed=rules");
+    let mut names: Vec<String> = fs::read_dir(folder)
+        .expect("read rules")
+        .map(|entry| entry.unwrap().file_name().into_string().expect("a rule's file name is UTF-8"))
+        .filter(|n| n.ends_with(".json"))
+        .collect();
+    names.sort();
+    let mut out = String::from("const BUNDLED: &[(&str, &str)] = &[\n");
+    for name in names {
+        out.push_str(&format!("    ({name:?}, include_str!({:?})),\n", folder.join(&name).to_str().expect("a UTF-8 path")));
+    }
+    out.push_str("];\n");
+    out
 }
 
 /// `{module.function: arguments the arm reads}`: the highest `a[N]` / `a.get(N)` / `a[..N]` between the arm's name and the next
