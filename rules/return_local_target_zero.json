@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "return_local_target_zero",
+  "description": "A function's last statement returns an integer local where the target sets `$v0` to zero just before it returns: `return 0;`. A search can leave the loop counter there because it costs one register row.",
+  "families": [
+    "return_local_target_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return\\s+(?P<var>@IDENT@)\\s*;(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:(?:move \\$v0, \\$zero|(?:addu|or|daddu) \\$v0, \\$zero, \\$zero)\\n(?:(?!\\$v0|\\bj)[\\s\\S])*jr \\$ra|jr \\$ra\\n(?:move \\$v0, \\$zero|(?:addu|or|daddu) \\$v0, \\$zero, \\$zero))$"
+        }
+      ],
+      "replace": "{lead}return 0;"
+    }
+  ],
+  "children": {
+    "all": "return_local_target_zero"
+  }
+}
