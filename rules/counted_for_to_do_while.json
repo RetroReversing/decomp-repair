@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "counted_for_to_do_while",
+  "description": "A positive constant-bound `for (i = 0; i < N; i++) { body }` loop written as `i = 0; do { body i++; } while (i < N);`. Under IDO -O2 (both 5.3 and 7.1), a 4x-unrolled `for` loop with a non-multiple-of-4 bound (such as 75) can start its induction pointer 4 bytes earlier and hoist the `addiu ptr, ptr, 0x10` step before the 4th unrolled iteration's stores, while the `do { ... i++; } while (i < N);` form keeps the pointer step in the `bne` delay slot. Not offered when the body contains `continue` or the bound is 0. Case: a 108-instruction N64 game-state initializer (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 1070 -> 0.",
+  "families": [
+    "counted_for_to_do_while",
+    "counted_for_to_do_while_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<var>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=var)\\s*(?P<cmp><|!=)\\s*(?P<bound>(?:0x[1-9a-fA-F][0-9a-fA-F]*|[1-9][0-9]*))\\s*;\\s*(?P<step>(?P=var)\\s*\\+\\+|\\+\\+\\s*(?P=var)|(?P=var)\\s*\\+=\\s*1)\\s*\\)\\s*\\{(?P<body>\\n(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?\\n)(?P=lead)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{var} = 0;\n{lead}do {{body}{lead}    {step};\n{lead}} while ({var} {cmp} {bound});"
+    }
+  ],
+  "children": {
+    "all": "counted_for_to_do_while",
+    "each": {
+      "family": "counted_for_to_do_while_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
