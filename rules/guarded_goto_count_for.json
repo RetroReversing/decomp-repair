@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "guarded_goto_count_for",
+  "description": "m2c's goto form of a counted loop whose body returns, `i = 0; if (n != 0) { loop: ..; t = i + 1; i = t; ..; if (t >= n) { goto end; } goto loop; } end:`, written as the `for (i = 0; i < n; i++) { .. }` it came from, the copy of the counter dropped with its declaration. The guard is the loop's own first test (`0 < n` of an unsigned bound), so the target must have an unsigned compare. IDO -O1 then stores the start in the entry branch's delay slot and tests the stepped value in its register. Case: a 28-instruction N64 byte compare (ido-7.1 -g3 -O1 -mips1).",
+  "families": [
+    "guarded_goto_count_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:@INTEGER@)[ \\t]+(?P<t>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<loop>@IDENT@)[ \\t]*:[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|break|(?P=loop)|(?P=t))\\b)[\\s\\S])*?)[ \\t]*(?P=t)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;[ \\t]*\\n[ \\t]*(?P=i)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n(?P<steps>(?:(?!\\b(?:goto|(?P=t)|(?P=i))\\b)[\\s\\S])*?)[ \\t]*if\\s*\\(\\s*(?P=t)\\s*>=\\s*(?P=n)\\s*\\)\\s*\\{\\s*goto\\s+(?P<out>@IDENT@)\\s*;\\s*\\}\\s*goto\\s+(?P=loop)\\s*;\\s*\\n(?P=lead)\\}[ \\t]*\\n(?P<tail>[ \\t]*(?P=out)[ \\t]*:)(?![\\s\\S]*\\b(?:(?P=t)|(?P=loop))\\b)",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$at, \\$\\w+, \\$\\w+$"
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{body}{steps}{lead}}\n{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<loop>@IDENT@)[ \\t]*:[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|break|(?P=loop))\\b)[\\s\\S])*?)[ \\t]*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P=n)\\s*\\)\\s*\\{\\s*goto\\s+(?P<out>@IDENT@)\\s*;\\s*\\}\\s*goto\\s+(?P=loop)\\s*;\\s*\\n(?P=lead)\\}[ \\t]*\\n(?P<tail>[ \\t]*(?P=out)[ \\t]*:)(?![\\s\\S]*\\b(?P=loop)\\b)",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$at, \\$\\w+, \\$\\w+$"
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{body}{lead}}\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "guarded_goto_count_for"
+  }
+}

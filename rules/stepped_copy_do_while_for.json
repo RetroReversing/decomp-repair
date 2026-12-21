@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "stepped_copy_do_while_for",
-  "description": "A counted loop m2c wrote with a copy of the stepped counter, `i = 0; do { ..; t = i + 1; i = t; } while (t < K);`, written as the `for (i = 0; i < K; i++) { .. }` it came from, the copy's declaration dropped with it. IDO -O1 keeps a stepped `s16` counter's sum in a temporary and tests it there (`addiu $t9, $t7, 1; sll $t0, $t9, 16; sra $t2, $t0, 16; slti $at, $t2, 13; bnez $at; sh $t9`) only for the `for`: a copied local takes a frame home or a register of its own, and testing the counter after `i++` in a `do`/`while` (do_while_step_temp_collapse) reads it back from the stack. Offered when the bound is a positive literal, so the first pass always runs, the copy is read nowhere else and the body has no `continue`. Case: an 81-instruction N64 history shift (ido-7.1 -g3 -O1 -mips1), 210 -> 0 after product_local_inline and base_offset_record_address.",
+  "description": "A counted loop m2c wrote with a copy of the stepped counter, `i = 0; do { ..; t = i + 1; i = t; } while (t < K);`, written as the `for (i = 0; i < K; i++) { .. }` it came from, the copy's declaration dropped with it. IDO -O1 keeps a stepped `s16` counter's sum in a temporary and tests it there (`addiu $t9, $t7, 1; sll $t0, $t9, 16; sra $t2, $t0, 16; slti $at, $t2, 13; bnez $at; sh $t9`) only for the `for`: a copied local takes a frame home or a register of its own, and testing the counter after `i++` in a `do`/`while` (do_while_step_temp_collapse) reads it back from the stack. Offered when the bound is a positive literal, so the first pass always runs, the copy is read nowhere else and the body has no `continue`. Case: an 81-instruction N64 history shift (ido-7.1 -g3 -O1 -mips1), 210 -> 0 after product_local_inline and base_offset_record_address. A second site takes the draft where the sum is formed before the body's last statements (`t = i + 1; T[i].b = 0; i = t;`), which are then written after the first ones in the `for`: two 28- and 34-instruction N64 table clears (ido-7.1 -g3 -O1 -mips1), 1360 -> 0 with the tables' byte offsets right.",
   "families": [
     "stepped_copy_do_while_for"
   ],
@@ -21,6 +21,18 @@
         }
       ],
       "replace": "{mid}{lead}for ({i} = 0; {i} < {n}; {i}++) {{body}{lead}}"
+    },
+    {
+      "match": "^[ \\t]*(?:register[ \\t]+)?(?:@INTEGER@)[ \\t]+(?P<t>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)do\\s*\\{(?P<body>\\n(?:(?!\\n(?P=lead)\\}|\\b(?:continue|(?P=t))\\b)[\\s\\S])*?\\n)[ \\t]*(?P=t)\\s*=\\s*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)\\s*)?\\(?\\s*(?P=i)\\s*\\+\\s*1\\s*\\)?\\s*;[ \\t]*\\n(?P<tail>(?:(?!\\b(?:(?P=t)|continue|break|goto|return|do|while|for)\\b|\\b(?P=i)(?: |)(?:=(?!=)|<<|>>|[-+*/|&^]=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[^{}])+?\\n)[ \\t]*(?P=i)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n(?P=lead)\\}\\s*while\\s*\\(\\s*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)\\s*)?(?P=t)\\s*<\\s*(?P<n>0[xX]0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}for ({i} = 0; {i} < {n}; {i}++) {{body}{tail}{lead}}"
     }
   ],
   "children": {

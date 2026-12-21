@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "unknown_symbol_indexed_width",
+  "description": "m2c's indexed access to a symbol of unknown type, `*(&X + (i * 4)) = 0;` with `extern M2C_UNK X;`, written with the width the target's access to that symbol has and the offset in bytes, `*(s16 *) ((u8 *) &X + (i * 4)) = 0;`. M2C_UNK is a word, so the draft stores four bytes and scales m2c's byte offset by four again (unknown_symbol_offsets undoes the scaling but keeps the word). The width comes from the target's `sh`, `sb`, `lh`, `lhu`, `lb` or `lbu` through `%lo(X)`. Case: two N64 loops clearing a halfword and a byte of 4-byte records (ido-7.1 -g3 -O1 -mips1, 28 and 34 instructions): stalled at 400 without it, 0 with it and stepped_copy_do_while_for.",
+  "families": [
+    "unknown_symbol_indexed_width"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*&[ \\t]*(?P<x>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\)[ \\t]*\\)(?=\\s*=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, %lo\\({x}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(s16 *) ((u8 *) &{x} + ({i} * {k}))"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*&[ \\t]*(?P<x>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\)[ \\t]*\\)(?=\\s*=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^sb \\$\\w+, %lo\\({x}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(s8 *) ((u8 *) &{x} + ({i} * {k}))"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*&[ \\t]*(?P<x>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\)[ \\t]*\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, %lo\\({x}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(s16 *) ((u8 *) &{x} + ({i} * {k}))"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*&[ \\t]*(?P<x>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\)[ \\t]*\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, %lo\\({x}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(u16 *) ((u8 *) &{x} + ({i} * {k}))"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*&[ \\t]*(?P<x>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\)[ \\t]*\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^lb \\$\\w+, %lo\\({x}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(s8 *) ((u8 *) &{x} + ({i} * {k}))"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*&[ \\t]*(?P<x>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\)[ \\t]*\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^lbu \\$\\w+, %lo\\({x}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(u8 *) ((u8 *) &{x} + ({i} * {k}))"
+    }
+  ],
+  "children": {
+    "all": "unknown_symbol_indexed_width"
+  }
+}
