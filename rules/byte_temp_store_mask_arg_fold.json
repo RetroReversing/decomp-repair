@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "byte_temp_store_mask_arg_fold",
+  "description": "Fold a byte temporary assigned, stored to a destination, and passed masked to a call (`t = rhs; dst = t; f(..., t & 0xFF);`) into an inline assignment argument (`f(..., (dst = rhs) & 0xFF);`). Under IDO 5.3 -O2, the named local claims $v0 and rotates every later temporary register across the switch (aero-fighters-assaul func_8029DF08: 165 -> 20), whereas the inline assignment keeps the load in the round-robin $t8 temporary and emits lbu/andi/sb without reloading dst.",
+  "families": [
+    "byte_temp_store_mask_arg_fold",
+    "byte_temp_store_mask_arg_fold_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)\\s*=\\s*(?P<rhs>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<dst>[^;{}]+?)\\s*=\\s*(?P=tmp)\\s*;[ \\t]*\\n[ \\t]*(?P<call>@IDENT@)\\s*\\((?P<pre>[^;{}]*?)\\b(?P=tmp)\\s*&\\s*(?P<mask>0x[fF][fF]|255)\\b(?P<post>[^;{}]*)\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "tmp",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "tmp",
+            "from": [
+              "rhs",
+              "dst"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{call}({pre}({dst:strip} = {rhs:strip}) & {mask}{post});"
+    }
+  ],
+  "children": {
+    "all": "byte_temp_store_mask_arg_fold",
+    "each": {
+      "family": "byte_temp_store_mask_arg_fold_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
