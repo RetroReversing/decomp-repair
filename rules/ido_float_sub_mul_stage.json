@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_float_sub_mul_stage",
+  "description": "Stage the difference of a scaled subtraction (`lhs = (a - b) * c;` -> `{ f32 __sub = a - b; lhs = __sub * c; }`) into a block-local `f32` so IDO `uopt` allocates `sub.s` to a register-allocated float (`$f0`/`$f2`) rather than a round-robin temp (`$f6`/`$f10`). Found while matching `aero-fighters-assaul/func_802E0438` (`updateVehicleMotion`) under `ido-7.1-ncc -O2`.",
+  "families": [
+    "ido_float_sub_mul_stage",
+    "ido_float_sub_mul_stage_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<indent>[ \\t]*)(?P<lhs>[^;{}\n=]+?)\\s*=\\s*\\(\\s*(?P<a>[^;{}\n]+?)\\s+-\\s+(?P<b>[^;{}\n]+?)\\s*\\)\\s*\\*\\s*(?P<c>[^;{}\n*+\\-]+?)\\s*;",
+      "replace": "{indent}{ f32 __sub = {a:strip} - {b:strip}; {lhs:strip} = __sub * {c:strip}; }"
+    },
+    {
+      "match": "(?m)^(?P<indent>[ \\t]*)(?P<lhs>[^;{}\n=]+?)\\s*=\\s*(?P<c>[^;{}\n*+\\-=]+?)\\s*\\*\\s*\\(\\s*(?P<a>[^;{}\n]+?)\\s+-\\s+(?P<b>[^;{}\n]+?)\\s*\\)\\s*;",
+      "replace": "{indent}{ f32 __sub = {a:strip} - {b:strip}; {lhs:strip} = {c:strip} * __sub; }"
+    }
+  ],
+  "children": {
+    "all": "ido_float_sub_mul_stage",
+    "each": {
+      "family": "ido_float_sub_mul_stage_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
