@@ -129,7 +129,7 @@ fn rewrite(source: &[char], part: &View, lp: &Loop) -> Result<Option<(Vec<Edit>,
     if re(r"\b(?:continue|break|goto|return|switch|case|default)\b").search(body, 0).is_some() {
         return Ok(None);
     }
-    let steps: Vec<_> = finditer(&step_q(), body, 0, body.len()).into_iter().filter(|h| balanced(body, h[0].unwrap())).collect();
+    let steps: Vec<_> = finditer(&step_q(), body, 0, body.len()).into_iter().filter(|h| balanced(body, h[0].unwrap()) && !super::pointer_walk_to_index::follows_pointer_cast(body, h[0].unwrap())).collect();
     if steps.len() != 1 {
         return Ok(None);
     }
@@ -150,7 +150,7 @@ fn rewrite(source: &[char], part: &View, lp: &Loop) -> Result<Option<(Vec<Edit>,
     }
     let q_text = string(&q);
     let qe = esc(&q);
-    let incs = finditer(&increment_re(&c), body, 0, body.len());
+    let incs: Vec<_> = finditer(&increment_re(&c), body, 0, body.len()).into_iter().filter(|h| !super::pointer_walk_to_index::follows_pointer_cast(body, h[0].unwrap())).collect();
     if incs.len() != 1 || !balanced(body, incs[0][0].unwrap()) {
         return Ok(None);
     }
@@ -242,7 +242,7 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, (
         plain.push(edits.clone());
         let g = guard(&part.clean, &lp, part.opening + 1);
         let body = slice(&part.clean, lp.body_open + 1, lp.body_end - 1);
-        let steps = finditer(&increment_re(&esc(&lp.counter)), body, 0, body.len());
+        let steps: Vec<_> = finditer(&increment_re(&esc(&lp.counter)), body, 0, body.len()).into_iter().filter(|h| !super::pointer_walk_to_index::follows_pointer_cast(body, h[0].unwrap())).collect();
         let Some(g) = g else { continue };
         if steps.is_empty() {
             continue;
@@ -251,7 +251,7 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, (
         // `re.search(r'\S', _STEP_Q.sub('', rest))`
         let mut leftover = false;
         let mut at = 0;
-        for h in finditer(&step_q(), rest, 0, rest.len()) {
+        for h in finditer(&step_q(), rest, 0, rest.len()).into_iter().filter(|h| !super::pointer_walk_to_index::follows_pointer_cast(rest, h[0].unwrap())) {
             leftover |= rest[at..h[0].unwrap()].iter().any(|&ch| !py_isspace(ch));
             at = h[1].unwrap();
         }

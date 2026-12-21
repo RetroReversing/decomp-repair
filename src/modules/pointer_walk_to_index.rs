@@ -143,11 +143,49 @@ fn pointer_type(part: &View, name: &[char]) -> Option<Text> {
     Some(out)
 }
 
+/// Is the statement starting at `at` the operand of a cast written before it, `(s8 *)p += 2;`? That cast makes the step a
+/// byte step on a pointer of another type (m2c writes it, and GCC 2.7.2 accepts it), so the name's own type is not the stride
+/// and a step cut at the name would leave the cast in front of the next statement.
+pub fn follows_pointer_cast(clean: &[char], at: usize) -> bool {
+    let Some(close) = clean[..at].iter().rposition(|c| !c.is_whitespace()) else { return false };
+    if clean[close] != ')' {
+        return false;
+    }
+    let mut depth = 0usize;
+    for i in (0..=close).rev() {
+        match clean[i] {
+            ')' => depth += 1,
+            '(' => {
+                depth -= 1;
+                if depth == 0 {
+                    let inside: String = clean[i + 1..close].iter().collect();
+                    // a cast to a pointer type, not a condition: nothing but a type's words and stars
+                    let inside = inside.trim();
+                    return inside.ends_with('*') && inside.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '*' || c.is_whitespace());
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Does the statement starting at `at` begin its own statement (after `;`, `{` or `}`, or at the start)? A step after `*`
+/// (`*p += 1;` steps the value), after `)` (`if (x) p += 1;` steps only sometimes, `(s8 *)p += 2;` in bytes) or after `else`
+/// is not the unconditional step of the pointer or counter itself.
+pub fn starts_statement(clean: &[char], at: usize) -> bool {
+    match clean[..at].iter().rposition(|c| !c.is_whitespace()) {
+        None => true,
+        Some(i) => matches!(clean[i], ';' | '{' | '}'),
+    }
+}
+
 fn counter_steps(clean: &[char], lo: usize, hi: usize) -> Vec<(Text, usize, usize)> {
     let seg = &clean[lo..hi];
     re(&format!(r"(?<![\w.>])({IDENT})\s*(?:\+=\s*1|\+\+|=\s*\1\s*\+\s*1)\s*;"))
         .find_all(seg)
         .iter()
+        .filter(|m| starts_statement(seg, m[0].unwrap()) && !follows_pointer_cast(seg, m[0].unwrap()))
         .map(|m| (grp(seg, m, 1).unwrap().to_vec(), lo + m[0].unwrap(), lo + m[1].unwrap()))
         .collect()
 }
@@ -157,6 +195,9 @@ fn pointer_steps(clean: &[char], lo: usize, hi: usize) -> R<Vec<(Text, u128, usi
     let r = re(&format!(r"(?<![\w.>])({IDENT})\s*(?:\+=\s*({NUMBER})|=\s*\1\s*\+\s*({NUMBER})|(\+\+))\s*;"));
     let mut out = vec![];
     for m in r.find_all(seg) {
+        if !starts_statement(seg, m[0].unwrap()) || follows_pointer_cast(seg, m[0].unwrap()) {
+            continue;
+        }
         let k = if m[8].is_some() {
             1
         } else {
@@ -522,5 +563,44 @@ mod tests {
         let line = cs("x += 0x10U; y += 4ul;");
         let steps = pointer_steps(&line, 0, line.len()).unwrap();
         assert_eq!(steps.iter().map(|s| s.1).collect::<Vec<_>>(), vec![16, 4]);
+    }
+
+    #[test]
+    fn a_cast_before_the_step_is_not_a_step_of_the_declared_type() {
+        // m2c's `(s8 *)p += 2;` steps two bytes. Read as `p += 2` it made the uses `p[i * 2]` of the declared type and cut
+        // only `p += 2;`, leaving the cast in front of the next statement (a wrong program that scored better).
+        let src = "void f(void) {\n    s32 *a;\n    s32 *b;\n    s32 i;\n    i = 0;\n    a = &X;\n    b = &Y;\n    do {\n        *(u8 *)a = *(u8 *)b;\n        (s8 *)a += 2;\n        b += 26;\n        i += 1;\n    } while (i < 4);\n}\n";
+        for (_, t) in variants(&cs(src), &cs("f"), &[]).unwrap_or_default() {
+            let t: String = t.iter().collect();
+            assert!(!t.lines().any(|l| l.trim() == "(s8 *)"), "{t}");
+            assert!(t.contains("(s8 *)a += 2;"), "{t}");
+        }
+        let pointer = cs("x;\n(s8 *)a += 2;\nb += 26;");
+        let at = |s: &str| pointer.iter().collect::<String>().find(s).unwrap();
+        assert!(follows_pointer_cast(&pointer, at("a +=")));
+        assert!(!follows_pointer_cast(&pointer, at("b +=")));
+        let guarded = cs("if (n) p += 1;");
+        assert!(!follows_pointer_cast(&guarded, 7));
+    }
+
+    #[test]
+    fn only_a_statement_of_its_own_is_a_step() {
+        // `*p += 1;` steps the value, `if (x) p += 1;` and `if (x) i++;` step only sometimes, `else p += 1;` likewise
+        for step in ["*a += 1;", "if (n) a += 1;", "else a += 1;"] {
+            let src = format!("void f(s32 *a) {{\n    s32 i;\n    i = 0;\n    do {{\n        *a = 0;\n        {step}\n        i += 1;\n    }} while (i < 4);\n}}\n");
+            for (_, t) in variants(&cs(&src), &cs("f"), &[]).unwrap_or_default() {
+                let t: String = t.iter().collect();
+                assert!(t.contains(step), "{step}: {t}");
+            }
+        }
+        let guarded_counter = "void f(s32 *a, s32 n) {\n    s32 i;\n    i = 0;\n    do {\n        *a = 0;\n        a += 1;\n        if (n) i++;\n    } while (i < 4);\n}\n";
+        for (_, t) in variants(&cs(guarded_counter), &cs("f"), &[]).unwrap_or_default() {
+            let t: String = t.iter().collect();
+            assert!(t.contains("if (n) i++;"), "{t}");
+        }
+        let plain = cs("x;\na += 1;");
+        assert!(starts_statement(&plain, 3));
+        assert!(!starts_statement(&cs("*a += 1;"), 1));
+        assert!(!starts_statement(&cs("if (n) a += 1;"), 7));
     }
 }
