@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "local_preincrement_store",
+  "description": "A field stepped through a local, `t = p->f + 1; p->f = t;`, written as the pre-increment it came from, `t = ++p->f;` (and `--` for `- 1`). GCC 2.7.2 expands `++lvalue` as one read-modify-write of the field whose result is the local, so the add lands in the local's register and the store follows it; the two-statement form gives the add a temporary of its own and the copy into the local another, so the registers of the whole function after it differ. Case: an N64 name-entry screen (SN GCC 2.7.2 build 0006, -G0 -mips3 -mgp32 -mfp32 -O2, 125 instructions) whose timer local is then compared twice: 105 -> 0 alone.",
+  "families": [
+    "local_preincrement_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<lv>[A-Za-z_][\\w.>\\[\\]-]*?)\\s*\\+\\s*1\\s*;[ \\t]*\\n[ \\t]*(?P=lv)\\s*=\\s*(?P=var)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "var",
+            "from": [
+              "lv"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{var} = ++{lv};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<lv>[A-Za-z_][\\w.>\\[\\]-]*?)\\s*-\\s*1\\s*;[ \\t]*\\n[ \\t]*(?P=lv)\\s*=\\s*(?P=var)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "var",
+            "from": [
+              "lv"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{var} = --{lv};"
+    }
+  ],
+  "children": {
+    "all": "local_preincrement_store",
+    "each": {
+      "family": "local_preincrement_store",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
