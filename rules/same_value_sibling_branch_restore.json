@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "same_value_sibling_branch_restore",
+  "description": "Restore a same-value `if (flag) { v = K; } else { v = K; }` inside an `else if` arm when a sibling arm in the same `if`/`else if` chain already branches on `flag` to assign `v`. Under IDO -O2, a same-value branch is not folded before codegen and emits the branch plus duplicate constant-load/epilogue blocks; m2c collapses it to `v = K;`. Case: Aero Fighters Assault `func_803096D8` (141 insns, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 1100 -> 300 under ido-7.1 and 800 -> 0 under ido-5.3.",
+  "families": [
+    "same_value_sibling_branch_restore",
+    "same_value_sibling_branch_restore_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<head>if\\s*\\(\\s*(?P<flag>@IDENT@\\s*(?:!=|==)\\s*0|!?@IDENT@)\\s*\\)\\s*\\{\\s*(?P<var>@IDENT@)\\s*=\\s*[^;{}]+;\\s*\\}\\s*else\\s*\\{\\s*(?P=var)\\s*=\\s*[^;{}]+;\\s*\\}\\s*\\}\\s*else\\s+if\\s*\\([^{};\\n]+\\)\\s*\\{[^{}]*\\}\\s*else\\s+if\\s*\\([^{};\\n]+\\)\\s*\\{)(?P<ws>\\n[ \\t]*)(?P=var)\\s*=\\s*(?P<val>[^;{}]+?)\\s*;(?P<tail>\\s*\\})",
+      "replace": "{head}{ws}if ({flag}) {{ws}    {var} = {val:strip};{ws}} else {{ws}    {var} = {val:strip};{ws}}{tail}"
+    },
+    {
+      "match": "(?P<head>if\\s*\\(\\s*(?P<flag>@IDENT@\\s*(?:!=|==)\\s*0|!?@IDENT@)\\s*\\)\\s*\\{\\s*(?P<var>@IDENT@)\\s*=\\s*[^;{}]+;\\s*\\}\\s*else\\s*\\{\\s*(?P=var)\\s*=\\s*[^;{}]+;\\s*\\}\\s*\\}\\s*else\\s+if\\s*\\([^{};\\n]+\\)\\s*\\{)(?P<ws>\\n[ \\t]*)(?P=var)\\s*=\\s*(?P<val>[^;{}]+?)\\s*;(?P<tail>\\s*\\})",
+      "replace": "{head}{ws}if ({flag}) {{ws}    {var} = {val:strip};{ws}} else {{ws}    {var} = {val:strip};{ws}}{tail}"
+    }
+  ],
+  "children": {
+    "all": "same_value_sibling_branch_restore",
+    "each": {
+      "family": "same_value_sibling_branch_restore_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
