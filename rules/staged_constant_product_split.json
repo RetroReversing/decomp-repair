@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "staged_constant_product_split",
+  "description": "A product by 60000 that the game wrote as two constant factors, `x * 1000 * 60`: IDO -O1 expands each multiply by a constant into its own shift-and-add chain, so the staged product's code ends with the x60 chain on the x1000 result (`sll r2, r1, 4; subu r2, r2, r1; sll r2, r2, 2`), which no spelling of `x * 60000` gives. Case: an N64 racing game's lap-time difference (101 insns, ido-7.1 -g3 -O1 -mips1), the minutes term of both totals `ms + sec * 1000 + min * 1000 * 60` (1920 -> 0); the later `diff - out->min * 60000` stays one multiply, so only a term added into a sum is taken.",
+  "families": [
+    "staged_constant_product_split",
+    "staged_constant_product_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<op>\\+\\s*)(?P<x>[A-Za-z_][\\w.>\\[\\]-]*?)\\s*\\*\\s*(?:60000|0xEA60|0xea60)(?P<end>\\s*[;)])",
+      "where": [
+        {
+          "asm_matches": "sll (?P<a>\\$\\w+), (?P<b>\\$\\w+), 4\\n[\\s\\S]{0,120}?subu (?P=a), (?P=a), (?P=b)\\n[\\s\\S]{0,120}?sll (?P=a), (?P=a), 2\\n"
+        }
+      ],
+      "replace": "{op}{x} * 1000 * 60{end}"
+    },
+    {
+      "match": "(?P<op>\\+\\s*)(?P<x>[A-Za-z_][\\w.>\\[\\]-]*?)\\s*\\*\\s*(?:60000|0xEA60|0xea60)(?P<end>\\s*[;)])",
+      "where": [
+        {
+          "asm_matches": "sll (?P<a>\\$\\w+), (?P<b>\\$\\w+), 4\\n[\\s\\S]{0,120}?subu (?P=a), (?P=a), (?P=b)\\n[\\s\\S]{0,120}?sll (?P=a), (?P=a), 2\\n"
+        }
+      ],
+      "replace": "{op}{x} * 1000 * 60{end}"
+    }
+  ],
+  "children": {
+    "all": "staged_constant_product_split",
+    "each": {
+      "family": "staged_constant_product_split_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
