@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "negated_operand_before_zero_clamp",
+  "description": "A float clamped to zero after a product that reads its negation (`t = k * (-v / d); v = 0.0f;`), with the negation taken into a local of its own and the clamp written before the product: `{ f32 negated = -v; v = 0.0f; t = k * (negated / d); }`. With the clamp after the product GCC 2.7.2 keeps a second copy of 0.0f for it; with the clamp first the zero register that `t` started in is reused (`mov.s` before the `div.s`) and the product lands in it. A textured-rectangle draw of 375 instructions: 2776 -> 0 under sn-n64-272-0006 -G0 -mips3 -O2 -mgas.",
+  "families": [
+    "negated_operand_before_zero_clamp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<k>[^;{}=]+?)\\s*\\*\\s*\\(\\s*-\\s*(?P<v>@IDENT@)\\s*/\\s*(?P<d>[^;{}()=]+?)\\s*\\)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*0\\.0f\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": ["v"]
+          }
+        },
+        {
+          "asm_matches": "^neg\\.s (?P<n>\\$f\\w+), \\$f\\w+\\nmov\\.s \\$f\\w+, \\$f\\w+\\ndiv\\.s \\$f\\w+, (?P=n), \\$f\\w+$"
+        }
+      ],
+      "replace": "{lead}{ f32 negated = -{v}; {v} = 0.0f; {t} = {k:strip} * (negated / {d:strip}); }"
+    }
+  ],
+  "children": {
+    "all": "negated_operand_before_zero_clamp",
+    "each": {
+      "family": "negated_operand_before_zero_clamp",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
