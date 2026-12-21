@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "for_test_operand_mirror",
+  "description": "A `for` header's test written with its operands the other way round: `for (i = 0; t[i] < lim; i++)` as `for (i = 0; lim > t[i]; i++)`. IDO -O1 evaluates a comparison's operands in written order, so the order picks which temporaries the loaded element and the bound take in the loop's first test and its tail; `relational_operand_mirror` only mirrors `if` tests. Case: an N64 racing game's table lookup (ido-5.3 -g3 -O1 -mips1), two such loops over a local s8 table against a call's result, 155 -> 1 only with both loops mirrored (one alone: see the PR) (the 1 is unrelated data padding).",
+  "families": [
+    "for_test_operand_mirror",
+    "for_test_operand_mirror_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\((?P<init>[^;{}\\\"']*);\\s*(?P<a>@IDENT@(?:\\[@IDENT@\\])?)\\s*<(?![<=])\\s*(?P<b>@IDENT@|@INTEGER@)\\s*;(?P<step>[^;{}\\\"']*)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init:strip}; {b} > {a};{step})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\((?P<init>[^;{}\\\"']*);\\s*(?P<a>@IDENT@(?:\\[@IDENT@\\])?)\\s*>(?![>=])\\s*(?P<b>@IDENT@|@INTEGER@)\\s*;(?P<step>[^;{}\\\"']*)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init:strip}; {b} < {a};{step})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\((?P<init>[^;{}\\\"']*);\\s*(?P<a>@IDENT@(?:\\[@IDENT@\\])?)\\s*<=\\s*(?P<b>@IDENT@|@INTEGER@)\\s*;(?P<step>[^;{}\\\"']*)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init:strip}; {b} >= {a};{step})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\((?P<init>[^;{}\\\"']*);\\s*(?P<a>@IDENT@(?:\\[@IDENT@\\])?)\\s*>=\\s*(?P<b>@IDENT@|@INTEGER@)\\s*;(?P<step>[^;{}\\\"']*)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init:strip}; {b} <= {a};{step})"
+    }
+  ],
+  "children": {
+    "all": "for_test_operand_mirror",
+    "each": {
+      "family": "for_test_operand_mirror_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
