@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "ido_empty_if_kept_branch",
+  "description": "An empty `if (x != 0) {}` on an integer variable the function keeps in a register (an argument in `$aN`), whose branch the target keeps (`beqz $a0, next; nop`, a branch over nothing). IDO drops an empty arm in every spelling (`;`, `(void)0`, `goto`, `else {}`, `x = x`, `x += 0`), but a compound no-op on the variable (`x |= 0;`) survives cfe and compiles to nothing, so the branch stays. A sound-slot sync routine (ido-5.3 -g3 -O1 -mips1): 200 -> 0. `*= 1`, `^= 0`, `<<= 0`, `&= -1` and `/= 1` give the same bytes; `+= 0`, `-= 0` do not.",
+  "families": [
+    "ido_empty_if_kept_branch",
+    "ido_empty_if_kept_branch_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<var>@IDENT@)[ \\t]*(?:!=[ \\t]*0[ \\t]*)?\\)[ \\t]*\\{\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^beqz \\$a[0-3], [^\\n]+\\nnop$"
+        }
+      ],
+      "replace": "{lead}if ({var} != 0) {\n{lead}    {var} |= 0;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_empty_if_kept_branch",
+    "each": {
+      "family": "ido_empty_if_kept_branch_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
