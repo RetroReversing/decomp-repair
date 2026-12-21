@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "double_self_update_compound",
+  "description": "A float updated in itself through a double (x = (f64) x - 30.0;) as a compound assignment (x -= 30.0;): IDO -O1 then computes the element address once.",
+  "families": [
+    "double_self_update_compound",
+    "double_self_update_compound_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>[^=;{}\\n]+?)\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\(f64\\)\\s*(?P=x)\\s*(?P<op>[-+*/])\\s*(?P<c>[A-Za-z0-9_.]+)\\);",
+      "replace": "{lead}{x} {op}= {c};"
+    }
+  ],
+  "children": {
+    "all": "double_self_update_compound",
+    "each": {
+      "family": "double_self_update_compound_one",
+      "when_sites_over": 1,
+      "max": 16
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "running_max_block_local",
+  "description": "`if (p->f < c) p->f = c;` on a byte written through a u8 local that is always stored back: the target keeps the move in a branch-likely slot and stores unconditionally.",
+  "families": [
+    "running_max_block_local",
+    "running_max_block_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "bnel"
+      ]
+    },
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif \\((?P<x>[^;{}()\\n]+?) < (?P<c>@IDENT@)\\) (?P=x) = (?P=c);",
+      "replace": "{{ u8 staged = {x}; if (staged < {c}) staged = {c}; {x} = staged; }}"
+    }
+  ],
+  "children": {
+    "all": "running_max_block_local",
+    "each": {
+      "family": "running_max_block_local_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
