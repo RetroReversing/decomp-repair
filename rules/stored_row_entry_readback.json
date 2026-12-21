@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "id": "stored_row_entry_readback",
+  "description": "An element address of a two-dimensional record table worked out as a byte sum in a local, read through the local and stored to a global: the global set to `&table[row][column]` and its first member read back through the global. GCC 2.7.2 then adds the row to the scaled column in the source's order, and the member read may pass the global's store.",
+  "families": [
+    "stored_row_entry_readback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*\\+\\s*\\(\\s*(?P=a)\\s*<<\\s*(?P<k>\\d+)\\s*\\)\\s*;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?P=t)\\s*<<\\s*(?P<s>\\d+)\\s*\\)\\s*\\+\\s*\\(?\\s*\\(?\\s*(?P<b>@IDENT@)\\s*\\*\\s*(?P<size>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)?\\s*\\+\\s*(?P<sym>&?\\s*@IDENT@)\\s*\\)?\\s*;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*\\*\\s*(?P=p)\\s*;[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)\\s*=\\s*(?P=p)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "v",
+              "g",
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{g} = &((struct RowEntry { void *head; u8 rest[{size} - 4]; } (*)[(((1 << {k}) + 1) << {s}) / {size}]) {sym})[{a}][{b}];\n{lead}{v} = ((struct RowEntry *) {g})->head;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*\\+\\s*\\(\\s*(?P=a)\\s*<<\\s*(?P<k>\\d+)\\s*\\)\\s*;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?P=t)\\s*<<\\s*(?P<s>\\d+)\\s*\\)\\s*\\+\\s*\\(?\\s*\\(?\\s*(?P<b>@IDENT@)\\s*\\*\\s*(?P<size>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)?\\s*\\+\\s*(?P<sym>&?\\s*@IDENT@)\\s*\\)?\\s*;[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)\\s*=\\s*(?P=p)\\s*;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*\\*\\s*(?P=p)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "v",
+              "g",
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{g} = &((struct RowEntry { void *head; u8 rest[{size} - 4]; } (*)[(((1 << {k}) + 1) << {s}) / {size}]) {sym})[{a}][{b}];\n{lead}{v} = ((struct RowEntry *) {g})->head;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*\\(?\\s*(?P<a>@IDENT@)\\s*\\*\\s*(?P<row>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)?\\s*\\+\\s*\\(?\\s*\\(?\\s*(?P<b>@IDENT@)\\s*\\*\\s*(?P<size>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)?\\s*\\+\\s*(?P<sym>&?\\s*@IDENT@)\\s*\\)?\\s*;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*\\*\\s*(?P=p)\\s*;[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)\\s*=\\s*(?P=p)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "v",
+              "g",
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{g} = &((struct RowEntry { void *head; u8 rest[{size} - 4]; } (*)[{row} / {size}]) {sym})[{a}][{b}];\n{lead}{v} = ((struct RowEntry *) {g})->head;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*\\(?\\s*(?P<a>@IDENT@)\\s*\\*\\s*(?P<row>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)?\\s*\\+\\s*\\(?\\s*\\(?\\s*(?P<b>@IDENT@)\\s*\\*\\s*(?P<size>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)?\\s*\\+\\s*(?P<sym>&?\\s*@IDENT@)\\s*\\)?\\s*;[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)\\s*=\\s*(?P=p)\\s*;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*\\*\\s*(?P=p)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "v",
+              "g",
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{g} = &((struct RowEntry { void *head; u8 rest[{size} - 4]; } (*)[{row} / {size}]) {sym})[{a}][{b}];\n{lead}{v} = ((struct RowEntry *) {g})->head;"
+    }
+  ],
+  "children": {
+    "all": "stored_row_entry_readback"
+  }
+}
