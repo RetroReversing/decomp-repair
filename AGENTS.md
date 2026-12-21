@@ -17,8 +17,10 @@ Add `--offline` when there is no network. Run one cargo command at a time: a rel
 - The library only proposes C. It never compiles, never judges a match and never depends on its callers
   (decompdecomp). Callers compile and compare.
 - Everything stays `std`-only so builds and tests work offline.
-- Add a repair as one new file `src/modules/<name>.rs` with `variants`, `dispatch` and `REPAIR_META` (README.md,
-  "Adding a repair"). Do not edit the generated module table by hand; the build script derives it from the files.
+- Write a new repair as a JSON rule first (`rules/<id>.json`), and widen the rule engine when a rule can't yet say the
+  rewrite. Only a real analysis (walking blocks or scopes, liveness, computing what to write from the target's code) is a
+  new module, `src/modules/<name>.rs` with `variants`, `dispatch` and `REPAIR_META`, and its pull request says which rule
+  capability was considered and why it can't carry the rewrite (README.md, "Adding a repair"). Do not edit the generated module table by hand; the build script derives it from the files.
 - Comments say why, often citing the case that motivated a rule. Describe a game by its kind ("a PS2 game with 3,000
   functions"), never by its title.
 - No game data in the repository: no ROMs, executables, extracted code or assets. Tests use small made-up C.
