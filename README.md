@@ -76,7 +76,9 @@ skips the families that need it.
 ## Rules
 
 A repair can be a JSON file instead of a module (`rules/abs_idiom.json` is one; the schema is in `src/modules/rules.rs` and
-`src/rule_files.rs`). The shipped rules are compiled into the library; every folder in `DECOMP_REPAIR_RULES` (separated
+`src/rule_files.rs`). The shipped rules are compiled into the library (a folder
+named by `DECOMP_REPAIR_SHIPPED_RULES` replaces them, so a release that changes only `rules/` runs on a library already
+built); every folder in `DECOMP_REPAIR_RULES` (separated
 like PATH) is read too, the first rule with an id wins, and a file that is not a valid rule is skipped with a sentence.
 
 ```bash
