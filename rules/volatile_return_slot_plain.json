@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "volatile_return_slot_plain",
+  "description": "A returned value's stack home, m2c's `volatile f32 sp4; ... arg1 = E; sp4 = arg1; return arg1;`, as the plain local the source had: `f32 sp4; ... sp4 = E; return sp4;`. IDO -O1 stores the local and copies the same register to the return register (`swc1 $f8, 4($sp); mov.s $f0, $f8`); computed into the parameter it takes the parameter's register. Dropping `volatile` alone changes nothing (15 -> 15) and retargeting the store alone is worse (300, the volatile slot is read back); together 15 -> 0 on a 33-instruction interpolation built with ido-7.1 -g3 -O1 -mips1. The value's name must be one m2c gives a parameter or a local, so a global's store is never dropped, and the target must store a register to the frame and copy it to the return register.",
+  "families": [
+    "volatile_return_slot_plain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\bvolatile\\s+(?P<type>f32|float|@INTEGER@)\\s+(?P<slot>@IDENT@)\\s*;(?P<mid>(?:(?!\\b(?P=slot)\\b)[\\s\\S])*?)(?P<lead>^[ \\t]*)(?P<var>(?:arg[0-9]+|(?:var|temp|phi)_\\w+))\\s*=\\s*(?P<expr>[^;{}]+?)\\s*;\\s*(?P=slot)\\s*=\\s*(?P=var)\\s*;\\s*return\\s+(?P=var)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^sw(?:c1)? (?P<r>\\$\\w+), [^\\n]*\\(\\$sp\\)\\n(?:mov\\.s \\$\\w+, (?P=r)|(?:move|or|addu) \\$v0, (?P=r)(?:, \\$zero)?)$"
+        }
+      ],
+      "replace": "{type} {slot};{mid}{lead}{slot} = {expr};\n{lead}return {slot};"
+    }
+  ],
+  "children": {
+    "all": "volatile_return_slot_plain"
+  }
+}
