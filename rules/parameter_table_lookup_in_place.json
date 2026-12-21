@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "parameter_table_lookup_in_place",
+  "description": "A stored byte table entry looked up by an index that starts with a parameter, `D[i] = T[arg1 * 16 + arg2];`, written through the parameter: `arg1 = arg1 * 16 + arg2; arg1 = T[arg1]; D[i] = arg1;`. The target then does the scaling, the sum and the load in the parameter's own register ($a1) instead of $v0. The three statements only pay off together. A two-line N64 record function (SN GCC 2.7.2, -G0 -mips3 -O2): 950 -> 0, and its twin.",
+  "families": [
+    "parameter_table_lookup_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@\\[[^;{}=\\[\\]]+\\])\\s*=\\s*(?P<table>@IDENT@)\\[(?P<index>(?P<p>arg\\d)\\b[^;{}=\\[\\]]*)\\]\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {index:strip};\n{lead}{p} = {table}[{p}];\n{lead}{dst} = {p};"
+    }
+  ],
+  "children": {
+    "all": "parameter_table_lookup_in_place"
+  }
+}
