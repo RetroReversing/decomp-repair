@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "branch_slot_high_half_symbol",
+  "description": "m2c writes `p = (T *)0x800E0000;` where a branch's delay slot holds only the `%hi` half of an address whose `%lo` is added at the label the branch goes to, beside another arm's `p = &SYM;`. Both arms hold &SYM: the literal is that symbol. Taken only where the target's slot loads that bare high half, the next `lui` of the same register is `%hi(SYM)` just before a label, and `%lo(SYM)` is added after it. Case: a 220-instruction N64 menu action switch (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 1720 -> 0. The arms that then hold the same statements are written once under one `||` condition in the same child, since the symbol alone can score worse; elsewhere only the literal is replaced (equal_arms_or_condition merges plain equal arms).",
+  "families": [
+    "branch_slot_high_half_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "\\bif[ \\t]*\\((?P<a>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*if[ \\t]*\\((?P<b>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*if[ \\t]*\\((?P<c>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>\\(*&?(?P<sym>@IDENT@)\\)*)[ \\t]*;\\s*(?P<s2>(?:(?!\\S  )[^{};])*;?)\\s*(?P<s3>(?:(?!\\S  )[^{};])*;?)\\s*\\}(?P<tail>\\s*else\\s+(?:(?!\\S  )[^{};\\n])*\\s*\\{(?:(?!\\S  )[^{}])*\\}(?:\\s*else\\s*\\{(?:(?!\\S  )[^{}])*\\})?)\\s*\\}\\s*else\\s*\\{\\s*(?P=lhs)[ \\t]*=[ \\t]*\\(*[ \\t]*\\([^()]*\\*[ \\t]*\\)[ \\t]*\\(*0x(?P<hi>[0-9A-Fa-f]{4})0000\\)*[ \\t]*;\\s*(?P=s2)\\s*(?P=s3)\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=lhs)[ \\t]*=[ \\t]*(?P=rhs)[ \\t]*;\\s*(?P=s2)\\s*(?P=s3)\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^b\\w+ [^\\n]*\\nlui (?P<r>\\$\\w+), \\(?0x(?i:{hi})(?:0000 >> 16\\))?\\n(?:(?!lui (?P=r), )[\\s\\S])*lui (?P=r), %hi\\({sym}\\)\\n\\.?\\w+:\\n(?:(?!%hi\\({sym}\\))[\\s\\S])*?addiu (?P=r), (?P=r), %lo\\({sym}\\)$"
+        }
+      ],
+      "replace": "if (!({a}) || !({b}) || ({c})) {\n{lhs} = {rhs}; {s2} {s3}\n}{tail}"
+    },
+    {
+      "match": "\\bif[ \\t]*\\((?P<a>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>\\(*&?(?P<sym>@IDENT@)\\)*)[ \\t]*;\\s*(?P<s2>(?:(?!\\S  )[^{};])*;?)\\s*(?P<s3>(?:(?!\\S  )[^{};])*;?)\\s*\\}\\s*else\\s+if[ \\t]*\\((?P<b>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*(?P=lhs)[ \\t]*=[ \\t]*\\(*[ \\t]*\\([^()]*\\*[ \\t]*\\)[ \\t]*\\(*0x(?P<hi>[0-9A-Fa-f]{4})0000\\)*[ \\t]*;\\s*(?P=s2)\\s*(?P=s3)\\s*\\}\\s*else\\s+if[ \\t]*\\((?P<c>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*(?P=lhs)[ \\t]*=[ \\t]*(?P=rhs)[ \\t]*;\\s*(?P=s2)\\s*(?P=s3)\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^b\\w+ [^\\n]*\\nlui (?P<r>\\$\\w+), \\(?0x(?i:{hi})(?:0000 >> 16\\))?\\n(?:(?!lui (?P=r), )[\\s\\S])*lui (?P=r), %hi\\({sym}\\)\\n\\.?\\w+:\\n(?:(?!%hi\\({sym}\\))[\\s\\S])*?addiu (?P=r), (?P=r), %lo\\({sym}\\)$"
+        }
+      ],
+      "replace": "if (({a}) || ({b}) || ({c})) {\n{lhs} = {rhs}; {s2} {s3}\n}"
+    },
+    {
+      "match": "(?<![\\w.>*\\]])(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*\\(*[ \\t]*\\([^()]*\\*[ \\t]*\\)[ \\t]*\\(*0x(?P<hi>[0-9A-Fa-f]{4})0000\\)*[ \\t]*;(?=(?:(?!\\b(?P=lhs) = )[\\s\\S])*\\b(?P=lhs)[ \\t]*=[ \\t]*(?P<rhs>\\(*&?(?P<sym>@IDENT@)\\)*)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^b\\w+ [^\\n]*\\nlui (?P<r>\\$\\w+), \\(?0x(?i:{hi})(?:0000 >> 16\\))?\\n(?:(?!lui (?P=r), )[\\s\\S])*lui (?P=r), %hi\\({sym}\\)\\n\\.?\\w+:\\n(?:(?!%hi\\({sym}\\))[\\s\\S])*?addiu (?P=r), (?P=r), %lo\\({sym}\\)$"
+        }
+      ],
+      "replace": "{lhs} = {rhs};"
+    }
+  ],
+  "children": {
+    "all": "branch_slot_high_half_symbol"
+  }
+}
