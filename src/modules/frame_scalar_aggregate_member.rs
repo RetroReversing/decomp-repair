@@ -34,6 +34,20 @@
 //! values of the original type through a cast (`sp60 = *(MtxFields *)&spA0;`, `spA0 = *(Mtx *)&sp60;`), and removes
 //! the scalars' declarations. Any other use of the aggregate (a variable index, a member it does not have) declines.
 //! With several such aggregates, the combination is one more child.
+//!
+//! A plain frame array is an aggregate too (`float sp10[4][4];`, `f32 sp7C[16];`, as m2c declares a matrix for GCC
+//! and IDO 7.1). Measured (SN GCC 2.7.2 `-O2 -mips3`, a 109-instruction N64 matrix and display-list builder): m2c
+//! declared the translation row of a rotation matrix `float sp10[4][4]` as `f32 sp40, sp44, sp48;`, three scalars
+//! inside the matrix's 0x10..0x4F, so the frame was 0xB0 where the target's is 0xA0 and every slot above moved
+//! (1110); written `sp10[3][0]`, `sp10[3][1]`, `sp10[3][2]` it is byte-identical. GCC stores a constant element of a
+//! frame array straight off `$sp`, so no member view is needed. The same fold under IDO 7.1 `-O2` (a 179-instruction
+//! N64 vehicle updater) took a block-local `f32 spAC[2]` into `f32 sp7C[16]` as `sp7C[12]`, `sp7C[13]`. The child
+//! writes each scalar inside the array as its element, each constant element of a 1-D sub-array as the array's
+//! element and a bare sub-array as the address of its first element, and removes their declarators (one of a comma
+//! list, or the whole declaration). A local inside the extent of another type, or with a use it cannot rewrite (a
+//! variable index), stays as it is. m2c sometimes types the matrix as integers (`s32 sp10[16]`) while the scalars in
+//! it are floats: when the array is only ever passed by name or address, it takes the scalars' type; otherwise the
+//! float scalars stay. The array must be declared at the function's top level, so it is in scope at every use.
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -454,7 +468,322 @@ fn apply(t: &str, mut edits: Vec<Edit>) -> Option<String> {
     Some(out)
 }
 
+/// The value class of a scalar type: spellings of one type compare equal.
+fn class(t: &str) -> Option<&'static str> {
+    match t {
+        "f32" | "float" => Some("f32"),
+        "f64" | "double" => Some("f64"),
+        "s32" | "int" | "signed" => Some("s32"),
+        "u32" | "unsigned" => Some("u32"),
+        "s16" | "short" => Some("s16"),
+        "u16" => Some("u16"),
+        "s8" | "char" => Some("s8"),
+        "u8" => Some("u8"),
+        "s64" => Some("s64"),
+        "u64" => Some("u64"),
+        _ => None,
+    }
+}
+
+/// One declarator of a plain declaration `T a, b[N], c[R][C];` whose name is an m2c frame name `spXX`.
+struct Plain {
+    ty: String,
+    name: String,
+    offset: usize,
+    dims: Vec<usize>,
+    /// The declaration statement: from its type to just after its `;`.
+    stmt: (usize, usize),
+    /// The span of the type, for a retype.
+    ty_span: (usize, usize),
+    /// This declarator's span (name through its last `]`), and every declarator span of the statement.
+    span: (usize, usize),
+    siblings: Vec<(usize, usize)>,
+    depth: usize,
+}
+
+impl Plain {
+    fn count(&self) -> usize {
+        self.dims.iter().product::<usize>().max(1)
+    }
+}
+
+/// The plain declarations in the body: statements `T d1, d2...;` whose type is a scalar type (or one of m2c's
+/// unknown-type names) and whose declarators are names with constant array bounds. Only `spXX` declarators are kept.
+fn plain_declarations(t: &str, open: usize, close: usize) -> Vec<Plain> {
+    let b = t.as_bytes();
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut start = true;
+    let mut i = open + 1;
+    while i < close {
+        let c = b[i];
+        if c.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if c == b'{' || c == b'}' || c == b';' {
+            if c == b'{' {
+                depth += 1;
+            } else if c == b'}' {
+                depth = depth.saturating_sub(1);
+            }
+            start = true;
+            i += 1;
+            continue;
+        }
+        if !start {
+            i += 1;
+            continue;
+        }
+        start = false;
+        let Some(te) = ident_end(b, i) else {
+            i += 1;
+            continue;
+        };
+        let ty = &t[i..te];
+        if class(ty).is_none() && !ty.starts_with("M2C_UNK") {
+            i = te;
+            continue;
+        }
+        // the declarators
+        let mut k = skip_ws(b, te);
+        let mut decls: Vec<(String, Vec<usize>, (usize, usize))> = Vec::new();
+        let mut ok = true;
+        loop {
+            let Some(ne) = ident_end(b, k) else {
+                ok = false;
+                break;
+            };
+            let ns = k;
+            let mut dims = Vec::new();
+            let mut j = skip_ws(b, ne);
+            let mut last = ne;
+            while j < close && b[j] == b'[' {
+                let Some(cl) = matching(b, j, b'[', b']') else {
+                    ok = false;
+                    break;
+                };
+                match number(&t[j + 1..cl]) {
+                    Some(n) if n > 0 => dims.push(n),
+                    _ => {
+                        ok = false;
+                        break;
+                    }
+                }
+                last = cl + 1;
+                j = skip_ws(b, cl + 1);
+            }
+            if !ok {
+                break;
+            }
+            decls.push((t[ns..ne].to_string(), dims, (ns, last)));
+            if j < close && b[j] == b',' {
+                k = skip_ws(b, j + 1);
+                continue;
+            }
+            if j < close && b[j] == b';' {
+                k = j + 1;
+                break;
+            }
+            ok = false;
+            break;
+        }
+        if !ok || decls.is_empty() {
+            i = te;
+            continue;
+        }
+        let siblings: Vec<(usize, usize)> = decls.iter().map(|d| d.2).collect();
+        for (name, dims, span) in decls {
+            let hex = name.strip_prefix("sp").filter(|h| !h.is_empty() && h.bytes().all(|c| c.is_ascii_hexdigit()));
+            let Some(offset) = hex.and_then(|h| usize::from_str_radix(h, 16).ok()) else { continue };
+            out.push(Plain {
+                ty: ty.to_string(),
+                name,
+                offset,
+                dims,
+                stmt: (i, k),
+                ty_span: (i, te),
+                span,
+                siblings: siblings.clone(),
+                depth,
+            });
+        }
+        start = true;
+        i = k;
+    }
+    out
+}
+
+/// `[i][j]...` for the flat element `flat` of an array with `dims`.
+fn subscript(dims: &[usize], flat: usize) -> String {
+    let mut idx = Vec::new();
+    let mut rest = flat;
+    for k in (0..dims.len()).rev() {
+        idx.push(rest % dims[k]);
+        rest /= dims[k];
+    }
+    idx.reverse();
+    idx.iter().map(|i| format!("[{i}]")).collect()
+}
+
+/// The edits that rewrite one local inside the plain array `agg` as its elements, or `None` when a use is not understood.
+fn plain_member(t: &str, open: usize, close: usize, agg: &Plain, m: &Plain, w: usize) -> Option<Vec<Edit>> {
+    let b = t.as_bytes();
+    let base = (m.offset - agg.offset) / w;
+    let mut edits = Vec::new();
+    for at in occurrences(t, &m.name, open + 1, close) {
+        if at >= m.stmt.0 && at < m.stmt.1 {
+            continue;
+        }
+        let end = at + m.name.len();
+        let before = skip_ws_back(b, at);
+        let prev = if before > 0 { b[before - 1] } else { b' ' };
+        if prev == b'>' && before > 1 && b[before - 2] == b'-' {
+            return None;
+        }
+        let next = skip_ws(b, end);
+        if m.dims.is_empty() {
+            if next < close && (b[next] == b'[' || b[next] == b'.') {
+                return None;
+            }
+            edits.push((at, end, format!("{}{}", agg.name, subscript(&agg.dims, base))));
+        } else if next < close && b[next] == b'[' {
+            let cl = matching(b, next, b'[', b']')?;
+            let k = number(&t[next + 1..cl])?;
+            if k >= m.dims[0] {
+                return None;
+            }
+            edits.push((at, cl + 1, format!("{}{}", agg.name, subscript(&agg.dims, base + k))));
+        } else {
+            // a bare sub-array decays to the address of its first element
+            if prev == b'&' || (next < close && b[next] == b'.') {
+                return None;
+            }
+            edits.push((at, end, format!("&{}{}", agg.name, subscript(&agg.dims, base))));
+        }
+    }
+    Some(edits)
+}
+
+/// The edits removing the declarators `gone` from their statements: the whole statement when none is left, else
+/// the declarator list rewritten without them.
+fn remove_declarators(t: &str, gone: &[&Plain]) -> Vec<Edit> {
+    let mut edits = Vec::new();
+    let mut stmts: Vec<(usize, usize)> = gone.iter().map(|p| p.stmt).collect();
+    stmts.sort();
+    stmts.dedup();
+    for stmt in stmts {
+        let here: Vec<(usize, usize)> = gone.iter().filter(|p| p.stmt == stmt).map(|p| p.span).collect();
+        let siblings = &gone.iter().find(|p| p.stmt == stmt).unwrap().siblings;
+        let kept: Vec<&str> = siblings.iter().filter(|s| !here.contains(s)).map(|s| &t[s.0..s.1]).collect();
+        if kept.is_empty() {
+            let d = Decl { ty: String::new(), name: String::new(), offset: 0, start: stmt.0, ty_end: stmt.0, end: stmt.1 };
+            let (s, e) = removal(t, &d);
+            edits.push((s, e, String::new()));
+        } else {
+            edits.push((siblings[0].0, siblings[siblings.len() - 1].1, kept.join(", ")));
+        }
+    }
+    edits
+}
+
+/// The edits that fold the locals lying inside the plain frame array `agg` into it, or `None` when none can be.
+fn plain_fold(t: &str, open: usize, close: usize, all: &[Plain], agg: &Plain) -> Option<Vec<Edit>> {
+    let b = t.as_bytes();
+    if agg.dims.is_empty() || agg.depth != 0 {
+        return None;
+    }
+    let w = width(class(&agg.ty)?)?;
+    let size = w * agg.count();
+    let unique = |n: &str| all.iter().filter(|o| o.name == n).count() == 1;
+    if !unique(&agg.name) {
+        return None;
+    }
+    // m2c's integer-typed matrix holding float scalars: retype it only when it is used by name alone
+    let agg_class = class(&agg.ty)?;
+    let by_name_only = || {
+        agg.siblings.len() == 1
+            && occurrences(t, &agg.name, open + 1, close).into_iter().all(|at| {
+                if at >= agg.stmt.0 && at < agg.stmt.1 {
+                    return true;
+                }
+                let mut before = skip_ws_back(b, at);
+                if before > 0 && b[before - 1] == b'&' {
+                    before = skip_ws_back(b, before - 1);
+                }
+                let next = skip_ws(b, at + agg.name.len());
+                before > 0 && matches!(b[before - 1], b'(' | b',') && next < close && matches!(b[next], b')' | b',')
+            })
+    };
+    // the locals that lie wholly inside it, on its element grid, of its width
+    let inside: Vec<(&Plain, &'static str)> = all
+        .iter()
+        .filter(|m| m.name != agg.name && m.offset > agg.offset && m.offset < agg.offset + size)
+        .filter(|m| m.dims.len() <= 1 && unique(&m.name))
+        .filter_map(|m| class(&m.ty).map(|c| (m, c)))
+        .filter(|(m, c)| {
+            width(c) == Some(w) && (m.offset - agg.offset) % w == 0 && m.offset + w * m.count() <= agg.offset + size
+        })
+        .collect();
+    // the class the folded locals have: the array's own, or float when the array is an integer matrix m2c mistyped
+    let mut want = agg_class;
+    let mut retype: Option<String> = None;
+    if matches!(agg_class, "s32" | "u32") && !inside.iter().any(|(_, c)| *c == agg_class) {
+        if let Some((m, _)) = inside.iter().find(|(_, c)| *c == "f32") {
+            if by_name_only() {
+                want = "f32";
+                retype = Some(m.ty.clone());
+            }
+        }
+    }
+    let mut edits: Vec<Edit> = Vec::new();
+    let mut gone: Vec<&Plain> = Vec::new();
+    for (m, c) in inside {
+        if c != want {
+            continue;
+        }
+        let Some(e) = plain_member(t, open, close, agg, m, w) else { continue };
+        edits.extend(e);
+        gone.push(m);
+    }
+    if gone.is_empty() {
+        return None;
+    }
+    if let Some(r) = retype {
+        edits.push((agg.ty_span.0, agg.ty_span.1, r));
+    }
+    edits.extend(remove_declarators(t, &gone));
+    Some(edits)
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let mut out = struct_variants(source, name);
+    let t: String = source.iter().collect();
+    let name: String = name.iter().collect();
+    if name.is_empty() || !t.is_ascii() {
+        return out;
+    }
+    let Some((open, close)) = body(&t, &name) else { return out };
+    let plain = plain_declarations(&t, open, close);
+    let folds: Vec<Vec<Edit>> = plain.iter().filter_map(|a| plain_fold(&t, open, close, &plain, a)).collect();
+    let mut push = |edits: Vec<Edit>| {
+        if let Some(child) = apply(&t, edits) {
+            let child: Vec<char> = child.chars().collect();
+            if child != source && !out.iter().any(|(_, c)| c == &child) {
+                out.push((cs(FAMILY), child));
+            }
+        }
+    };
+    for f in &folds {
+        push(f.clone());
+    }
+    if folds.len() > 1 {
+        push(folds.concat());
+    }
+    out
+}
+
+fn struct_variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let t: String = source.iter().collect();
     let name: String = name.iter().collect();
     if name.is_empty() || !t.is_ascii() {
@@ -595,6 +924,67 @@ mod tests {
         assert_eq!(out.len(), 3, "{out:#?}");
         let both = out.iter().find(|c| c.contains("sp40.w1 = 1;") && c.contains("sp20.w3 = 2;")).expect("combined child");
         assert_eq!(both.matches("} QFields;").count(), 1, "{both}");
+    }
+
+    // the GCC matrix builder (SN GCC 2.7.2 -O2): the translation row as three scalars inside a plain 4x4 array
+    const GCC_MATRIX: &str = "void guRotateRPYF(float mf[4][4], float r, float p, float h);\nvoid guScaleF(float mf[4][4], f32 x, f32 y, f32 z);\nvoid guMtxCatF(float a[4][4], float b[4][4], float c[4][4]);\nextern f32 D_1, D_2, D_3, D_4;\n\nvoid f(void *mtx) {\n    float sp10[4][4];\n    f32 sp40, sp44, sp48;\n    float sp50[4][4];\n\n    guRotateRPYF(sp10, 0.0f, D_4, 0.0f);\n    sp40 = D_1;\n    sp44 = D_2;\n    sp48 = D_3;\n    guScaleF(sp50, D_4, 1.0f, D_4);\n    guMtxCatF(sp50, sp10, sp10);\n}\n";
+
+    #[test]
+    fn scalars_inside_a_plain_matrix_become_its_elements() {
+        let out = kids(GCC_MATRIX, "f");
+        assert_eq!(out.len(), 1, "{out:#?}");
+        let c = &out[0];
+        assert!(c.contains("void f(void *mtx) {\n    float sp10[4][4];\n    float sp50[4][4];\n\n"), "{c}");
+        assert!(c.contains("    sp10[3][0] = D_1;\n    sp10[3][1] = D_2;\n    sp10[3][2] = D_3;\n"), "{c}");
+        assert!(c.contains("    guMtxCatF(sp50, sp10, sp10);\n"), "{c}");
+        assert!(!c.contains("sp40") && !c.contains("sp44") && !c.contains("sp48"), "{c}");
+    }
+
+    #[test]
+    fn a_block_local_sub_array_folds_and_another_type_stays() {
+        // IDO 7.1: `f32 spAC[2]` (block-local) lies at sp7C[12..13]; spB4 (an unknown type) is left alone
+        let src = "void f(s32 a) {\n    M2C_UNK32 spB4;\n    f32 sp7C[16];\n    if (a == 0) {\n        f32 spAC[2];\n        ident(&sp7C);\n        spAC[0] = D_1;\n        spAC[1] = 500.0f;\n        spB4 = D_2;\n        g(spAC[0], spAC[1], spB4);\n        h(spAC);\n    }\n}\n";
+        let out = kids(src, "f");
+        assert_eq!(out.len(), 1, "{out:#?}");
+        let c = &out[0];
+        assert!(c.contains("    if (a == 0) {\n        ident(&sp7C);\n        sp7C[12] = D_1;\n        sp7C[13] = 500.0f;\n"), "{c}");
+        assert!(c.contains("        g(sp7C[12], sp7C[13], spB4);\n        h(&sp7C[12]);\n"), "{c}");
+        assert!(c.contains("    M2C_UNK32 spB4;\n") && !c.contains("spAC"), "{c}");
+    }
+
+    #[test]
+    fn an_integer_matrix_passed_by_name_takes_the_float_type() {
+        let src = "void f(void) {\n    s32 sp10[16];\n    f32 sp40;\n    rot(sp10, 1.0f);\n    sp40 = D_1;\n    out(&sp10, 0);\n}\n";
+        let out = kids(src, "f");
+        assert_eq!(out.len(), 1, "{out:#?}");
+        assert!(out[0].contains("    f32 sp10[16];\n    rot(sp10, 1.0f);\n    sp10[12] = D_1;\n    out(&sp10, 0);\n"), "{}", out[0]);
+        // indexed as integers somewhere: the float scalar stays outside it
+        let used = "void f(void) {\n    s32 sp10[16];\n    f32 sp40;\n    sp10[0] = 1;\n    sp40 = D_1;\n}\n";
+        assert!(kids(used, "f").is_empty());
+    }
+
+    #[test]
+    fn one_declarator_of_a_list_is_removed() {
+        let src = "void f(void) {\n    f32 sp30[8];\n    f32 sp44, sp60, sp48;\n    g(sp30);\n    sp44 = 1.0f;\n    sp48 = sp60;\n}\n";
+        let out = kids(src, "f");
+        assert_eq!(out.len(), 1, "{out:#?}");
+        assert!(out[0].contains("    f32 sp30[8];\n    f32 sp60;\n    g(sp30);\n    sp30[5] = 1.0f;\n    sp30[6] = sp60;\n"), "{}", out[0]);
+    }
+
+    #[test]
+    fn plain_arrays_decline_what_they_cannot_rewrite() {
+        // a variable index into the sub-array
+        let a = "void f(s32 i) {\n    f32 sp10[16];\n    f32 sp40[2];\n    sp40[i] = 1.0f;\n    g(sp10);\n}\n";
+        assert!(kids(a, "f").is_empty());
+        // the array is declared in a block: not in scope at every use
+        let b = "void f(s32 i) {\n    f32 sp40;\n    if (i) {\n        f32 sp10[16];\n        g(sp10);\n    }\n    sp40 = 1.0f;\n}\n";
+        assert!(kids(b, "f").is_empty());
+        // off the element grid, another width, past the end, nothing inside
+        let c = "void f(void) {\n    f32 sp10[4];\n    f32 sp12;\n    s16 sp14;\n    f32 sp1C[2];\n    f32 sp24;\n    sp12 = sp24; sp14 = 1; sp1C[0] = 0.0f;\n    g(sp10);\n}\n";
+        assert!(kids(c, "f").is_empty());
+        // a scalar that is subscripted is not a scalar m2c split off
+        let d = "void f(void) {\n    f32 sp10[4];\n    f32 *sp14;\n    g(sp10);\n}\n";
+        assert!(kids(d, "f").is_empty());
     }
 
     #[test]

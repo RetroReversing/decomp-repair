@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "hi_literal_pointer_arm",
+  "description": "m2c's pointer local set to a bare %hi literal in one arm (`p = (f32 *)0x80020000;`) and to `&SYM` in the other, then read once as `*p`: GCC hoisted %hi(SYM) into one arm and m2c lost the %lo, so both arms read SYM. The read becomes `SYM`, the assignments, the else and the declaration go (SN GCC 2.7.2, a 173-instruction N64 sequence-player state machine: 1115 -> 0). Only when the target has `lui rX, (0xHHHH0000 >> 16)` and the local has no other mention.",
+  "families": [
+    "hi_literal_pointer_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 160,
+  "sites": [
+    {
+      "match": "^(?P<dlead>[ \\t]*)(?P<ty>@IDENT@)\\s*\\*\\s*(?P<var>@IDENT@)\\s*;[ \\t]*\\n(?P<head>(?:(?!\\b(?P=var)\\b)[\\s\\S])*?)(?P<ilead>^[ \\t]*)if\\s*\\((?P<test>[^{};]*)\\)\\s*\\{(?P<body>(?:(?!\\b(?P=var)\\b)[^{}])*?)\\s*\\b(?P=var)\\s*=\\s*(?:\\(\\s*(?P=ty)\\s*\\*\\s*\\)\\s*)?(?P<lit>0x[0-9A-Fa-f]{4}0000)[uU]?\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=var)\\s*=\\s*&\\s*(?P<sym>@IDENT@)\\s*;\\s*\\}(?P<mid>[^{};:]*?)\\*\\s*(?P=var)\\b(?![\\s\\S]*\\b(?P=var)\\b)",
+      "where": [
+        {
+          "asm_matches": "\\blui \\$\\w+, \\({lit} >> 16\\)"
+        }
+      ],
+      "replace": "{head}{ilead}if ({test}) {{body}\n{ilead}}{mid}{sym}"
+    },
+    {
+      "match": "^(?P<dlead>[ \\t]*)(?P<ty>@IDENT@)\\s*\\*\\s*(?P<var>@IDENT@)\\s*;[ \\t]*\\n(?P<head>(?:(?!\\b(?P=var)\\b)[\\s\\S])*?)(?P<ilead>^[ \\t]*)if\\s*\\((?P<test>[^{};]*)\\)\\s*\\{\\s*(?P=var)\\s*=\\s*&\\s*(?P<sym>@IDENT@)\\s*;\\s*\\}\\s*else\\s*\\{(?P<body>(?:(?!\\b(?P=var)\\b)[^{}])*?)\\s*\\b(?P=var)\\s*=\\s*(?:\\(\\s*(?P=ty)\\s*\\*\\s*\\)\\s*)?(?P<lit>0x[0-9A-Fa-f]{4}0000)[uU]?\\s*;\\s*\\}(?P<mid>[^{};:]*?)\\*\\s*(?P=var)\\b(?![\\s\\S]*\\b(?P=var)\\b)",
+      "where": [
+        {
+          "asm_matches": "\\blui \\$\\w+, \\({lit} >> 16\\)"
+        }
+      ],
+      "replace": "{head}{ilead}if ({test}) {\n{ilead}} else {{body}\n{ilead}}{mid}{sym}"
+    }
+  ],
+  "children": {
+    "all": "hi_literal_pointer_arm"
+  }
+}
