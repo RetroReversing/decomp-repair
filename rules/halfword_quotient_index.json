@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "halfword_quotient_index",
+  "description": "m2c's `(s32) ((f / D) << 0x10) >> 0xE` over a field it read as u16, and the same field tested as `(s16) f`, as the signed halfword the game divided: `(s16) (f / D) * 4` with every read `s16`. The u16 read divides unsigned (`multu` and `srl`), where the target has `lhu; sll; sra; mult`. One child with every site: the test alone changes nothing.",
+  "families": [
+    "halfword_quotient_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(s32\\) \\(\\(M2C_FIELD\\((?P<b>[^,;{}]+), u16 \\*, (?P<k>(?:0x)?[0-9A-Fa-f]+)\\) / (?P<d>(?:0x)?[0-9A-Fa-f]+)\\) << 0x10\\) >> 0xE",
+      "where": [
+        {
+          "asm_matches": "^mult \\$"
+        }
+      ],
+      "replace": "(s16) (M2C_FIELD({b}, s16 *, {k}) / {d}) * 4"
+    },
+    {
+      "match": "\\(s16\\) M2C_FIELD\\((?P<b>[^,;{}]+), u16 \\*, (?P<k>(?:0x)?[0-9A-Fa-f]+)\\)(?= [<>]=? )",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), {k}\\(\\$\\w+\\)\\nsll \\$\\w+, (?P=r), (?:16|0x10)$"
+        }
+      ],
+      "replace": "M2C_FIELD({b}, s16 *, {k})"
+    }
+  ],
+  "children": {
+    "all": "halfword_quotient_index"
+  }
+}
