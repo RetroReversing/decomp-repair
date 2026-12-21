@@ -1,0 +1,412 @@
+//! Rust-only repair: sink all single-block top-level array and scalar declarations into their
+//! respective innermost enclosing non-loop blocks as one combined child.
+//!
+//! ```text
+//! void f(u8 *arg0) {
+//!     f32 sp104[16];
+//!     f32 var_fv1;
+//!     f32 spBC[16];
+//!     if (a) { ... sp104 ... var_fv1 ... }
+//!     if (b) { ... spBC ... }
+//! }
+//!   ->
+//! void f(u8 *arg0) {
+//!     if (a) {
+//!       f32 sp104[16];
+//!       f32 var_fv1;
+//!       ...
+//!     }
+//!     if (b) {
+//!       f32 spBC[16];
+//!       ...
+//!     }
+//! }
+//! ```
+//!
+//! Why (`ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul -woff 649,838,712`,
+//! `func_802918A8` in Aero Fighters Assault):
+//! `declaration_scope_sink_repairs` sinks only one top-level array or scalar at a time. When an
+//! IDO 7.1 NCC C++ function has multiple `if`-scoped 4x4 stack matrices and block-local scalars
+//! hoisted to the top of the function by m2c, sinking one declaration at a time leaves the
+//! remaining top-level arrays at wrong offsets and an 8-byte larger stack frame; sinking all
+//! single-block declarations together restores the exact stack layout in one step.
+use std::collections::BTreeMap;
+
+use super::declaration_scope_sink_repairs::{blocks, innermost};
+use super::integer_repair_support::{edit, view, View, IDENT};
+use super::pattern_repairs::{blank_tail, finditer, re, re_m, slice};
+use super::{cs, escape, RustRepairMeta};
+use crate::pyre::Regex;
+use crate::scan::py_isspace;
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "declaration_scope_sink_all",
+    families: &[
+        "declaration_scope_sink_all",
+        "array_declaration_scope_sink_all",
+    ],
+    needs: &["source", "name"],
+    order: 190,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+type Text = Vec<char>;
+type Edit = (usize, usize, Text);
+
+const FAMILY_ALL: &str = "declaration_scope_sink_all";
+const FAMILY_ARRAYS: &str = "array_declaration_scope_sink_all";
+const HEAD_ARGS: &str = r"\((?:[^(){}]|\((?:[^(){}]|\([^(){}]*\))*\))*\)";
+const KEYWORDS: [&str; 6] = ["return", "case", "else", "goto", "sizeof", "do"];
+
+fn st(t: &[char]) -> String {
+    t.iter().collect()
+}
+
+fn count(clean: &[char], c: char, a: usize, b: usize) -> usize {
+    slice(clean, a, b).iter().filter(|&&x| x == c).count()
+}
+
+fn rstrip_ws(t: &[char]) -> &[char] {
+    let mut b = t.len();
+    while b > 0 && py_isspace(t[b - 1]) {
+        b -= 1;
+    }
+    &t[..b]
+}
+
+fn strip(t: &[char]) -> &[char] {
+    super::wave3_m_util::strip(t)
+}
+
+fn head_before(clean: &[char], holder: usize) -> Text {
+    let s = rstrip_ws(slice(clean, holder.saturating_sub(120), holder));
+    s[s.len().saturating_sub(120)..].to_vec()
+}
+
+fn has_banned(part: &View) -> bool {
+    re_m(r"\b(?:asm|__asm__|setjmp|longjmp)\b|^\s*#")
+        .search(part.body(), 0)
+        .is_some()
+}
+
+fn references_of(clean: &[char], local: &[char], body_start: usize, body_end: usize) -> Vec<usize> {
+    let r = re(&format!(r"(?<![\w.>]){}\b", st(&escape(local))));
+    r.find_all(slice(clean, body_start, body_end))
+        .iter()
+        .map(|m| body_start + m[0].unwrap())
+        .collect()
+}
+
+fn redeclared_count(clean: &[char], local: &[char], body_start: usize, body_end: usize) -> usize {
+    let r = re(&format!(
+        r"\b({IDENT})[\s*]+{}\s*[;,\[=](?!=)",
+        st(&escape(local))
+    ));
+    let region = slice(clean, body_start, body_end);
+    r.find_all(region)
+        .iter()
+        .filter(|h| !KEYWORDS.contains(&st(&region[h[2].unwrap()..h[3].unwrap()]).as_str()))
+        .count()
+}
+
+fn indent_trailing(t: &[char]) -> Text {
+    let m = blank_tail(t);
+    t[m[0].unwrap()..m[1].unwrap()].to_vec()
+}
+
+struct SinkItem {
+    is_array: bool,
+    remove_start: usize,
+    remove_end: usize,
+    insert_at: usize,
+    decl_line: Text,
+}
+
+fn expand_full_line_span(source: &[char], start: usize, end: usize) -> (usize, usize) {
+    let line_start = source[..start]
+        .iter()
+        .rposition(|&c| c == '\n')
+        .map_or(0, |p| p + 1);
+    let prefix_ws = source[line_start..start].iter().all(|&c| c == ' ' || c == '\t');
+    let mut rem_end = end;
+    while rem_end < source.len() && (source[rem_end] == ' ' || source[rem_end] == '\t') {
+        rem_end += 1;
+    }
+    if prefix_ws && rem_end < source.len() && source[rem_end] == '\n' {
+        (line_start, rem_end + 1)
+    } else {
+        (start, end)
+    }
+}
+
+fn block_indent(source: &[char], holder_open: usize) -> Text {
+    let line_start = source[..holder_open]
+        .iter()
+        .rposition(|&c| c == '\n')
+        .map_or(0, |p| p + 1);
+    let mut i = line_start;
+    while i < holder_open && (source[i] == ' ' || source[i] == '\t') {
+        i += 1;
+    }
+    let mut ind = source[line_start..i].to_vec();
+    ind.extend_from_slice(&cs("    "));
+    ind
+}
+
+fn apply_sinks(source: &[char], items: &[&SinkItem]) -> Text {
+    let mut edits: Vec<Edit> = Vec::new();
+    let mut inserts: BTreeMap<usize, Text> = BTreeMap::new();
+    for item in items {
+        edits.push((item.remove_start, item.remove_end, vec![]));
+        let entry = inserts.entry(item.insert_at).or_default();
+        entry.extend_from_slice(&item.decl_line);
+    }
+    for (pos, text) in inserts {
+        edits.push((pos, pos, text));
+    }
+    edit(source, &edits)
+}
+
+fn collect_sinks(source: &[char], name: &[char]) -> Vec<SinkItem> {
+    let Some(part) = view(source, name) else {
+        return vec![];
+    };
+    if has_banned(&part) {
+        return vec![];
+    }
+    let bl = blocks(&part.clean, part.opening, part.end);
+    let Some(top) = bl.iter().find(|b| b.0 == part.opening) else {
+        return vec![];
+    };
+    let (body_start, body_end) = (part.opening + 1, top.1);
+    let clean = &part.clean;
+    let tops: Vec<(usize, usize)> = bl.iter().copied().filter(|b| b.0 > part.opening).collect();
+    if tops.is_empty() {
+        return vec![];
+    }
+
+    let array_re = re(&format!(
+        r"((?:(?:unsigned|signed|const|register|volatile)\s+)*{IDENT}(?:\s+{IDENT})?[\s*]*?)\b({IDENT})\s*((?:\[[^\]\n]*\])+)\s*;"
+    ));
+    let scalar_re = re(&format!(
+        r"((?:(?:unsigned|signed|const|register)\s+)*{IDENT}(?:\s+{IDENT})?[\s*]*?)\b({IDENT})\s*;"
+    ));
+    let ctl = re(r"\b(?:return|goto|break|continue|case|default|else|typedef|extern|static)\b");
+    let array_loop_head = re(&format!(r"\b(?:for|while)\s*{HEAD_ARGS}\s*$|\bdo\s*$"));
+    let scalar_loop_head = re(&format!(r"\b(?:for|while|switch)\s*{HEAD_ARGS}\s*$|\bdo\s*$"));
+
+    let mut items: Vec<SinkItem> = Vec::new();
+    let mut seen_spans: Vec<(usize, usize)> = Vec::new();
+
+    let scan = |pattern: &Regex,
+                is_array: bool,
+                loop_head: &Regex,
+                items: &mut Vec<SinkItem>,
+                seen_spans: &mut Vec<(usize, usize)>| {
+        for m in finditer(pattern, clean, body_start, body_end) {
+            let (start, end) = (m[0].unwrap(), m[1].unwrap());
+            if seen_spans.iter().any(|&(a, b)| start < b && a < end) {
+                continue;
+            }
+            let depth = count(clean, '{', body_start, start) as isize
+                - count(clean, '}', body_start, start) as isize;
+            if depth != 0 {
+                continue;
+            }
+            let ty = &clean[m[2].unwrap()..m[3].unwrap()];
+            if ctl.search(ty, 0).is_some() {
+                continue;
+            }
+            let last: Text = ty
+                .split(|&c| py_isspace(c))
+                .filter(|w| !w.is_empty())
+                .last()
+                .map_or(vec![], |w| w.to_vec());
+            if KEYWORDS.contains(&st(&last).as_str()) {
+                continue;
+            }
+            let local = &clean[m[4].unwrap()..m[5].unwrap()];
+            let refs: Vec<usize> = references_of(clean, local, body_start, body_end)
+                .into_iter()
+                .filter(|&o| !(start <= o && o < end))
+                .collect();
+            if refs.is_empty() || redeclared_count(clean, local, body_start, body_end) != 1 {
+                continue;
+            }
+            if !is_array {
+                let esc = st(&escape(local));
+                if re(&format!(r"(?&)\s*{esc}\b"))
+                    .search(slice(clean, body_start, body_end), 0)
+                    .is_some()
+                {
+                    continue;
+                }
+            }
+            let Some(holder) = innermost(&tops, &refs) else {
+                continue;
+            };
+            if loop_head.search(&head_before(clean, holder.0), 0).is_some() {
+                continue;
+            }
+            let (rem_start, rem_end) = expand_full_line_span(source, start, end);
+            let ind = if is_array {
+                let before = &source[..start];
+                let ls = before.iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+                let base = indent_trailing(&before[ls..]);
+                if base.is_empty() {
+                    block_indent(source, holder.0)
+                } else {
+                    [&base[..], &cs("    ")].concat()
+                }
+            } else {
+                block_indent(source, holder.0)
+            };
+            let decl_line = [&cs("\n")[..], &ind, strip(&source[start..end])].concat();
+            seen_spans.push((rem_start, rem_end));
+            items.push(SinkItem {
+                is_array,
+                remove_start: rem_start,
+                remove_end: rem_end,
+                insert_at: holder.0 + 1,
+                decl_line,
+            });
+        }
+    };
+
+    scan(&array_re, true, &array_loop_head, &mut items, &mut seen_spans);
+    scan(&scalar_re, false, &scalar_loop_head, &mut items, &mut seen_spans);
+    items.sort_by_key(|it| it.remove_start);
+    items
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let items = collect_sinks(source, name);
+    if items.len() < 2 {
+        return vec![];
+    }
+
+    let mut out: Vec<(Text, Text)> = Vec::new();
+    let all_refs: Vec<&SinkItem> = items.iter().collect();
+    let cand_all = apply_sinks(source, &all_refs);
+    if cand_all != source {
+        out.push((cs(FAMILY_ALL), cand_all));
+    }
+
+    let array_refs: Vec<&SinkItem> = items.iter().filter(|it| it.is_array).collect();
+    if array_refs.len() >= 2 && array_refs.len() < items.len() {
+        let cand_arrays = apply_sinks(source, &array_refs);
+        if cand_arrays != source && !out.iter().any(|(_, c)| *c == cand_arrays) {
+            out.push((cs(FAMILY_ARRAYS), cand_arrays));
+        }
+    }
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "declaration_scope_sink_all.variants" => {
+            let v = variants(&text(a[0]), &text(a[1]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str, func: &str) -> Vec<(String, String)> {
+        variants(&cs(src), &cs(func))
+            .into_iter()
+            .map(|(f, t)| (f.into_iter().collect(), t.into_iter().collect()))
+            .collect()
+    }
+
+    #[test]
+    fn sinks_multiple_if_scoped_matrices_and_scalar_together() {
+        let src = "\
+void func_802918A8(u8 *arg0) {
+    f32 sp144;
+    f32 sp104[16];
+    f32 var_fv1;
+    f32 spBC[16];
+    f32 sp7C[16];
+    f32 sp38[16];
+
+    sp144 = get_dt();
+    if (arg0[0] == 0) {
+        init_mtx(sp104);
+        var_fv1 = sp144;
+        use_val(var_fv1);
+    }
+    if (arg0[1] != 0) {
+        init_mtx(spBC);
+    }
+    if (arg0[2] == 2) {
+        if (arg0[3] != 0) {
+            init_mtx(sp7C);
+        }
+        if (arg0[4] != 0) {
+            init_mtx(sp38);
+        }
+    }
+}
+";
+        let got = run(src, "func_802918A8");
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].0, FAMILY_ALL);
+        assert_eq!(got[1].0, FAMILY_ARRAYS);
+
+        // Combined all: sp104 and var_fv1 sink into first if, spBC into second, sp7C/sp38 into inner ifs; sp144 stays at top.
+        let all = &got[0].1;
+        assert!(all.contains("    f32 sp144;\n"));
+        assert!(all.contains("if (arg0[0] == 0) {\n        f32 sp104[16];\n        f32 var_fv1;\n"));
+        assert!(all.contains("if (arg0[1] != 0) {\n        f32 spBC[16];\n"));
+        assert!(all.contains("if (arg0[3] != 0) {\n        f32 sp7C[16];\n"));
+        assert!(all.contains("if (arg0[4] != 0) {\n        f32 sp38[16];\n"));
+
+        // Arrays-only keeps var_fv1 at top level.
+        let arrays = &got[1].1;
+        assert!(arrays.contains("    f32 var_fv1;\n"));
+        assert!(arrays.contains("if (arg0[0] == 0) {\n        f32 sp104[16];\n        init_mtx(sp104);"));
+    }
+
+    #[test]
+    fn skips_single_sinkable_local() {
+        let src = "\
+void f(s32 x) {
+    f32 m[16];
+    if (x) {
+        init_mtx(m);
+    }
+}
+";
+        assert!(run(src, "f").is_empty());
+    }
+
+    #[test]
+    fn skips_loop_blocks_and_address_taken_scalars() {
+        let src = "\
+void f(s32 n) {
+    s32 i;
+    f32 a[4];
+    s32 x;
+    f32 b[4];
+    for (i = 0; i < n; i++) {
+        use_arr(a);
+    }
+    if (n > 0) {
+        take_ptr(&x);
+        use_arr(b);
+    }
+}
+";
+        // Only `b` is sinkable (a is in a for loop, x is address-taken), so < 2 items -> empty.
+        assert!(run(src, "f").is_empty());
+    }
+}
