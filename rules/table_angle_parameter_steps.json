@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "table_angle_parameter_steps",
+  "description": "An angle parameter biased, masked and shifted to a halfword table's index, which m2c returns as one expression, `return *((((s32) ((a + 0x400) & 0xFFF) >> 3) * 2) + &D);`, written as the source stepped it, one operation a statement in the parameter, and read as a subscript: `a += 0x400; a &= 0xFFF; a >>= 3; return ((s16 *) &D)[a];`. In one expression GCC 2.7.2 folds the shifts into the mask (`andi 0xFF8`); the stepped parameter keeps `andi 0xFFF; sra 3; sll 1`. Taken only when the target has the three steps in one register and scales it after. Case: a 10-instruction N64 cosine lookup (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 770 -> 0.",
+  "families": [
+    "table_angle_parameter_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return \\*\\(\\(\\(\\(s32\\) \\(\\((?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) & (?P<m>0x[0-9A-Fa-f]+|\\d+)\\) >> (?P<s>\\d)\\) \\* 2\\) \\+ &(?P<d>@IDENT@)\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$a\\d), (?P=r), {k}\\nandi (?P=r), (?P=r), {m}\\nsra (?P=r), (?P=r), {s}\\n(?:lui [^\\n]*\\n)?(?:addiu [^\\n]*\\n)?sll (?P=r), (?P=r), 1$"
+        },
+        {
+          "asm_matches": "^lh \\$v0, (?:0x)?0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{p} += {k};\n{lead}{p} &= {m};\n{lead}{p} >>= {s};\n{lead}return ((s16 *) &{d})[{p}];"
+    }
+  ],
+  "children": {
+    "all": "table_angle_parameter_steps"
+  }
+}
