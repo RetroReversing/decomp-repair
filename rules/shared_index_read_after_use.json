@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "shared_index_read_after_use",
-  "description": "A table index field read again after the table read: `v = o->table[o->index]; n = o->index;` where m2c wrote one read, into the local first. The target copies the loaded index into a saved register before it scales it. Case: N64 state routines that call a table's handler (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 580 -> 480 and 505 -> 400; both match with it by hand.",
+  "description": "A table index field read again after the table read: `v = o->table[o->index]; n = o->index;` where m2c wrote one read, into the local first. The target copies the loaded index into a saved register before it scales it. Case: N64 state routines that call a table's handler (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 580 -> 480 and 505 -> 400; both match with it by hand. The second site is the copy taken after the scaling (`sll $v0, $v1, 2; addu $v0, $v0, $a1; addu $s2, $v1, $zero`), with one other field loaded into a local between the reads: a 63-instruction object's draw routine, 145 -> 0.",
   "families": [
     "shared_index_read_after_use"
   ],
@@ -18,6 +18,15 @@
         }
       ],
       "replace": "{lead}{v} = M2C_FIELD((({read} * 4) + {o}), {t}, {k2});\n{lead}{n} = {read};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P<read>M2C_FIELD\\((?P<o>@IDENT@), s32 \\*, (?P<k>0x[0-9A-F]+)\\));[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@ = M2C_FIELD\\(@IDENT@, [^;\\n(),]*, (?:0x)?[0-9A-F]+\\);[ \\t]*\\n)?)[ \\t]*(?P<v>@IDENT@) = M2C_FIELD\\(\\(\\((?P=n) \\* 4\\) \\+ (?P=o)\\), (?P<t>[^;\\n]*?\\*+), (?P<k2>0x[0-9A-F]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), (?P<r>\\$v\\d), 2\\naddu (?P=x), (?P=x), \\$\\w+\\naddu \\$s\\d, (?P=r), \\$zero$"
+        }
+      ],
+      "replace": "{mid}{lead}{v} = M2C_FIELD((({read} * 4) + {o}), {t}, {k2});\n{lead}{n} = {read};"
     }
   ],
   "children": {
