@@ -73,6 +73,7 @@ struct Sequence {
     indent: String,
     p: String,
     q: Option<String>,
+    staged_temp: Option<String>,
     w0: String,
     w1: String,
 }
@@ -96,17 +97,24 @@ fn try_match_sequence(
 
     let pe = esc(&p);
     let alias_re = re(&format!(r"^({IDENT})\s*=\s*{pe}\s*;\s*$"));
+    let addr_stage_re = re(&format!(
+        r"^({IDENT})\s*=\s*(?:\([^;\n]*\)\s*)?&\s*{ge}\s*;\s*$"
+    ));
+    let temp_assign_re = re(&format!(r"^({IDENT})\s*=\s*([^;{{}}]+?)\s*;\s*$"));
 
     let mut q: Option<String> = None;
     let mut saw_adv = false;
     let mut w0: Option<String> = None;
     let mut w1: Option<String> = None;
+    let mut staged_addr_var: Option<String> = None;
+    let mut staged_var: Option<String> = None;
+    let mut staged_expr: Option<String> = None;
 
     let mut idx = start + 1;
     let mut matched_stmts = 0usize;
     let mut last_matched = start;
 
-    while idx < plain.len() && matched_stmts < 4 {
+    while idx < plain.len() && matched_stmts < 6 {
         let pl = &plain[idx];
         if strip(pl).is_empty() {
             idx += 1;
@@ -181,11 +189,73 @@ fn try_match_sequence(
                 let b = m[3].unwrap();
                 let expr = st(strip(&body_orig[a..b]));
                 if !expr.is_empty() {
-                    w1 = Some(expr);
+                    if let (Some(sv), Some(se)) = (&staged_var, &staged_expr) {
+                        if expr == *sv {
+                            w1 = Some(se.clone());
+                        } else {
+                            break;
+                        }
+                    } else if staged_addr_var.is_some() {
+                        break;
+                    } else {
+                        w1 = Some(expr);
+                    }
                     matched_stmts += 1;
                     last_matched = idx;
                     idx += 1;
                     break;
+                }
+            }
+        }
+
+        // 4a. Optional stray address staging: `tmp = &G;` before `tmp = call(..., tmp);`
+        if w1.is_none() && saw_adv && w0.is_some() && staged_addr_var.is_none() && staged_var.is_none() {
+            if let Some(m) = addr_stage_re.match_at(body_plain, 0) {
+                let cand = st(group(body_plain, &m, 1));
+                if cand != p && cand != g && q.as_deref() != Some(cand.as_str()) {
+                    staged_addr_var = Some(cand);
+                    matched_stmts += 1;
+                    last_matched = idx;
+                    idx += 1;
+                    continue;
+                }
+            }
+        }
+
+        // 4b. Optional staged temp for W1: `tmp = <expr>;` immediately before `q[1] = tmp;`
+        if w1.is_none() && saw_adv && w0.is_some() && staged_var.is_none() {
+            if let Some(m) = temp_assign_re.match_at(body_plain, 0) {
+                let cand = st(group(body_plain, &m, 1));
+                let a = m[4].unwrap();
+                let b = m[5].unwrap();
+                let mut expr = st(strip(&body_orig[a..b]));
+                let ok_name = cand != p
+                    && cand != g
+                    && q.as_deref() != Some(cand.as_str())
+                    && staged_addr_var
+                        .as_deref()
+                        .map_or(true, |av| av == cand.as_str());
+                if ok_name && !expr.is_empty() {
+                    if let Some(av) = &staged_addr_var {
+                        let av_re = re(&format!(r"(?<![\w.>]){}\b", esc(av)));
+                        let expr_chars = cs(&expr);
+                        let hits = av_re.find_all(&expr_chars);
+                        if hits.is_empty() {
+                            break;
+                        }
+                        let mut replaced = expr_chars;
+                        let addr_rep = cs(&format!("&{g}"));
+                        for hm in hits.iter().rev() {
+                            replaced.splice(hm[0].unwrap()..hm[1].unwrap(), addr_rep.clone());
+                        }
+                        expr = st(&replaced);
+                    }
+                    staged_var = Some(cand);
+                    staged_expr = Some(expr);
+                    matched_stmts += 1;
+                    last_matched = idx;
+                    idx += 1;
+                    continue;
                 }
             }
         }
@@ -200,6 +270,7 @@ fn try_match_sequence(
             indent,
             p,
             q,
+            staged_temp: staged_var,
             w0: w0.unwrap(),
             w1: w1.unwrap(),
         })
@@ -238,22 +309,139 @@ fn pick_local_name(seqs: &[Sequence]) -> String {
     name
 }
 
-fn strip_addr_arg(expr: &str, g: &str) -> Option<String> {
+fn find_matching_paren(buf: &[char], lparen: usize, limit: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for i in lparen..limit {
+        match buf[i] {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn split_top_level(buf: &[char], lparen: usize, rparen: usize) -> Vec<(usize, usize)> {
+    let mut parts = Vec::new();
+    let mut depth = 0i32;
+    let mut start = lparen + 1;
+    for i in (lparen + 1)..rparen {
+        match buf[i] {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push((start, i));
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if start < rparen || !parts.is_empty() {
+        parts.push((start, rparen));
+    }
+    parts
+}
+
+/// Strip `&g` arguments from calls inside `expr` (both sole `f(&g)` and trailing/leading
+/// `f(a, &g)`), returning the rewritten expression and `(callee, old_arity, removed_idx)`
+/// triples so file-scope prototypes can be trimmed to match.
+fn strip_addr_arg(expr: &str, g: &str) -> Option<(String, Vec<(String, usize, usize)>)> {
     let ge = esc(g);
-    let pat = re(&format!(r"(\b{IDENT}\s*)\(\s*&\s*{ge}\s*\)"));
-    let chars = cs(expr);
-    let hits = pat.find_all(&chars);
-    if hits.is_empty() {
-        return None;
+    let exact_addr = re(&format!(r"^\s*&\s*{ge}\s*$"));
+    let call_re = re(&format!(r"\b({IDENT})\s*\("));
+    let mut cur = cs(expr);
+    let mut stripped: Vec<(String, usize, usize)> = Vec::new();
+    let mut changed = false;
+
+    loop {
+        let mut did_one = false;
+        let hits = call_re.find_all(&cur);
+        for m in hits.iter().rev() {
+            let callee = st(group(&cur, m, 1));
+            let lparen = m[1].unwrap() - 1;
+            let Some(rparen) = find_matching_paren(&cur, lparen, cur.len()) else {
+                continue;
+            };
+            let args = split_top_level(&cur, lparen, rparen);
+            let Some(pos) = args
+                .iter()
+                .position(|&(a, b)| exact_addr.match_at(&cur[a..b], 0).is_some())
+            else {
+                continue;
+            };
+            let old_arity = args.len();
+            let (del_a, del_b) = if old_arity == 1 {
+                (args[0].0, args[0].1)
+            } else if pos + 1 == old_arity {
+                (args[pos - 1].1, args[pos].1)
+            } else {
+                (args[pos].0, args[pos + 1].0)
+            };
+            cur.splice(del_a..del_b, []);
+            stripped.push((callee, old_arity, pos));
+            changed = true;
+            did_one = true;
+            break;
+        }
+        if !did_one {
+            break;
+        }
     }
-    let mut out = chars.clone();
-    for m in hits.iter().rev() {
-        let callee = group(&chars, m, 1);
-        let mut rep = callee.to_vec();
-        rep.extend(cs("()"));
-        out.splice(m[0].unwrap()..m[1].unwrap(), rep);
+
+    if changed {
+        Some((st(&cur), stripped))
+    } else {
+        None
     }
-    Some(st(&out))
+}
+
+/// Trim parameter `arg_idx` from a file-scope prototype of `callee` with `old_arity`
+/// parameters inside `prefix`, when that parameter is a pointer type (`*`).
+fn trim_callee_proto_in_prefix(
+    prefix: &mut Text,
+    callee: &str,
+    old_arity: usize,
+    arg_idx: usize,
+) {
+    let clean = blank(prefix);
+    let ce = esc(callee);
+    let pat = re_m(&format!(
+        r"^[ \t]*(?:extern[ \t]+)?(?:void|s8|u8|s16|u16|s32|u32|f32|f64|int|char|short|long|{IDENT})(?:[ \t]*\*)*[ \t]+{ce}[ \t]*\("
+    ));
+    let Some(m) = pat.search(&clean, 0) else {
+        return;
+    };
+    let lparen = m[1].unwrap() - 1;
+    let Some(rparen) = find_matching_paren(&clean, lparen, clean.len()) else {
+        return;
+    };
+    let mut k = rparen + 1;
+    while k < clean.len() && (clean[k] == ' ' || clean[k] == '\t') {
+        k += 1;
+    }
+    if k >= clean.len() || clean[k] != ';' {
+        return;
+    }
+    let params = split_top_level(&clean, lparen, rparen);
+    if params.len() != old_arity || arg_idx >= old_arity {
+        return;
+    }
+    let p_slice = &clean[params[arg_idx].0..params[arg_idx].1];
+    if !p_slice.contains(&'*') {
+        return;
+    }
+    if old_arity == 1 {
+        prefix.splice(params[0].0..params[0].1, cs("void"));
+    } else if arg_idx + 1 == old_arity {
+        prefix.splice(params[arg_idx - 1].1..params[arg_idx].1, []);
+    } else {
+        prefix.splice(params[arg_idx].0..params[arg_idx + 1].0, []);
+    }
 }
 
 fn render_variant(
@@ -273,6 +461,7 @@ fn render_variant(
     let mut lines = split_lines(body_src);
 
     let mut addr_stripped = false;
+    let mut stripped_calls: Vec<(String, usize, usize)> = Vec::new();
     let mut candidate_locals: BTreeSet<String> = BTreeSet::new();
 
     for seq in seqs.iter().rev() {
@@ -280,10 +469,14 @@ fn render_variant(
         if let Some(q) = &seq.q {
             candidate_locals.insert(q.clone());
         }
+        if let Some(st_var) = &seq.staged_temp {
+            candidate_locals.insert(st_var.clone());
+        }
         let w1 = if drop_addr_arg {
             match strip_addr_arg(&seq.w1, g) {
-                Some(s) => {
+                Some((s, calls)) => {
                     addr_stripped = true;
+                    stripped_calls.extend(calls);
                     s
                 }
                 None => seq.w1.clone(),
@@ -306,13 +499,13 @@ fn render_variant(
         return None;
     }
 
-    // Drop now-unused local pointer declarations for `p` / `q`.
+    // Drop now-unused local pointer or staged-temp declarations.
     let joined_tmp: Text = lines.join(&'\n');
     let clean_tmp = blank(&joined_tmp);
     let mut drop_lines: BTreeSet<usize> = BTreeSet::new();
     for var in &candidate_locals {
         let ve = esc(var);
-        let decl_re = re(&format!(r"^[ \t]*{WORD_TYPE}\s*\*\s*{ve}\s*;\s*$"));
+        let decl_re = re(&format!(r"^[ \t]*{WORD_TYPE}(?:\s*\*\s*|\s+){ve}\s*;\s*$"));
         let mut decl_idx = None;
         let mut decl_count = 0usize;
         for (i, line) in lines.iter().enumerate() {
@@ -348,10 +541,16 @@ fn render_variant(
          {ext_indent}extern {record} *{g};"
     );
 
-    let mut out = Vec::with_capacity(source.len() + typedef_and_ext.len());
-    out.extend_from_slice(&source[..ext_start]);
-    out.extend(cs(&typedef_and_ext));
-    out.extend_from_slice(&source[ext_end..opening]);
+    let mut prefix = Vec::with_capacity(opening + typedef_and_ext.len());
+    prefix.extend_from_slice(&source[..ext_start]);
+    prefix.extend(cs(&typedef_and_ext));
+    prefix.extend_from_slice(&source[ext_end..opening]);
+    for (callee, old_arity, arg_idx) in stripped_calls {
+        trim_callee_proto_in_prefix(&mut prefix, &callee, old_arity, arg_idx);
+    }
+
+    let mut out = Vec::with_capacity(prefix.len() + new_body.len() + (source.len() - end));
+    out.extend(prefix);
     out.extend(new_body);
     out.extend_from_slice(&source[end..]);
     Some(out)
@@ -609,5 +808,48 @@ void emit(s32 x) {
 }
 ";
         assert!(run(src_extra, "emit", "").is_empty());
+    }
+
+    #[test]
+    fn rewrites_staged_temp_addr_arg_sequence() {
+        let src = "\
+s32 osVirtualToPhysical(s32, s32 **);
+extern s32 gCurFrameBufferAddr;
+extern s32 *gDisplayListPtr;
+
+void func_80220340(void)
+{
+    s32 temp;
+    s32 *p;
+    s32 *q;
+
+    p = gDisplayListPtr;
+    gDisplayListPtr = p + 2;
+    p[0] = 0xBC000006;
+    p[1] = 0;
+    q = gDisplayListPtr;
+    gDisplayListPtr = q + 2;
+    q[0] = 0xFF10013F;
+    temp = &gDisplayListPtr;
+    temp = osVirtualToPhysical(gCurFrameBufferAddr, temp);
+    q[1] = temp;
+}
+";
+        let out = run(src, "func_80220340", "");
+        assert_eq!(out.len(), 2);
+        assert!(out[0].contains("extern GfxCursorPair *gDisplayListPtr;"));
+        assert!(out[0].contains("_g->words.w0 = 0xBC000006;"));
+        assert!(out[0].contains("_g->words.w0 = 0xFF10013F;"));
+        assert!(out[0].contains(
+            "_g->words.w1 = (unsigned int)(osVirtualToPhysical(gCurFrameBufferAddr, &gDisplayListPtr));"
+        ));
+        assert!(!out[0].contains("s32 temp;"));
+        assert!(!out[0].contains("s32 *p;"));
+        assert!(!out[0].contains("s32 *q;"));
+
+        assert!(out[1].contains("s32 osVirtualToPhysical(s32);"));
+        assert!(out[1].contains(
+            "_g->words.w1 = (unsigned int)(osVirtualToPhysical(gCurFrameBufferAddr));"
+        ));
     }
 }

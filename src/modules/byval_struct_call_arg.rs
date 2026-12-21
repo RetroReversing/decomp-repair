@@ -520,6 +520,59 @@ fn is_primitive_or_keyword_type(ty: &str) -> bool {
     )
 }
 
+/// Find a file-scope `typedef struct/union { ... } <ty>;` definition occurring
+/// strictly after `proto_ls` and before `def_start`, returning its `(start, end)`
+/// char span so it can be hoisted above the callee prototype.
+fn find_typedef_after(
+    source: &[char],
+    clean: &[char],
+    proto_ls: usize,
+    def_start: usize,
+    ty: &str,
+) -> Option<(usize, usize)> {
+    let ty_trim = ty.trim();
+    if ty_trim.is_empty()
+        || ty_trim.starts_with("struct ")
+        || ty_trim.starts_with("union ")
+        || ty_trim.contains(char::is_whitespace)
+    {
+        return None;
+    }
+    let head_pat = re_m(r"^[ \t]*typedef[ \t]+(?:struct|union)\b[^{;]*\{");
+    let tail_pat = re(&format!(r"^\s*{ty_trim}\s*;[ \t]*\r?\n?"));
+    for m in finditer(&head_pat, clean, proto_ls, def_start) {
+        let (m0, m1) = span(&m, 0);
+        let lbrace = m1 - 1;
+        let mut depth = 0i32;
+        let mut rbrace = None;
+        for i in lbrace..def_start {
+            match clean[i] {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        rbrace = Some(i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(rb) = rbrace else {
+            continue;
+        };
+        let after = rb + 1;
+        if let Some(tm) = tail_pat.match_at(&clean[after..def_start], 0) {
+            let td0 = line_start(clean, m0);
+            let td1 = after + tm[1].unwrap();
+            if td0 > proto_ls && td1 <= def_start && clean[td0..td1] == source[td0..td1] {
+                return Some((td0, td1));
+            }
+        }
+    }
+    None
+}
+
 /// Pattern 3: local struct variable `T dst;` (optionally staged via `dst = src;`)
 /// whose first `2..=4` array-field words `dst.f[0], ..., dst.f[k-1]` are passed as
 /// consecutive arguments to a callee. Rewrites the call to pass `src` (removing
@@ -617,7 +670,7 @@ fn staged_struct_copy_variants(
                     let rep_end = args[i + run - 1].1;
                     if clean[rep_start..rep_end] == source[rep_start..rep_end] {
                         let mut edits: Vec<Edit> = Vec::new();
-                        if let Some((_proto_ls, proto_edit)) = find_callee_proto_edit(
+                        if let Some((proto_ls, proto_edit)) = find_callee_proto_edit(
                             source,
                             clean,
                             def_start,
@@ -627,6 +680,16 @@ fn staged_struct_copy_variants(
                             run,
                             &ty,
                         ) {
+                            if let Some((td0, td1)) =
+                                find_typedef_after(source, clean, proto_ls, def_start, ty.trim())
+                            {
+                                let mut td_text = source[td0..td1].to_vec();
+                                if !td_text.ends_with(&['\n']) {
+                                    td_text.push('\n');
+                                }
+                                edits.push((proto_ls, proto_ls, td_text));
+                                edits.push((td0, td1, vec![]));
+                            }
                             edits.push(proto_edit);
                         }
 
@@ -793,5 +856,38 @@ void caller(void)\n\
         assert!(out.contains("void callee(Blk);"));
         assert!(out.contains("Blk sp48;"));
         assert!(out.contains("callee(sp48);"));
+    }
+
+    #[test]
+    fn hoists_typedef_when_callee_proto_precedes_it() {
+        let src = cs(
+            "void func_802207E8(s32, s32, s32, s32);\n\
+extern s32 gFlag;\n\
+\n\
+typedef struct {\n\
+    s32 w[16];\n\
+} Blk;\n\
+\n\
+void func_80220340(void)\n\
+{\n\
+    Blk sp;\n\
+    Blk sp58;\n\
+    func_8022975C(&sp58);\n\
+    sp = sp58;\n\
+    func_802207E8(sp.w[0], sp.w[1], sp.w[2], sp.w[3]);\n\
+}\n",
+        );
+        let res = variants(&src, &cs("func_80220340"));
+        assert_eq!(res.len(), 1);
+        let out = to_string(&res[0].1);
+        let td_pos = out.find("typedef struct {").expect("typedef present");
+        let proto_pos = out
+            .find("void func_802207E8(Blk);")
+            .expect("updated proto present");
+        assert!(td_pos < proto_pos, "typedef must be hoisted above proto:\n{out}");
+        assert_eq!(out.matches("typedef struct {").count(), 1);
+        assert!(out.contains("func_802207E8(sp58);"));
+        assert!(!out.contains("Blk sp;"));
+        assert!(!out.contains("sp = sp58;"));
     }
 }
