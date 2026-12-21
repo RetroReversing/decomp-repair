@@ -14,6 +14,11 @@
 //! as `{ T callArg = q->d; p->a = 0; p->b = 0; p->c = callArg; }`): the same loader's last three statements wanted the
 //! load first and the store last (2385 -> 2325). `late_load_store_hoist` moves the whole store up instead, and reads
 //! `PTR(p, 4)` macros as calls.
+//!
+//! A store also gets a second child whose local takes the destination's type (`__typeof__(*(s16 *)p) callArg = ...`),
+//! which is the conversion the store makes anyway. A 1071-instruction text-strip renderer (SN GCC 2.7.2) stored
+//! `x + q->pitch + 1` through `*(s16 *)cursor`: the promoted `int` local kept the halfword load signed (`lh`) and early
+//! (1762), while a 16-bit local let combine make it the target's `lhu`, after the stores (1287).
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
@@ -222,6 +227,8 @@ struct Site {
     end: usize,
     reads: Vec<String>,
     family: &'static str,
+    /// A store's left side: a second child declares the temporary with its type.
+    dest: Option<String>,
 }
 
 /// One child per number of preceding assignments moved over: the reads staged into new locals first, then the moved
@@ -248,24 +255,33 @@ fn stage(source: &[char], part_clean: &[char], lo: usize, whole: &str, site: &Si
             clean[line..*s2].iter().take_while(|c| **c == ' ' || **c == '\t').collect()
         };
         let temps = fresh(&source_text, site.reads.len());
-        let mut text = String::from("{\n");
-        for (t, r) in temps.iter().zip(&site.reads) {
-            text.push_str(&format!("{indent}  __typeof__(({r}) + 0) {t} = {r};\n"));
-        }
         let middle = st(&source[*s2..site.start]);
-        for line in middle.trim_end().split('\n') {
-            let l = line.trim_start();
-            if !l.is_empty() {
-                text.push_str(&format!("{indent}  {l}\n"));
+        let mut types: Vec<Option<&str>> = vec![None];
+        if let Some(dest) = &site.dest {
+            types.push(Some(dest.as_str()));
+        }
+        for ty in types {
+            let mut text = String::from("{\n");
+            for (t, r) in temps.iter().zip(&site.reads) {
+                match ty {
+                    None => text.push_str(&format!("{indent}  __typeof__(({r}) + 0) {t} = {r};\n")),
+                    Some(d) => text.push_str(&format!("{indent}  __typeof__({d}) {t} = {r};\n")),
+                }
             }
-        }
-        text.push_str(&format!("{indent}  {}\n{indent}}}", rebuild(&temps)));
-        let child = edit(source, &[(*s2, site.end, cs(&text))]);
-        if child != source && !out.iter().any(|(_, t)| *t == child) {
-            out.push((site.family.to_string(), child));
-        }
-        if out.len() >= limit {
-            return;
+            for line in middle.trim_end().split('\n') {
+                let l = line.trim_start();
+                if !l.is_empty() {
+                    text.push_str(&format!("{indent}  {l}\n"));
+                }
+            }
+            text.push_str(&format!("{indent}  {}\n{indent}}}", rebuild(&temps)));
+            let child = edit(source, &[(*s2, site.end, cs(&text))]);
+            if child != source && !out.iter().any(|(_, t)| *t == child) {
+                out.push((site.family.to_string(), child));
+            }
+            if out.len() >= limit {
+                return;
+            }
         }
     }
 }
@@ -297,7 +313,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if lift.is_empty() {
             continue;
         }
-        let site = Site { start, end: semi + 1, reads: lift.iter().map(|&k| args[k].clone()).collect(), family: FAMILY };
+        let site = Site { start, end: semi + 1, reads: lift.iter().map(|&k| args[k].clone()).collect(), family: FAMILY, dest: None };
         let head = st(&source[start..open]).trim_end().to_string();
         let rebuild = |temps: &[String]| {
             let mut new_args = args.clone();
@@ -325,8 +341,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if depth != 0 {
             continue;
         }
-        let site = Site { start, end: lo + m[1].unwrap(), reads: vec![rhs.clone()], family: STORE_FAMILY };
         let left = st(&source[start..lo + m[5].unwrap()]);
+        let site = Site { start, end: lo + m[1].unwrap(), reads: vec![rhs.clone()], family: STORE_FAMILY, dest: Some(left.trim().to_string()) };
         let rebuild = |temps: &[String]| format!("{} = {};", left.trim_end(), temps[0]);
         stage(source, clean, lo, &whole, &site, &rebuild, &mut stores);
         if stores.len() >= STORE_LIMIT {
@@ -377,15 +393,29 @@ mod tests {
     #[test]
     fn a_stored_value_is_read_before_the_stores() {
         let k = kids("void f(u8 *skin, u8 *model) {\n    PTR(skin, 0x10) = NULL;\n    S16(skin, 4) = 0;\n    PTR(skin, 0x14) = PTR(model, 0x18);\n}\n");
-        assert_eq!(k.len(), 2, "{k:?}");
+        assert_eq!(k.len(), 4, "{k:?}");
         assert!(
-            k[1].contains("    {\n      __typeof__((PTR(model, 0x18)) + 0) callArg = PTR(model, 0x18);\n      PTR(skin, 0x10) = NULL;\n      S16(skin, 4) = 0;\n      PTR(skin, 0x14) = callArg;\n    }\n"),
+            k[2].contains("    {\n      __typeof__((PTR(model, 0x18)) + 0) callArg = PTR(model, 0x18);\n      PTR(skin, 0x10) = NULL;\n      S16(skin, 4) = 0;\n      PTR(skin, 0x14) = callArg;\n    }\n"),
             "{}",
-            k[1]
+            k[2]
         );
+        assert!(k[3].contains("      __typeof__(PTR(skin, 0x14)) callArg = PTR(model, 0x18);\n"), "{}", k[3]);
         // a value that reads what was just stored, or a local destination, is left alone
         assert!(kids("void f(Rec *p, Rec *q) {\n    p->a = 0;\n    q->b = p->c;\n}\n").is_empty());
         assert!(kids("void f(Rec *p, Rec *q) {\n    s32 x;\n\n    p->a = 0;\n    x = q->c;\n    g(x);\n}\n").is_empty());
+    }
+
+    #[test]
+    fn a_stored_value_can_take_the_destinations_type() {
+        // #func_8005F2C8: an int local kept the halfword load signed and early; the store's own s16 gave the target's lhu
+        let k = kids("void f(Vtx *v, Slot *q, s32 x) {\n    v->ba = 1;\n    v++;\n    *(s16 *)v = x + q->pitch + 1;\n}\n");
+        assert!(
+            k.iter().any(|c| c.contains("    {\n      __typeof__(*(s16 *)v) callArg = x + q->pitch + 1;\n      v->ba = 1;\n      v++;\n      *(s16 *)v = callArg;\n    }\n")),
+            "{k:?}"
+        );
+        assert!(k.iter().any(|c| c.contains("__typeof__((x + q->pitch + 1) + 0) callArg")), "{k:?}");
+        // call arguments keep their promoted type only
+        assert!(kids("void f(Rec *p) {\n    G = 1;\n    g(p->a);\n}\n").iter().all(|c| !c.contains("__typeof__(p->a)")));
     }
 
     #[test]
