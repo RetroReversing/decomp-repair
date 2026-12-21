@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "self_clamp_expression_inline",
+  "description": "A value computed and then clamped in place, `v = E; v = v > K ? K : v;`, written as one conditional expression over E: `v = E > K ? K : E;`. Under SN GCC 2.7.2 (sn-n64-272-0006 -O2) the in-place form computes E into a second register and copies it before every use, an extra move each time; the target computes E straight into the clamped register. Case: an N64 puzzle game's fade routine, two sites (315 -> 0 with both).",
+  "families": [
+    "self_clamp_expression_inline",
+    "self_clamp_expression_inline_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<expr>[^;{}?=\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=var)\\s*=\\s*(?P=var)\\s*(?P<op>[<>]=?)\\s*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\?\\s*(?P=k)\\s*:\\s*(?P=var)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{var} = {expr:strip} {op} {k} ? {k} : {expr:strip};"
+    }
+  ],
+  "children": {
+    "all": "self_clamp_expression_inline",
+    "each": {
+      "family": "self_clamp_expression_inline_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
