@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "hoisted_clamp_arm_ternaries",
+  "description": "A value clamped to a different bound in each arm of an if/else, written with the copy hoisted above the test, `v = x; if (c) { if (x > K1) { v = K1; } } else { if (x > K2) { v = K2; } }`, as the conditional expression in each arm it came from: `if (c) { v = x > K1 ? K1 : x; } else { v = x > K2 ? K2 : x; }`. GCC 2.7.2 then loads `x` once per arm and fills the branch-likely slot with the bound (`beql ..., $zero; li v, K`), where the hoisted copy is a store the arms share. Case: an N64 puzzle game's score function, two arms clamping a chain count to 20 and 17 (SN GCC 2.7.2 build 0006, -G0 -mips3 -mgp32 -mfp32 -O2, 214 instructions): 200 -> 0 alone, as the third step after constant_store_chain and else_single_arm_swap.",
+  "families": [
+    "hoisted_clamp_arm_ternaries"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<x>[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=x)\\s*>\\s*(?P<k1>\\w+)\\s*\\)\\s*\\{\\s*(?P=var)\\s*=\\s*(?P=k1)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\(\\s*(?P=x)\\s*>\\s*(?P<k2>\\w+)\\s*\\)\\s*\\{\\s*(?P=var)\\s*=\\s*(?P=k2)\\s*;\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {var} = {x:strip} > {k1} ? {k1} : {x:strip};\n{lead}} else {\n{lead}    {var} = {x:strip} > {k2} ? {k2} : {x:strip};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "hoisted_clamp_arm_ternaries"
+  }
+}
