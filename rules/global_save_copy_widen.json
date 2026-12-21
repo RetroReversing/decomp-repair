@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "global_save_copy_widen",
+  "description": "A halfword local that saves a halfword global (s16 v = G;) widened to s32 when the target loads that global with lh: a local only stored back makes GCC load it with lhu.",
+  "families": [
+    "global_save_copy_widen",
+    "global_save_copy_widen_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s16 (?P<v>@IDENT@) = (?P<g>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^lh \\$[a-z0-9]+, %lo\\({g}\\)\\("
+        }
+      ],
+      "replace": "{lead}s32 {v} = {g};"
+    }
+  ],
+  "children": {
+    "all": "global_save_copy_widen",
+    "each": {
+      "family": "global_save_copy_widen_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
