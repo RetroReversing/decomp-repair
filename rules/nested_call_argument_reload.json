@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "nested_call_argument_reload",
+  "description": "A call whose last argument is itself a call, beside an argument read from a global, `f(p, G, h(x));`, with the inner call's result staged in a block local first: `{ s32 r = h(x); f(p, G, r); }`. Written nested, GCC 2.7.2 loads the global before the inner call and keeps it in a saved register across it; the target loads it into the argument register after the inner call returns, which `asm_matches` proves (`jal h` and then `lw $a1, %lo(G)` before the next `jal`). Case: a 170-instruction N64 chunk loader (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 640 -> 270 on the saved best and 370 -> 0 on a plain rewrite.",
+  "families": [
+    "nested_call_argument_reload"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\s*\\((?P<pre>[^;{}\"\\'\\n]*?)\\b(?P<g>@IDENT@)\\s*,\\s*(?P<h>@IDENT@)\\s*\\((?P<x>[^;{}\"\\'\\n]*)\\)\\s*\\)\\s*;[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "^jal {h}\\n[^j\\n][^\\n]*\\n(?:[^j\\n][^\\n]*\\n|[^j\\n][^\\n]*\\n[^j\\n][^\\n]*\\n|[^j\\n][^\\n]*\\n[^j\\n][^\\n]*\\n[^j\\n][^\\n]*\\n)?lw \\$a[0-3], %lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}{ s32 __arg_{h} = {h}({x}); {f}({pre}{g}, __arg_{h}); }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "nested_call_argument_reload",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
