@@ -235,13 +235,33 @@ fn strip_ptr_cast(s: &str) -> &str {
     cur
 }
 
+fn parse_const_offset(s: &str) -> Option<i64> {
+    let mut cur = s.trim();
+    loop {
+        if cur.starts_with('(') && find_matching(cur, 0, '(', ')') == Some(cur.len() - 1) {
+            cur = cur[1..cur.len() - 1].trim();
+            continue;
+        }
+        break;
+    }
+    if let Some(v) = parse_int(cur) {
+        return Some(v);
+    }
+    if let Some((lhs, rhs)) = cur.split_once('*') {
+        let a = parse_const_offset(lhs)?;
+        let b = parse_const_offset(rhs)?;
+        return a.checked_mul(b);
+    }
+    None
+}
+
 fn parse_ptr_plus_offset(expr: &str) -> Option<(String, i64)> {
     let expr = expr.trim();
     if let Some(plus_pos) = find_top_level_plus(expr) {
         let left = strip_ptr_cast(&expr[..plus_pos]);
         let right = expr[plus_pos + 1..].trim();
         if is_ident(left) {
-            if let Some(off) = parse_int(right) {
+            if let Some(off) = parse_const_offset(right) {
                 return Some((left.to_string(), off));
             }
         }
@@ -941,6 +961,238 @@ fn make_ncc_cpp_compat(full_src: &str, base_var: &str) -> Option<String> {
     Some(wrapped)
 }
 
+struct StraightlineReroll {
+    do_while_block: String,
+    for_block: String,
+    removed_ptr: String,
+    counter: String,
+}
+
+fn pick_fresh_counter(body: &str, base_var: &str) -> String {
+    for cand in ["i", "idx", "k", "n", "loop_i"] {
+        if cand != base_var && !contains_ident(body, cand) {
+            return cand.to_string();
+        }
+    }
+    "loop_idx".to_string()
+}
+
+/// Reroll a straight-line 1-trip IDO 4x-unrolled store loop (e.g. N=5..7: `rem` prologue stores
+/// through `base`, then `ptr = base + rem * stride;`, then `U >= 2` uniform stores through `ptr`)
+/// back into both `do-while` and `for` loops.
+fn try_reroll_straightline_in_block(block: &str, full_body: &str) -> Option<StraightlineReroll> {
+    let spans = split_block_stmts(block);
+
+    for idx in 1..spans.len() {
+        let (as_, ae) = spans[idx];
+        let Some((ptr_var, rhs)) = parse_simple_assign(&block[as_..ae]) else {
+            continue;
+        };
+        let Some((base_var, ptr_off)) = parse_ptr_plus_offset(&rhs) else {
+            continue;
+        };
+        if ptr_off <= 0 || ptr_var == base_var {
+            continue;
+        }
+
+        // Collect contiguous uniform stores through `ptr_var` immediately after `idx`.
+        let mut tail_stores: Vec<StoreStmt> = Vec::new();
+        for &(sa, sb) in &spans[idx + 1..] {
+            let Some(st) = parse_store_stmt(&block[sa..sb]) else {
+                break;
+            };
+            if st.ptr != ptr_var {
+                break;
+            }
+            if let Some(first) = tail_stores.first() {
+                if st.elem_ty != first.elem_ty || st.value != first.value {
+                    break;
+                }
+            }
+            tail_stores.push(st);
+        }
+        let u = tail_stores.len() as i64;
+        if u < 2 {
+            continue;
+        }
+        let stride = tail_stores[1].offset - tail_stores[0].offset;
+        if stride <= 0 || ptr_off % stride != 0 {
+            continue;
+        }
+        let base_off = tail_stores[0].offset;
+        if !tail_stores
+            .iter()
+            .enumerate()
+            .all(|(k, st)| st.offset == base_off + (k as i64) * stride)
+        {
+            continue;
+        }
+        let rem = ptr_off / stride;
+        let rem_usize = rem as usize;
+        if rem < 1 || idx < rem_usize {
+            continue;
+        }
+
+        let elem_ty = &tail_stores[0].elem_ty;
+        let value = &tail_stores[0].value;
+        let mut prologue_ok = true;
+        for k in 0..rem_usize {
+            let (pa, pb) = spans[idx - rem_usize + k];
+            let Some(st) = parse_store_stmt(&block[pa..pb]) else {
+                prologue_ok = false;
+                break;
+            };
+            if st.ptr != base_var
+                || st.elem_ty != *elem_ty
+                || st.value != *value
+                || st.offset != base_off + (k as i64) * stride
+            {
+                prologue_ok = false;
+                break;
+            }
+        }
+        if !prologue_ok {
+            continue;
+        }
+
+        let limit = rem + u;
+        let counter = pick_fresh_counter(full_body, &base_var);
+        let replace_start = spans[idx - rem_usize].0;
+        let replace_end = spans[idx + tail_stores.len()].1;
+        let indent = leading_indent(block, replace_start);
+        let addr_expr = if base_off == 0 {
+            format!("(u8 *){base_var} + {counter} * {stride}")
+        } else {
+            let off_s = format_hex_or_dec(base_off);
+            format!("(u8 *){base_var} + {off_s} + {counter} * {stride}")
+        };
+        let store_line = format!("*({elem_ty} *)({addr_expr}) = {value};");
+
+        let do_while_loop = format!(
+            "{counter} = 0;\n\
+             {indent}do {{\n\
+             {indent}    {store_line}\n\
+             {indent}    {counter}++;\n\
+             {indent}}} while ({counter} < {limit});"
+        );
+        let for_loop = format!(
+            "for ({counter} = 0; {counter} < {limit}; {counter}++) {{\n\
+             {indent}    {store_line}\n\
+             {indent}}}"
+        );
+
+        let mut do_while_block = String::with_capacity(block.len());
+        do_while_block.push_str(&block[..replace_start]);
+        do_while_block.push_str(&do_while_loop);
+        do_while_block.push_str(&block[replace_end..]);
+
+        let mut for_block = String::with_capacity(block.len());
+        for_block.push_str(&block[..replace_start]);
+        for_block.push_str(&for_loop);
+        for_block.push_str(&block[replace_end..]);
+
+        return Some(StraightlineReroll {
+            do_while_block,
+            for_block,
+            removed_ptr: ptr_var,
+            counter,
+        });
+    }
+
+    // Recurse into `if (...) { ... }` blocks.
+    for (sa, sb) in spans {
+        let stmt = &block[sa..sb];
+        let trimmed = stmt.trim_start();
+        if let Some(rest) = trimmed.strip_prefix("if") {
+            if rest
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+            {
+                continue;
+            }
+            let leading_ws = stmt.len() - trimmed.len();
+            if let Some(open_p) = rest.find('(') {
+                if let Some(close_p) = find_matching(rest, open_p, '(', ')') {
+                    let after_p = &rest[close_p + 1..];
+                    if let Some(open_b) = after_p.find('{') {
+                        if let Some(close_b) = find_matching(after_p, open_b, '{', '}') {
+                            let inner_abs_start = sa + leading_ws + 2 + close_p + 1 + open_b + 1;
+                            let inner_abs_end = sa + leading_ws + 2 + close_p + 1 + close_b;
+                            if let Some(res) = try_reroll_straightline_in_block(
+                                &block[inner_abs_start..inner_abs_end],
+                                full_body,
+                            ) {
+                                let mut do_while_block = String::with_capacity(block.len());
+                                do_while_block.push_str(&block[..inner_abs_start]);
+                                do_while_block.push_str(&res.do_while_block);
+                                do_while_block.push_str(&block[inner_abs_end..]);
+
+                                let mut for_block = String::with_capacity(block.len());
+                                for_block.push_str(&block[..inner_abs_start]);
+                                for_block.push_str(&res.for_block);
+                                for_block.push_str(&block[inner_abs_end..]);
+
+                                return Some(StraightlineReroll {
+                                    do_while_block,
+                                    for_block,
+                                    removed_ptr: res.removed_ptr,
+                                    counter: res.counter,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Replace an unused local declaration with `s32 counter;`, or prepend `s32 counter;` to the body.
+fn replace_or_insert_counter_decl(body: &str, unused_var: &str, counter: &str) -> String {
+    let mut lines: Vec<String> = body.split_inclusive('\n').map(|s| s.to_string()).collect();
+    let mut decl_idx = None;
+    for (idx, line) in lines.iter().enumerate() {
+        let t = line.trim();
+        if t.ends_with(';') && !t.contains('=') && !t.contains('(') {
+            let without_semi = t[..t.len() - 1].trim();
+            if let Some(rest) = without_semi.strip_suffix(unused_var) {
+                let before = rest.trim_end();
+                if before.ends_with('*') || before.ends_with(' ') || before.ends_with('\t') {
+                    decl_idx = Some(idx);
+                    break;
+                }
+            }
+        }
+    }
+    if let Some(di) = decl_idx {
+        let mut rest_text = String::new();
+        for (idx, line) in lines.iter().enumerate() {
+            if idx != di {
+                rest_text.push_str(line);
+            }
+        }
+        if !contains_ident(&rest_text, unused_var) {
+            let indent: String = lines[di]
+                .chars()
+                .take_while(|c| *c == ' ' || *c == '\t')
+                .collect();
+            lines[di] = format!("{indent}s32 {counter};\n");
+            return lines.concat();
+        }
+    }
+    if let Some(nl) = body.find('\n') {
+        let mut out = String::with_capacity(body.len() + 24);
+        out.push_str(&body[..nl + 1]);
+        out.push_str(&format!("    s32 {counter};\n"));
+        out.push_str(&body[nl + 1..]);
+        out
+    } else {
+        format!(" s32 {counter}; {body}")
+    }
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -959,12 +1211,6 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     };
     let body_str = to_string(&clean[inner_start..inner_end]);
 
-    let Some(r1) = try_reroll_in_block(&body_str) else {
-        return vec![];
-    };
-
-    let body1 = drop_unused_local_decl(&r1.new_block, &r1.removed_ptr);
-
     let mut out = Vec::new();
     let mut seen: HashSet<Vec<char>> = HashSet::new();
     let mut push = |cand: Vec<char>| {
@@ -972,6 +1218,18 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             out.push((cs(FAMILY), cand));
         }
     };
+
+    let Some(r1) = try_reroll_in_block(&body_str) else {
+        if let Some(sr) = try_reroll_straightline_in_block(&body_str, &body_str) {
+            let dw_body = replace_or_insert_counter_decl(&sr.do_while_block, &sr.removed_ptr, &sr.counter);
+            let for_body = replace_or_insert_counter_decl(&sr.for_block, &sr.removed_ptr, &sr.counter);
+            push(edit(source, &[(inner_start, inner_end, cs(&dw_body))]));
+            push(edit(source, &[(inner_start, inner_end, cs(&for_body))]));
+        }
+        return out;
+    };
+
+    let body1 = drop_unused_local_decl(&r1.new_block, &r1.removed_ptr);
 
     // 1. Reroll the unrolled store loop alone.
     let cand1 = edit(source, &[(inner_start, inner_end, cs(&body1))]);
@@ -1087,6 +1345,37 @@ void *func_80311A44(u8 *arg0) {\n\
         let v3 = to_string(&res[3].1);
         assert!(v3.contains("extern \"C\""), "v3:\n{v3}");
         assert!(v3.contains("(u8 *)SystemHeap_Malloc(0x380)"), "v3:\n{v3}");
+    }
+
+    #[test]
+    fn rerolls_straightline_unrolled_store_loop() {
+        let src = cs(
+            "void func_8030347C(void *arg0) {\n\
+    s8 *temp_v1;\n\
+\n\
+    M2C_FIELD(arg0, s8 *, 0x48) = 0;\n\
+    M2C_FIELD(arg0, s32 *, 0) = 0xFF;\n\
+    M2C_FIELD(arg0, s32 *, 4) = 0xFF;\n\
+    temp_v1 = (s8 *) arg0 + (2 * 4);\n\
+    M2C_FIELD(temp_v1, s32 *, 0) = 0xFF;\n\
+    M2C_FIELD(temp_v1, s32 *, 4) = 0xFF;\n\
+    M2C_FIELD(temp_v1, s32 *, 8) = 0xFF;\n\
+    M2C_FIELD(temp_v1, s32 *, 0xC) = 0xFF;\n\
+}\n",
+        );
+        let res = variants(&src, &cs("func_8030347C"));
+        assert_eq!(res.len(), 2, "expected 2 variants, got {}", res.len());
+
+        let v0 = to_string(&res[0].1);
+        assert!(v0.contains("s32 i;"), "v0:\n{v0}");
+        assert!(!v0.contains("s8 *temp_v1;"), "v0 should replace unused temp_v1:\n{v0}");
+        assert!(v0.contains("do {"), "v0:\n{v0}");
+        assert!(v0.contains("*(s32 *)((u8 *)arg0 + i * 4) = 0xFF;"), "v0:\n{v0}");
+        assert!(v0.contains("} while (i < 6);"), "v0:\n{v0}");
+
+        let v1 = to_string(&res[1].1);
+        assert!(v1.contains("for (i = 0; i < 6; i++)"), "v1:\n{v1}");
+        assert!(v1.contains("*(s32 *)((u8 *)arg0 + i * 4) = 0xFF;"), "v1:\n{v1}");
     }
 
     #[test]
