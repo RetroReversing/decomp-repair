@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "loop_head_volatile_ptr_reload",
+  "description": "prevent GCC jump-threading past a loop-head pointer reload.  When m2c emits `loop_N: var = *ptr; ... var = *ptr; if (var != NULL) goto loop_N;`, GCC's jump optimizer threads the back-edge past the loop-head reload. Casting the loop-head reload to `*(void * volatile *)ptr` preserves the target's `bnez` target.",
+  "families": [
+    "loop_head_volatile_ptr_reload"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<g1>loop_[0-9]+\\s*:\\s*)(?P<g2>@IDENT@)\\s*=\\s*\\*(?P<g3>@IDENT@)\\s*;",
+      "replace": "{g1}{g2} = *(void * volatile *){g3};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "loop_head_volatile_ptr_reload",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

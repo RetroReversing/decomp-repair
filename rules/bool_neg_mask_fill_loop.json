@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "bool_neg_mask_fill_loop",
+  "description": "hoist `-(cond)` (`-1`/`0` mask) before a fixed-count `u32` array fill loop.  Matches `func_800257F0` where `s32 val = -(arg1 == 1);` precedes `for (i = 0; i < 0x140; i++) { D_800BED00[i] = val; }`.",
+  "families": [
+    "bool_neg_mask_fill_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<g1>@IDENT@)\\s*=\\s*\\((?P<g2>[^\\n;]+?)\\s*==\\s*1\\)\\s*\\?\\s*-1\\s*:\\s*0\\s*;",
+      "replace": "{ s32 __mask_val = -(({g2}) == 1); {g1} = __mask_val; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "bool_neg_mask_fill_loop",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

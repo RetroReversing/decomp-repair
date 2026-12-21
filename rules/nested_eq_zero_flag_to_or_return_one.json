@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "nested_eq_zero_flag_to_or_return_one",
+  "description": "rewrite m2c's nested `var = 1; if (A == 0) { var = 1; if (B == 0) { var = 0; } } return var;` into `if (A != 0 || B != 0) { return 1; } return 0;`.  When m2c lifts a short-circuit boolean return (`func_800305E4` in A Bug's Life), the `var = 1` local causes GCC 2.7.2 / SN-N64 to emit `sltu $v0, $zero, $v0` instead of branching to `return 1`. Rewriting to `if (A != 0 || B != 0) { return 1; } return 0;` produces an exact 0-score match.",
+  "families": [
+    "nested_eq_zero_flag_to_or_return_one"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<g1>@IDENT@)\\s*=\\s*1\\s*;\\s*if\\s*\\(\\s*(?P<g2>@IDENT@)\\s*==\\s*0\\s*\\)\\s*\\{\\s*(?P=g1)\\s*=\\s*1\\s*;\\s*if\\s*\\(\\s*(?P<g3>@IDENT@)\\s*==\\s*0\\s*\\)\\s*\\{\\s*(?P=g1)\\s*=\\s*0\\s*;\\s*\\}\\s*\\}\\s*return\\s+(?P=g1)\\s*;",
+      "replace": "if ({g2} != 0 || {g3} != 0) {\n        return 1;\n    }\n    return 0;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "nested_eq_zero_flag_to_or_return_one",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

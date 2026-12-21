@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "global_fntable_float_cursor_dispatch",
+  "description": "rewrite `u16`-indexed global function-table cursor dispatches with 1–3 `f32` arguments into typed cursor-advance + table call form.  Matches `func_8001EB24`, `func_8001EB74`, and `func_8001EBD8` under `gcc-2.7.2-kmc -O2 -g`.",
+  "families": [
+    "global_fntable_float_cursor_dispatch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<g1>@IDENT@)\\s*=\\s*\\*\\(f32\\s*\\*\\)\\s*\\((?P<g2>@IDENT@)\\s*\\+\\s*1\\)\\s*;\\s*(?P<g3>@IDENT@)\\s*=\\s*\\*\\(f32\\s*\\*\\)\\s*\\(@IDENT@\\s*\\+\\s*2\\)\\s*;\\s*(?P<g4>@IDENT@)\\s*=\\s*\\*\\(f32\\s*\\*\\)\\s*\\(@IDENT@\\s*\\+\\s*3\\)\\s*;\\s*\\*(?P<g5>@IDENT@)\\s*=\\s*@IDENT@\\s*\\+\\s*4\\s*;",
+      "replace": "{ s32 *__gfcd_p = {g2}; *{g5} = __gfcd_p + 1; {g1} = *(f32 *)(*{g5}); *{g5} = __gfcd_p + 2; {g3} = *(f32 *)(*{g5}); *{g5} = __gfcd_p + 3; {g4} = *(f32 *)(*{g5}); *{g5} = __gfcd_p + 4; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "global_fntable_float_cursor_dispatch",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

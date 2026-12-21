@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "refcount_predec_and_guard",
+  "description": "collapse `t = x - 1; x = t; if ((t == 0) && cond)` into `if (--x == 0 && cond)`.  Matches MIPS GCC's codegen for reference-count decrement guards (`if (--res->refcount == 0 && ...)`).",
+  "families": [
+    "refcount_predec_and_guard"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<g1>@IDENT@)\\s*=\\s*(?P<g2>(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:[\\w.]|->)*))\\s*-\\s*1\\s*;\\s*(?P=g2)\\s*=\\s*(?P=g1)\\s*;\\s*if\\s*\\(\\s*\\(?\\s*(?P=g1)\\s*==\\s*0\\s*\\)?\\s*&&",
+      "replace": "if ((--{g2} == 0) &&"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "refcount_predec_and_guard",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

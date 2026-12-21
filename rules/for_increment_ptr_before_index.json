@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "for_increment_ptr_before_index",
+  "description": "swap `i++, p++` <-> `p++, i++` in `for` loop increment clauses to match pointer-before-counter instruction scheduling.  Matches `func_8001F2C4` under `gcc-2.7.2-kmc -O2 -g`.",
+  "families": [
+    "for_increment_ptr_before_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": ";\\s*(?P<g1>@IDENT@\\s*(?:\\+\\+|\\+=\\s*(?:0x[0-9A-Fa-f]+|\\d+)))\\s*,\\s*(?P<g2>@IDENT@\\s*(?:\\+\\+|\\+=\\s*(?:0x[0-9A-Fa-f]+|\\d+)))\\s*\\)",
+      "replace": "; {g2}, {g1})"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "for_increment_ptr_before_index",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

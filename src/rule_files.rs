@@ -39,10 +39,34 @@ const KEYS: [&str; 11] = [
 ];
 
 /// The rules shipped with the library, by file name (sorted).
-const BUNDLED: [(&str, &str); 3] = [
+const BUNDLED: [(&str, &str); 27] = [
     ("abs_idiom.json", include_str!("../rules/abs_idiom.json")),
+    ("add_assign_operand_order.json", include_str!("../rules/add_assign_operand_order.json")),
+    ("bitwise_and_cmp_to_logical_and.json", include_str!("../rules/bitwise_and_cmp_to_logical_and.json")),
+    ("bool_neg_mask_fill_loop.json", include_str!("../rules/bool_neg_mask_fill_loop.json")),
+    ("call_hoist_before_base_ptr.json", include_str!("../rules/call_hoist_before_base_ptr.json")),
+    ("clamp_signed_bitmask_to_if.json", include_str!("../rules/clamp_signed_bitmask_to_if.json")),
+    ("div_mod_quotient_reuse.json", include_str!("../rules/div_mod_quotient_reuse.json")),
+    ("double_cursor_postinc_restore.json", include_str!("../rules/double_cursor_postinc_restore.json")),
+    ("float_cursor_vtable_dispatch.json", include_str!("../rules/float_cursor_vtable_dispatch.json")),
+    ("float_four_term_dot_tree_balance.json", include_str!("../rules/float_four_term_dot_tree_balance.json")),
     ("float_inplace_stage.json", include_str!("../rules/float_inplace_stage.json")),
+    ("float_sub_local_hoist.json", include_str!("../rules/float_sub_local_hoist.json")),
+    ("for_increment_ptr_before_index.json", include_str!("../rules/for_increment_ptr_before_index.json")),
+    ("gfx_packet_postinc_cursor.json", include_str!("../rules/gfx_packet_postinc_cursor.json")),
+    ("global_fntable_float_cursor_dispatch.json", include_str!("../rules/global_fntable_float_cursor_dispatch.json")),
+    ("inplace_scratch_param_alias.json", include_str!("../rules/inplace_scratch_param_alias.json")),
+    ("linear_3d_index_term_order.json", include_str!("../rules/linear_3d_index_term_order.json")),
+    ("linked_list_unlink_advance_order.json", include_str!("../rules/linked_list_unlink_advance_order.json")),
+    ("loop_head_volatile_ptr_reload.json", include_str!("../rules/loop_head_volatile_ptr_reload.json")),
+    ("negated_bitop_split_inplace.json", include_str!("../rules/negated_bitop_split_inplace.json")),
+    ("nested_eq_zero_flag_to_or_return_one.json", include_str!("../rules/nested_eq_zero_flag_to_or_return_one.json")),
+    ("pair_const_float_field_swap.json", include_str!("../rules/pair_const_float_field_swap.json")),
+    ("ptr_preinc_before_call_to_index.json", include_str!("../rules/ptr_preinc_before_call_to_index.json")),
+    ("refcount_predec_and_guard.json", include_str!("../rules/refcount_predec_and_guard.json")),
+    ("sink_loop_top_shift_to_bottom.json", include_str!("../rules/sink_loop_top_shift_to_bottom.json")),
     ("struct_field_copy_fold.json", include_str!("../rules/struct_field_copy_fold.json")),
+    ("vec3_normalize_recip_scale.json", include_str!("../rules/vec3_normalize_recip_scale.json")),
 ];
 
 /// The label of a shipped rule's file in `source` fields and sentences.
@@ -267,6 +291,18 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         }
         return if group_known(group, compiled) && of.iter().all(|g| group_known(g, compiled)) { Some(vec![]) } else { bad() };
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["group_differs"]) {
+        let spec = guard.get("group_differs").unwrap();
+        let bad = || Some(vec!["\"group_differs\" is {\"group\": g, \"from\": [g, ...]} with groups the pattern has".to_string()]);
+        if !matches!(spec, Json::Object(_)) || keys(spec) != BTreeSet::from(["from", "group"]) {
+            return bad();
+        }
+        let (group, Some(Json::Array(from))) = (spec.get("group").unwrap(), spec.get("from")) else { return bad() };
+        if !hashable(group) || !from.iter().all(hashable) {
+            return None;
+        }
+        return if !from.is_empty() && group_known(group, compiled) && from.iter().all(|g| group_known(g, compiled)) { Some(vec![]) } else { bad() };
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["declared_type"]) {
         let spec = guard.get("declared_type").unwrap();
         let bad = || Some(vec!["\"declared_type\" is {\"group\": g, \"kind\": \"integer\"} with a group the pattern has".to_string()]);
@@ -279,7 +315,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         }
         return if group_known(group, compiled) && spec.get("kind").and_then(Json::as_str) == Some("integer") { Some(vec![]) } else { bad() };
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, declared_type", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type", guard.repr())])
 }
 
 fn prepend_problems(prepend: &Json) -> Vec<String> {
@@ -439,11 +475,13 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 .iter()
                 .map(|g| {
                     let equals_any = g.get("group_equals_any").is_some();
-                    let spec = g.get("group_equals_any").or_else(|| g.get("declared_type")).unwrap();
+                    let differs = g.get("group_differs").is_some();
+                    let spec = g.get("group_equals_any").or_else(|| g.get("group_differs")).or_else(|| g.get("declared_type")).unwrap();
                     Guard {
                         equals_any,
+                        differs,
                         group: spec.get("group").and_then(Json::as_str).unwrap_or("").to_string(),
-                        others: texts(spec.get("of").unwrap_or(&Json::Null)),
+                        others: texts(spec.get("of").or_else(|| spec.get("from")).unwrap_or(&Json::Null)),
                     }
                 })
                 .collect(),

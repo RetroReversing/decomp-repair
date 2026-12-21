@@ -91,10 +91,12 @@ pub fn asm_has(asm: &[char], wanted: &[AsmItem]) -> bool {
     false
 }
 
-/// A `where` guard: `group_equals_any` (`others` = the groups compared with) or `declared_type`.
+/// A `where` guard: `group_equals_any` (`others` = the groups compared with), `group_differs` (`others` = the groups it
+/// must differ from, every one: "the two operands are not the same variable") or `declared_type`.
 #[derive(Clone, Debug)]
 pub struct Guard {
     pub equals_any: bool,
+    pub differs: bool,
     pub group: String,
     pub others: Vec<String>,
 }
@@ -162,6 +164,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 let value = strip(group_text(&part.clean, &hit, &pattern.names, &g.group).unwrap_or(&[]));
                 if g.equals_any {
                     g.others.iter().any(|o| strip(group_text(&part.clean, &hit, &pattern.names, o).unwrap_or(&[])) == value)
+                } else if g.differs {
+                    g.others.iter().all(|o| strip(group_text(&part.clean, &hit, &pattern.names, o).unwrap_or(&[])) != value)
                 } else {
                     integer_declared(&part, value, top)
                 }
@@ -179,6 +183,10 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 at = t[1].unwrap();
             }
             out.extend_from_slice(&site.template[at..]);
+            // a site whose replacement is the text already there is no change: `; a++, a++)` with its two steps swapped
+            if out.as_slice() == &source[start..hit[1].unwrap()] {
+                continue;
+            }
             found.push((start, hit[1].unwrap(), out));
             taken.push((start, hit[1].unwrap()));
         }
@@ -252,6 +260,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                             let p = items(g);
                             Guard {
                                 equals_any: text(p[0]).iter().collect::<String>() == "group_equals_any",
+                                differs: text(p[0]).iter().collect::<String>() == "group_differs",
                                 group: text(p[1]).iter().collect(),
                                 others: items(p[2]).into_iter().map(|o| text(o).iter().collect()).collect(),
                             }

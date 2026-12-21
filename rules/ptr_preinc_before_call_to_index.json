@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "ptr_preinc_before_call_to_index",
+  "description": "rewrite m2c's `p += 1; callee(*p, ...);` inside a counted loop to `callee(*p, ...); p += 1;` (fixing the post-increment shift and preserving the alias reload).  Matches `func_8000B428` under `gcc-2.7.2-kmc -O2 -g`.",
+  "families": [
+    "ptr_preinc_before_call_to_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<g1>@IDENT@)\\s*\\+=\\s*1\\s*;\\s*(?P<g2>@IDENT@\\s*\\(\\s*\\*(?P<g3>@IDENT@)\\b[^\\n;]*\\)\\s*;)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "g1",
+            "of": [
+              "g3"
+            ]
+          }
+        }
+      ],
+      "replace": "{g2}\n            {g1} += 1;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "ptr_preinc_before_call_to_index",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

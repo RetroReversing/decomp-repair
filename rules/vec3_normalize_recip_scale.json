@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "vec3_normalize_recip_scale",
+  "description": "rewrite 3 consecutive `f32` divisions by the same denominator (`p->x /= d; p->y /= d; p->z /= d;`) into reciprocal multiply (`f32 inv = 1.0f / d; p->x *= inv; p->y *= inv; p->z *= inv;`).  Matches `func_8002432C` under `gcc-2.7.2-kmc -O2 -g`.",
+  "families": [
+    "vec3_normalize_recip_scale"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<g1>@IDENT@->@IDENT@)\\s*/=\\s*(?P<g2>@IDENT@)\\s*;\\s*(?P<g3>@IDENT@->@IDENT@)\\s*/=\\s*(?P<g4>@IDENT@)\\s*;\\s*(?P<g5>@IDENT@->@IDENT@)\\s*/=\\s*(?P<g6>@IDENT@)\\s*;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "g2",
+            "of": [
+              "g4"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "g4",
+            "of": [
+              "g6"
+            ]
+          }
+        }
+      ],
+      "replace": "{ f32 __vnr_inv = 1.0f / {g2}; {g1} *= __vnr_inv; {g3} *= __vnr_inv; {g5} *= __vnr_inv; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "vec3_normalize_recip_scale",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

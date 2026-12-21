@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "call_hoist_before_base_ptr",
+  "description": "hoist a call (and its arg temp) above an independent `__base_D_...` setup.  When m2c emits: __base_D_800927C8 = D_800927C8; temp_s0 = (arg0 * 4) + __base_D_800927C8; temp = ...; temp_fs0 = func_80017D7C(arg3 - temp); hoisting the call (and its preceding temp assignment) above the base-pointer setup restores the original `jal` position (exact 0-score match on A Bug's Life `func_80017E08`).",
+  "families": [
+    "call_hoist_before_base_ptr"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<g1>[ \\t]*__base_@IDENT@\\s*=\\s*[^;\\n]+;\\n[ \\t]*@IDENT@\\s*=\\s*[^;\\n]+;\\n)(?=(?:(?!__base_)[^\\n])*\\n(?:(?!__base_)[^\\n])*\\n)(?P<g2>[ \\t]*@IDENT@\\s*=\\s*[^;\\n]+;\\n[ \\t]*@IDENT@\\s*=\\s*@IDENT@\\s*\\([^;\\n]+\\)\\s*;\\n)",
+      "replace": "{g2}{g1}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "call_hoist_before_base_ptr",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

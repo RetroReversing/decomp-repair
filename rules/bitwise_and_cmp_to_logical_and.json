@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "bitwise_and_cmp_to_logical_and",
+  "description": "rewrite `expr & MASK & (cmp)` to `(expr & MASK) && (cmp)`.  When an earlier repair combines a bitmask test `D_801D87CA & 0xF000` with a boolean comparison `(var_s1 < temp_s2)` using bitwise `&` instead of logical `&&` (`func_800652B0` in A Bug's Life), the result is always 0 when `MASK` has bit 0 clear. Replacing `& (` with `) && (` restores the intended short-circuit logical condition.",
+  "families": [
+    "bitwise_and_cmp_to_logical_and"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<g1>@IDENT@)\\s*&\\s*(?P<g2>0x[0-9A-Fa-f]+|[0-9]+)\\s*&\\s*\\((?P<g3>[^()]*?(?:<=|>=|==|!=|<|>)[^()]*?)\\)",
+      "replace": "(({g1} & {g2}) && ({g3}))"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "bitwise_and_cmp_to_logical_and",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}
