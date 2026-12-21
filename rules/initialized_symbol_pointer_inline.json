@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "initialized_symbol_pointer_inline",
+  "description": "A pointer local initialised in its declaration to a global's address and only passed to calls (`void *q = SYM; ... f(q, ...)`), written as the global in each call. The target keeps only the address's high half in a saved register and adds the low half again at each use (`addiu $a0, $s0, %lo(SYM)` twice): a local makes GCC 2.7.2 keep the whole address and copy it.",
+  "families": [
+    "initialized_symbol_pointer_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:const[ \\t]+)?@IDENT@[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?:\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<amp>&?)[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<m1>(?:(?!\\b(?P=var)\\b)[\\s\\S])*?[(,][ \\t]*)\\b(?P=var)\\b(?=[ \\t]*[,)])(?![\\s\\S]*\\b(?P=var)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, (?P<r>\\$s\\d), %lo\\({sym}\\)$[\\s\\S]*^addiu \\$\\w+, (?P=r), %lo\\({sym}\\)$"
+        }
+      ],
+      "replace": "{m1}{amp}{sym}"
+    },
+    {
+      "match": "^[ \\t]*(?:const[ \\t]+)?@IDENT@[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?:\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<amp>&?)[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<m1>(?:(?!\\b(?P=var)\\b)[\\s\\S])*?[(,][ \\t]*)\\b(?P=var)\\b(?=[ \\t]*[,)])(?P<m2>(?:(?!\\b(?P=var)\\b)[\\s\\S])*?[(,][ \\t]*)\\b(?P=var)\\b(?=[ \\t]*[,)])(?![\\s\\S]*\\b(?P=var)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, (?P<r>\\$s\\d), %lo\\({sym}\\)$[\\s\\S]*^addiu \\$\\w+, (?P=r), %lo\\({sym}\\)$"
+        }
+      ],
+      "replace": "{m1}{amp}{sym}{m2}{amp}{sym}"
+    }
+  ],
+  "children": {
+    "all": "initialized_symbol_pointer_inline"
+  }
+}
