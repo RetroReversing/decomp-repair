@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "goto_retry_scan_for",
+  "description": "m2c's `goto` ladder for a table scan retried until it runs to its end (`do { i = 0; if (G != 0) { w = 0 << 0x10; loop: n = i + 1; if (x == *(s16 *)((w >> 0xF) + T)) { ..; v = i << 0x10; } else { i = n; w = i << 0x10; if (n >= G) { goto out; } goto loop; } } else { out: v = i << 0x10; } } while ((v >> 0x10) != G);`), written as the `do { for (i = 0; i < G; i++) { if (..) { ..; break; } } } while (i != G);` it came from, with a counter declared `s32` narrowed to the `s16` its shifts name. GCC 2.7.2 makes the shifted copies and both loads of the bound itself.",
+  "families": [
+    "goto_retry_scan_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?:int|s32)[ \\t]+(?P<i>@IDENT@)\\s*;(?P<mid>[\\s\\S]*?)(?P<open>do\\s*\\{)[ \\t]*\\n(?P<lead>[ \\t]*)(?P=i)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P<g>@IDENT@)\\s*(?:!=|>)\\s*0\\s*\\)\\s*\\{\\s*(?P<w>@IDENT@)\\s*=\\s*(?:0(?:\\s*<<\\s*(?:0x10|16))?|(?P=i)\\s*<<\\s*(?:0x10|16))\\s*;\\s*(?P<loop>@IDENT@)\\s*:\\s*(?P<n>@IDENT@)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;\\s*if\\s*\\((?P<c1>(?:(?!\\b(?:(?P=n)|(?P=i))\\b)[^;{}])*?)\\b(?P=w)\\b(?P<c2>(?:(?!\\b(?:(?P=n)|(?P=i)|(?P=w))\\b)[^;{}])*)\\)\\s*\\{\\s*(?P<hit>(?:(?!\\b(?:goto|break|continue|do|while|for|return|(?P=n)|(?P=w)|(?P=i)|(?P=g))\\b|\\w\\()[\\s\\S])*?)[ \\t]*goto\\s+(?P<exit>@IDENT@)\\s*;[ \t]*\n(?P<close>[ \t]*\\}[ \t]*\n)\\s*(?P<v>@IDENT@)\\s*=\\s*(?P=i)\\s*<<\\s*(?:0x10|16)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=i)\\s*=\\s*(?P=n)\\s*;\\s*(?P=w)\\s*=\\s*(?:(?P=i)|(?P=n))\\s*<<\\s*(?:0x10|16)\\s*;\\s*if\\s*\\(\\s*(?P=n)\\s*>=\\s*(?P=g)\\s*\\)\\s*\\{\\s*goto\\s+(?P=exit)\\s*;\\s*\\}\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=exit)\\s*:\\s*(?P=v)\\s*=\\s*(?P=i)\\s*<<\\s*(?:0x10|16)\\s*;\\s*\\}\\s*\\}\\s*while\\s*\\(\\s*\\(\\s*(?P=v)\\s*>>\\s*(?:0x10|16)\\s*\\)\\s*!=\\s*(?P=g)\\s*\\)\\s*;(?![\\s\\S]*\\b(?:(?P=v)|(?P=w)|(?P=n)|(?P=loop)|(?P=exit))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}s16 {i};{mid}{open}\n{lead}for ({i} = 0; {i} < {g}; {i}++) {\n{lead}    if ({c1}({i} << 0x10){c2}) {\n{lead}        {hit}{close}{lead}        break;\n{lead}    }\n{lead}}\n    } while ({i} != {g});"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<open>do\\s*\\{)[ \\t]*\\n(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P<g>@IDENT@)\\s*(?:!=|>)\\s*0\\s*\\)\\s*\\{\\s*(?P<w>@IDENT@)\\s*=\\s*(?:0(?:\\s*<<\\s*(?:0x10|16))?|(?P=i)\\s*<<\\s*(?:0x10|16))\\s*;\\s*(?P<loop>@IDENT@)\\s*:\\s*(?P<n>@IDENT@)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;\\s*if\\s*\\((?P<c1>(?:(?!\\b(?:(?P=n)|(?P=i))\\b)[^;{}])*?)\\b(?P=w)\\b(?P<c2>(?:(?!\\b(?:(?P=n)|(?P=i)|(?P=w))\\b)[^;{}])*)\\)\\s*\\{\\s*(?P<hit>(?:(?!\\b(?:goto|break|continue|do|while|for|return|(?P=n)|(?P=w)|(?P=i)|(?P=g))\\b|\\w\\()[\\s\\S])*?)[ \\t]*goto\\s+(?P<exit>@IDENT@)\\s*;[ \t]*\n(?P<close>[ \t]*\\}[ \t]*\n)\\s*(?P<v>@IDENT@)\\s*=\\s*(?P=i)\\s*<<\\s*(?:0x10|16)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=i)\\s*=\\s*(?P=n)\\s*;\\s*(?P=w)\\s*=\\s*(?:(?P=i)|(?P=n))\\s*<<\\s*(?:0x10|16)\\s*;\\s*if\\s*\\(\\s*(?P=n)\\s*>=\\s*(?P=g)\\s*\\)\\s*\\{\\s*goto\\s+(?P=exit)\\s*;\\s*\\}\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=exit)\\s*:\\s*(?P=v)\\s*=\\s*(?P=i)\\s*<<\\s*(?:0x10|16)\\s*;\\s*\\}\\s*\\}\\s*while\\s*\\(\\s*\\(\\s*(?P=v)\\s*>>\\s*(?:0x10|16)\\s*\\)\\s*!=\\s*(?P=g)\\s*\\)\\s*;(?![\\s\\S]*\\b(?:(?P=v)|(?P=w)|(?P=n)|(?P=loop)|(?P=exit))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}{open}\n{lead}for ({i} = 0; {i} < {g}; {i}++) {\n{lead}    if ({c1}({i} << 0x10){c2}) {\n{lead}        {hit}{close}{lead}        break;\n{lead}    }\n{lead}}\n    } while ({i} != {g});"
+    }
+  ],
+  "children": {
+    "all": "goto_retry_scan_for"
+  }
+}
