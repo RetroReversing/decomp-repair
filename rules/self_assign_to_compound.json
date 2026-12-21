@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "self_assign_to_compound",
+  "description": "Rewrite a self-updating scalar assignment (`x = x <op> rhs;`) into a compound assignment (`x <op>= rhs;`). Under IDO 7.1 -O2, `arg1 = arg1 + expr;` emits `add.s $f14, $f6, $f14` whereas `arg1 += expr;` emits `add.s $f14, $f14, $f6`. Closes `aero-fighters-assaul/func_802CF544` (5 -> 0) after `return_local_into_dying_parameter` takes the m2c draft 1755 -> 5.",
+  "families": [
+    "self_assign_to_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)\\s*=\\s*(?P=lhs)\\s*(?P<op>[-+*/])\\s*(?P<rhs>\\([^;{}()\\n]+\\)|[^;{}\\n?:,|^&<>=+-]+?)\\s*;",
+      "replace": "{lead}{lhs} {op}= {rhs:strip};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "self_assign_to_compound",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}
