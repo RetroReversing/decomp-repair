@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "element_member_store_pointer",
+  "description": "A store to a member of an element reached through a pointer (`list->items[i].rot = src->rot;`), written through a pointer local to that element (`{ T *_dst = &list->items[i]; _dst->rot = src->rot; }`). GCC 2.7.2 expands an element used as an lvalue as a memory address (EXPAND_SUM), which puts the scaled index first (`addu $v0, $v0, $a0`), while the address taken as a value puts the base first (`addu $v0, $a0, $v0`); the target's operand order says which was written. Offered where the target copies words (an aggregate member copied with lw/sw). 5 -> 0 on a 366-instruction N64 menu-list function (SN GCC 2.7.2, build 0006, -G0 -mips3 -O2): a three-float rotation copied into the newly selected list item.",
+  "families": [
+    "element_member_store_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 162,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>@IDENT@->@IDENT@)\\[(?P<idx>[^\\[\\];\\n]+)\\]\\.(?P<m>@IDENT@)\\s*=\\s*(?P<value>[^;\\n]+);",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<a>\\$\\w+), (?P<o1>\\w+)\\((?P<s>\\$\\w+)\\)\\nlw (?P<b>\\$\\w+), \\w+\\((?P=s)\\)\\nlw (?P<c>\\$\\w+), \\w+\\((?P=s)\\)\\nsw (?P=a), \\w+\\((?P<d>\\$\\w+)\\)$"
+        }
+      ],
+      "replace": "{lead}{ __typeof__({base}[{idx}]) *_dst = &{base}[{idx}]; _dst->{m} = {value}; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "element_member_store_pointer",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
