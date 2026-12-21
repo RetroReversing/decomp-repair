@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "countdown_byte_fill_index",
+  "families": [
+    "countdown_byte_fill_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "bgez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = (?P<k>\\w+);[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = &(?P<sym>@IDENT@) \\+ (?P<k2>\\w+);[ \\t]*\\n(?P<mid>(?:[^\\n{}]*;[ \\t]*\\n)?)[ \\t]*do \\{\\s*\\*(?P=p) = (?P<v>\\w+);\\s*(?P=i) -= 1;\\s*(?P=p) -= 1;\\s*\\} while \\((?P=i) >= 0\\);",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "k",
+            "of": [
+              "k2"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sb \\$\\w+, 0x0\\((?P<b>\\$\\w+)\\)\\naddiu (?P<c>\\$\\w+), (?P=c), -0x1\\nbgez (?P=c), \\.\\w+\\naddiu (?P=b), (?P=b), -0x1$"
+        }
+      ],
+      "replace": "{mid}{lead}for ({i} = 0; {i} <= {k}; {i} += 1) {\n{lead}    ((s8 *) &{sym})[{i}] = {v};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "countdown_byte_fill_index"
+  }
+}
