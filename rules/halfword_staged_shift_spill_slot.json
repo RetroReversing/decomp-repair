@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "halfword_staged_shift_spill_slot",
+  "families": [
+    "halfword_staged_shift_spill_slot",
+    "halfword_staged_shift_spill_slot_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 91,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)->(?P<field>@IDENT@)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lhu \\$s\\d, (?:0x[0-9a-fA-F]+)?\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{ s32 staged_word = {base}->{field}; staged_word <<= 8; {var} = staged_word >> 8; }"
+    }
+  ],
+  "children": {
+    "all": "halfword_staged_shift_spill_slot",
+    "each": {
+      "family": "halfword_staged_shift_spill_slot_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
