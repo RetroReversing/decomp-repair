@@ -60,7 +60,7 @@ fn plain_local(head: &str, body: &str, name: &str) -> bool {
     let declared = re_m(&format!(r"^[ \t]*(?:(?:register|const|volatile|signed|unsigned)\s+)*{IDENT}[\s*]+(?:[^;=(]*,\s*\**\s*)?{v}\s*[;,=\[]"));
     let parameter = re(&format!(r"[(,]\s*(?:const\s+)?(?:(?:signed|unsigned)\s+)?{IDENT}[\s*]+{v}\s*[,)]"));
     (declared.search(&cs(body), 0).is_some() || parameter.search(&cs(head), 0).is_some())
-        && re(&format!(r"&\s*{v}\b")).search(&cs(body), 0).is_none()
+        && re(&format!(r"(?&)\s*{v}\b")).search(&cs(body), 0).is_none()
 }
 
 /// A statement the assignment may move past: one line of code, no block, label, jump or control keyword.
