@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "guarded_fenced_step_do_for",
+  "description": "m2c's guarded counted loop whose step is copied through a temporary, `v = K; if (G > K) { do { pre; t = v + 1; v = t; body } while (t < G); }` (the copy often fenced as `do { v = t; } while (0);`), written as the `for (v = K; v < G; v++) { pre; body }` it came from. Only when the body after the step reads neither v nor t and t is not read after the loop. SN GCC 2.7.2 (build 0006) then rotates the loop and reloads G at the bottom as the target does. A player-select setup's last loop, 200 -> 1 (with sign_bit_clamp_if and m2c_field_byte_cursor_pair; worse alone).",
+  "families": [
+    "guarded_fenced_step_do_for"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k>[0-9]+)\\s*;\\s*if\\s*\\(\\s*(?P<g>@IDENT@)\\s*>\\s*(?P=k)\\s*\\)\\s*\\{\\s*do\\s*\\{(?P<pre>[^{}]*?)(?P<t>@IDENT@)\\s*=\\s*(?P=v)\\s*\\+\\s*1\\s*;\\s*(?:do\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=t)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)|(?P=v)\\s*=\\s*(?P=t))\\s*;(?P<body>(?:(?!\\b(?P=v)\\b|\\b(?P=t)\\b)[^{}])*)\\}\\s*while\\s*\\(\\s*(?P=t)\\s*<\\s*(?P=g)\\s*\\)\\s*;\\s*\\}(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "t",
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({v} = {k}; {v} < {g}; {v}++) {\n{lead}    {pre:strip}\n{lead}    {body:strip}\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "guarded_fenced_step_do_for",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
