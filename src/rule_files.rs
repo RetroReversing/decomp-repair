@@ -39,7 +39,8 @@ const KEYS: [&str; 11] = [
 ];
 
 // `BUNDLED`: the rules shipped with the library, (file name, text) sorted by file name. The build script writes it from
-// `rules/*.json`, so shipping a rule is adding its file: no Rust to edit, and nobody compiles the library to add one.
+// `rules/*.json`, so shipping a rule is adding its file: no Rust to edit. With `DECOMP_REPAIR_LOOSE_RULES=1` at build
+// time it is empty and `LOOSE_RULES` is the checkout's `rules/`, read when the library runs.
 include!(concat!(env!("OUT_DIR"), "/rules_generated.rs"));
 
 /// The label of a shipped rule's file in `source` fields and sentences.
@@ -564,6 +565,12 @@ pub fn directories() -> Vec<Option<std::path::PathBuf>> {
 
 /// `[(path, text)]` of the shipped rules, in file order.
 pub fn bundled() -> Vec<RuleFile> {
+    if let Some(folder) = LOOSE_RULES {
+        return json_paths(std::path::Path::new(folder))
+            .iter()
+            .map(|p| RuleFile { path: format!("{BUILTIN_PREFIX}{}", p.file_name().unwrap().to_string_lossy()), text: read_text(p) })
+            .collect();
+    }
     BUNDLED.iter().map(|(name, text)| RuleFile { path: format!("{BUILTIN_PREFIX}{name}"), text: Ok(text.to_string()) }).collect()
 }
 
@@ -631,19 +638,25 @@ pub fn files() -> Vec<RuleFile> {
     out
 }
 
+/// `signature`'s entries for the files of one folder.
+fn stat_rules(folder: &std::path::Path, out: &mut Vec<(String, u128, u64)>) {
+    for path in json_paths(folder) {
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        let ns = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+        out.push((path.to_string_lossy().into_owned(), ns, meta.len()));
+    }
+}
+
 /// What the rule files are now (path, modification time in ns, size): `loaded` reads them again when it changes.
 pub fn signature() -> Vec<(String, u128, u64)> {
     let mut out = vec![];
     for folder in directories() {
         match folder {
-            None => out.extend(BUNDLED.iter().map(|(n, t)| (format!("{BUILTIN_PREFIX}{n}"), 0, t.len() as u64))),
-            Some(dir) if dir.is_dir() => {
-                for path in json_paths(&dir) {
-                    let Ok(meta) = std::fs::metadata(&path) else { continue };
-                    let ns = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
-                    out.push((path.to_string_lossy().into_owned(), ns, meta.len()));
-                }
-            }
+            None => match LOOSE_RULES {
+                Some(folder) => stat_rules(std::path::Path::new(folder), &mut out),
+                None => out.extend(BUNDLED.iter().map(|(n, t)| (format!("{BUILTIN_PREFIX}{n}"), 0, t.len() as u64))),
+            },
+            Some(dir) if dir.is_dir() => stat_rules(&dir, &mut out),
             Some(_) => {}
         }
     }
