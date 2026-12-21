@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "global_array_member_read",
+  "description": "A word read out of a global byte array through a raw offset, `*(s32 *)(SYM + 0x1C)`, written as a structure member, `((struct { u8 pad[0x1C]; s32 f; } *)SYM)->f`. GCC 2.7.2's scheduler keeps the raw read, through an address in a register, below an earlier store to a scalar global, and lets a member read (MEM_IN_STRUCT_P) move above it, so the target's load sits right after the address it reads through and ours sinks below the stores. Taken only where the target builds the symbol's address and loads at that offset from it, which also proves the offset is in bytes. field_struct_view does this for the M2C_FIELD spelling; struct_store_raw_offset is the opposite, for stores. Case: an N64 menu's enter routine (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 430 -> 0 after target_call_arity.",
+  "families": [
+    "global_array_member_read",
+    "global_array_member_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "lh",
+        "lhu",
+        "lb",
+        "lbu",
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?P<type>[usf](?:8|16|32))\\s*\\*\\s*\\)\\s*\\(\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-F]+)\\s*\\)(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=))(?!\\s*(?:\\+\\+|--))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)(?:(?!:|\\njal|\\nb|\\nj)[\\s\\S])*?\\nl(?:w|hu?|bu?|wc1) \\$\\w+, {off}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "((struct { u8 pad[{off}]; {type} f; } *){sym})->f"
+    }
+  ],
+  "children": {
+    "all": "global_array_member_read",
+    "each": {
+      "family": "global_array_member_read_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
