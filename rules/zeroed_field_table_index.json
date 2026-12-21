@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "zeroed_field_table_index",
+  "families": [
+    "zeroed_field_table_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "Rewrite a byte-table lookup at constant index `0` followed by storing `0` to a struct field (`tmp = T[0]; p->a = T[0]; p->idx = 0; ... p->b = (f32)(T2[tmp]);` or `p->a = T[0]; p->idx = 0;`) into storing `0` to `p->idx` first and indexing `T[p->idx]` (and `T2[p->a]`). Under IDO -O2, m2c folds `andi $t2, $zero, 0xff; addu; lbu` to `T[0]` and drops the `andi ... 0xff` masks. Gated on `andi $r, $zero, 0xff` in the target assembly.",
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)\\s*=\\s*(?P<tbl>@IDENT@)\\[0\\]\\s*;[ \\t]*\\n[ \\t]*(?P<dst>[^;={}\\n]+?)\\s*=\\s*(?:\\(\\s*(?P=tbl)\\[0\\]\\s*\\)|(?P=tbl)\\[0\\]|(?P=tmp))\\s*;[ \\t]*\\n[ \\t]*(?P<idx>[^;={}\\n]+?)\\s*=\\s*0\\s*;[ \\t]*\\n(?P<mid>(?:[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?)[ \\t]*(?P<pre>[^;\\n]*?(?P<tbl2>@IDENT@)\\[)(?P=tmp)(?P<post>\\][^;\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "andi \\$\\w+, \\$zero, 0x[fF][fF]"
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "idx"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{idx:strip} = 0;\n{lead}{dst:strip} = {tbl}[{idx:strip}];\n{mid}{lead}{pre}{dst:strip}{post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[^;={}\\n]+?)\\s*=\\s*(?:\\(\\s*(?P<tbl>@IDENT@)\\[0\\]\\s*\\)|(?P<tbl_plain>@IDENT@)\\[0\\])\\s*;[ \\t]*\\n[ \\t]*(?P<idx>[^;={}\\n]+?)\\s*=\\s*0\\s*;",
+      "where": [
+        {
+          "asm_matches": "andi \\$\\w+, \\$zero, 0x[fF][fF]"
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "idx"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{idx:strip} = 0;\n{lead}{dst:strip} = {tbl}{tbl_plain}[{idx:strip}];"
+    }
+  ],
+  "children": {
+    "all": "zeroed_field_table_index"
+  }
+}
