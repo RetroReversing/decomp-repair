@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ternary_orientation_flip",
+  "description": "A conditional expression written with its test negated and its arms swapped (`(a < b) ? x : y` as `(a >= b) ? y : x`): GCC 2.7.2 lays the first arm out as the fall-through, so the orientation decides beqz/bnez and which arm's stores sit after the jump (an SN GCC 2.7.2 call argument `(f >= v) ? (v = 0) : (v -= f)`, 600 -> 0).",
+  "families": [
+    "ternary_orientation_flip",
+    "ternary_orientation_flip_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<pre>[,(=]\\s*)\\(\\s*(?P<a>[^\\s()?:;,<>=!&|]+)\\s*<\\s*(?P<b>[^\\s()?:;,<>=!&|]+)\\s*\\)\\s*\\?\\s*(?P<x>(?:\\([^()?:;]*\\)|[^\\s()?:;,]+))\\s*:\\s*(?P<y>(?:\\([^()?:;]*\\)|[^\\s()?:;,]+))(?=\\s*[,);])",
+      "replace": "{pre}({a} >= {b}) ? {y} : {x}"
+    },
+    {
+      "match": "(?P<pre>[,(=]\\s*)\\(\\s*(?P<a>[^\\s()?:;,<>=!&|]+)\\s*>\\s*(?P<b>[^\\s()?:;,<>=!&|]+)\\s*\\)\\s*\\?\\s*(?P<x>(?:\\([^()?:;]*\\)|[^\\s()?:;,]+))\\s*:\\s*(?P<y>(?:\\([^()?:;]*\\)|[^\\s()?:;,]+))(?=\\s*[,);])",
+      "replace": "{pre}({a} <= {b}) ? {y} : {x}"
+    },
+    {
+      "match": "(?P<pre>[,(=]\\s*)\\(\\s*(?P<a>[^\\s()?:;,<>=!&|]+)\\s*<=\\s*(?P<b>[^\\s()?:;,<>=!&|]+)\\s*\\)\\s*\\?\\s*(?P<x>(?:\\([^()?:;]*\\)|[^\\s()?:;,]+))\\s*:\\s*(?P<y>(?:\\([^()?:;]*\\)|[^\\s()?:;,]+))(?=\\s*[,);])",
+      "replace": "{pre}({a} > {b}) ? {y} : {x}"
+    },
+    {
+      "match": "(?P<pre>[,(=]\\s*)\\(\\s*(?P<a>[^\\s()?:;,<>=!&|]+)\\s*>=\\s*(?P<b>[^\\s()?:;,<>=!&|]+)\\s*\\)\\s*\\?\\s*(?P<x>(?:\\([^()?:;]*\\)|[^\\s()?:;,]+))\\s*:\\s*(?P<y>(?:\\([^()?:;]*\\)|[^\\s()?:;,]+))(?=\\s*[,);])",
+      "replace": "{pre}({a} < {b}) ? {y} : {x}"
+    },
+    {
+      "match": "(?P<pre>[,(=]\\s*)\\(\\s*(?P<a>[^\\s()?:;,<>=!&|]+)\\s*==\\s*(?P<b>[^\\s()?:;,<>=!&|]+)\\s*\\)\\s*\\?\\s*(?P<x>(?:\\([^()?:;]*\\)|[^\\s()?:;,]+))\\s*:\\s*(?P<y>(?:\\([^()?:;]*\\)|[^\\s()?:;,]+))(?=\\s*[,);])",
+      "replace": "{pre}({a} != {b}) ? {y} : {x}"
+    },
+    {
+      "match": "(?P<pre>[,(=]\\s*)\\(\\s*(?P<a>[^\\s()?:;,<>=!&|]+)\\s*!=\\s*(?P<b>[^\\s()?:;,<>=!&|]+)\\s*\\)\\s*\\?\\s*(?P<x>(?:\\([^()?:;]*\\)|[^\\s()?:;,]+))\\s*:\\s*(?P<y>(?:\\([^()?:;]*\\)|[^\\s()?:;,]+))(?=\\s*[,);])",
+      "replace": "{pre}({a} == {b}) ? {y} : {x}"
+    }
+  ],
+  "children": {
+    "all": "ternary_orientation_flip",
+    "each": {
+      "family": "ternary_orientation_flip_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
