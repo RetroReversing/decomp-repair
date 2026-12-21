@@ -1,6 +1,7 @@
 //! override_store_split.py: a local set to a constant, overwritten under a test, and used once, written as an
 //! `if`/`else` with the use in each arm. Public Python-named function: `variants(source, name)`. The typed `_scan`
 //! `simple_statement_end` kernel answers as the pure Python `_statement_end` loop does, so the loop is ported.
+//! The use may also be one braced block of plain statements (`block_use`), copied into each arm as it is.
 use super::cs;
 use super::csource::strip;
 use super::escape;
@@ -180,8 +181,50 @@ fn atomic(value: &[char]) -> bool {
     fullmatch(&format!(r"{IDENT}|(?:0[xX][0-9a-fA-F]+|\d+\.?\d*[fFuUlL]*)"), value)
 }
 
+/// A braced one-line block as the use: `{ Gfx *g = gfx++; g->w0 = ..; g->w1 = v | K; }`, a display-list command as
+/// an N64 game's GBI macros expand. Its statements are plain (no nested braces, no control-flow keyword, no label) and
+/// it reads the local exactly once, never as something it writes. SN GCC 2.7.2 `-O2` (a 201-instruction N64
+/// scene-effect dispatcher): with the command after the join, cse shared the cursor's `%hi` across it where the
+/// target, whose two arms jump2 cross-jumped after cse, re-materialises it (1775); with the command in each arm, 0.
+fn block_use(clean: &[char], at: usize, var: &[char]) -> Option<(usize, (usize, usize, usize, bool))> {
+    let end = close(clean, at, '{', '}')?;
+    let inner = slice(clean, at + 1, end - 1);
+    if inner.iter().any(|c| matches!(c, '{' | '}' | '?'))
+        || has(r"\b(?:if|else|while|for|do|switch|case|default|goto|break|continue|return|asm)\b", inner)
+        || has(&format!(r"(?:^|[;{{}}])\s*{IDENT}\s*:(?!:)"), inner)
+        || !rstrip(inner).ends_with(&[';'])
+    {
+        return None;
+    }
+    let v = esc(var);
+    let names = re(&format!(r"\b{v}\b")).find_all(inner);
+    if names.len() != 1 {
+        return None;
+    }
+    let (ms, me) = (names[0][0].unwrap(), names[0][1].unwrap());
+    // read, never written or addressed: `v = `, `v += `, `v++`, `++v`, `&v` would change what the copy means
+    if re(r"\s*(?:=(?!=)|[-+*/%&|^]=|<<=|>>=|\+\+|--)").match_at(inner, me).is_some() {
+        return None;
+    }
+    let lead = rstrip(&inner[..ms]);
+    if lead.ends_with(&['+', '+']) || lead.ends_with(&['-', '-']) {
+        return None;
+    }
+    if lead.last() == Some(&'&') {
+        // `a & v` reads it; `= &v`, `(&v`, `, &v` take its address
+        let operand = rstrip(&lead[..lead.len() - 1]).last().copied();
+        if !operand.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == ')' || c == ']') {
+            return None;
+        }
+    }
+    Some((end, (at, ms + at + 1, me + at + 1, false)))
+}
+
 /// `_use(clean, at, var)`: `(end, (before, mark start, mark end, direct))`.
 fn use_of(clean: &[char], at: usize, var: &[char]) -> Option<(usize, (usize, usize, usize, bool))> {
+    if clean.get(at) == Some(&'{') {
+        return block_use(clean, at, var);
+    }
     let end = statement_end(clean, at)?;
     if keyword_at(clean, at) || re(&format!(r"{IDENT}\s*:(?!:)")).match_at(slice(clean, at, end), 0).is_some() {
         return None;
@@ -233,7 +276,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             let prev_re = re(&format!(r"((?:{TYPES}[\s*]+)?)({IDENT})\s*=(?!=)\s*([^;{{}}]+);\Z"));
             let Some(prev) = prev_re.search(before, 0) else { continue };
             let ps = prev[0].unwrap();
-            if !matches!(rstrip(&before[..ps]).last(), Some(';') | Some('{') | Some('}')) || !pure(group(before, &prev, 3)) {
+            // the statement before it ends, or it heads a `case`/`default` (the switch arm a command block often sits in)
+            let lead = rstrip(&before[..ps]);
+            let labelled = lead.last() == Some(&':')
+                && has(&format!(r"(?:^|[;{{}}])\s*(?:case\b[^;{{}}?:]*|default\s*|{IDENT}\s*):\Z"), lead);
+            if !(matches!(lead.last(), Some(';') | Some('{') | Some('}')) || labelled) || !pure(group(before, &prev, 3)) {
                 continue;
             }
             var = group(before, &prev, 2).to_vec();
@@ -311,5 +358,52 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kids(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    const COMMAND: &str = "void f(void) {\n    u32 c;\n    switch (m) {\n    case 1:\n        c = 0x800000;\n        if (frame & 1) {\n            c = 0xFF0000;\n        }\n        { Gfx_ *g = gfx++; g->w0 = 0xFA000000; g->w1 = c | 0xFF; }\n        { Gfx_ *g = gfx++; g->w0 = 0xFC11B223; g->w1 = 0xFF67CFE7; }\n        break;\n    }\n}\n";
+
+    #[test]
+    fn a_braced_command_block_is_the_use() {
+        let out = kids(COMMAND);
+        assert!(!out.is_empty(), "{out:#?}");
+        let c = &out[0];
+        assert!(c.contains("    u32 c;\n") == false, "{c}");
+        assert!(
+            c.contains("        if (frame & 1) {\n            { Gfx_ *g = gfx++; g->w0 = 0xFA000000; g->w1 = 0xFF0000 | 0xFF; }\n        } else {\n            { Gfx_ *g = gfx++; g->w0 = 0xFA000000; g->w1 = 0x800000 | 0xFF; }\n        }\n        { Gfx_ *g = gfx++; g->w0 = 0xFC11B223;"),
+            "{c}"
+        );
+        // only the one use moves: the next command stays after the join
+        assert_eq!(c.matches("0xFC11B223").count(), 1, "{c}");
+    }
+
+    #[test]
+    fn a_block_that_writes_or_branches_is_no_use() {
+        for block in [
+            "{ Gfx_ *g = gfx++; c = 1; g->w1 = 2; }",
+            "{ Gfx_ *g = gfx++; g->w1 = c; g->w0 = c; }",
+            "{ Gfx_ *g = gfx++; if (g) g->w1 = c; }",
+            "{ Gfx_ *g = gfx++; { g->w1 = c; } }",
+            "{ Gfx_ *g = gfx++; h(&c); }",
+            "{ Gfx_ *g = gfx++; g->w1 = c++; }",
+        ] {
+            let src = COMMAND.replace("{ Gfx_ *g = gfx++; g->w0 = 0xFA000000; g->w1 = c | 0xFF; }", block);
+            assert!(kids(&src).is_empty(), "{block}: {:#?}", kids(&src));
+        }
+    }
+
+    #[test]
+    fn a_statement_use_still_splits() {
+        let src = "void f(void) {\n    u32 c;\n    c = 1;\n    if (x) {\n        c = 2;\n    }\n    g(c);\n}\n";
+        let out = kids(src);
+        assert!(out.iter().any(|c| c.contains("if (x) {\n        g(2);\n    } else {\n        g(1);\n    }")), "{out:#?}");
     }
 }

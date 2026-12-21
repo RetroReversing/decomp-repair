@@ -47,3 +47,35 @@ fn a_switch_arm_return_becomes_a_break() {
     let plain = "s32 g(s32 a) {\n    if (a) {\n        return 1;\n    }\n    switch (a) {\n        case 1:\n            return 2;\n        default:\n            return 3;\n    }\n}\n";
     assert!(registry::run("rule:switch_arm_return_break", &Context::new(plain, "g")).expect("the rule runs").is_empty());
 }
+
+// m2c's hoisted %hi as a pointer literal in one arm and the symbol's address in the other, read once (SN GCC 2.7.2)
+const HI_ARM: &str = "extern f32 level;\nvoid h(void) {\n    switch (state) {\n    case 2: {\n        f32 *p;\n        vol += step;\n        if (vol >= 0x7FFF) {\n            vol = 0x7FFF;\n            state = 1;\n            p = (f32 *)0x80020000;\n        } else {\n            p = &level;\n        }\n        set(seq, (s32)(vol * *p));\n        }\n        break;\n    }\n}\n";
+const HI_ASM: &str = "glabel h\n/* 0 80001000 3C028002 */  lui        $v0, %hi(D_800233FC)\n/* 4 80001004 3C028002 */  lui        $v0, (0x80020000 >> 16)\n/* 8 80001008 C4400000 */  lwc1       $f0, %lo(D_800233FC)($v0)\nendlabel h\n";
+
+#[test]
+fn a_hi_literal_pointer_arm_reads_the_symbol() {
+    use decomprepair_core::value::Value;
+    let ctx = Context::new(HI_ARM, "h").with("asm", Value::str(HI_ASM));
+    let out = registry::run("rule:hi_literal_pointer_arm", &ctx).expect("the rule runs");
+    assert_eq!(out.len(), 1, "{out:?}");
+    let want = HI_ARM
+        .replace("        f32 *p;\n", "")
+        .replace("            p = (f32 *)0x80020000;\n        } else {\n            p = &level;\n        }", "        }")
+        .replace("vol * *p", "vol * level");
+    assert_eq!(out[0].1, want);
+    // the other order: the symbol's arm first, the literal's arm (with the other statements) second
+    let swapped = HI_ARM.replace(
+        "        if (vol >= 0x7FFF) {\n            vol = 0x7FFF;\n            state = 1;\n            p = (f32 *)0x80020000;\n        } else {\n            p = &level;\n        }",
+        "        if (vol < 0x7FFF) {\n            p = &level;\n        } else {\n            vol = 0x7FFF;\n            p = (f32 *)0x80020000;\n        }",
+    );
+    let out = registry::run("rule:hi_literal_pointer_arm", &Context::new(&swapped, "h").with("asm", Value::str(HI_ASM))).expect("the rule runs");
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].1.contains("        if (vol < 0x7FFF) {\n        } else {\n            vol = 0x7FFF;\n        }\n        set(seq, (s32)(vol * level));"), "{}", out[0].1);
+    // no `lui` of the literal in the target, another read of the pointer, or a literal with a low half: nothing
+    let plain = HI_ASM.replace("(0x80020000 >> 16)", "%hi(D_800233FC)");
+    assert!(registry::run("rule:hi_literal_pointer_arm", &Context::new(HI_ARM, "h").with("asm", Value::str(plain))).unwrap().is_empty());
+    let twice = HI_ARM.replace("vol * *p));", "vol * *p));\n        use(p);");
+    assert!(registry::run("rule:hi_literal_pointer_arm", &Context::new(&twice, "h").with("asm", Value::str(HI_ASM))).unwrap().is_empty());
+    let low = HI_ARM.replace("0x80020000", "0x80023400");
+    assert!(registry::run("rule:hi_literal_pointer_arm", &Context::new(&low, "h").with("asm", Value::str(HI_ASM.replace("0x80020000", "0x80023400")))).unwrap().is_empty());
+}
