@@ -351,7 +351,7 @@ pub(crate) fn children(source: &[char], name: &[char], joined: bool) -> Vec<(Tex
         }
         seen.push(p.clone());
         let pn: String = p.iter().collect();
-        if re(&format!(r"&\s*{pn}\b")).search(body, 0).is_some() {
+        if re(&format!(r"(?&)\s*{pn}\b")).search(body, 0).is_some() {
             continue;
         }
         let mut i = 0;
