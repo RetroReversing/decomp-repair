@@ -56,27 +56,27 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 #[derive(Clone, Debug)]
-struct Local {
-    line: String,
-    indent: String,
-    ty: String,
-    name: String,
+pub(super) struct Local {
+    pub(super) line: String,
+    pub(super) indent: String,
+    pub(super) ty: String,
+    pub(super) name: String,
     /// `Some(n)` for an array of `n` elements (one dimension; deeper arrays are left alone).
-    count: Option<usize>,
+    pub(super) count: Option<usize>,
     /// Size of one element, when the type is a known scalar, pointer or simple typedef.
-    elem: Option<usize>,
+    pub(super) elem: Option<usize>,
     /// Alignment of one element.
-    elem_align: usize,
+    pub(super) elem_align: usize,
     /// A struct typedef: aligned like an array, to at least a word.
-    aggregate: bool,
-    offset: Option<usize>,
+    pub(super) aggregate: bool,
+    pub(super) offset: Option<usize>,
 }
 
 impl Local {
-    fn size(&self) -> Option<usize> {
+    pub(super) fn size(&self) -> Option<usize> {
         Some(self.elem? * self.count.unwrap_or(1))
     }
-    fn align(&self) -> Option<usize> {
+    pub(super) fn align(&self) -> Option<usize> {
         self.elem?;
         Some(if self.count.is_some() || self.aggregate { self.elem_align.max(4) } else { self.elem_align })
     }
@@ -131,7 +131,7 @@ fn type_shape(ty: &str, types: &Types) -> Option<(usize, usize, bool)> {
 
 /// Simple typedefs, in order: `typedef <scalar or pointer> T;` and `typedef struct [tag] { members } T;` whose members
 /// are scalars, pointers, known typedefs or one-dimensional arrays of them (a struct tag is known by its typedef).
-fn typedefs(text: &str) -> Types {
+pub(super) fn typedefs(text: &str) -> Types {
     let mut types = Types::new();
     let chars: Vec<char> = text.chars().collect();
     let mut i = 0;
@@ -227,7 +227,7 @@ fn struct_shape(members: &str, types: &Types) -> Option<(usize, usize, bool)> {
 }
 
 /// `TYPE name;` or `TYPE name[N];`, one declarator, no initializer.
-fn parse_local(line: &str, types: &Types) -> Option<Local> {
+pub(super) fn parse_local(line: &str, types: &Types) -> Option<Local> {
     let body = line.trim().strip_suffix(';')?;
     if body.contains(['=', ',', '(', '{', '}'])
         || ["static ", "extern ", "typedef ", "struct {", "union "].iter().any(|p| body.starts_with(p))
@@ -271,7 +271,7 @@ fn align_down(value: usize, align: usize) -> usize {
 }
 
 /// Where IDO puts a local of `size`/`align` declared right after one whose home starts at `cursor`.
-fn place(cursor: usize, size: usize, align: usize) -> Option<usize> {
+pub(super) fn place(cursor: usize, size: usize, align: usize) -> Option<usize> {
     Some(align_down(cursor.checked_sub(size)?, align))
 }
 
@@ -301,7 +301,7 @@ fn grow_fix(local: &Local, cursor: usize, home: usize) -> Option<Fix> {
     (place(cursor, elem * count, local.elem_align.max(4)) == Some(home)).then_some(Fix::Grow(count))
 }
 
-fn is_ident(c: char) -> bool {
+pub(super) fn is_ident(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
