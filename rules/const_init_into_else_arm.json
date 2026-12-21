@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "const_init_into_else_arm",
+  "description": "A local set to a constant just before an `if`/`else` whose then arm never names it and nothing after the else arm reads it, set at the head of the else arm instead. GCC 2.7.2 (SN, N64) then takes the arm's later `i = 0` from the register already holding the constant (`move $s0,$s3`, not `move $s0,$zero`), as the original's per-arm initialisation did (a game-phase dispatcher's counting arm: 5 -> 0).",
+  "families": [
+    "const_init_into_else_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;[ \\t]*\\n(?P<head>(?P=lead)if\\s*\\([^\\n]*\\)\\s*\\{[ \\t]*\\n)(?P<then>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)(?P<els>\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n)(?P<ind>[ \\t]+)(?P<body>[\\s\\S]*?\\n)(?P<close>(?P=lead)\\}\\n)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{then}{els}{ind}{v} = {k};\n{ind}{body}{close}"
+    }
+  ],
+  "children": {
+    "all": "const_init_into_else_arm"
+  }
+}
