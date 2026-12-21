@@ -76,7 +76,7 @@ skips the families that need it.
 ## Rules
 
 A repair can be a JSON file instead of a module (`rules/abs_idiom.json` is one; the schema is in `src/modules/rules.rs` and
-`src/rule_files.rs`). The two shipped rules are compiled into the library; every folder in `DECOMP_REPAIR_RULES` (separated
+`src/rule_files.rs`). The shipped rules are compiled into the library; every folder in `DECOMP_REPAIR_RULES` (separated
 like PATH) is read too, the first rule with an id wins, and a file that is not a valid rule is skipped with a sentence.
 
 ```bash
@@ -127,8 +127,20 @@ regenerate it. `tests/cli.rs` covers the command line.
 
 ## Adding a repair
 
-Add one file, `src/modules/<name>.rs`; a build script generates the module table from the files, so adding the file
-registers it. A module has:
+Write it as a JSON rule first: most repairs find one C shape and write another, which is what a rule says. In this order:
+
+1. A rule or family that nearly does it exists (`decomprepair rules list`, `decomprepair registry`): extend it.
+2. A rule can say it: add `rules/<id>.json` and its line in `BUNDLED` (`src/rule_files.rs`), with a case in
+   `tests/registry_rules.rs` (it is listed, it proposes the child on small made-up C, its gate shuts it).
+3. A rule almost can: add the one capability it lacks to the rule engine (`src/modules/rules.rs`, `src/rule_files.rs`),
+   named for what it checks or writes and not for your function, with its own tests; then write the rule. Rules that
+   exist must load unchanged, and an unknown key must still be refused with a sentence.
+4. Only a real analysis (walking blocks or scopes across the function, liveness, computing what to write from the
+   target's code) is a new module. Its pull request says which rule capability was considered and why it can't carry the
+   rewrite.
+
+A module is one file, `src/modules/<name>.rs`; a build script generates the module table from the files, so adding the
+file registers it. It has:
 
 - `pub fn variants(...)` returning the proposals, as `(family, source)` pairs;
 - `pub fn dispatch(name: &str, args: &[&str]) -> Option<String>` answering `"<name>.<function>"` calls in the wire
