@@ -19,7 +19,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)s16 (?P<x>@IDENT@);(?P<pre>(?:(?!\\b(?P=x)\\b)[\\s\\S])*?)^(?P<in>[ \\t]*)(?P<a>@IDENT@) = (?P<width>[^;{}=]+);\\s*(?P=x) = (?P<start>[^;{}=]+);\\s*if \\((?P=x) < (?:\\(s32\\) )?(?P=a)\\) \\{\\s*(?P<k>@IDENT@) = (?P<y>@IDENT@) \\* (?P=a);\\s*do \\{(?P<head>(?:(?!\\b(?P=k)\\b)[\\s\\S])*?)\\b(?P=k)\\b(?P<tail>(?:(?!\\b(?P=k)\\b)[\\s\\S])*?)(?P<b>@IDENT@) = (?P=width);\\s*(?P=x) \\+= 1;\\s*(?P=k) = (?P=y) \\* (?P=b);\\s*\\} while \\((?P=x) < (?:\\(s32\\) )?(?P=b)\\);\\s*\\}(?![\\s\\S]*\\b(?:(?P=a)|(?P=k)|(?P=b))\\b)",
+      "match": "^(?P<lead>[ \\t]*)(?:s16|s32) (?P<x>@IDENT@);(?P<pre>(?:(?!\\b(?P=x)\\b)[\\s\\S])*?)^(?P<in>[ \\t]*)(?P<a>@IDENT@) = (?P<width>[^;{}=]+);\\s*(?P=x) = (?P<start>[^;{}=]+);\\s*if \\((?P=x) < (?:\\(s32\\) )?(?P=a)\\) \\{\\s*(?P<k>@IDENT@) = (?P<y>@IDENT@) \\* (?P=a);\\s*do \\{(?P<head>(?:(?!\\b(?P=k)\\b)[\\s\\S])*?)\\b(?P=k)\\b(?P<tail>(?:(?!\\b(?P=k)\\b)[\\s\\S])*?)(?P<b>@IDENT@) = (?P=width);\\s*(?P=x) \\+= 1;\\s*(?P=k) = (?P=y) \\* (?P=b);\\s*\\} while \\((?P=x) < (?:\\(s32\\) )?(?P=b)\\);\\s*\\}(?![\\s\\S]*\\b(?:(?P=a)|(?P=k)|(?P=b))\\b)",
       "where": [
         {
           "group_differs": {
