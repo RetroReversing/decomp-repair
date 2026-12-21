@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "param_cast_alias_local",
+  "description": "A pointer local already set from a parameter's cast (`char *p = (char *)arg0;`) while a later expression spells that cast again (`*(f32 *)((char *)arg0 + 0x630 + i * 4)`): the cast written as the local (`p + 0x630 + i * 4`), so the parameter's register is no longer live there and global.c gives the freed register to the loop's values. Neither name may be assigned, stepped or have its address taken in between; one use per child (a chain takes the next). KMC GCC 2.7.2 -O2, a 148-instruction N64 level-mask loop: 50 -> 0 together with fence_open (scaffold_strip's plain form 115 -> 0 in one step).",
+  "families": [
+    "param_cast_alias_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<decl>\\b(?P<t>@IDENT@)\\s*\\*\\s*(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*(?P<a>@IDENT@)\\s*;)(?P<mid>(?:(?!\\b(?:(?P=p)|(?P=a))\\s?(?:[-+*/%|&^]|<<|>>)?=(?!=)|(?:\\+\\+|--)\\s?(?:(?P=p)|(?P=a))\\b|\\b(?:(?P=p)|(?P=a))\\s?(?:\\+\\+|--)|&\\s?(?:(?P=p)|(?P=a))\\b)[\\s\\S])*?)\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*(?P=a)\\b(?!\\s*(?:\\+\\+|--|\\[|\\(|->|\\.))",
+      "replace": "{decl}{mid}{p}"
+    }
+  ],
+  "children": {
+    "all": "param_cast_alias_local"
+  }
+}
