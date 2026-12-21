@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "last_global_store_volatile",
+  "description": "A function's last statement stores to a scalar global, and the target keeps that store before `jr $ra` with a `nop` in the return's delay slot (`sw $v0, %lo(D)($v1); jr $ra; nop`). GCC's delayed-branch pass moves an ordinary store into that slot and never a volatile one, so the game declared the global volatile (a flag another thread or an interrupt reads). The store goes through a volatile lvalue of the width the target stores. SN GCC 2.7.2 (sn-n64-272-0004 and -0006) `-G0 -mips3 -O2 -mgas`: 160 -> 0 on a 5-instruction flag setter whose saved best scored closer (70) under the wrong build (KMC 2.7.2, which uses `$at` for the address).",
+  "families": [
+    "last_global_store_volatile"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sym>@IDENT@)(?P<rest>[ \\t]*=(?!=)[^;{}]+;)(?=\\s*(?:return\\s*;\\s*)?\\}\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, %lo\\({sym}\\)\\(\\$\\w+\\)\\njr \\$ra\\nnop$"
+        }
+      ],
+      "replace": "{lead}*(volatile s32 *)&{sym}{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sym>@IDENT@)(?P<rest>[ \\t]*=(?!=)[^;{}]+;)(?=\\s*(?:return\\s*;\\s*)?\\}\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, %lo\\({sym}\\)\\(\\$\\w+\\)\\njr \\$ra\\nnop$"
+        }
+      ],
+      "replace": "{lead}*(volatile s16 *)&{sym}{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sym>@IDENT@)(?P<rest>[ \\t]*=(?!=)[^;{}]+;)(?=\\s*(?:return\\s*;\\s*)?\\}\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^sb \\$\\w+, %lo\\({sym}\\)\\(\\$\\w+\\)\\njr \\$ra\\nnop$"
+        }
+      ],
+      "replace": "{lead}*(volatile s8 *)&{sym}{rest}"
+    }
+  ],
+  "children": {
+    "all": "last_global_store_volatile"
+  }
+}
