@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "ring_index_reread_after_member_store",
+  "description": "A ring buffer's index stepped through a temporary before the element's first word is stored (`t = G; t += 1; p = G * K + BASE; G = t & M; *p = v;`) where the target loads the index twice in a row: the store comes first, as a record member, and the index is read again as the volatile it is, `G = (G + 1) & M`. Each step alone is worse (SN GCC 2.7.2 -O2).",
+  "families": [
+    "ring_index_reread_after_member_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?P<index>@IDENT@)(?:[ \\t]*;\\s*(?P=tmp)[ \\t]*\\+=|[ \\t]*\\+)[ \\t]*(?P<step>\\d+|0x[0-9A-Fa-f]+)[ \\t]*;\\s*(?P<ptr>@IDENT@)[ \\t]*=[ \\t]*(?P<address>[^;{}=]*\\b(?P=index)\\b[^;{}=]*);\\s*(?P=index)[ \\t]*=[ \\t]*(?P=tmp)[ \\t]*&[ \\t]*(?P<mask>\\d+|0x[0-9A-Fa-f]+)[ \\t]*;\\s*\\*[ \\t]*(?P=ptr)[ \\t]*=[ \\t]*(?P<value>@IDENT@)[ \\t]*;(?![\\s\\S]*\\b(?P=tmp)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "index",
+            "from": [
+              "tmp",
+              "ptr",
+              "value"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "tmp",
+            "from": [
+              "ptr",
+              "value"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "tmp",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<first>\\$\\w+), %lo\\({index}\\)\\((?P<base>\\$\\w+)\\)\\nlw \\$\\w+, %lo\\({index}\\)\\((?P=base)\\)$"
+        }
+      ],
+      "replace": "{lead}{ptr} = {address:strip};\n{lead}((struct { s32 v; } *){ptr})->v = {value};\n{lead}{index} = (*(volatile s32 *)&{index} + {step}) & {mask};"
+    }
+  ],
+  "children": {
+    "all": "ring_index_reread_after_member_store"
+  }
+}
