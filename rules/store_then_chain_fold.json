@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "store_then_chain_fold",
+  "description": "m2c's split of a chained assignment: a constant stored to one field, then the other fields set from it read back, `X22 = 0x40; X20 = X21 = X22;` (often with the store typed `s8 *` and the read `u8 *`), written as the one chain it was, `X20 = X21 = X22 = 0x40;`, in the read's type. IDO -O1 stores the constant, reads it back into `$s0` and stores the rest either way, but the split puts the first `sb` before the base address of the read-back (`sb; lui; addiu; lbu`) where the chain builds that address first (`lui; addiu; sb; lbu`). An N64 menu routine (ido-5.3 -g3 -O1 -mips1): 950 -> 890 alone, and 210 -> 0 as the last step after the float constant read as `extern f64` and an operand order.",
+  "families": [
+    "store_then_chain_fold",
+    "store_then_chain_fold_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\([ \\t]*\\(?[ \\t]*(?P<b>@IDENT@)[ \\t]*\\)?[ \\t]*,[ \\t]*(?P<t1>[^,;\\n]+?)[ \\t]*,[ \\t]*(?P<o>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<chain>[^;\\n]+?=[ \\t]*)M2C_FIELD\\([ \\t]*\\(?[ \\t]*(?P=b)[ \\t]*\\)?[ \\t]*,[ \\t]*(?P<t2>[^,;\\n]+?)[ \\t]*,[ \\t]*(?P=o)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{chain}M2C_FIELD({b}, {t2}, {o}) = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@(?:\\[[^\\]\\n;]+\\])?(?:(?:\\.|->)@IDENT@)?)[ \\t]*=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<chain>[^;\\n]+?=[ \\t]*)(?P=x)[ \\t]*;",
+      "replace": "{lead}{chain}{x} = {k};"
+    }
+  ],
+  "children": {
+    "all": "store_then_chain_fold",
+    "each": {
+      "family": "store_then_chain_fold_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
