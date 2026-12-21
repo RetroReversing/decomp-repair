@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_copy_postinc",
+  "description": "m2c's lockstep copy loop (`d += 1; d[-1] = s[0]; t = s[1]; s += 1; } while (t != 0)`) written as the source had it: `*d++ = *s++; } while (*s != 0)`. IDO splits the steps itself. Only when the dropped temporary is not read again after the loop (the rewrite no longer sets it).",
+  "families": [
+    "m2c_byte_copy_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*\\+=\\s*1\\s*;\\s*M2C_FIELD\\s*\\(\\s*(?P=d)\\s*,\\s*(?P<ty>u8|s8|char)\\s*\\*\\s*,\\s*-\\s*1\\s*\\)\\s*=\\s*(?:\\(\\s*(?:u8|s8|char)\\s*\\)\\s*)?M2C_FIELD\\s*\\(\\s*(?P<s>@IDENT@)\\s*,\\s*(?P=ty)\\s*\\*\\s*,\\s*0\\s*\\)\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*M2C_FIELD\\s*\\(\\s*(?P=s)\\s*,\\s*(?P=ty)\\s*\\*\\s*,\\s*1\\s*\\)\\s*;\\s*(?P=s)\\s*\\+=\\s*1\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=t)\\s*!=\\s*0\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s",
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}*{d}++ = *{s}++;\n{lead}} while (*{s} != 0);"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_copy_postinc"
+  }
+}
