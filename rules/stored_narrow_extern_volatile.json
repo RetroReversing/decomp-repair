@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "stored_narrow_extern_volatile",
+  "description": "A narrow extern the function stores declared volatile: GCC's reorg then leaves its store before a jump instead of moving it into the delay slot.",
+  "families": [
+    "stored_narrow_extern_volatile"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>u16|s16|u8|s8)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^s[hb] \\$[a-z0-9]+, %lo\\({g}\\)\\("
+        }
+      ],
+      "replace": "{lead}volatile {type} {g};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "stored_narrow_extern_volatile",
+      "max": 16
+    }
+  }
+}

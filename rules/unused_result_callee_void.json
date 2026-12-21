@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "unused_result_callee_void",
+  "description": "A called function declared to return s32 or M2C_UNK declared void: IDO -O2 keeps $v0 out of use after a call that returns a value, even an unused one.",
+  "families": [
+    "unused_result_callee_void",
+    "unused_result_callee_void_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>(?:extern[ \\t]+)?)(?:s32|M2C_UNK)(?P<gap>[ \\t]+)(?P<f>@IDENT@)\\((?P<args>[^;{}()]*)\\);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}$"
+        }
+      ],
+      "replace": "{lead}void{gap}{f}({args});"
+    }
+  ],
+  "children": {
+    "all": "unused_result_callee_void",
+    "each": {
+      "family": "unused_result_callee_void_one",
+      "when_sites_over": 1,
+      "max": 16
+    }
+  }
+}
