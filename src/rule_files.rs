@@ -201,7 +201,7 @@ fn template_names(template: &[char]) -> BTreeSet<String> {
 }
 
 fn site_problems(site: &Json) -> Option<Vec<String>> {
-    let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template, \"in\": \"body\" or \"signature\"}".to_string();
+    let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
     if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
