@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "literal_store_pair_chain",
+  "description": "Two stores of the same literal on consecutive lines, `T[i] = 1;\\n v = 1;`, written as one chain, `T[i] = v = 1;` (the shape a twin arm of the same function often already has). IDO -O1 numbers the literal's temporaries differently for a chain and two statements, so only register rows move. The first target is any lvalue expression, the second a plain variable. One N64 input-recording run-length encoder (IDO 5.3 -g3 -O1 -mips1), after materialized_global_store_split: 100 -> 0.",
+  "families": [
+    "literal_store_pair_chain",
+    "literal_store_pair_chain_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?P<x>[^;\\n={}]+?)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{x:strip} = {y} = {k};"
+    }
+  ],
+  "children": {
+    "all": "literal_store_pair_chain",
+    "each": {
+      "family": "literal_store_pair_chain_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

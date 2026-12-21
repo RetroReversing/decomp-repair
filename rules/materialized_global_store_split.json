@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "materialized_global_store_split",
+  "description": "A chained store of a constant to a local and a global, `a = G = 1;`, where the target builds G's whole address in a register (`lui r; addiu r, r, %lo(G)`) and stores through it: written as two statements with the global stored through its address, `a = 1; (&G)[0] = 1;`. IDO -O1 folds `%lo(G)` into a plain store's offset (`sb r, %lo(G)($at)`); a store through `(&G)[0]` (or any `*(T *)&G`) keeps the address in a register, as the target does. Also a lone `G = v;` of a literal or a variable. One N64 input-recording run-length encoder (IDO 5.3 -g3 -O1 -mips1): 665 -> 100, then literal_store_pair_chain 100 -> 0.",
+  "families": [
+    "materialized_global_store_split",
+    "materialized_global_store_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+))[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)$"
+        }
+      ],
+      "replace": "{lead}{a} = {k};\n{lead}(&{g})[0] = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<v>@IDENT@|-?(?:0[xX][0-9a-fA-F]+|\\d+))[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)$"
+        }
+      ],
+      "replace": "{lead}(&{g})[0] = {v};"
+    }
+  ],
+  "children": {
+    "all": "materialized_global_store_split",
+    "each": {
+      "family": "materialized_global_store_split_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
