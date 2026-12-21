@@ -180,6 +180,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         "float"
     };
     let inline_rhs = re(&format!(r"\b({SIMPLE_OPERAND})\s*\*\s*(1\.0+[fF])\b"));
+    let call_arg_one = re(r"[(,]\s*(1\.0+[fF])\s*[,)]");
+    let call_arg_one_spans: Vec<(usize, usize)> = finditer(&call_arg_one, body, 0, body.len())
+        .into_iter()
+        .map(|m| {
+            let (ls, le) = span(&m, 1);
+            (body_start + ls, body_start + le)
+        })
+        .collect();
     for m in finditer(&inline_rhs, body, 0, body.len()) {
         let (ms, me) = span(&m, 0);
         let lhs_tok: String = group(body, &m, 1).iter().collect();
@@ -191,11 +199,35 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             continue;
         }
         let replacement = cs(&format!("({inline_ty})1.0 * {lhs_tok}"));
-        let cand = edit(source, &[(body_start + ms, body_start + me, replacement)]);
+        let cand = edit(source, &[(body_start + ms, body_start + me, replacement.clone())]);
         if !out.iter().any(|(_, c)| c == &cand) {
             out.push((cs(FAMILY), cand));
             if out.len() == LIMIT {
                 return out;
+            }
+        }
+        // Combined child: when the function also passes `1.0f` as a call argument,
+        // cast those call arguments to `(f32)1.0` together so IDO 7.1 does not CSE
+        // the remaining `1.0f` call argument into an FP register (`mtc1`/`mfc1`).
+        let extra_args: Vec<(usize, usize)> = call_arg_one_spans
+            .iter()
+            .copied()
+            .filter(|&(as_, ae)| ae <= body_start + ms || as_ >= body_start + me)
+            .collect();
+        if !extra_args.is_empty() {
+            let cast_one = cs(&format!("({inline_ty})1.0"));
+            let mut edits: Vec<(usize, usize, Vec<char>)> = extra_args
+                .iter()
+                .map(|&(as_, ae)| (as_, ae, cast_one.clone()))
+                .collect();
+            edits.push((body_start + ms, body_start + me, replacement));
+            edits.sort_by_key(|(s, _, _)| *s);
+            let combined = edit(source, &edits);
+            if !out.iter().any(|(_, c)| c == &combined) {
+                out.push((cs(FAMILY), combined));
+                if out.len() == LIMIT {
+                    return out;
+                }
             }
         }
     }
@@ -345,6 +377,34 @@ void f(float *dst, float k) {
 }
 ";
         let out = variants(&cs(before), &cs("f"));
+        assert!(out.contains(&(cs(FAMILY), cs(expected))), "{out:?}");
+    }
+
+    #[test]
+    fn casts_inline_rhs_one_together_with_call_arg_one() {
+        let before = "\
+void func_8029E704(u8 *arg0) {
+    s32 i;
+    f32 k;
+
+    foo(arg0, 3, 1.0f);
+    k = 255.0f;
+    i = (s32)(k * 1.0f);
+    *(s16 *)(arg0 + 0x17A) = i;
+}
+";
+        let expected = "\
+void func_8029E704(u8 *arg0) {
+    s32 i;
+    f32 k;
+
+    foo(arg0, 3, (f32)1.0);
+    k = 255.0f;
+    i = (s32)((f32)1.0 * k);
+    *(s16 *)(arg0 + 0x17A) = i;
+}
+";
+        let out = variants(&cs(before), &cs("func_8029E704"));
         assert!(out.contains(&(cs(FAMILY), cs(expected))), "{out:?}");
     }
 
