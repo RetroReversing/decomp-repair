@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "return_local_into_dying_parameter",
+  "description": "m2c's result local set in both arms of the last if/else, `if (c) { r = X; } else { ...; r = arg1 + d; } return r;`, is the parameter the second arm steps: `arg1 = X;`, `arg1 = arg1 + d;`, `return arg1;`. The target then writes the sum into the parameter's own register (`add.s $f14, $f14, $f8`) and copies the other arm's value there (`mov.s $f14, $f12`). Both arms go at once: sum_into_dying_operand renames only the arm with the sum and loses the other arm's value. One N64 angle clamp (IDO 7.1 -g3 -O1 -mips1): 1303 -> 555.",
+  "families": [
+    "return_local_into_dying_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:s8|u8|s16|u16|s32|u32|f32|f64)[ \\t]+(?P<v>@IDENT@);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)\\b(?P=v)\\s*=\\s*(?P<x>(?:(?!\\b(?P=v)\\b)[^;{}])*?);(?P<b>\\s*\\}\\s*else\\s*\\{)(?P<c>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)\\b(?P=v)\\s*=\\s*(?P<p>arg\\d+)\\s*(?P<op>[-+*/])\\s*(?P<r>(?:(?!\\b(?P=v)\\b)[^;{}])*?);(?P<d>\\s*\\}\\s*)return\\s+(?P=v)\\s*;(?P<z>[\\s}]*)\\Z",
+      "replace": "{a}{p} = {x:strip};{b}{c}{p} = {p} {op} {r:strip};{d}return {p};{z}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "return_local_into_dying_parameter",
+      "when_sites_over": 0,
+      "max": 1
+    }
+  }
+}

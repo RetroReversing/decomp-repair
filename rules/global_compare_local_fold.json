@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "global_compare_local_fold",
+  "description": "The way back from ido_global_compare_local_assign: `s16 t; ... if ((t = G) == 0)` with `t` named nowhere else is `if (G == 0)`. At IDO -O1 every declared local has a frame home, so the unread copy costs a `sh $t6, 0x1c($sp)` in the branch's slot where the target has a nop, and a wider frame; the copy pays only at -O2, so a best found there keeps it when the function turns out to be -O1. Two N64 updaters (IDO 7.1 -g3 -O1 -mips1): 204 -> 4 and 218 -> 18, the rest being the frame (ido_sp_frame_gaps).",
+  "families": [
+    "global_compare_local_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:s8|u8|s16|u16|s32|u32|f32|f64)[ \\t]+(?P<t>@IDENT@);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)\\(\\s*(?P=t)\\s*=\\s*(?P<g>@IDENT@)\\s*\\)(?P<op>\\s*(?:[=!]=|[<>]=?))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{a}{g}{op}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "global_compare_local_fold",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "converted_store_temp_fold",
+  "description": "A float value m2c names twice, `T t = E; s = t; if (t > K)`, with `t` named nowhere else, is the frame local alone: `s = E; if (s > K)`. At IDO -O1 the second name has a frame home of its own (two swc1, a frame 8 bytes larger) where the target stores once and still compares the value in its register. One N64 angle clamp (IDO 7.1 -g3 -O1 -mips1): 1303 -> 632 alone, 1303 -> 20 -> 0 with return_local_into_dying_parameter and conditional_step_source_merge. Both a declaration with the value and m2c's separate one.",
+  "families": [
+    "converted_store_temp_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\b(?P<ty>f32|f64)[ \\t]+(?P<s>@IDENT@);(?P<a>[\\s\\S]*?)\\b(?P=ty)[ \\t]+(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+);\\s*(?P=s)\\s*=\\s*(?P=t)\\s*;(?P<b>\\s*)if\\s*\\((?P<c>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b)[^;{}])*?)\\b(?P=t)\\b(?P<d>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b)[^;{}])*?\\)\\s*\\{)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{ty} {s};{a}{s} = {e:strip};{b}if ({c}{s}{d}"
+    },
+    {
+      "match": "\\b(?P<ty>f32|f64)[ \\t]+(?P<s>@IDENT@);(?P<a>[^{}()=]*?)\\b(?P=ty)[ \\t]+(?P<t>@IDENT@);(?P<m>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)\\b(?P=t)\\s*=\\s*(?P<e>(?:(?!\\b(?P=t)\\b)[^;{}])*?);\\s*(?P=s)\\s*=\\s*(?P=t)\\s*;(?P<b>\\s*)if\\s*\\((?P<c>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b)[^;{}])*?)\\b(?P=t)\\b(?P<d>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b)[^;{}])*?\\)\\s*\\{)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{ty} {s};{a}{m}{s} = {e:strip};{b}if ({c}{s}{d}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "converted_store_temp_fold",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
