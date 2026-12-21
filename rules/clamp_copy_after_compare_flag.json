@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "clamp_copy_after_compare_flag",
+  "description": "A clamp's default copy (`r = n; if (lim < n) { r = lim; ... }`) whose load GCC 2.7.2's cse moves into the longer-lived copy (cse.c swaps `(set r n)` after `(set n mem)` when r outlives n), so the loaded value and the result trade registers. Computing the compare into a flag before the copy puts an insn between the load and the copy: no swap, the load stays in n and the copy fills the branch's delay slot (func_80061E4C-style save-slot count clamp, KMC 2.7.2, 20 -> 0).",
+  "families": [
+    "clamp_copy_after_compare_flag",
+    "clamp_copy_after_compare_flag_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "slti",
+        "sltu",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*|[;{][ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P<src>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P<lhs>@IDENT@)\\s*(?P<op>(?:<=|>=|<|>))\\s*(?P=src)\\s*\\)\\s*(?P<body>\\{\\s*(?P=dst)\\s*=[^{}]*(?:\\{[^{}]*\\}[^{}]*)?\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "src",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "src",
+              "dst"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 cmpFlag; cmpFlag = {lhs} {op} {src}; {dst} = {src}; if (cmpFlag) {body} }"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P<lhs>@IDENT@)\\s*(?P<op>(?:<=|>=|<|>))\\s*(?P=g)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=lhs)\\s*;\\s*if\\s*\\(\\s*(?P=g)\\s*(?P<op2>(?:<=|>=|<|>))\\s*(?P=v)\\s*\\)\\s*\\{?\\s*(?:do\\s*\\{\\s*)?(?P=v)\\s*=\\s*(?P=g)\\s*;\\s*(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?\\}?\\s*\\}\\s*(?P<store>@IDENT@)\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "v",
+              "lhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 cmpResult; s32 cmpFlag; s32 cmpCopy; cmpCopy = {g}; cmpFlag = {lhs} {op} cmpCopy; cmpResult = cmpCopy;\n{lead}if (cmpFlag) { cmpResult = {lhs}; if (cmpCopy {op2} cmpResult) cmpResult = cmpCopy; }\n{lead}{store} = cmpResult; }"
+    }
+  ],
+  "children": {
+    "all": "clamp_copy_after_compare_flag",
+    "each": {
+      "family": "clamp_copy_after_compare_flag_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
