@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "linked_list_unlink_advance_order",
+  "description": "reorder linked-list unlink/advance during traversal.  Rewrites `next = cur->next; fn(cur); cur = next;` into `tmp = cur; cur = cur->next; fn(tmp);` (and vice versa), which matches MIPS GCC's register allocation when `cur` is saved before calling the unlink/free helper.",
+  "families": [
+    "linked_list_unlink_advance_order"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<g1>@IDENT@)\\s*=\\s*(?P<g2>@IDENT@)->(?P<g3>@IDENT@)\\s*;\\s*(?P<g4>@IDENT@)\\((?P=g2)\\)\\s*;\\s*(?P=g2)\\s*=\\s*(?P=g1)\\s*;",
+      "replace": "{g1} = {g2}; {g2} = {g2}->{g3}; {g4}({g1});"
+    },
+    {
+      "match": "(?P<g1>@IDENT@)\\s*=\\s*(?P<g2>@IDENT@)\\s*;\\s*(?P=g2)\\s*=\\s*(?P=g2)->(?P<g3>@IDENT@)\\s*;\\s*(?P<g4>@IDENT@)\\((?P=g1)\\)\\s*;",
+      "replace": "{g1} = {g2}->{g3}; {g4}({g2}); {g2} = {g1};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "linked_list_unlink_advance_order",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

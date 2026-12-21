@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "div_mod_quotient_reuse",
+  "description": "rewrite paired `x % K` + `x /= K` inside a loop into `q = x / K; ... (x - q * K) ...; x = q;` so the quotient stays in one register.  Matches `func_8000D6D4` (`itoa` digit loop under `gcc-2.7.2-kmc -O2 -g`).",
+  "families": [
+    "div_mod_quotient_reuse"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<g1>[^\\n;]+?)\\s*=\\s*\\(\\s*(?P<g2>@IDENT@)\\s*%\\s*(?P<g3>0x[0-9A-Fa-f]+|\\d+)\\s*\\)(?P<g4>[^\\n;]*);\\s*(?P<g5>@IDENT@)\\s*/=\\s*(?P<g6>0x[0-9A-Fa-f]+|\\d+)\\s*;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "g2",
+            "of": [
+              "g5"
+            ]
+          }
+        }
+      ],
+      "replace": "{ s32 __dmq_q = {g2} / {g3}; {g1} = ({g2} - __dmq_q * {g3}){g4}; {g2} = __dmq_q; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "div_mod_quotient_reuse",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

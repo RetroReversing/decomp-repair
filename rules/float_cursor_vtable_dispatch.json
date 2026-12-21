@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "float_cursor_vtable_dispatch",
+  "description": "rewrite `M2C_FIELD` vtable cursor dispatches that advance a word cursor `*arg1` across 1 or 2 `f32` arguments into typed cursor-advance + vtable call form.  Matches `func_80001084` (1-float) and `func_800010D8` (2-float) under `gcc-2.7.2-kmc -O2 -g`.",
+  "families": [
+    "float_cursor_vtable_dispatch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<g1>@IDENT@)\\s*=\\s*\\*(?P<g2>@IDENT@)\\s*;\\s*\\*(?P<g3>@IDENT@)\\s*=\\s*@IDENT@\\s*\\+\\s*1\\s*;\\s*(?P<g4>@IDENT@)\\s*=\\s*\\*\\(f32\\s*\\*\\)\\s*\\(\\*?@IDENT@(?:\\s*\\+\\s*1)?\\)\\s*;\\s*\\*@IDENT@\\s*=\\s*@IDENT@\\s*\\+\\s*2\\s*;",
+      "replace": "{ s32 *__fcv_p = *{g2}; *{g2} = __fcv_p + 1; {g4} = *(f32 *)(*{g2}); *{g2} = __fcv_p + 2; {g1} = __fcv_p; }"
+    },
+    {
+      "match": "(?P<g1>@IDENT@)\\s*=\\s*\\*\\(f32\\s*\\*\\)\\s*\\((?P<g2>@IDENT@)\\s*\\+\\s*1\\)\\s*;\\s*(?P<g3>@IDENT@)\\s*=\\s*\\*\\(f32\\s*\\*\\)\\s*\\(@IDENT@\\s*\\+\\s*2\\)\\s*;\\s*\\*(?P<g4>@IDENT@)\\s*=\\s*@IDENT@\\s*\\+\\s*3\\s*;",
+      "replace": "{ s32 *__fcv_p = {g2}; *{g4} = __fcv_p + 1; {g1} = *(f32 *)(*{g4}); *{g4} = __fcv_p + 2; {g3} = *(f32 *)(*{g4}); *{g4} = __fcv_p + 3; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "float_cursor_vtable_dispatch",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

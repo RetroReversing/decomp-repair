@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "pair_const_float_field_swap",
+  "description": "swap two adjacent constant `f32` field stores (`p->a = K; p->b = K;` -> `p->b = K; p->a = K;`).  Matches `func_8000AC94` under `gcc-2.7.2-kmc -O2 -g`.",
+  "families": [
+    "pair_const_float_field_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<g1>(?P<g2>@IDENT@)->@IDENT@\\s*=\\s*(?P<g3>-?\\d+\\.\\d+f)\\s*;)\\s*(?P<g4>(?P<g5>@IDENT@)->@IDENT@\\s*=\\s*(?P<g6>-?\\d+\\.\\d+f)\\s*;)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "g2",
+            "of": [
+              "g5"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "g3",
+            "of": [
+              "g6"
+            ]
+          }
+        }
+      ],
+      "replace": "{g4}\n    {g1}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "pair_const_float_field_swap",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

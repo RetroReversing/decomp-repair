@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "linear_3d_index_term_order",
+  "description": "swap the first two scaled terms in a 3-term linear index expression.  Rewrites `(a * C1) + ((b * C2) + c)` or `a * C1 + b * C2 + c` into `(b * C2) + (a * C1) + c` so GCC masks and shifts the two index parameters in the target's register order.",
+  "families": [
+    "linear_3d_index_term_order"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<g1>(?:\\(\\s*@IDENT@\\s*&\\s*(?:0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)|@IDENT@)\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\+\\s*\\(\\s*\\(\\s*(?P<g2>(?:\\(\\s*@IDENT@\\s*&\\s*(?:0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)|@IDENT@)\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\+",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g1",
+            "from": [
+              "g2"
+            ]
+          }
+        }
+      ],
+      "replace": "({g2}) + (({g1}) +"
+    },
+    {
+      "match": "(?P<g1>(?:\\(\\s*@IDENT@\\s*&\\s*(?:0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)|@IDENT@)\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\+\\s*(?P<g2>(?:\\(\\s*@IDENT@\\s*&\\s*(?:0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)|@IDENT@)\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\+",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g1",
+            "from": [
+              "g2"
+            ]
+          }
+        }
+      ],
+      "replace": "{g2} + {g1} +"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "linear_3d_index_term_order",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

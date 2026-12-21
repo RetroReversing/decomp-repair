@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "float_sub_local_hoist",
+  "description": "hoist shared `f32` coordinate loads (`x1, x0, z0`) and intermediate differences (`dx1, dz2, dx2, dz1`) in 2D cross-product expressions `(a->x - b->x) * (c->z - b->z) - (c->x - b->x) * (a->z - b->z)`.  Matches `func_80024130` and `func_8002450C` under `gcc-2.7.2-kmc -O2 -g`.",
+  "families": [
+    "float_sub_local_hoist"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "return\\s*\\(\\s*(?P<g1>@IDENT@->(?:@IDENT@))\\s*-\\s*(?P<g2>@IDENT@->(?:@IDENT@))\\s*\\)\\s*\\*\\s*\\(\\s*(?P<g3>@IDENT@->(?:@IDENT@))\\s*-\\s*(?P<g4>@IDENT@->(?:@IDENT@))\\s*\\)\\s*-\\s*\\(\\s*(?P<g5>@IDENT@->(?:@IDENT@))\\s*-\\s*@IDENT@->(?:@IDENT@)\\s*\\)\\s*\\*\\s*\\(\\s*(?P<g6>@IDENT@->(?:@IDENT@))\\s*-\\s*@IDENT@->(?:@IDENT@)\\s*\\)\\s*;",
+      "replace": "{ f32 __fsh_x1 = {g1}; f32 __fsh_x0 = {g2}; f32 __fsh_z0 = {g4}; f32 __fsh_dx1 = __fsh_x1 - __fsh_x0; f32 __fsh_dz2 = {g3} - __fsh_z0; f32 __fsh_dx2 = {g5} - __fsh_x0; f32 __fsh_dz1 = {g6} - __fsh_z0; return __fsh_dx1 * __fsh_dz2 - __fsh_dx2 * __fsh_dz1; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "float_sub_local_hoist",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

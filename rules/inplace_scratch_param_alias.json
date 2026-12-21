@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "inplace_scratch_param_alias",
+  "description": "rewrite `dst = (a == b) ? &scratch : b; ... if (a == b) *b = *dst;` to `orig = b; if (a == b) b = &scratch; ... if (a == orig) *orig = *b;` so `b` is written directly without a `bnel` swap.  Matches `func_80022E10` under `gcc-2.7.2-kmc -O2 -g`.",
+  "families": [
+    "inplace_scratch_param_alias"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<g1>@IDENT@)\\s*=\\s*\\(\\s*(?P<g2>@IDENT@)\\s*==\\s*(?P<g3>@IDENT@)\\s*\\)\\s*\\?\\s*(?P<g4>(?&)@IDENT@)\\s*:\\s*(?P<g5>@IDENT@)\\s*;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "g3",
+            "of": [
+              "g5"
+            ]
+          }
+        }
+      ],
+      "replace": "__typeof__({g3}) __ispa_orig = {g3}; if ({g2} == {g3}) { {g3} = {g4}; } {g1} = {g3}; (void)__ispa_orig;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "inplace_scratch_param_alias",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

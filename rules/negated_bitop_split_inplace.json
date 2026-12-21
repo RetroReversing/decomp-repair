@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "negated_bitop_split_inplace",
+  "description": "split `dst = -(src & expr);` into `src = src & expr; dst = -src;`.  On SN GCC 2.7.2, `var_v0 = -(var_v1 & expr);` allocates the `and` result into `$v0` (`and $v0, $v1, $v0; negu $v0, $v0`), whereas updating `var_v1` in-place first emits `and $v1, $v1, $v0; negu $v0, $v1` (exact 0-score match on A Bug's Life `func_8001A62C`).",
+  "families": [
+    "negated_bitop_split_inplace"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<g1>[ \\t]*)(?P<g2>@IDENT@)\\s*=\\s*-\\s*\\(\\s*(?P<g3>@IDENT@)\\s*(?P<g4>[&|^])\\s*(?P<g5>[^;\\n]+)\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g2",
+            "from": [
+              "g3"
+            ]
+          }
+        }
+      ],
+      "replace": "{g1}{g3} = {g3} {g4} {g5:strip};\n{g1}{g2} = -{g3};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "negated_bitop_split_inplace",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

@@ -264,6 +264,18 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         }
         return if group_known(group, compiled) && of.iter().all(|g| group_known(g, compiled)) { Some(vec![]) } else { bad() };
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["group_differs"]) {
+        let spec = guard.get("group_differs").unwrap();
+        let bad = || Some(vec!["\"group_differs\" is {\"group\": g, \"from\": [g, ...]} with groups the pattern has".to_string()]);
+        if !matches!(spec, Json::Object(_)) || keys(spec) != BTreeSet::from(["from", "group"]) {
+            return bad();
+        }
+        let (group, Some(Json::Array(from))) = (spec.get("group").unwrap(), spec.get("from")) else { return bad() };
+        if !hashable(group) || !from.iter().all(hashable) {
+            return None;
+        }
+        return if !from.is_empty() && group_known(group, compiled) && from.iter().all(|g| group_known(g, compiled)) { Some(vec![]) } else { bad() };
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["declared_type"]) {
         let spec = guard.get("declared_type").unwrap();
         let bad = || Some(vec!["\"declared_type\" is {\"group\": g, \"kind\": \"integer\"} with a group the pattern has".to_string()]);
@@ -279,7 +291,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["asm_matches"]) {
         return Some(asm_matches_problems(guard.get("asm_matches").unwrap(), compiled));
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, declared_type, asm_matches", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, asm_matches", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -465,14 +477,16 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 .iter()
                 .map(|g| {
                     if let Some(pattern) = g.get("asm_matches").and_then(Json::as_str) {
-                        return Guard { equals_any: false, group: String::new(), others: vec![], asm: Some(pattern.to_string()) };
+                        return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm: Some(pattern.to_string()) };
                     }
                     let equals_any = g.get("group_equals_any").is_some();
-                    let spec = g.get("group_equals_any").or_else(|| g.get("declared_type")).unwrap();
+                    let differs = g.get("group_differs").is_some();
+                    let spec = g.get("group_equals_any").or_else(|| g.get("group_differs")).or_else(|| g.get("declared_type")).unwrap();
                     Guard {
                         equals_any,
+                        differs,
                         group: spec.get("group").and_then(Json::as_str).unwrap_or("").to_string(),
-                        others: texts(spec.get("of").unwrap_or(&Json::Null)),
+                        others: texts(spec.get("of").or_else(|| spec.get("from")).unwrap_or(&Json::Null)),
                         asm: None,
                     }
                 })

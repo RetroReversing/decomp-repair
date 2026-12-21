@@ -1,0 +1,393 @@
+[
+ {
+  "rule": "add_assign_operand_order",
+  "function": "func",
+  "source": "void func(Node *n, s32 base) {\n    n->off += base;\n}\n",
+  "children": [
+   "void func(Node *n, s32 base) {\n    n->off = base + n->off;\n}\n"
+  ]
+ },
+ {
+  "rule": "bitwise_and_cmp_to_logical_and",
+  "function": "func",
+  "source": "void func(s32 a, s32 b) {\n    s32 t = D_801D87CA & 0xF000 & (a < b);\n    if (t) {}\n}\n",
+  "children": [
+   "void func(s32 a, s32 b) {\n    s32 t = ((D_801D87CA & 0xF000) && (a < b));\n    if (t) {}\n}\n"
+  ]
+ },
+ {
+  "rule": "bool_neg_mask_fill_loop",
+  "function": "func",
+  "source": "void func(u8 arg1) {\n    s32 val;\n    val = (arg1 == 1) ? -1 : 0;\n}\n",
+  "children": [
+   "void func(u8 arg1) {\n    s32 val;\n    { s32 __mask_val = -((arg1) == 1); val = __mask_val; }\n}\n"
+  ]
+ },
+ {
+  "rule": "call_hoist_before_base_ptr",
+  "function": "func",
+  "source": "void func(s32 arg0, s32 arg3) {\n    __base_D_1 = D_1;\n    temp_s0 = (arg0 * 4) + __base_D_1;\n    temp = arg0 + 1;\n    temp_fs0 = foo(arg3 - temp);\n}\n",
+  "children": [
+   "void func(s32 arg0, s32 arg3) {\n    temp = arg0 + 1;\n    temp_fs0 = foo(arg3 - temp);\n    __base_D_1 = D_1;\n    temp_s0 = (arg0 * 4) + __base_D_1;\n}\n"
+  ]
+ },
+ {
+  "rule": "clamp_signed_bitmask_to_if",
+  "function": "func",
+  "source": "s16 func(s16 x) {\n    s16 t;\n    t = x & ((s32) ~x >> 0x1F);\n    return t;\n}\n",
+  "children": [
+   "s16 func(s16 x) {\n    s16 t;\n    t = x; if (t < 0) { t = 0; }\n    return t;\n}\n"
+  ]
+ },
+ {
+  "rule": "div_mod_quotient_reuse",
+  "function": "func",
+  "source": "void func(s8 *p, s32 v) {\n    *p = (v % 10) + 0x30;\n    v /= 0xA;\n}\n",
+  "children": [
+   "void func(s8 *p, s32 v) {\n{ s32 __dmq_q = v / 10;     *p = (v - __dmq_q * 10) + 0x30; v = __dmq_q; }\n}\n"
+  ]
+ },
+ {
+  "rule": "double_cursor_postinc_restore",
+  "function": "func",
+  "source": "extern void *D_801BE0DC;\nvoid func(void) {\n    void *p = D_801BE0DC;\n    void *t;\n    t = p + 2;\n    t = p + 1;\n    D_801BE0DC = t;\n    D_801BE0DC = t;\n}\n",
+  "children": [
+   "extern void *D_801BE0DC;\nvoid func(void) {\n    void *p = D_801BE0DC;\n    void *t;\n    D_801BE0DC = p + 1;\n        D_801BE0DC = p + 2;\n}\n"
+  ]
+ },
+ {
+  "rule": "float_cursor_vtable_dispatch",
+  "function": "func",
+  "source": "s32 func(void *arg0, s32 **arg1) {\n    s32 *p = *arg1;\n    f32 f1, f2;\n    f1 = *(f32 *)(p + 1);\n    f2 = *(f32 *)(p + 2);\n    *arg1 = p + 3;\n    return 0;\n}\n",
+  "children": [
+   "s32 func(void *arg0, s32 **arg1) {\n    s32 *p = *arg1;\n    f32 f1, f2;\n    { s32 *__fcv_p = p; *arg1 = __fcv_p + 1; f1 = *(f32 *)(*arg1); *arg1 = __fcv_p + 2; f2 = *(f32 *)(*arg1); *arg1 = __fcv_p + 3; }\n    return 0;\n}\n"
+  ]
+ },
+ {
+  "rule": "float_four_term_dot_tree_balance",
+  "function": "func",
+  "source": "f32 func(Q *a, Q *b) {\n    return a->x * b->x + a->y * b->y + a->z * b->z + a->w * b->w;\n}\n",
+  "children": [
+   "f32 func(Q *a, Q *b) {\n    return (a->x * b->x + a->y * b->y) + (a->z * b->z + a->w * b->w);\n}\n"
+  ]
+ },
+ {
+  "rule": "float_sub_local_hoist",
+  "function": "func",
+  "source": "f32 func(Vec3 *a, Vec3 *b, Vec3 *c) {\n    return (b->x - a->x) * (c->z - a->z) - (c->x - a->x) * (b->z - a->z);\n}\n",
+  "children": [
+   "f32 func(Vec3 *a, Vec3 *b, Vec3 *c) {\n    { f32 __fsh_x1 = b->x; f32 __fsh_x0 = a->x; f32 __fsh_z0 = a->z; f32 __fsh_dx1 = __fsh_x1 - __fsh_x0; f32 __fsh_dz2 = c->z - __fsh_z0; f32 __fsh_dx2 = c->x - __fsh_x0; f32 __fsh_dz1 = b->z - __fsh_z0; return __fsh_dx1 * __fsh_dz2 - __fsh_dx2 * __fsh_dz1; }\n}\n"
+  ]
+ },
+ {
+  "rule": "for_increment_ptr_before_index",
+  "function": "func",
+  "source": "void func(s32 n, s32 *b) {\n    s32 i;\n    for (i = 0; i < n; i++, b++) {\n        *b = i;\n    }\n}\n",
+  "children": [
+   "void func(s32 n, s32 *b) {\n    s32 i;\n    for (i = 0; i < n; b++, i++) {\n        *b = i;\n    }\n}\n"
+  ]
+ },
+ {
+  "rule": "gfx_packet_postinc_cursor",
+  "function": "func",
+  "source": "void func(void **arg0, s32 w1) {\n    *arg0 += 8;\n    (*(s32 *)((s8 *)(*arg0) + 0)) = 0xE200001C;\n    (*(s32 *)((s8 *)(*arg0) + 4)) = w1;\n}\n",
+  "children": [
+   "void func(void **arg0, s32 w1) {\n    { u32 *__pkt = (u32 *)(*arg0); *arg0 = (s8 *)(*arg0) + 8; __pkt[0] = 0xE200001C; __pkt[1] = w1; }\n}\n"
+  ]
+ },
+ {
+  "rule": "global_fntable_float_cursor_dispatch",
+  "function": "func",
+  "source": "s32 func(void *arg0, s32 **arg1) {\n    s32 *p = *arg1;\n    f32 f1, f2, f3;\n    f1 = *(f32 *)(p + 1);\n    f2 = *(f32 *)(p + 2);\n    f3 = *(f32 *)(p + 3);\n    *arg1 = p + 4;\n    return 0;\n}\n",
+  "children": [
+   "s32 func(void *arg0, s32 **arg1) {\n    s32 *p = *arg1;\n    f32 f1, f2, f3;\n    { s32 *__gfcd_p = p; *arg1 = __gfcd_p + 1; f1 = *(f32 *)(*arg1); *arg1 = __gfcd_p + 2; f2 = *(f32 *)(*arg1); *arg1 = __gfcd_p + 3; f3 = *(f32 *)(*arg1); *arg1 = __gfcd_p + 4; }\n    return 0;\n}\n"
+  ]
+ },
+ {
+  "rule": "inplace_scratch_param_alias",
+  "function": "func",
+  "source": "void func(Mtx4 *a, Mtx4 *b) {\n    Mtx4 *dst;\n    dst = (a == b) ? &D_800C1DD0 : b;\n}\n",
+  "children": [
+   "void func(Mtx4 *a, Mtx4 *b) {\n    Mtx4 *dst;\n    __typeof__(b) __ispa_orig = b; if (a == b) { b = &D_800C1DD0; } dst = b; (void)__ispa_orig;\n}\n"
+  ]
+ },
+ {
+  "rule": "linear_3d_index_term_order",
+  "function": "func",
+  "source": "s32 func(u16 a, u16 b, u16 c) {\n    return tbl[a * 3 + b * 18 + c];\n}\n",
+  "children": [
+   "s32 func(u16 a, u16 b, u16 c) {\n    return tbl[b * 18 + a * 3 + c];\n}\n"
+  ]
+ },
+ {
+  "rule": "linked_list_unlink_advance_order",
+  "function": "func",
+  "source": "void func(Node *cur) {\n    Node *next;\n    next = cur->next;\n    free_node(cur);\n    cur = next;\n}\n",
+  "children": [
+   "void func(Node *cur) {\n    Node *next;\n    next = cur; cur = cur->next; free_node(next);\n}\n"
+  ]
+ },
+ {
+  "rule": "loop_head_volatile_ptr_reload",
+  "function": "func",
+  "source": "void func(void **p) {\n    void *v = *p;\nloop_1:\n    v = *p;\n    if (v != NULL) goto loop_1;\n}\n",
+  "children": [
+   "void func(void **p) {\n    void *v = *p;\nloop_1:\n    v = *(void * volatile *)p;\n    if (v != NULL) goto loop_1;\n}\n"
+  ]
+ },
+ {
+  "rule": "negated_bitop_split_inplace",
+  "function": "func",
+  "source": "s32 func(s32 var_v1) {\n    s32 var_v0;\n    var_v0 = -(var_v1 & ((s32) ~var_v1 >> 0x1F));\n    return var_v0;\n}\n",
+  "children": [
+   "s32 func(s32 var_v1) {\n    s32 var_v0;\n    var_v1 = var_v1 & ((s32) ~var_v1 >> 0x1F);\n    var_v0 = -var_v1;\n    return var_v0;\n}\n"
+  ]
+ },
+ {
+  "rule": "nested_eq_zero_flag_to_or_return_one",
+  "function": "func",
+  "source": "s32 func(s32 a, s32 b) {\n    s16 var_v0;\n    var_v0 = 1;\n    if (a == 0) {\n        var_v0 = 1;\n        if (b == 0) {\n            var_v0 = 0;\n        }\n    }\n    return var_v0;\n}\n",
+  "children": [
+   "s32 func(s32 a, s32 b) {\n    s16 var_v0;\n    if (a != 0 || b != 0) {\n        return 1;\n    }\n    return 0;\n}\n"
+  ]
+ },
+ {
+  "rule": "pair_const_float_field_swap",
+  "function": "func",
+  "source": "void func(Obj *obj) {\n    obj->sx = 0.1f;\n    obj->sy = 0.1f;\n}\n",
+  "children": [
+   "void func(Obj *obj) {\n    obj->sy = 0.1f;\n    obj->sx = 0.1f;\n}\n"
+  ]
+ },
+ {
+  "rule": "ptr_preinc_before_call_to_index",
+  "function": "func",
+  "source": "void func(s32 **p, s32 a) {\n    p += 1;\n    bar(*p, a);\n}\n",
+  "children": [
+   "void func(s32 **p, s32 a) {\n    bar(*p, a);\n            p += 1;\n}\n"
+  ]
+ },
+ {
+  "rule": "refcount_predec_and_guard",
+  "function": "func",
+  "source": "void func(void *s) {\n    s32 t;\n    t = M2C_FIELD(s, s32 *, 0x18) - 1;\n    M2C_FIELD(s, s32 *, 0x18) = t;\n    if ((t == 0) && ok()) {\n        free(s);\n    }\n}\n",
+  "children": [
+   "void func(void *s) {\n    s32 t;\n    if ((--M2C_FIELD(s, s32 *, 0x18) == 0) && ok()) {\n        free(s);\n    }\n}\n"
+  ]
+ },
+ {
+  "rule": "sink_loop_top_shift_to_bottom",
+  "function": "func",
+  "source": "void func(s32 arg0) {\n    s32 var_a0 = arg0;\n    s32 var_v1 = 0;\n    for (;;) {\n        var_a0 = (s16) (var_a0 >> 4);\n        if (!(var_a0 & 0xF)) {\n            return;\n        }\n        var_v1 += 1;\n    }\n}\n",
+  "children": [
+   "void func(s32 arg0) {\n    s32 var_a0 = arg0;\n    s32 var_v1 = 0;\n    for (;;) {\n        \n        if (!(var_a0 & 0xF)) {\n            return;\n        }\n        var_a0 >>= 4;\n        var_v1 += 1;\n    }\n}\n"
+  ]
+ },
+ {
+  "rule": "vec3_normalize_recip_scale",
+  "function": "func",
+  "source": "void func(Vec3 *p, f32 len) {\n    p->x /= len;\n    p->y /= len;\n    p->z /= len;\n}\n",
+  "children": [
+   "void func(Vec3 *p, f32 len) {\n    { f32 __vnr_inv = 1.0f / len; p->x *= __vnr_inv; p->y *= __vnr_inv; p->z *= __vnr_inv; }\n}\n"
+  ]
+ },
+ {
+  "rule": "gfx_packet_postinc_cursor",
+  "function": "func",
+  "source": "void func(void) {\n    *arg0 += 8;\n    (*(s32 *)((s8 *)(*arg0) + 0)) = 1;\n    } while (0);\n    } while (0);\n    (*(s32 *)((s8 *)(*arg0) + 4)) = w1;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "refcount_predec_and_guard",
+  "function": "func",
+  "source": "void func(void) {\n    t = p->a.count - 1;\n    p->a.count = t;\n    if (t == 0 && ok()) { f(); }\n}\n",
+  "children": [
+   "void func(void) {\n    if ((--p->a.count == 0) && ok()) { f(); }\n}\n"
+  ]
+ },
+ {
+  "rule": "refcount_predec_and_guard",
+  "function": "func",
+  "source": "void func(void) {\n    t = p->a - 1;\n    p->b = t;\n    if (t == 0 && ok()) { f(); }\n}\n",
+  "children": []
+ },
+ {
+  "rule": "add_assign_operand_order",
+  "function": "func",
+  "source": "void func(void) {\n    n->off += 1;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "add_assign_operand_order",
+  "function": "func",
+  "source": "void func(void) {\n    n->off += 0x10;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "add_assign_operand_order",
+  "function": "func",
+  "source": "void func(void) {\n    n->off += 24;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "add_assign_operand_order",
+  "function": "func",
+  "source": "void func(void) {\n    n->off += 12 * i;\n}\n",
+  "children": [
+   "void func(void) {\n    n->off = 12 * i + n->off;\n}\n"
+  ]
+ },
+ {
+  "rule": "add_assign_operand_order",
+  "function": "func",
+  "source": "void func(void) {\n    n->off +=    4;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "add_assign_operand_order",
+  "function": "func",
+  "source": "void func(void) {\n    M2C_FIELD(p, s32 *, 4) += x;\n}\n",
+  "children": [
+   "void func(void) {\n    M2C_FIELD(p, s32 *, 4) = x + M2C_FIELD(p, s32 *, 4);\n}\n"
+  ]
+ },
+ {
+  "rule": "call_hoist_before_base_ptr",
+  "function": "func",
+  "source": "void func(void) {\n    __base_a = x;\n    i = 0;\n    b = __base_a;\n    c = g(1);\n}\n",
+  "children": []
+ },
+ {
+  "rule": "call_hoist_before_base_ptr",
+  "function": "func",
+  "source": "void func(void) {\n    __base_a = x;\n    i = 0;\n    b = 1;\n    c = g(__base_a);\n}\n",
+  "children": []
+ },
+ {
+  "rule": "call_hoist_before_base_ptr",
+  "function": "func",
+  "source": "void func(void) {\n    __base_a = x;\n    i = 0;\n    b = 1;\n    c = g(1);\n}\n",
+  "children": [
+   "void func(void) {\n    b = 1;\n    c = g(1);\n    __base_a = x;\n    i = 0;\n}\n"
+  ]
+ },
+ {
+  "rule": "negated_bitop_split_inplace",
+  "function": "func",
+  "source": "void func(void) {\n    a = -(a & 3);\n}\n",
+  "children": []
+ },
+ {
+  "rule": "negated_bitop_split_inplace",
+  "function": "func",
+  "source": "void func(void) {\n    b = -(a & 3);\n}\n",
+  "children": [
+   "void func(void) {\n    a = a & 3;\n    b = -a;\n}\n"
+  ]
+ },
+ {
+  "rule": "for_increment_ptr_before_index",
+  "function": "func",
+  "source": "void func(void) {\n    for (i = 0; i < 4; a++, a++) { }\n}\n",
+  "children": []
+ },
+ {
+  "rule": "for_increment_ptr_before_index",
+  "function": "func",
+  "source": "void func(void) {\n    for (i = 0; i < 4; i++, p += 4) { }\n    for (j = 0; j < 4; j++, q++) { }\n}\n",
+  "children": [
+   "void func(void) {\n    for (i = 0; i < 4; p += 4, i++) { }\n    for (j = 0; j < 4; j++, q++) { }\n}\n",
+   "void func(void) {\n    for (i = 0; i < 4; i++, p += 4) { }\n    for (j = 0; j < 4; q++, j++) { }\n}\n"
+  ]
+ },
+ {
+  "rule": "div_mod_quotient_reuse",
+  "function": "func",
+  "source": "void func(void) {\n    a = (v % 10) + 1; w /= 10;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "div_mod_quotient_reuse",
+  "function": "func",
+  "source": "void func(void) {\n    a = (v % 10) + 1; v /= 10;\n}\n",
+  "children": [
+   "void func(void) {\n{ s32 __dmq_q = v / 10;     a = (v - __dmq_q * 10) + 1; v = __dmq_q; }\n}\n"
+  ]
+ },
+ {
+  "rule": "inplace_scratch_param_alias",
+  "function": "func",
+  "source": "void func(void) {\n    d = (a == b) ? &s : c;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "linear_3d_index_term_order",
+  "function": "func",
+  "source": "void func(void) {\n    i = x * 4 + x * 4 + z;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "linear_3d_index_term_order",
+  "function": "func",
+  "source": "void func(void) {\n    i = (x * 4) + ((y * 8) + z);\n}\n",
+  "children": [
+   "void func(void) {\n    i = (y * 8) + ((x * 4) + z);\n}\n"
+  ]
+ },
+ {
+  "rule": "linear_3d_index_term_order",
+  "function": "func",
+  "source": "void func(void) {\n    i = x * 4 + y * 8 + z * 2 + w;\n}\n",
+  "children": [
+   "void func(void) {\n    i = y * 8 + x * 4 + z * 2 + w;\n}\n"
+  ]
+ },
+ {
+  "rule": "pair_const_float_field_swap",
+  "function": "func",
+  "source": "void func(void) {\n    p->a = 0.1f;\n    q->b = 0.1f;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "pair_const_float_field_swap",
+  "function": "func",
+  "source": "void func(void) {\n    p->a = 0.1f;\n    p->b = 0.2f;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "ptr_preinc_before_call_to_index",
+  "function": "func",
+  "source": "void func(void) {\n    p += 1; g(*q, 1);\n}\n",
+  "children": []
+ },
+ {
+  "rule": "sink_loop_top_shift_to_bottom",
+  "function": "func",
+  "source": "void func(void) {\n    for (;;) {\n        v = w >> 1;\n        if (v) { g(); }\n        i += 1;\n    }\n}\n",
+  "children": []
+ },
+ {
+  "rule": "vec3_normalize_recip_scale",
+  "function": "func",
+  "source": "void func(void) {\n    p->x /= d;\n    p->y /= e;\n    p->z /= d;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "float_four_term_dot_tree_balance",
+  "function": "func",
+  "source": "void func(void) {\n    r = (a * b) + (c * d) + (e * f) + (g * h);\n    s = a * b + c * d + e * f + g * h;\n}\n",
+  "children": [
+   "void func(void) {\n    r = ((a * b) + (c * d)) + ((e * f) + (g * h));\n    s = a * b + c * d + e * f + g * h;\n}\n",
+   "void func(void) {\n    r = (a * b) + (c * d) + (e * f) + (g * h);\n    s = (a * b + c * d) + (e * f + g * h);\n}\n"
+  ]
+ },
+ {
+  "rule": "linked_list_unlink_advance_order",
+  "function": "func",
+  "source": "void func(void) {\n    n = c->next;\n    f(c);\n    c = n;\n    t = c;\n    c = c->next;\n    f(t);\n}\n",
+  "children": [
+   "void func(void) {\n    n = c; c = c->next; f(n);\n    t = c;\n    c = c->next;\n    f(t);\n}\n",
+   "void func(void) {\n    n = c->next;\n    f(c);\n    c = n;\n    t = c->next; f(c); c = t;\n}\n"
+  ]
+ }
+]

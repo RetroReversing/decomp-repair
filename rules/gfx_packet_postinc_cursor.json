@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "gfx_packet_postinc_cursor",
+  "description": "rewrite mutated N64 Gfx packet writes (`*arg0 += 8; ...`) into a clean post-increment packet write `u32 *__pkt = (u32 *)(*arg0); *arg0 = (s8 *)*arg0 + 8; __pkt[0] = w0; __pkt[1] = w1;`.  Matches `func_8002F734` where earlier repairs wrapped `*arg0 += 8` and `0xE200001C` in `do { ... } while (0);`.",
+  "families": [
+    "gfx_packet_postinc_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "\\*(?P<g1>@IDENT@)\\s*\\+=\\s*8\\s*;\\s*\\(\\*\\(s32\\s*\\*\\)\\(\\(s8\\s*\\*\\)\\(\\*(?P=g1)\\)\\s*\\+\\s*0\\)\\)\\s*=\\s*(?P<g2>[^;\\n]+);\\s*(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?\\(\\*\\(s32\\s*\\*\\)\\(\\(s8\\s*\\*\\)\\(\\*(?P=g1)\\)\\s*\\+\\s*4\\)\\)\\s*=\\s*(?P<g3>[^;\\n]+);",
+      "replace": "{ u32 *__pkt = (u32 *)(*{g1}); *{g1} = (s8 *)(*{g1}) + 8; __pkt[0] = {g2:strip}; __pkt[1] = {g3:strip}; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "gfx_packet_postinc_cursor",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

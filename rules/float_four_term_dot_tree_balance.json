@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "float_four_term_dot_tree_balance",
+  "description": "balance 4-term float sum-of-products into `((a * b) + (c * d)) + ((e * f) + (g * h))`.  On MIPS GCC 2.7.2, quaternion dot products written as flat `a*b + c*d + e*f + g*h` evaluate left-to-right, whereas `(a*b + c*d) + (e*f + g*h)` schedules two independent add.s chains.",
+  "families": [
+    "float_four_term_dot_tree_balance"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<g1>(?:\\((?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\)|(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)))\\s*\\+\\s*(?P<g2>(?:\\((?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\)|(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)))\\s*\\+\\s*(?P<g3>(?:\\((?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\)|(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)))\\s*\\+\\s*(?P<g4>(?:\\((?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\)|(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)))",
+      "replace": "({g1} + {g2}) + ({g3} + {g4})"
+    },
+    {
+      "match": "\\(\\s*(?P<g1>(?:\\((?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\)|(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)))\\s*\\+\\s*(?P<g2>(?:\\((?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\)|(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)))\\s*\\)\\s*\\+\\s*\\(\\s*(?P<g3>(?:\\((?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\)|(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)))\\s*\\+\\s*(?P<g4>(?:\\((?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\)|(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)\\s*\\*\\s*(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:(?:->|\\.)\\w+)?)))\\s*\\)",
+      "replace": "{g1} + {g2} + {g3} + {g4}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "float_four_term_dot_tree_balance",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

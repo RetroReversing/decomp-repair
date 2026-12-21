@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "double_cursor_postinc_restore",
+  "description": "restore a clobbered double global-cursor advance (`temp = ptr + 2; temp = ptr + 1; G = temp; G = temp;`) back into two distinct byte-cursor advances (`G = ptr + 1; G = ptr + 2;`).  When an earlier repair collapses two `*D_cursor++` advances into duplicate `temp = ptr + 1; G = temp;`, the second `+2` store is lost (`func_8002BDDC` in A Bug's Life). Restoring both stores recovers the exact cursor progression.",
+  "families": [
+    "double_cursor_postinc_restore"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<g1>@IDENT@)\\s*=\\s*(?P<g2>@IDENT@)\\s*\\+\\s*2\\s*;\\s*(?P=g1)\\s*=\\s*(?P=g2)\\s*\\+\\s*1\\s*;\\s*(?P<g3>@IDENT@)\\s*=\\s*(?P=g1)\\s*;\\s*(?P=g3)\\s*=\\s*(?P=g1)\\s*;",
+      "replace": "{g3} = {g2} + 1;\n        {g3} = {g2} + 2;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "double_cursor_postinc_restore",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}
