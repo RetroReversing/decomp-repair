@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "ido_u8_store_const_split",
+  "description": "An `s8` byte store of a small constant `K` followed by a word store of the same constant `K` (`*(s8 *)(...) = 7; G = 7;` or `(*(s8 **)(...))[4] = 7; G = 7;`), rewritten with `u8` on the byte store when the target emits two separate `addiu $r, $zero, K` loads. Under IDO -O2, signed `s8` shares the signed `s32` constant register, whereas unsigned `u8` keeps a separate constant load. Case: Aero Fighters Assault `resetMainMenu` (84 insns, ido-5.3 -O2 -mips2), where changing `(*(s8 **)(...))[4] = 7;` to `u8` restores the second `addiu ..., $zero, 7` and aligns `$v1 = 3` (part of 820 -> 0).",
+  "families": [
+    "ido_u8_store_const_split",
+    "ido_u8_store_const_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>\\(?\\s*\\*\\s*\\(\\s*)s8(?P<mid>\\s*\\*\\s*\\)[^;=\\n]+)\\s*=\\s*(?P<k>[1-9][0-9]*|0x[0-9a-fA-F]+)\\s*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<lhs2>[^;=\\n]+?)\\s*=\\s*(?P=k)\\s*;",
+      "where": [
+        {
+          "asm_matches": "addiu \\$\\w+, \\$zero, (?:0x)?{k}\\naddiu \\$\\w+, \\$zero, (?:0x)?{k}"
+        }
+      ],
+      "replace": "{lead}{lhs}u8{mid} = {k};\n{lead2}{lhs2} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>\\(\\s*\\*\\s*\\(\\s*)s8(?P<mid>\\s*\\*\\*\\s*\\)[^;=\\n]+\\)\\s*\\[[^\\]\\n]+\\])\\s*=\\s*(?P<k>[1-9][0-9]*|0x[0-9a-fA-F]+)\\s*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<lhs2>[^;=\\n]+?)\\s*=\\s*(?P=k)\\s*;",
+      "where": [
+        {
+          "asm_matches": "addiu \\$\\w+, \\$zero, (?:0x)?{k}\\naddiu \\$\\w+, \\$zero, (?:0x)?{k}"
+        }
+      ],
+      "replace": "{lead}{lhs}u8{mid} = {k};\n{lead2}{lhs2} = {k};"
+    }
+  ],
+  "children": {
+    "all": "ido_u8_store_const_split",
+    "each": {
+      "family": "ido_u8_store_const_split_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
