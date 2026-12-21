@@ -157,6 +157,42 @@ fn sum(line: &str) -> Option<(String, String, char, String)> {
     None
 }
 
+/// Does the statement at `[start, end)` of `text` dominate every read of `x` after it? A read past the close of the block the
+/// statement is in is also reached by whatever else sets `x` (another arm of an `if`, an earlier set): renaming `x` to
+/// `y` from here on would leave that other value unread and the program wrong. Such a read is allowed only when nothing
+/// else sets `x` anywhere before. The function's own block never ends before a read.
+fn reads_all_reached(text: &str, start: usize, end: usize, x: &str) -> bool {
+    let mut open: Vec<usize> = vec![];
+    for (i, c) in text[..start].bytes().enumerate() {
+        match c {
+            b'{' => open.push(i),
+            b'}' => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    if open.is_empty() {
+        return true;
+    }
+    let rest = &text[end..];
+    let mut depth = 0usize;
+    let mut block_end = rest.len();
+    for (i, c) in rest.bytes().enumerate() {
+        match c {
+            b'{' => depth += 1,
+            b'}' if depth == 0 => {
+                block_end = i;
+                break;
+            }
+            b'}' => depth -= 1,
+            _ => {}
+        }
+    }
+    let leaves = hits(rest, x).iter().any(|&a| a > block_end);
+    !leaves || !hits(&text[..start], x).iter().any(|&a| set_at(&text[..start], a, x))
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let src: String = source.iter().collect();
     let name: String = name.iter().collect();
@@ -173,6 +209,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let xs = hits(rest, &x);
         if xs.is_empty() || xs.iter().any(|&a| set_at(rest, a, &x)) || !hits(rest, &y).is_empty() {
             continue;
+        }
+        if !reads_all_reached(text, start, end, &x) {
+            continue; // another arm sets `x` and a read after the join sees it
         }
         if hits(&text[..start], &y).iter().any(|&a| text[..a].trim_end().ends_with('&')) {
             continue; // `y` has its address taken: another name may read it
@@ -236,6 +275,19 @@ mod tests {
         assert!(all(&src).is_empty());
         let src = SRC.replace("return c + (a * 3.0);", "a += 1.0;\n    return c + (a * 3.0);");
         assert!(all(&src).is_empty());
+    }
+
+    const ARMS: &str = "f32 f(f32 a, f32 b, f32 c) {\n    f32 r;\n    if (c > 0.0f) {\n        r = a;\n    } else {\n        r = b + c;\n    }\n    return r;\n}\n";
+
+    #[test]
+    fn a_value_set_in_the_other_arm_is_not_dropped() {
+        // `r = b + c` renamed to `b = b + c` and `return b` would leave `r = a` unread
+        assert!(all(ARMS).is_empty(), "{:#?}", all(ARMS));
+        // the same sum with its reads inside its own block, and with no other set, is still renamed
+        let inside = "f32 f(f32 a, f32 b, f32 c) {\n    f32 r;\n    if (c > 0.0f) {\n        r = b + c;\n        return r * 2.0f;\n    }\n    return a;\n}\n";
+        assert!(all(inside).iter().any(|v| v.contains("b = b + c;") && v.contains("return b * 2.0f;")), "{:#?}", all(inside));
+        let only = "f32 f(f32 a, f32 b, f32 c) {\n    f32 r;\n    if (c > 0.0f) {\n        r = b + c;\n    }\n    return r;\n}\n";
+        assert!(!all(only).is_empty());
     }
 
     #[test]
