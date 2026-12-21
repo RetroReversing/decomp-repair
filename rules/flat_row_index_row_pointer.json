@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "flat_row_index_row_pointer",
+  "description": "m2c's flat subscript of a table of rows, `T[i + (r * N)]` or `T[(r * N) + i]`, written as the row's address subscripted by the column, `(&T[r * N])[i]` (the same element: a two-dimensional `T[r][i]` compiles the same way, without needing the element type). IDO -O1 then adds the row's offset first and the column to it, with the table's address last, and two reads of one row-and-column in different tables are no longer one common subexpression. Every flat row subscript in the function is rewritten at once: one at a time was worse (410 -> 2315), all four 0. One N64 record serialiser (IDO 5.3 -g3 -O1 -mips1): 410 -> 0.",
+  "families": [
+    "flat_row_index_row_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<t>@IDENT@)[ \\t]*\\[[ \\t]*\\(?[ \\t]*(?P<i>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<r>@IDENT@)[ \\t]*\\*[ \\t]*(?P<n>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\)?[ \\t]*\\]",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "i",
+              "r"
+            ]
+          }
+        }
+      ],
+      "replace": "(&{t}[{r} * {n}])[{i}]"
+    },
+    {
+      "match": "(?P<t>@IDENT@)[ \\t]*\\[[ \\t]*\\(?[ \\t]*\\([ \\t]*(?P<r>@IDENT@)[ \\t]*\\*[ \\t]*(?P<n>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@)[ \\t]*\\)?[ \\t]*\\]",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "i",
+              "r"
+            ]
+          }
+        }
+      ],
+      "replace": "(&{t}[{r} * {n}])[{i}]"
+    }
+  ],
+  "children": {
+    "all": "flat_row_index_row_pointer"
+  }
+}
