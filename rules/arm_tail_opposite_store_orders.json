@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "arm_tail_opposite_store_orders",
+  "description": "Two arms that go to one place each end in the same store and a pointer (or flag) set to a different value, written in opposite orders (`F |= K; P = a; } } else { P = b; F |= K; }`): both arms swapped in one child. The two orders have to stay opposite, since equal ones end in the same instructions and cross-jumping merges the tails (90 -> 845 for either arm alone), so a search that swaps one pair at a time never crosses. SN GCC 2.7.2 build 0006, -G0 -mips3 -O2: 90 -> 0 on a 110-instruction N64 menu transition step, where the `lui` of the address written first in the second arm fills the slot of the branch to it. goto_tail_order does it for arms that end in a `goto` only.",
+  "families": [
+    "arm_tail_opposite_store_orders",
+    "arm_tail_opposite_store_orders_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) (?P<op>[|&^+-]?=) (?P<k>~?-?(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<v1>&?@IDENT@|\\d+);(?P<mid>[ \\t]*\\n[ \\t]*\\}[ \\t\\n}]*else[ \\t]*\\{[ \\t]*\\n)(?P<in2>[ \\t]*)(?P=p) = (?P<v2>&?@IDENT@|\\d+);[ \\t]*\\n[ \\t]*(?P=t) (?P=op) (?P=k);(?=[ \\t]*\\n[ \\t]*\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "t",
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v2",
+            "from": [
+              "t",
+              "p",
+              "v1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {v1};\n{lead}{t} {op} {k};{mid}{in2}{t} {op} {k};\n{in2}{p} = {v2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<v1>&?@IDENT@|\\d+);[ \\t]*\\n[ \\t]*(?P<t>@IDENT@) (?P<op>[|&^+-]?=) (?P<k>~?-?(?:0[xX][0-9A-Fa-f]+|\\d+));(?P<mid>[ \\t]*\\n[ \\t]*\\}[ \\t\\n}]*else[ \\t]*\\{[ \\t]*\\n)(?P<in2>[ \\t]*)(?P=t) (?P=op) (?P=k);[ \\t]*\\n[ \\t]*(?P=p) = (?P<v2>&?@IDENT@|\\d+);(?=[ \\t]*\\n[ \\t]*\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "t",
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v2",
+            "from": [
+              "t",
+              "p",
+              "v1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{t} {op} {k};\n{lead}{p} = {v1};{mid}{in2}{p} = {v2};\n{in2}{t} {op} {k};"
+    }
+  ],
+  "children": {
+    "all": "arm_tail_opposite_store_orders",
+    "each": {
+      "family": "arm_tail_opposite_store_orders_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
