@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "search_break_tail_return",
+  "description": "A search loop whose found case leaves with `break;` for the function's last statement, `if (cb) { cb(...); }`: the found case makes that call itself and returns, so the source has the tail twice and cross-jumping merges the copies after allocation. SN GCC 2.7.2 (0006, -O2): the second copy's references raise the priorities of the values the call reads, and the longer loop stops loop.c hoisting the last call address. The loop holds no other loop, `switch`, `break` or `goto`, and what encloses it is the function or one `if` that ends it, so the `break` can only mean that tail. Declines when a string or character literal is in the text it would copy (site text is blanked).",
+  "families": [
+    "search_break_tail_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "sites": [
+    {
+      "match": "^(?![\\s\\S]*(?:(?:[(,=?:+\\-*/<>&|!~^\\[]|\\breturn)[ \\t]{2,}[,);:\\]?+\\-*/<>&|=!^.\\[]|(?:[(,=?:+\\-*/<>&|!~^\\[]|\\breturn)\\s{2,}[,);:\\]?+/<>|=^.\\[]))(?P<ol>[ \\t]*)(?P<oh>if[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{)(?P<pre>(?:(?!\\b(?:for|while|do|switch|goto)\\b)[\\s\\S])*)^(?P<lead>[ \\t]*)(?P<head>(?:for|while)[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<body>(?:(?!\\b(?:for|while|do|switch|goto|break|continue)\\b)[\\s\\S])*)^(?P<in>[ \\t]*)break;(?P<close>[ \\t]*\\n[ \\t]*\\}[^{}]*\\n(?P=lead)\\}[ \\t]*\\n)(?P=lead)(?P<tail>if[ \\t]*\\([^{};]*\\)[ \\t]*\\{[^{};]*\\([^{};]*\\);\\s*\\})(?P<end>\\s*\\}\\s*\\}\\s*)\\Z",
+      "replace": "{ol}{oh}{pre}{lead}{head}{body}{in}{tail}\n{in}return;{close}{lead}{tail}{end}"
+    },
+    {
+      "match": "^(?![\\s\\S]*(?:(?:[(,=?:+\\-*/<>&|!~^\\[]|\\breturn)[ \\t]{2,}[,);:\\]?+\\-*/<>&|=!^.\\[]|(?:[(,=?:+\\-*/<>&|!~^\\[]|\\breturn)\\s{2,}[,);:\\]?+/<>|=^.\\[]))(?P<lead>[ \\t]*)(?P<head>(?:for|while)[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<body>(?:(?!\\b(?:for|while|do|switch|goto|break|continue)\\b)[\\s\\S])*)^(?P<in>[ \\t]*)break;(?P<close>[ \\t]*\\n[ \\t]*\\}[^{}]*\\n(?P=lead)\\}[ \\t]*\\n)(?P=lead)(?P<tail>if[ \\t]*\\([^{};]*\\)[ \\t]*\\{[^{};]*\\([^{};]*\\);\\s*\\})(?P<end>\\s*\\}\\s*)\\Z",
+      "replace": "{lead}{head}{body}{in}{tail}\n{in}return;{close}{lead}{tail}{end}"
+    }
+  ],
+  "children": {
+    "all": "search_break_tail_return"
+  }
+}
