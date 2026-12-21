@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "ido_float_guard_empty_then",
+  "description": "A whole-body float guard m2c negates, `if (!(a < b)) { BODY }` (the target branches over the body with `bc1t`), written with the empty arm, `if (a < b) { } else { BODY }`. The label between the arms ends IDO -O1's basic block, so the operands are read back from the stack in the body, where the negated test keeps them in the comparison's registers. A `bc1t` in the target is required. Case: a 79-instruction N64 pitch/volume function (ido-5.3 -g3 -O1 -mips1), 1625 -> 20, then 0 with the first product's operands exchanged.",
+  "families": [
+    "ido_float_guard_empty_then",
+    "ido_float_guard_empty_then_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*\\(\\s*(?P<c>[^;{}()&|]+?\\s*<=?\\s*[^;{}()&|]+?)\\s*\\)\\s*\\)\\s*\\{(?P<b>(?:(?!^(?P=lead)\\})[\\s\\S])*?)^(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^c\\.l[te]\\.[sd] [^\\n]+\\n(?:nop\\n)?bc1t "
+        }
+      ],
+      "replace": "{lead}if ({c}) {\n{lead}} else {{b}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_float_guard_empty_then",
+    "each": {
+      "family": "ido_float_guard_empty_then_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

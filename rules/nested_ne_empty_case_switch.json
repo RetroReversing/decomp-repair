@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "nested_ne_empty_case_switch",
+  "description": "m2c's ladder for a sparse switch whose second case is empty, `if (v != A) { if (v != B) { if (v != C) { } else { c } } } else { a }`, as `switch (v) { case A: a break; case B: break; case C: c break; }` (constants cast to a pointer included, `(s32) v` then). IDO tests every case with `beq` on the value kept in $s0, then lays the arms out in source order; the ladder puts the first arm last. Arms holding `break` or `continue` are left alone. Case: an 83-instruction N64 audio thread loop (ido-5.3 -g3 -O1 -mips1), 2005 -> 477 by this step alone, then 0 with a callee's lost argument and without a guessed frame pad.",
+  "families": [
+    "nested_ne_empty_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?:\\(\\s*@IDENT@\\s*\\*?\\s*\\)\\s*)?\\(?(?P<a>-?(?:0x)?[0-9A-Fa-f]+)\\)?\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?:\\(\\s*@IDENT@\\s*\\*?\\s*\\)\\s*)?\\(?(?P<b>-?(?:0x)?[0-9A-Fa-f]+)\\)?\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?:\\(\\s*@IDENT@\\s*\\*?\\s*\\)\\s*)?\\(?(?P<c>-?(?:0x)?[0-9A-Fa-f]+)\\)?\\s*\\)\\s*\\{\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<cb>(?:(?!\\b(?:break|continue)\\b)[^{}])*?)[ \\t]*\\}\\s*\\}\\s*^(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue)\\b|^(?P=lead)\\})[\\s\\S])*?)^(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "^beq (?P<s>\\$s\\d), \\$at, [^\\n]+\\naddiu \\$at, \\$zero, \\w+\\nbeq (?P=s), \\$at,"
+        }
+      ],
+      "replace": "{lead}switch ((s32) {v}) {\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{lead}    break;\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_ne_empty_case_switch"
+  }
+}

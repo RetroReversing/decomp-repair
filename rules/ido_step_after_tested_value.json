@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "ido_step_after_tested_value",
+  "description": "m2c's step written before the test it belongs to, `x -= 1; if ((x < K) && (x == 0))` or `M2C_FIELD(p, u32 *, 8) = M2C_FIELD(p, u32 *, 8) + 1; if (M2C_FIELD(p, u32 *, 8) >= L)`, as the post-step inside the test, `if ((x-- < K) && (x == 0))`, `if (M2C_FIELD(p, u32 *, 8)++ >= L)`. IDO -O1 computes a comparison whose operand has a side effect into $s0 (not $at) from the value loaded before the add, so the draft tests the wrong value: a site is taken only when the target has that `slt.. $s0` followed by the add. Cases: two N64 functions of 103 and 104 instructions (ido-5.3 -g3 -O1 -mips1), 1049 -> 622 and 1796 -> 172 by this step alone, then 0 with the frame's unused locals corrected.",
+  "families": [
+    "ido_step_after_tested_value",
+    "ido_step_after_tested_value_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*-=\\s*1\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*\\(?\\s*(?P=x)\\s*<\\s*(?P<k>\\w+)\\s*\\)?\\s*&&",
+      "where": [
+        {
+          "asm_matches": "^slti (?P<s>\\$s\\d), (?P<r>\\$\\w+), {k}\\naddiu \\$\\w+, (?P=r), -(?:0x)?1$"
+        }
+      ],
+      "replace": "{lead}if (({x}-- < {k}) &&"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+)\\s*=\\s*(?P<x>@IDENT@)\\s*-\\s*1\\s*;[ \\t]*\\n[ \\t]*(?P=x)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*\\(?\\s*(?:(?P=x)|(?P=t))\\s*<\\s*(?P<k>\\w+)\\s*\\)?\\s*&&\\s*\\(\\s*(?:(?P=x)|(?P=t))\\s*(?P<op>[=!]=)\\s*0\\s*\\)\\s*\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^slti (?P<s>\\$s\\d), (?P<r>\\$\\w+), {k}\\naddiu \\$\\w+, (?P=r), -(?:0x)?1$"
+        }
+      ],
+      "replace": "{lead}if (({x}-- < {k}) && ({x} {op} 0))"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>M2C_FIELD\\(\\s*@IDENT@\\s*,\\s*@IDENT@\\s*\\*\\s*,\\s*\\w+\\s*\\)|@IDENT@)\\s*=\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?\\(?\\s*(?P=m)\\s*\\+\\s*1\\s*\\)?\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?(?P=m)\\s*(?P<op>>=|<)\\s*(?P<l>[^;{}]+?)\\s*\\)\\s*\\{",
+      "where": [
+        {
+          "asm_matches": "^slt[iu]* (?P<s>\\$s\\d), \\$\\w+, [^\\n]+\\n(?:xori (?P=s), (?P=s), (?:0x)?1\\n)?addiu \\$\\w+, \\$\\w+, (?:0x)?1$"
+        }
+      ],
+      "replace": "{lead}if ({m}++ {op} {l}) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>M2C_FIELD\\(\\s*@IDENT@\\s*,\\s*@IDENT@\\s*\\*\\s*,\\s*\\w+\\s*\\)|@IDENT@)\\s*\\+=\\s*1\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?(?P=m)\\s*(?P<op>>=|<)\\s*(?P<l>[^;{}]+?)\\s*\\)\\s*\\{",
+      "where": [
+        {
+          "asm_matches": "^slt[iu]* (?P<s>\\$s\\d), \\$\\w+, [^\\n]+\\n(?:xori (?P=s), (?P=s), (?:0x)?1\\n)?addiu \\$\\w+, \\$\\w+, (?:0x)?1$"
+        }
+      ],
+      "replace": "{lead}if ({m}++ {op} {l}) {"
+    }
+  ],
+  "children": {
+    "all": "ido_step_after_tested_value",
+    "each": {
+      "family": "ido_step_after_tested_value_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

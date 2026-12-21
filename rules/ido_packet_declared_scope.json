@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_packet_declared_scope",
-  "description": "Two-word display-list packets m2c wrote with a function-level copy of the cursor, `t = gfx; g = t; gfx = t + 8; *g = W0; M2C_FIELD(t, s32 *, 4) = W1;` (or `g = gfx; gfx += 8; ..`), each written in the block its macro opens, with the copy declared there: `{ s32 *g = gfx; gfx = g + 8 bytes; *g = W0; g[1] = W1; }`. Under IDO -O1 a block that declares a variable ends the basic block before and after it (plain braces do not), so nothing is scheduled across the packet's edges and the copies are read back from the stack. The outer declarations go with it (each would take a frame home), every packet in one child. Case: five 59 to 70-instruction N64 colour setters (ido-7.1 and 5.3, -g3 -O1 -mips1), 2365-2525 -> 70-75 from the m2c draft, then 0 once the fields are members (m2c_field_record_view).",
+  "description": "Two-word display-list packets m2c wrote with a function-level copy of the cursor, `t = gfx; g = t; gfx = t + 8; *g = W0; M2C_FIELD(t, s32 *, 4) = W1;` (or `g = gfx; gfx += 8; ..`), each written in the block its macro opens, with the copy declared there: `{ s32 *g = gfx; gfx = g + 8 bytes; *g = W0; g[1] = W1; }`. Under IDO -O1 a block that declares a variable ends the basic block before and after it (plain braces do not), so nothing is scheduled across the packet's edges and the copies are read back from the stack. The outer declarations go with it (each would take a frame home), every packet in one child. Case: five 59 to 70-instruction N64 colour setters (ido-7.1 and 5.3, -g3 -O1 -mips1), 2365-2525 -> 70-75 from the m2c draft, then 0 once the fields are members (m2c_field_record_view). The store-step-store order (`g = gfx; M2C_FIELD(g, s32 *, 0) = W0; gfx = gfx + 8; M2C_FIELD(g, T **, 4) = &DL;`, the cursor a parameter) is a site of its own: a 71-instruction N64 display-list command writer (ido-5.3 -g3 -O1 -mips1), 420 -> 0.",
   "families": [
     "ido_packet_declared_scope"
   ],
@@ -23,12 +23,20 @@
       "replace": ""
     },
     {
+      "match": "^[ \\t]*(?:s32|void|u8|M2C_UNK)[ \\t]*\\*[ \\t]*(?P<x>sp\\w+)[ \\t]*;[ \\t]*\\n(?=(?:(?!\\b(?P=x)\\b)[\\s\\S])*?^[ \\t]*(?P=x)\\s*=\\s*(?P<y>(?:arg|var_|temp_|sp)\\w+)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\s*(?P=x)\\s*,\\s*(?:[su]32) \\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?:(?:(?!\\b(?P=x)\\b)[^;\\n])+?)\\s*;[ \\t]*\\n[ \\t]*(?P<z>(?:arg|var_|temp_|sp)\\w+)\\s*=\\s*(?P=y)\\s*\\+\\s*8\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\s*(?P=x)\\s*,\\s*(?:[\\w ]+?\\**)\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?:(?:(?!\\b(?P=x)\\b)[^;\\n])+?)\\s*;(?![\\s\\S]*\\b(?P=x)\\b))",
+      "replace": ""
+    },
+    {
       "match": "^(?P<lead>[ \\t]*)(?P<tv>temp_\\w+)\\s*=\\s*(?P<y>sp\\w+)\\s*;[ \\t]*\\n[ \\t]*(?P<x>sp\\w+)\\s*=\\s*(?P=tv)\\s*;[ \\t]*\\n[ \\t]*(?P=y)\\s*=\\s*(?P=tv)\\s*\\+\\s*8\\s*;[ \\t]*\\n[ \\t]*\\*(?P=x)\\s*=\\s*(?P<w0>[^;\\n]+?)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\s*(?P=tv)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?P<w1>(?:(?!\\b(?:(?P=x)|(?P=tv))\\b)[^;\\n])+?)\\s*;(?![\\s\\S]*\\b(?:(?P=x)|(?P=tv))\\b)",
       "replace": "{lead}{\n{lead}    s32 *{x} = (s32 *) {y};\n{lead}    {y} = (void *) ((u8 *) {x} + 8);\n{lead}    *{x} = {w0};\n{lead}    {x}[1] = {w1};\n{lead}}"
     },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<x>sp\\w+)\\s*=\\s*(?P<y>sp\\w+)\\s*;[ \\t]*\\n[ \\t]*(?P=y)\\s*\\+=\\s*8\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\s*(?P=x)\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?P<w0>[^;\\n]+?)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\s*(?P=x)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?P<w1>(?:(?!\\b(?P=x)\\b)[^;\\n])+?)\\s*;(?![\\s\\S]*\\b(?P=x)\\b)",
       "replace": "{lead}{\n{lead}    s32 *{x} = (s32 *) {y};\n{lead}    {y} = (void *) ((u8 *) {x} + 8);\n{lead}    *{x} = {w0};\n{lead}    {x}[1] = {w1};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>sp\\w+)\\s*=\\s*(?P<y>(?:arg|var_|temp_|sp)\\w+)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\s*(?P=x)\\s*,\\s*(?P<t0>[su]32) \\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?P<w0>(?:(?!\\b(?P=x)\\b)[^;\\n])+?)\\s*;[ \\t]*\\n[ \\t]*(?P<z>(?:arg|var_|temp_|sp)\\w+)\\s*=\\s*(?P=y)\\s*\\+\\s*8\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\s*(?P=x)\\s*,\\s*(?P<t1>[\\w ]+?\\**)\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?P<w1>(?:(?!\\b(?P=x)\\b)[^;\\n])+?)\\s*;(?![\\s\\S]*\\b(?P=x)\\b)",
+      "replace": "{lead}{\n{lead}    u8 *{x} = (u8 *) {y};\n{lead}    {z} = {y} + 8;\n{lead}    M2C_FIELD({x}, {t0} *, 0) = {w0};\n{lead}    M2C_FIELD({x}, {t1} *, 4) = {w1};\n{lead}}"
     }
   ],
   "children": {
