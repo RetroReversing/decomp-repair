@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "ido_postinc_test_guard_return",
+  "description": "m2c's `*p += 1; if ((u32) *p >= K) { call(); }` at the end of a void function, written as the source had it: `if ((*p)++ < K) { return; } call();`. IDO -O1 loads the counter twice (the first into a saved register for the test, a second for the add), tests the OLD value and stores old + 1 in the branch's delay slot; the draft tests the new value, a different program, so a site is taken only when the target's code has exactly that pair of loads, the compare on the first, the add on the second and the store in the delay slot. The guard return is needed: the same test around the call scores far worse. The temporary m2c makes for the pointer (`temp = e; v = temp;`) is folded into `v = e;` when nothing else reads it. Case: two N64 functions of 30 instructions (ido-5.3 -g3 -O1 -mips1), 1800 -> 0 together with a byte-offset cast on the call argument.",
+  "families": [
+    "ido_postinc_test_guard_return",
+    "ido_postinc_test_guard_return_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 91,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n[ \\t]*\\*\\s*(?P=t)\\s*\\+=\\s*1\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<cast>\\(\\s*@IDENT@\\s*\\)\\s*)?\\*\\s*(?P=t)\\s*>=\\s*(?P<k>[^;{}()]+?)\\s*\\)\\s*\\{(?P<body>(?:(?!\\breturn\\b|\\bgoto\\b|\\bbreak\\b|\\bcontinue\\b|\\b(?P=t)\\b)[^{}])*)\\}(?=\\s*\\n\\}[ \\t]*(?:\\n|\\Z))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<s>\\$s\\d), (?P<a>[^\\n]+)\\nlw (?P<t>\\$\\w+), (?P=a)\\nslt[iu]* \\$\\w+, (?P=s), [^\\n]+\\n(?:move (?P=s), \\$\\w+\\n)?addiu \\$\\w+, (?P=t), (?:0x)?1\\nbnez [^\\n]+\\nsw \\$\\w+, (?P=a)$"
+        }
+      ],
+      "replace": "{lead}{v} = {e};\n{lead}if ({cast}(*{v})++ < {k}) {\n{lead}    return;\n{lead}}\n{lead}{body:strip}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*(?P<p>@IDENT@)\\s*\\+=\\s*1\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<cast>\\(\\s*@IDENT@\\s*\\)\\s*)?\\*\\s*(?P=p)\\s*>=\\s*(?P<k>[^;{}()]+?)\\s*\\)\\s*\\{(?P<body>(?:(?!\\breturn\\b|\\bgoto\\b|\\bbreak\\b|\\bcontinue\\b)[^{}])*)\\}(?=\\s*\\n\\}[ \\t]*(?:\\n|\\Z))",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<s>\\$s\\d), (?P<a>[^\\n]+)\\nlw (?P<t>\\$\\w+), (?P=a)\\nslt[iu]* \\$\\w+, (?P=s), [^\\n]+\\n(?:move (?P=s), \\$\\w+\\n)?addiu \\$\\w+, (?P=t), (?:0x)?1\\nbnez [^\\n]+\\nsw \\$\\w+, (?P=a)$"
+        }
+      ],
+      "replace": "{lead}if ({cast}(*{p})++ < {k}) {\n{lead}    return;\n{lead}}\n{lead}{body:strip}"
+    }
+  ],
+  "children": {
+    "all": "ido_postinc_test_guard_return",
+    "each": {
+      "family": "ido_postinc_test_guard_return_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
