@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "hardware_register_literal_read",
+  "description": "A read of a memory-mapped register through its address-named symbol, `x = D_A4300004;`, written as a read of the literal address, `x = *(u32 *) 0xA4300004;`, plain and not volatile. Through the symbol, SN GCC 2.7.2 splits the address and puts its high half in a register of its own (`lui $v0; lw $s0, %lo($v0)`); a plain read of the literal stays one load that the assembler expands into the destination (`lui $s0; lw $s0, %lo($s0)`), which is what the guard asks the target for. A volatile read of the literal is built in a register too (`lui; ori; lw 0()`), so it is not offered. boot_variable_literal does the same for the N64 boot words. Case: an N64 hardware-information banner, 140 instructions (sn-n64-272-0006 -G0 -mips3 -O2): 10 -> 0.",
+  "families": [
+    "hardware_register_literal_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])D_(?P<addr>[AB][0-9A-F]{7})\\b(?!\\s*(?:\\[|\\.|->|\\+\\+|--|\\(|(?:[-+*/%&|^]|<<|>>)?=(?!=)))",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\(D_{addr}\\)\\n(?:[^\\n]*\\n)?lw (?P=r), %lo\\(D_{addr}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "(*(u32 *) 0x{addr})"
+    }
+  ],
+  "children": {
+    "all": "hardware_register_literal_read"
+  }
+}
