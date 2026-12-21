@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "array_copy_above_zero_run",
+  "description": "An element copy within one global array (`B[1] = B[0];`) written after a run of zero stores to another array (`A[3] = 0; ... A[0] = 0;`), moved above the run, when the target sets up B's address before A's. In a loop GCC 2.7.2 hoists the address constants in the order the source first names them, so with the run first the two bases swap registers although the scheduler puts the load at the top either way. An SN GCC 2.7.2 main loop of 204 instructions: 50 -> 0 under sn-n64-272-0006 -G0 -mips3 -O2.",
+  "families": [
+    "array_copy_above_zero_run"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1000,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<run>(?P<a>@IDENT@)\\[(?:0[xX][0-9a-fA-F]+|\\d+)\\][ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*(?P=a)\\[(?:0[xX][0-9a-fA-F]+|\\d+)\\][ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?:[ \\t]*(?P=a)\\[(?:0[xX][0-9a-fA-F]+|\\d+)\\][ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n)?(?:[ \\t]*(?P=a)\\[(?:0[xX][0-9a-fA-F]+|\\d+)\\][ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n)?(?:[ \\t]*(?P=a)\\[(?:0[xX][0-9a-fA-F]+|\\d+)\\][ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n)?(?:[ \\t]*(?P=a)\\[(?:0[xX][0-9a-fA-F]+|\\d+)\\][ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n)?(?:[ \\t]*(?P=a)\\[(?:0[xX][0-9a-fA-F]+|\\d+)\\][ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n)?(?:[ \\t]*(?P=a)\\[(?:0[xX][0-9a-fA-F]+|\\d+)\\][ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n)?)[ \\t]*(?P<copy>(?P<b>@IDENT@)\\[(?:0[xX][0-9a-fA-F]+|\\d+)\\][ \\t]*=[ \\t]*(?P=b)\\[(?:0[xX][0-9a-fA-F]+|\\d+)\\][ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\({b}\\)\\naddiu \\$\\w+, \\$\\w+, %lo\\({b}\\)\\nlui \\$\\w+, %hi\\({a}\\)$"
+        }
+      ],
+      "replace": "{lead}{copy}\n{lead}{run:strip}"
+    }
+  ],
+  "children": {
+    "all": "array_copy_above_zero_run"
+  }
+}
