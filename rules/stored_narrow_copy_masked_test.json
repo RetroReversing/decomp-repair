@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "stored_narrow_copy_masked_test",
+  "description": "m2c's masked test of the word it just stored to a narrow local (`v = t; if ((t & 0xFFFF) >= K)`, v a u16) read from that local: `if (v >= K)`. IDO -O1 masks the stored register itself.",
+  "families": [
+    "stored_narrow_copy_masked_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*u16[ \\t]+(?P<v>@IDENT@)[ \\t]*;[\\s\\S]*?\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<t>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*)\\([ \\t]*(?P=t)[ \\t]*&[ \\t]*0xFFFF[ \\t]*\\)(?P<op>[ \\t]*(?:[<>]=?|[=!]=)[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\))",
+      "replace": "{head}{v}{op}"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*u8[ \\t]+(?P<v>@IDENT@)[ \\t]*;[\\s\\S]*?\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<t>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*)\\([ \\t]*(?P=t)[ \\t]*&[ \\t]*0xFF[ \\t]*\\)(?P<op>[ \\t]*(?:[<>]=?|[=!]=)[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\))",
+      "replace": "{head}{v}{op}"
+    }
+  ],
+  "children": {
+    "all": "stored_narrow_copy_masked_test"
+  }
+}
