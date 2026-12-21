@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "call_slot_store_before_call",
+  "description": "A global stored after a call where the target stores it in the call's delay slot (`jal f; sb $v0, %lo(G)($v1)`): the store came first, `G = 1; f();`. Unlike statement_hoist_over_call it reads that slot from the target, so it also works in a body with labels and gotos and for a plain local on the right. A call with a string in it is left alone (its text is blanked, a run of spaces).",
+  "families": [
+    "call_slot_store_before_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=\\S)(?![^;\\n]*[ \\t]{2})(?P<f>@IDENT@)[ \\t]*\\((?P<args>(?:[^;{}()\\\"'\\s][^;{}()\\\"'\\n]*)?)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?[ \\t]*(?:0[xX][0-9a-fA-F]+|\\d+)|@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\ns[bhw] \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{g} = {k};\n{lead}{f}({args});"
+    }
+  ],
+  "children": {
+    "all": "call_slot_store_before_call"
+  }
+}

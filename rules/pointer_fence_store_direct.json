@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "pointer_fence_store_direct",
+  "description": "A pointer local set to a symbol and stored to a global through a one-shot fence (`p = SYM; { void *q; do { q = p; } while (0); G = q; }`), every such arm at once as `G = SYM;`: SN GCC 2.7.2 build 0006 at -O2 then schedules each arm's %hi loads and merges the stores itself, the shape the fences imitate at -O1. Taken only when the arm returns without reading the local again.",
+  "families": [
+    "pointer_fence_store_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<sym>&?@IDENT@)\\s*;\\s*(?P<open>(?:\\{\\s*)?)\\{\\s*(?:void|char|u8|s8|s32|u32)\\s*\\*\\s*(?P<q>@IDENT@)\\s*;\\s*do\\s*\\{\\s*(?P=q)\\s*=\\s*(?P=p)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*(?P<g>@IDENT@)\\s*=\\s*(?P=q)\\s*;\\s*\\}(?=[^{}]*\\breturn\\s*;)(?![^{}]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "p",
+              "sym"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{open}{g} = {sym};"
+    }
+  ],
+  "children": {
+    "all": "pointer_fence_store_direct"
+  }
+}
