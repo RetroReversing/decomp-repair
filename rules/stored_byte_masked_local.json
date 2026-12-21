@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "stored_byte_masked_local",
+  "description": "A byte read through a pointer and stored straight away, `*d = *p;`, where the only rows left are registers (the target loads the byte into $v0 and builds the store address in $v1; ours loads it into the dying pointer's own register): the byte was a word local masked in place, `b = *p; b &= 0xFF; *d = b;`, as a byte parameter of an inlined function leaves it. The mask costs no instruction (combine folds it into the lbu), but the local then has four references instead of two, so local-alloc gives it a register before the address. A plain byte local, an inline helper, or the mask written into a second local count two references and change nothing (about 1,370 generated spellings tried). A 14-instruction N64 queue append (SN GCC 2.7.2, -G0 -mips3 -O2): 45 -> 0.",
+  "families": [
+    "stored_byte_masked_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<t>char|u8|unsigned char)\\s*\\*\\s*(?P<p>@IDENT@)\\s*;(?P<mid>[^{}]*?)^(?P<lead>[ \\t]*)(?P<dst>\\*?(?:@IDENT@|\\([^;{}=]+\\))(?:\\[[^;{}=]+\\])?)\\s*=\\s*\\*\\s*(?P=p)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), (?:0x)?0?\\(\\$\\w+\\)(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?\\nsb (?P=r), "
+        }
+      ],
+      "replace": "{dl}{t} *{p};{mid}{lead}{\n{lead}    s32 byte_{p};\n{lead}    byte_{p} = *{p};\n{lead}    byte_{p} &= 0xFF;\n{lead}    {dst} = byte_{p};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "stored_byte_masked_local"
+  }
+}

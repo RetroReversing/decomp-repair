@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "goto_scan_found_or_null",
+  "description": "A search over a counted record array that m2c leaves as a goto loop with an empty arm: `if (N > 0) { loop_2: if (test) { i += 1; p += K; if (i >= N) { } else { goto loop_2; } } if (i >= N) { goto block_6; } BODY return p; } block_6: return NULL;`. The source is a counted for with a break and a second test of the counter: `for (; i < N; i += 1, p += K) { if (!(test)) break; } if (i < N) { BODY return p; } return NULL;`. The goto loop is not a loop for GCC, so the limit global is not hoisted out of it; the for form gives the hoisted limit, its reload after the loop and the threaded entry test. Two slot allocators of an N64 puzzle game (SN GCC 2.7.2, -G0 -mips3 -O2): 680 -> 0 and 690 -> 0 from the untouched draft.",
+  "families": [
+    "goto_scan_found_or_null"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<n>@IDENT@) > 0\\) \\{\\s*(?P<loop>@IDENT@):\\s*if \\((?P<test>[^;{}]+)\\) \\{\\s*(?P<i>@IDENT@) \\+= 1;\\s*(?P<p>@IDENT@) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);\\s*if \\((?P=i) >= (?P=n)\\) \\{\\s*\\} else \\{\\s*goto (?P=loop);\\s*\\}\\s*\\}\\s*if \\((?P=i) >= (?P=n)\\) \\{\\s*goto (?P<out>@IDENT@);\\s*\\}(?P<body>[^{}]*?)\\n[ \\t]*\\}\\s*\\n[ \\t]*(?P=out):\\s*return (?P<none>NULL|0);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for (; {i} < {n}; {i} += 1, {p} += {k}) {\n{lead}    if (!({test})) {\n{lead}        break;\n{lead}    }\n{lead}}\n{lead}if ({i} < {n}) {{body}\n{lead}}\n{lead}return {none};"
+    }
+  ],
+  "children": {
+    "all": "goto_scan_found_or_null"
+  }
+}

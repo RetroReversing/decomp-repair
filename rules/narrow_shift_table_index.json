@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "narrow_shift_table_index",
+  "description": "A halfword table entry picked by a narrow index that m2c spells as shifts on the byte address, `*(u16 *)(((s32) (x << 0x10) >> 0xF) + (u8 *) &D)` (or its first form, `*(((s32) (x << 0x10) >> 0xF) + &D)`), written as the subscript it was: `((u16 *) &D)[(s16) x]`. The instructions are the same either way, but as one shift expression GCC computes the whole index before the address and before the statement ahead of it; as a subscript the second shift belongs to the address, after its `lui; addiu`. A constructor of an N64 puzzle game (SN GCC 2.7.2, -G0 -mips3 -O2): 60 -> 0.",
+  "families": [
+    "narrow_shift_table_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\((?P<t>u16|s16) \\*\\)\\s*\\(\\(\\(s32\\) \\((?P<x>@IDENT@) << 0x10\\) >> 0xF\\) \\+ \\((?:u8|s8|char) \\*\\)\\s*&(?P<d>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), \\$\\w+, (?:0xf|0xF|15)$"
+        }
+      ],
+      "replace": "(({t} *) &{d})[(s16) {x}]"
+    },
+    {
+      "match": "\\((?P<t>u16|s16)\\) \\*\\(\\(\\(s32\\) \\((?P<x>@IDENT@) << 0x10\\) >> 0xF\\) \\+ &(?P<d>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), \\$\\w+, (?:0xf|0xF|15)$"
+        }
+      ],
+      "replace": "(({t} *) &{d})[(s16) {x}]"
+    }
+  ],
+  "children": {
+    "all": "narrow_shift_table_index"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "alloc_result_stored_through_cast",
+  "description": "A call's pointer result kept in a global and walked by a loop, `t = alloc(n); D = t;`, where the target builds the global's `lui` before the `jal` and keeps it in a saved register over the call: the source stored the call itself, through a pointer cast, `D = (u8 *) alloc(n); t = D;`. With the cast GCC expands the address before the call. It pays only once the callee that follows is known to return nothing (discarded_result_void): with m2c's word-returning prototype the score stays. An N64 record table's allocator (SN GCC 2.7.2, -G0 -mips3 -O2), draft with that callee void: 645 -> 0.",
+  "families": [
+    "alloc_result_stored_through_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<f>@IDENT@)\\((?P<args>[^;{}]*)\\);[ \\t]*\\n[ \\t]*(?P<d>D_[0-9A-F]{8}) = (?P=t);",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$s\\d), %hi\\({d}\\)(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?\\njal {f}(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?\\nsw \\$v0, %lo\\({d}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{d} = (u8 *) {f}({args});\n{lead}{t} = {d};"
+    }
+  ],
+  "children": {
+    "all": "alloc_result_stored_through_cast"
+  }
+}
