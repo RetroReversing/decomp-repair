@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "split_sign_extend_join_cast",
+  "description": "m2c's sign extension split across a join: a temporary set to `x << 24` on both paths into a join (one set often inside an `||` test as a comma expression) and read once as `dst = v >> 24;` after it, written as the narrow cast it was, `dst = (s8) x;`, once at the join (`<< 16` gives `(s16)`). GCC 2.7.2 (KMC) then computes the `sll` into the register the `sra` reads ($v0) where the two-set temporary took another ($a0): 15 -> 0 on a 93-instruction asset-name lookup.",
+  "families": [
+    "split_sign_extend_join_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<v>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*<<\\s*(?P<k>0x18|24)\\s*[,;](?P<mid>(?:(?!\\b(?P=v)\\b|\\b(?P=x)\\b)[\\s\\S])*?)\\b(?P=v)\\s*=\\s*(?P=x)\\s*<<\\s*(?P=k)\\s*;(?P<mid2>(?:(?!\\b(?P=v)\\b|\\b(?P=x)\\b)[\\s\\S])*?)\\b(?P<dst>@IDENT@)\\s*=\\s*(?P=v)\\s*>>\\s*(?P=k)\\s*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "v",
+              "x"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{mid}{mid2}{dst} = (s8) {x};"
+    },
+    {
+      "match": "(?P<v>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*<<\\s*(?P<k>0x10|16)\\s*[,;](?P<mid>(?:(?!\\b(?P=v)\\b|\\b(?P=x)\\b)[\\s\\S])*?)\\b(?P=v)\\s*=\\s*(?P=x)\\s*<<\\s*(?P=k)\\s*;(?P<mid2>(?:(?!\\b(?P=v)\\b|\\b(?P=x)\\b)[\\s\\S])*?)\\b(?P<dst>@IDENT@)\\s*=\\s*(?P=v)\\s*>>\\s*(?P=k)\\s*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "v",
+              "x"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{mid}{mid2}{dst} = (s16) {x};"
+    }
+  ],
+  "children": {
+    "all": "split_sign_extend_join_cast"
+  }
+}
