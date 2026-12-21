@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "guard_else_zero_early_return",
+  "description": "An uninitialized integer return local followed by a whole-body `if (cond) { ... } else { var = 0; } return var;` (optionally with an outer `(cond) != 0`), rewritten as `T var = 0; if (cond) { ... return var; } return 0;` (dropping any outer `!= 0`). Under IDO 7.1/5.3 `-O2`, the `!= 0` on a compound `&&` guard forces `slt $v0, $zero, $v0` instead of short-circuit `blez` (shifting every subsequent round-robin temp register), and assigning `var = 0` in the `else` arm omits the entry `sb $zero, 0x1F($sp)` and `or $v0, $zero, $zero` delay slot on the guard exit. Case: `actorDispatchMode` (200 insns, `ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul -woff 649,838,712`), 1045 -> 0 in one step.",
+  "families": [
+    "guard_else_zero_early_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>@INTEGER@)[ \\t]+(?P<var>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*\\((?P<cond>[^;{}]+?)\\)[ \\t]*!=[ \\t]*0[ \\t]*\\)\\s*\\{(?P<body>[\\s\\S]+?)\\n(?P=lead)\\}\\s*else\\s*\\{\\s*(?P=var)[ \\t]*=[ \\t]*(?P<val>0|1|-1)[ \\t]*;\\s*\\}\\s*return[ \\t]+(?P=var)[ \\t]*;(?=\\s*\\}\\s*\\Z)",
+      "replace": "{lead}{ty} {var} = {val};\n{lead}if ({cond:strip}) {{body}\n{lead}    return {var};\n{lead}}\n{lead}return {val};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>@INTEGER@)[ \\t]+(?P<var>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<cond>[^;{}]+?)\\)\\s*\\{(?P<body>[\\s\\S]+?)\\n(?P=lead)\\}\\s*else\\s*\\{\\s*(?P=var)[ \\t]*=[ \\t]*(?P<val>0|1|-1)[ \\t]*;\\s*\\}\\s*return[ \\t]+(?P=var)[ \\t]*;(?=\\s*\\}\\s*\\Z)",
+      "replace": "{lead}{ty} {var} = {val};\n{lead}if ({cond:strip}) {{body}\n{lead}    return {var};\n{lead}}\n{lead}return {val};"
+    }
+  ],
+  "children": {
+    "all": "guard_else_zero_early_return"
+  }
+}
