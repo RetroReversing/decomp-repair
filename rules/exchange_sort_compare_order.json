@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "exchange_sort_compare_order",
+  "description": "The test of an exchange sort, `if (a[j]->key < a[i]->key) { t = a[i]; a[i] = a[j]; a[j] = t; }`, with its two elements the other way round (`a[i]->key < a[j]->key`). The two directions compile to the same instructions with the registers of the two loads exchanged, so a search under the wrong compiler can keep the wrong one: only the target's load order (`lw $a1, 0($t0); lw $a0, 0($a2)`) says which element comes first. `relational_operand_mirror` writes the same test another way and cannot reach it.",
+  "families": [
+    "exchange_sort_compare_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*if\\s*\\(\\s*)(?P<arr>@IDENT@)\\[(?P<x>[^\\[\\];{}]+)\\](?P<f>\\s*(?:->|\\.)\\s*@IDENT@|)\\s*(?P<op><=?|>=?)\\s*(?P=arr)\\[(?P<y>[^\\[\\];{}]+)\\](?P=f)(?P<open>\\s*\\)\\s*\\{\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=arr)\\[(?:(?P=x)|(?P=y))\\]\\s*;\\s*(?P=arr)\\[(?:(?P=x)|(?P=y))\\]\\s*=\\s*(?P=arr)\\[(?:(?P=x)|(?P=y))\\]\\s*;\\s*(?P=arr)\\[(?:(?P=x)|(?P=y))\\]\\s*=\\s*(?P=t)\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{arr}[{y}]{f} {op} {arr}[{x}]{f}{open}"
+    }
+  ],
+  "children": {
+    "all": "exchange_sort_compare_order"
+  }
+}
