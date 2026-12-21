@@ -467,3 +467,57 @@ fn the_unaligned_word_rule_writes_m2cs_macro_as_a_four_byte_struct_copy() {
     // without an unaligned load or store in the target the rule does nothing
     assert!(rule.apply(UNALIGNED, "f", "glabel f\n/* 0 80001000 8CA20000 */  lw         $v0, 0x0($a1)\nendlabel f\n", "").is_empty());
 }
+
+// `"in": "signature"`: a site reads the function's parameter list, not its body
+
+#[test]
+fn a_site_in_the_signature_never_reads_the_body() {
+    let rule = |place: &str| {
+        let text = format!(r#"{{"schema": 1, "id": "sig", "families": ["sig"],
+          "sites": [{{"in": "{place}", "match": "\\bvolatile\\s+(?P<t>s32)\\s+(?P<n>@IDENT@)", "replace": "{{t}} {{n}}"}}],
+          "children": {{"all": "sig"}}}}"#);
+        rf::compile_rule(&json::parse(&text).unwrap(), "sig.json").unwrap()
+    };
+    let source = "void f(volatile s32 a, s32 b) {\n    volatile s32 c;\n    c = a;\n}\n";
+    let got = rule("signature").apply(source, "f", "", "");
+    assert_eq!(got, [("sig".to_string(), "void f(s32 a, s32 b) {\n    volatile s32 c;\n    c = a;\n}\n".to_string())]);
+    // read as the body (the default), the same pattern finds only the local
+    let body = rule("body").apply(source, "f", "", "");
+    assert_eq!(body[0].1, "void f(volatile s32 a, s32 b) {\n    s32 c;\n    c = a;\n}\n");
+    // a function-pointer parameter's parentheses nest inside the list
+    let nested = "void f(void (*cb)(s32), volatile s32 a) {\n}\n";
+    assert_eq!(rule("signature").apply(nested, "f", "", "")[0].1, "void f(void (*cb)(s32), s32 a) {\n}\n");
+    let none = "void f(void) {\n    volatile s32 c;\n}\n";
+    assert!(rule("signature").apply(none, "f", "", "").is_empty());
+}
+
+#[test]
+fn a_site_place_that_is_not_known_is_refused_with_a_sentence() {
+    let with = |place: &str| rule_with(|m| {
+        m.retain(|(k, _)| k != "sites");
+        m.push(("sites".into(), site_with(&format!(r#"{{"in": {place}}}"#))));
+    });
+    assert_eq!(rf::problems(&with(r#""signature""#)), Vec::<String>::new());
+    assert_eq!(rf::problems(&with(r#""body""#)), Vec::<String>::new());
+    refused(&with(r#""header""#), "\"in\" must be");
+    refused(&with("3"), "\"in\" must be");
+}
+
+#[test]
+fn the_parameter_volatile_rule_drops_the_parameters_own_qualifier_only() {
+    let rule = shipped("parameter_volatile_plain");
+    let source = "s32 f(void *volatile arg0, volatile s32 arg1) {\n    volatile s32 local;\n    return g(arg0, arg1);\n}\n";
+    let got = rule.apply(source, "f", "", "");
+    let names: Vec<&str> = got.iter().map(|(f, _)| f.as_str()).collect();
+    assert_eq!(names, ["parameter_volatile_plain", "parameter_volatile_plain_one", "parameter_volatile_plain_one"]);
+    let body = "    volatile s32 local;\n    return g(arg0, arg1);\n}\n";
+    assert_eq!(got[0].1, format!("s32 f(void *arg0, s32 arg1) {{\n{body}"));
+    assert_eq!(got[1].1, format!("s32 f(void *arg0, volatile s32 arg1) {{\n{body}"));
+    assert_eq!(got[2].1, format!("s32 f(void *volatile arg0, s32 arg1) {{\n{body}"));
+    // the spacing `void * volatile arg0` and a lone parameter
+    assert_eq!(rule.apply("void f(void * volatile a) {\n}\n", "f", "", "")[0].1, "void f(void *a) {\n}\n");
+    // a pointee's qualifier is a real type; and a plain signature gives no child
+    assert!(rule.apply("void f(volatile s32 *a, volatile u8 *volatile *b2) {\n    *a = 1;\n}\n", "f", "", "").len() <= 1);
+    assert!(rule.apply("void f(volatile s32 *a) {\n    *a = 1;\n}\n", "f", "", "").is_empty());
+    assert!(rule.apply("void f(s32 a) {\n    volatile s32 b;\n}\n", "f", "", "").is_empty());
+}

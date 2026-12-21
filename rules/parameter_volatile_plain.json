@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "parameter_volatile_plain",
+  "description": "A parameter's own `volatile` (`void *volatile arg0`, `volatile s32 arg1`) dropped. IDO -O1 already stores each argument to its home and reloads it for a call (`lw $t1, 0x34($sp); lw $a0, 0x30($sp)` for a five-argument call); a `volatile` parameter forces reloads in the order the source reads them, which is how a saved best written under a wrong profile kept its rows swapped (20 -> 0 on a 39-instruction function built with ido-7.1 -g3 -O1 -mips1, any one parameter's qualifier dropped is enough). One child with every top-level `volatile` dropped, then one per parameter. The pointee's qualifier (`volatile T *p`) is a real type and stays: only a `volatile` right before the name, or before a scalar's type, is touched. Sites read the signature (`\"in\": \"signature\"`).",
+  "families": [
+    "parameter_volatile_plain",
+    "parameter_volatile_plain_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?P<star>\\*)[ \\t]*\\bvolatile[ \\t]+(?P<name>@IDENT@)(?=[ \\t]*(?:,|$))",
+      "replace": "{star}{name}"
+    },
+    {
+      "in": "signature",
+      "match": "(?P<lead>^|,)(?P<space>\\s*)volatile\\s+(?P<type>(?:(?:unsigned|signed|struct|union)\\s+)?@IDENT@)\\s+(?P<name>@IDENT@)(?=\\s*(?:,|$))",
+      "replace": "{lead}{space}{type} {name}"
+    }
+  ],
+  "children": {
+    "all": "parameter_volatile_plain",
+    "each": {
+      "family": "parameter_volatile_plain_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

@@ -138,6 +138,8 @@ pub fn asm_code(asm: &[char]) -> Text {
 #[derive(Clone, Debug)]
 pub struct SiteSpec {
     pub pattern: String,
+    /// `"in": "signature"`: the pattern reads the function's parameter list (between its parentheses), not its body.
+    pub in_signature: bool,
     pub guards: Vec<Guard>,
     pub template: Text,
 }
@@ -151,6 +153,27 @@ pub struct RuleSpec {
     pub all_family: Text,
     /// (family, when_sites_over, max), `{}` in Python when there is no `each`.
     pub each: Option<(Text, usize, usize)>,
+}
+
+/// The parameter list of the function `part` holds: the text between the parentheses just before its opening brace, as
+/// `(start, end)` into `part.clean`. A function-pointer parameter's own parentheses nest inside it.
+pub fn signature_span(part: &View) -> Option<(usize, usize)> {
+    let head = &part.clean[..part.opening];
+    let close = head.iter().rposition(|&c| c == ')')?;
+    let mut depth = 0usize;
+    for at in (0..=close).rev() {
+        match head[at] {
+            ')' => depth += 1,
+            '(' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((at + 1, close));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 fn integer_declared(part: &View, name: &[char], top: usize) -> bool {
@@ -190,8 +213,17 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let code = if asks_asm { asm_code(asm) } else { vec![] };
     let template_re = re(r"\{(\w+)(?::(strip))?\}");
     let (mut found, mut taken): (Vec<Edit>, Vec<(usize, usize)>) = (vec![], vec![]);
+    let parameters = signature_span(&part);
     for (pattern, site) in &compiled {
-        for hit in finditer(pattern, &part.clean, part.opening, part.end) {
+        let (from, to) = if site.in_signature {
+            match parameters {
+                Some(span) => span,
+                None => continue,
+            }
+        } else {
+            (part.opening, part.end)
+        };
+        for hit in finditer(pattern, &part.clean, from, to) {
             let start = hit[0].unwrap();
             if taken.iter().any(|&(a, b)| a <= start && start < b) {
                 continue;
@@ -296,6 +328,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                 let f = items(site);
                 SiteSpec {
                     pattern: text(f[0]).iter().collect(),
+                    in_signature: false,
                     guards: items(f[1])
                         .into_iter()
                         .map(|g| {
