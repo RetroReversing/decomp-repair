@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "float_int_narrow_cast",
+  "description": "m2c's `(s32)` on a float converted to an integer, `v = (s32) f / 64;`, written as the narrow cast the source had, `(s16) f / 64` (`(s8)` for a byte), where the target truncates the converted value at once: `mfc1 r, $fN` then `sll s, r, 0x10; sra t, s, 0x10` (0x18 for a byte). m2c drops that truncation into the destination's type, so the arithmetic in between is done on the wide value. Only where the target's assembly has that sequence. One N64 race-car sound/effect selector (IDO 5.3 -g3 -O1 -mips1): 825 -> 0.",
+  "families": [
+    "float_int_narrow_cast",
+    "float_int_narrow_cast_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>=[ \\t]*)\\([ \\t]*(?:s32|int|signed int|long)[ \\t]*\\)(?=[^;\\n]+;)",
+      "where": [
+        {
+          "asm_matches": "^mfc1 (?P<r>\\$\\w+), \\$f\\w+\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sll (?P<s>\\$\\w+), (?P=r), (?:0x10|16)\\nsra \\$\\w+, (?P=s), (?:0x10|16)$"
+        }
+      ],
+      "replace": "{pre}(s16)"
+    },
+    {
+      "match": "(?P<pre>=[ \\t]*)\\([ \\t]*(?:s32|int|signed int|long)[ \\t]*\\)(?=[^;\\n]+;)",
+      "where": [
+        {
+          "asm_matches": "^mfc1 (?P<r>\\$\\w+), \\$f\\w+\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sll (?P<s>\\$\\w+), (?P=r), (?:0x18|24)\\nsra \\$\\w+, (?P=s), (?:0x18|24)$"
+        }
+      ],
+      "replace": "{pre}(s8)"
+    }
+  ],
+  "children": {
+    "all": "float_int_narrow_cast",
+    "each": {
+      "family": "float_int_narrow_cast_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
