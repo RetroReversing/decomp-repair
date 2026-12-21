@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "comparison_index_narrow_local",
+  "description": "An `s32 v;` that takes a comparison (`v = x == K;`) and then picks a table entry, where the target computes the comparison in one register and moves it to another (`xori $v0; sltiu $v0, $v0, 1; addu $a0, $v0, $zero`) and ours sets the variable directly (`sltiu $a0, $v0, 1`): the local is narrow. GCC computes the comparison as a word, and the copy into a narrow variable is a move between modes that cse and combine leave alone; a later index needs no extension, since the value is known to be 0 or 1. About 15 other forms with a word local (respelled comparison, a temporary, inline helpers) kept the difference. Two N64 constructors that pick a creation function (SN GCC 2.7.2, -G0 -mips3 -O2): 105 -> 0 each; `u8`, `s8`, `u16` and `s16` are the same code.",
+  "families": [
+    "comparison_index_narrow_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int|u32)\\s+(?P<v>@IDENT@)\\s*(?P<init>;|=\\s*0\\s*;)(?=[\\s\\S]*?\\b(?P=v)\\s*=\\s*[^;{}]*?[^=!<>]\\s*(?:==|!=)\\s*[^;{}=]+;)(?=[\\s\\S]*?(?:\\[\\s*(?P=v)\\s*\\]|\\(\\s*(?P=v)\\s*\\*\\s*(?:2|4|8)\\s*\\)))",
+      "where": [
+        {
+          "asm_matches": "^slti?u? (?P<r>\\$\\w+), [^\\n]*\\n(?:move \\$\\w+, (?P=r)|(?:addu|or) \\$\\w+, (?P=r), \\$zero)$"
+        }
+      ],
+      "replace": "{lead}s16 {v}{init}"
+    }
+  ],
+  "children": {
+    "all": "comparison_index_narrow_local"
+  }
+}

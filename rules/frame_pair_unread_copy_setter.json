@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "frame_pair_unread_copy_setter",
+  "description": "m2c drops the copy of a stepped position to a halfword pair in the frame when only x is tested afterwards: `t = o->x + o->dx; o->x = t; if (t ...)`. The target still has it: y is loaded beside x and the step (`lhu; lhu; lhu; addu; addu $v1,$a0,$zero`) and both halves go to the frame (`sh ..., 0x10($sp); sh ..., 0x12($sp)`). Written with an inline pair setter for the object and one for the frame copy, the test reads the frame pair's x. The sibling of frame_pair_inline_setter, which needs m2c's sp10/sp12. Plain member stores of a local pair stop at 105; without the frame pair 375. An N64 puzzle game actor (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 24 instructions: 656 -> 0.",
+  "families": [
+    "frame_pair_unread_copy_setter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = M2C_FIELD\\((?P<o>@IDENT@), u16 \\*, (?P<x>0x[0-9A-F]+)\\) \\+ M2C_FIELD\\((?P=o), u16 \\*, (?P<d>0x[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=o), u16 \\*, (?P=x)\\) = (?P=t);(?!\\s*sp)",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, {x}\\((?P<b>\\$\\w+)\\)\\nlhu \\$\\w+, {d}\\((?P=b)\\)\\nlhu (?P<y>\\$\\w+), \\w+\\((?P=b)\\)\\naddu [^\\n]*\\n(?:move|addu) (?P<c>\\$\\w+), (?P=y)(?:, \\$zero)?$"
+        },
+        {
+          "asm_matches": "^sh \\$\\w+, 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    HalfPair framePair;\n{lead}    half_pair_set(&M2C_FIELD({o}, HalfPair *, {x}), M2C_FIELD({o}, HalfPair *, {x}).x + M2C_FIELD({o}, s16 *, {d}), M2C_FIELD({o}, HalfPair *, {x}).y + 0);\n{lead}    half_pair_set(&framePair, M2C_FIELD({o}, HalfPair *, {x}).x, M2C_FIELD({o}, HalfPair *, {x}).y);\n{lead}    {t} = framePair.x;\n{lead}}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bHalfPair\\b",
+    "text": "typedef struct {\n    s16 x;\n    s16 y;\n} HalfPair;\nstatic inline void half_pair_set(HalfPair *pair, s16 x, s16 y) {\n    pair->x = x;\n    pair->y = y;\n}\n"
+  },
+  "children": {
+    "all": "frame_pair_unread_copy_setter"
+  }
+}
