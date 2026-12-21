@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "call_slot_volatile_offset_store",
+  "description": "A byte/half/word store to a global at a constant offset (`*(s8 *)(&G + 0x10) = 0;`) written after a call where the target has `lui $at, %hi(G + K); jal f; sb ..., %lo(G + K)($at)`: the store came first, and it was volatile. The `lui` before the `jal` shows the slot was left empty by GCC 2.x reorg and filled by gas swapping the store's second word in; reorg's backward scan stops at a volatile store (resource_conflicts_p), so the call's last argument move stays above it. Written as a volatile member of a struct cast, which keeps the constant address in the store (a `*(volatile T *)(&G + K)` cast materialises it in a register). A m2c `do { f(...); } while (0);` fence around the call is dropped.",
+  "families": [
+    "call_slot_volatile_offset_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do[ \\t]*\\{[ \\t]*)?(?=\\S)(?![^;\\n]*[ \\t]{2})(?P<f>@IDENT@)[ \\t]*\\((?P<args>[^;{}\\n]*)\\)[ \\t]*;(?:[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?[ \\t]*\\n[ \\t]*\\*[ \\t]*\\([ \\t]*(?P<t>(?:unsigned[ \\t]+|signed[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*&[ \\t]*(?P<g>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9a-fA-F]+|[1-9]\\d*)[ \\t]*\\)[ \\t]*=[ \\t]*(?P<k>-?[ \\t]*(?:0[xX][0-9a-fA-F]+|\\d+)|@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\({g} \\+ {off}\\)\\njal {f}\\ns[bhw] \\$\\w+, %lo\\({g} \\+ {off}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}((struct { {t} pad[{off}]; volatile {t} f; } *)&{g})->f = {k};\n{lead}{f}({args});"
+    }
+  ],
+  "children": {
+    "all": "call_slot_volatile_offset_store"
+  }
+}
