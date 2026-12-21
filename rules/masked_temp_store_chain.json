@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "masked_temp_store_chain",
+  "description": "m2c's spelling of a chained byte assignment, `t1 = E; P1 = t1; t0 = t1 & 0xFF; P2 = t0; P3 = t0;` (or `P1 = E; t1 = E & 0xFF; P2 = t1; t0 = t1 & 0xFF; P3 = t0; P4 = t0;`) written as the one statement it was, `P3 = P2 = P1 = E;` (innermost store first). IDO -O1 keeps a chained assignment's value in saved registers and converts it to the stored type between the stores (`andi $s0, $s1, 0xff`); m2c names those registers as temporaries, and at -O1 each declared temporary also takes a frame slot. The temporaries' declarations stay (a rule cannot tell that nothing else reads them): drop them by hand, each costs a frame slot at -O1 (16 here). An N64 HUD fade (ido-5.3 -g3 -O1 -mips1): the chain 620 -> 60 by hand; the rule's child: 10822 -> 10299 on the m2c draft, 1207 -> 98 on a cleaned draft that still spelled the chain with register temporaries (0 with their declarations dropped), with its 0xFF store and read-back chain on one line 0; the four-store shape is a sprite-copy routine of the same game (repair request 1797892197-e316).",
+  "families": [
+    "masked_temp_store_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}=\\n'\"]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<p1>[^;{}=\\n'\"]*[^;{}=\\n \\t'\"])[ \\t]*=[ \\t]*(?P=t1)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t0>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P=t1)[ \\t]*&[ \\t]*(?:0xFF|0xff|255)[ \\t]*\\)?[ \\t]*;[ \\t]*\\n[ \\t]*(?P<p2>[^;{}=\\n'\"]*[^;{}=\\n \\t'\"])[ \\t]*=[ \\t]*(?P=t0)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<p3>[^;{}=\\n'\"]*[^;{}=\\n \\t'\"])[ \\t]*=[ \\t]*(?P=t0)[ \\t]*;(?![^\\0]*\\b(?:(?P=t1)|(?P=t0))\\b)",
+      "where": [
+        {
+          "asm_matches": "^andi \\$s\\d, \\$s\\d, (?:0xff|0xFF)$"
+        }
+      ],
+      "replace": "{lead}{p3:strip} = {p2:strip} = {p1:strip} = {e:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p1>[^;{}=\\n'\"]*[^;{}=\\n \\t'\"])[ \\t]*=[ \\t]*(?P<e>[^;{}=\\n'\"&]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t1>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P=e)[ \\t]*&[ \\t]*(?:0xFF|0xff|255)[ \\t]*\\)?[ \\t]*;[ \\t]*\\n[ \\t]*(?P<p2>[^;{}=\\n'\"]*[^;{}=\\n \\t'\"])[ \\t]*=[ \\t]*(?P=t1)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t0>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P=t1)[ \\t]*&[ \\t]*(?:0xFF|0xff|255)[ \\t]*\\)?[ \\t]*;[ \\t]*\\n[ \\t]*(?P<p3>[^;{}=\\n'\"]*[^;{}=\\n \\t'\"])[ \\t]*=[ \\t]*(?P=t0)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<p4>[^;{}=\\n'\"]*[^;{}=\\n \\t'\"])[ \\t]*=[ \\t]*(?P=t0)[ \\t]*;(?![^\\0]*\\b(?:(?P=t1)|(?P=t0))\\b)",
+      "where": [
+        {
+          "asm_matches": "^andi \\$s\\d, \\$s\\d, (?:0xff|0xFF)$"
+        }
+      ],
+      "replace": "{lead}{p4:strip} = {p3:strip} = {p2:strip} = {p1:strip} = {e:strip};"
+    }
+  ],
+  "children": {
+    "all": "masked_temp_store_chain"
+  }
+}
