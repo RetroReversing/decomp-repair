@@ -93,6 +93,14 @@ fn value(text: &[char], helpers: &HashMap<Text, (Text, Text)>) -> Text {
     plain(&text)
 }
 
+/// The guard of a narrow unsigned bound: `x > 0` is drafted `x != 0` there, since the two are one branch (`beqz`). Only a
+/// `u8`/`u16` read says so by itself; for any other count the `for` loop would skip a negative one the guard lets in.
+/// Case: an N64 grid row walk (SN GCC 2.7.2 build 0006) whose width is a byte: 130 -> 0 as the `for` loop, where a `> 0`
+/// guard on the same `do` loop stays at 130 (the test is loaded once more in the body unless loop.c rotates it).
+fn unsigned_guard(condition: &[char]) -> Option<(Regex, Vec<Option<usize>>)> {
+    fm(r"(?P<lhs>(?:M2C_FIELD\([^;{}]*,\s*u(?:8|16)\s*\*\s*,[^;{}()]*\)|\*\s*\(\s*u(?:8|16)\s*\*\s*\)[^;{}<>=!&|?]+))\s*!=\s*0", condition)
+}
+
 fn indent(source: &[char], at: usize) -> Text {
     let from = (rfind_char(source, '\n', at) + 1) as usize;
     source[from..].iter().take_while(|&&c| c == ' ' || c == '\t').copied().collect()
@@ -108,7 +116,7 @@ fn loops(source: &[char], name: &[char]) -> Vec<Text> {
         let (gs, ge) = span(&guard, 0);
         let Some(paren) = close_paren(clean, ge - 1) else { continue };
         let condition = slice(clean, ge, paren - 1);
-        let Some((cr, count)) = fm(r"(?P<lhs>[\s\S]+?)\s*>\s*0", condition) else { continue };
+        let Some((cr, count)) = fm(r"(?P<lhs>[\s\S]+?)\s*>\s*0", condition).or_else(|| unsigned_guard(condition)) else { continue };
         let Some(block) = re(r"\s*\{").match_at(slice_from(clean, paren), 0) else { continue };
         let open_at = paren + block[1].unwrap() - 1;
         let Some(shut) = close(clean, open_at, '{', '}') else { continue };
@@ -203,5 +211,36 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => Some("ni".into()),
         },
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn guarded(kind: &str, test: &str) -> String {
+        format!("void f(void *a) {{\n    s32 i;\n\n    i = 0;\n    if (M2C_FIELD(a, {kind} *, 0xF4) {test}) {{\n        do {{\n            g(a, i);\n            i += 1;\n        }} while (i < (s32) M2C_FIELD(a, {kind} *, 0xF4));\n    }}\n}}\n")
+    }
+
+    fn children(source: &str) -> Vec<String> {
+        loops(&cs(source), &cs("f")).into_iter().map(|t| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn an_unsigned_bound_guarded_by_not_zero_is_a_for_loop() {
+        for kind in ["u8", "u16"] {
+            let out = children(&guarded(kind, "!= 0"));
+            assert_eq!(out.len(), 1);
+            assert!(out[0].contains(&format!("for (i = 0; i < (s32) M2C_FIELD(a, {kind} *, 0xF4); i++)")), "{}", out[0]);
+            assert!(!out[0].contains("do {") && !out[0].contains("!= 0"), "{}", out[0]);
+        }
+        assert_eq!(children(&guarded("s32", "> 0")).len(), 1);
+    }
+
+    #[test]
+    fn a_signed_bound_guarded_by_not_zero_is_left_alone() {
+        for kind in ["s8", "s16", "s32", "u32"] {
+            assert!(children(&guarded(kind, "!= 0")).is_empty());
+        }
     }
 }
