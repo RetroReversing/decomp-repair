@@ -94,7 +94,7 @@ fn contains_ident(text: &[char], ident: &str) -> bool {
 /// inside `body` (`source[body_start..body_end]`) into `replacement`.
 /// Returns `None` if an unsafe use (such as `&sym` outside `__base_<sym> = &sym;`,
 /// or pointer arithmetic on `__base_<sym>`) is found.
-fn collect_symbol_edits(
+pub(crate) fn collect_symbol_edits(
     source: &[char],
     body_start: usize,
     body_end: usize,
