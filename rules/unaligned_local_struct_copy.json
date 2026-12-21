@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "unaligned_local_struct_copy",
+  "description": "A local struct variable copied from an unaligned pointer (`Blk sp20; ... sp20 = *(Blk *)src; ... sp20.b[i]`) rewritten as a byte array (`u8 sp20[sizeof(Blk)]; ... *(Blk *)sp20 = *(Blk *)src; ... sp20[i]`). Under IDO 5.3 -O2, a direct local struct variable is 4-byte aligned on the stack so `sp20 = *(Blk *)src` emits an aligned `sw`, whereas an indirect cast `*(Blk *)sp20` into a `u8` array emits `swl`/`swr`. Matched N64 `func_8030A850` (`sumMaskedBits`, aero-fighters-assaul, 55 insns, `ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul`): 300 -> 0.",
+  "families": [
+    "unaligned_local_struct_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "swl"
+      ]
+    },
+    {
+      "asm_has": [
+        "swr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>@IDENT@)[ \\t]+(?P<var>@IDENT@);(?P<mid>[\\s\\S]*?)(?P<lead2>[ \\t]*)(?P=var)[ \\t]*=[ \\t]*\\*\\([ \\t]*(?P=ty)[ \\t]*\\*\\)[ \\t]*(?P<src>[^;{}]+?)[ \\t]*;(?P<after>[\\s\\S]*?)\\b(?P=var)\\.(?P<field>@IDENT@)\\[",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ty",
+            "from": [
+              "var"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}u8 {var}[sizeof({ty})];{mid}{lead2}*({ty} *){var} = *({ty} *){src};{after}{var}["
+    }
+  ],
+  "children": {
+    "all": "unaligned_local_struct_copy"
+  }
+}
