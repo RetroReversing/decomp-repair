@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "sltiu_loop_counter_unsigned",
+  "description": "A counter declared `s32 i;` and compared as `i < K` where the target compares with `sltiu ..., K` (ours: `slti`): the counter is `u32`. m2c's draft has it unsigned; a search or a hand rewrite that retyped it signed leaves this one row, and no declaration order or temporary gives it. Why: GCC picks slti/sltiu from the operand's type (LT or LTU). Skipped when the counter is stepped down or tested against a negative or zero limit.",
+  "families": [
+    "sltiu_loop_counter_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)\\s+(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*?\\b(?P=v)\\s*<\\s*(?P<k>0[xX][0-9a-fA-F]+|[1-9])\\s*[;)])(?![\\s\\S]*\\b(?P=v)\\s*(?:--|-=|>|<=?\\s*(?:0\\s*[;)&|]|-)))",
+      "where": [
+        {
+          "asm_matches": "^sltiu \\$\\w+, \\$\\w+, (?:0x)?{k}$"
+        }
+      ],
+      "replace": "{lead}u32 {v};"
+    }
+  ],
+  "children": {
+    "all": "sltiu_loop_counter_unsigned"
+  }
+}
