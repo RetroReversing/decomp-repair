@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "wide_field_low_word_mask",
+  "description": "A 64-bit field masked to its low word, `p->r & 0xFFFFFFFF` passed to a variadic call (a crash screen's `%8.8LX` register dump), which m2c reads as two word arguments, `(T) (M2C_FIELD(p, s32 *, K) & 0), M2C_FIELD(p, s32 *, K + 4) & ~0`, written back as the one doubleword, `M2C_FIELD(p, u64 *, K) & 0xFFFFFFFF`. GCC 2.7.2 splits the DImode `and` into two word `and`s after cse, so the target keeps 0 and -1 in registers (`addiu $s0, $zero, 0; addiu $s1, $zero, -1` once, then `and $a2, $a2, $s0; and $a3, $a3, $s1` per call); m2c's word form folds both masks away and loses every pair. Taken only where the target has a register-register `and`. Case: an N64 crash screen's thread and register report, 557 instructions (sn-n64-272-0006 -G0 -mips3 -O2), 30878 -> 0 with every pair at once.",
+  "families": [
+    "wide_field_low_word_mask",
+    "wide_field_low_word_mask_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "(?:\\([A-Za-z_][\\w ]*\\*?\\s*\\)\\s*)?\\(\\s*M2C_FIELD\\(\\s*(?P<base>@IDENT@)\\s*,\\s*[us]32\\s*\\*\\s*,\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*&\\s*0\\s*\\)\\s*,\\s*M2C_FIELD\\(\\s*@IDENT@\\s*,\\s*[us]32\\s*\\*\\s*,\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*&\\s*~0\\b",
+      "where": [
+        {
+          "asm_matches": "^and (?P<d>\\$\\w+), (?P=d), \\$\\w+$"
+        }
+      ],
+      "replace": "M2C_FIELD({base}, u64 *, {off}) & 0xFFFFFFFF"
+    }
+  ],
+  "children": {
+    "all": "wide_field_low_word_mask",
+    "each": {
+      "family": "wide_field_low_word_mask_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
