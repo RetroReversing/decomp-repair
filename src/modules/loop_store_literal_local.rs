@@ -12,9 +12,14 @@
 //!
 //! For each global (an identifier with no local declaration) assigned one literal at least twice, or once and compared
 //! (`==`/`!=`) with it, with one of those inside a loop: every such store and comparison names the local instead.
+//!
+//! One more child also names the local at every other store of that literal to a global (or a constant element or member
+//! of one) in the same outermost loop. In a 204-instruction N64 main loop the 1 is stored to three globals: with literals
+//! loop.c merges them with an inner loop's own 1 into one saved register, and the sites only help together (775 as
+//! literals, 115 for the one global, 220 and 425 with one more, 0 with all).
 use super::renderer_loop_shapes::{
-    apply, assigned_at, declaration, declarations_end, fresh, function, identifier, indent_of, innermost_loop, literal,
-    occurrences, skip_ws, statement_end, statement_start, token_end, Function,
+    apply, assigned_at, close, declaration, declarations_end, fresh, function, identifier, indent_of, innermost_loop, literal,
+    loops, occurrences, skip_ws, statement_end, statement_start, token_end, Function, TYPES,
 };
 use super::{cs, RustRepairMeta};
 
@@ -76,6 +81,65 @@ fn volatile_negations(f: &Function, g: &str) -> Vec<(usize, usize, String)> {
     out
 }
 
+/// Whether `name` is a parameter or declared in the body, alone or in a list (`s32 i, name;`).
+fn local_name(f: &Function, name: &str) -> bool {
+    let b = f.clean.as_bytes();
+    let head = f.clean[..f.open].rfind([';', '}']).map_or(0, |p| p + 1);
+    !occurrences(b, head, f.open, name).is_empty()
+        || occurrences(b, f.open, f.end, name).into_iter().any(|at| {
+            let start = statement_start(b, at);
+            let word = token_end(b, start);
+            let next = b.get(skip_ws(b, word)).copied().unwrap_or(b';');
+            // `T name`, `T *name`, `T a, name`: two names in a row, or a `*` after the first, start a declaration
+            start < at && (TYPES.contains(&&f.clean[start..word]) || word > start && (next == b'*' || super::renderer_loop_shapes::is_ident(next)))
+        })
+}
+
+/// Whether the source declares the global as a float or a pointer, where an integer local is another program or a warning.
+fn float_or_pointer(f: &Function, name: &str) -> bool {
+    let b = f.clean.as_bytes();
+    occurrences(b, 0, f.open, name).into_iter().any(|at| {
+        let head = f.clean[..at].trim_end();
+        head.ends_with('*') || ["f32", "f64", "float", "double"].iter().any(|t| head.ends_with(t))
+    })
+}
+
+/// The literals of value `v` stored as whole statements to a global, its constant element or its member inside `b[from..to]`.
+fn other_stores(f: &Function, v: i64, from: usize, to: usize) -> Vec<(usize, usize)> {
+    let b = f.clean.as_bytes();
+    let mut out = vec![];
+    for eq in (from..to).filter(|&i| b[i] == b'=' && b[i + 1] != b'=') {
+        let start = statement_start(b, eq);
+        let root = token_end(b, start);
+        if start < from || !identifier(&f.clean[start..root]) {
+            continue;
+        }
+        let mut at = skip_ws(b, root);
+        loop {
+            if b[at] == b'[' {
+                let Some(end) = close(b, at) else { break };
+                if literal(&f.clean[at + 1..end - 1]).is_none() {
+                    break;
+                }
+                at = skip_ws(b, end);
+            } else if b[at] == b'.' {
+                at = skip_ws(b, token_end(b, skip_ws(b, at + 1)));
+            } else {
+                break;
+            }
+        }
+        let lit = skip_ws(b, eq + 1);
+        let end = token_end(b, lit);
+        let name = &f.clean[start..root];
+        if at == eq && literal(&f.clean[lit..end]) == Some(v) && b.get(skip_ws(b, end)) == Some(&b';')
+            && !local_name(f, name) && !float_or_pointer(f, name)
+        {
+            out.push((lit, end));
+        }
+    }
+    out
+}
+
 /// `(family, child)`: see the module comment.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(f) = function(source, name) else { return vec![] };
@@ -118,6 +182,23 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             edits.push((decl_at, decl_at, format!("{ty} {local} = {lit};\n{indent}")));
             if let Some(child) = apply(&f.text, edits.clone()) {
                 out.push((cs(FAMILY), cs(&child)));
+            }
+            let around = loops(b, f.open, f.end);
+            let outermost = found.iter().filter(|s| s.0 == v).filter_map(|s| {
+                around.iter().filter(|l| l.1 < s.1 && s.1 < l.2).max_by_key(|l| l.2 - l.1)
+            });
+            let mut every = edits.clone();
+            for l in outermost {
+                for (start, end) in other_stores(&f, v, l.1, l.2) {
+                    if !every.iter().any(|e| e.0 == start) {
+                        every.push((start, end, local.clone()));
+                    }
+                }
+            }
+            if every.len() > edits.len() {
+                if let Some(child) = apply(&f.text, every) {
+                    out.push((cs(FAMILY), cs(&child)));
+                }
             }
             let negations = volatile_negations(&f, &g);
             if !negations.is_empty() {
@@ -169,5 +250,27 @@ mod tests {
         assert!(run("void f(void) {\n    s32 i;\n    do {\n        D_lim = 0xF0;\n        i++;\n    } while (i);\n}\n").is_empty());
         // a local is not a global
         assert!(run("void f(void) {\n    s32 x;\n    do {\n        x = 5;\n        if (x == 5) g();\n    } while (h());\n}\n").is_empty());
+    }
+
+    const PHASES: &str = "extern s16 gPhase;\nextern u8 gSlots[];\nextern f32 gScale;\nextern s32 *gNext;\n\nvoid f(void) {\n    s32 i, n;\n\n    gPhase = 0;\n    while (1) {\n        gBusy = 0;\n        if (step()) {\n            gBusy = 1;\n        }\n        while (gLeft) {\n            if (work() != 1) {\n                break;\n            }\n        }\n        if (gBusy == 1) {\n            n = 1;\n        }\n        gPhase = 1;\n        gSlots[0] = 1;\n        gMenu.open = 1;\n        gSlots[n] = 1;\n        gSlots[1] = 2;\n        gScale = 1;\n        gNext = 1;\n        send(1);\n    }\n}\n";
+
+    #[test]
+    fn also_names_the_local_at_the_loops_other_global_stores() {
+        let out = run(PHASES);
+        assert_eq!(out.len(), 2, "{out:#?}");
+        assert!(out[0].contains("gBusy = cap;") && out[0].contains("gPhase = 1;\n        gSlots[0] = 1;"), "{}", out[0]);
+        assert!(out[1].contains("            gBusy = cap;\n") && out[1].contains("if (gBusy == cap) {\n            n = 1;"), "{}", out[1]);
+        assert!(out[1].contains("        gPhase = cap;\n        gSlots[0] = cap;\n        gMenu.open = cap;\n        gSlots[n] = 1;\n        gSlots[1] = 2;\n        gScale = 1;\n        gNext = 1;\n        send(1);\n"), "{}", out[1]);
+        // before the loop, and the inner loop's compare with a call's result
+        assert!(out[1].contains("    gPhase = 0;\n    while (1) {") && out[1].contains("work() != 1"), "{}", out[1]);
+    }
+
+    #[test]
+    fn other_stores_need_a_global_that_qualifies() {
+        // nothing is stored and compared, so there is no local to share
+        assert!(run(&PHASES.replace("gBusy == 1", "gBusy")).is_empty());
+        // no other store: today's child only
+        let alone = PHASES.replace("        gPhase = 1;\n        gSlots[0] = 1;\n        gMenu.open = 1;\n", "");
+        assert_eq!(run(&alone).len(), 1);
     }
 }
