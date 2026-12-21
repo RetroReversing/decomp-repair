@@ -1,16 +1,19 @@
-//! float_indexed_arg_stage: stage an indexed local `f32`/`float` array element passed as a call
-//! argument into a fresh `f32` local, and retype the callee's candidate-owned prototype parameter
-//! from an integer/unknown placeholder (`M2C_UNK`, `M2C_UNK32`, `s32`, `u32`, `int`, `long`) to
-//! `f32` in one combined child.
+//! float_indexed_arg_stage: stage an indexed local `f32`/`float` array (or struct-wrapped float
+//! array) element passed as a call argument into a fresh `f32` local, and retype the callee's
+//! candidate-owned prototype parameter from an integer/unknown placeholder (`M2C_UNK`,
+//! `M2C_UNK32`, `s32`, `u32`, `int`, `long`) to `f32` in one combined child (staging all matching
+//! call sites of the same callee parameter together when there are several).
 //!
 //! On MIPS O32 (e.g. IDO 5.3 `-O2`), a float argument after a leading integer/pointer parameter is
 //! passed in `$a1`–`$a3`, so m2c often gives the callee prototype `M2C_UNK32` or `s32` in that
-//! slot. Passing `(&sp60[0])[idx]` or `sp60[idx]` then emits an unwanted `trunc.w.s` before
-//! `mfc1`. Changing only the prototype to `f32` lets IDO 5.3 fold the load into a direct integer
-//! `lw $aN`, regressing the score and shifting downstream float temporaries. Retyping the
-//! prototype parameter to `f32` and staging the indexed read through a local `f32` together
-//! restores `lwc1 $f0; mfc1 $aN, $f0` and realigns the subsequent float register allocation
-//! (`func_802FA5F0` in Aero Fighters Assault under `ido-5.3 -O2`).
+//! slot. Passing `(&sp60[0])[idx]`, `sp60[idx]`, or `sp44.w[idx]` then emits an unwanted
+//! `trunc.w.s` before `mfc1`. Changing only the prototype to `f32` lets IDO 5.3 fold the load into
+//! a direct integer `lw $aN`, regressing the score and shifting downstream float temporaries.
+//! Retyping the prototype parameter to `f32` and staging the indexed read(s) through a local `f32`
+//! together restores `lwc1 $f0; mfc1 $aN, $f0` and realigns the subsequent float register
+//! allocation (`func_802FA5F0` and `func_802D89F8` in Aero Fighters Assault under `ido-5.3 -O2`).
+use std::collections::BTreeMap;
+
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "float_indexed_arg_stage";
@@ -97,9 +100,75 @@ fn split_top_level(s: &str) -> Vec<(usize, usize)> {
     parts
 }
 
-/// Find local `f32`/`float` array declarations in `body` (`{ ... }`), returning `(names, insert_pos)`.
+/// Find `typedef struct ... { ... f32 field[N]; ... } TypeName;` definitions in `prefix`.
+fn find_struct_float_array_fields(prefix: &str) -> BTreeMap<String, Vec<String>> {
+    let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for at in words(prefix, "typedef") {
+        let after_td = prefix[at + "typedef".len()..].trim_start();
+        let Some(after_st) = after_td.strip_prefix("struct") else {
+            continue;
+        };
+        if after_st
+            .chars()
+            .next()
+            .is_some_and(|c| ident(c))
+        {
+            continue;
+        }
+        let Some(rel_lb) = after_st.find('{') else {
+            continue;
+        };
+        // Ensure no `;` between `struct` and `{` (which would be a forward typedef).
+        if after_st[..rel_lb].contains(';') {
+            continue;
+        }
+        let abs_lb = prefix.len() - after_st.len() + rel_lb;
+        let Some(abs_rb) = close_of(prefix, abs_lb) else {
+            continue;
+        };
+        let after_rb = &prefix[abs_rb + 1..];
+        let Some(semi) = after_rb.find(';') else {
+            continue;
+        };
+        let type_name = after_rb[..semi].trim();
+        if type_name.is_empty() || !type_name.chars().all(ident) {
+            continue;
+        }
+        let struct_body = &prefix[abs_lb + 1..abs_rb];
+        let mut fields = vec![];
+        for member in struct_body.split(';') {
+            let m = member.trim();
+            let rest = if let Some(r) = m.strip_prefix("f32") {
+                r
+            } else if let Some(r) = m.strip_prefix("float") {
+                r
+            } else {
+                continue;
+            };
+            if rest.starts_with(|c: char| c.is_whitespace()) {
+                let decl = rest.trim();
+                if let Some(br) = decl.find('[') {
+                    let fname = decl[..br].trim();
+                    if !fname.is_empty() && fname.chars().all(ident) && decl.ends_with(']') {
+                        fields.push(fname.to_string());
+                    }
+                }
+            }
+        }
+        if !fields.is_empty() {
+            map.insert(type_name.to_string(), fields);
+        }
+    }
+    map
+}
+
+/// Find local `f32`/`float` array (or struct-wrapped float array) declarations in `body`
+/// (`{ ... }`), returning `(indexed_bases, insert_pos)`.
 /// `insert_pos` is the byte offset inside `body` right after the leading declaration block.
-fn find_float_arrays_and_decl_end(body: &str) -> (Vec<String>, usize) {
+fn find_float_arrays_and_decl_end(
+    body: &str,
+    struct_float_fields: &BTreeMap<String, Vec<String>>,
+) -> (Vec<String>, usize) {
     let mut arrays = vec![];
     let mut pos = 1usize; // skip '{'
     let mut last_decl_end = 1usize;
@@ -122,20 +191,33 @@ fn find_float_arrays_and_decl_end(body: &str) -> (Vec<String>, usize) {
             break;
         }
         last_decl_end = pos + line.len();
-        let rest = if let Some(r) = trimmed.strip_prefix("f32") {
-            r
+        let rest_opt = if let Some(r) = trimmed.strip_prefix("f32") {
+            Some(r)
         } else if let Some(r) = trimmed.strip_prefix("float") {
-            r
+            Some(r)
         } else {
-            pos += line.len();
-            continue;
+            None
         };
-        if rest.starts_with(|c: char| c.is_whitespace()) {
-            let decl_no_semi = rest.trim().trim_end_matches(';').trim();
-            if let Some(br) = decl_no_semi.find('[') {
-                let name = decl_no_semi[..br].trim();
-                if !name.is_empty() && name.chars().all(ident) && decl_no_semi.ends_with(']') {
-                    arrays.push(name.to_string());
+        if let Some(rest) = rest_opt {
+            if rest.starts_with(|c: char| c.is_whitespace()) {
+                let decl_no_semi = rest.trim().trim_end_matches(';').trim();
+                if let Some(br) = decl_no_semi.find('[') {
+                    let name = decl_no_semi[..br].trim();
+                    if !name.is_empty() && name.chars().all(ident) && decl_no_semi.ends_with(']') {
+                        arrays.push(name.to_string());
+                    }
+                }
+            }
+        } else if !struct_float_fields.is_empty() {
+            let no_semi = trimmed.trim_end_matches(';').trim();
+            let mut toks = no_semi.split_whitespace();
+            if let (Some(ty), Some(var), None) = (toks.next(), toks.next(), toks.next()) {
+                if var.chars().all(ident) {
+                    if let Some(fields) = struct_float_fields.get(ty) {
+                        for field in fields {
+                            arrays.push(format!("{var}.{field}"));
+                        }
+                    }
                 }
             }
         }
@@ -271,14 +353,32 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
     };
     let Some(end) = close_of(&src, open) else { return vec![] };
     let body = &src[open..=end];
-    let (arrays, decl_end) = find_float_arrays_and_decl_end(body);
+    let prefix = &src[..fn_start];
+    let struct_float_fields = find_struct_float_array_fields(prefix);
+    let (arrays, decl_end) = find_float_arrays_and_decl_end(body, &struct_float_fields);
     if arrays.is_empty() {
         return vec![];
     }
 
-    let prefix = &src[..fn_start];
     let local_name = fresh_local_name(&src);
-    let mut out = vec![];
+    let decl_abs_pos = open + decl_end;
+
+    #[derive(Clone)]
+    struct CallSite {
+        stmt_abs_start: usize,
+        indent: String,
+        arg_abs_start: usize,
+        arg_abs_end: usize,
+        arg_trimmed: String,
+    }
+
+    struct Group {
+        proto_edit: Option<(usize, usize, String)>,
+        sites: Vec<CallSite>,
+    }
+
+    let mut group_order: Vec<(String, usize, usize)> = vec![];
+    let mut groups: BTreeMap<(String, usize, usize), Group> = BTreeMap::new();
 
     // Scan standalone call statements in `body[decl_end..]`: `<indent>callee(args);`
     let mut line_off = decl_end;
@@ -316,26 +416,24 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
                                 let arg_abs_start = abs_lp + 1 + as_ + lead;
                                 let arg_abs_end = arg_abs_start + arg_trimmed.len();
                                 let stmt_abs_start = open + line_off;
-                                let decl_abs_pos = open + decl_end;
-
-                                // Apply edits from highest offset to lowest so earlier offsets stay valid.
-                                let mut child = src.clone();
-                                child.replace_range(arg_abs_start..arg_abs_end, &local_name);
-                                child.insert_str(
+                                let key = (callee.to_string(), argc, arg_idx);
+                                if !groups.contains_key(&key) {
+                                    group_order.push(key.clone());
+                                    groups.insert(
+                                        key.clone(),
+                                        Group {
+                                            proto_edit,
+                                            sites: vec![],
+                                        },
+                                    );
+                                }
+                                groups.get_mut(&key).unwrap().sites.push(CallSite {
                                     stmt_abs_start,
-                                    &format!("{indent}{local_name} = {arg_trimmed};\n"),
-                                );
-                                child.insert_str(
-                                    decl_abs_pos,
-                                    &format!("    f32 {local_name};\n"),
-                                );
-                                if let Some((ps, pe, repl)) = proto_edit {
-                                    child.replace_range(ps..pe, &repl);
-                                }
-                                out.push((FAMILY.to_string(), cs(&child)));
-                                if out.len() >= LIMIT {
-                                    return out;
-                                }
+                                    indent: indent.to_string(),
+                                    arg_abs_start,
+                                    arg_abs_end,
+                                    arg_trimmed: arg_trimmed.to_string(),
+                                });
                             }
                         }
                     }
@@ -343,6 +441,42 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
             }
         }
         line_off += line.len();
+    }
+
+    let apply_sites = |sites: &[&CallSite], proto_edit: &Option<(usize, usize, String)>| -> String {
+        let mut child = src.clone();
+        // Sites are collected in ascending byte order; apply from highest to lowest so earlier
+        // offsets stay valid.
+        for site in sites.iter().rev() {
+            child.replace_range(site.arg_abs_start..site.arg_abs_end, &local_name);
+            child.insert_str(
+                site.stmt_abs_start,
+                &format!("{}{local_name} = {};\n", site.indent, site.arg_trimmed),
+            );
+        }
+        child.insert_str(decl_abs_pos, &format!("    f32 {local_name};\n"));
+        if let Some((ps, pe, repl)) = proto_edit {
+            child.replace_range(*ps..*pe, repl);
+        }
+        child
+    };
+
+    let mut out = vec![];
+    for key in &group_order {
+        let g = &groups[key];
+        if g.sites.len() > 1 {
+            let all_refs: Vec<&CallSite> = g.sites.iter().collect();
+            out.push((FAMILY.to_string(), cs(&apply_sites(&all_refs, &g.proto_edit))));
+            if out.len() >= LIMIT {
+                return out;
+            }
+        }
+        for site in &g.sites {
+            out.push((FAMILY.to_string(), cs(&apply_sites(&[site], &g.proto_edit))));
+            if out.len() >= LIMIT {
+                return out;
+            }
+        }
     }
     out
 }
@@ -407,6 +541,48 @@ void f(void *arg0) {
         assert_eq!(res.len(), 1, "{res:?}");
         assert!(res[0].contains("void callee(void *, s32, f32);"), "{}", res[0]);
         assert!(res[0].contains("    __repair_farg = tbl[D_idx];\n    callee(arg0, 0x18, __repair_farg);"), "{}", res[0]);
+    }
+
+    #[test]
+    fn stages_struct_wrapped_float_array_across_multiple_call_sites() {
+        let src = "\
+typedef struct { f32 w[7]; } Tbl7;
+s32 playMusicTrack(s32, s32, s32);
+extern Tbl7 D_80327978;
+extern Tbl7 D_80327994;
+extern u8 sTuningIndex;
+s32 f(void *arg0) {
+    Tbl7 sp44;
+    Tbl7 sp28;
+    if (*(u8 *)((s8 *)arg0 + 0x28) == 0) {
+        sp44 = D_80327978;
+        playMusicTrack(*(s32 *)((s8 *)arg0 + 0x14) + 0x6B8, 6, sp44.w[sTuningIndex]);
+    } else {
+        sp28 = D_80327994;
+        playMusicTrack(*(s32 *)((s8 *)arg0 + 0x14) + 0x6B8, 0x13, sp28.w[sTuningIndex]);
+    }
+    return 1;
+}
+";
+        let res = run(src, "f");
+        assert_eq!(res.len(), 3, "{res:?}");
+        // First child stages both call sites together with one shared local and retyped prototype.
+        assert!(res[0].contains("s32 playMusicTrack(s32, s32, f32);"), "{}", res[0]);
+        assert!(res[0].contains("    f32 __repair_farg;\n"), "{}", res[0]);
+        assert!(
+            res[0].contains(
+                "        __repair_farg = sp44.w[sTuningIndex];\n        playMusicTrack(*(s32 *)((s8 *)arg0 + 0x14) + 0x6B8, 6, __repair_farg);"
+            ),
+            "{}",
+            res[0]
+        );
+        assert!(
+            res[0].contains(
+                "        __repair_farg = sp28.w[sTuningIndex];\n        playMusicTrack(*(s32 *)((s8 *)arg0 + 0x14) + 0x6B8, 0x13, __repair_farg);"
+            ),
+            "{}",
+            res[0]
+        );
     }
 
     #[test]
