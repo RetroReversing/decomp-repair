@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "one_case_switch_if",
+  "description": "m2c's `switch (e) { case K: ...; break; }` with one case and no default, written as the `if ((e) == K) { ... }` it was. IDO -O1 reloads a local pointer for the case's store after a `switch` and reuses the register that held it for the test after an `if`. switch_if_chain takes two or three cases only. Only a body without braces, labels or `case`. One N64 menu handler (IDO 5.3 -g3 -O1 -mips1): 205 -> 0.",
+  "families": [
+    "one_case_switch_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)switch[ \\t]*\\((?P<e>[^{};\\n]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*case[ \\t]+(?P<k>[^:\\n{};]+):[ \\t]*\\n(?P<body>[^{}:]*?)\\n[ \\t]*break;[ \\t]*\\n[ \\t]*\\}",
+      "replace": "{lead}if (({e:strip}) == {k:strip}) {\n{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "one_case_switch_if"
+  }
+}
