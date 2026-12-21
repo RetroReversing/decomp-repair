@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "ido_stepped_copy_guard_return",
+  "description": "IDO -O1: m2c's second pointer (`t = E; s = t; *t = *t + n; if (*t >= K) { ... }` to the function's end) is one local stepped with `*s += n;` and an early return, `if (*s < K) { return; }`. The label after the return makes ugen reload `s`; each half alone is worse.",
+  "families": [
+    "ido_stepped_copy_guard_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*(?P<s>@IDENT@);(?P<mid>[^{}()=]*?)(?P=ty)[ \\t]*\\*[ \\t]*(?P<t>@IDENT@);(?P<a>[^{}()=]*?[\\s{]*)\\b(?P=t)\\s*=\\s*(?P<src>[^;{}]+);(?P<b>[\\s{}]*)(?P=s)\\s*=\\s*(?P=t)\\s*;(?P<c>[\\s{}]*)\\*\\s*(?P=t)\\s*(?:=\\s*\\(*\\s*\\*\\s*(?P=t)\\s*\\+|\\+=)\\s*(?P<n>\\w+)\\s*\\)*\\s*;(?P<d>[\\s{}]*)if\\s*\\(\\s*(?P<cast>\\((?:u32|s32)\\)\\s*)?\\*\\s*(?P=t)\\s*>=\\s*(?P<k>\\w+)\\s*\\)(?P<e>\\s*\\{)(?=[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?\\}[\\s}]*\\Z)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^sw (?P<p>\\$\\w+), (?P<h>\\w+\\(\\$sp\\))\\nlw (?P<v>\\$\\w+), (?:0x0|0)?\\((?P=p)\\)\\n(?:nop\\n)?addiu (?P<w>\\$\\w+), (?P=v), \\w+\\nsw (?P=w), (?:0x0|0)?\\((?P=p)\\)\\nlw (?P<q>\\$\\w+), (?P=h)\\n(?:nop\\n)?lw (?P<x>\\$\\w+), (?:0x0|0)?\\((?P=q)\\)\\n(?:nop\\n)?sltiu? \\$at, (?P=x), \\w+\\nbnez \\$at, [^\\n]+\\n(?:nop\\n)?lw \\$\\w+, (?P=h)$"
+        }
+      ],
+      "replace": "{ty} *{s};{mid}{a}{s} = {src:strip};{b}{c}*{s} += {n};{d}if ({cast}*{s} < {k}) { return; }{e}"
+    },
+    {
+      "match": "(?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*(?P<t>@IDENT@);(?P<mid>[^{}()=]*?)(?P=ty)[ \\t]*\\*[ \\t]*(?P<s>@IDENT@);(?P<a>[^{}()=]*?[\\s{]*)\\b(?P=t)\\s*=\\s*(?P<src>[^;{}]+);(?P<b>[\\s{}]*)(?P=s)\\s*=\\s*(?P=t)\\s*;(?P<c>[\\s{}]*)\\*\\s*(?P=t)\\s*(?:=\\s*\\(*\\s*\\*\\s*(?P=t)\\s*\\+|\\+=)\\s*(?P<n>\\w+)\\s*\\)*\\s*;(?P<d>[\\s{}]*)if\\s*\\(\\s*(?P<cast>\\((?:u32|s32)\\)\\s*)?\\*\\s*(?P=t)\\s*>=\\s*(?P<k>\\w+)\\s*\\)(?P<e>\\s*\\{)(?=[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?\\}[\\s}]*\\Z)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^sw (?P<p>\\$\\w+), (?P<h>\\w+\\(\\$sp\\))\\nlw (?P<v>\\$\\w+), (?:0x0|0)?\\((?P=p)\\)\\n(?:nop\\n)?addiu (?P<w>\\$\\w+), (?P=v), \\w+\\nsw (?P=w), (?:0x0|0)?\\((?P=p)\\)\\nlw (?P<q>\\$\\w+), (?P=h)\\n(?:nop\\n)?lw (?P<x>\\$\\w+), (?:0x0|0)?\\((?P=q)\\)\\n(?:nop\\n)?sltiu? \\$at, (?P=x), \\w+\\nbnez \\$at, [^\\n]+\\n(?:nop\\n)?lw \\$\\w+, (?P=h)$"
+        }
+      ],
+      "replace": "{ty} *{s};{mid}{a}{s} = {src:strip};{b}{c}*{s} += {n};{d}if ({cast}*{s} < {k}) { return; }{e}"
+    }
+  ],
+  "children": {
+    "all": "ido_stepped_copy_guard_return"
+  }
+}
