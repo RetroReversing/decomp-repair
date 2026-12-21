@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "ido_float_literal_mul_comma_rhs",
+  "description": "Wrap the right-hand float literal of a literal-by-literal product (`1.0f * 255.0f`, `0.0f * 255.0f`) in a comma expression (`1.0f * (0, 255.0f)`, `0.0f * (0, 255.0f)`) so IDO (`ido-7.1` / `ido-7.1-ncc`) keeps `mul.s` instead of constant-folding the product, without reserving a local variable slot. Under `ido-7.1-ncc` (`edgcpfe`), source `mul.s` operand order is preserved too (unlike `(0, 1.0f) * 255.0f`, which IDO still folds). Matched `aero-fighters-assaul/func_8031A4DC` (`initSubObjectBase`, 2725 -> 0 under `ido-7.1-ncc -O2 -mips2`).",
+  "families": [
+    "ido_float_literal_mul_comma_rhs",
+    "ido_float_literal_mul_comma_rhs_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lhs>-?(?:[0-9]+\\.[0-9]*|\\.[0-9]+)[fF])\\s*\\*\\s*(?P<rhs>-?(?:[0-9]+\\.[0-9]*|\\.[0-9]+)[fF])(?![0-9a-zA-Z_.])",
+      "replace": "{lhs} * (0, {rhs})"
+    }
+  ],
+  "children": {
+    "all": "ido_float_literal_mul_comma_rhs",
+    "each": {
+      "family": "ido_float_literal_mul_comma_rhs_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
