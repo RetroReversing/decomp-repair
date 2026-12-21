@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "halfword_scaled_word_read",
+  "description": "A word read at a halfword-scaled index, `*(s32 *)((i * 2) + base)`, where the target reads a halfword there (`sll $r, $i, 1; addu $a, $r, $base; lhu $v, 0($a)`): m2c (or a later rewrite) typed the element a word, so ours loads `lw` and compares or extends the wrong width. It is the table's own `u16` (or `s16` for `lh`) element, as the function's other reads of the same table already say. Case: an N64 button-sequence checker (SN GCC 2.7.2 build 0006, 182 instructions) whose first compare of the input against the sequence was `*(s32 *)` while the second read was `*(u16 *)`: 200 -> 0 with every other edit in place.",
+  "families": [
+    "halfword_scaled_word_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*2[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<b>\\*[ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@)[ \\t]*\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<s>\\$\\w+), \\$\\w+, 1\\naddu (?P<a>\\$\\w+), (?:(?P=s), \\$\\w+|\\$\\w+, (?P=s))\\nlhu \\$\\w+, (?:0x0|0)?\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "*(u16 *)(({i} * 2) + {b})"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*2[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<b>\\*[ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@)[ \\t]*\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<s>\\$\\w+), \\$\\w+, 1\\naddu (?P<a>\\$\\w+), (?:(?P=s), \\$\\w+|\\$\\w+, (?P=s))\\nlh \\$\\w+, (?:0x0|0)?\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "*(s16 *)(({i} * 2) + {b})"
+    }
+  ],
+  "children": {
+    "all": "halfword_scaled_word_read"
+  }
+}
