@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "equality_or_return_switch",
+  "description": "`if (v == A || v == B || v == C) { return X; }` written as the `switch (v)` it came from. IDO -O1 loads a switch's selector once into an argument register ($a1) and compares that; an `||` chain compares a $t temporary.",
+  "families": [
+    "equality_or_return_switch",
+    "equality_or_return_switch_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\(*\\s*(?P<v>@IDENT@)\\s*==\\s*(?P<k1>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k2>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k3>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k4>-?\\w+)\\s*\\)*\\s*\\{\\s*return\\s+(?P<x>[^;{}]+);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^beq \\$[av]\\d, \\$at, "
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}case {k2}:\n{lead}case {k3}:\n{lead}case {k4}:\n{lead}    return {x};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\(*\\s*(?P<v>@IDENT@)\\s*==\\s*(?P<k1>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k2>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k3>-?\\w+)\\s*\\)*\\s*\\{\\s*return\\s+(?P<x>[^;{}]+);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^beq \\$[av]\\d, \\$at, "
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}case {k2}:\n{lead}case {k3}:\n{lead}    return {x};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\(*\\s*(?P<v>@IDENT@)\\s*==\\s*(?P<k1>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k2>-?\\w+)\\s*\\)*\\s*\\{\\s*return\\s+(?P<x>[^;{}]+);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^beq \\$[av]\\d, \\$at, "
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}case {k2}:\n{lead}    return {x};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "equality_or_return_switch",
+    "each": {
+      "family": "equality_or_return_switch_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
