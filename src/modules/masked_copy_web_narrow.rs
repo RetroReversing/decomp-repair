@@ -24,6 +24,10 @@
 //! Same program: every read of the group is masked, cast narrow, or a copy inside the group, and every update is one
 //! whose low bits depend on low bits alone. An argument is dropped only when it is the call's last, no prototype
 //! asks for it, and the target sets its register nowhere between the last label or call and this one.
+//!
+//! A module and not a JSON rule: the locals to retype are the closure of the plain copies, every use of each of them has
+//! to be classified over the whole function, and which arguments go is computed from the target's own calls. A rule's
+//! sites are fixed patterns that share no names, and its gate only says that an instruction occurs somewhere.
 //! Families:
 //! * `masked_copy_web_narrow`: each group unsigned with its full-width masks removed, then signed with the masks kept;
 //!   with several groups, all of them unsigned first.
