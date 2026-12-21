@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "and_comma_default_nested_index",
+  "description": "m2c's `v = D; if ((A) && (v = K, B)) { w = X * m; } else { w = v * m; }` (v unused afterwards) written as the nested if/else it came from, the inner test inverted and the common scale after the join: `if (A) { if (!(B)) v = K; else v = X; } else v = D; w = v * m;`. GCC 2.7.2 then gives v one register shared with the scaled value, reorg filling each branch's delay slot from its target arm (D and K) as the target does (KMC 2.7.2 -O2, a scene-message sender: 15 -> 0).",
+  "families": [
+    "and_comma_default_nested_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<d>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*\\((?P<a>[^;{}]+?)\\)\\s*&&\\s*\\(\\s*(?P=v)\\s*=\\s*(?P<k>[^,;{}()]+?)\\s*,\\s*(?P<b>[^;{}]+?)\\)\\s*\\)\\s*\\{\\s*(?P<w>@IDENT@)\\s*=\\s*(?P<x>[^;{}]+?)\\s*\\*\\s*(?P<m>\\d+)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=w)\\s*=\\s*(?P=v)\\s*\\*\\s*(?P=m)\\s*;\\s*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "w"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({a:strip}) {\n{lead}    if (!({b:strip})) {\n{lead}        {v} = {k:strip};\n{lead}    } else {\n{lead}        {v} = {x:strip};\n{lead}    }\n{lead}} else {\n{lead}    {v} = {d:strip};\n{lead}}\n{lead}{w} = {v} * {m};"
+    }
+  ],
+  "children": {
+    "all": "and_comma_default_nested_index"
+  }
+}
