@@ -14,6 +14,13 @@
 //! Offered for each run of adjacent member stores through one base pointer (`P->F = V;`, `P->F.G = V;`) in which a
 //! later store's value, or the statement right after the run, reads a global declared `extern` in the source or
 //! header: one child per store ahead of that read (up to LIMIT) and one with all of them.
+//!
+//! Each child also comes spelt `*(__typeof__(p->f) *)(void *)&p->f = v;`. The C front end folds `*&p->f`, and
+//! `*(T *)&p->f` with the member's own type, back into the member reference, so for a scalar member of a plain
+//! struct those children compile to the same in-struct store. A 1071-instruction text-strip renderer (SN GCC 2.7.2
+//! `-G0 -mips3 -O2`) wanted vertex members stored ahead of the cursor's write-back (`gVtxCursor++`): `*&v->y` and
+//! `*(s16 *)&v->y` changed nothing (1287), the cast through `void *` kept the order (1287 -> 1187, and 1097 with a
+//! second store).
 use super::integer_repair_support::{view, IDENT};
 use super::pattern_repairs::{finditer, group, re, re_m};
 use super::{cs, RustRepairMeta};
@@ -127,12 +134,22 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     }
     let mut out = vec![];
     for pick in picks {
-        let mut text = source.to_vec();
-        for &t in pick.iter().rev() {
-            text.splice(t..t, cs("*&"));
-        }
-        if !out.iter().any(|(_, o): &(Text, Text)| *o == text) {
-            out.push((cs(FAMILY), text));
+        for typed in [false, true] {
+            let mut text = source.to_vec();
+            for &t in pick.iter().rev() {
+                let Some(s) = stores.iter().find(|s| s.target == t) else { continue };
+                // the member reference: from its start to the `=`
+                let eq = (t..s.end).find(|&k| clean[k] == '=').unwrap_or(t);
+                let member: String = clean[t..eq].iter().collect::<String>().trim_end().to_string();
+                if typed {
+                    text.splice(t..t + member.chars().count(), cs(&format!("*(__typeof__({member}) *)(void *)&{member}")));
+                } else {
+                    text.splice(t..t, cs("*&"));
+                }
+            }
+            if text != source && !out.iter().any(|(_, o): &(Text, Text)| *o == text) {
+                out.push((cs(FAMILY), text));
+            }
         }
     }
     out
@@ -162,16 +179,24 @@ mod tests {
     #[test]
     fn writes_stores_ahead_of_a_global_read_through_their_address() {
         let out = all(SRC, "");
-        assert_eq!(out.len(), 4);
+        assert_eq!(out.len(), 8);
         assert!(out[0].contains("    *&b->owner = o;\n    b->count = n;\n"));
-        assert!(out[1].contains("    b->owner = o;\n    *&b->count = n;\n"));
-        assert!(out[3].contains("    *&b->owner = o;\n    *&b->count = n;\n    *&b->index = i;\n    b->sel = gSel;\n"));
+        assert!(out[1].contains("    *(__typeof__(b->owner) *)(void *)&b->owner = o;\n    b->count = n;\n"));
+        assert!(out[2].contains("    b->owner = o;\n    *&b->count = n;\n"));
+        assert!(out[6].contains("    *&b->owner = o;\n    *&b->count = n;\n    *&b->index = i;\n    b->sel = gSel;\n"));
+        assert!(out[7].contains("    *(__typeof__(b->owner) *)(void *)&b->owner = o;\n    *(__typeof__(b->count) *)(void *)&b->count = n;\n"));
     }
 
     #[test]
     fn reads_globals_declared_in_the_header() {
         let src = "void f(B *b, void *o) {\n    b->owner = o;\n    x = gSel;\n}\n";
-        assert_eq!(all(src, "extern s32 gSel;\n"), vec!["void f(B *b, void *o) {\n    *&b->owner = o;\n    x = gSel;\n}\n".to_string()]);
+        assert_eq!(
+            all(src, "extern s32 gSel;\n"),
+            vec![
+                "void f(B *b, void *o) {\n    *&b->owner = o;\n    x = gSel;\n}\n".to_string(),
+                "void f(B *b, void *o) {\n    *(__typeof__(b->owner) *)(void *)&b->owner = o;\n    x = gSel;\n}\n".to_string()
+            ]
+        );
     }
 
     #[test]
