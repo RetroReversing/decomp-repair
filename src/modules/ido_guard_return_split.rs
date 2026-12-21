@@ -18,6 +18,17 @@
 //! * `ido_guard_return_split_plain`: the guard clauses, `volatile` dropped from the parameters and from
 //!   `(T * volatile *)` casts in the body, and each block-local copy of a parameter (`T *p = argN;` opening a block,
 //!   neither assigned in it) replaced by the parameter; offered as one child, since each part alone is worse.
+//!
+//! Case 2: a 69-instruction N64 text-glyph drawer (IDO 5.3 `-O1 -mips1 -G 0`): `if (c >= 0x20 && c < 0x60) { c =
+//! (s8) c - 0x20; call(...); }` with `u8 c` a parameter, saved best 200 (`lb` where the target reloads with `lbu`).
+//! The search's `(s8)` cast imitated the target's reload after the test; the source had one guard, `if (c < 0x20 ||
+//! c >= 0x60) { return; }`, whose label makes ugen reload `c` unsigned. The cast dropped alone 685 (no reload at
+//! all), the one guard alone 200, two guards with the cast dropped 505 (they reload between the tests too), the one
+//! guard with the cast dropped 0. Families:
+//! * `ido_guard_return_single`: the conjunction's terms negated and joined into one guard, `if (!A || !B) {
+//!   return; }`;
+//! * `ido_guard_return_single_recast`: that guard with every same-width sign cast of a self-assignment dropped
+//!   (`c = (s8) c - K;` for a `u8 c` is `c = c - K;`: the bits the narrow store keeps are the same), as one child.
 
 use super::csource::strip;
 use super::integer_repair_support::view;
@@ -26,7 +37,12 @@ use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "ido_guard_return_split",
-    families: &["ido_guard_return_split", "ido_guard_return_split_plain"],
+    families: &[
+        "ido_guard_return_split",
+        "ido_guard_return_split_plain",
+        "ido_guard_return_single",
+        "ido_guard_return_single_recast",
+    ],
     needs: &["source", "name"],
     order: 88,
     lanes: &["draft", "beam", "local"],
@@ -37,6 +53,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAMILY: &str = "ido_guard_return_split";
 const FAMILY_PLAIN: &str = "ido_guard_return_split_plain";
+const FAMILY_SINGLE: &str = "ido_guard_return_single";
+const FAMILY_RECAST: &str = "ido_guard_return_single_recast";
 
 pub(super) type Text = Vec<char>;
 
@@ -281,6 +299,50 @@ pub(super) fn append_unwrapped_block(source: &[char], at: &LastIf, mut out: Text
     out
 }
 
+/// The one-guard form of the function's last statement, `if (A && B) { BODY }`: `if (!A || !B) { return; } BODY`.
+/// `negate_terms` as in `split`.
+fn single_guard(source: &[char], name: &[char], negate_terms: bool) -> Option<Text> {
+    let at = last_if(source, name)?;
+    let (clean, indent) = (&at.clean, &at.indent);
+    let cond = &source[at.paren_open + 1..at.paren_close];
+    let clean_cond = &clean[at.paren_open + 1..at.paren_close];
+    if clean_cond.contains(&'?') || st(clean_cond).contains("||") && conjuncts(clean_cond).len() == 1 {
+        return None;
+    }
+    let terms = conjuncts(clean_cond);
+    if terms.len() < 2 {
+        return None;
+    }
+    let mut joined: Text = vec![];
+    for (k, &(a, b)) in terms.iter().enumerate() {
+        if strip(&clean_cond[a..b]).is_empty() {
+            return None;
+        }
+        let n = negated(&cond[a..b], !negate_terms);
+        if k > 0 {
+            joined.extend(cs(" || "));
+        }
+        // a negated `a || b` comes back as `a' && b'`: keep it one operand of the `||`
+        if st(&n).contains("&&") && !whole_group(&n) {
+            joined.push('(');
+            joined.extend(n);
+            joined.push(')');
+        } else {
+            joined.extend(n);
+        }
+    }
+    let mut out: Text = source[..at.if_at].to_vec();
+    out.extend(cs("if ("));
+    out.extend(joined);
+    out.extend(cs(") {\n"));
+    out.extend_from_slice(indent);
+    out.extend(cs("    return;\n"));
+    out.extend_from_slice(indent);
+    out.extend(cs("}\n"));
+    let out = append_unwrapped_block(source, &at, out);
+    (out != source).then_some(out)
+}
+
 /// The guard-clause form of the function's last statement, `if (A && B) { BODY }`. `negate_terms`: comparisons
 /// inverted (`a != b`), otherwise each guard is `!(...)`.
 fn split(source: &[char], name: &[char], negate_terms: bool) -> Option<Text> {
@@ -434,6 +496,58 @@ fn plain_casts(source: &[char], name: &[char]) -> Option<Text> {
     Some(out)
 }
 
+/// The declared integer type of `var` in the function (a parameter or a local), as one of the fixed-width names.
+fn declared_int(clean: &[char], part_opening: usize, part_end: usize, var: &str) -> Option<String> {
+    let head_start = clean[..part_opening].iter().rposition(|&c| c == ';' || c == '}').map_or(0, |i| i + 1);
+    let scope = &clean[head_start..part_end.min(clean.len())];
+    let decl = re(&format!(r"\b(?:register\s+)?(s8|u8|s16|u16|s32|u32)\s+{var}\b"));
+    let m = decl.search(scope, 0)?;
+    Some(st(&scope[m[2].unwrap()..m[3].unwrap()]))
+}
+
+fn width(t: &str) -> usize {
+    t.trim_start_matches(['s', 'u']).parse().unwrap_or(0)
+}
+
+/// Every self-assignment `x = (T) x OP E;` whose cast `T` has `x`'s width and the other sign, written without the
+/// cast. With `OP` one of `+ - * & | ^ <<` and nothing in `E` that compares, divides or shifts right, the bits the
+/// store keeps are the same, so the cast only changed how the compiler loads `x` (`lb` for `lbu`).
+fn drop_self_sign_casts(source: &[char], name: &[char]) -> Option<Text> {
+    let part = view(source, name)?;
+    let clean = &part.clean;
+    let assign = re(r"\b([A-Za-z_]\w*)\s*=\s*\(\s*(s8|u8|s16|u16|s32|u32)\s*\)\s*([A-Za-z_]\w*)\s*(<<|[-+*&|^])([^;]*);");
+    let mut cuts: Vec<(usize, usize)> = vec![];
+    let mut at = part.opening;
+    while let Some(m) = assign.search(&clean[..part.end.min(clean.len())], at) {
+        at = m[1].unwrap();
+        let var = st(&clean[m[2].unwrap()..m[3].unwrap()]);
+        let cast = st(&clean[m[4].unwrap()..m[5].unwrap()]);
+        let read = st(&clean[m[6].unwrap()..m[7].unwrap()]);
+        let rest = st(&clean[m[10].unwrap()..m[11].unwrap()]);
+        if var != read || rest.contains(['<', '>', '=', '!', '?', '/', '%']) || rest.contains("&&") || rest.contains("||") {
+            continue;
+        }
+        let Some(ty) = declared_int(clean, part.opening, part.end, &var) else { continue };
+        if width(&ty) != width(&cast) || ty == cast {
+            continue;
+        }
+        // the cast's span: from its `(` to the read of `x`
+        let open = (m[3].unwrap()..m[4].unwrap()).rev().find(|&i| clean[i] == '(')?;
+        cuts.push((open, m[6].unwrap()));
+    }
+    if cuts.is_empty() {
+        return None;
+    }
+    let mut out = vec![];
+    let mut pos = 0;
+    for (a, b) in cuts {
+        out.extend_from_slice(&source[pos..a]);
+        pos = b;
+    }
+    out.extend_from_slice(&source[pos..]);
+    Some(out)
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut out: Vec<(Text, Text)> = vec![];
     let mut push = |family: &str, cand: Text| {
@@ -443,6 +557,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     };
     if view(source, name).is_none() {
         return out;
+    }
+    for negate_terms in [true, false] {
+        let Some(single) = single_guard(source, name, negate_terms) else { continue };
+        push(FAMILY_SINGLE, single.clone());
+        if let Some(recast) = drop_self_sign_casts(&single, name) {
+            push(FAMILY_RECAST, recast);
+        }
     }
     for negate_terms in [true, false] {
         let Some(guarded) = split(source, name, negate_terms) else { continue };
@@ -548,6 +669,52 @@ mod tests {
 
         let addressed = cs("void f(u32 a) { { u32 q = a; observe(&(q)); } }");
         assert!(inline_parameter_copies(&addressed, &cs("f"), &params).is_none());
+    }
+
+    const GLYPH: &str = concat!(
+        "void f(u8 *arg0, u8 arg1, s32 arg2) {\n",
+        "    if (arg1 >= 0x61 && arg1 < 0x7B) {\n",
+        "        arg1 = arg1 - 0x20;\n",
+        "    }\n",
+        "    if (arg1 >= 0x20 && arg1 < 0x60) {\n",
+        "        arg1 = (s8)arg1 - 0x20;\n",
+        "        g(arg2, *(s32 *)arg0, D_800D2CF0[arg1]);\n",
+        "    }\n",
+        "}\n",
+    );
+
+    #[test]
+    fn one_guard_with_the_sign_cast_dropped() {
+        let res = children(GLYPH);
+        let single = res.iter().find(|(f, _)| f == FAMILY_SINGLE).map(|(_, c)| c.clone()).expect("single guard");
+        assert!(single.contains("    if (arg1 < 0x20 || arg1 >= 0x60) {\n        return;\n    }\n    arg1 = (s8)arg1 - 0x20;\n"), "{single}");
+        let recast = res.iter().find(|(f, _)| f == FAMILY_RECAST).map(|(_, c)| c.clone()).expect("recast child");
+        assert!(recast.contains("    if (arg1 < 0x20 || arg1 >= 0x60) {\n        return;\n    }\n    arg1 = arg1 - 0x20;\n    g(arg2"), "{recast}");
+        // the first `if` is not the last statement: untouched
+        assert!(recast.contains("    if (arg1 >= 0x61 && arg1 < 0x7B) {\n        arg1 = arg1 - 0x20;\n    }\n"), "{recast}");
+    }
+
+    #[test]
+    fn sign_cast_kept_when_it_changes_the_value() {
+        // a right shift, a compare, a cast of another width or another variable: all kept
+        for body in [
+            "arg1 = (s8)arg1 >> 1;",
+            "arg1 = (s8)arg1 - 1 > 0;",
+            "arg1 = (s16)arg1 - 1;",
+            "arg1 = (s8)arg2 - 1;",
+            "arg1 = (u8)arg1 - 1;",
+        ] {
+            let src = format!("void f(u8 arg1, u8 arg2) {{\n    {body}\n}}\n");
+            assert!(drop_self_sign_casts(&cs(&src), &cs("f")).is_none(), "{body}");
+        }
+        let src = "void f(s16 x) {\n    x = (u16)x + 4;\n}\n";
+        assert_eq!(st(&drop_self_sign_casts(&cs(src), &cs("f")).unwrap()), "void f(s16 x) {\n    x = x + 4;\n}\n");
+    }
+
+    #[test]
+    fn single_guard_needs_two_terms() {
+        let one = "void f(u8 *p) {\n    if (p[0] == 3) {\n        p[1] = 0;\n    }\n}\n";
+        assert!(children(one).iter().all(|(f, _)| f != FAMILY_SINGLE && f != FAMILY_RECAST));
     }
 
     #[test]
