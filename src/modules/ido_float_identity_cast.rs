@@ -1,12 +1,14 @@
-//! Prevent IDO 7.1 `-O2` from folding a `1.0f` local out of `var * K` by
-//! casting the double literal `1.0` to the local's float type (`var = (f32)1.0;`)
-//! and commuting `K * var` to `var * K` in one step.
+//! Prevent IDO 7.1 `-O2` from folding `1.0f` out of a float multiply by
+//! casting the double literal `1.0` to the float type (`(f32)1.0`) and
+//! commuting `K * one` / `K * 1.0f` to put the `1.0` factor on the left in one step.
 //!
 //! Hypothesis (observed on `ido-7.1 -O2 -mips2` without compiler source):
-//! `one = 1.0f; one * 255.0f` folds the multiply by `1.0f` away, while
-//! `one = 1.0f; 255.0f * one` keeps `mul.s dst, $f0, $f6` with swapped operands.
-//! Writing `one = (f32)1.0;` together with `one * 255.0f` preserves
-//! `lui 0x3f80; mtc1; mul.s dst, $f6, $f0` and closed `func_8029F9FC` (5 -> 0).
+//! `one = 1.0f; one * 255.0f` or `1.0f * k255` folds the multiply by `1.0f` away,
+//! while `255.0f * one` or `k255 * 1.0f` keeps `mul.s dst, $f0, $f6` with swapped
+//! operands. Writing `one = (f32)1.0;` with `one * 255.0f` (closed `func_8029F9FC`,
+//! 5 -> 0) or inline `(f32)1.0 * k255` without adding a local (closed `func_802B1F64`,
+//! 5 -> 0, where adding a local shifted stack spills) preserves
+//! `lui 0x3f80; mtc1; mul.s dst, $f6, $f0`.
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re, span};
 use super::{cs, RustRepairMeta};
@@ -107,10 +109,6 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let body_end = part.end - 1;
     let body = &part.clean[body_start..body_end];
     let inits = find_float_one_inits(&part.clean, body_start, body_end);
-    if inits.is_empty() {
-        return vec![];
-    }
-
     let mut out = Vec::new();
     for init in inits {
         let cast_lit = cs(&format!("({})1.0", init.ty));
@@ -167,6 +165,56 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 cs(FAMILY),
                 edit(source, &[(init.lit_start, init.lit_end, cast_lit)]),
             ));
+            if out.len() == LIMIT {
+                return out;
+            }
+        }
+    }
+
+    // Inline `1.0f` multiplies (without introducing a local, which can shift stack spills):
+    // 1. `X * 1.0f` -> `(f32)1.0 * X` (commute + double-literal cast in one step).
+    // 2. `1.0f * X` -> `(f32)1.0 * X` (prevent IDO 7.1 from folding `1.0f * X`).
+    let inline_ty = if re(r"\bf32\b").search(&part.clean, 0).is_some() {
+        "f32"
+    } else {
+        "float"
+    };
+    let inline_rhs = re(&format!(r"\b({SIMPLE_OPERAND})\s*\*\s*(1\.0+[fF])\b"));
+    for m in finditer(&inline_rhs, body, 0, body.len()) {
+        let (ms, me) = span(&m, 0);
+        let lhs_tok: String = group(body, &m, 1).iter().collect();
+        let prev_non_ws = body[..ms].iter().rev().find(|c| !c.is_whitespace()).copied();
+        let next_non_ws = body[me..].iter().find(|c| !c.is_whitespace()).copied();
+        if matches!(prev_non_ws, Some('*' | '/' | '%' | '.'))
+            || matches!(next_non_ws, Some('*' | '/' | '%'))
+        {
+            continue;
+        }
+        let replacement = cs(&format!("({inline_ty})1.0 * {lhs_tok}"));
+        let cand = edit(source, &[(body_start + ms, body_start + me, replacement)]);
+        if !out.iter().any(|(_, c)| c == &cand) {
+            out.push((cs(FAMILY), cand));
+            if out.len() == LIMIT {
+                return out;
+            }
+        }
+    }
+
+    let inline_lhs = re(&format!(r"\b(1\.0+[fF])\s*\*\s*({SIMPLE_OPERAND})"));
+    for m in finditer(&inline_lhs, body, 0, body.len()) {
+        let (ms, me) = span(&m, 0);
+        let (ls, le) = span(&m, 1);
+        let prev_non_ws = body[..ms].iter().rev().find(|c| !c.is_whitespace()).copied();
+        let next_non_ws = body[me..].iter().find(|c| !c.is_whitespace()).copied();
+        if matches!(prev_non_ws, Some('*' | '/' | '%' | '.' | ')'))
+            || matches!(next_non_ws, Some('*' | '/' | '%'))
+        {
+            continue;
+        }
+        let replacement = cs(&format!("({inline_ty})1.0"));
+        let cand = edit(source, &[(body_start + ls, body_start + le, replacement)]);
+        if !out.iter().any(|(_, c)| c == &cand) {
+            out.push((cs(FAMILY), cand));
             if out.len() == LIMIT {
                 return out;
             }
@@ -256,5 +304,57 @@ void f(f32 *dst, f32 **out) {
 ";
         assert!(variants(&cs(reassigned), &cs("f")).is_empty());
         assert!(variants(&cs(addr_taken), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn casts_and_commutes_inline_rhs_one_literal() {
+        let before = "\
+void func_802B1F64(u8 *arg0) {
+    s32 temp_ft2;
+    f32 k255;
+
+    k255 = 255.0f;
+    temp_ft2 = (s32)(k255 * 1.0f);
+    *(s16 *)(arg0 + 0x4CE) = (s16)temp_ft2;
+}
+";
+        let expected = "\
+void func_802B1F64(u8 *arg0) {
+    s32 temp_ft2;
+    f32 k255;
+
+    k255 = 255.0f;
+    temp_ft2 = (s32)((f32)1.0 * k255);
+    *(s16 *)(arg0 + 0x4CE) = (s16)temp_ft2;
+}
+";
+        let out = variants(&cs(before), &cs("func_802B1F64"));
+        assert!(out.contains(&(cs(FAMILY), cs(expected))), "{out:?}");
+    }
+
+    #[test]
+    fn casts_inline_lhs_one_literal() {
+        let before = "\
+void f(float *dst, float k) {
+    *dst = 1.0f * k;
+}
+";
+        let expected = "\
+void f(float *dst, float k) {
+    *dst = (float)1.0 * k;
+}
+";
+        let out = variants(&cs(before), &cs("f"));
+        assert!(out.contains(&(cs(FAMILY), cs(expected))), "{out:?}");
+    }
+
+    #[test]
+    fn ignores_non_one_float_literal_suffix() {
+        let before = "\
+void f(float *dst, float k) {
+    *dst = 21.0f * k;
+}
+";
+        assert!(variants(&cs(before), &cs("f")).is_empty());
     }
 }
