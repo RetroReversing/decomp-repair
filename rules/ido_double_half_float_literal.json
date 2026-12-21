@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "ido_double_half_float_literal",
+  "description": "In IDO -O2 double-precision half-shifted rounding (`dn = expr + 0.5; if (dn >= 0.0) { n = (s32)(dn + 0.5); } else { n = (s32)(dn + -0.5); } out = (f64)n - 0.5;`), writing `0.5` everywhere lets IDO uopt CSE all four constants into one register, whereas writing the outer constants as float literals (`0.5f`) and normalizing `+ -0.5` to `- 0.5` keeps the outer `0.5` in its register while re-materializing `lui 0x3fe0; mtc1; mtc1 $zero` inside both rounding arms. Case: N64 libultra `cosf` (`func_8022AC20`, 98 insns, ido-7.1/5.3 -O2 -mips2): 1010 -> 145 in one step (0 after polynomial addend order and widening `f64` local).",
+  "families": [
+    "ido_double_half_float_literal"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "sub.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dn>@IDENT@)\\s*=\\s*(?P<pre>[^;{}]+?)\\s*\\+\\s*0\\.5\\s*;(?P<ws1>\\s*)if\\s*\\(\\s*(?P=dn)\\s*>=\\s*0\\.0\\s*\\)(?P<ws2>\\s*)\\{(?P<ws3>\\s*)(?P<n>@IDENT@)\\s*=\\s*(?P<cast1>\\([^)]+\\))\\s*\\(\\s*(?P=dn)\\s*\\+\\s*0\\.5\\s*\\)\\s*;(?P<ws4>\\s*)\\}(?P<ws5>\\s*)else(?P<ws6>\\s*)\\{(?P<ws7>\\s*)(?P=n)\\s*=\\s*(?P<cast2>\\([^)]+\\))\\s*\\(\\s*(?P=dn)\\s*(?:\\+\\s*-|-)\\s*0\\.5\\s*\\)\\s*;(?P<ws8>\\s*)\\}(?P<ws9>\\s*)(?P<out>@IDENT@)\\s*=\\s*(?P<post>[^;{}]+?)\\s*-\\s*0\\.5\\s*;",
+      "replace": "{lead}{dn} = {pre:strip} + 0.5f;{ws1}if ({dn} >= 0.0){ws2}{{ws3}{n} = {cast1} ({dn} + 0.5);{ws4}}{ws5}else{ws6}{{ws7}{n} = {cast2} ({dn} - 0.5);{ws8}}{ws9}{out} = {post:strip} - 0.5f;"
+    }
+  ],
+  "children": {
+    "all": "ido_double_half_float_literal"
+  }
+}
