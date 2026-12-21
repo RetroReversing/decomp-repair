@@ -1,6 +1,6 @@
 //! masked_constant_live_source.py: a masked constant (`0 & 0xFF`) that the target computes from the live variable it came from.
 //! `variants` returns `None` where Python raises (`int()` of a decimal literal with a leading zero) or a literal passes 128 bits.
-use super::integer_repair_support::{edit, view, IDENT, NUMBER};
+use super::integer_repair_support::{dominates, edit, view, written_in, IDENT, NUMBER};
 use super::pattern_repairs::{finditer, group, re, re_m, span};
 use super::wave3_m_util::int0;
 use super::{cs, escape};
@@ -41,12 +41,32 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Tex
             continue;
         }
         let k = value(k_text)?;
+        // A variable holds `k` at the site only when its last assignment before it is `n = k;`, that assignment runs on
+        // every path to the site, and nothing writes `n` after it. #2ca9: `var_v0 = 1 & 0xFF;` became
+        // `var_v0 = var_s3 & 0xFF;` from a `var_s3 = 1;` in another branch, where `var_s3` is 0: a different program.
+        let site = hit[0].unwrap();
+        let assigned: Vec<(Text, (usize, usize), Option<u128>)> = finditer(&assigned_re, body, part.opening, site)
+            .iter()
+            .map(|a| (group(body, a, 1).to_vec(), span(a, 0), value(group(body, a, 2))))
+            .collect();
+        if assigned.iter().any(|(n, _, v)| n != lhs && v.is_none()) {
+            return None;
+        }
         let mut sources: Vec<Text> = vec![];
-        for a in finditer(&assigned_re, body, part.opening, hit[0].unwrap()) {
-            let n = group(body, &a, 1);
-            if n != lhs && value(group(body, &a, 2))? == k && !sources.iter().any(|s| s == n) {
-                sources.push(n.to_vec());
+        for (n, _, _) in &assigned {
+            if *n == lhs || sources.contains(n) {
+                continue;
             }
+            let Some((_, (a_start, a_end), v)) = assigned.iter().rev().find(|(m, _, _)| m == n) else { continue };
+            let name_start = a_start + body[*a_start..].iter().position(|c| !c.is_whitespace()).unwrap_or(0);
+            if *v != Some(k)
+                || !dominates(body, name_start, *a_end, site)
+                || written_in(body, n, *a_end, part.end)
+                || super::integer_repair_support::address_taken(&body[part.opening..part.end], n)
+            {
+                continue;
+            }
+            sources.push(n.clone());
         }
         let rest = &body[hit[1].unwrap()..part.end.min(body.len())];
         let m_s: String = m_text.iter().collect();
@@ -82,5 +102,34 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".into(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &cs("")).unwrap().into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_constant_comes_from_a_variable_that_holds_it_there() {
+        let got = run("void f(void) {\n    s32 x;\n    s32 flag;\n    flag = 1;\n    g();\n    if (a) {\n        x = 1 & 0xFF;\n    }\n}\n");
+        assert_eq!(got, ["void f(void) {\n    s32 x;\n    s32 flag;\n    flag = 1;\n    g();\n    if (a) {\n        x = flag & 0xFF;\n    }\n}\n"]);
+    }
+
+    #[test]
+    fn never_from_a_variable_that_may_hold_something_else() {
+        // #2ca9: `var_s3 = 1;` sat in another branch; where the mask is, `var_s3` is 0
+        let other_branch = "void f(void) {\n    s32 x;\n    s32 s3;\n    s3 = 0;\n    if (a) {\n        s3 = 1;\n        x = s3 & 0xFF;\n    } else {\n        x = 1 & 0xFF;\n    }\n}\n";
+        assert!(run(other_branch).is_empty(), "{:?}", run(other_branch));
+        // set to it under an `if`, written again later, or its address taken
+        assert!(run("void f(void) {\n    s32 x;\n    s32 s3;\n    if (a) {\n        s3 = 1;\n    }\n    x = 1 & 0xFF;\n}\n").is_empty());
+        assert!(run("void f(void) {\n    s32 x;\n    s32 s3;\n    s3 = 1;\n    while (a) {\n        x = 1 & 0xFF;\n        s3 = 2;\n    }\n}\n").is_empty());
+        assert!(run("void f(void) {\n    s32 x;\n    s32 s3;\n    s3 = 1;\n    h(&s3);\n    x = 1 & 0xFF;\n}\n").is_empty());
+        // a `case` that enters between them (one of a `switch` opened after the assignment cannot)
+        assert!(run("void f(void) {\n    s32 x;\n    s32 s3;\n    switch (a) {\n    case 0:\n        s3 = 1;\n    case 1:\n        x = 1 & 0xFF;\n    }\n}\n").is_empty());
+        assert_eq!(run("void f(void) {\n    s32 x;\n    s32 s3;\n    s3 = 1;\n    switch (a) {\n    case 1:\n        x = 1 & 0xFF;\n    }\n}\n").len(), 1);
     }
 }

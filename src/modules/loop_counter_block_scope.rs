@@ -145,8 +145,28 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             continue;
         }
         let later = slice(clean, end, hi);
+        // Where the scope ends: just after the loop, or, when the loop's last value is read after it (a search loop
+        // and its `if (i == 16)`), at the end of the block around the loop, so long as nothing after that block reads
+        // what the loop left and no `case` label enters between (#9097: a save-file scan of an N64 game, the third of
+        // three loops sharing `i`, 100 -> 0 with its own counter scoped that way).
+        let mut stop = end;
         if re(&format!(r"\b{v}\b")).search(later, 0).is_some() && !assigned_first(later, &var)? {
-            continue;
+            let Some(opening) = enclosing_block(clean, start as isize, lo as isize - 1) else { continue };
+            // Only a block inside the body: at the body's own level the scope would be the rest of the function.
+            if opening < lo as isize {
+                continue;
+            }
+            let Some(close) = c_close(clean, opening, &['{'], &['}']) else { continue };
+            let close = close.max(0) as usize;
+            if close <= end || close > hi {
+                continue;
+            }
+            let after = slice(clean, (close + 1).min(hi), hi);
+            let entered = re(r"\bcase\b[^:;{}]*:|\bdefault\s*:").search(slice(clean, end, close), 0).is_some();
+            if entered || (close < hi && re(&format!(r"\b{v}\b")).search(after, 0).is_some() && !assigned_first(after, &var)?) {
+                continue;
+            }
+            stop = start + rstrip(slice(clean, start, close)).len();
         }
         let mut blocked = false;
         for &(s, b, e) in &all_loops {
@@ -173,7 +193,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         }
         let indent: Text = lead.iter().copied().take_while(|&c| c == ' ' || c == '\t').collect();
         let word = re(&format!(r"\b{v}\b"));
-        let lp = sub(&word, &fresh, slice(source, start, end), 0);
+        let lp = sub(&word, &fresh, slice(source, start, stop), 0);
         let mut loop_text: Text = vec![];
         for c in lp {
             loop_text.push(c);
@@ -194,7 +214,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         wrapped.push('\n');
         wrapped.extend_from_slice(&indent);
         wrapped.push('}');
-        let edits: Vec<Edit> = vec![(start, end, wrapped)];
+        let edits: Vec<Edit> = vec![(start, stop, wrapped)];
         let text = edit(source, &edits);
         if text != source && out.iter().all(|(_, t)| text != *t) {
             out.push((FAMILY.to_string(), text));
@@ -219,5 +239,33 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".to_string(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).unwrap().into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    const SEARCH: &str = "s32 f(void) {\n    s32 i;\n\n    for (i = 0; i < 16; i++) {\n        a[i] = 0;\n    }\n    for (k = 0; k < 9; k++) {\n        for (i = 0; i < 16; i++) {\n            if (a[i] == k) {\n                break;\n            }\n        }\n        if (i == 16) {\n            break;\n        }\n    }\n    return 0;\n}\n";
+
+    #[test]
+    fn a_search_loop_read_after_it_is_scoped_to_the_end_of_its_block() {
+        let want = "s32 f(void) {\n    s32 i;\n\n    for (i = 0; i < 16; i++) {\n        a[i] = 0;\n    }\n    for (k = 0; k < 9; k++) {\n        {\n            s32 i_1;\n            for (i_1 = 0; i_1 < 16; i_1++) {\n                if (a[i_1] == k) {\n                    break;\n                }\n            }\n            if (i_1 == 16) {\n                break;\n            }\n        }\n    }\n    return 0;\n}\n";
+        let got = run(SEARCH);
+        assert!(got.iter().any(|t| t == want), "{got:#?}");
+    }
+
+    #[test]
+    fn a_counter_read_after_the_block_or_entered_by_a_case_keeps_its_name() {
+        // read after the outer loop: the block would end before that read
+        let after = SEARCH.replace("    return 0;", "    return i;");
+        assert!(run(&after).iter().all(|t| !t.contains("if (i_1 == 16)")), "{:#?}", run(&after));
+        // a `case` between the loop and the read enters with another value
+        let entered = "s32 f(s32 c) {\n    s32 i;\n\n    for (i = 0; i < 4; i++) {\n        a[i] = 0;\n    }\n    switch (c) {\n    case 0:\n        for (i = 0; i < 16; i++) {\n            g(i);\n        }\n    case 1:\n        h(i);\n    }\n    return 0;\n}\n";
+        assert!(run(entered).iter().all(|t| !t.contains("h(i_1)")), "{:#?}", run(entered));
     }
 }

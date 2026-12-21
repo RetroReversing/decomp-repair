@@ -144,6 +144,72 @@ fn scalar_types(source: &[char], clean: &[char], sp: (usize, usize)) -> Vec<Fam>
     result
 }
 
+/// A narrow extern scalar (`s8`/`u8`/`s16`/`u16`, any name) whose function reads it only in ways its signedness can't
+/// change, as the other signedness at the same width: `G & K` with `K` below the sign bit, `G == 0` / `G != 0`, and
+/// whole-statement writes (`G = e;`, `G += e;`, `G++;`), which store the same bits either way. The type still changes
+/// what GCC builds: #db31, an N64 scene loop (SN GCC 2.7.2 `-O2`) whose `while (!(F & 7) || (F & 8) || ...)` exit test
+/// is 19 RTL insns for a `u16` F, copied before the loop by jump.c's `duplicate_loop_exit_test` (limit 20), and 22 for
+/// an `s16` F, left for loop.c to hoist all eight invariants as the target did (5468 -> 0). A global read any other way
+/// (compared, shifted, widened) is left alone: there the flip would change the program.
+fn signedness_flips(source: &[char], clean: &[char], sp: (usize, usize)) -> Vec<Fam> {
+    let head = &clean[..sp.0];
+    let body = &clean[sp.0..sp.1];
+    let pat = re_m(r"^[ \t]*extern\s+(?:volatile\s+)?(s8|u8|s16|u16)\s+([A-Za-z_]\w*)\s*;");
+    let mask = re(r"\s*&(?![&=])\s*(0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*(?![\w.])\s*(?=[)&|;,?:!=<>])");
+    let zero = re(r"\s*[!=]=\s*0[uUlL]*(?![\w.])\s*(?=[)&|;,?:])");
+    let write = re(r"\s*(?:[-+&|^]?=(?!=)|\+\+\s*;|--\s*;)");
+    let mut out = vec![];
+    for d in finditer(&pat, head, 0, head.len()) {
+        let ty = st(group(head, &d, 1));
+        let name = group(head, &d, 2).to_vec();
+        let limit: u128 = if ty.ends_with('8') { 0x7F } else { 0x7FFF };
+        let hits = finditer(&re(&format!(r"\b{}\b", esc(&name))), body, 0, body.len());
+        if hits.is_empty() {
+            continue;
+        }
+        let safe = hits.iter().all(|h| {
+            let (at, end) = (h[0].unwrap(), h[1].unwrap());
+            let before: String = body[..at].iter().collect::<String>().trim_end().to_string();
+            let statement = before.is_empty() || before.ends_with([';', '{', '}']);
+            if (before.ends_with("++") || before.ends_with("--")) && {
+                let b = before[..before.len() - 2].trim_end();
+                b.is_empty() || b.ends_with([';', '{', '}'])
+            } {
+                return re(r"\s*;").match_at(body, end).is_some();
+            }
+            if statement && write.match_at(body, end).is_some() {
+                return true;
+            }
+            let last = before.chars().last();
+            let assigned = last == Some('=') && !before[..before.len() - 1].ends_with(['=', '!', '<', '>']);
+            let operand = matches!(last, Some('(') | Some(',') | Some('?') | Some(':') | Some('!') | Some(';') | Some('{') | Some('}'))
+                || before.ends_with("&&")
+                || before.ends_with("||")
+                || assigned;
+            if !operand || before.ends_with("->") || before.ends_with('.') {
+                return false;
+            }
+            if let Some(m) = mask.match_at(body, end) {
+                let k = st(group(body, &m, 1));
+                let value = if let Some(hex) = k.strip_prefix("0x").or_else(|| k.strip_prefix("0X")) {
+                    u128::from_str_radix(hex, 16).ok()
+                } else {
+                    k.parse::<u128>().ok()
+                };
+                return value.is_some_and(|v| v <= limit);
+            }
+            zero.match_at(body, end).is_some()
+        });
+        if !safe {
+            continue;
+        }
+        let flipped = if let Some(rest) = ty.strip_prefix('u') { format!("s{rest}") } else { format!("u{}", &ty[1..]) };
+        let (a, b) = span(&d, 1);
+        out.push(("global_scalar_type", edit(source, &[(a, b, cs(&flipped))])));
+    }
+    out
+}
+
 fn read_widths(source: &[char], clean: &[char], sp: (usize, usize)) -> Vec<Fam> {
     let head = &clean[..sp.0];
     let body = &clean[sp.0..sp.1];
@@ -264,7 +330,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)> {
     }
     tables.extend(extra);
     let single = first_element(source, &clean, sp);
-    let mut out = single.clone();
+    // The flips that can't change a value go first: the cap below cut them behind the other families' children.
+    let mut out = signedness_flips(source, &clean, sp);
+    out.extend(single.iter().cloned());
     for v in first_element_reads(source, &clean, sp) {
         if !single.contains(&v) {
             out.push(v);
@@ -274,7 +342,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)> {
     out.extend(read_widths(source, &clean, sp));
     out.extend(byte_tables(source, &clean));
     out.extend(tables);
-    out.extend(scalar_types(source, &clean, sp));
+    // A `D_` scalar's same-width flip is one of scalar_types' children too: kept once, where the flips put it.
+    for child in scalar_types(source, &clean, sp) {
+        if !out.contains(&child) {
+            out.push(child);
+        }
+    }
     out.truncate(20);
     out
 }
@@ -285,5 +358,32 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "global_array_repairs.variants" => Some(encode(&variants(&text(a[0]), &text(a[1])))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flips(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).into_iter().filter(|(f, _)| *f == "global_scalar_type").map(|(_, t)| st(&t)).collect()
+    }
+
+    #[test]
+    fn a_narrow_global_read_only_through_a_mask_below_its_sign_bit_flips_first() {
+        let src = "extern u16 gFlags;\nextern s32 D_800400C0;\nvoid f(void) {\n    while (!(gFlags & 7) || (gFlags & 8) || ((gFlags & 1) && p < 0.99f)) {\n        g(D_800400C0);\n    }\n    gFlags = 0;\n    gFlags++;\n}\n";
+        let all = variants(&cs(src), &cs("f"));
+        assert_eq!(all[0].0, "global_scalar_type");
+        assert_eq!(st(&all[0].1), src.replace("extern u16 gFlags;", "extern s16 gFlags;"));
+        let s8 = "extern s8 gB;\nvoid f(void) {\n    if (gB != 0 && (gB & 0x40)) {\n        g();\n    }\n}\n";
+        assert_eq!(flips(s8), [s8.replace("extern s8 gB;", "extern u8 gB;")]);
+    }
+
+    #[test]
+    fn a_narrow_global_read_any_other_way_keeps_its_type() {
+        for read in ["x = gFlags;", "if (gFlags & 0x8000) g();", "if (gFlags > 3) g();", "x = gFlags >> 2;", "x = (gFlags & 7) + gFlags;", "if (gFlags == 2) g();", "x = 1 + gFlags & 7;", "gFlags >>= 1;"] {
+            let src = format!("extern u16 gFlags;\nvoid f(void) {{\n    {read}\n}}\n");
+            assert!(flips(&src).is_empty(), "{read}: {:?}", flips(&src));
+        }
     }
 }

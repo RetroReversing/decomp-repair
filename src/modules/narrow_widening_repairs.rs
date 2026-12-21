@@ -135,6 +135,53 @@ fn widened_with_casts(source: &[char], clean: &[char], opening: usize, end: usiz
     Some(replace(&text, start, stop, "s32"))
 }
 
+/// `s16 v = G;` where `G` is a file-scope `s16` (or `s8`, the same type) and `v` is never written again: the local only
+/// holds the global's value, and an `int` holding it reads the same everywhere (every use of an `s16` is promoted to
+/// `int`, and storing it back truncates to the same halfword). GCC 2.7.2 loads the global for a narrow local that is
+/// only stored back with `lhu`, for an `s32` one with `lh` (#e200: a menu routine of an N64 game saves three `s16`
+/// globals this way and restores them at its end; each widened alone moved 600 to 400, all three to 0).
+fn saved_global_copies(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
+    let body = sl(clean, opening, end);
+    if re(r"\b(?:asm|__asm__|sizeof|typeof|__typeof__|_Generic)\b|(?m:^\s*#)").search(body, 0).is_some() {
+        return vec![];
+    }
+    let copies = re(&format!(r"(?m)^[ \t]*(s16|s8|short|signed\s+char)\s+({IDENT})\s*=\s*({IDENT})\s*;"));
+    let mut out = vec![];
+    for c in finditer(&copies, clean, opening, end) {
+        let start = c[0].unwrap();
+        let prefix = sl(clean, opening, start);
+        // Only the function's own top-level declarations: an inner block's copy may be declared afresh each time round.
+        if count(prefix, '{') - count(prefix, '}') != 1 {
+            continue;
+        }
+        let kind = st(&squeeze(grp(clean, &c, 1).unwrap()));
+        let local = st(grp(clean, &c, 2).unwrap());
+        let global = st(grp(clean, &c, 3).unwrap());
+        // The global's own file-scope declaration, of the same type, before the function; a local or parameter of that
+        // name would be another object.
+        let declared = re(&format!(r"(?m)^[ \t]*(?:extern\s+)?(?:volatile\s+)?({NARROW})\s+{global}\s*;"));
+        let Some(d) = finditer(&declared, clean, 0, opening).pop() else { continue };
+        let signature = sl(clean, clean[..opening].iter().rposition(|&ch| ch == '(').unwrap_or(opening), opening);
+        if st(&squeeze(grp(clean, &d, 1).unwrap())) != kind
+            || re(&format!(r"\b{global}\b")).search(signature, 0).is_some()
+            || re(&format!(r"(?m)^[ \t]*(?!return\b)[A-Za-z_][\w \t*]*\b{global}\s*(?:\[|;|=)")).search(sl(clean, opening + 1, end), 0).is_some()
+        {
+            continue;
+        }
+        // Never written after its declaration, never addressed.
+        let after_decl = c[1].unwrap();
+        let writes = re(&format!(
+            r"(?<![&\w)\]])&\s*{local}\b|(?:\+\+|--)\s*{local}\b|(?<![\w.>]){local}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=|=(?!=))"
+        ));
+        if writes.search(sl(clean, after_decl, end), 0).is_some() {
+            continue;
+        }
+        out.push(span(&c, 1));
+    }
+    out.truncate(8);
+    out
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(sp) = find(source, name) else { return vec![] };
     let clean = blank(source);
@@ -216,6 +263,17 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
         result.push((FAMILY.to_string(), text));
     }
+    let copies = saved_global_copies(&clean, opening, end);
+    for &(start, stop) in &copies {
+        result.push((FAMILY.to_string(), replace(source, start, stop, "s32")));
+    }
+    if copies.len() > 1 {
+        let mut text = source.to_vec();
+        for &(a, b) in copies.iter().rev() {
+            text = replace(&text, a, b, "s32");
+        }
+        result.push((FAMILY.to_string(), text));
+    }
     result
 }
 
@@ -227,5 +285,44 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&v, |(f, t)| tuple(&[super::fmt::s(&f.chars().collect::<Vec<_>>()), super::fmt::s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    const GLOBALS: &str = "extern s16 gA;\nextern s16 gB;\nextern u16 gU;\n";
+
+    #[test]
+    fn a_narrow_copy_that_saves_a_global_of_its_type_is_widened() {
+        let source = format!("{GLOBALS}void f(void) {{\n    s16 a = gA;\n    s16 b = gB;\n\n    gA = 3;\n    g(a + 1);\n    gA = a;\n    gB = b;\n}}\n");
+        let got = run(&source);
+        assert_eq!(got.len(), 3);
+        assert_eq!(got[0], source.replacen("s16 a = gA", "s32 a = gA", 1));
+        assert_eq!(got[1], source.replacen("s16 b = gB", "s32 b = gB", 1));
+        assert_eq!(got[2], source.replacen("s16 a = gA", "s32 a = gA", 1).replacen("s16 b = gB", "s32 b = gB", 1));
+    }
+
+    #[test]
+    fn a_copy_written_again_or_of_another_type_is_kept() {
+        // (a plain `s16 gA;` local or parameter is narrow_widening's older case, widened on its own)
+        let none = |body: &str| assert!(run(&format!("{GLOBALS}void f(void) {{\n{body}}}\n")).iter().all(|t| !t.contains("s32 a")), "{body}");
+        // written again: an `int` would keep the bits an `s16` drops
+        none("    s16 a = gA;\n    a = a + 1;\n    gA = a;\n");
+        none("    s16 a = gA;\n    a++;\n    gA = a;\n");
+        none("    s16 a = gA;\n    a += 2;\n    gA = a;\n");
+        none("    s16 a = gA;\n    h(&a);\n    gA = a;\n");
+        // a global of another type, an undeclared one, one a local shadows, and a copy in an inner block
+        none("    s16 a = gU;\n    gU = a;\n");
+        none("    s16 a = gZ;\n    gZ = a;\n");
+        none("    s16 gA;\n    s16 a = gA;\n    g(a);\n");
+        none("    if (c) {\n        s16 a = gA;\n        gA = a;\n    }\n");
+        // a parameter of that name
+        assert!(run(&format!("{GLOBALS}void f(s16 gA) {{\n    s16 a = gA;\n    g(a);\n}}\n")).iter().all(|t| !t.contains("s32 a")));
     }
 }

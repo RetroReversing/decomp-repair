@@ -486,3 +486,59 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         _ => return None,
     })
 }
+
+/// Whether the statement at `clean[start..end]` runs on every path to `at` (a later position in the same function), read
+/// from the text of structured C: the statement begins a statement of its own (after `;`, `{` or `}`, so not the lone
+/// body of an `if`, `else` or loop), no block it sits in closes before `at`, no label lies between them, and no `case`
+/// or `default` of the statement's own block (one of a `switch` opened later is reached only through it). `false`
+/// whenever that is not sure.
+///
+/// Two repairs kept wrong programs for want of it (a racing game of the N64's, SN GCC 2.7.2): one read a local's value
+/// from its write inside an `if` arm at a read after the arm, and one replaced `1 & 0xFF` by a flag assigned 1 in
+/// another branch.
+pub fn dominates(clean: &[char], start: usize, end: usize, at: usize) -> bool {
+    if end > at || at > clean.len() || start > end {
+        return false;
+    }
+    let before = rstrip(&clean[..start]);
+    // A statement of its own, a label (`case 1:`) in front of it included: control reaching the label runs it too.
+    let statement_start = |t: &[char]| matches!(t.last(), Some(';') | Some('{') | Some('}'));
+    if !statement_start(before) {
+        let head = before.iter().rposition(|&c| matches!(c, ';' | '{' | '}')).map_or(0, |p| p + 1);
+        let label = re(&format!(r"\s*(?:case\b[^;{{}}?]*|default\s*|{IDENT}\s*):\s*\Z"));
+        if before.last() != Some(&':') || label.match_at(before, head).is_none() || before[head..].contains(&'?') {
+            return false;
+        }
+    }
+    // The stretch with what nested blocks hold blanked: the statement's own level.
+    let mut depth = 0i64;
+    let mut own: Text = Vec::with_capacity(at - end);
+    for &c in &clean[end..at] {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+        own.push(if depth == 0 { c } else { ' ' });
+    }
+    let between = &clean[end..at];
+    re(r"\b(?:case|default)\b").search(&own, 0).is_none()
+        && re(r"\bgoto\b").search(between, 0).is_none()
+        && re(&format!(r"[;{{}}]\s*(?!default\b){IDENT}\s*:(?!:)")).search(between, 0).is_none()
+}
+
+/// Whether `name` is written in `clean[from..to]`: assigned (`=` or a compound assignment), incremented, decremented or
+/// its address taken.
+pub fn written_in(clean: &[char], name: &[char], from: usize, to: usize) -> bool {
+    let n: String = escape(name).iter().collect();
+    let write = re(&format!(
+        r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)"
+    ));
+    let region = slice(clean, from, to);
+    write.search(region, 0).is_some() || address_taken(region, name)
+}

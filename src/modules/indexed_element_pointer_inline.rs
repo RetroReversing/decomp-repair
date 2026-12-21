@@ -9,10 +9,16 @@
 //! `arg0->slots[var_s0].field` directly lets IDO CSE the address into `$v1` and spill it to
 //! `0x20($sp)` with frame `0x28`.
 //!
+//! Also `p = &T[j][i];` set in each arm of a switch and read there as `*p` (`if (*p < 0x46) { *p += 10; }`), every
+//! arm in one child, each use written with its own arm's element: an N64 menu routine (SN GCC 2.7.2 `-O2`) built the
+//! address `fade + i` then `+ j*3` and kept it across the arm's stores with the pointer, where the target computes the
+//! subscript's own `(j*3 + fade) + i` after them (2660 -> 0).
+//!
 //! Case: `aero-fighters-assaul` `func_80301C74` (59 insns, IDO 7.1 `-O2 -mips2 -G 0`):
 //! `Slot *temp_v1; ... temp_v1 = &arg0->slots[var_s0];` scored 12 (12 stack-offset rows);
 //! inlining `temp_v1` back to `arg0->slots[var_s0].mX` takes it from 12 -> 0 (byte-identical).
 use super::csource::{blank, find};
+use super::integer_repair_support::dominates;
 use super::float_mul_global_array_factor::{occurrences, skip_ws, skip_ws_back};
 use super::pattern_repairs::{finditer, group, re, re_m};
 use super::{cs, RustRepairMeta};
@@ -39,10 +45,24 @@ fn pointer_declaration(masked: &[char], name: &str, from: usize, to: usize) -> O
     Some((m[0].unwrap(), m[1].unwrap()))
 }
 
+/// Whether the occurrence at `u` is the operand of a unary `*` (`*p = 0`, `if (*p)`): a write there is to the element.
+fn dereferenced(masked: &[char], u: usize) -> bool {
+    let before = skip_ws_back(masked, u);
+    before > 0 && masked[before - 1] == '*' && {
+        let operand = skip_ws_back(masked, before - 1);
+        operand == 0 || !(masked[operand - 1].is_alphanumeric() || matches!(masked[operand - 1], '_' | ')' | ']'))
+    }
+}
+
 /// True if `sym` is written to or address-taken anywhere in `masked[from..to]` (excluding `skip`).
 fn is_modified(masked: &[char], sym: &[char], from: usize, to: usize, skip: usize) -> bool {
+    modified(masked, sym, from, to, skip, false)
+}
+
+/// `is_modified`, with `through` the writes through `*sym` not counted.
+fn modified(masked: &[char], sym: &[char], from: usize, to: usize, skip: usize, through: bool) -> bool {
     occurrences(masked, sym, from, to).into_iter().any(|u| {
-        if u == skip {
+        if u == skip || through && dereferenced(masked, u) {
             return false;
         }
         let a = skip_ws(masked, u + sym.len());
@@ -62,6 +82,24 @@ fn is_modified(masked: &[char], sym: &[char], from: usize, to: usize, skip: usiz
     })
 }
 
+/// One `p = &BASE[IDX]...;` line: its span (newline included), where `p` starts, just past its `;`, and the element.
+struct Assignment {
+    start: usize,
+    end: usize,
+    lhs: usize,
+    stmt_end: usize,
+    base: String,
+    element: String,
+    indices: Vec<String>,
+}
+
+/// Whether `id` is a parameter of the function (in `masked[fs..body]`) or a local declared in its body.
+fn local_or_parameter(masked: &[char], id: &str, fs: usize, body: usize, fe: usize) -> bool {
+    let word = re(&format!(r"\b{id}\b"));
+    word.search(&masked[fs..body], 0).is_some()
+        || re_m(&format!(r"^[ \t]*(?:register[ \t]+)?[A-Za-z_][\w \t]*?[ \t*]{id}[ \t]*[;=,\[]")).search(&masked[body..fe], 0).is_some()
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some((fs, fe)) = find(source, name) else {
         return vec![];
@@ -71,100 +109,116 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         return vec![];
     };
 
-    // Match `p = &BASE[IDX];` on its own line.
-    // BASE: identifier or simple member chain `a->b` / `a.b`.
-    // IDX: simple expression without calls or assignments (identifiers, numbers, member accesses, +, -, <<, >>).
+    // `p = &BASE[IDX];` (or `&BASE[I][J]`) on its own line. BASE: an identifier or a member chain `a->b` / `a.b`; each
+    // index a simple expression (identifiers, numbers, members, `+ - << >>`), no call or assignment.
     let assign_rx = re_m(
-        r"^[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*&[ \t]*([A-Za-z_][A-Za-z0-9_]*(?:(?:->|\.)[A-Za-z_][A-Za-z0-9_]*)*)[ \t]*\[([^\[\];=(){},]+)\][ \t]*;[ \t]*\n",
+        r"^[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*&[ \t]*([A-Za-z_][A-Za-z0-9_]*(?:(?:->|\.)[A-Za-z_][A-Za-z0-9_]*)*)[ \t]*((?:\[[^\[\];=(){},]+\][ \t]*)+);[ \t]*\n",
     );
+    let index_rx = re(r"\[([^\[\]]+)\]");
     let ident_rx = re(r"[A-Za-z_][A-Za-z0-9_]*");
 
-    let mut out: Vec<(Vec<char>, Vec<char>)> = Vec::new();
+    let mut by_local: Vec<(String, Vec<Assignment>)> = Vec::new();
     for m in finditer(&assign_rx, &masked, body, fe) {
         let local: String = group(source, &m, 1).iter().collect();
-        let base_expr: String = group(source, &m, 2).iter().collect();
-        let idx_expr: String = group(source, &m, 3).iter().collect::<String>().trim().to_string();
-        if idx_expr.is_empty() || idx_expr.contains("++") || idx_expr.contains("--") {
+        let base: String = group(source, &m, 2).iter().collect();
+        let subscripts = group(source, &m, 3);
+        let mut indices = Vec::new();
+        for im in finditer(&index_rx, subscripts, 0, subscripts.len()) {
+            indices.push(group(subscripts, &im, 1).iter().collect::<String>().trim().to_string());
+        }
+        let element = format!("{base}{}", indices.iter().map(|i| format!("[{i}]")).collect::<String>());
+        let (start, end) = (m[0].unwrap(), m[1].unwrap());
+        let stmt_end = (start..end).rev().find(|&k| masked[k] == ';').map_or(end, |k| k + 1);
+        let assignment = Assignment { start, end, lhs: m[2].unwrap(), stmt_end, base, element, indices };
+        match by_local.iter_mut().find(|(l, _)| *l == local) {
+            Some((_, list)) => list.push(assignment),
+            None => by_local.push((local, vec![assignment])),
+        }
+    }
+
+    let mut out: Vec<(Vec<char>, Vec<char>)> = Vec::new();
+    'local: for (local, assignments) in by_local {
+        if assignments.iter().any(|a| a.indices.iter().any(|i| i.is_empty() || i.contains("++") || i.contains("--"))) {
             continue;
         }
-        let assign_start = m[0].unwrap();
-        let assign_end = m[1].unwrap();
-        let lhs_pos = m[2].unwrap();
-
+        let first = assignments[0].start;
         // Must be a standalone pointer local declared before the assignment.
-        let Some((decl_start, decl_end)) = pointer_declaration(&masked, &local, body, assign_start) else {
+        let Some((decl_start, decl_end)) = pointer_declaration(&masked, &local, body, first) else {
             continue;
         };
-
         let local_chars: Vec<char> = local.chars().collect();
-        // `local` must not be modified or address-taken anywhere else in the function.
-        if is_modified(&masked, &local_chars, body, fe, lhs_pos) {
+        // Assigned nowhere but these lines, its address never taken.
+        let mut from = body;
+        for a in &assignments {
+            if modified(&masked, &local_chars, from, a.start, usize::MAX, true) {
+                continue 'local;
+            }
+            from = a.stmt_end;
+        }
+        if modified(&masked, &local_chars, from, fe, usize::MAX, true) {
             continue;
         }
-
-        // Collect all uses of `local` outside its declaration and assignment.
         let uses: Vec<usize> = occurrences(&masked, &local_chars, body, fe)
             .into_iter()
-            .filter(|&u| !(u >= decl_start && u < decl_end) && !(u >= assign_start && u < assign_end))
+            .filter(|&u| !(u >= decl_start && u < decl_end) && !assignments.iter().any(|a| u >= a.start && u < a.end))
             .collect();
-        if uses.is_empty() {
-            continue;
-        }
-        // Every use must be after the assignment (no use before initialization).
-        if uses.iter().any(|&u| u < assign_end) {
-            continue;
-        }
-        let last_use = *uses.last().unwrap();
-
-        // Root identifier of `base_expr` and all identifiers in `idx_expr` must not be modified
-        // between `assign_end` and `last_use` (and must not equal `local`).
-        let base_root = base_expr
-            .split(|c| c == '-' || c == '.')
-            .next()
-            .unwrap_or("");
-        if base_root.is_empty() || base_root == local {
-            continue;
-        }
-        let base_root_chars: Vec<char> = base_root.chars().collect();
-        if is_modified(&masked, &base_root_chars, assign_end, last_use, usize::MAX) {
-            continue;
-        }
-        let idx_chars: Vec<char> = idx_expr.chars().collect();
-        let mut idx_ok = true;
-        for im in finditer(&ident_rx, &idx_chars, 0, idx_chars.len()) {
-            let id = &idx_chars[im[0].unwrap()..im[1].unwrap()];
-            if id == local_chars.as_slice()
-                || is_modified(&masked, id, assign_end, last_use, usize::MAX)
-            {
-                idx_ok = false;
-                break;
-            }
-        }
-        if !idx_ok {
+        if uses.is_empty() || uses.iter().any(|&u| u < assignments[0].end) {
             continue;
         }
 
-        // Build edits: delete declaration and assignment; rewrite `p->` to `BASE[IDX].` and
-        // any standalone `p` to `(&BASE[IDX])`. Require at least one `p->` use.
-        let elem_expr = format!("{base_expr}[{idx_expr}]");
-        let dot_rep: Vec<char> = format!("{elem_expr}.").chars().collect();
-        let ptr_rep: Vec<char> = format!("(&{elem_expr})").chars().collect();
-
-        let mut edits: Vec<(usize, usize, Vec<char>)> = vec![
-            (decl_start, decl_end, vec![]),
-            (assign_start, assign_end, vec![]),
-        ];
-        let mut arrow_uses = 0usize;
+        let mut edits: Vec<(usize, usize, Vec<char>)> = vec![(decl_start, decl_end, vec![])];
+        for a in &assignments {
+            edits.push((a.start, a.end, vec![]));
+        }
+        let mut element_uses = 0usize;
         for &u in &uses {
+            // The element a use reads is the one the last assignment before it chose, so that assignment must run on every
+            // path to the use (#5e64: `p = &T[j][i];` in each arm of a switch, read in the same arm), and nothing the
+            // element's address is made of may change on the way: indices that are locals or parameters never written
+            // there nor addressed, and a base that is a file-scope array or such a local.
+            let Some(owner) = assignments.iter().rev().find(|a| a.end <= u) else { continue 'local };
+            if !dominates(&masked, owner.lhs, owner.stmt_end, u) {
+                continue 'local;
+            }
+            let root = owner.base.split(['-', '.']).next().unwrap_or("").to_string();
+            if root.is_empty() || root == local {
+                continue 'local;
+            }
+            let root_chars: Vec<char> = root.chars().collect();
+            let array = re_m(&format!(r"^[ \t]*(?:extern[ \t]+)?[A-Za-z_][\w \t]*?[ \t]{root}[ \t]*\[")).search(&masked[..fs], 0).is_some();
+            if !array && (!local_or_parameter(&masked, &root, fs, body, fe) || is_modified(&masked, &root_chars, owner.end, u, usize::MAX)) {
+                continue 'local;
+            }
+            for index in &owner.indices {
+                let chars: Vec<char> = index.chars().collect();
+                for im in finditer(&ident_rx, &chars, 0, chars.len()) {
+                    let id: String = chars[im[0].unwrap()..im[1].unwrap()].iter().collect();
+                    let id_chars: Vec<char> = id.chars().collect();
+                    if id == local
+                        || !local_or_parameter(&masked, &id, fs, body, fe)
+                        || is_modified(&masked, &id_chars, owner.end, u, usize::MAX)
+                        || super::integer_repair_support::address_taken(&masked[body..fe], &id_chars)
+                    {
+                        continue 'local;
+                    }
+                }
+            }
+            // `p->m` is `ELEM.m`, `*p` is `ELEM`, `p[k]` is not rewritten, and `p` alone is `(&ELEM)`.
             let after = skip_ws(&masked, u + local_chars.len());
+            let before = skip_ws_back(&masked, u);
             if after + 1 < masked.len() && masked[after] == '-' && masked[after + 1] == '>' {
-                arrow_uses += 1;
-                edits.push((u, after + 2, dot_rep.clone()));
+                element_uses += 1;
+                edits.push((u, after + 2, format!("{}.", owner.element).chars().collect()));
+            } else if masked.get(after) == Some(&'[') {
+                continue 'local;
+            } else if dereferenced(&masked, u) {
+                element_uses += 1;
+                edits.push((before - 1, u + local_chars.len(), owner.element.chars().collect()));
             } else {
-                edits.push((u, u + local_chars.len(), ptr_rep.clone()));
+                edits.push((u, u + local_chars.len(), format!("(&{})", owner.element).chars().collect()));
             }
         }
-        if arrow_uses == 0 {
+        if element_uses == 0 {
             continue;
         }
 
@@ -277,7 +331,7 @@ void f(Elem *arr, s32 i) {
     }
 
     #[test]
-    fn skips_when_pointer_reassigned() {
+    fn a_pointer_set_twice_is_each_element_where_it_points_there() {
         let src = "\
 typedef struct { s32 x; } Elem;
 void f(Elem *arr, s32 i, s32 j) {
@@ -288,6 +342,60 @@ void f(Elem *arr, s32 i, s32 j) {
     p->x = 2;
 }
 ";
-        assert!(texts(src).is_empty(), "{:?}", texts(src));
+        assert_eq!(texts(src), ["typedef struct { s32 x; } Elem;\nvoid f(Elem *arr, s32 i, s32 j) {\n    arr[i].x = 1;\n    arr[j].x = 2;\n}\n"]);
+    }
+
+    const ARMS: &str = "\
+extern u8 T[][3];
+void f(s32 c, s32 a) {
+    s32 j;
+    s32 i;
+    u8 *p;
+
+    j = g();
+    i = h();
+    switch (c) {
+    case 0:
+        p = &T[j][i];
+        if (*p < 0x46) {
+            *p += 10;
+        } else {
+            *p = 0x50;
+        }
+        break;
+    case 1:
+        p = &T[i][j];
+        *p = 0x80;
+        break;
+    }
+}
+";
+
+    #[test]
+    fn an_element_pointer_set_in_each_arm_is_that_arms_element_at_each_use() {
+        let out = texts(ARMS);
+        assert_eq!(out.len(), 1, "{out:?}");
+        let want = ARMS
+            .replace("    u8 *p;\n", "")
+            .replace("        p = &T[j][i];\n", "")
+            .replace("        p = &T[i][j];\n", "")
+            .replace("if (*p < 0x46) {\n            *p += 10;\n        } else {\n            *p = 0x50;", "if (T[j][i] < 0x46) {\n            T[j][i] += 10;\n        } else {\n            T[j][i] = 0x50;")
+            .replace("*p = 0x80;", "T[i][j] = 0x80;");
+        assert_eq!(out[0], want);
+    }
+
+    #[test]
+    fn an_element_pointer_is_kept_where_its_element_could_differ() {
+        let none = |src: String| assert!(texts(&src).is_empty(), "{src}\n{:?}", texts(&src));
+        // read after the switch: either arm's element, or none
+        none(ARMS.replace("    }\n}\n", "    }\n    k(*p);\n}\n"));
+        // a `case` that falls into another arm's reads
+        none(ARMS.replace("        break;\n    case 1:\n        p = &T[i][j];\n        *p = 0x80;", "    case 1:\n        *p = 0x80;"));
+        // an index changed between, a global index, a subscripted pointer
+        none(ARMS.replace("        if (*p < 0x46) {", "        i++;\n        if (*p < 0x46) {"));
+        none(ARMS.replace("p = &T[j][i];", "p = &T[gJ][i];"));
+        none(ARMS.replace("*p = 0x80;", "p[1] = 0x80;"));
+        // an index whose address is taken
+        none(ARMS.replace("    i = h();\n", "    i = h();\n    m(&i);\n"));
     }
 }

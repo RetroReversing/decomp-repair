@@ -18,7 +18,7 @@
 //!
 //! The slot a lone spill lands in after such a fold (high or low word of its 8-byte slot) is a separate matter; see
 //! docs/learnings in the app repository ("frame-size-only differences").
-use super::integer_repair_support::{address_taken, edit, view, View};
+use super::integer_repair_support::{address_taken, dominates, edit, view, View};
 use super::pattern_repairs::{re, re_m, slice};
 use super::{cs, RustRepairMeta};
 
@@ -200,7 +200,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
 
         // 1/3: the next statement copies `v` somewhere.
         let adjacent = list.get(k + 1).map(|a| a.start);
-        if let Some(s2) = list.iter().skip(k + 1).take(4).find(|a| a.rhs == v) {
+        // Every fold below reads `v`'s value at a later place: only where `v = e;` runs on every path to it. #2ca9: an
+        // m2c sign-bias block's `if (t < 0) { v = t + 7; }` had its arm emptied and `v` read as `t + 7` after it.
+        let reached = |at: usize| dominates(clean, s1.start, s1.end, at);
+        if let Some(s2) = list.iter().skip(k + 1).take(4).find(|a| a.rhs == v && reached(a.start)) {
             if s2.rhs == v && s2.start >= s1.end && s2.lhs != v && is_ident(&s2.lhs) && !s1.rhs.contains(&s2.lhs) && !s1.rhs.contains("++") && between_is_inert(clean, &list, s1, s2, v) {
                 let w = s2.lhs.as_str();
                 let later = tail(s2.end);
@@ -246,7 +249,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 }
                 let call = re(r"[A-Za-z_]\w*\s*\(");
                 let calls = |a: usize, b: usize| call.find_all(slice(clean, a, b)).len();
-                if calls(s1.end, ss) == 0 && calls(ss, h) <= 1 && straight(clean, s1.end, h) {
+                if calls(s1.end, ss) == 0 && calls(ss, h) <= 1 && straight(clean, s1.end, h) && reached(h) {
                     let edits: Vec<Edit> = vec![(s1.start, s1.end, vec![]), (h, h + v.len(), cs(&s1.rhs)), (decl.0, decl.1, vec![])];
                     push(&mut out, source, &edits);
                 }
@@ -256,7 +259,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         // 2: `v = base + CONST;` read at its uses
         if let Some(inline) = address_form(&s1.rhs, &list, v, s1.start) {
             let later: Vec<usize> = reads.iter().copied().filter(|&h| h >= s1.end && h > decl.1).collect();
-            if !later.is_empty() && later.len() == reads.len() {
+            if !later.is_empty() && later.len() == reads.len() && later.iter().all(|&h| reached(h)) {
                 let mut edits: Vec<Edit> = later.iter().map(|&h| (h, h + v.len(), cs(&format!("({inline})")))).collect();
                 edits.push((s1.start, s1.end, vec![]));
                 edits.push((decl.0, decl.1, vec![]));
@@ -925,7 +928,7 @@ fn inline_const_and_addr_locals(source: &[char], name: &[char]) -> Option<Vec<ch
                 .filter(|&h| h < s1.start || h >= s1.end)
                 .collect();
             if reads.is_empty()
-                || reads.iter().any(|&h| h < s1.end || is_mutated_hit(clean, h, v.len()))
+                || reads.iter().any(|&h| h < s1.end || is_mutated_hit(clean, h, v.len()) || !dominates(clean, s1.start, s1.end, h))
             {
                 continue;
             }
@@ -1327,5 +1330,20 @@ mod tests {
     fn leaves_loops_and_branchy_reads_alone() {
         let src = "void f(u8 *arg0) {\n    void *sp2C;\n    void *t;\n    t = arg0 + 8;\n    sp2C = t;\n    if (a) {\n        g(t);\n    }\n}\n";
         assert!(run(src).iter().all(|t| !t.contains("sp2C = arg0 + 8;")), "folded a read inside a branch");
+    }
+
+    #[test]
+    fn never_reads_a_value_written_only_inside_an_arm_after_it() {
+        // #2ca9: m2c's sign-bias block, its `else` lost; the fold emptied the arm and read `t + 7` for every `t`
+        let src = "void f(void) {\n    u32 t;\n    u32 v;\n    t = k();\n    if ((s32) t < 0) {\n        v = t + 7;\n    }\n    g((t - (((s32) v >> 3) * 8)) + 2);\n}\n";
+        assert!(run(src).iter().all(|t| !t.contains("(t + 7)")), "{:?}", run(src));
+        // the relay and the call result alike
+        let relay = "void f(void) {\n    s32 v;\n    s32 w;\n    if (a) {\n        v = b + 1;\n    }\n    w = v;\n    g(w, v);\n}\n";
+        assert!(run(relay).iter().all(|t| t.contains("v = b + 1;")), "{:?}", run(relay));
+        let call = "void f(void) {\n    s32 v;\n    if (a) {\n        v = k();\n    }\n    g(v);\n}\n";
+        assert!(run(call).iter().all(|t| !t.contains("g(k())")), "{:?}", run(call));
+        // in the same block, or with the read in a block it opens, it still folds
+        let straight = "void f(void) {\n    u32 t;\n    u32 v;\n    t = k();\n    v = t + 7;\n    if (a) {\n        g((s32) v >> 3);\n    }\n}\n";
+        assert!(run(straight).iter().any(|t| t.contains("g((s32) (t + 7) >> 3);") && !t.contains("v = t + 7;")), "{:?}", run(straight));
     }
 }
