@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "leftover_base_argument_drop",
+  "description": "m2c passes `&SYM` to a call whose $a0 is only the %hi base left over from a store to SYM in the call's delay slot (`lui $a0, %hi(SYM); ...; jal f; sw $v0, %lo(SYM)($a0)`): the call takes no argument.",
+  "families": [
+    "leftover_base_argument_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<call>@IDENT@)\\(\\s*&(?P<sym>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^jal {call}\\ns[bhw] \\$\\w+, %lo\\({sym}\\)\\(\\$a0\\)$"
+        }
+      ],
+      "replace": "{call}()"
+    }
+  ],
+  "children": {
+    "all": "leftover_base_argument_drop"
+  }
+}
