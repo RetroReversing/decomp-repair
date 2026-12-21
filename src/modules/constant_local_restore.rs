@@ -1,7 +1,13 @@
 //! constant_local_restore.py: a local that only ever holds one literal, written as that literal wherever it is read.
+//! The literal may also reach it as a copy: `count = 1; mark = count;`, where `count` holds the literal at the copy, is
+//! `mark = 1;` for every read of `mark`. m2c writes that copy for a register move (`addu $s3, $s1, $zero`) that a
+//! plain literal in a loop makes in GCC 2.7.2: loop.c hoists the literal to the preheader among the loop's other
+//! constants, and reload takes it from the register already holding it (`const_int 1` in `.lreg`, `$s3 = $s1` in
+//! `.greg`). The written copy is set before the loop, so the move comes too early. The case: a 66-instruction N64 list
+//! check (SN GCC 2.7.2, `-G0 -mips3 -O2`) whose counter starts at 1, `kind == mark` 90, `kind == 1` exact.
 //! A literal whose value does not fit an `i128` (Python's unbounded `int`) is handed back (`None`).
 use super::csource::{rfind_char, strip};
-use super::integer_repair_support::{view, IDENT};
+use super::integer_repair_support::{locals_for, view, View, IDENT};
 use super::pattern_repairs::{finditer, group, py_int, re, re_m, rstrip, slice, slice_from, span, splice, Edit};
 use super::{cs, escape};
 use crate::scan::py_isspace;
@@ -66,6 +72,39 @@ fn spelling(kind: &str, text: &[char]) -> Result<Option<Text>, ()> {
     Ok(Some(out))
 }
 
+/// The literal the local `name` holds at `at`: its last write before `at`, in the same straight run of statements.
+/// `None` when it may hold something else, its address is taken, or its type cannot hold the literal.
+fn held(part: &View, name: &[char], at: usize) -> Result<Option<Text>, ()> {
+    let Some(decl) = locals_for(part).into_iter().find(|d| d.name(part) == name) else { return Ok(None) };
+    let clean = &part.clean;
+    let word = re(&format!(r"(?<![\w.])(?<!->){}\b", esc(name)));
+    let writes = re(r"\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)");
+    let steps = re(r"(?:\+\+|--)\s*$");
+    let last = finditer(&word, clean, decl.end, at).into_iter().rev().map(|m| span(&m, 0)).find(|&(a, b)| {
+        writes.match_at(slice(clean, b, part.end), 0).is_some() || steps.search(slice(clean, part.opening, a), 0).is_some()
+    });
+    let Some((start, end)) = last else { return Ok(None) };
+    let before = rstrip(slice(clean, part.opening, start));
+    let depth = |t: &[char]| t.iter().map(|&c| (c == '(') as i64 - (c == ')') as i64).sum::<i64>();
+    // After `;` or a brace, and not a part of a `for` header: `if (x) n = 1;` sets it on one path only.
+    if !before.last().is_some_and(|c| ";{}".contains(*c)) || depth(slice(clean, part.opening, at)) != 0 || depth(before) != 0 {
+        return Ok(None);
+    }
+    let after = slice(clean, end, at);
+    let Some(store) = re(&format!(r"\s*=(?!=)\s*({LITERAL})\s*;")).match_at(after, 0) else { return Ok(None) };
+    // Past a brace or a label the copy may be reached with another value.
+    if after[store[1].unwrap()..].iter().any(|c| "{}:".contains(*c)) {
+        return Ok(None);
+    }
+    let kind = st(decl.type_(part)).split_whitespace().collect::<Vec<_>>().join(" ");
+    let literal = group(after, &store, 1).to_vec();
+    Ok(spelling(&kind, &literal)?.map(|_| literal))
+}
+
+fn st(t: &[char]) -> String {
+    t.iter().collect()
+}
+
 type Found = (Vec<(usize, usize)>, Vec<(usize, usize)>, Text);
 
 /// `_locals(source, name)`.
@@ -75,6 +114,7 @@ fn locals(source: &[char], name: &[char]) -> Result<Vec<Found>, ()> {
     let mut out = vec![];
     let declaration = re_m(&format!(r"^[ \t]*(?:register\s+)?({TYPE})\s+({IDENT})\s*(?:=\s*({LITERAL})\s*)?;[ \t]*\n?"));
     let store_re = re(&format!(r"\s*=(?!=)\s*({LITERAL})\s*;[ \t]*\n?"));
+    let copy_re = re(&format!(r"\s*=(?!=)\s*({IDENT})\s*;[ \t]*\n?"));
     let written_re = re(r"\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--|\[|\()");
     for found in declaration.find_all(clean) {
         let fstart = found[0].unwrap();
@@ -97,17 +137,22 @@ fn locals(source: &[char], name: &[char]) -> Result<Vec<Found>, ()> {
             let (hs, he) = (hit[0].unwrap(), hit[1].unwrap());
             let before = rstrip(slice(clean, part.opening, hs));
             let after = slice(clean, he, part.end);
-            let store = store_re.match_at(after, 0);
-            if let (Some(store), true) = (&store, value.is_none()) {
+            let mut store = store_re.match_at(after, 0).map(|m| (group(after, &m, 1).to_vec(), m[1].unwrap()));
+            if store.is_none() && value.is_none() {
+                if let Some(m) = copy_re.match_at(after, 0) {
+                    store = held(&part, group(after, &m, 1), hs)?.map(|v| (v, m[1].unwrap()));
+                }
+            }
+            if let (Some((literal, stop)), true) = (&store, value.is_none()) {
                 if before.last().map_or(false, |c| ";{}".contains(*c)) {
                     let line = (rfind_char(clean, '\n', hs) + 1) as usize;
                     if !strip(slice(clean, line, hs)).is_empty() {
                         broke = true;
                         break;
                     }
-                    value = Some(group(after, store, 1).to_vec());
+                    value = Some(literal.clone());
                     assigned = Some(hs);
-                    removals.push((line, he + store[1].unwrap()));
+                    removals.push((line, he + stop));
                     continue;
                 }
             }
@@ -144,6 +189,9 @@ fn written(source: &[char], chosen: &[&Found]) -> Text {
         edits.extend(removals.iter().map(|&(a, b)| (a, b, vec![])));
         edits.extend(reads.iter().map(|&(a, b)| (a, b, literal.clone())));
     }
+    // `mark = count;` goes whole, and the read of `count` in it with it.
+    let gone: Vec<(usize, usize)> = chosen.iter().flat_map(|(removals, _, _)| removals.iter().copied()).collect();
+    edits.retain(|(a, b, text)| text.is_empty() || !gone.iter().any(|(s, e)| s <= a && b <= e));
     edits.sort();
     edits.reverse();
     splice(source.to_vec(), &edits)
@@ -187,4 +235,63 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 
 fn s_(t: &[char]) -> String {
     super::fmt::s(t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SRC: &str = "s32 f(s32 arg0) {\n    s32 *p;\n    s32 n;\n    s32 mark;\n    s32 kind;\n\n    n = 1;\n    mark = n;\n    p = g(arg0);\n    while (p != 0) {\n        kind = p[1];\n        if (kind == mark) {\n            return n | 0x8000;\n        }\n        p = (s32 *)p[4];\n        n++;\n    }\n    return 0;\n}\n";
+
+    fn run(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).unwrap().iter().map(|(_, t)| st(t)).collect()
+    }
+
+    fn exact() -> String {
+        SRC.replace("    s32 mark;\n", "").replace("    mark = n;\n", "").replace("kind == mark", "kind == 1")
+    }
+
+    #[test]
+    fn a_copy_of_a_local_holding_a_literal_is_the_literal() {
+        assert_eq!(run(SRC), vec![exact()]);
+        assert_eq!(run(&SRC.replace("mark = n;", "mark = 1;")), vec![exact()]);
+        let apart = SRC.replace("    mark = n;\n    p = g(arg0);\n", "    p = g(arg0);\n    mark = n;\n");
+        assert_eq!(run(&apart), vec![exact()]);
+    }
+
+    #[test]
+    fn the_literal_fits_both_types_and_takes_the_copys_sign() {
+        assert!(run(&SRC.replace("s32 mark;", "u32 mark;"))[0].contains("kind == 1U"));
+        assert!(run(&SRC.replace("n = 1;", "n = -1;"))[0].contains("kind == (-1)"));
+        assert!(run(&SRC.replace("n = 1;", "n = 0x1FF;").replace("s32 mark;", "u8 mark;")).is_empty());
+        assert!(run(&SRC.replace("n = 1;", "n = 0x1FF;").replace("s32 n;", "u8 n;")).is_empty());
+    }
+
+    #[test]
+    fn declines_a_source_that_may_hold_something_else() {
+        for (old, new) in [
+            ("    mark = n;\n", "    n++;\n    mark = n;\n"),
+            ("    mark = n;\n", "    if (arg0) {\n        n = 2;\n    }\n    mark = n;\n"),
+            ("    mark = n;\n", "again:\n    mark = n;\n"),
+            ("    n = 1;\n", "    if (arg0)\n        n = 1;\n"),
+            ("    n = 1;\n", "    n = arg0;\n"),
+            ("    n = 1;\n", "    n = 1;\n    h(&n);\n"),
+            ("        n++;\n", "        n++;\n        mark = n;\n"),
+            ("        n++;\n", "        n++;\n        h(&mark);\n"),
+            ("    mark = n;\n    p = g(arg0);\n", "    p = g(arg0);\n    for (;\n    mark = n; ) {\n    }\n"),
+        ] {
+            let source = SRC.replace(old, new);
+            assert_ne!(source, SRC);
+            assert!(run(&source).is_empty(), "{source}");
+        }
+    }
+
+    #[test]
+    fn both_locals_written_out_drop_the_copy_once() {
+        let out = run(&SRC.replace("        n++;\n", ""));
+        assert_eq!(out.len(), 3);
+        let both = exact().replace("        n++;\n", "").replace("    s32 n;\n", "").replace("    n = 1;\n", "").replace("return n |", "return 1 |");
+        assert_eq!(out[0], both);
+        assert!(out[1].contains("mark = 1;") && out[2] == exact().replace("        n++;\n", ""));
+    }
 }
