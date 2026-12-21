@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "clamp_default_store_arms",
+  "description": "m2c's three-way clamp with the upper bound as a default in the else arm and one narrow store after it, `if (lo) { v = A; } else { v = B; if (!(hi)) { v = C; } } *p = (s16) v;` (the store bare, braced or in a `do { } while (0)` fence), written as the chain the game stored from, `if (lo) { *p = (s16) (A); } else if (hi) { *p = (s16) (B); } else { *p = (s16) (C); }`, when `v` is not read again. The local is a global pseudo that crosses the clamp's blocks and takes `$v1`; one store per arm leaves each value block-local and the arms cross-jump back into the single `sh`, with the value in `$v0` as the target has it. Case: an N64 racing game's world-to-screen projection, two float coordinates clamped to s16, the second already written as the chain (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2, 114 instructions): 20 -> 0 alone.",
+  "families": [
+    "clamp_default_store_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<lo>[^{};]+)\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;{}=]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>[^;{}=]+?)\\s*;\\s*if\\s*\\(\\s*!\\s*\\((?P<hi>[^{};]+)\\)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<c>[^;{}=]+?)\\s*;\\s*\\}\\s*\\}\\s*(?:do\\s*\\{\\s*(?P<lv1>[^;{}=]+?)\\s*=\\s*(?P<t1>\\(\\s*\\w+\\s*\\))\\s*(?P=v)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|\\{\\s*(?P<lv2>[^;{}=]+?)\\s*=\\s*(?P<t2>\\(\\s*\\w+\\s*\\))\\s*(?P=v)\\s*;\\s*\\}|(?P<lv3>[^;{}=]+?)\\s*=\\s*(?P<t3>\\(\\s*\\w+\\s*\\))\\s*(?P=v)\\s*;)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({lo:strip}) {\n{lead}    {lv1:strip}{lv2:strip}{lv3:strip} = {t1}{t2}{t3} ({a:strip});\n{lead}} else if ({hi:strip}) {\n{lead}    {lv1:strip}{lv2:strip}{lv3:strip} = {t1}{t2}{t3} ({b:strip});\n{lead}} else {\n{lead}    {lv1:strip}{lv2:strip}{lv3:strip} = {t1}{t2}{t3} ({c:strip});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "clamp_default_store_arms"
+  }
+}
