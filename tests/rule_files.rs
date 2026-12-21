@@ -112,7 +112,11 @@ fn the_abs_idiom_rule_has_the_modules_facts() {
 
 #[test]
 fn every_shipped_rule_is_valid() {
-    assert_eq!(rf::bundled().len(), 6);
+    // every file of rules/ is shipped by being there: a new rule needs no edit here or in src/
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("rules");
+    let on_disk: Vec<String> = rf::json_paths(&folder).iter().map(|p| format!("{}{}", rf::BUILTIN_PREFIX, p.file_name().unwrap().to_str().unwrap())).collect();
+    assert_eq!(rf::bundled().iter().map(|f| f.path.clone()).collect::<Vec<_>>(), on_disk);
+    assert!(on_disk.len() >= 4, "{on_disk:?}");
     for f in rf::bundled() {
         let parsed = json::parse(f.text.as_ref().unwrap()).unwrap();
         assert_eq!(rf::problems(&parsed), Vec::<String>::new(), "{}", f.path);
@@ -175,8 +179,9 @@ fn a_folder_on_disk_is_read_in_file_order_and_listed_beside_the_shipped_rules() 
     let value = std::env::join_paths([&one, &two, std::path::Path::new("/no/such/folder")]).unwrap();
     std::env::set_var(rf::ENVIRONMENT, &value);
     let loaded = rf::load();
+    let shipped = rf::load_files(&rf::bundled()).rules;
     let ids: Vec<&str> = loaded.rules.iter().map(|r| r.id.as_str()).collect();
-    assert_eq!(ids, ["abs_idiom", "float_inplace_stage", "struct_field_copy_fold", "switch_arm_return_break", "unaligned_word_copy", "unfolded_symbol_sum_cast", "plus_one"]);
+    assert_eq!(ids, shipped.iter().map(|r| r.id.as_str()).chain(["plus_one"]).collect::<Vec<_>>());
     let skipped: Vec<(&str, &str)> = loaded.skipped.iter().map(|(p, w)| (p.rsplit('/').next().unwrap(), w.as_str())).collect();
     assert_eq!(skipped.len(), 2);
     assert_eq!(skipped[0].0, "a_broken.json");
@@ -198,10 +203,10 @@ fn a_folder_on_disk_is_read_in_file_order_and_listed_beside_the_shipped_rules() 
     assert!(rf::load().skipped.iter().all(|(_, w)| !w.contains("already used")));
     // list and check, as the command line prints them
     let listing = rf::listing(&rf::load());
-    assert_eq!(listing.get("rules").unwrap().as_array().unwrap().len(), 7);
+    assert_eq!(listing.get("rules").unwrap().as_array().unwrap().len(), shipped.len() + 1);
     assert_eq!(listing.get("skipped").unwrap().as_array().unwrap().len(), 1);
     std::env::remove_var(rf::ENVIRONMENT);
-    assert_eq!(rf::load().rules.len(), 6);
+    assert_eq!(rf::load().rules.len(), shipped.len());
     assert_eq!(rf::check_file(&two.join("again.json")), Vec::<String>::new());
     assert_eq!(rf::check_file(&one.join("a_broken.json")).len(), 1);
     assert_eq!(rf::check_file(&one.join("nothing.json")).len(), 1);

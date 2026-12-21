@@ -358,7 +358,7 @@ loop_1:
         assert!(!c.contains("var_v0_1"), "{c}");
         assert!(!c.contains("else"), "{c}");
         assert!(c.contains(
-            "    }\n    { void * p; s32 one; do { p = (void *) (((var_s0 * 4 + var_s0) * 0x10) + (s32)arg0 + 0x168A); } while (0);\n    one = 1;\n    M2C_FIELD(arg0, void **, 0) = p;\n    M2C_FIELD(arg0, s32 *, 8) = one; }\n    M2C_FIELD(arg0, s32 *, 4) = 8;"
+            "    }\n    { void * p; s32 one; do { p = (void *) (((var_s0 * 4 + var_s0) * 0x10) + (s32)arg0 + 0x168A); } while (0);\n    one = 1;\n    M2C_FIELD(arg0, void **, 0) = p;\n    M2C_FIELD(arg0, s32 *, 8) = one; }\n\n    M2C_FIELD(arg0, s32 *, 4) = 8;"
         ), "{c}");
         assert_eq!(children.len(), 4);
     }

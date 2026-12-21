@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn joins_the_lost_store_the_reread_and_the_unfenced_call() {
         let src = "void f(void *p) {\n    s32 * __repair_hoisted;\n    __repair_hoisted = M2C_FIELD(p, s32 **, 0x34);\n    if (M2C_FIELD(p, s32 *, 0) != 2) {\n        h(p);\n        M2C_FIELD(p, s32 *, 0) = 2;\n        __repair_hoisted = &T;\n        M2C_FIELD(p, s32 **, 0x38) = &U;\n        g(&A, &T, &B, 0);\n        do { g(&C, M2C_FIELD(p, s32 **, 0x34), &B, 0); } while (0);\n    }\n}\n";
-        let want = "void f(void *p) {\n    if (M2C_FIELD(p, s32 *, 0) != 2) {\n        h(p);\n        M2C_FIELD(p, s32 *, 0) = 2;\n        M2C_FIELD(p, s32 **, 0x34) = &T;\n        M2C_FIELD(p, s32 **, 0x38) = &U;\n        g(&A, M2C_FIELD(p, s32 **, 0x34), &B, 0);\n        g(&C, M2C_FIELD(p, s32 **, 0x34), &B, 0);\n    }\n}\n";
+        let want = "void f(void *p) {\n    if (M2C_FIELD(p, s32 *, 0) != 2) {\n        h(p);\n        M2C_FIELD(p, s32 *, 0) = 2;\n        M2C_FIELD(p, s32 **, 0x34) = &T;\n        M2C_FIELD(p, s32 **, 0x38) = &U;\n        g(&A, M2C_FIELD(p, s32 **, 0x34), &B, 0);\n        { g(&C, M2C_FIELD(p, s32 **, 0x34), &B, 0); }\n    }\n}\n";
         let t = texts(src);
         assert!(t.iter().any(|c| c == want), "{t:#?}");
     }

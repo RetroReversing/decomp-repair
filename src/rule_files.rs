@@ -38,39 +38,9 @@ const KEYS: [&str; 11] = [
     "archs", "children", "description", "families", "gate", "id", "lanes", "order", "prepend_unless_declared", "schema", "sites",
 ];
 
-/// The rules shipped with the library, by file name (sorted).
-const BUNDLED: [(&str, &str); 30] = [
-    ("abs_idiom.json", include_str!("../rules/abs_idiom.json")),
-    ("add_assign_operand_order.json", include_str!("../rules/add_assign_operand_order.json")),
-    ("bitwise_and_cmp_to_logical_and.json", include_str!("../rules/bitwise_and_cmp_to_logical_and.json")),
-    ("bool_neg_mask_fill_loop.json", include_str!("../rules/bool_neg_mask_fill_loop.json")),
-    ("call_hoist_before_base_ptr.json", include_str!("../rules/call_hoist_before_base_ptr.json")),
-    ("clamp_signed_bitmask_to_if.json", include_str!("../rules/clamp_signed_bitmask_to_if.json")),
-    ("div_mod_quotient_reuse.json", include_str!("../rules/div_mod_quotient_reuse.json")),
-    ("double_cursor_postinc_restore.json", include_str!("../rules/double_cursor_postinc_restore.json")),
-    ("float_cursor_vtable_dispatch.json", include_str!("../rules/float_cursor_vtable_dispatch.json")),
-    ("float_four_term_dot_tree_balance.json", include_str!("../rules/float_four_term_dot_tree_balance.json")),
-    ("float_inplace_stage.json", include_str!("../rules/float_inplace_stage.json")),
-    ("float_sub_local_hoist.json", include_str!("../rules/float_sub_local_hoist.json")),
-    ("for_increment_ptr_before_index.json", include_str!("../rules/for_increment_ptr_before_index.json")),
-    ("gfx_packet_postinc_cursor.json", include_str!("../rules/gfx_packet_postinc_cursor.json")),
-    ("global_fntable_float_cursor_dispatch.json", include_str!("../rules/global_fntable_float_cursor_dispatch.json")),
-    ("inplace_scratch_param_alias.json", include_str!("../rules/inplace_scratch_param_alias.json")),
-    ("linear_3d_index_term_order.json", include_str!("../rules/linear_3d_index_term_order.json")),
-    ("linked_list_unlink_advance_order.json", include_str!("../rules/linked_list_unlink_advance_order.json")),
-    ("loop_head_volatile_ptr_reload.json", include_str!("../rules/loop_head_volatile_ptr_reload.json")),
-    ("negated_bitop_split_inplace.json", include_str!("../rules/negated_bitop_split_inplace.json")),
-    ("nested_eq_zero_flag_to_or_return_one.json", include_str!("../rules/nested_eq_zero_flag_to_or_return_one.json")),
-    ("pair_const_float_field_swap.json", include_str!("../rules/pair_const_float_field_swap.json")),
-    ("ptr_preinc_before_call_to_index.json", include_str!("../rules/ptr_preinc_before_call_to_index.json")),
-    ("refcount_predec_and_guard.json", include_str!("../rules/refcount_predec_and_guard.json")),
-    ("sink_loop_top_shift_to_bottom.json", include_str!("../rules/sink_loop_top_shift_to_bottom.json")),
-    ("struct_field_copy_fold.json", include_str!("../rules/struct_field_copy_fold.json")),
-    ("switch_arm_return_break.json", include_str!("../rules/switch_arm_return_break.json")),
-    ("unaligned_word_copy.json", include_str!("../rules/unaligned_word_copy.json")),
-    ("unfolded_symbol_sum_cast.json", include_str!("../rules/unfolded_symbol_sum_cast.json")),
-    ("vec3_normalize_recip_scale.json", include_str!("../rules/vec3_normalize_recip_scale.json")),
-];
+// `BUNDLED`: the rules shipped with the library, (file name, text) sorted by file name. The build script writes it from
+// `rules/*.json`, so shipping a rule is adding its file: no Rust to edit, and nobody compiles the library to add one.
+include!(concat!(env!("OUT_DIR"), "/rules_generated.rs"));
 
 /// The label of a shipped rule's file in `source` fields and sentences.
 pub const BUILTIN_PREFIX: &str = "builtin:rules/";
