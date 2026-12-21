@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "big_endian_narrow_read_type",
+  "description": "narrow big-endian word dereference assigned to a byte/halfword local.  When C writes `u8 x = *(s32 *)(addr);` (or `s8`/`u16`/`s16`), big-endian MIPS GCC reads the low byte/halfword at offset `+3` / `+2` (`lbu $v0, 3($v0)` instead of `lbu $v0, ($v0)`). Narrowing `*(s32 *)` / `*(u32 *)` to match the narrow destination type removes the `+3`/`+2` offset.",
+  "families": [
+    "big_endian_narrow_read_type"
+  ],
+  "order": 85,
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?P<narrow>u8|s8|u16|s16)\\s+@IDENT@\\s*=\\s*\\*\\s*\\(\\s*)(?:s32|u32|int|unsigned int)(?P<star>\\s*\\*\\s*\\))",
+      "replace": "{head}{narrow}{star}"
+    },
+    {
+      "match": "(?P<head>\\*\\s*\\(\\s*(?P<narrow>u8|s8|u16|s16)\\s*\\*\\s*\\)[^=;\\n]+=\\s*\\*\\s*\\(\\s*)(?:s32|u32|int|unsigned int)(?P<star>\\s*\\*\\s*\\))",
+      "replace": "{head}{narrow}{star}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "big_endian_narrow_read_type",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

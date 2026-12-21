@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "ptr_add_int_cast_commute",
+  "description": "Cast pointer addend to `(s32)` in `((idx * stride) + ptr)` to flip `addu` operand order.  GCC 2.7.2 puts pointer operands first in `addu $v0, $s0, $v0`, whereas casting the pointer to `(s32)` puts the scaled index first: `addu $v0, $v0, $s0`.",
+  "families": [
+    "ptr_add_int_cast_commute"
+  ],
+  "order": 163,
+  "sites": [
+    {
+      "match": "\\(\\((?P<mul>[^()]+?\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|\\d+))\\)\\s*\\+\\s*(?P<ptr>[A-Za-z_][A-Za-z0-9_]*)\\)",
+      "replace": "(({mul}) + (s32){ptr})"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "ptr_add_int_cast_commute",
+      "when_sites_over": 0,
+      "max": 3
+    }
+  }
+}

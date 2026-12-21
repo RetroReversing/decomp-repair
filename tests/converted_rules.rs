@@ -10,7 +10,11 @@ fn each_converted_rule_gives_the_modules_children() {
     for case in &cases {
         let text = |k: &str| case.get(k).and_then(Value::as_str).unwrap();
         let name = format!("rule:{}", text("rule"));
-        let out = registry::run(&name, &Context::new(text("source"), text("function"))).unwrap_or_else(|_| panic!("{name} is not loaded"));
+        let mut context = Context::new(text("source"), text("function"));
+        if let Some(asm) = case.get("asm").and_then(Value::as_str) {
+            context = context.with("asm", Value::str(asm));
+        }
+        let out = registry::run(&name, &context).unwrap_or_else(|_| panic!("{name} is not loaded"));
         let got: Vec<&str> = out.iter().map(|(_, source)| &**source).collect();
         let want: Vec<&str> = case.get("children").and_then(Value::items).unwrap().iter().map(|v| v.as_str().unwrap()).collect();
         assert_eq!(got, want, "{name} on {}", text("source"));

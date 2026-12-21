@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "chained_float_field_store",
+  "description": "Collapse a float temporary stored to two consecutive `M2C_FIELD(..., f32 *, ...)` destinations into a chained assignment (`field2 = field1 = expr;`) so GCC keeps the result in `$f0` instead of allocating `$f2`.",
+  "families": [
+    "chained_float_field_store"
+  ],
+  "order": 170,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<tmp>temp_fv[0-9_]+)\\s*=\\s*(?P<rhs>[^;\\n]+);\\s*\\n[ \\t]*(?P<l1>M2C_FIELD\\([^;\\n]+,\\s*f32\\s*\\*\\s*,[^;\\n]+\\))\\s*=\\s*(?P<u1>[A-Za-z_][A-Za-z0-9_]*);\\s*\\n[ \\t]*(?P<l2>M2C_FIELD\\([^;\\n]+,\\s*f32\\s*\\*\\s*,[^;\\n]+\\))\\s*=\\s*(?P<u2>[A-Za-z_][A-Za-z0-9_]*);",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "u1",
+            "of": [
+              "tmp"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "u2",
+            "of": [
+              "tmp"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}{l2} = {l1} = {rhs};"
+    }
+  ],
+  "children": {
+    "all": "chained_float_field_store"
+  }
+}

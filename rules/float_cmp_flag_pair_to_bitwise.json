@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "float_cmp_flag_pair_to_bitwise",
+  "description": "Collapse m2c's paired float-comparison boolean flag idioms back into a single bitwise `&` or `|` condition.  When GCC 2.7.2 compiles `if ((a < 0.0f) & (b < 0.0f))` or `if ((a < 0.0f) | (b > c))`, it materialises two 0/1 flags via `bc1t`/`bc1f` and combines them with `and` / `or`. m2c lifts that as: ```c var_a = 1; if (!(cond1)) { var_a = 0; } var_b = 1; if (!(cond2)) { var_b = 0; } if (!(var_a & var_b)) ``` (seen in `func_80017450`, `func_80017620`, `func_80004420`). Collapsing the pair back into `if (!((cond1) & (cond2)))` or `if ((cond1) | (cond2))` restores the original GCC codegen.",
+  "families": [
+    "float_cmp_flag_pair_to_bitwise"
+  ],
+  "order": 173,
+  "sites": [
+    {
+      "match": "(?P<a>[A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*1;\\s*if\\s*\\(\\s*!\\((?P<c1>[^;\\n{}]+)\\)\\s*\\)\\s*\\{\\s*(?P=a)\\s*=\\s*0;\\s*\\}\\s*(?P<b>[A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*1;\\s*if\\s*\\(\\s*!\\((?P<c2>[^;\\n{}]+)\\)\\s*\\)\\s*\\{\\s*(?P=b)\\s*=\\s*0;\\s*\\}\\s*(?:[A-Za-z_][A-Za-z0-9_]*\\s*=\\s*0;\\s*)?if\\s*\\(\\s*!\\(\\s*(?P=a)\\s*(?P<op>[&|])\\s*(?P=b)\\s*\\)(?:\\s*!=\\s*0)?\\s*\\)",
+      "replace": "if (!((({c1:strip}) {op} ({c2:strip}))))"
+    },
+    {
+      "match": "(?P<a>[A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*1;\\s*if\\s*\\(\\s*!\\((?P<c1>[^;\\n{}]+)\\)\\s*\\)\\s*\\{\\s*(?P=a)\\s*=\\s*0;\\s*\\}\\s*(?P<b>[A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*1;\\s*if\\s*\\(\\s*!\\((?P<c2>[^;\\n{}]+)\\)\\s*\\)\\s*\\{\\s*(?P=b)\\s*=\\s*0;\\s*\\}\\s*(?:[A-Za-z_][A-Za-z0-9_]*\\s*=\\s*0;\\s*)?if\\s*\\(\\s*\\(\\s*(?P=a)\\s*(?P<op>[&|])\\s*(?P=b)\\s*\\)(?:\\s*!=\\s*0)?\\s*\\)",
+      "replace": "if (({c1:strip}) {op} ({c2:strip}))"
+    }
+  ],
+  "children": {
+    "all": "float_cmp_flag_pair_to_bitwise"
+  }
+}

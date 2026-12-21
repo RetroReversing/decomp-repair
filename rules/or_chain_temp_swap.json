@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "or_chain_temp_swap",
+  "description": "Swap the two tail operands of a two-statement bitwise-OR chain: `temp = (A) | B; dst = temp | C;` -> `temp = (A) | C; dst = temp | B;`.",
+  "families": [
+    "or_chain_temp_swap"
+  ],
+  "order": 160,
+  "sites": [
+    {
+      "match": "^(?P<i1>[ \\t]*)(?P<t1>[A-Za-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*(?P<e>\\([^;\\n]+\\))[ \\t]*\\|[ \\t]*(?P<b>[^;\\n]+);[ \\t]*\\n(?P<i2>[ \\t]*)(?P<dst>[^=\\n;]+?)[ \\t]*=[ \\t]*(?P<t2>[A-Za-z_][A-Za-z0-9_]*)[ \\t]*\\|[ \\t]*(?P<c>[^;\\n]+);",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "t2",
+            "of": [
+              "t1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{i1}{t1} = {e} | {c};\n{i2}{dst} = {t1} | {b};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "or_chain_temp_swap",
+      "when_sites_over": 0,
+      "max": 1
+    }
+  }
+}
