@@ -112,7 +112,7 @@ fn the_abs_idiom_rule_has_the_modules_facts() {
 
 #[test]
 fn every_shipped_rule_is_valid() {
-    assert_eq!(rf::bundled().len(), 4);
+    assert_eq!(rf::bundled().len(), 5);
     for f in rf::bundled() {
         let parsed = json::parse(f.text.as_ref().unwrap()).unwrap();
         assert_eq!(rf::problems(&parsed), Vec::<String>::new(), "{}", f.path);
@@ -176,7 +176,7 @@ fn a_folder_on_disk_is_read_in_file_order_and_listed_beside_the_shipped_rules() 
     std::env::set_var(rf::ENVIRONMENT, &value);
     let loaded = rf::load();
     let ids: Vec<&str> = loaded.rules.iter().map(|r| r.id.as_str()).collect();
-    assert_eq!(ids, ["abs_idiom", "float_inplace_stage", "struct_field_copy_fold", "unfolded_symbol_sum_cast", "plus_one"]);
+    assert_eq!(ids, ["abs_idiom", "float_inplace_stage", "struct_field_copy_fold", "switch_arm_return_break", "unfolded_symbol_sum_cast", "plus_one"]);
     let skipped: Vec<(&str, &str)> = loaded.skipped.iter().map(|(p, w)| (p.rsplit('/').next().unwrap(), w.as_str())).collect();
     assert_eq!(skipped.len(), 2);
     assert_eq!(skipped[0].0, "a_broken.json");
@@ -198,10 +198,10 @@ fn a_folder_on_disk_is_read_in_file_order_and_listed_beside_the_shipped_rules() 
     assert!(rf::load().skipped.iter().all(|(_, w)| !w.contains("already used")));
     // list and check, as the command line prints them
     let listing = rf::listing(&rf::load());
-    assert_eq!(listing.get("rules").unwrap().as_array().unwrap().len(), 5);
+    assert_eq!(listing.get("rules").unwrap().as_array().unwrap().len(), 6);
     assert_eq!(listing.get("skipped").unwrap().as_array().unwrap().len(), 1);
     std::env::remove_var(rf::ENVIRONMENT);
-    assert_eq!(rf::load().rules.len(), 4);
+    assert_eq!(rf::load().rules.len(), 5);
     assert_eq!(rf::check_file(&two.join("again.json")), Vec::<String>::new());
     assert_eq!(rf::check_file(&one.join("a_broken.json")).len(), 1);
     assert_eq!(rf::check_file(&one.join("nothing.json")).len(), 1);
