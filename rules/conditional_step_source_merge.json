@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "conditional_step_source_merge",
+  "description": "A frame local whose first store m2c put only inside an if, `t = E; if (t > K) { s = t - C; }`, with `s` read afterwards though the other path never set it and `t` named nowhere else: both names are one local, `s = E; if (s > K) { s = s - C; }`. The target stores E and the stepped value to the same frame slot. One N64 angle clamp (IDO 7.1 -g3 -O1 -mips1): 1303 -> 1165 alone, the last step 20 -> 0 after converted_store_temp_fold and return_local_into_dying_parameter.",
+  "families": [
+    "conditional_step_source_merge"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\b(?P<ty>f32|f64|s32|u32|s16|u16)[ \\t]+(?P<s>@IDENT@);(?P<m>(?:(?!\\b(?P=s)\\b)[^{}()=])*?)\\n[ \\t]*(?P=ty)[ \\t]+(?P<t>@IDENT@);(?P<a>(?:(?!\\b(?P=s)\\b|\\b(?P=t)\\b)[\\s\\S])*?)\\b(?P=t)\\s*=\\s*(?P<e>(?:(?!\\b(?P=s)\\b|\\b(?P=t)\\b)[^;{}])*?);(?P<b>\\s*)if\\s*\\((?P<c>(?:(?!\\b(?P=s)\\b|\\b(?P=t)\\b)[^;{}])*?)\\b(?P=t)\\b(?P<d>(?:(?!\\b(?P=s)\\b|\\b(?P=t)\\b)[^;{}])*?\\)\\s*\\{\\s*)(?P=s)\\s*=\\s*(?P<f>(?:(?!\\b(?P=s)\\b|\\b(?P=t)\\b)[^;{}])*?)\\b(?P=t)\\b(?P<g>(?:(?!\\b(?P=s)\\b|\\b(?P=t)\\b)[^;{}])*?;\\s*\\})(?!\\s*else\\b)(?![\\s\\S]*\\b(?P=t)\\b)(?=[\\s\\S]*\\b(?P=s)\\b)",
+      "replace": "{ty} {s};{m}{a}{s} = {e:strip};{b}if ({c}{s}{d}{s} = {f}{s}{g}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "conditional_step_source_merge",
+      "when_sites_over": 0,
+      "max": 1
+    }
+  }
+}
