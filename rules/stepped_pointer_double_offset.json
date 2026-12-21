@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "stepped_pointer_double_offset",
+  "description": "m2c's pointer step followed by a read through the stepped pointer that still carries the step, `p += 4; v = M2C_FIELD(p, T *, 4);`, with the read at offset 0. The target steps the pointer in a register, stores it to the pointer's stack slot and loads through that same register at offset 0 (`addiu $t0, $t9, 4; sw $t0, 0x20($sp); lw $t1, 0($t0)`), so m2c's text reads one element too far: a wrong program, not a spelling. Taken only when the target has that step, store and zero-offset load with the captured constant. Case: a 37-instruction N64 list walk (ido-7.1 -g3 -O1 -mips1): the draft stalls at 150 and reaches 0 with it (1161 -> 1011, then run_weight_scope, clean_rewrite_structure and copied_result_fold).",
+  "families": [
+    "stepped_pointer_double_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*\\+=\\s*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)\\s*;[ \\t]*\\n(?P<pre>[ \\t]*[^;\\n{}=]*=[^;\\n{}=]*?)M2C_FIELD\\(\\s*(?P=p)\\s*,(?P<ty>[^,()]+),\\s*(?P=k)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, (?:0x)?{k}\\nsw (?P=r), \\w+\\(\\$sp\\)\\n(?:nop\\n)?l\\w+ \\$\\w+, (?:0x)?0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{p} += {k};\n{pre}M2C_FIELD({p},{ty}, 0)"
+    }
+  ],
+  "children": {
+    "all": "stepped_pointer_double_offset"
+  }
+}
