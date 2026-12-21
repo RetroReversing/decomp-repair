@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "record_zero_store_volatile_pair",
+  "description": "Two neighbouring stores to one global record, a zero and then a non-zero constant (`R.a = 0; R.b = K;`), which the target makes in that order (`sw $zero, 0x4($v0); sh $v1, 0x8($v0)`) while ours lets the zero sink below the constants that follow: the scheduler moves a store of $zero freely unless the stores are volatile, and only if both are. Both go through a volatile lvalue of their own type (the game declared the record volatile: a request another thread reads). volatile_access_pin does the same for accesses spelled `*(T *)((u8 *)p + K)`, not for a record's members. SN GCC 2.7.2 build 0006, -G0 -mips3 -O2: 60 -> 0 on a 324-instruction N64 audio initialiser that 60 orders of the stores left at 60 or worse; volatile on the zero store alone stays at 60.",
+  "families": [
+    "record_zero_store_volatile_pair",
+    "record_zero_store_volatile_pair_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)\\.(?P<a>\\w+) = 0;[ \\t]*\\n[ \\t]*(?P=r)\\.(?P<b>\\w+) = (?P<k>-?(?:0[xX][0-9A-Fa-f]+|[1-9]\\d*));",
+      "where": [
+        {
+          "asm_matches": "^s[bhw] \\$zero, 0x\\w+\\((?P<p>\\$\\w+)\\)\\ns[bhw] \\$(?!zero)\\w+, 0x\\w+\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}*(volatile __typeof__({r}.{a}) *)&{r}.{a} = 0;\n{lead}*(volatile __typeof__({r}.{b}) *)&{r}.{b} = {k};"
+    }
+  ],
+  "children": {
+    "all": "record_zero_store_volatile_pair",
+    "each": {
+      "family": "record_zero_store_volatile_pair_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
