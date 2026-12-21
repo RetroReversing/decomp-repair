@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "stored_field_condition_readback",
+  "description": "A local stored into a struct field (`p->field = v;`) and then tested in an `if` condition (`if (v != 0)` or `if (v)`) immediately or after one or two straight-line statements, rewritten to test the stored field (`if (p->field != 0)`). Under IDO -O2, testing an address-taken byte local forces a second `lbu` + `beql`, whereas testing the just-stored field forwards the stored register through `andi $t1, $t0, 0xFF; beqz $t1` with `sb` in the delay slot (aero-fighters-assaul readCommHeader/func_80225534: 500 -> 0).",
+  "families": [
+    "stored_field_condition_readback",
+    "stored_field_condition_readback_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<lhs>@IDENT@->@IDENT@)\\s*=\\s*(?P<val>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*)(?P=val)(?P<tail>\\s*(?:(?:[=!]=|[<>]=?)\\s*(?:0x[0-9A-Fa-f]+|\\d+))?\\s*\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "val",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{lhs}{tail}"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*(?P<lhs>@IDENT@->@IDENT@)\\s*=\\s*(?P<val>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*[^;{}\\n]+;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*)(?P=val)(?P<tail>\\s*(?:(?:[=!]=|[<>]=?)\\s*(?:0x[0-9A-Fa-f]+|\\d+))?\\s*\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "val",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{lhs}{tail}"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*(?P<lhs>@IDENT@->@IDENT@)\\s*=\\s*(?P<val>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*[^;{}\\n]+;[ \\t]*\\n[ \\t]*[^;{}\\n]+;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*)(?P=val)(?P<tail>\\s*(?:(?:[=!]=|[<>]=?)\\s*(?:0x[0-9A-Fa-f]+|\\d+))?\\s*\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "val",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{lhs}{tail}"
+    }
+  ],
+  "children": {
+    "all": "stored_field_condition_readback",
+    "each": {
+      "family": "stored_field_condition_readback_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
