@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "list_head_base_local_relink",
+  "description": "A list node moved to the front of a global list head: m2c holds the head's address in a pointer local (`head = (T **)G; n = head[1]; ...; head[0] = n; f(x, head);`), clears the back link before writing the next link, and passes the leftover address registers to the next call. The target reuses the address's %hi for G's first word, so the source indexed the global at every use (without the cast, which folds the address of G[1]), wrote the next link before clearing the back link and called f with nothing. The three edits score worse or no better apart, so they are one child. Case: an N64 memory-block free (40 instructions, SN GCC 2.7.2 -G0 -mips3 -O2), 315 -> 0.",
+  "families": [
+    "list_head_base_local_relink"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:struct\\s+)?@IDENT@\\s*\\*\\s*\\*?\\s*(?P<head>@IDENT@)\\s*;[ \\t]*\\n(?P<before>(?:(?!\\b(?P=head)\\b)[\\s\\S])*?)^[ \\t]*(?P=head)\\s*=\\s*(?:\\([^()]*\\)\\s*)?(?P<sym>@IDENT@)\\s*;[ \\t]*\\n(?P<walk>[ \\t]*@IDENT@\\s*=\\s*)(?P=head)\\[(?P<first>\\w+)\\]\\s*;(?P<middle>(?:(?!\\b(?P=head)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<node>@IDENT@)->(?P<prev>@IDENT@)\\s*=\\s*(?P<zero>NULL|0)\\s*;\\s*(?P<old>@IDENT@)\\s*=\\s*(?P=head)\\[(?P<slot>\\w+)\\]\\s*;\\s*(?P=node)->(?P<next>@IDENT@)\\s*=\\s*(?P=old)\\s*;(?P<after>(?:(?!\\b(?P=head)\\b)[\\s\\S])*?)(?P=head)\\[(?P=slot)\\]\\s*=\\s*(?P=node)\\s*;\\s*(?P<call>@IDENT@)\\((?:[^();]*,)?\\s*(?P=head)\\s*\\)\\s*;(?!(?:[\\s\\S])*?\\b(?P=head)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, (?P<hi>\\$\\w+), %lo\\((?P<s>\\w+)\\)\\n[\\s\\S]*?\\nlw \\$\\w+, %lo\\((?P=s)\\)\\((?P=hi)\\)\\n[\\s\\S]*?\\njal {call}\\nsw \\$\\w+, %lo\\((?P=s)\\)\\((?P=hi)\\)$"
+        }
+      ],
+      "replace": "{before}{walk}{sym}[{first}];{middle}{lead}{old} = {sym}[{slot}];\n{lead}{node}->{next} = {old};\n{lead}{node}->{prev} = {zero};{after}{sym}[{slot}] = {node};\n{lead}((void (*)(void)){call})();"
+    }
+  ],
+  "children": {
+    "all": "list_head_base_local_relink"
+  }
+}
