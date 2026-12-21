@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "switch_empty_case_before_default",
+  "description": "Move a leading empty `case K: ... break;` arm (1 to 3 stacked case labels) of a `switch` to just before `default:`. Under IDO 7.1 -O2, moving the empty arm changes the basic-block/CFG numbering that breaks ties between loop-hoisted constants with equal priority (`addiu $fp, $zero, 1; addiu $s7, $zero, 2; addiu $s6, $zero, 1`), closing a 50-point register-order mismatch to 0 on an N64 controller-pak scanner (`scanControllerPaks`, 138 insns) with no other instruction changes.",
+  "families": [
+    "switch_empty_case_before_default"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<head>switch[ \\t]*\\([^\\n{}]+\\)[ \\t]*\\{[ \\t]*\\n)(?P<empty>[ \\t]*case[ \\t]+[^:\\n]+:[ \\t]*\\n[ \\t]*case[ \\t]+[^:\\n]+:[ \\t]*\\n[ \\t]*case[ \\t]+[^:\\n]+:[ \\t]*\\n[ \\t]*break[ \\t]*;[ \\t]*\\n)(?P<body>[\\s\\S]+?)(?P<def>[ \\t]*default[ \\t]*:)",
+      "replace": "{head}{body}{empty}{def}"
+    },
+    {
+      "match": "(?P<head>switch[ \\t]*\\([^\\n{}]+\\)[ \\t]*\\{[ \\t]*\\n)(?P<empty>[ \\t]*case[ \\t]+[^:\\n]+:[ \\t]*\\n[ \\t]*case[ \\t]+[^:\\n]+:[ \\t]*\\n[ \\t]*break[ \\t]*;[ \\t]*\\n)(?P<body>[\\s\\S]+?)(?P<def>[ \\t]*default[ \\t]*:)",
+      "replace": "{head}{body}{empty}{def}"
+    },
+    {
+      "match": "(?P<head>switch[ \\t]*\\([^\\n{}]+\\)[ \\t]*\\{[ \\t]*\\n)(?P<empty>[ \\t]*case[ \\t]+[^:\\n]+:[ \\t]*\\n[ \\t]*break[ \\t]*;[ \\t]*\\n)(?P<body>[\\s\\S]+?)(?P<def>[ \\t]*default[ \\t]*:)",
+      "replace": "{head}{body}{empty}{def}"
+    }
+  ],
+  "children": {
+    "all": "switch_empty_case_before_default"
+  }
+}
