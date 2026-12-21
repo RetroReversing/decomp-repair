@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "counted_do_while_step_for",
+  "description": "A counted do-while whose body ends stepping other locals, `n = 0; do { ..; count++; i++; } while (++n < K);`, written as the `for (n = 0; n < K; n++, count++, i++) { .. }` it came from (the steps the body ends with, locals only, moved into the header after the counter). IDO -O1 loads every stack variable for its step in the order the steps are written and hands out temporaries in rotation, so the counter's step first gives the target's registers; a global's step stays in the body. Offered when the bound is a positive literal, so the for's first test is the do-while's always-true one, and the body has no `continue`. Case: an N64 text-to-glyph run (89 insns, ido-7.1 -g3 -O1 -mips1), seven register rows and a swapped frame slot, 51 -> 0.",
+  "families": [
+    "counted_do_while_step_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)do\\s*\\{(?P<body>\\n(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?\\n)[ \\t]*(?P<a>@IDENT@)\\s*\\+\\+\\s*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)\\s*\\+\\+\\s*;[ \\t]*\\n(?P=lead)\\}\\s*while\\s*\\(\\s*\\+\\+\\s*(?P=n)\\s*<\\s*(?P<k>0[xX]0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({n} = 0; {n} < {k}; {n}++, {a}++, {b}++) {{body}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)do\\s*\\{(?P<body>\\n(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?\\n)[ \\t]*(?P<a>@IDENT@)\\s*\\+\\+\\s*;[ \\t]*\\n(?P=lead)\\}\\s*while\\s*\\(\\s*\\+\\+\\s*(?P=n)\\s*<\\s*(?P<k>0[xX]0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({n} = 0; {n} < {k}; {n}++, {a}++) {{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "counted_do_while_step_for"
+  }
+}
