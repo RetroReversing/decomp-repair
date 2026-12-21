@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "word_triple_stride_index",
+  "description": "A flat array of words walked three at a time, which m2c writes as byte offsets from an integer pointer, `M2C_FIELD((p + (i * 0xC)), f32 *, 4)`, written as the subscript it was: `((f32 *) p)[i * 3 + 1]`, every read at once. IDO -O1 scales a 12-byte record in place (`sll $t8, $t7, 2; subu $t8, $t8, $t7; sll $t8, $t8, 2`) but a subscript's own `* 3` is a value the scaling by 4 reads, so the last shift gets a register of its own (`sll $t9, $t8, 2`) and every temporary after it moves round by one; an array of records gives the first form (190). Gated on that sequence. Case: a 73-instruction N64 spline sampler that splits x, y, z into three arrays (ido-7.1 and 5.3, -g3 -O1 -mips1), 210 -> 0.",
+  "families": [
+    "word_triple_stride_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t>f32|s32|u32)\\s*\\*\\s*\\)\\s*(?:\\(\\s*s32\\s*\\*\\s*\\)\\s*)?\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?:0xC|12)\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<a>\\$\\w+), (?P<n>\\$\\w+), 2\\nsubu (?P=a), (?P=a), (?P=n)\\nsll (?!(?P=a))\\$\\w+, (?P=a), 2$"
+        }
+      ],
+      "replace": "(({t} *) {p})[{i} * 3]"
+    },
+    {
+      "match": "(?:\\((?:f32|s32|u32)\\)\\s*)?M2C_FIELD\\(\\s*\\(?\\s*(?P<p>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?:0xC|12)\\s*\\)\\s*\\)?\\s*,\\s*(?P<t>f32|s32|u32)\\s*\\*\\s*,\\s*(?:0x)?0\\s*\\)(?!\\s*=(?!=))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<a>\\$\\w+), (?P<n>\\$\\w+), 2\\nsubu (?P=a), (?P=a), (?P=n)\\nsll (?!(?P=a))\\$\\w+, (?P=a), 2$"
+        }
+      ],
+      "replace": "(({t} *) {p})[{i} * 3]"
+    },
+    {
+      "match": "(?:\\((?:f32|s32|u32)\\)\\s*)?M2C_FIELD\\(\\s*\\(?\\s*(?P<p>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?:0xC|12)\\s*\\)\\s*\\)?\\s*,\\s*(?P<t>f32|s32|u32)\\s*\\*\\s*,\\s*(?:0x)?4\\s*\\)(?!\\s*=(?!=))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<a>\\$\\w+), (?P<n>\\$\\w+), 2\\nsubu (?P=a), (?P=a), (?P=n)\\nsll (?!(?P=a))\\$\\w+, (?P=a), 2$"
+        }
+      ],
+      "replace": "(({t} *) {p})[{i} * 3 + 1]"
+    },
+    {
+      "match": "(?:\\((?:f32|s32|u32)\\)\\s*)?M2C_FIELD\\(\\s*\\(?\\s*(?P<p>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?:0xC|12)\\s*\\)\\s*\\)?\\s*,\\s*(?P<t>f32|s32|u32)\\s*\\*\\s*,\\s*(?:0x)?8\\s*\\)(?!\\s*=(?!=))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<a>\\$\\w+), (?P<n>\\$\\w+), 2\\nsubu (?P=a), (?P=a), (?P=n)\\nsll (?!(?P=a))\\$\\w+, (?P=a), 2$"
+        }
+      ],
+      "replace": "(({t} *) {p})[{i} * 3 + 2]"
+    }
+  ],
+  "children": {
+    "all": "word_triple_stride_index"
+  }
+}
