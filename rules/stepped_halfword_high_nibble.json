@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "stepped_halfword_high_nibble",
+  "description": "A halfword accumulator stepped through m2c's local and its top four bits taken by a shift pair (`t = o->v + o->d; o->v = t; ... ((s32) (t << 0x10) >> 0x1C)`), as the step of the field and the signed halfword read back, `o->v += o->d; ... o->v >> 0xC`. One child with every site, the plain shift pairs over a u16 field too.",
+  "families": [
+    "stepped_halfword_high_nibble"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = M2C_FIELD\\((?P<p>[^;{}]+), u16 \\*, (?P<k>0x[0-9A-F]+)\\) \\+ (?P<y>[^;{}]+);\\s*M2C_FIELD\\((?P=p), u16 \\*, (?P=k)\\) = (?P=t);(?P<mid>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)\\(\\(s32\\) \\((?P=t) << 0x10\\) >> 0x1C\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^sra \\$\\w+, \\$\\w+, (?:28|0x1C)$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({p}, u16 *, {k}) += {y};{mid}(M2C_FIELD({p}, s16 *, {k}) >> 0xC)"
+    },
+    {
+      "match": "\\(\\(s32\\) \\(M2C_FIELD\\((?P<p>[^;{}]+?), u16 \\*, (?P<k>0x[0-9A-F]+)\\) << 0x10\\) >> 0x1C\\)",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), {k}\\(\\$\\w+\\)$[\\s\\S]{0,120}?^sll \\$\\w+, (?P=r), (?:16|0x10)$"
+        }
+      ],
+      "replace": "(M2C_FIELD({p}, s16 *, {k}) >> 0xC)"
+    }
+  ],
+  "children": {
+    "all": "stepped_halfword_high_nibble"
+  }
+}

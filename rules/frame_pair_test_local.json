@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "frame_pair_test_local",
+  "description": "Two u16 stack locals m2c fills one after the other, the second through a temporary it then tests (`sp0 = o->x; t = o->y; sp2 = t; if ((s16) t >= K)`), as one position pair in the frame, `at.x = o->x; at.y = o->y; if ((s16) at.y >= K)`. As scalars nothing reads they take no slot. Refused when any of the three is read again.",
+  "families": [
+    "frame_pair_test_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 71,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u16 (?P<a>sp[0-9A-F]+);[ \\t]*\\n[ \\t]*u16 (?P<b>sp[0-9A-F]+);(?P<pre>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])*?)^(?P<in>[ \\t]*)(?P=a) = (?P<x>[^;{}]+);\\s*(?P<t>@IDENT@) = (?P<y>[^;{}]+);\\s*(?P=b) = (?P=t);(?P<gap>\\s*)if \\(\\(s16\\) (?P=t) (?P<op>[<>]=?) (?P<k>-?(?:0x)?[0-9A-Fa-f]+)\\)(?![\\s\\S]*\\b(?:(?P=a)|(?P=b)|(?P=t))\\b)",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, (?:0x)?[0-9A-F]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}struct { u16 x, y; } at;{pre}{in}at.x = {x};\n{in}at.y = {y};{gap}if ((s16) at.y {op} {k})"
+    }
+  ],
+  "children": {
+    "all": "frame_pair_test_local"
+  }
+}
