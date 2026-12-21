@@ -112,7 +112,7 @@ fn the_abs_idiom_rule_has_the_modules_facts() {
 
 #[test]
 fn every_shipped_rule_is_valid() {
-    assert_eq!(rf::bundled().len(), 5);
+    assert_eq!(rf::bundled().len(), 6);
     for f in rf::bundled() {
         let parsed = json::parse(f.text.as_ref().unwrap()).unwrap();
         assert_eq!(rf::problems(&parsed), Vec::<String>::new(), "{}", f.path);
@@ -176,7 +176,7 @@ fn a_folder_on_disk_is_read_in_file_order_and_listed_beside_the_shipped_rules() 
     std::env::set_var(rf::ENVIRONMENT, &value);
     let loaded = rf::load();
     let ids: Vec<&str> = loaded.rules.iter().map(|r| r.id.as_str()).collect();
-    assert_eq!(ids, ["abs_idiom", "float_inplace_stage", "struct_field_copy_fold", "switch_arm_return_break", "unfolded_symbol_sum_cast", "plus_one"]);
+    assert_eq!(ids, ["abs_idiom", "float_inplace_stage", "struct_field_copy_fold", "switch_arm_return_break", "unaligned_word_copy", "unfolded_symbol_sum_cast", "plus_one"]);
     let skipped: Vec<(&str, &str)> = loaded.skipped.iter().map(|(p, w)| (p.rsplit('/').next().unwrap(), w.as_str())).collect();
     assert_eq!(skipped.len(), 2);
     assert_eq!(skipped[0].0, "a_broken.json");
@@ -198,10 +198,10 @@ fn a_folder_on_disk_is_read_in_file_order_and_listed_beside_the_shipped_rules() 
     assert!(rf::load().skipped.iter().all(|(_, w)| !w.contains("already used")));
     // list and check, as the command line prints them
     let listing = rf::listing(&rf::load());
-    assert_eq!(listing.get("rules").unwrap().as_array().unwrap().len(), 6);
+    assert_eq!(listing.get("rules").unwrap().as_array().unwrap().len(), 7);
     assert_eq!(listing.get("skipped").unwrap().as_array().unwrap().len(), 1);
     std::env::remove_var(rf::ENVIRONMENT);
-    assert_eq!(rf::load().rules.len(), 5);
+    assert_eq!(rf::load().rules.len(), 6);
     assert_eq!(rf::check_file(&two.join("again.json")), Vec::<String>::new());
     assert_eq!(rf::check_file(&one.join("a_broken.json")).len(), 1);
     assert_eq!(rf::check_file(&one.join("nothing.json")).len(), 1);
@@ -405,4 +405,32 @@ fn an_asm_matches_guard_that_cannot_work_is_refused_with_a_sentence() {
     refused(&with(r#""(""#), "\"asm_matches\" is not a valid regular expression");
     refused(&with(r#""(?:a+)+b""#), "\"asm_matches\" repeats");
     refused(&with(r#""a*""#), "\"asm_matches\" matches the empty text");
+}
+
+const UNALIGNED: &str = "void f(s32 arg0, s32 arg1) {\n    s32 sp0;\n    s32 temp;\n\n    sp0 = M2C_UNALIGNED32(M2C_FIELD(arg1, M2C_UNK *, 0));\n    M2C_FIELD(arg0, M2C_UNK *, 0x334) = M2C_UNALIGNED32(M2C_FIELD(((arg1 * 0x10) + D_800BD0A8), M2C_UNK *, 8));\n    temp = M2C_UNALIGNED32(arg1) + g(arg0);\n    if ((arg0 != arg1) || (M2C_FIELD(arg0, M2C_UNK *, 0) = M2C_UNALIGNED32(M2C_FIELD(arg1, u16 *, 0)), temp)) {\n        g(temp);\n    }\n}\n";
+const UNALIGNED_ASM: &str = "glabel f\n/* 0 80001000 88A20000 */  lwl        $v0, 0x0($a1)\n/* 4 80001004 98A20003 */  lwr        $v0, 0x3($a1)\n/* 8 80001008 A8820000 */  swl        $v0, 0x0($a0)\n/* C 8000100C B8820003 */  swr        $v0, 0x3($a0)\nendlabel f\n";
+
+#[test]
+fn the_unaligned_word_rule_writes_m2cs_macro_as_a_four_byte_struct_copy() {
+    let rule = shipped("unaligned_word_copy");
+    let out = rule.apply(UNALIGNED, "f", UNALIGNED_ASM, "");
+    let all = &out[0];
+    assert_eq!(all.0, "unaligned_word_copy");
+    // (the struct goes in front of the function once, whatever the number of sites)
+    assert!(all.1.starts_with("typedef struct { char b[4]; } M2C_UNALIGNED_WORD;\nvoid f("), "{}", all.1);
+    assert_eq!(all.1.matches("typedef struct").count(), 1, "{}", all.1);
+    // a load into a local m2c made up for a struct copied through the stack is a copy too
+    assert!(all.1.contains("    *(M2C_UNALIGNED_WORD *)&(sp0) = *(M2C_UNALIGNED_WORD *)&(M2C_FIELD(arg1, M2C_UNK *, 0));"), "{}", all.1);
+    // nested parentheses in the place read
+    assert!(all.1.contains("    *(M2C_UNALIGNED_WORD *)&(M2C_FIELD(arg0, M2C_UNK *, 0x334)) = *(M2C_UNALIGNED_WORD *)&(M2C_FIELD(((arg1 * 0x10) + D_800BD0A8), M2C_UNK *, 8));"), "{}", all.1);
+    // a macro that is part of a larger expression, or inside a condition, is not a whole statement: left alone
+    assert!(all.1.contains("temp = M2C_UNALIGNED32(arg1) + g(arg0);"), "{}", all.1);
+    assert!(all.1.contains("(M2C_FIELD(arg0, M2C_UNK *, 0) = M2C_UNALIGNED32(M2C_FIELD(arg1, u16 *, 0)), temp)"), "{}", all.1);
+    let families: Vec<&str> = out.iter().map(|(f, _)| f.as_str()).collect();
+    assert_eq!(families, ["unaligned_word_copy", "unaligned_word_copy_one", "unaligned_word_copy_one"]);
+    // a source or header that declares the struct already gets no second one
+    let declared = format!("typedef struct {{ char b[4]; }} M2C_UNALIGNED_WORD;\n{UNALIGNED}");
+    assert_eq!(rule.apply(&declared, "f", UNALIGNED_ASM, "")[0].1.matches("typedef struct").count(), 1);
+    // without an unaligned load or store in the target the rule does nothing
+    assert!(rule.apply(UNALIGNED, "f", "glabel f\n/* 0 80001000 8CA20000 */  lw         $v0, 0x0($a1)\nendlabel f\n", "").is_empty());
 }
