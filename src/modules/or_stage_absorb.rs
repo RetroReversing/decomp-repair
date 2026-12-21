@@ -1,5 +1,11 @@
 //! or_stage_absorb.py: a staged `|` local that takes one more operand of the final chain, the rest ored in last.
 //! Complete for every `str` argument; `dispatch` answers `ni` for anything else.
+//!
+//! The stage may also hold a single field: `hi = (r << 8) & M; px = hi | g | b;` is written `hi = ((r << 8) & M) | g;
+//! px = b | hi;`. A 50-instruction N64 function painting a 5551 pixel (SN GCC 2.7.2 `-O2 -mips3`, one function, the exact
+//! judge) sat at 30 with only the pixel and the loop counter in each other's registers; the target's last `or` names the
+//! new field first. Moving that field to the front of the unsplit chain is worse (440), so both edits are one child (0).
+//! That form needs a stage local of full width: a `u16` one would cut the absorbed field, which the original kept.
 use super::csource::strip;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::or_chain_order_repairs::{flatten, split, unsafe_re};
@@ -9,11 +15,21 @@ use super::{cs, escape};
 type Text = Vec<char>;
 const FAMILY: &str = "or_stage_absorb";
 const LIMIT: usize = 16;
+/// Declared types too narrow to take another field without cutting it.
+const NARROW: &str = "u8|s8|u16|s16|char|short|uchar|ushort|byte|bool|int8_t|uint8_t|int16_t|uint16_t";
 
 fn paren(operand: &[char]) -> String {
     let s: String = operand.iter().collect();
     let plain = super::wave3_m_util::fullmatch(&[&cs(&format!(r"{IDENT}|[0-9a-fA-FxX]+[uUlL]*"))], 0, operand).is_some();
     if plain { s } else { format!("({s})") }
+}
+
+/// Can a stage holding the one operand `x` take another field: `x` is computed, not a copy or a constant, and the local
+/// `t` is declared as wide as a word?
+fn single_stage(x: &[char], t: &str, body: &[char]) -> bool {
+    let plain = format!(r"[\s()]*(?:{IDENT}|[0-9a-fA-FxX]+[uUlL]*)[\s()]*");
+    super::wave3_m_util::fullmatch(&[&cs(&plain)], 0, x).is_none()
+        && re(&format!(r"\b(?:{NARROW})\s+{t}\s*;")).search(body, 0).is_none()
 }
 
 fn operands(pieces: &[Text]) -> Vec<Text> {
@@ -43,7 +59,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         let tail_e = hit[11].unwrap();
         if unsafe_.search(&x, 0).is_some() || unsafe_.search(&y, 0).is_some() { continue; }
         let (Some(xs), Some(ys)) = (split(&x), split(&y)) else { continue };
-        if xs.len() < 2 || ys.len() < 2 { continue; }
+        if ys.len() < 2 { continue; }
         let ops = operands(&ys);
         let ts: String = escape(&t).iter().collect();
         if ops.iter().filter(|o| **o == t).count() != 1 || ops.len() < 3 { continue; }
@@ -52,6 +68,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         let declared = re(&format!(r"\b{IDENT}\s+{ts}\s*;")).find_all(body).len();
         if re(&format!(r"\b{ts}\b")).find_all(body).len() as isize - declared as isize != 2 { continue; }
         let stage = operands(&xs);
+        if stage.len() < 2 && !single_stage(&x, &ts, body) { continue; }
         let rest: Vec<Text> = ops.iter().filter(|o| **o != t).cloned().collect();
         for z in &rest {
             if rest.iter().filter(|o| *o == z).count() != 1 { continue; }
@@ -89,5 +106,47 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&source, &fname), |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(stage_type: &str, stage: &str) -> Vec<String> {
+        let source = format!(
+            "void paint(s32 r, s32 g, u32 b) {{
+    u16 px;
+    {stage_type} hi;
+
+    hi = {stage};
+    px = hi | ((g << 3) & 0x7C0) | ((b >> 2) & 0x3E);
+    put(px);
+}}
+"
+        );
+        variants(&cs(&source), &cs("paint")).into_iter().map(|(_, c)| c.iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_single_field_stage_takes_the_next_field_and_ends_the_chain() {
+        let out = run("u32", "(r << 8) & 0xF800U");
+        let head = "hi = ((r << 8) & 0xF800U) | ((g << 3) & 0x7C0);";
+        let tail = "px = ((b >> 2) & 0x3E) | hi;";
+        assert!(out.iter().any(|c| c.contains(head) && c.contains(tail)), "{out:#?}");
+        assert_eq!(out.len(), 8, "two fields to absorb, each on either side of both `|`s");
+    }
+
+    #[test]
+    fn a_narrow_stage_a_copy_and_a_constant_are_left_alone() {
+        assert!(run("u16", "(r << 8) & 0xF800U").is_empty());
+        assert!(run("u32", "r").is_empty());
+        assert!(run("u32", "(0xF800U)").is_empty());
+    }
+
+    #[test]
+    fn a_two_field_stage_still_absorbs() {
+        let out = run("u32", "(r << 8) | (r << 16)");
+        assert!(out.iter().any(|c| c.contains("hi = (r << 8) | (r << 16) | ((g << 3) & 0x7C0);")), "{out:#?}");
     }
 }
