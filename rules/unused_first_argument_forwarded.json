@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "unused_first_argument_forwarded",
+  "description": "A function whose only parameter is a narrow arg1 (m2c names parameters by register: the first one is never read) that sign-extends it into $a0 and calls a void-argument function last: add the unused arg0 and pass arg1 to that callee, its prototype included.",
+  "families": [
+    "unused_first_argument_forwarded"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()\\s*(?P<type>@INTEGER@)\\s+arg1\\b(?!\\s*,)",
+      "where": [
+        {
+          "asm_matches": "^sra \\$a0, \\$a[0-9], [0-9xA-F]+$"
+        }
+      ],
+      "replace": "s32 arg0, {type:strip} arg1"
+    },
+    {
+      "match": "\\b(?P<callee>(?!if\\b|while\\b|for\\b|switch\\b)@IDENT@)\\(\\s*\\)(?=\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^sra \\$a0, \\$a[0-9], [0-9xA-F]+$[\\s\\S]*?\\njal {callee}\\nnop$"
+        }
+      ],
+      "replace": "{callee}(arg1)"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+)(?P<callee>@IDENT@)\\(void\\)",
+      "where": [
+        {
+          "asm_matches": "^sra \\$a0, \\$a[0-9], [0-9xA-F]+$[\\s\\S]*?\\njal {callee}\\nnop$"
+        }
+      ],
+      "replace": "{lead}{callee}(s32)"
+    }
+  ],
+  "children": {
+    "all": "unused_first_argument_forwarded"
+  }
+}

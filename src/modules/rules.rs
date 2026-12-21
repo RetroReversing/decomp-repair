@@ -15,6 +15,8 @@ use crate::pyre::{Regex, MULTILINE};
 type Text = Vec<char>;
 
 pub const MAX_BODY: usize = 400_000;
+/// The 64-bit integer types `declared_type` kind `int64` accepts.
+pub const INT64: &str = r"(?:s64|u64|(?:(?:unsigned|signed)\s+)?long\s+long(?:\s+int)?)";
 pub const INTEGER: &str = r"(?:s8|u8|s16|u16|s32|u32|int|short|char|unsigned\s+(?:int|short|char)|signed\s+(?:int|short|char))";
 
 /// `_expand`.
@@ -144,11 +146,36 @@ pub fn asm_code(asm: &[char]) -> Text {
     cs(&lines.join("\n"))
 }
 
+/// Where a site reads (`"in"`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// The function's body, the default.
+    Body,
+    /// The parameter list, between its parentheses.
+    Signature,
+    /// Everything before the definition's line: the externs and prototypes a change to the body also has to change.
+    Declarations,
+    /// The definition from the start of its line up to its name: the return type.
+    ReturnType,
+}
+
+impl Place {
+    pub fn named(name: &str) -> Option<Place> {
+        match name {
+            "body" => Some(Place::Body),
+            "signature" => Some(Place::Signature),
+            "declarations" => Some(Place::Declarations),
+            "return_type" => Some(Place::ReturnType),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SiteSpec {
     pub pattern: String,
-    /// `"in": "signature"`: the pattern reads the function's parameter list (between its parentheses), not its body.
-    pub in_signature: bool,
+    /// `"in"`: the part of the source the pattern reads.
+    pub place: Place,
     pub guards: Vec<Guard>,
     pub template: Text,
 }
@@ -185,8 +212,15 @@ pub fn signature_span(part: &View) -> Option<(usize, usize)> {
     None
 }
 
-fn integer_declared(part: &View, name: &[char], top: usize) -> bool {
-    let pattern = format!(r"\b{INTEGER}\s+{}\s*[;,=)\[]", escape(name).iter().collect::<String>());
+/// The definition's line up to the function's name, as `(start, end)` into `part.clean`.
+fn return_type_span(part: &View, name: &[char], top: usize) -> Option<(usize, usize)> {
+    let pattern = format!(r"\b{}\s*\(", escape(name).iter().collect::<String>());
+    let hit = super::rx(&[&cs(&pattern)], 0).search(slice(&part.clean, top, part.opening), 0)?;
+    Some((top, top + hit[0].unwrap()))
+}
+
+fn declared_as(part: &View, types: &str, name: &[char], top: usize) -> bool {
+    let pattern = format!(r"\b{types}\s+{}\s*[;,=)\[]", escape(name).iter().collect::<String>());
     super::rx(&[&cs(&pattern)], 0).search(slice(&part.clean, top, part.end), 0).is_some()
 }
 
@@ -251,14 +285,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let (mut found, mut taken): (Vec<Edit>, Vec<(usize, usize)>) = (vec![], vec![]);
     let parameters = signature_span(&part);
     for (pattern, site) in &compiled {
-        let (from, to) = if site.in_signature {
-            match parameters {
-                Some(span) => span,
-                None => continue,
-            }
-        } else {
-            (part.opening, part.end)
+        let span = match site.place {
+            Place::Body => Some((part.opening, part.end)),
+            Place::Signature => parameters,
+            Place::Declarations => Some((0, top)),
+            Place::ReturnType => return_type_span(&part, name, top),
         };
+        let Some((from, to)) = span else { continue };
         for hit in finditer(pattern, &part.clean, from, to) {
             let start = hit[0].unwrap();
             if taken.iter().any(|&(a, b)| a <= start && start < b) {
@@ -277,7 +310,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 } else if g.differs {
                     g.others.iter().all(|o| strip(group_text(&code_text, &hit, &pattern.names, o).unwrap_or(&[])) != value)
                 } else {
-                    integer_declared(&part, value, top)
+                    let types = if g.others.first().is_some_and(|kind| kind == "int64") { INT64 } else { INTEGER };
+                    declared_as(&part, types, value, top)
                 }
             });
             if !holds {
@@ -380,7 +414,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                 let f = items(site);
                 SiteSpec {
                     pattern: text(f[0]).iter().collect(),
-                    in_signature: false,
+                    place: Place::Body,
                     guards: items(f[1])
                         .into_iter()
                         .map(|g| {

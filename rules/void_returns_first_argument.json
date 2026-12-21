@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "void_returns_first_argument",
+  "description": "m2c wrote void for a leaf that returns its first argument (addu $v0,$a0 and no jal): the return type, every bare return and the fall-off exit together.",
+  "families": [
+    "void_returns_first_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "addu",
+          "argc": 3,
+          "arg0": "$v0",
+          "arg1": "$a0",
+          "arg2": "$zero"
+        },
+        {
+          "op": "move",
+          "argc": 2,
+          "arg0": "$v0",
+          "arg1": "$a0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)[ \\t]*",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!jal)[\\s\\S])+\\Z"
+        }
+      ],
+      "replace": "void *"
+    },
+    {
+      "match": "\\breturn\\s*;",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!jal)[\\s\\S])+\\Z"
+        }
+      ],
+      "replace": "return arg0;"
+    },
+    {
+      "match": "^\\}",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!jal)[\\s\\S])+\\Z"
+        }
+      ],
+      "replace": "    return arg0;\n}"
+    }
+  ],
+  "children": {
+    "all": "void_returns_first_argument"
+  }
+}

@@ -505,6 +505,43 @@ fn a_site_in_the_signature_never_reads_the_body() {
     assert!(rule("signature").apply(none, "f", "", "").is_empty());
 }
 
+// `"in": "declarations"` and `"return_type"`: a change to the body that needs the prototype or the return type with it
+
+#[test]
+fn a_site_reads_the_declarations_before_the_function_and_its_return_type() {
+    let text = r#"{"schema": 1, "id": "places", "families": ["places"], "sites": [
+      {"in": "declarations", "match": "\\bg\\(void\\)", "replace": "g(s32)"},
+      {"in": "return_type", "match": "\\bvoid\\b", "replace": "s32"},
+      {"match": "\\bg\\(\\)", "replace": "g(a)"}],
+      "children": {"all": "places"}}"#;
+    let rule = rf::compile_rule(&json::parse(text).unwrap(), "places.json").unwrap();
+    let source = "void g(void);\nvoid f(s32 a) {\n    g();\n}\n";
+    assert_eq!(rule.apply(source, "f", "", "")[0].1, "void g(s32);\ns32 f(s32 a) {\n    g(a);\n}\n");
+    for place in ["declarations", "return_type"] {
+        assert_eq!(rf::problems(&with_place(&format!("\"{place}\""))), Vec::<String>::new());
+    }
+}
+
+fn with_place(place: &str) -> Json {
+    rule_with(|m| {
+        m.retain(|(k, _)| k != "sites");
+        m.push(("sites".into(), site_with(&format!(r#"{{"in": {place}}}"#))));
+    })
+}
+
+#[test]
+fn declared_type_can_ask_for_a_64_bit_integer() {
+    let text = r#"{"schema": 1, "id": "wide", "families": ["wide"], "sites": [
+      {"match": "\\b(?P<v>@IDENT@) & (?P<k>0x[0-9A-F]+)", "where": [{"declared_type": {"group": "v", "kind": "int64"}}],
+       "replace": "(s32){v} & {k}"}], "children": {"all": "wide"}}"#;
+    let rule = rf::compile_rule(&json::parse(text).unwrap(), "wide.json").unwrap();
+    for wide in ["s64", "u64", "long long", "unsigned long long"] {
+        let got = rule.apply(&format!("void f({wide} a) {{\n    if (a & 0x7FF) g();\n}}\n"), "f", "", "");
+        assert!(got[0].1.contains("(s32)a & 0x7FF"), "{wide}");
+    }
+    assert!(rule.apply("void f(s32 a) {\n    if (a & 0x7FF) g();\n}\n", "f", "", "").is_empty());
+}
+
 #[test]
 fn a_site_place_that_is_not_known_is_refused_with_a_sentence() {
     let with = |place: &str| rule_with(|m| {
