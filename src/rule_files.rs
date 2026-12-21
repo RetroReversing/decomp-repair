@@ -3,7 +3,7 @@
 //! `directories`, `files`, `_load`, `loaded`, `skipped`, `repairs`), so a rule an agent writes into a folder is a repair.
 //!
 //! Where rules come from (the first file with an id wins; a second file with the same id is reported, not run):
-//! - the two rules shipped with the library (`rules/*.json`, compiled into the binary, labelled `builtin:rules/<name>.json`);
+//! - the rules shipped with the library (`rules/*.json`, compiled into the binary, labelled `builtin:rules/<name>.json`);
 //! - every folder in the `DECOMP_REPAIR_RULES` environment variable (separated like PATH).
 //! A file that is not a valid rule is skipped and listed by `Loaded::skipped` with a sentence saying why; it never stops the
 //! others. The sentences are Python's, word for word, and the tests compare them with the recorded Python answers. The
@@ -39,10 +39,11 @@ const KEYS: [&str; 11] = [
 ];
 
 /// The rules shipped with the library, by file name (sorted).
-const BUNDLED: [(&str, &str); 3] = [
+const BUNDLED: [(&str, &str); 4] = [
     ("abs_idiom.json", include_str!("../rules/abs_idiom.json")),
     ("float_inplace_stage.json", include_str!("../rules/float_inplace_stage.json")),
     ("struct_field_copy_fold.json", include_str!("../rules/struct_field_copy_fold.json")),
+    ("unaligned_word_copy.json", include_str!("../rules/unaligned_word_copy.json")),
 ];
 
 /// The label of a shipped rule's file in `source` fields and sentences.
