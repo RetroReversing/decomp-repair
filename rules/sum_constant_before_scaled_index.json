@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "sum_constant_before_scaled_index",
+  "description": "m2c's `P + (i << k) + K` for the address of a row of an array that starts K bytes into what a loaded global points at, written as the game did: `P + K + (i << k)` (also for `i * N`). IDO -O1 numbers its temporaries in the order the sum is built, so the constant first leaves the index's shift in the register the target has. Taken only where the target loads P as a value (`lw r, %lo(P)(r)`) and the sum stands alone between `(`, `,` or `=` and `)`, `,` or `;`. One N64 camera setter (IDO 5.3 -g3 -O1 -mips1): 85 -> 0, after same_line_store_reverse (105 -> 85).",
+  "families": [
+    "sum_constant_before_scaled_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<pre>[(,=][ \\t]*)(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<term>\\([ \\t]*@IDENT@[ \\t]*(?:<<|\\*)[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\))[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)(?=[ \\t]*[),;])",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({p}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{pre}{p} + {k} + {term}"
+    }
+  ],
+  "children": {
+    "all": "sum_constant_before_scaled_index"
+  }
+}
