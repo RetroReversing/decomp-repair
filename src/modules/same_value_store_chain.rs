@@ -19,6 +19,7 @@ use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "same_value_store_chain";
 const LIMIT: usize = 8;
+const PAIR_LIMIT: usize = 12;
 type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -168,6 +169,21 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         push(edit(source, &[chain(&all, i, j, true)]), &mut out);
     }
     out.truncate(LIMIT);
+    // a run of three or more may be one plain store and one chain (`a = 0; c = b = 0;`): each adjacent pair, both
+    // orders, those whose destinations share a base first
+    let base = |d: &Text| {
+        let t = text(d);
+        t.rsplit_once("->").map(|(b, _)| b).or_else(|| t.rsplit_once('.').map(|(b, _)| b)).unwrap_or("").to_string()
+    };
+    let mut pairs: Vec<usize> = found.iter().filter(|&&(i, j)| j - i >= 3).flat_map(|&(i, j)| i..j - 1).collect();
+    pairs.sort_by_key(|&k| base(&all[k].dest).is_empty() || base(&all[k].dest) != base(&all[k + 1].dest));
+    let most = out.len() + PAIR_LIMIT;
+    for k in pairs {
+        for reverse in [false, true] {
+            push(edit(source, &[chain(&all, k, k + 2, reverse)]), &mut out);
+        }
+    }
+    out.truncate(most);
     out
 }
 
@@ -211,6 +227,13 @@ void f(s32 arg0, s32 arg1) {\n    *(s32 *)&C = arg0;\n    A = arg0;\n    *(s32 *
         assert_eq!(members[0], "void f(s32 v) {\n    p->b = p->a = v;\n}\n");
         let lit = run("void f(void) {\n    a = 0;\n    b = 0;\n}\n");
         assert_eq!(lit[0], "void f(void) {\n    b = a = 0;\n}\n");
+    }
+
+    #[test]
+    fn a_run_of_three_also_chains_each_adjacent_pair() {
+        let out = run("void f(s32 v) {\n    p->o->x = 0;\n    C.a = 0;\n    C.b = 0;\n}\n");
+        assert!(out.iter().any(|t| t.contains("    p->o->x = 0;\n    C.b = C.a = 0;")), "{out:?}");
+        assert!(out.iter().any(|t| t.contains("    C.a = p->o->x = 0;\n    C.b = 0;")));
     }
 
     #[test]
