@@ -29,7 +29,15 @@
 //! a scalar grown that way has its uses rewritten (`&x` -> `x`, `x` -> `x[0]`), which also gives the target's
 //! `addiu; lhu 0(..)` read of the element instead of a direct `lhu 0x30($sp)`.
 //!
-//! Two children: pads first (growing only where no pad fits), and growth first (a pad where nothing can grow).
+//! With the target's code, the frame's top closes the last hole: the first home ends where the frame does (`addiu $sp,
+//! $sp, -0x48`), so unused locals declared before every `spXX` one are padded too (`s32 pad20[10]; s16 sp1E; s16 sp1C;`),
+//! and one `spXX` local is enough. Two twin 108-instruction updaters (N64 IDO 7.1 `-g3 -O1 -mips1`) were exact but for
+//! those 40 bytes, 16 -> 0.
+//!
+//! Children: pads first (growing only where no pad fits), and growth first (a pad where nothing can grow). The draft's
+//! other locals follow the named ones. A plain one nothing reads (`f32 temp;`, a search's `s32 __repair_unused_frame_0;`)
+//! has a home as well and makes the frame larger, so when there is one, each child comes without those first, then
+//! with them (27 -> 0 on a 138-instruction updater, whose hole of seven words was between `sp38` and `sp18`).
 //! Sizes come from scalar and pointer types and from the simple typedefs of the header and the file (aliases and
 //! structs of such members, `OSMesg` and `OSMesgQueue` here); a local of any other type keeps its home unchecked.
 //! Hypothesis (IDO is proprietary): the same top-down layout holds at `-O2` for the locals that stay in memory;
@@ -47,7 +55,7 @@ const MAX_GAP: usize = 0x1000;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
     families: &[FAMILY],
-    needs: &["source", "name", "header"],
+    needs: &["source", "name", "header", "asm"],
     order: 161,
     lanes: &["draft", "beam", "local"],
     archs: &["mips"],
@@ -349,10 +357,20 @@ fn address_taken(code: &str, name: &str) -> bool {
     })
 }
 
-fn layout(sp: &[Local], prefer_pad: bool, code: &str) -> Vec<Option<Fix>> {
+/// The size of the frame the target opens (its first `addiu $sp, $sp, -N`): where the first local's home ends.
+fn frame_top(asm: &str) -> Option<usize> {
+    asm.lines().find_map(|line| {
+        let words: Vec<&str> = line.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty()).collect();
+        let at = words.windows(4).find(|w| w[0] == "addiu" && w[1] == "$sp" && w[2] == "$sp")?;
+        parse_int(at[3].strip_prefix('-')?)
+    })
+}
+
+fn layout(sp: &[Local], top: Option<usize>, prefer_pad: bool, code: &str) -> Vec<Option<Fix>> {
     let mut fixes = vec![None; sp.len()];
-    for i in 1..sp.len() {
-        let cursor = sp[i - 1].offset.unwrap();
+    for i in 0..sp.len() {
+        // The first home ends at the frame's top, when the target's code says where that is.
+        let Some(cursor) = (if i == 0 { top } else { sp[i - 1].offset }) else { continue };
         let local = &sp[i];
         let home = local.offset.unwrap();
         let (Some(size), Some(align)) = (local.size(), local.align()) else { continue };
@@ -375,11 +393,11 @@ fn layout(sp: &[Local], prefer_pad: bool, code: &str) -> Vec<Option<Fix>> {
     fixes
 }
 
-pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some((start, end)) = find(source, name) else { return vec![] };
     let body: String = source[start..end].iter().collect();
     let Some((lines, decl_start, decl_end)) = declaration_block(&body) else { return vec![] };
-    if decl_end <= decl_start + 1 {
+    if decl_end <= decl_start {
         return vec![];
     }
     let types = {
@@ -395,7 +413,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Vec<cha
         locals.push(local);
     }
     let (mut sp, rest): (Vec<Local>, Vec<Local>) = locals.into_iter().partition(|l| l.offset.is_some());
-    if sp.len() < 2 {
+    let top = frame_top(&asm.iter().collect::<String>());
+    if sp.is_empty() || (sp.len() < 2 && top.is_none()) {
         return vec![];
     }
     sp.sort_by(|a, b| b.offset.cmp(&a.offset));
@@ -412,10 +431,18 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Vec<cha
     let tail: String = lines[decl_end..].concat();
     let original: String = lines[decl_start..decl_end].concat();
 
+    let read: HashSet<&str> = tail.split(|c: char| !is_ident(c)).collect();
+    // An array nothing reads may be the frame's own padding, so only scalars go.
+    let used: Vec<Local> = rest.iter().filter(|l| l.count.is_some() || read.contains(l.name.as_str())).cloned().collect();
+    let mut others = vec![&used];
+    if used.len() < rest.len() {
+        others.push(&rest);
+    }
+
     let mut out = Vec::new();
     let mut seen = HashSet::from([original]);
     for prefer_pad in [true, false] {
-        let fixes = layout(&sp, prefer_pad, &tail);
+        let fixes = layout(&sp, top, prefer_pad, &tail);
         if fixes.iter().all(Option::is_none) {
             continue;
         }
@@ -447,14 +474,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Vec<cha
             }
         }
         // The draft's other locals keep homes too: below the named ones, where they push no `spXX` home.
-        for local in &rest {
-            block.push_str(&local.line);
+        for others in &others {
+            let mut block = block.clone();
+            for local in *others {
+                block.push_str(&local.line);
+            }
+            if seen.insert(block.clone() + &code) {
+                out.push((cs(FAMILY), cs(&format!("{prefix}{head}{block}{code}{suffix}"))));
+            }
         }
-        if !seen.insert(block.clone() + &code) {
-            continue;
-        }
-        let full = format!("{prefix}{head}{block}{code}{suffix}");
-        out.push((cs(FAMILY), cs(&full)));
     }
     out
 }
@@ -463,7 +491,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "ido_sp_frame_gaps.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]), &text(a.get(2).copied().unwrap_or("")));
+            let v = variants(&text(a[0]), &text(a[1]), &text(a.get(2).copied().unwrap_or("")), &text(a.get(3).copied().unwrap_or("")));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -499,7 +527,7 @@ void f(void *t) {
 ";
 
     fn children(src: &str) -> Vec<String> {
-        variants(&cs(src), &cs("f"), &[]).into_iter().map(|(f, t)| {
+        variants(&cs(src), &cs("f"), &[], &[]).into_iter().map(|(f, t)| {
             assert_eq!(f.iter().collect::<String>(), FAMILY);
             t.iter().collect()
         }).collect()
@@ -548,7 +576,7 @@ void f(void) {
 }
 ";
         let res: Vec<String> =
-            variants(&cs(src), &cs("f"), &cs(header)).into_iter().map(|(_, t)| t.iter().collect()).collect();
+            variants(&cs(src), &cs("f"), &cs(header), &[]).into_iter().map(|(_, t)| t.iter().collect()).collect();
         assert_eq!(res.len(), 1, "{res:#?}");
         assert!(res[0].contains("    s32 sp88C;\n    s32 pad884[2];\n    OSMesg sp880;\n    OSMesgQueue sp868;\n"), "{}", res[0]);
         let types = typedefs(header);
@@ -608,5 +636,58 @@ void f(void) {
 }
 ";
         assert!(children(src).is_empty());
+    }
+
+    fn with_asm(src: &str, asm: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &[], &cs(asm)).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn pads_up_to_the_target_frame_top() {
+        let src = "\
+void f(void *arg0) {
+    s16 sp1E;
+    s16 sp1C;
+
+    sp1E = 0;
+    sp1C = 0;
+    g(arg0, sp1E, sp1C);
+}
+";
+        let res = with_asm(src, "glabel f\n/* 0 80000000 27BDFFB8 */  addiu      $sp, $sp, -0x48\nsw $ra, 0x14($sp)\n");
+        assert_eq!(res.len(), 1, "{res:#?}");
+        assert!(res[0].contains("{\n    s32 pad20[10];\n    s16 sp1E;\n    s16 sp1C;\n"), "{}", res[0]);
+        // The frame already ends at the first home, or its size is unknown: nothing to pad.
+        assert!(with_asm(src, "addiu $sp, $sp, -0x20\n").is_empty());
+        assert!(with_asm(src, "addiu $v0, $sp, -0x48\n").is_empty() && children(src).is_empty());
+        // One named local is enough once the top is known.
+        let one = "void f(void) {\n    s32 sp1C;\n    g(&sp1C);\n}\n";
+        let res = with_asm(one, "addiu $sp,$sp,-40\n");
+        assert_eq!(res.len(), 1, "{res:#?}");
+        assert!(res[0].contains("    s32 pad20[2];\n    s32 sp1C;\n"), "{}", res[0]);
+    }
+
+    #[test]
+    fn drops_the_scalars_nothing_reads_first() {
+        let src = "\
+void f(void *arg0) {
+    s32 __repair_unused_frame_0;
+    f32 temp;
+    f32 kept;
+    s32 room[2];
+    f32 sp3C;
+    f32 sp38;
+    f32 sp18;
+    sp18 = g(arg0);
+    kept = sp18;
+    sp3C = sp38 = kept;
+    h(sp3C, sp38);
+}
+";
+        let res = with_asm(src, "addiu $sp, $sp, -0x40\n");
+        assert_eq!(res.len(), 2, "{res:#?}");
+        let homes = "    f32 sp3C;\n    f32 sp38;\n    s32 pad1C[7];\n    f32 sp18;\n";
+        assert!(res[0].contains(&format!("{{\n{homes}    f32 kept;\n    s32 room[2];\n    sp18 =")), "{}", res[0]);
+        assert!(res[1].contains(&format!("{{\n{homes}    s32 __repair_unused_frame_0;\n    f32 temp;\n")), "{}", res[1]);
     }
 }
