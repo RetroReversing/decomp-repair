@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "cast_offset_store_before_zeros",
+  "description": "A parenthesized byte-offset store of a variable (`*((T *)((u8 *)base + off)) = val;`) sitting after zero-literal stores (`= 0.0f;` / `= 0;`) and an optional preceding store to the same base, hoisted ahead of them so the compiler loads `val` before issuing the zero stores (fixes IDO -O2 load-delay scheduling on m2c's cast-offset stores, where `store_run_move` does not match parenthesized `(u8 *)` casts and single-step swaps plateau).",
+  "families": [
+    "cast_offset_store_before_zeros"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s1>\\*\\s*\\(\\s*\\([^()]+\\*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char|unsigned char|signed char)\\s*\\*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off1>0x[0-9a-fA-F]+|\\d+)\\s*\\)\\s*\\)\\s*=\\s*[^;{}]+?;)[ \\t]*\\n(?P<z1>[ \\t]*\\*\\s*\\(\\s*\\([^()]+\\*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char|unsigned char|signed char)\\s*\\*\\)\\s*(?P=base)\\s*\\+\\s*(?P<off2>0x[0-9a-fA-F]+|\\d+)\\s*\\)\\s*\\)\\s*=\\s*(?:0\\.0f|0)\\s*;)[ \\t]*\\n(?P<z2>[ \\t]*\\*\\s*\\(\\s*\\([^()]+\\*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char|unsigned char|signed char)\\s*\\*\\)\\s*(?P=base)\\s*\\+\\s*(?P<off3>0x[0-9a-fA-F]+|\\d+)\\s*\\)\\s*\\)\\s*=\\s*(?:0\\.0f|0)\\s*;)[ \\t]*\\n[ \\t]*(?P<s4>\\*\\s*\\(\\s*\\([^()]+\\*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char|unsigned char|signed char)\\s*\\*\\)\\s*(?P=base)\\s*\\+\\s*(?P<off4>0x[0-9a-fA-F]+|\\d+)\\s*\\)\\s*\\)\\s*=\\s*@IDENT@\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "off4",
+            "from": [
+              "off1",
+              "off2",
+              "off3"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{s4}\n{lead}{s1}\n{z1}\n{z2}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<z1>\\*\\s*\\(\\s*\\([^()]+\\*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char|unsigned char|signed char)\\s*\\*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off1>0x[0-9a-fA-F]+|\\d+)\\s*\\)\\s*\\)\\s*=\\s*(?:0\\.0f|0)\\s*;)[ \\t]*\\n(?P<z2>[ \\t]*\\*\\s*\\(\\s*\\([^()]+\\*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char|unsigned char|signed char)\\s*\\*\\)\\s*(?P=base)\\s*\\+\\s*(?P<off2>0x[0-9a-fA-F]+|\\d+)\\s*\\)\\s*\\)\\s*=\\s*(?:0\\.0f|0)\\s*;)[ \\t]*\\n[ \\t]*(?P<s3>\\*\\s*\\(\\s*\\([^()]+\\*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char|unsigned char|signed char)\\s*\\*\\)\\s*(?P=base)\\s*\\+\\s*(?P<off3>0x[0-9a-fA-F]+|\\d+)\\s*\\)\\s*\\)\\s*=\\s*@IDENT@\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "off3",
+            "from": [
+              "off1",
+              "off2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{s3}\n{lead}{z1}\n{z2}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "cast_offset_store_before_zeros",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
