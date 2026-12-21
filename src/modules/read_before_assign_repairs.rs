@@ -78,6 +78,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let decl = decl_re.match_at(text, 0);
         match decl {
             Some(m) if !keyword(group(text, &m, 1)) => declared.push(group(text, &m, 1).to_vec()),
+            // A declaration the pattern above does not read (`s32 a, b;`, `u16 i = 0;`, `Fn (*call)(void *);`, a
+            // struct's body) is still not code: counted as the first statement, it made every declaration after it a
+            // place to move an assignment to, above the locals it names (45,651 of 48,666 measured trials did not
+            // compile).
+            _ if super::candidate_shape::declaration(text) => {}
             _ => {
                 if first_code.is_none() { first_code = Some(index); }
             }
@@ -120,6 +125,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             if rhs_names.iter().any(|other| assigned(&between, other)) { continue; }
             if re_m(r"\b(?:goto|return|break|continue)\b|^\s*\w+\s*:(?!:)").search(&between, 0).is_some() { continue; }
             if between.iter().any(|&c| c == '{' || c == '}') && target != first_read { continue; }
+            // C89: nothing may be moved to ahead of a declaration (a block-scoped one later in the function counts)
+            if stmts[target..first_assign].iter().any(|&(x, y)| super::candidate_shape::declaration(slice(&clean, x, y))) { continue; }
             let ta = stmts[target].0;
             let stripped = slice(source, ta, stmts[target].1);
             let lead = stripped.iter().take_while(|&&c| py_isspace(c)).count();
@@ -146,5 +153,34 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "read_before_assign_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).into_iter().map(|(_, text)| text.iter().collect()).collect()
+    }
+
+    #[test]
+    fn the_assignment_moves_up_to_the_read() {
+        let source = "void f(s32 a) {\n    s32 x;\n    s32 y;\n    y = x + 1;\n    x = a;\n    g(y);\n}\n";
+        let found = run(source);
+        assert_eq!(found, vec!["void f(s32 a) {\n    s32 x;\n    s32 y;\n    x = a;\n    y = x + 1;\n    g(y);\n}\n".to_string()]);
+    }
+
+    #[test]
+    fn never_above_a_declaration() {
+        // each of these declarations used to count as the first statement
+        for extra in ["s32 p, q;", "u16 i = 0;", "Fn (*call)(void *);", "struct { s32 a; s32 b; } pair;", "Mesh *mesh = a->mesh;"] {
+            let source = format!("void f(Thing *a) {{\n    s32 x;\n    {extra}\n    s32 y;\n    s32 z;\n    y = x + 1;\n    x = a->n;\n    g(y);\n}}\n");
+            let found = run(&source);
+            assert!(!found.is_empty(), "{extra}");
+            for text in found {
+                assert!(super::super::candidate_shape::problems(&cs(&source), &cs(&text), &cs("f")).is_empty(), "{extra}: {text}");
+            }
+        }
     }
 }

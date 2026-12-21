@@ -91,7 +91,9 @@ fn branches(source: &[char], name: &[char], header: &[char]) -> Out {
     }
     let clean = &part.clean;
     let tp = type_pat();
-    let decl_re = re(&format!(r"\s*({tp}\s*\*?\s*)({IDENT})\s*=\s*([^;{{}}]+);"));
+    // A type and its name are two words: with nothing required between them `gWidth = 0xA0;` read as the type `gWidt`
+    // and the local `h`, and every candidate declared `gWidt h;` (18,941 of 18,961 measured trials did not compile).
+    let decl_re = re(&format!(r"\s*({tp}(?:\s+\*?\s*|\s*\*\s*))({IDENT})\s*=\s*([^;{{}}]+);"));
     let mut result: Out = vec![];
     let body = part.body();
     let brace = re(r"\s*\{");
@@ -136,7 +138,7 @@ fn branches(source: &[char], name: &[char], header: &[char]) -> Out {
                 continue;
             }
             let region = &clean[a..d];
-            if finditer(&re(&format!(r"\b{tp}\s*\*?\s*{v}\s*(?=[=;,\[])")), region, 0, region.len()).len() != 2 {
+            if finditer(&re(&format!(r"\b{tp}(?:\s+\*?\s*|\s*\*\s*){v}\s*(?=[=;,\[])")), region, 0, region.len()).len() != 2 {
                 continue;
             }
             decls.push(cat(&[strip(group(clean, left, 1)), &cs(" "), var, &cs(";")]));
@@ -180,7 +182,7 @@ fn branches(source: &[char], name: &[char], header: &[char]) -> Out {
         result.push(("shared_branch_locals", edit(source, &e1)));
         let parent = *block_path(&part, start).last().unwrap();
         let prefix = &clean[parent + 1..start];
-        let declaration_prefix = format!(r"(?:\s*{tp}\s*\*?\s*{IDENT}\s*(?:=[^;{{}}]*)?;)*\s*");
+        let declaration_prefix = format!(r"(?:\s*{tp}(?:\s+\*?\s*|\s*\*\s*){IDENT}\s*(?:=[^;{{}}]*)?;)*\s*");
         let parent_end = close(clean, parent, '{', '}').unwrap_or(clean.len());
         let outer = if d <= parent_end { cat(&[prefix, &clean[d..parent_end]]) } else { cat(&[prefix]) };
         if fullmatch(&[&cs(&declaration_prefix)], 0, prefix).is_some() && !common.iter().any(|v| re(&format!(r"\b{}\b", esc(v))).search(&outer, 0).is_some()) {
@@ -675,4 +677,35 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "example_lifetime_repairs.success_pointers" => wrap(success_pointers(&s(), &n(), &h())),
         _ => "ni".to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(source: &str) -> Vec<(String, String)> {
+        match variants(&cs(source), &cs("f"), &[]) {
+            Ok(found) => found.into_iter().map(|(family, text)| (family.to_string(), text.iter().collect())).collect(),
+            Err(_) => vec![],
+        }
+    }
+
+    #[test]
+    fn an_assignment_is_not_a_declaration_split_in_two() {
+        // `gWidth = 0xA0;` read as the type `gWidt` and the local `h`
+        let found = run("void f(s32 a) {\n    if (a == 1) {\n        gWidth = 0xA0;\n        gHeight = 0xF0;\n    } else {\n        gWidth = 0x140;\n    }\n}\n");
+        assert!(found.iter().all(|(family, _)| family != "shared_branch_locals"), "{found:?}");
+    }
+
+    #[test]
+    fn locals_both_arms_declare_still_move_out() {
+        let source = "void f(s32 a) {\n    if (a) {\n        s32 n = a + 1;\n        g(n);\n    } else {\n        s32 n = a + 2;\n        g(n);\n    }\n}\n";
+        let found = run(source);
+        let shared: Vec<_> = found.iter().filter(|(family, _)| family == "shared_branch_locals").collect();
+        assert!(!shared.is_empty());
+        for (_, text) in shared {
+            assert!(text.contains("s32 n;") && text.contains("n = a + 1;") && text.contains("n = a + 2;"), "{text}");
+            assert!(crate::modules::candidate_shape::problems(&cs(source), &cs(text), &cs("f")).is_empty(), "{text}");
+        }
+    }
 }
