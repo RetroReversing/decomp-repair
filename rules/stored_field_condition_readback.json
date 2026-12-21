@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "stored_field_condition_readback",
-  "description": "A local stored into a struct field (`p->field = v;`) and then tested in an `if` condition (`if (v != 0)` or `if (v)`) immediately or after one or two straight-line statements, rewritten to test the stored field (`if (p->field != 0)`). Under IDO -O2, testing an address-taken byte local forces a second `lbu` + `beql`, whereas testing the just-stored field forwards the stored register through `andi $t1, $t0, 0xFF; beqz $t1` with `sb` in the delay slot (aero-fighters-assaul readCommHeader/func_80225534: 500 -> 0).",
+  "description": "A local stored into a struct field (`p->field = v;` or nested/indexed member path like `p->rows[idx].field = v;`) and then tested in an `if` condition (`if (v != 0)` or `if (v)`) immediately or after one or two straight-line statements, rewritten to test the stored field (`if (p->field != 0)`). Under IDO -O2, testing an address-taken byte local forces a second `lbu` + `beql` (aero-fighters-assaul readCommHeader/func_80225534: 500 -> 0), and testing a `u8` parameter directly forces an early `andi` at function entry and a masked `sb` instead of an unmasked `sb` with `andi` at the branch (aero-fighters-assaul setRowEntries/func_80290294, ido-5.3 -O2: 755 -> 240).",
   "families": [
     "stored_field_condition_readback",
     "stored_field_condition_readback_one"
@@ -12,7 +12,7 @@
   "order": 63,
   "sites": [
     {
-      "match": "^(?P<head>[ \\t]*(?P<lhs>@IDENT@->@IDENT@)\\s*=\\s*(?P<val>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*)(?P=val)(?P<tail>\\s*(?:(?:[=!]=|[<>]=?)\\s*(?:0x[0-9A-Fa-f]+|\\d+))?\\s*\\))",
+      "match": "^(?P<head>[ \\t]*(?P<lhs>@IDENT@(?:->@IDENT@|\\.@IDENT@)(?:\\[[^\\]\\n;{}]+\\](?:\\.@IDENT@|->@IDENT@))?)\\s*=\\s*(?P<val>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*)(?P=val)(?P<tail>\\s*(?:(?:[=!]=|[<>]=?)\\s*(?:0x[0-9A-Fa-f]+|\\d+))?\\s*\\))",
       "where": [
         {
           "declared_type": {
@@ -24,7 +24,7 @@
       "replace": "{head}{lhs}{tail}"
     },
     {
-      "match": "^(?P<head>[ \\t]*(?P<lhs>@IDENT@->@IDENT@)\\s*=\\s*(?P<val>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*[^;{}\\n]+;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*)(?P=val)(?P<tail>\\s*(?:(?:[=!]=|[<>]=?)\\s*(?:0x[0-9A-Fa-f]+|\\d+))?\\s*\\))",
+      "match": "^(?P<head>[ \\t]*(?P<lhs>@IDENT@(?:->@IDENT@|\\.@IDENT@)(?:\\[[^\\]\\n;{}]+\\](?:\\.@IDENT@|->@IDENT@))?)\\s*=\\s*(?P<val>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*[^;{}\\n]+;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*)(?P=val)(?P<tail>\\s*(?:(?:[=!]=|[<>]=?)\\s*(?:0x[0-9A-Fa-f]+|\\d+))?\\s*\\))",
       "where": [
         {
           "declared_type": {
@@ -36,7 +36,7 @@
       "replace": "{head}{lhs}{tail}"
     },
     {
-      "match": "^(?P<head>[ \\t]*(?P<lhs>@IDENT@->@IDENT@)\\s*=\\s*(?P<val>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*[^;{}\\n]+;[ \\t]*\\n[ \\t]*[^;{}\\n]+;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*)(?P=val)(?P<tail>\\s*(?:(?:[=!]=|[<>]=?)\\s*(?:0x[0-9A-Fa-f]+|\\d+))?\\s*\\))",
+      "match": "^(?P<head>[ \\t]*(?P<lhs>@IDENT@(?:->@IDENT@|\\.@IDENT@)(?:\\[[^\\]\\n;{}]+\\](?:\\.@IDENT@|->@IDENT@))?)\\s*=\\s*(?P<val>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*[^;{}\\n]+;[ \\t]*\\n[ \\t]*[^;{}\\n]+;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*)(?P=val)(?P<tail>\\s*(?:(?:[=!]=|[<>]=?)\\s*(?:0x[0-9A-Fa-f]+|\\d+))?\\s*\\))",
       "where": [
         {
           "declared_type": {
