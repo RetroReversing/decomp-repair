@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "ido_float_unit_zero_mul_stage",
+  "description": "Stage a shared float scale constant (e.g. `255.0f`) into a local `f32` and cast `1.0f`/`0.0f` as `(f32) 1.0` / `(f32) 0.0` so IDO 7.1 `-O2` keeps both `mul.s` instructions instead of constant-folding `1.0f * K` and `0.0f * K` (and avoids spilling an address-taken local assigned `1.0f`). Found while matching `aero-fighters-assaul/func_802C0FC4` (`initEffectBlock`) under `ido-7.1 -O2 -mips2`.",
+  "families": [
+    "ido_float_unit_zero_mul_stage",
+    "ido_float_unit_zero_mul_stage_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<indent>[ \\t]*)(?P<v1>@IDENT@)\\s*=\\s*1\\.0f\\s*;[ \\t]*\\r?\\n[ \\t]*(?P<v2>@IDENT@)\\s*=\\s*0\\.0f\\s*;[ \\t]*\\r?\\n(?P<pre1>[^;{}\n]+?)\\((?P=v1)\\s*\\*\\s*(?P<k>[0-9]+\\.[0-9]*[fF])\\)(?P<post1>[^;{}\n]*;)[ \\t]*\\r?\\n(?P<pre2>[^;{}\n]+?)\\((?P=v2)\\s*\\*\\s*(?P=k)\\)(?P<post2>[^;{}\n]*;)",
+      "replace": "{indent}{v2} = {k};\n{indent}{pre1:strip}((f32) 1.0 * {v2}){post1}\n{indent}{pre2:strip}((f32) 0.0 * {v2}){post2}"
+    },
+    {
+      "match": "(?m)^(?P<indent>[ \\t]*)(?P<pre1>[^;{}\n]+?)\\(1\\.0f\\s*\\*\\s*(?P<k>[0-9]+\\.[0-9]*[fF])\\)(?P<post1>[^;{}\n]*;)(?P<mid1>\\r?\\n[^;{}\n]+;)?(?P<mid2>\\r?\\n[^;{}\n]+;)?[ \\t]*\\r?\\n(?P<pre2>[^;{}\n]+?)\\(0\\.0f\\s*\\*\\s*(?P=k)\\)(?P<post2>[^;{}\n]*;)",
+      "replace": "{indent}{ f32 __k = {k}; {pre1:strip}((f32) 1.0 * __k){post1}{mid1}{mid2}\n{indent}{pre2:strip}((f32) 0.0 * __k){post2} }"
+    },
+    {
+      "match": "\\(\\s*0\\.0f\\s*\\*\\s*(?P<rhs>@IDENT@)\\s*\\)",
+      "replace": "((f32) 0.0 * {rhs})"
+    },
+    {
+      "match": "\\(\\s*(?P<lhs>@IDENT@)\\s*\\*\\s*0\\.0f\\s*\\)",
+      "replace": "((f32) 0.0 * {lhs})"
+    }
+  ],
+  "children": {
+    "all": "ido_float_unit_zero_mul_stage",
+    "each": {
+      "family": "ido_float_unit_zero_mul_stage_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
