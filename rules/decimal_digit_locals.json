@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "decimal_digit_locals",
+  "description": "A loop body that opens with a use of `v % 10` and steps `v /= 10` further down, as two locals set first, the digit and then the rest: GCC 2.7.2 keeps the quotient of the pair in a register of its own and copies it back at the step.",
+  "families": [
+    "decimal_digit_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<head>(?:[^;{}%\\n]*[^;{}%\\n\\w])?)(?P<v>@IDENT@) % (?:10|0xA)\\b(?P<mid>[^{}%]*?[;\\s])(?P=v)(?: /= (?:10|0xA)| = (?P=v) / (?:10|0xA));",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{open}{lead}s32 digit = {v} % 10;\n{lead}s32 rest = {v} / 10;\n{lead}{head}digit{mid}{v} = rest;"
+    }
+  ],
+  "children": {
+    "all": "decimal_digit_locals"
+  }
+}

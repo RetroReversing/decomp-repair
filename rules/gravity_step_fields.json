@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "gravity_step_fields",
+  "description": "A fall written with m2c's locals (`v = o->vel + K; p = o->pos + v; o->pos = p; o->vel = v; if (p > floor) { t = v - (v >> n);`) as steps of the two fields, `o->vel += K; o->pos += o->vel; if (o->pos > floor) { t = o->vel - (o->vel >> n);`: GCC's cse holds the fields in the registers itself, the other way round from the locals. Taken only when neither local is read again.",
+  "families": [
+    "gravity_step_fields"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>[^;{}=]+?) \\+ (?P<k>(?:0x)?[0-9A-Fa-f]+);[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<b>[^;{}=]+?) \\+ (?P=v);[ \\t]*\\n[ \\t]*(?P=b) = (?P=p);[ \\t]*\\n[ \\t]*(?P=a) = (?P=v);[ \\t]*\\n(?P<l2>[ \\t]*)if \\((?P=p) (?P<op>[<>]=?) (?P<limit>[^;{}()=]+)\\) \\{[ \\t]*\\n(?P<l3>[ \\t]*)(?P<t>@IDENT@) = (?P=v) - \\((?P=v) >> (?P<n>[0-9A-Fa-fx]+)\\);(?![\\s\\S]*\\b(?:(?P=v)|(?P=p))\\b)",
+      "replace": "{lead}{a} += {k};\n{lead}{b} += {a};\n{l2}if ({b} {op} {limit}) {\n{l3}{t} = {a} - ({a} >> {n});"
+    }
+  ],
+  "children": {
+    "all": "gravity_step_fields"
+  }
+}
