@@ -137,7 +137,10 @@ fn negate_compare_term(term: &[char]) -> Option<String> {
         }
         i += 1;
     }
-    let (op_start, op_end, op) = found?;
+    let Some((op_start, op_end, op)) = found else {
+        // a bit test or a bare value (`a & p->flags`): `if (!(a & p->flags)) continue;`
+        return Some(format!("!({})", st(t)));
+    };
     let lhs = st(strip(&t[..op_start]));
     let rhs = st(strip(&t[op_end..]));
     if lhs.is_empty() || rhs.is_empty() {
@@ -411,6 +414,13 @@ void f(Obj *arg0) {
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("if (p == NULL) {\n            continue;\n        }\n        vt = *(u8 **)(p + 0x1A0);"));
         assert!(!out[0].contains("if (p != NULL)"));
+    }
+
+    #[test]
+    fn negates_a_condition_without_a_comparison() {
+        let src = "void f(Obj *a, s32 bits) {\n    s32 i;\n    for (i = 0; i < 4; i++) {\n        if (bits & a->flags) {\n            use(i);\n        }\n    }\n}\n";
+        let out = run(src, "f");
+        assert!(out[0].contains("if (!(bits & a->flags)) {\n            continue;"), "{}", out[0]);
     }
 
     #[test]

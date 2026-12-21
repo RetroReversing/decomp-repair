@@ -74,6 +74,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let body = lines(&part, &source);
     let mut out: Vec<(String, Text)> = vec![];
     let effect = re(EFFECT);
+    // every default moved into an else, for the one child that does them all
+    let mut defaults: Vec<Edit> = vec![];
+    let mut sites = 0;
     for i in 0..body.len() {
         let line = &body[i];
         let stripped = line.stripped();
@@ -91,6 +94,29 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
         let j = if hit.is_some() { test_after(&body, i) } else { None };
         if let (Some((x, _d)), Some(j)) = (hit.as_ref(), j) {
+            // `if (c)` with one unbraced assignment to x under it: the default becomes its `else`
+            let head = body[j].stripped();
+            if head.ends_with(&[')']) && starts(head, "if (") && j + 1 < body.len() {
+                let only = body[j + 1].stripped();
+                let sets = only.ends_with(&[';']) && re(&format!(r"{} =(?!=)", esc(x))).match_at(only, 0).is_some();
+                let chained = j + 2 < body.len() && starts(body[j + 2].stripped(), "else");
+                if sets && !chained && body[j + 1].indent().len() > body[j].indent().len() {
+                    if expression || mentions(&body[j].text, x) || reads_first(only, x) {
+                        continue;
+                    }
+                    let mut arm: Text = vec![];
+                    arm.extend_from_slice(body[j].indent());
+                    arm.extend(cs("else\n"));
+                    arm.extend_from_slice(body[j + 1].indent());
+                    arm.extend_from_slice(stripped);
+                    arm.push('\n');
+                    let e: Vec<Edit> = vec![(line.start, line.end, vec![]), (body[j + 1].end, body[j + 1].end, arm)];
+                    defaults.extend(e.iter().cloned());
+                    sites += 1;
+                    out.push((FAMILY.to_string(), apply(&source, &e)));
+                    continue;
+                }
+            }
             if !body[j].stripped().ends_with(&[';']) {
                 let opening = block_open(&body, j);
                 let closing = opening.and_then(|o| block_end(&body, o));
@@ -134,6 +160,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 arm.extend_from_slice(&indent);
                 arm.extend(cs("}\n"));
                 let e1: Vec<Edit> = vec![(line.start, line.end, vec![]), (body[closing].end, body[closing].end, arm)];
+                if !expression {
+                    defaults.extend(e1.iter().cloned());
+                    sites += 1;
+                }
                 out.push((if expression { EXPRESSION } else { FAMILY }.to_string(), apply(&source, &e1)));
                 let jst = body[j].stripped();
                 if jst.len() >= 5 && starts(jst, "if (") && jst.last() == Some(&')') {
@@ -196,6 +226,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             out.push((INVERSE.to_string(), apply(&source, &e3)));
         }
     }
+    defaults.sort();
+    if sites > 1 && defaults.windows(2).all(|w| w[0].1 <= w[1].0) {
+        out.push((FAMILY.to_string(), apply(&source, &defaults)));
+    }
     out
 }
 
@@ -207,5 +241,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_default_under_an_unbraced_if_and_all_sites_together() {
+        let src = "void f(s32 c) {\n    s32 x;\n    if (c) {\n        x = 1;\n        if (c & 8)\n            x = 2;\n    }\n    x = 3;\n    if (c & 4)\n        x = 4;\n    g(x);\n}\n";
+        let out: Vec<String> = variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(out.iter().any(|t| t.contains("        if (c & 8)\n            x = 2;\n        else\n            x = 1;\n    }")), "{out:?}");
+        assert!(out.iter().any(|t| t.contains("else\n            x = 1;") && t.contains("else\n        x = 3;")), "{out:?}");
     }
 }
