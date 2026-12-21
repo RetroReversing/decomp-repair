@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "float_scale_divisor_result_guard",
+  "description": "A float scaled as `t = x / 40.0f; return (s32) (t * 32760.0f);` with the divisor written into the quotient's own variable (`t = 40.0f; t = x / t;`) and the product kept in a block local returned from both arms of a sign guard. GCC 2.7.2 local-alloc then ties the quotient to the divisor's register and the product to the multiplier's, not each to its first operand; the guard's arms are identical, so jump2 deletes it after allocation (KMC 2.7.2, 35 -> 0; each half alone 15 and 20).",
+  "families": [
+    "float_scale_divisor_result_guard",
+    "float_scale_divisor_result_guard_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<num>(?:(?!\\b(?P=var)\\b)[^;{}=])+?)\\s*/\\s*(?P<lit>\\d+\\.\\d*f)\\s*;",
+      "replace": "{lead}{var} = {lit};\n{lead}{var} = {num:strip} / {var};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{\\s*return\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*\\(\\s*(?P<val>@IDENT@)\\s*\\*\\s*(?P<lit>\\d+\\.\\d*f)\\s*\\)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "replace": "{lead}{ f32 product = {val} * {lit}; if (product < 0.0f) { return product; } return product; }"
+    },
+    {
+      "match": "\\breturn\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*\\(\\s*(?P<val>@IDENT@)\\s*\\*\\s*(?P<lit>\\d+\\.\\d*f)\\s*\\)\\s*;",
+      "replace": "{ f32 product = {val} * {lit}; if (product < 0.0f) { return product; } return product; }"
+    }
+  ],
+  "children": {
+    "all": "float_scale_divisor_result_guard",
+    "each": {
+      "family": "float_scale_divisor_result_guard_one",
+      "when_sites_over": 1,
+      "max": 3
+    }
+  }
+}
