@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "equal_arms_or_condition",
+  "description": "Arms of an `if`/`else if` chain with the same statements, written once under one `||` condition: `if (A) { S } else if (B) { S } else if (C) { S }` becomes `if ((A) || (B) || (C)) { S }`, and m2c's nested form `if (A) { if (B) { if (C) { S } else ... } else { S } } else { S }` becomes `if (!(A) || !(B) || (C)) { S } else ...`. GCC jumps from each test to one body; arms written out apart are merged only from their ends, so the values each arm loads stay split. Case: a 220-instruction N64 menu action switch (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 1320 -> 0 (nested form), 2160 -> 0 (chain).",
+  "families": [
+    "equal_arms_or_condition"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\bif[ \\t]*\\((?P<a>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*if[ \\t]*\\((?P<b>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*if[ \\t]*\\((?P<c>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*(?P<s1>(?:(?!\\S  )[^{};])+;)\\s*(?P<s2>(?:(?!\\S  )[^{};])*;?)\\s*(?P<s3>(?:(?!\\S  )[^{};])*;?)\\s*\\}(?P<tail>\\s*else\\s+(?:(?!\\S  )[^{};\\n])*\\s*\\{(?:(?!\\S  )[^{}])*\\}(?:\\s*else\\s*\\{(?:(?!\\S  )[^{}])*\\})?)\\s*\\}\\s*else\\s*\\{\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*\\}",
+      "replace": "if (!({a}) || !({b}) || ({c})) {\n{s1} {s2} {s3}\n}{tail}"
+    },
+    {
+      "match": "\\bif[ \\t]*\\((?P<a>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*(?P<s1>(?:(?!\\S  )[^{};])+;)\\s*(?P<s2>(?:(?!\\S  )[^{};])*;?)\\s*(?P<s3>(?:(?!\\S  )[^{};])*;?)\\s*\\}\\s*else\\s+if[ \\t]*\\((?P<b>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*\\}\\s*else\\s+if[ \\t]*\\((?P<c>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*\\}",
+      "replace": "if (({a}) || ({b}) || ({c})) {\n{s1} {s2} {s3}\n}"
+    },
+    {
+      "match": "\\bif[ \\t]*\\((?P<a>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*if[ \\t]*\\((?P<b>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*(?P<s1>(?:(?!\\S  )[^{};])+;)\\s*(?P<s2>(?:(?!\\S  )[^{};])*;?)\\s*(?P<s3>(?:(?!\\S  )[^{};])*;?)\\s*\\}(?P<tail>\\s*else\\s+(?:(?!\\S  )[^{};\\n])*\\s*\\{(?:(?!\\S  )[^{}])*\\}(?:\\s*else\\s*\\{(?:(?!\\S  )[^{}])*\\})?)\\s*\\}\\s*else\\s*\\{\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*\\}",
+      "replace": "if (!({a}) || ({b})) {\n{s1} {s2} {s3}\n}{tail}"
+    },
+    {
+      "match": "\\bif[ \\t]*\\((?P<a>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*(?P<s1>(?:(?!\\S  )[^{};])+;)\\s*(?P<s2>(?:(?!\\S  )[^{};])*;?)\\s*(?P<s3>(?:(?!\\S  )[^{};])*;?)\\s*\\}\\s*else\\s+if[ \\t]*\\((?P<b>(?:(?!\\S  )[^{};\\n])+)\\)\\s*\\{\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*\\}",
+      "replace": "if (({a}) || ({b})) {\n{s1} {s2} {s3}\n}"
+    }
+  ],
+  "children": {
+    "all": "equal_arms_or_condition"
+  }
+}
