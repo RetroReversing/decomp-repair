@@ -112,7 +112,7 @@ fn the_abs_idiom_rule_has_the_modules_facts() {
 
 #[test]
 fn every_shipped_rule_is_valid() {
-    assert_eq!(rf::bundled().len(), 4);
+    assert_eq!(rf::bundled().len(), 6);
     for f in rf::bundled() {
         let parsed = json::parse(f.text.as_ref().unwrap()).unwrap();
         assert_eq!(rf::problems(&parsed), Vec::<String>::new(), "{}", f.path);
@@ -176,7 +176,7 @@ fn a_folder_on_disk_is_read_in_file_order_and_listed_beside_the_shipped_rules() 
     std::env::set_var(rf::ENVIRONMENT, &value);
     let loaded = rf::load();
     let ids: Vec<&str> = loaded.rules.iter().map(|r| r.id.as_str()).collect();
-    assert_eq!(ids, ["abs_idiom", "float_inplace_stage", "struct_field_copy_fold", "unaligned_word_copy", "plus_one"]);
+    assert_eq!(ids, ["abs_idiom", "float_inplace_stage", "struct_field_copy_fold", "switch_arm_return_break", "unaligned_word_copy", "unfolded_symbol_sum_cast", "plus_one"]);
     let skipped: Vec<(&str, &str)> = loaded.skipped.iter().map(|(p, w)| (p.rsplit('/').next().unwrap(), w.as_str())).collect();
     assert_eq!(skipped.len(), 2);
     assert_eq!(skipped[0].0, "a_broken.json");
@@ -198,10 +198,10 @@ fn a_folder_on_disk_is_read_in_file_order_and_listed_beside_the_shipped_rules() 
     assert!(rf::load().skipped.iter().all(|(_, w)| !w.contains("already used")));
     // list and check, as the command line prints them
     let listing = rf::listing(&rf::load());
-    assert_eq!(listing.get("rules").unwrap().as_array().unwrap().len(), 5);
+    assert_eq!(listing.get("rules").unwrap().as_array().unwrap().len(), 7);
     assert_eq!(listing.get("skipped").unwrap().as_array().unwrap().len(), 1);
     std::env::remove_var(rf::ENVIRONMENT);
-    assert_eq!(rf::load().rules.len(), 4);
+    assert_eq!(rf::load().rules.len(), 6);
     assert_eq!(rf::check_file(&two.join("again.json")), Vec::<String>::new());
     assert_eq!(rf::check_file(&one.join("a_broken.json")).len(), 1);
     assert_eq!(rf::check_file(&one.join("nothing.json")).len(), 1);
@@ -361,6 +361,50 @@ fn the_float_inplace_rule_writes_the_locals_in_place() {
     let families: Vec<&str> = out.iter().map(|(f, _)| f.as_str()).collect();
     assert_eq!(families, ["float_inplace_stage", "float_inplace_stage_one", "float_inplace_stage_one", "float_inplace_stage_one"]);
     assert!(rule.apply(INPLACE, "f", "addu $v0, $v0, $v1\n", "").is_empty());
+}
+
+// `asm_matches`: a site is taken only when the target's own code names what the site captured
+
+const SUM_ASM: &str = "/* 0 80001000 3C0E8001 */  lui        $t6, %hi(stack)\n/* 4 80001004 25CE0000 */  addiu      $t6, $t6, %lo(stack)\n/* 8 80001008 3C048001 */  lui        $a0, %hi(other)\n/* C 8000100C 25CF2000 */  addiu      $t7, $t6, 0x2000\n";
+
+#[test]
+fn asm_matches_reads_the_targets_code_with_the_sites_groups() {
+    let rule = shipped("unfolded_symbol_sum_cast");
+    assert_eq!(rule.needs, ["source", "name", "asm"]);
+    let source = "extern char stack[];\nextern s32 other;\nvoid f(void) {\n    create(1, stack + 0x2000, &other + 0x2000);\n}\n";
+    // `other` is built too, but nothing is added to it
+    let want = source.replace("stack + 0x2000", "(void *)((s32) stack + 0x2000)");
+    assert_eq!(rule.apply(source, "f", SUM_ASM, ""), [("unfolded_symbol_sum_cast".to_string(), want)]);
+    // m2c's scalar symbol, and a cast that is replaced
+    let scalar = "void f(void) {\n    p = (u8 *) &stack + 0x2000;\n}\n";
+    assert_eq!(rule.apply(scalar, "f", SUM_ASM, "")[0].1, "void f(void) {\n    p = (void *)((s32) &stack + 0x2000);\n}\n");
+    // the sum folded into the symbol, another constant, no assembly at all, and an access
+    assert!(rule.apply(source, "f", "addiu $t6, $t6, %lo(stack + 0x2000)\n", "").is_empty());
+    assert!(rule.apply(source, "f", &SUM_ASM.replace("0x2000", "0x20001"), "").is_empty());
+    assert!(rule.apply(source, "f", "", "").is_empty());
+    assert!(rule.apply("void f(void) {\n    x = *(stack + 0x2000);\n    y = *(s32 *)(stack + 0x2000);\n}\n", "f", SUM_ASM, "").is_empty());
+}
+
+#[test]
+fn a_captured_text_is_literal_and_a_count_is_not_a_group() {
+    use decomprepair_core::modules::rules::fill_asm_slots;
+    let chars = |s: &str| s.chars().collect::<Vec<char>>();
+    let got: String = fill_asm_slots(&chars(r"^\w{2} {v}$"), |_| chars("a.b")).iter().collect();
+    assert_eq!(got, r"^\w{2} a\.b$");
+}
+
+#[test]
+fn an_asm_matches_guard_that_cannot_work_is_refused_with_a_sentence() {
+    let with = |guard: &str| rule_with(|m| {
+        m.retain(|(k, _)| k != "sites");
+        m.push(("sites".into(), site_with(&format!(r#"{{"where": [{{"asm_matches": {guard}}}]}}"#))));
+    });
+    assert_eq!(rf::problems(&with(r#""addiu .*, {v}""#)), Vec::<String>::new());
+    refused(&with("3"), "is a regex on the target's assembly");
+    refused(&with(r#""{nope}""#), "names {nope}");
+    refused(&with(r#""(""#), "\"asm_matches\" is not a valid regular expression");
+    refused(&with(r#""(?:a+)+b""#), "\"asm_matches\" repeats");
+    refused(&with(r#""a*""#), "\"asm_matches\" matches the empty text");
 }
 
 const UNALIGNED: &str = "void f(s32 arg0, s32 arg1) {\n    s32 sp0;\n    s32 temp;\n\n    sp0 = M2C_UNALIGNED32(M2C_FIELD(arg1, M2C_UNK *, 0));\n    M2C_FIELD(arg0, M2C_UNK *, 0x334) = M2C_UNALIGNED32(M2C_FIELD(((arg1 * 0x10) + D_800BD0A8), M2C_UNK *, 8));\n    temp = M2C_UNALIGNED32(arg1) + g(arg0);\n    if ((arg0 != arg1) || (M2C_FIELD(arg0, M2C_UNK *, 0) = M2C_UNALIGNED32(M2C_FIELD(arg1, u16 *, 0)), temp)) {\n        g(temp);\n    }\n}\n";

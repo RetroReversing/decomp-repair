@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "switch_arm_return_break",
+  "description": "A `return;` that ends a `case` right before the next label, written `break;`: a saved best that skips the statements after the switch in one arm, where the target's branch goes to the switch's exit. Under IDO -O1 the early return also makes the epilogue a block of its own, so it can score better than the right `break;` until the profile is right.",
+  "families": [
+    "switch_arm_return_break",
+    "switch_arm_return_break_one"
+  ],
+  "archs": [
+    "mips",
+    "ppc",
+    "x86",
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?:[^\\n{}]*[;:)][ \\t]*)?)return\\s*;(?=\\s*(?:case\\b|default\\s*:))",
+      "replace": "{lead}break;"
+    }
+  ],
+  "children": {
+    "all": "switch_arm_return_break",
+    "each": {
+      "family": "switch_arm_return_break_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
