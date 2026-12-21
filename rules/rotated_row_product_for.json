@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "rotated_row_product_for",
+  "description": "m2c's rotated inner loop that carries `row * width` in a local (`n = p->width; x = 0; if (n != 0) { k = y * n; do { ... k ...; n2 = p->width; x += 1; k = y * n2; } while (x < n2); }`) as the `for` loop it came from, with the product computed where it is used.",
+  "families": [
+    "rotated_row_product_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>@IDENT@) = (?P<bound>[^;=\\n]+);\\s*(?P<count>@IDENT@) = 0;\\s*if \\((?P=first) != 0\\) \\{\\s*(?P<product>@IDENT@) = (?P<row>@IDENT@) \\* (?P=first);\\s*do \\{(?P<head>(?:(?!\\b(?P=product)\\b)[\\s\\S])*?)\\b(?P=product)\\b(?P<tail>(?:(?!\\b(?P=product)\\b)[\\s\\S])*?)(?P<again>@IDENT@) = (?P=bound);\\s*(?:(?P=count) \\+= 1|(?P=count)\\+\\+);\\s*(?P=product) = (?P=row) \\* (?P=again);\\s*\\} while \\((?P=count) < (?:\\(s32\\)\\s*)?(?P=again)\\);\\s*\\}(?![\\s\\S]*\\b(?:(?P=first)|(?P=product)|(?P=again))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "count",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({count} = 0; {count} < {bound:strip}; {count}++) {{head}({row} * {bound:strip}){tail}}"
+    }
+  ],
+  "children": {
+    "all": "rotated_row_product_for"
+  }
+}
