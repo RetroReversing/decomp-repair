@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "float_override_store_arms",
+  "description": "A float local given a literal, overridden with another literal under a test, and read by the one store after it (`s = A; if (c) { s = B; } x = g * (p * s);`): each arm sets the literal and makes the store itself (`if (c) { s = B; x = ...; } else { s = A; x = ...; }`). Cross-jumping merges the two stores after allocation. SN GCC 2.7.2 (0006, -O2): the default's load is scheduled beside the test instead of at the head of the block, and the store's operands get the second copy's references. `override_store_split` does this for integer and pointer locals only. Reads nothing after the store: both arms leave the local as it was.",
+  "families": [
+    "float_override_store_arms",
+    "float_override_store_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "add.s",
+        "sub.s",
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[-+]?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<c>(?![^{}\\n]*(?:(?:[(,=?:+\\-*/<>&|!~^\\[]|\\breturn)[ \\t]{2,}[,);:\\]?+\\-*/<>&|=!^.\\[]|(?:[(,=?:+\\-*/<>&|!~^\\[]|\\breturn)\\s{2,}[,);:\\]?+/<>|=^.\\[]))[^{};\\n]*)\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[-+]?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)[ \\t]*;\\s*\\}[ \\t]*\\n(?![ \\t]*else\\b)[ \\t]*(?P<s>(?=\\S)(?![^;]*(?:(?:[(,=?:+\\-*/<>&|!~^\\[]|\\breturn)[ \\t]{2,}[,);:\\]?+\\-*/<>&|=!^.\\[]|(?:[(,=?:+\\-*/<>&|!~^\\[]|\\breturn)\\s{2,}[,);:\\]?+/<>|=^.\\[]))(?!(?:return|if|for|while|do|switch|case|goto|break|continue|else)\\b)[^{};:=\\n]*=(?!=)[^{};\\n]*\\b(?P=v)\\b[^{};\\n]*;)",
+      "replace": "{lead}if ({c}) {\n{lead}    {v} = {b};\n{lead}    {s}\n{lead}} else {\n{lead}    {v} = {a};\n{lead}    {s}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_override_store_arms",
+    "each": {
+      "family": "float_override_store_arms_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
