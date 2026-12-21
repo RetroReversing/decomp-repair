@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "global_table_second_member",
+  "description": "The second member of a global table's records read through bytes, `{ char *p = T + i * 4; x = *(u16 *)(p + 2); }` or `*(u16 *)(T + i * 4 + 2)`, written as the record: `((struct { u8 pad[2]; u16 v; } *) T)[i].v` (and words at 4 of 8-byte records). SN GCC 2.7.2 folds the 2 into the symbol for the byte sum or scales the index before it builds the table's address; the record read builds the address first and keeps the 2 in the load. Taken only where the target builds the symbol's own address and loads at that offset after that shift. Case: an N64 frame-setup routine (build 0006, -G0 -mips3 -O2), 600 -> 300 (0 once a guard after the if/else is moved into its else arm).",
+  "families": [
+    "global_table_second_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{\\s*(?:char|s8|u8)\\s*\\*\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P<idx>@IDENT@)\\s*\\*\\s*(?:0[xX])?4\\s*;\\s*(?P<dst>[\\w.>\\[\\]-]+)\\s*=\\s*\\*\\s*\\(\\s*(?P<type>[su]16)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=p)\\s*\\+\\s*(?:0[xX])?0*2\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({sym}\\)$"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, (?:0x)?2$[\\s\\S]*?^lhu? \\$\\w+, (?:0x)?2\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{dst} = ((struct { u8 pad[2]; {type} v; } *) {sym})[{idx}].v;"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<type>[su]16)\\s*\\*\\s*\\)\\s*\\(\\s*\\(?\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P<idx>@IDENT@)\\s*\\*\\s*(?:0[xX])?4\\s*\\)?\\s*\\+\\s*(?:0[xX])?0*2\\s*\\)(?!\\s*=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({sym}\\)$"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, (?:0x)?2$[\\s\\S]*?^lhu? \\$\\w+, (?:0x)?2\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((struct { u8 pad[2]; {type} v; } *) {sym})[{idx}].v"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{\\s*(?:char|s8|u8)\\s*\\*\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P<idx>@IDENT@)\\s*\\*\\s*(?:0[xX])?8\\s*;\\s*(?P<dst>[\\w.>\\[\\]-]+)\\s*=\\s*\\*\\s*\\(\\s*(?P<type>[su]32)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=p)\\s*\\+\\s*(?:0[xX])?0*4\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({sym}\\)$"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, (?:0x)?3$[\\s\\S]*?^lw \\$\\w+, (?:0x)?4\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{dst} = ((struct { u8 pad[4]; {type} v; } *) {sym})[{idx}].v;"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<type>[su]32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(?\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P<idx>@IDENT@)\\s*\\*\\s*(?:0[xX])?8\\s*\\)?\\s*\\+\\s*(?:0[xX])?0*4\\s*\\)(?!\\s*=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({sym}\\)$"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, (?:0x)?3$[\\s\\S]*?^lw \\$\\w+, (?:0x)?4\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((struct { u8 pad[4]; {type} v; } *) {sym})[{idx}].v"
+    }
+  ],
+  "children": {
+    "all": "global_table_second_member"
+  }
+}
