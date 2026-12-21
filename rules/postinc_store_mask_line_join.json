@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "postinc_store_mask_line_join",
+  "description": "A ring buffer's store and its index wrap, `buf[r++] = c;` then `r &= N - 1;`, written on one source line (Okumura's LZSS decoder writes `text_buf[r++] = c;  r &= (N - 1);`); m2c's `buf[r] = c; r = (r + 1) & K;` becomes the same line. Under IDO -g3 the assembler schedules only within a source line, so the store moves into the loop's back-branch delay slot only when both share a line. Case: an N64 racing game's LZSS decoder (136 insns, ido-5.3 -g3 -O1 -mips1): 120 -> 0 from one statement per line, no other spelling moves the store.",
+  "families": [
+    "postinc_store_mask_line_join",
+    "postinc_store_mask_line_join_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 182,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<arr>@IDENT@)\\[(?P<idx>@IDENT@)\\+\\+\\][ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=idx)[ \\t]*&=[ \\t]*(?P<k>[^;\\n{}=]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "idx",
+              "arr"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{arr}[{idx}++] = {v}; {idx} &= {k:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<arr>@IDENT@)\\[(?P<idx>@IDENT@)\\][ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=idx)[ \\t]*=[ \\t]*\\([ \\t]*(?P=idx)[ \\t]*\\+[ \\t]*1[ \\t]*\\)[ \\t]*&[ \\t]*(?P<k>[^;\\n{}=]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "idx",
+              "arr"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{arr}[{idx}++] = {v}; {idx} &= {k:strip};"
+    }
+  ],
+  "children": {
+    "all": "postinc_store_mask_line_join",
+    "each": {
+      "family": "postinc_store_mask_line_join_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
