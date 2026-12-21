@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "nested_ne_equality_or_switch",
+  "description": "`if (v != A) { if (v == K1 || v == K2 || ...) { body1; } } else { body2; }` written as `switch (v) { case A: body2; break; case K1: case K2: ... body1; break; }`. Under IDO 7.1 NCC (`edgcpfe`), sparse switches emit a source-order `beq` chain with `beql` on the final case and a trailing unconditional branch, whereas m2c's nested `if (v != A) { if (v == ...) }` puts the `else` arm last.",
+  "families": [
+    "nested_ne_equality_or_switch",
+    "nested_ne_equality_or_switch_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a1>-?\\w+)\\s*\\)\\s*\\{\\s*if\\s*\\(\\(*\\s*(?P=v)\\s*==\\s*(?P<k1>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k2>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k3>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k4>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k5>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k6>-?\\w+)\\s*\\)*\\s*\\{\\s*(?P<b1>[^;{}]+;)\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P<b2>[^;{}]+;)\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}    case {a1}:\n{lead}        {b2}\n{lead}        break;\n{lead}    case {k1}:\n{lead}    case {k2}:\n{lead}    case {k3}:\n{lead}    case {k4}:\n{lead}    case {k5}:\n{lead}    case {k6}:\n{lead}        {b1}\n{lead}        break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a1>-?\\w+)\\s*\\)\\s*\\{\\s*if\\s*\\(\\(*\\s*(?P=v)\\s*==\\s*(?P<k1>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k2>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k3>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k4>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k5>-?\\w+)\\s*\\)*\\s*\\{\\s*(?P<b1>[^;{}]+;)\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P<b2>[^;{}]+;)\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}    case {a1}:\n{lead}        {b2}\n{lead}        break;\n{lead}    case {k1}:\n{lead}    case {k2}:\n{lead}    case {k3}:\n{lead}    case {k4}:\n{lead}    case {k5}:\n{lead}        {b1}\n{lead}        break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a1>-?\\w+)\\s*\\)\\s*\\{\\s*if\\s*\\(\\(*\\s*(?P=v)\\s*==\\s*(?P<k1>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k2>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k3>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k4>-?\\w+)\\s*\\)*\\s*\\{\\s*(?P<b1>[^;{}]+;)\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P<b2>[^;{}]+;)\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}    case {a1}:\n{lead}        {b2}\n{lead}        break;\n{lead}    case {k1}:\n{lead}    case {k2}:\n{lead}    case {k3}:\n{lead}    case {k4}:\n{lead}        {b1}\n{lead}        break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a1>-?\\w+)\\s*\\)\\s*\\{\\s*if\\s*\\(\\(*\\s*(?P=v)\\s*==\\s*(?P<k1>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k2>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k3>-?\\w+)\\s*\\)*\\s*\\{\\s*(?P<b1>[^;{}]+;)\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P<b2>[^;{}]+;)\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}    case {a1}:\n{lead}        {b2}\n{lead}        break;\n{lead}    case {k1}:\n{lead}    case {k2}:\n{lead}    case {k3}:\n{lead}        {b1}\n{lead}        break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a1>-?\\w+)\\s*\\)\\s*\\{\\s*if\\s*\\(\\(*\\s*(?P=v)\\s*==\\s*(?P<k1>-?\\w+)\\s*\\)*\\s*\\|\\|\\s*\\(*\\s*(?P=v)\\s*==\\s*(?P<k2>-?\\w+)\\s*\\)*\\s*\\{\\s*(?P<b1>[^;{}]+;)\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P<b2>[^;{}]+;)\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}    case {a1}:\n{lead}        {b2}\n{lead}        break;\n{lead}    case {k1}:\n{lead}    case {k2}:\n{lead}        {b1}\n{lead}        break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_ne_equality_or_switch",
+    "each": {
+      "family": "nested_ne_equality_or_switch_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
