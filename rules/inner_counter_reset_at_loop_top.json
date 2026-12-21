@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "inner_counter_reset_at_loop_top",
+  "description": "An inner loop's counter set before the outer `do` and again as the outer body's last statement (m2c's rotation of a nested `for`), set once at the top of the outer body: GCC then loads the constant instead of copying the outer counter's register.",
+  "families": [
+    "inner_counter_reset_at_loop_top"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<var>@IDENT@) = (?P<k>-?\\w+);[ \\t]*\\n(?P<do>[ \\t]*do \\{[ \\t]*\\n)(?P<body>(?:(?!\\bcontinue\\b)[\\s\\S])*?)(?P<in>[ \\t]*)(?P=var) = (?P=k);[ \\t]*\\n(?P<end>[ \\t]*\\} while \\([^;{}]*\\);)(?![\\s\\S]*\\b(?P=var)\\b)",
+      "replace": "{do}{in}{var} = {k};\n{body}{end}"
+    }
+  ],
+  "children": {
+    "all": "inner_counter_reset_at_loop_top"
+  }
+}
