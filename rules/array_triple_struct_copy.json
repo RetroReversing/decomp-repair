@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "array_triple_struct_copy",
+  "description": "Three consecutive indexed word copies (`dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];`) rewritten as a single 3-word struct assignment (`*(__repair_word3_t *)dst = *(__repair_word3_t *)src;`). Under IDO -O2, three separate element assignments emit three `lw` followed by three `sw` directly to stack offsets, whereas a 3-word struct copy emits IDO's block-copy sequence (`addiu $t5, $sp, off` with interleaved `lw`/`sw` through `$t5`, using `$at`/`$t8` on IDO 5.3). Matched N64 `func_80315764` (`aero-fighters-assaul`, 200 insns, `ido-5.3 -O2`): 1015 -> 30 (with block-scoped arrays on IDO 7.1) -> 0 (IDO 5.3).",
+  "families": [
+    "array_triple_struct_copy",
+    "array_triple_struct_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    },
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\[0\\]\\s*=\\s*(?P<src>@IDENT@)\\[0\\]\\s*;\\s*\\n[ \\t]*(?P=dst)\\[1\\]\\s*=\\s*(?P=src)\\[1\\]\\s*;\\s*\\n[ \\t]*(?P=dst)\\[2\\]\\s*=\\s*(?P=src)\\[2\\]\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}*(__repair_word3_t *){dst} = *(__repair_word3_t *){src};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_word3_t\\b",
+    "text": "typedef struct { s32 v[3]; } __repair_word3_t;\n"
+  },
+  "children": {
+    "all": "array_triple_struct_copy",
+    "each": {
+      "family": "array_triple_struct_copy_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
