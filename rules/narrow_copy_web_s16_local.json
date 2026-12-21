@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "narrow_copy_web_s16_local",
+  "description": "m2c's split of one halfword local: a word temporary loaded (`t = *(s32 *)(p + 0xC);`), copied to a word local (`s = t;`), read once as `((s16) t)` and later narrowed back into the copy (`s = (s16) t;`), with neither name mentioned in between. The source had one `s16 s = <load>;` read as `s` everywhere. KMC GCC 2.7.2 (-G0 -mips3 -O2) keeps a halfword local's value unextended in its saved register (`addu $s0, $v1, $zero`), extends the loaded register for the first read (`sll $v1, $v1, 16; sra`) and extends `$s0` again after a call; m2c's word copies instead let combine split the load into `lw` plus `lh` (a larger frame) or extend the copy. Each edit alone is worse (20 -> 422, 520); all at once 20 -> 0 on a 96-instruction racer-slot callback.",
+  "families": [
+    "narrow_copy_web_s16_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)(?P<sp>[ \\t]+)(?P<s>@IDENT@)\\s*;(?=(?:(?!\\b(?P=s)\\b)[\\s\\S])*?^[ \\t]*(?P<t>@IDENT@)\\s*=\\s*[^;{}]+;[ \\t]*\\n[ \\t]*(?P=s)\\s*=\\s*(?P=t)\\s*;)(?=[\\s\\S]*?^[ \\t]*(?P=t)\\s*=\\s*[^;{}]+;[ \\t]*\\n[ \\t]*(?P=s)\\s*=\\s*(?P=t)\\s*;(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b)[\\s\\S])*?\\(\\s*\\(\\s*s16\\s*\\)\\s*(?P=t)\\s*\\)(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b)[\\s\\S])*?^[ \\t]*(?P=s)\\s*=\\s*\\(\\s*s16\\s*\\)\\s*(?P=t)\\s*;(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*?(?:\\b(?P=t)\\s*=(?!=)|$(?![\\s\\S])))(?![\\s\\S]*\\b(?P=s)\\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)))",
+      "replace": "{lead}s16{sp}{s};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<load>[^;{}]+);[ \\t]*\\n[ \\t]*(?P<s>@IDENT@)\\s*=\\s*(?P=t)\\s*;(?P<m1>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b)[\\s\\S])*?)\\(\\s*\\(\\s*s16\\s*\\)\\s*(?P=t)\\s*\\)(?P<m2>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b)[\\s\\S])*?)^[ \\t]*(?P=s)\\s*=\\s*\\(\\s*s16\\s*\\)\\s*(?P=t)\\s*;[ \\t]*\\n(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*?(?:\\b(?P=t)\\s*=(?!=)|$(?![\\s\\S])))(?![\\s\\S]*\\b(?P=s)\\s*(?:[-+*/%&|^]|<<|>>)?=(?!=))",
+      "replace": "{lead}{s} = {load:strip};{m1}{s}{m2}"
+    }
+  ],
+  "children": {
+    "all": "narrow_copy_web_s16_local"
+  }
+}
