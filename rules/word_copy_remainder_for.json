@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "word_copy_remainder_for",
+  "description": "A copy by words and then by bytes that m2c wrote as two guarded `do`/`while` loops, `q = n >> 2; i = 0; if (q != 0) { do { ..; i += 1; .. } while (i < q); q = n >> 2; } r = n - (q * 4); if (r != 0) { ..; j = 0; do { .. } while (j < r); }`, written as the two `for` loops it came from with the remainder taken in place: `for (i = 0; i < n >> 2; i++) { .. } n -= (n >> 2) * 4; if (n != 0) { ..; for (j = 0; j < n; j++) { .. } }`. The three edits belong to one child: the loops alone, or a remainder kept in a local of its own, stay above 0. The target proves the in-place remainder: `srl t, n, 2; sll t, t, 2; subu n, n, t`. Two sites: with and without m2c's second `r != 0` guard. The old locals must not be read again before the next `break`. Case: a 170-instruction N64 chunk loader (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 270 -> 0 after nested_call_argument_reload.",
+  "families": [
+    "word_copy_remainder_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@)\\s*=\\s*(?P<c>(?:\\(\\s*u32\\s*\\)\\s*)?)(?P<n>@IDENT@)\\s*>>\\s*(?P<k>[1-4])\\s*;\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P=q)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n(?P<a>[^{}]*?)[ \\t]*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n(?P<b>(?:(?!\\b(?P=i)\\b)[^{}])*?)[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=q)\\s*\\)\\s*;\\s*(?P=q)\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=n)\\s*>>\\s*(?P=k)\\s*;\\s*\\}\\s*(?P<r>@IDENT@)\\s*=\\s*(?P=n)\\s*-\\s*\\(\\s*(?P=q)\\s*\\*\\s*(?P<m>2|4|8|16)\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=r)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*(?P<j>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P=r)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n(?P<d>[^{}]*?)[ \\t]*(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n(?P<e>(?:(?!\\b(?P=j)\\b)[\\s\\S])*?)[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=j)\\s*<\\s*(?:(?P=r)|\\(\\s*(?P=n)\\s*-\\s*\\(\\s*(?P=q)\\s*\\*\\s*(?P=m)\\s*\\)\\s*\\))\\s*\\)\\s*;\\s*\\}\\s*\\}(?!(?:(?!\\bbreak\\b)[\\s\\S])*?\\b(?:(?P=n)|(?P=q)|(?P=r))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^srl (\\$\\w+), (?P<n>\\$\\w+), {k}\\n(?:[^ \\n]+:\\n)?sll (\\$\\w+), \\$\\w+, {k}\\nsubu (?P=n), (?P=n), \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {c}{n} >> {k}; {i}++) {\n{a}{b}{lead}}\n{lead}{n} -= ({c}{n} >> {k}) * {m};\n{lead}if ({n} != 0) {\n{mid}{lead}    for ({j} = 0; {j} < {c}{n}; {j}++) {\n{d}{e}{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@)\\s*=\\s*(?P<c>(?:\\(\\s*u32\\s*\\)\\s*)?)(?P<n>@IDENT@)\\s*>>\\s*(?P<k>[1-4])\\s*;\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P=q)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n(?P<a>[^{}]*?)[ \\t]*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n(?P<b>(?:(?!\\b(?P=i)\\b)[^{}])*?)[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=q)\\s*\\)\\s*;\\s*(?P=q)\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=n)\\s*>>\\s*(?P=k)\\s*;\\s*\\}\\s*(?P<r>@IDENT@)\\s*=\\s*(?P=n)\\s*-\\s*\\(\\s*(?P=q)\\s*\\*\\s*(?P<m>2|4|8|16)\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=r)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*(?P<j>@IDENT@)\\s*=\\s*0\\s*;\\s*do\\s*\\{[ \\t]*\\n(?P<d>[^{}]*?)[ \\t]*(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n(?P<e>(?:(?!\\b(?P=j)\\b)[\\s\\S])*?)[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=j)\\s*<\\s*(?:(?P=r)|\\(\\s*(?P=n)\\s*-\\s*\\(\\s*(?P=q)\\s*\\*\\s*(?P=m)\\s*\\)\\s*\\))\\s*\\)\\s*;\\s*\\}(?!(?:(?!\\bbreak\\b)[\\s\\S])*?\\b(?:(?P=n)|(?P=q)|(?P=r))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^srl (\\$\\w+), (?P<n>\\$\\w+), {k}\\n(?:[^ \\n]+:\\n)?sll (\\$\\w+), \\$\\w+, {k}\\nsubu (?P=n), (?P=n), \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {c}{n} >> {k}; {i}++) {\n{a}{b}{lead}}\n{lead}{n} -= ({c}{n} >> {k}) * {m};\n{lead}if ({n} != 0) {\n{mid}{lead}    for ({j} = 0; {j} < {c}{n}; {j}++) {\n{d}{e}{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "word_copy_remainder_for",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
