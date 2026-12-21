@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "scaled_index_word_row_member",
+  "description": "A word of a table inside a global record, spelled by m2c as `((i * 4) + D)` plus a constant (an M2C_FIELD offset or a member of a view at the summed address), as the padded member array it is, `((struct { char pad[K]; s32 m[1]; } *) D)->m[i]`: SN GCC 2.7.2 then loads the base before the index and adds them index first. Every such word in one child, since one site alone is flat or half the gain.",
+  "families": [
+    "scaled_index_word_row_member",
+    "scaled_index_word_row_member_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\bM2C_FIELD\\(\\s*\\(\\s*\\(\\s*(?P<idx>@IDENT@)\\s*\\*\\s*4\\s*\\)\\s*\\+\\s*(?P<base>&?@IDENT@)\\s*\\)\\s*,\\s*(?P<type>s32|u32|f32)\\s*\\*\\s*,\\s*(?P<k>0x[1-9A-F][0-9A-F]*)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^(?:lw|sw|lwc1|swc1) \\$\\w+, {k}\\("
+        }
+      ],
+      "replace": "((struct { char pad[{k}]; {type} m[1]; } *) {base})->m[{idx}]"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(\\s*\\(\\s*(?P<base>&?@IDENT@)\\s*\\+\\s*\\(\\s*(?P<idx>@IDENT@)\\s*\\*\\s*4\\s*\\)\\s*\\)\\s*,\\s*(?P<type>s32|u32|f32)\\s*\\*\\s*,\\s*(?P<k>0x[1-9A-F][0-9A-F]*)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^(?:lw|sw|lwc1|swc1) \\$\\w+, {k}\\("
+        }
+      ],
+      "replace": "((struct { char pad[{k}]; {type} m[1]; } *) {base})->m[{idx}]"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<idx>@IDENT@)\\s*\\*\\s*4\\s*\\)\\s*\\+\\s*(?P<base>&?@IDENT@)\\s*\\)\\s*\\)\\s*->\\s*m(?P<k>[1-9A-F][0-9A-F]*)\\b",
+      "where": [
+        {
+          "asm_matches": "^(?:lw|sw) \\$\\w+, 0x{k}\\("
+        }
+      ],
+      "replace": "((struct { char pad[0x{k}]; s32 m[1]; } *) {base})->m[{idx}]"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*\\(\\s*(?P<base>&?@IDENT@)\\s*\\+\\s*\\(\\s*(?P<idx>@IDENT@)\\s*\\*\\s*4\\s*\\)\\s*\\)\\s*\\)\\s*->\\s*m(?P<k>[1-9A-F][0-9A-F]*)\\b",
+      "where": [
+        {
+          "asm_matches": "^(?:lw|sw) \\$\\w+, 0x{k}\\("
+        }
+      ],
+      "replace": "((struct { char pad[0x{k}]; s32 m[1]; } *) {base})->m[{idx}]"
+    }
+  ],
+  "children": {
+    "all": "scaled_index_word_row_member",
+    "each": {
+      "family": "scaled_index_word_row_member_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
