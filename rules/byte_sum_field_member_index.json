@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "byte_sum_field_member_index",
+  "description": "m2c's byte read at a constant offset past a byte pointer plus an index, `M2C_FIELD((p + i), s8 *, K)`, written as an element of a byte array member, `((struct { u8 pad[K]; s8 a[1]; } *)(p))->a[i]`. Same byte; IDO -O1 then adds the index to the base (`addu d, base, idx`) where the sum gave `addu d, idx, base`. Every site in one child and one child per site. Taken only where the target has an `addu` whose result a byte load uses at once. One N64 menu handler (IDO 5.3 -g3 -O1 -mips1) with seven such reads of rows of one table: 35 -> 0.",
+  "families": [
+    "byte_sum_field_member_index",
+    "byte_sum_field_member_index_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "M2C_FIELD\\(\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<i>@IDENT@|M2C_FIELD\\([^()\\n]*\\))\\s*\\)\\s*,\\s*(?P<t>[us]8)\\s*\\*\\s*,\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<d>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:nop\\n)?lbu? \\$\\w+, [-0-9A-Fa-fx]+\\((?P=d)\\)$"
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{off}]; {t} a[1]; } *)({p}))->a[{i}]"
+    }
+  ],
+  "children": {
+    "all": "byte_sum_field_member_index",
+    "each": {
+      "family": "byte_sum_field_member_index_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
