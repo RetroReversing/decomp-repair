@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "signed_byte_field_copy_read",
+  "description": "m2c's copy of one byte field of a record into a signed byte field of the same record, `M2C_FIELD(p, s8 *, D) = M2C_FIELD(p, u8 *, S);`, where the target loads the source signed and stores it at once (`lb r, S(b)` then, within two instructions, `sb r, D(b)`): the read as `s8` too. m2c types the field by its other reads (an unsigned `switch` on it), so the copy's `lbu` is an opcode row. One N64 menu handler (IDO 7.1 -g3 -O1 -mips1): 200 -> 1 (the 1 a jump table the import places wrongly).",
+  "families": [
+    "signed_byte_field_copy_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<lhs>M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*s8\\s*\\*\\s*,\\s*(?P<d>0x[0-9A-Fa-f]+|\\d+)\\s*\\))\\s*=\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*u8\\s*\\*\\s*,\\s*(?P<s>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lb (?P<r>\\$\\w+), {s}\\((?P<b>\\$\\w+)\\)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sb (?P=r), {d}\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{lhs} = M2C_FIELD({p}, s8 *, {s});"
+    }
+  ],
+  "children": {
+    "all": "signed_byte_field_copy_read"
+  }
+}
