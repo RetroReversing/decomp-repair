@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "if_else_calls_merged_ternary_argument",
+  "description": "The same call in both arms of an if/else, after an assignment in each arm and differing in the one argument that is that local: one call whose argument is a ?: with the assignments as its arms, so the shared stack arguments are stored before the branch.",
+  "families": [
+    "if_else_calls_merged_ternary_argument",
+    "if_else_calls_merged_ternary_argument_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>[^{};]+)\\) \\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<x>[^;{}]+);\\s*(?P<callee>@IDENT@)\\((?P<head>[^;{}]*,)\\s*(?P<a>[\\w]+)(?P<tail>(?:,[^;{}]*)?)\\);\\s*\\}\\s*else \\{\\s*(?P=v)\\s*(?P<op>[-+|&^]?=)\\s*(?P<y>[^;{}]+);\\s*(?P=callee)\\((?P=head)\\s*(?P=v)(?P=tail)\\);\\s*\\}",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "a",
+            "of": [
+              "x",
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{callee}({head} {c} ? ({v} = {x}) : ({v} {op} {y}){tail});"
+    }
+  ],
+  "children": {
+    "all": "if_else_calls_merged_ternary_argument",
+    "each": {
+      "family": "if_else_calls_merged_ternary_argument_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

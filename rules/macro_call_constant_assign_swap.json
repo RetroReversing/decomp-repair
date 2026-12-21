@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "macro_call_constant_assign_swap",
+  "description": "A constant assignment beside an upper-case command macro that never names the variable, in the other order: the constant's li then lands after the macro's load of its cursor (display-list writes).",
+  "families": [
+    "macro_call_constant_assign_swap",
+    "macro_call_constant_assign_swap_all"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<set>(?P<v>@IDENT@)\\s*=\\s*-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*;)[ \\t]*\\n(?P<call>[ \\t]*(?:[A-Z][A-Z0-9_]+|gs?[DS]P\\w+)\\((?![^;\\n]*\\b(?P=v)\\b)[^;{}\\n]*\\);)",
+      "replace": "{call}\n{lead}{set}"
+    },
+    {
+      "match": "^(?P<call>[ \\t]*(?:[A-Z][A-Z0-9_]+|gs?[DS]P\\w+)\\([^;{}\\n]*\\);)[ \\t]*\\n(?P<lead>[ \\t]*)(?P<set>(?P<v>@IDENT@)\\s*=\\s*-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*;)",
+      "replace": "{lead}{set}\n{call}"
+    }
+  ],
+  "children": {
+    "all": "macro_call_constant_assign_swap_all",
+    "each": {
+      "family": "macro_call_constant_assign_swap",
+      "max": 16
+    }
+  }
+}
