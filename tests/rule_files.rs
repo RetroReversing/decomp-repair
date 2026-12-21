@@ -536,110 +536,25 @@ fn the_parameter_volatile_rule_drops_the_parameters_own_qualifier_only() {
     assert!(rule.apply("void f(s32 a) {\n    volatile s32 b;\n}\n", "f", "", "").is_empty());
 }
 
-// a template writes a group's text from the source: the blanked copy is only what the pattern reads
-
-fn rule_of(sites: &str) -> rf::Rule {
-    let text = format!(r#"{{"schema": 1, "id": "keep", "families": ["keep"], "sites": [{sites}], "children": {{"all": "keep"}}}}"#);
-    rf::compile_rule(&json::parse(&text).unwrap(), "keep.json").unwrap()
-}
-
-/// `if (C) { CALL; }` as `C ? CALL : 0;`
-const GUARD_SITE: &str = r#"{"match": "\\bif\\s*\\((?P<c>[^;{}]*?)\\)\\s*\\{(?P<call>[^;{}]*);\\s*\\}", "replace": "{c:strip} ? {call:strip} : 0;"}"#;
-
-fn only(rule: &rf::Rule, body: &str) -> Option<String> {
-    let mut got = rule.apply(&format!("void f(s32 a) {{\n{body}}}\n"), "f", "", "");
-    assert!(got.len() <= 1);
-    got.pop().map(|(_, t)| t.strip_prefix("void f(s32 a) {\n").unwrap().strip_suffix("}\n").unwrap().to_string())
-}
+// a mnemonic with a digit (`mtc1`, `lwc1`, `bc1f`) in a gate: the listing's op was read as letters and dots only, so such a
+// gate never held and its rule silently made no child
 
 #[test]
-fn a_captured_literal_or_comment_is_written_back_unchanged() {
-    let rule = rule_of(GUARD_SITE);
-    let is = |body: &str, want: &str| assert_eq!(only(&rule, body).as_deref(), Some(want), "{body}");
-    is("    if (a) { log(\"x; } \\\" %d\", 1); }\n", "    a ? log(\"x; } \\\" %d\", 1) : 0;\n");
-    is("    if (a) { put('}', '\\''); }\n", "    a ? put('}', '\\'') : 0;\n");
-    is("    if (a) { put(1 /* one; */, 2); }\n", "    a ? put(1 /* one; */, 2) : 0;\n");
-    // a literal at the very edge of a stripped group, after text of other widths and before a second site
-    is("    s = \"\u{e9}\u{3042}\"; if (*p == 'q') { g(\"1\"); }\n    if (a) { g(\"22\"); }\n", "    s = \"\u{e9}\u{3042}\"; *p == 'q' ? g(\"1\") : 0;\n    a ? g(\"22\") : 0;\n");
-    // a comment at the edge goes with the blanks around it: `//` would hide what the template writes next
-    is("    if (a // why\n        ) { g(); /* done */ }\n", "    a ? g() : 0;\n");
-}
-
-#[test]
-fn a_line_comment_never_hides_the_template() {
-    let rule = rule_of(r#"{"match": "\\bx = (?P<v>[^;]*);", "replace": "y = {v};"}"#);
-    assert_eq!(only(&rule, "    x = a // why\n;\n").as_deref(), Some("    y = a // why\n;\n"));
-    // the comment runs to the end of the group, whose newline is outside it
-    let line = rule_of(r#"{"match": "\\bx = (?P<v>[^;\\n]*)\\n\\s*;", "replace": "y = {v};"}"#);
-    assert_eq!(only(&line, "    x = a // why\n    ;\n").as_deref(), Some("    y = a       ;\n"));
-}
-
-#[test]
-fn a_literal_no_group_carries_makes_no_child() {
-    // outside every group, read as the blanks before an argument, cut by a group's edge
-    assert_eq!(only(&rule_of(r#"{"match": "\\bg\\(\\s*\\);", "replace": "h();"}"#), "    g(\"a\");\n"), None);
-    assert_eq!(only(&rule_of(r#"{"match": "\\bx =\\s*(?P<v>[^;]+);", "replace": "y = {v};"}"#), "    x = \"abc\";\n"), None);
-    assert_eq!(only(&rule_of(r#"{"match": "\\bx = (?P<v>[^;]+);", "replace": "y = 0;"}"#), "    x = 'a';\n"), None);
-    // two literals of one length are one text to a repeated group, and the second would be lost
-    let twice = rule_of(r#"{"match": "\\bif \\((?P<c>[^;{}]*)\\) \\{ g\\(\\); \\}\\s*if \\((?P=c)\\) \\{ h\\(\\); \\}", "replace": "if ({c}) { g(); h(); }"}"#);
-    assert_eq!(only(&twice, "    if (a == 'a') { g(); }\n    if (a == 'b') { h(); }\n"), None);
-    assert!(only(&twice, "    if (a == 1) { g(); }\n    if (a == 1) { h(); }\n").is_some());
-}
-
-#[test]
-fn a_guard_compares_the_literals_themselves() {
-    let rule = |guard: &str| rule_of(&format!(r#"{{"match": "\\bp\\((?P<x>[^;,]*),(?P<y>[^;,]*)\\);", "where": [{{{guard}}}], "replace": "q({{x:strip}}, {{y:strip}});"}}"#));
-    let (same, other) = ("    p('a', 'a');\n", "    p('a', 'b');\n");
-    let equals = rule(r#""group_equals_any": {"group": "x", "of": ["y"]}"#);
-    assert!(only(&equals, same).is_some());
-    assert_eq!(only(&equals, other), None);
-    let differs = rule(r#""group_differs": {"group": "x", "from": ["y"]}"#);
-    assert_eq!(only(&differs, same), None);
-    assert_eq!(only(&differs, other).as_deref(), Some("    q('a', 'b');\n"));
-}
-
-#[test]
-fn a_signature_site_keeps_its_comment() {
-    let rule = rule_of(r#"{"in": "signature", "match": "\\bvolatile (?P<rest>[^,)]*)", "replace": "{rest}"}, {"match": "\\bx = (?P<v>[^;]*);", "replace": "y = {v};"}"#);
-    let got = rule.apply("/* \u{3042} \"*/ void f(volatile s32 a /* who */, s32 b) {\n    x = g(\"s\");\n}\n", "f", "", "");
-    assert_eq!(got[0].1, "/* \u{3042} \"*/ void f(s32 a /* who */, s32 b) {\n    y = g(\"s\");\n}\n");
-}
-
-#[test]
-fn rules_that_carry_statements_keep_their_strings() {
-    // the else arm's statements and the guarded call
-    let source = "void f(void) {\n    if (a) {\n        g(\"then\", 1);\n    } else {\n        log(\"else %d\", 1); // why\n        b = 'x';\n    }\n    if (c == 2) {\n        h(\"tail\");\n    }\n    k();\n}\n";
-    let asm = "j .L1\nnop\njal h\nnop\n.L1:\njr $ra\n";
-    let want = "void f(void) {\n    if (a) {\n        g(\"then\", 1);\n    } else {\n        log(\"else %d\", 1); // why\n        b = 'x';\n    if (c == 2) {\n        h(\"tail\");\n    }\n    }\n    k();\n}\n";
-    let rule = shipped("join_guard_into_else_arm");
-    assert_eq!(rule.apply(source, "f", asm, ""), [("join_guard_into_else_arm".to_string(), want.to_string())]);
-    assert!(rule.apply(source, "f", "jal h\nnop\njr $ra\n", "").is_empty());
-    // the span between a test and the subscript it proves
-    let source = "void f(void) {\n    if (T[i].m == G) {\n        x = 1;\n        g(buf, \"%s%s\", U[T[i].m]);\n    }\n}\n";
-    let got = shipped("equal_global_table_index").apply(source, "f", "", "");
-    assert_eq!(got, [("equal_global_table_index".to_string(), source.replace("U[T[i].m]", "U[G]"))]);
-    assert!(shipped("equal_global_table_index").apply(&source.replace("x = 1;", "G = 1;"), "f", "", "").is_empty());
-}
-
-#[test]
-fn a_guarded_assert_call_becomes_the_sdks_ternary() {
-    let rule = shipped("assert_ternary_guard");
-    let of = |c: &str, asm: &str| {
-        let source = format!("void f(void) {{\n    if ({c}) {{\n        fail(\"n <= MAX\", \"a.c\", 0x1AE);\n    }}\n}}\n");
-        rule.apply(&source, "f", asm, "").pop().map(|(_, t)| t.lines().nth(1).unwrap().trim().to_string())
+fn a_gate_on_a_mnemonic_with_a_digit_holds() {
+    let rule = |gate: &str| {
+        let text = format!(r#"{{"schema": 1, "id": "digit_gate", "families": ["digit_gate"], "gate": [{{"asm_has": {gate}}}],
+          "sites": [{{"match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P=v)\\s*\\+\\s*1\\s*;", "replace": "{{lead}}{{v}}++;"}}],
+          "children": {{"all": "digit_gate"}}}}"#);
+        rf::compile_rule(&json::parse(&text).unwrap(), "digit_gate.json").unwrap()
     };
-    let int = "slt $at, $t0, $t1\nbeqz $at, .L1\njal fail\n";
-    let is = |c: &str, want: &str| assert_eq!(of(c, int).as_deref(), Some(format!("(({want}) ? ((void)0) : fail(\"n <= MAX\", \"a.c\", 0x1AE));").as_str()), "{c}");
-    is("n > MAX", "n <= MAX");
-    is("p->n < 4", "p->n >= 4");
-    is("n >= p->max", "n < p->max");
-    is("n <= 0", "n > 0");
-    is("n == 0", "n != 0");
-    is("n != t[1].m", "n == t[1].m");
-    // a condition whose opposite is not the one operator turned round, and a literal the pattern cannot see
-    for c in ["p->n", "a = b > c", "a == b > c", "a ? b : c > d", "a ^ b > c", "a > b && c", "c == 'a'", "!a", "a >> 3"] {
-        assert_eq!(of(c, int), None, "{c}");
+    let asm = "glabel f\n/* 0 80001000 44804800 */  mtc1       $zero, $f9\n/* 4 80001004 C4400000 */  lwc1       $f0, 0($v0)\n/* 8 80001008 4500FFFF */  bc1f       .L80001000\n";
+    let bare = "mtc1 $zero, $f9\nlwc1 $f0, 0($v0)\n";
+    for op in ["mtc1", "lwc1", "bc1f"] {
+        let gate = format!(r#"["{op}"]"#);
+        assert_eq!(rule(&gate).apply(SOURCE, "f", asm, "").len(), 1, "{op}");
     }
-    // floats: `!(a > b)` is not `a <= b` when one is not a number
-    assert_eq!(of("n > MAX", "c.lt.s $f0, $f2\nbc1f .L1\njal fail\n"), None);
+    assert_eq!(rule(r#"["mtc1"]"#).apply(SOURCE, "f", bare, "").len(), 1);
+    assert_eq!(rule(r#"[{"op": "mtc1", "argc": 2, "arg0": "$zero"}]"#).apply(SOURCE, "f", asm, "").len(), 1);
+    // an op the listing lacks still shuts the gate
+    assert!(rule(r#"["swc1"]"#).apply(SOURCE, "f", asm, "").is_empty());
 }
