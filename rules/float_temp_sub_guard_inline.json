@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "float_temp_sub_guard_inline",
+  "description": "Inline a short-lived float local assigned before a subtraction/addition and immediately compared against the same operand (`v = E; d = v - b; if (v < b)` -> `d = E - b; if (E < b)`). Under IDO -O2 (ido-7.1 and ido-5.3), replacing the named local with a repeated expression lets uopt CSE it as an anonymous temporary with different float register priority relative to `d`, swapping `$f2`/`$f12`. Case: N64 fade ramp builder `func_8021CD80` (70 -> 0).",
+  "families": [
+    "float_temp_sub_guard_inline",
+    "float_temp_sub_guard_inline_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<expr>[^;{}?=\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<dst>@IDENT@)\\s*=\\s*(?P=var)\\s*(?P<op>[+-])\\s*(?P<rhs>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=var)\\s*(?P<cmp>[<>]=?)\\s*(?P=rhs)\\s*\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "var",
+            "from": [
+              "dst",
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = {expr:strip} {op} {rhs};\n{lead}if ({expr:strip} {cmp} {rhs})"
+    }
+  ],
+  "children": {
+    "all": "float_temp_sub_guard_inline",
+    "each": {
+      "family": "float_temp_sub_guard_inline_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
