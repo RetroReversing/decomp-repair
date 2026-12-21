@@ -247,8 +247,11 @@ fn inline_one_vtable_local(src: &[char], name: &[char]) -> Option<Vec<char>> {
             let (cs_off, ce_off) = lines[call_idx];
             let call_line = &body_str[cs_off..ce_off];
             // The call line must reference `var` twice as `(u8 *)var` or `(s8 *)var`,
-            // once for a function pointer deref and once for an `s16 *` this-adjustment.
-            if !call_line.contains("(**)") || !call_line.contains("s16 *") {
+            // once for a function pointer deref (`(**)` or `(*)` casting a `**)` load)
+            // and once for an `s16 *` this-adjustment.
+            let has_fn_ptr_call = call_line.contains("(**)")
+                || (call_line.contains("(*)") && call_line.contains("**)"));
+            if !has_fn_ptr_call || !call_line.contains("s16 *") {
                 ok = false;
                 break;
             }
@@ -385,6 +388,36 @@ void f(u8 *arg0) {
         assert!(t.contains("void *temp_v1;"), "{t}");
         assert!(
             t.contains("(*(s32 (**)(void *, s32))(*(s8 **)((s8 *)arg0 + 0x1A0) + 0xB4))((*(s16 *)(*(s8 **)((s8 *)arg0 + 0x1A0) + 0xB0)) + arg0, 5);"),
+            "{t}"
+        );
+    }
+
+    #[test]
+    fn inlines_cast_function_pointer_vtable_calls() {
+        let src = "\
+void func_8029E704(u8 *arg0) {
+    void *tmp;
+    void *tmp2;
+
+    tmp = *(void **)(arg0 + 0x1B4);
+    *(f32 *)(arg0 + 0x58) = *(f32 *)(arg0 + 0x304) + *(f32 *)(arg0 + 0x2F8);
+    ((void (*)(u8 *, f32))(*(s32 **)((u8 *)tmp + 0x1C)))(arg0 + *(s16 *)((u8 *)tmp + 0x18) + 0x104, 0.0f);
+    tmp2 = *(void **)(arg0 + 0x2A4);
+    ((void (*)(u8 *, f32))(*(s32 **)((u8 *)tmp2 + 0x1C)))(arg0 + *(s16 *)((u8 *)tmp2 + 0x18) + 0x1F4, 0.0f);
+    tmp2 = *(void **)(arg0 + 0x2A4);
+    ((void (*)(u8 *, s32, f32))(*(s32 **)((u8 *)tmp2 + 0x24)))(arg0 + *(s16 *)((u8 *)tmp2 + 0x20) + 0x1F4, 3, (f32)1.0);
+}
+";
+        let out = texts(src, "func_8029E704");
+        assert_eq!(out.len(), 1, "{out:?}");
+        let t = &out[0];
+        assert!(!t.contains("void *tmp;") && !t.contains("void *tmp2;"), "{t}");
+        assert!(
+            t.contains("((void (*)(u8 *, f32))(*(s32 **)(*(u8 **)(arg0 + 0x1B4) + 0x1C)))(arg0 + *(s16 *)(*(u8 **)(arg0 + 0x1B4) + 0x18) + 0x104, 0.0f);"),
+            "{t}"
+        );
+        assert!(
+            t.contains("((void (*)(u8 *, s32, f32))(*(s32 **)(*(u8 **)(arg0 + 0x2A4) + 0x24)))(arg0 + *(s16 *)(*(u8 **)(arg0 + 0x2A4) + 0x20) + 0x1F4, 3, (f32)1.0);"),
             "{t}"
         );
     }
