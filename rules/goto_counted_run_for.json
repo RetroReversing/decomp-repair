@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "goto_counted_run_for",
+  "description": "m2c's goto form of an inner counted loop, `x = 0; loop_N: BODY x += 1; if (x < K) { goto loop_N; }`, as `for (x = 0; x < K; x++) { BODY }`, the label used nowhere else and x stepped nowhere in the body. IDO -O1 then reads the outer counter's sums and the loop's step in the target's temporaries. Case: a 49-instruction N64 table copy with a loop in a loop (ido-5.3 -g3 -O1 -mips1), 60 -> 0 after linear_subscript_view.",
+  "families": [
+    "goto_counted_run_for",
+    "goto_counted_run_for_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*(?P<l>loop_\\w+)[ \\t]*:[ \\t]*;?[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|(?P=l))\\b|\\b(?P=x) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=x)\\b)[\\s\\S])*?)[ \\t]*(?P=x)\\s*(?:\\+=\\s*1|\\+\\+|=\\s*(?P=x)\\s*\\+\\s*1)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=x)\\s*<\\s*(?P<k>\\w+)\\s*\\)\\s*\\{\\s*goto\\s+(?P=l)\\s*;\\s*\\}(?![\\s\\S]*\\b(?P=l)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({x} = 0; {x} < {k}; {x}++) {\n{b}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_counted_run_for",
+    "each": {
+      "family": "goto_counted_run_for_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
