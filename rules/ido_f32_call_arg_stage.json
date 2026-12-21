@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_f32_call_arg_stage",
+  "description": "A call statement passing an indexed array element as a non-first argument (`fn(..., arr[idx])`) rewritten by staging the read in a block-local `f32` (`{ f32 __stage_f32 = arr[idx]; fn(..., __stage_f32); }`) when the target emits `lwc1 $fX, ...` followed within 0-2 instructions by `mfc1 $a1..$a3, $fX`. Under MIPS O32 with IDO -O2 (5.3 and 7.1), passing an `f32` array element directly into an integer argument register (`$a1`..`$a3`, after a pointer/int first arg) causes `uopt` to fold the load into `lw $aN, 0($reg)`, whereas staging it in a local `f32` emits `lwc1 $f0, 0($reg); mfc1 $aN, $f0`. Case: Aero Fighters Assault `func_802934B8` (`updateLogoFade`, 141 insns, ido-5.3 -O2 -mips2), where staging `volTable[sMusicVolumeLevel]` before `playMusicTrack` closed the `lw` vs `lwc1`+`mfc1` mismatch to byte-identical (0).",
+  "families": [
+    "ido_f32_call_arg_stage",
+    "ido_f32_call_arg_stage_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    },
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)\\s*\\((?P<pre>[^;{}]*?,\\s*)(?P<src>@IDENT@\\s*\\[[^\\]\\n;{}]+\\])(?P<post>(?:\\s*,[^;{}()]*)?)\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lwc1 (?P<f>\\$f\\w+), [^\\n]+\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?mfc1 \\$a[1-3], (?P=f)$"
+        }
+      ],
+      "replace": "{lead}{ f32 __stage_f32 = {src:strip}; {fn}({pre}__stage_f32{post}); }"
+    }
+  ],
+  "children": {
+    "all": "ido_f32_call_arg_stage",
+    "each": {
+      "family": "ido_f32_call_arg_stage_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
