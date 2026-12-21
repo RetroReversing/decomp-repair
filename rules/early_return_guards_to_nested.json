@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "early_return_guards_to_nested",
+  "description": "Rewrite a flat sequence of early returns of the same value (`v = x; if (x == k1) { return v; } if (x == k2) { return v; } if (cond) { return v; } return v;`) into nested positive guards (`if (x != k1) { if (x != k2) { if (cond) { return x; } } } return x;`). Under IDO -O2, flat early returns emit `bne`/`b` jumps to the epilogue and an extra `move $s0, $v0`, whereas nested positive guards emit `beqz` + `beql` + `b` matching the target tail. Found while matching `aero-fighters-assaul/func_8029E530` under `ido-7.1 -O2` (830 -> 25).",
+  "families": [
+    "early_return_guards_to_nested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<copy>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*;\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=x)\\s*==\\s*(?P<k1>[^;{}()\n]+?)\\s*\\)\\s*\\{\\s*return\\s+(?P=copy)\\s*;\\s*\\}\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=x)\\s*==\\s*(?P<k2>[^;{}()\n]+?)\\s*\\)\\s*\\{\\s*return\\s+(?P=copy)\\s*;\\s*\\}\\s*\\n[ \\t]*if\\s*\\((?P<cond>[^;{}\n]+?)\\)\\s*\\{\\s*return\\s+(?P=copy)\\s*;\\s*\\}\\s*\\n[ \\t]*return\\s+(?P=copy)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "copy",
+            "from": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({x} != {k1:strip}) {\n{lead}    if ({x} != {k2:strip}) {\n{lead}        if ({cond:strip}) {\n{lead}            return {x};\n{lead}        }\n{lead}    }\n{lead}}\n{lead}return {x};"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>@IDENT@)\\s*==\\s*(?P<k1>[^;{}()\n]+?)\\s*\\)\\s*\\{\\s*return\\s+(?P=x)\\s*;\\s*\\}\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=x)\\s*==\\s*(?P<k2>[^;{}()\n]+?)\\s*\\)\\s*\\{\\s*return\\s+(?P=x)\\s*;\\s*\\}\\s*\\n[ \\t]*if\\s*\\((?P<cond>[^;{}\n]+?)\\)\\s*\\{\\s*return\\s+(?P=x)\\s*;\\s*\\}\\s*\\n[ \\t]*return\\s+(?P=x)\\s*;",
+      "replace": "{lead}if ({x} != {k1:strip}) {\n{lead}    if ({x} != {k2:strip}) {\n{lead}        if ({cond:strip}) {\n{lead}            return {x};\n{lead}        }\n{lead}    }\n{lead}}\n{lead}return {x};"
+    }
+  ],
+  "children": {
+    "all": "early_return_guards_to_nested"
+  }
+}

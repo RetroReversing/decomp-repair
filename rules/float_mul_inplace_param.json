@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "float_mul_inplace_param",
+  "description": "Fold a two-temporary float multiply (`t1 = expr; t2 = dst * t1; ... t2 ...`) into an in-place compound assignment (`dst *= expr; ... dst ...`). Under IDO -O2, staging the product in two temporaries allocates the second float parameter (`arg2`) into `$f12` and the first (`arg1`) into `$f14`, while updating `arg1` in place keeps `$a1 -> $f12`, `$a2 -> $f14`, and overwrites `$f12` in `mul.s $f12, $f12, $f6`. Found while matching `aero-fighters-assaul/func_8029E530` under `ido-7.1 -O2` (25 -> 0).",
+  "families": [
+    "float_mul_inplace_param",
+    "float_mul_inplace_param_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)\\s*=\\s*(?P<rhs>[^;{}\n]+?)\\s*;\\s*\\n[ \\t]*(?P<t2>@IDENT@)\\s*=\\s*(?P<dst>@IDENT@)\\s*\\*\\s*(?P=t1)\\s*;\\s*\\n(?P<use_pre>[ \\t]*[^;{}\n]*?)\\b(?P=t2)\\b(?P<use_post>[^;{}\n]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "dst",
+              "t2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t2",
+            "from": [
+              "dst",
+              "t1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst} *= {rhs:strip};\n{use_pre}{dst}{use_post}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)\\s*=\\s*(?P<rhs>[^;{}\n]+?)\\s*;\\s*\\n[ \\t]*(?P<t2>@IDENT@)\\s*=\\s*(?P=t1)\\s*\\*\\s*(?P<dst>@IDENT@)\\s*;\\s*\\n(?P<use_pre>[ \\t]*[^;{}\n]*?)\\b(?P=t2)\\b(?P<use_post>[^;{}\n]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "dst",
+              "t2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t2",
+            "from": [
+              "dst",
+              "t1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst} *= {rhs:strip};\n{use_pre}{dst}{use_post}"
+    }
+  ],
+  "children": {
+    "all": "float_mul_inplace_param",
+    "each": {
+      "family": "float_mul_inplace_param_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
