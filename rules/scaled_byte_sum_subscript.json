@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "scaled_byte_sum_subscript",
+  "description": "A table entry read or written through a byte sum with the element size spelled out, `*((s32 *) ((char *) &T + I[g] * 4))`, is the subscript `((s32 *) &T)[I[g]]`. The bytes are the same, but the sum makes GCC 2.7.2 build the shifted index before the table's address, and the subscript loads the table's address first, as the target does. The last such spelling in a 411-instruction N64 player-select screen (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2): 330 -> 0. global_address_table only names the address (330 -> 330).",
+  "families": [
+    "scaled_byte_sum_subscript",
+    "scaled_byte_sum_subscript_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\*\\(\\s*\\((?P<t>s32|u32|int|f32) \\*\\)\\s*\\(\\s*\\((?:char|u8|s8|unsigned char) \\*\\)\\s*&\\s*(?P<s>@IDENT@)\\s*\\+\\s*(?P<i>(?:@IDENT@|\\(\\([us](?:8|16) \\*\\)\\s*&\\s*@IDENT@\\))(?:\\[[^\\[\\];{}]*(?:\\[[^\\[\\];{}]*\\])?[^\\[\\];{}]*\\])?)\\s*\\*\\s*4\\s*\\)\\s*\\)",
+      "replace": "(({t} *) &{s})[{i}]"
+    },
+    {
+      "match": "\\*\\(\\s*\\((?P<t>s16|u16|short) \\*\\)\\s*\\(\\s*\\((?:char|u8|s8|unsigned char) \\*\\)\\s*&\\s*(?P<s>@IDENT@)\\s*\\+\\s*(?P<i>(?:@IDENT@|\\(\\([us](?:8|16) \\*\\)\\s*&\\s*@IDENT@\\))(?:\\[[^\\[\\];{}]*(?:\\[[^\\[\\];{}]*\\])?[^\\[\\];{}]*\\])?)\\s*\\*\\s*2\\s*\\)\\s*\\)",
+      "replace": "(({t} *) &{s})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "scaled_byte_sum_subscript",
+    "each": {
+      "family": "scaled_byte_sum_subscript_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
