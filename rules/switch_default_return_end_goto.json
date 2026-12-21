@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "switch_default_return_end_goto",
+  "description": "A switch's `default: return v;` that returns the same local the function's last `return v;` does, written as a jump to a label on that last return. GCC 2.7.2 (SN, N64) then branches the jump table's range test straight to the epilogue instead of laying out a second exit after the last case, and the last case falls through into the code after the switch (a dispatcher over six neighbour lookups: 315 -> 0).",
+  "families": [
+    "switch_default_return_end_goto"
+  ],
+  "archs": [
+    "mips",
+    "ppc",
+    "x86",
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<lead>\\bdefault\\s*:\\s*)return\\s+(?P<v>@IDENT@)\\s*;(?P<mid>[ \\t]*\\n[ \\t]*\\}[\\s\\S]*?\\n)(?P<rl>[ \\t]*)return\\s+(?P=v)\\s*;(?=\\s*\\}?\\s*(?![\\s\\S]))",
+      "replace": "{lead}goto switch_end;{mid}switch_end:\n{rl}return {v};"
+    }
+  ],
+  "children": {
+    "all": "switch_default_return_end_goto"
+  }
+}
