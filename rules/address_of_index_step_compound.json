@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "address_of_index_step_compound",
+  "description": "m2c's cursor step `p = &p[n];` written as the game's `p += n;`. Same value; IDO -O1 builds the address of an element in one more temporary than the sum, which moves every later register of the function round. Every such step at once (one function had two: one alone 20 or 85, both 0), and one child per step. One N64 table builder (IDO 5.3 -g3 -O1 -mips1): 95 -> 0.",
+  "families": [
+    "address_of_index_step_compound",
+    "address_of_index_step_compound_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P=p)[ \\t]*\\[(?P<e>[^;\\n]+)\\][ \\t]*;",
+      "replace": "{lead}{p} += {e:strip};"
+    }
+  ],
+  "children": {
+    "all": "address_of_index_step_compound",
+    "each": {
+      "family": "address_of_index_step_compound_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

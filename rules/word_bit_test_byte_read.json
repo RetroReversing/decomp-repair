@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "word_bit_test_byte_read",
+  "description": "m2c's test of a word's second-highest bit written as a byte read, `((u32) ((s32) M2C_FIELD(p, u8 *, K) * 2) >> 0x1F)`, where the target loads the word (`lw; sll 1; srl 31`, a one-bit field): the word read `((*(u32 *)((u8 *)(p) + K) << 1) >> 31)`. Same bit; the byte read is an `lbu` the target does not have (an opcode row). One N64 table builder (IDO 5.3 -g3 -O1 -mips1): 295 -> 95.",
+  "families": [
+    "word_bit_test_byte_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*\\(u32\\)\\s*\\(\\s*\\(s32\\)\\s*M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*u8\\s*\\*\\s*,\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\*\\s*2\\s*\\)\\s*>>\\s*(?:0x1F|0x1f|31)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<s>\\$\\w+), \\$\\w+, (?:1|0x1)\\nsrl \\$\\w+, (?P=s), (?:31|0x1F|0x1f)$"
+        }
+      ],
+      "replace": "((*(u32 *)((u8 *)({p}) + {off}) << 1) >> 31)"
+    }
+  ],
+  "children": {
+    "all": "word_bit_test_byte_read"
+  }
+}
