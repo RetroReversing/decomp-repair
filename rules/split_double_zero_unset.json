@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "split_double_zero_unset",
+  "description": "A double compared with 0.0 under -mips1: the constant is two `mtc1 $zero` moves, the odd half first and a load between them, and m2c loses the pair and reads an unset register (`f32 unset_f9; ... if ((f64) x < unset_f9)`). The literal 0.0 back, with the local dropped so that it takes no frame word. Only where the target clears both halves. One N64 car-state routine (IDO 5.3 -g3 -O1 -mips1): 575 -> 22 alone, and 0 with the frame's unused words.",
+  "families": [
+    "split_double_zero_unset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 40,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:f32|f64|M2C_UNK) unset_f5;[ \\t]*\\n(?P<mid>[^\\\"]*?)(?<!\\w)unset_f5\\b(?![\\s\\S]*\\bunset_f5\\b)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(?:ft0f|f5)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mtc1 \\$zero, \\$(?:ft0|f4)$"
+        }
+      ],
+      "replace": "{mid}0.0"
+    },
+    {
+      "match": "^[ \\t]*(?:f32|f64|M2C_UNK) unset_f7;[ \\t]*\\n(?P<mid>[^\\\"]*?)(?<!\\w)unset_f7\\b(?![\\s\\S]*\\bunset_f7\\b)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(?:ft1f|f7)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mtc1 \\$zero, \\$(?:ft1|f6)$"
+        }
+      ],
+      "replace": "{mid}0.0"
+    },
+    {
+      "match": "^[ \\t]*(?:f32|f64|M2C_UNK) unset_f9;[ \\t]*\\n(?P<mid>[^\\\"]*?)(?<!\\w)unset_f9\\b(?![\\s\\S]*\\bunset_f9\\b)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(?:ft2f|f9)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mtc1 \\$zero, \\$(?:ft2|f8)$"
+        }
+      ],
+      "replace": "{mid}0.0"
+    },
+    {
+      "match": "^[ \\t]*(?:f32|f64|M2C_UNK) unset_f11;[ \\t]*\\n(?P<mid>[^\\\"]*?)(?<!\\w)unset_f11\\b(?![\\s\\S]*\\bunset_f11\\b)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(?:ft3f|f11)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mtc1 \\$zero, \\$(?:ft3|f10)$"
+        }
+      ],
+      "replace": "{mid}0.0"
+    },
+    {
+      "match": "^[ \\t]*(?:f32|f64|M2C_UNK) unset_f17;[ \\t]*\\n(?P<mid>[^\\\"]*?)(?<!\\w)unset_f17\\b(?![\\s\\S]*\\bunset_f17\\b)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(?:ft4f|f17)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mtc1 \\$zero, \\$(?:ft4|f16)$"
+        }
+      ],
+      "replace": "{mid}0.0"
+    },
+    {
+      "match": "^[ \\t]*(?:f32|f64|M2C_UNK) unset_f19;[ \\t]*\\n(?P<mid>[^\\\"]*?)(?<!\\w)unset_f19\\b(?![\\s\\S]*\\bunset_f19\\b)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(?:ft5f|f19)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mtc1 \\$zero, \\$(?:ft5|f18)$"
+        }
+      ],
+      "replace": "{mid}0.0"
+    }
+  ],
+  "children": {
+    "all": "split_double_zero_unset"
+  }
+}
