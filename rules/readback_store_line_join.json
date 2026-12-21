@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "readback_store_line_join",
+  "description": "A store whose next statement reads the stored place back (`p->d = 0;` then `p->a = p->b = p->d;`), joined onto one source line. Under IDO -g3 the assembler schedules only within a source line, so the next statement's address arithmetic can be hoisted above the store only when both share a line (a macro's body does). Case: an N64 racing game's record setter (121 insns, ido-7.1 -g3 -O1 -mips1): two rows swapped and one `sll` moved across the zero store, 280 -> 0 by writing the last two statements on one line; no spelling of either statement moves them.",
+  "families": [
+    "readback_store_line_join",
+    "readback_store_line_join_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 181,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>[A-Za-z_][^;=\\n{}]*?)\\s*=\\s*(?P<v>[^;=\\n{}]+);[ \\t]*\\n[ \\t]*(?P<next>[A-Za-z_][^;\\n{}]*=\\s*(?P=lv)\\s*;)",
+      "replace": "{lead}{lv} = {v:strip}; {next}"
+    }
+  ],
+  "children": {
+    "all": "readback_store_line_join",
+    "each": {
+      "family": "readback_store_line_join_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
