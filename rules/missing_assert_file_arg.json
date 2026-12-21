@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "missing_assert_file_arg",
+  "families": [
+    "missing_assert_file_arg"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "An assert-style call m2c emitted with 2 arguments (`fn(\"msg\", line)`) because IDO -O2 hoisted the `$a1` filename string above the guard branch, while another call to the same function in the same body has all 3 arguments (`fn(\"msg1\", \"file.c\", line1)`): copy the sibling call's filename string literal into the 2-argument call. Case: aero-fighters-assaul/func_80203464 (`faultAssert`).",
+  "sites": [
+    {
+      "match": "(?P<fn>@IDENT@)\\s*\\((?P<m1>[^,()]+),(?P<file>[ \\t]{3,}),\\s*(?P<l1>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)(?P<mid>[\\s\\S]*?)(?P=fn)\\s*\\((?P<m2>[^,()]+),\\s*(?P<l2>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)",
+      "replace": "{fn}({m1:strip}, {file:strip}, {l1}){mid}{fn}({m2:strip}, {file:strip}, {l2})"
+    },
+    {
+      "match": "(?P<fn>@IDENT@)\\s*\\((?P<m1>[^,()]+),\\s*(?P<l1>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)(?P<mid>[\\s\\S]*?)(?P=fn)\\s*\\((?P<m2>[^,()]+),(?P<file>[ \\t]{3,}),\\s*(?P<l2>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)",
+      "replace": "{fn}({m1:strip}, {file:strip}, {l1}){mid}{fn}({m2:strip}, {file:strip}, {l2})"
+    }
+  ],
+  "children": {
+    "all": "missing_assert_file_arg"
+  }
+}
