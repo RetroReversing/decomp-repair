@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "else_load_tested_in_guard",
+  "description": "A field loaded into a local in an `else` and tested there (`} else { p = l->head; if (p == NULL) { A } else { B } }`), written as a test of the field itself with the local set only in the arm that uses it: `} else if (l->head != 0) { p = l->head; B } else { A }`. With the one local the compiler loads straight into its saved register and branches on that (`lw $s1; bnel $s1`); the field tested by itself is a value of its own that cse hands to the local, so the target loads a scratch register, branches on it and copies it in the delay slot (`lw $a1; beqz $a1; move $s1, $a1`). A captured body holding a string or character literal is left alone: the engine blanks literals. Case: an audio DMA callback of an N64 game (120 instructions, SN GCC 2.7.2 build 0006 -G0 -mips3 -O2), 1045 -> 765, the first of the steps to 0.",
+  "families": [
+    "else_load_tested_in_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\}\\s*else\\s*\\{\\s*(?P<var>@IDENT@)\\s*=\\s*(?P<load>@IDENT@[\\w.>\\[\\]\\-]*)\\s*;\\s*if\\s*\\(\\s*(?P=var)\\s*==\\s*(?:NULL|0)\\s*\\)\\s*\\{[ \\t]*\\n(?P<empty>(?:(?!\\b(?P=var)\\b|[-()\\[{,=?:+<>&|!*]  |\\b(?:return|case)  )[^{}])*\\n)[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<full>(?:(?![-()\\[{,=?:+<>&|!*]  |\\b(?:return|case)  )[^{}])*\\n)[ \\t]*\\}\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "load",
+            "from": [
+              "var"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}} else if ({load} != 0) {\n{lead}    {var} = {load};\n{full}{lead}} else {\n{empty}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\}\\s*else\\s*\\{\\s*(?P<var>@IDENT@)\\s*=\\s*(?P<load>@IDENT@[\\w.>\\[\\]\\-]*)\\s*;\\s*if\\s*\\(\\s*(?P=var)\\s*(?:!=\\s*(?:NULL|0)\\s*)?\\)\\s*\\{[ \\t]*\\n(?P<full>(?:(?![-()\\[{,=?:+<>&|!*]  |\\b(?:return|case)  )[^{}])*\\n)[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<empty>(?:(?!\\b(?P=var)\\b|[-()\\[{,=?:+<>&|!*]  |\\b(?:return|case)  )[^{}])*\\n)[ \\t]*\\}\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "load",
+            "from": [
+              "var"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}} else if ({load} != 0) {\n{lead}    {var} = {load};\n{full}{lead}} else {\n{empty}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "else_load_tested_in_guard"
+  }
+}
