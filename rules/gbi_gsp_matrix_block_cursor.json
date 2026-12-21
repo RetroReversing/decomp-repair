@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "gbi_gsp_matrix_block_cursor",
+  "description": "Rewrite an m2c-lifted N64 gSPMatrix display-list write (`p = G; G = p + 2; p[0] = ((u32)flags << 16) | 0x1000040; p[1] = mtx;`) into a block-scoped cursor advance with split `_SHIFTL` opcode/length OR (`0x01000000 | (((u32)(flags) & 0xFF) << 16) | 0x40`). Under IDO -O2, folding `0x01000000 | 0x40` into `0x1000040` emits `lui; ori; sll; or` instead of `lui; sll; or; ori`, and keeping the cursor in a function-wide temp shifts register allocation. Matches `func_80222E98` (`addMatrixCmd`, 675 -> 0) in Aero Fighters Assault.",
+  "families": [
+    "gbi_gsp_matrix_block_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<ptr>@IDENT@)\\s*=\\s*(?P<cursor>@IDENT@)\\s*;\\s*(?:(?P=ptr)\\s*=\\s*(?P=ptr)\\s*;\\s*)?(?:(?:do\\s*\\{\\s*(?P=cursor)\\s*=\\s*(?P=ptr)\\s*\\+\\s*2\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)|(?:\\{\\s*(?P=cursor)\\s*=\\s*(?P=ptr)\\s*\\+\\s*2\\s*;\\s*\\})|(?:(?P=cursor)\\s*=\\s*(?P=ptr)\\s*\\+\\s*2\\s*;))\\s*(?P=ptr)\\[0\\]\\s*=\\s*\\(?\\s*(?:\\(\\s*(?:u32|s32|unsigned(?:\\s+int)?)\\s*\\)\\s*)?(?P<flags>@IDENT@)\\s*<<\\s*(?:16|0x10)\\s*\\)?\\s*\\|\\s*0x0?1000040[uU]?\\s*;\\s*(?P=ptr)\\[1\\]\\s*=\\s*(?P<w1>[^;\\n]+);",
+      "replace": "{lead}{\n{lead}    u32 *_g = {cursor};\n{lead}    {cursor} += 2;\n{lead}    _g[0] = 0x01000000 | (((u32)({flags:strip}) & 0xFF) << 16) | 0x40;\n{lead}    _g[1] = {w1:strip};\n{lead}}"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<ptr>@IDENT@)\\s*=\\s*(?P<cursor>@IDENT@)\\s*;\\s*(?:(?P=ptr)\\s*=\\s*(?P=ptr)\\s*;\\s*)?(?:(?:do\\s*\\{\\s*(?P=cursor)\\s*=\\s*(?P=ptr)\\s*\\+\\s*2\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)|(?:\\{\\s*(?P=cursor)\\s*=\\s*(?P=ptr)\\s*\\+\\s*2\\s*;\\s*\\})|(?:(?P=cursor)\\s*=\\s*(?P=ptr)\\s*\\+\\s*2\\s*;))\\s*(?P=ptr)\\[0\\]\\s*=\\s*0x0?1000040[uU]?\\s*\\|\\s*\\(?\\s*(?:\\(\\s*(?:u32|s32|unsigned(?:\\s+int)?)\\s*\\)\\s*)?(?P<flags>@IDENT@)\\s*<<\\s*(?:16|0x10)\\s*\\)?\\s*;\\s*(?P=ptr)\\[1\\]\\s*=\\s*(?P<w1>[^;\\n]+);",
+      "replace": "{lead}{\n{lead}    u32 *_g = {cursor};\n{lead}    {cursor} += 2;\n{lead}    _g[0] = 0x01000000 | (((u32)({flags:strip}) & 0xFF) << 16) | 0x40;\n{lead}    _g[1] = {w1:strip};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "gbi_gsp_matrix_block_cursor",
+    "each": {
+      "family": "gbi_gsp_matrix_block_cursor",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
