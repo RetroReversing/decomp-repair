@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "virtual_call_self_argument_twice",
+  "description": "A virtual method m2c calls with the object alone, `obj->vt->f(obj)`, where the target also puts the function's own parameter in $a1: `f(obj, obj)`. The parameter is saved in an $s register at entry, so its copy in the `jalr`'s delay slot (`addu $a1, $s1, $zero`) is a real argument m2c left out. Taken only for a call through offset 0 of a parameter passed as the only argument, where the target loads the method and copies a saved register to $a1. Case: two N64 dispatch loops of a C++ game (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 200 -> 0 each.",
+  "families": [
+    "virtual_call_self_argument_twice",
+    "virtual_call_self_argument_twice_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "M2C_FIELD\\((?P<vt>M2C_FIELD\\((?P<obj>arg\\d), [^;{}()]+, 0\\)), (?P<ret>[\\w ]+?\\*?) \\(\\*\\*\\)\\(void \\*\\), (?P<slot>0x[0-9A-Fa-f]+|\\d+)\\)\\((?P=obj)\\)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<f>\\$\\w+), 0x0\\((?P<s>\\$s\\d)\\)\\n(?:lw [^\\n]+\\n)?lw (?P=f), (?:0x)?{slot}\\((?P=f)\\)\\n(?:lw [^\\n]+\\n)?jalr (?P=f)\\n(?:addu|or|move) \\$a1, (?P=s)(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "M2C_FIELD({vt}, {ret} (**)(void *, void *), {slot})({obj}, {obj})"
+    }
+  ],
+  "children": {
+    "all": "virtual_call_self_argument_twice",
+    "each": {
+      "family": "virtual_call_self_argument_twice_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

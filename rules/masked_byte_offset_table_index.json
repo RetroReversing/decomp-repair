@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "masked_byte_offset_table_index",
+  "description": "A table entry read through a byte offset m2c left folded, `*(((x >> 2) & 0x3FE) + SYM)`, written as the element the target loads: `((s16 *)SYM)[((x >> 2) & 0x3FE) >> 1]`. The compiler folds the shift back into the mask, but computes the table's address before the mask is applied, as the target does; the raw offset masks first. The element's type is the target's load (lh, lhu, lw), and the mask must leave the offset a multiple of its size, so the C reads the same bytes. asm_byte_table_deref_width gives the raw read its width and stops there (60). Case: an N64 table lookup (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 260 -> 0.",
+  "families": [
+    "masked_byte_offset_table_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\*\\s*(?:\\([us](?:8|16|32) \\*\\)\\s*)?\\(\\s*\\((?P<off>\\([^;{}()]+>>[^;{}()]+\\)\\s*&\\s*0x[0-9A-Fa-f]*[02468ACEace])\\)\\s*\\+\\s*(?P<sym>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:andi [^\\n]+\\n)?addu (?P<a>\\$\\w+), (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+)\\nlh \\$\\w+, (?:0x0)?\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "((s16 *){sym})[({off}) >> 1]"
+    },
+    {
+      "match": "\\*\\s*(?:\\([us](?:8|16|32) \\*\\)\\s*)?\\(\\s*(?P<sym>@IDENT@)\\s*\\+\\s*\\((?P<off>\\([^;{}()]+>>[^;{}()]+\\)\\s*&\\s*0x[0-9A-Fa-f]*[02468ACEace])\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:andi [^\\n]+\\n)?addu (?P<a>\\$\\w+), (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+)\\nlh \\$\\w+, (?:0x0)?\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "((s16 *){sym})[({off}) >> 1]"
+    },
+    {
+      "match": "\\*\\s*(?:\\([us](?:8|16|32) \\*\\)\\s*)?\\(\\s*\\((?P<off>\\([^;{}()]+>>[^;{}()]+\\)\\s*&\\s*0x[0-9A-Fa-f]*[02468ACEace])\\)\\s*\\+\\s*(?P<sym>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:andi [^\\n]+\\n)?addu (?P<a>\\$\\w+), (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+)\\nlhu \\$\\w+, (?:0x0)?\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "((u16 *){sym})[({off}) >> 1]"
+    },
+    {
+      "match": "\\*\\s*(?:\\([us](?:8|16|32) \\*\\)\\s*)?\\(\\s*(?P<sym>@IDENT@)\\s*\\+\\s*\\((?P<off>\\([^;{}()]+>>[^;{}()]+\\)\\s*&\\s*0x[0-9A-Fa-f]*[02468ACEace])\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:andi [^\\n]+\\n)?addu (?P<a>\\$\\w+), (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+)\\nlhu \\$\\w+, (?:0x0)?\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "((u16 *){sym})[({off}) >> 1]"
+    },
+    {
+      "match": "\\*\\s*(?:\\([us](?:8|16|32) \\*\\)\\s*)?\\(\\s*\\((?P<off>\\([^;{}()]+>>[^;{}()]+\\)\\s*&\\s*0x[0-9A-Fa-f]*[048Cc])\\)\\s*\\+\\s*(?P<sym>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:andi [^\\n]+\\n)?addu (?P<a>\\$\\w+), (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+)\\nlw \\$\\w+, (?:0x0)?\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "((s32 *){sym})[({off}) >> 2]"
+    },
+    {
+      "match": "\\*\\s*(?:\\([us](?:8|16|32) \\*\\)\\s*)?\\(\\s*(?P<sym>@IDENT@)\\s*\\+\\s*\\((?P<off>\\([^;{}()]+>>[^;{}()]+\\)\\s*&\\s*0x[0-9A-Fa-f]*[048Cc])\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:andi [^\\n]+\\n)?addu (?P<a>\\$\\w+), (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+)\\nlw \\$\\w+, (?:0x0)?\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "((s32 *){sym})[({off}) >> 2]"
+    }
+  ],
+  "children": {
+    "all": "masked_byte_offset_table_index"
+  }
+}
