@@ -21,8 +21,10 @@
 //! - `switch_tail_into_cases`: `switch (x) { case 1: n = E1; break; ... } S1; S2;` (each case only setting `n`) with the
 //!   statements after the switch written into every case with `n` replaced by that case's value: the target's case
 //!   arms each load the field and jump to one cross-jumped tail (28994 -> 24134).
-//! - `extern_volatile_global`: an `extern` scalar a comparison reads, declared `volatile`: combine cannot fold the
-//!   load into the comparison's zero-extension (`lhu; andi; li; bne`, 2924 -> 2649).
+//! - `extern_volatile_global`: an `extern` scalar a comparison reads, or one read and written across a loop, declared
+//!   `volatile`: combine cannot fold the load into the comparison's zero-extension (`lhu; andi; li; bne`, 2924 -> 2649),
+//!   and under IDO 7.1 `-O2` a loop-hoisted global address stays in its saved register for exit-block stores instead of
+//!   reloading via `lui $at; sw %lo($at)` (300 -> 0 on `allocFromImgBlocks`).
 //! - `disjoint_local_merge`: two float locals whose texts do not overlap (every mention of the first before the
 //!   second's first assignment) written as one: one pseudo with both live ranges' references, which global.c ranks
 //!   first (iz/d/ang in one variable took `$f20`; 24194 -> 23639 and the FP order after it).
@@ -608,14 +610,20 @@ fn switch_tail(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Te
 
 fn extern_volatile(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Text, Text)> {
     let rx = re(r"(?m)^extern\s+((?:unsigned\s+|signed\s+)?(?:[us](?:8|16|32)|char|short|int|long))\s+([A-Za-z_]\w*)\s*;");
+    let has_loop = re(r"\b(?:while|for|do)\b").search(&clean[..hi], lo).is_some();
     let mut out = vec![];
     let mut at = 0;
     while let Some(m) = rx.search(&clean[..lo.min(clean.len())], at) {
         at = m[1].unwrap();
         let name = s(&clean[m[4].unwrap()..m[5].unwrap()]);
-        // compared somewhere in the function
+        // compared somewhere in the function, or read and written across a loop (3+ mentions with >= 1 write)
         let cmp = re(&format!(r"(?<![\w.>]){name}\s*(?:[!=]=|<|>)|(?:[!=]=|<|>)\s*{name}\b|switch\s*\(\s*{name}\b"));
-        if cmp.search(&clean[..hi], lo).is_none() {
+        let loop_rw = has_loop && {
+            let ms = mentions(clean, &name, lo, hi);
+            let writes = ms.iter().filter(|&&p| assigns_at(clean, p, name.len())).count();
+            writes >= 1 && ms.len() >= 3
+        };
+        if cmp.search(&clean[..hi], lo).is_none() && !loop_rw {
             continue;
         }
         let t = format!("extern volatile {} {};", s(&source[m[2].unwrap()..m[3].unwrap()]), name);
@@ -780,6 +788,14 @@ mod tests {
         let out = run(src, "extern_volatile_global");
         assert_eq!(out.len(), 1, "{out:?}");
         assert!(out[0].contains("extern volatile u16 gameState;"));
+    }
+
+    #[test]
+    fn declares_a_loop_rw_global_volatile() {
+        let src = "extern s32 curPtr;\nextern s32 total;\nextern s32 overflow;\ns32 f(s32 size, s32 align) {\n    s32 addr;\n    while (1) {\n        addr = ((curPtr + align) - 1) & ~(align - 1);\n        if (addr + size <= total) {\n            curPtr = addr + size;\n            overflow += size;\n            return addr;\n        }\n        curPtr = 0;\n    }\n}\n";
+        let out = run(src, "extern_volatile_global");
+        assert!(out.iter().any(|t| t.contains("extern volatile s32 curPtr;")), "{out:?}");
+        assert!(out.iter().all(|t| !t.contains("extern volatile s32 overflow;")), "{out:?}");
     }
 
     #[test]
