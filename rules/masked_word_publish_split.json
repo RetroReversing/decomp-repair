@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "masked_word_publish_split",
+  "description": "A global stored twice in the target, the raw word first and then the same register masked and or-ed (`lw $v1; ...; sw $v1, %lo(G)($a1); and $v1, $v1, $v0; ori $v1, $v1, K; sw $v1, %lo(G)($a1)`), where the draft kept only the last store, `G = (word & M) | K;`. The source published the word and then updated the global: `G = word; other = ...; G = (G & M) | K;`. GCC 2.x's flow pass deletes a store that the next store to the same place overwrites unless a memory read stands between them, so the raw store goes in front of the statement before the update (its value is a load); written directly before the update it disappears again. SN GCC 2.7.2 (sn-n64-272-0006) `-G0 -mips3 -O2 -mgas`: 351 -> 20 on a 131-instruction save-record loader, whose other load was stuck in the wrong register and place until then.",
+  "families": [
+    "masked_word_publish_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<other>@IDENT@)(?P<rest>[ \\t]*=(?!=)(?![^;{}]*\\w[ \\t]*\\()[^;{}]+;)[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*\\((?P<word>[^;{}&|]+?)[ \\t]*&[ \\t]*(?P<mask>~?[ \\t]*\\w+)\\)[ \\t]*\\|[ \\t]*(?P<bits>\\w+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "other",
+              "word"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sw (?P<r>\\$\\w+), (?P<at>%lo\\([^()\\n]+\\)\\(\\$\\w+\\))\\nand (?P=r), (?P=r), \\$\\w+\\nori (?P=r), (?P=r), \\w+\\nsw (?P=r), (?P=at)$"
+        }
+      ],
+      "replace": "{lead}{g} = {word};\n{lead}{other}{rest}\n{lead}{g} = ({g} & {mask}) | {bits};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "masked_word_publish_split",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
