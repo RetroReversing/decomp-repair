@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_scale_divisor_result_guard",
-  "description": "A float scaled as `t = x / 40.0f; return (s32) (t * 32760.0f);` with the divisor written into the quotient's own variable (`t = 40.0f; t = x / t;`) and the product kept in a block local returned from both arms of a sign guard. GCC 2.7.2 local-alloc then ties the quotient to the divisor's register and the product to the multiplier's, not each to its first operand; the guard's arms are identical, so jump2 deletes it after allocation (KMC 2.7.2, 35 -> 0; each half alone 15 and 20).",
+  "description": "A float scaled as `t = x / 40.0f; return (s32) (t * 32760.0f);` with the divisor written into the quotient's own variable (`t = 40.0f; t = x / t;`) and the product kept in a block local returned from both arms of a sign guard. GCC 2.7.2 local-alloc then ties the quotient to the divisor's register and the product to the multiplier's, not each to its first operand; the guard's arms are identical, so jump2 deletes it after allocation (KMC 2.7.2, 35 -> 0; each half alone 15 and 20). Also the three-factor form m2c writes in one return, `return (s32) (((f32) x / 40.0f) * 32760.0f * g);`: the divisor and the multiplier as locals written in place (`q = 40.0f; q = x / q; k = 32760.0f; q = q * k;`) and the last product into the multiplier's local (`k = q * g; return k;`), so the quotient takes the divisor's register and the last product the global's (KMC 2.7.2, a music-volume getter, 35 -> 15 -> 0; the chain alone 15, the retarget alone not reachable).",
   "families": [
     "float_scale_divisor_result_guard",
     "float_scale_divisor_result_guard_one"
@@ -34,6 +34,10 @@
     {
       "match": "\\breturn\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*\\(\\s*(?P<val>@IDENT@)\\s*\\*\\s*(?P<lit>\\d+\\.\\d*f)\\s*\\)\\s*;",
       "replace": "{ f32 product = {val} * {lit}; if (product < 0.0f) { return product; } return product; }"
+    },
+    {
+      "match": "\\breturn\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*\\(\\s*\\(\\s*(?P<num>(?:\\(\\s*(?:f32|float)\\s*\\)\\s*)?@IDENT@)\\s*/\\s*(?P<div>\\d+\\.\\d*f)\\s*\\)\\s*\\*\\s*(?P<mul>\\d+\\.\\d*f)\\s*\\*\\s*(?P<g>@IDENT@)\\s*\\)\\s*;",
+      "replace": "{ f32 scaled; f32 factor; scaled = {div}; scaled = {num} / scaled; factor = {mul}; scaled = scaled * factor; factor = scaled * {g}; return factor; }"
     }
   ],
   "children": {
@@ -41,7 +45,7 @@
     "each": {
       "family": "float_scale_divisor_result_guard_one",
       "when_sites_over": 1,
-      "max": 3
+      "max": 4
     }
   }
 }
