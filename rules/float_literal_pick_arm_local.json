@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "float_literal_pick_arm_local",
+  "description": "A float local picked by an `if`/`else` (`if (c) { v = A; } else { v = B; }`) and then read with a float literal added (`v + 117.0f`): the literal held in a local that both arms set, `if (c) { v = A; k = 117.0f; } else { v = B; k = 117.0f; } ... v + k`. Set in two blocks, the constant is a global pseudo, so local-alloc no longer gives it the join block's first float register before global.c colours the picked value: the value and the sum share `$f0`, the constant and the truncation's scratch take `$f2` (target `add.s $f0, $f0, $f2`; written as a literal the constant is tied to the sum, `add.s $f0, $f2, $f0`). Jump2 cross-jumps the arms' identical `lui; mtc1` tails back into the join, so the code size does not change. Case: a KMC GCC 2.7.2 (-O2) N64 actor-height setter, 29 instructions: 20 -> 0, exact judge.",
+  "families": [
+    "float_literal_pick_arm_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)f32[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<mid>[^{}]*?)if[ \\t]*\\((?P<c>[^{};]+)\\)\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<a>[^;{}=\\n]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}=\\n]+);\\s*\\}(?P<gap>[^;]*?)(?<![\\w.>])(?P=v)[ \\t]*\\+[ \\t]*(?P<k>(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF])(?![\\w.])",
+      "replace": "{lead}f32 {v};\n{lead}f32 {v}_k;{mid}if ({c:strip}) { {v} = {a:strip}; {v}_k = {k}; } else { {v} = {b:strip}; {v}_k = {k}; }{gap}{v} + {v}_k"
+    }
+  ],
+  "children": {
+    "all": "float_literal_pick_arm_local"
+  }
+}
