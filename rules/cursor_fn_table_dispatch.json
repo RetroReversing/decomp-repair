@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "cursor_fn_table_dispatch",
+  "description": "load function pointer from a table via `*arg1` before advancing `*arg1` and calling it (`jalr`).  Matches `func_8001EAE8`: `s32 *p = *arg1; Fn fn = D_800585E0[*(u16 *)p]; *arg1 = p + 1; fn(arg0, arg1);`.",
+  "families": [
+    "cursor_fn_table_dispatch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<adv>\\*@IDENT@\\s*=\\s*(?:\\(s8\\s*\\*\\)\\s*)?@IDENT@\\s*\\+\\s*(?:1|4)\\s*;)\\s*(?P<callee>@IDENT@\\s*\\[[^\\]]+\\])\\s*(?P<args>\\([^;]*\\)\\s*;)",
+      "replace": "{ __typeof__({callee}) __fn = {callee}; {adv} __fn{args} }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "cursor_fn_table_dispatch",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

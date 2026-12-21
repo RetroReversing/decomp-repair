@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "u16_high_byte_shift7_to_ge_8000",
+  "description": "rewrite big-endian m2c `((u8) M2C_FIELD(p, const u8 *, OFF) >> 7) != 0` into `M2C_FIELD(p, u16 *, OFF) >= 0x8000`.  On big-endian MIPS GCC 2.7.2, testing `u16_field >= 0x8000` compiles to `lbu + srl 7 + bnel`, which m2c decompiles as a `u8` high-byte shift by 7.",
+  "families": [
+    "u16_high_byte_shift7_to_ge_8000"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "\\(\\s*\\(u8\\)\\s*M2C_FIELD\\(\\s*(?P<base>@IDENT@)\\s*,\\s*(?:const\\s+)?u8\\s*\\*\\s*,\\s*(?P<off>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*>>\\s*7\\s*\\)\\s*!=\\s*0",
+      "replace": "(M2C_FIELD({base}, u16 *, {off}) >= 0x8000)"
+    }
+  ],
+  "children": {
+    "all": "u16_high_byte_shift7_to_ge_8000",
+    "each": {
+      "family": "u16_high_byte_shift7_to_ge_8000",
+      "when_sites_over": 1,
+      "max": 16
+    }
+  }
+}

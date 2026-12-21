@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "word_top_byte_read",
+  "description": "A byte read written as the top byte of a word load through m2c's accessor (`(u8) ((*((u32 *) inline_fn((char *) inline_fn((u8 *) (&G), i), 0))) >> 24)`), written as the byte it is on a big-endian target: `((u8 *) (&G))[i]`.  The word spelling reads three bytes the original never touched (and faults on an unaligned index); the compiler makes `lw`/`srl` of it, where the target has `lui $at; addu $at,$at,i; lbu %lo(G)($at)`. A search spelled it to approach the byte's register shape; every later step of a 771-instruction menu state machine needed the plain read (375 -> 385 alone, then 115 and 0 with `loop_record_pointer_unfold` and `held_copy_do_while_for`).",
+  "families": [
+    "word_top_byte_read"
+  ],
+  "order": 435,
+  "sites": [
+    {
+      "match": "\\(u8\\)\\s*\\(\\(\\*\\(\\(u32 \\*\\)\\s*inline_fn\\(\\(char \\*\\)\\s*inline_fn\\(\\(u8 \\*\\)\\s*\\(&(?P<g>\\w+)\\),\\s*(?P<i>[^()]+)\\),\\s*0\\)\\)\\)\\s*>>\\s*24\\)",
+      "replace": "((u8 *) (&{g}))[{i:strip}]"
+    }
+  ],
+  "children": {
+    "all": "word_top_byte_read"
+  }
+}

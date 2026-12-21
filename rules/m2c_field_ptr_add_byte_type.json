@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "m2c_field_ptr_add_byte_type",
+  "description": "Rewrite `M2C_FIELD(..., M2C_UNK **, off) + N` to `M2C_FIELD(..., s8 **, off) + N`.  Because `M2C_UNK *` is `s32 *`, adding `N` scales by 4 (`addiu $r, $r, N*4`), whereas byte pointer arithmetic (`s8 **`) adds `N` bytes directly.",
+  "families": [
+    "m2c_field_ptr_add_byte_type"
+  ],
+  "order": 159,
+  "sites": [
+    {
+      "match": "M2C_FIELD\\((?P<base>[^;]+?),\\s*M2C_UNK\\s*\\*\\*\\s*,\\s*(?P<off>[^)]+)\\)\\s*\\+\\s*(?P<add>0x[0-9A-Fa-f]+|\\d+)",
+      "replace": "M2C_FIELD({base}, s8 **, {off}) + {add}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_field_ptr_add_byte_type",
+      "when_sites_over": 0,
+      "max": 3
+    }
+  }
+}

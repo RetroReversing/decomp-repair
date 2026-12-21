@@ -389,5 +389,286 @@
    "void func(void) {\n    n = c; c = c->next; f(n);\n    t = c;\n    c = c->next;\n    f(t);\n}\n",
    "void func(void) {\n    n = c->next;\n    f(c);\n    c = n;\n    t = c->next; f(c); c = t;\n}\n"
   ]
+ },
+ {
+  "rule": "alloc_store_then_reload_local",
+  "function": "f",
+  "source": "void f(void *p) {\n    void *extra;\n    extra = func_80026690(0x10);\n    M2C_FIELD(p, void **, 0x94) = extra;\n}\n",
+  "children": [
+   "void f(void *p) {\n    void *extra;\n    M2C_FIELD(p, void **, 0x94) = func_80026690(0x10);\n    extra = M2C_FIELD(p, void **, 0x94);\n}\n"
+  ]
+ },
+ {
+  "rule": "big_endian_narrow_read_type",
+  "function": "func",
+  "source": "u8 *func(u32 a, u32 b) {\n    { u8 __repair_narrow = *(s32 *)(D_80085590 + a); *(u8 *)p = __repair_narrow; }\n}\n",
+  "children": [
+   "u8 *func(u32 a, u32 b) {\n    { u8 __repair_narrow = *(u8 *)(D_80085590 + a); *(u8 *)p = __repair_narrow; }\n}\n"
+  ]
+ },
+ {
+  "rule": "chained_float_field_store",
+  "function": "f",
+  "source": "void f(void *p) {\n    f32 temp_fv0;\n    temp_fv0 = (f32) g(1, 2) / 100.0f;\n    M2C_FIELD(p, f32 *, 0xE4) = temp_fv0;\n    M2C_FIELD(p, f32 *, 0xE0) = temp_fv0;\n}\n",
+  "children": [
+   "void f(void *p) {\n    f32 temp_fv0;\n    M2C_FIELD(p, f32 *, 0xE0) = M2C_FIELD(p, f32 *, 0xE4) = (f32) g(1, 2) / 100.0f;\n}\n"
+  ]
+ },
+ {
+  "rule": "cursor_fn_table_dispatch",
+  "function": "func",
+  "source": "s32 func(void *arg0, s32 **arg1) {\n    s32 *p = *arg1;\n    *arg1 = p + 1;\n    D_800585E0[*(u16 *)p](arg0, arg1);\n    return 0;\n}\n",
+  "children": [
+   "s32 func(void *arg0, s32 **arg1) {\n    s32 *p = *arg1;\n    { __typeof__(D_800585E0[*(u16 *)p]) __fn = D_800585E0[*(u16 *)p]; *arg1 = p + 1; __fn(arg0, arg1); }\n    return 0;\n}\n"
+  ],
+  "asm": "/* 0 0 0 */  jalr       $t9\n"
+ },
+ {
+  "rule": "float_cmp_flag_pair_to_bitwise",
+  "function": "f",
+  "source": "s32 f(f32 a, f32 b) {\n    var_v0 = 1;\n    if (!(a < 0.0f)) {\n        var_v0 = 0;\n    }\n    var_v1 = 1;\n    if (!(b < 0.0f)) {\n        var_v1 = 0;\n    }\n    if (!(var_v0 & var_v1)) {\n        return 1;\n    }\n    return 0;\n}\n",
+  "children": [
+   "s32 f(f32 a, f32 b) {\n    if (!(((a < 0.0f) & (b < 0.0f)))) {\n        return 1;\n    }\n    return 0;\n}\n"
+  ]
+ },
+ {
+  "rule": "float_cmp_flag_pair_to_bitwise",
+  "function": "f",
+  "source": "s32 f(f32 a, f32 b) {\n    var_v0 = 1;\n    if (!(a < 0.0f)) {\n        var_v0 = 0;\n    }\n    var_v1 = 1;\n    if (!(b > 1.0f)) {\n        var_v1 = 0;\n    }\n    if ((var_v0 | var_v1) != 0) {\n        return 0;\n    }\n    return 1;\n}\n",
+  "children": [
+   "s32 f(f32 a, f32 b) {\n    if ((a < 0.0f) | (b > 1.0f)) {\n        return 0;\n    }\n    return 1;\n}\n"
+  ]
+ },
+ {
+  "rule": "hoist_indirect_callee_local",
+  "function": "f",
+  "source": "s32 f(void *arg0, s32 idx) {\n    return (*(Fn1140 **)((u8 *)arg0 + 0x14))[idx](arg0);\n}\n",
+  "children": [
+   "s32 f(void *arg0, s32 idx) {\n    {\n        Fn1140 __fn = (*(Fn1140 **)((u8 *)arg0 + 0x14))[idx];\n        return __fn(arg0);\n    }\n}\n"
+  ]
+ },
+ {
+  "rule": "inline_global_loop_bound",
+  "function": "func",
+  "source": "extern s32 D_80085608;\nvoid func(void) {\n    s32 i;\n    s32 n = D_80085608;\n    for (i = 0; i < n; i++) {}\n}\n",
+  "children": [
+   "extern s32 D_80085608;\nvoid func(void) {\n    s32 i;\n    for (i = 0; i < D_80085608; i++) {}\n}\n"
+  ]
+ },
+ {
+  "rule": "m2c_field_ptr_add_byte_type",
+  "function": "f",
+  "source": "void f(void *p) { g(M2C_FIELD(p, M2C_UNK **, 4) + 0x14); }\n",
+  "children": [
+   "void f(void *p) { g(M2C_FIELD(p, s8 **, 4) + 0x14); }\n"
+  ]
+ },
+ {
+  "rule": "or_chain_temp_swap",
+  "function": "f",
+  "source": "void f(void) {\n    temp = ((v | 1) << 0x10) | v;\n    D_8005E92C = temp | 1;\n}\n",
+  "children": [
+   "void f(void) {\n    temp = ((v | 1) << 0x10) | 1;\n    D_8005E92C = temp | v;\n}\n"
+  ]
+ },
+ {
+  "rule": "overwritten_store_pointer",
+  "function": "f",
+  "source": "void f(s16 z) {\n    f32 t[3];\n    t[2] = -(z * 0.5f);\n    t[2] = -15000.0f;\n    g(t);\n}\n",
+  "children": [
+   "void f(s16 z) {\n    f32 t[3];\n    t[2] = -(z * 0.5f);\n    { __typeof__(&t[0]) _p = t; _p[2] = -15000.0f; }\n    g(t);\n}\n"
+  ]
+ },
+ {
+  "rule": "overwritten_store_pointer",
+  "function": "f",
+  "source": "void f(void) {\n    f32 t[3];\n    t[1] = 1.0f;\n    t[2] = 2.0f;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "ptr_add_int_cast_commute",
+  "function": "f",
+  "source": "void f(void *var_s0, s32 n) { char *p = (char *)((n * 0x18) + var_s0); }\n",
+  "children": [
+   "void f(void *var_s0, s32 n) { char *p = (char *)((n * 0x18) + (s32)var_s0); }\n"
+  ]
+ },
+ {
+  "rule": "u16_high_byte_shift7_to_ge_8000",
+  "function": "func",
+  "source": "void func(void *arg0) {\n    if (((u8) M2C_FIELD(arg0, const u8 *, 0x1C) >> 7) != 0) {\n        M2C_FIELD(arg0, u16 *, 0x1C) = 0;\n    }\n}\n",
+  "children": [
+   "void func(void *arg0) {\n    if ((M2C_FIELD(arg0, u16 *, 0x1C) >= 0x8000)) {\n        M2C_FIELD(arg0, u16 *, 0x1C) = 0;\n    }\n}\n"
+  ]
+ },
+ {
+  "rule": "word_top_byte_read",
+  "function": "f",
+  "source": "s32 f(void)\n{\n  if ((u8) ((*((u32 *) inline_fn((char *) inline_fn((u8 *) (&D_8025A7B0), D_8025A7B4), 0))) >> 24))\n    return 1;\n  return 0;\n}\n",
+  "children": [
+   "s32 f(void)\n{\n  if (((u8 *) (&D_8025A7B0))[D_8025A7B4])\n    return 1;\n  return 0;\n}\n"
+  ]
+ },
+ {
+  "rule": "alloc_store_then_reload_local",
+  "function": "func",
+  "source": "void func(void) {\n    t = func_80001234(1);\n    M2C_FIELD(p, s32 *, 4) = u;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "alloc_store_then_reload_local",
+  "function": "func",
+  "source": "void func(void) {\n    t0 = func_80001234(0);\n    M2C_FIELD(p, s32 *, 0) = t0;\n    t1 = func_80001234(1);\n    M2C_FIELD(p, s32 *, 4) = t1;\n    t2 = func_80001234(2);\n    M2C_FIELD(p, s32 *, 8) = t2;\n    t3 = func_80001234(3);\n    M2C_FIELD(p, s32 *, 12) = t3;\n    t4 = func_80001234(4);\n    M2C_FIELD(p, s32 *, 16) = t4;\n    t5 = func_80001234(5);\n    M2C_FIELD(p, s32 *, 20) = t5;\n}\n",
+  "children": [
+   "void func(void) {\n    M2C_FIELD(p, s32 *, 0) = func_80001234(0);\n    t0 = M2C_FIELD(p, s32 *, 0);\n    t1 = func_80001234(1);\n    M2C_FIELD(p, s32 *, 4) = t1;\n    t2 = func_80001234(2);\n    M2C_FIELD(p, s32 *, 8) = t2;\n    t3 = func_80001234(3);\n    M2C_FIELD(p, s32 *, 12) = t3;\n    t4 = func_80001234(4);\n    M2C_FIELD(p, s32 *, 16) = t4;\n    t5 = func_80001234(5);\n    M2C_FIELD(p, s32 *, 20) = t5;\n}\n",
+   "void func(void) {\n    t0 = func_80001234(0);\n    M2C_FIELD(p, s32 *, 0) = t0;\n    M2C_FIELD(p, s32 *, 4) = func_80001234(1);\n    t1 = M2C_FIELD(p, s32 *, 4);\n    t2 = func_80001234(2);\n    M2C_FIELD(p, s32 *, 8) = t2;\n    t3 = func_80001234(3);\n    M2C_FIELD(p, s32 *, 12) = t3;\n    t4 = func_80001234(4);\n    M2C_FIELD(p, s32 *, 16) = t4;\n    t5 = func_80001234(5);\n    M2C_FIELD(p, s32 *, 20) = t5;\n}\n",
+   "void func(void) {\n    t0 = func_80001234(0);\n    M2C_FIELD(p, s32 *, 0) = t0;\n    t1 = func_80001234(1);\n    M2C_FIELD(p, s32 *, 4) = t1;\n    M2C_FIELD(p, s32 *, 8) = func_80001234(2);\n    t2 = M2C_FIELD(p, s32 *, 8);\n    t3 = func_80001234(3);\n    M2C_FIELD(p, s32 *, 12) = t3;\n    t4 = func_80001234(4);\n    M2C_FIELD(p, s32 *, 16) = t4;\n    t5 = func_80001234(5);\n    M2C_FIELD(p, s32 *, 20) = t5;\n}\n",
+   "void func(void) {\n    t0 = func_80001234(0);\n    M2C_FIELD(p, s32 *, 0) = t0;\n    t1 = func_80001234(1);\n    M2C_FIELD(p, s32 *, 4) = t1;\n    t2 = func_80001234(2);\n    M2C_FIELD(p, s32 *, 8) = t2;\n    M2C_FIELD(p, s32 *, 12) = func_80001234(3);\n    t3 = M2C_FIELD(p, s32 *, 12);\n    t4 = func_80001234(4);\n    M2C_FIELD(p, s32 *, 16) = t4;\n    t5 = func_80001234(5);\n    M2C_FIELD(p, s32 *, 20) = t5;\n}\n"
+  ]
+ },
+ {
+  "rule": "big_endian_narrow_read_type",
+  "function": "func",
+  "source": "void func(void) {\n    u8 a = *(s32 *)p;\n    s16 b = *(u32 *)q;\n    *(u16 *)d = *(s32 *)s;\n}\n",
+  "children": [
+   "void func(void) {\n    u8 a = *(u8 *)p;\n    s16 b = *(u32 *)q;\n    *(u16 *)d = *(s32 *)s;\n}\n",
+   "void func(void) {\n    u8 a = *(s32 *)p;\n    s16 b = *(s16 *)q;\n    *(u16 *)d = *(s32 *)s;\n}\n",
+   "void func(void) {\n    u8 a = *(s32 *)p;\n    s16 b = *(u32 *)q;\n    *(u16 *)d = *(u16 *)s;\n}\n"
+  ]
+ },
+ {
+  "rule": "big_endian_narrow_read_type",
+  "function": "func",
+  "source": "void func(void) {\n    s32 a = *(s32 *)p;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "chained_float_field_store",
+  "function": "func",
+  "source": "void func(void) {\n    temp_fv0 = a * b;\n    M2C_FIELD(p, f32 *, 0) = temp_fv0;\n    M2C_FIELD(p, f32 *, 4) = other;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "cursor_fn_table_dispatch",
+  "function": "func",
+  "source": "void func(void) {\n    *arg0 += 1;\n    table[i](x);\n}\n",
+  "children": [],
+  "asm": "/* 0 0 0 */  jalr       $t9\n"
+ },
+ {
+  "rule": "float_cmp_flag_pair_to_bitwise",
+  "function": "func",
+  "source": "void func(void) {\n    a = 1;\n    if (!(x < y)) { a = 0; }\n    b = 1;\n    if (!(z < w)) { c = 0; }\n    if (a & b) { f(); }\n}\n",
+  "children": []
+ },
+ {
+  "rule": "hoist_indirect_callee_local",
+  "function": "func",
+  "source": "void func(void) {\n    return (*(Fn **)p)[i](a);\n    return (*(Fn **)q)[j](b);\n}\n",
+  "children": [
+   "void func(void) {\n    {\n        Fn __fn = (*(Fn **)p)[i];\n        return __fn(a);\n    }\n    return (*(Fn **)q)[j](b);\n}\n"
+  ]
+ },
+ {
+  "rule": "hoist_indirect_callee_local",
+  "function": "func",
+  "source": "void func(void) {\n    return f(a);\n}\n",
+  "children": []
+ },
+ {
+  "rule": "inline_global_loop_bound",
+  "function": "func",
+  "source": "void func(void) {\n    n = D_80001234;\n    for (i = 0; i < m; i++) { }\n}\n",
+  "children": []
+ },
+ {
+  "rule": "inline_global_loop_bound",
+  "function": "func",
+  "source": "void func(void) {\n    n = D_80001234;\n    for (i = 0; i < n + 1; i++) { }\n}\n",
+  "children": []
+ },
+ {
+  "rule": "inline_global_loop_bound",
+  "function": "func",
+  "source": "void func(void) {\n    s32 n = D_80001234; for (i = 0; i < n; i++) { g(); }\n}\n",
+  "children": [
+   "void func(void) {\n    for (i = 0; i < D_80001234; i++) { g(); }\n}\n"
+  ]
+ },
+ {
+  "rule": "m2c_field_ptr_add_byte_type",
+  "function": "func",
+  "source": "void func(void) {\n    x = M2C_FIELD(p, M2C_UNK **, 0) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 1) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 2) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 3) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 4) + 4;\n}\n",
+  "children": [
+   "void func(void) {\n    x = M2C_FIELD(p, s8 **, 0) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 1) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 2) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 3) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 4) + 4;\n}\n",
+   "void func(void) {\n    x = M2C_FIELD(p, M2C_UNK **, 0) + 4;\n    x = M2C_FIELD(p, s8 **, 1) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 2) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 3) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 4) + 4;\n}\n",
+   "void func(void) {\n    x = M2C_FIELD(p, M2C_UNK **, 0) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 1) + 4;\n    x = M2C_FIELD(p, s8 **, 2) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 3) + 4;\n    x = M2C_FIELD(p, M2C_UNK **, 4) + 4;\n}\n"
+  ]
+ },
+ {
+  "rule": "or_chain_temp_swap",
+  "function": "func",
+  "source": "void func(void) {\n    t = (a << 8) | b;\n    d = t | b;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "or_chain_temp_swap",
+  "function": "func",
+  "source": "void func(void) {\n    t = (a << 8) | b;\n    d = u | c;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "or_chain_temp_swap",
+  "function": "func",
+  "source": "void func(void) {\n    t = (a) | b;\n    d = t | c;\n    v = (e) | f;\n    g = v | h;\n}\n",
+  "children": [
+   "void func(void) {\n    t = (a) | c;\n    d = t | b;\n    v = (e) | f;\n    g = v | h;\n}\n"
+  ]
+ },
+ {
+  "rule": "overwritten_store_pointer",
+  "function": "func",
+  "source": "void func(void) {\n    a[i] = 1;\n    a[j] = 2;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "overwritten_store_pointer",
+  "function": "func",
+  "source": "void func(void) {\n    a[i] = 1;\n    b[i] = 2;\n}\n",
+  "children": []
+ },
+ {
+  "rule": "overwritten_store_pointer",
+  "function": "func",
+  "source": "void func(void) {\n    a[i] = 1;\n    a[i] = 2;\n    a[i] = 3;\n}\n",
+  "children": [
+   "void func(void) {\n    a[i] = 1;\n    { __typeof__(&a[0]) _p = a; _p[i] = 2; }\n    a[i] = 3;\n}\n"
+  ]
+ },
+ {
+  "rule": "ptr_add_int_cast_commute",
+  "function": "func",
+  "source": "void func(void) {\n    x = ((i * 1) + p);\n    x = ((i * 2) + p);\n    x = ((i * 3) + p);\n    x = ((i * 4) + p);\n    x = ((i * 5) + p);\n}\n",
+  "children": [
+   "void func(void) {\n    x = ((i * 1) + (s32)p);\n    x = ((i * 2) + p);\n    x = ((i * 3) + p);\n    x = ((i * 4) + p);\n    x = ((i * 5) + p);\n}\n",
+   "void func(void) {\n    x = ((i * 1) + p);\n    x = ((i * 2) + (s32)p);\n    x = ((i * 3) + p);\n    x = ((i * 4) + p);\n    x = ((i * 5) + p);\n}\n",
+   "void func(void) {\n    x = ((i * 1) + p);\n    x = ((i * 2) + p);\n    x = ((i * 3) + (s32)p);\n    x = ((i * 4) + p);\n    x = ((i * 5) + p);\n}\n"
+  ]
+ },
+ {
+  "rule": "u16_high_byte_shift7_to_ge_8000",
+  "function": "func",
+  "source": "void func(void) {\n    a = ((u8) M2C_FIELD(p, u8 *, 0) >> 7) != 0;\n    b = ((u8) M2C_FIELD(p, u8 *, 2) >> 7) != 0;\n}\n",
+  "children": [
+   "void func(void) {\n    a = (M2C_FIELD(p, u16 *, 0) >= 0x8000);\n    b = (M2C_FIELD(p, u16 *, 2) >= 0x8000);\n}\n",
+   "void func(void) {\n    a = (M2C_FIELD(p, u16 *, 0) >= 0x8000);\n    b = ((u8) M2C_FIELD(p, u8 *, 2) >> 7) != 0;\n}\n",
+   "void func(void) {\n    a = ((u8) M2C_FIELD(p, u8 *, 0) >> 7) != 0;\n    b = (M2C_FIELD(p, u16 *, 2) >= 0x8000);\n}\n"
+  ]
+ },
+ {
+  "rule": "word_top_byte_read",
+  "function": "func",
+  "source": "void func(void) {\n    x = y >> 24;\n}\n",
+  "children": []
  }
 ]

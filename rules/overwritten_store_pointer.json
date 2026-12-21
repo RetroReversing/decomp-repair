@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "overwritten_store_pointer",
+  "description": "An array element stored twice in a row, the second store written through a pointer to the array.  GCC 2.x's flow pass deletes a store to a stack slot that the very next store overwrites, when both address the slot through the frame pointer. A target that keeps the first store (`swc1 $f0, 0x48($sp)` followed by another store to 0x48) was compiled from code whose second store went through a pointer: the dead-store scan only tracks frame-based addresses it sees as such before cse folds the pointer. An N64 drawing function (SN GCC 2.8.1) kept `translation[2] = -(z * k);` before `translation[2] = -15000.0f;`, and only `{ f32 *t = translation; t[2] = -15000.0f; }` kept it in our compile.  ```text a[2] = x;              a[2] = x; a[2] = y;      ->      { __typeof__(&a[0]) _p = a; _p[2] = y; } ```  Only adjacent statements with the same `name[index]` left side are rewritten, one pair per child.",
+  "families": [
+    "overwritten_store_pointer"
+  ],
+  "order": 162,
+  "sites": [
+    {
+      "match": "(?P<first>(?P<a>[A-Za-z_][A-Za-z0-9_]*)\\[(?P<i>[A-Za-z0-9_]+)\\] = [^;\\n]+;\\n[ \\t]*)(?P<b>[A-Za-z_][A-Za-z0-9_]*)\\[(?P<j>[A-Za-z0-9_]+)\\] = (?P<value>[^;\\n]+);",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "b",
+            "of": [
+              "a"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "j",
+            "of": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{first}{ __typeof__(&{a}[0]) _p = {a}; _p[{i}] = {value}; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "overwritten_store_pointer",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}

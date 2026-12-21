@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "hoist_indirect_callee_local",
+  "description": "Hoist an indexed indirect function-pointer call into a local before calling it: `return (*(Fn **)...)[idx](args);` -> `Fn fn = (*(Fn **)...)[idx]; return fn(args);`.  Under GCC 2.7.2 `-O2 -g`, binding the function pointer to a local lets the scheduler fill the `jalr` delay slot with a stack argument store.",
+  "families": [
+    "hoist_indirect_callee_local"
+  ],
+  "order": 165,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)return[ \\t]+(?P<callee>\\(\\*\\((?P<type>[A-Za-z_][A-Za-z0-9_]*)[ \\t]*\\*\\*\\)[^;\\n]+\\)\\[[^\\]]+\\])\\((?P<args>[^;\\n]*)\\);",
+      "replace": "{ind}{\n{ind}    {type} __fn = {callee};\n{ind}    return __fn({args});\n{ind}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "hoist_indirect_callee_local",
+      "when_sites_over": 0,
+      "max": 1
+    }
+  }
+}
