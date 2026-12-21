@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "rotated_inner_counter_reset",
+  "description": "An inner loop's counter m2c clears twice, `j = 0; do { ...inner loop on j...; i += 1; j = 0; } while (i < n);`, because GCC filled the outer branch's delay slot with the clear: written once at the top of the outer body, `do { j = 0; ...; i += 1; } while (i < n);`, as the nested `for` had it. Not offered when the counter is read after the loop or in its test, or when the body has a `continue` (which would skip the lower clear). The same 120-instruction N64 grid walk (SN GCC 2.7.2 build 0006): 65 -> 0 after indirect_call_lo_argument_drop.",
+  "families": [
+    "rotated_inner_counter_reset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)do\\s*\\{(?P<body>\\n(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?\\n)(?P<inner>[ \\t]+)(?P=v)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)\\}(?P<tail>\\s*while\\b)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}do {\n{inner}{v} = 0;{body}{lead}}{tail}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "rotated_inner_counter_reset",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}
