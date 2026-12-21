@@ -157,6 +157,8 @@ pub enum Place {
     Declarations,
     /// The definition from the start of its line up to its name: the return type.
     ReturnType,
+    /// The bodies of the `static` or `inline` functions of the same file that the function calls.
+    Helpers,
 }
 
 impl Place {
@@ -166,6 +168,7 @@ impl Place {
             "signature" => Some(Place::Signature),
             "declarations" => Some(Place::Declarations),
             "return_type" => Some(Place::ReturnType),
+            "helpers" => Some(Place::Helpers),
             _ => None,
         }
     }
@@ -217,6 +220,26 @@ fn return_type_span(part: &View, name: &[char], top: usize) -> Option<(usize, us
     let pattern = format!(r"\b{}\s*\(", escape(name).iter().collect::<String>());
     let hit = super::rx(&[&cs(&pattern)], 0).search(slice(&part.clean, top, part.opening), 0)?;
     Some((top, top + hit[0].unwrap()))
+}
+
+/// The bodies of the `static` or `inline` functions defined in `source` that the function calls.
+fn helper_spans(part: &View, name: &[char]) -> Vec<(usize, usize)> {
+    let body = slice(&part.clean, part.opening, part.end);
+    let mut seen: Vec<Text> = vec![name.to_vec()];
+    let mut out = vec![];
+    for hit in finditer(&re(r"\b([A-Za-z_]\w*)\s*\("), body, 0, body.len()) {
+        let callee = body[hit[2].unwrap()..hit[3].unwrap()].to_vec();
+        if seen.contains(&callee) || out.len() == 8 {
+            continue;
+        }
+        seen.push(callee.clone());
+        let Some(helper) = view(&part.source, &callee) else { continue };
+        let line = part.clean[..helper.opening].iter().rposition(|&c| matches!(c, ';' | '}')).map_or(0, |p| p + 1);
+        if re(r"\b(?:static|inline|__inline__)\b").search(slice(&part.clean, line, helper.opening), 0).is_some() {
+            out.push((helper.opening, helper.end));
+        }
+    }
+    out
 }
 
 fn declared_as(part: &View, types: &str, name: &[char], top: usize) -> bool {
@@ -285,14 +308,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let (mut found, mut taken): (Vec<Edit>, Vec<(usize, usize)>) = (vec![], vec![]);
     let parameters = signature_span(&part);
     for (pattern, site) in &compiled {
-        let span = match site.place {
-            Place::Body => Some((part.opening, part.end)),
-            Place::Signature => parameters,
-            Place::Declarations => Some((0, top)),
-            Place::ReturnType => return_type_span(&part, name, top),
+        let spans: Vec<(usize, usize)> = match site.place {
+            Place::Body => vec![(part.opening, part.end)],
+            Place::Signature => parameters.into_iter().collect(),
+            Place::Declarations => vec![(0, top)],
+            Place::ReturnType => return_type_span(&part, name, top).into_iter().collect(),
+            Place::Helpers => helper_spans(&part, name),
         };
-        let Some((from, to)) = span else { continue };
-        for hit in finditer(pattern, &part.clean, from, to) {
+        for hit in spans.iter().flat_map(|&(from, to)| finditer(pattern, &part.clean, from, to)) {
             let start = hit[0].unwrap();
             if taken.iter().any(|&(a, b)| a <= start && start < b) {
                 continue;
