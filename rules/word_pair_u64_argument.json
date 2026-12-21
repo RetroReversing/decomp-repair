@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "word_pair_u64_argument",
+  "description": "Two adjacent words of one pointer passed as two call arguments, `f(x, p[0], p[1])`, where the target loads them into an aligned argument pair (`lw $a2, 0x0($v0)` ... `lw $a3, 0x4($v0)`): the callee takes one 64-bit argument, and m2c split it into the words it saw. Written as one `*(u64 *)p` the halves go to the even/odd pair (MIPS o32 aligns a 64-bit argument), with or without a prototype. An N64 scheduler's RDP start (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -O2), calling a matched `osDpSetNextBuffer(void *, u64)`: 10 -> 0, where every other family left it at 10.",
+  "families": [
+    "word_pair_u64_argument",
+    "word_pair_u64_argument_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<sep>[(,][ \\t]*)(?P<p>@IDENT@)[ \\t]*\\[[ \\t]*0[ \\t]*\\][ \\t]*,[ \\t]*(?P=p)[ \\t]*\\[[ \\t]*1[ \\t]*\\](?P<end>[ \\t]*[),])",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a[02], (?:0x0|0)?\\((?P<b>\\$\\w+)\\)(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?\\nlw \\$a[13], (?:0x4|4)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{sep}*(u64 *){p}{end}"
+    },
+    {
+      "match": "(?P<sep>[(,][ \\t]*)\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*,[ \\t]*(?P=p)[ \\t]*\\[[ \\t]*1[ \\t]*\\](?P<end>[ \\t]*[),])",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a[02], (?:0x0|0)?\\((?P<b>\\$\\w+)\\)(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?\\nlw \\$a[13], (?:0x4|4)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{sep}*(u64 *){p}{end}"
+    },
+    {
+      "match": "(?P<sep>[(,][ \\t]*)(?P<p>@IDENT@)->unk0[ \\t]*,[ \\t]*(?P=p)->unk4(?P<end>[ \\t]*[),])",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a[02], (?:0x0|0)?\\((?P<b>\\$\\w+)\\)(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?(?:\\n[^\\n]*)?\\nlw \\$a[13], (?:0x4|4)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{sep}*(u64 *)&{p}->unk0{end}"
+    }
+  ],
+  "children": {
+    "all": "word_pair_u64_argument",
+    "each": {
+      "family": "word_pair_u64_argument_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
