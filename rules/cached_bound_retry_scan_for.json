@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "cached_bound_retry_scan_for",
+  "description": "A scan retried until it runs to its end, `n = G; do { i = 0; c = n > 0; if (c) { do { ..; i = i + 1; } while (i < G); } } while (i != n);`, written as `do { for (i = 0; i < G; i++) { .. } } while (i != G);`. GCC 2.7.2 copies the `for`'s entry test and its loop pass moves the outer loop's own reads of G and `0 < G` in front of it, so the cached bound and the staged guard (`lh $a3; slt $t1, $zero, $a3; beqz $t1`) are the compiler's. Undoing one alone is worse.",
+  "families": [
+    "cached_bound_retry_scan_for",
+    "cached_bound_retry_scan_for_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<a>@IDENT@)\\s*=\\s*(?P<b>@IDENT@)\\s*;\\s*(?P<open>do\\s*\\{)[ \\t]*\\n(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?:(?P<flag>@IDENT@)\\s*=\\s*\\(?\\s*(?P=a)\\s*>\\s*0\\s*\\)?\\s*;\\s*if\\s*\\(\\s*(?P=flag)\\s*(?:!=\\s*0\\s*)?\\)(?![\\s\\S]*\\b(?P=flag)\\b)|if\\s*\\(\\s*\\(?\\s*(?P=a)\\s*>\\s*0\\s*\\)?\\s*\\))\\s*\\{\\s*do\\s*\\{(?P<body>(?:(?!\\b(?:continue|do|while|for|goto|(?P=b)|(?P=a))\\b|\\w\\(|\\b(?P=i)(?: ?=[^=]| ?\\+\\+| ?--| ?[-+*/]=)|(?:\\+\\+|--) ?(?P=i)\\b)[\\s\\S])*?)[ \\t]*(?:(?P=i)\\s*=\\s*(?P=i)\\s*\\+\\s*1|(?P=i)\\s*\\+=\\s*1|(?P=i)\\s*\\+\\+|\\+\\+\\s*(?P=i))\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=b)\\s*\\)\\s*;\\s*\\}\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*!=\\s*(?P=a)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=a)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "    {open}\n{lead}for ({i} = 0; {i} < {b}; {i}++) {{body}{lead}}\n    } while ({i} != {b});"
+    }
+  ],
+  "children": {
+    "all": "cached_bound_retry_scan_for",
+    "each": {
+      "family": "cached_bound_retry_scan_for_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
