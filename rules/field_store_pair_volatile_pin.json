@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "field_store_pair_volatile_pin",
-  "description": "Two neighbouring stores through one base pointer at different offsets, the second a non-zero literal (`*(f32 *)((u8 *)p + 0x71C) = 1.0f; *(s16 *)((u8 *)p + 0x720) = 1;`, or m2c's `M2C_FIELD(p, T *, K)`, also across the closing brace of m2c's bare block), which the target stores in source order (`swc1 $f0, 0x71c($a0); jr $ra; sh $v0, 0x720($a0)`) while ours lets the scheduler swap them: two plain stores at different offsets from one register never depend on each other (sched.c `memrefs_conflict_p`), so the first one's longer latency (a float built with `lui; mtc1`) puts it last; and a `do { } while (0)` fence that keeps the order also strands the literal's `li` below it. Only two volatile accesses depend on each other (`MEM_VOLATILE_P` on both), so both go through a volatile lvalue and the literal's `li` rises to the top as in the target. volatile_access_pin skips store-store pairs and pairs across a brace. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 120 (60 with the fence) -> 0 on a 9-instruction N64 record reset that all 120 orders of its five stores left at 120; volatile on the short store alone stays at 120.",
+  "description": "Two neighbouring stores through one base pointer at different offsets, the second a non-zero literal (`*(f32 *)((u8 *)p + 0x71C) = 1.0f; *(s16 *)((u8 *)p + 0x720) = 1;`, or m2c's `M2C_FIELD(p, T *, K)`, also across the closing brace of m2c's bare block), which the target stores in source order (`swc1 $f0, 0x71c($a0); jr $ra; sh $v0, 0x720($a0)`) while ours lets the scheduler swap them: two plain stores at different offsets from one register never depend on each other (sched.c `memrefs_conflict_p`), so the first one's longer latency (a float built with `lui; mtc1`) puts it last; and a `do { } while (0)` fence that keeps the order also strands the literal's `li` below it, so a fence that closes between the two stores is opened in the same child (the first site). Only two volatile accesses depend on each other (`MEM_VOLATILE_P` on both), so both go through a volatile lvalue and the literal's `li` rises to the top as in the target. volatile_access_pin skips store-store pairs and pairs across a brace. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 120 (60 with the fence) -> 0 on a 9-instruction N64 record reset that all 120 orders of its five stores left at 120; volatile on the short store alone stays at 120.",
   "families": [
     "field_store_pair_volatile_pin",
     "field_store_pair_volatile_pin_one"
@@ -11,6 +11,23 @@
   ],
   "order": 100,
   "sites": [
+    {
+      "match": "\\bdo\\s*\\{(?P<body>[^{}]*?)M2C_FIELD\\((?P<b>@IDENT@),[ \\t]*(?P<t1>(?!volatile\\b)[A-Za-z_][\\w ]*?)[ \\t]*\\*,[ \\t]*(?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\)(?P<v1>[ \\t]*=(?!=)[^;{}]+;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;(?P<gap>\\s*)M2C_FIELD\\((?P=b),[ \\t]*(?P<t2>(?!volatile\\b)[A-Za-z_][\\w ]*?)[ \\t]*\\*,[ \\t]*(?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\)(?P<v2>[ \\t]*=[ \\t]*-?(?:0[xX][0-9A-Fa-f]+|[1-9]\\d*)[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "o2",
+            "from": [
+              "o1"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^s(?:wc1|[bhw]) \\$\\w+, 0x\\w+\\((?P<p>\\$\\w+)\\)\\n(?:jr \\$ra\\n)?s[bhw] \\$(?!zero)\\w+, 0x\\w+\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{body}M2C_FIELD({b}, volatile {t1} *, {o1}){v1}{gap}M2C_FIELD({b}, volatile {t2} *, {o2}){v2}"
+    },
     {
       "match": "M2C_FIELD\\((?P<b>@IDENT@),[ \\t]*(?P<t1>(?!volatile\\b)[A-Za-z_][\\w ]*?)[ \\t]*\\*,[ \\t]*(?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\)(?P<v1>[ \\t]*=(?!=)[^;{}]+;)(?P<gap>\\s*\\}?\\s*)M2C_FIELD\\((?P=b),[ \\t]*(?P<t2>(?!volatile\\b)[A-Za-z_][\\w ]*?)[ \\t]*\\*,[ \\t]*(?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\)(?P<v2>[ \\t]*=[ \\t]*-?(?:0[xX][0-9A-Fa-f]+|[1-9]\\d*)[ \\t]*;)",
       "where": [
