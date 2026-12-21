@@ -5,7 +5,7 @@
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
 //! (`pattern` is the *unexpanded* `match`, `@IDENT@`/`@INTEGER@` are expanded here as `_expand` does). The Python generator's
 //! WRAPPERS build the real `Rule` from the same fields. A pattern pyre cannot compile hands the call back (`None`).
-use super::csource::{blank, find, hidden, Hidden};
+use super::csource::find;
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{finditer, re, slice, Edit};
 use super::wave3_m_util::strip;
@@ -74,8 +74,8 @@ pub fn asm_has(asm: &[char], wanted: &[AsmItem]) -> bool {
     // A listing line is splat's `/* offset address word */ op args` or, as the app's `get_assembly` gives it, `op args`
     // with no prefix: a line with no comment counts when it starts with a mnemonic (a letter first, so a directive such
     // as `.set noreorder`, a `.L` label and a blank line never do, and not the symbol directives `glabel` and kin).
-    let line_re = re(r"\*/\s*(?P<op>[a-z.]+)\s+(?P<args>[^\n]*)$");
-    let bare_re = re(r"^\s*(?P<op>[a-z][a-z.]*)\s+(?P<args>[^\n]*)$");
+    let line_re = re(r"\*/\s*(?P<op>[a-z][a-z0-9.]*)\s+(?P<args>[^\n]*)$");
+    let bare_re = re(r"^\s*(?P<op>[a-z][a-z0-9.]*)\s+(?P<args>[^\n]*)$");
     const SYMBOL_DIRECTIVES: [&str; 7] = ["glabel", "dlabel", "jlabel", "alabel", "endlabel", "enddlabel", "nonmatching"];
     for line in super::csource::splitlines(asm) {
         let has_comment = line.windows(2).any(|w| w[0] == '*' && w[1] == '/');
@@ -198,23 +198,6 @@ fn group_text<'a>(t: &'a [char], hit: &[Option<usize>], names: &std::collections
     }
 }
 
-/// The text of `source[from..to]` as a template writes it. Patterns match the blanked copy, whose positions are the source's,
-/// so a captured `f("a", 1)` is written from the source: taken from the blanked copy it lost its strings, and a call with a
-/// lone string argument still compiled. A comment is carried only when the span holds all of it (a `//` one with its line's
-/// end): half a comment, or a `//` with the template's next text behind it, would comment code out.
-fn carried(source: &[char], clean: &[char], marks: &[Hidden], from: usize, to: usize) -> Text {
-    let mut out = slice(source, from, to).to_vec();
-    for h in marks.iter().filter(|h| h.comment && h.start < to && from < h.end) {
-        let line = source[h.start + 1] == '/';
-        if h.start < from || h.end > to || (line && h.end == to) {
-            for k in h.start.max(from)..h.end.min(to) {
-                out[k - from] = clean[k];
-            }
-        }
-    }
-    out
-}
-
 /// `apply(rule, source, name, asm, header)`: `[(family, source)]`; `None` when a pattern is one pyre cannot compile.
 pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], header: &[char]) -> Option<Vec<(String, Text)>> {
     let mut compiled: Vec<(Regex, &SiteSpec)> = vec![];
@@ -237,16 +220,6 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let top = source[..top.min(source.len())].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
     let asks_asm = rule.sites.iter().any(|s| s.guards.iter().any(|g| g.asm.is_some()));
     let code = if asks_asm { asm_code(asm) } else { vec![] };
-    let marks = crate::index::cached(source, "csource.hidden", || hidden(source));
-    // The source with only its comments blanked, at the same positions: what a guard compares, so that two different
-    // literals of one length (`'a'`, `'b'`) are not the same text, and what `:strip` trims, so a literal is never an edge.
-    let code_text = crate::index::cached(source, "rules.code_text", || {
-        let mut text = blank(source);
-        for h in marks.iter().filter(|h| !h.comment) {
-            text[h.start..h.end].copy_from_slice(&source[h.start..h.end]);
-        }
-        text
-    });
     let template_re = re(r"\{(\w+)(?::(strip))?\}");
     let (mut found, mut taken): (Vec<Edit>, Vec<(usize, usize)>) = (vec![], vec![]);
     let parameters = signature_span(&part);
@@ -267,15 +240,15 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             let holds = site.guards.iter().all(|g| {
                 if let Some(wanted) = &g.asm {
                     let filled = fill_asm_slots(&cs(wanted), |n| {
-                        strip(group_text(&code_text, &hit, &pattern.names, n).unwrap_or(&[])).to_vec()
+                        strip(group_text(&part.clean, &hit, &pattern.names, n).unwrap_or(&[])).to_vec()
                     });
                     return Regex::new(&filled, MULTILINE).is_ok_and(|p| p.search(&code, 0).is_some());
                 }
-                let value = strip(group_text(&code_text, &hit, &pattern.names, &g.group).unwrap_or(&[]));
+                let value = strip(group_text(&part.clean, &hit, &pattern.names, &g.group).unwrap_or(&[]));
                 if g.equals_any {
-                    g.others.iter().any(|o| strip(group_text(&code_text, &hit, &pattern.names, o).unwrap_or(&[])) == value)
+                    g.others.iter().any(|o| strip(group_text(&part.clean, &hit, &pattern.names, o).unwrap_or(&[])) == value)
                 } else if g.differs {
-                    g.others.iter().all(|o| strip(group_text(&code_text, &hit, &pattern.names, o).unwrap_or(&[])) != value)
+                    g.others.iter().all(|o| strip(group_text(&part.clean, &hit, &pattern.names, o).unwrap_or(&[])) != value)
                 } else {
                     integer_declared(&part, value, top)
                 }
@@ -285,30 +258,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             }
             let mut out: Text = vec![];
             let mut at = 0;
-            let mut written: Vec<(usize, usize)> = vec![];
             for t in finditer(&template_re, &site.template, 0, site.template.len()) {
                 out.extend_from_slice(&site.template[at..t[0].unwrap()]);
                 let gname: String = site.template[t[2].unwrap()..t[3].unwrap()].iter().collect();
-                if let Some((mut a, mut b)) = pattern.names.get(&gname).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?))) {
-                    if t[4].is_some() {
-                        let text = &code_text[a..b];
-                        let left = text.iter().take_while(|&&c| crate::scan::py_isspace(c)).count();
-                        b = a + left + strip(text).len();
-                        a += left;
-                    }
-                    out.extend(carried(source, &part.clean, &marks, a, b));
-                    written.push((a, b));
-                }
+                let text = group_text(&part.clean, &hit, &pattern.names, &gname).unwrap_or(&[]);
+                out.extend_from_slice(if t[4].is_some() { strip(text) } else { text });
                 at = t[1].unwrap();
             }
             out.extend_from_slice(&site.template[at..]);
-            // The pattern saw a literal as spaces, so it may have matched one where it meant whitespace (`f\(\s*,`), cut one
-            // in half, or taken two different ones for a repeated group. A literal no group carries would be dropped
-            // without the rule knowing: no edit there.
-            let stop = hit[1].unwrap();
-            if marks.iter().any(|h| !h.comment && h.start < stop && start < h.end && !written.iter().any(|&(a, b)| a <= h.start && h.end <= b)) {
-                continue;
-            }
             // a site whose replacement is the text already there is no change: `; a++, a++)` with its two steps swapped
             if out.as_slice() == &source[start..hit[1].unwrap()] {
                 continue;
