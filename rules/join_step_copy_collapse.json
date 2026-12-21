@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "join_step_copy_collapse",
+  "description": "m2c's copy of a do-while's stepped counter formed in every arm before the join, `do { if (..) { ..; v = i + 1; } else { v = i + 1; if (..) { ..; v = i + 1; } } i = v; p += 0x1C; } while (v < 11);`, written as the one step it was: the copies dropped, `i++;` at the join and the loop tested on the counter (`} while (i < 11);`). GCC 2.7.2's reorg.c fills each branch's delay slot that skips to the join with the join's `addiu $v0, $s2, 1` and leaves the original in the fall-through, and m2c reads each copy as a statement of its arm; the copies make the sum a value of its own that global.c allocates apart from the counter. Offered when the loop's body names the copy only in one to four such copies and the copy-back, the counter is assigned only by the copy-back, and only plain steps (`x++;`, `p += K;`) sit between the copy-back and the `while`. Case: an N64 racer-slot reset loop over 0x1C-byte records (50 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): the m2c draft 620 -> 155, then lockstep_pointer_fold 115 and counted_do_while_step_for 0.",
+  "families": [
+    "join_step_copy_collapse"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{(?=[\\s\\S]*?^[ \\t]*(?P<i>@IDENT@)\\s*=\\s*(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=v)\\s*<)(?P<b1>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<b2>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<b3>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<b4>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<b5>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^(?P<ind>[ \\t]*)(?P=i)\\s*=\\s*(?P=v)\\s*;[ \\t]*\\n(?P<steps>(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?)(?P<close>[ \\t]*\\}\\s*while\\s*\\(\\s*)(?P=v)(?P<rest>\\s*<\\s*[^;{}\\n]+?\\s*\\)\\s*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}do {{b1}{b2}{b3}{b4}{b5}{ind}{i}++;\n{steps}{close}{i}{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{(?=[\\s\\S]*?^[ \\t]*(?P<i>@IDENT@)\\s*=\\s*(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=v)\\s*<)(?P<b1>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<b2>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<b3>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<b4>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^(?P<ind>[ \\t]*)(?P=i)\\s*=\\s*(?P=v)\\s*;[ \\t]*\\n(?P<steps>(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?)(?P<close>[ \\t]*\\}\\s*while\\s*\\(\\s*)(?P=v)(?P<rest>\\s*<\\s*[^;{}\\n]+?\\s*\\)\\s*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}do {{b1}{b2}{b3}{b4}{ind}{i}++;\n{steps}{close}{i}{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{(?=[\\s\\S]*?^[ \\t]*(?P<i>@IDENT@)\\s*=\\s*(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=v)\\s*<)(?P<b1>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<b2>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<b3>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^(?P<ind>[ \\t]*)(?P=i)\\s*=\\s*(?P=v)\\s*;[ \\t]*\\n(?P<steps>(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?)(?P<close>[ \\t]*\\}\\s*while\\s*\\(\\s*)(?P=v)(?P<rest>\\s*<\\s*[^;{}\\n]+?\\s*\\)\\s*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}do {{b1}{b2}{b3}{ind}{i}++;\n{steps}{close}{i}{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{(?=[\\s\\S]*?^[ \\t]*(?P<i>@IDENT@)\\s*=\\s*(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=v)\\s*<)(?P<b1>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<b2>(?:(?!\\b(?P=v)\\b|\\b(?P=i)(?: |)(?:=(?!=)|[-+*/%|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)^(?P<ind>[ \\t]*)(?P=i)\\s*=\\s*(?P=v)\\s*;[ \\t]*\\n(?P<steps>(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?(?:[ \\t]*@IDENT@\\s*(?:\\+\\+|\\+=\\s*[^;{}\\n]+?)\\s*;[ \\t]*\\n)?)(?P<close>[ \\t]*\\}\\s*while\\s*\\(\\s*)(?P=v)(?P<rest>\\s*<\\s*[^;{}\\n]+?\\s*\\)\\s*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}do {{b1}{b2}{ind}{i}++;\n{steps}{close}{i}{rest}"
+    }
+  ],
+  "children": {
+    "all": "join_step_copy_collapse"
+  }
+}
