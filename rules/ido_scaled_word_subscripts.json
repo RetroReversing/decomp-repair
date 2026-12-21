@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "ido_scaled_word_subscripts",
+  "description": "m2c's byte sums for word reads, `*(f32 *)(SYM + (i * 4))` on a symbol whose address the target builds, and `M2C_FIELD((P + (i * 4)), T **, K)` on a global that holds a pointer, written as subscripts: `((f32 *) SYM)[i]` and `((T **)((s8 *)(P) + K))[i]`. The bytes read are the same; IDO then loads the base before it scales the index, as the target does. Each alone was worse (370, 345) and both together exact, so they come as one child. One N64 sound routine (IDO 5.3 -g3 -O1 -mips1): 90 -> 0.",
+  "families": [
+    "ido_scaled_word_subscripts",
+    "ido_scaled_word_subscripts_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t>s32|u32|f32)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<s>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*4\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^(?:lw|lwc1|sw|swc1) \\$\\w+, %lo\\({s}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "(({t} *) {s})[{i}]"
+    },
+    {
+      "match": "M2C_FIELD\\(\\s*\\(\\s*(?P<s>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*4\\s*\\)\\s*\\)\\s*,\\s*(?P<tp>@IDENT@\\s*\\*\\s*\\*+|(?:s32|u32|f32)\\s*\\*)\\s*,\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({s}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "(({tp})((s8 *)({s}) + {off}))[{i}]"
+    }
+  ],
+  "children": {
+    "all": "ido_scaled_word_subscripts",
+    "each": {
+      "family": "ido_scaled_word_subscripts_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
