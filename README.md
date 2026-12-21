@@ -134,6 +134,9 @@ Write it as a JSON rule first: most repairs find one C shape and write another, 
    compiled and no cargo test is run to add one: check it with a `decomprepair` that is already built
    (`decomprepair rules check rules/<id>.json`, then `DECOMP_REPAIR_RULES=rules decomprepair run rule:<id> FILE.c
    --function F` on C that has the shape, and on C that hasn't). The release workflow tests every shipped rule.
+   A build made with `DECOMP_REPAIR_LOOSE_RULES=1` (decompdecomp's slots) reads `rules/` when it runs, so editing a
+   rule there recompiles nothing and its test in `tests/registry_rules.rs` sees the new file at once. Every other
+   build compiles the rules in.
 3. A rule almost can: add the one capability it lacks to the rule engine (`src/modules/rules.rs`, `src/rule_files.rs`),
    named for what it checks or writes and not for your function, with its own tests; then write the rule. Rules that
    exist must load unchanged, and an unknown key must still be refused with a sentence.
