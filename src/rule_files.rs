@@ -201,7 +201,8 @@ fn template_names(template: &[char]) -> BTreeSet<String> {
 }
 
 const IN_SHAPE: &str = "\"in\" must be \"body\" (the function's body, the default), \"signature\" (its parameter list), \"declarations\" \
-(everything before its definition) or \"return_type\" (its definition up to its name)";
+(everything before its definition), \"return_type\" (its definition up to its name) or \"helpers\" (the bodies of the static or \
+inline functions of the file that it calls)";
 
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();

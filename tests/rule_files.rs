@@ -530,6 +530,16 @@ fn with_place(place: &str) -> Json {
 }
 
 #[test]
+fn a_site_reads_the_inline_helpers_the_function_calls() {
+    let text = r#"{"schema": 1, "id": "help", "families": ["help"], "sites": [
+      {"in": "helpers", "match": "\\ba \\+ b\\b", "replace": "b + a"}], "children": {"all": "help"}}"#;
+    let rule = rf::compile_rule(&json::parse(text).unwrap(), "help.json").unwrap();
+    let source = "static inline s32 h(s32 a, s32 b) {\n    return a + b;\n}\ns32 other(s32 a, s32 b) {\n    return a + b;\n}\nvoid f(s32 a, s32 b) {\n    g(h(a, b), other(a, b), a + b);\n}\n";
+    let got = rule.apply(source, "f", "", "");
+    assert_eq!(got[0].1, source.replacen("a + b", "b + a", 1));
+}
+
+#[test]
 fn declared_type_can_ask_for_a_64_bit_integer() {
     let text = r#"{"schema": 1, "id": "wide", "families": ["wide"], "sites": [
       {"match": "\\b(?P<v>@IDENT@) & (?P<k>0x[0-9A-F]+)", "where": [{"declared_type": {"group": "v", "kind": "int64"}}],
