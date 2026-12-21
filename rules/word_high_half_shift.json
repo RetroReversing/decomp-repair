@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "word_high_half_shift",
+  "families": [
+    "word_high_half_shift",
+    "word_high_half_shift_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(s16\\) (?P<read>M2C_FIELD\\(@IDENT@, s32 \\*, (?P<k>0x[0-9A-F]+)\\))",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, {k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "({read} >> 16)"
+    }
+  ],
+  "children": {
+    "all": "word_high_half_shift",
+    "each": {
+      "family": "word_high_half_shift_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
