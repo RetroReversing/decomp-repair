@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "condition_step_statement",
+  "description": "m2c's step folded into the first test of an `if`, `if (((G = G + 1) >= 0x11) && F == 0)`, written as the statement it was, `G++;`, on its own line before the `if`. IDO -O1 keeps the stored value for the test either way, but with the assignment inside the test it truncates the halfword (`sll; sra`) before the `sh`, and with the statement it stores first (`sll; sh; sra`), the target's order. Only the leftmost operand of the test, which always runs, so the program is unchanged. An N64 menu blink routine (ido-5.3 -g3 -O1 -mips1): 60 -> 0 (`++G >= K`, `(G += 1) >= K` and the step on the `if`'s own line all stay at 60).",
+  "families": [
+    "condition_step_statement",
+    "condition_step_statement_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<pre>[ \\t(]*)\\([ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P=g)[ \\t]*(?P<o>[+-])[ \\t]*1[ \\t]*\\)",
+      "replace": "{lead}{g}{o}{o};\n{lead}if ({pre}{g}"
+    }
+  ],
+  "children": {
+    "all": "condition_step_statement",
+    "each": {
+      "family": "condition_step_statement_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
