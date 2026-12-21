@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "table_entry_shared_scalar",
+  "description": "A byte read from a two-level table (row, then column), stored to a global, and the next global loaded into the same register for an equality test.  With the sum, the byte and the tested value each in a pseudo of its own, GCC 2.7.2's local-alloc ties the sum to the column's quantity and gives that quantity the first register, so the row and the column have each other's registers (or the sum is written row first).  One scalar assigned three times has several deaths, leaves local-alloc, and the row takes the first register.  Sites: the row held as a record pointer, and the byte sums `t = T + c * a; p = t + r * b; D = p[n];` (rewritten row first, which is the order of the target's sums).  Offered only where the target scales, adds and loads the byte in one register.  50 -> 0 on a 58-instruction N64 phase-change function (SN GCC 2.7.2, build 0006, -G0 -mips3 -O2).",
+  "families": [
+    "table_entry_shared_scalar"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P<row>@IDENT@)\\[(?P<idx>@IDENT@)\\]\\.(?P<m>@IDENT@);\\s*\\n[ \\t]*if\\s*\\(\\s*(?P<g>@IDENT@)\\s*==\\s*(?P<k>\\w+)\\s*\\)\\s*\\{(?P<body>[\\s\\S]*?\\n)(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<v>\\$\\w+), (?P=v), \\w+\\naddu (?P=v), (?P=v), \\$\\w+\\nlbu (?P=v), \\w+\\((?P=v)\\)$"
+        }
+      ],
+      "replace": "{lead}{ s32 _v = {idx} * (s32)sizeof(*{row}) + (s32){row}; _v = ((__typeof__(&{row}[0]))_v)->{m}; {dst} = _v; _v = {g}; if (_v == {k}) { {body}{lead}} }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<tab>@IDENT@)\\s*\\+\\s*(?P<col>@IDENT@)\\s*\\*\\s*(?P<a>\\w+);\\s*\\n[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P=t)\\s*\\+\\s*(?P<r>@IDENT@)\\s*\\*\\s*(?P<b>\\w+);\\s*\\n[ \\t]*(?P<dst>@IDENT@)\\s*=\\s*(?P=p)\\[(?P<n>\\w+)\\];\\s*\\n\\s*(?:do[ \\t]*)?\\{?\\s*(?:do[ \\t]*)?\\{?\\s*(?P<mode>@IDENT@)\\s*=\\s*(?P<g>@IDENT@);\\s*\\}?\\s*(?:while\\s*\\(0\\)\\s*;)?\\s*\\}?\\s*(?:while\\s*\\(0\\)\\s*;)?\\s*if\\s*\\(\\s*(?P=mode)\\s*==\\s*(?P<k>\\w+)\\s*\\)\\s*\\{(?![\\s\\S]*\\b(?:(?P=mode)|(?P=p)|(?P=t))\\b)(?P<body>[\\s\\S]*?\\n)(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<v>\\$\\w+), (?P=v), \\w+\\naddu (?P=v), (?P=v), \\$\\w+\\nlbu (?P=v), \\w+\\((?P=v)\\)$"
+        }
+      ],
+      "replace": "{lead}{t} = {tab} + {r} * {b};\n{lead}{ s32 _v = {col} * {a} + (s32){t}; _v = ((u8 *)_v)[{n}]; {dst} = _v; _v = {g}; if (_v == {k}) { {body}{lead}} }"
+    }
+  ],
+  "children": {
+    "all": "table_entry_shared_scalar"
+  }
+}
