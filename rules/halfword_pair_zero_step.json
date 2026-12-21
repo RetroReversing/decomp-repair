@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "halfword_pair_zero_step",
-  "description": "A halfword stepped by a constant (`p->y += k`) whose neighbour below is loaded into the same register just before and never stored: the pair was moved by (0, k), and SN GCC 2.7.2 drops the store of `p->x += 0` but keeps its load.",
+  "description": "A halfword stepped by a constant (`p->y += k`) whose neighbour is loaded into the same register and never stored: the pair was moved by (0, k) or (k, 0), and SN GCC 2.7.2 drops the store of `+= 0` but keeps its load. The first site is the neighbour below, read just before; the second is the neighbour above, read just after through the pointer loaded again from its member (`sh $v0, 0x14($v1); lw $v1, 0x3C($a1); lhu $v0, 0x16($v1)`, nothing using $v0), 200 -> 0 on an N64 object's timer (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2).",
   "families": [
     "halfword_pair_zero_step"
   ],
@@ -26,6 +26,15 @@
         }
       ],
       "replace": "{lead}(&M2C_FIELD({base}, s16 *, {off}))[-1] += 0;\n{lead}{stmt}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>@IDENT@)\\s*=\\s*(?P<ptr>M2C_FIELD\\(@IDENT@, [^;{}()]+, (?P<hold>0x[0-9A-Fa-f]+)\\));[ \\t]*\\n[ \\t]*(?P<stmt>M2C_FIELD\\((?P=base), (?:u16|s16) \\*, (?P<off>0x[0-9A-Fa-f]+)\\)\\s*=\\s*(?:\\((?:u16|s16)\\)\\s*)?\\(?\\s*(?:\\((?:u16|s16)\\)\\s*)?M2C_FIELD\\((?P=base), (?:u16|s16) \\*, (?P=off)\\)\\s*[-+]\\s*\\w+\\s*\\)?;)",
+      "where": [
+        {
+          "asm_matches": "^sh (?P<r>\\$\\w+), {off}\\((?P<b>\\$\\w+)\\)\\nlw (?P=b), {hold}\\(\\$\\w+\\)\\nlhu? (?P=r), 0x[0-9A-Fa-f]+\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{lead}{base} = {ptr};\n{lead}{stmt}\n{lead}(&M2C_FIELD({ptr}, s16 *, {off}))[1] += 0;"
     }
   ],
   "children": {
