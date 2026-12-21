@@ -1,7 +1,7 @@
 //! staged_sum_scope.py: loop-depth weight for a guarded copy block, and a quotient with a staged sum in one scope.
 //! Complete for every argument.
 use super::integer_repair_support::{edit, view, View, IDENT};
-use super::pattern_repairs::{finditer, re, re_m, slice, Edit};
+use super::pattern_repairs::{close, finditer, re, re_m, slice, Edit};
 use super::wave3_m_util::{grp, strip};
 use super::{cs, escape};
 
@@ -70,6 +70,37 @@ fn guarded(source: &[char], part: &View) -> Vec<(Text, Text)> {
         t.extend_from_slice(super::wave3_m_util::rstrip(text));
         t.extend(cs("\n} while (0);\n"));
         out.push((cs(GUARDED), edit(source, &[(body_start, i - 1, t)])));
+    }
+    out
+}
+
+/// `do { if (c) { .. } } while (0);` with the wrapper moved inside the guard: `if (c) { do { .. } while (0); }`. The
+/// wrapper's loop notes then bound the scheduler's region after the test, so the guard's first use of a value is
+/// scheduled among the entry block's register saves (a 182-instruction N64 input handler, 120 -> 0).
+fn moved_inward(source: &[char], part: &View) -> Vec<(Text, Text)> {
+    let mut out = vec![];
+    let clean = &part.clean;
+    for hit in finditer(&re(r"\bdo\s*\{"), clean, part.opening, part.end) {
+        let (start, open) = (hit[0].unwrap(), hit[1].unwrap() - 1);
+        let Some(end) = close(clean, open, '{', '}') else { continue };
+        let Some(tail) = re(r"\s*while\s*\(\s*0\s*\)\s*;").match_at(slice(clean, end, part.end), 0) else { continue };
+        let Some(head) = re(r"\s*if\s*\(").match_at(slice(clean, open + 1, end - 1), 0) else { continue };
+        let paren = open + head[1].unwrap();
+        let Some(after) = close(clean, paren, '(', ')') else { continue };
+        let Some(brace) = re(r"\s*\{").match_at(slice(clean, after, end - 1), 0) else { continue };
+        let body_open = after + brace[1].unwrap() - 1;
+        let Some(body_end) = close(clean, body_open, '{', '}') else { continue };
+        if !strip(slice(clean, body_end, end - 1)).is_empty()
+            || re(r"\b(?:break|continue)\b").search(slice(clean, body_open, body_end), 0).is_some()
+        {
+            continue;
+        }
+        let mut t = cs("if (");
+        t.extend_from_slice(slice(source, paren + 1, after - 1));
+        t.extend(cs(") { do {"));
+        t.extend_from_slice(super::wave3_m_util::rstrip(slice(source, body_open + 1, body_end - 1)));
+        t.extend(cs("\n} while (0); }"));
+        out.push((cs(GUARDED), edit(source, &[(start, end + tail[1].unwrap(), t)])));
     }
     out
 }
@@ -186,6 +217,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         return vec![];
     }
     let mut all = staged(source, &part);
+    all.extend(moved_inward(source, &part));
     all.extend(guarded(source, &part));
     all.truncate(LIMIT * 2);
     all
@@ -196,5 +228,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "staged_sum_scope.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wrapper_moves_inside_the_guard() {
+        let src = "void f(s32 p) {\n    do {\n    if (p != 0) {\n        g(p);\n    } } while (0);\n}\n";
+        let out: Vec<String> = variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(out.iter().any(|t| t.contains("    if (p != 0) { do {\n        g(p);\n} while (0); }\n}")), "{out:?}");
     }
 }
