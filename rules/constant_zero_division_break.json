@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "constant_zero_division_break",
+  "description": "A division of a constant by a literal zero (`i = 1 / 0;`), which a search wrote to stand for the target's trap, as the fixed breakpoint the target holds: `__builtin_mips_debug_break_1_1();` for `break 1, 1` (SN's `break 0x401`, word 0x0001004D), `_1()` for `break 1`, `_1_7()` for `break 1, 7`, and the plain `__builtin_mips_debug_break();` for another code, which mips_break_code then spells. The result is dead, so GCC deletes the division and the arm with it (one `j; nop; break` short), and a divide check would be `break 7` in any case: not offered when the target's only breaks are the divide checks 6 and 7. A 49-instruction N64 time-stamp table insert (SN GCC 2.7.2 -G0 -mips3 -O2): 310 -> 300, then the stamp's two words as one s64 member under build 0006, 0.",
+  "families": [
+    "constant_zero_division_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 12,
+  "gate": [
+    {
+      "asm_has": [
+        "break"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)@IDENT@\\s*=\\s*(?:\\d+|0[xX][0-9a-fA-F]+)\\s*[/%]\\s*(?:0|0[xX]0)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^break 1, 1$"
+        }
+      ],
+      "replace": "{lead}__builtin_mips_debug_break_1_1();"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@IDENT@\\s*=\\s*(?:\\d+|0[xX][0-9a-fA-F]+)\\s*[/%]\\s*(?:0|0[xX]0)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^break 1, 7$"
+        }
+      ],
+      "replace": "{lead}__builtin_mips_debug_break_1_7();"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@IDENT@\\s*=\\s*(?:\\d+|0[xX][0-9a-fA-F]+)\\s*[/%]\\s*(?:0|0[xX]0)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^break 1$"
+        }
+      ],
+      "replace": "{lead}__builtin_mips_debug_break_1();"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@IDENT@\\s*=\\s*(?:\\d+|0[xX][0-9a-fA-F]+)\\s*[/%]\\s*(?:0|0[xX]0)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^break (?!(?:0x)?[67]$)"
+        }
+      ],
+      "replace": "{lead}__builtin_mips_debug_break();"
+    }
+  ],
+  "children": {
+    "all": "constant_zero_division_break"
+  }
+}
