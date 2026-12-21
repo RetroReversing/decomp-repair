@@ -3,7 +3,7 @@
 //! `directories`, `files`, `_load`, `loaded`, `skipped`, `repairs`), so a rule an agent writes into a folder is a repair.
 //!
 //! Where rules come from (the first file with an id wins; a second file with the same id is reported, not run):
-//! - the two rules shipped with the library (`rules/*.json`, compiled into the binary, labelled `builtin:rules/<name>.json`);
+//! - the rules shipped with the library (`rules/*.json`, compiled into the binary, labelled `builtin:rules/<name>.json`);
 //! - every folder in the `DECOMP_REPAIR_RULES` environment variable (separated like PATH).
 //! A file that is not a valid rule is skipped and listed by `Loaded::skipped` with a sentence saying why; it never stops the
 //! others. The sentences are Python's, word for word, and the tests compare them with the recorded Python answers. The
@@ -39,10 +39,13 @@ const KEYS: [&str; 11] = [
 ];
 
 /// The rules shipped with the library, by file name (sorted).
-const BUNDLED: [(&str, &str); 3] = [
+const BUNDLED: [(&str, &str); 6] = [
     ("abs_idiom.json", include_str!("../rules/abs_idiom.json")),
     ("float_inplace_stage.json", include_str!("../rules/float_inplace_stage.json")),
     ("struct_field_copy_fold.json", include_str!("../rules/struct_field_copy_fold.json")),
+    ("switch_arm_return_break.json", include_str!("../rules/switch_arm_return_break.json")),
+    ("unaligned_word_copy.json", include_str!("../rules/unaligned_word_copy.json")),
+    ("unfolded_symbol_sum_cast.json", include_str!("../rules/unfolded_symbol_sum_cast.json")),
 ];
 
 /// The label of a shipped rule's file in `source` fields and sentences.
@@ -279,7 +282,36 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         }
         return if group_known(group, compiled) && spec.get("kind").and_then(Json::as_str) == Some("integer") { Some(vec![]) } else { bad() };
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, declared_type", guard.repr())])
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["asm_matches"]) {
+        return Some(asm_matches_problems(guard.get("asm_matches").unwrap(), compiled));
+    }
+    Some(vec![format!("unknown guard {}: one of group_equals_any, declared_type, asm_matches", guard.repr())])
+}
+
+/// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
+fn asm_matches_problems(spec: &Json, compiled: &Regex) -> Vec<String> {
+    let Some(pattern) = spec.as_str().filter(|p| !p.is_empty()) else {
+        return vec!["\"asm_matches\" is a regex on the target's assembly, with {group} for the text of a group the pattern has".into()];
+    };
+    let text = chars(pattern);
+    if text.len() > MAX_PATTERN {
+        return vec![format!("\"asm_matches\" is longer than {MAX_PATTERN} characters")];
+    }
+    let mut out: Vec<String> = rules::asm_slots(&text)
+        .into_iter()
+        .filter(|name| !compiled.names.contains_key(name))
+        .map(|name| format!("\"asm_matches\" names {{{name}}}, which \"match\" has no group for"))
+        .collect();
+    let filled = rules::fill_asm_slots(&text, |_| vec!['x']);
+    match Regex::new(&filled, MULTILINE) {
+        Err(error) => out.push(format!("\"asm_matches\" is not a valid regular expression: {error}")),
+        Ok(_) if rules::fail_on_repeated_group(&filled) => {
+            out.push("\"asm_matches\" repeats a group that itself repeats (like (a+)+), which can run for ever: write it without".into())
+        }
+        Ok(p) if p.match_at(&[], 0).is_some() => out.push("\"asm_matches\" matches the empty text".into()),
+        Ok(_) => {}
+    }
+    out
 }
 
 fn prepend_problems(prepend: &Json) -> Vec<String> {
@@ -353,7 +385,7 @@ pub struct Rule {
     pub archs: Vec<String>,
     pub lanes: Vec<String>,
     pub order: i128,
-    /// The context `run` reads, in the registry's names: `source`, `name`, then `asm` when there is a gate and `header` when
+    /// The context `run` reads, in the registry's names: `source`, `name`, then `asm` when there is a gate or an `asm_matches` guard and `header` when
     /// there is a prototype to prepend.
     pub needs: Vec<String>,
     pub spec: RuleSpec,
@@ -438,12 +470,16 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 .unwrap_or(&[])
                 .iter()
                 .map(|g| {
+                    if let Some(pattern) = g.get("asm_matches").and_then(Json::as_str) {
+                        return Guard { equals_any: false, group: String::new(), others: vec![], asm: Some(pattern.to_string()) };
+                    }
                     let equals_any = g.get("group_equals_any").is_some();
                     let spec = g.get("group_equals_any").or_else(|| g.get("declared_type")).unwrap();
                     Guard {
                         equals_any,
                         group: spec.get("group").and_then(Json::as_str).unwrap_or("").to_string(),
                         others: texts(spec.get("of").unwrap_or(&Json::Null)),
+                        asm: None,
                     }
                 })
                 .collect(),
@@ -474,7 +510,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
         _ => None,
     };
     let mut needs = vec!["source".to_string(), "name".to_string()];
-    if !gate.is_empty() {
+    if !gate.is_empty() || spec_sites.iter().any(|s| s.guards.iter().any(|g| g.asm.is_some())) {
         needs.push("asm".into());
     }
     if prepend.is_some() {

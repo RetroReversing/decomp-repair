@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "unfolded_symbol_sum_cast",
+  "description": "A global's address plus a constant (`f(stack + 0x2000)`) summed as an integer, `(void *)((s32) stack + 0x2000)`: IDO 7.1 -O2 folds a constant added to a pointer into the symbol (`%lo(stack + 0x2000)`), and keeps the addition when the address was cast first. Offered only where the target builds the symbol's own address and adds that constant in an instruction of its own. m2c writes the distance in bytes whatever type it gave the symbol, which the integer sum also makes true. 417 -> 2 on an N64 game's boot function.",
+  "families": [
+    "unfolded_symbol_sum_cast",
+    "unfolded_symbol_sum_cast_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?P<lead>(?:@IDENT@\\s*\\(|,|(?<![=!<>])=)\\s*)(?:\\(\\s*[\\w ]+\\*+\\s*\\)\\s*)?(?P<amp>&?)\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)(?=\\s*[,);])",
+      "where": [
+        {
+          "asm_matches": "^d?addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n[\\s\\S]*?^d?addiu \\$\\w+, (?P=r), {k}$"
+        }
+      ],
+      "replace": "{lead}(void *)((s32) {amp}{sym} + {k})"
+    }
+  ],
+  "children": {
+    "all": "unfolded_symbol_sum_cast",
+    "each": {
+      "family": "unfolded_symbol_sum_cast_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
