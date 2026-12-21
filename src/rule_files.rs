@@ -201,9 +201,9 @@ fn template_names(template: &[char]) -> BTreeSet<String> {
 }
 
 fn site_problems(site: &Json) -> Option<Vec<String>> {
-    let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
+    let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template, \"in\": \"body\" or \"signature\"}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -226,6 +226,11 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     }
     if compiled.match_at(&[], 0).is_some() {
         return Some(vec!["\"match\" matches the empty text".into()]);
+    }
+    if let Some(place) = site.get("in") {
+        if !matches!(place.as_str(), Some("body" | "signature")) {
+            return Some(vec!["\"in\" must be \"body\" (the function's body, the default) or \"signature\" (its parameter list)".into()]);
+        }
     }
     let template: Vec<char> = template.chars().collect();
     let mut out: Vec<String> = template_names(&template)
@@ -476,6 +481,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
         .iter()
         .map(|site| SiteSpec {
             pattern: site.get("match").and_then(Json::as_str).unwrap_or("").to_string(),
+            in_signature: site.get("in").and_then(Json::as_str) == Some("signature"),
             guards: site
                 .get("where")
                 .and_then(Json::as_array)
