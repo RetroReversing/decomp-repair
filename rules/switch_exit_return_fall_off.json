@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "switch_exit_return_fall_off",
+  "description": "A `return 0;` after a `switch` that ends the function, dropped, when the target's out-of-range test (`sltiu $v0, ...; beqz $v0`) branches straight to the epilogue: the original fell off the end there and `$v0` held the test's 0. With the return, GCC 2.7.2 (SN, N64) keeps a `move $v0,$zero` block that lays the cases out differently (a game-phase dispatcher: 2685 -> 1520).",
+  "families": [
+    "switch_exit_return_fall_off"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+\\}[ \\t]*\\n)[ \\t]+return\\s+0\\s*;[ \\t]*\\n(?=\\}?\\s*(?![\\s\\S]))",
+      "where": [
+        {
+          "asm_matches": "^sltiu \\$v0, \\$\\w+, \\w+\\nbeqz \\$v0, "
+        }
+      ],
+      "replace": "{lead}"
+    }
+  ],
+  "children": {
+    "all": "switch_exit_return_fall_off"
+  }
+}
