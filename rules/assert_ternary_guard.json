@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "assert_ternary_guard",
+  "description": "`if (a > b) { fail(...); }` written as the SDK's assert macro expands: `((a <= b) ? ((void)0) : fail(...));`. IDO 5.3 -O2 colours the registers around the ternary in another order. Case: the audio manager's frame routine of an N64 game (129 instructions, ido-5.3 -O2 -mips2), 55 with 11 register rows left -> 0. An ordered comparison is turned round only where the target compares no floats, because `!(a > b)` is not `a <= b` when one of them is not a number.",
+  "families": [
+    "assert_ternary_guard",
+    "assert_ternary_guard_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<lhs>(?:->|[^-;{}&|()=<>!?:,^]|-(?!>))+?)\\s*>=\\s*(?P<rhs>(?:->|[^-;{}&|()=<>!?:,^]|-(?!>))+?)\\s*\\)\\s*\\{\\s*(?P<call>(?P<fn>@IDENT@)\\s*\\([^;{}]*\\))\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^c\\.)[\\s\\S]*^jal {fn}$"
+        }
+      ],
+      "replace": "{lead}(({lhs:strip} < {rhs:strip}) ? ((void)0) : {call:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<lhs>(?:->|[^-;{}&|()=<>!?:,^]|-(?!>))+?)\\s*<=\\s*(?P<rhs>(?:->|[^-;{}&|()=<>!?:,^]|-(?!>))+?)\\s*\\)\\s*\\{\\s*(?P<call>(?P<fn>@IDENT@)\\s*\\([^;{}]*\\))\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^c\\.)[\\s\\S]*^jal {fn}$"
+        }
+      ],
+      "replace": "{lead}(({lhs:strip} > {rhs:strip}) ? ((void)0) : {call:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<lhs>(?:->|[^-;{}&|()=<>!?:,^]|-(?!>))+?)\\s*==\\s*(?P<rhs>(?:->|[^-;{}&|()=<>!?:,^]|-(?!>))+?)\\s*\\)\\s*\\{\\s*(?P<call>(?P<fn>@IDENT@)\\s*\\([^;{}]*\\))\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^jal {fn}$"
+        }
+      ],
+      "replace": "{lead}(({lhs:strip} != {rhs:strip}) ? ((void)0) : {call:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<lhs>(?:->|[^-;{}&|()=<>!?:,^]|-(?!>))+?)\\s*!=\\s*(?P<rhs>(?:->|[^-;{}&|()=<>!?:,^]|-(?!>))+?)\\s*\\)\\s*\\{\\s*(?P<call>(?P<fn>@IDENT@)\\s*\\([^;{}]*\\))\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^jal {fn}$"
+        }
+      ],
+      "replace": "{lead}(({lhs:strip} == {rhs:strip}) ? ((void)0) : {call:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<lhs>(?:->|[^-;{}&|()=<>!?:,^]|-(?!>))+?)\\s*(?<!-)>(?![=>])\\s*(?P<rhs>(?:->|[^-;{}&|()=<>!?:,^]|-(?!>))+?)\\s*\\)\\s*\\{\\s*(?P<call>(?P<fn>@IDENT@)\\s*\\([^;{}]*\\))\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^c\\.)[\\s\\S]*^jal {fn}$"
+        }
+      ],
+      "replace": "{lead}(({lhs:strip} <= {rhs:strip}) ? ((void)0) : {call:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<lhs>(?:->|[^-;{}&|()=<>!?:,^]|-(?!>))+?)\\s*<(?![=<])\\s*(?P<rhs>(?:->|[^-;{}&|()=<>!?:,^]|-(?!>))+?)\\s*\\)\\s*\\{\\s*(?P<call>(?P<fn>@IDENT@)\\s*\\([^;{}]*\\))\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^c\\.)[\\s\\S]*^jal {fn}$"
+        }
+      ],
+      "replace": "{lead}(({lhs:strip} >= {rhs:strip}) ? ((void)0) : {call:strip});"
+    }
+  ],
+  "children": {
+    "all": "assert_ternary_guard",
+    "each": {
+      "family": "assert_ternary_guard_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

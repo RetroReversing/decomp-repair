@@ -168,8 +168,27 @@ pub fn blank(t: &[char]) -> Vec<char> {
 }
 
 fn blank_uncached(t: &[char]) -> Vec<char> {
-    let n = t.len();
     let mut out = t.to_vec();
+    for h in hidden(t) {
+        for k in h.start..h.end {
+            if t[k] != '\n' { out[k] = ' '; }
+        }
+    }
+    out
+}
+
+/// A comment or a string or character literal of the text: what `blank` writes as spaces.
+#[derive(Clone, Copy, Debug)]
+pub struct Hidden {
+    pub start: usize,
+    pub end: usize,
+    pub comment: bool,
+}
+
+/// The comments and literals of `t`, in order. An unterminated one is plain text, as `blank` leaves it.
+pub fn hidden(t: &[char]) -> Vec<Hidden> {
+    let n = t.len();
+    let mut out = vec![];
     let mut i = 0;
     while i < n {
         let c = t[i];
@@ -197,9 +216,7 @@ fn blank_uncached(t: &[char]) -> Vec<char> {
         }
         match end {
             Some(e) => {
-                for k in i..e {
-                    if t[k] != '\n' { out[k] = ' '; }
-                }
+                out.push(Hidden { start: i, end: e, comment: c == '/' });
                 i = e;
             }
             None => i += 1,
