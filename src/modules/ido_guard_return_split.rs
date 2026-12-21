@@ -38,9 +38,9 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 const FAMILY: &str = "ido_guard_return_split";
 const FAMILY_PLAIN: &str = "ido_guard_return_split_plain";
 
-type Text = Vec<char>;
+pub(super) type Text = Vec<char>;
 
-fn st(t: &[char]) -> String {
+pub(super) fn st(t: &[char]) -> String {
     t.iter().collect()
 }
 
@@ -57,7 +57,7 @@ fn sub_all(pattern: &crate::pyre::Regex, t: &[char], repl: &[char]) -> Text {
     out
 }
 
-fn is_ident(c: char) -> bool {
+pub(super) fn is_ident(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
@@ -118,7 +118,7 @@ fn signature(clean: &[char], opening: usize) -> Option<(usize, usize, bool)> {
 }
 
 /// Split `cond` at its top-level `&&`.
-fn conjuncts(cond: &[char]) -> Vec<(usize, usize)> {
+pub(super) fn conjuncts(cond: &[char]) -> Vec<(usize, usize)> {
     let (mut out, mut depth, mut start) = (vec![], 0i64, 0usize);
     let mut i = 0;
     while i < cond.len() {
@@ -138,7 +138,7 @@ fn conjuncts(cond: &[char]) -> Vec<(usize, usize)> {
     out
 }
 
-fn negated(term: &[char], plain_only: bool) -> Text {
+pub(super) fn negated(term: &[char], plain_only: bool) -> Text {
     let term = strip(term);
     if !term.is_empty() && term.iter().all(|&c| is_ident(c)) {
         let mut out = vec!['!'];
@@ -188,9 +188,20 @@ fn starts_with_declaration(body: &[char]) -> bool {
     false
 }
 
-/// The guard-clause form of the function's last statement, `if (A && B) { BODY }`. `negate_terms`: comparisons
-/// inverted (`a != b`), otherwise each guard is `!(...)`.
-fn split(source: &[char], name: &[char], negate_terms: bool) -> Option<Text> {
+/// Where the function's last statement, `if (COND) { BODY }`, sits in a `void` function: the positions of `if`, the
+/// condition's parentheses, the block's braces, and the indentation of the `if`'s line. Shared with
+/// `ido_guard_prefix_return`, which splits only a leading part of the condition off.
+pub(super) struct LastIf {
+    pub if_at: usize,
+    pub paren_open: usize,
+    pub paren_close: usize,
+    pub block_open: usize,
+    pub if_close: usize,
+    pub indent: Text,
+    pub clean: Text,
+}
+
+pub(super) fn last_if(source: &[char], name: &[char]) -> Option<LastIf> {
     let part = view(source, name)?;
     let clean = &part.clean;
     let (_, _, void) = signature(clean, part.opening)?;
@@ -228,49 +239,32 @@ fn split(source: &[char], name: &[char], negate_terms: bool) -> Option<Text> {
     if indent.iter().any(|c| !c.is_whitespace()) {
         return None;
     }
-    let cond = &source[paren_open + 1..paren_close];
-    let clean_cond = &clean[paren_open + 1..paren_close];
-    if clean_cond.contains(&'?') || st(clean_cond).contains("||") && conjuncts(clean_cond).len() == 1 {
-        return None;
-    }
-    let terms = conjuncts(clean_cond);
-    let mut guards: Text = vec![];
-    for (k, &(a, b)) in terms.iter().enumerate() {
-        if strip(&clean_cond[a..b]).is_empty() {
-            return None;
-        }
-        if k > 0 {
-            guards.extend_from_slice(&indent);
-        }
-        guards.extend(cs("if ("));
-        guards.extend(negated(&cond[a..b], !negate_terms));
-        guards.extend(cs(") {\n"));
-        guards.extend_from_slice(&indent);
-        guards.extend(cs("    return;\n"));
-        guards.extend_from_slice(&indent);
-        guards.extend(cs("}\n"));
-    }
+    Some(LastIf { if_at, paren_open, paren_close, block_open, if_close, indent, clean: clean.clone() })
+}
+
+/// The `if`'s block after `out` (which ends where the `if` was), one level shallower, then the rest of the source.
+pub(super) fn append_unwrapped_block(source: &[char], at: &LastIf, mut out: Text) -> Text {
+    let (clean, indent) = (&at.clean, &at.indent);
+    let (block_open, if_close) = (at.block_open, at.if_close);
     let inner = &source[block_open + 1..if_close];
-    let mut out: Text = source[..if_at].to_vec();
-    out.extend(guards);
     if starts_with_declaration(&clean[block_open + 1..if_close]) {
-        out.extend_from_slice(&indent);
+        out.extend_from_slice(indent);
         out.extend_from_slice(&source[block_open..if_close + 1]);
     } else {
         // the block's lines, one level shallower
         let text = st(inner);
         let text = text.strip_prefix('\n').unwrap_or(&text).to_string();
-        let deeper = format!("{}    ", st(&indent));
-        let tab = format!("{}\t", st(&indent));
+        let deeper = format!("{}    ", st(indent));
+        let tab = format!("{}\t", st(indent));
         let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
         if lines.last().is_some_and(|l| l.trim().is_empty()) {
             lines.pop();
         }
         for line in &lines {
             let line = if let Some(rest) = line.strip_prefix(&deeper) {
-                format!("{}{}", st(&indent), rest)
+                format!("{}{}", st(indent), rest)
             } else if let Some(rest) = line.strip_prefix(&tab) {
-                format!("{}{}", st(&indent), rest)
+                format!("{}{}", st(indent), rest)
             } else {
                 line.clone()
             };
@@ -284,6 +278,39 @@ fn split(source: &[char], name: &[char], negate_terms: bool) -> Option<Text> {
         out.pop();
     }
     out.extend_from_slice(&source[if_close + 1..]);
+    out
+}
+
+/// The guard-clause form of the function's last statement, `if (A && B) { BODY }`. `negate_terms`: comparisons
+/// inverted (`a != b`), otherwise each guard is `!(...)`.
+fn split(source: &[char], name: &[char], negate_terms: bool) -> Option<Text> {
+    let at = last_if(source, name)?;
+    let (clean, indent) = (&at.clean, &at.indent);
+    let cond = &source[at.paren_open + 1..at.paren_close];
+    let clean_cond = &clean[at.paren_open + 1..at.paren_close];
+    if clean_cond.contains(&'?') || st(clean_cond).contains("||") && conjuncts(clean_cond).len() == 1 {
+        return None;
+    }
+    let terms = conjuncts(clean_cond);
+    let mut guards: Text = vec![];
+    for (k, &(a, b)) in terms.iter().enumerate() {
+        if strip(&clean_cond[a..b]).is_empty() {
+            return None;
+        }
+        if k > 0 {
+            guards.extend_from_slice(indent);
+        }
+        guards.extend(cs("if ("));
+        guards.extend(negated(&cond[a..b], !negate_terms));
+        guards.extend(cs(") {\n"));
+        guards.extend_from_slice(indent);
+        guards.extend(cs("    return;\n"));
+        guards.extend_from_slice(indent);
+        guards.extend(cs("}\n"));
+    }
+    let mut out: Text = source[..at.if_at].to_vec();
+    out.extend(guards);
+    let out = append_unwrapped_block(source, &at, out);
     (out != source).then_some(out)
 }
 
