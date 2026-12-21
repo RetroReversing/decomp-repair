@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "masked_flag_join_test",
+  "description": "m2c's copy of a masked flag at a join, `v = flag & 0xFF;` on every path into `if (v != 0 && ...)`, is the flag itself, a byte local set to 0 or 1 and tested: `u8 flag; ... if (flag & 0xFF && ...)`, the copies dropped, for every flag of the function at once. The andi in each branch's delay slot is the byte local's extension that reorg copied there. The local is narrowed only when every read of it is masked; the mask is kept in the test so the child means the same either way. byte_mask_local and masked_read_local_narrow narrow one flag and keep the copies. A 411-instruction N64 player-select screen (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2) with three such flags: 410 -> 165 with everything else exact, the last rows a lost else arm; 4160 -> 3695 from the saved best.",
+  "families": [
+    "masked_flag_join_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)[ \\t]+(?P<f>@IDENT@);(?=[^\\0]*?\\b(?P<v>@IDENT@)\\s*=\\s*(?P=f)\\s*&\\s*0xFF\\s*;[\\s}]*if\\s*\\(\\s*(?P=v)\\s*!=\\s*0\\b)(?![^\\0]*\\b(?P=f)\\b(?!\\s*=(?!=))(?!\\s*&\\s*0xFF\\s*;))",
+      "replace": "{lead}u8 {f};"
+    },
+    {
+      "match": "\\b(?P<v>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)\\s*&\\s*0xFF\\s*;(?P<ws>[\\s}]*)if\\s*\\(\\s*(?P=v)\\s*!=\\s*0\\b",
+      "replace": "{ws}if ({f} & 0xFF"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?:@IDENT@|0)\\s*&\\s*0xFF\\s*;[ \\t]*\\n(?=[^\\0]*?\\b(?P=v)\\s*=\\s*@IDENT@\\s*&\\s*0xFF\\s*;[\\s}]*if\\s*\\(\\s*(?P=v)\\s*!=\\s*0\\b)",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "masked_flag_join_test"
+  }
+}
