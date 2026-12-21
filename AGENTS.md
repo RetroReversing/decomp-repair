@@ -7,10 +7,23 @@ README.md). It is a pure Rust library: std only, no crates.io dependencies, no P
 
 ```bash
 cargo build --release     # the library (rlib + cdylib), the CLI `decomprepair`, the runners
-cargo test --release      # unit tests, integration tests, the golden corpus replay
+cargo test --release      # unit tests, integration tests, the golden corpus replay: what CI runs
 ```
 
 Add `--offline` when there is no network. Run one cargo command at a time: a release build takes minutes.
+
+On a machine you share with other agents (decompdecomp's warm slots), do not run the whole suite: it compiles the
+unit tests and every integration test at release level, and several agents doing that at once took the machine
+down to a crawl. Run the targets your change touches and let CI run the rest: `check` on the pull request when that workflow is
+enabled (merge once it passes), and always the `release` workflow after the merge, which tests everything before it
+tags. A release run that fails on your merge is yours to fix.
+
+```bash
+cargo test --release --test registry_rules   # a rule: its case in tests/registry_rules.rs
+cargo test --release --test rule_files       # a change to the rule engine
+cargo test --release --lib -- <module>       # a module: its own unit tests
+cargo test --release --test golden           # only when you changed an answer the recorded corpus holds
+```
 
 ## Rules
 
