@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "id": "halfword_member_scale_shift",
+  "description": "A signed halfword member scaled by a power of two in a sum stored to a halfword, `q->x = x + p->dx * 8;`, with the scale written as a shift: `x + (p->dx << 3)`. GCC narrows a shift to the store's width, so the member is loaded with `lhu`; a multiply is not narrowed and keeps `lh`. Taken only when the target loads a halfword unsigned and shifts that register by the same count soon after. halfword_position_shift does this for a loop counter; this is a member. Case: a pair of 112-instruction N64 puzzle game actors that place a new one ahead of themselves (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 200 -> 0 twice.",
+  "families": [
+    "halfword_member_scale_shift",
+    "halfword_member_scale_shift_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<e>@IDENT@(?:->|\\.)@IDENT@) \\* (?:0x)?2(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll (?P=r), (?P=r), (?:0x)?1$"
+        }
+      ],
+      "replace": "({e} << 1)"
+    },
+    {
+      "match": "(?P<e>M2C_FIELD\\(@IDENT@, s16 \\*, (?:0x)?[0-9A-Fa-f]+\\)) \\* (?:0x)?2(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll (?P=r), (?P=r), (?:0x)?1$"
+        }
+      ],
+      "replace": "({e} << 1)"
+    },
+    {
+      "match": "(?P<e>@IDENT@(?:->|\\.)@IDENT@) \\* (?:0x)?4(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll (?P=r), (?P=r), (?:0x)?2$"
+        }
+      ],
+      "replace": "({e} << 2)"
+    },
+    {
+      "match": "(?P<e>M2C_FIELD\\(@IDENT@, s16 \\*, (?:0x)?[0-9A-Fa-f]+\\)) \\* (?:0x)?4(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll (?P=r), (?P=r), (?:0x)?2$"
+        }
+      ],
+      "replace": "({e} << 2)"
+    },
+    {
+      "match": "(?P<e>@IDENT@(?:->|\\.)@IDENT@) \\* (?:0x)?8(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll (?P=r), (?P=r), (?:0x)?3$"
+        }
+      ],
+      "replace": "({e} << 3)"
+    },
+    {
+      "match": "(?P<e>M2C_FIELD\\(@IDENT@, s16 \\*, (?:0x)?[0-9A-Fa-f]+\\)) \\* (?:0x)?8(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll (?P=r), (?P=r), (?:0x)?3$"
+        }
+      ],
+      "replace": "({e} << 3)"
+    },
+    {
+      "match": "(?P<e>@IDENT@(?:->|\\.)@IDENT@) \\* (?:16|0x10)(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll (?P=r), (?P=r), (?:0x)?4$"
+        }
+      ],
+      "replace": "({e} << 4)"
+    },
+    {
+      "match": "(?P<e>M2C_FIELD\\(@IDENT@, s16 \\*, (?:0x)?[0-9A-Fa-f]+\\)) \\* (?:16|0x10)(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll (?P=r), (?P=r), (?:0x)?4$"
+        }
+      ],
+      "replace": "({e} << 4)"
+    }
+  ],
+  "children": {
+    "all": "halfword_member_scale_shift",
+    "each": {
+      "family": "halfword_member_scale_shift_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
