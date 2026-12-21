@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "id": "word_table_base_parts_subscript",
+  "description": "A pointer read from a word table whose address and byte offset m2c (or a search) holds in locals of their own, `char *b = SYM; x = i * 4; n = T[i]; p = (s32 *)(x + b); p = *(s32 **)p;`, written as the subscript `p = ((s32 **) SYM)[i];`, with the read of a second table by the same index that stood in between moved after it. The locals make GCC 2.7.2 put the slot's address in the saved register of the pointer it loads; the subscript keeps it in a scratch register and the first scheduler interleaves both loads with the prologue. The two steps go together: the subscript alone is 60 when the second table is still read first. Offered only where the target builds SYM's own address, adds the index, loads a word at offset 0 and names SYM before T; the locals must be unused afterwards. 950 -> 0 on a 103-instruction N64 text list loop (SN GCC 2.7.2, build 0006, -G0 -mips3 -O2).",
+  "families": [
+    "word_table_base_parts_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 89,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:char|u8|s8)[ \\t]*\\*[ \\t]*(?P<b>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:char|u8|s8)[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<amp>&?)[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<m1>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<idx>@IDENT@)[ \\t]*(?:\\*[ \\t]*4|<<[ \\t]*2)[ \\t]*\\)?[ \\t]*;[ \\t]*\\n[ \\t]*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<t>@IDENT@)[ \\t]*\\[[ \\t]*(?P=idx)[ \\t]*\\][ \\t]*;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<ty>(?:struct[ \\t]+|unsigned[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?:(?P=x)[ \\t]*\\+[ \\t]*(?P=b)|(?P=b)[ \\t]*\\+[ \\t]*(?P=x))[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P=ty)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=p)[ \\t]*;(?![\\s\\S]*\\b(?:(?P=b)|(?P=x))\\b)",
+      "where": [
+        {
+          "asm_matches": "^d?addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)(?=[\\s\\S]*%lo\\({t}\\))\\n(?:[^:]{0,160}?\\n)?d?addu (?P<a>\\$\\w+), (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+)$[\\s\\S]*?^lw \\$\\w+, (?:0x0)?\\((?P=a)\\)$"
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "idx",
+              "p",
+              "x",
+              "b"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "idx",
+              "p",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{m0}{m1}{lead}{p} = (({ty} **) {amp}{sym})[{idx}];\n{lead}{n} = {t}[{idx}];"
+    },
+    {
+      "match": "^[ \\t]*(?:char|u8|s8)[ \\t]*\\*[ \\t]*(?P<b>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:char|u8|s8)[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<amp>&?)[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<m1>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<idx>@IDENT@)[ \\t]*(?:\\*[ \\t]*4|<<[ \\t]*2)[ \\t]*\\)?[ \\t]*;[ \\t]*\\n[ \\t]*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<t>@IDENT@)[ \\t]*\\[[ \\t]*(?P=idx)[ \\t]*\\][ \\t]*;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P<ty>(?:struct[ \\t]+|unsigned[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?:(?P=x)[ \\t]*\\+[ \\t]*(?P=b)|(?P=b)[ \\t]*\\+[ \\t]*(?P=x))[ \\t]*\\)[ \\t]*;(?![\\s\\S]*\\b(?:(?P=b)|(?P=x))\\b)",
+      "where": [
+        {
+          "asm_matches": "^d?addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)(?=[\\s\\S]*%lo\\({t}\\))\\n(?:[^:]{0,160}?\\n)?d?addu (?P<a>\\$\\w+), (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+)$[\\s\\S]*?^lw \\$\\w+, (?:0x0)?\\((?P=a)\\)$"
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "idx",
+              "p",
+              "x",
+              "b"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "idx",
+              "p",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{m0}{m1}{lead}{p} = (({ty} **) {amp}{sym})[{idx}];\n{lead}{n} = {t}[{idx}];"
+    },
+    {
+      "match": "^[ \\t]*(?:char|u8|s8)[ \\t]*\\*[ \\t]*(?P<b>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:char|u8|s8)[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<amp>&?)[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<m1>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<idx>@IDENT@)[ \\t]*(?:\\*[ \\t]*4|<<[ \\t]*2)[ \\t]*\\)?[ \\t]*;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<ty>(?:struct[ \\t]+|unsigned[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?:(?P=x)[ \\t]*\\+[ \\t]*(?P=b)|(?P=b)[ \\t]*\\+[ \\t]*(?P=x))[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P=ty)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=p)[ \\t]*;(?![\\s\\S]*\\b(?:(?P=b)|(?P=x))\\b)",
+      "where": [
+        {
+          "asm_matches": "^d?addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:[^:]{0,160}?\\n)?d?addu (?P<a>\\$\\w+), (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+)$[\\s\\S]*?^lw \\$\\w+, (?:0x0)?\\((?P=a)\\)$"
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "idx",
+              "p",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{m0}{m1}{lead}{p} = (({ty} **) {amp}{sym})[{idx}];"
+    },
+    {
+      "match": "^[ \\t]*(?:char|u8|s8)[ \\t]*\\*[ \\t]*(?P<b>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:char|u8|s8)[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<amp>&?)[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<m1>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<idx>@IDENT@)[ \\t]*(?:\\*[ \\t]*4|<<[ \\t]*2)[ \\t]*\\)?[ \\t]*;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P<ty>(?:struct[ \\t]+|unsigned[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?:(?P=x)[ \\t]*\\+[ \\t]*(?P=b)|(?P=b)[ \\t]*\\+[ \\t]*(?P=x))[ \\t]*\\)[ \\t]*;(?![\\s\\S]*\\b(?:(?P=b)|(?P=x))\\b)",
+      "where": [
+        {
+          "asm_matches": "^d?addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n(?:[^:]{0,160}?\\n)?d?addu (?P<a>\\$\\w+), (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+)$[\\s\\S]*?^lw \\$\\w+, (?:0x0)?\\((?P=a)\\)$"
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "idx",
+              "p",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{m0}{m1}{lead}{p} = (({ty} **) {amp}{sym})[{idx}];"
+    }
+  ],
+  "children": {
+    "all": "word_table_base_parts_subscript"
+  }
+}
