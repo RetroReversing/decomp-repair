@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "negated_offset_pointer_commute",
+  "description": "A pointer plus an offset written as `p - (-(off))` (which keeps a constant table address in its own register instead of folding it into the load's %lo) with the operands exchanged: `(off) - (-(s32) p)`. GCC 2.7.2 ties the `addu`'s result to its first operand, so the exchanged form keeps the sum in the offset's register (`addu $v1,$v1,$a0`) where the original keeps it in the pointer's (`addu $a0,$a0,$v1`).",
+  "families": [
+    "negated_offset_pointer_commute"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 164,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<ptr>@IDENT@)\\s*-\\s*\\(\\s*-\\s*\\((?P<off>[^()]+(?:\\([^()]*\\)[^()]*)?)\\)\\s*\\)\\s*\\)",
+      "replace": "(({off:strip}) - (-(s32) {ptr}))"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "negated_offset_pointer_commute",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
