@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "call_no_argument_registers_set",
+  "description": "A call m2c gave arguments because a branch's delay slot had left them in $a0/$a1 (the slot was filled from the loop head the branch goes back to), written with none: the target sets no argument register between that branch and the `jal`, nor in its slot. Beside call_arity_from_registers, which drops one argument and only when at least one register is set. Case: an N64 message-loop thread (SN GCC 2.7.2 -G0 -mips3 -O2), 165 -> 140, then single_use_inline 45 and explicit_loop_backedge 0.",
+  "families": [
+    "call_no_argument_registers_set",
+    "call_no_argument_registers_set_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?:(?P<res>[^;{}=()]+?)=[ \\t]*)?)(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)[ \\t]*\\((?P<args>(?!\\s*\\))(?![^;{}]*\\barg\\d)[^;{}]+)\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^b\\w+ [^\\n]+\\n[^\\n]+(?:(?!\\$a[0-3]|:|\\n(?:b|j))[\\s\\S])*\\njal {callee}\\n(?:(?!\\$a[0-3])[^\\n])*$"
+        }
+      ],
+      "replace": "{lead}{callee}();"
+    }
+  ],
+  "children": {
+    "all": "call_no_argument_registers_set",
+    "each": {
+      "family": "call_no_argument_registers_set_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
