@@ -206,7 +206,10 @@ fn store(clean: &[char], s: usize, e: usize, p: &[char]) -> Option<(i64, usize)>
 
 /// Every mention of `p` in `clean[a..b]` as an offset: (start of the number or None for a bare cast, its end, value,
 /// whether it is an `M2C_FIELD`). None when any mention is something else.
-fn offsets(clean: &[char], p: &[char], a: usize, b: usize) -> Option<Vec<(usize, usize, i64, bool, usize)>> {
+/// Every later mention of `p`, as (start, end, offset, is a field's number, the number's start), or None when one is
+/// not a constant byte offset. With `bare` (a byte pointer) a plain `p + K` is a byte offset too: m2c writes the call
+/// after a `u8 *` parameter's command as `next(arg0 + 8)`.
+fn offsets(clean: &[char], p: &[char], a: usize, b: usize, bare: bool) -> Option<Vec<(usize, usize, i64, bool, usize)>> {
     let pn: String = p.iter().collect();
     let a_pat = re(&format!(r"{BYTE}({pn})\b(\s*\+\s*{NUM})?"));
     let b_pat = re(&format!(r"M2C_FIELD\(\s*({pn})\s*,\s*[^,()]+?\s*,\s*{NUM}\s*\)"));
@@ -245,12 +248,39 @@ fn offsets(clean: &[char], p: &[char], a: usize, b: usize) -> Option<Vec<(usize,
         let (ns, ne) = span(&m, 2);
         out.push((ns, ne, number(&clean[ns..ne])?, true, ns));
     }
+    let num = re(&format!(r"\s*\+\s*{NUM}"));
     for at in mentions(clean, p, a, b) {
-        if !covered.contains(&at) {
+        if covered.contains(&at) {
+            continue;
+        }
+        if !bare {
             return None;
         }
+        let mut j = at;
+        while j > 0 && clean[j - 1].is_whitespace() {
+            j -= 1;
+        }
+        if j > 0 && !matches!(clean[j - 1], '(' | ',' | '=') {
+            return None;
+        }
+        let e = at + p.len();
+        let m = num.match_at(clean, e)?;
+        let (ns, ne) = span(&m, 1);
+        let mut k = ne;
+        while k < clean.len() && clean[k].is_whitespace() {
+            k += 1;
+        }
+        if k < clean.len() && (matches!(clean[k], '*' | '/' | '%' | '[' | '(' | '.') || is_word(clean[k])) {
+            return None;
+        }
+        out.push((e, ne, number(&clean[ns..ne])?, false, ns));
     }
     Some(out)
+}
+
+/// Whether `pn` is declared `void *` in the function's text: `p + K` on it is not byte arithmetic in C.
+fn void_pointer(t: &[char], pn: &str) -> bool {
+    re(&format!(r"\bvoid\s*\*\s*{pn}\b")).search(t, 0).is_some()
 }
 
 /// The end of the body's last leading declaration (after its `;`), None when it opens with a statement.
@@ -290,6 +320,14 @@ fn spell(value: i64, like: &[char]) -> Text {
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    children(source, name, false)
+}
+
+/// The children, with `joined` the step written on the command's line and the run's stores on that one line
+/// (`command_cursor_store_line`): IDO's as1 schedules by source line, so the step's line decides whether its `addiu`
+/// fills the call's delay slot or goes ahead of the stores.
+pub(crate) fn children(source: &[char], name: &[char], joined: bool) -> Vec<(Text, Text)> {
+    let family = if joined { "command_cursor_store_line" } else { FAMILY };
     let Some((start, end)) = find(source, name) else { return vec![] };
     let clean = blank(source);
     let end = end.min(clean.len());
@@ -350,7 +388,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             }) {
                 continue;
             }
-            let Some(later) = offsets(&clean, &p, last, close) else { continue };
+            let bare = byte_like && !void_pointer(&clean[start..close], &pn);
+            let Some(later) = offsets(&clean, &p, last, close, bare) else { continue };
             let Some(step) = later.iter().map(|x| x.2).min() else { continue };
             let top = run.iter().map(|x| x.2).max().unwrap();
             if step <= 0 || step % 4 != 0 || top >= step || run.iter().any(|x| x.2 < 0) {
@@ -392,7 +431,19 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             } else {
                 head.extend(cs(&format!(" = (void *)((s8 *){pn} + {step});\n")));
             }
-            head.extend(&indent);
+            if joined {
+                head.pop();
+                head.push(' ');
+                // The run's statements on one line, where only whitespace parts them.
+                for w in run.windows(2) {
+                    let (gs, ge) = (w[0].1, w[1].0);
+                    if gs < ge && source[gs..ge].iter().all(|c| c.is_whitespace()) && source[gs..ge].contains(&'\n') {
+                        edits.push((gs, ge, cs(" ")));
+                    }
+                }
+            } else {
+                head.extend(&indent);
+            }
             edits.push((first, first, head));
             // The copy's declaration: after the body's own locals first (IDO gives frame homes in declaration
             // order even at -O2: declared first, the spilled index moved from 0x1C to 0x18), then before them.
@@ -409,7 +460,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 for (s, e, r) in all {
                     child.splice(s..e, r);
                 }
-                out.push((cs(FAMILY), child));
+                out.push((cs(family), child));
             }
             if out.len() >= LIMIT {
                 return out;
@@ -460,6 +511,20 @@ mod tests {
         assert!(c.contains("    cmd = (s8 *)gfx;\n    gfx = (void *)((s8 *)gfx + 16);\n    M2C_FIELD(cmd, s32 *, 0) = 0xE7000000;"), "{c}");
         assert!(c.contains("M2C_FIELD(cmd, s32 *, 8) = n;"), "{c}");
         assert!(c.contains("g((s8 *)gfx + 0x0);") || c.contains("g((s8 *)gfx);"), "{c}");
+    }
+
+    #[test]
+    fn a_byte_pointer_passed_on_as_a_plain_sum() {
+        // m2c's `u8 *` parameter: the call's argument is `arg0 + 8`, no cast.
+        let src = "void next(void *);\nextern s32 D;\n\nvoid f(u8 *arg0) {\n    *(s32 *)((s8 *)arg0 + 0) = 0xDA380003;\n    *(s32 **)((s8 *)arg0 + 4) = &D;\n    next(arg0 + 8);\n}\n";
+        let found = children(src, "f");
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("    cmd = (s8 *)arg0;\n    arg0 = (s8 *)arg0 + 8;\n    *(s32 *)((s8 *)cmd + 0) = 0xDA380003;"), "{}", found[0]);
+        assert!(found[0].contains("next(arg0);"), "{}", found[0]);
+        // A `void *` is not byte arithmetic, and a plain sum that is scaled or read through is no offset.
+        assert!(children(&src.replace("u8 *arg0", "void *arg0"), "f").is_empty());
+        assert!(children(&src.replace("next(arg0 + 8)", "next(arg0 + 8 * n)"), "f").is_empty());
+        assert!(children(&src.replace("next(arg0 + 8)", "next(arg0[8])"), "f").is_empty());
     }
 
     #[test]
