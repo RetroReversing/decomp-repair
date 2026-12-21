@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "shared_index_read_after_use",
+  "families": [
+    "shared_index_read_after_use"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P<read>M2C_FIELD\\((?P<o>@IDENT@), s32 \\*, (?P<k>0x[0-9A-F]+)\\));[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = M2C_FIELD\\(\\(\\((?P=n) \\* 4\\) \\+ (?P=o)\\), (?P<t>[^;\\n]*?\\*+), (?P<k2>0x[0-9A-F]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<s>\\$s\\d), (?P<r>\\$v\\d), \\$zero\\nsll (?P=r), (?P=s), 2$"
+        }
+      ],
+      "replace": "{lead}{v} = M2C_FIELD((({read} * 4) + {o}), {t}, {k2});\n{lead}{n} = {read};"
+    }
+  ],
+  "children": {
+    "all": "shared_index_read_after_use"
+  }
+}
