@@ -286,7 +286,7 @@ fn written_out(clean: &[char], source: &[char], sites: &[Site], at: usize, end: 
     let pointer = text(group(&clean[start..stop], &hit, 1));
     let value = start + hit[1]?;
     let all = mentions(clean, opening, end, &pointer);
-    let assigned = re(&format!(r"(?<![\w.])(?<!->)(?:{pointer}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|{pointer}\s*(?:\+\+|--)|(?:\+\+|--|&)\s*{pointer}\b)"));
+    let assigned = re(&format!(r"(?<![\w.])(?<!->)(?:{pointer}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|{pointer}\s*(?:\+\+|--)|(?:\+\+|--|(?&))\s*{pointer}\b)"));
     if finditer(&assigned, clean, opening, end).len() != 1 {
         return None;
     }
