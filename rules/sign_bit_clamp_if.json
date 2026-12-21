@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "sign_bit_clamp_if",
+  "description": "m2c's byte or halfword clamp to zero, `if ((a - b) & 0x80) { v = 0; } else { v = (a - b); }`, written as the source had it: `v = (a - b); if (v < 0) { v = 0; }`. SN GCC 2.7.2 (build 0006) compiles the plain clamp into `subu; move; sll 24; bltzl` with the zero in the likely slot; m2c reads the sign test of the narrow local as a mask. A player-select setup's clamp of CPU players, 2028 -> 600 alone.",
+  "families": [
+    "sign_bit_clamp_if"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*(?P<e>@IDENT@\\s*-\\s*(?:\\(\\s*@INTEGER@\\s*\\)\\s*)?@IDENT@)\\s*\\)\\s*&\\s*(?:0x80|0x8000)\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*0\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*\\(?\\s*(?P=e)\\s*\\)?\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {"group": "v", "kind": "integer"}
+        }
+      ],
+      "replace": "{lead}{v} = {e};\n{lead}if ({v} < 0) {\n{lead}    {v} = 0;\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "sign_bit_clamp_if",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}

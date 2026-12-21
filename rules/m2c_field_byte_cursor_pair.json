@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_field_byte_cursor_pair",
+  "description": "Two byte stores through a cursor at offsets 0 and 1 followed by `p = p + 1 + 1;` (m2c's spelling), written as the source had them: `*p++ = x; *p++ = y;`. SN GCC 2.7.2 keeps the two steps (`sb; addiu; sb; ... addiu` in the branch slot); the m2c form stores at 1(p) and steps by 2. Only when the target has the stepped form, `sb; addiu r, r, 1; sb 0(r)`. A player-select setup's digit/space writer, 2028 -> 1628 alone, 600 -> 200 after sign_bit_clamp_if.",
+  "families": [
+    "m2c_field_byte_cursor_pair"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\s*\\(\\s*(?P<p>@IDENT@)\\s*,\\s*(?P<ty>u8|s8|char)\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?P<x>(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*M2C_FIELD\\s*\\(\\s*(?P=p)\\s*,\\s*(?P=ty)\\s*\\*\\s*,\\s*1\\s*\\)\\s*=\\s*(?P<y>(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)\\s*(?:=\\s*(?P=p)\\s*\\+\\s*1\\s*\\+\\s*1|=\\s*(?P=p)\\s*\\+\\s*2|\\+=\\s*2)\\s*;",
+      "replace": "{lead}*{p}++ = {x:strip};\n{lead}*{p}++ = {y:strip};",
+      "where": [
+        {
+          "asm_matches": "^sb \\$\\w+, (?:0x0|0)?\\((?P<r>\\$\\w+)\\)\\naddiu (?P=r), (?P=r), (?:0x1|1)\\nsb \\$\\w+, (?:0x0|0)?\\((?P=r)\\)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_field_byte_cursor_pair",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
