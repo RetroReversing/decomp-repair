@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "ido_float_mul_literal_comma_pin",
+  "description": "Wrap a float or double literal factor in a comma expression `(0, K) * expr` so IDO `cfe` does not commute the literal to the right operand of `mul.d`/`mul.s` (cfront comma-expression idiom). Matched `func_802B01E0` (5 -> 0 under `ido-5.3 -O2 -mips2`).",
+  "families": [
+    "ido_float_mul_literal_comma_pin",
+    "ido_float_mul_literal_comma_pin_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.d",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<lhs>\\([^;{}]+\\))\\s*\\*\\s*(?P<lit>-?(?:[0-9]+\\.[0-9]*|\\.[0-9]+)[fF]?)\\s*\\)",
+      "replace": "((0, {lit}) * {lhs})"
+    },
+    {
+      "match": "\\(\\s*(?P<lit>-?(?:[0-9]+\\.[0-9]*|\\.[0-9]+)[fF]?)\\s*\\*\\s*(?P<rhs>[^;{}]+)\\)",
+      "replace": "((0, {lit}) * {rhs})"
+    },
+    {
+      "match": "(?P<lhs>@IDENT@)\\s*\\*\\s*(?P<lit>-?(?:[0-9]+\\.[0-9]*|\\.[0-9]+)[fF]?)(?![0-9a-zA-Z_.])",
+      "replace": "(0, {lit}) * {lhs}"
+    }
+  ],
+  "children": {
+    "all": "ido_float_mul_literal_comma_pin",
+    "each": {
+      "family": "ido_float_mul_literal_comma_pin_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
