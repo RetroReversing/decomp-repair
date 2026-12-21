@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "narrow_global_snapshot_widen",
+  "description": "A narrow local that keeps a global's old value (`s16 old = gCursor;`) declared `s32`, when the target reads that global both sign-extended (`lh`, the snapshot's reads) and zero-extended (`lhu`, the global's own in-place steps). A narrow local is a HImode copy that CSE shares with the `lhu` and then widens with `sll`/`sra`; an `s32` local keeps its own `lh` (SN GCC 2.7.2, N64).",
+  "families": [
+    "narrow_global_snapshot_widen",
+    "narrow_global_snapshot_widen_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s16|short|signed short)[ \\t]+(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "var",
+            "from": ["g"]
+          }
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "asm_matches": "^lhu \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}s32 {var} = {g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s8|signed char)[ \\t]+(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "var",
+            "from": ["g"]
+          }
+        },
+        {
+          "asm_matches": "^lb \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "asm_matches": "^lbu \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}s32 {var} = {g};"
+    }
+  ],
+  "children": {
+    "all": "narrow_global_snapshot_widen",
+    "each": {
+      "family": "narrow_global_snapshot_widen_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
