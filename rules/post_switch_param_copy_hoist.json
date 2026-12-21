@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "post_switch_param_copy_hoist",
+  "description": "Hoist a float parameter copy (`v = arg;`) from immediately after a switch to before the switch's setup statement (and swap adjacent float local declarations so the switch's stack home sits at 0($sp)), matching IDO 5.3 -O2 uopt float-parameter allocation and stack slot ordering.",
+  "families": [
+    "post_switch_param_copy_hoist"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>f32|f64|float|double)[ \\t]+(?P<other>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=ty)[ \\t]+(?P<dst>@IDENT@)[ \\t]*;(?P<rest_decls>[ \\t\\nA-Za-z0-9_*;,\\[\\]]*?)\\n(?P<pre>[ \\t]*[^\\n;{}]+;[ \\t]*\\n)(?P<sw>[ \\t]*switch[ \\t]*\\([^\\n;{}]+\\)[ \\t]*\\{[^}]*\\})[ \\t]*\\n(?P=lead)(?P=dst)[ \\t]*=[ \\t]*(?P<src>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "other",
+              "src"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "src",
+            "from": [
+              "other"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{ty} {dst};\n{lead}{ty} {other};{rest_decls}\n{lead}{dst} = {src};\n{pre}{sw}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>[^\\n;{}]+;[ \\t]*\\n)(?P<sw>[ \\t]*switch[ \\t]*\\([^\\n;{}]+\\)[ \\t]*\\{[^}]*\\})[ \\t]*\\n(?P=lead)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P<src>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = {src};\n{lead}{pre}{sw}"
+    }
+  ],
+  "children": {
+    "all": "post_switch_param_copy_hoist"
+  }
+}
