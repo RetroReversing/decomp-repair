@@ -71,9 +71,18 @@ pub struct AsmItem {
 
 /// `_asm_has(asm, wanted)`.
 pub fn asm_has(asm: &[char], wanted: &[AsmItem]) -> bool {
+    // A listing line is splat's `/* offset address word */ op args` or, as the app's `get_assembly` gives it, `op args`
+    // with no prefix: a line with no comment counts when it starts with a mnemonic (a letter first, so a directive such
+    // as `.set noreorder`, a `.L` label and a blank line never do, and not the symbol directives `glabel` and kin).
     let line_re = re(r"\*/\s*(?P<op>[a-z.]+)\s+(?P<args>[^\n]*)$");
+    let bare_re = re(r"^\s*(?P<op>[a-z][a-z.]*)\s+(?P<args>[^\n]*)$");
+    const SYMBOL_DIRECTIVES: [&str; 7] = ["glabel", "dlabel", "jlabel", "alabel", "endlabel", "enddlabel", "nonmatching"];
     for line in super::csource::splitlines(asm) {
-        let Some(m) = line_re.search(line, 0) else { continue };
+        let has_comment = line.windows(2).any(|w| w[0] == '*' && w[1] == '/');
+        let Some(m) = (if has_comment { line_re.search(line, 0) } else { bare_re.search(line, 0) }) else { continue };
+        if !has_comment && SYMBOL_DIRECTIVES.contains(&line[m[2].unwrap()..m[3].unwrap()].iter().collect::<String>().as_str()) {
+            continue;
+        }
         let op = &line[m[2].unwrap()..m[3].unwrap()];
         let args: Vec<&[char]> = line[m[4].unwrap()..m[5].unwrap()].split(|&c| c == ',').map(strip).collect();
         for item in wanted {

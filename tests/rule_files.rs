@@ -371,6 +371,20 @@ fn the_gate_reads_odd_operand_values_as_python_compared_them() {
 }
 
 #[test]
+fn the_gate_reads_a_listing_with_or_without_splats_comment_prefix() {
+    let rule = rf::parse_rule(r#"{"schema": 1, "id": "g", "families": ["a"], "gate": [{"asm_has": [{"op": "subu", "arg1": "$zero"}]}], "sites": [{"match": "i = i", "replace": "j"}], "children": {"all": "a"}}"#, "").unwrap();
+    let src = "void f(void)\n{\n    i = i + 1;\n}\n";
+    let runs = |asm: &str| !rule.apply(src, "f", asm, "").is_empty();
+    assert!(runs("/* 0 80001000 00041023 */  subu       $v0, $zero, $a0\n"));
+    assert!(runs("subu $v0, $zero, $a0\n"));
+    assert!(runs("glabel f\n    subu    $v0, $zero, $a0\njr $ra\n"));
+    // a missing instruction fails both ways, and labels, directives and blank lines are no instructions
+    assert!(!runs("/* 0 80001000 00041021 */  addu       $v0, $zero, $a0\n"));
+    assert!(!runs("addu $v0, $zero, $a0\n"));
+    assert!(!runs("glabel subu $v0, $zero, $a0\n.set subu $v0, $zero, $a0\n.Lsubu:\n\n"));
+}
+
+#[test]
 fn compile_rule_makes_the_defaults_python_made() {
     let rule = rf::compile_rule(&json::parse(r#"{"schema": 1, "id": "d", "families": ["a", "b"], "sites": [{"match": "x", "replace": "y"}], "children": {"each": {"family": "b"}}}"#).unwrap(), "p").unwrap();
     assert_eq!((rule.order, rule.needs.as_slice(), rule.lanes.as_slice()), (1000, &["source".to_string(), "name".to_string()][..], &["draft".to_string(), "beam".to_string(), "local".to_string()][..]));
