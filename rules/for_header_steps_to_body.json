@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "for_header_steps_to_body",
+  "description": "The steps a `for` header takes after its counter's, `for (i = 0; i < n; i++, p++, q += 0xC) { .. }`, written as the body's last statements: `for (..; ..; i++) { ..; p++; q += 0xC; }`. m2c's do/while becomes the header form when its steps are folded together, but IDO -O1 computes the steps of one header in reverse (the last one's load comes first) and those of statements in written order, all in the loop's tail block, so only the split gives the target's temporaries. Not offered when the body has a `continue`. Case: a 76-instruction N64 list builder (ido-7.1 and 5.3, -g3 -O1 -mips1) with a counter, a 16-byte record pointer and a 12-byte vertex pointer, 61 -> 0; swapping the header's steps stops at 45.",
+  "families": [
+    "for_header_steps_to_body"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\((?P<init>[^;{}]*);(?P<test>[^;{}]*);\\s*(?P<c>@IDENT@\\s*(?:\\+\\+|--|\\+=\\s*1))\\s*,\\s*(?P<s1>@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^,;()\\n]+?))\\s*,\\s*(?P<s2>@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^,;()\\n]+?))\\s*,\\s*(?P<s3>@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^,;()\\n]+?))\\s*\\)\\s*\\{(?P<body>\\n(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?\\n)(?P=lead)\\}",
+      "replace": "{lead}for ({init};{test}; {c}) {{body}{lead}    {s1};\n{lead}    {s2};\n{lead}    {s3};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\((?P<init>[^;{}]*);(?P<test>[^;{}]*);\\s*(?P<c>@IDENT@\\s*(?:\\+\\+|--|\\+=\\s*1))\\s*,\\s*(?P<s1>@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^,;()\\n]+?))\\s*,\\s*(?P<s2>@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^,;()\\n]+?))\\s*\\)\\s*\\{(?P<body>\\n(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?\\n)(?P=lead)\\}",
+      "replace": "{lead}for ({init};{test}; {c}) {{body}{lead}    {s1};\n{lead}    {s2};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\((?P<init>[^;{}]*);(?P<test>[^;{}]*);\\s*(?P<c>@IDENT@\\s*(?:\\+\\+|--|\\+=\\s*1))\\s*,\\s*(?P<s1>@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^,;()\\n]+?))\\s*\\)\\s*\\{(?P<body>\\n(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?\\n)(?P=lead)\\}",
+      "replace": "{lead}for ({init};{test}; {c}) {{body}{lead}    {s1};\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "for_header_steps_to_body",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}

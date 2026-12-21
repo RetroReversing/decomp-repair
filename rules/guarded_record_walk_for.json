@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "guarded_record_walk_for",
+  "description": "A walk over records up to the one whose first word is 0, which m2c writes with the first test as a guard on the pointer itself, `i = 0; if (*p != 0) { do { ..; t = i + 1; i = t; } while (*(p + (t * 0x30)) != 0); }` (or the step folded into the test, `++i`), written as the `for (i = 0; *(p + (i * 0x30)) != 0; i++) { .. }` it came from. At i = 0 the test reads *p, so the guard is the loop's own first test. Under IDO -O1 the header's step leaves the record's address `addu $t2, $a0, $t4` (base first) where the step inside the test puts the product first. Case: a 73-instruction N64 colour setter over 0x30-byte records (ido-7.1 and 5.3, -g3 -O1 -mips1), 5 -> 0. Not offered when the body has a `continue`.",
+  "families": [
+    "guarded_record_walk_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*\\*(?P<p>@IDENT@)\\s*!=\\s*(?P<z>0|NULL)\\s*\\)\\s*\\{[ \\t]*\\n(?P<in>[ \\t]*)do\\s*\\{(?P<body>\\n(?:(?!\\n(?P=in)\\}|\\bcontinue\\b)[\\s\\S])*?\\n)(?P=in)\\}\\s*while\\s*\\(\\s*(?P<load>\\*(?:\\s*\\(\\s*\\w+\\s*\\*\\s*\\))?\\s*\\(\\s*(?:\\(\\s*[us]8\\s*\\*\\s*\\)\\s*)?(?P=p)\\s*\\+\\s*\\(\\s*)\\+\\+(?P=i)\\s*(?P<k>\\*\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\)\\s*!=\\s*(?P=z)\\s*\\)\\s*;[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {load}{i} {k})) != {z}; {i}++) {{body}{lead}}"
+    },
+    {
+      "match": "^[ \\t]*(?:register[ \\t]+)?(?:@INTEGER@)[ \\t]+(?P<t>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*\\*(?P<p>@IDENT@)\\s*!=\\s*(?P<z>0|NULL)\\s*\\)\\s*\\{[ \\t]*\\n(?P<in>[ \\t]*)do\\s*\\{(?P<body>\\n(?:(?!\\n(?P=in)\\}|\\b(?:continue|(?P=t))\\b)[\\s\\S])*?\\n)[ \\t]*(?P=t)\\s*=\\s*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)\\s*)?\\(?\\s*(?P=i)\\s*\\+\\s*1\\s*\\)?\\s*;[ \\t]*\\n[ \\t]*(?P=i)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n(?P=in)\\}\\s*while\\s*\\(\\s*(?P<load>\\*(?:\\s*\\(\\s*\\w+\\s*\\*\\s*\\))?\\s*\\(\\s*(?:\\(\\s*[us]8\\s*\\*\\s*\\)\\s*)?(?P=p)\\s*\\+\\s*\\(\\s*)(?P=t)\\s*(?P<k>\\*\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\)\\s*!=\\s*(?P=z)\\s*\\)\\s*;[ \\t]*\\n(?P=lead)\\}(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}for ({i} = 0; {load}{i} {k})) != {z}; {i}++) {{body}{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "guarded_record_walk_for",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}
