@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "unused_pad_after_address_taken_scalar",
+  "description": "An unused pad array declared at the top of the function, moved into an empty block right after the first statement that takes a scalar's address (GCC 2.7.2, KMC, N64). On MIPS the frame grows upward and an address-taken scalar gets its stack slot only when its `&` is expanded, while an array is allocated where it is declared: a top-level `s32 pad[2];` always lands below the punned temporary (`sw $v0, 0x20($sp)` where the target has 0x18, the hole above it). `{ s32 pad[2]; }` after the `&tmp` statement allocates the hole after the scalar (2 -> 0 on a 147-instruction command-stream interpreter).",
+  "families": [
+    "unused_pad_after_address_taken_scalar"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 166,
+  "sites": [
+    {
+      "match": "^(?P<sdecl>[ \\t]*(?:@INTEGER@)\\s+(?P<var>@IDENT@)\\s*;[ \\t]*\\n)(?P<pre>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P<decl>(?:@INTEGER@|char|u8|s8|s16|u16|s32|u32|int)\\s+pad\\w*\\s*\\[\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*\\]\\s*;)[ \\t]*\\n(?P<mid>[\\s\\S]*?\\n)(?P<line>(?P<ind>[ \\t]*)[^\\n;{}]*?(?<![&\\w)\\]])&\\s*\\(?\\s*(?P=var)\\s*\\)?(?![\\w\\[.(]|\\s*->)[^\\n]*;[ \\t]*\\n)",
+      "replace": "{sdecl}{pre}{mid}{line}{ind}{ {decl} }\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<decl>(?:@INTEGER@|char|u8|s8|s16|u16|s32|u32|int)\\s+pad\\w*\\s*\\[\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*\\]\\s*;)[ \\t]*\\n(?P<pre>[\\s\\S]*?)^(?P<sdecl>[ \\t]*(?:@INTEGER@)\\s+(?P<var>@IDENT@)\\s*;[ \\t]*\\n)(?P<mid>[\\s\\S]*?\\n)(?P<line>(?P<ind>[ \\t]*)[^\\n;{}]*?(?<![&\\w)\\]])&\\s*\\(?\\s*(?P=var)\\s*\\)?(?![\\w\\[.(]|\\s*->)[^\\n]*;[ \\t]*\\n)",
+      "replace": "{pre}{sdecl}{mid}{line}{ind}{ {decl} }\n"
+    }
+  ],
+  "children": {
+    "all": "unused_pad_after_address_taken_scalar"
+  }
+}
