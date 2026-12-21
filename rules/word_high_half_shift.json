@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "id": "word_high_half_shift",
+  "description": "The high half of a 16.16 word field, read by `lh` at the word's own offset, written `word >> 16`: m2c writes `(s16) word`, which is the low half on a big-endian machine. symbol_high_half_read does this for a global. One child with every site, and one per site. Case: an N64 actor's position copied to its sprite (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 400 -> 0.",
   "families": [
     "word_high_half_shift",
     "word_high_half_shift_one"
