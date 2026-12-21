@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "chain_dead_temp_drop",
+  "description": "An m2c temporary set in the middle of a chained assignment and never read again (`a = b = temp_s2 = x;` with `register u8 temp_s2;`), taken out with its declaration: `a = b = x;`. IDO -O1 gives every `register` local a saved register of its own, so the dead temporary costs one more `$s` register and moves the others (`$s3` for `$s2`, an extra save in the prologue). Only an m2c `temp_` name (m2c names a value with one definition so) that no later text of the function mentions. One N64 colour-fade switch, and its twin in another overlay (IDO 5.3 -g3 -O1 -mips1): 551 -> 0.",
+  "families": [
+    "chain_dead_temp_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:register[ \\t]+)?[A-Za-z_][\\w \\t]*?[ \\t*]+(?P<v>temp_\\w+)[ \\t]*;[ \\t]*\\n(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*=[ \\t]*(?P=v)[ \\t]*=(?!=)(?![\\s\\S]*\\b(?P=v)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "(?P<pre>=[ \\t]*)(?P<v>temp_\\w+)[ \\t]*=(?!=)[ \\t]*(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{pre}"
+    }
+  ],
+  "children": {
+    "all": "chain_dead_temp_drop"
+  }
+}
