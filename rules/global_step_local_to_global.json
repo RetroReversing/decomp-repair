@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "global_step_local_to_global",
+  "description": "A halfword global stepped through m2c's local, which the next statement masks into a subscript and the guard after it compares: `t = G + 1; G = t; v = A[t & 0xFFFF]; if (x == (t & 0xFFFF)) {`. The source stepped the global and read the global itself each time (IDO -O1 reuses the stored register inside the block, with one `andi` per read). Refused when the local is read again later. Case: an N64 play-list step counter, IDO 5.3 -g3 -O1 -mips1, 565 -> 0 in one child.",
+  "families": [
+    "global_step_local_to_global"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<g>(?:M2C_FIELD\\([^;{}\\n]*?\\)|@IDENT@)) \\+ (?P<k>\\w+);[ \\t]*\\n[ \\t]*(?P=g) = (?P=t);[ \\t]*\\n(?P<a>[^;{}\\n]*?)\\((?P=t) & 0xFFFF\\)(?P<b>[^;{}\\n]*;[ \\t]*\\n[ \\t]*if \\([^;{}\\n]*?)\\((?P=t) & 0xFFFF\\)(?P<c>\\)*[ \\t]*\\{)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{g} += {k};\n{a}{g}{b}{g}{c}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<g>(?:M2C_FIELD\\([^;{}\\n]*?\\)|@IDENT@)) \\+ (?P<k>\\w+);[ \\t]*\\n[ \\t]*(?P=g) = (?P=t);[ \\t]*\\n(?P<a>[^;{}\\n]*?\\[)(?P=t) & 0xFFFF(?P<b>\\][^;{}\\n]*;[ \\t]*\\n[ \\t]*if \\([^;{}\\n]*?)\\((?P=t) & 0xFFFF\\)(?P<c>\\)*[ \\t]*\\{)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{g} += {k};\n{a}{g}{b}{g}{c}"
+    }
+  ],
+  "children": {
+    "all": "global_step_local_to_global"
+  }
+}
