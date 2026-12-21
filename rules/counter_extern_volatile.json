@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "counter_extern_volatile",
+  "description": "Plain word globals the target increments one whole load-add-store at a time declared volatile: back-to-back `A++; B++;` otherwise interleaves the two, and a following volatile read moves in between.",
+  "families": [
+    "counter_extern_volatile",
+    "counter_extern_volatile_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>s32|u32|int)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$[a-z0-9]+), %lo\\({g}\\)\\(\\$[a-z0-9]+\\)\\naddiu (?P=r), (?P=r), [0-9a-fA-Fx]+\\nsw (?P=r), %lo\\({g}\\)\\(\\$[a-z0-9]+\\)$"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g};"
+    }
+  ],
+  "children": {
+    "all": "counter_extern_volatile",
+    "each": {
+      "family": "counter_extern_volatile_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

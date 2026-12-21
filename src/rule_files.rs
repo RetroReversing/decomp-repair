@@ -19,7 +19,7 @@
 //! characters is left alone.
 use crate::json::{self, Json};
 use crate::modules::pattern_repairs::{finditer, re};
-use crate::modules::rules::{self, AsmItem, Guard, RuleSpec, SiteSpec};
+use crate::modules::rules::{self, AsmItem, Guard, Place, RuleSpec, SiteSpec};
 use crate::pyre::{Regex, MULTILINE};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
@@ -200,6 +200,9 @@ fn template_names(template: &[char]) -> BTreeSet<String> {
         .collect()
 }
 
+const IN_SHAPE: &str = "\"in\" must be \"body\" (the function's body, the default), \"signature\" (its parameter list), \"declarations\" \
+(everything before its definition) or \"return_type\" (its definition up to its name)";
+
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
@@ -228,8 +231,8 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         return Some(vec!["\"match\" matches the empty text".into()]);
     }
     if let Some(place) = site.get("in") {
-        if !matches!(place.as_str(), Some("body" | "signature")) {
-            return Some(vec!["\"in\" must be \"body\" (the function's body, the default) or \"signature\" (its parameter list)".into()]);
+        if place.as_str().and_then(Place::named).is_none() {
+            return Some(vec![IN_SHAPE.into()]);
         }
     }
     let template: Vec<char> = template.chars().collect();
@@ -289,7 +292,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
     }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["declared_type"]) {
         let spec = guard.get("declared_type").unwrap();
-        let bad = || Some(vec!["\"declared_type\" is {\"group\": g, \"kind\": \"integer\"} with a group the pattern has".to_string()]);
+        let bad = || Some(vec!["\"declared_type\" is {\"group\": g, \"kind\": \"integer\" or \"int64\"} with a group the pattern has".to_string()]);
         if !matches!(spec, Json::Object(_)) || keys(spec) != BTreeSet::from(["group", "kind"]) {
             return bad();
         }
@@ -297,7 +300,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         if !hashable(group) {
             return None;
         }
-        return if group_known(group, compiled) && spec.get("kind").and_then(Json::as_str) == Some("integer") { Some(vec![]) } else { bad() };
+        return if group_known(group, compiled) && matches!(spec.get("kind").and_then(Json::as_str), Some("integer" | "int64")) { Some(vec![]) } else { bad() };
     }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["asm_matches"]) {
         return Some(asm_matches_problems(guard.get("asm_matches").unwrap(), compiled));
@@ -481,7 +484,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
         .iter()
         .map(|site| SiteSpec {
             pattern: site.get("match").and_then(Json::as_str).unwrap_or("").to_string(),
-            in_signature: site.get("in").and_then(Json::as_str) == Some("signature"),
+            place: site.get("in").and_then(Json::as_str).and_then(Place::named).unwrap_or(Place::Body),
             guards: site
                 .get("where")
                 .and_then(Json::as_array)
@@ -498,7 +501,11 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         equals_any,
                         differs,
                         group: spec.get("group").and_then(Json::as_str).unwrap_or("").to_string(),
-                        others: texts(spec.get("of").or_else(|| spec.get("from")).unwrap_or(&Json::Null)),
+                        // `declared_type` has no groups to compare with: a kind other than `integer` travels here
+                        others: match spec.get("kind").and_then(Json::as_str) {
+                            Some("int64") => vec!["int64".to_string()],
+                            _ => texts(spec.get("of").or_else(|| spec.get("from")).unwrap_or(&Json::Null)),
+                        },
                         asm: None,
                     }
                 })

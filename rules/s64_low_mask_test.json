@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "s64_low_mask_test",
+  "description": "A truth test of a 64-bit value's low bits (v & 0x7FF) as a test of its low word ((s32)v & 0x7FF): the target has one andi where GCC 2.7.2 ANDs both halves.",
+  "families": [
+    "s64_low_mask_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\bif\\s*\\(|!\\()(?P<v>@IDENT@)\\s*&\\s*(?P<k>0x[0-9A-Fa-f]{1,4}|[0-9]{1,4})\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "int64"
+          }
+        }
+      ],
+      "replace": "{pre}(s32){v} & {k})"
+    },
+    {
+      "match": "\\((?P<v>@IDENT@)\\s*&\\s*(?P<k>0x[0-9A-Fa-f]{1,4}|[0-9]{1,4})\\)(?P<post>\\s*[!=]=\\s*0\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "int64"
+          }
+        }
+      ],
+      "replace": "((s32){v} & {k}){post}"
+    }
+  ],
+  "children": {
+    "all": "s64_low_mask_test"
+  }
+}
