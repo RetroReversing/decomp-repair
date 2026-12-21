@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_float_mul_two_int",
+  "description": "Rewrite float multiplication by `2.0f` (`2.0f * expr` or `expr * 2.0f`) to integer `2` (`2 * expr` or `expr * 2`) when the target assembly contains `mul.s`. Under IDO 5.3/7.1 `-O2`, `cfe` strength-reduces `2.0f * x` into `x + x` (`add.s`), whereas integer `2 * x` promoted to `f32` preserves `lui 0x4000` / `mtc1` / `mul.s`. On `func_802E1D30` in `aero-fighters-assaul` (`ido-7.1 -O2 -mips2`), rewriting `2.0f * (1.0f - m38)` to `2 * (1.0f - m38)` dropped the score from 1015 to 235 (eliminating all opcode, missing, operand, and jump-table diffs), after which staging the sum into `temp_fv0_2` with `(0, 1.0f)` reached 0.",
+  "families": [
+    "ido_float_mul_two_int",
+    "ido_float_mul_two_int_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![0-9a-zA-Z_.])2\\.0[fF]?(?P<after>\\s*\\*)",
+      "replace": "2{after}"
+    },
+    {
+      "match": "(?P<before>\\*\\s*)2\\.0[fF]?(?![0-9a-zA-Z_.])",
+      "replace": "{before}2"
+    }
+  ],
+  "children": {
+    "all": "ido_float_mul_two_int",
+    "each": {
+      "family": "ido_float_mul_two_int_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
