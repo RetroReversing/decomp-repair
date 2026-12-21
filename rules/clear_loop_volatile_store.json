@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "clear_loop_volatile_store",
+  "description": "A counted loop whose only statement clears one field (or element) of a global table, `for (i = 0; i < N; i++) { T[i].f = 0; }`, which the target steps upward (`sw $zero, 0x0($p); addiu $i, $i, 1; slti; bnez`). GCC 2.7.2's loop pass turns such a loop round (`li $i, N-1 ... bgez`, the pointer walking down) when its one store is an ordinary one, and leaves a loop with a volatile store alone, so the game declared the field volatile (a slot another thread also uses). The store goes through a volatile lvalue of its own type. SN GCC 2.7.2 build 0006, -G0 -mips3 -O2: 1050 -> 0 on a 324-instruction N64 audio initialiser; `i != N` in place of it scored 400.",
+  "families": [
+    "clear_loop_volatile_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<head>\\bfor \\((?P<i>@IDENT@) = 0; (?P=i) < \\w+; (?:(?P=i)\\+\\+|\\+\\+(?P=i)|(?P=i) \\+= 1)\\) \\{\\s*)(?P<dst>@IDENT@\\[(?P=i)\\](?:\\.\\w+)?)(?P<rest> = 0;\\s*\\})",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^s[bhw] \\$zero, (?:0x0)?\\((?P<p>\\$\\w+)\\)\\naddiu (?P<c>\\$\\w+), (?P=c), 0x1\\nslti (?P<t>\\$\\w+), (?P=c), \\w+\\nbnez (?P=t), \\.\\w+\\naddiu (?P=p), (?P=p), 0x\\w+$"
+        }
+      ],
+      "replace": "{head}*(volatile __typeof__({dst}) *)&{dst}{rest}"
+    }
+  ],
+  "children": {
+    "all": "clear_loop_volatile_store"
+  }
+}

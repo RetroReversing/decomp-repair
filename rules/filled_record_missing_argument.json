@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "filled_record_missing_argument",
+  "description": "A call that follows the stores filling a global record and passes only its first argument (`R.m8 = &heap; f(X);`), where the target builds the record's address in $a1 for those stores and still holds it there at the `jal` (`addiu $a1, $v1, %lo(R)` ... `sw $v0, 0x4($a1)`; `jal f`): m2c reads $a1 as the stores' base only and drops the argument. The call gets it back, `f(X, &R)`, at every such call at once. The callee must be declared without a parameter list, as a machine draft declares it. SN GCC 2.7.2 build 0006, -G0 -mips3 -O2, two calls of a 324-instruction N64 audio initialiser: 1440 -> 0 together, 500 -> 0 for the second alone.",
+  "families": [
+    "filled_record_missing_argument",
+    "filled_record_missing_argument_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<r>@IDENT@)\\.\\w+ = [^;{}]+;[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<x>&?@IDENT@)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$\\w+, %lo\\({r}\\)\\n[^j]*\\njal \\w+$"
+        }
+      ],
+      "replace": "{head}{lead}{f}({x}, &{r});"
+    }
+  ],
+  "children": {
+    "all": "filled_record_missing_argument",
+    "each": {
+      "family": "filled_record_missing_argument_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
