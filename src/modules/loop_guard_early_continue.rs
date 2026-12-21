@@ -1,17 +1,21 @@
-//! Rust-only repair: flatten a `for`/`while` loop's trailing single-comparison guard
-//! `if (cond) { body }` into `if (!cond) { continue; } body`.
+//! Rust-only repair: flatten a `for`/`while` loop's trailing comparison (or `&&`-conjunction)
+//! guard `if (cond) { body }` into `if (!cond) { continue; } body`.
 //!
-//! Under IDO 5.3 (`-O2 -mips2`), wrapping the rest of a loop body in `if (p != NULL) { ... }`
-//! causes the loop bound load (`lbu ..., count($s3)`) to be split across two `$t` registers and
-//! reloaded in the `beql` delay slot, whereas flattening it to `if (p == NULL) { continue; }`
-//! lets IDO keep the loop bound in `$v0` across the skip path and jump directly to the counter
-//! increment.
+//! Under IDO 5.3 / 7.1 (`-O2 -mips2`), wrapping the rest of a loop body in `if (p != NULL) { ... }`
+//! or `if (p != NULL && check(p) == key) { ...; break; }` can alter uopt's live-range priority and
+//! loop-bound register allocation, whereas flattening it via De Morgan to
+//! `if (p == NULL || check(p) != key) { continue; } ...` preserves exact short-circuit evaluation
+//! order while changing the CFG shape seen by uopt.
 //!
-//! On `aero-fighters-assaul` `func_802A79A0` (154 insns, `ido-5.3 -O2 -mips2`), rewriting the
-//! third loop's `if (p3 != NULL) { ... }` to `if (p3 == NULL) { continue; } ...` closes the
-//! remaining diff from score 295 to 0 in a single child.
+//! - On `aero-fighters-assaul` `func_802A79A0` (154 insns, `ido-5.3 -O2 -mips2`), rewriting the
+//!   third loop's `if (p3 != NULL) { ... }` to `if (p3 == NULL) { continue; } ...` closes the
+//!   remaining diff from score 295 to 0 in a single child.
+//! - On `aero-fighters-assaul` `func_802A9238` (93 insns, `ido-7.1 -O2 -mips2`), rewriting the
+//!   third loop's `if (arg0->arr3[i] != NULL && func_803183A0(arg0->arr3[i]) == arg1) { found = ...; break; }`
+//!   to `if (arg0->arr3[i] == NULL || func_803183A0(arg0->arr3[i]) != arg1) { continue; } found = ...; break;`
+//!   resolves the remaining `$s1`/`$s2` swap from score 60 to 0 in a single child.
 use super::csource::{blank, find, rfind_char};
-use super::pattern_repairs::{close, finditer, group, re, slice, splice, Edit};
+use super::pattern_repairs::{close, finditer, re, slice, splice, Edit};
 use super::wave3_m_util::strip;
 use super::{cs, RustRepairMeta};
 use std::collections::HashSet;
@@ -47,23 +51,144 @@ fn opposite(op: &str) -> &'static str {
     }
 }
 
-/// Negate a single simple comparison without `&&`, `||`, side effects, or calls.
-fn negate_simple_compare(cond: &[char]) -> Option<String> {
-    if re(r"&&|\|\||\+\+|--|[^=!<>]=[^=]|\w\s*\(")
-        .search(cond, 0)
-        .is_some()
-    {
+fn strip_outer_parens(mut t: &[char]) -> &[char] {
+    loop {
+        t = strip(t);
+        if t.len() < 2 || t[0] != '(' || t[t.len() - 1] != ')' {
+            return t;
+        }
+        let mut depth = 0i64;
+        let mut wraps_all = true;
+        for (i, &c) in t.iter().enumerate() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 && i + 1 < t.len() {
+                        wraps_all = false;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if wraps_all && depth == 0 {
+            t = &t[1..t.len() - 1];
+        } else {
+            return t;
+        }
+    }
+}
+
+/// Negate a single comparison term (allowing calls, casts, and member accesses, but no
+/// assignments, increments, `&&`, or `||`).
+fn negate_compare_term(term: &[char]) -> Option<String> {
+    let t = strip_outer_parens(term);
+    if t.is_empty() {
         return None;
     }
-    let cmp = re(r"^\s*\(?\s*([^=!<>()]+?)\s*(==|!=|<=|>=|<|>)\s*([^=!<>()]+?)\s*\)?\s*$");
-    let hit = cmp.match_at(cond, 0)?;
-    let lhs = st(strip(group(cond, &hit, 1)));
-    let op = st(group(cond, &hit, 2));
-    let rhs = st(strip(group(cond, &hit, 3)));
+    if re(r"\+\+|--").search(t, 0).is_some() {
+        return None;
+    }
+    let mut depth = 0i64;
+    let mut found: Option<(usize, usize, &'static str)> = None;
+    let mut i = 0;
+    while i < t.len() {
+        match t[i] {
+            '(' | '[' => depth += 1,
+            ')' | ']' => {
+                depth -= 1;
+                if depth < 0 {
+                    return None;
+                }
+            }
+            _ if depth == 0 => {
+                let next = t.get(i + 1).copied();
+                let prev = if i > 0 { Some(t[i - 1]) } else { None };
+                if (t[i] == '&' && next == Some('&')) || (t[i] == '|' && next == Some('|')) {
+                    return None;
+                }
+                if t[i] == '=' && next != Some('=') && prev != Some('!') && prev != Some('<') && prev != Some('>') && prev != Some('=') {
+                    return None;
+                }
+                let op = match (t[i], next) {
+                    ('=', Some('=')) => Some((2, "==")),
+                    ('!', Some('=')) => Some((2, "!=")),
+                    ('<', Some('=')) => Some((2, "<=")),
+                    ('>', Some('=')) => Some((2, ">=")),
+                    ('<', Some('<')) | ('>', Some('>')) => {
+                        i += 2;
+                        continue;
+                    }
+                    ('<', _) if prev != Some('<') => Some((1, "<")),
+                    ('>', _) if prev != Some('>') && prev != Some('-') => Some((1, ">")),
+                    _ => None,
+                };
+                if let Some((len, sym)) = op {
+                    if found.is_some() {
+                        return None;
+                    }
+                    found = Some((i, i + len, sym));
+                    i += len;
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    let (op_start, op_end, op) = found?;
+    let lhs = st(strip(&t[..op_start]));
+    let rhs = st(strip(&t[op_end..]));
     if lhs.is_empty() || rhs.is_empty() {
         return None;
     }
-    Some(format!("{lhs} {} {rhs}", opposite(&op)))
+    Some(format!("{lhs} {} {rhs}", opposite(op)))
+}
+
+/// Negate a single comparison or a top-level `&&`-conjunction of comparisons via De Morgan
+/// (`A && B` -> `!A || !B`), preserving left-to-right short-circuit evaluation order.
+fn negate_guard_cond(cond: &[char]) -> Option<String> {
+    let t = strip_outer_parens(cond);
+    if t.is_empty() || re(r"\+\+|--").search(t, 0).is_some() {
+        return None;
+    }
+    let mut parts: Vec<&[char]> = vec![];
+    let mut depth = 0i64;
+    let mut start = 0;
+    let mut i = 0;
+    while i < t.len() {
+        match t[i] {
+            '(' | '[' => depth += 1,
+            ')' | ']' => {
+                depth -= 1;
+                if depth < 0 {
+                    return None;
+                }
+            }
+            '|' if depth == 0 && t.get(i + 1) == Some(&'|') => return None,
+            '&' if depth == 0 && t.get(i + 1) == Some(&'&') => {
+                parts.push(&t[start..i]);
+                i += 2;
+                start = i;
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if depth != 0 {
+        return None;
+    }
+    parts.push(&t[start..]);
+    if parts.is_empty() || parts.len() > 4 {
+        return None;
+    }
+    let mut negated = Vec::with_capacity(parts.len());
+    for part in parts {
+        negated.push(negate_compare_term(part)?);
+    }
+    Some(negated.join(" || "))
 }
 
 fn starts_with_c89_decl(inner_clean: &[char]) -> bool {
@@ -191,10 +316,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
 
         let cond_raw = slice(source, cond_open + 1, cond_close - 1);
         let cond_clean = slice(&clean, cond_open + 1, cond_close - 1);
-        if negate_simple_compare(cond_clean).is_none() {
+        if negate_guard_cond(cond_clean).is_none() {
             continue;
         }
-        let Some(neg) = negate_simple_compare(cond_raw) else {
+        let Some(neg) = negate_guard_cond(cond_raw) else {
             continue;
         };
 
@@ -307,7 +432,7 @@ void f(int n) {
     }
 
     #[test]
-    fn skips_or_and_else_and_c89_decl_and_trailing_stmt() {
+    fn skips_or_side_effects_else_c89_decl_and_trailing_stmt() {
         let src = "\
 void f(int n, int *a) {
     int i;
@@ -317,7 +442,7 @@ void f(int n, int *a) {
         }
     }
     for (i = 0; i < n; i++) {
-        if (a[i] != 0 && a[i] < 5) {
+        if (a[i++] != 0) {
             work(a[i]);
         }
     }
@@ -343,6 +468,28 @@ void f(int n, int *a) {
 }
 ";
         assert!(run(src, "f").is_empty());
+    }
+
+    #[test]
+    fn rewrites_and_conjunction_with_calls_to_or_continue() {
+        let src = "\
+void *f(Arg0Struct *arg0, s32 arg1) {
+    void *found = NULL;
+    s32 i;
+    for (i = 0; i < 40; i++) {
+        if (arg0->arr3[i] != NULL && check_id(arg0->arr3[i]) == arg1) {
+            found = arg0->arr3[i];
+            break;
+        }
+    }
+    return found;
+}
+";
+        let out = run(src, "f");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains(
+            "if (arg0->arr3[i] == NULL || check_id(arg0->arr3[i]) != arg1) {\n            continue;\n        }\n        found = arg0->arr3[i];\n        break;"
+        ));
     }
 
     #[test]
