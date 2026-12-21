@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "narrow_store_temp_reread",
+  "description": "A sum m2c holds in a word temporary that is stored through a narrowing cast and then compared through the same cast, `t = E; *p = (s16) t; if ((u32) (s16) t < N)`, with `t` read nowhere after it, written as the store and the reread of the place stored to: `*p = E; if ((u32) *p < N)`. GCC 2.7.2's cse compares the value it just stored, sign extended (`sh; sll 16; sra 16; sltu`), without the reload, and the sum no longer has a register of its own that outlives the store: the pointer, the limit and the values around it keep the target's registers. Measured with SN GCC 2.7.2 (sn-n64-272-0006 -O2): 2140 -> 0 as the last edit on an audio frame handler's sample count.",
+  "families": [
+    "narrow_store_temp_reread",
+    "narrow_store_temp_reread_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>[^;{}=]+);[ \\t]*\\n[ \\t]*(?P<place>[^;{}=\\n]*[^;{}=\\n \\t])[ \\t]*=[ \\t]*\\(*(?P<type>s16)\\)[ \\t]*(?P=tmp)\\)?[ \\t]*;[ \\t]*\\n(?P<open>[ \\t]*if[ \\t]*\\([ \\t]*(?:\\((?:u32|s32)\\)[ \\t]*)?)\\(*(?P=type)\\)[ \\t]*(?P=tmp)\\b\\)?(?P<rest>[ \\t]*(?:[<>]=?|[!=]=)[^;{}\\n]*)(?![\\s\\S]*\\b(?P=tmp)\\b)",
+      "where": [
+        {
+          "asm_matches": "^sh (?P<r>\\$\\w+), [^\\n]*\\nsll (?P=r), (?P=r), (?:16|0x10)\\nsra (?P=r), (?P=r), (?:16|0x10)$"
+        },
+        {
+          "declared_type": {
+            "group": "tmp",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{place} = {expr:strip};\n{open}{place}{rest}"
+    }
+  ],
+  "children": {
+    "all": "narrow_store_temp_reread",
+    "each": {
+      "family": "narrow_store_temp_reread_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
