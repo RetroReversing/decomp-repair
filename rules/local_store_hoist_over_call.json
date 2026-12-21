@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "local_store_hoist_over_call",
+  "description": "`f(..); G = local;` as `G = local; f(..);`: the target stores a saved local to the global in the call's delay slot. statement_hoist_over_call moves only literal stores.",
+  "families": [
+    "local_store_hoist_over_call",
+    "local_store_hoist_over_call_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>(?!if\\b|while\\b|for\\b|switch\\b)@IDENT@\\([^;{}]*\\);)[ \\t]*\\n(?P<store>[ \\t]*(?P<g>D_[0-9A-F]{8}|g[A-Z]\\w*) = (?P<v>var_\\w+|temp_\\w+|[a-z]\\w?);)",
+      "replace": "{store}\n{lead}{call}"
+    }
+  ],
+  "children": {
+    "all": "local_store_hoist_over_call",
+    "each": {
+      "family": "local_store_hoist_over_call_one",
+      "when_sites_over": 1,
+      "max": 16
+    }
+  }
+}
