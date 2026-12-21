@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "dead_call_in_empty_if",
+  "description": "IDO -O1 keeps a test and saves $ra with no jal: the empty body of the if held a call behind a condition that is constant false only after the test is emitted (a disabled debug call).",
+  "families": [
+    "dead_call_in_empty_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "sw",
+          "argc": 2,
+          "arg0": "$ra"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif \\((?P<c>[^{};]+)\\) \\{\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!jal)[\\s\\S])+\\Z"
+        }
+      ],
+      "replace": "if ({c}) {{ if (arg0 != 0 && 0) debugPrint(arg0); }}"
+    }
+  ],
+  "children": {
+    "all": "dead_call_in_empty_if"
+  }
+}
