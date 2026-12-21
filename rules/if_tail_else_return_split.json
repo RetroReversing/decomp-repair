@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "if_tail_else_return_split",
+  "description": "An `if (C) { PREFIX; TAIL; return; } ELSE;` at the end of a void function, rewritten as `if (C) { PREFIX; } else { ELSE; return; } TAIL;`. m2c folds the continuation `TAIL` after an `if (...) { PREFIX; } else { ELSE; return; }` into the `if` body and moves `ELSE` to the end of the function; IDO then emits `ELSE; jr $ra` at the bottom instead of mid-function after `PREFIX; b .Ltail`. Gated on a mid-function `jr $ra` after an unconditional branch in the target assembly. On an N64 segment-trail updater (`func_8031AE10`, IDO 5.3 / 7.1 `-O2 -mips2`), splitting the `if (m68 > 0)` block drops the saved best from 1040 -> 200 (IDO 5.3) and 900 -> 200 (IDO 7.1).",
+  "families": [
+    "if_tail_else_return_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^;{}]+?)\\)\\s*\\{\\s*\\n(?P<prefix>(?P<in>[ \\t]+)if\\s*\\([^;{}]+?\\)\\s*\\{[^{}]*?\\}\\s*else\\s*\\{[^{}]*?\\}[ \\t]*\\n(?P=in)[^\\n{};]+;[ \\t]*\\n)(?P<tail>(?P=in)if\\s*\\([\\s\\S]+?\\n)(?P=in)return;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P<else_body>(?P=lead)[^\\n{};]+;[ \\t]*\\n)(?=\\})",
+      "where": [
+        {
+          "asm_matches": "^b \\.?\\w+\\n[^\\n]+\\n(?:\\.?\\w+:\\n)?jr \\$ra\\n[^\\n]+\\n"
+        }
+      ],
+      "replace": "{lead}if ({cond})\n{lead}{\n{prefix}{lead}}\n{lead}else\n{lead}{\n{else_body}{in}return;\n{lead}}\n{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^;{}]+?)\\)\\s*\\{\\s*\\n(?P<prefix>(?P<in>[ \\t]+)[^\\n{};]+;[ \\t]*\\n)(?P<tail>(?P=in)if\\s*\\([\\s\\S]+?\\n)(?P=in)return;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P<else_body>(?P=lead)[^\\n{};]+;[ \\t]*\\n)(?=\\})",
+      "where": [
+        {
+          "asm_matches": "^b \\.?\\w+\\n[^\\n]+\\n(?:\\.?\\w+:\\n)?jr \\$ra\\n[^\\n]+\\n"
+        }
+      ],
+      "replace": "{lead}if ({cond})\n{lead}{\n{prefix}{lead}}\n{lead}else\n{lead}{\n{else_body}{in}return;\n{lead}}\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "if_tail_else_return_split"
+  }
+}
