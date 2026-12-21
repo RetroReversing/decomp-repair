@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "goto_mapped_copy_for_break",
+  "description": "m2c's backward `goto` over a counted run that copies bytes through a call until a zero, with the byte read once into a temporary (`t = *p; if (t != 0) { i += 1; p += 1; *d = f(t); d += 1; if (i < N) goto loop; }`), written as the `for` with a `break` it came from, the byte read again and stepped in the call: `for (i = 0; i < N; i++) { if (*p == 0) break; *d++ = f(*p++); }`. GCC's cse then leaves the `move $a0, $v0` that fills the exit branch's delay slot; keeping the temporary, or keeping the goto, does not.",
+  "families": [
+    "goto_mapped_copy_for_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P<label>@IDENT@)\\s*:\\s*(?P<t>@IDENT@)\\s*=\\s*\\*\\s*(?P<p>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*(?:!=\\s*0\\s*)?\\)\\s*\\{\\s*(?:(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;|do\\s*\\{\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|do\\s*\\{\\s*do\\s*\\{\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|\\{\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}|\\{\\s*\\{\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*\\})\\s*(?:(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;|do\\s*\\{\\s*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|do\\s*\\{\\s*do\\s*\\{\\s*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|\\{\\s*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}|\\{\\s*\\{\\s*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*\\})\\s*\\*\\s*(?P<d>@IDENT@)\\s*=\\s*(?P<pre>(?:(?!\\b(?:(?P=p)|(?P=i)|(?P=d)|(?P=t))\\b)[^;{}])*?)\\b(?P=t)\\b(?P<post>(?:(?!\\b(?:(?P=p)|(?P=i)|(?P=d)|(?P=t))\\b)[^;{}])*?)\\s*;\\s*(?P=d)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*if\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<n>0[xX][0-9a-fA-F]+|[1-9][0-9]*)\\s*\\)\\s*\\{\\s*goto\\s+(?P=label)\\s*;\\s*\\}\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=t)|(?P=label))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "p",
+              "d",
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "d",
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    if (*{p} == 0) {\n{lead}        break;\n{lead}    }\n{lead}    *{d}++ = {pre}*{p}++{post};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P<label>@IDENT@)\\s*:\\s*(?P<t>@IDENT@)\\s*=\\s*\\*\\s*(?P<p>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*(?:!=\\s*0\\s*)?\\)\\s*\\{\\s*(?:(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;|do\\s*\\{\\s*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|do\\s*\\{\\s*do\\s*\\{\\s*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|\\{\\s*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}|\\{\\s*\\{\\s*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*\\})\\s*(?:(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;|do\\s*\\{\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|do\\s*\\{\\s*do\\s*\\{\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|\\{\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}|\\{\\s*\\{\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*\\})\\s*\\*\\s*(?P<d>@IDENT@)\\s*=\\s*(?P<pre>(?:(?!\\b(?:(?P=p)|(?P=i)|(?P=d)|(?P=t))\\b)[^;{}])*?)\\b(?P=t)\\b(?P<post>(?:(?!\\b(?:(?P=p)|(?P=i)|(?P=d)|(?P=t))\\b)[^;{}])*?)\\s*;\\s*(?P=d)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*if\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<n>0[xX][0-9a-fA-F]+|[1-9][0-9]*)\\s*\\)\\s*\\{\\s*goto\\s+(?P=label)\\s*;\\s*\\}\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=t)|(?P=label))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "p",
+              "d",
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "d",
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    if (*{p} == 0) {\n{lead}        break;\n{lead}    }\n{lead}    *{d}++ = {pre}*{p}++{post};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_mapped_copy_for_break"
+  }
+}
