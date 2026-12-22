@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sum_constant_before_scaled_index",
-  "description": "m2c's `P + (i << k) + K` for the address of a row of an array that starts K bytes into what a loaded global points at, written as the game did: `P + K + (i << k)` (also for `i * N`). IDO -O1 numbers its temporaries in the order the sum is built, so the constant first leaves the index's shift in the register the target has. Taken only where the target loads P as a value (`lw r, %lo(P)(r)`) and the sum stands alone between `(`, `,` or `=` and `)`, `,` or `;`. One N64 camera setter (IDO 5.3 -g3 -O1 -mips1): 85 -> 0, after same_line_store_reverse (105 -> 85). Also for a plain index, `P + i + K` -> `P + K + i`, where P is a loaded pointer and i a name (pointer arithmetic on a typed pointer: `D + n + 12` for `&D[n + 12]`): one N64 sprite drawer (IDO 5.3 -g3 -O1 -mips1, a matrix pointer `gMtx + count + 12`): 510 -> 155.",
+  "description": "m2c's `P + (i << k) + K` for the address of a row of an array that starts K bytes into what a loaded global points at, written as the game did: `P + K + (i << k)` (also for `i * N`). IDO -O1 numbers its temporaries in the order the sum is built, so the constant first leaves the index's shift in the register the target has. Taken only where the target loads P as a value (`lw r, %lo(P)(r)`) and the sum stands alone between `(`, `,` or `=` and `)`, `,` or `;`. One N64 camera setter (IDO 5.3 -g3 -O1 -mips1): 85 -> 0, after same_line_store_reverse (105 -> 85). Also for a plain index, `P + i + K` -> `P + K + i`, where P is a loaded pointer and i a name (pointer arithmetic on a typed pointer: `D + n + 12` for `&D[n + 12]`): one N64 sprite drawer (IDO 5.3 -g3 -O1 -mips1, a matrix pointer `gMtx + count + 12`): 510 -> 155. The third site takes any parenthesised index, `P + (F(q, u8 *, 4) * 2) + 8`, for a local pointer P (an array 8 bytes into a record), where the target has `sll; addu a, base, idx; addiu a, a, K`: IDO -O2 puts the base first in the `addu` only when the constant is summed with it (one row, 5 -> 0 on a 304-instruction N64 scene-graph model updater (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 14898 -> 0 by library steps alone with this pull request's rules).",
   "families": [
     "sum_constant_before_scaled_index"
   ],
@@ -24,6 +24,15 @@
       "where": [
         {
           "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({p}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{pre}{p} + {k} + {term}"
+    },
+    {
+      "match": "(?P<pre>[(,=][ \\t]*)(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<term>@PARENS@)(?<=(?:<|\\*) \\d\\))[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)(?=[ \\t]*[),;])",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<i>\\$\\w+), \\$\\w+, \\d+\\n(?:.*\\n)?addu (?P<a>\\$\\w+), \\$\\w+, (?P=i)\\naddiu (?P=a), (?P=a), 0x[0-9A-F]+$"
         }
       ],
       "replace": "{pre}{p} + {k} + {term}"

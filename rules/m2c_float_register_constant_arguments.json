@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_float_register_constant_arguments",
+  "description": "m2c's guess at a call to an undeclared function while $f12 and $f14 still hold two float constants loaded for a compare: it writes their bits as two integers in front of the real arguments and a prototype to match (`f(0x41800000, 0x40000000, &m, p, ..)`, `M2C_UNK f(M2C_UNK, M2C_UNK, f32 *, ..);`). The first integer argument is in $a0, so neither float can be an argument: both dropped from the call and the prototype, or nothing. Taken only where the target loads the two constants into $fa0 and $fa1. m2c_address_argument_float_guess is the same guess written `f(temp_fa0, NULL, &a)`; it has no prototype to change with the call. Case: a 304-instruction N64 scene-graph model updater (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 14898 -> 0 by library steps alone with this pull request's rules; this step 5548 -> 4268.",
+  "families": [
+    "m2c_float_register_constant_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "\\b(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\([ \\t]*(?P<j>0x[34][0-9A-F]{7})[ \\t]*,[ \\t]*(?P<k>0x[34][0-9A-F]{7})[ \\t]*,[ \\t]*(?=&@IDENT@[ \\t]*,)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\({j} >> 16\\)\\nmtc1 \\$at, \\$fa0$"
+        },
+        {
+          "asm_matches": "^lui \\$at, \\({k} >> 16\\)\\nmtc1 \\$at, \\$fa1$"
+        }
+      ],
+      "replace": "{f}("
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<f>(?<=[ \\t*])@IDENT@)\\([ \\t]*M2C_UNK[ \\t]*,[ \\t]*M2C_UNK[ \\t]*,[ \\t]*(?=\\w+ \\*[ \\t]*,[^;()]*\\bf32\\b[ \\t]*\\)[ \\t]*;)",
+      "replace": "{f}("
+    }
+  ],
+  "children": {
+    "all": "m2c_float_register_constant_arguments",
+    "require_all_sites": true
+  }
+}

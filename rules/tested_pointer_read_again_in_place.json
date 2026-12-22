@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "tested_pointer_read_again_in_place",
+  "description": "A pointer read into a local for a NULL test and read again into the same local before its first use, `t = p->q; if (t != NULL) { ..; t = p->q; use(t); }`: the test reads the field itself, `if (p->q != NULL) { .. }`. With the local the tested value takes the saved register of the later one, where the target tests a caller-saved temporary (`lw $t3; beql $t3`). The body between must not name the local. Case: a hand-written near-match of a 304-instruction N64 scene-graph model updater (ido-5.3 -O2 -mips2 -G 0 -non_shared): 3486 -> 3341 alone, 1032 -> 648 once its record pointers are read in place.",
+  "families": [
+    "tested_pointer_read_again_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}=]+?)[ \\t]*;\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*(?P<c>!=[ \\t]*(?:NULL|0))[ \\t]*\\)[ \\t]*\\{(?P<mid>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)(?<=[;{}])(?P<g>\\s*)(?P=t)[ \\t]*=[ \\t]*(?P=e)[ \\t]*;",
+      "replace": "{lead}if ({e} {c}) {{mid}{g}{t} = {e};"
+    }
+  ],
+  "children": {
+    "all": "tested_pointer_read_again_in_place"
+  }
+}

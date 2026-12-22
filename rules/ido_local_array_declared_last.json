@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_local_array_declared_last",
-  "description": "A local array of words, floats, bytes or halfwords declared above scalar locals, moved below every scalar that follows it (IDO, MIPS). IDO gives each declared local, `register` ones and those it keeps in a register too, a frame home in declaration order from the top of the frame down, so a scalar declared after the array holds a slot under it and the array's `addiu $sN, $sp, K` is too high by those slots. m2c and the searches add scalars at the end of the declarations. `ido_scalar_decls_above_local_array` moves exactly three plain scalars, and only past a second array; this takes any run of them, `register` and pointers included, after a lone array. Case: a 42-instruction N64 scene-node walk (ido-5.3 -O2 -mips2 -G 0), 3 -> 2, then 0 with `ido_passed_word_array_matrix_size`. A byte buffer handed to calls is the same: an 88-instruction N64 function, libultra's Game Boy pak status (same profile), 12 -> 2 after guard_status_and_result_one_local, on a searched near-match.",
+  "description": "A local array of words, floats, bytes or halfwords declared above scalar locals, moved below every scalar that follows it (IDO, MIPS). IDO gives each declared local, `register` ones and those it keeps in a register too, a frame home in declaration order from the top of the frame down, so a scalar declared after the array holds a slot under it and the array's `addiu $sN, $sp, K` is too high by those slots. m2c and the searches add scalars at the end of the declarations. `ido_scalar_decls_above_local_array` moves exactly three plain scalars, and only past a second array; this takes any run of them, `register` and pointers included, after a lone array. Case: a 42-instruction N64 scene-node walk (ido-5.3 -O2 -mips2 -G 0), 3 -> 2, then 0 with `ido_passed_word_array_matrix_size`. A byte buffer handed to calls is the same: an 88-instruction N64 function, libultra's Game Boy pak status (same profile), 12 -> 2 after guard_status_and_result_one_local, on a searched near-match. The second site is the same for a local of a named record type with m2c's `spXX` name, the last of its type (`FrameMatrix sp54; void *sp50; u16 *p;`): 1 -> 0 on a 304-instruction N64 scene-graph model updater (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 14898 -> 0 by library steps alone with this pull request's rules.",
   "families": [
     "ido_local_array_declared_last"
   ],
@@ -25,6 +25,10 @@
   "sites": [
     {
       "match": "^(?P<arr>[ \\t]*(?:(?:MtxF?|Mtx_t)[ \\t]+@IDENT@|(?:f32|float|s32|u32|int|[su]8|[su]16)[ \\t]+@IDENT@[ \\t]*\\[[^\\]\\n;]+\\])[ \\t]*;[ \\t]*\\n)(?![^={}()\\[\\],:+-]*\\b(?:return|goto|break|continue|extern|static|typedef)\\b)(?P<rest>[ \\t]*[A-Za-z_][^={}()\\[\\],:+-]*;[ \\t]*\\n)",
+      "replace": "{rest}{arr}"
+    },
+    {
+      "match": "^(?P<arr>[ \\t]*(?P<ty>(?!(?:[su](?:8|16|32|64)|f32|f64|int|char|short|long|float|double|void|unsigned|signed|struct|union|register|volatile|static|extern|const|return|goto|M2C_UNK\\w*)\\b)@IDENT@)[ \\t]+sp[0-9A-F]+[ \\t]*;[ \\t]*\\n)(?![^={}()\\[\\],:+-]*\\b(?:return|goto|break|continue|extern|static|typedef|(?P=ty))\\b)(?P<rest>[ \\t]*[A-Za-z_][^={}()\\[\\],:+-]*;[ \\t]*\\n)",
       "replace": "{rest}{arr}"
     }
   ],

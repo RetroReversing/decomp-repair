@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_copied_matrix_address_only_locals",
+  "description": "m2c's frame matrices: `f32 sp1E0; M2C_UNK sp160; ..` that the body only passes or copies by address (`&sp1E0`), in a draft whose 64-byte block copies m2c_aligned_memcpy_record_copy has written, given the 64 bytes they have: `FrameMatrix sp1E0;` for all of them, the type at file scope. As scalars the copies run over the locals beside them and every frame offset is wrong. The score does not move by itself (the frame rows only change), but ido_sp_declaration_order can place them after it: a 304-instruction N64 scene-graph model updater (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 14898 -> 0 by library steps alone with this pull request's rules; without this step it stops at 28.",
+  "families": [
+    "m2c_copied_matrix_address_only_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?:f32|M2C_UNK)[ \\t]+(?P<n>sp[0-9A-F]+)[ \\t]*;(?=[\\s\\S]*&sp[0-9A-F]+\\b[^;\\n]*;)(?=[\\s\\S]*w\\[0x40 / 4\\][^\\n]*&sp[0-9A-F]+\\))(?=[\\s\\S]*&(?P=n)\\b)(?![\\s\\S]*[^&\\w](?P=n)\\b)",
+      "replace": "{lead}FrameMatrix {n};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}[ \\t]*FrameMatrix[ \\t]*;",
+    "text": "typedef struct { f32 m[16]; } FrameMatrix;\n"
+  },
+  "children": {
+    "all": "m2c_copied_matrix_address_only_locals"
+  }
+}
