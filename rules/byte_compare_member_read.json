@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "byte_compare_member_read",
+  "description": "A register local compared with a local byte pointer's element, `v != p[1]`, written as a read of a packed record's named member, `v != ((PackedBytes *)p)->u.b1`. IDO -O1 puts the subscript's temporary first in the branch (`beq $t8, $t4`) whichever way round the comparison is written, and `*(p + 1)` changes nothing; a named member keeps the written order (`beq $t4, $t8`). For one comparison on its own; byte_conjunct_member_reads is the three-conjunct form with a signed read. Case: a 169-line N64 board window scan (ido-5.3 -O1 -mips1), 5 -> 0.",
+  "families": [
+    "byte_compare_member_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "(?P<decl>\\bu8[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;)(?P<mid>[\\s\\S]*?)(?P<x>(?<![\\w.>\\]&*+\\-/%|^])(?P<v>@IDENT@)[ \\t]*[!=]=[ \\t]*)(?P=p)[ \\t]*\\[(?P<k>[0-3])\\](?![ \\t]*[\\[.*/%+\\-<>])",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{decl}{mid}{x}((PackedBytes *){p})->u.b{k}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}[ \\t]*PackedBytes[ \\t]*;",
+    "text": "typedef union {\n    struct { u8 b0, b1, b2, b3; } u;\n    struct { s8 b0, b1, b2, b3; } s;\n} PackedBytes;\n"
+  },
+  "children": {
+    "all": "byte_compare_member_read"
+  }
+}

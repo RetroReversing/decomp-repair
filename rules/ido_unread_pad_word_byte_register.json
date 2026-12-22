@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "ido_unread_pad_word_byte_register",
+  "description": "An unread `u8 pad[N];` that a search left above the locals dropped, and the `register s32` local that only ever holds one byte read through a local byte pointer (`v = p[1];`) declared `register u8`. IDO -O1 gives every register local a frame home of its own width, so the word local and the pad keep each other's error: the frame is 8 bytes too large with both, and either edit alone moves every stack slot (33 -> 658), both together 33 -> 30 with no stack row left. Taken only when the pad is never named again and the local has that one assignment. Case: a 169-line N64 board window scan (ido-5.3 -O1 -mips1).",
+  "families": [
+    "ido_unread_pad_word_byte_register"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^[ \\t]*u8[ \\t]+(?P<pad>pad\\w*)[ \\t]*\\[[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\][ \\t]*;[ \\t]*\\n(?=[\\s\\S]*?\\bu8[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;)(?![\\s\\S]*?\\b(?P=pad)\\b)(?P<mid>[^={}()]*?\\bregister[ \\t]+)s32(?P<gap>[ \\t]+)(?P<v>@IDENT@)[ \\t]*;(?=(?:(?!\\b(?P=v)[ \\t]?(?:[-+*/%|&^]|<<|>>)?=(?!=)|\\b(?P=v)[ \\t]?(?:\\+\\+|--)|(?:\\+\\+|--)[ \\t]?(?P=v)\\b|[(,=][ \\t]?&[ \\t]?(?P=v)\\b)[\\s\\S])*?\\b(?P=v)[ \\t]*=[ \\t]*(?P=p)[ \\t]*\\[[^\\];]*\\][ \\t]*;(?:(?!\\b(?P=v)[ \\t]?(?:[-+*/%|&^]|<<|>>)?=(?!=)|\\b(?P=v)[ \\t]?(?:\\+\\+|--)|(?:\\+\\+|--)[ \\t]?(?P=v)\\b|[(,=][ \\t]?&[ \\t]?(?P=v)\\b)[\\s\\S])*\\Z)",
+      "replace": "{mid}u8{gap}{v};"
+    }
+  ],
+  "children": {
+    "all": "ido_unread_pad_word_byte_register"
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "counted_for_cursor_step_to_header",
+  "description": "A pointer's constant step that ends the body of a counted `for`, `for (x = a; x < b; x++) { ..; p += 3; }`, written in the header after the counter's step: `for (x = a; x < b; x++, p += 3) { .. }`. IDO -O1 takes the header's steps' temporaries in another order than a last statement's: the target loads the pointer into the temporary after the ones the counter's step uses (`lw $t6; andi $t9; addiu $t7, $t6, 3`), the statement form one round earlier (`lw $t9; andi $t7; addiu $t6, $t9, 3`); `p += 3, x++` is the statement form's code. The inverse of for_header_steps_to_body. A `continue` of the loop itself would skip the step, so a body with one is left alone, except inside one nested `for` that owns it. Case: a 169-line N64 board window scan (ido-5.3 -O1 -mips1), 30 -> 5, then byte_compare_member_read 0.",
+  "families": [
+    "counted_for_cursor_step_to_header"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\((?P<init>[^;{}]*);(?P<test>[^;{}]*);[ \\t]*(?P<c>@IDENT@)[ \\t]*\\+\\+[ \\t]*\\)[ \\t]*\\{(?P<body>(?:(?!\\n(?P=lead)\\}|\\b(?:continue|for)\\b)[\\s\\S])*?)\\n[ \\t]+(?P<s>(?P<p>@IDENT@)[ \\t]*(?:\\+\\+|\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)))[ \\t]*;[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init};{test}; {c}++, {s}) {{body}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\((?P<init>[^;{}]*);(?P<test>[^;{}]*);[ \\t]*(?P<c>@IDENT@)[ \\t]*\\+\\+[ \\t]*\\)[ \\t]*\\{(?P<body>(?:(?!\\n(?P=lead)\\}|\\b(?:continue|for)\\b)[\\s\\S])*?\\n(?P<ind>[ \\t]+)for[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{(?:(?!\\n(?P=ind)\\}|\\n(?P=lead)\\}|\\bfor\\b)[\\s\\S])*?\\bcontinue\\b(?:(?!\\n(?P=ind)\\}|\\n(?P=lead)\\}|\\bfor\\b)[\\s\\S])*?\\n(?P=ind)\\}(?:(?!\\n(?P=lead)\\}|\\b(?:continue|for)\\b)[\\s\\S])*?)\\n[ \\t]+(?P<s>(?P<p>@IDENT@)[ \\t]*(?:\\+\\+|\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)))[ \\t]*;[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init};{test}; {c}++, {s}) {{body}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\((?P<init>[^;{}]*);(?P<test>[^;{}]*);[ \\t]*(?P<c>@IDENT@)[ \\t]*\\+\\+[ \\t]*\\)[ \\t]*\\{(?P<body>(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?)\\n[ \\t]+(?P<s>(?P<p>@IDENT@)[ \\t]*(?:\\+\\+|\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)))[ \\t]*;[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init};{test}; {c}++, {s}) {{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "counted_for_cursor_step_to_header",
+      "when_sites_over": 0,
+      "max": 6
+    }
+  }
+}
