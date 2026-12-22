@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "spilled_scalars_declared_last",
+  "description": "IDO -O2: a float m2c names `spXX` is declared after the locals that stay in registers. Declared scalars take frame homes from the top down in declaration order even when they never leave their registers, so spXX locals declared first sit too high. Up to eight of them move below the rest of the declaration block; it pays off with `unread_stack_scalars_drop`, since an unread local still takes a home when the compiler needs a slot of its own below them. Case: a 121-instruction N64 hue/saturation/lightness to RGB conversion (IDO 5.3 -O2 -mips2 -G 0), m2c's draft 5 -> 0 after that drop (without it 12 -> 9).",
+  "families": [
+    "spilled_scalars_declared_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<sp>[ \\t]*f32 sp[0-9A-F]+;\\n(?:[ \\t]*f32 sp[0-9A-F]+;\\n)?(?:[ \\t]*f32 sp[0-9A-F]+;\\n)?(?:[ \\t]*f32 sp[0-9A-F]+;\\n)?(?:[ \\t]*f32 sp[0-9A-F]+;\\n)?(?:[ \\t]*f32 sp[0-9A-F]+;\\n)?(?:[ \\t]*f32 sp[0-9A-F]+;\\n)?(?:[ \\t]*f32 sp[0-9A-F]+;\\n)?)(?P<rest>[ \\t]*(?:f32|f64|s32|u32) (?:temp|var)_[^={}()*\\[\\]]*;\\n)(?=[ \\t]*\\n)",
+      "replace": "{rest}{sp}"
+    }
+  ],
+  "children": {
+    "all": "spilled_scalars_declared_last"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "float_local_shared_by_scale_arms",
+  "description": "A float local that is dead after a call's argument, then a field read into a new local and its f64 copy, tested (`if (d <= 0.5)`) and turned into a scale factor in each arm: the source used the one local for all of it (`h = p->s; if (h <= 0.5) { h = h * ...; } else { ...; h = ...; }`, the else arm reading the field again). IDO -O2 then keeps the promoted value in the saved register the earlier value had, and the factor in $f12; with separate locals every float register after the test differs. Case: a 121-instruction N64 hue/saturation/lightness to RGB conversion (IDO 5.3 -O2 -mips2 -G 0), m2c's draft 1317 -> 968 (the hand-written C 1055 -> 40; the shared factor or the shared test alone 1025 and 1095).",
+  "families": [
+    "float_local_shared_by_scale_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<h>\\((?P<v>@IDENT@) [-+] [0-9]+\\.[0-9]+f?\\)\\);)\\n(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<s>[^;{}]+);\\s*(?P<d>@IDENT@) = \\(f64\\) (?P=t);\\s*if \\((?P=d) (?P<o>[<>]=?) (?P<k>[0-9]+\\.[0-9]+f?)\\) \\{\\n(?P<i>[ \\t]*)(?P<m>@IDENT@) = \\(f32\\) \\((?P=d) \\* (?P<p1>[^{}]*?)\\b(?P=m)\\b(?P<p2>[^{}]*?)\\b(?P=m)\\b(?P<p3>[^{}]*?)\\b(?P=m)\\b(?P<p4>[^{}]*)\\} else \\{(?P<q0>[^{}]*?)\\(f64\\) (?P=t)\\b(?P<q1>[^{}]*?)(?P<n>@IDENT@) = (?P<r1>[^{}]*?)\\b(?P=n)\\b(?P<r2>[^{}]*?)\\b(?P=n)\\b(?P<r3>[^{}]*?)\\b(?P=n)\\b(?![\\s\\S]*\\b(?:(?P=v)|(?P=t)|(?P=d)|(?P=m)|(?P=n))\\b)",
+      "replace": "{h}\n{l}{v} = {s};\n{l}if ({v} {o} {k}) {\n{i}{v} = (f32) ({v} * {p1}{v}{p2}{v}{p3}{v}{p4}} else {{q0}(f64) {s}{q1}{v} = {r1}{v}{r2}{v}{r3}{v}"
+    }
+  ],
+  "children": {
+    "all": "float_local_shared_by_scale_arms"
+  }
+}
