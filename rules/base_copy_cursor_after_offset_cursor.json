@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "base_copy_cursor_after_offset_cursor",
+  "description": "A record cursor started at a table, a member cursor derived from it and then another cursor, `p = BASE; q = p + 0xE4; r = OTHER;`, where the target forms the table's address in a scratch register, derives the member cursor from that, and copies it to the record cursor last (`addiu $v0, $v0, %lo(BASE); addiu $s3, $v0, 0xE4; ..; addu $s1, $v0, $zero`): the address has a local of its own, `base = BASE; q = base + 0xE4; r = OTHER; p = base;`. KMC GCC 2.7.2 -O2 -g, an 81-instruction N64 release loop over 0x330-byte records: 115 -> 0.",
+  "families": ["base_copy_cursor_after_offset_cursor"],
+  "archs": ["mips"],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<decl>(?P<dind>[ \\t]*)(?P<type>@IDENT@) \\*(?P<p>@IDENT@);\\n)(?P<between>[\\s\\S]*?)^(?P<ind>[ \\t]*)(?P=p) = (?P<sym>@IDENT@);\\n[ \\t]*(?P<q>@IDENT@) = (?P=p) \\+ (?P<k>0[xX][0-9A-Fa-f]+|[0-9]+);\\n(?P<mid>[ \\t]*@IDENT@ = @IDENT@;\\n)",
+      "where": [
+        {"asm_matches": "^addiu \\$\\w+, (?P<r>\\$\\w+), (?:0x[0-9A-Fa-f]+|[0-9]+)$[\\s\\S]{0,200}?^(?:addu|move) \\$\\w+, (?P=r)(?:, \\$zero)?$"}
+      ],
+      "replace": "{decl}{dind}{type} *{p}_base;\n{between}{ind}{p}_base = {sym};\n{ind}{q} = {p}_base + {k};\n{mid}{ind}{p} = {p}_base;\n"
+    }
+  ],
+  "children": {"all": "base_copy_cursor_after_offset_cursor"}
+}
