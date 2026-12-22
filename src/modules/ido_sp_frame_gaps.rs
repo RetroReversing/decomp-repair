@@ -502,8 +502,46 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
             }
         }
     }
-    // Every home fits and the first ends at the frame's top, yet there is room below the last: an unread local.
     let lowest = &sp[sp.len() - 1];
+    // The frame's size and the named homes fix the whole layout: drop the arrays nothing reads (an earlier guess at the
+    // frame), pad down to each home, then pad from the lowest home to where the saved registers end.
+    let kept: Vec<&Local> = rest.iter().filter(|l| read.contains(l.name.as_str())).collect();
+    let fixes = layout(&sp, top, true, &tail);
+    let kept_bytes: Option<usize> = kept.iter().map(|l| l.size().map(|s| (s + 3) & !3)).sum();
+    if let (true, Some(saved), Some(kept_bytes), Some(low)) =
+        (top.is_some() && kept.len() < rest.len(), saved_end(&asm), kept_bytes, lowest.offset)
+    {
+        let bytes = (low & !3).checked_sub(saved + kept_bytes).filter(|b| (4..=MAX_GAP).contains(b));
+        if let (Some(bytes), false) = (bytes, fixes.iter().any(|f| matches!(f, Some(Fix::Grow(_))))) {
+            let mut block = String::new();
+            for (local, fix) in sp.iter().zip(&fixes) {
+                if let Some(Fix::Pad(above)) = fix {
+                    let mut pad = format!("pad{:X}", (local.offset.unwrap() + local.size().unwrap_or(0) + 3) & !3);
+                    while taken.contains(&pad) {
+                        pad.push('_');
+                    }
+                    if above % 4 == 0 {
+                        block.push_str(&format!("{}s32 {pad}[{}];\n", local.indent, above / 4));
+                    } else {
+                        block.push_str(&format!("{}u8 {pad}[{above:#X}];\n", local.indent));
+                    }
+                }
+                block.push_str(&local.line);
+            }
+            for local in &kept {
+                block.push_str(&local.line);
+            }
+            let mut pad = format!("pad{saved:X}");
+            while taken.contains(&pad) {
+                pad.push('_');
+            }
+            block.push_str(&format!("{}s32 {pad}[{}];\n", lowest.indent, bytes / 4));
+            if seen.insert(block.clone() + &tail) {
+                out.push((cs(FAMILY), cs(&format!("{prefix}{head}{block}{tail}{suffix}"))));
+            }
+        }
+    }
+    // Every home fits and the first ends at the frame's top, yet there is room below the last: an unread local.
     let fits = top.zip(sp[0].size().zip(sp[0].align())).is_some_and(|(top, (size, align))| place(top, size, align) == sp[0].offset);
     let room = saved_end(&asm).zip(lowest.offset).filter(|(saved, low)| low.saturating_sub(*saved) >= 4);
     if fits && layout(&sp, top, true, &tail).iter().all(Option::is_none) {
@@ -542,6 +580,15 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unread_pad_array_replaced_by_pads_from_the_frame() {
+        let src = "void f(s32 a0) {\n  s32 pad[0x22];\n  volatile s16 sp7E;\n  sp7E = a0;\n  g(sp7E);\n}\n";
+        let asm = "addiu $sp, $sp, -0xA8\nsw $ra, 0x14($sp)\nsh $zero, 0x7E($sp)\njal g\n";
+        let want = "s32 pad80[10];\n  volatile s16 sp7E;\n  s32 pad18[25];";
+        let out = super::variants(&crate::modules::cs(src), &crate::modules::cs("f"), &[], &crate::modules::cs(asm));
+        assert!(out.iter().any(|(_, c)| c.iter().collect::<String>().contains(want)));
+    }
+
     use super::*;
 
     const FAULT: &str = "\
