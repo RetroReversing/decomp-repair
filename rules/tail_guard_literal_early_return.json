@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "tail_guard_literal_early_return",
+  "description": "A function that ends in m2c's `if (C) { BODY; return X; } return K;` (K a literal, BODY ending in its own `return` at the guard's indentation) written as the guard return the source had: `if (!C) { return K; } { BODY; return X; }` (`!=` and `==` flip, any other test is negated as `!(C)`). The two are the same program, but GCC 2.7.2 lays them out differently: with the work as the `if`'s arm the guard is `beqz` to the shared `return K` with the work's first insn below it; as an early return it is `bnel` over a `j` to the epilogue, the work's first insn in the likely slot (`bnel $a2, $zero, L; addiu $a2, $a2, -1; j end; move $v0, $zero`). Case: an N64 racing game's strncmp (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2, 25 instructions): 880 -> 0 in one step from the plain m2c shape with the loop's counter already the parameter.",
+  "families": [
+    "tail_guard_literal_early_return",
+    "tail_guard_literal_early_return_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<a>[^;{}()=!<>&|?]+?)[ \\t]*!=[ \\t]*(?P<b>[^;{}()=!<>&|?]+?)[ \\t]*\\)[ \\t]*\\{(?P<body>[\\s\\S]+?\\n(?P=lead)[ \\t]+return\\b[^;{}]*;)[ \\t]*\\n(?P=lead)\\}\\s*return[ \\t]+(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;(?=\\s*\\}\\s*\\Z)",
+      "replace": "{lead}if ({a:strip} == {b:strip}) {\n{lead}    return {k};\n{lead}}\n{lead}{{body}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<a>[^;{}()=!<>&|?]+?)[ \\t]*==[ \\t]*(?P<b>[^;{}()=!<>&|?]+?)[ \\t]*\\)[ \\t]*\\{(?P<body>[\\s\\S]+?\\n(?P=lead)[ \\t]+return\\b[^;{}]*;)[ \\t]*\\n(?P=lead)\\}\\s*return[ \\t]+(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;(?=\\s*\\}\\s*\\Z)",
+      "replace": "{lead}if ({a:strip} != {b:strip}) {\n{lead}    return {k};\n{lead}}\n{lead}{{body}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}]+?)\\)[ \\t]*\\{(?P<body>[\\s\\S]+?\\n(?P=lead)[ \\t]+return\\b[^;{}]*;)[ \\t]*\\n(?P=lead)\\}\\s*return[ \\t]+(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;(?=\\s*\\}\\s*\\Z)",
+      "replace": "{lead}if (!({cond:strip})) {\n{lead}    return {k};\n{lead}}\n{lead}{{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "tail_guard_literal_early_return",
+    "each": {
+      "family": "tail_guard_literal_early_return_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
