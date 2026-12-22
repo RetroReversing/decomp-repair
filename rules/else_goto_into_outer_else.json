@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "else_goto_into_outer_else",
+  "description": "An inner else arm that ends by jumping into the outer else arm, m2c's way to write a statement two paths share: `if (A) { ..; if (B) { X } else { Y; goto L; } } else { L: Z; }` as `if (A) { ..; if (B) { X; return; } Y; } Z;`. Taken only where nothing but closing braces and one whole else arm follows, up to the function's end, so leaving X is the `return`. IDO -O1 emits a `b` for every goto, even one to the next instruction; the target falls through. Case: a 382-instruction N64 state handler (IDO 5.3 -O1 -mips1), 100 -> 0 as the last step.",
+  "families": [
+    "else_goto_into_outer_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)\\}(?P<g1>\\s*)else\\s*\\{(?P<y>[^{}:]*;)\\s*goto\\s+(?P<lab>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=lab)\\s*:(?P<z>[^{}:]*;)\\s*\\}(?=[\\s}]*(?:else\\s*\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)?\\})?[\\s}]*(?![\\s\\S]))",
+      "replace": "{l1}  return;\n{l1}}{y}\n{l1}}{z}"
+    }
+  ],
+  "children": {
+    "all": "else_goto_into_outer_else"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "bit_test_first_member",
-  "description": "A bit test of the word a global pointer points at, `(1 << i) & *G`, written as a read of a record's first member, `(1 << i) & ((struct { s32 m0; } *) G)->m0`. The load is the same, but IDO -O1 hands out the temporaries in another order (the `and` takes the shift first), so every register after it changes too. Exchanging the operands, `G[0]` and casts of the pointer change nothing (155 each). G is read as a word. Case: a 329-instruction N64 end-of-game statistics routine (IDO 5.3 -O1 -mips1), the last 155 -> 0.",
+  "description": "A bit test of the word a global pointer points at, `(1 << i) & *G`, written as a read of a record's first member, `(1 << i) & ((struct { s32 m0; } *) G)->m0`. The load is the same, but IDO -O1 hands out the temporaries in another order (the `and` takes the shift first), so every register after it changes too. Exchanging the operands, `G[0]` and casts of the pointer change nothing (155 each). G is read as a word. Case: a 329-instruction N64 end-of-game statistics routine (IDO 5.3 -O1 -mips1), the last 155 -> 0. The shift's count read through the pointer is the same story, `F & (1 << *(s16 *) G)`: as `((struct { s16 m0; } *) G)->m0` IDO loads F before the pointer. m2c keeps that count in a local it then stores and passes on (`t = *(s16 *) G; if (F & (1 << t)) { S = t; r = f(p, t); ... }`): the local goes, the store reads G again and the call reads S. Case: a 382-instruction N64 state handler (IDO 5.3 -O1 -mips1), 465 -> 0 as the last step.",
   "families": [
     "bit_test_first_member",
     "bit_test_first_member_one"
@@ -26,6 +26,25 @@
     {
       "match": "(?P<o>\\(\\s*1[Uu]?\\s*<<\\s*@IDENT@\\s*\\)\\s*&\\s*)(?:\\(\\s*\\*\\s*(?P<g>@IDENT@)\\s*\\)|\\*\\s*(?P<h>@IDENT@)\\b(?!\\s*[\\[(.]|\\s*->|\\+\\+|--))",
       "replace": "{o}((struct { s32 m0; } *) {g}{h})->m0"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\*\\s*(?:\\(\\s*\\(\\s*(?P<ty>s16|u16|s8|u8|s32|u32)\\s*\\*\\s*\\)\\s*(?:(?P<g>@IDENT@)|\\(\\s*\\(\\s*\\(\\s*(?:char|s8|u8)\\s*\\*\\s*\\)\\s*(?P<g2>@IDENT@)\\s*\\)\\s*\\+\\s*0\\s*\\))\\s*\\))\\s*;\\s*if\\s*\\(\\s*(?P<f>@IDENT@)\\s*&\\s*\\(\\s*(?:\\(\\s*0\\s*,\\s*)?1\\s*<<\\s*(?P=t)\\s*\\)?\\s*\\)\\s*\\)\\s*\\{\\s*(?P<s>@IDENT@)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=t)\\s*;\\s*(?P<call>@IDENT@\\s*=\\s*@IDENT@\\s*\\([^;{}()]*,\\s*)(?P=t)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "f",
+              "s"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({f} & (1 << ((struct { {ty} m0; } *) {g}{g2})->m0))\n{lead}{\n{lead}  {s} = *(({ty} *) {g}{g2});\n{lead}  {call}{s});"
+    },
+    {
+      "match": "(?P<f>\\(\\s*@IDENT@)\\s*&\\s*\\(\\s*1\\s*<<\\s*\\*\\s*(?:\\(\\s*\\(\\s*(?P<ty>s16|u16|s8|u8|s32|u32)\\s*\\*\\s*\\)\\s*(?:(?P<g>@IDENT@)|\\(\\s*\\(\\s*\\(\\s*(?:char|s8|u8)\\s*\\*\\s*\\)\\s*(?P<g2>@IDENT@)\\s*\\)\\s*\\+\\s*0\\s*\\))\\s*\\))\\s*\\)\\s*\\)",
+      "replace": "{f} & (1 << ((struct { {ty} m0; } *) {g}{g2})->m0))"
     }
   ],
   "children": {
