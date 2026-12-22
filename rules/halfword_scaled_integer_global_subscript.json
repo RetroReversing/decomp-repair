@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "halfword_scaled_integer_global_subscript",
+  "description": "Halfword reads and stores at a halfword-scaled index added to an integer-typed global, `*(s16 *)((i * 2) + G)` where the target loads `G`'s own value (`lw $r, %lo(G)($r)`: m2c typed a table pointer it cannot name as a word, `extern s32 G;`): the global holds a halfword table's address, read as `((s16 *) G)[i]`. A pointer subscript and m2c's integer sum compile to the same loads but not the same aliasing: after a store through the integer sum the compiler loads `G` again (`lui; lw`) where the target keeps it in a register for the read that follows. Every site in one child. Case: an N64 racing game's sound-effect starter (KMC GCC 2.7.2 -O2, 150 instructions) storing a voice id into its halfword table and reading it back: 1060 -> 855 alone, 755 -> 550 after cursor_head_test_through_cursor.",
+  "families": [
+    "halfword_scaled_integer_global_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "lhu",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<t>s16|u16)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\((?P<i>[^;]*?)[ \\t]*\\*[ \\t]*2[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<g>@IDENT@)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "(({t} *) {g})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "halfword_scaled_integer_global_subscript"
+  }
+}

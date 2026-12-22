@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "narrow_global_wide_local_call_cast",
+  "description": "A global m2c typed `s32` that the target reads with `lh` (`lh $v0, %lo(G)($v0)`), copied into an `s16` local that is then passed to a call where the target extends it (`sll $a1, $s0, 16; sra $a1, $a1, 16` in the call's slot): the global is `s16`, the local a word (it also takes a call's `s32` result) and the narrowing is at the call, `f(.., (s16) v)`, as a prototype with an `s16` parameter would do. Each part alone is worse (the `s16` global alone grows the frame by 8; with the word local but no cast 300); together 200 -> 0. Case: an N64 racing game's sound-effect starter (KMC GCC 2.7.2 -O2, 150 instructions) whose volume is a call's result or a non-zero override.",
+  "families": [
+    "narrow_global_wide_local_call_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<l>[ \\t]*)extern[ \\t]+s32[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{l}extern s16 {g};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s16[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<m1>[\\s\\S]*?)(?P<w>[^\\w])(?P=v)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;(?P<m2>[\\s\\S]*?)(?P<call>@IDENT@[ \\t]*\\([^;]*?,[ \\t]*)(?P=v)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{l}s32 {v};{m1}{w}{v} = {g};{m2}{call}(s16) {v});"
+    }
+  ],
+  "children": {
+    "all": "narrow_global_wide_local_call_cast"
+  }
+}

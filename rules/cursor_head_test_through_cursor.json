@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "cursor_head_test_through_cursor",
+  "description": "A list head tested right after a link cursor is pointed at it, `pp = &G, (G != NULL)` (m2c's comma form) or `pp = &G; if (G != NULL)`, where the target reads the head through the cursor (`lui $s0, %hi(G); addiu $s0, $s0, %lo(G); lw $v0, 0($s0)`): ours loads the global again by its own address. The test reads `*pp`. Case: an N64 racing game's sound-effect starter (KMC GCC 2.7.2 -O2, 150 instructions) walking its active list through a `Node **` cursor: 1060 -> 755.",
+  "families": [
+    "cursor_head_test_through_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<g>@IDENT@)[ \\t]*,[ \\t]*\\([ \\t]*(?P=g)[ \\t]*(?P<op>[!=]=)[ \\t]*NULL[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=r), (?P=r), %lo\\({g}\\)\\nlw \\$\\w+, (?:0x0|0)?\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{p} = &{g}, (*{p} {op} NULL)"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<g>@IDENT@)[ \\t]*;(?P<ws>\\s*)if[ \\t]*\\([ \\t]*(?P=g)[ \\t]*(?P<op>[!=]=)[ \\t]*NULL[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=r), (?P=r), %lo\\({g}\\)\\nlw \\$\\w+, (?:0x0|0)?\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{l}{p} = &{g};{ws}if (*{p} {op} NULL)"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "cursor_head_test_through_cursor",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}

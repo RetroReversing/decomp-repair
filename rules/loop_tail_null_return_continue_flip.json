@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "loop_tail_null_return_continue_flip",
+  "description": "m2c's loop tail `if (p->next == NULL) { return; } continue;` where the target branches back on the non-null test (`bnez $v1, .Lloop` with the step in its slot, then `j` to the epilogue): GCC lays the `return` arm out of line only when the test is written for the `continue`, `if (p->next != NULL) { continue; } return;`. Case: an N64 racing game's sound-effect starter (KMC GCC 2.7.2 -O2, 150 instructions) walking its active list: 550 -> 200.",
+  "families": [
+    "loop_tail_null_return_continue_flip"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<c>[^;{}]*?)[ \\t]*==[ \\t]*NULL[ \\t]*\\)[ \\t]*\\{\\s*return[ \\t]*;\\s*\\}(?P<ws>\\s*)continue[ \\t]*;",
+      "replace": "{l}if ({c} != NULL) {\n{l}    continue;\n{l}}{ws}return;"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<c>[^;{}]*?)[ \\t]*!=[ \\t]*NULL[ \\t]*\\)[ \\t]*\\{\\s*return[ \\t]*;\\s*\\}(?P<ws>\\s*)continue[ \\t]*;",
+      "replace": "{l}if ({c} == NULL) {\n{l}    continue;\n{l}}{ws}return;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "loop_tail_null_return_continue_flip",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
