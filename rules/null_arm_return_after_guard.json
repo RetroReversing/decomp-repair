@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "null_arm_return_after_guard",
+  "description": "A looked-up value returned twice, `v = find(..); if (v == 0) { v = make(..); ...; return v; } return 0;`, written with one return after the guard, `if (v == 0) { ... } return v;`. The other path then returns v itself, not zero, so it is taken only where the target's `bnez` on the tested register moves that same register into $v0 in its delay slot: the program returns what it found. A saved best's `return 0` there is another program that scores close. One N64 named-texture loader (KMC GCC 2.7.2 -O2 -g, 55 instructions): 412 -> 0 after the two result locals were one (pointer_local_reuse).",
+  "families": [
+    "null_arm_return_after_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "bnezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if[ \\t]*\\([ \\t]*(?P<var>@IDENT@)[ \\t]*==[ \\t]*(?:0|NULL)[ \\t]*\\)[ \\t]*\\{)(?P<body>(?:(?!\\breturn\\b)[\\s\\S])*?)\\n[ \\t]*return[ \\t]+(?P=var)[ \\t]*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)return[ \\t]+(?:0|NULL)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^bnezl? (?P<r>\\$\\w+), [^\\n]+\\n(?:move \\$v0, (?P=r)|addu \\$v0, (?P=r), \\$zero|or \\$v0, (?P=r), \\$zero)$"
+        }
+      ],
+      "replace": "{lead}{head}{body}\n{lead}}\n{lead}return {var};"
+    }
+  ],
+  "children": {
+    "all": "null_arm_return_after_guard"
+  }
+}
