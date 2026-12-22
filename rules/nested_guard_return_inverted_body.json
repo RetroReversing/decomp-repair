@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "nested_guard_return_inverted_body",
+  "description": "m2c's nested early return ahead of the rest of the function (`if (A) { if (B) { return K0; } } BODY return K1;`) written as the body under the negated conjunction (`if (!((A) && (B))) { BODY return K1; } return K0;`). With -g the early-return spelling ends in `bc1f; j end; move v0` where the target has one annulled branch to the epilogue (`bc1tl end; move v0, zero`). guard_inversion covers the single unnested `if`. KMC GCC 2.7.2 -O2 -g, a 43-instruction N64 changed-vector check: 320 -> 0.",
+  "families": [
+    "nested_guard_return_inverted_body"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<a>[^;{}]+)\\)\\s*\\{\\s*if[ \\t]*\\((?P<b>[^;{}]+)\\)\\s*\\{\\s*if[ \\t]*\\((?P<c>[^;{}]+)\\)\\s*\\{\\s*return[ \\t]+(?P<k0>-?\\w+);\\s*\\}\\s*\\}\\s*\\}[ \\t]*\\n(?P<body>(?:(?!\\breturn\\b)[\\s\\S])*?)^(?P=i)return[ \\t]+(?P<k1>-?\\w+);(?![\\s}]*[^\\s}])",
+      "replace": "{i}if (!(({a}) && ({b}) && ({c}))) {\n{body}{i}    return {k1};\n{i}}\n{i}return {k0};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<a>[^;{}]+)\\)\\s*\\{\\s*if[ \\t]*\\((?P<b>[^;{}]+)\\)\\s*\\{\\s*return[ \\t]+(?P<k0>-?\\w+);\\s*\\}\\s*\\}[ \\t]*\\n(?P<body>(?:(?!\\breturn\\b)[\\s\\S])*?)^(?P=i)return[ \\t]+(?P<k1>-?\\w+);(?![\\s}]*[^\\s}])",
+      "replace": "{i}if (!(({a}) && ({b}))) {\n{body}{i}    return {k1};\n{i}}\n{i}return {k0};"
+    }
+  ],
+  "children": {
+    "all": "nested_guard_return_inverted_body"
+  }
+}

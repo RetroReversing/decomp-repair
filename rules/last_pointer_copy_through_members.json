@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "last_pointer_copy_through_members",
+  "description": "The last element of a copy made through two local pointers set from members (`src = p->a; dst = p->b; ...; dst[2] = src[2];`) written through the members (`p->b[2] = p->a[2];`). The target copies the earlier elements through the pointer registers and this one from the record's register (`lwc1 $f0, 0x24($s0); ... swc1 $f0, 0x34($s0)`), where the pointer spelling gives `8($v0)` and `8($v1)`. Neither pointer may be reassigned. KMC GCC 2.7.2 -O2 -g, a 43-instruction N64 changed-vector check: 300 -> 0 (and 620 -> 320 on its saved form).",
+  "families": [
+    "last_pointer_copy_through_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?P<s>@IDENT@)[ \\t]*=[ \\t]*(?P<sm>@IDENT@->@IDENT@);(?![\\s\\S]*\\b(?P=s)(?:\\+\\+|--| \\+= | -= | = ))[\\s\\S]*?\\b(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?P<dm>@IDENT@->@IDENT@);(?![\\s\\S]*\\b(?P=d)(?:\\+\\+|--| \\+= | -= | = ))[\\s\\S]*?)\\b(?P=d)\\[(?P<k>\\d+)\\][ \\t]*=[ \\t]*(?P=s)\\[(?P=k)\\];(?![\\s\\S]*\\b(?P=d)\\[\\d+\\][ \\t]*=)",
+      "replace": "{head}{dm}[{k}] = {sm}[{k}];"
+    },
+    {
+      "match": "(?P<head>\\b(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?P<dm>@IDENT@->@IDENT@);(?![\\s\\S]*\\b(?P=d)(?:\\+\\+|--| \\+= | -= | = ))[\\s\\S]*?\\b(?P<s>@IDENT@)[ \\t]*=[ \\t]*(?P<sm>@IDENT@->@IDENT@);(?![\\s\\S]*\\b(?P=s)(?:\\+\\+|--| \\+= | -= | = ))[\\s\\S]*?)\\b(?P=d)\\[(?P<k>\\d+)\\][ \\t]*=[ \\t]*(?P=s)\\[(?P=k)\\];(?![\\s\\S]*\\b(?P=d)\\[\\d+\\][ \\t]*=)",
+      "replace": "{head}{dm}[{k}] = {sm}[{k}];"
+    }
+  ],
+  "children": {
+    "all": "last_pointer_copy_through_members"
+  }
+}
