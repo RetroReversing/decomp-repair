@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_directory_entry_name_scans",
+  "description": "m2c's draft of libultra's controller pak file search: the directory entry read into the frame is three locals (`M2C_UNK sp60; u16 sp54; s32 sp50;`), and its two name compares are goto loops that walk a word pointer (`var_v0 += 1` on an `s32 *`, a step of four where the target steps one byte) up to the address of the next local. Written as the 32-byte directory record they read, with counted `for` loops that set the flag and `break`: `for (i = 0; i < 0x60 - 0x50; i++) { if (sp50.game_name[i] != arg3[i]) { flag = 1; break; } }`, the counts taken from m2c's frame names, and the second compare's two guards as one `&&`. All in one child: the draft itself does not compile (a pointer compared with one to another type). IDO -O2 makes the walks and their end addresses again from the subscripts. Case: a 106-instruction N64 function (ido-5.3 -O2 -mips2 -G 0), no verdict -> 674, then guarded_goto_block_step_for 619, m2c_masked_halfword_parameters_u16 18, disjoint_local_merge 12, allocation_lever 5, memory_equality_operand_swap 0.",
+  "families": [
+    "m2c_directory_entry_name_scans"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_UNK sp[0-9A-F]+;\\n[ \\t]*u16 (?P<h>sp[0-9A-F]+);\\n[ \\t]*s32 (?P<w>sp[0-9A-F]+);\\n(?=[^\\0]*, &(?P=w)\\);\\n[^\\0]* == (?P=h)\\) && \\((?P=w) == [^\\0]*\\bM2C_FIELD\\(@IDENT@, u8 \\*, 0x10\\);[^\\0]*\\bM2C_FIELD\\(@IDENT@, u8 \\*, 0xC\\);)",
+      "replace": "{lead}s32 scan_i;\n{lead}DirEntry {w};\n"
+    },
+    {
+      "match": "^[ \\t]*(?:s32 \\*|u8 \\*|u8 )(?P<v>(?:var|temp)_\\w+);\\n(?=[^\\0]*^[ \\t]*(?:(?P=v) = &sp[0-9A-F]+;|(?P=v) = @IDENT@;\\nloop_\\d+:|(?P=v) = M2C_FIELD\\(@IDENT@, u8 \\*, (?:0x10|0xC)\\);\\n))",
+      "replace": ""
+    },
+    {
+      "match": ", &(?P<w>sp[0-9A-F]+)\\);(?=[^\\0]*\\bM2C_FIELD\\(@IDENT@, u8 \\*, 0x10\\);)",
+      "replace": ", (void *) &{w});"
+    },
+    {
+      "match": " == (?P<h>sp[0-9A-F]+)\\) && \\((?P<w>sp[0-9A-F]+) == ",
+      "replace": " == {w}.company_code) && ({w}.game_code == "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = &sp(?P<b>[0-9A-F]+);\\n[ \\t]*(?P<q>@IDENT@) = (?P<a>@IDENT@);\\n(?P<l>loop_\\d+):\\n[ \\t]*(?P<t>@IDENT@) = M2C_FIELD\\((?P=p), u8 \\*, 0x10\\);\\n[ \\t]*(?P=p) \\+= 1;\\n[ \\t]*if \\((?P=t) != \\*(?P=q)\\) \\{\\n[ \\t]*(?P<f>@IDENT@) = 1;\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=q) \\+= 1;\\n[ \\t]*if \\((?P=p) != &sp(?P<e>[0-9A-F]+)\\) \\{\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n",
+      "replace": "{lead}for (scan_i = 0; scan_i < 0x{e} - 0x{b}; scan_i++) {\n{lead}    if (sp{b}.game_name[scan_i] != {a}[scan_i]) {\n{lead}        {f} = 1;\n{lead}        break;\n{lead}    }\n{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>@IDENT@) != NULL\\) \\{\\n[ \\t]*(?P<p>@IDENT@) = &sp(?P<b>[0-9A-F]+);\\n[ \\t]*if \\((?P<f>@IDENT@) == 0\\) \\{\\n(?P<in>[ \\t]*)(?P<q>@IDENT@) = (?P=a);\\n(?P<l>loop_\\d+):\\n[ \\t]*(?P<t>@IDENT@) = M2C_FIELD\\((?P=p), u8 \\*, 0xC\\);\\n[ \\t]*(?P=p) \\+= 1;\\n[ \\t]*if \\((?P=t) != \\*(?P=q)\\) \\{\\n[ \\t]*(?P=f) = 1;\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=q) \\+= 1;\\n[ \\t]*if \\((?P=p) != &sp(?P<e>[0-9A-F]+)\\) \\{\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n",
+      "replace": "{lead}if (({a} != NULL) && ({f} == 0)) {\n{lead}    for (scan_i = 0; scan_i < 0x{e} - 0x{b}; scan_i++) {\n{lead}        if (sp{b}.ext_name[scan_i] != {a}[scan_i]) {\n{lead}            {f} = 1;\n{lead}            break;\n{lead}        }\n{lead}    }\n{lead}}\n"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bDirEntry\\s*;",
+    "text": "typedef struct {\n    s32 game_code;\n    u16 company_code;\n    u16 start_page;\n    u8 status;\n    s8 reserved;\n    u16 data_sum;\n    u8 ext_name[4];\n    u8 game_name[16];\n} DirEntry;\n"
+  },
+  "children": {
+    "all": "m2c_directory_entry_name_scans"
+  }
+}

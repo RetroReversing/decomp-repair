@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_halfword_parameters_u16",
+  "description": "m2c's word parameter that the target stores to its home and masks with 0xFFFF (`s32 arg1` with `sw $a1, 0x7C($sp)` and `andi $s7, $a1, 0xFFFF`), declared `u16` with the masks of its reads dropped, `(arg1 & 0xFFFF)` as `arg1`. An IDO halfword parameter is exactly that: homed, masked once, kept in a register. The halfword form of m2c_masked_byte_parameters_u8. Case: the company code of libultra's controller pak file search (ido-5.3 -O2 -mips2 -G 0), 619 -> 18 after guarded_goto_block_step_for.",
+  "families": [
+    "m2c_masked_halfword_parameters_u16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 185,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|u32|int)[ \\t]+arg(?P<n>[0-3])\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a{n}, 0x\\w+\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$a{n}, 0xFFFF$"
+        }
+      ],
+      "replace": "u16 arg{n}"
+    },
+    {
+      "match": "\\(arg(?P<n>[0-3]) & 0xFFFF\\)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a{n}, 0x\\w+\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$a{n}, 0xFFFF$"
+        }
+      ],
+      "replace": "arg{n}"
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_halfword_parameters_u16"
+  }
+}
