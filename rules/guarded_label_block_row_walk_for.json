@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "guarded_label_block_row_walk_for",
+  "description": "A walk over records up to a sentinel that a search left as a guarded label block, the guard being the foot's test without the row: `i = 0; if (A, REST) { loop: { BODY i = i + 1; } if (A + i * K, REST) { goto loop; } }`, written as `for (i = 0; A + i * K, REST; i++) { BODY }`. guarded_label_block_count_for is its counted twin; the two are apart because one of these walks may hold such a counted loop and a rule's sites cannot nest. A body with a `break` or `continue` is left alone. Case: a 774-instruction N64 stage loader (ido-5.3 -O1 -mips1): 60 -> 0 as the last step.",
+  "families": [
+    "guarded_label_block_row_walk_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P=lead)if \\([^;{}\\n]*?(?P<rest>,[^;{}\\n]*[!=]=[^;{}\\n]*)\\) \\{\\s*(?P<l>@IDENT@):\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|break)\\b)[\\s\\S])*?\\n)[ \\t]*(?P=i) = (?P=i) \\+ 1;\\s*\\}\\s*if \\((?P<a>[^;{}\\n]*\\b(?P=i) \\* (?:0[xX][0-9A-Fa-f]+|\\d+)\\)?)(?P=rest)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {a}{rest}; {i}++) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_label_block_row_walk_for"
+  }
+}
