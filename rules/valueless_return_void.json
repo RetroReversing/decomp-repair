@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "valueless_return_void",
+  "description": "A function declared with an integer return type (`s32`, `short`, `volatile short`, ...) whose body returns no value anywhere: a draft's or a search's guess that no `return <value>` backs up. Written `void` (a `volatile` goes with it: `volatile void` means no-return to GCC). The type changes the code even so: GCC 2.7.2 keeps a separate return path, and on two 205-instruction N64 sound updaters (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g) the epilogue or a branch delay slot differed by it: 100 -> 0 with this alone. The `-g` profile is needed beside it (under plain -O2 the `void` child scores worse). The body site only proves there is no `return <value>`: it adds a blank line before the body's end.",
+  "families": [
+    "valueless_return_void"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "(?:\\b(?:volatile|const)\\s+)?\\b(?:@INTEGER@)\\b(?!\\s*\\*)[ \\t]*",
+      "replace": "void "
+    },
+    {
+      "match": "(?P<all>(?:^|(?<=\\) ))\\{(?![\\s\\S]*\\breturn\\b\\s*[^\\s;])[\\s\\S]*;)(?P<tail>\\s*)",
+      "replace": "{all}\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "valueless_return_void",
+    "require_all_sites": true
+  }
+}
