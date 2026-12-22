@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "loop_label_tail_into_last_else_arm",
+  "description": "m2c's shared loop tail: both arms of an `if`/`else` end in `if (c) { goto L; }` and a store, and the labelled block sits behind a `continue` at the loop's end (`} else { if (B) { goto L; } S; } continue; L: BODY }`), written inside the last arm that jumps to it: `if (B) { L: BODY } else { S } }`. The same program. GCC 2.7.2 -g then lays the tail right after the second arm's test, where the target has it, with the first arm's `goto` jumping into it. Taken only when the loop is the function's last statement, so dropping the `continue` changes nothing. Case: a 57-instruction N64 list walk (KMC GCC 2.7.2 -O2 -g): 660 -> 0 in one step.",
+  "families": [
+    "loop_label_tail_into_last_else_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "if[ \\t]*\\((?P<c>[^;{}]*)\\)[ \\t]*\\{\\s*goto[ \\t]+(?P<l>@IDENT@)[ \\t]*;\\s*\\}(?P<s>(?:(?!\\bgoto\\b)[^{}])*?)\\}\\s*continue[ \\t]*;\\s*(?P=l)[ \\t]*:\\s*(?P<body>if[ \\t]*\\([^{}]*\\)[ \\t]*\\{[^{}]*\\}\\s*|[^{}:]+;\\s*)(?P<close>\\}\\s*\\}\\s*)(?!\\s*\\S)",
+      "replace": "if ({c}) {\n{l}:\n{body}\n} else {{s}}\n}\n{close}"
+    }
+  ],
+  "children": {
+    "all": "loop_label_tail_into_last_else_arm"
+  }
+}
