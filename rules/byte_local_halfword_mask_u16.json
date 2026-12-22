@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "byte_local_halfword_mask_u16",
+  "description": "m2c types a count read with lbu as `u8 n;` and then writes `w = n & 0xFFFF;` where the target masks it with `andi 0xFFFF`: the local was a `u16` (KMC GCC 2.7.2 folds a u8's 0xFFFF mask to `andi 0xFF`, so no spelling of the mask gives 0xFFFF until the local is a halfword). Retype the local `u16`; the mask stays.",
+  "families": [
+    "byte_local_halfword_mask_u16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u8(?P<sp>[ \\t]+)(?P<v>@IDENT@)\\s*;(?P<mid>[\\s\\S]*?\\b@IDENT@\\s*=\\s*\\(?\\s*(?P=v)\\s*&\\s*0[xX]0*[fF]{4}\\s*\\)?\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0xFFFF$"
+        }
+      ],
+      "replace": "{lead}u16{sp}{v};{mid}"
+    }
+  ],
+  "children": {
+    "all": "byte_local_halfword_mask_u16"
+  }
+}

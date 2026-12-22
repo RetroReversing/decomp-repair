@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "halfword_copy_before_range_test",
+  "description": "m2c's `if (cond) { t = k & 0xFFFF; ...` (t an s32) where the target copies k into another register in the branch's delay slot and masks the copy (`bnez $v0, L; addu $v1, $a0, $zero` then `andi $v0, $v1, 0xFFFF`): the source had a `u16` copy of k assigned before the test, so its set and use lie in different blocks and combine cannot fold it into the andi. Writes `u16 t;` and `t = k;` above the `if`. 1929 -> 1664 on a KMC GCC 2.7.2 collision search (each skip test of a triangle walk).",
+  "families": [
+    "halfword_copy_before_range_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)s32(?P<sp>[ \\t]+)(?P<t>@IDENT@)\\s*;(?P<mid>[\\s\\S]*?\\n)(?P<lead>[ \\t]*)if\\s*\\((?P<cond>(?:(?!\\b(?P=t)\\b)[^\\n{}])*)\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P=t)\\s*=\\s*(?P<k>@IDENT@)\\s*&\\s*0[xX]0*[fF]{4}\\s*;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), \\$\\w+, \\$zero\\nandi \\$\\w+, (?P=r), 0xFFFF$"
+        }
+      ],
+      "replace": "{dl}u16{sp}{t};{mid}{lead}{t} = {k};\n{lead}if ({cond}) {\n"
+    }
+  ],
+  "children": {
+    "all": "halfword_copy_before_range_test"
+  }
+}
