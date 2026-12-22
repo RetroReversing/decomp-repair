@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "row_lookup_flag_store_staged",
+  "description": "m2c's two-level table lookup written inline, `G = *((A * K) + T + B);`, as the row pointer the game named in a block of its own, `{ __typeof__(T[0]) *tab_row = &T[A * K]; G = tab_row[B]; }` (the target builds T's address with `lui; addiu` and adds the row and the column to it, where the inline sum folds T into the load's `%lo`); and when a constant store through another base comes just before it (`F = 1;`, a flag of the same record) and the target stores that constant between the table's `lbu` and the global's `sb`, the byte is read first into a block local and the global stored after the flag: `{ ..; __typeof__(G) tab_val = tab_row[B]; F = 1; G = tab_val; }` (a char store and a table load may alias, so the scheduler keeps their source order). A direct byte table read, `G = *(T + B);`, after a flag store gets the same staging. Case: KMC GCC 2.7.2 -O2, an N64 five-arm colour-index update (214 instructions) from the saved m2c best: row pointer alone 4010 -> 2535, staging alone 3750, both 1915; with counter_slot_pointer's guarded-loop site 1700, and from there the library reaches 0 (exact judge).",
+  "families": [
+    "row_lookup_flag_store_staged",
+    "row_lookup_flag_store_staged_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<lv>[^;={}\\n]+?)[ \\t]*=[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)[ \\t]*;[ \\t]*\\n(?P=i)(?P<g>@IDENT@)[ \\t]*=[ \\t]*\\*\\([ \\t]*\\([ \\t]*(?P<a>[^;{}=\\n]+?)[ \\t]*\\*[ \\t]*(?P<m>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<d>@IDENT@)[ \\t]*\\+[ \\t]*(?P<b>[^;{}=\\n]+?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "(?i)^lui (?P<r>\\$\\w+), %hi\\({d}\\)\\naddiu (?P=r), (?P=r), %lo\\({d}\\)\\naddu [^\\n]*\\naddu [^\\n]*\\nlbu (?P<v>\\$\\w+), 0x0\\(\\$\\w+\\)\\naddiu (?P<c>\\$\\w+), \\$zero, \\S+\\nsb (?P=c), [^\\n]*\\nlui \\$at, %hi\\(\\w+\\)\\nsb (?P=v), %lo\\(\\w+\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{i}{ __typeof__({d}[0]) *tab_row = &{d}[{a:strip} * {m}]; __typeof__({g}) tab_val = tab_row[{b:strip}]; {lv:strip} = {k}; {g} = tab_val; }"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*\\*\\([ \\t]*\\([ \\t]*(?P<a>[^;{}=\\n]+?)[ \\t]*\\*[ \\t]*(?P<m>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<d>@IDENT@)[ \\t]*\\+[ \\t]*(?P<b>[^;{}=\\n]+?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({d}\\)\\naddiu (?P=r), (?P=r), %lo\\({d}\\)$"
+        }
+      ],
+      "replace": "{i}{ __typeof__({d}[0]) *tab_row = &{d}[{a:strip} * {m}]; {g} = tab_row[{b:strip}]; }"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<lv>[^;={}\\n]+?)[ \\t]*=[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)[ \\t]*;[ \\t]*\\n(?P=i)(?P<g>@IDENT@)[ \\t]*=[ \\t]*\\*\\([ \\t]*(?P<d>@IDENT@)[ \\t]*\\+[ \\t]*(?P<b>[^;{}=\\n]+?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "(?i)^lui (?P<r>\\$\\w+), %hi\\({d}\\)\\naddu (?P=r), (?P=r), \\$\\w+\\nlbu (?P<v>\\$\\w+), %lo\\({d}\\)\\((?P=r)\\)\\naddiu (?P<c>\\$\\w+), \\$zero, \\S+\\nsb (?P=c), [^\\n]*\\nlui \\$at, %hi\\(\\w+\\)\\nsb (?P=v), %lo\\(\\w+\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{i}{ __typeof__({g}) tab_val = *({d} + {b:strip}); {lv:strip} = {k}; {g} = tab_val; }"
+    }
+  ],
+  "children": {
+    "all": "row_lookup_flag_store_staged",
+    "each": {
+      "family": "row_lookup_flag_store_staged_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

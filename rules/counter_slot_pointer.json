@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "counter_slot_pointer",
-  "description": "A record pointer stepped beside a loop counter that starts at 0 (m2c's `k = 0; p = BASE; do { BODY k += 1; p += K; } while (k < N);`, or `for (k = 0, p = BASE; k < N; k++, p++)`), written as the slot pointer the game set from the counter at the top of each pass: `p = BASE + k * K;` (`p = BASE + k;`), the step dropped. The two are the same program while BODY does not assign p. GCC 2.7.2's loop.c treats a stepped pointer as a biv and gives a field address it reads and writes (`&p->flag`) a reduced giv of its own, one more saved register and a larger frame; set from the counter, the slot is a giv of the counter that keeps one register, the fields read at their offsets. Case: a 43-instruction N64 actor-slot clear over a `T[4]` table of 0x20-byte records (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): typed `for (i = 0, s = T; i < 4; i++, s++)` 1339 -> 0 by this alone; on m2c's untyped draft 1444 -> 170, then join_initializer_sink 0.",
+  "description": "A record pointer stepped beside a loop counter that starts at 0 (m2c's `k = 0; p = BASE; do { BODY k += 1; p += K; } while (k < N);`, or `for (k = 0, p = BASE; k < N; k++, p++)`), written as the slot pointer the game set from the counter at the top of each pass: `p = BASE + k * K;` (`p = BASE + k;`), the step dropped. The two are the same program while BODY does not assign p. GCC 2.7.2's loop.c treats a stepped pointer as a biv and gives a field address it reads and writes (`&p->flag`) a reduced giv of its own, one more saved register and a larger frame; set from the counter, the slot is a giv of the counter that keeps one register, the fields read at their offsets. Case: a 43-instruction N64 actor-slot clear over a `T[4]` table of 0x20-byte records (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): typed `for (i = 0, s = T; i < 4; i++, s++)` 1339 -> 0 by this alone; on m2c's untyped draft 1444 -> 170, then join_initializer_sink 0. Also m2c's loop whose counter is cleared above a guard (`k = 0; if (c) { p = BASE; do { BODY p += K; k += 1; REST } while (k < N); }`, either step maybe in a `do { } while (0)` fence), when REST does not name p: the slot set at the top of the pass and the counter's step moved to the end. Case: an address-taken copy of the slot (`sp = p; ...; markSaveRange(&sp, 0x18);`) in an N64 colour-index update (KMC GCC 2.7.2 -O2): 1915 -> 1700 with row_lookup_flag_store_staged's child, and from there the library reaches 0.",
   "families": [
     "counter_slot_pointer",
     "counter_slot_pointer_one"
@@ -74,6 +74,18 @@
     {
       "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<base>[^;\\n=]+?);[ \\t]*\\n(?P=lead)for \\((?P<k>@IDENT@) = 0; (?P=k) (?P<cmp><|<=|!=) (?P<n>[^;\\n]+?); (?P=k)(?:\\+\\+| \\+= 1), (?P=p) \\+= (?P<step>0x[0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n(?P<blead>[ \\t]*)",
       "replace": "{lead}for ({k} = 0; {k} {cmp} {n}; {k}++) {\n{blead}{p} = {base} + {k} * {step};\n{blead}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead0>[ \\t]*)(?P<kinit>(?:do \\{ |\\{ )?(?P<k>@IDENT@) = 0;(?: \\} while \\(0\\);| \\})?)[ \\t]*\\n(?P<guard>(?P=lead0)if \\([^;{}\\n]+\\) \\{)[ \\t]*\\n(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<base>[^;\\n=]+?);[ \\t]*\\n(?P=lead)do \\{[ \\t]*\\n(?P<blead>[ \\t]*)(?P<body>[^{}]*?)^[ \\t]*(?:do \\{ |\\{ )?(?P=p) \\+= (?P<step>0x[0-9A-Fa-f]+|\\d+);(?: \\} while \\(0\\);| \\})?[ \\t]*\\n(?P<klead>[ \\t]*)(?P<kinc>(?:do \\{ |\\{ )?(?P=k)(?:\\+\\+| \\+= 1);(?: \\} while \\(0\\);| \\})?)[ \\t]*\\n(?P<rest>(?:(?!\\b(?P=p)\\b)[^{}])*?)^(?P=lead)\\} while \\((?P=k) (?P<cmp><|<=|!=) (?P<n>[^;\\n]+?)\\);",
+      "replace": "{lead0}{kinit}\n{guard}\n{lead}do {\n{blead}{p} = {base} + {k} * {step};\n{blead}{body}{rest}{klead}{kinc}\n{lead}} while ({k} {cmp} {n});",
       "where": [
         {
           "declared_type": {
