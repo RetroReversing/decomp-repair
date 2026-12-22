@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "uninit_register_local_param_chain",
+  "description": "m2c's uninitialised narrow local named for an argument register (`s16 var_a1;` first read as `var_a1 = f(var_a1); if (var_a1 != -1) { .. var_a1 .. }`, a node-chain walk) is the word parameter of that register itself: `arg1 = (s16) f((s16) arg1);` with the declaration dropped. KMC GCC 2.7.2 then keeps the walk in $a1 with the target's sll/sra pair before the call (125 -> 0 on a 59-instruction chain walk).",
+  "families": [
+    "uninit_register_local_param_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>s16|s8)[ \\t]+var_a(?P<n>[0-3])[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\bvar_a(?P=n)\\b)[\\s\\S])*?)\\bvar_a(?P=n)(?P<s1>\\s*=\\s*)(?P<f>@IDENT@)(?P<s2>\\s*\\(\\s*)var_a(?P=n)(?P<s3>\\s*\\)\\s*;\\s*if\\s*\\(\\s*)var_a(?P=n)(?P<s4>\\s*!=\\s*-?(?:0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{(?:(?!\\bvar_a(?P=n)\\b)[\\s\\S])*?)\\bvar_a(?P=n)\\b(?![\\s\\S]*\\bvar_a(?P=n)\\b)",
+      "replace": "{mid}arg{n}{s1}({t}) {f}{s2}({t}) arg{n}{s3}arg{n}{s4}arg{n}"
+    }
+  ],
+  "children": {
+    "all": "uninit_register_local_param_chain"
+  }
+}
