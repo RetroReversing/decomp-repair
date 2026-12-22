@@ -95,7 +95,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         out.extend(found.iter().map(|e| (cs(FAMILY), edit(source, e))));
     }
     // `&func_X + K + C`
-    let sum = r"&\s*func_([0-9A-F]{8})\s*\+\s*(0x[0-9A-Fa-f]+|\d+)\s*\+\s*(0x[0-9A-Fa-f]+|\d+)";
+    let sum = r"(?&)\s*func_([0-9A-F]{8})\s*\+\s*(0x[0-9A-Fa-f]+|\d+)\s*\+\s*(0x[0-9A-Fa-f]+|\d+)";
     let sums = all(clean, sum, body.0, body.1);
     if !sums.is_empty() {
         let mut declarations: Vec<String> = vec![];
