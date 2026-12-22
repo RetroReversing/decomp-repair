@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "callback_table_shared_index_split",
-  "description": "Two callback tables read one after the other by the same scaled index, as m2c drafts IDO -O2's partly redundant index: `i = X; f = *(T + i); j = i; if (f != NULL) { f(a); j = X; } g = *(U + j);`, written as `f = *(T + (X)); if (f != NULL) { f(a); } g = *(U + (X));`. IDO makes the copy and the second computation after the call itself, so i and j were never locals. It pays with callback_table_local_inlined, which then takes the two function pointer locals. Case: newtetris/func_800AA14C, 164 instructions, m2c's draft (IDO 5.3 -O2 -mips2 -G 0): the two together 1243 -> 1228 while the record passed to the reader is still separate locals,; what is left then is that record and the locals' frame order.",
+  "description": "Two callback tables read one after the other by the same scaled index, as m2c drafts IDO -O2's partly redundant index: `i = X; f = *(T + i); j = i; if (f != NULL) { f(a); j = X; } g = *(U + j);`, written as `f = *(T + (X)); if (f != NULL) { f(a); } g = *(U + (X));`. IDO makes the copy and the second computation after the call itself, so i and j were never locals. It pays with callback_table_local_inlined, which then takes the two function pointer locals. Case: newtetris/func_800AA14C, 164 instructions, m2c's draft (IDO 5.3 -O2 -mips2 -G 0): the two together 1243 -> 1228 while the record passed to the reader is still separate locals; what is left then is that record and the locals' frame order.",
   "families": [
     "callback_table_shared_index_split"
   ],
