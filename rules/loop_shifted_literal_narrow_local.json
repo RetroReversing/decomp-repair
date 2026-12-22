@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "loop_shifted_literal_narrow_local",
+  "description": "m2c's `0xA00000 >> 0x10` written into a loop's call argument, from a target that loads `lui $sN, 0xA0` in the loop's preheader and passes `sra $aN, $sN, 16` in the body: a narrow local set to the literal just before the loop (`{ s16 loop_k = 0xA0; for (..) { f(.., loop_k); } }`). The original passed an `s16` local (a centre x) through a call that sign-extends it; set outside the loop body, cse cannot fold the extension, loop.c hoists `loop_k << 16` to the preheader and cse2 folds the literal into it, leaving the `sra` in the loop. The literal itself (or the shift m2c writes) folds to `li 0xA0`, and one local set at the function's top keeps the literal in a saved register across the function. Case: a KMC GCC 2.7.2 (-O2) N64 menu drawer, 307 instructions, four text-list loops: 1738 -> 0 with the loops already pre-tested (guarded_offset_do_while_while), exact judge.",
+  "families": [
+    "loop_shifted_literal_narrow_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<head>(?:for|while)[ \\t]*\\([^{\\n]*\\)[ \\t]*\\{)(?P<b1>[^{}]*?)(?<![\\w.])0[xX](?P<hi>[0-9A-Fa-f]{1,4})0000[ \\t]*>>[ \\t]*(?:0[xX]10|16)(?![\\w.])(?P<b2>[^{}]*?^(?P=ind)\\})",
+      "replace": "{ind}{\n{ind}    s16 loop_k = 0x{hi};\n\n{ind}{head}{b1}loop_k{b2}\n{ind}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<head>do[ \\t]*\\{)(?P<b1>[^{}]*?)(?<![\\w.])0[xX](?P<hi>[0-9A-Fa-f]{1,4})0000[ \\t]*>>[ \\t]*(?:0[xX]10|16)(?![\\w.])(?P<b2>[^{}]*?\\}[ \\t]*while[ \\t]*\\([^;{}\\n]*\\)[ \\t]*;)",
+      "replace": "{ind}{\n{ind}    s16 loop_k = 0x{hi};\n\n{ind}{head}{b1}loop_k{b2}\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "loop_shifted_literal_narrow_local"
+  }
+}
