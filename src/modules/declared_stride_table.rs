@@ -383,6 +383,17 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
         result.insert(0, (cs(FAMILY), text));
     }
+    // A byte offset stepped beside the counter reads the same table a second way, and the rows alone leave it: the
+    // offset becomes `i * K` first (uphill alone, 781 -> 1076) and the declaration takes it from there (-> 14).
+    for (_, companion) in super::counter_companion_repairs::variants(source, name).unwrap_or_default().into_iter().take(2) {
+        let Some(part) = view(&companion, name) else { continue };
+        let body = (part.opening + 1, part.end.saturating_sub(1));
+        for table in tables(&part.clean).iter().take(4) {
+            for child in rewrite(&companion, &part.clean, body, table).into_iter().take(1) {
+                result.insert(0, (cs(FAMILY), child));
+            }
+        }
+    }
     result.truncate(8);
     result
 }
