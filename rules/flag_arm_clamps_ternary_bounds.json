@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "flag_arm_clamps_ternary_bounds",
+  "description": "An if/else on a flag whose two arms clamp one integer the same way with different bounds (`if (f == 0) { if (v < 21) { v += 21; } if (v >= 42) { v -= 21; } } else { if (v < 0) { v += 21; } if (v >= 21) { v -= 21; } }`), written as one clamp per bound with the bound chosen by the flag: `if (v < ((f == 0) ? 21 : 0)) { v += 21; } if (v >= ((f == 0) ? 42 : 21)) { v -= 21; }`. GCC 2.7.2 then tests the flag once per clamp (`bnez $t0` before the low clamp, `beqz $t0` before the high one, each arm a `bnel`/`beql` with the update in its slot), where the if/else tests it once and lays both clamps out per arm. ternary_orientation_flip offers the other orientation of each `?:`. Taken only when the flag is not the clamped variable and each arm's update only assigns that variable. Case: cal-speed/func_800A6030, a 78-instruction N64 wrap-around table search (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 1270 -> 1040 alone; with the table typed `s32 D[2][21]` and its row pointer inlined 410, and the high clamp's `?:` flipped 0.",
+  "families": [
+    "flag_arm_clamps_ternary_bounds"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<c>!?\\s*(?P<cv>@IDENT@)(?:\\s*[!=]=\\s*\\w+)?)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P<v>@IDENT@)\\s*(?P<op1><=|>=|<|>)\\s*(?P<a1>[\\w.]+|-\\s*\\w+)\\s*\\)\\s*\\{\\s*(?P<s1>(?P=v)\\s*(?:[-+]?=)\\s*[^;{}=]+;)\\s*\\}\\s*if\\s*\\(\\s*(?P=v)\\s*(?P<op2><=|>=|<|>)\\s*(?P<a2>[\\w.]+|-\\s*\\w+)\\s*\\)\\s*\\{\\s*(?P<s2>(?P=v)\\s*(?:[-+]?=)\\s*[^;{}=]+;)\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*(?P=op1)\\s*(?P<b1>[\\w.]+|-\\s*\\w+)\\s*\\)\\s*\\{\\s*(?P=s1)\\s*\\}\\s*if\\s*\\(\\s*(?P=v)\\s*(?P=op2)\\s*(?P<b2>[\\w.]+|-\\s*\\w+)\\s*\\)\\s*\\{\\s*(?P=s2)\\s*\\}\\s*\\}(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "cv",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({v} {op1} (({c:strip}) ? {a1} : {b1})) {\n{lead}    {s1}\n{lead}}\n{lead}if ({v} {op2} (({c:strip}) ? {a2} : {b2})) {\n{lead}    {s2}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<c>!?\\s*(?P<cv>@IDENT@)(?:\\s*[!=]=\\s*\\w+)?)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P<v>@IDENT@)\\s*(?P<op1><=|>=|<|>)\\s*(?P<a1>[\\w.]+|-\\s*\\w+)\\s*\\)\\s*\\{\\s*(?P<s1>(?P=v)\\s*(?:[-+]?=)\\s*[^;{}=]+;)\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*(?P=op1)\\s*(?P<b1>[\\w.]+|-\\s*\\w+)\\s*\\)\\s*\\{\\s*(?P=s1)\\s*\\}\\s*\\}(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "cv",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({v} {op1} (({c:strip}) ? {a1} : {b1})) {\n{lead}    {s1}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "flag_arm_clamps_ternary_bounds"
+  }
+}
