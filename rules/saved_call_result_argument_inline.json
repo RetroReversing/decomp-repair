@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "saved_call_result_argument_inline",
-  "description": "A call's result that m2c names after the saved register it waits in (`s0 = now(); log(a, b, s0);`), written in the argument list of the next statement's call although the local is used again elsewhere (`paired_call_argument_inline` needs a local with one use). IDO -O1 keeps a call argument that is itself a call in $s0..$s2 without any declared local, so the `register` locals are not in the source; declared, their homes move the frame and their moves are scheduled on other lines. A discarded call before two such results is a third argument call: `f(x); v = f(x); w = g(); log(a, b, v, w, c, w);` is `log(a, b, f(x), f(x), c, g());`. The leftover declarations go with ido_sp_frame_gaps. Case: a 246-instruction N64 file loader (ido-5.3 -O1 -mips1), 436 -> 205 with the pads, 0 with relational_operand_mirror.",
+  "description": "A call's result that m2c names after the saved register it waits in (`s0 = now(); log(a, b, s0);`), written in the argument list of the next statement's call although the local is used again elsewhere (`paired_call_argument_inline` needs a local with one use). IDO -O1 keeps a call argument that is itself a call in $s0..$s2 without any declared local, so the `register` locals are not in the source; declared, their homes move the frame and their moves are scheduled on other lines. A discarded call before two such results is a third argument call: `f(x); v = f(x); w = g(); log(a, b, v, w, c, w);` is `log(a, b, f(x), f(x), c, g());`. The leftover declarations go with ido_sp_frame_gaps. Case: a 246-instruction N64 file loader (ido-5.3 -O1 -mips1), 436 -> 205 with the pads, 0 with relational_operand_mirror. The inlined result may be scaled by a constant (`g(p, v * 0x78)`). Two more values IDO -O1 keeps in $s0/$s1 with no declared local go in the same child, since each alone scores worse: a call's result divided by a divisor picked in an `if`/`else` (`t = f(); if (c) { v = 7; } else { v = 9; } x = t % v;` is `x = f() % (c ? 7 : 9);`), and the test of a counter before its step (`v = (G == 0); G -= 1; if (v != 0)` is `if (G-- == 0)`). Case: a 266-instruction N64 player-join routine (ido-5.3 -O1 -mips1), 357 -> 220 with all of them, then 0 with unread_register_local_drop.",
   "families": [
     "saved_call_result_argument_inline",
     "saved_call_result_argument_inline_one"
@@ -30,8 +30,16 @@
       "replace": "{open}{lead}{head}{first}, {first},{mid}{second}{tail}"
     },
     {
-      "match": "(?P<open>[;{}]\\s*\\n)(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\([^;{}\\n]*\\));[ \\t]*\\n[ \\t]*(?P<head>(?:@IDENT@\\s*=\\s*(?:\\([^()]*\\)\\s*)?)?@IDENT@\\((?:[^;{}\\n]*?,)?\\s*)(?P=v)(?P<tail>\\s*(?:,(?:(?!\\b(?P=v)\\b)[^;{}\\n])*)?\\))(?=\\s*;(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v)\\s*=(?!=)|\\Z))",
+      "match": "(?P<open>[;{}]\\s*\\n)(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\([^;{}\\n]*\\));[ \\t]*\\n[ \\t]*(?P<head>(?:@IDENT@\\s*=\\s*(?:\\([^()]*\\)\\s*)?)?@IDENT@\\((?:[^;{}\\n]*?,)?\\s*)(?P=v)(?P<tail>(?:\\s*\\*\\s*(?:0[xX][0-9A-Fa-f]+|\\d+))?\\s*(?:,(?:(?!\\b(?P=v)\\b)[^;{}\\n])*)?\\))(?=\\s*;(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v)\\s*=(?!=)|\\Z))",
       "replace": "{open}{lead}{head}{call}{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\([^;{}\\n]*\\));[ \\t]*\\n[ \\t]*if\\s*\\((?P<c>(?:[^;{}=\\n]|[!=<>]=)+)\\)\\s*\\{\\s*(?P<v>(?!(?P=t)\\b)@IDENT@)\\s*=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}\\s*(?P<d>[A-Za-z_][\\w.>\\-]*)\\s*=\\s*(?P<k>\\(\\s*@IDENT@\\s*\\)\\s*)?\\(\\s*(?P=t)\\s*(?P<op>[%/])\\s*(?P=v)\\s*\\)\\s*;(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v)\\s*=(?!=)|\\Z))(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t)\\s*=(?!=)|\\Z))",
+      "replace": "{lead}{d} = {k}({call} {op} (({c:strip}) ? {a} : {b}));"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\(?\\s*(?P<g>@IDENT@)\\s*==\\s*0\\s*\\)?\\s*;[ \\t]*\\n[ \\t]*(?P=g)\\s*(?:-=\\s*1|=\\s*(?P=g)\\s*-\\s*1|--)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*(?:!=\\s*0\\s*)?\\)(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v)\\s*=(?!=)|\\Z))",
+      "replace": "{lead}if ({g}-- == 0)"
     }
   ],
   "children": {
