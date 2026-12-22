@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "word_pair_u64_argument",
-  "description": "Two adjacent words of one pointer passed as two call arguments, `f(x, p[0], p[1])`, where the target loads them into an aligned argument pair (`lw $a2, 0x0($v0)` ... `lw $a3, 0x4($v0)`): the callee takes one 64-bit argument, and m2c split it into the words it saw. Written as one `*(u64 *)p` the halves go to the even/odd pair (MIPS o32 aligns a 64-bit argument), with or without a prototype. An N64 scheduler's RDP start (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -O2), calling a matched `osDpSetNextBuffer(void *, u64)`: 10 -> 0, where every other family left it at 10.",
+  "description": "Two adjacent words of one pointer passed as two call arguments, `f(x, p[0], p[1])`, where the target loads them into an aligned argument pair (`lw $a2, 0x0($v0)` ... `lw $a3, 0x4($v0)`): the callee takes one 64-bit argument, and m2c split it into the words it saw. Written as one `*(u64 *)p` the halves go to the even/odd pair (MIPS o32 aligns a 64-bit argument), with or without a prototype. An N64 scheduler's RDP start (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -O2), calling a matched `osDpSetNextBuffer(void *, u64)`: 10 -> 0, where every other family left it at 10. Also two adjacent word globals passed with two zeros, `f(HI, LO, 0, 0)`, where the target loads them into $a0/$a1: two 64-bit arguments, written `((s32 (*)()) f)(*(u64 *) &HI, (u64) 0)` so that a split prototype still compiles (an N64 arcade racer, two libgcc 64-bit compares, KMC GCC 2.7.2 -g: 1000 -> 0).",
   "families": [
     "word_pair_u64_argument",
     "word_pair_u64_argument_one"
@@ -44,6 +44,15 @@
         }
       ],
       "replace": "{sep}*(u64 *)&{p}->unk0{end}"
+    },
+    {
+      "match": "(?P<lead>[;{}][ \\t\\n]*)(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*,[ \\t]*(?P<b>@IDENT@)[ \\t]*,[ \\t]*0[ \\t]*,[ \\t]*0[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a0, %lo\\((?P<g>\\w+)\\)\\(\\$a0\\)\\n(?:[^\\n]*\\n)?lw \\$a1, %lo\\(\\w+\\)\\(\\$a1\\)$"
+        }
+      ],
+      "replace": "{lead}((s32 (*)()) {f})(*(u64 *) &{a}, (u64) 0)"
     }
   ],
   "children": {
