@@ -602,6 +602,12 @@ pub struct Types {
     pub table: HashMap<String, Option<Ty>>,
     pub typedefs: HashMap<String, Ty>,
     pub members: HashMap<String, Option<Ty>>,
+    /// Each named struct's own fields, and the struct a field or variable is declared with: a member whose name two
+    /// structs give different types (`s16 w` and `u16 w`) is still typed through its base.
+    fields: HashMap<String, HashMap<String, Option<Ty>>>,
+    field_structs: HashMap<String, HashMap<String, String>>,
+    struct_names: BTreeSet<String>,
+    var_structs: HashMap<String, String>,
     pub ok: bool,
     pub body_start: usize,
     pub body_end: usize,
@@ -630,6 +636,10 @@ impl Types {
             table: HashMap::new(),
             typedefs: HashMap::new(),
             members: HashMap::new(),
+            fields: HashMap::new(),
+            field_structs: HashMap::new(),
+            struct_names: BTreeSet::new(),
+            var_structs: HashMap::new(),
             ok: false,
             body_start: 0,
             body_end: 0,
@@ -726,6 +736,53 @@ impl Types {
             for member in inner.split(|&c| c == ';') {
                 self.declare(&st(member), true, false);
             }
+            // the tag, and the name a `typedef` gives after the closing brace
+            let tag = words_of(&st(&text[m[0].unwrap()..mend - 1])).into_iter().skip(1);
+            let after = st(&text[(i + 1).min(text.len())..text.len().min(i + 200)]);
+            let alias = words_of(after.split(';').next().unwrap_or("")).into_iter().take(1);
+            let names: Vec<String> = tag.chain(alias).filter(|w| full_ident(w)).collect();
+            if names.is_empty() {
+                continue;
+            }
+            self.struct_names.extend(names.iter().cloned());
+            let every = std::mem::take(&mut self.members);
+            let mut structs = HashMap::new();
+            for member in inner.split(|&c| c == ';') {
+                let piece = st(member);
+                self.declare(&piece, true, false);
+                if let Some((of, name)) = self.struct_declaration(&piece) {
+                    structs.insert(name, of);
+                }
+            }
+            let own = std::mem::replace(&mut self.members, every);
+            for name in names {
+                self.fields.insert(name.clone(), own.clone());
+                self.field_structs.insert(name, structs.clone());
+            }
+        }
+    }
+
+    /// `(struct, name)` for a declaration of one variable or field of a known struct, a pointer to it or an array of it.
+    fn struct_declaration(&self, piece: &str) -> Option<(String, String)> {
+        let head = piece.split(['=', '[']).next().unwrap_or("");
+        let words: Vec<String> = ident_words(head).into_iter().filter(|w| w != "*" && w != "struct" && !QUALIFIERS.contains(&w.as_str())).collect();
+        match words.as_slice() {
+            [of, name] if self.struct_names.contains(of) => Some((of.clone(), name.clone())),
+            _ => None,
+        }
+    }
+
+    /// The struct the value of `node` is (or points to), as far as the declarations say.
+    fn struct_of(&self, node: &Node) -> Option<String> {
+        match node.kind.as_str() {
+            "id" => self.var_structs.get(&node.op).cloned(),
+            "paren" | "index" => self.struct_of(&node.kids[0]),
+            "unary" if node.op == "*" || node.op == "&" => self.struct_of(&node.kids[0]),
+            "member" => match &node.info {
+                Some(Info::Name(n)) => self.field_structs.get(&self.struct_of(&node.kids[0])?)?.get(n).cloned(),
+                _ => None,
+            },
+            _ => None,
         }
     }
 
@@ -815,6 +872,11 @@ impl Types {
         let words = ident_words(first);
         if words.len() < 2 || words.last().unwrap() == "*" {
             return;
+        }
+        if !members {
+            if let Some((of, name)) = self.struct_declaration(&piece) {
+                self.var_structs.insert(name, of);
+            }
         }
         let mut name_ = words.last().unwrap().clone();
         let mut stars = 0usize;
@@ -931,7 +993,10 @@ impl Types {
                 _ => None,
             },
             "member" => match &node.info {
-                Some(Info::Name(n)) => self.members.get(n).cloned().flatten(),
+                Some(Info::Name(n)) => match self.members.get(n) {
+                    Some(Some(t)) => Some(t.clone()),
+                    _ => self.struct_of(&node.kids[0]).and_then(|s| self.fields.get(&s)?.get(n).cloned().flatten()),
+                },
                 _ => None,
             },
             "index" => {
@@ -1569,5 +1634,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 impl Types {
     fn exact_regrouping_wire(&self, op: &str, operands: &[&Node]) -> Option<String> {
         exact_regrouping(self, op, operands).ok().map(super::fmt::b)
+    }
+}
+
+#[cfg(test)]
+mod member_type_tests {
+    use super::*;
+
+    /// Two structs give `w` different types; a member is typed through its base's own struct.
+    #[test]
+    fn a_member_named_in_two_structs_is_typed_through_its_base() {
+        let src = "typedef struct {\n    s16 w;\n} A;\ntypedef struct {\n    u16 w;\n    A *a;\n} B;\nvoid f(B *b) {\n    A *a;\n    s32 x;\n    x += a->w - b->w + b->a->w;\n}\n";
+        let types = Types::new(&cs(src), &cs("f"), &[]);
+        let spelled = |text: &str| {
+            let node = parse(&cs(text), 0, text.len(), &BTreeSet::new()).unwrap().unwrap();
+            types.of(&node).unwrap().map(|t| t.spelling)
+        };
+        assert_eq!(spelled("a->w").as_deref(), Some("s16"));
+        assert_eq!(spelled("b->w").as_deref(), Some("u16"));
+        assert_eq!(spelled("b->a->w").as_deref(), Some("s16"));
     }
 }

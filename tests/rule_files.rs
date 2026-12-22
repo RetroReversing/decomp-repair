@@ -810,3 +810,13 @@ fn declared_type_byte_array_reads_the_files_externs() {
     let source = "extern u8 D[];\nextern s32 *E;\nvoid f(void) {\n    M2C_FIELD(D, u8 *, 2) = M2C_FIELD(E, u8 *, 2);\n}\n";
     assert_eq!(rule.apply(source, "f", "", "")[0].1, source.replace("M2C_FIELD(D, u8 *, 2)", "D[2]"));
 }
+
+#[test]
+fn a_required_site_holds_back_the_other_sites() {
+    let rule = shipped("narrow_return_unextended_void");
+    let asm = "jal g\nnop\nlw $ra, 0x10($sp)\njr $ra\n";
+    // the return type is not a narrow one, so the `return g();` keeps its value
+    assert!(rule.apply("f32 f(void) {\n    return g();\n}\n", "f", asm, "").is_empty());
+    let narrow = rule.apply("u16 f(void) {\n    return g();\n}\n", "f", asm, "");
+    assert!(narrow.iter().any(|(_, c)| c.contains("void f(void)") && c.contains("g();\n    return;")), "{narrow:?}");
+}

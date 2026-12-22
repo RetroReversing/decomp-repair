@@ -146,6 +146,10 @@ pub fn problems_checked(rule: &Json) -> Option<Vec<String>> {
         Some(p) => out.extend(prepend_problems(p)),
     }
     out.extend(children_problems(rule.get("children"), &families));
+    let has_required = rule.get("sites").and_then(Json::as_array).is_some_and(|s| s.iter().any(|s| s.get("required") == Some(&Json::Bool(true))));
+    if has_required && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
+        out.push("a rule with a \"required\" site has no \"children.each\": one other site alone would go without it".into());
+    }
     let has_rows = rule.get("sites").and_then(Json::as_array).is_some_and(|s| s.iter().any(|s| s.get("row_table").is_some()));
     if has_rows && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
         out.push("a \"row_table\" rule has no \"children.each\": one read alone would not fit the retyped table".into());
@@ -211,7 +215,7 @@ inline functions of the file that it calls)";
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -248,6 +252,9 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         .filter(|name| !compiled.names.contains_key(name))
         .map(|name| format!("\"replace\" names {{{name}}}, which \"match\" has no group for"))
         .collect();
+    if site.get("required").is_some_and(|v| !matches!(v, Json::Bool(_))) {
+        out.push("\"required\" is true or false".into());
+    }
     if let Some(drop) = site.get("drop_unused") {
         let groups = drop.as_array().filter(|g| !g.is_empty() && g.iter().all(|g| group_known(g, &compiled)));
         if groups.is_none() {
@@ -571,6 +578,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 RowTable { table: name("table").unwrap_or_default(), row: name("row").unwrap_or_default(), element: name("element") }
             }),
             drop_unused: texts(site.get("drop_unused").unwrap_or(&Json::Null)),
+            required: matches!(site.get("required"), Some(Json::Bool(true))),
         })
         .collect();
     let gate: Vec<Vec<AsmItem>> = rule
