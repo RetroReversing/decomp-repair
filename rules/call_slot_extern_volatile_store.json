@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "call_slot_extern_volatile_store",
+  "description": "A scalar extern whose store the target puts in a call's delay slot with its `lui` above the `jal` (`lui $at, %hi(G); jal f; swc1 $fv0, %lo(G)($at)`): GCC 2.x reorg's backward scan stops at a volatile store (resource_conflicts_p), so the call's last argument insn stays above it and gas fills the slot with the store's second word; a plain store lets reorg put the argument insn (`addiu $a0, $zero, 1` or `move $a0, $v0`) in the slot instead. So the game declared the global `volatile`, and a store m2c wrote after the call (`f(m); G = H;`) came before it (`G = H; f(m);`). The scalar sibling of call_slot_volatile_offset_store. The move alone is worse (240 -> 360) and the declaration alone changes nothing for a store after the call; both in one child. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 240 -> 0 on a 28-instruction N64 frame-timing setter (`mask = osSetIntMask(1); gTimeCopy = gGameTime; osSetIntMask(mask);`, after field_store_readback_volatile_member).",
+  "families": [
+    "call_slot_extern_volatile_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?!volatile\\b|const\\b|struct\\b|union\\b|enum\\b)(?P<type>(?:unsigned[ \\t]+|signed[ \\t]+)?@IDENT@)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\({g}\\)\\njal \\w+\\ns(?:b|h|w|wc1|dc1|d) \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\((?P<args>[^;{}\\n]*)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<v>[^;{}()\\n]+?)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\({g}\\)\\njal {f}\\ns(?:b|h|w|wc1|dc1|d) \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}{g} = {v};\n{lead}{f}({args});"
+    }
+  ],
+  "children": {
+    "all": "call_slot_extern_volatile_store"
+  }
+}
