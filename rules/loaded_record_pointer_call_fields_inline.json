@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "loaded_record_pointer_call_fields_inline",
+  "description": "A record pointer m2c loads into a temporary only to pass two of its fields to the next statement's call, `t = p->pak[i]; if (f(buf, t->a, t->b) != 0)`, written as the pointer's expression in each: `if (f(buf, p->pak[i]->a, p->pak[i]->b) != 0)`. IDO -O1 stores a declared temporary to its frame home and moves every later slot; the target loads the pointer once into a register that is never stored (`lw $t3, 0x3C($t8); lw $a0; lbu $a1, 0x9($t3); lbu $a2, 0xA($t3)`), because ugen finds the common address in the statement by itself. The temporary is dead after that statement. embedded_assign_temp_inline takes a temporary read by statements after the one that sets it. Case: a 1614-instruction N64 results screen (ido-5.3 -O1 -mips1 -G 0): 3276 -> 2552 in the chain.",
+  "families": [
+    "loaded_record_pointer_call_fields_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 91,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>M2C_FIELD\\([^;{}\\n]*, [^,;{}\\n]+ \\*\\*, (?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))\\));[ \\t]*\\n(?P<c1>(?:(?!\\b(?P=t)\\b)[^;{}\\n])*)M2C_FIELD\\((?P=t), (?P<y1>[^,;{}\\n]+), (?P<x>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)(?P<c2>(?:(?!\\b(?P=t)\\b)[^;{}\\n])*)M2C_FIELD\\((?P=t), (?P<y2>[^,;{}\\n]+), (?P<y>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)(?P<c3>(?:(?!\\b(?P=t)\\b)[^;{}\\n])*[;{])(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t) =(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), (?:0x)?{o}\\(\\$\\w+\\)\\n(?:(?!sw)(?!jal)[^\\n]*\\n)?(?:(?!sw)(?!jal)[^\\n]*\\n)?l[bhw]u? \\$\\w+, (?:0x)?{x}\\((?P=r)\\)\\n(?:(?!sw)(?!jal)[^\\n]*\\n)?l[bhw]u? \\$\\w+, (?:0x)?{y}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{c1}M2C_FIELD({e}, {y1}, {x}){c2}M2C_FIELD({e}, {y2}, {y}){c3}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "loaded_record_pointer_call_fields_inline"
+  }
+}

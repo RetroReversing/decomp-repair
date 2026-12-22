@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "discarded_call_pair_compare",
+  "description": "Two calls of one function whose results the draft discards, `f(a); f(b);`, where the target masks the first result into a saved register across the second call (`jal f; lw $a0; jal f; andi $s1, $v0, 0xFF` in its slot) and never reads it: the results were compared by an `if` whose body is gone, `if (f(a) != f(b)) { }`. IDO drops the empty test but keeps the first operand's save, so the draft also lacks `sw $s1` in the prologue and `lw $s1` in the epilogue. A bare `f(a) != f(b);` or `f(a) + f(b);` keeps nothing; `==` gives the same bytes. Case: a 1614-instruction N64 results screen (ido-5.3 -O1 -mips1 -G 0): 492 -> 0 as the last edit, 4397 -> 3616 in the chain.",
+  "families": [
+    "discarded_call_pair_compare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)(?P<a>@PARENS@);[ \\t]*\\n[ \\t]*(?P=f)(?P<b>@PARENS@);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n(?:(?!jal|and|b)[^\\n]*\\n)?(?:(?!jal|and|b)[^\\n]*\\n)?(?:(?!jal|and|b)[^\\n]*\\n)?(?:(?!jal|and|b)[^\\n]*\\n)?jal {f}\\nandi \\$s\\d, \\$v0, 0x[Ff]{2}(?:[Ff]{2})?$"
+        }
+      ],
+      "replace": "{lead}if ({f}{a} != {f}{b}) {\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "discarded_call_pair_compare"
+  }
+}

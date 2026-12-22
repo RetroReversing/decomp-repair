@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "goto_loop_two_labels_for",
+  "description": "m2c's goto loop with an exit label inside its last test, `i = 0; LOOP: ..; if (A) { ..; if (B) { ..; goto EXIT; } goto NEXT; } ..; NEXT: if (++i >= K) { EXIT: tail; goto J; } goto LOOP;`, written as the counted loop it came from: `for (i = 0; i < K; i++) { ..; if (A) { ..; if (B) { ..; break; } continue; } .. } tail; goto J;`. The same control flow, with the labels gone, so the loop can take the declarations, records and header steps the other rules write. The body has no other goto or label, and both jumps are outside any loop or switch nested in it (a site with one is left alone). goto_retry_scan_for and guarded_goto_block_counted_for take one label. Case: a 1614-instruction N64 results screen's 16-name controller-pak scan (ido-5.3 -O1 -mips1 -G 0): the same bytes as the goto form (17393 -> 17393), 0 in the finished source.",
+  "families": [
+    "goto_loop_two_labels_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P<mid>(?:[ \t]*@IDENT@ = [^;{}\\n]*;[ \\t]*\\n)?(?:[ \t]*@IDENT@ = [^;{}\\n]*;[ \\t]*\\n)?(?:[ \t]*@IDENT@ = [^;{}\\n]*;[ \\t]*\\n)?)(?P<l>@IDENT@):[ \\t]*\\n(?P<a>(?:(?!\\b(?:goto|for|while|do|switch|continue|break)\\b|^\\w)[\\s\\S])*?)goto (?P<x>@IDENT@);(?P<b>(?:(?!\\b(?:goto|for|while|do|switch|continue|break)\\b|^\\w)[\\s\\S])*?)goto (?P<nx>@IDENT@);(?P<c>(?:(?!\\b(?:goto|for|while|do|switch|continue|break)\\b|^\\w)[\\s\\S])*?)^(?P=nx):[ \\t]*\\n[ \\t]*if \\(\\+\\+(?P=i) >= (?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P=x):[ \\t]*\\n(?P<t>(?:(?!\\b(?:goto|for|while|do|switch|continue|break)\\b|^\\w)[\\s\\S])*?)goto (?P<j>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*goto (?P=l);",
+      "replace": "{lead}{mid:strip}\n{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{a}break;{b}continue;{c}{lead}}\n{t}goto {j};"
+    }
+  ],
+  "children": {
+    "all": "goto_loop_two_labels_for"
+  }
+}

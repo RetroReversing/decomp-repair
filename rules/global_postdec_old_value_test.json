@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "global_postdec_old_value_test",
-  "description": "m2c's `G -= 1; if (G < K)` for a global counter whose target tests the OLD value: IDO -O1 loads the word once, compares that register (`slti $a0, $t3, 1`), subtracts one from the same register and stores it in the branch's delay slot. That is `if (G-- < K)`; the draft tests the new value, a different program, so a site is taken only when the target's code has the load of that global, the compare on the loaded register and the `addiu -1` on it right after. Also `G = G - 1;`, `G--;` and `--G;` before the test. Case: an N64 menu-input function of 184 instructions (ido-7.1 -g3 -O1 -mips1), four such tests, 1200 -> 0 with nothing else changed.",
+  "description": "m2c's `G -= 1; if (G < K)` for a global counter whose target tests the OLD value: IDO -O1 loads the word once, compares that register (`slti $a0, $t3, 1`), subtracts one from the same register and stores it in the branch's delay slot. That is `if (G-- < K)`; the draft tests the new value, a different program, so a site is taken only when the target's code has the load of that global, the compare on the loaded register and the `addiu -1` on it right after. Also `G = G - 1;`, `G--;` and `--G;` before the test. Case: an N64 menu-input function of 184 instructions (ido-7.1 -g3 -O1 -mips1), four such tests, 1200 -> 0 with nothing else changed. The last two sites are the test for zero, `G -= 1; if (G == 0)` as `if (G-- == 0)`, for a global of any width: the target compares the loaded register (`sltiu $s0, $t0, 1`) and subtracts from the same one right after (`addiu $t1, $t0, -1`), where the draft reads the stored value again. Case: a 1614-instruction N64 results screen's u8 pass counter (ido-5.3 -O1 -mips1 -G 0), 4605 -> 0 as the last edit.",
   "families": [
     "global_postdec_old_value_test",
     "global_postdec_old_value_test_one"
@@ -46,6 +46,24 @@
         }
       ],
       "replace": "{lead}if ({var}-- {op} {k:strip})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*(?:-=\\s*1|=\\s*(?P=var)\\s*-\\s*1|--)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=var)\\s*==\\s*0\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^l[bhw]u? (?P<r>\\$\\w+), %lo\\({var}\\)\\(\\$\\w+\\)\\n(?:(?!jal|b|slti)[^\\n]*\\n)?(?:(?!jal|b|slti)[^\\n]*\\n)?(?:(?!jal|b|slti)[^\\n]*\\n)?(?:(?!jal|b|slti)[^\\n]*\\n)?(?:(?!jal|b|slti)[^\\n]*\\n)?sltiu \\$\\w+, (?P=r), 0x1\\n(?:lui \\$at, %hi\\({var}\\)\\n)?addiu \\$\\w+, (?P=r), -0x1$"
+        }
+      ],
+      "replace": "{lead}if ({var}-- == 0)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)--\\s*(?P<var>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=var)\\s*==\\s*0\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^l[bhw]u? (?P<r>\\$\\w+), %lo\\({var}\\)\\(\\$\\w+\\)\\n(?:(?!jal|b|slti)[^\\n]*\\n)?(?:(?!jal|b|slti)[^\\n]*\\n)?(?:(?!jal|b|slti)[^\\n]*\\n)?(?:(?!jal|b|slti)[^\\n]*\\n)?(?:(?!jal|b|slti)[^\\n]*\\n)?sltiu \\$\\w+, (?P=r), 0x1\\n(?:lui \\$at, %hi\\({var}\\)\\n)?addiu \\$\\w+, (?P=r), -0x1$"
+        }
+      ],
+      "replace": "{lead}if ({var}-- == 0)"
     }
   ],
   "children": {

@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "literal_set_after_neighbour_step",
+  "description": "A local set to a literal just before another local's constant step, `x = 58; y += 13;`, with the two exchanged, `y += 13; x = 58;`, where the target stores the sum before the literal (`addiu $t8, $zero, 0x3A; ..; addiu $t1, $t7, 0xD; sw $t1, 0xA4($sp); sw $t8, 0xA8($sp)`). Two locals, so the order changes no value; m2c writes a literal the next call takes where it first appears, and IDO -O1 numbers the temporaries in statement order, so every later one moves. Case: a 1614-instruction N64 results screen (ido-5.3 -O1 -mips1 -G 0): the last edit, 436 -> 0.",
+  "families": [
+    "literal_set_after_neighbour_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*(?P<y>@IDENT@) (?P<s>\\+= (?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))|= (?P=y) \\+ (?P<m>(?:0[xX][0-9A-Fa-f]+|\\d+)));",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<c>\\$\\w+), \\$zero, (?:0x)?{k}\\n(?:(?!jal)(?!sw)[^\\n]*\\n)?(?:(?!jal)(?!sw)[^\\n]*\\n)?(?:(?!jal)(?!sw)[^\\n]*\\n)?(?:(?!jal)(?!sw)[^\\n]*\\n)?(?:(?!jal)(?!sw)[^\\n]*\\n)?(?:(?!jal)(?!sw)[^\\n]*\\n)?(?:(?!jal)(?!sw)[^\\n]*\\n)?(?:(?!jal)(?!sw)[^\\n]*\\n)?addiu (?P<a>\\$\\w+), \\$\\w+, (?:0x)?{n}{m}\\nsw (?P=a), [^\\n]*\\$sp\\)\\nsw (?P=c), [^\\n]*\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{y} {s};\n{lead}{x} = {k};"
+    }
+  ],
+  "children": {
+    "all": "literal_set_after_neighbour_step"
+  }
+}

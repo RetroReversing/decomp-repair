@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "and_not_bit_mask_first",
+  "description": "One bit of a global cleared by a variable shift, `G &= ~(1 << n);` (or `G = G & ~(1 << n);`), written with the mask first: `G = ~(1 << n) & G;`. IDO -O1 loads the operand written first first, so the compound form loads the global before the shift count and every later temporary moves; the target's `and` has the `not`'s register as its first source (`sllv $t0; not $t2, $t0; and $t9, $t2, $t1`), and a site is taken only then. bit_test_operand_commute is the sibling for the test `if (G & (1 << n))`. Case: a 1614-instruction N64 results screen (ido-5.3 -O1 -mips1 -G 0) that clears a player's bit in three places: 2255 -> 0 as the last edit.",
+  "families": [
+    "and_not_bit_mask_first",
+    "and_not_bit_mask_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "not"
+      ]
+    },
+    {
+      "asm_has": [
+        "sllv"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*&=\\s*(?P<m>~\\(\\s*1[Uu]?\\s*<<\\s*@IDENT@\\s*\\))\\s*;",
+      "where": [
+        {
+          "asm_matches": "^not (?P<n>\\$\\w+), \\$\\w+\\n(?:(?!and )[^\\n]*\\n)?(?:(?!and )[^\\n]*\\n)?(?:(?!and )[^\\n]*\\n)?and \\$\\w+, (?P=n), \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}{g} = {m} & {g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P=g)\\s*&\\s*(?P<m>~\\(\\s*1[Uu]?\\s*<<\\s*@IDENT@\\s*\\))\\s*;",
+      "where": [
+        {
+          "asm_matches": "^not (?P<n>\\$\\w+), \\$\\w+\\n(?:(?!and )[^\\n]*\\n)?(?:(?!and )[^\\n]*\\n)?(?:(?!and )[^\\n]*\\n)?and \\$\\w+, (?P=n), \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}{g} = {m} & {g};"
+    }
+  ],
+  "children": {
+    "all": "and_not_bit_mask_first",
+    "each": {
+      "family": "and_not_bit_mask_first_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

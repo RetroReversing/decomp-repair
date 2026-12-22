@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "packet_cursor_unrelated_statement_first",
+  "description": "A statement m2c places inside a display-list packet's cursor step, `pkt = gfx; p = &e[i]; gfx += 8;`, written before it: `p = &e[i]; pkt = gfx; gfx += 8;`. The statement names neither the cursor nor the packet. The target only looks interleaved because as1 fills the multiply's and load's slots across lines (`lw $t6, i; lui $t7; sll $t4, $t6, 3; subu; lw $t7, gfx`); its temporaries are numbered index first. Case: a 1614-instruction N64 results screen (ido-5.3 -O1 -mips1 -G 0): 2552 -> 2267 in the chain, 840 -> 0 as the last edit.",
+  "families": [
+    "packet_cursor_unrelated_statement_first",
+    "packet_cursor_unrelated_statement_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<open>(?:\\{ [^;{}\\n]*; |\\{ )?)(?P<p>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = (?P<e>(?:(?!\\b(?:(?P=p)|(?P=g))\\b|\\w\\()[^;{}\\n])+?);[ \\t]*\\n[ \\t]*(?P=g) (?P<s>\\+= (?:8|0x8)|= [^;{}\\n]*?\\b(?P=g) \\+ (?:8|0x8)|\\+\\+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "p",
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {e};\n{lead}{open}{p} = {g};\n{lead}{g} {s};"
+    }
+  ],
+  "children": {
+    "all": "packet_cursor_unrelated_statement_first",
+    "each": {
+      "family": "packet_cursor_unrelated_statement_first_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

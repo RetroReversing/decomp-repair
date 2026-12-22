@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "id": "stepped_local_copy_call_compound",
+  "description": "A position stepped in place before each draw call, which m2c writes through a temporary: `t = y + 15; draw(x, t, ..); y = t + 15;`, `t = x + width(..); draw(t, y, ..); t += width(..); draw(t, y, ..); x = t;` as `y += 15; draw(x, y, ..); y += 15;` and `x += width(..); draw(x, y, ..); x += width(..); draw(x, y, ..);`. The temporary is dead after the last copy and the statements between never name the stepped local. IDO -O1 gives every declared local a home and stores to it, so the draft stores the temporary beside (or long after) the variable, where the target has one `sw` of the sum into the variable's slot and passes the sum's register (`addiu $t0, $t4, 0xF; sw $t0, 0xA4($sp); or $a3, $t0, $zero`). Case: a 1614-instruction N64 results screen (ido-5.3 -O1 -mips1 -G 0) with ten such steps: 16489 -> 12426 in the chain.",
+  "families": [
+    "stepped_local_copy_call_compound",
+    "stepped_local_copy_call_compound_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<v>@IDENT@) \\+ (?P<e1>(?:(?!\\b(?P=v)\\b)[^;{}\\n])+?);[ \\t]*\\n[ \\t]*(?P<a1>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*)\\b(?P=t)\\b(?P<b1>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*;)[ \\t]*\\n[ \\t]*(?:(?P=t) \\+= |(?P=t) = (?P=t) \\+ )(?P<e2>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])+?);[ \\t]*\\n[ \\t]*(?P<a2>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*)\\b(?P=t)\\b(?P<b2>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*;)[ \\t]*\\n[ \\t]*(?P=v) = (?P=t) \\+ (?P<e3>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])+?);(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t) =(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} += {e1};\n{lead}{a1}{v}{b1}\n{lead}{v} += {e2};\n{lead}{a2}{v}{b2}\n{lead}{v} += {e3};",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<v>@IDENT@) \\+ (?P<e1>(?:(?!\\b(?P=v)\\b)[^;{}\\n])+?);[ \\t]*\\n[ \\t]*(?P<a1>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*)\\b(?P=t)\\b(?P<b1>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*;)[ \\t]*\\n[ \\t]*(?P=v) = (?P=t) \\+ (?P<e3>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])+?);(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t) =(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} += {e1};\n{lead}{a1}{v}{b1}\n{lead}{v} += {e3};",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<v>@IDENT@) \\+ (?P<e1>(?:(?!\\b(?P=v)\\b)[^;{}\\n])+?);[ \\t]*\\n[ \\t]*(?P<a1>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*)\\b(?P=t)\\b(?P<b1>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*;)[ \\t]*\\n[ \\t]*(?:(?P=t) \\+= |(?P=t) = (?P=t) \\+ )(?P<e2>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])+?);[ \\t]*\\n[ \\t]*(?P<a2>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*)\\b(?P=t)\\b(?P<b2>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*;)(?P<gap>(?:(?!\\b(?:(?P=t)|(?P=v)|for|while|do|goto|case|default)\\b)[\\s\\S])*?)\\n[ \\t]*(?P=v) = (?P=t);(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t) =(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} += {e1};\n{lead}{a1}{v}{b1}\n{lead}{v} += {e2};\n{lead}{a2}{v}{b2}{gap}",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<v>@IDENT@) \\+ (?P<e1>(?:(?!\\b(?P=v)\\b)[^;{}\\n])+?);[ \\t]*\\n[ \\t]*(?P<a1>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*)\\b(?P=t)\\b(?P<b1>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*;)[ \\t]*\\n[ \\t]*(?P=v) = (?P=t);(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t) =(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} += {e1};\n{lead}{a1}{v}{b1}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "stepped_local_copy_call_compound",
+    "each": {
+      "family": "stepped_local_copy_call_compound_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
