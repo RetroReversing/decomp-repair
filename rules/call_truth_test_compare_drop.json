@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "call_truth_test_compare_drop",
+  "description": "A call tested with its zero compare, `while (f(x) != 0)` or `if (f(x) != 0)`, written as the plain truth test `while (f(x))`, every such test at once. IDO -O1 emits the same `bnez $v0` for both, but the written compare numbers one expression temporary differently, so every `$tN` after the test is one register round. truth_test_zero_compare_drop does this for variables and members and never takes a call; this is a rule of its own because that one's combined child also rewrites every variable's test. Case: the N64 SDK's initialisation routine, which waits on two serial-bus calls, 176 instructions (ido-5.3 -O1 -mips2): the last step 1515 -> 0 after vector_record_copies_literal_target, ido_int64_global_halves_quotient and ido_register_symbol_volatile_literal (2330 -> 2035 before the last two); one of the two loops alone changes nothing.",
+  "families": [
+    "call_truth_test_compare_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\b(?P<kw>if|while)\\s*\\(\\s*(?P<v>(?!(?:if|while|for|switch|return|sizeof|M2C_FIELD)\\b)@IDENT@\\s*\\([^(){};=]*\\))\\s*!=\\s*(?:0|NULL)\\s*\\)",
+      "replace": "{kw} ({v})"
+    }
+  ],
+  "children": {
+    "all": "call_truth_test_compare_drop"
+  }
+}

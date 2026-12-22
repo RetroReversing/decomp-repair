@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "ido_int64_global_halves_quotient",
+  "description": "A 64-bit global that m2c split into two words, scaled in place through the compiler's own helpers: `H = 0; L = v;` and `t = __ll_mul(H, L, 0, K); H = (u32) __ull_div(.., 0, D);` on `extern u32 H; extern s32 L;` (four bytes apart), written as one `u64 H;` with `H = v;` and `H = H * K / D;` (libultra's osClockRate). The global is defined in the unit, not extern: IDO -O1 gives each half of an extern pair a `lui $at` of its own, and the target stores both halves through one, which the guard asks for. ido_int64_split_scaled_quotient is the same expression on a call's result kept in locals. Case: the N64 SDK's initialisation routine, 176 instructions (ido-5.3 -O1 -mips2): 2035 -> 1225 after vector_record_copies_literal_target and call_truth_test_compare_drop, then 0 with ido_register_symbol_volatile_literal; the u64 left extern stops at 1695.",
+  "families": [
+    "ido_int64_global_halves_quotient"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<l>[ \\t]*)extern[ \\t]+(?:u32|s32|unsigned int|int)[ \\t]+(?P<h>D_(?P<x>[0-9A-F]{7})[08])[ \\t]*;[ \\t]*\\n[ \\t]*extern[ \\t]+(?:u32|s32|unsigned int|int)[ \\t]+D_(?P=x)[4C][ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\({h}\\)\\n(?:(?!lui \\$at,)[^\\n]*\\n)?(?:(?!lui \\$at,)[^\\n]*\\n)?(?:(?!lui \\$at,)[^\\n]*\\n)?sw \\$\\w+, %lo\\({h}\\)\\(\\$at\\)\\n(?:(?!lui \\$at,)[^\\n]*\\n)?(?:(?!lui \\$at,)[^\\n]*\\n)?sw \\$\\w+, %lo\\(D_{x}[4C]\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{l}u64 {h};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<h>D_(?P<x>[0-9A-F]{7})[08])[ \\t]*=[ \\t]*0[ \\t]*;\\s*D_(?P=x)[4C][ \\t]*=(?!=)[ \\t]*(?P<v>[^;={}]+?)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\({h}\\)\\n(?:(?!lui \\$at,)[^\\n]*\\n)?(?:(?!lui \\$at,)[^\\n]*\\n)?(?:(?!lui \\$at,)[^\\n]*\\n)?sw \\$\\w+, %lo\\({h}\\)\\(\\$at\\)\\n(?:(?!lui \\$at,)[^\\n]*\\n)?(?:(?!lui \\$at,)[^\\n]*\\n)?sw \\$\\w+, %lo\\(D_{x}[4C]\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{l}{h} = {v};"
+    },
+    {
+      "match": "\\b(?:u64[ \\t]+(?P<q>@IDENT@)[ \\t]*;\\s*)?(?P<t>@IDENT@)[ \\t]*=[ \\t]*__ll_mul[ \\t]*\\([ \\t]*(?P<h>D_(?P<x>[0-9A-F]{7})[08])[ \\t]*,[ \\t]*D_(?P=x)[4C][ \\t]*,[ \\t]*(?:0[uUlL]*|0x0+|0\\.0f?)[ \\t]*,[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)[ \\t]*\\)[ \\t]*;\\s*(?P=h)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:u32|s32)[ \\t]*\\)[ \\t]*)?\\(?[ \\t]*__ull_div[ \\t]*\\([^;{}]*?\\b(?P=t)\\b[^;{}]*?,[ \\t]*(?:0[uUlL]*|0x0+|0\\.0f?)[ \\t]*,[ \\t]*(?P<d>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)[ \\t]*\\)[ \\t]*\\)?[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\({h}\\)\\n(?:(?!lui \\$at,)[^\\n]*\\n)?(?:(?!lui \\$at,)[^\\n]*\\n)?(?:(?!lui \\$at,)[^\\n]*\\n)?sw \\$\\w+, %lo\\({h}\\)\\(\\$at\\)\\n(?:(?!lui \\$at,)[^\\n]*\\n)?(?:(?!lui \\$at,)[^\\n]*\\n)?sw \\$\\w+, %lo\\(D_{x}[4C]\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{h} = {h} * {k} / {d};"
+    }
+  ],
+  "children": {
+    "all": "ido_int64_global_halves_quotient"
+  }
+}

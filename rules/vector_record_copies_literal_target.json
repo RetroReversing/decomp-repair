@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "vector_record_copies_literal_target",
+  "description": "A handler's four-word stub copied to the four exception vectors through a pointer local, `{ s8 *p = (s8 *) &stub; *(Rec *) &D_80000000 = *(Rec *) p; *(Rec *) 0x80000080 = *(Rec *) p; .. }` (a search's do-while(0) fences around some of the copies allowed), written as the SDK does: four plain record copies, each naming the stub itself, the first to the literal address 0x80000000. IDO -O1 then builds the stub's address again for every copy (`lui; addiu` four times), which the guard asks for, and stores through the bare `lui` of 0x80000000, where the symbol takes a `lui; addiu` pair. Case: the N64 SDK's initialisation routine, 176 instructions (ido-5.3 -O1 -mips2): 5803 -> 2330 alone, 0 with ido_int64_global_halves_quotient, call_truth_test_compare_drop and ido_register_symbol_volatile_literal.",
+  "families": [
+    "vector_record_copies_literal_target"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)\\{\\s*(?:s8|u8|char|void|s32|u32)\\s*\\*\\s*(?P<p>@IDENT@)\\s*=\\s*(?:\\(\\s*\\w+\\s*\\*\\s*\\)\\s*)?&\\s*(?P<g>@IDENT@)\\s*;\\s*(?:do\\s*\\{\\s*)?\\*\\s*\\(\\s*(?P<t>@IDENT@)\\s*\\*\\s*\\)\\s*(?:&\\s*D_(?=8[0-9A-F]{3}0000\\b)|\\(?\\s*0x)(?P<a>8[0-9A-Fa-f]{7})\\s*\\)?\\s*=\\s*\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*(?P=p)\\s*;\\s*(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:do\\s*\\{\\s*)?(?P<d2>\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*[^;={}]+?)\\s*=\\s*\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*(?P=p)\\s*;\\s*(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:do\\s*\\{\\s*)?(?P<d3>\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*[^;={}]+?)\\s*=\\s*\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*(?P=p)\\s*;\\s*(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:do\\s*\\{\\s*)?(?P<d4>\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*[^;={}]+?)\\s*=\\s*\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*(?P=p)\\s*;\\s*(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r1>\\$\\w+), (?P=r1), %lo\\({g}\\)$[\\s\\S]*?^addiu (?P<r2>\\$\\w+), (?P=r2), %lo\\({g}\\)$[\\s\\S]*?^addiu (?P<r3>\\$\\w+), (?P=r3), %lo\\({g}\\)$[\\s\\S]*?^addiu (?P<r4>\\$\\w+), (?P=r4), %lo\\({g}\\)$"
+        }
+      ],
+      "replace": "{l}*({t} *) 0x{a} = *({t} *) &{g};\n{l}{d2:strip} = *({t} *) &{g};\n{l}{d3:strip} = *({t} *) &{g};\n{l}{d4:strip} = *({t} *) &{g};"
+    }
+  ],
+  "children": {
+    "all": "vector_record_copies_literal_target"
+  }
+}
