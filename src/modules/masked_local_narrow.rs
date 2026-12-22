@@ -24,7 +24,7 @@ struct Decl {
 }
 
 /// `_narrow_type`: `Ok(None)` is Python's `None`.
-fn narrow_type(clean: &[char], var: &[char], opening: usize, end: usize, decl: &Decl) -> Result<Option<&'static str>, Ni> {
+fn narrow_type(clean: &[char], var: &[char], opening: usize, end: usize, decl: &Decl) -> Result<Vec<&'static str>, Ni> {
     let kind = sub(&re(r"\b(?:register|signed)\b"), &[], &decl.ty, 0);
     let kind = sub(&re(r"\s+"), &[' '], strip(&kind), 0);
     let kind_s: String = kind.iter().collect();
@@ -34,7 +34,7 @@ fn narrow_type(clean: &[char], var: &[char], opening: usize, end: usize, decl: &
         || tyfull.contains(&'*')
         || slice(clean, decl.start, decl.end).contains(&'[')
     {
-        return Ok(None);
+        return Ok(vec![]);
     }
     let mask = re(r"\s*=(?!=)\s*(?P<rhs>[^;{}]*?[^;{}\s])\s*&\s*(?P<mask>0[xX][0-9a-fA-F]+|\d+)[uUlL]*\s*;");
     let reversed = re(r"\s*=(?!=)\s*(?P<mask>0[xX][0-9a-fA-F]+|\d+)[uUlL]*\s*&\s*(?P<rhs>[^;{}]*[^;{}\s])\s*;");
@@ -48,10 +48,10 @@ fn narrow_type(clean: &[char], var: &[char], opening: usize, end: usize, decl: &
         let before = slice(clean, opening.max(ms.saturating_sub(2)), ms);
         let after = slice(clean, me, me + 80);
         if re(r"&\s*$").search(before, 0).is_some() && re(r"&&\s*$").search(before, 0).is_none() {
-            return Ok(None);
+            return Ok(vec![]);
         }
         if re(r"\s*(?:\+\+|--|[-+*/%|&^]=|<<=|>>=)").match_at(after, 0).is_some() || re(r"(?:\+\+|--)\s*$").search(before, 0).is_some() {
-            return Ok(None);
+            return Ok(vec![]);
         }
         if re(r"\s*=(?!=)").match_at(after, 0).is_some() {
             // the mask group is number 2 in `MASK` (after rhs) and 1 in `REVERSED` (before rhs)
@@ -59,9 +59,9 @@ fn narrow_type(clean: &[char], var: &[char], opening: usize, end: usize, decl: &
                 Some(h) => (Some(h), 2),
                 None => (reversed.match_at(after, 0), 1),
             };
-            let Some(hit) = hit else { return Ok(None) };
+            let Some(hit) = hit else { return Ok(vec![]) };
             if re(r"(?:^|[;{}])\s*$").search(slice(clean, 0, ms), 0).is_none() {
-                return Ok(None);
+                return Ok(vec![]);
             }
             let digits = group(after, &hit, which);
             if digits.iter().any(|c| !c.is_ascii()) {
@@ -76,14 +76,22 @@ fn narrow_type(clean: &[char], var: &[char], opening: usize, end: usize, decl: &
                     widest = widest.max(v);
                     assigns += 1;
                 }
-                _ => return Ok(None),
+                _ => return Ok(vec![]),
             }
         }
     }
     if assigns == 0 {
-        return Ok(None);
+        return Ok(vec![]);
     }
-    Ok(Some(if widest <= 0xFF { "u8" } else { "u16" }))
+    // the unsigned width first; a signed one the mask also fits makes the truncation a value of its own
+    let mut widths = vec![if widest <= 0xFF { "u8" } else { "u16" }];
+    if widest <= 0x7F {
+        widths.push("s8");
+    }
+    if widest <= 0x7FFF {
+        widths.push("s16");
+    }
+    Ok(widths)
 }
 
 /// `variants(source, name)`.
@@ -113,13 +121,16 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, Ni>
         re(r"[A-Za-z_]\w*").find_all(head).iter().map(|m| group(head, m, 0).to_vec()).collect()
     };
     let mut targets: Vec<(&Text, &Decl, &'static str)> = vec![];
+    let mut others: Vec<(&Text, &Decl, &'static str)> = vec![];
     for (var, decl) in &names {
         let Some(decl) = decl else { continue };
         if params.contains(var) {
             continue;
         }
-        if let Some(narrow) = narrow_type(&clean, var, opening, end, decl)? {
+        let widths = narrow_type(&clean, var, opening, end, decl)?;
+        if let Some((&narrow, signed)) = widths.split_first() {
             targets.push((var, decl, narrow));
+            others.extend(signed.iter().map(|&width| (var, decl, width)));
         }
     }
     if targets.is_empty() {
@@ -145,6 +156,7 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, Ni>
     if targets.len() > 1 {
         out.push((cs(FAMILY), build(&targets)));
     }
+    out.extend(others.iter().map(|t| (cs(FAMILY), build(&[*t]))));
     Ok(out.into_iter().filter(|(_, t)| t != source).take(LIMIT).collect())
 }
 
@@ -156,5 +168,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Err(Ni) => Some("ni".to_string()),
         },
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_small_mask_also_offers_the_signed_widths() {
+        let source = cs("void f(void) {\n    s32 frame;\n    frame = g & 3;\n    h(frame);\n}\n");
+        let out: Vec<String> = variants(&source, &cs("f")).ok().unwrap().iter().map(|(_, t)| t.iter().collect()).collect();
+        assert_eq!(out.len(), 3);
+        assert!(out[0].contains("u8 frame;") && out[1].contains("s8 frame;") && out[2].contains("s16 frame;"));
     }
 }

@@ -34,11 +34,22 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             line.strip_prefix(&indent).is_some_and(|l| !l.starts_with([' ', '\t', '}']) && !l.contains('{') && l.ends_with(';') && !l.starts_with("return") && !l.starts_with("break"))
         };
         // starts of the plain statements above, nearest first
+        // a statement that sets what the test reads must stay ahead of it
+        let test = re(r"[A-Za-z_]\w*");
+        let condition = text(m[0].unwrap(), m[4].unwrap()).chars().collect::<Text>();
+        let tested: Vec<String> = test.find_all(&condition).iter().map(|h| condition[h[0].unwrap()..h[1].unwrap()].iter().collect()).collect();
+        let writes = |line: &str| {
+            let line: Text = line.chars().collect();
+            let Some(op) = re(r"(?<![=!<>])(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--|\(\s*&").search(&line, 0) else { return false };
+            let (start, stop) = (op[0].unwrap(), op[1].unwrap());
+            let target = if start == 0 || line[start] == '(' { &line[stop..] } else { &line[..start] };
+            test.find_all(target).iter().any(|h| tested.contains(&target[h[0].unwrap()..h[1].unwrap()].iter().collect()))
+        };
         let mut above = vec![];
         let mut at = m[0].unwrap();
         while at > 1 && above.len() < 8 {
             let start = body[..at - 1].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
-            if !plain(&text(start, at - 1)) {
+            if !plain(&text(start, at - 1)) || writes(&text(start, at - 1)) {
                 break;
             }
             above.push(start);
@@ -88,5 +99,12 @@ mod tests {
     fn the_run_goes_into_both_arms() {
         let out = variants(&cs("void f(void) {\n    a();\n    if (x) {\n        b(1);\n    } else {\n        b(2);\n    }\n    c();\n}\n"), &cs("f"));
         assert!(out.iter().any(|(_, t)| t.iter().collect::<String>() == "void f(void) {\n    if (x) {\n        a();\n        b(1);\n        c();\n    } else {\n        a();\n        b(2);\n        c();\n    }\n}\n"), "{}", out.len());
+    }
+
+    #[test]
+    fn a_value_the_test_reads_stays_ahead_of_it() {
+        let out = variants(&cs("void f(void) {\n    p = q + 1;\n    a();\n    if (p[0] & 1) {\n        b(1);\n    } else {\n        b(2);\n    }\n}\n"), &cs("f"));
+        assert!(out.iter().all(|(_, t)| t.iter().collect::<String>().contains("p = q + 1;\n    if (")), "{}", out.len());
+        assert!(!out.is_empty());
     }
 }
