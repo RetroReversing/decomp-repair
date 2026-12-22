@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "vector_copy_scale_factor_local",
+  "description": "A vector copied and then scaled by one float expression written three times (`v[0] = f->x; v[1] = f->y; v[2] = f->z; v[0] *= (s[i] + 0.1f) * -2.0f; v[1] *= (s[i] + 0.1f) * -2.0f; v[2] *= ...`, as a scale macro or m2c's copy leaves it) written with the factor computed once, before the copy, in a block-local: `{ f32 scale = (s[i] + 0.1f) * -2.0f; v[0] = f->x; ... v[0] *= scale; ... }`. GCC 2.7.2 (KMC) then loads and computes the factor before the copy's loads, as the target does (`lwc1 0x620($a2); add.s; mul.s` ahead of the first `lwc1` of the copied vector); the factor set just before the `*=` lines is not enough (1867). Only when the factor names no element of the vector, has no call, assignment or step, and holds a float literal, and the copied values have no call, assignment or step, so computing it earlier changes no value. Case: a 227-instruction N64 car torque accumulator (KMC GCC 2.7.2 -G0 -mips3 -O2), 2872 -> 0 after the walk and stepped_start_into_for_header.",
+  "families": [
+    "vector_copy_scale_factor_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\[0\\][ \\t]*=[ \\t]*(?P<a>(?:(?!\\bscale\\b|=|\\+\\+|--|\\w\\(|\\w[ \\t]\\()[^;\\n])+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=v)\\[1\\][ \\t]*=[ \\t]*(?P<b>(?:(?!\\bscale\\b|=|\\+\\+|--|\\w\\(|\\w[ \\t]\\()[^;\\n])+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=v)\\[2\\][ \\t]*=[ \\t]*(?P<c>(?:(?!\\bscale\\b|=|\\+\\+|--|\\w\\(|\\w[ \\t]\\()[^;\\n])+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=v)\\[0\\][ \\t]*\\*=[ \\t]*(?P<e>(?=[^;\\n]*\\d\\.\\d*[fF]\\b)(?:(?!\\b(?P=v)\\b|\\bscale\\b|=|\\+\\+|--|\\w\\(|\\w[ \\t]\\()[^;\\n])+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=v)\\[1\\][ \\t]*\\*=[ \\t]*(?P=e)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=v)\\[2\\][ \\t]*\\*=[ \\t]*(?P=e)[ \\t]*;",
+      "replace": "{lead}{\n{lead}    f32 scale = {e:strip};\n{lead}    {v}[0] = {a:strip};\n{lead}    {v}[1] = {b:strip};\n{lead}    {v}[2] = {c:strip};\n{lead}    {v}[0] *= scale;\n{lead}    {v}[1] *= scale;\n{lead}    {v}[2] *= scale;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\.x[ \\t]*=[ \\t]*(?P<a>(?:(?!\\bscale\\b|=|\\+\\+|--|\\w\\(|\\w[ \\t]\\()[^;\\n])+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=v)\\.y[ \\t]*=[ \\t]*(?P<b>(?:(?!\\bscale\\b|=|\\+\\+|--|\\w\\(|\\w[ \\t]\\()[^;\\n])+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=v)\\.z[ \\t]*=[ \\t]*(?P<c>(?:(?!\\bscale\\b|=|\\+\\+|--|\\w\\(|\\w[ \\t]\\()[^;\\n])+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=v)\\.x[ \\t]*\\*=[ \\t]*(?P<e>(?=[^;\\n]*\\d\\.\\d*[fF]\\b)(?:(?!\\b(?P=v)\\b|\\bscale\\b|=|\\+\\+|--|\\w\\(|\\w[ \\t]\\()[^;\\n])+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=v)\\.y[ \\t]*\\*=[ \\t]*(?P=e)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=v)\\.z[ \\t]*\\*=[ \\t]*(?P=e)[ \\t]*;",
+      "replace": "{lead}{\n{lead}    f32 scale = {e:strip};\n{lead}    {v}.x = {a:strip};\n{lead}    {v}.y = {b:strip};\n{lead}    {v}.z = {c:strip};\n{lead}    {v}.x *= scale;\n{lead}    {v}.y *= scale;\n{lead}    {v}.z *= scale;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "vector_copy_scale_factor_local"
+  }
+}
