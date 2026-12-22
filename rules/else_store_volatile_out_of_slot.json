@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "else_store_volatile_out_of_slot",
+  "description": "An `if (c) { X = A; } else { X = K; }` whose two arms store to one lvalue, where the target lays the else arm's store out after the then arm's `j`, which carries the then arm's store in its slot (`beqz $v1, L; nop; ...; j E; swc1 $f0, 0x71c($s0); L: sw $zero, 0x71c($s0)`), while ours steals the else store into an annulled slot (`beql $v1, $zero, E; sw $zero, 0x71c($s0)`) and drops the `j`. reorg.c's fill_eager_delay_slots takes the first insn of the branch target's thread unless it conflicts with a resource, and resource_conflicts_p says any volatile reference conflicts: only a volatile store stays where it is, so the else store goes through a volatile lvalue of its own type (`*(volatile __typeof__(X) *)&(X) = K;`) and the then arm's stays plain (a volatile one could not fill the `j`'s slot either). Only where the target's listing has a `j` whose slot stores to the same offset and base register as the store right after it. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 920 -> 0 on a 111-instruction N64 input-axis update, two such pairs (both sites in one child); either volatile store alone leaves the other pair's rows.",
+  "families": [
+    "else_store_volatile_out_of_slot",
+    "else_store_volatile_out_of_slot_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\bif\\s*\\([^\\n]*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<lv>(?!\\*\\s*\\(\\s*volatile\\b)[^;{}=\\n]+?)\\s*=(?!=)\\s*[^;{}\\n]+;[ \\t]*\\n[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n[ \\t]*)(?P=lv)\\s*=(?!=)\\s*(?P<k>[^;{}\\n]+?)\\s*;(?P<tail>[ \\t]*\\n[ \\t]*\\})",
+      "where": [
+        {
+          "asm_matches": "^j [^\\n]+\\ns(?:wc1|dc1|[bhwd]) \\$\\w+, (?P<o>-?(?:0x)?[0-9a-fA-F]+)\\((?P<p>\\$\\w+)\\)\\n(?:[.\\w]+:\\n)?s(?:wc1|dc1|[bhwd]) \\$\\w+, (?P=o)\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{head}*(volatile __typeof__({lv:strip}) *)&({lv:strip}) = {k};{tail}"
+    }
+  ],
+  "children": {
+    "all": "else_store_volatile_out_of_slot",
+    "each": {
+      "family": "else_store_volatile_out_of_slot_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
