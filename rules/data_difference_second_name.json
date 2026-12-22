@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "data_difference_second_name",
+  "description": "A data address used both in a difference with a code symbol (a microcode size, `(s32) &D_X - (s32) &func_Y`) and on its own, where the target builds it twice (two `lui %hi(D_X)`) instead of sharing one register: the difference's end was another linker symbol at the same address (the boot microcode's text end, where the next microcode starts), so cse could not share the two. The difference's `D_X` written as `func_X`, which the judge resolves to the same address, with its declaration added. An N64 OSTask setup loop (KMC GCC 2.7.2 -O2 -g): 370 -> 205, and 0 with the fields as a record array. The code-address counterpart is `code_address_second_name`.",
+  "families": [
+    "data_difference_second_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>(?:\\([ \\t]*@IDENT@[ \\t]*\\**[ \\t]*\\)[ \\t]*)?(?:&[ \\t]*)?)D_(?P<addr>[0-9A-Fa-f]{8})\\b(?P<rest>[ \\t]*-[ \\t]*(?:\\([ \\t]*@IDENT@[ \\t]*\\**[ \\t]*\\)[ \\t]*)?(?:&[ \\t]*)?func_[0-9A-Fa-f]{8}\\b)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\(D_(?P<a>{addr})\\)$[\\s\\S]*^lui \\$\\w+, %hi\\(D_{addr}\\)$"
+        }
+      ],
+      "replace": "{pre}func_{addr}{rest}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bfunc_{asm:a}\\b\\s*\\(\\s*(?:void)?\\s*\\)\\s*;",
+    "text": "void func_{asm:a}(void);\n"
+  },
+  "children": {
+    "all": "data_difference_second_name"
+  }
+}
