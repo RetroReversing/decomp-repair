@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "arm_shared_first_product_load",
+  "families": [
+    "arm_shared_first_product_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "m2c's product set just before an if/else, `t = p->f * h; if (c) { .. t * h .. } else { .. t * h .. }`, whose only reads are `t * h` in both arms, written as the load alone before the branch and the whole product in each arm: `t = p->f; if (c) { .. t * h * h .. } else { .. t * h * h .. }`. Same value (the product associates from the left either way). In the target the branch's delay slot holds the multiply: both arms began with the identical `mul.s` and reorg moved one copy into the slot and deleted the other, so m2c reads the multiply as set before the branch. Written as m2c has it, the multiply really is before the branch and the scheduler orders the block's loads and the compare otherwise. Case: an N64 racing game's car force update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 351 instructions), the last step: 220 -> 0.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<load>[^;{}=\\n]+?)\\s*\\*\\s*(?P<h>[A-Za-z_][\\w.\\->]*)\\s*;(?P<gap>[ \\t]*\\n[ \\t]*if\\s*@PARENS@\\s*\\{)(?P<a1>(?:(?!\\b(?P=t)\\b)[^{}])*?)(?P=t)\\s*\\*\\s*(?P=h)(?![\\w.\\[(])(?P<a2>(?:(?!\\b(?P=t)\\b)[^{}])*\\}\\s*else\\s*\\{)(?P<b1>(?:(?!\\b(?P=t)\\b)[^{}])*?)(?P=t)\\s*\\*\\s*(?P=h)(?![\\w.\\[(])(?P<b2>(?:(?!\\b(?P=t)\\b)[^{}])*\\})(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^b\\w+ [^\\n]+\\nmul\\.[sd] (?P<r>\\$\\w+), (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}{t} = {load};{gap}{a1}{t} * {h} * {h}{a2}{b1}{t} * {h} * {h}{b2}"
+    }
+  ],
+  "children": {
+    "all": "arm_shared_first_product_load"
+  }
+}
