@@ -160,7 +160,42 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     if re(r"\bM2C_FIELD\s*\(").search(&part.clean[part.opening..part.end], 0).is_none() {
         return vec![];
     }
-    vec![(cs(FAMILY), replace_first(source, POINTER_FORM, MEMBER_FORM))]
+    let every = replace_first(source, POINTER_FORM, MEMBER_FORM);
+    let mut out = vec![(cs(FAMILY), every.clone())];
+    out.extend(with_member_global(&every, name).into_iter().map(|t| (cs(FAMILY), t)));
+    out
+}
+
+/// The every-field child with one stored global scalar as a record member too: each alone can be flat or worse, since
+/// the two decide together which global store the compiler sinks among the member stores.
+fn with_member_global(source: &[char], name: &[char]) -> Vec<Text> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let declaration = re(r"\bextern\s+([su](?:8|16|32)|f32)\s+([A-Za-z_]\w*)\s*;");
+    let mut out = vec![];
+    for m in finditer(&declaration, &part.clean, 0, part.opening) {
+        let (ty, symbol) = (group(&part.clean, &m, 1), group(&part.clean, &m, 2));
+        let symbol_text: String = symbol.iter().collect();
+        let word = re(&format!(r"(?<![\w.>])\b{symbol_text}\b"));
+        let uses = finditer(&word, &part.clean, part.opening, part.end);
+        let plain_store = re(&format!(r"(?<![\w.>])\b{symbol_text}\b\s*=(?!=)"));
+        if uses.is_empty() || plain_store.search(&part.clean[part.opening..part.end], 0).is_none() {
+            continue;
+        }
+        let mut child = source[..m[0].unwrap()].to_vec();
+        child.extend(cs(&format!("extern struct {{ {} f; }} {symbol_text};", ty.iter().collect::<String>())));
+        let mut at = m[1].unwrap();
+        for u in &uses {
+            child.extend_from_slice(&source[at..u[1].unwrap()]);
+            child.extend(cs(".f"));
+            at = u[1].unwrap();
+        }
+        child.extend_from_slice(&source[at..]);
+        out.push(child);
+        if out.len() >= 4 {
+            break;
+        }
+    }
+    out
 }
 
 pub fn site_variants(source: &[char], name: &[char], limit: usize) -> Vec<(Text, Text)> {
@@ -212,5 +247,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(out(site_variants(&text(a[0]), &text(a[1]), limit as usize)))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod member_global_tests {
+    #[test]
+    fn a_stored_global_joins_the_member_view() {
+        let src = format!("{}\nextern s16 D_1;\nvoid f(void *p) {{\n    M2C_FIELD(p, s32 *, 4) = 0;\n    D_1 = 2;\n}}\n", super::POINTER_FORM);
+        let out = super::variants(&super::cs(&src), &super::cs("f"));
+        assert_eq!(out.len(), 2);
+        let text: String = out[1].1.iter().collect();
+        assert!(text.contains("extern struct { s16 f; } D_1;") && text.contains("D_1.f = 2;"), "{text}");
     }
 }
