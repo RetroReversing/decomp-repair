@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "ido_loop_exit_else_goto",
+  "description": "m2c's loop tail `if (c != 0) { goto L; } S` at the end of a block (S brace-free statements up to the block's `}`), written as the two-way branch it came from: `if (c == 0) { S } else { goto L; }`. IDO -O1 (ugen) forgets the registers it holds after a conditional `goto`, so every statement of S reloads its pointer from the frame (`lw $tN, 0x24($sp)` before the first store), while the target keeps the one the loop test loaded (`bnez $t7, loop; nop; sh $zero, 0xCA8($t3)`): with S in the `if` arm the backward branch is the `else` and the fall-through is the arm. A `do { } while (c);` compiles like the `goto` and no spelling of the test moves it. Case: an N64 menu's wrap-around selection loops (ido-7.1 -g3 -O1 -mips1, 300 instructions), both loops in one child 1050 -> 0; the library's families gave nothing from 1050 (prove_chain, 400 children). The `== 0` test is turned round the same way.",
+  "families": [
+    "ido_loop_exit_else_goto",
+    "ido_loop_exit_else_goto_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^;{}\\n]*?)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*goto\\s+(?P<label>@IDENT@)\\s*;\\s*\\}[ \\t]*\\n(?P<rest>[ \\t]*[^{}\\s][^{}]*?\\n)(?P<close>[ \\t]*\\})",
+      "replace": "{lead}if ({cond:strip} == 0) {\n{rest}{lead}} else {\n{lead}    goto {label};\n{lead}}\n{close}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^;{}\\n]*?)\\s*==\\s*0\\s*\\)\\s*\\{\\s*goto\\s+(?P<label>@IDENT@)\\s*;\\s*\\}[ \\t]*\\n(?P<rest>[ \\t]*[^{}\\s][^{}]*?\\n)(?P<close>[ \\t]*\\})",
+      "replace": "{lead}if ({cond:strip} != 0) {\n{rest}{lead}} else {\n{lead}    goto {label};\n{lead}}\n{close}"
+    }
+  ],
+  "children": {
+    "all": "ido_loop_exit_else_goto",
+    "each": {
+      "family": "ido_loop_exit_else_goto_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
