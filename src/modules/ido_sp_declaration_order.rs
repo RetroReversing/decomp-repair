@@ -163,6 +163,37 @@ fn parse_local_decl(line: &str) -> Option<LocalDecl> {
     })
 }
 
+/// A declaration line with a list of plain declarators as one line a declarator; any other line as it is.
+fn one_a_line(line: &str) -> Vec<String> {
+    let kept = vec![line.to_string()];
+    let trimmed = line.trim();
+    let Some(body) = trimmed.strip_suffix(';') else { return kept };
+    if !body.contains(',') || body.contains(['=', '(', '{', '}']) {
+        return kept;
+    }
+    let mut parts = body.split(',').map(str::trim);
+    let first = parts.next().unwrap_or("");
+    let head = first.split('[').next().unwrap_or("").trim_end();
+    let name = head.rfind(|c: char| !c.is_ascii_alphanumeric() && c != '_').map_or(0, |i| i + 1);
+    let ty = head[..name].trim_end_matches(|c: char| c == '*' || c.is_whitespace());
+    if ty.is_empty() {
+        return kept;
+    }
+    let indent = &line[..line.len() - line.trim_start().len()];
+    let newline = if line.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out: Vec<String> = std::iter::once(first[ty.len()..].trim())
+        .chain(parts)
+        .map(|declarator| format!("{indent}{ty} {declarator};{newline}"))
+        .collect();
+    // blank lines the block finder joined to this line stay after the last one
+    let rest = &line[line.trim_end().len()..];
+    if let Some(last) = out.last_mut() {
+        last.truncate(last.len() - newline.len());
+        last.push_str(rest);
+    }
+    out
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some((start, end)) = find(source, name) else {
         return vec![];
@@ -171,12 +202,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some((lines, decl_start, decl_end)) = declaration_block(&body) else {
         return vec![];
     };
-    if decl_end <= decl_start + 1 {
+    // `f32 sp34, sp38;` is two locals: each gets a line of its own before sorting (a 116-instruction N64 rotation
+    // matrix builder declared its homes in one list, and no child at all was offered; one a line, 8 -> 0).
+    let block: Vec<String> = lines[decl_start..decl_end].iter().flat_map(|line| one_a_line(line)).collect();
+    if block.len() < 2 {
         return vec![];
     }
 
-    let mut decls: Vec<LocalDecl> = Vec::with_capacity(decl_end - decl_start);
-    for line in &lines[decl_start..decl_end] {
+    let mut decls: Vec<LocalDecl> = Vec::with_capacity(block.len());
+    for line in &block {
         let Some(d) = parse_local_decl(line) else {
             return vec![];
         };
@@ -359,6 +393,15 @@ u16 calc_bounds(f32 arg0, f32 arg1, void *arg2)
             first.contains(expected_block),
             "expected first child to place hx, hy above sp58[4] and t between sp58[4] and sp52:\n{first}"
         );
+    }
+
+    #[test]
+    fn reads_a_list_of_declarators_as_one_declaration_each() {
+        let src = "void f(void)\n{\n    f32 sp34, sp38;\n    s32 *a;\n\n    g(&sp34, &sp38, a);\n}\n";
+        let res = variants(&cs(src), &cs("f"));
+        assert!(!res.is_empty());
+        let first: String = res[0].1.iter().collect();
+        assert!(first.contains("    f32 sp38;\n    f32 sp34;\n") && !first.contains(", sp38;"), "{first}");
     }
 
     #[test]

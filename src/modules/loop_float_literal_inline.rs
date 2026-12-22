@@ -95,7 +95,7 @@ struct Literal { name: Text, value: Text, declared: (usize, usize), assigned: (u
 fn literals(source: &[char], part: &View) -> Vec<Literal> {
     let clean = &part.clean;
     let mut out = vec![];
-    let decl = re_m(&format!(r"^[ \t]*(?:f32|f64|float|double)[ \t]+({IDENT})[ \t]*;[ \t]*\n"));
+    let decl = re_m(&format!(r"^[ \t]*(?:register[ \t]+)?(?:f32|f64|float|double)[ \t]+({IDENT})[ \t]*;[ \t]*\n"));
     for declared in finditer(&decl, clean, part.opening, part.end) {
         let name = group(clean, &declared, 1).to_vec();
         let n = txt(&name);
@@ -192,5 +192,14 @@ mod endless_loop_tests {
         assert!(got.contains("v += 0.06283186f;"), "{got}");
         assert!(got.contains("if (v < -3.1415927f)"), "{got}");
         assert!(!got.contains("f32 lo;") && !got.contains("step ="), "{got}");
+    }
+
+    /// m2c declares the constants IDO hoisted `register f64`, and writes them unsuffixed.
+    #[test]
+    fn register_double_locals_are_inlined_together() {
+        let src = cs("void f(s32 n) {\n    register f64 k1;\n    register f64 k2;\n    k1 = 0.0038399999999999997;\n    k2 = 46875000.0;\n    do {\n        g(n * k1, n / k2);\n    } while (--n);\n}\n");
+        let res = variants(&src, &cs("f")).unwrap();
+        let got = txt(&res[0].1);
+        assert!(got.contains("g(n * 0.0038399999999999997, n / 46875000.0);") && !got.contains("f64"), "{got}");
     }
 }
