@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "float_difference_pair_stack_vector",
+  "description": "A difference vector held on the stack that m2c split into two plain floats: `a = M2C_FIELD(p, f32 *, 0) - M2C_FIELD(q, f32 *, 0); b = M2C_FIELD(p, f32 *, 8) - M2C_FIELD(q, f32 *, 8); t = (a * a) + (b * b);`, where the target stores both differences to $sp 8 bytes apart (the x and z members of a 3-float vector, y never written). Declares the vector in a block and stores each difference in its member while keeping m2c's temporaries (a 26-instruction N64 2D distance, KMC GCC 2.7.2 -O2 -g: 459 -> 0 from the draft with its return added). Separate address-taken floats put the slots 4 bytes apart and stay at 2.",
+  "families": [
+    "float_difference_pair_stack_vector"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1",
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<a>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), f32 \\*, 0\\) - M2C_FIELD\\((?P<q>@IDENT@), f32 \\*, 0\\);\\s*(?P<b>@IDENT@) = M2C_FIELD\\((?P=p), f32 \\*, 8\\) - M2C_FIELD\\((?P=q), f32 \\*, 8\\);\\s*(?P<t>@IDENT@) = \\((?P=a) \\* (?P=a)\\) \\+ \\((?P=b) \\* (?P=b)\\);",
+      "where": [
+        {
+          "asm_matches": "^swc1 +\\$f[a-z0-9]+, 0x[0-9A-F]+\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{ind}{\n{ind}    struct { f32 x, y, z; } diffVec;\n\n{ind}    {a} = diffVec.x = M2C_FIELD({p}, f32 *, 0) - M2C_FIELD({q}, f32 *, 0);\n{ind}    {b} = diffVec.z = M2C_FIELD({p}, f32 *, 8) - M2C_FIELD({q}, f32 *, 8);\n{ind}    {t} = ({a} * {a}) + ({b} * {b});\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "float_difference_pair_stack_vector"
+  }
+}
