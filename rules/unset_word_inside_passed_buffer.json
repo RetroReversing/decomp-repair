@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "unset_word_inside_passed_buffer",
+  "families": [
+    "unset_word_inside_passed_buffer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c splits a record that a callee fills into a scalar passed by address (`s32 spLO;` / `f(x, &spLO);`) and a second stack word it never sets (`s32 spHI;`, read after the call). The two are one buffer: `s32 spLO[(0xHI - 0xLO) / 4 + 1];`, the read `spLO[(0xHI - 0xLO) / 4]`. Without it the read is of an unset local and the frame is short. Case: an N64 pool-block walk (KMC GCC 2.7.2 -O2 -g), one of five steps from 674 to 0.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 sp(?P<hi>[0-9A-F]+);\\n[ \\t]*(?:s32|u32|M2C_UNK|char) sp(?P<lo>[0-9A-F]+)(?:\\[(?:0x)?[0-9A-Fa-f]+\\])?;\\n(?P<mid>(?:(?!\\bsp(?P=hi)\\b)[\\s\\S])*?\\([^;{}]*)&?sp(?P=lo)(?P<post>\\)(?:(?!\\bsp(?P=hi)\\b)[\\s\\S])*?)\\bsp(?P=hi)\\b(?!\\s*=[^=])(?![\\s\\S]*\\bsp(?P=hi)\\b)",
+      "replace": "{lead}s32 sp{lo}[(0x{hi} - 0x{lo}) / 4 + 1];\n{mid}sp{lo}{post}sp{lo}[(0x{hi} - 0x{lo}) / 4]"
+    }
+  ],
+  "children": {
+    "all": "unset_word_inside_passed_buffer"
+  }
+}
