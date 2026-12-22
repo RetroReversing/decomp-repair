@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "shift_add_product_times_six",
+  "description": "m2c's shift-and-add of a small product, `(i + (i << 1)) << 1`, as the product the source had, `i * 6`. IDO -O1 expands a product itself (`sll 2; subu; sll 1`) and adds and shifts only what the C adds and shifts. Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: 6989 -> 6530 in the chain (worse alone, 17737).",
+  "families": [
+    "shift_add_product_times_six"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\((?P<i>@IDENT@) \\+ \\((?P=i) << 1\\)\\) << 1\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<d>\\$\\w+), (?P<s>\\$\\w+), 2\\n(?:lw [^\\n]*\\n)?subu (?P=d), (?P=d), (?P=s)\\nsll (?P=d), (?P=d), 1$"
+        }
+      ],
+      "replace": "({i} * 6)"
+    }
+  ],
+  "children": {
+    "all": "shift_add_product_times_six"
+  }
+}

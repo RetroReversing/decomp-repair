@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "nested_frame_local_hoist",
+  "description": "A local named after its frame slot (`s16 sp84;`) that a draft declares inside a nested block, declared with the function's own locals instead. IDO -O1 gives a block's locals homes below the function's, so the slot its name says can only be a function-level local's; ido_sp_declaration_order then puts it in its place. Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: no change by itself in the chain, but ido_sp_frame_gaps cannot place the slots without it (1119 -> 0 with it).",
+  "families": [
+    "nested_frame_local_hoist"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<d>(?: {4}|\\t)(?:[su](?:8|16|32)|f32) \\*?sp[0-9A-F]+(?:\\[\\w+\\])?;)[ \\t]*$(?![\\s\\S]*^(?: {4}|\\t)(?:[su](?:8|16|32)|f32) \\*?sp[0-9A-F]+(?:\\[\\w+\\])?;[ \\t]*$)(?=[\\s\\S]*\\{[ \\t]*\\n[ \\t]{5,}(?P<n>[su](?:8|16|32) \\*?sp[0-9A-F]+);[ \\t]*$)",
+      "replace": "{d}\n    {n};"
+    },
+    {
+      "match": "(?P<b>\\{[ \\t]*\\n)[ \\t]{5,}[su](?:8|16|32) \\*?sp[0-9A-F]+;[ \\t]*\\n(?=[\\s\\S]*\\})",
+      "replace": "{b}"
+    }
+  ],
+  "children": {
+    "all": "nested_frame_local_hoist"
+  }
+}

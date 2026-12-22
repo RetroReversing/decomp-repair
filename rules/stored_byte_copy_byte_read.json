@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "stored_byte_copy_byte_read",
+  "description": "A byte copied between two tables that a draft reads as a word, `*(s8 *)(A + i) = *(s32 *)(B + i);`, read as the byte it is, `*(u8 *)(B + i)`. Taken only where the target loads a byte and stores that register with `sb`; the word read is another program (and unaligned for most i). Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: 17343 alone, 9145 -> 8950 in the chain.",
+  "families": [
+    "stored_byte_copy_byte_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<l>\\*\\([us]8 \\*\\)\\([^;{}\\n=]+\\) = )\\*\\([su]32 \\*\\)(?=\\([^;{}\\n]+ \\+ @IDENT@\\);)",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), (?:0x0)?\\(\\$\\w+\\)\\n(?:nop\\n)?(?:addu[^\\n]*\\n)?sb (?P=r), (?:0x0)?\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{l}*(u8 *)"
+    }
+  ],
+  "children": {
+    "all": "stored_byte_copy_byte_read"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "tested_element_address_subscript",
+  "description": "An element's address tested and the element then passed on, both as m2c's byte sums, `if ((B + (i * 4)) != 0) { f(*(s32 *)(B + (i * 4)), ..`, written as `if (&((s32 *) B)[i] != 0) { f(((s32 *) B)[i], ..`. IDO -O1 reuses a byte sum it has just tested; it makes a subscripted element's address again from the base register (`sll; addu; beqz; sll; addu; lw`), as the target does. Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: 5770 -> 5100 with the frame right (worse alone, 18501).",
+  "families": [
+    "tested_element_address_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if \\(\\((?P<b>\\(M2C_FIELD\\([^()\\n]*\\)\\)|@IDENT@) \\+ \\((?P<i>@IDENT@) \\* 4\\)\\) != 0\\) \\{(?P<m>\\s*@IDENT@\\()\\*\\((?P<t>s32|u32|void \\*) \\*\\)\\((?P=b) \\+ \\((?P=i) \\* 4\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), (?P<i>\\$\\w+), 2\\naddu (?P<y>\\$\\w+), (?P<b>\\$\\w+), (?P=x)\\nbeqz (?P=y), \\S+\\n(?:nop\\n)?sll (?P<z>\\$\\w+), (?P=i), 2\\naddu \\$\\w+, (?P=b), (?P=z)$"
+        }
+      ],
+      "replace": "if (&(({t} *) {b})[{i}] != 0) {{m}(({t} *) {b})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "tested_element_address_subscript"
+  }
+}

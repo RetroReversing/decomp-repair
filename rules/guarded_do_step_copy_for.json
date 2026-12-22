@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "guarded_do_step_copy_for",
+  "description": "m2c's counted loop behind its own first test, the counter stepped through a copy the bottom test reads, `i = 0; if ((s32) N > 0) { do { .. t = i + 1; i = t; } while (t < (s32) N); }` (or `while ((u = t) < N)`, and with a search's `do { .. } while (0)` round the body and the step), written as `for (i = 0; i < N; i++) { .. }`. IDO -O1 makes the same rotated loop, but m2c's copies have a frame home each and the later temporaries move. guarded_goto_count_for takes the goto forms. Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: 17338 alone, 14608 -> 13105 in the chain.",
+  "families": [
+    "guarded_do_step_copy_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?:\\(s32\\) )?(?P<n>[^;{}\\n]+) > 0\\) \\{[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n[ \\t]*do \\{(?P<b>(?:(?!\\b(?:do|while|continue|break|goto)\\b)[\\s\\S])*?)[ \\t]*(?P<t>@IDENT@) = (?P=i) \\+ 1;[ \\t]*\\} while \\(0\\);\\s*(?P=i) = (?P=t);\\s*\\} while \\((?:\\((?P<u>@IDENT@) = (?P=t)\\)|(?P=t)) < (?:\\(s32\\) )?(?P=n)\\);\\s*\\}",
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {{b}{lead}}",
+      "drop_unused": [
+        "t",
+        "u"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?:\\(s32\\) )?(?P<n>[^;{}\\n]+) > 0\\) \\{[ \\t]*\\n[ \\t]*do \\{(?P<b>(?:(?!\\b(?:do|while|continue|break|goto)\\b)[\\s\\S])*?)[ \\t]*(?P<t>@IDENT@) = (?P=i) \\+ 1;\\s*(?P=i) = (?P=t);\\s*\\} while \\((?:\\((?P<u>@IDENT@) = (?P=t)\\)|(?P=t)) < (?:\\(s32\\) )?(?P=n)\\);\\s*\\}",
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {{b}{lead}}",
+      "drop_unused": [
+        "t",
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "guarded_do_step_copy_for"
+  }
+}
