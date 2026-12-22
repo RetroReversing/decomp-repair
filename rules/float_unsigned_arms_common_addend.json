@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "float_unsigned_arms_common_addend",
+  "description": "m2c's float-to-u32 ladder with the same addend left in both arms (`if (f < 2147483648.0f) { v = (s32) f + 0xD2; } else { v = ((s32) (f - 2147483648.0f) | 0x80000000) + 0xD2; }`, or the `>=` test with the arms exchanged) written `v = (u32) f + 0xD2;`. unsigned_conversion_repairs only takes bare conversions in the arms and float_argument_unsigned_conversion a shared statement; neither sees a common addend. Case: a KMC GCC 2.7.2 -g N64 sound timer, 68 instructions: 720 -> 0.",
+  "families": [
+    "float_unsigned_arms_common_addend"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "sites": [
+    {
+      "match": "if\\s*\\(\\s*(?P<f>@IDENT@)\\s*<\\s*(?:2147483648\\.0f|2\\.1474836e9f)\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*\\(s32\\)\\s*(?P=f)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+|@IDENT@)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*\\(\\s*\\(s32\\)\\s*\\(\\s*(?P=f)\\s*-\\s*(?:2147483648\\.0f|2\\.1474836e9f)\\s*\\)\\s*\\|\\s*0x80000000\\s*\\)\\s*\\+\\s*(?P=k)\\s*;\\s*\\}",
+      "replace": "{v} = (u32) {f} + {k};"
+    },
+    {
+      "match": "if\\s*\\(\\s*(?:(?P<f>@IDENT@)\\s*>=\\s*(?:2147483648\\.0f|2\\.1474836e9f))\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*\\(\\s*\\(s32\\)\\s*\\(\\s*(?P=f)\\s*-\\s*(?:2147483648\\.0f|2\\.1474836e9f)\\s*\\)\\s*\\|\\s*0x80000000\\s*\\)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+|@IDENT@)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*\\(s32\\)\\s*(?P=f)\\s*\\+\\s*(?P=k)\\s*;\\s*\\}",
+      "replace": "{v} = (u32) {f} + {k};"
+    }
+  ],
+  "children": {
+    "all": "float_unsigned_arms_common_addend"
+  }
+}
