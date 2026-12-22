@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_pointer_global_zero_element",
+  "description": "A pointer global read through `->` (`D->m = v;`) where the target builds the global's address first and loads the pointer from it (`lui $r; addiu $r, $r, %lo(D); lw $p, 0x0($r)`): written `(&D)[0]->m`. IDO -O1 folds `%lo(D)` into the load for a plain scalar read; read as the first element of its own address it builds the address in a register first, as the target does (an `extern T *D[]` read as `D[0]` is the same code). Case: a 190-instruction N64 sprite-fade handler (ido-7.1 -g3 -O1 -mips1) storing one byte through four such globals: 2345 -> 735 alone, 0 with `ido_void_tail_guard_return`.",
+  "families": [
+    "ido_pointer_global_zero_element",
+    "ido_pointer_global_zero_element_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>&*\\])])(?P<v>@IDENT@)(?P<arrow>\\s*->)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({v}\\)$[\\s\\S]{0,160}?^lw \\$\\w+, (?:0x0)?\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "(&{v})[0]{arrow}"
+    }
+  ],
+  "children": {
+    "all": "ido_pointer_global_zero_element",
+    "each": {
+      "family": "ido_pointer_global_zero_element_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
