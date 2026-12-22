@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "zero_element_store_chain_reversed",
+  "description": "zero_element_store_chain the other way round: `A[i] = 0; B[i] = 0;` as `A[i] = B[i] = 0;`, which stores B first.",
+  "families": [
+    "zero_element_store_chain_reversed",
+    "zero_element_store_chain_reversed_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@\\[(?P<i>@IDENT@)\\])\\s*=\\s*(?P<z>0|0\\.0f)\\s*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@\\[(?P=i)\\])\\s*=\\s*(?P=z)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a} = {b} = {z};"
+    }
+  ],
+  "children": {
+    "all": "zero_element_store_chain_reversed",
+    "each": {
+      "family": "zero_element_store_chain_reversed_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

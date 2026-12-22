@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "zero_element_store_chain",
+  "description": "Two adjacent zero stores into two arrays at one index, `A[i] = 0; B[i] = 0;`, as one chain, `B[i] = A[i] = 0;`, which stores A first. The chain takes one temporary number less under IDO, so every temporary register from there on moves. same_value_store_chain does it for scalars only. Case: an N64 controller setup loop (IDO 7.1 -O2): 145 -> 0.",
+  "families": [
+    "zero_element_store_chain",
+    "zero_element_store_chain_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@\\[(?P<i>@IDENT@)\\])\\s*=\\s*(?P<z>0|0\\.0f)\\s*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@\\[(?P=i)\\])\\s*=\\s*(?P=z)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b} = {a} = {z};"
+    }
+  ],
+  "children": {
+    "all": "zero_element_store_chain",
+    "each": {
+      "family": "zero_element_store_chain_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

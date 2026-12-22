@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "range_arm_table_bias",
+  "description": "A table read under a lower bound of its own index, `c >= K && ..) c = T[c];`, written as the table that starts at the bound, `c = (T + K)[c - K];`. IDO -O2 then adds the index to the loaded register (`addu $a0, $a0, $v0; lbu $a0, %lo(T)($a0)`) where `T[c]` goes through `$at`. Case: an N64 text character range ladder on a u8 (IDO 5.3 -O2 -mips2): 785 -> 0.",
+  "families": [
+    "range_arm_table_bias",
+    "range_arm_table_bias_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>(?<![\\w.])(?P<c>@IDENT@)\\)?\\s*>=\\s*(?P<k>0x[0-9A-Fa-f]+|[1-9]\\d*)\\)?\\s*&&[^;{}]*?\\)\\s*\\{?\\s*)(?P=c)\\s*=\\s*(?P<t>@IDENT@)\\[(?P=c)\\]\\s*;",
+      "replace": "{head}{c} = ({t} + {k})[{c} - {k}];"
+    }
+  ],
+  "children": {
+    "all": "range_arm_table_bias",
+    "each": {
+      "family": "range_arm_table_bias_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
