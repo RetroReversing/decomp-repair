@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "stack_bytes_record_local",
+  "description": "A stack byte array copied whole through a record cast (`u8 buf[8]; buf[0] = ..; p = buf; .. *(Bytes12 *)d = *(Bytes12 *)buf;`) declared as the record it is, with every use of the array reading its byte member: `Bytes12 buf; buf.b[0] = ..; p = buf.b; .. *(Bytes12 *)d = buf;`. IDO copies a record variable with aligned loads (`lw`) from one `addiu $rN, $sp, K`; the cast of a byte array loads it with `lwl`/`lwr`. Every use of the array must come before the copy. Case: a 43-instruction N64 EEPROM write-packet builder of libultra (IDO 5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 1735 -> 992, after unrolled_clear_cursor_record_copy.",
+  "families": [
+    "stack_bytes_record_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u8 (?P<v>@IDENT@)\\[(?:0[xX][0-9a-fA-F]+|[0-9]+)\\];(?=[\\s\\S]*?= \\*\\(Bytes12 \\*\\)(?P=v);)",
+      "replace": "{lead}Bytes12 {v};"
+    },
+    {
+      "match": "= \\*\\(Bytes12 \\*\\)(?P<v>@IDENT@);",
+      "replace": "= {v};"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<v>@IDENT@)\\b(?!\\s*\\()(?=[\\s\\S]*?= \\*\\(Bytes12 \\*\\)(?P=v);)",
+      "replace": "{v}.b"
+    }
+  ],
+  "children": {
+    "all": "stack_bytes_record_local"
+  }
+}

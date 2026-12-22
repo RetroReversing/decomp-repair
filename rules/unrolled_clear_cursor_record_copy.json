@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "unrolled_clear_cursor_record_copy",
+  "description": "IDO -O2 unrolls `for (i = 0; i < 4; i++) { *d++ = 0; }` whole: the first byte through the global's own name, then the other three through the address of the byte after it, last first (`sb $zero, %lo(G)($at); sb $zero, 2(r); 1(r); 0(r)`). m2c names that next byte as a second global and writes four stores, then the twelve bytes copied behind them as three unaligned words and the end marker. Written back as the cursor over the global: the loop, one record copy through the cursor, the cursor stepped past it and the marker stored. The target's store order is checked; that the second symbol is the byte after the first is left to the judge. Case: a 43-instruction N64 EEPROM write-packet builder of libultra (IDO 5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 3545 -> 1735; with stack_bytes_record_local, cursor_fill_do_while_indexed_for and global_cursor_set_first the chain reaches 0.",
+  "families": [
+    "unrolled_clear_cursor_record_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swl"
+      ]
+    },
+    {
+      "asm_has": [
+        "swr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = 0;\\n^[ \\t]*(?P<d>@IDENT@) = \\(u8 \\*\\)&(?P<x>@IDENT@);\\n^[ \\t]*(?P=d)\\[2\\] = 0;\\n^[ \\t]*(?P=d)\\[1\\] = 0;\\n^[ \\t]*(?P=d)\\[0\\] = 0;\\n^[ \\t]*\\*\\((?:u32|s32) \\*\\)\\((?P=d) \\+ 3\\) = \\*\\((?:u32|s32) \\*\\)&(?P<b>@IDENT@)\\[0\\];\\n^[ \\t]*\\*\\((?:u32|s32) \\*\\)\\((?P=d) \\+ 7\\) = \\*\\((?:u32|s32) \\*\\)&(?P=b)\\[4\\];\\n(?:^[ \\t]*(?P=d)\\[(?:0[xX][fF]|15)\\] = (?P<e>(?:0[xX][0-9a-fA-F]+|[0-9]+));\\n)^[ \\t]*\\*\\((?:u32|s32) \\*\\)\\((?P=d) \\+ (?:0[xX][bB]|11)\\) = \\*\\((?:u32|s32) \\*\\)&(?P=b)\\[8\\];",
+      "where": [
+        {
+          "asm_matches": "^sb \\$zero, %lo\\({g}\\)\\(\\$at\\)\\nsb \\$zero, 0x2\\((?P<r>\\$\\w+)\\)\\nsb \\$zero, 0x1\\((?P=r)\\)\\nsb \\$zero, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 i;\n\n{lead}    {d} = (u8 *)&{g};\n{lead}    for (i = 0; i < 4; i++) {\n{lead}        *{d}++ = 0;\n{lead}    }\n{lead}}\n{lead}*(Bytes12 *){d} = *(Bytes12 *){b};\n{lead}{d} += sizeof(Bytes12);\n{lead}*{d} = {e};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = 0;\\n^[ \\t]*(?P<d>@IDENT@) = \\(u8 \\*\\)&(?P<x>@IDENT@);\\n^[ \\t]*(?P=d)\\[2\\] = 0;\\n^[ \\t]*(?P=d)\\[1\\] = 0;\\n^[ \\t]*(?P=d)\\[0\\] = 0;\\n^[ \\t]*\\*\\((?:u32|s32) \\*\\)\\((?P=d) \\+ 3\\) = \\*\\((?:u32|s32) \\*\\)&(?P<b>@IDENT@)\\[0\\];\\n^[ \\t]*\\*\\((?:u32|s32) \\*\\)\\((?P=d) \\+ 7\\) = \\*\\((?:u32|s32) \\*\\)&(?P=b)\\[4\\];\\n^[ \\t]*\\*\\((?:u32|s32) \\*\\)\\((?P=d) \\+ (?:0[xX][bB]|11)\\) = \\*\\((?:u32|s32) \\*\\)&(?P=b)\\[8\\];\\n^[ \\t]*(?P=d)\\[(?:0[xX][fF]|15)\\] = (?P<e>(?:0[xX][0-9a-fA-F]+|[0-9]+));",
+      "where": [
+        {
+          "asm_matches": "^sb \\$zero, %lo\\({g}\\)\\(\\$at\\)\\nsb \\$zero, 0x2\\((?P<r>\\$\\w+)\\)\\nsb \\$zero, 0x1\\((?P=r)\\)\\nsb \\$zero, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 i;\n\n{lead}    {d} = (u8 *)&{g};\n{lead}    for (i = 0; i < 4; i++) {\n{lead}        *{d}++ = 0;\n{lead}    }\n{lead}}\n{lead}*(Bytes12 *){d} = *(Bytes12 *){b};\n{lead}{d} += sizeof(Bytes12);\n{lead}*{d} = {e};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}\\s*Bytes12\\s*;",
+    "text": "typedef struct { u8 b[12]; } Bytes12;\n"
+  },
+  "children": {
+    "all": "unrolled_clear_cursor_record_copy"
+  }
+}
