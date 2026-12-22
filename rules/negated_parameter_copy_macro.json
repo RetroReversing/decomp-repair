@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "negated_parameter_copy_macro",
+  "description": "m2c's copy of a parameter that the body negates (`var_v0 = arg0; ... if (arg0 < 0) { var_v0 = -arg0; }`), read as the parameter the game modified in place, by a macro of the copy's name (`#define var_v0 arg0`). The parameter is still read after the copy, which `parameter_copy_drop` refuses, but only before the copy is first written, where both hold one value, and never after that write. The separate copy prefers the argument register of the call it is later passed to and pushes the next parameter out of it (`move $a1, $a0` where the target has `move $v0, $a0`). Case: a 36-instruction N64 integer formatter (KMC GCC 2.7.2 -O2 -g), 290 -> 0.",
+  "families": [
+    "negated_parameter_copy_macro"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 168,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:s32|int) (?P<v>var_\\w+);[ \\t]*\\n(?P<d>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^[ \\t]*(?P=v) = (?P<p>arg[0-9]);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=v)\\b)(?!\\b(?:for|while|do|goto|switch)\\b)(?!\\b(?P=p)\\b ?(?:=[^=]|\\+\\+|--))[\\s\\S])*?)\\b(?P=v) = -(?P=p);(?P<c>(?![\\s\\S]*\\b(?P=p)\\b)[\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{d}#define {v} {p}\n{a}{v} = -{p};{c}"
+    }
+  ],
+  "children": {
+    "all": "negated_parameter_copy_macro"
+  }
+}
