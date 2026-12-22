@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "hoisted_decrement_test_fold",
+  "families": [
+    "hoisted_decrement_test_fold",
+    "hoisted_decrement_test_fold_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<f>(?:M2C_FIELD\\([^()\\n]+\\)|[A-Za-z_][\\w.>\\[\\]-]*?))[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n(?P<mid>(?![^;\\n]*\\b(?P=t)\\b)(?![^;\\n]*(?P=f))(?P=lead)[^;{}\\n]+;[ \\t]*\\n)(?P=lead)(?P=f)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*(?P<op>==|!=|<|>=)[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{mid}{lead}if (--{f} {op} 0)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<f>(?:M2C_FIELD\\([^()\\n]+\\)|[A-Za-z_][\\w.>\\[\\]-]*?))[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n(?P=lead)(?P=f)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*(?P<op>==|!=|<|>=)[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{lead}if (--{f} {op} 0)"
+    }
+  ],
+  "children": {
+    "all": "hoisted_decrement_test_fold",
+    "each": {
+      "family": "hoisted_decrement_test_fold_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
