@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "field_store_readback_volatile_member",
+  "description": "m2c's store to a global at a constant offset followed at once by a read of the same field into another global or local (`M2C_FIELD(&G, f32 *, 0x40) = v; H = M2C_FIELD(&G, f32 *, 0x40);`), where the target loads the field back right after storing it (`swc1 $fv0, %lo(G + 0x40)($at); lui $at, %hi(G + 0x40); lwc1 $fv0, %lo(G + 0x40)($at)`): cse forwards the stored value to a plain read, so the field was volatile. Both accesses go through a volatile member of a struct cast, which keeps the constant address in the load and store; a `*(volatile T *)` cast (store_reload_volatile's spelling, which also never takes m2c's `M2C_FIELD` lvalue) builds the address in a register instead. A volatile read alone after a plain store is far worse (1225). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 530 -> 240 on a 28-instruction N64 frame-timing setter (then call_slot_extern_volatile_store, 240 -> 0).",
+  "families": [
+    "field_store_readback_volatile_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\([ \\t]*&[ \\t]*(?P<g>@IDENT@)[ \\t]*,[ \\t]*(?P<t>(?:unsigned[ \\t]+|signed[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>0[xX][0-9a-fA-F]+)[ \\t]*\\)[ \\t]*=(?!=)[ \\t]*(?P<v>[^;\\n]+?)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<dest>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\([ \\t]*&[ \\t]*(?P=g)[ \\t]*,[ \\t]*(?P=t)[ \\t]*\\*[ \\t]*,[ \\t]*(?P=off)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^s(?:b|h|w|wc1|dc1|d) \\$\\w+, %lo\\({g} \\+ {off}\\)\\(\\$at\\)\\nlui \\$at, %hi\\({g} \\+ {off}\\)\\nl(?:b|bu|h|hu|w|wc1|dc1|d) \\$\\w+, %lo\\({g} \\+ {off}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}((struct { char pad[{off}]; volatile {t} f; } *)&{g})->f = {v};\n{lead2}{dest} = ((struct { char pad[{off}]; volatile {t} f; } *)&{g})->f;"
+    }
+  ],
+  "children": {
+    "all": "field_store_readback_volatile_member"
+  }
+}
