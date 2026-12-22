@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "or_pack_pair_stage",
+  "description": "A call argument packed from three bit fields and a constant bit (`f(((b >> 2) & 0x3E) | (((r << 8) & ~0x7FF) | ((g * 8) & 0x7C0)) | 1)`, GPACK_RGBA5551 with alpha 1, in any of m2c's groupings) with the first two fields' OR staged in a block-local before the call: `{ s32 pair; pair = R | G; f(B | pair | 1); }`. The target computes R|G first and then B, yet ties the result to B (`or $a0, $a0(B), $v1(RG); ori $a0, $a0, 1`): local-alloc ties an `ior`'s output to its first operand that dies, so B must be the first operand while R|G is already computed; written in one expression, expand puts the first operand's loads first (B early) or ties to R|G, and `(B | 1)` grouped lets combine drop B's `andi`. Case: a 82-instruction N64 cone-record initialiser (KMC GCC 2.7.2 -G0 -mips3 -O2) with two such calls: 315 -> 0 only with both staged (one alone 150 or 165).",
+  "families": [
+    "or_pack_pair_stage",
+    "or_pack_pair_stage_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "ori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@)\\(\\s*(?P<a>\\([^|;{}]+?\\))\\s*\\|\\s*\\(\\s*(?P<b>\\([^|;{}]+?\\))\\s*\\|\\s*(?P<c>\\([^|;{}]+?\\))\\s*\\)\\s*\\|\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;",
+      "replace": "{lead}{ s32 pair; pair = {b} | {c}; {call}({a} | pair | {k}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@)\\(\\s*\\(\\s*(?P<b>\\([^|;{}]+?\\))\\s*\\|\\s*(?P<c>\\([^|;{}]+?\\))\\s*\\)\\s*\\|\\s*\\(\\s*(?P<a>\\([^|;{}]+?\\))\\s*\\|\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\)\\s*;",
+      "replace": "{lead}{ s32 pair; pair = {b} | {c}; {call}({a} | pair | {k}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@)\\(\\s*(?P<b>\\([^|;{}]+?\\))\\s*\\|\\s*(?P<c>\\([^|;{}]+?\\))\\s*\\|\\s*(?P<a>\\([^|;{}]+?\\))\\s*\\|\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;",
+      "replace": "{lead}{ s32 pair; pair = {b} | {c}; {call}({a} | pair | {k}); }"
+    }
+  ],
+  "children": {
+    "all": "or_pack_pair_stage",
+    "each": {
+      "family": "or_pack_pair_stage_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
