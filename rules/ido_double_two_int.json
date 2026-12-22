@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ido_double_two_int",
+  "description": "Rewrite double-precision literal `2.0` in `/ 2.0`, `2.0 * x`, `x * 2.0`, `2.0 - x`, and `x - 2.0` to integer `2` (casting an identifier operand to `(f64)` so `f32` locals keep double precision) when the target assembly contains `mul.d` and `div.d`. Under IDO 7.1 `-O2`, `cfe` folds `/ 2.0` to `* 0.5` (`mul.d`) and `2.0 * x` to `x + x` (`add.d`), whereas integer `2` promoted to `f64` emits `div.d` and `mul.d` and lets `uopt` CSE the `2.0` constant across `div.d`, `mul.d`, and `sub.d` in one saved double register (`$f22`). On `func_80304D80` in `aero-fighters-assaul` (`ido-7.1 -O2 -mips2`, 160 insns): `/ 2.0 -> / 2` alone 5076 -> 3554, `2.0 * s`/`2.0 - s`/`s - 2.0` alone 5076 -> 5326, all together 5076 -> 0.",
+  "families": [
+    "ido_double_two_int",
+    "ido_double_two_int_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "div.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<before>/\\s*)2\\.0(?![0-9a-zA-Z_.])",
+      "replace": "{before}2"
+    },
+    {
+      "match": "(?<![0-9a-zA-Z_.])2\\.0(?![0-9a-zA-Z_.])(?P<op>\\s*[*-]\\s*)(?P<var>@IDENT@)(?![0-9a-zA-Z_(])",
+      "replace": "2{op}(f64){var}"
+    },
+    {
+      "match": "(?<![0-9a-zA-Z_.>])(?P<var>@IDENT@)(?P<op>\\s*[*-]\\s*)2\\.0(?![0-9a-zA-Z_.])",
+      "replace": "(f64){var}{op}2"
+    }
+  ],
+  "children": {
+    "all": "ido_double_two_int",
+    "each": {
+      "family": "ido_double_two_int_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

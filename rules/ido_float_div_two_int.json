@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_float_div_two_int",
-  "description": "Rewrite float division by `2.0f` (`/ 2.0f`) to integer `2` (`/ 2`), and any sibling `2.0f` argument in the same call to `2`, when the target assembly contains `div.s`. Under IDO 5.3 `-O2`, `cfe` folds `x / 2.0f` into `x * 0.5f`, whereas `x / 2` preserves `div.s` and writing a sibling `2.0f` argument as `2` lets `uopt` CSE both into one `$f0` constant. Matched `func_802C1CE4` in `aero-fighters-assaul` (866 -> 0 under `ido-5.3 -O2 -mips2`).",
+  "description": "Rewrite float/double division by `2.0f`/`2.0` (`/ 2.0f`, `/ 2.0`) to integer `2` (`/ 2`), and any sibling `2.0f` argument in the same call to `2`, when the target assembly contains `div.s` or `div.d`. Under IDO 5.3/7.1 `-O2`, `cfe` folds `x / 2.0f` and `x / 2.0` into `x * 0.5f`/`x * 0.5`, whereas `x / 2` preserves `div.s`/`div.d` and writing a sibling `2.0f` argument as `2` lets `uopt` CSE both into one constant register. Matched `func_802C1CE4` (866 -> 0 under `ido-5.3 -O2 -mips2`) and `func_80304D80` (5076 -> 3554 alone, 0 with `ido_double_two_int` under `ido-7.1 -O2 -mips2`) in `aero-fighters-assaul`.",
   "families": [
     "ido_float_div_two_int",
     "ido_float_div_two_int_one"
@@ -13,7 +13,8 @@
   "gate": [
     {
       "asm_has": [
-        "div.s"
+        "div.s",
+        "div.d"
       ]
     }
   ],
