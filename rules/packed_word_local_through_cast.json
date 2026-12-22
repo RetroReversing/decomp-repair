@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "packed_word_local_through_cast",
+  "description": "A one-word struct local that only carries an unaligned word copy (`U4 t; t = *(U4 *) src; x = t.v;`, lwl/lwr then swl/swr to the stack, then lw), written as a word local filled through the cast, `s32 t; *(U4 *) &t = *(U4 *) src; x = t;`. GCC 2.7.2 gives a BLKmode local an 8-byte-rounded slot (stmt.c expand_decl -> assign_stack_temp with align -1), a word local whose address is taken a 4-byte one, so every later stack local sits 4 bytes lower. KMC GCC 2.7.2 -O2, an N64 racing game's vertex-block setup (105 instructions): 4 -> 0 on the hand-written best and 124 -> 120 on the library's own chain (all its stack rows); m2c's draft, `t = M2C_UNALIGNED32(src)`, reaches the same shape through unaligned_word_copy.",
+  "families": [
+    "packed_word_local_through_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 661,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>@IDENT@)[ \\t]+(?P<var>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?^)(?P<lead2>[ \\t]*)(?P=var)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P=ty)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<src>[^;{}]+?)[ \\t]*;(?P<mid2>[\\s\\S]*?)\\b(?P=var)[ \\t]*\\.[ \\t]*@IDENT@\\b(?![ \\t]*=[^=])",
+      "where": [
+        {
+          "asm_matches": "^swl \\$\\w+, 0x[0-9a-fA-F]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}s32 {var};{mid}{lead2}*({ty} *) &{var} = *({ty} *) {src:strip};{mid2}{var}"
+    }
+  ],
+  "children": {
+    "all": "packed_word_local_through_cast"
+  }
+}
