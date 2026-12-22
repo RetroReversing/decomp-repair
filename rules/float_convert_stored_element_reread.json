@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "float_convert_stored_element_reread",
+  "description": "An element stored to a global and converted to float afterwards from the element again (`G = p[1]; ...; F = (f32) p[1];`), written with the conversion reading the global, `F = (f32) G;`. m2c drafts the second read from the pointer because one load feeds both, but with -g GCC 2.7.2 keeps the loaded register for the read-back of the global, while the second element read reloads it (`lbu` again) and shifts every byte's register. Taken only where the target converts the very register it stored to that global (`lbu $a0; sb $a0, %lo(G); mtc1 $a0`), with no call, pointer write or write of the global or pointer between. Case: a 67-instruction N64 model-bank loader (gcc-2.7.2-kmc -O2 -g): both reads 705 -> 670 alone, 0 with the parameter as u32 and the last byte's store above the conversions.",
+  "families": [
+    "float_convert_stored_element_reread",
+    "float_convert_stored_element_reread_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<head>(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)\\[(?P<k>\\d+)\\][ \\t]*;(?:(?!\\b(?P=g) ?=(?!=)|\\b(?P=p) ?=(?!=)|\\] ?=(?!=)|\\+\\+|--|\\*|\\{|\\}|\\w ?\\(|\\bgoto\\b|\\breturn\\b)[\\s\\S])*?\\b(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P=p)\\[(?P<j>\\d+)\\][ \\t]*;(?:(?!\\b(?P=g) ?=(?!=)|\\b(?P=h) ?=(?!=)|\\b(?P=p) ?=(?!=)|\\] ?=(?!=)|\\+\\+|--|\\*|\\{|\\}|\\w ?\\(|\\bgoto\\b|\\breturn\\b)[\\s\\S])*?)(?P<c1>\\([ \\t]*(?:f32|float)[ \\t]*\\)[ \\t]*)(?P=p)\\[(?P=k)\\](?P<m>(?:(?!\\b(?P=g) ?=(?!=)|\\b(?P=h) ?=(?!=)|\\b(?P=p) ?=(?!=)|\\] ?=(?!=)|\\+\\+|--|\\*|\\{|\\}|\\w ?\\(|\\bgoto\\b|\\breturn\\b)[\\s\\S])*?)(?P<c2>\\([ \\t]*(?:f32|float)[ \\t]*\\)[ \\t]*)(?P=p)\\[(?P=j)\\]",
+      "where": [
+        {
+          "asm_matches": "^l(?:bu?|hu?) (?P<r>\\$\\w+), \\w+\\(\\$\\w+\\)\\nlui \\$at, %hi\\({g}\\)\\ns[bh] (?P=r), %lo\\({g}\\)\\(\\$at\\)$(?:(?!\\n(?:addu|addiu|lbu|lhu|lw|lb|lh|lui|sll|or|and|subu|sra|srl|li|move|andi|ori|mfc1) (?P=r),|\\njal )[\\s\\S])*?\\nmtc1 (?P=r), \\$\\w+$"
+        },
+        {
+          "asm_matches": "^l(?:bu?|hu?) (?P<r>\\$\\w+), \\w+\\(\\$\\w+\\)\\nlui \\$at, %hi\\({h}\\)\\ns[bh] (?P=r), %lo\\({h}\\)\\(\\$at\\)$(?:(?!\\n(?:addu|addiu|lbu|lhu|lw|lb|lh|lui|sll|or|and|subu|sra|srl|li|move|andi|ori|mfc1) (?P=r),|\\njal )[\\s\\S])*?\\nmtc1 (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{head}{c1}{g}{m}{c2}{h}"
+    },
+    {
+      "match": "\\b(?P<head>(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)\\[(?P<k>\\d+)\\][ \\t]*;(?:(?!\\b(?P=g) ?=(?!=)|\\b(?P=p) ?=(?!=)|\\] ?=(?!=)|\\+\\+|--|\\*|\\{|\\}|\\w ?\\(|\\bgoto\\b|\\breturn\\b)[\\s\\S])*?)(?P<c1>\\([ \\t]*(?:f32|float)[ \\t]*\\)[ \\t]*)(?P=p)\\[(?P=k)\\]",
+      "where": [
+        {
+          "asm_matches": "^l(?:bu?|hu?) (?P<r>\\$\\w+), \\w+\\(\\$\\w+\\)\\nlui \\$at, %hi\\({g}\\)\\ns[bh] (?P=r), %lo\\({g}\\)\\(\\$at\\)$(?:(?!\\n(?:addu|addiu|lbu|lhu|lw|lb|lh|lui|sll|or|and|subu|sra|srl|li|move|andi|ori|mfc1) (?P=r),|\\njal )[\\s\\S])*?\\nmtc1 (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{head}{c1}{g}"
+    }
+  ],
+  "children": {
+    "all": "float_convert_stored_element_reread",
+    "each": {
+      "family": "float_convert_stored_element_reread_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
