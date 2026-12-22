@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "arm_copy_hoist_address_stage",
+  "description": "m2c's copy of a parameter into a local at the head of both arms of an `if`/`else` (`p = arg0;` in each), with a call in the `then` arm passing `p + K`: the copy hoisted above the `if` and the address argument staged in a block-local pointer set before the test. Under KMC GCC 2.7.2 -O2 the copy alone moves the parameter into its saved register in the prologue but schedules the address argument after the stack argument; computed before the branch, the `addiu $aN, $sN, K` fills the test's delay slot as the target has it. Each alone is worse (145 -> 210 and 190), together 0 on a 44-instruction actor asset reset.",
+  "families": [
+    "arm_copy_hoist_address_stage"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^\\n{};]*)\\)[ \\t]*\\{\\n(?P<head>(?:[ \\t]+[A-Za-z_][^\\n;{}=()]*;\\n)?)[ \\t]+(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P<src>@IDENT@)[ \\t]*;\\n(?P<t1>[^{}]*?[(,][ \\t]*)(?P=dst)[ \\t]*\\+[ \\t]*(?P<off>0x[0-9A-Fa-f]+|[0-9]+)(?P<t2>[ \\t]*[,)][^{}]*?\\n)(?P=lead)\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]+(?P=dst)[ \\t]*=[ \\t]*(?P=src)[ \\t]*;\\n(?P<e>[^{}]*?\\n)(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)^addiu \\$a[0-3], \\$s[0-7], {off}$"
+        }
+      ],
+      "replace": "{lead}{dst} = {src};\n{lead}{\n{lead}    void *__arg_addr = {dst} + {off};\n\n{lead}if ({cond}) {\n{head}{t1}__arg_addr{t2}{lead}} else {\n{e}{lead}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "arm_copy_hoist_address_stage"
+  }
+}
