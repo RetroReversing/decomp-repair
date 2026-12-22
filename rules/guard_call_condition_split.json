@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "guard_call_condition_split",
+  "description": "A guard whose condition makes a call in a comma, `if (A && (f(..), X)) { THEN } else { ELSE } TAIL; return R; }`, written as the early return the source had: `if (!(A)) { ELSE TAIL; return R; } f(..); if (X) { THEN } else { ELSE } TAIL; return R; }`. The early return puts a label before the call while GCC 2.7.2's jump2 deletes no-op moves, so the call's `a1 = s0` argument copy of an entry parameter survives (`beqz; addu $a2,$a3; ... jal; addu $a1,$s0`), and cross-jumping then merges the duplicated tail. Case: a 39-instruction N64 2D point lookup (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 110 -> 0.",
+  "families": [
+    "guard_call_condition_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<a>@PARENS@)[ \\t]*&&[ \\t]*\\([ \\t]*(?P<call>@IDENT@@PARENS@)[ \\t]*,[ \\t]*(?P<x>@PARENS@)\\)\\)[ \\t]*\\{[ \\t]*\\n(?P<then>[^{}]*?)\\n(?P=ind)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<else>[^{}]*?)\\n(?P=ind)\\}[ \\t]*\\n(?P<tail>[^{}]*?\\breturn\\b[^;{}]*;[ \\t]*\\n)(?P<end>\\s*\\})",
+      "replace": "{ind}if (!{a}) {\n{else}\n{tail}{ind}}\n{ind}{call};\n{ind}if {x} {\n{then}\n{ind}} else {\n{else}\n{ind}}\n{tail}{end}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<a>@PARENS@)[ \\t]*&&[ \\t]*\\([ \\t]*(?P<call>@IDENT@@PARENS@)[ \\t]*,[ \\t]*(?P<x>@PARENS@)\\)\\)[ \\t]*\\{[ \\t]*\\n(?P<then>[^{}]*?)\\n(?P=ind)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<else>[^{}]*?)\\n(?P=ind)\\}[ \\t]*\\n(?P<tail>[^{}]*?)(?P<end>^\\})",
+      "replace": "{ind}if (!{a}) {\n{else}\n{tail}{ind}    return;\n{ind}}\n{ind}{call};\n{ind}if {x} {\n{then}\n{ind}} else {\n{else}\n{ind}}\n{tail}{end}"
+    }
+  ],
+  "children": {
+    "all": "guard_call_condition_split"
+  }
+}
