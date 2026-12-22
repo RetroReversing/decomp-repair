@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "ido_search_start_in_later_local",
+  "description": "IDO -O2: a loop head loads a table pointer, stores it to a field and then searches from it, `v = p->tab; p->flag = 1; p->cur = v; while (..) v++;`, and a later loop reads the same field into another local, `w = q->tab;`. The source had loaded it into that later local both times: `w = p->tab; p->flag = 1; p->cur = w; v = w;`. uopt gives a local one register for the whole function and folds the copy away, so the first loop's code is the same, but `w` now competes with the first loop's values too: the later read leaves `$v0` for `$a2` and every register after it moves up one. Found on a keyframe animation's set-up function (IDO 5.3 -O2 -mips2, 425 -> 0 as the last step by hand, 1093 -> 768 from m2c's draft).",
+  "families": [
+    "ido_search_start_in_later_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<rhs>[^;{}]*?(?P<o>\\b0x[0-9A-Fa-f]+\\)+|->\\s*@IDENT@));(?P<mid>[^;{}]*;)?(?P<gap>\\s*)(?P<st>[^;{}=]+?)\\s*=\\s*(?P=v);(?=\\s*(?:@IDENT@:|while\\b|for\\b))(?=[\\s\\S]*?^[ \\t]*(?!(?P=v)\\b)(?P<w>@IDENT@)\\s*=\\s*[^;{}]*?(?P=o);)(?=(?:(?!\\b(?P=w)\\b)[\\s\\S])*^[ \\t]*(?P=w)\\s*=)",
+      "replace": "{lead}{w} = {rhs};{mid}{gap}{st} = {w};\n{lead}{v} = {w};"
+    }
+  ],
+  "children": {
+    "all": "ido_search_start_in_later_local"
+  }
+}

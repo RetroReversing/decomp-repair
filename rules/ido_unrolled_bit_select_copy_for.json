@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "ido_unrolled_bit_select_copy_for",
+  "description": "m2c's four tests of a mask's low bits, each arm storing the next float of a packed list or 0.0f, are one loop IDO -O2 unrolled in full: `for (k = 0; k < 4; k++) { if (bits & 1) { *dst = *src++; } else { *dst = 0.0f; } dst++; bits >>= 1; }`. The destination steps through a cursor of its own (`out[k]` keeps the offsets on one register), and the mask is a word local, not the halfword it was loaded from. m2c steps the float pointer by bytes, `src += 4`, so the draft reads the wrong floats too. Found on a keyframe animation's set-up function (IDO 5.3 -O2 -mips2, m2c's draft 12265 -> 1093).",
+  "families": [
+    "ido_unrolled_bit_select_copy_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<bits>@IDENT@)\\s*=\\s*(?P<mask>[^;{}]+);\\s*(?P<p1>@IDENT@)\\s*=\\s*(?P<out>@IDENT@)\\s*\\+\\s*4;\\s*(?P<src>@IDENT@)\\s*=\\s*(?P<from>[^;{}]+);\\s*(?P<b1>@IDENT@)\\s*=\\s*(?P=bits)\\s*>>\\s*1;\\s*if\\s*\\((?P=bits)\\s*&\\s*1\\)\\s*\\{\\s*(?:@IDENT@\\s*=\\s*\\*(?P=src);\\s*(?P=src)\\s*\\+=\\s*[14];\\s*)(?:M2C_FIELD\\(|\\(?\\*\\(f32 \\*\\)\\s*\\()[^;{}=]*?\\b(?P=out)\\b[^;{}=]*?\\b(?:0x)?0\\)+\\s*=\\s*@IDENT@;\\s*\\}\\s*else\\s*\\{\\s*(?:M2C_FIELD\\(|\\(?\\*\\(f32 \\*\\)\\s*\\()[^;{}=]*?\\b(?P=out)\\b[^;{}=]*?\\b(?:0x)?0\\)+\\s*=\\s*0\\.0f;\\s*\\}\\s*if\\s*\\((?P=b1)\\s*&\\s*1\\)\\s*\\{\\s*(?:@IDENT@\\s*=\\s*\\*(?P=src);\\s*(?P=src)\\s*\\+=\\s*[14];\\s*)(?:M2C_FIELD\\(|\\(?\\*\\(f32 \\*\\)\\s*\\()[^;{}=]*?\\b(?P=out)\\b[^;{}=]*?\\b(?:0x)?4\\)+\\s*=\\s*@IDENT@;\\s*\\}\\s*else\\s*\\{\\s*(?:M2C_FIELD\\(|\\(?\\*\\(f32 \\*\\)\\s*\\()[^;{}=]*?\\b(?P=out)\\b[^;{}=]*?\\b(?:0x)?4\\)+\\s*=\\s*0\\.0f;\\s*\\}\\s*(?P<b2>@IDENT@)\\s*=\\s*(?P=b1)\\s*>>\\s*1;\\s*(?P<p2>@IDENT@)\\s*=\\s*(?P=p1)\\s*\\+\\s*4;\\s*if\\s*\\((?P=b2)\\s*&\\s*1\\)\\s*\\{\\s*(?:@IDENT@\\s*=\\s*\\*(?P=src);\\s*(?P=src)\\s*\\+=\\s*[14];\\s*)(?:M2C_FIELD\\(|\\(?\\*\\(f32 \\*\\)\\s*\\()[^;{}=]*?\\b(?P=p1)\\b[^;{}=]*?\\b(?:0x)?4\\)+\\s*=\\s*@IDENT@;\\s*\\}\\s*else\\s*\\{\\s*(?:M2C_FIELD\\(|\\(?\\*\\(f32 \\*\\)\\s*\\()[^;{}=]*?\\b(?P=p1)\\b[^;{}=]*?\\b(?:0x)?4\\)+\\s*=\\s*0\\.0f;\\s*\\}\\s*if\\s*\\(\\((?P=b2)\\s*>>\\s*1\\)\\s*&\\s*1\\)\\s*\\{\\s*(?:M2C_FIELD\\(|\\(?\\*\\(f32 \\*\\)\\s*\\()[^;{}=]*?\\b(?P=p2)\\b[^;{}=]*?\\b(?:0x)?4\\)+\\s*=[^;{}=]*?\\*\\s*(?P=src)\\)?\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?:M2C_FIELD\\(|\\(?\\*\\(f32 \\*\\)\\s*\\()[^;{}=]*?\\b(?P=p2)\\b[^;{}=]*?\\b(?:0x)?4\\)+\\s*=\\s*0\\.0f;\\s*\\}(?![\\s\\S]*\\b(?:(?P=src)|(?P=bits)|(?P=p1)|(?P=p2)|(?P=b1)|(?P=b2))\\b)",
+      "replace": "{lead}{\n{lead}    s32 bit_word;\n{lead}    s32 bit_index;\n{lead}    f32 *bit_from;\n{lead}    f32 *bit_to;\n{lead}    bit_word = {mask};\n{lead}    bit_to = (f32 *) {out};\n{lead}    bit_from = {from};\n{lead}    for (bit_index = 0; bit_index < 4; bit_index++) {\n{lead}        if (bit_word & 1) {\n{lead}            *bit_to = *bit_from++;\n{lead}        } else {\n{lead}            *bit_to = 0.0f;\n{lead}        }\n{lead}        bit_to++;\n{lead}        bit_word >>= 1;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_unrolled_bit_select_copy_for"
+  }
+}

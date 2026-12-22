@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_spilled_count_second_loop_counter",
+  "description": "m2c shows a count spilled over a call as a slot and a second counter, `sp20 = n; var_t3_2 = sp20; p = f(x); .. if (var_t3_2 != 0) { do { ..; var_t3_2 -= 1; .. } while (var_t3_2 != 0); }`, beside the first loop's `var_t3`. Both are one register, so one local: `p = f(x); var_t3 = n;` and the loop counts `var_t3` down. The slot is the count's own frame home (`sw $t4, 0x20($sp)` in the call's delay slot, then `lw $t3, 0x20($sp)`), not a local. Merging the count with the second counter instead scores better at first and then stays at 22. Found on a keyframe animation's set-up function (IDO 5.3 -O2 -mips2, 618 -> 99; pointer_local_reuse, unread_stack_scalars_drop and unused_frame_padding then reach 0).",
+  "families": [
+    "m2c_spilled_count_second_loop_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sp>sp[0-9A-F]+)\\s*=\\s*(?P<n>@IDENT@);\\s*(?P<i>var_\\w+?)_2\\s*=\\s*(?P=sp);\\s*(?P<call>[^;{}]*\\([^;{}]*\\);)(?P<a>(?:(?!\\b(?P=i)(?:_2)?\\b)[^{}])*?\\bif\\s*\\(\\s*)(?P=i)_2(?P<b>\\s*(?:!=|>)\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{(?:(?!\\b(?P=i)(?:_2)?\\b)[\\s\\S])*?)(?P=i)_2(?P<c>\\s*-=\\s*1;(?:(?!\\b(?P=i)(?:_2)?\\b)[\\s\\S])*?\\}\\s*while\\s*\\(\\s*)(?P=i)_2(?P<e>\\s*(?:!=|>)\\s*0\\s*\\);)(?![\\s\\S]*\\b(?:(?P=i)(?:_2)?|(?P=sp))\\b)",
+      "replace": "{lead}{call}\n{lead}{i} = {n};{a}{i}{b}{i}{c}{i}{e}"
+    }
+  ],
+  "children": {
+    "all": "m2c_spilled_count_second_loop_counter"
+  }
+}
