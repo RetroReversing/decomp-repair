@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "guarded_do_mid_step_for",
+  "description": "m2c's guarded counted loop whose bound is an expression read again by the test, with the counter's step anywhere among the body's last statements, `i = 0; if (p[K] > 0) { do { BODY i++; q += 16; } while (i < p[K]); }`, written as the `for (i = 0; i < p[K]; i++) { BODY q += 16; }` it came from (`0 < B` as the guard too; the statements after the step do not name the counter, nothing else writes it, and the guard and the test read the same bound). IDO -O1 keeps the counter's sum in its temporary and tests it there (`addiu $t7, $t0, 1; ...; slt $at, $t7, $t8`), where the do-while reloads the counter. stepped_copy_do_while_for needs a copy of the stepped counter and no guard; guarded_fenced_step_do_for needs the step's temporary. Case: a 223-instruction N64 sound-bank loader (ido-5.3 -O1 -mips1 -G 0), 1645 -> 1165 alone and 571 -> 0 as the last edit.",
+  "families": [
+    "guarded_do_mid_step_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?:(?P<g>(?!0\\b)[^;{}<>=!&|?]+?)\\s*>\\s*0|0\\s*<\\s*(?P<h>[^;{}<>=!&|?]+?))\\s*\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n?(?P<b>(?:(?!\\b(?:continue|break|goto|return)\\b|\\b(?P=i) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|(?:\\+\\+|--|&) ?(?P=i)\\b)[^{}])*?)(?:(?P=i)\\s*(?:\\+\\+|\\+=\\s*1|=\\s*(?P=i)\\s*\\+\\s*1)|\\+\\+\\s*(?P=i))\\s*;[ \\t]*\\n?(?P<t>(?:(?!\\b(?:continue|break|goto|return|(?P=i))\\b)[^{}])*?)\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<e>[^;{}<>=!&|?]+?)\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "e",
+            "of": [
+              "g",
+              "h"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {e}; {i}++) {\n{b}{t}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_do_mid_step_for"
+  }
+}

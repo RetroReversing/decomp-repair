@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "guarded_countdown_postdec_while",
+  "description": "m2c's guarded count-down, `if (n != 0) { do { BODY } while (--n != 0); }`, written as the loop it came from, `while (n--) { BODY }`, a cursor copy that ends the body stepped in its statement (`*d = *s; s++; d++;` as `*d++ = *s++;`). Only when the counter is not read in the body, and after the loop is set again before any read or never named (the while leaves -1 in it). IDO -O1 keeps the post-decrement's old value in $s0 and tests that (`move $s0, $t7; addiu $t3, $t7, -1; beqz $s0; sw $t3` before the loop, `move $s0, $t0; ...; bnez $s0` in it), so the function saves $s0; the do-while tests the decremented counter and saves nothing. `while (n-- != 0)` is another loop there (`sltu $s0, $zero, $t7`), so the bare test is written. ido_countdown_for_lines and guarded_countdown_steps_for are the siblings whose target has no copy; guarded_countdown_step_temp_while is the one whose draft names the old value. Case: a 223-instruction N64 sound-bank loader (ido-5.3 -O1 -mips1 -G 0), 1645 -> 981 alone and 1250 -> 0 as the last edit.",
+  "families": [
+    "guarded_countdown_postdec_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*(?:!=\\s*0\\s*)?\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n?(?P<b>(?:(?!\\b(?:continue|break|goto|return|(?P=n))\\b)[^{}])*?)\\*\\s*(?P<dc>(?:\\(\\s*(?:u8|s8|char|u16|s16|u32|s32|int)\\s*\\*\\s*\\)\\s*)?)(?P<d>(?!(?P=n)\\b)@IDENT@)\\s*=\\s*\\*\\s*(?P<sc>(?:\\(\\s*(?:u8|s8|char|u16|s16|u32|s32|int)\\s*\\*\\s*\\)\\s*)?)(?P<s>(?!(?:(?P=n)|(?P=d))\\b)@IDENT@)\\s*;\\s*(?:(?P=s)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*(?P=d)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;|(?P=d)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*(?P=s)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;)\\s*\\}\\s*while\\s*\\(\\s*--\\s*(?P=n)\\s*(?:!=\\s*0\\s*)?\\)\\s*;\\s*\\}(?!\\s*else\\b)(?=(?:(?!\\b(?P=n)\\b)[\\s\\S])*(?:(?P=n)\\s*=(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}while ({n}--) {\n{b}*{dc}{d}++ = *{sc}{s}++;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*(?:!=\\s*0\\s*)?\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n?(?P<b>(?:(?!\\b(?:continue|break|goto|return|(?P=n))\\b)[^{}])*?;)\\s*\\}\\s*while\\s*\\(\\s*--\\s*(?P=n)\\s*(?:!=\\s*0\\s*)?\\)\\s*;\\s*\\}(?!\\s*else\\b)(?=(?:(?!\\b(?P=n)\\b)[\\s\\S])*(?:(?P=n)\\s*=(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}while ({n}--) {\n{b}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_countdown_postdec_while"
+  }
+}

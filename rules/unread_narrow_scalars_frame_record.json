@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "unread_narrow_scalars_frame_record",
+  "description": "Three neighbouring narrow frame scalars that are set once, one after another, and never read (`s16 sp28; s16 sp2A; s8 sp2C; .. sp28 = 10; sp2A = 0; sp2C = 0;`), written as the members of the one record the game filled (`struct { s16 f0; s16 f1; s8 f2; } sp28;`). m2c names each member of a record nobody reads as a local of its own. IDO -O1 gives homes downwards from the first local, so three scalars declared in member order come out with their offsets reversed, and a record goes up from its aligned base. A library's configuration record filled and then left unused is the usual source. Case: a 223-instruction N64 sound-bank loader (ido-5.3 -O1 -mips1 -G 0) whose voice configuration is set and not passed on, 3 -> 0 as the last edit, no change before the other locals are in their homes.",
+  "families": [
+    "unread_narrow_scalars_frame_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tx>(?:u8|s8|u16|s16|char|short))[ \\t]+(?P<x>@IDENT@)\\s*;\\s*(?P<ty>(?:u8|s8|u16|s16|char|short))[ \\t]+(?P<y>(?!(?P=x)\\b)@IDENT@)\\s*;\\s*(?P<tz>(?:u8|s8|u16|s16|char|short))[ \\t]+(?P<z>(?!(?:(?P=x)|(?P=y))\\b)@IDENT@)\\s*;(?P<m>(?:(?!\\b(?:(?P=x)|(?P=y)|(?P=z))\\b)[\\s\\S])*)\\b(?P=x)\\s*=(?!=)\\s*(?P<vx>[^;{}=]+?)\\s*;\\s*(?P=y)\\s*=(?!=)\\s*(?P<vy>[^;{}=]+?)\\s*;\\s*(?P=z)\\s*=(?!=)\\s*(?P<vz>[^;{}=]+?)\\s*;(?=(?:(?!\\b(?:(?P=x)|(?P=y)|(?P=z))\\b)[\\s\\S])*(?![\\s\\S]))",
+      "replace": "{lead}struct { {tx} f0; {ty} f1; {tz} f2; } {x};{m}{x}.f0 = {vx};\n{lead}{x}.f1 = {vy};\n{lead}{x}.f2 = {vz};"
+    }
+  ],
+  "children": {
+    "all": "unread_narrow_scalars_frame_record"
+  }
+}
