@@ -1,0 +1,21 @@
+{
+ "schema": 1,
+ "id": "stepped_row_cursor_from_array_pointer",
+ "description": "A row cursor over a frame array stepped beside a loop counter that starts at 0, `T buf[N]; .. memcpy(buf, ..); .. i = 0; .. cur = buf; do { .. cur[..] ..; i++; cur += K; } while (..);`, written as a pointer to the array taken before the call and the row picked at the top of the body: `base = buf; memcpy(base, ..); .. do { cur = base + i * K; ..; i++; } while (..);`. GCC 2.7.2 -g then keeps the pointer in the saved register the array's address was computed in, and strength-reduces the row into a register of its own (`move $a2, $s0; move $a3, $zero`). Case: a 45-instruction N64 row rotator (KMC GCC 2.7.2 -O2 -g), 642 -> 255, then 0 with read_counter_step_below_statement.",
+ "families": [
+  "stepped_row_cursor_from_array_pointer"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 97,
+ "sites": [
+  {
+   "match": "^(?P<decls>(?P<di>[ \\t]*)(?P<T>@IDENT@)[ \\t]+(?P<arr>@IDENT@)\\[[^\\]\\n]+\\];[ \\t]*\\n[^{}=()]*?(?<![\\w])(?P=T)[ \\t]*\\*[ \\t]*(?P<cur>@IDENT@);[ \\t]*\\n[^{}=()]*?\\n)(?P<g1>(?:(?!\\b(?:(?P=cur)|(?P=arr))\\b)[\\s\\S])*?)^(?P<ci>[ \\t]*)(?P<call>@IDENT@)\\((?P=arr)(?P<args>,[^;{}]*\\)\\s*;)(?P<g2>(?:(?!\\b(?:(?P=cur)|(?P=arr))\\b)[\\s\\S])*?\\b(?P<i>@IDENT@)\\s*=\\s*0;(?:(?!\\b(?:(?P=cur)|(?P=arr))\\b|\\b(?P=i)(?: |)(?:=(?!=)|\\+\\+|--|\\+=|-=))[\\s\\S])*?)^[ \\t]*(?P=cur)\\s*=\\s*(?P=arr);[ \\t]*\\n(?P<g3>(?:(?!\\b(?:(?P=cur)|(?P=arr)|(?P=i))\\b)[\\s\\S])*?)do\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:(?P=cur)|(?P=i))(?: |)(?:=(?!=)|\\+\\+|--|\\+=|-=))(?!\\bcontinue\\b)[\\s\\S])*?)(?P<step>(?P<si>[ \\t]*)(?P=i)(?:\\+\\+|\\s*\\+=\\s*1);[ \\t]*\\n)[ \\t]*(?P=cur)\\s*\\+=\\s*(?P<k>\\d+|0x[0-9A-Fa-f]+);[ \\t]*\\n(?![\\s\\S]*\\b(?P=cur)\\b)",
+   "replace": "{decls}{di}{T} *__repair_base;\n{g1}{ci}__repair_base = {arr};\n{ci}{call}(__repair_base{args}{g2}{g3}do {\n{si}{cur} = __repair_base + {i} * {k};\n{body}{step}"
+  }
+ ],
+ "children": {
+  "all": "stepped_row_cursor_from_array_pointer"
+ }
+}
