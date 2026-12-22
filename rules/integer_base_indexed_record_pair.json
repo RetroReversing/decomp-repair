@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "integer_base_indexed_record_pair",
+  "description": "An address m2c summed off an integer parameter whose index is itself a signed byte of the same object, `(u8 *) ((obj + ((*((s8 *) ((obj + i) + 1))) * 3)) + 7)`, written as the two arrays the object holds: the byte array 1 byte in gives the index, the 3-byte records 7 bytes in are indexed by it, and the record's byte array decays to the address. The same address. IDO -O1 adds an integer sum's scaled index first (`addu $s4, $t1, $t7`); the record element puts the base first (`addu $s4, $t7, $t1`). Byte pointer casts on the base alone (185), one record without the `+ 7` in it (355) or the outer record with the inner sum left as integers (355) do not. `byte_stride_record_decay` and `ido_int_base_byte_pointer` take a plain index and a pointer or a local base. A `((0, K))` fence on the inner offset is read through. Taken only where the base is declared an integer and the target reads a signed byte at that offset. One 365-instruction N64 list builder (IDO 5.3 -O1 -mips1): 185 -> 0.",
+  "families": [
+    "integer_base_indexed_record_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*\\(\\s*\\*\\s*\\(\\s*\\(\\s*s8\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P=b)\\s*\\+\\s*(?P<i>@IDENT@)\\s*\\)\\s*\\+\\s*(?:\\(\\s*\\(\\s*0\\s*,\\s*(?P<o1>[1-9][0-9]*|0x[0-9A-Fa-f]+)\\s*\\)\\s*\\)|(?P<o2>[1-9][0-9]*|0x[0-9A-Fa-f]+))\\s*\\)\\s*\\)\\s*\\)\\s*\\*\\s*(?P<n>[1-9][0-9]*|0x[0-9A-Fa-f]+)\\s*\\)\\s*\\)\\s*\\+\\s*(?P<k>[1-9][0-9]*|0x[0-9A-Fa-f]+)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lb \\$\\w+, 0x[0-9A-F]+\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((struct { u8 pad[{k}]; struct { u8 b[{n}]; } e[1]; } *) {b})->e[((struct { u8 pad[{o1}{o2}]; s8 e[1]; } *) {b})->e[{i}]].b"
+    }
+  ],
+  "children": {
+    "all": "integer_base_indexed_record_pair"
+  }
+}

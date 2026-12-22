@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "limit_guard_store_chain",
+  "description": "A limit guard that stores its own literal and returns, `if (v >= K) { ...; *p = K; return 0; }`, written with the store chained through the counter it tested, `*p = v = K;`: the counter dies at the return, so the value is the same. IDO -O1 then builds K in the counter's saved register and stores it from there (`addiu $s0, $zero, 0xC8; sb $s0, 0x0($t6)`) where the plain store takes a new temporary, which moves every later temporary of the function by one. Taken only where the target sets a saved register to that literal. One 365-instruction N64 list builder (IDO 5.3 -O1 -mips1): 810 -> 0 as the last step, 660 -> 618 alone on the saved best.",
+  "families": [
+    "limit_guard_store_chain",
+    "limit_guard_store_chain_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<pre>\\bif\\s*\\(\\s*(?P<v>@IDENT@)\\s*(?:>=|>|==)\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[^{}]*?)(?P<lead>^[ \\t]*)(?P<lhs>\\*\\s*@IDENT@|@IDENT@(?:(?:->|\\.)@IDENT@|\\[[^\\]\\n;]+\\])?)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;(?P<after>\\s*return\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s[0-7], \\$zero, {k}$"
+        },
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}{lead}{lhs} = {v} = {k};{after}"
+    }
+  ],
+  "children": {
+    "all": "limit_guard_store_chain",
+    "each": {
+      "family": "limit_guard_store_chain_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
