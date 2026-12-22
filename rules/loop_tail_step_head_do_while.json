@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "loop_tail_step_head_do_while",
+  "description": "An endless loop entered right after a step, whose body opens with a `while` that repeats only that step and ends with the same step, `v++; for (;;) { while (C) { v++; } ..; v++; }`, written with the step at the loop's head as a `do`: `for (;;) { do { v++; } while (C); ..; }`. Same program when the body has no `continue`. GCC 2.7.2 rolls a `while`'s leading exit test to the bottom (stmt.c expand_end_loop) and copies it in front (jump.c duplicate_loop_exit_test), so the `while` form tests twice; in the `do` form the step opens the outer loop, loop.c hoists the test's constant to the outer loop's preheader (`addiu $a3, $zero, 0x20` in the slot of the branch before it), and each exit of the body re-enters through the step (`bnel ..., L; addiu $a0, $a0, 1`). Case: a 101-instruction N64 recursive pattern matcher skipping spaces (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1580 -> 895, then 0 with step_before_while_do_while.",
+  "families": [
+    "loop_tail_step_head_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)(?P<op>\\+\\+|--|[ \\t]*[+-]=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*;[ \\t]*\\n(?P=lead)(?:for[ \\t]*\\([ \\t]*;[ \\t]*;[ \\t]*\\)|while[ \\t]*\\([ \\t]*1[ \\t]*\\))[ \\t]*\\{[ \\t]*\\n(?P<ind>[ \\t]+)while[ \\t]*\\((?P<cond>[^{};]+)\\)\\s*\\{\\s*(?P=v)(?P=op)[ \\t]*;\\s*\\}[ \\t]*\\n(?P<body>(?:(?!\\n(?P=lead)\\})(?!\\bcontinue\\b)[\\s\\S])*?\\n)(?P=ind)(?P=v)(?P=op)[ \\t]*;[ \\t]*\\n(?P=lead)\\}",
+      "replace": "{lead}for (;;) {\n{ind}do {\n{ind}    {v}{op};\n{ind}} while ({cond:strip});\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "loop_tail_step_head_do_while"
+  }
+}
