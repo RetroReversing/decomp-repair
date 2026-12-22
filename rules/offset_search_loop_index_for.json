@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "offset_search_loop_index_for",
+  "description": "m2c's search of a byte table for the first free row (`i = 0; if (n > 0) { j = 0; loop: if (*(T *)(G + j) != 0) { i += 1; j += K; if (i < n) goto loop; } }`, or a search's rewrite of it as `while (1)` with the limit test `if (i >= LIM) return R;` copied into an `else` arm the bound test jumps to), with a byte offset `j` stepped beside the counter, written as the indexed `for (i = 0; i < n; i++) { if (*(T *)(G + i * K) == 0) break; }` it came from. GCC 2.7.2 copies the `for`'s entry test, loads the bound once into the register the loop compares against and reduces `i * K` itself, setting the offset to 0 after the entry branch (`blez $a1; ..; move $v1, $zero`); m2c's carrier sets it before the branch, and a search-made `(u8)` cast on the bound adds an `andi`. The child still adds the symbol inside the loop's giv; `const_mul_shift_factor` (or a typed record array for G) then keeps the symbol out of it. Taken only when neither the offset nor the label is read after the loop. Case: an N64 racing game's display-slot allocator (KMC GCC 2.7.2 -G0 -mips3 -O2, 61 instructions), 125 -> 465 -> 0 with const_mul_shift_factor.",
+  "families": [
+    "offset_search_loop_index_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P<n>@IDENT@)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?:@INTEGER@[ \\t]+)?(?P<j>@IDENT@)\\s*=\\s*0\\s*;\\s*while\\s*\\(\\s*1\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*\\(?\\s*\\*\\s*\\(\\s*\\(\\s*(?P<ty>@INTEGER@)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<g>@IDENT@)\\s*\\+\\s*(?P=j)\\s*\\)\\s*\\)\\s*\\)?\\s*==\\s*0\\s*\\)\\s*\\{\\s*break\\s*;\\s*\\}\\s*(?:(?P=i)\\s*\\+=\\s*1|(?P=i)\\s*\\+\\+|\\+\\+\\s*(?P=i)|(?P=i)\\s*=\\s*(?P=i)\\s*\\+\\s*1)\\s*;\\s*(?P=j)\\s*\\+=\\s*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*;\\s*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?:\\(\\s*(?:\\(\\s*(?:unsigned\\s+char|signed\\s+char|unsigned\\s+short|@INTEGER@)\\s*\\)\\s*)(?P=n)\\s*\\)|(?:\\(\\s*(?:unsigned\\s+char|signed\\s+char|unsigned\\s+short|@INTEGER@)\\s*\\)\\s*)?(?P=n))\\s*\\)\\s*\\{\\s*goto\\s+(?P<out>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P<lim>[^;{}()]+?)\\s*\\)\\s*\\{\\s*return\\s+(?P<ret>[^;{}]*?)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?:do\\s*)?\\{\\s*(?P=out)\\s*:\\s*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P=lim)\\s*\\)\\s*\\{\\s*return\\s+(?P=ret)\\s*;\\s*\\}\\s*\\}\\s*(?:while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?\\}(?![\\s\\S]*\\b(?:(?P=j)|(?P=out))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++)\n{lead}{\n{lead}  if (*(({ty} *) ({g} + {i} * {k})) == 0)\n{lead}  {\n{lead}    break;\n{lead}  }\n{lead}}\n{lead}if ({i} >= {lim})\n{lead}{\n{lead}  return {ret};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P<n>@IDENT@)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?:@INTEGER@[ \\t]+)?(?P<j>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P<loop>@IDENT@)\\s*:\\s*;?\\s*if\\s*\\(\\s*\\(?\\s*\\*\\s*\\(\\s*\\(\\s*(?P<ty>@INTEGER@)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<g>@IDENT@)\\s*\\+\\s*(?P=j)\\s*\\)\\s*\\)\\s*\\)?\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?:(?P=i)\\s*\\+=\\s*1|(?P=i)\\s*\\+\\+|\\+\\+\\s*(?P=i)|(?P=i)\\s*=\\s*(?P=i)\\s*\\+\\s*1)\\s*;\\s*(?P=j)\\s*\\+=\\s*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*;\\s*if\\s*\\(\\s*(?P=i)\\s*<\\s*(?:\\(\\s*(?:unsigned\\s+char|signed\\s+char|unsigned\\s+short|@INTEGER@)\\s*\\)\\s*)?(?P=n)\\s*\\)\\s*\\{\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?:(?P=j)|(?P=loop))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++)\n{lead}{\n{lead}  if (*(({ty} *) ({g} + {i} * {k})) == 0)\n{lead}  {\n{lead}    break;\n{lead}  }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "offset_search_loop_index_for",
+    "each": {
+      "family": "offset_search_loop_index_for",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
