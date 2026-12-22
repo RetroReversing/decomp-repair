@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "goto_countdown_scan_return",
+  "description": "A first-match scan of a fixed table that m2c leaves as a goto loop: nested guards `if (G != 0) { if (X != 0 || Y != 0) { ...; if (n == 0) { goto END; } loop: if (test) { n -= 1; if (a != b) { if (n != 0) { goto STEP; } goto END; } unlock(n, c); return 1; } STEP: p += K; t = c; c -= 1; if (t == 0) { END: unlock(n, c); goto OUT; } goto loop; } return 0; } OUT: return 0;`, written as early-return guards, an `n == 0` return and `do { ...; } while (c-- != 0);`. The counters m2c passes to the two calls only because registers still hold them are dropped, and the `(s32, s32)` prototype with them when the target calls it right at a label with a `nop` slot. Each half alone scores no better (KMC GCC 2.7.2 -g: the goto loop with arguments dropped 790, the loop with nested guards 1000). Case: a 49-instruction N64 sound-slot lookup, 790 -> 0.",
+  "families": [
+    "goto_countdown_scan_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<g>@IDENT@) != 0[ \\t]*\\)\\s*\\{\\s*if[ \\t]*\\(\\(?[ \\t]*(?P<x>@IDENT@) != 0[ \\t]*\\)?[ \\t]*\\|\\|[ \\t]*\\(?[ \\t]*(?P<y>@IDENT@) != 0[ \\t]*\\)?\\)\\s*\\{[ \\t]*\\n(?P<pre>[^{}]*?)^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<n>@IDENT@) == 0\\)\\s*\\{\\s*goto (?P<end>@IDENT@);\\s*\\}\\s*(?P<loop>@IDENT@):\\s*if[ \\t]*\\((?P<test>[^;{}]+)\\)\\s*\\{\\s*(?P=n) -= 1;\\s*if[ \\t]*\\((?P<a>[^;{}]+?) != (?P<b>@IDENT@)\\)\\s*\\{\\s*if[ \\t]*\\((?P=n) != 0\\)\\s*\\{\\s*goto (?P<step>@IDENT@);\\s*\\}\\s*goto (?P=end);\\s*\\}\\s*(?P<hit>@IDENT@)[ \\t]*\\([ \\t]*(?:(?P=n),[ \\t]*(?P<c0>@IDENT@))?[ \\t]*\\);\\s*return (?P<found>[^;{}]+);\\s*\\}\\s*(?P=step):\\s*(?P<inc>[^;{}]+;)\\s*(?P<t>@IDENT@) = (?P<c>@IDENT@);\\s*(?P=c) -= 1;\\s*if[ \\t]*\\((?P=t) == 0\\)\\s*\\{\\s*(?P=end):\\s*(?P<done>@IDENT@)[ \\t]*\\([ \\t]*(?:(?P=n),[ \\t]*(?P=c))?[ \\t]*\\);\\s*goto (?P<out>@IDENT@);\\s*\\}\\s*goto (?P=loop);\\s*\\}\\s*return (?P<none>[^;{}]+);\\s*\\}\\s*(?P=out):\\s*return (?P=none);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}if ({g} == 0) {\n{ind}    return {none};\n{ind}}\n{ind}if ({x} == 0 && {y} == 0) {\n{ind}    return {none};\n{ind}}\n{pre}{lead}if ({n} == 0) {\n{lead}    {done}();\n{lead}    return {none};\n{lead}}\n{lead}do {\n{lead}    if ({test}) {\n{lead}        {n} -= 1;\n{lead}        if ({a} == {b}) {\n{lead}            {hit}();\n{lead}            return {found};\n{lead}        }\n{lead}        if ({n} == 0) {\n{lead}            break;\n{lead}        }\n{lead}    }\n{lead}    {inc}\n{lead}} while ({c}-- != 0);\n{lead}{done}();\n{lead}return {none};",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\bM2C_UNK[ \\t]+(?P<fn>@IDENT@))\\([ \\t]*s32[ \\t]*,[ \\t]*s32[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^\\.?\\w+:\\njal {fn}\\nnop$"
+        }
+      ],
+      "replace": "{head}();"
+    }
+  ],
+  "children": {
+    "all": "goto_countdown_scan_return"
+  }
+}
