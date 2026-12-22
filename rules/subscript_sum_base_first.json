@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "subscript_sum_base_first",
+  "description": "A subscript whose index is a sum of a value and a constant, `p[p[0x3FE] + 0x40A] = v;` (also `p[i + 4]`), written as the element of the pointer already moved by the value, `(p + p[0x3FE])[0x40A] = v;`: the same address. KMC GCC 2.7.2 -O2 builds the written subscript's address with the index first (`lb $v1, 0x3fe($a0); addu $v1, $v1, $a0; sb $v0, 0x40a($v1)`), which turns the registers of the base, the value and the index round; with the base added first it is `addu $v0, $v0, $a0` and the base, value and index take `$v0`, `$v1` and `$a0`, as the target has them (writing the sum `p + C + X` keeps the index first). Every site in one child, then each alone. Case: an N64 menu screen (432 instructions, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2) setting four entries of a settings table by a fall-through `switch`: each site alone 160 -> 120, all four 160 -> 0.",
+  "families": [
+    "subscript_sum_base_first",
+    "subscript_sum_base_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>\\]\\)])(?P<b>@IDENT@)[ \\t]*\\[[ \\t]*(?P<i>@IDENT@[ \\t]*\\[[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\]|@IDENT@)[ \\t]*\\+[ \\t]*(?P<c>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\]",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "({b} + {i})[{c}]"
+    }
+  ],
+  "children": {
+    "all": "subscript_sum_base_first",
+    "each": {
+      "family": "subscript_sum_base_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
