@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "repair_hdr_alias_drop",
+  "description": "The search's `void *__repair_hdr_argN = argN;` alias (made by param_void_ptr_alias_local, which also rewrote the parameter's M2C_FIELD reads through it) taken out again: the declaration dropped and every `__repair_hdr_argN` written back as `argN`. A saved best keeps the alias long after it stopped paying, and no other repair removes it; the alias's copy takes a saved register and changes the call setup (`move $a0, $s0` lost). Case: an N64 float routine (KMC GCC 2.7.2 -G0 -mips3 -O2), 1180 -> 625 on the chain's stalled state, 1985 -> 1310 on m2c's stripped draft after leading_stale_f12_argument_drop and arm_calls_merged_after_if.",
+  "families": [
+    "repair_hdr_alias_drop"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*void[ \\t]*\\*[ \\t]*__repair_hdr_(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b__repair_hdr_(?P<p>@IDENT@)\\b",
+      "replace": "{p}"
+    }
+  ],
+  "children": {
+    "all": "repair_hdr_alias_drop"
+  }
+}
