@@ -92,6 +92,89 @@ fn tails(source: &[char], clean: &[char], open: usize, close: usize) -> Vec<Stri
     ranked.into_iter().take(TAILS).map(|(t, _)| t).collect()
 }
 
+/// Runs of two or more plain statements that end a block, however deep, from which control only reaches the switch's
+/// `break;`: cross-jumping keeps one copy of a run two arms end with and points a table entry at it (1 -> 0: four
+/// stores ending a nested `else` of one case and an `else if` of another). Most common first.
+fn tail_runs(source: &[char], clean: &[char], open: usize, close: usize) -> Vec<Vec<String>> {
+    let skip_space = |mut i: usize| {
+        while i < close && clean[i].is_whitespace() {
+            i += 1;
+        }
+        i
+    };
+    let block_end = |at: usize| super::pattern_repairs::close(clean, at, '{', '}');
+    // Past the closing brace at `brace`, its `else` chain and any enclosing blocks, is the next statement `break;`?
+    let falls_to_break = |brace: usize| {
+        let mut i = skip_space(brace + 1);
+        loop {
+            if i < close && word_at(clean, i, "else") {
+                let Some(from) = clean[i..close].iter().position(|&c| c == '{').map(|p| i + p) else { return false };
+                let Some(end) = block_end(from) else { return false };
+                i = skip_space(end);
+            } else if clean.get(i) == Some(&'}') {
+                i = skip_space(i + 1);
+            } else {
+                return i < close && word_at(clean, i, "break");
+            }
+        }
+    };
+    // The plain statements just before `end`, first to last.
+    let run_before = |end: usize| {
+        let mut run: Vec<String> = vec![];
+        let mut stop = end;
+        loop {
+            let Some(semi) = clean[open..stop].iter().rposition(|c| !c.is_whitespace()).map(|p| open + p) else { break };
+            if clean[semi] != ';' {
+                break;
+            }
+            let start = clean[open..semi].iter().rposition(|c| matches!(c, ';' | '{' | '}' | ':')).map_or(open, |p| open + p + 1);
+            let text = st(&clean[start..semi]);
+            let plain = text.trim();
+            let word: String = plain.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+            if plain.is_empty() || ["if", "else", "for", "while", "do", "return", "switch", "case", "default", "goto", "break", "continue"].contains(&word.as_str()) {
+                break;
+            }
+            run.push(st(&source[start..semi + 1]).trim().to_string());
+            stop = start;
+        }
+        run.reverse();
+        run
+    };
+    let mut count: Vec<(Vec<String>, usize)> = vec![];
+    let mut depth = 0i64;
+    for i in open..close {
+        let end = match clean[i] {
+            '{' => {
+                depth += 1;
+                continue;
+            }
+            '}' => {
+                depth -= 1;
+                (depth >= 1 && falls_to_break(i)).then_some(i)
+            }
+            'b' if depth == 1 && word_at(clean, i, "break") => Some(i),
+            _ => None,
+        };
+        let Some(end) = end else { continue };
+        let run = run_before(end);
+        if run.len() < 2 {
+            continue;
+        }
+        // What two arms share is the end of each run, not the whole of it.
+        for from in 0..=run.len() - 2 {
+            let suffix = run[from..].to_vec();
+            match count.iter_mut().find(|(r, _)| *r == suffix) {
+                Some(found) => found.1 += 1,
+                None => count.push((suffix, 1)),
+            }
+        }
+    }
+    // Only a run that ends two or more places was there to be shared.
+    count.retain(|(_, n)| *n >= 2);
+    count.sort_by(|a, b| b.1.cmp(&a.1).then(b.0.len().cmp(&a.0.len())));
+    count.into_iter().take(TAILS).map(|(r, _)| r).collect()
+}
+
 /// The labels (`case N:` and `default:`) that open arms whose only statement is `break;`: value -> the label's span.
 fn empty_arm_labels(clean: &[char], close: usize, have: &BTreeMap<i64, usize>) -> BTreeMap<i64, (usize, usize)> {
     let mut out = BTreeMap::new();
@@ -151,7 +234,9 @@ pub fn variants(source: &[char], name: &[char], tables: &[(i64, Vec<i64>)]) -> V
                     groups.entry(addr).or_default().push(v);
                 }
             }
-            groups.retain(|_, vs| vs.len() >= 2);
+            let runs = tail_runs(source, &clean, open, close);
+            // One value alone is its own arm or the default's, unless the tail it would copy is a run of statements.
+            groups.retain(|_, vs| vs.len() >= 2 || !runs.is_empty());
             if groups.is_empty() {
                 continue;
             }
@@ -159,8 +244,11 @@ pub fn variants(source: &[char], name: &[char], tables: &[(i64, Vec<i64>)]) -> V
             let label_indent = |line: usize| -> String { clean[line..].iter().take_while(|c| **c == ' ' || **c == '\t').collect() };
             let Some(&first_line) = kept.values().min() else { continue };
             let ind = label_indent(first_line);
-            for tail in tails(source, &clean, open, close) {
-                for (_, values) in &groups {
+            let single = tails(source, &clean, open, close);
+            let joiner = format!("\n{ind}    ");
+            let runs: Vec<String> = runs.iter().map(|run| run.join(&joiner)).collect();
+            for (tail, of_one) in single.into_iter().map(|t| (t, false)).chain(runs.into_iter().map(|t| (t, true))) {
+                for (_, values) in groups.iter().filter(|(_, vs)| of_one || vs.len() >= 2) {
                     // insertions: before the line of the smallest kept label above each value (the switch's last line
                     // when none), several values meeting at one place sharing one arm
                     let mut at: BTreeMap<usize, Vec<i64>> = BTreeMap::new();
@@ -253,5 +341,12 @@ mod tests {
         assert!(kids(SRC, &[(1, vec![0x100, 0x100, 0x100, 0x140, 0x160, 0x180])]).is_empty());
         // a single stray value is the default's or its own arm's
         assert!(kids(SRC, &[(1, vec![0x150, 0x100, 0x190, 0x140, 0x160, 0x180])]).is_empty());
+    }
+
+    #[test]
+    fn one_value_sent_to_a_run_that_ends_nested_blocks_gets_an_arm_holding_the_run() {
+        let src = "void f(S *s) {\n    switch (s->type) {\n    case 1:\n        if (s->x) {\n            g();\n        } else {\n            s->a = 0;\n            s->b = 4;\n        }\n        break;\n    case 3:\n        h();\n        s->a = 0;\n        s->b = 4;\n        break;\n    }\n}\n";
+        let k = kids(src, &[(1, vec![0x100, 0x140, 0x180])]);
+        assert!(k.iter().any(|c| c.contains("    case 2:\n        s->a = 0;\n        s->b = 4;\n        break;\n    case 3:")), "{k:?}");
     }
 }
