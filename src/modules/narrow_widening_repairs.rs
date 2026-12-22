@@ -171,7 +171,7 @@ fn saved_global_copies(clean: &[char], opening: usize, end: usize) -> Vec<(usize
         // Never written after its declaration, never addressed.
         let after_decl = c[1].unwrap();
         let writes = re(&format!(
-            r"(?<![&\w)\]])&\s*{local}\b|(?:\+\+|--)\s*{local}\b|(?<![\w.>]){local}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=|=(?!=))"
+            r"(?&)\s*{local}\b|(?:\+\+|--)\s*{local}\b|(?<![\w.>]){local}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=|=(?!=))"
         ));
         if writes.search(sl(clean, after_decl, end), 0).is_some() {
             continue;

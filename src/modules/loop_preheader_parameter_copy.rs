@@ -81,7 +81,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut out: Vec<(Text, Text)> = vec![];
     for (parameter, declarator) in parameters(&part) {
         let written = format!(
-            r"(?<![\w.>]){parameter}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{parameter}\b|(?<!&)&\s*{parameter}\b(?!\s*(?:->|\[))"
+            r"(?<![\w.>]){parameter}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{parameter}\b|(?&)\s*{parameter}\b(?!\s*(?:->|\[))"
         );
         if re(&written).search(body, 0).is_some() {
             continue;
