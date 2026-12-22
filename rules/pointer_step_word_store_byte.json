@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "pointer_step_word_store_byte",
+  "description": "A store m2c typed as a word through a cursor that the same block steps by one (`*(s32 *)p = v; ...; p += 1;`), written as the byte store the target has (`*(s8 *)p = v;`). A pointer walked one byte at a time is a `char` cursor: the word store is m2c's (or a draft's) mistyping, and its `sw` where the target has `sb` is the first row the judge shows. narrow_store_width covers the `*((s32 *) (((char *) b) + K))` field form; this is the bare cursor. Case: a 38-instruction N64 libc memset (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 450 -> 50 with both of its byte loops' stores.",
+  "families": [
+    "pointer_step_word_store_byte"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?:s32|u32|int|unsigned\\s+int)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*=(?!=)\\s*(?P<v>[^;\\n]+);(?P<mid>(?:(?!\\b(?P=p)\\b)[^{}])*?)(?P<step>^[ \\t]*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)",
+      "replace": "{lead}*(s8 *){p} = {v};{mid}{step}"
+    }
+  ],
+  "children": {
+    "all": "pointer_step_word_store_byte"
+  }
+}
