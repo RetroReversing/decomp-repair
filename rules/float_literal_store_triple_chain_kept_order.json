@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "float_literal_store_triple_chain_kept_order",
+  "description": "Three stores of the same float literal on consecutive lines, `c[j] = 0.0f;\\n b[j] = 0.0f;\\n a[j] = 0.0f;`, written as one chain that keeps their order, `a[j] = b[j] = c[j] = 0.0f;` (the chain stores its last target first). The other direction of float_literal_store_triple_chain, which reverses the order: a greedy search takes whichever is better first, so both are offered. KMC GCC 2.7.2 -O2 keeps a chain's value in one float register (`mtc1 $zero, $f0` hoisted out of the loop, `swc1 $f0` per store) where separate stores are `sw $zero` each. One N64 zone-table initialiser (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), stores c, b, a: 1430 -> 0 (the reversing rule gave 600 and stalled).",
+  "families": [
+    "float_literal_store_triple_chain_kept_order",
+    "float_literal_store_triple_chain_kept_order_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?P<x>[^;\\n={}]+?)[ \\t]*=[ \\t]*(?P<k>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)[ \\t]*;[ \\t]*\\n[ \\t]*(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?P<y>[^;\\n={}]+?)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;[ \\t]*\\n[ \\t]*(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?P<z>[^;\\n={}]+?)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "x"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "z",
+            "from": [
+              "x",
+              "y"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{z:strip} = {y:strip} = {x:strip} = {k};"
+    }
+  ],
+  "children": {
+    "all": "float_literal_store_triple_chain_kept_order",
+    "each": {
+      "family": "float_literal_store_triple_chain_kept_order_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
