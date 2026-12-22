@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "shifted_halfword_local_s16",
+  "description": "A word local set once from a halfword shifted right (`s32 v; ... v = (s16) p->w >> 2;`, the cast on the operand, a shift of 1 to 15) and tested against constants (`v < 0xA`, `v >= 0x3C`), declared as the halfword it was: `s16 v;`. The value always fits a `short`, so the program is the same. KMC GCC 2.7.2 computes the shift as a word and copies it into the HImode local (a mode change that cse and combine leave alone), so the target shifts into a temporary and moves it to the local's saved register (`sra $a0, $a0, 18` then `addu $s4, $a0, $zero`), where a word local takes the shift directly (`sra $s4, $a0, 18`). The sibling of masked_local_signed_narrow (a mask into `s8`); local_width_repairs only narrows a local whose whole value is cast. Taken only when the local is assigned once, never stepped or address-taken. Case: an N64 racing game's sound-record spawner (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 245 instructions): 105 -> 0 after assignment_at_use (215 -> 105); alone from 215 it gives 110.",
+  "families": [
+    "shifted_halfword_local_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)\\s+(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*?^[ \\t]*(?P=v)\\s*=\\s*\\(\\s*(?:s16|short)\\s*\\)\\s*(?:[A-Za-z_](?:[\\w.\\[\\]]|->)*|\\([^;(){}]*\\))\\s*>>\\s*(?:[1-9]|1[0-5]|0[xX][1-9a-fA-F])\\s*;)(?=[\\s\\S]*?\\b(?P=v)\\s*(?:==|!=|<=?|>=?)\\s*-?(?:0[xX][0-9a-fA-F]+|\\d+)\\b)(?![\\s\\S]*?\\b(?P=v)\\s*(?:[-+*/%|&^]|<<|>>)?=(?!=)[\\s\\S]*?\\b(?P=v)\\s*(?:[-+*/%|&^]|<<|>>)?=(?!=))(?![\\s\\S]*?(?:\\+\\+|--)\\s*(?P=v)\\b)(?![\\s\\S]*?\\b(?P=v)\\s*(?:\\+\\+|--))(?![\\s\\S]*?(?<![&\\w)\\]\\s])&\\s*(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}s16 {v};"
+    }
+  ],
+  "children": {
+    "all": "shifted_halfword_local_s16"
+  }
+}
