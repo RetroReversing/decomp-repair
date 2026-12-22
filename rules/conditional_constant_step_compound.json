@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "conditional_constant_step_compound",
+  "description": "m2c's reading of a member stepped by one of two constants after it was stored, `M = t; .. if (S) { v = t - K1; if (C) { v = t - K2; } M = v; }` (v read nowhere after), or the self-referencing conditional `M = (C) ? M - K2 : M - K1;`, written as the compound step the source had: `M = t; .. if (S) { M -= (C) ? K2 : K1; }` (`+` alike). Same value: M holds t there. KMC GCC 2.7.2 -O2 then reads the stored halfword back as the truncated value, `sll $v0, $v1, 16; sra $a0, $v0, 16` in the arm, and computes both constants' sums from it (`addiu $v0, $a0, -0x18` in the branch's slot, `addiu $v0, $a0, -7` after); with m2c's local, or with `M = (C) ? M - K2 : M - K1;`, the sign extension is folded away and the two constants are folded into the stored sum. A 249-instruction menu-arrow update of an N64 racing game: 1865 -> 830 on a typed rewrite (the conditional form, both arms), 6870 -> 6135 on the saved m2c draft (both arms' sites).",
+  "families": [
+    "conditional_constant_step_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<m>[^;={}\\n]+?)[ \\t]*=[ \\t]*(?P<t>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=t) ?=[^=])[^{}])*?)\\bif[ \\t]*(?P<s>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<j>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*(?P<op>[-+])[ \\t]*(?P<k1>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;\\s*if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P=t)[ \\t]*(?P=op)[ \\t]*(?P<k2>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;\\s*\\}(?![ \\t\\n]*else\\b)\\s*(?P=m)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{i}{m} = {t};{mid}if {s} {\n{j}{m} {op}= {c} ? {k2} : {k1};",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<m>[^;={}?:\\n]+?)[ \\t]*=[ \\t]*(?P<c>@PARENS@)[ \\t]*\\?[ \\t]*(?P=m)[ \\t]*(?P<op>[-+])[ \\t]*(?P<k2>0x[0-9A-Fa-f]+|\\d+)[ \\t]*:[ \\t]*(?P=m)[ \\t]*(?P=op)[ \\t]*(?P<k1>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "replace": "{i}{m} {op}= {c} ? {k2} : {k1};"
+    }
+  ],
+  "children": {
+    "all": "conditional_constant_step_compound"
+  }
+}
