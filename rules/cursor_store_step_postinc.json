@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "cursor_store_step_postinc",
-  "description": "m2c's store through a cursor stepped in statements of its own, `*d = (*(s8 *)((s8 *)s + 0)) << 8; d += 1; s += 1;`, written as the source had it: `*d++ = *(s8 *) s++ << 8;`, or `*d = v; d += 1;` as `*d++ = v;` when the source cursor steps by more than one. IDO -O1 loads every stack variable again for its step, in the order the steps are written, and a post-increment inside the store is another order. Every site in one child, then each alone. element_pointer_read_step_postinc is the reading sibling through a record's field; indexed_match_copy_postinc takes unrolled copies. Case: a 843-instruction N64 sample-bank loader (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft, its three copy loops, 70 -> 0 as the last edit by hand, 6033 -> 6004 from the draft.",
+  "description": "m2c's store through a cursor stepped in statements of its own, `*d = (*(s8 *)((s8 *)s + 0)) << 8; d += 1; s += 1;`, written as the source had it: `*d++ = *(s8 *) s++ << 8;`, or `*d = v; d += 1;` as `*d++ = v;` when the source cursor steps by more than one. IDO -O1 loads every stack variable again for its step, in the order the steps are written, and a post-increment inside the store is another order. Every site in one child, then each alone. element_pointer_read_step_postinc is the reading sibling through a record's field; indexed_match_copy_postinc takes unrolled copies. Case: a 843-instruction N64 sample-bank loader (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft, its three copy loops, 70 -> 0 as the last edit by hand, 6033 -> 6004 from the draft. The same read in m2c's own spelling, `*d = M2C_FIELD(s, s8 *, 0) << 8; d += 1; s += 1;`, is a site of its own. Case: a 1009-instruction N64 sample loader that byte-swaps and widens one sound per call (ido-5.3 -O1 -mips1 -G 0 -non_shared), its two plain copy loops, 560 -> 490 in the chain from the draft.",
   "families": [
     "cursor_store_step_postinc",
     "cursor_store_step_postinc_one"
@@ -13,6 +13,21 @@
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)\\*(?P<d>@IDENT@) = (?P<pre>(?:(?!\\b(?P=d)\\b)[^;{}\\n])*?)\\(\\*\\((?P<t>[us]8) \\*\\)\\(\\(s8 \\*\\)(?P<s>(?!(?P=d)\\b)@IDENT@) \\+ 0\\)\\)(?P<post>(?:(?!\\b(?:(?P=d)|(?P=s))\\b)[^;{}\\n])*);\\n[ \\t]*(?P=d) \\+= 1;\\n[ \\t]*(?P=s) \\+= 1;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s",
+              "pre"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}*{d}++ = {pre}*({t} *) {s}++{post};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*(?P<d>@IDENT@) = (?P<pre>(?:(?!\\b(?P=d)\\b)[^;{}\\n])*?)M2C_FIELD\\((?P<s>(?!(?P=d)\\b)@IDENT@), (?P<t>[us]8) \\*, 0\\)(?P<post>(?:(?!\\b(?:(?P=d)|(?P=s))\\b)[^;{}\\n])*);\\n[ \\t]*(?P=d) \\+= 1;\\n[ \\t]*(?P=s) \\+= 1;",
       "where": [
         {
           "group_differs": {

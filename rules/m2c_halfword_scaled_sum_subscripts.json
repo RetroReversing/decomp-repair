@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_scaled_sum_subscripts",
+  "description": "A word local that holds a halfword array's address, `s32 p; p = *(s32 *)(..);`, read only through m2c's byte sums `*(s32 *)(p + ((E) * 2))` and `M2C_FIELD((p + ((E) * 2)), s16 *, -2)`, declared as the pointer it is, `s16 *p`, with `p[E]` and `p[E - 1]`. The word read is another program; the target loads halfwords (`lh`). halfword_row_copy_read casts at each read instead and leaves the declaration; IDO -O1 tells them apart: on this function its cast form of the two reads at -2 is 330 -> 1595, the retyped local 330 -> 260. Not taken when p has any other use, or an index with a comparison, shift or bit operator. Case: a 1009-instruction N64 sample loader that byte-swaps and widens one sound per call (ido-5.3 -O1 -mips1 -G 0 -non_shared), four loops through one local, 470 -> 0 as the last step from m2c's draft.",
+  "families": [
+    "m2c_halfword_scaled_sum_subscripts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32[ \\t]+(?P<p>@IDENT@)[ \\t]*;(?=[\\s\\S]*\\b(?P=p)[ \\t]*=[ \\t]*\\*\\(s32 \\*\\)\\()(?=[\\s\\S]*\\(\\(?(?P=p) \\+ \\((?:(?! (?:[|&^<>?]|==|!=))[^;\\n])+ \\* 2\\)\\))(?![\\s\\S]*\\b(?P=p)\\b(?![ \\t]*=[ \\t]*\\*\\(s32 \\*\\)\\(|[ \\t]*\\+[ \\t]*\\((?:(?! (?:[|&^<>?]|==|!=))[^;\\n])+ \\* 2\\)\\)))",
+      "replace": "{lead}s16 *{p};"
+    },
+    {
+      "match": "\\*\\((?:s32|s16) \\*\\)\\((?P<p>@IDENT@) \\+ \\(\\((?P<e>(?:(?! (?:[|&^<>?]|==|!=))[^;\\n])+?)\\) \\* 2\\)\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{p}[{e}]"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(\\((?P<p>@IDENT@) \\+ \\(\\((?P<e>(?:(?! (?:[|&^<>?]|==|!=))[^;\\n])+?)\\) \\* 2\\)\\), s16 \\*, -(?:2|0x2)\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, -0x2\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{p}[{e} - 1]"
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_scaled_sum_subscripts"
+  }
+}

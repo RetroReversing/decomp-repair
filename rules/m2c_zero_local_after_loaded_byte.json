@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_zero_local_after_loaded_byte",
+  "description": "Two of m2c's frame locals, one cleared and one computed from a load, listed in as1's order, `sp2F = 0; sp2E = (u8) (p[n] >> 4);`, written the other way round, `sp2E = (u8) (p[n] >> 4); sp2F = 0;`. as1 moves the clear into the load's delay slot (`lb $t4; sb $zero, 0x2F($sp); sra $t5, $t4, 4; sb $t5, 0x2E($sp)`); written first, it lands above the load, in the delay slot of the load before. Taken only where the target has the clear of that slot between the load and the operation whose result goes to the other slot, and the second statement does not name the first local. Case: a 1009-instruction N64 sample loader that byte-swaps and widens one sound per call (ido-5.3 -O1 -mips1 -G 0 -non_shared), two sites, 260 -> 20.",
+  "families": [
+    "m2c_zero_local_after_loaded_byte"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>sp(?P<oa>[0-9A-F]+)) = 0;[ \\t]*\\n(?P=lead)(?P<s>(?P<b>sp(?P<ob>[0-9A-F]+)) = (?!=)(?:(?!\\b(?P=a)\\b|\\+\\+|--|[^=!<>]=(?!=))[^;{}\\n])+;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^l[bhw]u? (?P<r>\\$\\w+), [^\\n]+\\ns[bhw] \\$zero, 0x{oa}\\(\\$sp\\)\\n(?P<i>\\w+) (?P<q>\\$\\w+), (?P=r), [^\\n]+\\ns[bhw] (?P=q), 0x{ob}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{s}{lead}{a} = 0;\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_zero_local_after_loaded_byte"
+  }
+}

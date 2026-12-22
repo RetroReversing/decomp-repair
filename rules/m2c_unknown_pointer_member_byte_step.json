@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_pointer_member_byte_step",
+  "description": "m2c's step of a pointer member of unknown type by a byte count, `M2C_FIELD(p, M2C_UNK **, K) = (M2C_UNK *) (M2C_FIELD(p, M2C_UNK **, K) + ((n + 0x2F) & ~0xF));`, written as the word sum it is, `M2C_FIELD(p, s32 *, K) += ((n + 0x2F) & ~0xF);`. `M2C_UNK *` is `s32 *`, so C scales the count by four (an extra `sll 2`), and IDO -O1 then reads the member after the count, where the compound assignment reads it first. Taken only where the target adds a register to the loaded member and stores the sum back to the same offset. m2c_relocated_pointer_fields_word_sum takes the sum with a plain local under a NULL test, m2c_field_ptr_add_byte_type a literal. Case: a 1009-instruction N64 sample loader that byte-swaps and widens one sound per call (ido-5.3 -O1 -mips1 -G 0 -non_shared), four allocation steps, 5410 -> 1960, and 15748 -> 14445 in the chain from m2c's draft.",
+  "families": [
+    "m2c_unknown_pointer_member_byte_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\bM2C_FIELD\\((?P<p>@IDENT@), M2C_UNK \\*\\*, (?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*\\((?:M2C_UNK|void) \\*\\)\\s*\\(\\s*M2C_FIELD\\((?P=p), M2C_UNK \\*\\*, (?P=k)\\)\\s*\\+\\s*(?P<e>\\([^;\\n]*\\))\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), {k}\\((?P<b>\\$\\w+)\\)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?addu (?P<u>\\$\\w+), (?P=r), \\$\\w+\\nsw (?P=u), {k}\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "M2C_FIELD({p}, s32 *, {k}) += {e};"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_pointer_member_byte_step"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_temps_written_in_place",
+  "description": "m2c's temporaries (`temp_*`) for values the game never named, written where they are read, every one it can take in one child. Three sites take an address or product of locals read twice (`t = p + (i * K);`, `t = ((u8 (*)[K])p)[i];`, `t = i * K;`), with no loop, jump or assignment to the index between the set and the last read; two take any value read once or twice in the statement right after; two take a value copied at once to another local and read again (`t = E; v = t; .. t ..` as `v = E; .. v ..`). Each temporary must be set in one place and not be named after its last read. IDO -O1 gives a named temporary a store, a frame home and a register at each read, but keeps an unnamed common subexpression in one register within a block, so the draft's names are all wrong there together. The unread declarations are left to m2c_unread_scalars_drop_all; reread_temporary_inline takes one temporary at a time. Case: a 1009-instruction N64 sample loader that byte-swaps and widens one sound per call (ido-5.3 -O1 -mips1 -G 0 -non_shared), 24 temporaries, 11963 -> 10717, then 5613 -> 4965 on a second pass.",
+  "families": [
+    "m2c_temps_written_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>(?P<b>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* (?:0x[0-9A-Fa-f]+|\\d+)\\));[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=t)\\b|&(?P=t)\\b|\\b(?:do|while|for|goto|return|case|default)\\b|\\b(?P=i) [-+]?= |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|\\b(?P=b) [-+]?= |\\b(?P=b)\\+\\+|\\b(?P=b)--|\\+\\+(?P=b)\\b|--(?P=b)\\b)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?P<m1>(?:(?!\\b(?P=t)\\b|&(?P=t)\\b|\\b(?:do|while|for|goto|return|case|default)\\b|\\b(?P=i) [-+]?= |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|\\b(?P=b) [-+]?= |\\b(?P=b)\\+\\+|\\b(?P=b)--|\\+\\+(?P=b)\\b|--(?P=b)\\b)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{m0}({e}){m1}({e})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>\\(*\\(u8 \\(\\*\\)\\[\\w+\\]\\)\\s*(?P<b>@IDENT@)\\)\\[(?P<i>@IDENT@)\\]\\)*);[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=t)\\b|&(?P=t)\\b|\\b(?:do|while|for|goto|return|case|default)\\b|\\b(?P=i) [-+]?= |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|\\b(?P=b) [-+]?= |\\b(?P=b)\\+\\+|\\b(?P=b)--|\\+\\+(?P=b)\\b|--(?P=b)\\b)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?P<m1>(?:(?!\\b(?P=t)\\b|&(?P=t)\\b|\\b(?:do|while|for|goto|return|case|default)\\b|\\b(?P=i) [-+]?= |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|\\b(?P=b) [-+]?= |\\b(?P=b)\\+\\+|\\b(?P=b)--|\\+\\+(?P=b)\\b|--(?P=b)\\b)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{m0}({e}){m1}({e})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>(?P<i>@IDENT@) \\* (?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=t)\\b|&(?P=t)\\b|\\b(?:do|while|for|goto|return|case|default)\\b|\\b(?P=i) [-+]?= |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?P<m1>(?:(?!\\b(?P=t)\\b|&(?P=t)\\b|\\b(?:do|while|for|goto|return|case|default)\\b|\\b(?P=i) [-+]?= |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{m0}({e}){m1}({e})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}\\n]+);[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=t)\\b|&(?P=t)\\b|\\b(?:do|while|for|goto|return|case|default)\\b|;)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?P<m1>(?:(?!\\b(?P=t)\\b|&(?P=t)\\b|\\b(?:do|while|for|goto|return|case|default)\\b|;)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{m0}({e}){m1}({e})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}\\n]+);[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=t)\\b|&(?P=t)\\b|\\b(?:do|while|for|goto|return|case|default)\\b|;)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{m0}({e})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}\\n]+);[ \\t]*\\n(?P=lead)(?P<l>@IDENT@) = (?P<c>(?:\\((?:s32|u32)\\) )?)(?P=t);[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=t)\\b|&(?P=t)\\b|\\b(?:do|while|for|goto|return|case|default)\\b|\\b(?P=l) [-+]?= |\\b(?P=l)\\+\\+|\\b(?P=l)--)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?P<m1>(?:(?!\\b(?P=t)\\b|&(?P=t)\\b|\\b(?:do|while|for|goto|return|case|default)\\b|\\b(?P=l) [-+]?= |\\b(?P=l)\\+\\+|\\b(?P=l)--)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{lead}{l} = {e};\n{m0}{l}{m1}{l}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}\\n]+);[ \\t]*\\n(?P=lead)(?P<l>@IDENT@) = (?P<c>(?:\\((?:s32|u32)\\) )?)(?P=t);[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=t)\\b|&(?P=t)\\b|\\b(?:do|while|for|goto|return|case|default)\\b|\\b(?P=l) [-+]?= |\\b(?P=l)\\+\\+|\\b(?P=l)--)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{lead}{l} = {e};\n{m0}{l}"
+    }
+  ],
+  "children": {
+    "all": "m2c_temps_written_in_place"
+  }
+}
