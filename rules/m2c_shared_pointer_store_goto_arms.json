@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_pointer_store_goto_arms",
+  "description": "m2c's arms that share the last store of a packet through a pointer variable, `*sp150 = A; var_t2 = sp150; goto block_16;` .. `*sp114 = B; var_t2 = sp114; block_16: M2C_FIELD(var_t2, s32 *, 4) = 0; } block_17:` (each arm's second word is stored in a branch's delay slot, where m2c reads a common tail), written with the store in every arm on its own pointer, the `goto` past the shared store, and no label or variable: IDO -O1 gives the variable a frame home and reloads it. m2c_shared_store_goto_arms does it for a shared destination and a value per arm. Case: a 1786-instruction N64 texture-tile image drawer (IDO 5.3 -O1 -mips1 -G 0 -non_shared) from its m2c draft: 19881 -> 9812.",
+  "families": [
+    "m2c_shared_pointer_store_goto_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^[ \\t]*[su]32 \\*(?P<w>var_\\w+);[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P=w) = \\w+;[ \\t]*\\n(?P<lab>block_\\w+):[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=w), [^;{}()\\n]+, \\w+\\) = \\w+;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\nblock_\\w+:(?![\\s\\S]*\\b(?P=w)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>var_\\w+) = (?P<s>\\w+);[ \\t]*\\n[ \\t]*goto (?P<lab>block_\\w+);(?=[\\s\\S]*?^(?P=lab):[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=w), (?P<t>[^;{}()\\n]+), (?P<o>\\w+)\\) = (?P<k>\\w+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<out>block_\\w+):)",
+      "replace": "{lead}M2C_FIELD({s}, {t}, {o}) = {k};\n{lead}goto {out};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>var_\\w+) = (?P<s>\\w+);[ \\t]*\\n(?P<lab>block_\\w+):[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=w), (?P<t>[^;{}()\\n]+), (?P<o>\\w+)\\) = (?P<k>\\w+);(?=[ \\t]*\\n[ \\t]*\\}[ \\t]*\\nblock_\\w+:)",
+      "replace": "{lead}M2C_FIELD({s}, {t}, {o}) = {k};"
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_pointer_store_goto_arms"
+  }
+}

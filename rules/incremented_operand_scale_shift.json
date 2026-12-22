@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "incremented_operand_scale_shift",
-  "description": "A sum with a small constant scaled by a power of two, `((x + 1) * 4)`, with the scale written as a shift, `((x + 1) << 2)`, every such sum in one child. The value is the same, but IDO -O1 distributes the product over the constant (`sll $t8, $t2, 2; addiu $t5, $t8, 4`) and keeps the shift as written (`addiu $t8, $t2, 1; sll $t5, $t8, 2`). Taken only where the target adds that constant and then shifts that register by that count, and only when the scaled sum has parentheses of its own, so no neighbouring operator binds differently. SDK rectangle and tile-size macros on an exclusive edge (`(lrx + 1) << 2`) are the usual place. Case: a 1112-instruction N64 clipped scaled-sprite drawer (IDO 5.3 -O1 -mips1 -G 0), 18 sites: 5878 -> 468 from its saved best in one child.",
+  "description": "A sum with a small constant scaled by a power of two, `((x + 1) * 4)`, with the scale written as a shift, `((x + 1) << 2)`, every such sum in one child. The value is the same, but IDO -O1 distributes the product over the constant (`sll $t8, $t2, 2; addiu $t5, $t8, 4`) and keeps the shift as written (`addiu $t8, $t2, 1; sll $t5, $t8, 2`). A small constant taken away, `((x - 1) * 4)`, is the same (`(lrx - 1) << 2`, an image's last row or column). Taken only where the target adds that constant and then shifts that register by that count, and only when the scaled sum has parentheses of its own, so no neighbouring operator binds differently. SDK rectangle and tile-size macros on an exclusive edge (`(lrx + 1) << 2`) are the usual place. Case: a 1112-instruction N64 clipped scaled-sprite drawer (IDO 5.3 -O1 -mips1 -G 0), 18 sites: 5878 -> 468 from its saved best in one child. With `- 1`: a 1786-instruction texture-tile image drawer (IDO 5.3 -O1 -mips1), 32 sites: 9812 -> 7 in one child.",
   "families": [
     "incremented_operand_scale_shift"
   ],
@@ -39,6 +39,33 @@
       "where": [
         {
           "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, 0x{c}\\nsll \\$\\w+, (?P=r), 3$"
+        }
+      ],
+      "replace": "({e} << 3)"
+    },
+    {
+      "match": "\\((?P<e>\\((?:@IDENT@|@PARENS@)\\s*-\\s*(?:0x)?(?P<c>[1-9A-Fa-f])\\))\\s*\\*\\s*(?:0x)?4\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -0x{c}\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll \\$\\w+, (?P=r), 2$"
+        }
+      ],
+      "replace": "({e} << 2)"
+    },
+    {
+      "match": "\\((?P<e>\\((?:@IDENT@|@PARENS@)\\s*-\\s*(?:0x)?(?P<c>[1-9A-Fa-f])\\))\\s*\\*\\s*(?:0x)?2\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -0x{c}\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll \\$\\w+, (?P=r), 1$"
+        }
+      ],
+      "replace": "({e} << 1)"
+    },
+    {
+      "match": "\\((?P<e>\\((?:@IDENT@|@PARENS@)\\s*-\\s*(?:0x)?(?P<c>[1-9A-Fa-f])\\))\\s*\\*\\s*(?:0x)?8\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -0x{c}\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll \\$\\w+, (?P=r), 3$"
         }
       ],
       "replace": "({e} << 3)"
