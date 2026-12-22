@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "goto_entry_tested_walk_while",
+  "description": "m2c's `for (;;)` whose first test also loads a cursor, `if (A && (v = X, T == K)) { loop: ..; r = 1; if (C == 0) { v = N; if (T != K) { goto next; } goto loop; } } else { next: ..; continue; } break;` with `return r;` after it, written as `if (A) { v = X; while (T == K) { ..; if (C != 0) { return 1; } v = N; } } ..`. The `while` tests the value on entry and again at the bottom with a constant of its own, which the `goto` form does not. Case: an N64 wave-slot collector (KMC GCC 2.7.2 -O2 -g): with record subscripts, 774 -> 0.",
+  "families": [
+    "goto_entry_tested_walk_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*for[ \\t]*\\([ \\t]*;[ \\t]*;[ \\t]*\\)\\s*\\{[ \\t]*\\n)(?P<ind>[ \\t]*)if[ \\t]*\\((?P<first>[^;{}\\n]+?)[ \\t]*&&[ \\t]*\\((?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<init>[^;{}\\n]+?),[ \\t]*\\((?P<test>[^;{}\\n]+?)[ \\t]*==[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+|@IDENT@)\\)\\)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<loop>@IDENT@)[ \\t]*:[ \\t]*\\n(?P<body>(?:(?!\\b(?:goto|break|continue|switch|case)\\b)[\\s\\S])*?)^[ \\t]*(?P<res>@IDENT@)[ \\t]*=[ \\t]*(?P<lit>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<cond>[^;{}\\n]+?)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<v2>@IDENT@)[ \\t]*=[ \\t]*(?P<next>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=test)[ \\t]*!=[ \\t]*(?P=k)\\)[ \\t]*\\{\\s*goto[ \\t]+(?P<out>@IDENT@)[ \\t]*;\\s*\\}\\s*goto[ \\t]+(?P=loop)[ \\t]*;\\s*\\}\\s*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P=out)[ \\t]*:[ \\t]*\\n(?P<rest>(?:(?!\\b(?:break|continue|switch|case)\\b)[\\s\\S])*?)^[ \\t]*continue[ \\t]*;\\s*\\}\\s*break[ \\t]*;\\s*\\}(?P<tail>\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?:@IDENT@[ \\t]*:\\s*)?(?P<res2>@IDENT@)[ \\t]*=[ \\t]*[^;{}\\n]+;\\s*\\}\\s*return[ \\t]+(?P=res)[ \\t]*;)(?![\\s\\S]*\\b(?:(?P=loop)|(?P=out))\\b)",
+      "replace": "{head}{ind}if ({first}) {\n{ind}    {v} = {init};\n{ind}    while ({test} == {k}) {\n{body}{ind}        if ({cond} != 0) {\n{ind}            return {lit};\n{ind}        }\n{ind}        {v} = {next};\n{ind}    }\n{ind}}\n{rest}{ind}}{tail}",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "v2",
+            "of": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "res2",
+            "of": [
+              "res"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "goto_entry_tested_walk_while"
+  }
+}
