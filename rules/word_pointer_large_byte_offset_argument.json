@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "word_pointer_large_byte_offset_argument",
+  "description": "A byte offset past 0x7FFF added to a word pointer in a call's argument list (`f(&D, (s8 *) p + 8, 0x7B, 0xEA, p + 0xE214, ..)` with `s32 *p`), which C scales by four (`lui $at, 3; ori $at, $at, 0x8850` where the target has one `ori $at, $zero, 0xE214`), written as the byte offset it is, `(s8 *) p + 0xE214`. The target adding the unscaled constant to a register is required. Every such argument in one child. Case: a 1414-instruction N64 end-of-game screen (ido-5.3 -O1 -mips1 -G 0 -non_shared), its search's best 4622 -> 3122 alone, and the first step of a chain to 0.",
+  "families": [
+    "word_pointer_large_byte_offset_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "ori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<sep>,\\s*)(?P<p>@IDENT@)\\s*\\+\\s*(?P<k>0x[89A-Fa-f][0-9A-Fa-f]{3})(?P<end>\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^ori (?P<r>\\$\\w+), \\$zero, {k}\\n[^j]*?^addu \\$\\w+, \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{sep}(s8 *) {p} + {k}{end}"
+    }
+  ],
+  "children": {
+    "all": "word_pointer_large_byte_offset_argument"
+  }
+}
