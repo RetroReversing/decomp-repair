@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "float_global_difference_stage",
+  "description": "A float global tested twice in one `||`, its difference from a value against a limit and then itself against the value, `if ((G - E > K) || (G < E))`, with the global first read into a float local that the subtraction overwrites: `if ((({ f32 __stage = G; __stage -= E; __stage; }) > K) || (G < E))` (in the source, `t = G; t -= E; if ((t > K) || (G < E))`). KMC GCC 2.7.2 -O2 keeps the global's first load in a pseudo and cse (with -fcse-follow-jumps/-fcse-skip-blocks) reuses it for the second compare and the arm the `||` reaches, so the target's `lui; lwc1 %lo(G)` after the first `bc1t` and at the arm's head never come; once the subtraction writes the result back into the global's own variable cse forgets the equivalence and every later read reloads (`sub.s $f2, $f2, $f4` with the global's register reused, as the target has it). The value compared is kept (`c.lt.s $f0, $f4` reuses E's register). Taken only where the target loads the global again within a few instructions after a float compare. Case: a 98-instruction N64 racer-slot update (KMC GCC 2.7.2 -G0 -mips3 -O2): 505 -> 280 alone, then the arm's store order (`independent_statement_swap`, `explicit_loop_backedge`, both already in the library) -> 0.",
+  "families": [
+    "float_global_difference_stage",
+    "float_global_difference_stage_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*(?P<g>@IDENT@)\\s*-\\s*(?P<e>[^;{}|&?\\n]+?)\\s*(?P<op1>>=?)\\s*(?P<k>[^;{}()|&?\\n]+?)\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=g)\\s*(?P<op2><=?)\\s*(?P=e)\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n[\\s\\S]{0,200}?^c\\.\\w+\\.s [^\\n]*\\n[\\s\\S]{0,120}?^lwc1 \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}if ((({ f32 __stage = {g}; __stage -= {e:strip}; __stage; }) {op1} {k:strip}) || ({g} {op2} {e:strip}))"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<g>@IDENT@)\\s*-\\s*(?P<e>[^;{}()|&?\\n]+?)\\s*(?P<op1>>=?)\\s*(?P<k>[^;{}()|&?\\n]+?)\\s*\\|\\|\\s*(?P=g)\\s*(?P<op2><=?)\\s*(?P<e2>[^;{}()|&?\\n]+?)\\s*\\)\\s*\\{",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n[\\s\\S]{0,200}?^c\\.\\w+\\.s [^\\n]*\\n[\\s\\S]{0,120}?^lwc1 \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "group_equals_any": {
+            "group": "e2",
+            "of": [
+              "e"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ((({ f32 __stage = {g}; __stage -= {e:strip}; __stage; }) {op1} {k:strip}) || ({g} {op2} {e:strip})) {"
+    }
+  ],
+  "children": {
+    "all": "float_global_difference_stage",
+    "each": {
+      "family": "float_global_difference_stage_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
