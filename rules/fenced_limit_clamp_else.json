@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "fenced_limit_clamp_else",
+  "description": "m2c's float clamp `v = x; if (!(x < K)) { v = K; }` after a search fenced its bound into a constant local and pinned the value in the frame, `(void)&x; x = E; v = x; do { do { limit = K; } while (0); } while (0); if (!(x < limit)) { v = K; }`, written as the if/else the game had: `x = E; if (!(x < K)) { v = K; } else { v = x; }` (the `(void)&x;` and the fence dropped, the bound a literal in the test). GCC 2.7.2 then computes x into the register the compare reads and fills the `bc1t`'s slot with the copy of x, as the target has (`c.lt.s $f0, $f2; bc1t; mov.s $f4, $f0; mov.s $f4, $f2`); m2c's default copy before the test puts the copy ahead of the compare and the polarity flips. The three steps are each no better alone (dropping `(void)&x` 187 -> 320, the if/else on its own 272, the fence's local inlined 187), and `default_into_else` only offers the else arm once the local is gone, so a greedy chain or a pair merge never reaches it: one child does all three. A second site takes the same shape without the `(void)&x;`. Case: an N64 racing game's per-racer part updater (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2, 146 instructions): 187 -> 0 alone.",
+  "families": [
+    "fenced_limit_clamp_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s",
+        "c.lt.d",
+        "c.le.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\s*void\\s*\\)\\s*&\\s*(?P<x>@IDENT@)\\s*;\\s*(?P=x)\\s*=\\s*(?P<expr>[^;{}]+?)\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*(?P=x)\\s*;\\s*(?:do\\s*\\{\\s*|\\{\\s*)?(?:do\\s*\\{\\s*|\\{\\s*)?(?P<l>@IDENT@)\\s*=\\s*(?P<k>-?[0-9][0-9.]*(?:[eE][-+]?[0-9]+)?[fF]?)\\s*;\\s*(?:\\}\\s*(?:while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?)?(?:\\}\\s*(?:while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?)?if\\s*\\(\\s*!\\s*\\(\\s*(?P=x)\\s*(?P<op><=|>=|<|>)\\s*(?P=l)\\s*\\)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=k)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}{x} = {expr:strip};\n{lead}if (!({x} {op} {k})) {\n{lead}    {v} = {k};\n{lead}} else {\n{lead}    {v} = {x};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*(?P<expr>[^;{}]+?)\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*(?P=x)\\s*;\\s*(?:do\\s*\\{\\s*|\\{\\s*)?(?:do\\s*\\{\\s*|\\{\\s*)?(?P<l>@IDENT@)\\s*=\\s*(?P<k>-?[0-9][0-9.]*(?:[eE][-+]?[0-9]+)?[fF]?)\\s*;\\s*(?:\\}\\s*(?:while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?)?(?:\\}\\s*(?:while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?)?if\\s*\\(\\s*!\\s*\\(\\s*(?P=x)\\s*(?P<op><=|>=|<|>)\\s*(?P=l)\\s*\\)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=k)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}{x} = {expr:strip};\n{lead}if (!({x} {op} {k})) {\n{lead}    {v} = {k};\n{lead}} else {\n{lead}    {v} = {x};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "fenced_limit_clamp_else"
+  }
+}
