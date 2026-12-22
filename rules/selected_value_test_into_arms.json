@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "selected_value_test_into_arms",
+  "description": "A value picked by an `if` (`if (c) { v = B; } else { v = A; }`, or m2c's `v = A; if (c) { v = B; }`) and then tested against a constant, one arm calling with it and the other without (`if (v != 1.0f) { f(x, p, v); } else { g(x, p); }`), written as the test in each arm with the arm's own value: `if (!(c)) { if (A != K) { f(x, p, A); } else { g(x, p); } } else { if (B != K) { f(x, p, B); } else { g(x, p); } }`, the original `else` arm first, as the case had it (the engine takes one site per span, so the other order is `branch_polarity`'s child). The value is read nowhere after. KMC GCC 2.7.2 -O2 then compares in each arm (the target's `lui $at; mtc1; c.eq.s` twice, the value in one FPR that both arms load) and jump2 cross-jumps the two calls into one `mfc1 $a2` and one `jal`; written once after the join, the compare sits after the join and its constant is a loop invariant that loop.c hoists into a saved FPR (an `sdc1 $f20` the target does not have). The polarity decides which arm falls through and so reorg's delay slots. Case: an N64 racing game's per-wheel matrix setup (140 instructions, a 4-pass loop): 1919 -> 0 with the `!(c)` child (240 in the other order), with the loop written as a `for` and the entry address read inline.",
+  "families": [
+    "selected_value_test_into_arms"
+  ],
+  "archs": [],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<c>[^{};\\n]+)\\)\\s*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<b>[^;{}=\\n]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<a>[^;{}=\\n]+);\\s*\\}[ \\t]*\\n[ \\t]*if[ \\t]*\\(\\s*(?P=v)\\s*(?P<op>[!=]=|[<>]=?)\\s*(?P<k>[^(){};\\n]+?)\\s*\\)\\s*\\{\\s*(?P<s1>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*)\\b(?P=v)\\b(?P<s2>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*;)\\s*\\}\\s*else\\s*\\{\\s*(?P<g>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*;)\\s*\\}[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{i}if (!({c:strip})) {\n{i}    if ({a:strip} {op} {k:strip}) {\n{i}        {s1}{a:strip}{s2}\n{i}    } else {\n{i}        {g}\n{i}    }\n{i}} else {\n{i}    if ({b:strip} {op} {k:strip}) {\n{i}        {s1}{b:strip}{s2}\n{i}    } else {\n{i}        {g}\n{i}    }\n{i}}\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<c>[^{};\\n]+)\\)\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}=\\n]+);\\s*\\}(?!\\s*else\\b)[ \\t]*\\n[ \\t]*if[ \\t]*\\(\\s*(?P=v)\\s*(?P<op>[!=]=|[<>]=?)\\s*(?P<k>[^(){};\\n]+?)\\s*\\)\\s*\\{\\s*(?P<s1>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*)\\b(?P=v)\\b(?P<s2>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*;)\\s*\\}\\s*else\\s*\\{\\s*(?P<g>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*;)\\s*\\}[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{i}if (!({c:strip})) {\n{i}    if ({a:strip} {op} {k:strip}) {\n{i}        {s1}{a:strip}{s2}\n{i}    } else {\n{i}        {g}\n{i}    }\n{i}} else {\n{i}    if ({b:strip} {op} {k:strip}) {\n{i}        {s1}{b:strip}{s2}\n{i}    } else {\n{i}        {g}\n{i}    }\n{i}}\n"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "selected_value_test_into_arms",
+      "when_sites_over": 0,
+      "max": 2
+    }
+  }
+}
