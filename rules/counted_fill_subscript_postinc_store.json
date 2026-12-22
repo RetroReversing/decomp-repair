@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "counted_fill_subscript_postinc_store",
+  "description": "A counted inner loop that stores through a pointer by its counter, `d = base; for (j = 0; j < N; j++) { d[j] = rhs; }`, written as the walking store the source had, `*d++ = rhs;`. GCC 2.7.2 (KMC, -O2) strength-reduces `d[j]` into a giv of the inner loop and then also reduces the enclosing loop's row base (`i * 32` stepped, the outer counter eliminated or a second induction pointer); with the pointer a user variable set twice, the row base is rebuilt from the counter each pass (`sll; addu` before `j = 0`), as in the target. Taken only when the loop holds that one store, the right side does not read the pointer and nothing later in the function names it, so the pointer's final value is never read. An N64 64-row word rotation (63 instructions): 1030 -> 345 with a counter of its own for the inner loop.",
+  "families": [
+    "counted_fill_subscript_postinc_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<head>(?P<ptr>@IDENT@)\\s*=(?!=)\\s*(?:[^;{}]+?)\\s*;\\s*for\\s*\\(\\s*(?P<idx>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=idx)\\s*<\\s*[^;{}()]+?\\s*;\\s*(?:(?P=idx)\\s*\\+\\+|\\+\\+\\s*(?P=idx)|(?P=idx)\\s*\\+=\\s*1)\\s*\\)\\s*\\{\\s*)(?P=ptr)\\s*\\[\\s*(?P=idx)\\s*\\]\\s*=(?!=)\\s*(?![^;{}]*\\b(?P=ptr)\\b)(?P<rhs>[^;{}]+?)\\s*;(?P<close>\\s*\\})(?![\\s\\S]*?\\b(?P=ptr)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "idx",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "ptr",
+            "from": [
+              "idx"
+            ]
+          }
+        }
+      ],
+      "replace": "{head}*{ptr}++ = {rhs:strip};{close}"
+    }
+  ],
+  "children": {
+    "all": "counted_fill_subscript_postinc_store"
+  }
+}
