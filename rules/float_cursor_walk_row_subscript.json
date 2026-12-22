@@ -1,0 +1,41 @@
+{
+ "schema": 1,
+ "id": "float_cursor_walk_row_subscript",
+ "description": "m2c's copy of float records with two f32 cursors (`s = E; for (i = 0; i < n; i++) { *d = *s; f(d + K, s + M); s += W; d += W; }`, often inside `if (n != 0)`) written as subscripts of rows of W floats: `((f32 (*)[W]) d)[i] ...`. GCC 2.7.2's loop.c then strength-reduces the subscript into the target's own cursors, initialised after the zero test, with the source pointer loaded before it (so the guard goes: the target reads it even when n is 0). Only when both cursors are unused after the loop. N64 key-list copy, KMC GCC 2.7.2 -g: 450 -> 0.",
+ "families": [
+  "float_cursor_walk_row_subscript"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 96,
+ "gate": [
+  {
+   "asm_has": [
+    "lwc1",
+    "swc1"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "(?P<decl>f32\\s*\\*\\s*(?P<a>@IDENT@)\\s*;\\s*f32\\s*\\*\\s*(?P<b>@IDENT@)\\s*;[\\s\\S]*?\\n)(?P<ind>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<s>(?P=a))\\s*=\\s*(?P<init>[^;{}]+?)\\s*;\\s*for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P=n)\\s*;\\s*(?P=i)\\+\\+\\s*\\)\\s*\\{\\s*\\*\\s*(?P<d>(?P=b))\\s*=\\s*\\*\\s*(?P=s)\\s*;\\s*(?P<call>@IDENT@)\\s*\\(\\s*(?P=d)\\s*\\+\\s*(?P<k>\\d+)\\s*,\\s*(?P=s)\\s*\\+\\s*(?P<m>\\d+)\\s*\\)\\s*;\\s*(?P=s)\\s*\\+=\\s*(?P<w>\\d+)\\s*;\\s*(?P=d)\\s*\\+=\\s*(?P=w)\\s*;\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?:(?P=s)|(?P=d))\\b)",
+   "replace": "{decl}{ind}{s} = {init:strip};\n{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{ind}    ((f32 (*)[{w}]) {d})[{i}][0] = ((f32 (*)[{w}]) {s})[{i}][0];\n{ind}    {call}(((f32 (*)[{w}]) {d})[{i}] + {k}, ((f32 (*)[{w}]) {s})[{i}] + {m});\n{ind}}"
+  },
+  {
+   "match": "(?P<decl>f32\\s*\\*\\s*(?P<a>@IDENT@)\\s*;\\s*f32\\s*\\*\\s*(?P<b>@IDENT@)\\s*;[\\s\\S]*?\\n)(?P<ind>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<s>(?P=b))\\s*=\\s*(?P<init>[^;{}]+?)\\s*;\\s*for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P=n)\\s*;\\s*(?P=i)\\+\\+\\s*\\)\\s*\\{\\s*\\*\\s*(?P<d>(?P=a))\\s*=\\s*\\*\\s*(?P=s)\\s*;\\s*(?P<call>@IDENT@)\\s*\\(\\s*(?P=d)\\s*\\+\\s*(?P<k>\\d+)\\s*,\\s*(?P=s)\\s*\\+\\s*(?P<m>\\d+)\\s*\\)\\s*;\\s*(?P=s)\\s*\\+=\\s*(?P<w>\\d+)\\s*;\\s*(?P=d)\\s*\\+=\\s*(?P=w)\\s*;\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?:(?P=s)|(?P=d))\\b)",
+   "replace": "{decl}{ind}{s} = {init:strip};\n{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{ind}    ((f32 (*)[{w}]) {d})[{i}][0] = ((f32 (*)[{w}]) {s})[{i}][0];\n{ind}    {call}(((f32 (*)[{w}]) {d})[{i}] + {k}, ((f32 (*)[{w}]) {s})[{i}] + {m});\n{ind}}"
+  },
+  {
+   "match": "(?P<decl>f32\\s*\\*\\s*(?P<a>@IDENT@)\\s*;\\s*f32\\s*\\*\\s*(?P<b>@IDENT@)\\s*;[\\s\\S]*?\\n)(?P<ind>[ \\t]*)(?P<s>(?P=a))\\s*=\\s*(?P<init>[^;{}]+?)\\s*;\\s*for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P<n>@IDENT@)\\s*;\\s*(?P=i)\\+\\+\\s*\\)\\s*\\{\\s*\\*\\s*(?P<d>(?P=b))\\s*=\\s*\\*\\s*(?P=s)\\s*;\\s*(?P<call>@IDENT@)\\s*\\(\\s*(?P=d)\\s*\\+\\s*(?P<k>\\d+)\\s*,\\s*(?P=s)\\s*\\+\\s*(?P<m>\\d+)\\s*\\)\\s*;\\s*(?P=s)\\s*\\+=\\s*(?P<w>\\d+)\\s*;\\s*(?P=d)\\s*\\+=\\s*(?P=w)\\s*;\\s*\\}(?![\\s\\S]*\\b(?:(?P=s)|(?P=d))\\b)",
+   "replace": "{decl}{ind}{s} = {init:strip};\n{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{ind}    ((f32 (*)[{w}]) {d})[{i}][0] = ((f32 (*)[{w}]) {s})[{i}][0];\n{ind}    {call}(((f32 (*)[{w}]) {d})[{i}] + {k}, ((f32 (*)[{w}]) {s})[{i}] + {m});\n{ind}}"
+  },
+  {
+   "match": "(?P<decl>f32\\s*\\*\\s*(?P<a>@IDENT@)\\s*;\\s*f32\\s*\\*\\s*(?P<b>@IDENT@)\\s*;[\\s\\S]*?\\n)(?P<ind>[ \\t]*)(?P<s>(?P=b))\\s*=\\s*(?P<init>[^;{}]+?)\\s*;\\s*for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P<n>@IDENT@)\\s*;\\s*(?P=i)\\+\\+\\s*\\)\\s*\\{\\s*\\*\\s*(?P<d>(?P=a))\\s*=\\s*\\*\\s*(?P=s)\\s*;\\s*(?P<call>@IDENT@)\\s*\\(\\s*(?P=d)\\s*\\+\\s*(?P<k>\\d+)\\s*,\\s*(?P=s)\\s*\\+\\s*(?P<m>\\d+)\\s*\\)\\s*;\\s*(?P=s)\\s*\\+=\\s*(?P<w>\\d+)\\s*;\\s*(?P=d)\\s*\\+=\\s*(?P=w)\\s*;\\s*\\}(?![\\s\\S]*\\b(?:(?P=s)|(?P=d))\\b)",
+   "replace": "{decl}{ind}{s} = {init:strip};\n{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{ind}    ((f32 (*)[{w}]) {d})[{i}][0] = ((f32 (*)[{w}]) {s})[{i}][0];\n{ind}    {call}(((f32 (*)[{w}]) {d})[{i}] + {k}, ((f32 (*)[{w}]) {s})[{i}] + {m});\n{ind}}"
+  }
+ ],
+ "children": {
+  "all": "float_cursor_walk_row_subscript"
+ }
+}
