@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "for_loop_test_at_top",
+  "description": "A counted `for` loop written `i = K; while (1) { if (!(i < n)) break; { .. } i++; }`, which GCC 2.8 does not rotate (no guard before it and no test at the bottom) but still strength-reduces, unlike a goto loop. Taken only when the target jumps back with `j` (the rotated form loops with a conditional branch) and the body has no `continue`. Case: a SN GCC 2.8.1 -O2 image conversion method with two such loops (five functions of the game share the shape): 1190 -> 0.",
+  "families": [
+    "for_loop_test_at_top",
+    "for_loop_test_at_top_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>@IDENT@ = &(?!\\s)[^;{}\\n]+;)[ \\t]*\\n(?P=lead)for\\s*\\(\\s*(?P<i>@IDENT@) = (?P<init>[^;{}\\n]+?)\\s*;\\s*(?P<cond>(?P=i) (?:<|<=|!=) [^;{}\\n]+?)\\s*;\\s*(?P<step>(?P=i)(?:\\+\\+| \\+= [^;(){}\\n]+)|\\+\\+(?P=i))\\s*\\)\\s*\\{(?P<body>@BODY@)\\}",
+      "replace": "{lead}{i} = {init};\n{lead}{pre}\n{lead}while (1) {\n{lead}    if (!({cond})) break;\n{lead}    {{body}}\n{lead}    {step};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@) = (?P<init>[^;{}\\n]+?)\\s*;\\s*(?P<cond>(?P=i) (?:<|<=|!=) [^;{}\\n]+?)\\s*;\\s*(?P<step>(?P=i)(?:\\+\\+| \\+= [^;(){}\\n]+)|\\+\\+(?P=i))\\s*\\)\\s*\\{(?P<body>@BODY@)\\}",
+      "replace": "{lead}{i} = {init};\n{lead}while (1) {\n{lead}    if (!({cond})) break;\n{lead}    {{body}}\n{lead}    {step};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "for_loop_test_at_top",
+    "each": {
+      "family": "for_loop_test_at_top_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
