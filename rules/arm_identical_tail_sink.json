@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "arm_identical_tail_sink",
+  "description": "The same assignment ending both arms of an `if`/`else` (m2c copies the statement after the join into each arm: `var_s1 = 0;` after the two arms of a float-to-unsigned conversion) written once after the `if`. With the copies in the arms the unsigned conversion families (unsigned_conversion_repairs, unsigned_conversion_arms, float_unsigned_bound_conversion) see no conversion shape and offer nothing; once the statement is sunk they do. Alone it is often no better (1382 -> 1822 on a 127-instruction KMC GCC 2.7.2 frame-time update): it opens the step, it is not the step.",
+  "families": [
+    "arm_identical_tail_sink"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<a>(?:(?!^(?P=il)\\})[\\s\\S])*?)^(?P<ai>[ \\t]+)(?P<s>@IDENT@[ \\t]*=(?!=)[ \\t]*[^;{}\\n]+;)[ \\t]*\\n(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b>(?:(?!^(?P=il)\\})[\\s\\S])*?)^[ \\t]+(?P=s)[ \\t]*\\n(?P=il)\\}(?![ \\t]*else\\b)",
+      "replace": "{il}if ({c}) {\n{a}{il}} else {\n{b}{il}}\n{il}{s}"
+    }
+  ],
+  "children": {
+    "all": "arm_identical_tail_sink"
+  }
+}
