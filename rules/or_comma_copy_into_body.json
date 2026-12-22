@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "or_comma_copy_into_body",
+  "description": "m2c's copy made in each operand of an `||` that guards a body, `if ((A) && ((p = q, (C1)) || (p = q, (C2)))) { if (p == NULL) {..} ..`, written as the source had it: the tests plain and the copy the body's first statement, `if ((A) && ((C1) || (C2))) { p = q; ..`. The comma copies sit in the branch blocks and the copy takes its own register before the test; in the body it is the join's copy that the target makes in both branches' delay slots (`bnez; move $v0, $s1`). Case: cal-speed func_800BF8F0 (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 315 -> 0, after carried_difference_comma_reread, guarded_walk_reset_after_guard and split_integer_phase.",
+  "families": [
+    "or_comma_copy_into_body"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "(?P<pre>(?:&&|\\bif)\\s*\\()\\(\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<q>@IDENT@)\\s*,\\s*(?P<c1>\\([^;{}\\n]*?)\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=p)\\s*=\\s*(?P=q)\\s*,\\s*(?P<c2>\\([^;{}\\n]*?)\\s*\\)(?P<post>\\)+\\s*\\{)(?P<nl>\\n[ \\t]*)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}{c1} || {c2}{post}{nl}{p} = {q};{nl}"
+    }
+  ],
+  "children": {
+    "all": "or_comma_copy_into_body"
+  }
+}

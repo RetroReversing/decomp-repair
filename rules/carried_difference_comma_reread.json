@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "carried_difference_comma_reread",
+  "description": "m2c's carried difference: a value it computed once in a branch's delay slot and kept for the next test, `if ((A) || (v = x - K, (x == C))) { ..; v = x - K; } if ((v >= N) && ..)`, written as the source had it: the second test reads the address-taken local again, `if ((A) || (x == C)) { .. } if (((u32) (x - K) >= N) && ..)`. GCC reloads `x` after the arm's stores and the join takes the reload's register; m2c's `v` keeps a register of its own and an extra `lw` before the later `x != 1` test. Case: cal-speed func_800BF8F0 (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2, 194 instructions), 465 -> 340, then 0 with guarded_walk_reset_after_guard, split_integer_phase and or_comma_copy_into_body.",
+  "families": [
+    "carried_difference_comma_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\|\\|\\s*\\(\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*-\\s*(?P<k>\\w+)\\s*,\\s*(?P<cond>\\([^;{}\\n]*?)\\s*\\)(?P<mid>\\)\\s*\\{[\\s\\S]*?)\\n[ \\t]*(?P=v)\\s*=\\s*(?P=x)\\s*-\\s*(?P=k)\\s*;(?P<close>\\s*\\}\\s*if\\s*\\(\\s*)\\(\\s*(?P=v)\\s*>=\\s*(?P<n>\\w+)\\s*\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "|| {cond}{mid}{close}((u32) ({x} - {k}) >= {n})"
+    }
+  ],
+  "children": {
+    "all": "carried_difference_comma_reread"
+  }
+}
