@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "fenced_counter_step_below_store",
+  "description": "A loop counter's step that a search left in a `do { } while (0)` (or `{ }`) fence between two statements of the body that do not read it, `S1; do { i += 1; } while (0); S2;` (S1 maybe fenced too), written plain after S2: `S1; S2; i += 1;`. The fence adds loop-depth weight and a scheduling boundary that put the `addiu` of the counter between the calls; the target steps it after the second call's store. Each arm of a switch needs it at once, so the combined child is the useful one. Case: KMC GCC 2.7.2 -O2, an N64 five-arm colour-index update (214 instructions): two arms whose first store a search had fenced, 280 -> 0 (exact judge).",
+  "families": [
+    "fenced_counter_step_below_store",
+    "fenced_counter_step_below_store_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 105,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)do \\{[ \\t]*\\n[ \\t]*(?P<s1>[^;{}\\n]+;)[ \\t]*\\n(?P=i)\\} while \\(0\\);[ \\t]*\\n(?P=i)(?:do \\{ |\\{ )(?P<inc>(?P<v>@IDENT@) \\+= 1;|(?P<v2>@IDENT@)\\+\\+;)(?: \\} while \\(0\\);| \\})[ \\t]*\\n(?P=i)(?!(?:break|continue|return|goto)\\b)(?P<s2>(?:(?!\\b(?:(?P=v)|(?P=v2))\\b)[^;{}\\n])+;)[ \\t]*\\n",
+      "replace": "{i}{s1}\n{i}{s2}\n{i}{inc}\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<s1>[^;{}\\n]+;)[ \\t]*\\n(?P=i)(?:do \\{ |\\{ )(?P<inc>(?P<v>@IDENT@) \\+= 1;|(?P<v2>@IDENT@)\\+\\+;)(?: \\} while \\(0\\);| \\})[ \\t]*\\n(?P=i)(?!(?:break|continue|return|goto)\\b)(?P<s2>(?:(?!\\b(?:(?P=v)|(?P=v2))\\b)[^;{}\\n])+;)[ \\t]*\\n",
+      "replace": "{i}{s1}\n{i}{s2}\n{i}{inc}\n"
+    }
+  ],
+  "children": {
+    "all": "fenced_counter_step_below_store",
+    "each": {
+      "family": "fenced_counter_step_below_store_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
