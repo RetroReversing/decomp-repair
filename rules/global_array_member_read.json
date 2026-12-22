@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "global_array_member_read",
-  "description": "A word read out of a global byte array through a raw offset, `*(s32 *)(SYM + 0x1C)`, written as a structure member, `((struct { u8 pad[0x1C]; s32 f; } *)SYM)->f`. GCC 2.7.2's scheduler keeps the raw read, through an address in a register, below an earlier store to a scalar global, and lets a member read (MEM_IN_STRUCT_P) move above it, so the target's load sits right after the address it reads through and ours sinks below the stores. Taken only where the target builds the symbol's address and loads at that offset from it, or loads that offset from one register twice with a store and no call between, which also proves the offset is in bytes. The second is a table's address held in a local (`*(char **)(base + 0x30)`): cse keeps a raw read at a fixed address across a store through another pointer (cse.c, note_mem_written: such a store forgets only in-struct and varying references), and forgets a member read, so the target's second load is a member's; an options menu's row refresh of the same build, 370 -> 0. field_struct_view does this for the M2C_FIELD and `(char *) base + off` spellings; struct_store_raw_offset is the opposite, for stores. Case: an N64 menu's enter routine (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 430 -> 0 after target_call_arity.",
+  "description": "A word read out of a global byte array through a raw offset, `*(s32 *)(SYM + 0x1C)`, written as a structure member, `((struct { u8 pad[0x1C]; s32 f; } *)SYM)->f`. GCC 2.7.2's scheduler keeps the raw read, through an address in a register, below an earlier store to a scalar global, and lets a member read (MEM_IN_STRUCT_P) move above it, so the target's load sits right after the address it reads through and ours sinks below the stores. Taken only where the target builds the symbol's address and loads at that offset from it, or loads that offset from one register twice with a store and no call between, which also proves the offset is in bytes. The second is a table's address held in a local (`*(char **)(base + 0x30)`): cse keeps a raw read at a fixed address across a store through another pointer (cse.c, note_mem_written: such a store forgets only in-struct and varying references), and forgets a member read, so the target's second load is a member's; an options menu's row refresh of the same build, 370 -> 0. field_struct_view does this for the M2C_FIELD and `(char *) base + off` spellings; struct_store_raw_offset is the opposite, for stores. Case: an N64 menu's enter routine (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 430 -> 0 after target_call_arity. Also m2c's word at the start of a row of a global record table, `*((T *)((s8 *)&SYM + (i * K)))`, as the record's first member, `((struct { T f; u8 pad[K - sizeof(T)]; } *) &SYM)[i].f`, taken only where the target loads `%lo(SYM)` off a register (the row's address): the raw read keeps a scalar global cursor's stores below it, the member read lets them rise. Case: an N64 display-list routine of 63 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) whose frame buffer address is the first word of a 0x98-byte record indexed by a signed byte, 1030 -> 700 from the saved best, and 520 -> 0 as the last step.",
   "families": [
     "global_array_member_read",
     "global_array_member_read_one"
@@ -31,6 +31,15 @@
         }
       ],
       "replace": "((struct { u8 pad[{off}]; {type} f; } *){sym})->f"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*\\(\\s*(?P<type>[usf](?:8|16|32)|M2C_UNK(?:8|16|32)?)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*&\\s*(?P<sym>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<idx>[^()]*(?:\\([^()]*\\)[^()]*)?(?:\\([^()]*\\)[^()]*)?)\\s*\\*\\s*(?P<k>0x[0-9A-F]+|[1-9][0-9]*)\\s*\\)\\s*\\)\\s*\\)(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=))(?!\\s*(?:\\+\\+|--))",
+      "where": [
+        {
+          "asm_matches": "^l(?:w|hu?|bu?|wc1) \\$\\w+, %lo\\({sym}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((struct { {type} f; u8 pad[{k} - sizeof({type})]; } *) &{sym})[{idx:strip}].f"
     }
   ],
   "children": {
