@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "double_load_extern_volatile_read_order",
+  "description": "An extern scalar the target loads twice in a row, each with its own `lui; lwc1` (`lui $at, %hi(G); lwc1 $fv1, %lo(G)($at); lui $at, %hi(G); lwc1 $fv0, %lo(G)($at)`), where the C reads it in two statements, `X = G;` (m2c may write `(f32) G`) then one up to two statements later (`dt = (G - prev) * K;`): the global declared `volatile` and the later reader moved above the copy. cse merges two plain reads of a scalar global unless a store between them may alias it, and a store to a record member never does (cse.c note_mem_written); a volatile read is never merged, and two volatile reads keep their order, so the first load is the first statement's. The scheduler still lifts both above the record stores (sched.c true_dependence: a non-struct fixed address against a struct store). Each half alone is no better (880, 900); together 900 -> 480, and the game's timer is volatile elsewhere (branch_slot_load_extern_volatile). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 93-instruction N64 sound-record updater. A moved statement never names what the statements it passes write; with two statements between, the first a local's assignment that does not read the copy's destination stays above the moved one (m2c's `v = (f >> 17) & 7;` there: the order that reached 0).",
+  "families": [
+    "double_load_extern_volatile_read_order",
+    "double_load_extern_volatile_read_order_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>f32|f64|float|double|s32|u32|int|s16|u16|s8|u8)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\nl(?:wc1|dc1|w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)\\nlui (?P=r), %hi\\({g}\\)\\nl(?:wc1|dc1|w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g};"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<s1>(?P<dst>[^\\n;{}=]*?[^\\n;{}=\\s])[ \\t]*=[ \\t]*(?:\\([^()\\n;]*\\)[ \\t]*)?(?P<g>@IDENT@)[ \\t]*;)[ \\t]*\\n(?P<l2>[ \\t]*)(?P<s2>(?![^\\n]*\\b(?P=dst)\\b)[^\\n;{}]*\\b(?P=g)\\b[^\\n;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\nl(?:wc1|dc1|w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)\\nlui (?P=r), %hi\\({g}\\)\\nl(?:wc1|dc1|w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{l2}{s2}\n{l1}{s1}"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<s1>(?P<dst>[^\\n;{}=]*?[^\\n;{}=\\s])[ \\t]*=[ \\t]*(?:\\([^()\\n;]*\\)[ \\t]*)?(?P<g>@IDENT@)[ \\t]*;)[ \\t]*\\n(?P<m>[ \\t]*(?P<mdst>[^\\n;{}=]*?[^\\n;{}=\\s])[ \\t]*=[^\\n;{}]*;)[ \\t]*\\n(?P<l2>[ \\t]*)(?P<s2>(?![^\\n]*\\b(?P=dst)\\b)(?![^\\n]*\\b(?P=mdst)\\b)[^\\n;{}]*\\b(?P=g)\\b[^\\n;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\nl(?:wc1|dc1|w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)\\nlui (?P=r), %hi\\({g}\\)\\nl(?:wc1|dc1|w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{l2}{s2}\n{l1}{s1}\n{m}"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<s1>(?P<dst>[^\\n;{}=]*?[^\\n;{}=\\s])[ \\t]*=[ \\t]*(?:\\([^()\\n;]*\\)[ \\t]*)?(?P<g>@IDENT@)[ \\t]*;)[ \\t]*\\n(?P<m1>[ \\t]*(?![^\\n]*\\b(?P=dst)\\b)(?P<mv>@IDENT@)[ \\t]*=[^\\n;{}=][^\\n;{}]*;)[ \\t]*\\n(?P<m2>[ \\t]*(?P<mdst>[^\\n;{}=]*?[^\\n;{}=\\s])[ \\t]*=[^\\n;{}]*;)[ \\t]*\\n(?P<l2>[ \\t]*)(?P<s2>(?![^\\n]*\\b(?P=dst)\\b)(?![^\\n]*\\b(?P=mv)\\b)(?![^\\n]*\\b(?P=mdst)\\b)[^\\n;{}]*\\b(?P=g)\\b[^\\n;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\nl(?:wc1|dc1|w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)\\nlui (?P=r), %hi\\({g}\\)\\nl(?:wc1|dc1|w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{m1}\n{l2}{s2}\n{l1}{s1}\n{m2}"
+    }
+  ],
+  "children": {
+    "all": "double_load_extern_volatile_read_order",
+    "each": {
+      "family": "double_load_extern_volatile_read_order_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
