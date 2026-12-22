@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "clock_accumulate_dead_first_read",
+  "description": "The interrupt clock of an SDK's timer code, drafted as `old = B; N++; now = f(); t = (u32)(now - old) + T; B = now; T = t;`: the source stepped N first, held one local, read the base back (`old = B; B = f(); old = B - old; T = T + old;`), and had an `if (first) { old = f(); T = old; first = 0; }` before it, whose flag is set to 0 at the top and never to anything else (set beside the `if`, it does nothing). IDO -O2's uopt deletes the arm but had already counted its uses of T, so T's address takes `$s1` before B's and N's. Without the arm the three addresses take the wrong saved registers, whatever the declarations' order. The arm never runs, so behaviour is the draft's. Taken only on a 64-bit addition (`sltu $at`) with the step's load ahead of the call. Case: libultra's VI manager thread (IDO 5.3 -O2 -mips2, 99 instructions): the arm alone takes otherwise exact C 100 -> 0. The draft's two other locals lose their declarations when nothing reads them any more (each is a frame word at -O2).",
+  "families": [
+    "clock_accumulate_dead_first_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    },
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]+)(?P<ty>[su]32) (?P<o>@IDENT@);(?P<m1>[ \\t]*\\n[^{}]*?)^[ \\t]*[su]32 (?P<c>@IDENT@);[ \\t]*\\n(?P<m2>[^{}]*?)^[ \\t]*[su]64 (?P<t>@IDENT@);(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P=o) = (?P<b>@IDENT@);[ \\t]*\\n[ \\t]*(?P<n>@IDENT@)(?:\\+\\+| \\+= 1);[ \\t]*\\n[ \\t]*(?P=c) = (?P<f>@IDENT@\\(\\));[ \\t]*\\n[ \\t]*(?P=t) = \\(*(?:\\(u32\\) ?)?\\((?P=c) - (?P=o)\\)+ \\+ (?P<T>@IDENT@);[ \\t]*\\n[ \\t]*(?P=b) = (?P=c);[ \\t]*\\n[ \\t]*(?P=T) = (?P=t);(?![\\s\\S]*\\b(?:(?P=c)|(?P=t))\\b)",
+      "replace": "{dl}s32 first_tick = 0;\n{dl}{ty} {o};{m1}{m2}{mid}{lead}{n}++;\n{lead}if (first_tick) {\n{lead}    {o} = {f};\n{lead}    {T} = (u32) {o};\n{lead}    first_tick = 0;\n{lead}}\n{lead}{o} = {b};\n{lead}{b} = {f};\n{lead}{o} = {b} - {o};\n{lead}{T} = {T} + (u32) {o};"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]+)(?P<ty>[su]32) (?P<o>@IDENT@);(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P=o) = (?P<b>@IDENT@);[ \\t]*\\n[ \\t]*(?P<n>@IDENT@)(?:\\+\\+| \\+= 1);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@) = (?P<f>@IDENT@\\(\\));[ \\t]*\\n[ \\t]*(?P<t>@IDENT@) = \\(*(?:\\(u32\\) ?)?\\((?P=c) - (?P=o)\\)+ \\+ (?P<T>@IDENT@);[ \\t]*\\n[ \\t]*(?P=b) = (?P=c);[ \\t]*\\n[ \\t]*(?P=T) = (?P=t);",
+      "replace": "{dl}s32 first_tick = 0;\n{dl}{ty} {o};{mid}{lead}{n}++;\n{lead}if (first_tick) {\n{lead}    {o} = {f};\n{lead}    {T} = (u32) {o};\n{lead}    first_tick = 0;\n{lead}}\n{lead}{o} = {b};\n{lead}{b} = {f};\n{lead}{o} = {b} - {o};\n{lead}{T} = {T} + (u32) {o};"
+    }
+  ],
+  "children": {
+    "all": "clock_accumulate_dead_first_read"
+  }
+}

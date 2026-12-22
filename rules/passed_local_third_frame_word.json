@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "passed_local_third_frame_word",
+  "description": "A local whose address is passed, declared before the scalars that m2c put it in front of, moved below the first two of them, with a selector copied into a local of its own just before its `switch` read there instead (`m = *p; switch (m) {` as `switch (*p) {`). IDO -O2 gives every declared scalar a frame word in declaration order, though it lives in a register, so the target's `addiu $sN, $sp, K` with K = frame - 12 says that two scalars come before the passed local; the selector's own word makes the frame too large. The two edits only pay off together. Taken only where the target takes such an address. Case: libultra's VI manager thread (IDO 5.3 -O2 -mips2): 10 -> 0 after three other rules.",
+  "families": [
+    "passed_local_third_frame_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addiu"
+          ],
+          "argc": 3,
+          "arg1": "$sp"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<p>[ \\t]*[^;{}()\\n=]*?\\*?(?P<n>@IDENT@)(?: = [^;{}()\\n]*)?;[ \\t]*\\n)[ \\t]*(?:u8|u16|s32|u32) (?P<m>@IDENT@);[ \\t]*\\n(?P<a>[ \\t]*(?:(?:struct|unsigned|signed)[ \\t]+)?@IDENT@[ \\t]+\\**[ \\t]*@IDENT@(?:[ \\t]*=[^;{}\\n]*)?;[ \\t]*\\n)(?P<b>[ \\t]*(?:(?:struct|unsigned|signed)[ \\t]+)?@IDENT@[ \\t]+\\**[ \\t]*@IDENT@(?:[ \\t]*=[^;{}\\n]*)?;[ \\t]*\\n)(?P<mid>(?=[\\s\\S]*?&(?P=n)\\b)[\\s\\S]*?)^[ \\t]*(?P=m) = (?P<x>\\*?[^;{}()\\n]+);[ \\t]*\\n(?P<sw>[ \\t]*switch \\()(?P=m)\\)(?![\\s\\S]*\\b(?P=m)\\b)",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu \\$sp, \\$sp, -0x28\\n[\\s\\S]*?^addiu \\$\\w+, \\$sp, 0x1C|addiu \\$sp, \\$sp, -0x30\\n[\\s\\S]*?^addiu \\$\\w+, \\$sp, 0x24|addiu \\$sp, \\$sp, -0x38\\n[\\s\\S]*?^addiu \\$\\w+, \\$sp, 0x2C|addiu \\$sp, \\$sp, -0x40\\n[\\s\\S]*?^addiu \\$\\w+, \\$sp, 0x34|addiu \\$sp, \\$sp, -0x48\\n[\\s\\S]*?^addiu \\$\\w+, \\$sp, 0x3C|addiu \\$sp, \\$sp, -0x50\\n[\\s\\S]*?^addiu \\$\\w+, \\$sp, 0x44|addiu \\$sp, \\$sp, -0x58\\n[\\s\\S]*?^addiu \\$\\w+, \\$sp, 0x4C|addiu \\$sp, \\$sp, -0x60\\n[\\s\\S]*?^addiu \\$\\w+, \\$sp, 0x54|addiu \\$sp, \\$sp, -0x68\\n[\\s\\S]*?^addiu \\$\\w+, \\$sp, 0x5C|addiu \\$sp, \\$sp, -0x70\\n[\\s\\S]*?^addiu \\$\\w+, \\$sp, 0x64|addiu \\$sp, \\$sp, -0x78\\n[\\s\\S]*?^addiu \\$\\w+, \\$sp, 0x6C|addiu \\$sp, \\$sp, -0x80\\n[\\s\\S]*?^addiu \\$\\w+, \\$sp, 0x74)$"
+        }
+      ],
+      "replace": "{a}{b}{p}{mid}{sw}{x})"
+    }
+  ],
+  "children": {
+    "all": "passed_local_third_frame_word"
+  }
+}
