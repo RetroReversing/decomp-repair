@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "unread_scalar_copy_drop",
+  "description": "m2c's name for a register the compiler spilled around an expression: a scalar set once from a plain read and never mentioned again (`f32 sp18;` .. `sp18 = sp44.y;`), taken out with its declaration. The spill is the compiler's own; as a declared local the scalar takes a frame home beside it at IDO -O2 and moves the slots. `unread_stack_scalars_drop` takes only names with no statement at all. The value must be a plain read (a name, a member, a subscript): no call, cast or operator. A 130-instruction N64 look-at frame builder (ido-5.3 -O2 -mips2 -G 0): 53 -> 0 as the last step after normalize_magnitude_in_place, 73 -> 73 alone.",
+  "families": [
+    "unread_scalar_copy_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:f32|f64|s32|u32)[ \\t]+(?P<v>sp[0-9A-F]+|temp_\\w+|var_\\w+)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=v)\\b)(?:[^\\n]|\\n))*?\\n)[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?!\\d)(?:(?!\\b(?P=v)\\b)[\\w.\\[\\] \\t]|->)+;[ \\t]*\\n(?![^\\0]*\\b(?P=v)\\b)",
+      "replace": "{mid}"
+    }
+  ],
+  "children": {
+    "all": "unread_scalar_copy_drop",
+    "each": {
+      "family": "unread_scalar_copy_drop",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

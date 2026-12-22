@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "split_word_triple_record_copy",
+  "description": "A 12-byte record copy that m2c splits into words of two types, because the first is also read as a float (`M2C_FIELD(d, f32 *, 0) = M2C_FIELD(s, f32 *, 0); M2C_FIELD(d, s32 *, 4) = (s32) M2C_FIELD(s, s32 *, 4); M2C_FIELD(d, s32 *, 8) = ..;`), as the one record assignment it was. `symbol_block_copy` takes only the run of one type, the last two words. Only when the target copies through `$at` (`lw $at, 0x8(..)`), IDO's block copy, and no fourth word follows. A 130-instruction N64 look-at frame builder that saves its side vector to a global and reads it back (ido-5.3 -O2 -mips2 -G 0), both copies in one child: 3712 -> 88 once the vectors are arrays, 9664 -> 7742 on the m2c draft.",
+  "families": [
+    "split_word_triple_record_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\([ \\t]*(?P<d>&?@IDENT@)[ \\t]*,[ \\t]*(?P<x0>s32|u32|f32)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?0[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P<s>&?@IDENT@)[ \\t]*,[ \\t]*(?P=x0)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?0[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([ \\t]*(?P=d)[ \\t]*,[ \\t]*(?P<x4>s32|u32|f32)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?4[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=s)[ \\t]*,[ \\t]*(?P=x4)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?4[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([ \\t]*(?P=d)[ \\t]*,[ \\t]*(?P<x8>s32|u32|f32)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?8[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=s)[ \\t]*,[ \\t]*(?P=x8)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?8[ \\t]*\\)[ \\t]*;(?!\\s*M2C_FIELD\\([ \\t]*(?P=d)[ \\t]*,[^;=]*,[ \\t]*(?:0x[cC]|12)[ \\t]*\\)[ \\t]*=)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw \\$at, 0x8\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}*(RuleWordTriple *) {d} = *(RuleWordTriple *) {s};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bRuleWordTriple[ \\t]*;",
+    "text": "typedef struct { f32 x; f32 y; f32 z; } RuleWordTriple;\n"
+  },
+  "children": {
+    "all": "split_word_triple_record_copy"
+  }
+}
