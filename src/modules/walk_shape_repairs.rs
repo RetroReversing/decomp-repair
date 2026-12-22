@@ -699,7 +699,8 @@ fn effects(text: &[char]) -> Option<Effects> {
         return None;
     }
     let left = group(text, &m, 1).to_vec();
-    let base = re(&format!(r"\s*\*?\s*\(?\s*({IDENT})")).match_at(&left, 0)?;
+    // `(((Rec *) p)->m)` and `*(s32 *) D` store through `p` and `D`, not through the cast's type name
+    let base = re(&format!(r"\s*(?:\*\s*|\(\s*(?:(?:const|volatile|struct|unsigned|signed)\s+)*[A-Za-z_]\w*\s*\*+\s*\)\s*|\(\s*)*({IDENT})")).match_at(&left, 0)?;
     let b = st(group(&left, &base, 1));
     let subs: Vec<Text> = re(r"\[([^\]]*)\]").find_all(&left).iter().map(|x| group(&left, x, 1).to_vec()).collect();
     let mut joined: Text = vec![];
@@ -918,4 +919,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     }
     let v = f(&text(a[0]), &text(a[1]));
     Some(list(&v, |(fam, t)| tuple(&[s(&fam.chars().collect::<Vec<_>>()), s(t)])))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_store_through_a_cast_has_the_pointer_as_its_base() {
+        let base = |text: &str| effects(&ch(text)).map(|e| e.0);
+        assert_eq!(base("(((Rec *) arg0)->m38) = &g;"), Some("arg0".into()));
+        assert_eq!(base("*(s32 *) p = 0;"), Some("p".into()));
+        assert_eq!(base("*(s32 *) ((u8 *) q + 4) = 0;"), Some("q".into()));
+        let store = |text: &str| effects(&ch(text)).unwrap();
+        assert!(independent(&store("(((Rec *) a)->m38) = 1;"), &store("(((Rec *) a)->m3C) = 2;")));
+        assert!(!independent(&store("(((Rec *) a)->m38) = 1;"), &store("(((Rec *) a)->m38) = 2;")));
+    }
 }

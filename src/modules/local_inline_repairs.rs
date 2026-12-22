@@ -175,7 +175,9 @@ pub fn variants(source: &[char], name: &[char], limit: usize) -> Vec<(Text, Text
         let edits: Vec<Vec<Edit>> = uses.iter().map(|&u| vec![(u, u + local.len(), spelled(clean, u, local.len(), &expression))]).collect();
         let mut groups = edits.clone();
         if uses.len() > 1 {
-            groups.push(edits.iter().flatten().cloned().collect());
+            // with more uses than the limit has room for, the every-use child goes first or it is never made
+            let at = if result.len() + uses.len() >= limit { 0 } else { groups.len() };
+            groups.insert(at, edits.iter().flatten().cloned().collect());
         }
         for group in groups {
             result.push((cs(FAMILY), edit(source, &group)));
@@ -360,5 +362,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             measured_record_copy_inline(&text(a[0]), &text(a[1]), &rows, &header).map(|v| list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_use_is_offered_when_there_are_more_uses_than_the_limit() {
+        let uses: String = (0..9).map(|n| format!("    g(p + {n});\n")).collect();
+        let source = cs(&format!("void f(s32 *q) {{\n    s32 *p;\n    p = q + 4;\n{uses}}}\n"));
+        let got = variants(&source, &cs("f"), 8);
+        assert!(got.iter().any(|(_, t)| st(t).matches("(q + 4)").count() == 9));
     }
 }

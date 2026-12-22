@@ -42,6 +42,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if arguments.len() != 3 || fullmatch(&[&half], 0, &arguments[1]).is_none() {
             continue;
         }
+        // the word read has to be a word of the record: at 0xA it would be unaligned and take in the next halfword
+        let offset: String = arguments[2].iter().filter(|c| !c.is_whitespace()).collect();
+        let offset = match offset.strip_prefix("0x") {
+            Some(hex) => i64::from_str_radix(hex, 16).ok(),
+            None => offset.parse().ok(),
+        };
+        if offset.is_some_and(|at| at % 4 != 0) {
+            continue;
+        }
         let c = grp(&clean, &hit, 1).unwrap();
         let word = if c == ['s', '3', '2'] || c == ['i', 'n', 't'] { "s32" } else { "u32" };
         let mut text: Text = source[..span(&hit, 0).0].to_vec();
@@ -64,5 +73,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "widened_field_read_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_halfword_off_a_word_boundary_is_not_widened() {
+        let source = |at: &str| cs(&format!("void f(void *p) {{\n    if ((s32) M2C_FIELD(p, u16 *, {at}) > 0) {{\n        g();\n    }}\n}}\n"));
+        assert!(variants(&source("0xA"), &cs("f")).is_empty());
+        assert_eq!(variants(&source("0xC"), &cs("f")).len(), 1);
     }
 }

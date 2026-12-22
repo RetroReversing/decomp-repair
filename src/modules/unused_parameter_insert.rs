@@ -116,6 +116,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let mut context = source.to_vec();
     context.extend_from_slice(header);
     let f32_seen = re(r"\bf32\b").search(&context, 0).is_some();
+    // the target reads an argument register past the parameters and never `$a0`: the unread one comes first
+    let words = ends.last().map_or(0, |e| e.1);
+    if !live.contains(&0) && live.contains(&1) && live.iter().any(|&n| n >= words) && ends.first().is_some_and(|e| !e.2 && e.1 == 1) {
+        for kind in ["void *", "s32 "] {
+            let ins: Text = format!("{kind}{UNUSED}, ").chars().collect();
+            result.push((FAMILY.to_string(), edit(source, &[(start, start, ins)])));
+        }
+    }
     for (place, word, floats) in ends.into_iter().rev() {
         for kind in ["f32", "s32"] {
             if kind == "f32" && !f32_seen {
@@ -150,6 +158,14 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_leading_parameter_when_a1_is_read_and_a0_never_is() {
+        let src = cs("void f(void *b) {\n    g(b);\n}\n");
+        let run = |asm: &str| variants(&src, &cs("f"), &cs(""), &cs(asm)).into_iter().map(|(_, t)| t.iter().collect::<String>()).collect::<Vec<_>>();
+        assert!(run("addu $s3, $a1, $zero\njr $ra\nnop\n").iter().any(|t| t.contains("f(void *unused_parameter, void *b)")));
+        assert!(run("addu $s3, $a0, $a1\njr $ra\nnop\n").iter().all(|t| !t.contains("unused_parameter, void")));
+    }
     use crate::modules::cs;
 
     fn inserts(asm: &str) -> Vec<String> {

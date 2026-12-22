@@ -53,6 +53,18 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         for om in finditer(&offset_re, &after_chars, 0, after_chars.len()) {
             let ptr = to_string(group(&after_chars, &om, 1));
             let k = to_string(group(&after_chars, &om, 2));
+            // the pointer has to be set where the hoisted copy is taken, and stay as it is from there on
+            let changes = re(&format!(
+                r"(?<![\w.>]){ptr}\s*(?:(?:[-+*/%|&^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--|&)\s*{ptr}(?![\w\[.]|\s*->)"
+            ));
+            if changes.search(&after_chars, 0).is_some() {
+                continue;
+            }
+            let set_before = re(&format!(r"(?<![\w.>]){ptr}\s*=(?!=)")).search(&clean[part.opening..if_pos], 0).is_some()
+                || re(&format!(r"\b{ptr}\s*[,)]")).search(&clean[..part.opening], 0).is_some();
+            if !set_before {
+                continue;
+            }
             let full_match = to_string(&after_chars[om[0].unwrap()..om[1].unwrap()]);
             let new_after = after_if.replace(&full_match, "__loop_base");
             if new_after != after_if {
@@ -85,6 +97,12 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pointer_the_loop_reassigns_is_not_hoisted() {
+        let src = cs("void func(s32 n, s32 *p, u32 *base) {\n    u32 *t;\n    if (n != 0) {\n        do {\n            t = base + n;\n            *p = (s32)((s8 *) t + 4 + n);\n        } while (--n);\n    }\n}\n");
+        assert!(variants(&src, &cs("func")).is_empty());
+    }
 
     #[test]
     fn hoists_base_ptr_offset_before_loop_guard() {
