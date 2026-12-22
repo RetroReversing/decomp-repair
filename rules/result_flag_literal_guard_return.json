@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "result_flag_literal_guard_return",
+  "description": "m2c's result flag at the end of a function (`v = 0; if (C) { A; v = 1; B; } return v;`, the flag set to one literal before the `if` and to another at the body's top level, read nowhere else) written as the guard return and the literal return the source had: `if (!(C)) { return 0; } A; B; return 1;`. m2c makes the flag from the `move $v0, $zero` in the guard's delay slot and the `li $v0, 1` the scheduler put among the body's stores; with the flag as a variable GCC 2.7.2 keeps a register for it across the body and lays the guard out as a branch over the work (`beqz` to the shared `return v`), where the target branches to the epilogue (`bnel ..; move $v0, $zero`). Case: a 185-instruction fixed-point matrix packer of an N64 racing game (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 2225 -> 1685 alone from the m2c draft, 1120 with conversion_store_after_word_pair's three-conversion site, then 0 with the library's merges and row_conversion_name_follows_reuse.",
+  "families": [
+    "result_flag_literal_guard_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\((?P<cond>(?:(?!\\b(?P=v)\\b)[^;{}\\n])+)\\)[ \\t]*\\{[ \\t]*\\n(?P<a>(?:(?!\\b(?P=v)\\b)[^{}])*?)[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P<b>(?:(?!\\b(?P=v)\\b)[^{}])*?)(?P=lead)\\}[ \\t]*\\n\\s*return[ \\t]+(?P=v)[ \\t]*;(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k0",
+            "from": [
+              "k1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if (!({cond:strip})) {\n{lead}    return {k0};\n{lead}}\n{a}{b}{lead}return {k1};"
+    }
+  ],
+  "children": {
+    "all": "result_flag_literal_guard_return"
+  }
+}
