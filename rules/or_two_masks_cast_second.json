@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "or_two_masks_cast_second",
+  "description": "Two bit tests of one value joined by `||` where the target keeps two andi tests of one register: GCC folds `(E & A) || (E & B)` into one `E & (A|B)`, and an (s16) cast on the second operand keeps them apart while reading the same bits (SN GCC 2.7.2: two functions of one N64 game, each to 0 with the other edits of each).",
+  "families": [
+    "or_two_masks_cast_second"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<e>M2C_FIELD\\([^()]*\\)|[A-Za-z_](?:[\\w.]|->)*)\\s*&\\s*(?P<a>0x[0-9A-Fa-f]{1,4})\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=e)\\s*&\\s*(?P<b>0x[0-9A-Fa-f]{1,4})\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, (?P<r>\\$\\w+), {a}\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?andi \\$\\w+, (?P=r), {b}$"
+        }
+      ],
+      "replace": "({e} & {a}) || ((s16){e} & {b})"
+    }
+  ],
+  "children": {
+    "all": "or_two_masks_cast_second"
+  }
+}
