@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "symbol_address_indexed_load",
+  "families": [
+    "symbol_address_indexed_load",
+    "symbol_address_indexed_load_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "description": "m2c reads a word global declared as a pointer (`extern void *G;`) at a register offset as `*(s32 *)(G + i)`, adding the offset to the pointer's value, where the target adds it to the symbol's address (`lui r, %hi(G); addu r, r, i; lw x, %lo(G)(r)`): G is the first member of a record array and the read is `*(s32 *)((s8 *)&G + i)`. Taken only when the target indexes that symbol's address. Case: an N64 racing game's per-player input mask setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 192 instructions): 2185 -> 1485 on the saved m2c draft.",
+  "sites": [
+    {
+      "match": "(?P<cast>\\*\\s*\\(\\s*(?:const\\s+)?@IDENT@\\s*\\*\\s*\\))\\s*\\(\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P<idx>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({sym}\\)\\naddu (?P=r), (?:(?P=r), \\$\\w+|\\$\\w+, (?P=r))\\nl[bhw]u? \\$\\w+, %lo\\({sym}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{cast}((s8 *)&{sym} + {idx})"
+    }
+  ],
+  "children": {
+    "all": "symbol_address_indexed_load",
+    "each": {
+      "family": "symbol_address_indexed_load_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

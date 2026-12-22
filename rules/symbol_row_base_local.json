@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "symbol_row_base_local",
+  "families": [
+    "symbol_row_base_local",
+    "symbol_row_base_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "A row pointer built from a symbol and a scaled index, `p = (x * K) + SYM;`, with the symbol's address held in a local of its own: `{ __typeof__(SYM + 0) SYM_base = SYM; p = SYM_base + (x * K); }`. GCC 2.x sched.c (birthing_insn_p) launches an insn whose destination pseudo is set once as soon as its use is scheduled, so the expression's symbol load sits right before the `addu`; a user variable's set is scheduled by priority and lands before the product's shifts, where the target has it. Taken only when the target builds the symbol's address (`lui; addiu`) and does not add it in the next instruction. Case: an N64 racing game's per-player input mask setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 192 instructions): 120 -> 0 as the last step.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?P<x>@IDENT@)\\s*\\*\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\+\\s*(?P<sym>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({sym}\\)\\naddiu (?P=r), (?P=r), %lo\\({sym}\\)\\n(?!addu \\$\\w+, \\$\\w+, (?P=r)$)"
+        }
+      ],
+      "replace": "{lead}{ __typeof__({sym} + 0) {sym}_base = {sym}; {p} = {sym}_base + ({x} * {k}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<sym>@IDENT@)\\s*\\+\\s*\\(?\\s*(?P<x>@IDENT@)\\s*\\*\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)?\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({sym}\\)\\naddiu (?P=r), (?P=r), %lo\\({sym}\\)\\n(?!addu \\$\\w+, \\$\\w+, (?P=r)$)"
+        }
+      ],
+      "replace": "{lead}{ __typeof__({sym} + 0) {sym}_base = {sym}; {p} = {sym}_base + ({x} * {k}); }"
+    }
+  ],
+  "children": {
+    "all": "symbol_row_base_local",
+    "each": {
+      "family": "symbol_row_base_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
