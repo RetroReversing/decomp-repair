@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "fence_tail_store_zero_swap",
+  "families": [
+    "fence_tail_store_zero_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "A record copy's three closing field stores split by a `do { } while (0)` fence and in m2c's order, `..; P = x; } while (0); Q = 0; R = y;`, written all after the fence with the zero last: `..; } while (0); P = x; R = y; Q = 0;`. The fence's end is a scheduling barrier, and m2c writes the zero where the target's scheduler hoisted it (ahead of the last load), while the source stored the fields in order and GCC fills the return's delay slot with the last copy. Each edit alone is no better (the move 60, the swap 120). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 60 -> 0 on a 46-instruction N64 transform composition.",
+  "sites": [
+    {
+      "match": "(?P<last>(?:\\*|M2C_FIELD\\s*\\()[^;{}\\n]*=[^;{}]*;)(?P<close>\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)(?P<zero>\\s*(?:\\*|M2C_FIELD\\s*\\()[^;{}]*=\\s*0\\s*;)(?P<copy>\\s*(?:\\*|M2C_FIELD\\s*\\()[^;{}]*=[^;{}]*;)(?=\\s*\\})",
+      "replace": "{close} {last}{copy}{zero}"
+    }
+  ],
+  "children": {
+    "all": "fence_tail_store_zero_swap"
+  }
+}
