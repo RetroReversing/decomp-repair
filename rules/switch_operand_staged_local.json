@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "switch_operand_staged_local",
+  "description": "A word local holding a flags field and tested with it (`flags = p->f; if (flags & 0x40) { ...; switch (p->f & 7)`), where the switch operand was staged in that same local: `flags = p->f & 7; switch (flags)`. GCC 2.7.2 (KMC, N64) under `-O2 -g` then loads the field before the neighbouring load of an update just above the switch, as the target does; with two such arms both are written in one child (one alone is half the gain). Case: a 138-instruction spin-object updater, 160 -> 0 under `-G0 -mips3 -mgp32 -mfp32 -O2 -g` (the local's only later use is the `else if` test of the other arm).",
+  "families": [
+    "switch_operand_staged_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "andi"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<src>\\*\\([^;\\n]+|@IDENT@(?:->|\\.)@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<b>(?:(?!\\b(?P=v) ?[-+*/|&^]?=[^=])(?!\\b(?P=v) ?(?:<<|>>)=)[\\s\\S])*?)(?P<i1>[ \\t]*)switch[ \\t]*\\([ \\t]*(?P=src)[ \\t]*&[ \\t]*(?P<m1>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*\\)(?P<c>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?\\}[ \\t]*else[ \\t]+if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*&[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+)[ \\t]*\\)[ \\t]*\\{(?:(?!\\b(?P=v)\\b)[\\s\\S])*?\\n)(?P<i2>[ \\t]*)switch[ \\t]*\\([ \\t]*(?P=src)[ \\t]*&[ \\t]*(?P<m2>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*\\)(?P<t>(?:(?!\\b(?P=v)\\b)[\\s\\S])*)\\Z",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{a}{b}{i1}{v} = {src} & {m1};\n{i1}switch ({v}){c}{i2}{v} = {src} & {m2};\n{i2}switch ({v}){t}"
+    },
+    {
+      "match": "^(?P<a>[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<src>\\*\\([^;\\n]+|@IDENT@(?:->|\\.)@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<b>(?:(?!\\b(?P=v) ?[-+*/|&^]?=[^=])(?!\\b(?P=v) ?(?:<<|>>)=)[\\s\\S])*?)(?P<i1>[ \\t]*)switch[ \\t]*\\([ \\t]*(?P=src)[ \\t]*&[ \\t]*(?P<m1>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*\\)(?P<t>(?:(?!\\b(?P=v)\\b)[\\s\\S])*)\\Z",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{a}{b}{i1}{v} = {src} & {m1};\n{i1}switch ({v}){t}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "switch_operand_staged_local"
+    }
+  }
+}
