@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_call_result_cursor_two_arm_packet",
+  "description": "A display-list drawer that hands its cursor parameter to a call and goes on with the returned one, the next packet being an arm each of an `if` (`temp_v0 = f(arg0, x); var_s0 = temp_v0 + 8; if (c) { M2C_FIELD(temp_v0, .., 4) = &A; var_s0 = temp_v0 + 8; M2C_FIELD(temp_v0, .., 0) = 0xDE000000; } else { .. } .. return var_s0;`): the cursor is the parameter itself, `arg0 = f(arg0, x);`, and each arm a packet macro's block. With a local cursor IDO -O2 keeps the parameter in another register. Runs only once nothing else steps a temporary off the cursor (m2c_local_cursor_packet_run first), since those sums would scale by the parameter's type. Case: a 413-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 22336 -> 20816, and 7307 -> 5787 after stack_run_array.",
+  "families": [
+    "m2c_call_result_cursor_two_arm_packet"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<call>(?P<f>@IDENT@)\\(arg0\\b[^;{}\\n]*\\));\\s*(?P<c>var_\\w+) = (?P=t) \\+ 8;(?=[^\\0]*\\breturn (?P=c);)(?![^\\0]*\\btemp_\\w+ = (?P=c) \\+)",
+      "replace": "{lead}arg0 = (void *) {call};",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*\\w+ \\*?(?P<c>var_\\w+);[ \\t]*\\n(?=[^\\0]*\\breturn (?P=c);)",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<t>temp_\\w+), [\\w ]+\\*+, 4\\) = (?P<b>(?:[^;{}\\n])+);\\s*(?:var_\\w+ = (?P=t) \\+ 8;\\s*)?M2C_FIELD\\((?P=t), [su]32 \\*, 0\\) = (?P<a>0x[C-F0-9][0-9A-F]{6,7});",
+      "replace": "{lead}{ u8 *__pkt = arg0; arg0 = (void *) ((u8 *) arg0 + 8); *(s32 *) __pkt = {a}; *(s32 *) (__pkt + 4) = (s32) ({b:strip}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<t>temp_\\w+), [su]32 \\*, 0\\) = (?P<a>0x[C-F0-9][0-9A-F]{6,7});\\s*(?:var_\\w+ = (?P=t) \\+ 8;\\s*)?M2C_FIELD\\((?P=t), [\\w ]+\\*+, 4\\) = (?P<b>(?:[^;{}\\n])+);",
+      "replace": "{lead}{ u8 *__pkt = arg0; arg0 = (void *) ((u8 *) arg0 + 8); *(s32 *) __pkt = {a}; *(s32 *) (__pkt + 4) = (s32) ({b:strip}); }"
+    },
+    {
+      "match": "\\b(?P<c>var_\\w+)\\b(?=[^\\0]*\\breturn (?P=c);)",
+      "replace": "arg0"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)return var_\\w+;",
+      "replace": "{lead}return arg0;"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_result_cursor_two_arm_packet",
+    "require_all_sites": true
+  }
+}

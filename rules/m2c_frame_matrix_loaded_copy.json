@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_matrix_loaded_copy",
+  "description": "m2c's draft of a 4x4 float matrix copied into the frame and then changed in place: `M2C_MEMCPY_ALIGNED(&spA8, arg2 + 0x4C, 0x40);` and twelve `f32 spNN` (the unread fourth column has no name), or the rows `f32 spD8[3]; .. f32 spA8[3];` stack_run_array makes of them. Written as one record local assigned whole, `spA8 = *(LoadedMatrix *) ((u8 *) arg2 + 0x4C);` (m2c's offset is in bytes, though the parameter may be an `s32 *`), a float an element, `spA8.m[row][column]`, its place taken from m2c's names, and the address passed as `(f32 *) &spA8`. m2c_frame_floats_copied_matrix is the other direction (a matrix built in the frame and copied out). Elements are the floats set between the copy and the first call that takes the matrix's address and no other frame object. Case: a 413-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 34782 -> 30981, and 13486 -> 10777 from the rows.",
+  "families": [
+    "m2c_frame_matrix_loaded_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)sp(?P<v>[0-9A-F]+)(?P<op> [*+-]?=(?!=))(?=(?:(?!&sp|\\(sp[0-9A-F][0-9A-F],|\\(sp[0-9A-F][0-9A-F][0-9A-F],|M2C_MEMCPY)[^\\0])*\\b(?!M2C_)@IDENT@\\(&?sp(?P<r>[0-9A-F]+), (?![^;\\n]*\\bsp[0-9A-F]))",
+      "replace": "{lead}sp{r}.m[(0x{v} - 0x{r}) / 16][(0x{v} - 0x{r}) / 4 % 4]{op}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)sp(?P<v>[0-9A-F]+)\\[(?P<k>[0-2])\\](?P<op> [*+-]?=(?!=))(?=(?:(?!&sp|\\(sp[0-9A-F][0-9A-F],|\\(sp[0-9A-F][0-9A-F][0-9A-F],|M2C_MEMCPY)[^\\0])*\\b(?!M2C_)@IDENT@\\(&?sp(?P<r>[0-9A-F]+), (?![^;\\n]*\\bsp[0-9A-F]))",
+      "replace": "{lead}sp{r}.m[(0x{v} - 0x{r}) / 16][{k}]{op}"
+    },
+    {
+      "match": "(?P<f>\\b(?!M2C_)@IDENT@)\\(&?(?P<a>sp[0-9A-F]+), (?P<rest>(?![^;\\n]*\\bsp[0-9A-F])[^;\\n]*\\);)",
+      "replace": "{f}((f32 *) &{a}, {rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)f32 (?P<b>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<c>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<d>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<e>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<f>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<g>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<h>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<i>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<j>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<k>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<l>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<a>sp[0-9A-F]+);(?=[^\\0]*?M2C_MEMCPY_ALIGNED\\(&?(?P=a), [^;\\n]*, (?:0x40|64)\\);)",
+      "replace": "{lead}LoadedMatrix {a};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)f32 (?P<d>sp[0-9A-F]+)\\[3\\];\\n[ \\t]*f32 (?P<c>sp[0-9A-F]+)\\[3\\];\\n[ \\t]*f32 (?P<b>sp[0-9A-F]+)\\[3\\];\\n[ \\t]*f32 (?P<a>sp[0-9A-F]+)\\[3\\];(?=[^\\0]*?M2C_MEMCPY_ALIGNED\\(&?(?P=a), [^;\\n]*, (?:0x40|64)\\);)",
+      "replace": "{lead}LoadedMatrix {a};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_MEMCPY_ALIGNED\\(&?(?P<a>sp[0-9A-F]+), (?P<s>@IDENT@) \\+ (?P<n>0x[0-9A-Fa-f]+|\\d+), (?:0x40|64)\\);",
+      "replace": "{lead}{a} = *(LoadedMatrix *) ((u8 *) {s} + {n});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bLoadedMatrix\\s*;",
+    "text": "typedef struct { f32 m[4][4]; } LoadedMatrix;\n"
+  },
+  "children": {
+    "all": "m2c_frame_matrix_loaded_copy"
+  }
+}
