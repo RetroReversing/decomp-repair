@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "halfword_cell_table_copy",
+  "description": "A table's halfword copied through a local (`v = table[i] & 0xFFFF; *(u16 *) p = v;`), written as the assignment of a one-halfword record, `*(HalfwordCell *) p = ((HalfwordCell *) table)[i]; v = *(u16 *) p;`, with the masks of the next uses of `v` dropped. IDO 5.3 moves a record through $at (`lhu $at, 0($t1); sh $at, 0($s0); andi $v1, $at, 0xFFFF`); a scalar assignment keeps the value in a temporary ($t3) whatever its type or masks are. The whole change is needed at once: the copy with the masks left is no better (15), and `*(HalfwordCell *) &table[i]` in place of the subscripted cast moves the index's registers (20). m2c's own draft (`v = *(u16 *) (table + (i * 2)); M2C_FIELD(p, u8 *, 0) = v;`, a byte store where the target has `sh`) is taken too. Case: a 53-instruction N64 controller-pak inode-chain step (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 15 -> 0.",
+  "families": [
+    "halfword_cell_table_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*\\[(?![^;\\n]*\\]\\s*\\[)(?P<i>[^;{}=]+?)\\](?:\\s*&\\s*0[xX][fF]{4})?\\s*;[ \\t]*\\n[ \\t]*\\*\\s*\\(\\s*(?:u16|s16)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*=\\s*(?P=v)\\s*;(?![^}]*\\b(?P=v)\\s*(?:[-+*/|&^]?=[^=]|\\+\\+|--))(?P<m1>[^}]*?)\\(\\s*(?P=v)\\s*&\\s*0[xX][fF]{4}\\s*\\)(?P<m2>[^}]*?)\\(\\s*(?P=v)\\s*&\\s*0[xX][fF]{4}\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$at, [^\\n]*\\nsh \\$at, "
+        }
+      ],
+      "replace": "{lead}*(HalfwordCell *){p} = ((HalfwordCell *){a})[{i:strip}];\n{lead}{v} = *(u16 *){p};{m1}{v}{m2}{v}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*\\[(?![^;\\n]*\\]\\s*\\[)(?P<i>[^;{}=]+?)\\](?:\\s*&\\s*0[xX][fF]{4})?\\s*;[ \\t]*\\n[ \\t]*\\*\\s*\\(\\s*(?:u16|s16)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*=\\s*(?P=v)\\s*;(?![^}]*\\b(?P=v)\\s*(?:[-+*/|&^]?=[^=]|\\+\\+|--))(?P<m1>[^}]*?)\\(\\s*(?P=v)\\s*&\\s*0[xX][fF]{4}\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$at, [^\\n]*\\nsh \\$at, "
+        }
+      ],
+      "replace": "{lead}*(HalfwordCell *){p} = ((HalfwordCell *){a})[{i:strip}];\n{lead}{v} = *(u16 *){p};{m1}{v}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*\\[(?![^;\\n]*\\]\\s*\\[)(?P<i>[^;{}=]+?)\\](?:\\s*&\\s*0[xX][fF]{4})?\\s*;[ \\t]*\\n[ \\t]*\\*\\s*\\(\\s*(?:u16|s16)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$at, [^\\n]*\\nsh \\$at, "
+        }
+      ],
+      "replace": "{lead}*(HalfwordCell *){p} = ((HalfwordCell *){a})[{i:strip}];\n{lead}{v} = *(u16 *){p};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*\\(\\s*(?P<a>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>[^;{}=]+?)\\s*\\*\\s*2\\s*\\)\\s*\\)\\s*;[ \\t]*\\n[ \\t]*(?:M2C_FIELD\\s*\\(\\s*(?P<p>@IDENT@)\\s*,\\s*(?:u8|s8|u16|s16)\\s*\\*\\s*,\\s*0\\s*\\))\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$at, [^\\n]*\\nsh \\$at, "
+        }
+      ],
+      "replace": "{lead}*(HalfwordCell *){p} = ((HalfwordCell *){a})[{i:strip}];\n{lead}{v} = *(u16 *){p};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bHalfwordCell\\b",
+    "text": "typedef struct { u16 value; } HalfwordCell;\n"
+  },
+  "children": {
+    "all": "halfword_cell_table_copy"
+  }
+}
