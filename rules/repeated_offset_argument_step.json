@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "repeated_offset_argument_step",
+  "description": "The same `v + K` written in two later statements, with `v` named nowhere after the second, `f(.., (s16)(v + 0xF), ..); g(); h(.., (s16)(v + 0xF), ..);`, written as the step the source had, `v += 0xF; f(.., (s16)v, ..); g(); h(.., (s16)v, ..);`. Same values. GCC 2.7.2 then updates `v`'s own register in place (`addiu $s1, $s1, 0xF` in a call's delay slot) where the repeated sum is a new pseudo that takes another saved register (`addiu $s0, $s1, 0xF`). Case: a 224-instruction N64 menu-column printer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 10 -> 0 as the last step (two register rows). Taken only for statements of the function's outermost block (one indent) with no `goto` after them, so no loop brings the sum round again.",
+  "families": [
+    "repeated_offset_argument_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>    |\\t)(?=\\S)(?P<a>[^\\n]*?)\\b(?P<v>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\b(?P<b>[^\\n]*\\n)(?P<mid>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\b(?P=v) \\+ (?P=k)\\b(?P<d>[^\\n]*\\n)(?![\\s\\S]*\\b(?:(?P=v)|goto)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} += {k};\n{lead}{a}{v}{b}{mid}{v}{d}"
+    }
+  ],
+  "children": {
+    "all": "repeated_offset_argument_step"
+  }
+}
