@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "counter_while_tail_step_for",
+  "description": "A counter set right before a top-tested loop that steps it as the body's last statement, `i = 0; while (i < 4) { ...; i++; }` (as m2c or rotated_inner_counter_reset leave it), written as the counted `for` it came from, `for (i = 0; i < 4; i++) { ... }`, the body otherwise untouched. The two are the same program when the body has no `continue` (a `continue` would skip the while's step but run the for's), so a body with one is left alone, as is a step inside a braceless `if` (the line before it must end a statement or a block). GCC 2.7.2 lays the two out differently: a while whose start follows a statement-level assignment keeps its `j` to the bottom test, while the for's start is part of the loop and jump.c copies the exit test above it, where cse folds it for a constant start, so the body is entered straight and the test sits at the bottom with the shift reloaded in its delay slot. Case: a 78-instruction N64 save-slot scan (KMC GCC 2.7.2 -O2 -G0 -mips3), `do { i = 0; while (i < 4) { if ((s0 >> i) & 1) { s0 &= ~(1 << i); break; } i++; } ... } while (s0 != 0);` 260 -> 0 after rotated_inner_counter_reset (530 -> 260).",
+  "families": [
+    "counter_while_tail_step_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k>[-\\w]+)\\s*;[ \\t]*\\n(?P=lead)while\\s*\\((?P<cond>[^;{}\\n]*\\b(?P=v)\\b[^;{}\\n]*)\\)\\s*\\{(?P<body>\\n(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?[;}][ \\t]*\\n)[ \\t]+(?P<step>(?:\\+\\+(?P=v)|(?P=v)\\s*\\+\\+|(?P=v)\\s*\\+=\\s*1|--(?P=v)|(?P=v)\\s*--|(?P=v)\\s*-=\\s*1))\\s*;[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({v} = {k}; {cond}; {step}) {{body}{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "counter_while_tail_step_for",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}
