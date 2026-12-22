@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "float_negation_subtrahend_local",
+  "description": "A float negation stored and then subtracted on the next line (`p->a = -v; p->b += (p->c - -v) * k;`), with the negation named in a block-local `negated` that both statements read: `{ f32 negated = -v; p->a = negated; p->b += (p->c - negated) * k; }`. GCC folds `x - -v` to `x + v`, so the written double negation compiles to `add.s` where the target keeps `neg.s` and a `sub.s` of its result; a block-local name (one per site) also keeps each arm's negation in its own local-alloc quantity, where one function-wide name takes another register. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 161-instruction N64 racing-game speed update with the shape in two arms: 400 -> 0 with both sites (one shared function-wide local: 35).",
+  "families": [
+    "float_negation_subtrahend_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[^;{}\\n=]*[\\w\\])])\\s*=\\s*-\\s*(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<pre>[^;{}\\n]*?)-\\s*-\\s*(?P=v)\\b(?P<post>[^;{}\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^neg\\.s (?P<n>\\$\\w+), \\$\\w+\\n[\\s\\S]*?^sub\\.s \\$\\w+, \\$\\w+, (?P=n)$"
+        }
+      ],
+      "replace": "{lead}{ f32 negated = -{v}; {dst} = negated;\n{lead2}{pre}- negated{post} }"
+    }
+  ],
+  "children": {
+    "all": "float_negation_subtrahend_local",
+    "each": {
+      "family": "float_negation_subtrahend_local",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
