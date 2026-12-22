@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "subscript_sum_shared_index_local",
+  "description": "A subscript of an integer variable plus a small constant read two or three times in one function, `T[r][i + 5]` in an assignment and again in later statements or conditions, given one `s32` index local of the function's outer scope, set on the line before the first read: `sub_i = i + 5; v = T[r][sub_i]; .. T[q][sub_i] ..`. GCC 2.7.2's pointer_int_sum distributes `p + (i + k)` into `p + i * size + k * size`, so every read folds the constant into the load's offset (`lh $r, 0xa($v)`), where the target computes `addiu $c, $i, k` once and scales that (`sll $s, $c, 1`) for all the reads. subscript_sum_index_local does the one-statement form, and only where the shift follows the `addiu` at once; here the first scheduler puts the row's load and the table's address between them, and one read sits in an `else if` condition, which a block local can't reach. The local goes after the function's first declaration. Case: an N64 racing game's nearest track-point search over a row-by-slot halfword table, three reads (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 795 -> 50 alone, 35 with set_once_local_reuse folding the local into the outer loop's counter.",
+  "families": [
+    "subscript_sum_shared_index_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)^(?P<lead>[ \\t]+)(?P<pre>(?!(?:@INTEGER@|f32|f64|void|struct|union|enum|const|static|register|extern|typedef|return)\\b)[^;{}\\n]*?@IDENT@(?:\\[[^\\[\\];]+\\])?)\\[(?P<i>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>[1-9])\\](?P<m1>[\\s\\S]*?)\\[(?P=i)[ \\t]*\\+[ \\t]*(?P=k)\\](?P<m2>[\\s\\S]*?)\\[(?P=i)[ \\t]*\\+[ \\t]*(?P=k)\\](?![\\s\\S]*\\[(?P=i)[ \\t]*\\+[ \\t]*(?P=k)\\])",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, (?:0x)?{k}$"
+        }
+      ],
+      "replace": "{top}{ind}s32 sub_i;\n{m0}{lead}sub_i = {i} + {k};\n{lead}{pre}[sub_i]{m1}[sub_i]{m2}[sub_i]"
+    },
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)^(?P<lead>[ \\t]+)(?P<pre>(?!(?:@INTEGER@|f32|f64|void|struct|union|enum|const|static|register|extern|typedef|return)\\b)[^;{}\\n]*?@IDENT@(?:\\[[^\\[\\];]+\\])?)\\[(?P<i>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>[1-9])\\](?P<m1>[\\s\\S]*?)\\[(?P=i)[ \\t]*\\+[ \\t]*(?P=k)\\](?![\\s\\S]*\\[(?P=i)[ \\t]*\\+[ \\t]*(?P=k)\\])",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, (?:0x)?{k}$"
+        }
+      ],
+      "replace": "{top}{ind}s32 sub_i;\n{m0}{lead}sub_i = {i} + {k};\n{lead}{pre}[sub_i]{m1}[sub_i]"
+    }
+  ],
+  "children": {
+    "all": "subscript_sum_shared_index_local"
+  }
+}
