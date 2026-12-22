@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "float_difference_double_copy_inline",
+  "description": "m2c's two frame names for one float difference, `sp4 = d; sp8 = (f64) sp4; if (sp8 < 0.001) { .. } else if (..) { x = sp4 / (a + b); } else { x = sp8 / (..); }`, written with the difference itself, `if ((f64) d < 0.001)`, `d / (a + b)`, `(f64) d / (..)`, and both declarations dropped. The two slots are uopt's own homes at IDO -O2 for the difference and for its common conversion (`swc1 $ft1, 0x4($sp)`; `sdc1 $ft3, 0x8($sp)`, read back by `ldc1`); declared locals get homes above them and only make the frame larger. Seen as `addiu $sp` and `$sp` offset rows with a few register rows at the end of a colour conversion (24 -> 4).",
+  "families": [
+    "float_difference_double_copy_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*f64\\s+(?P<w>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*f32\\s+(?P<s>@IDENT@)\\s*;[ \\t]*\\n(?P<a>(?:(?!\\b(?:(?P=s)|(?P=w))\\b)[\\s\\S])*?)^[ \\t]*(?P=s)\\s*=\\s*(?P<d>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=w)\\s*=\\s*\\(f64\\)\\s*(?P=s)\\s*;[ \\t]*\\n(?P<b>(?:(?!\\b(?:(?P=s)|(?P=w))\\b)[\\s\\S])*?)\\b(?P=w)(?P<c>\\s*<(?:(?!\\b(?:(?P=s)|(?P=w))\\b)[\\s\\S])*?)\\b(?P=s)(?P<e>\\s*/(?:(?!\\b(?:(?P=s)|(?P=w))\\b)[\\s\\S])*?)\\b(?P=w)(?P<g>\\s*/)(?![\\s\\S]*?\\b(?:(?P=s)|(?P=w))\\b)",
+      "where": [
+        {
+          "asm_matches": "^sdc1 \\$f\\w+, (?P<o>0x[0-9A-Fa-f]+\\(\\$sp\\))$[\\s\\S]*?^ldc1 \\$f\\w+, (?P=o)$"
+        }
+      ],
+      "replace": "{a}{b}(f64) {d}{c}{d}{e}(f64) {d}{g}"
+    }
+  ],
+  "children": {
+    "all": "float_difference_double_copy_inline"
+  }
+}

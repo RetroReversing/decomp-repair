@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "float_sum_local_written_at_uses",
+  "description": "A float sum m2c kept in a local for its two reads, `sum = mx + mn; p[1] = sum * 0.5; .. p[2] = d / sum;`, written at both, `(mx + mn)`, and the local dropped; neither operand is assigned in between. IDO -O2 computes the common sum once either way (one `add.s`), but the local takes a word of the frame, so the frame and the homes below it come out one local too large (4 -> 2 on a colour conversion, whose last two rows are then the declaration order allocation_lever finds).",
+  "families": [
+    "float_sum_local_written_at_uses"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:register\\s+)?f32\\s+(?P<s>@IDENT@)\\s*;[ \\t]*\\n(?P<top>(?:(?!\\b(?P=s)\\b)[\\s\\S])*?)^[ \\t]*(?P=s)\\s*=\\s*(?P<x>@IDENT@)\\s*\\+\\s*(?P<y>@IDENT@)\\s*;[ \\t]*\\n(?P<a>(?:(?!\\b(?P=s)\\b|\\b(?:(?P=x)|(?P=y)) ?[-+*/]?=[^=])[\\s\\S])*?)\\b(?P=s)\\b(?!\\s*=[^=])(?P<b>(?:(?!\\b(?P=s)\\b|\\b(?:(?P=x)|(?P=y)) ?[-+*/]?=[^=])[\\s\\S])*?)\\b(?P=s)\\b(?!\\s*=[^=])(?![\\s\\S]*?\\b(?P=s)\\b)",
+      "where": [
+        {
+          "asm_matches": "^add\\.s (?P<r>\\$f\\w+), \\$f\\w+, \\$f\\w+$[\\s\\S]*?^div\\.s \\$f\\w+, \\$f\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{top}{a}({x} + {y}){b}({x} + {y})"
+    }
+  ],
+  "children": {
+    "all": "float_sum_local_written_at_uses"
+  }
+}

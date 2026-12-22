@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "difference_into_minuend_before_switch",
+  "description": "A float difference kept in a local and divided by both before a `switch` and in each of its cases, `d = a - b; if (d < K) { .. } else { s = d / (a + b); switch (i) { case 0: h = x / d; break; case 1: h = y / d + 2.0; .. } }`, with the larger operand dead from the `switch` on: the source took the difference in place there, `a -= b;` right before the `switch`, and the cases divide by `a`. At IDO -O2 uopt keeps the one common difference in an unnamed frame slot, and only a variable of the source's own gets a register over the cases: the target loads that slot once into the minuend's register in the slot of the switch's first branch (`beqz $v0; lwc1 $fv0, 0x4($sp)`) and every `div.s` reads it, where one local for all reloads it in each case; a copy to a new local is propagated away and changes nothing. Seen as `lwc1` rows moved into the cases and register rows from the switch to the end of a colour conversion (1025 -> 0).",
+  "families": [
+    "difference_into_minuend_before_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<head>(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*-\\s*(?P<b>@IDENT@)\\s*;[\\s\\S]*?)^(?P<in>[ \\t]*)(?P<s0>switch\\s*\\(\\s*(?!(?P=a)\\b)@IDENT@\\s*\\)\\s*\\{(?:(?!\\b(?P=a)\\b)[\\s\\S])*?)/\\s*(?P=d)\\b(?P<s1>(?:(?!\\b(?P=a)\\b)[\\s\\S])*?)/\\s*(?P=d)\\b(?P<s2>(?:(?!\\b(?P=a)\\b)[\\s\\S])*?)/\\s*(?P=d)\\b(?![\\s\\S]*?\\b(?P=a)\\b)(?![\\s\\S]*?\\b(?P=d)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$f\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)$[\\s\\S]*?^div\\.s \\$\\w+, \\$\\w+, (?P=r)$[\\s\\S]*?^div\\.s \\$\\w+, \\$\\w+, (?P=r)$[\\s\\S]*?^div\\.s \\$\\w+, \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{head}{in}{a} -= {b};\n{in}{s0}/ {a}{s1}/ {a}{s2}/ {a}"
+    },
+    {
+      "match": "^(?P<head>(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*-\\s*(?P<b>@IDENT@)\\s*;[\\s\\S]*?)^(?P<in>[ \\t]*)(?P<s0>switch\\s*\\(\\s*(?!(?P=a)\\b)@IDENT@\\s*\\)\\s*\\{(?:(?!\\b(?P=a)\\b)[\\s\\S])*?)/\\s*(?P=d)\\b(?P<s1>(?:(?!\\b(?P=a)\\b)[\\s\\S])*?)/\\s*(?P=d)\\b(?![\\s\\S]*?\\b(?P=a)\\b)(?![\\s\\S]*?\\b(?P=d)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$f\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)$[\\s\\S]*?^div\\.s \\$\\w+, \\$\\w+, (?P=r)$[\\s\\S]*?^div\\.s \\$\\w+, \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{head}{in}{a} -= {b};\n{in}{s0}/ {a}{s1}/ {a}"
+    }
+  ],
+  "children": {
+    "all": "difference_into_minuend_before_switch"
+  }
+}

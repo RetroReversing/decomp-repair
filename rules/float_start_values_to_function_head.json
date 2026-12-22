@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "float_start_values_to_function_head",
+  "description": "A running maximum's and minimum's float start values, which m2c writes where each is first compared (`if (..) { .. } .. mx = 0.0f; if (p[0] > 0.0f) { mx = p[0]; } .. mn = 1.0f; if (p[0] < 1.0f) { mn = p[0]; }`), set at the head of the function, before its first `if`, as their declarations' initialisers do: the target makes both constants before its first branch (`mtc1` pairs, then `bc1f` with `mov.s $fv0, $fa0` in its slot). Neither local is named before its assignment, so the program is the same. With the values set late IDO -O2 gives the constants other registers and orders the whole selection differently (3602 against 5052 on a colour conversion).",
+  "families": [
+    "float_start_values_to_function_head"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?=if\\s*\\([\\s\\S]*?^(?P=lead)(?P<v>@IDENT@)\\s*=\\s*(?P<k>-?\\d+\\.\\d*f?)\\s*;[ \\t]*\\n[\\s\\S]*?^(?P=lead)(?P<w>(?!(?P=v)\\b)@IDENT@)\\s*=\\s*(?P<m>-?\\d+\\.\\d*f?)\\s*;[ \\t]*\\n)(?P<mid>(?:(?!\\b(?:(?P=v)|(?P=w))\\b)[\\s\\S])*?)^(?P=lead)(?P=v)\\s*=\\s*(?P=k)\\s*;[ \\t]*\\n(?P<rest>(?:(?!\\b(?P=w)\\b)[\\s\\S])*?)^(?P=lead)(?P=w)\\s*=\\s*(?P=m)\\s*;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!^b)[\\s\\S])*?^mtc1 [^\\n]+\\n(?:(?!^b)[\\s\\S])*?^mtc1 [^\\n]+\\n(?:(?!^b)[\\s\\S])*?^bc1[^\\n]*\\n(?P<c>mov\\.s \\$f\\w+, \\$f\\w+)$"
+        }
+      ],
+      "replace": "{lead}{v} = {k};\n{lead}{w} = {m};\n{lead}{mid}{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?=if\\s*\\([\\s\\S]*?^(?P=lead)(?P<v>@IDENT@)\\s*=\\s*(?P<k>-?\\d+\\.\\d*f?)\\s*;[ \\t]*\\n)(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P=lead)(?P=v)\\s*=\\s*(?P=k)\\s*;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!^b)[\\s\\S])*?^mtc1 [^\\n]+\\n(?:(?!^b)[\\s\\S])*?^mtc1 [^\\n]+\\n(?:(?!^b)[\\s\\S])*?^bc1[^\\n]*\\n(?P<c>mov\\.s \\$f\\w+, \\$f\\w+)$"
+        }
+      ],
+      "replace": "{lead}{v} = {k};\n{lead}{mid}"
+    }
+  ],
+  "children": {
+    "all": "float_start_values_to_function_head"
+  }
+}

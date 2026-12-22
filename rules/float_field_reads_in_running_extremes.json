@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "float_field_reads_in_running_extremes",
+  "description": "A float field m2c copied to a frame local and then compared and taken by a running maximum and a running minimum, `v = p[1]; .. if (mx < v) { mx = v; i = 1; } .. if (v < mn) { mn = v; }`, read from the field at all four places instead; with the field clamped just before, `v = p[2]; if ((f64) v < 0.0) { p[2] = 0.0f; v = p[2]; }`, the clamp too. The frame slot in the target (`swc1 $ft3, 0x4($sp)`, reloaded for each compare) is uopt's own home at IDO -O2 for the common field read, not a variable: a declared local gets a home of its own beside it, moves the slots and the frame, and changes which values keep a register. The field is not stored between the reads; the copy's declaration goes too when nothing else names it. Seen as `swc1`/`lwc1` rows with other `$sp` offsets and register rows through the selection (1294 -> 857 -> 134).",
+  "families": [
+    "float_field_reads_in_running_extremes",
+    "float_field_reads_in_running_extremes_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^[ \\t]*f32\\s+(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?P<top>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P=v)\\s*=\\s*(?P<p>\\w+(?:\\[\\w+\\]|->\\w+))\\s*;[ \\t]*\\n(?P<c0>(?P=lead)if\\s*\\(\\s*(?:\\(f64\\)\\s*)?)(?P=v)(?P<c1>\\s*[<>]\\s*[-\\w.]+\\s*\\)\\s*\\{)(?:\\s*do\\s*\\{)?(?:\\s*(?P=v)\\s*=\\s*(?P=p)\\s*;)?\\s*(?P=p)\\s*=\\s*(?P<z>[-\\w.]+)\\s*;(?:\\s*(?P=v)\\s*=\\s*(?P=p)\\s*;)?(?:\\s*\\}\\s*while\\s*\\(0\\)\\s*;)?\\s*\\}(?P<u0>(?:(?!\\b(?P=v)\\b|(?P=p) ?=[^=])[\\s\\S])*?if\\s*\\(\\s*(?P<x>@IDENT@)\\s*<\\s*)(?P=v)(?P<u1>\\s*\\)\\s*\\{\\s*(?P=x)\\s*=\\s*)(?P=v)\\b(?P<u2>(?:(?!\\b(?P=v)\\b|(?P=p) ?=[^=])[\\s\\S])*?if\\s*\\(\\s*)(?P=v)(?P<u3>\\s*<\\s*(?P<n>@IDENT@)\\s*\\)\\s*\\{\\s*(?P=n)\\s*=\\s*)(?P=v)\\b(?![\\s\\S]*?\\b(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^swc1 \\$f\\w+, (?P<s>0x[0-9A-Fa-f]+\\(\\$sp\\))$[\\s\\S]*?^lwc1 \\$f\\w+, (?P=s)$[\\s\\S]*?^lwc1 \\$f\\w+, (?P=s)$"
+        }
+      ],
+      "replace": "{top}{c0}{p}{c1}\n{lead}    {p} = {z};\n{lead}}{u0}{p}{u1}{p}{u2}{p}{u3}{p}"
+    },
+    {
+      "match": "^[ \\t]*f32\\s+(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?P<top>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P=v)\\s*=\\s*(?P<p>\\w+(?:\\[\\w+\\]|->\\w+))\\s*;[ \\t]*\\n(?P<u0>(?:(?!\\b(?P=v)\\b|(?P=p) ?=[^=])[\\s\\S])*?if\\s*\\(\\s*(?P<x>@IDENT@)\\s*<\\s*)(?P=v)(?P<u1>\\s*\\)\\s*\\{\\s*(?P=x)\\s*=\\s*)(?P=v)\\b(?P<u2>(?:(?!\\b(?P=v)\\b|(?P=p) ?=[^=])[\\s\\S])*?if\\s*\\(\\s*)(?P=v)(?P<u3>\\s*<\\s*(?P<n>@IDENT@)\\s*\\)\\s*\\{\\s*(?P=n)\\s*=\\s*)(?P=v)\\b(?![\\s\\S]*?\\b(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^swc1 \\$f\\w+, (?P<s>0x[0-9A-Fa-f]+\\(\\$sp\\))$[\\s\\S]*?^lwc1 \\$f\\w+, (?P=s)$[\\s\\S]*?^lwc1 \\$f\\w+, (?P=s)$"
+        }
+      ],
+      "replace": "{top}{u0}{p}{u1}{p}{u2}{p}{u3}{p}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<p>\\w+(?:\\[\\w+\\]|->\\w+))\\s*;[ \\t]*\\n(?P<c0>(?P=lead)if\\s*\\(\\s*(?:\\(f64\\)\\s*)?)(?P=v)(?P<c1>\\s*[<>]\\s*[-\\w.]+\\s*\\)\\s*\\{)(?:\\s*do\\s*\\{)?(?:\\s*(?P=v)\\s*=\\s*(?P=p)\\s*;)?\\s*(?P=p)\\s*=\\s*(?P<z>[-\\w.]+)\\s*;(?:\\s*(?P=v)\\s*=\\s*(?P=p)\\s*;)?(?:\\s*\\}\\s*while\\s*\\(0\\)\\s*;)?\\s*\\}(?P<u0>(?:(?!\\b(?P=v)\\b|(?P=p) ?=[^=])[\\s\\S])*?if\\s*\\(\\s*(?P<x>@IDENT@)\\s*<\\s*)(?P=v)(?P<u1>\\s*\\)\\s*\\{\\s*(?P=x)\\s*=\\s*)(?P=v)\\b(?P<u2>(?:(?!\\b(?P=v)\\b|(?P=p) ?=[^=])[\\s\\S])*?if\\s*\\(\\s*)(?P=v)(?P<u3>\\s*<\\s*(?P<n>@IDENT@)\\s*\\)\\s*\\{\\s*(?P=n)\\s*=\\s*)(?P=v)\\b(?!(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v)\\b(?!\\s*=[^=]))",
+      "where": [
+        {
+          "asm_matches": "^swc1 \\$f\\w+, (?P<s>0x[0-9A-Fa-f]+\\(\\$sp\\))$[\\s\\S]*?^lwc1 \\$f\\w+, (?P=s)$[\\s\\S]*?^lwc1 \\$f\\w+, (?P=s)$"
+        }
+      ],
+      "replace": "{c0}{p}{c1}\n{lead}    {p} = {z};\n{lead}}{u0}{p}{u1}{p}{u2}{p}{u3}{p}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<p>\\w+(?:\\[\\w+\\]|->\\w+))\\s*;[ \\t]*\\n(?P<u0>(?:(?!\\b(?P=v)\\b|(?P=p) ?=[^=])[\\s\\S])*?if\\s*\\(\\s*(?P<x>@IDENT@)\\s*<\\s*)(?P=v)(?P<u1>\\s*\\)\\s*\\{\\s*(?P=x)\\s*=\\s*)(?P=v)\\b(?P<u2>(?:(?!\\b(?P=v)\\b|(?P=p) ?=[^=])[\\s\\S])*?if\\s*\\(\\s*)(?P=v)(?P<u3>\\s*<\\s*(?P<n>@IDENT@)\\s*\\)\\s*\\{\\s*(?P=n)\\s*=\\s*)(?P=v)\\b(?!(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v)\\b(?!\\s*=[^=]))",
+      "where": [
+        {
+          "asm_matches": "^swc1 \\$f\\w+, (?P<s>0x[0-9A-Fa-f]+\\(\\$sp\\))$[\\s\\S]*?^lwc1 \\$f\\w+, (?P=s)$[\\s\\S]*?^lwc1 \\$f\\w+, (?P=s)$"
+        }
+      ],
+      "replace": "{u0}{p}{u1}{p}{u2}{p}{u3}{p}"
+    }
+  ],
+  "children": {
+    "all": "float_field_reads_in_running_extremes",
+    "each": {
+      "family": "float_field_reads_in_running_extremes_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "float_constant_sum_before_last_term",
+  "description": "A float sum m2c wrote with its last term first, `((f64) b + (2.0 + (f64) a))`, turned round to the order the source has, `((2.0 + (f64) a) + (f64) b)` (`2.0 + a + b`), when the target's second `add` takes the first one's result as its first operand (`add.d $ft0, $ft1, $ft3` .. `add.d $ft1, $ft0, $ft2`). IDO keeps the operand order of a float add, and the order also decides which conversion is made first (134 -> 4 on a colour conversion).",
+  "families": [
+    "float_constant_sum_before_last_term"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<o>\\(\\s*)(?P<b>(?:\\(f(?:32|64)\\)\\s*)?@IDENT@)\\s*\\+\\s*(?P<s>\\(\\s*-?\\d+\\.\\d*f?\\s*\\+\\s*(?:\\(f(?:32|64)\\)\\s*)?@IDENT@\\s*\\))(?=\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^add\\.[sd] (?P<x>\\$f\\w+), \\$f\\w+, \\$f\\w+$[\\s\\S]{0,120}?^add\\.[sd] \\$f\\w+, (?P=x), \\$f\\w+$"
+        }
+      ],
+      "replace": "{o}{s} + {b}"
+    }
+  ],
+  "children": {
+    "all": "float_constant_sum_before_last_term"
+  }
+}
