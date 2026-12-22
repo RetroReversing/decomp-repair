@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "masked_halfword_store_before_byte",
+  "description": "A byte stored just before a halfword that is read, masked and given a flag, `F(p, s8 *, 0x1A) = n; F(p, s16 *, 0x18) = (F(q, u16 *, 0x18) & 0xFFFE) | flag;`, where the target has the `sb` between the halfword's `lhu` and its `sh`: the halfword's statement was first. as1 moves the later, independent byte store up into the load's delay, and m2c writes the statements in the order of the stores. When the flag is written in the sum as `(n > 0 ? 1 : 0)` it becomes a local set before the statement (its frame home and the operand order both count). Case: libultra's controller pak ID repair in an N64 puzzle game (212 instructions, ido-5.3 -O2 -mips2 -G 0): 131 -> 6 with the flag local on a hand-written near-match (131 -> 11 by the order alone), then ido_local_array_declared_last 0; 140 -> 0 on m2c's draft, whose flag is a local already.",
+  "families": [
+    "masked_halfword_store_before_byte"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>s32 @IDENT@;)[ \\t]*\\n(?=[ \\t]*\\n(?![\\s\\S]*\\babove_zero\\b)[\\s\\S]*?^(?P<l2>[ \\t]*)(?P<s1>(?P<m>@IDENT@)\\((?P<p>@IDENT@), [su]8(?: ?\\*)?, (?P<k2>0x[0-9A-F]+)\\) = (?P<v>@IDENT@);)[ \\t]*\\n[ \\t]*(?P<s2>(?P=m)\\((?P=p), [su]16(?: ?\\*)?, (?P<k>0x[0-9A-F]+)\\) = \\(\\(?[^;?\\n]*\\) \\| )\\((?P<c>(?P=v) > 0) \\? 1 : 0\\)(?P<z>\\)?;))",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, {k}\\(\\$\\w+\\)\\nsb \\$\\w+, {k2}\\((?P<r>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sh \\$\\w+, {k}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{d}\n{lead}s32 above_zero;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s1>(?P<m>@IDENT@)\\((?P<p>@IDENT@), [su]8(?: ?\\*)?, (?P<k2>0x[0-9A-F]+)\\) = (?P<v>@IDENT@);)[ \\t]*\\n[ \\t]*(?P<s2>(?P=m)\\((?P=p), [su]16(?: ?\\*)?, (?P<k>0x[0-9A-F]+)\\) = \\(\\(?[^;?\\n]*\\) \\| )\\((?P<c>(?P=v) > 0) \\? 1 : 0\\)(?P<z>\\)?;)",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, {k}\\(\\$\\w+\\)\\nsb \\$\\w+, {k2}\\((?P<r>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sh \\$\\w+, {k}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}above_zero = {c} ? 1 : 0;\n{lead}{s2}above_zero{z}\n{lead}{s1}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s1>(?P<m>@IDENT@)\\((?P<p>@IDENT@), [su]8(?: ?\\*)?, (?P<k2>0x[0-9A-F]+)\\) = (?P<v>@IDENT@);)[ \\t]*\\n[ \\t]*(?P<s2>(?P=m)\\((?P=p), [su]16(?: ?\\*)?, (?P<k>0x[0-9A-F]+)\\) = (?:\\([su]16\\) )?\\(?\\([^;?\\n]*\\) \\| @IDENT@\\)?;)",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, {k}\\(\\$\\w+\\)\\nsb \\$\\w+, {k2}\\((?P<r>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sh \\$\\w+, {k}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{s2}\n{lead}{s1}"
+    }
+  ],
+  "children": {
+    "all": "masked_halfword_store_before_byte"
+  }
+}

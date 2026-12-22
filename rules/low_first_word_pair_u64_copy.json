@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "low_first_word_pair_u64_copy",
+  "description": "Two adjacent words copied from one record to another with the LOW word's offset first, `F(p, s32 *, 0xC) = F(q, s32 *, 0xC); F(p, s32 *, 8) = F(q, s32 *, 8);`, where the target loads both words and then stores both (`lw a, 0xC(q); lw b, 8(q); sw a, 0xC(p); sw b, 8(p)`): one 64-bit member assigned, `F(p, u64 *, 8) = F(q, u64 *, 8);`. IDO's 32-bit code loads and stores a doubleword low word first, and m2c writes the halves in the order of the stores; as two word copies IDO -O2 gives each its own load and store and takes one temporary less, so every `$tN` after them moves. `word_pair_doubleword_copy` (Rust) has the pair written high word first; this is the other order, and it is taken only where the target loads both before storing either. Any spelling whose two statements differ in the offset alone. Case: libultra's controller pak ID repair in an N64 puzzle game (212 instructions, ido-5.3 -O2 -mips2 -G 0), its two serial numbers: 539 -> 131 on a hand-written near-match, 675 -> 140 on m2c's draft, both on the way to 0.",
+  "families": [
+    "low_first_word_pair_u64_copy",
+    "low_first_word_pair_u64_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>[^;=\\n]*?)(?P<t>[su]32)(?P<b>[^;=\\n]*?)\\b0x(?P<h>[0-9A-Fa-f]+)[Cc](?P<c>\\)*)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?(?P<d>[^;=\\n]*?)(?P<t2>[su]32)(?P<e>[^;=\\n]*?)\\b0x(?P=h)[Cc](?P<f>\\)*)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=a)(?P=t)(?P=b)(?P<k>0x(?P=h)8)(?P=c)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?(?P=d)(?P=t2)(?P=e)(?P=k)(?P=f)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{h}C\\((?P<q>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{h}8\\((?P=q)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw (?P=x), 0x{h}C\\((?P<p>\\$\\w+)\\)\\nsw (?P=y), 0x{h}8\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{a}u64{b}{k}{c} = {d}u64{e}{k}{f};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>[^;=\\n]*?)(?P<t>[su]32)(?P<b>[^;=\\n]*?)\\b0x[Cc](?P<c>\\)*)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?(?P<d>[^;=\\n]*?)(?P<t2>[su]32)(?P<e>[^;=\\n]*?)\\b0x[Cc](?P<f>\\)*)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=a)(?P=t)(?P=b)(?P<k>0x8|8)(?P=c)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?(?P=d)(?P=t2)(?P=e)(?P=k)(?P=f)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0xC\\((?P<q>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x8\\((?P=q)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw (?P=x), 0xC\\((?P<p>\\$\\w+)\\)\\nsw (?P=y), 0x8\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{a}u64{b}{k}{c} = {d}u64{e}{k}{f};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>[^;=\\n]*?)(?P<t>[su]32)(?P<b>[^;=\\n]*?)\\b0x(?P<h>[0-9A-Fa-f]+)4(?P<c>\\)*)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?(?P<d>[^;=\\n]*?)(?P<t2>[su]32)(?P<e>[^;=\\n]*?)\\b0x(?P=h)4(?P<f>\\)*)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=a)(?P=t)(?P=b)(?P<k>0x(?P=h)0)(?P=c)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?(?P=d)(?P=t2)(?P=e)(?P=k)(?P=f)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{h}4\\((?P<q>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{h}0\\((?P=q)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw (?P=x), 0x{h}4\\((?P<p>\\$\\w+)\\)\\nsw (?P=y), 0x{h}0\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{a}u64{b}{k}{c} = {d}u64{e}{k}{f};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>[^;=\\n]*?)(?P<t>[su]32)(?P<b>[^;=\\n]*?)\\b(?:0x)?4(?P<c>\\)*)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?(?P<d>[^;=\\n]*?)(?P<t2>[su]32)(?P<e>[^;=\\n]*?)\\b(?:0x)?4(?P<f>\\)*)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=a)(?P=t)(?P=b)(?P<k>0x0|0)(?P=c)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?(?P=d)(?P=t2)(?P=e)(?P=k)(?P=f)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x4\\((?P<q>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x0\\((?P=q)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw (?P=x), 0x4\\((?P<p>\\$\\w+)\\)\\nsw (?P=y), 0x0\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{a}u64{b}{k}{c} = {d}u64{e}{k}{f};"
+    }
+  ],
+  "children": {
+    "all": "low_first_word_pair_u64_copy",
+    "each": {
+      "family": "low_first_word_pair_u64_copy_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
