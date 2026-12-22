@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "quotient_round_up_ternary_step",
+  "description": "A count rounded up in one statement, `n = (a / K) + ((a % K) > 0);`, where the target tests the remainder with a branch (`blez $t6; li $v0, 1` / `move $v0, $zero`) and keeps the quotient in the count's own register before adding: the quotient is taken first and the carry added to it, `n = a / K; n += (a % K > 0) ? 1 : 0;`. The comparison written as a value compiles to `slt`, with no branch, and the sum in one statement takes a divide by a constant that is not a power of two twice; both changes are needed (the ternary alone 3149). m2c's `if (a % K > 0) { v = 1; } else { v = 0; } n = (a / K) + v;` is the second site. One N64 backdrop grid allocator (241 instructions, ido-5.3 -O2 -mips3 -32): 5838 -> 2254 on the saved best and 4924 -> 241 with its unrolled loop folded back.",
+  "families": [
+    "quotient_round_up_ternary_step",
+    "quotient_round_up_ternary_step_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<a>@IDENT@[\\w.>-]*)[ \\t]*/[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)?[ \\t]*\\+[ \\t]*\\([ \\t]*\\(?[ \\t]*(?P=a)[ \\t]*%[ \\t]*(?P=k)[ \\t]*\\)?[ \\t]*>[ \\t]*0[ \\t]*(?:\\?[ \\t]*1[ \\t]*:[ \\t]*0[ \\t]*)?\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{n} = {a} / {k};\n{lead}{n} += ({a} % {k} > 0) ? 1 : 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\(?[ \\t]*(?P<a>@IDENT@[\\w.>-]*)[ \\t]*%[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)?[ \\t]*>[ \\t]*0[ \\t]*\\)\\s*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}\\s*(?P<n>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P=a)[ \\t]*/[ \\t]*(?P=k)[ \\t]*\\)?[ \\t]*\\+[ \\t]*(?P=v)[ \\t]*;(?!(?:(?!\\b(?P=v) =(?!=))[\\s\\S])*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "a",
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{n} = {a} / {k};\n{lead}{n} += ({a} % {k} > 0) ? 1 : 0;"
+    }
+  ],
+  "children": {
+    "all": "quotient_round_up_ternary_step",
+    "each": {
+      "family": "quotient_round_up_ternary_step_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
