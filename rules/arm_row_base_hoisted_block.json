@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "arm_row_base_hoisted_block",
+  "description": "A record's address that m2c wrote inline in one arm's store, `(*(T *)((s8 *)((*(s16 *)(S + i) * K) + R) + OFF)) = v;` (a row of R chosen by a halfword read from another table), computed before the `if` in a block-local pointer: `{ void *__row_base = (*(s16 *)(S + i) * K) + R; if (c) { (*(T *)((s8 *)__row_base + OFF)) = v; } else { .. } }`. Under KMC GCC 2.7.2 -O2 the target loads the index and builds the row's address before the branch (its last `addu` in the `bnez` slot) where the inline form computes it inside the arm. 2210 -> 645 alone on a 49-instruction racer variant setter, then neighbour_cast_stores_target_order and cast_store_target_byte_width.",
+  "families": [
+    "arm_row_base_hoisted_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^\\n{};]*)\\)[ \\t]*\\{\\n(?P<pre>(?:[ \\t]+(?P<pv>@IDENT@)[ \\t]*=[^\\n;{}]*;\\n)?)(?P<ind>[ \\t]+)\\(\\*\\((?P<ty>[^()\\n]*)\\)\\((?P<cast>\\((?:s8|u8|char)[ \\t]*\\*\\))\\((?P<addr>\\(\\*\\((?P<ity>@INTEGER@)[ \\t]*\\*\\)\\((?P<tab>@IDENT@)[ \\t]*\\+[ \\t]*(?P<ix>@IDENT@)\\)[ \\t]*\\*[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)[ \\t]*\\+[ \\t]*(?P<sym>@IDENT@))\\)[ \\t]*\\+[ \\t]*(?P<off>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\)(?P<rest>[ \\t]*=[^;{}\\n]*;\\n)(?P<post>[^{}]*?)(?P=lead)\\}[ \\t]*else[ \\t]*\\{\\n(?P<e>[^{}]*?)(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ix",
+            "from": [
+              "pv",
+              "cond"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    void *__row_base = {addr};\n\n{lead}if ({cond}) {\n{pre}{ind}(*({ty})({cast}__row_base + {off})){rest}{post}{lead}} else {\n{e}{lead}}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^\\n{};]*)\\)[ \\t]*\\{\\n(?P<pre>(?:[ \\t]+(?P<pv>@IDENT@)[ \\t]*=[^\\n;{}]*;\\n)?)(?P<ind>[ \\t]+)\\(\\*\\((?P<ty>[^()\\n]*)\\)\\((?P<cast>\\((?:s8|u8|char)[ \\t]*\\*\\))\\((?P<addr>\\(\\*\\((?P<ity>@INTEGER@)[ \\t]*\\*\\)\\((?P<tab>@IDENT@)[ \\t]*\\+[ \\t]*(?P<ix>@IDENT@)\\)[ \\t]*\\*[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)[ \\t]*\\+[ \\t]*(?P<sym>@IDENT@))\\)[ \\t]*\\+[ \\t]*(?P<off>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\)(?P<rest>[ \\t]*=[^;{}\\n]*;\\n)(?P<post>[^{}]*?)(?P=lead)\\}(?![ \\t]*\\n?[ \\t]*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ix",
+            "from": [
+              "pv",
+              "cond"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    void *__row_base = {addr};\n\n{lead}if ({cond}) {\n{pre}{ind}(*({ty})({cast}__row_base + {off})){rest}{post}{lead}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "arm_row_base_hoisted_block"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "cast_store_target_byte_width",
+  "description": "m2c's halfword or word store through a cast of a value it narrowed itself, `(*(s16 *)((s8 *)p + K)) = (u8) v;`, written as the byte (or halfword) store the target has at that offset (`sb $r, K($b)`): `(*(u8 *)((s8 *)p + K)) = (u8) v;`. The wider store writes bytes the target never touches. narrow_store_width takes `*((s32 *)(((char *) p) + K))` word stores only. 500 -> 305 on a 49-instruction racer variant setter (KMC GCC 2.7.2 -O2), after neighbour_cast_stores_target_order.",
+  "families": [
+    "cast_store_target_byte_width"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\*\\((?P<w>s16|u16|s32|u32)[ \\t]*\\*\\)(?P<a>\\([^\\n;]*?[ \\t]*\\+[ \\t]*(?P<off>(?:0x[0-9A-Fa-f]+|[0-9]+))\\))\\)(?P<eq>[ \\t]*=[ \\t]*)\\((?P<n>u8|s8)\\)",
+      "where": [
+        {
+          "asm_matches": "(?i)^sb \\$\\w+, {off}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}(*({n} *){a}){eq}({n})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\*\\((?P<w>s32|u32)[ \\t]*\\*\\)(?P<a>\\([^\\n;]*?[ \\t]*\\+[ \\t]*(?P<off>(?:0x[0-9A-Fa-f]+|[0-9]+))\\))\\)(?P<eq>[ \\t]*=[ \\t]*)\\((?P<n>u16|s16)\\)",
+      "where": [
+        {
+          "asm_matches": "(?i)^sh \\$\\w+, {off}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}(*({n} *){a}){eq}({n})"
+    }
+  ],
+  "children": {
+    "all": "cast_store_target_byte_width",
+    "each": {
+      "family": "cast_store_target_byte_width",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
