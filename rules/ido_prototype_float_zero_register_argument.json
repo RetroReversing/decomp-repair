@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "ido_prototype_float_zero_register_argument",
+  "description": "A prototype that declares an integer parameter where the target passes the float 0.0f in an argument register: `void f(s32, s32, f32, f32, ...);` called `f(1, 0, 100.0f, ...)` becomes `void f(s32, f32, f32, f32, ...);`. Under the O32 convention a float after an integer first argument goes in `$a1`..`$a3`, and IDO builds 0.0f's bits there with `addiu $a1, $zero, 0x0`, where an integer 0 is `move $a1, $zero` (an integer 1 is `addiu $a0, $zero, 0x1`, so only the zero tells them apart). m2c types such parameters `?`, and drafts often turn them into `s32`. Taken only when the target sets that register with `addiu ..., $zero, 0x0` before a `jal` to the declared function. One N64 menu fade (IDO 7.1 -g3 -O1 -mips1, 2231 instructions): 200 -> 0 as the last step.",
+  "families": [
+    "ido_prototype_float_zero_register_argument",
+    "ido_prototype_float_zero_register_argument_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*[^,;()\\n]+,\\s*)(?:s32|int|u32|M2C_UNK|M2C_UNK32)(?P<tail>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$zero, 0(?:x0)?$[\\s\\S]{0,200}?^jal {fn}$"
+        }
+      ],
+      "replace": "{head}f32{tail}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*[^,;()\\n]+,\\s*[^,;()\\n]+,\\s*)(?:s32|int|u32|M2C_UNK|M2C_UNK32)(?P<tail>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a2, \\$zero, 0(?:x0)?$[\\s\\S]{0,200}?^jal {fn}$"
+        }
+      ],
+      "replace": "{head}f32{tail}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*[^,;()\\n]+,\\s*[^,;()\\n]+,\\s*[^,;()\\n]+,\\s*)(?:s32|int|u32|M2C_UNK|M2C_UNK32)(?P<tail>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a3, \\$zero, 0(?:x0)?$[\\s\\S]{0,200}?^jal {fn}$"
+        }
+      ],
+      "replace": "{head}f32{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_prototype_float_zero_register_argument",
+    "each": {
+      "family": "ido_prototype_float_zero_register_argument_one",
+      "when_sites_over": 1,
+      "max": 3
+    }
+  }
+}
