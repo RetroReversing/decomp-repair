@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "va_arg_loop_value_read",
+  "description": "A varargs walk m2c drafted with the value read once after the loop: the loop aligns the cursor and steps it (`p = (cur + 3) & ~3; cur = p + 4;`) until a counter passes an argument, and the call after it reads `*(s32 *) p`. The source read `va_arg` in the loop body every time round, so the read goes there, into a local declared with the others, and the call takes the local: `v = *(s32 *) p;` after the step, `f(x, v, ...)`. GCC 2.7.2 keeps the load in the loop (`lw $v1, 0($v1)` before the counter's test, the call's argument copied in the exit branch's `bnel` slot); read after the loop it is one `lw` at the call and the branches change. m2c also doubled the call's first argument from that slot copy (`f(a, a, *(s32 *) p, 0)` for a three-parameter callee): that doubled argument is dropped in the same child, since each edit alone is worse (720 -> 810 the call alone, 840 the read alone; together 0). Taken only in a function that reads `__builtin_next_arg`. Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 actor setter that picks its asset name from its variadic list, 29 instructions, 720 -> 0.",
+  "families": [
+    "va_arg_loop_value_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<open>[ \\t]+(?:@INTEGER@|char|void|f32|f64|@IDENT@)[ \\t]+[* \\t]*@IDENT@[ \\t]*;[ \\t]*\\n)(?=[\\s\\S]*\\b__builtin_next_arg\\b)(?P<a>[\\s\\S]*?^(?P<ind>[ \\t]+)(?P<cur>@IDENT@)\\s*=\\s*\\(?\\s*(?:\\(\\s*[^()]+\\)\\s*)?(?P<p>@IDENT@)\\s*\\)?\\s*\\+\\s*4\\s*;[ \\t]*\\n)(?P<b>[\\s\\S]*?)(?P<f>@IDENT@)\\(\\s*(?P<x>@IDENT@)\\s*,\\s*(?P=x)\\s*,\\s*\\*\\s*\\(\\s*(?P<ty>@INTEGER@)\\s*\\*\\s*\\)\\s*(?P=p)\\s*(?P<rest>(?:,[^;()]*)?)\\)\\s*;",
+      "replace": "{open}    {ty} va_value;\n{a}{ind}va_value = *({ty} *){p};\n{b}{f}({x}, va_value{rest});"
+    },
+    {
+      "match": "^(?P<open>[ \\t]+(?:@INTEGER@|char|void|f32|f64|@IDENT@)[ \\t]+[* \\t]*@IDENT@[ \\t]*;[ \\t]*\\n)(?=[\\s\\S]*\\b__builtin_next_arg\\b)(?P<a>[\\s\\S]*?^(?P<ind>[ \\t]+)(?P<cur>@IDENT@)\\s*=\\s*\\(?\\s*(?:\\(\\s*[^()]+\\)\\s*)?(?P<p>@IDENT@)\\s*\\)?\\s*\\+\\s*4\\s*;[ \\t]*\\n)(?P<b>[\\s\\S]*?)(?P<f>@IDENT@)\\((?P<pre>[^;()]*?,\\s*)\\*\\s*\\(\\s*(?P<ty>@INTEGER@)\\s*\\*\\s*\\)\\s*(?P=p)\\s*(?P<rest>(?:,[^;()]*)?)\\)\\s*;",
+      "replace": "{open}    {ty} va_value;\n{a}{ind}va_value = *({ty} *){p};\n{b}{f}({pre}va_value{rest});"
+    }
+  ],
+  "children": {
+    "all": "va_arg_loop_value_read"
+  }
+}
