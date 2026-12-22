@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "float_literal_sum_operand_local",
+  "description": "A float literal that m2c wrote as the first operand of a sum of two literals (`s = 0.32f + 1.0f;`) and also elsewhere (`d * 0.32f / 500.0f + 1.0f` in the other arm): GCC folds a sum of literals, but the target loads both constants and adds them at run time (`add.s $fv1, $ft3, $ft0`), so the source held the first one in a local. The local is assigned right after the function's leading guard (`if (..) { f(); return; }`) and read at both places (`k = 0.32f; .. s = k + 1.0f; .. d * k / 500.0f`); loop.c then hoists its load in front of the first loop like the target's. Either use alone, or an initialiser at the declaration (above the guard), is not enough. Case: a KMC GCC 2.7.2 (-O2) N64 per-slot scale update, 190 instructions: 1165 -> 0 (sum only 645, initialised at the declaration 190), exact judge.",
+  "families": [
+    "float_literal_sum_operand_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)f32[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<m1>[^{}]*?\\{[^{}]*\\breturn\\b[^{}]*\\}[ \\t]*\\n)(?P<m2>[\\s\\S]*?)(?<![\\w.])(?=(?P<a>\\d+\\.\\d*[fF](?![\\w.])))(?:(?<![*/-])(?<![*/-][ \\t])(?=(?P=a)\\s*\\+\\s*\\d+\\.\\d*[fF](?![\\w.]))|(?=(?P=a)[\\s\\S]*?(?<![\\w.])(?<![*/-])(?<![*/-][ \\t])(?P=a)\\s*\\+\\s*\\d+\\.\\d*[fF](?![\\w.])))(?P=a)(?P<m3>[\\s\\S]*?)(?<![\\w.])(?P=a)(?![\\w.])",
+      "replace": "{lead}f32 {v};\n{lead}f32 {v}_k;{m1}{lead}{v}_k = {a};\n{m2}{v}_k{m3}{v}_k"
+    }
+  ],
+  "children": {
+    "all": "float_literal_sum_operand_local"
+  }
+}
