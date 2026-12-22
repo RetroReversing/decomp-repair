@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "unknown_symbol_indexed_width",
-  "description": "m2c's indexed access to a symbol of unknown type, `*(&X + (i * 4)) = 0;` with `extern M2C_UNK X;`, written with the width the target's access to that symbol has and the offset in bytes, `*(s16 *) ((u8 *) &X + (i * 4)) = 0;`. M2C_UNK is a word, so the draft stores four bytes and scales m2c's byte offset by four again (unknown_symbol_offsets undoes the scaling but keeps the word). The width comes from the target's `sh`, `sb`, `lh`, `lhu`, `lb` or `lbu` through `%lo(X)`. Case: two N64 loops clearing a halfword and a byte of 4-byte records (ido-7.1 -g3 -O1 -mips1, 28 and 34 instructions): stalled at 400 without it, 0 with it and stepped_copy_do_while_for.",
+  "description": "m2c's indexed access to a symbol of unknown type, `*(&X + (i * 4)) = 0;` with `extern M2C_UNK X;`, written with the width the target's access to that symbol has and the offset in bytes, `*(s16 *) ((u8 *) &X + (i * 4)) = 0;`. M2C_UNK is a word, so the draft stores four bytes and scales m2c's byte offset by four again (unknown_symbol_offsets undoes the scaling but keeps the word). The width comes from the target's `sh`, `sb`, `lh`, `lhu`, `lb` or `lbu` through `%lo(X)`. Case: two N64 loops clearing a halfword and a byte of 4-byte records (ido-7.1 -g3 -O1 -mips1, 28 and 34 instructions): stalled at 400 without it, 0 with it and stepped_copy_do_while_for. The seventh site is a row of halfwords read at a narrow column, `*(((s32) (c << 0x10) >> 0xF) + ((M2C_UNK *) (B) + (i * K)))` (m2c's word pointer stepped by the record's byte stride, the column scaled twice), written as `((s16 *) ((u8 *) B + i * K))[(s16) c]`; the target must load it with `lh` through a register, shift the column by 15 and step a pointer by K. Case: an N64 racing game's search of 0x38-byte records by one halfword column (KMC GCC 2.7.2 -O2, 25 instructions), 502 -> 2, then 0 with search_ladder_return_for.",
   "families": [
     "unknown_symbol_indexed_width"
   ],
@@ -63,6 +63,21 @@
         }
       ],
       "replace": "*(u8 *) ((u8 *) &{x} + ({i} * {k}))"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*\\([ \\t]*\\(s32\\)[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*<<[ \\t]*(?:0x10|16)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:0xF|0xf|15)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*\\([ \\t]*M2C_UNK[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<b>\\([ \\t]*@IDENT@[ \\t]*\\)|&[ \\t]*@IDENT@|@IDENT@)[ \\t]*\\+[ \\t]*\\(?[ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\)?[ \\t]*\\)[ \\t]*\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^sra \\$\\w+, \\$\\w+, 15$"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x0\\(\\$\\w+\\)$"
+        },
+        {
+          "asm_matches": "^addiu (\\$\\w+), \\1, {k}$"
+        }
+      ],
+      "replace": "((s16 *) ((u8 *) {b} + {i} * {k}))[(s16) {a}]"
     }
   ],
   "children": {
