@@ -1,6 +1,8 @@
 //! rules.py: declarative repair rules (a repair written as JSON). Ported: the matching engine (`apply`: gate, sites, `where`
 //! guards, templates, the prepended prototype, the child list), `_asm_has`, `_fail_on_repeated_group` and `_expand`.
 //! Added since: `{"never_written_through": group}`, a pointer the body only reads through (`never_written_through`).
+//! Added since: `"row_table": {"table", "row", "element"?}` on a body site, one read of a flat table at `row * K`: the
+//! table's `extern T NAME[];` becomes `NAME[][K]` when every mention of it is such a read (`row_declaration`).
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -203,6 +205,72 @@ pub struct SiteSpec {
     pub place: Place,
     pub guards: Vec<Guard>,
     pub template: Text,
+    /// `"row_table"`: the site is one read of a flat table at `row * K`, and the table's `extern` gains the dimension.
+    pub row_table: Option<RowTable>,
+}
+
+/// The groups of a `row_table` site: the table's name, the stride `K` and, optionally, the type of a cast the read is
+/// written through (it must be the element's).
+#[derive(Clone, Debug)]
+pub struct RowTable {
+    pub table: String,
+    pub row: String,
+    pub element: Option<String>,
+}
+
+/// One accepted `row_table` read: where its edit and its table name start, and what it captured.
+struct RowRead {
+    start: usize,
+    named_at: usize,
+    table: Text,
+    stride: Text,
+    element: Text,
+}
+
+fn literal(text: &[char]) -> Option<u64> {
+    let text: String = text.iter().collect();
+    match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        Some(hex) => u64::from_str_radix(hex, 16).ok(),
+        None => text.parse().ok(),
+    }
+}
+
+fn element_type(text: &[char]) -> String {
+    let words = text.iter().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+    match words.as_str() {
+        "unsigned char" => "u8".into(),
+        "signed char" => "s8".into(),
+        _ => words,
+    }
+}
+
+/// Where `[K]` goes into the table's declaration, and `K` as the first read writes it. `None` unless the file declares
+/// it once as `extern <integer> NAME[];` before the function, the header never names it, and every other mention of the
+/// name in the file is one of `reads`, all with one literal stride above 1 and no cast of another type: any other use
+/// (`&NAME`, `sizeof`, another stride, the address passed on) would mean something else with rows.
+fn row_declaration(clean: &[char], header: &[char], top: usize, name: &[char], reads: &[&RowRead]) -> Option<(usize, Text)> {
+    let stride = literal(&reads[0].stride).filter(|&k| k > 1)?;
+    let n: String = escape(name).iter().collect();
+    let declaration = format!(r"^[ \t]*extern\s+(?:(?:const|volatile)\s+)*(?P<type>{INTEGER})\s+{n}\s*(?P<open>\[)\s*\]\s*;");
+    let declaration = super::rx(&[&cs(&declaration)], MULTILINE);
+    let found = declaration.search(slice(clean, 0, top), 0)?;
+    let group = |g: &str| declaration.names.get(g).and_then(|&k| Some((found[2 * k]?, found[2 * k + 1]?)));
+    let (from, to) = group("type")?;
+    let declared = element_type(&clean[from..to]);
+    if reads.iter().any(|r| literal(&r.stride) != Some(stride) || !r.element.is_empty() && element_type(&r.element) != declared) {
+        return None;
+    }
+    let close = group("open")?.0 + clean[group("open")?.0..top].iter().position(|&c| c == ']')?;
+    let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+    let other = finditer(&word, clean, 0, clean.len())
+        .iter()
+        .filter_map(|m| m[0])
+        .filter(|&at| !reads.iter().any(|r| r.named_at == at))
+        .count();
+    if other != 1 || word.search(&blank(header), 0).is_some() {
+        return None;
+    }
+    Some((close + 1, reads[0].stride.clone()))
 }
 
 /// The fields of a compiled `Rule` that `apply` reads.
@@ -395,6 +463,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let parameters = signature_span(&part);
     // what the first edit's `asm_matches` captured, for the prepended line
     let mut first_captured: Vec<(usize, Vec<(String, Text)>)> = vec![];
+    let mut row_reads: Vec<RowRead> = vec![];
     for (pattern, site) in &compiled {
         let spans: Vec<(usize, usize)> = match site.place {
             Place::Body => vec![(part.opening, part.end)],
@@ -478,9 +547,34 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             if out.as_slice() == &source[start..hit[1].unwrap()] {
                 continue;
             }
+            if let Some(rows) = &site.row_table {
+                let text = |g: &str| strip(group_text(&code_text, &hit, &pattern.names, g).unwrap_or(&[])).to_vec();
+                let Some(named_at) = pattern.names.get(&rows.table).and_then(|&k| hit[2 * k]) else { continue };
+                let element = rows.element.as_deref().map(text).unwrap_or_default();
+                row_reads.push(RowRead { start, named_at, table: text(&rows.table), stride: text(&rows.row), element });
+            }
             found.push((start, hit[1].unwrap(), out));
             first_captured.push((start, captured));
             taken.push((start, hit[1].unwrap()));
+        }
+    }
+    // a table is rewritten whole or not at all: its reads and its declaration only mean the same together
+    let mut retyped: Vec<Edit> = vec![];
+    let mut tables: Vec<&Text> = vec![];
+    for read in &row_reads {
+        if tables.contains(&&read.table) {
+            continue;
+        }
+        tables.push(&read.table);
+        let reads: Vec<&RowRead> = row_reads.iter().filter(|r| r.table == read.table).collect();
+        match row_declaration(&part.clean, header, top, &read.table, &reads) {
+            Some((at, stride)) => {
+                let mut dimension = vec!['['];
+                dimension.extend(stride);
+                dimension.push(']');
+                retyped.push((at, at, dimension));
+            }
+            None => found.retain(|edit| !reads.iter().any(|r| r.start == edit.0)),
         }
     }
     found.sort();
@@ -505,6 +599,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     if !rule.all_family.is_empty() {
         let mut edits = found.clone();
         edits.extend(proto.iter().cloned());
+        edits.extend(retyped.iter().cloned());
+        edits.sort();
         out.push((family(&rule.all_family), edit(source, &edits)));
     }
     if let Some((fam, over, most)) = &rule.each {
@@ -572,6 +668,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                         })
                         .collect(),
                     template: text(f[2]),
+                    row_table: None,
                 }
             })
             .collect(),

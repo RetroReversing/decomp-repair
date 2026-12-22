@@ -754,3 +754,26 @@ fn never_written_through_keeps_const_off_a_written_pointer() {
         assert!(!never_written_through(&chars(bad), &chars("p")), "{bad}");
     }
 }
+
+#[test]
+fn row_table_retypes_the_extern_only_when_every_use_is_a_row_read() {
+    let rule = rf::bundled().into_iter().find(|f| f.path.ends_with("flat_table_row_subscript.json")).unwrap();
+    let rule = rf::compile_rule(&json::parse(&rule.text.unwrap()).unwrap(), "").unwrap();
+    let run = |source: &str, header: &str| rule.apply(source, "f", "", header).into_iter().map(|c| c.1).collect::<Vec<_>>();
+    let source = "extern u8 A[];\nextern s8 B[];\nextern u8 C[];\n\nint f(int p, int c) {\n    return A[p * 6 + c - 1] + B[C[p * 0x30] * 6 + c] + C[p * 0x30];\n}\n";
+    let wanted = "extern u8 A[][6];\nextern s8 B[][6];\nextern u8 C[];\n\nint f(int p, int c) {\n    return A[p][c - 1] + B[C[p * 0x30]][c] + C[p * 0x30];\n}\n";
+    assert_eq!(run(source, ""), vec![wanted.to_string()]);
+    let m2c = "extern u8 T[];\nint f(int x, int y) {\n    return *(T + (x * 8)) + *(u8 *)((x * 8) + T + y);\n}\n";
+    assert_eq!(run(m2c, ""), vec!["extern u8 T[][8];\nint f(int x, int y) {\n    return T[x][0] + T[x][y];\n}\n".to_string()]);
+    assert!(run(m2c, "extern u8 T[];").is_empty());
+    assert!(run(&m2c.replace("u8 T[]", "s16 T[]"), "").is_empty(), "a u8 cast on another element type");
+    for other in ["g(T)", "T[x]", "T[x * 4]", "sizeof(T)", "s->a > T"] {
+        assert!(run(&m2c.replace("return ", &format!("return {other} + ")), "").is_empty(), "{other}");
+    }
+}
+
+#[test]
+fn a_row_table_that_cannot_work_is_refused_with_a_sentence() {
+    let site = r#"[{"match": "(?P<t>\\w+)", "replace": "{t}", "row_table": {"table": "t", "row": "k"}}]"#;
+    refused(&rule_with(|m| set(m, "sites", site)), "\"row_table\" is {");
+}
