@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "counted_cursor_buffer_index",
+  "description": "m2c's form of a loop that reads a buffer once per pass beside a zero-based counter, `m = E; i = 0; if (m > 0) { p = buf; do { ... *p ...; p += 1; ...; i += 1; } while (i < (E)); }`, written with the buffer subscripted by the counter and the test reading the bound m2c had already computed: `do { ... buf[i] ...; i += 1; } while (i < m);`. m2c spells the bound twice when the source masked a narrow count once (`m = n & 0xFF`), and turns the subscript into a cursor of its own. Under KMC GCC 2.7.2 the cursor and the recomputed mask each take a register the target never has (`move $a3, $v0`, the buffer walked in `$a1` and the output in `$v1`). Each alone is no better (the bound alone is worse), so both go in one child. Taken only when the cursor is read once, as `*p`, before the counter is named in the body. Case: an N64 racing game's text encoder copying a buffer of character codes through a halfword table (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 80 instructions): 210 -> 70 (the pointer alone 190, the bound alone 295); from the saved m2c draft 1002 -> 902, and 247 -> 152 after m2c_field_byte_cursor_pair, halfword_scaled_word_read and signed_byte_pointer_ff_store.",
+  "families": [
+    "counted_cursor_buffer_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<head>(?P<m>@IDENT@)\\s*=\\s*(?P<e>[^;{}=]+?)\\s*;\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P=m)\\s*>\\s*0\\s*\\)\\s*\\{)\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<buf>@IDENT@)\\s*;(?P<g2>\\s*do\\s*\\{)(?P<b1>(?:(?!\\b(?P=p)\\b|\\b(?P=i)\\b)[^{}])*?)\\*\\s*(?P=p)\\b(?P<b2>(?:(?!\\b(?P=p)\\b)[^{}])*?)\\s*(?P=p)\\s*(?:\\+=\\s*1|=\\s*(?P=p)\\s*\\+\\s*1|\\+\\+)\\s*;(?P<b3>(?:(?!\\b(?P=p)\\b)[^{}])*?)\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?:\\(\\s*(?P=e)\\s*\\)|(?P=m))\\s*\\)\\s*;",
+      "replace": "{head}{g2}{b1}{buf}[{i}]{b2}{b3}} while ({i} < {m});"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "counted_cursor_buffer_index",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
