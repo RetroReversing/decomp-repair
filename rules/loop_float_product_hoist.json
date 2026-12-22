@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "loop_float_product_hoist",
+  "description": "A declared `f32` local scaled by a float literal inside a loop whose body has no braces (`f(dt * 10.0f, ...)`), with the local written nowhere in the loop, computed once into a new local before it (`dt_k = dt * 10.0f;`). GCC 2.7.2's loop.c leaves the product in the loop (in the call's delay slot, `mul.s $f12, $f20, $f26`, one more saved float register and a larger frame); the target computes it before the loop into `$fs0` and passes it with `mov.s $f12, $f20`. loop_invariant_expression_hoist hoists only integer casts and M2C_FIELD reads. KMC GCC 2.7.2 -O2, a 127-instruction frame-time update: 1447 -> 480, then store_run_move 120 and byte_pointer_record_view 0.",
+  "families": [
+    "loop_float_product_hoist"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<dt>f32|float)(?P<sp>[ \\t]+)(?P<v>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P<head>(?:for|while)\\s*\\((?![^{}]*\\b(?P=v)(?:\\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--)))(?![^{}]*(?:\\+\\+|--)\\s*(?P=v)\\b)[^{}\\n]*\\)\\s*)\\{(?![^{}]*\\b(?P=v)(?:\\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--)))(?![^{}]*(?:\\+\\+|--)\\s*(?P=v)\\b)(?P<b1>[^{}]*?)(?P<pre>[(,]\\s*)(?P=v)\\s*(?P<op>[*/])\\s*(?P<k>\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?)(?P<post>\\s*[,)])(?P<b2>[^{}]*)\\}",
+      "replace": "{dl}{dt}{sp}{v};\n{dl}{dt}{sp}{v}_k;{mid}{lead}{v}_k = {v} {op} {k};\n{lead}{head}{{b1}{pre}{v}_k{post}{b2}}"
+    }
+  ],
+  "children": {
+    "all": "loop_float_product_hoist"
+  }
+}
