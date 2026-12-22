@@ -47,7 +47,8 @@
 //! list, or the whole declaration). A local inside the extent of another type, or with a use it cannot rewrite (a
 //! variable index), stays as it is. m2c sometimes types the matrix as integers (`s32 sp10[16]`) while the scalars in
 //! it are floats: when the array is only ever passed by name or address, it takes the scalars' type; otherwise the
-//! float scalars stay. The array must be declared at the function's top level, so it is in scope at every use.
+//! float scalars stay. A block's array takes only the locals whose every use is inside that block. A too-small array
+//! handed to a call also grows over two or more never-assigned scalars above it (`grown`).
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -690,7 +691,12 @@ fn remove_declarators(t: &str, gone: &[&Plain]) -> Vec<Edit> {
 /// The edits that fold the locals lying inside the plain frame array `agg` into it, or `None` when none can be.
 fn plain_fold(t: &str, open: usize, close: usize, all: &[Plain], agg: &Plain) -> Option<Vec<Edit>> {
     let b = t.as_bytes();
-    if agg.dims.is_empty() || agg.depth != 0 {
+    if agg.dims.is_empty() {
+        return None;
+    }
+    // a block's array takes only the locals used inside that block
+    let block = (agg.depth > 0).then(|| enclosing_block(b, open, agg.stmt.0)).flatten();
+    if agg.depth > 0 && block.is_none() {
         return None;
     }
     let w = width(class(&agg.ty)?)?;
@@ -742,6 +748,9 @@ fn plain_fold(t: &str, open: usize, close: usize, all: &[Plain], agg: &Plain) ->
         if c != want {
             continue;
         }
+        if block.is_some_and(|(s, e)| occurrences(t, &m.name, open + 1, close).into_iter().any(|at| !(at > s && at < e) && !(at >= m.stmt.0 && at < m.stmt.1))) {
+            continue;
+        }
         let Some(e) = plain_member(t, open, close, agg, m, w) else { continue };
         edits.extend(e);
         gone.push(m);
@@ -754,6 +763,93 @@ fn plain_fold(t: &str, open: usize, close: usize, all: &[Plain], agg: &Plain) ->
     }
     edits.extend(remove_declarators(t, &gone));
     Some(edits)
+}
+
+/// The innermost block holding `at`, as (its `{`, its `}`).
+fn enclosing_block(b: &[u8], open: usize, at: usize) -> Option<(usize, usize)> {
+    let mut depth = 0i32;
+    let start = (open + 1..at).rev().find(|&i| match b[i] {
+        b'}' => {
+            depth += 1;
+            false
+        }
+        b'{' if depth == 0 => true,
+        b'{' => {
+            depth -= 1;
+            false
+        }
+        _ => false,
+    })?;
+    Some((start, matching(b, start, b'{', b'}')?))
+}
+
+/// Grow a too-small out-buffer: m2c's `f32 sp20[2];` handed to a call, with `sp30` and `sp3C` read and never assigned
+/// above it, is the one array the call wrote. Each child folds them in as elements of the array grown over them (to the
+/// last one, and one past it), without the search's unnamed `volatile` frame filler.
+fn grown(t: &str, open: usize, close: usize, all: &[Plain], agg: &Plain) -> Vec<Vec<Edit>> {
+    let b = t.as_bytes();
+    let Some(w) = class(&agg.ty).and_then(width) else { return vec![] };
+    if agg.dims.len() != 1 || agg.depth != 0 || agg.siblings.len() != 1 || all.iter().filter(|o| o.name == agg.name).count() != 1 {
+        return vec![];
+    }
+    let passed = occurrences(t, &agg.name, open + 1, close).into_iter().any(|at| {
+        let before = skip_ws_back(b, at);
+        let next = skip_ws(b, at + agg.name.len());
+        !(at >= agg.stmt.0 && at < agg.stmt.1) && before > 0 && matches!(b[before - 1], b'(' | b',') && next < close && matches!(b[next], b')' | b',')
+    });
+    if !passed {
+        return vec![];
+    }
+    let end = agg.offset + w * agg.count();
+    // never plainly assigned and never address-taken: what it reads first (`sp30 *= k`), another name's write put there
+    let unset = |m: &Plain| {
+        m.dims.is_empty()
+            && all.iter().filter(|o| o.name == m.name).count() == 1
+            && occurrences(t, &m.name, open + 1, close).into_iter().all(|at| {
+                let next = skip_ws(b, at + m.name.len());
+                let assigned = b.get(next) == Some(&b'=') && b.get(next + 1) != Some(&b'=');
+                let before = skip_ws_back(b, at);
+                (at >= m.stmt.0 && at < m.stmt.1) || (!assigned && !(before > 0 && b[before - 1] == b'&'))
+            })
+    };
+    let mut above: Vec<&Plain> = all.iter().filter(|m| m.offset >= end).collect();
+    above.sort_by_key(|m| m.offset);
+    let inside: Vec<&Plain> = above
+        .into_iter()
+        .take_while(|m| class(&m.ty) == class(&agg.ty) && (m.offset - agg.offset) % w == 0 && unset(m))
+        .collect();
+    // one stray read is weak evidence: m2c names each word the callee wrote that the body touches
+    let Some(last) = inside.last().filter(|_| inside.len() > 1) else { return vec![] };
+    let needed = (last.offset - agg.offset) / w + 1;
+    if needed > MAX_ELEMENTS {
+        return vec![];
+    }
+    let mut out = vec![];
+    for size in [needed, needed + 1] {
+        let wide = Plain { ty: agg.ty.clone(), name: agg.name.clone(), offset: agg.offset, dims: vec![size], stmt: agg.stmt, ty_span: agg.ty_span, span: agg.span, siblings: agg.siblings.clone(), depth: 0 };
+        let mut edits: Vec<Edit> = vec![(agg.span.0, agg.span.1, format!("{}[{size}]", agg.name))];
+        let mut gone = vec![];
+        for m in &inside {
+            let Some(e) = plain_member(t, open, close, &wide, m, w) else { return vec![] };
+            edits.extend(e);
+            gone.push(*m);
+        }
+        edits.extend(remove_declarators(t, &gone));
+        let mut from = open + 1;
+        while let Some(p) = t[from..close].find("volatile ") {
+            let at = from + p;
+            let stop = at + t[at..close].find(';').unwrap_or(0);
+            from = at + 9;
+            let Some(name) = t[at..stop].split('[').next().and_then(|d| d.split_whitespace().last()) else { continue };
+            if t[at..stop].ends_with(']') && occurrences(t, name, open + 1, close).len() == 1 {
+                let d = Decl { ty: String::new(), name: String::new(), offset: 0, start: at, ty_end: at, end: stop + 1 };
+                let (s, e) = removal(t, &d);
+                edits.push((s, e, String::new()));
+            }
+        }
+        out.push(edits);
+    }
+    out
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
@@ -776,6 +872,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     };
     for f in &folds {
         push(f.clone());
+    }
+    for edits in plain.iter().flat_map(|a| grown(&t, open, close, &plain, a)) {
+        push(edits);
     }
     if folds.len() > 1 {
         push(folds.concat());
@@ -976,7 +1075,7 @@ mod tests {
         // a variable index into the sub-array
         let a = "void f(s32 i) {\n    f32 sp10[16];\n    f32 sp40[2];\n    sp40[i] = 1.0f;\n    g(sp10);\n}\n";
         assert!(kids(a, "f").is_empty());
-        // the array is declared in a block: not in scope at every use
+        // the array is declared in a block and the scalar is used outside it
         let b = "void f(s32 i) {\n    f32 sp40;\n    if (i) {\n        f32 sp10[16];\n        g(sp10);\n    }\n    sp40 = 1.0f;\n}\n";
         assert!(kids(b, "f").is_empty());
         // off the element grid, another width, past the end, nothing inside
@@ -985,6 +1084,25 @@ mod tests {
         // a scalar that is subscripted is not a scalar m2c split off
         let d = "void f(void) {\n    f32 sp10[4];\n    f32 *sp14;\n    g(sp10);\n}\n";
         assert!(kids(d, "f").is_empty());
+    }
+
+    #[test]
+    fn a_block_array_takes_the_scalar_used_inside_it() {
+        let src = "void f(s32 i) {\n    f32 sp50;\n    if (i) {\n        f32 sp48[4];\n        mul(sp48);\n        g(sp50);\n    }\n}\n";
+        let out = kids(src, "f");
+        assert_eq!(out.len(), 1, "{out:#?}");
+        assert!(out[0].contains("        f32 sp48[4];\n        mul(sp48);\n        g(sp48[2]);\n") && !out[0].contains("sp50"), "{}", out[0]);
+    }
+
+    #[test]
+    fn an_out_buffer_grows_over_the_scalars_the_call_wrote() {
+        let src = "void f(f32 k) {\n    f32 sp20[2];\n    f32 sp30;\n    f32 sp3C;\n    volatile s32 pad[7];\n    copy(src, sp20);\n    sp20[1] *= k;\n    sp30 *= k;\n    sp3C *= k;\n}\n";
+        let assigned = src.replace("sp30 *= k;", "sp30 = k;");
+        assert!(kids(&assigned, "f").is_empty(), "a scalar the body sets is its own value");
+        let out = kids(src, "f");
+        assert_eq!(out.len(), 2, "{out:#?}");
+        assert!(out[0].contains("f32 sp20[8];") && out[1].contains("f32 sp20[9];"), "{out:#?}");
+        assert!(out[1].contains("sp20[4] *= k;") && out[1].contains("sp20[7] *= k;") && !out[1].contains("pad") && !out[1].contains("sp30"), "{}", out[1]);
     }
 
     #[test]
