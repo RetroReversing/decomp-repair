@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "comma_flag_compare_inline",
+  "description": "m2c's cached range test: a flag set to `x < K` inside a comma in an `||` condition and again at the end of the arm, then tested (`if (A || (v = x < K, (B))) { ..; v = x < K; } if (v == 0) { .. }`), written as the source had it: `if (A || (B)) { .. } if (x >= K) { .. }`. The compiler reads the comparison into the branch's delay slot itself. Taken only when the arm's other statements assign nothing. KMC GCC 2.7.2 -g, an 85-instruction N64 effect-track starter: 45 -> 30, then 0 with parameter_copy_drop and narrow_widening.",
+  "families": ["comma_flag_compare_inline"],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*if[ \\t]*\\([^;{}\\n]*\\|\\|[ \\t]*)\\((?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*<[ \\t]*(?P<k>\\w+),[ \\t]*(?P<c>@PARENS@)\\)(?P<tail>\\)[ \\t]*\\{[^{}=]*?)[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=x)[ \\t]*<[ \\t]*(?P=k)[ \\t]*;[ \\t]*\\n(?P<close>[ \\t]*\\}[ \\t]*\\n)(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*==[ \\t]*0[ \\t]*\\)",
+      "where": [
+        {"declared_type": {"group": "v", "kind": "integer"}},
+        {"declared_type": {"group": "x", "kind": "integer"}}
+      ],
+      "replace": "{head}{c}{tail}{close}{lead}if ({x} >= {k})"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*if[ \\t]*\\([^;{}\\n]*\\|\\|[ \\t]*)\\((?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*<[ \\t]*(?P<k>\\w+),[ \\t]*(?P<c>@PARENS@)\\)(?P<tail>\\)[ \\t]*\\{[^{}=]*?)[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=x)[ \\t]*<[ \\t]*(?P=k)[ \\t]*;[ \\t]*\\n(?P<close>[ \\t]*\\}[ \\t]*\\n)(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*0[ \\t]*\\)",
+      "where": [
+        {"declared_type": {"group": "v", "kind": "integer"}},
+        {"declared_type": {"group": "x", "kind": "integer"}}
+      ],
+      "replace": "{head}{c}{tail}{close}{lead}if ({x} < {k})"
+    }
+  ],
+  "children": {"all": "comma_flag_compare_inline"}
+}
