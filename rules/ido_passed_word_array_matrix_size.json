@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "ido_passed_word_array_matrix_size",
+  "description": "A local word or float array of 17 to 31 elements that the function only passes to its callees and never indexes, sized as the 4x4 matrix it is (`s32 sp28[22];` -> `s32 sp28[16];`) (IDO, MIPS). A draft sizes such a buffer to fill the target's whole frame, but the scalar locals have frame homes of their own under IDO, so the frame is too large by what the array covers for them. Nothing in the function reads past element 15, since nothing in it reads an element. Case: a 42-instruction N64 scene-node walk that builds a matrix on the stack and hands it to its children (ido-5.3 -O2 -mips2 -G 0): 3 -> 1, and 2 -> 0 after `ido_local_array_declared_last`.",
+  "families": [
+    "ido_passed_word_array_matrix_size"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 168,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?:f32|float|s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*\\[[ \\t]*)(?:1[7-9]|2\\d|3[01]|0x1[1-9A-Fa-f])(?P<tail>[ \\t]*\\][ \\t]*;)(?=[\\s\\S]*?[(,][ \\t]*(?P=v)[ \\t]*[,)])(?![\\s\\S]*?\\b(?P=v)\\b[ \\t]*(?:\\[|\\+|-))(?![\\s\\S]*?\\*[ \\t]*(?P=v)\\b)",
+      "replace": "{head}16{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_passed_word_array_matrix_size"
+  }
+}
