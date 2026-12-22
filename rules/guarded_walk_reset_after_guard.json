@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "guarded_walk_reset_after_guard",
+  "description": "m2c's reset of a list cursor between two guarded walks, `p = arg; if (p != NULL) { do { ..; p = next; } while (p != NULL); p = arg; } if (p != NULL) { do { .. } while (p != NULL); }`, written with the reset after the first guard's brace, `} p = arg; if (p != NULL)`, as a source that walks the list twice from its head has it (the same program: the guard fails only when `p == arg`). Inside the guard the reset is a copy in the loop's exit block, and reorg fills the back branch's slot with it as a `bnel`; after the guard it is the join's copy and the target's `bnez; move` comes. Case: cal-speed func_800BF8F0 (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 340 -> 330 in the chain carried_difference_comma_reread, this, split_integer_phase, or_comma_copy_into_body (0).",
+  "families": [
+    "guarded_walk_reset_after_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P<src>@IDENT@)\\s*;\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?:NULL|0)\\s*\\)\\s*\\{[\\s\\S]*?\\}\\s*while\\s*\\(\\s*(?P=v)\\s*!=\\s*(?:NULL|0)\\s*\\)\\s*;)[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=src)\\s*;[ \\t]*\\n(?P<ind>[ \\t]*)\\}(?P<gap>[ \\t]*\\n[ \\t]*)if\\s*\\(\\s*(?P=v)\\s*!=",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "src"
+            ]
+          }
+        }
+      ],
+      "replace": "{head}\n{ind}}{gap}{v} = {src};{gap}if ({v} !="
+    }
+  ],
+  "children": {
+    "all": "guarded_walk_reset_after_guard"
+  }
+}
