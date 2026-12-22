@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "comma_assign_both_arms",
+  "families": [
+    "comma_assign_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "m2c's `if (A || (v = E, B)) { ...; v = E; } else { ... }`: the value is assigned in both arms in the source, and m2c, seeing the else arm's copy in the delay slot of the branch on B, put it inside the condition. Written back as `if (A || B) { ...; v = E; } else { ...; v = E; }`. Taken only when neither arm otherwise names v, so the two forms are the same program (comma_assign_else_arm covers a body that is the one assignment and a constant). The early assignment made the value a pseudo live across the test, ahead of the loop's other invariants. Case: an N64 racing game's per-player input mask setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 192 instructions), `v = 1 << i` for a bit mask: 225 -> 165.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>[^;{}]+?)\\s*\\|\\|\\s*\\(\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^,;{}]+?)\\s*,\\s*(?P<b>[^;{}]+?)\\s*\\)\\s*\\)\\s*\\{(?P<then>(?:(?!\\b(?P=v)\\b)[^{}])*?\\n)(?P<l2>[ \\t]*)(?P=v)\\s*=\\s*(?P=e)\\s*;[ \\t]*\\n(?P<l3>[ \\t]*)\\}\\s*else\\s*\\{(?P<els>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\n(?P<l4>[ \\t]*)\\}",
+      "replace": "{lead}if ({a} || {b}) {{then}{l2}{v} = {e};\n{l3}} else {{els}\n{l2}{v} = {e};\n{l4}}"
+    }
+  ],
+  "children": {
+    "all": "comma_assign_both_arms"
+  }
+}

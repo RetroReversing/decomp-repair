@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "cursor_store_counter_subscript",
+  "families": [
+    "cursor_store_counter_subscript",
+    "cursor_store_counter_subscript_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c's store cursor stepped beside a counter in the same loop, `*(s32 *)p = v; i += 1; (s8 *)p += 4;`, written as the subscript it came from, `((s32 *)p)[i] = v; i += 1;` with p set once before the loop: loop.c then reduces `p + i * 4` to a giv of its own and the row base, the counter and the stores take the target's registers and order. Assumes the counter is 0 where the cursor starts (m2c's `i = 0;` beside it); the judge decides. Sites for words, halfwords and bytes, the counter's step before or after the cursor's. Case: an N64 racing game's per-player input mask setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 192 instructions): 895 -> 225.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<t>s32|u32|f32|int|unsigned int)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<v>[^;{}]+?)\\s*;[ \\t]*\\n(?P<l2>[ \\t]*)(?P<istep>(?P<i>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)[ \\t]*\\n[ \\t]*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P=p)\\s*\\+=\\s*4\\s*;[ \\t]*\\n",
+      "replace": "{lead}(({t} *){p})[{i}] = {v};\n{l2}{istep}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<t>s32|u32|f32|int|unsigned int)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<v>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P=p)\\s*\\+=\\s*4\\s*;[ \\t]*\\n(?P<l2>[ \\t]*)(?P<istep>(?P<i>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)[ \\t]*\\n",
+      "replace": "{lead}(({t} *){p})[{i}] = {v};\n{l2}{istep}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<t>s16|u16|short|unsigned short)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<v>[^;{}]+?)\\s*;[ \\t]*\\n(?P<l2>[ \\t]*)(?P<istep>(?P<i>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)[ \\t]*\\n[ \\t]*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P=p)\\s*\\+=\\s*2\\s*;[ \\t]*\\n",
+      "replace": "{lead}(({t} *){p})[{i}] = {v};\n{l2}{istep}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<t>s16|u16|short|unsigned short)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<v>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P=p)\\s*\\+=\\s*2\\s*;[ \\t]*\\n(?P<l2>[ \\t]*)(?P<istep>(?P<i>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)[ \\t]*\\n",
+      "replace": "{lead}(({t} *){p})[{i}] = {v};\n{l2}{istep}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<t>s8|u8|char|unsigned char)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<v>[^;{}]+?)\\s*;[ \\t]*\\n(?P<l2>[ \\t]*)(?P<istep>(?P<i>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)[ \\t]*\\n[ \\t]*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P=p)\\s*\\+=\\s*1\\s*;[ \\t]*\\n",
+      "replace": "{lead}(({t} *){p})[{i}] = {v};\n{l2}{istep}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<t>s8|u8|char|unsigned char)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<v>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P=p)\\s*\\+=\\s*1\\s*;[ \\t]*\\n(?P<l2>[ \\t]*)(?P<istep>(?P<i>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)[ \\t]*\\n",
+      "replace": "{lead}(({t} *){p})[{i}] = {v};\n{l2}{istep}\n"
+    }
+  ],
+  "children": {
+    "all": "cursor_store_counter_subscript",
+    "each": {
+      "family": "cursor_store_counter_subscript_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
