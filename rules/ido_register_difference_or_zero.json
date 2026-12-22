@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "ido_register_difference_or_zero",
+  "description": "What is left of a limit, kept in a saved register across a call: `if (E < L) { v = L - E; } else { v = 0; }` is `if (L > E) { .. }` in the target (IDO -O1 loads the greater-than's operands the other way round, `sltu $at, e, l; subu $s0, l, e`), with `v` a `register` local. A search had moved the zero into the next call's argument, `else { } f((v = 0, x));`, which always passes 0; the zero goes back into its arm. At -O1 a register local still has a word of frame, so the declaration moves to just above the frame array whose last word it is (`s32 sp84[6];` is `register u32 v; s32 sp84[5];`), and m2c's unread `temp_` scalars go. All in one child: every part is worse alone. The second site is the same test with the zero already in its arm. Case: a 1414-instruction N64 end-of-game screen (ido-5.3 -O1 -mips1 -G 0 -non_shared), 3122 -> 2195 after word_pointer_large_byte_offset_argument, then ido_byte_change_guard_empty_then to 0.",
+  "families": [
+    "ido_register_difference_or_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\([\\s(]*(?P<e>\\*\\s*\\(\\s*u32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*s8\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\+\\s*0x[0-9A-Fa-f]+\\s*\\)|@IDENT@\\s*->\\s*@IDENT@)[\\s)]*<[\\s(]*(?P<l>\\*\\s*\\(\\s*u32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*s8\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\+\\s*0x[0-9A-Fa-f]+\\s*\\)|@IDENT@\\s*->\\s*@IDENT@)[\\s)]*\\{\\s*(?P<v>@IDENT@)\\s*=[\\s(]*(?P=l)[\\s)]*-[\\s(]*(?P=e)[\\s)]*;\\s*\\}\\s*else\\s*\\{\\s*\\}\\s*(?P<f>@IDENT@)\\s*\\(\\s*\\(\\s*(?P=v)\\s*=\\s*0\\s*,\\s*(?P<a>[^;{}(),]+?)\\s*\\)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$at, (?P<a>\\$\\w+), (?P<b>\\$\\w+)\\nbeqz \\$at, [^\\n]+\\nnop\\nb [^\\n]+\\nsubu (?P<s>\\$s\\d), (?P=b), (?P=a)\\n(?:[^\\n]*:\\n)?or (?P=s), \\$zero, \\$zero$"
+        }
+      ],
+      "replace": "{lead}if (({l}) > ({e})) {\n{lead}    {v} = ({l}) - ({e});\n{lead}} else {\n{lead}    {v} = 0;\n{lead}}\n{lead}{f}({a});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\([\\s(]*(?P<e>\\*\\s*\\(\\s*u32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*s8\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\+\\s*0x[0-9A-Fa-f]+\\s*\\)|@IDENT@\\s*->\\s*@IDENT@)[\\s)]*<[\\s(]*(?P<l>\\*\\s*\\(\\s*u32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*s8\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\+\\s*0x[0-9A-Fa-f]+\\s*\\)|@IDENT@\\s*->\\s*@IDENT@)[\\s)]*\\{\\s*(?P<v>@IDENT@)\\s*=[\\s(]*(?P=l)[\\s)]*-[\\s(]*(?P=e)[\\s)]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*0\\s*;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$at, (?P<a>\\$\\w+), (?P<b>\\$\\w+)\\nbeqz \\$at, [^\\n]+\\nnop\\nb [^\\n]+\\nsubu (?P<s>\\$s\\d), (?P=b), (?P=a)\\n(?:[^\\n]*:\\n)?or (?P=s), \\$zero, \\$zero$"
+        }
+      ],
+      "replace": "{lead}if (({l}) > ({e})) {\n{lead}    {v} = ({l}) - ({e});\n{lead}} else {\n{lead}    {v} = 0;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)u32\\s+(?P<v>var_s\\d)\\s*;[ \\t]*\\n(?:[ \\t]*(?:u8|s8|u16|s16)\\s+(?P<t>temp_\\w+)\\s*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=t)\\b))?(?P<m>[^{}=]*?)^[ \\t]*s32\\s+(?P<b>sp[0-9A-F]+)\\s*\\[\\s*(?P<n>[2-9])\\s*\\]\\s*;(?=[\\s\\S]*?\\b(?P=v)\\s*=[^;=<>]+-[^;=<>]+;\\s*\\}\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$at, (?P<a>\\$\\w+), (?P<b>\\$\\w+)\\nbeqz \\$at, [^\\n]+\\nnop\\nb [^\\n]+\\nsubu (?P<s>\\$s\\d), (?P=b), (?P=a)\\n(?:[^\\n]*:\\n)?or (?P=s), \\$zero, \\$zero$"
+        }
+      ],
+      "replace": "{m}{lead}register u32 {v};\n{lead}s32 {b}[{n} - 1];"
+    },
+    {
+      "match": "^[ \\t]*(?:u8|s8|u16|s16|u32|s32)\\s+(?P<t>temp_\\w+)\\s*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$at, (?P<a>\\$\\w+), (?P<b>\\$\\w+)\\nbeqz \\$at, [^\\n]+\\nnop\\nb [^\\n]+\\nsubu (?P<s>\\$s\\d), (?P=b), (?P=a)\\n(?:[^\\n]*:\\n)?or (?P=s), \\$zero, \\$zero$"
+        }
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "ido_register_difference_or_zero"
+  }
+}

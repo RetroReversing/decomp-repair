@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "ido_byte_change_guard_empty_then",
+  "description": "A global byte brought up to date from a byte local, `if (G != v) { G = v; }`, written with the empty arm, `if (G == v) { } else { G = v; }`: the label between the arms ends IDO -O1's block, so the store reads the local from the stack again (`beq a, b; nop; lbu r, K($sp); lui $at; sb r, %lo(G)`), where the plain test stores the compare's register. ido_float_guard_empty_then is the same effect on a float guard. The search had got the reload from a one-shot loop round the call before it, which costs the call its argument's register (`move $a0, $t6` became a load); with the empty arm the fence goes, and the countdown above it, `if (!((G = G - 1) & 0xFF))`, is the plain `if (--G == 0)` (one `andi`, not two). All in one child, since the steps are worse alone. Case: a 1414-instruction N64 end-of-game screen (ido-5.3 -O1 -mips1 -G 0 -non_shared), the last step of a chain after word_pointer_large_byte_offset_argument and ido_register_difference_or_zero, 2195 -> 0.",
+  "families": [
+    "ido_byte_change_guard_empty_then"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*\\(\\s*\\(\\s*(?P<g>@IDENT@)\\s*=\\s*(?P=g)\\s*-\\s*1\\s*\\)\\s*&\\s*0x[Ff][Ff]\\s*\\)\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?P<x>[^;{}]+;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -0x1\\nandi (?P<t>\\$\\w+), (?P=r), 0xFF\\nbnez (?P=t), [^\\n]+\\nsb (?P=r), %lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}if (--{g} == 0) {\n{lead}    {x}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<g>@IDENT@)\\s*!=\\s*(?P<v>@IDENT@)\\s*\\)\\s*\\{\\s*(?P=g)\\s*=\\s*(?P=v)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^beq \\$\\w+, \\$\\w+, [^\\n]+\\nnop\\nlbu (?P<r>\\$\\w+), 0x[0-9A-F]+\\(\\$sp\\)\\nlui \\$at, %hi\\({g}\\)\\nsb (?P=r), %lo\\({g}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}if ({g} == {v}) {\n{lead}} else {\n{lead}    {g} = {v};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_byte_change_guard_empty_then"
+  }
+}
