@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "masked_shift_offset_rescaled",
+  "description": "A table offset m2c drafts in the compiler's folded form, `*(s32 *)(((x >> 1) & 0x38) + T)`, written as the index the source scaled: `((((x >> 1) >> 3) & (0x38 >> 3)) << 3)`, the same value as `((x >> 4) & 7) * 8` (an 8-byte element; the other sites do 4 and 16). GCC folds the scaled index back into the same `srl; andi`, but only after CSE, so it computes `x >> 1` again where the folded spelling shares it with another `x >> 1` of the function and shifts registers all through. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: a 46-instruction N64 colour-cycle table lookup, 610 -> 0.",
+  "families": [
+    "masked_shift_offset_rescaled",
+    "masked_shift_offset_rescaled_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*>>\\s*(?P<s>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*&\\s*(?P<m>0x[0-9A-Fa-f]*8)\\s*\\)(?P<plus>\\s*\\+(?![+=]))",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, {m}$"
+        }
+      ],
+      "replace": "(((({x} >> {s}) >> 3) & ({m} >> 3)) << 3){plus}"
+    },
+    {
+      "match": "(?P<plus>(?<![+])\\+\\s*)\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*>>\\s*(?P<s>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*&\\s*(?P<m>0x[0-9A-Fa-f]*8)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, {m}$"
+        }
+      ],
+      "replace": "{plus}(((({x} >> {s}) >> 3) & ({m} >> 3)) << 3)"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*>>\\s*(?P<s>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*&\\s*(?P<m>0x[0-9A-Fa-f]*[Cc])\\s*\\)(?P<plus>\\s*\\+(?![+=]))",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, {m}$"
+        }
+      ],
+      "replace": "(((({x} >> {s}) >> 2) & ({m} >> 2)) << 2){plus}"
+    },
+    {
+      "match": "(?P<plus>(?<![+])\\+\\s*)\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*>>\\s*(?P<s>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*&\\s*(?P<m>0x[0-9A-Fa-f]*[Cc])\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, {m}$"
+        }
+      ],
+      "replace": "{plus}(((({x} >> {s}) >> 2) & ({m} >> 2)) << 2)"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*>>\\s*(?P<s>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*&\\s*(?P<m>0x[0-9A-Fa-f]*[Ff]0)\\s*\\)(?P<plus>\\s*\\+(?![+=]))",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, {m}$"
+        }
+      ],
+      "replace": "(((({x} >> {s}) >> 4) & ({m} >> 4)) << 4){plus}"
+    },
+    {
+      "match": "(?P<plus>(?<![+])\\+\\s*)\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*>>\\s*(?P<s>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*&\\s*(?P<m>0x[0-9A-Fa-f]*[Ff]0)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, {m}$"
+        }
+      ],
+      "replace": "{plus}(((({x} >> {s}) >> 4) & ({m} >> 4)) << 4)"
+    }
+  ],
+  "children": {
+    "all": "masked_shift_offset_rescaled",
+    "each": {
+      "family": "masked_shift_offset_rescaled_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
