@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "call_symbol_base_block_local",
+  "description": "A call whose argument is a record's address inside a global array, a symbol's address plus two scaled indices (m2c's `f((s * 0x2300) + ((char *)D + 0x5A0) + (i * 0x5DC), n)`, the terms in any of three orders, or a typed `f((s32)&D[s].m[i], n)`), written as the game had it: the symbol's address held in a pointer local of its own, set once in a block just before the call, `{ char *base; base = (char *)D + 0x5A0; f(base + (s * 0x2300) + (i * 0x5DC), n); }`. GCC 2.7.2's first scheduler (sched.c) raises the priority of a pseudo set exactly once (birthing_insn_p) and otherwise breaks ties by insn order; with the address folded into the sum, the `lui`/`addiu` of the base is emitted after the first index's product and the second index's `lh` is hoisted above it, taking another register. Held in a local set once, the base loads right after the first index and the argument register's constant, as the target has it. A local shared by two such calls (set twice) only gets halfway (the constant then follows the base: 1010 -> 160). KMC GCC 2.7.2 (N64, -G0 -mips3 -mgp32 -mfp32 -O2): a 148-instruction function that copies two player records into save slots and marks each range, from its typed best 1010 -> 0, and from m2c's draft (after m2c_block_move_source_first_struct_copy, callee_arity_trim and commuted_factor_sites) 1585 -> 120, which delay_slot_duplicate takes to 0. The assembly guard asks for the base symbol's `%lo` and the call.",
+  "families": [
+    "call_symbol_base_block_local",
+    "call_symbol_base_block_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "jal"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@)\\(\\s*\\((?P<a>[^()\\n]*\\*[^()\\n]*)\\)\\s*\\+\\s*\\(\\s*\\(\\s*(?P<ty>char|u8|s8)\\s*\\*\\s*\\)\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\+\\s*\\((?P<b>[^()\\n]*\\*[^()\\n]*)\\)\\s*,(?P<rest>[^;\\n]*)\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "%lo\\({sym} \\+ {k}\\)[\\s\\S]*^jal {call}$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {ty} *base;\n{lead}    base = ({ty} *){sym} + {k};\n{lead}    {call}(base + ({a:strip}) + ({b:strip}),{rest});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@)\\(\\s*\\(\\s*\\(\\s*(?P<ty>char|u8|s8)\\s*\\*\\s*\\)\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\+\\s*\\((?P<a>[^()\\n]*\\*[^()\\n]*)\\)\\s*\\+\\s*\\((?P<b>[^()\\n]*\\*[^()\\n]*)\\)\\s*,(?P<rest>[^;\\n]*)\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "%lo\\({sym} \\+ {k}\\)[\\s\\S]*^jal {call}$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {ty} *base;\n{lead}    base = ({ty} *){sym} + {k};\n{lead}    {call}(base + ({a:strip}) + ({b:strip}),{rest});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@)\\(\\s*\\((?P<a>[^()\\n]*\\*[^()\\n]*)\\)\\s*\\+\\s*\\((?P<b>[^()\\n]*\\*[^()\\n]*)\\)\\s*\\+\\s*\\(\\s*\\(\\s*(?P<ty>char|u8|s8)\\s*\\*\\s*\\)\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*,(?P<rest>[^;\\n]*)\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "%lo\\({sym} \\+ {k}\\)[\\s\\S]*^jal {call}$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {ty} *base;\n{lead}    base = ({ty} *){sym} + {k};\n{lead}    {call}(base + ({a:strip}) + ({b:strip}),{rest});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@)\\(\\s*\\(\\s*(?P<cast>s32|u32|int|void\\s*\\*)\\s*\\)\\s*&\\s*(?P<sym>@IDENT@)\\s*\\[\\s*(?P<e1>@IDENT@\\s*\\[[^\\[\\]\\n]+\\]|[^\\[\\]\\n]+?)\\s*\\]\\s*\\.\\s*(?P<m>@IDENT@)\\s*\\[\\s*(?P<e2>@IDENT@\\s*\\[[^\\[\\]\\n]+\\]|[^\\[\\]\\n]+?)\\s*\\]\\s*,(?P<rest>[^;\\n]*)\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "%lo\\({sym}[ )][\\s\\S]*^jal {call}$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    char *base;\n{lead}    base = (char *){sym}[0].{m};\n{lead}    {call}(({cast})(base + {e1:strip} * sizeof({sym}[0]) + {e2:strip} * sizeof({sym}[0].{m}[0])),{rest});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "call_symbol_base_block_local",
+    "each": {
+      "family": "call_symbol_base_block_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
