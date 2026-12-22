@@ -1,0 +1,36 @@
+{
+ "schema": 1,
+ "id": "for_header_cursor_own_counter",
+ "description": "A `for` whose header steps a cursor at a global's address beside a loop variable that does not start at zero, `for (i = 4, p = &G; i < N; i += 4, p++) { *p = v; }`, written with a counter of the cursor's own from which the cursor is set at the body's head: `for (i = 4, p_i = 0; i < N; i += 4, p_i++) { p = &(&G)[p_i]; *p = v; }`. The source subscripted an array; loop.c strength-reduces the subscript into the target's cursor, whose start it emits after the loop's hoisted constants (`li $a3, 0x800; li $t0, -2; lui $a2; addiu $a2`), where a cursor set in the header is set before them. Every such loop at once, one `s32` counter declared after the cursor. N64 table initialiser of two such loops (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 370 -> 0 as one child. Under -O2 without -g the same child is not exact.",
+ "families": [
+  "for_header_cursor_own_counter"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 96,
+ "sites": [
+  {
+   "match": "^(?P<ind>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<start>[^;,(){}]+?)[ \\t]*,[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<g>@IDENT@)[ \\t]*;(?P<cond>[^;{}]+);[ \\t]*(?P=i)[ \\t]*\\+=[ \\t]*(?P<step>[^;,(){}]+?)[ \\t]*,[ \\t]*(?P=p)[ \\t]*\\+\\+[ \\t]*\\)[ \\t]*\\{",
+   "where": [
+    {
+     "group_differs": {
+      "group": "p",
+      "from": [
+       "i",
+       "g"
+      ]
+     }
+    }
+   ],
+   "replace": "{ind}for ({i} = {start}, {p}_i = 0;{cond}; {i} += {step}, {p}_i++) {\n{ind}    {p} = &(&{g})[{p}_i];"
+  },
+  {
+   "match": "^(?P<ind>[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;(?=[\\s\\S]*?,[ \\t]*(?P=p)[ \\t]*=[ \\t]*&[ \\t]*@IDENT@[ \\t]*;)",
+   "replace": "{ind}{type} *{p};\n{ind}s32 {p}_i;"
+  }
+ ],
+ "children": {
+  "all": "for_header_cursor_own_counter"
+ }
+}
