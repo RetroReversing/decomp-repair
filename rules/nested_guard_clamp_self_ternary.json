@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "nested_guard_clamp_self_ternary",
+  "description": "m2c's two-sided clamp into a result local (`r = LO; if (!(v < LO)) { r = v; if (v > HI) { r = HI; } }`, or the mirror with `>` first) written as the clamp the game assigned back into the clamped value, then copied: `v = (v < LO) ? LO : (v > HI) ? HI : v; r = v;`. Only when `v` is not read after the block, so the program is unchanged (NaN included: both forms keep `v`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2`) m2c's form gives `bc1tl`/`bc1tl` with the result moved in the likely slots; the self-assigned conditional expression gives the target's `bc1t`, `bc1f` with `mov.s $fv0, $ft0` in its slot and the bound copied after. A result local of its own (`r = (v < LO) ? ...`) stays at the m2c score: the value must pass through `v`. Measured on an N64 racing game's path-follow function (170 instructions): 580 -> 20 on a typed rewrite, 1901 -> 1416 on m2c's draft; the app's local repairs then took 20 -> 0.",
+  "families": [
+    "nested_guard_clamp_self_ternary",
+    "nested_guard_clamp_self_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<res>@IDENT@)\\s*=\\s*(?P<b1>-?(?:\\d+\\.\\d*|\\.\\d+|\\d+)(?:[eE][+-]?\\d+)?[fF]?|@IDENT@)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*!\\s*\\(\\s*(?P<v>@IDENT@)\\s*<\\s*(?P=b1)\\s*\\)\\s*\\)\\s*\\{\\s*(?P=res)\\s*=\\s*(?P=v)\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*>\\s*(?P<b2>-?(?:\\d+\\.\\d*|\\.\\d+|\\d+)(?:[eE][+-]?\\d+)?[fF]?|@IDENT@)\\s*\\)\\s*\\{\\s*(?P=res)\\s*=\\s*(?P=b2)\\s*;\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "res",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = ({v} < {b1:strip}) ? {b1:strip} : ({v} > {b2:strip}) ? {b2:strip} : {v};\n{lead}{res} = {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<res>@IDENT@)\\s*=\\s*(?P<b1>-?(?:\\d+\\.\\d*|\\.\\d+|\\d+)(?:[eE][+-]?\\d+)?[fF]?|@IDENT@)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*!\\s*\\(\\s*(?P<v>@IDENT@)\\s*>\\s*(?P=b1)\\s*\\)\\s*\\)\\s*\\{\\s*(?P=res)\\s*=\\s*(?P=v)\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<b2>-?(?:\\d+\\.\\d*|\\.\\d+|\\d+)(?:[eE][+-]?\\d+)?[fF]?|@IDENT@)\\s*\\)\\s*\\{\\s*(?P=res)\\s*=\\s*(?P=b2)\\s*;\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "res",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = ({v} > {b1:strip}) ? {b1:strip} : ({v} < {b2:strip}) ? {b2:strip} : {v};\n{lead}{res} = {v};"
+    }
+  ],
+  "children": {
+    "all": "nested_guard_clamp_self_ternary",
+    "each": {
+      "family": "nested_guard_clamp_self_ternary_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
