@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "negated_less_than_flip",
+  "description": "m2c's negated comparison, `((s32) x < K) == 0`, written as the comparison it negates, `(s32) x >= K`. IDO makes a value of a comparison that is itself compared (`slti $t6, $v0, 0x80; bnez $t6`), one expression temporary more than the target's branch on it (`slti $at, $v0, 0x80; bnez $at`), so every later temporary moves too. Taken only for integers (an `(s32)`/`(u32)` cast on the left, or names declared integer), where the two tests are the same. The mirror of `redundant_compare_zero_drop`, which drops `(a < b) != 0`. Case: the last step from m2c's own draft of a 53-instruction N64 controller-pak function (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 10 -> 0.",
+  "families": [
+    "negated_less_than_flip",
+    "negated_less_than_flip_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "slti",
+        "sltu",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*\\(\\s*(?P<c>\\(\\s*[su]32\\s*\\))\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+(?:\\[\\w+\\])?)?|M2C_FIELD\\s*\\([^()=;{}]*\\)|\\(\\s*\\*\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*\\w+\\s*\\+\\s*\\w+\\s*\\)\\s*\\)|\\(\\s*\\(\\s*\\*\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*\\w+\\s*\\+\\s*\\w+\\s*\\)\\s*\\)\\s*\\))\\s*<\\s*(?P<k>0[xX][0-9a-fA-F]+|\\d+|@IDENT@)\\s*\\)\\s*==\\s*0\\s*\\)",
+      "replace": "({c} {v} >= {k})"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<c>\\(\\s*[su]32\\s*\\))\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+(?:\\[\\w+\\])?)?|M2C_FIELD\\s*\\([^()=;{}]*\\)|\\(\\s*\\*\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*\\w+\\s*\\+\\s*\\w+\\s*\\)\\s*\\)|\\(\\s*\\(\\s*\\*\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*\\w+\\s*\\+\\s*\\w+\\s*\\)\\s*\\)\\s*\\))\\s*<\\s*(?P<k>\\(\\s*[su]32\\s*\\)\\s*(?:[\\w.*\\[\\]]+(?:->\\w+(?:\\[\\w+\\])?)?|M2C_FIELD\\s*\\([^()=;{}]*\\)))\\s*\\)\\s*==\\s*0\\s*\\)",
+      "replace": "({c} {v} >= {k})"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<v>@IDENT@)\\s*<\\s*(?P<k>0[xX][0-9a-fA-F]+|\\d+)\\s*\\)\\s*==\\s*0\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({v} >= {k})"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<v>@IDENT@)\\s*<\\s*(?P<k>@IDENT@)\\s*\\)\\s*==\\s*0\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({v} >= {k})"
+    }
+  ],
+  "children": {
+    "all": "negated_less_than_flip",
+    "each": {
+      "family": "negated_less_than_flip_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
