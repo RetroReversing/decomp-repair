@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "limit_test_accumulator_fold",
+  "description": "m2c's capacity test with the last terms of a running size inline, `if ((used + (size + 2 + len)) < 0x6A4)`, written as the game's step of the accumulator before the test: `size += 2 + len; if (used + size < 0x6A4)`. Under KMC GCC 2.7.2 -O2 the inline sum is reassociated with the constant on the other term (`addiu $v0, $s1, 2; addu $v0, $s0, $v0`); the compound assignment keeps the accumulator's own order and register (`addiu $v0, $s0, 0x2; addu $s0, $v0, $s1`). A new temporary for the sum (temporary_hoist) and `size = size + 2 + len;` both stay off by the same two registers. Case: an N64 text-command queue writer (323 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), the last rows of the function: 15 -> 0, exact judge.",
+  "families": [
+    "limit_test_accumulator_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(?\\s*(?P<base>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<acc>@IDENT@)\\s*\\+\\s*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\+\\s*(?P<len>@IDENT@)\\s*\\)\\s*\\)?\\s*(?P<op><=|<|>=|>)\\s*(?P<rhs>[^;{}()]+?)\\s*\\)\\s*\\{",
+      "where": [
+        {
+          "declared_type": {
+            "group": "acc",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "acc",
+            "from": [
+              "base",
+              "len"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{acc} += {k} + {len};\n{lead}if ({base} + {acc} {op} {rhs:strip}) {"
+    }
+  ],
+  "children": {
+    "all": "limit_test_accumulator_fold"
+  }
+}
