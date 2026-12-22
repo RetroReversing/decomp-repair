@@ -22,9 +22,32 @@ pub const MAX_BODY: usize = 400_000;
 pub const INT64: &str = r"(?:s64|u64|(?:(?:unsigned|signed)\s+)?long\s+long(?:\s+int)?)";
 pub const INTEGER: &str = r"(?:s8|u8|s16|u16|s32|u32|int|short|char|unsigned\s+(?:int|short|char)|signed\s+(?:int|short|char))";
 
-/// `_expand`.
+/// The deepest nesting `@PARENS@` and `@BLOCK@` follow.
+const BALANCE_DEPTH: usize = 10;
+
+/// A balanced `open ... close` group, as a pattern that cannot backtrack over itself: every repetition starts at an
+/// `open`, which the plain run before it cannot hold. `barred` are the characters it never holds.
+fn balanced(open: &str, close: &str, barred: &str) -> String {
+    let plain = format!("[^{open}{close}{barred}]*");
+    let mut group = format!("{open}{plain}{close}");
+    for _ in 1..BALANCE_DEPTH {
+        group = format!("{open}{plain}(?:{group}{plain})*{close}");
+    }
+    group
+}
+
+/// `_expand`. Added since: `@PARENS@`, one balanced parenthesised group without `;{}`, and `@BODY@`, what stands
+/// between the braces of a block, with its own blocks (`\{(?P<body>@BODY@)\}`).
 pub fn expand(pattern: &str) -> String {
-    pattern.replace("@IDENT@", IDENT).replace("@INTEGER@", INTEGER)
+    let mut out = pattern.replace("@IDENT@", IDENT).replace("@INTEGER@", INTEGER);
+    if out.contains("@PARENS@") {
+        out = out.replace("@PARENS@", &balanced(r"\(", r"\)", ";{}"));
+    }
+    if out.contains("@BODY@") {
+        let block = balanced(r"\{", r"\}", "");
+        out = out.replace("@BODY@", &format!(r"[^{{}}]*(?:{block}[^{{}}]*)*"));
+    }
+    out
 }
 
 /// `_fail_on_repeated_group`.

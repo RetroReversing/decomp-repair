@@ -777,3 +777,13 @@ fn a_row_table_that_cannot_work_is_refused_with_a_sentence() {
     let site = r#"[{"match": "(?P<t>\\w+)", "replace": "{t}", "row_table": {"table": "t", "row": "k"}}]"#;
     refused(&rule_with(|m| set(m, "sites", site)), "\"row_table\" is {");
 }
+
+#[test]
+fn balanced_tokens_take_nested_groups_and_nothing_unbalanced() {
+    let text = r#"{"schema": 1, "id": "nest", "families": ["nest"], "sites": [
+      {"match": "=\\s*(?P<e>@PARENS@)\\s*\\*\\s*(?P<t>@IDENT@)\\s*;", "replace": "= {t} * {e};"},
+      {"match": "if \\(c\\) \\{(?P<body>@BODY@)\\}", "replace": "if (!c) return;{body}"}], "children": {"all": "nest"}}"#;
+    let rule = rf::compile_rule(&json::parse(text).unwrap(), "nest.json").unwrap();
+    let got = rule.apply("void f(void) {\n    v = (((a) + b) * (c)) * t;\n    w = (a) + (b) * t;\n    if (c) { for (;;) { if (d) { e(); } } }\n}\n", "f", "", "");
+    assert_eq!(got[0].1, "void f(void) {\n    v = t * (((a) + b) * (c));\n    w = (a) + (b) * t;\n    if (!c) return; for (;;) { if (d) { e(); } } \n}\n");
+}
