@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "pair_update_factor_into_uses",
+  "description": "A scaled difference applied to a pair of places, `d = (a - b) * k; a += d; b -= d;`, written with the factor at each update: `d = a - b; a += d * k; b -= d * k;` (the same products, so the same values; offered only when the next mention of `d` assigns it, or there is none). KMC GCC 2.7.2 -O2 keeps the unscaled difference in one float register and multiplies it into a second for both updates (`sub.s $f12, ..; mul.s $f2, $f12, $f16; add.s ..; sub.s ..`), where the scaled local is the product's own pseudo and the registers after it rotate. Case: a 307-instruction N64 corner smoothing pass (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), two pairs in one loop: 905 -> 615 on a typed rewrite; from the library's own chain at 195 the edit alone is 220, and the chain then reaches 10 by float_local_merge, set_once_local_reuse, float_arm_merge and local_web_split, where without it the chain stalls at 115.",
+  "families": [
+    "pair_update_factor_into_uses",
+    "pair_update_factor_into_uses_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<d>@IDENT@)[ \\t]*=[ \\t]*\\((?P<diff>[^;{}]+?)\\)[ \\t]*\\*[ \\t]*(?P<k>[A-Za-z0-9_.][\\w.\\[\\]]*)[ \\t]*;[ \\t]*\\n(?P<l2>[ \\t]*)(?P<a>[^;{}\\n=]+?)[ \\t]*(?P<o1>[-+])=[ \\t]*(?P=d)[ \\t]*;[ \\t]*\\n(?P<l3>[ \\t]*)(?P<b>[^;{}\\n=]+?)[ \\t]*(?P<o2>[-+])=[ \\t]*(?P=d)[ \\t]*;(?=(?:(?!(?<![.>])\\b(?P=d)\\b)[\\s\\S])*(?<![.>])\\b(?P=d)[ \\t]*=(?!=)|(?![\\s\\S]*(?<![.>])\\b(?P=d)\\b))",
+      "replace": "{l1}{d} = {diff:strip};\n{l2}{a} {o1}= {d} * {k};\n{l3}{b} {o2}= {d} * {k};"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?P<k>[A-Za-z0-9_.][\\w.\\[\\]]*)[ \\t]*\\*[ \\t]*\\((?P<diff>[^;{}]+?)\\)[ \\t]*;[ \\t]*\\n(?P<l2>[ \\t]*)(?P<a>[^;{}\\n=]+?)[ \\t]*(?P<o1>[-+])=[ \\t]*(?P=d)[ \\t]*;[ \\t]*\\n(?P<l3>[ \\t]*)(?P<b>[^;{}\\n=]+?)[ \\t]*(?P<o2>[-+])=[ \\t]*(?P=d)[ \\t]*;(?=(?:(?!(?<![.>])\\b(?P=d)\\b)[\\s\\S])*(?<![.>])\\b(?P=d)[ \\t]*=(?!=)|(?![\\s\\S]*(?<![.>])\\b(?P=d)\\b))",
+      "replace": "{l1}{d} = {diff:strip};\n{l2}{a} {o1}= {d} * {k};\n{l3}{b} {o2}= {d} * {k};"
+    }
+  ],
+  "children": {
+    "all": "pair_update_factor_into_uses",
+    "each": {
+      "family": "pair_update_factor_into_uses_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
