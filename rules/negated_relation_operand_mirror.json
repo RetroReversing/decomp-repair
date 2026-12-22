@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "negated_relation_operand_mirror",
+  "description": "A negated comparison of two variables, `!(a <= b)`, written with its operands the other way round, `!(b >= a)`. IDO -O1 loads a comparison's operands in written order and emits the floating-point test as written (it cannot invert one through a `!`, NaN), so the order picks which of two frame loads comes first and which register each takes; `relational_operand_mirror` mirrors a test only when it is the whole `if` condition, and never reaches one under `!(...)`. Case: an N64 sprite tile-drawing function (ido-7.1 -g3 -O1 -mips1, 627 instructions) with two `if (!(clip1 <= lo) && !(hi <= clip0))` guards whose target loads `lo` first (`c.le.s clip1, lo` after `lwc1 lo; lwc1 clip1`): relational_operand_mirror took the C from 440 to 64 and stopped; this rule's two mirrors take 64 -> 0. Only bare identifiers on both sides.",
+  "families": [
+    "negated_relation_operand_mirror",
+    "negated_relation_operand_mirror_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "!\\(\\s*(?P<a>@IDENT@)\\s*<=(?![=])\\s*(?P<b>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "!({b} >= {a})"
+    },
+    {
+      "match": "!\\(\\s*(?P<a>@IDENT@)\\s*>=(?![=])\\s*(?P<b>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "!({b} <= {a})"
+    },
+    {
+      "match": "!\\(\\s*(?P<a>@IDENT@)\\s*<(?![<=])\\s*(?P<b>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "!({b} > {a})"
+    },
+    {
+      "match": "!\\(\\s*(?P<a>@IDENT@)\\s*>(?![>=])\\s*(?P<b>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "!({b} < {a})"
+    }
+  ],
+  "children": {
+    "all": "negated_relation_operand_mirror",
+    "each": {
+      "family": "negated_relation_operand_mirror_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
