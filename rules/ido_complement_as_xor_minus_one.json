@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_complement_as_xor_minus_one",
+  "description": "A complement `~x` written as `x ^ -1`, where the target builds -1 in a register and XORs with it (`addiu $at, $zero, -1; xor $t9, $t7, $at`) instead of IDO's `nor $t9, $t7, $zero` for `~x`. Same value; the source spelled the mask as an XOR with -1. IDO 7.1 -g3 -O1 -mips1, an N64 display-list state builder: `bits = ~A & B;` and `bits = ~B & A;` gave nor (700), `(A ^ -1) & B` and `(B ^ -1) & A` matched (0). Every complement at once, and one child per complement.",
+  "families": [
+    "ido_complement_as_xor_minus_one",
+    "ido_complement_as_xor_minus_one_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "xor"
+          ],
+          "argc": 3
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "~\\s*(?P<operand>@IDENT@|\\([^()]*\\))",
+      "where": [
+        {
+          "asm_matches": "addiu\\s+\\$at,\\s*\\$zero,\\s*-(?:1|0x1)\\s*\\n\\s*xor\\s+\\$\\w+,\\s*\\$\\w+,\\s*\\$at\\b"
+        }
+      ],
+      "replace": "({operand} ^ -1)"
+    }
+  ],
+  "children": {
+    "all": "ido_complement_as_xor_minus_one",
+    "each": {
+      "family": "ido_complement_as_xor_minus_one_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
