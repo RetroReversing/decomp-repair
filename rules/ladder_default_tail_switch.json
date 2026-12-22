@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "ladder_default_tail_switch",
+  "description": "m2c's two-case compare ladder whose default jumps to the function's last statement, `if (v == A) { a goto J; } else { if (v != B) { goto T; } b goto J; } } J: ... T: tail; }`, written as the `switch (v) { case A: a break; case B: b break; default: tail; return; }` it came from, with both labels gone. GCC 2.7.2 lays a small switch out as `beqz v; beq v, B; j default` with the cases in source order, and jump2 cross-jumps the default's `tail; return;` into the identical statement before the epilogue, so m2c sees a goto into a later block. The if/else spellings of the ladder put the A arm on the fall-through (`bnez`). Case: a KMC GCC 2.7.2 (-G0 -mips3 -O2) N64 two-entry menu handler, 125 instructions, 660 -> 0 by this step alone.",
+  "families": [
+    "ladder_default_tail_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*==\\s*(?P<a>-?(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*\\{(?P<ab>(?:(?!\\b(?:break|continue|return|goto)\\b)[^{}])*?)goto\\s+(?P<j>@IDENT@)\\s*;\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>-?(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*\\{\\s*goto\\s+(?P<t>@IDENT@)\\s*;\\s*\\}(?P<bb>(?:(?!\\b(?:break|continue|return|goto)\\b)[^{}])*?)goto\\s+(?P=j)\\s*;\\s*\\}\\s*\\}[ \\t]*\\n(?P=j):[ \\t]*\\n(?P<mid>(?:(?!\\bgoto\\b)[\\s\\S])*?)^(?P=t):[ \\t]*\\n(?P<tl>[ \\t]*)(?P<tail>[^;{}\\n]+;)(?P<close>[\\s}]*)\\Z",
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{lead}    {ab:strip}\n{lead}    break;\n{lead}case {b}:\n{lead}    {bb:strip}\n{lead}    break;\n{lead}default:\n{lead}    {tail}\n{lead}    return;\n{lead}}\n}\n{mid}{tl}{tail}{close}"
+    }
+  ],
+  "children": {
+    "all": "ladder_default_tail_switch"
+  }
+}
