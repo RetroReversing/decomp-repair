@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "float_load_first_sums_scale_step",
+  "description": "Float sums of a product and a memory read that m2c writes product first (`v = (d * t) + p->base;`, also under a negation `v = -((d * t) + p->base);`), written read first as the source had them (`v = p->base + (d * t);`, the lerp spelling `from + (to - from) * t`), together with a scaled result kept for a later loop (`e = (poly) * g;`) written as an assignment and a compound step (`e = (poly); e *= g;`). KMC GCC 2.7.2's local-alloc ties a sum's result to its first operand that dies there, so the read-first order puts each read in its result's quantity (the target's `add.s $fD, $fRead, $fProd`); and `e *= g` keeps the scaled local global (set twice), so the product chain before it leaves local-alloc's block with fewer references and is coloured after the reads' quantities instead of before them. Each alone is worse (the three sums alone 45 -> 95, the step alone 45 -> 45); together they matched a 230-instruction spline sampler in an N64 racing game (45 -> 0).",
+  "families": [
+    "float_load_first_sums_scale_step",
+    "float_load_first_sums_scale_step_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 657,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\((?P<prod>(?:\\(.+\\)\\s*\\*\\s*[^;\\n]+|[^;\\n()]+\\s*\\*\\s*\\(.+\\)))\\)\\s*\\+\\s*(?P<load>(?:\\(\\*\\(\\(f(?:32|64) \\*\\) \\(\\(\\(u8 \\*\\) @IDENT@\\) \\+ 0x[0-9A-Fa-f]+\\)\\)\\)|\\*\\(\\((?:f32|f64|float|double) \\*\\)\\s*\\(\\(\\((?:u8|s8|char) \\*\\)\\s*@IDENT@\\)\\s*\\+\\s*0x[0-9A-Fa-f]+\\)\\)|@IDENT@\\s*->\\s*@IDENT@|@IDENT@\\s*\\[[^\\[\\];{}\\n=]*\\]))\\s*;[ \\t]*$",
+      "replace": "{lead}{v} = {load:strip} + ({prod:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*-\\s*\\(\\s*\\((?P<prod>(?:\\(.+\\)\\s*\\*\\s*[^;\\n]+|[^;\\n()]+\\s*\\*\\s*\\(.+\\)))\\)\\s*\\+\\s*(?P<load>(?:\\(\\*\\(\\(f(?:32|64) \\*\\) \\(\\(\\(u8 \\*\\) @IDENT@\\) \\+ 0x[0-9A-Fa-f]+\\)\\)\\)|\\*\\(\\((?:f32|f64|float|double) \\*\\)\\s*\\(\\(\\((?:u8|s8|char) \\*\\)\\s*@IDENT@\\)\\s*\\+\\s*0x[0-9A-Fa-f]+\\)\\)|@IDENT@\\s*->\\s*@IDENT@|@IDENT@\\s*\\[[^\\[\\];{}\\n=]*\\]))\\s*\\)\\s*;[ \\t]*$",
+      "replace": "{lead}{v} = -({load:strip} + ({prod:strip}));"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<poly>\\(\\s*\\(.+\\)\\s*[-+]\\s*\\(.+\\)\\s*\\))\\s*\\*\\s*(?P<g>@IDENT@)\\s*;[ \\t]*$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": ["v"]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {poly:strip};\n{lead}{v} *= {g};"
+    }
+  ],
+  "children": {
+    "all": "float_load_first_sums_scale_step",
+    "each": {
+      "family": "float_load_first_sums_scale_step_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
