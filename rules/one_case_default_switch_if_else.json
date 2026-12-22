@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "one_case_default_switch_if_else",
+  "description": "A `switch (e) { case K: { A } break; default: { B } break; }` with one case, a default and braced arms (a search's respelling of m2c's two-armed `if`), written back as `if ((e) == K) { A } else { B }`. IDO -O2 lays the two forms out alike but numbers registers differently. one_case_switch_if takes one case without a default and a body without braces; this one takes the braced arms, whose own `if`s stay as they are. Case: an N64 cartridge-handle read, 87 instructions (ido-5.3 -O2 -mips2), after ido_epi_sync_domain_guard: 2125 -> 0.",
+  "families": [
+    "one_case_default_switch_if_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)switch[ \\t]*\\((?P<e>[^{};\\n]+)\\)\\s*\\{\\s*case[ \\t]+(?P<k>[^:\\n{};]+):\\s*\\{(?P<a>(?:(?!\\bcase\\b|\\bswitch\\b|\\bdefault\\b|\\bbreak\\b)[\\s\\S])*?)\\}\\s*break;\\s*default:\\s*\\{(?P<b>(?:(?!\\bcase\\b|\\bswitch\\b|\\bdefault\\b|\\bbreak\\b)[\\s\\S])*?)\\}\\s*break;\\s*\\}",
+      "replace": "{l}if (({e:strip}) == {k:strip}) {{a}} else {{b}}"
+    }
+  ],
+  "children": {
+    "all": "one_case_default_switch_if_else"
+  }
+}

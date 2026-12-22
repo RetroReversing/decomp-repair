@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "ido_epi_sync_domain_guard",
+  "description": "The SDK's EPI_SYNC macro read back from m2c's draft (raw cartridge read, write and DMA through a handle): wait for the PI, and when the domain's current handle has another type, write each bus timing that differs to its register. In one child: the poll `while (1) { if (*(s32 *)0xA4600010 & 3) { } else { break; } }` (or m2c's `goto` form) becomes a loop on a kept volatile read; the domain byte gets a local that the table is indexed with and the arms test; the handle pointer m2c assigned inside the comparison, `*(s32 *)((s8 *)(p = T[i]) + 4)`, is assigned inside the `if` and the type read as the byte the target loads; each `t = h->x; if (t != p->x) { D_A46000NN = t; }` tests and stores the field itself through the volatile literal address, all with the same casts; the address temporary goes into the volatile access, `*(volatile u32 *) (h->base | a | 0xA0000000)`. The guards want each register's `lui` in a register other than $at, which is IDO's store to a literal address (an extern goes through $at). The steps are worse or barely better alone: a leftover address temporary, or `(s32)` on some of the stores only, keeps 2880 of the score. Two N64 SDK functions, ido-5.3 -O2 -mips2: a raw write, 86 instructions, 5180 -> 0; a raw read, 87 instructions, 4570 -> 2125, then 0 with one_case_default_switch_if_else.",
+  "families": [
+    "ido_epi_sync_domain_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*register (?:char|[su]8|void) \\*(?P<v>@IDENT@);[ \\t]*\\n(?=[\\s\\S]*?\\n[ \\t]*(?P=v) = [^;{}=]*&D_A0000000\\);)",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)void \\*(?P<p>@IDENT@);(?=[\\s\\S]*?0xA4600010 & 3\\)[^@]*?\\((?P=p) = @IDENT@\\[)",
+      "replace": "{l}void *{p};\n{l}u32 epi_stat;\n{l}u32 epi_domain;"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?:while \\(1\\)\\s*\\{|@IDENT@:)\\s*if \\(\\*\\((?:volatile )?[su]32 \\*\\)[ ]?(?P<st>0xA4600010) & 3\\)\\s*\\{\\s*(?:\\}\\s*else\\s*\\{\\s*break;\\s*\\}|goto @IDENT@;)\\s*\\}\\s*(?:(?P<i>@IDENT@) = [^;{}]+;\\s*)?if \\((?P<a>[^;{}=!]+) != \\(\\*\\([su](?:8|32) \\*\\)\\(\\(s8 \\*\\)\\((?P<p>@IDENT@) = (?P<t>@IDENT@)\\[(?P<x>[^;{}\\[\\]]+)\\]\\) \\+ (?P<o>\\d)\\)\\)\\)\\s*\\{\\s*(?P<k>if|switch) \\((?:\\(*\\*\\(u8 \\*\\)\\([^;{}=!]+?\\)|(?P=i))(?P<z>\\)| == 0\\))(?=\\s*\\{)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({t}\\)\\((?P=r)\\)\\nlbu \\$\\w+, 0x{o}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{l}while ((epi_stat = *(volatile u32 *) {st}) & 3) { }\n{l}epi_domain = {x};\n{l}if ({a} != (*(u8 *)((s8 *){t}[epi_domain] + {o})))\n{l}{\n{l}  {p} = {t}[epi_domain];\n{l}  {k} (epi_domain{z}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = \\(+\\w+ ?\\*\\) ?(?P<a>@IDENT@)\\)->unk_0(?P<o>[1-9])\\)?;\\s*if \\([^;{}=!]+ != \\(+\\w+ ?\\*\\) ?(?P<b>@IDENT@)\\)->unk_0(?P=o)\\)*\\s*\\{\\s*(?:do \\{ )?D_(?P<g>A46[0-9A-F]{5}) = (?:\\(s32\\) )?(?P=v);(?: \\} while \\(0\\);)?\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^lbu \\$\\w+, 0x{o}\\(\\$\\w+\\)$"
+        },
+        {
+          "asm_matches": "^lui (?!\\$at,)\\$\\w+, %hi\\(D_{g}\\)$"
+        }
+      ],
+      "replace": "{l}if ((*(u8 *)((s8 *){a} + {o})) != (*(u8 *)((s8 *){b} + {o})))\n{l}{\n{l}  *(volatile u32 *) 0x{g} = (*(u8 *)((s8 *){a} + {o}));\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<e>[^;{}=]+);\\s*if \\((?P<c>[^;{}=!]+) != (?P<q>[^;{}=!]+)\\)\\s*\\{\\s*(?:do \\{ )?D_(?P<g>A46[0-9A-F]{5}) = (?:\\(s32\\) )?(?P=v);(?: \\} while \\(0\\);)?\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^lui (?!\\$at,)\\$\\w+, %hi\\(D_{g}\\)$"
+        }
+      ],
+      "replace": "{l}if ({e} != {q})\n{l}{\n{l}  *(volatile u32 *) 0x{g} = {e};\n{l}}"
+    },
+    {
+      "match": "(?<![\\w.>&])D_(?P<g>A46[0-9A-F]{5}) = (?:\\(s32\\) )?(?P<e>\\([^;{}=]+);",
+      "where": [
+        {
+          "asm_matches": "^lui (?!\\$at,)\\$\\w+, %hi\\(D_{g}\\)$"
+        }
+      ],
+      "replace": "*(volatile u32 *) 0x{g} = {e};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = \\([^();{}]+\\)\\((?P<e>[^;{}=&]+) \\| \\([su]32\\) ?&D_A0000000\\);\\s*(?:\\*\\([su]32 \\*\\)\\(?(?P=v)\\)? = (?P<d>@IDENT@);)",
+      "replace": "{l}*(volatile u32 *) ({e} | 0xA0000000) = {d};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = \\([^();{}]+\\)\\((?P<e>[^;{}=&]+) \\| \\([su]32\\) ?&D_A0000000\\);\\s*(?P<d>\\*@IDENT@) = \\*\\([su]32 \\*\\)\\(?(?P=v)\\)?;",
+      "replace": "{l}{d} = *(volatile u32 *) ({e} | 0xA0000000);"
+    }
+  ],
+  "children": {
+    "all": "ido_epi_sync_domain_guard"
+  }
+}
