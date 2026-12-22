@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "compared_sum_local_before_switch",
+  "description": "A float sum of m2c temporaries that m2c folded into the comparison after a value-selecting `switch` (`switch (k) { case ..: lim = 500.0f; break; ... } r = 1; if (!(((a * a) + (b * b) + (c * c)) < lim))`), set in a local of its own before the `switch`, as the source computed it. GCC 2.7.2 emits statements in source order and the target multiplies and adds before the case tree (the last `add.s` in the first compare's delay slot), while the folded form puts the sum after the tree's join. Only m2c's single-assignment `temp_f` names may form the sum and the switch body may not mention one, so the move keeps the program's meaning. Case: a 119-instruction N64 range test (KMC GCC 2.7.2 -O2 -G0 -mips3) from m2c's switch draft: 5020 -> 2420 alone, and with stack_run_array's frame vector 0.",
+  "families": [
+    "compared_sum_local_before_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<dind>[ \\t]*)(?P<ty>f32|f64)[ \\t]+(?P<a1>temp_f@IDENT@)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\bcompared_sum\\b)(?P<m1>[\\s\\S]*?)^(?P<ind>[ \\t]+)(?P<sw>switch[ \\t]*\\([^;{}\\n]*\\)[ \\t]*\\{(?:(?!temp_f)[^{}])*\\}[ \\t]*\\n)(?P<mid>(?P=ind)@IDENT@ = -?\\d+;[ \\t]*\\n|)(?P<pre>(?P=ind)if \\((?:!\\()?)(?P<e>\\((?=\\(*(?P=a1)\\b)(?:[()\\s*+\\-]|\\btemp_f|(?<=\\w)\\w)+?\\))(?=\\s(?:<=?|>=?)\\s)",
+      "replace": "{dind}{ty} {a1};\n{dind}{ty} compared_sum;\n{m1}{ind}compared_sum = {e};\n{ind}{sw}{mid}{pre}compared_sum"
+    }
+  ],
+  "children": {
+    "all": "compared_sum_local_before_switch"
+  }
+}
