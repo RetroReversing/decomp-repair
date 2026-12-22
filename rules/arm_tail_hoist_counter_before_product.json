@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "arm_tail_hoist_counter_before_product",
+  "description": "A state machine's counter and fade arms, written back as one child: the statement ending both arms of an `if`/`else` (an lvalue of any spelling, a macro or a cast included) is written once after the `if`, and `x = x * k; n = n + 1; if (n ...` puts the counter step before the product, so the test reloads the counter after the float store. Each edit alone is worse; together they were exact (KMC GCC 2.7.2 -O2 -g, a 226-instruction N64 effect state machine, 140 -> 200 / 220 alone -> 0). common_arm_tail_hoist skips an `if` that follows a `case` label and arm_identical_tail_sink takes only a plain name on the left.",
+  "families": [
+    "arm_tail_hoist_counter_before_product"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<a>(?:(?!^(?P=il)\\})[\\s\\S])*?)^(?P<ai>[ \\t]+)(?P<s>(?!(?:return|goto|break|continue)\\b)[^;{}\\n=]+=(?!=)[^;{}\\n]+;)[ \\t]*\\n(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b>(?:(?!^(?P=il)\\})[\\s\\S])*?)^[ \\t]+(?P=s)[ \\t]*\\n(?P=il)\\}(?![ \\t]*else\\b)",
+      "replace": "{il}if ({c}) {\n{a}{il}} else {\n{b}{il}}\n{il}{s}"
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<f>(?P<x>[^;{}\\n=]+?)[ \\t]*=[ \\t]*(?P=x)[ \\t]*\\*[ \\t]*[^;{}\\n]+;)[ \\t]*\\n[ \\t]*(?P<i>(?P<y>[^;{}\\n=]+?)[ \\t]*=[ \\t]*(?P=y)[ \\t]*\\+[ \\t]*1;)[ \\t]*\\n(?P<t>[ \\t]*if[ \\t]*\\([ \\t]*(?P=y)[ \\t]*[<>=!])",
+      "replace": "{il}{i}\n{il}{f}\n{t}"
+    }
+  ],
+  "children": {
+    "all": "arm_tail_hoist_counter_before_product"
+  }
+}
