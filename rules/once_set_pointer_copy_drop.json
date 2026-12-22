@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "once_set_pointer_copy_drop",
+  "description": "A pointer m2c holds in two locals, one set once and copied once to the one the loop steps: `temp_t2 = cursor; .. var_t2 = temp_t2; .. do { *var_t2 = ..; var_t2 += 1; } while (..);`. The first is read nowhere else, so the second is set in its place and takes its declaration's place, the frame home it had. uopt gives each local a home and a register of its own: with the copy the value crosses a call in one and is copied to the other after it. One pair a child; each step pays alone. Case: a 199-instruction N64 scene allocator (IDO 5.3 -O2 -mips2 -G 0), two pairs: 1281 -> 936 -> 0.",
+  "families": [
+    "once_set_pointer_copy_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<ty>[ \\t]*(?:u8|s8|void|s32|u32) \\**)(?P<a>@IDENT@);\\n(?P<d>[^{}()=]*?)(?P=ty)(?P<b>@IDENT@);\\n(?P<m1>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])*?)(?P<w>[ \\t]*)(?P=a) = (?P<e>[^;{}\\n]+);\\n(?P<m2>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])*?)[ \\t]*(?P=b) = (?P=a);\\n(?![\\s\\S]*\\b(?P=a)\\b)",
+      "replace": "{ty}{b};\n{d}{m1}{w}{b} = {e};\n{m2}"
+    },
+    {
+      "match": "^(?P<ty>[ \\t]*(?:u8|s8|void|s32|u32) \\**)(?P<b>@IDENT@);\\n(?P<d>[^{}()=]*?)(?P=ty)(?P<a>@IDENT@);\\n(?P<m1>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])*?)(?P<w>[ \\t]*)(?P=a) = (?P<e>[^;{}\\n]+);\\n(?P<m2>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])*?)[ \\t]*(?P=b) = (?P=a);\\n(?![\\s\\S]*\\b(?P=a)\\b)",
+      "replace": "{d}{ty}{b};\n{m1}{w}{b} = {e};\n{m2}"
+    }
+  ],
+  "children": {
+    "all": "once_set_pointer_copy_drop"
+  }
+}
