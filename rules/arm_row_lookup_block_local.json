@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "arm_row_lookup_block_local",
+  "description": "A two-level table lookup that ends a switch arm, written with function-wide locals that every arm reuses (`m = *(s8 *)(b + 0x412); i = *(s8 *)(b + 0x411); p = (u8 *)(T + m * 33); G = p[i]; break;`), written as a block of its own: the row pointer declared in the arm, the row value read inside its sum and the column read at its subscript, `{ u8 *p = (u8 *)(T + (*(s8 *)(b + 0x412)) * 33); G = p[*(s8 *)(b + 0x411)]; } break;`. A variable referenced in several blocks is a global pseudo, so the reused `m`, `i` and `p` go to global.c after local-alloc has given the arm's dying base pointer `$v0`; block-local, the column's load is scheduled after the row sum and takes the base's register as it dies (target `lw $a0; lb $v1, 0x412($a0); lb $a0, 0x411($a0)`, ours `lw $v0; lb $v1, 0x412($v0); lb $a0, 0x411($v0)`). Jump2 still cross-jumps every arm's `addu; lbu` tail into one join. Each part alone is worse (the column inlined: 190; the row pointer scoped with `m` function-wide: 900). Case: a KMC GCC 2.7.2 (-O2) N64 five-arm colour-index lookup, 62 instructions, 60 -> 0, exact judge.",
+  "families": [
+    "arm_row_lookup_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?P<mexpr>[^;{}=\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<x>@IDENT@(?:\\.@IDENT@)?)[ \\t]*=[ \\t]*(?P<xexpr>[^;{}=\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<pt>@IDENT@[ \\t]*\\*)[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<base>[^;{}=\\n]+?)[ \\t]*\\+[ \\t]*(?P=m)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<dst>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=p)[ \\t]*\\[[ \\t]*(?P=x)[ \\t]*\\][ \\t]*;(?P<tail>[ \\t]*\\n[ \\t]*(?:break|return)[ \\t]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "m",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "m",
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {pt:strip} {p} = ({pt:strip})({base:strip} + ({mexpr:strip}) * {k});\n{lead}    {dst:strip} = {p}[{xexpr:strip}];\n{lead}}{tail}"
+    }
+  ],
+  "children": {
+    "all": "arm_row_lookup_block_local"
+  }
+}
