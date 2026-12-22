@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "self_assign_to_compound",
-  "description": "Rewrite a self-updating scalar assignment (`x = x <op> rhs;`) into a compound assignment (`x <op>= rhs;`). Under IDO 7.1 -O2, `arg1 = arg1 + expr;` emits `add.s $f14, $f6, $f14` whereas `arg1 += expr;` emits `add.s $f14, $f14, $f6`. Closes `aero-fighters-assaul/func_802CF544` (5 -> 0) after `return_local_into_dying_parameter` takes the m2c draft 1755 -> 5.",
+  "description": "Rewrite a self-updating scalar assignment (`x = x <op> rhs;`) into a compound assignment (`x <op>= rhs;`). Under IDO 7.1 -O2, `arg1 = arg1 + expr;` emits `add.s $f14, $f6, $f14` whereas `arg1 += expr;` emits `add.s $f14, $f14, $f6`. Closes `aero-fighters-assaul/func_802CF544` (5 -> 0) after `return_local_into_dying_parameter` takes the m2c draft 1755 -> 5. A second site takes a subscripted or member place (`G[i].f = G[i].f | A | B;`) and a chain of one bitwise operator (`|`, `&`, `^`, associative, so `L |= A | B` is the same value): under KMC GCC 2.7.2 -O2 the compound groups `A | B` first, which orders the `or`s as the target does (`cal-speed/func_800CA570`, a slot-table flag update, 1885 -> 0 after `record_slot_rows`).",
   "families": [
     "self_assign_to_compound"
   ],
@@ -12,6 +12,10 @@
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)\\s*=\\s*(?P=lhs)\\s*(?P<op>[-+*/])\\s*(?P<rhs>\\([^;{}()\\n]+\\)|[^;{}\\n?:,|^&<>=+-]+?)\\s*;",
+      "replace": "{lead}{lhs} {op}= {rhs:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:\\[[^\\[\\]();{}\\n]+\\])?(?:(?:\\.|->)@IDENT@)?(?:(?:\\.|->)@IDENT@)?)\\s*=\\s*(?P=lhs)\\s*(?P<op>[|&^])\\s*(?P<rhs>(?:\\([^;{}()\\n]+\\)|[^;{}\\n?:,|^&<>=+\\-*/%()!~]+?)(?:\\s*(?P=op)\\s*(?:\\([^;{}()\\n]+\\)|[^;{}\\n?:,|^&<>=+\\-*/%()!~]+?))?(?:\\s*(?P=op)\\s*(?:\\([^;{}()\\n]+\\)|[^;{}\\n?:,|^&<>=+\\-*/%()!~]+?))?)\\s*;",
       "replace": "{lead}{lhs} {op}= {rhs:strip};"
     }
   ],
