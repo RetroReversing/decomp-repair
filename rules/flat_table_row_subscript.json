@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "flat_table_row_subscript",
+  "description": "A flat table read at T[r * K], T[r * K + col] or through m2c's *(T + r * K) is a row of an array declared T[][K]: T[r][col], with `extern u8 T[];` retyped, every such table in one child. Only the declared shape gives the whole table address, then the row, then the column (KMC GCC 2.7.2); a cast at the use does not. Refused when the table has any other use, two strides, or the header names it.",
+  "families": [
+    "flat_table_row_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1000,
+  "sites": [
+    {
+      "match": "\\b(?P<t>@IDENT@)\\[\\s*\\(?\\s*(?P<r>@IDENT@(?:\\[[^\\[\\]\\n]*\\])?)\\s*\\*\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)?\\s*\\+\\s*(?P<e>@IDENT@(?:[ \\t]*[-+][ \\t]*(?:0[xX][0-9a-fA-F]+|\\d+))?|(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\]",
+      "replace": "{t}[{r}][{e}]",
+      "row_table": {
+        "table": "t",
+        "row": "k"
+      }
+    },
+    {
+      "match": "\\b(?P<t>@IDENT@)\\[\\s*(?P<e>@IDENT@(?:[ \\t]*[-+][ \\t]*(?:0[xX][0-9a-fA-F]+|\\d+))?|(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\+\\s*\\(?\\s*(?P<r>@IDENT@(?:\\[[^\\[\\]\\n]*\\])?)\\s*\\*\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)?\\s*\\]",
+      "replace": "{t}[{r}][{e}]",
+      "row_table": {
+        "table": "t",
+        "row": "k"
+      }
+    },
+    {
+      "match": "\\b(?P<t>@IDENT@)\\[\\s*\\(?\\s*(?P<r>@IDENT@(?:\\[[^\\[\\]\\n]*\\])?)\\s*\\*\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)?\\s*\\]",
+      "replace": "{t}[{r}][0]",
+      "row_table": {
+        "table": "t",
+        "row": "k"
+      }
+    },
+    {
+      "match": "\\*\\s*\\(\\s*\\b(?P<t>@IDENT@)\\s*\\+\\s*\\(?\\s*(?P<r>@IDENT@(?:\\[[^\\[\\]\\n]*\\])?)\\s*\\*\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)?\\s*\\)",
+      "replace": "{t}[{r}][0]",
+      "row_table": {
+        "table": "t",
+        "row": "k"
+      }
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<c>u8|s8)\\s*\\*\\s*\\)\\s*\\(\\s*\\(?\\s*(?P<r>@IDENT@(?:\\[[^\\[\\]\\n]*\\])?)\\s*\\*\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)?\\s*\\+\\s*\\b(?P<t>@IDENT@)\\s*\\+\\s*(?P<e>@IDENT@(?:[ \\t]*[-+][ \\t]*(?:0[xX][0-9a-fA-F]+|\\d+))?|(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)",
+      "replace": "{t}[{r}][{e}]",
+      "row_table": {
+        "table": "t",
+        "row": "k",
+        "element": "c"
+      }
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<c>u8|s8)\\s*\\*\\s*\\)\\s*\\(\\s*\\(?\\s*(?P<r>@IDENT@(?:\\[[^\\[\\]\\n]*\\])?)\\s*\\*\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)?\\s*\\+\\s*\\b(?P<t>@IDENT@)\\s*\\)",
+      "replace": "{t}[{r}][0]",
+      "row_table": {
+        "table": "t",
+        "row": "k",
+        "element": "c"
+      }
+    }
+  ],
+  "children": {
+    "all": "flat_table_row_subscript"
+  }
+}

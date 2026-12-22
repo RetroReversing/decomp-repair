@@ -19,7 +19,7 @@
 //! characters is left alone.
 use crate::json::{self, Json};
 use crate::modules::pattern_repairs::{finditer, re};
-use crate::modules::rules::{self, AsmItem, Guard, Place, RuleSpec, SiteSpec};
+use crate::modules::rules::{self, AsmItem, Guard, Place, RowTable, RuleSpec, SiteSpec};
 use crate::pyre::{Regex, MULTILINE};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
@@ -146,6 +146,10 @@ pub fn problems_checked(rule: &Json) -> Option<Vec<String>> {
         Some(p) => out.extend(prepend_problems(p)),
     }
     out.extend(children_problems(rule.get("children"), &families));
+    let has_rows = rule.get("sites").and_then(Json::as_array).is_some_and(|s| s.iter().any(|s| s.get("row_table").is_some()));
+    if has_rows && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
+        out.push("a \"row_table\" rule has no \"children.each\": one read alone would not fit the retyped table".into());
+    }
     Some(out)
 }
 
@@ -207,7 +211,7 @@ inline functions of the file that it calls)";
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -242,6 +246,16 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         .filter(|name| !compiled.names.contains_key(name))
         .map(|name| format!("\"replace\" names {{{name}}}, which \"match\" has no group for"))
         .collect();
+    if let Some(rows) = site.get("row_table") {
+        let k = keys(rows);
+        let known = |key: &str| rows.get(key).is_some_and(|g| group_known(g, &compiled));
+        let shape = matches!(rows, Json::Object(_)) && k.is_subset(&BTreeSet::from(["element", "row", "table"]));
+        if !(shape && known("table") && known("row") && (!k.contains("element") || known("element"))) {
+            out.push("\"row_table\" is {\"table\": g, \"row\": g, \"element\": g (optional)} with groups the pattern has".into());
+        } else if site.get("in").and_then(Json::as_str).is_some_and(|place| place != "body") {
+            out.push("\"row_table\" is for a site in the body".into());
+        }
+    }
     let guards: &[Json] = match site.get("where") {
         None => &[],
         Some(Json::Array(g)) if g.len() <= MAX_WHERE => g,
@@ -541,6 +555,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 })
                 .collect(),
             template: chars(site.get("replace").and_then(Json::as_str).unwrap_or("")),
+            row_table: site.get("row_table").map(|rows| {
+                let name = |key: &str| rows.get(key).and_then(Json::as_str).map(str::to_string);
+                RowTable { table: name("table").unwrap_or_default(), row: name("row").unwrap_or_default(), element: name("element") }
+            }),
         })
         .collect();
     let gate: Vec<Vec<AsmItem>> = rule
@@ -570,7 +588,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
     if !gate.is_empty() || spec_sites.iter().any(|s| s.guards.iter().any(|g| g.asm.is_some())) {
         needs.push("asm".into());
     }
-    if prepend.is_some() {
+    if prepend.is_some() || spec_sites.iter().any(|s| s.row_table.is_some()) {
         needs.push("header".into());
     }
     let order = match rule.get("order") {
