@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "call_element_members_pointer",
+  "description": "A call that passes two members of one indexed element of a record array, `f(T[i].a, T[i].b)`, written through a pointer to that element taken in a block of its own: `{ __typeof__(T[i]) *_el = &T[i]; f(_el->a, _el->b); }`. With the subscripts written out GCC 2.7.2 folds each member's offset into the symbol and adds the scaled index to each (`lui $a0, %hi(T+4); addu $a0, $a0, $v1; lw $a0, %lo(T+4)($a0)`, then the same for the other member); through the pointer it builds `T + i * S` once into one register and loads both members off it (`addu $v0, $v0, $v1; lw $a0, 4($v0); jal f; lbu $a1, 1($v0)`), which is what the target shows: two argument registers loaded off one base register, the second load possibly in the call's delay slot. Measured, not traced to a pass (a hypothesis): cse does not share the element address between two `(const (plus sym off))` member addresses. Case: an N64 racing game's staged scene loader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 369 instructions, `registerSlotTables(gLoadSlots[i].addr, gLoadSlots[i].b1)`): 780 -> 0; no other family reached it (prove_chain over every family, uncapped, stalled at 405).",
+  "families": [
+    "call_element_members_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 163,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>@IDENT@\\s*\\((?:[^;{}\\n]*?,\\s*)?)(?P<b>@IDENT@)\\[(?P<i>[^\\[\\];,\\n]+)\\]\\.(?P<m1>@IDENT@)(?P<mid>\\s*,(?:[^;{}\\n]*?,)?\\s*)(?P=b)\\[(?P=i)\\]\\.(?P<m2>@IDENT@)(?P<tail>[^;{}\\n]*\\)\\s*;)[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "^l(?:w|h|hu|b|bu) (?P<d>\\$a[0-3]), (?:0x[0-9A-F]+|[0-9]+)\\((?P<p>\\$\\w+)\\)\\n(?:jal \\S+\\n)?l(?:w|h|hu|b|bu) (?!(?P=d))\\$a[0-3], (?:0x[0-9A-F]+|[0-9]+)\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__({b}[{i:strip}]) *_el = &{b}[{i:strip}];\n{lead}    {head}_el->{m1}{mid}_el->{m2}{tail}\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "call_element_members_pointer",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
