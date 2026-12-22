@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "pointer_pair_defined_record",
+  "description": "Two globals four bytes apart, the first a pointer (`extern s32 *D_x4; extern s32 *D_x8;`), that the target stores through one `lui $at` where ours builds one each: the record the game defined in this file (`D_x4_Rec D_x4;`, no `extern`), every use its member, `.unk0` and `.unk4`. IDO -O1 gives every `extern` symbol or member its own `lui $at` (an `extern` record scores as the two scalars do). `tentative_global_pair_struct` and `tentative_global_run_struct` do this for u8..f32 only and pass pointers by; `shared_lui_message_record` wants a scalar and the lost second label. The stores may stand in either order. One N64 display-list and camera setup (181 instructions, ido-5.3 -O1 -mips1 -G 0): 280 -> 0 as the last step (285 -> 5 before the locals are in `spXX` order).",
+  "families": [
+    "pointer_pair_defined_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+(?P<a>[^;,()\\[\\]\\n]*\\*)[ \\t]*(?P<g>D_(?P<p>[0-9A-F]{7})(?:0(?=[ \\t]*;[\\s\\S]*?\\bD_(?P=p)4\\b)|4(?=[ \\t]*;[\\s\\S]*?\\bD_(?P=p)8\\b)|8(?=[ \\t]*;[\\s\\S]*?\\bD_(?P=p)C\\b)))[ \\t]*;(?P<mid>[\\s\\S]*?)^[ \\t]*extern[ \\t]+(?P<b>[^;,()\\[\\]\\n]*\\*|(?:[su]32|f32)(?=[ \\t]))[ \\t]*(?P<h>D_(?P=p)[48C])[ \\t]*;",
+      "in": "declarations",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\((?:{g}|{h})\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?P<q>{g}|{h})\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?!(?P=q)\\))(?:{g}|{h})\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}typedef struct { {a} unk0; {b} unk4; } {g}_Rec;\n{lead}{g}_Rec {g};{mid}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<g>D_(?P<p>[0-9A-F]{7})0)\\b(?![ \\t]*[.\\[(])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\((?:{g}|D_{p}4)\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?P<q>{g}|D_{p}4)\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?!(?P=q)\\))(?:{g}|D_{p}4)\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{g}.unk0"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<g>D_(?P<p>[0-9A-F]{7})4)\\b(?![ \\t]*[.\\[(])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\((?:{g}|D_{p}8)\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?P<q>{g}|D_{p}8)\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?!(?P=q)\\))(?:{g}|D_{p}8)\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{g}.unk0"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<g>D_(?P<p>[0-9A-F]{7})8)\\b(?![ \\t]*[.\\[(])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\((?:{g}|D_{p}C)\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?P<q>{g}|D_{p}C)\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?!(?P=q)\\))(?:{g}|D_{p}C)\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{g}.unk0"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<g>D_(?P<p>[0-9A-F]{7})4)\\b(?![ \\t]*[.\\[(])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\((?:D_{p}0|{g})\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?P<q>D_{p}0|{g})\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?!(?P=q)\\))(?:D_{p}0|{g})\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "D_{p}0.unk4"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<g>D_(?P<p>[0-9A-F]{7})8)\\b(?![ \\t]*[.\\[(])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\((?:D_{p}4|{g})\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?P<q>D_{p}4|{g})\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?!(?P=q)\\))(?:D_{p}4|{g})\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "D_{p}4.unk4"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<g>D_(?P<p>[0-9A-F]{7})C)\\b(?![ \\t]*[.\\[(])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\((?:D_{p}8|{g})\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?P<q>D_{p}8|{g})\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw(?:c1)? \\$\\w+, %lo\\((?!(?P=q)\\))(?:D_{p}8|{g})\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "D_{p}8.unk4"
+    }
+  ],
+  "children": {
+    "all": "pointer_pair_defined_record"
+  }
+}
