@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "call_result_narrow_cast",
+  "description": "A call's word result assigned to a word local, `v = f(...);`, where the target sign-extends `$v0` right after the call (`jal f; <slot>; sll $v0, $v0, 16; sra $s3, $v0, 16`, or 24 for a byte) and ours copies it as it is (`move $s3, $v0`): the source narrowed the result, `v = (s16) f(...);`, while the callee's own prototype returns a word and the local stays `int` (its other uses read no extension). `callee_narrow_return` needs a narrow local; this keeps it. Case: a 242-instruction N64 recursive entry builder (KMC GCC 2.7.2 -G0 -mips3 -O2), 1005 -> 845 alone, 300 -> 0 as the last step with the others.",
+  "families": [
+    "call_result_narrow_cast",
+    "call_result_narrow_cast_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)(?P<a>\\([^;{}]*\\))[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\nsll (?P<r>\\$\\w+), \\$v0, 16\\nsra \\$\\w+, (?P=r), 16$"
+        }
+      ],
+      "replace": "{lead}{v} = (s16) {f}{a};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)(?P<a>\\([^;{}]*\\))[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\nsll (?P<r>\\$\\w+), \\$v0, 24\\nsra \\$\\w+, (?P=r), 24$"
+        }
+      ],
+      "replace": "{lead}{v} = (s8) {f}{a};"
+    }
+  ],
+  "children": {
+    "all": "call_result_narrow_cast",
+    "each": {
+      "family": "call_result_narrow_cast_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
