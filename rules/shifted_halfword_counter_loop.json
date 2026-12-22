@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "shifted_halfword_counter_loop",
-  "description": "A halfword loop counter that m2c carries in the high half of a word (`v = 0 << 0x10; do { f(T[v >> 0x10]); v = (v + 1); t = v; v = v << 0x10; } while (t < N);`, which as written adds 1 to the shifted value), written as the `s16` counter it was: `s16 v; ... v = 0; do { f(T[v]); t = v + 1; v = t; } while (t < N);`. GCC 2.7.2 then keeps the counter in a saved register and re-extends it with `sll; sra` at the loop's head (the `sll` in the back branch's delay slot); the counter as a word keeps the shift in the register. The retype and the loop are one child: the loop alone with a word counter is worse (180 -> 630). Case: an N64 racing game's scene reset (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 180 -> 0.",
+  "description": "A halfword loop counter that m2c carries in the high half of a word (`v = 0 << 0x10; do { f(T[v >> 0x10]); v = (v + 1); t = v; v = v << 0x10; } while (t < N);`, which as written adds 1 to the shifted value), written as the `s16` counter it was: `s16 v; ... v = 0; do { f(T[v]); t = v + 1; v = t; } while (t < N);`. GCC 2.7.2 then keeps the counter in a saved register and re-extends it with `sll; sra` at the loop's head (the `sll` in the back branch's delay slot); the counter as a word keeps the shift in the register. The retype and the loop are one child: the loop alone with a word counter is worse (180 -> 630). Case: an N64 racing game's scene reset (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 180 -> 0. The second site takes the same counter in m2c's guarded `for (;;)` search, where the counter and its shifted copy are two locals and the step-and-continue tail is copied into both `else` arms (`i = 0; if (G) { s = 0 << 0x10; for (;;) { ..(s >> 0x10)..; if (A) { if (B) { R; } else { t = i + 1; i = t; s = i << 0x10; if (t < N) { continue; } } } else { <the same tail> } break; } }`): it is the `s16` counter's `for (i = 0; i < N; i++) { ..i..; if (A) { if (B) { R; break; } } }`, the guard dropped (the `for`'s copied entry test is it). GCC 2.7.2 then hoists the bound's `<< 24` and re-extends the stepped counter (`sll 16; sra 16; sra $v1, $a3, 24; slt`). Case: an N64 racing game's scene-slot check (53 insns, same profile), the m2c draft 785 -> 0 in one child; the duplicated tails folded into a `do`/`while` with `break` alone are worse (1490).",
   "families": [
     "shifted_halfword_counter_loop"
   ],
@@ -31,6 +31,21 @@
         }
       ],
       "replace": "{di}s16 {v};{mid}{li}{v} = {k};\n{dl}do {{pre}[{v}]{post}\n{sl}{t} = {v} + 1;\n{sl}{v} = {t};\n{cl}} while ({t} < {n});"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?:int|s32)(?P<ds>[ \\t]+)(?P<cnt>@IDENT@)[ \\t]*;(?P<mid>[^{}]*?\\n)(?P<ind>[ \\t]*)(?P=cnt)\\s*=\\s*0\\s*;\\s*if\\s*\\([^{};]*\\)\\s*\\{\\s*(?P<sh>@IDENT@)\\s*=\\s*0\\s*<<\\s*0x10\\s*;\\s*for\\s*\\(\\s*;\\s*;\\s*\\)\\s*\\{(?P<h1>[^{}]*?)\\(\\s*(?P=sh)\\s*>>\\s*0x10\\s*\\)(?P<h2>[^{}]*?\\n)(?P<i1>[ \\t]*)if\\s*\\((?P<a>[^{};]+)\\)\\s*\\{\\s*if\\s*\\((?P<b>[^{};]+)\\)\\s*\\{(?P<r>[^{}]*?;)\\s*\\}\\s*else\\s*\\{\\s*(?P<tv>@IDENT@)\\s*=\\s*(?P=cnt)\\s*\\+\\s*1\\s*;\\s*(?P=cnt)\\s*=\\s*(?P=tv)\\s*;\\s*(?P=sh)\\s*=\\s*(?P=cnt)\\s*<<\\s*0x10\\s*;\\s*if\\s*\\(\\s*(?P=tv)\\s*<\\s*(?P<lim>[^{};]+?)\\s*\\)\\s*\\{\\s*continue\\s*;\\s*\\}\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=tv)\\s*=\\s*(?P=cnt)\\s*\\+\\s*1\\s*;\\s*(?P=cnt)\\s*=\\s*(?P=tv)\\s*;\\s*(?P=sh)\\s*=\\s*(?P=cnt)\\s*<<\\s*0x10\\s*;\\s*if\\s*\\(\\s*(?P=tv)\\s*<\\s*(?P=lim)\\s*\\)\\s*\\{\\s*continue\\s*;\\s*\\}\\s*\\}\\s*break\\s*;\\s*\\}\\s*\\}",
+      "replace": "{dl}s16{ds}{cnt};{mid}{ind}for ({cnt} = 0; {cnt} < {lim:strip}; {cnt}++) {{h1}{cnt}{h2}{i1}if ({a:strip}) {\n{i1}    if ({b:strip}) {{r}\n{i1}        break;\n{i1}    }\n{i1}}\n{ind}}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "tv",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), \\$\\w+, 16$"
+        }
+      ]
     }
   ],
   "children": {
