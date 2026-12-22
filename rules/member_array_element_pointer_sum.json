@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "member_array_element_pointer_sum",
+  "description": "An element of an array member of an array element read as a whole value (`d = T[i].m[j];`, usually a record copied by assignment), written as the member's address plus the index (`d = *(T[i].m + j);`). Same element. KMC GCC 2.7.2 (-O2) works out `T[i].m[j]` from the outside in, the outer index's product first, while the pointer sum works out the inner index's product first and adds the outer row and the member's offset after it, the target's order (`j * 0x5DC` then `+ i * 0x2300` then `+ T + 0x5A0` before the copy loop). Found matching a 265-instruction save-slot menu handler of an N64 racing game (4020 -> 960 at that step).",
+  "families": [
+    "member_array_element_pointer_sum",
+    "member_array_element_pointer_sum_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<lhs>=\\s*)(?P<rec>@IDENT@\\s*\\[[^\\[\\]=;\\n]*(?:\\[[^\\[\\]=;\\n]*\\])?[^\\[\\]=;\\n]*\\]\\s*\\.\\s*@IDENT@)\\s*\\[(?P<j>[^\\[\\]=;\\n]*(?:\\[[^\\[\\]=;\\n]*\\])?[^\\[\\]=;\\n]*)\\]\\s*;",
+      "replace": "{lhs}*({rec:strip} + {j:strip});"
+    }
+  ],
+  "children": {
+    "all": "member_array_element_pointer_sum",
+    "each": {
+      "family": "member_array_element_pointer_sum_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

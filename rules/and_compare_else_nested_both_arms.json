@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "and_compare_else_nested_both_arms",
+  "description": "An if/else whose condition joins two simple comparisons with `&&` and whose arms are one statement each (`if (a == 0 && b > 0) { b--; } else { a--; }`), written as the nested ifs with the else statement in both arms (`if (a == 0) { if (b > 0) { b--; } else { a--; } } else { a--; }`). Same meaning. KMC GCC 2.7.2 (-O2) expands each copy of a global's decrement on its own, and each copy's read leaves a dead sign-extension pseudo that takes its own stack slot, so the copies are what give the target's frame (0x40 -> 0x48) and its two `lh; addiu; sh` sequences, one per arm. Found matching a 265-instruction save-slot menu handler of an N64 racing game (4439 -> 4020 at that step).",
+  "families": [
+    "and_compare_else_nested_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>@IDENT@\\s*(?:<=|>=|<|>|==|!=)\\s*(?:@IDENT@|-?(?:0x[0-9A-Fa-f]+|[0-9]+)))\\s*&&\\s*(?P<b>@IDENT@\\s*(?:<=|>=|<|>|==|!=)\\s*(?:@IDENT@|-?(?:0x[0-9A-Fa-f]+|[0-9]+)))\\s*\\)\\s*\\{\\s*\\n[ \\t]*(?P<s1>[^;{}\\n]+;)\\s*\\n[ \\t]*\\}\\s*else\\s*\\{\\s*\\n[ \\t]*(?P<s2>[^;{}\\n]+;)\\s*\\n[ \\t]*\\}",
+      "replace": "{lead}if ({a:strip}) {\n{lead}    if ({b:strip}) {\n{lead}        {s1:strip}\n{lead}    } else {\n{lead}        {s2:strip}\n{lead}    }\n{lead}} else {\n{lead}    {s2:strip}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "and_compare_else_nested_both_arms"
+  }
+}
