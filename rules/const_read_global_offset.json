@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "const_read_global_offset",
+  "description": "A word read through a byte offset from a global, `*((T *)((s8 *)&D + off))`, read through `const T *`, where the target loads it before the prologue's register saves. KMC GCC 2.7.2's scheduler (sched.c `true_dependence`) lets a load marked RTX_UNCHANGING_P (expr.c sets it from TREE_READONLY of the pointed-to type) move past any store that is not itself unchanging, so the second scheduler places it ahead of the `sw` saves; a plain read through a varying address has to wait for every save, which leaves all the saves above the load. Only reads (after `=`, `(` or `,`) are rewritten, never a store's target. Taken only where the target loads the symbol and saves `$ra` or a saved register afterwards. N64 course-data loader (158 instructions, KMC GCC 2.7.2 -O2 -g): 435 -> 375 alone, 125 with the one-shot scope opened, 15 with the offset's product written as shifts.",
+  "families": [
+    "const_read_global_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[=(,][ \\t]*)\\*\\(\\((?P<type>M2C_UNK|s32|u32|s16|u16|s8|u8|f32)(?P<star>[ \\t]*\\*\\)\\(\\((?:s8|u8|char)[ \\t]*\\*\\)&(?P<g>@IDENT@)[ \\t]*\\+)",
+      "where": [
+        {
+          "asm_matches": "^l(?:b|bu|h|hu|w) \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$[\\s\\S]*?^sw \\$(?:ra|s[0-8]|fp), (?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{pre}*((const {type}{star}"
+    }
+  ],
+  "children": {
+    "all": "const_read_global_offset",
+    "each": {
+      "family": "const_read_global_offset",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
