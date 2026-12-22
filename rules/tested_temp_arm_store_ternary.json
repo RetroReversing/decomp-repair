@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "tested_temp_arm_store_ternary",
+  "description": "An `if`/`else` whose two arms each store one value to the same place (m2c's `if (temp != 0) { s8 a; a = (s8) G; X = (u16) a; } else { s8 b; b = 1; X = (u16) b; }`, or plain `{ X = A; } else { X = B; }`), tested on a temporary that holds a load and is read nowhere else, written as the one store of a conditional expression the game had, `X = (*(T + i) != 0) ? (s8) G : 1;`, with the load in the test. KMC GCC 2.7.2 expands a `?:` store as one store at the join, which sched1 places after the next statement's global load; the stores in the arms (merged by cross-jumping) or a local picked in the arms then stored keep the store first. The temporary inlined alone and the ternary alone both stay at 270; together 0, so the rule offers both in one child (and the ternary alone, for a test already inline). Each arm's casts are kept. Case: cal-speed/func_8007F758, a 35-instruction N64 game-state setter (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 270 -> 0.",
+  "families": [
+    "tested_temp_arm_store_ternary",
+    "tested_temp_arm_store_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>\\*\\s*\\([^;{}=]+\\)|\\*\\s*@IDENT@|@IDENT@\\s*\\[[^;{}=\\]]+\\]|[A-Za-z_][\\w.>\\-]*)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=t)(?:\\s*!=\\s*0)?\\s*\\)(?![\\s\\S]*\\b(?P=t)\\b)\\s*\\{\\s*(?P<ta>@IDENT@)\\s+(?P<va>@IDENT@)\\s*;\\s*(?P=va)\\s*=\\s*(?P<a>(?:[^;{}=]|[!=<>]=)+?)\\s*;\\s*(?P<lv>[A-Za-z_][\\w.>\\-]*)\\s*=\\s*(?P<ca>\\(\\s*@IDENT@\\s*\\))?\\s*(?P=va)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P<tb>@IDENT@)\\s+(?P<vb>@IDENT@)\\s*;\\s*(?P=vb)\\s*=\\s*(?P<b>(?:[^;{}=]|[!=<>]=)+?)\\s*;\\s*(?P=lv)\\s*=\\s*(?P<cb>\\(\\s*@IDENT@\\s*\\))?\\s*(?P=vb)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "va",
+            "from": [
+              "vb",
+              "lv"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{lv} = ({e:strip} != 0) ? {ca} ({ta}) ({a:strip}) : {cb} ({tb}) ({b:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>\\*\\s*\\([^;{}=]+\\)|\\*\\s*@IDENT@|@IDENT@\\s*\\[[^;{}=\\]]+\\]|[A-Za-z_][\\w.>\\-]*)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=t)(?:\\s*!=\\s*0)?\\s*\\)(?![\\s\\S]*\\b(?P=t)\\b)\\s*\\{\\s*(?P<lv>[A-Za-z_][\\w.>\\-]*)\\s*=\\s*(?P<a>(?:[^;{}=]|[!=<>]=)+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=lv)\\s*=\\s*(?P<b>(?:[^;{}=]|[!=<>]=)+?)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{lv} = ({e:strip} != 0) ? ({a:strip}) : ({b:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>(?:[^;{}=]|[!=<>]=)+)\\)\\s*\\{\\s*(?P<ta>@IDENT@)\\s+(?P<va>@IDENT@)\\s*;\\s*(?P=va)\\s*=\\s*(?P<a>(?:[^;{}=]|[!=<>]=)+?)\\s*;\\s*(?P<lv>[A-Za-z_][\\w.>\\-]*)\\s*=\\s*(?P<ca>\\(\\s*@IDENT@\\s*\\))?\\s*(?P=va)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P<tb>@IDENT@)\\s+(?P<vb>@IDENT@)\\s*;\\s*(?P=vb)\\s*=\\s*(?P<b>(?:[^;{}=]|[!=<>]=)+?)\\s*;\\s*(?P=lv)\\s*=\\s*(?P<cb>\\(\\s*@IDENT@\\s*\\))?\\s*(?P=vb)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "va",
+            "from": [
+              "vb",
+              "lv"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{lv} = ({c:strip}) ? {ca} ({ta}) ({a:strip}) : {cb} ({tb}) ({b:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>(?:[^;{}=]|[!=<>]=)+)\\)\\s*\\{\\s*(?P<lv>[A-Za-z_][\\w.>\\-]*)\\s*=\\s*(?P<a>(?:[^;{}=]|[!=<>]=)+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=lv)\\s*=\\s*(?P<b>(?:[^;{}=]|[!=<>]=)+?)\\s*;\\s*\\}",
+      "replace": "{lead}{lv} = ({c:strip}) ? ({a:strip}) : ({b:strip});"
+    }
+  ],
+  "children": {
+    "all": "tested_temp_arm_store_ternary",
+    "each": {
+      "family": "tested_temp_arm_store_ternary_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
