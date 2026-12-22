@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_slot_store_before_call",
-  "description": "A global stored after a call where the target stores it in the call's delay slot (`jal f; sb $v0, %lo(G)($v1)`): the store came first, `G = 1; f();`. Unlike statement_hoist_over_call it reads that slot from the target, so it also works in a body with labels and gotos and for a plain local on the right. A call with a string in it is left alone (its text is blanked, a run of spaces).",
+  "description": "A global stored after a call where the target stores it in the call's delay slot (`jal f; sb $v0, %lo(G)($v1)`): the store came first, `G = 1; f();`. Unlike statement_hoist_over_call it reads that slot from the target, so it also works in a body with labels and gotos and for a plain local on the right. A call with a string in it is left alone (its text is blanked, a run of spaces). A second site takes a field store through a cast pointer sum (`*(s32 *)((u8 *)p + 0x1C) = 0;`, slot `sw $zero, 0x1C($s0)`) after a call, the call's fences (`{ { f(); } }`, `do { f(); } while (0);`, two deep at most) kept around it.",
   "families": [
     "call_slot_store_before_call"
   ],
@@ -26,6 +26,15 @@
         }
       ],
       "replace": "{lead}{g} = {k};\n{lead}{f}({args});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<open>(?:(?:do[ \\t]*)?\\{[ \\t]*(?:(?:do[ \\t]*)?\\{[ \\t]*)?)?)(?=\\S)(?![^;\\n]*[ \\t]{2})(?P<f>@IDENT@)[ \\t]*\\((?P<args>(?:[^;{}()\\\"'\\s][^;{}()\\\"'\\n]*)?)\\)[ \\t]*;(?P<close>(?:[ \\t]*\\}(?:[ \\t]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?(?:[ \\t]*\\}(?:[ \\t]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?)?)?)[ \\t]*\\n[ \\t]*(?P<lhs>\\*[ \\t]*\\([ \\t]*[A-Za-z_][\\w \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*[A-Za-z_][\\w \\t]*\\*[ \\t]*\\)[ \\t]*@IDENT@[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9a-fA-F]+)[ \\t]*\\))[ \\t]*=[ \\t]*(?P<k>-?[ \\t]*(?:0[xX][0-9a-fA-F]+|\\d+)|@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "(?i)^jal {f}\\ns[bhw] \\$\\w+, {off}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{lhs} = {k};\n{lead}{open}{f}({args});{close}"
     }
   ],
   "children": {
