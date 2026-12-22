@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ido_preincrement_subscript_compound",
+  "description": "A pre-increment written inside a subscript, `v = T[++i];`, as the compound assignment `v = T[i += 1];`. IDO -O1 keeps a `++i` in a subscript in a saved register (`lw $s0, i; addiu $s0, $s0, 1; sll $t, $s0, 2; ...; sw $s0, i`), which costs a `$s0` save and 8 more bytes of frame; `i += 1` is computed in a temporary like the target's (`lw $t6, i; addiu $t7, $t6, 1; sll $t9, $t7, 2`). Taken only where the target steps a temporary by one and scales that same register right after. Case: a 221-instruction N64 stream-player loop (ido-5.3 -g3 -O1 -mips1): 623 -> 0 as the last step (ido-7.1 -g3: 4208 -> 3450, the frame right).",
+  "families": [
+    "ido_preincrement_subscript_compound",
+    "ido_preincrement_subscript_compound_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\[\\s*\\+\\+\\s*(?P<v>@IDENT@)\\s*\\]",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$t\\d), \\$t\\d, (?:0x)?1$\\n^sll \\$\\w+, (?P=r), \\d+$"
+        }
+      ],
+      "replace": "[{v} += 1]"
+    },
+    {
+      "match": "\\[\\s*--\\s*(?P<v>@IDENT@)\\s*\\]",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$t\\d), \\$t\\d, -(?:0x)?1$\\n^sll \\$\\w+, (?P=r), \\d+$"
+        }
+      ],
+      "replace": "[{v} -= 1]"
+    }
+  ],
+  "children": {
+    "all": "ido_preincrement_subscript_compound",
+    "each": {
+      "family": "ido_preincrement_subscript_compound_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
