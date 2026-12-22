@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "selected_base_reads_into_arms",
+  "description": "A pointer chosen by an `if`/`else` (`if (c) { p = A; } else { p = B; }`) and then read one to three times right after the join (`x = p[i].x; y = p[i].y; z = p[i].z;`), the pointer named nowhere else, written as the reads in each arm through the arm's own base: `if (c) { x = A[i].x; y = A[i].y; z = A[i].z; } else { x = B[i].x; .. }`, the pointer's declaration dropped. GCC 2.7.2 sign-extends a promoted `s16` index at each use, so the target has `sll; sra` of the index in both arms and one shared address sum and the loads after the join: cross-jumping merged the arms' identical tails. Read through the selected pointer, the extension is done once at the join (`j` to the join + 4 with the `sll` in its slot). cross_jump_join_tail copies at most two statements and keeps the pointer, which is worse here (1720, 440 with all three). KMC GCC 2.7.2 -G0 -mips3 -O2, a 131-instruction N64 racer path-target picker: 1060 -> 0.",
+  "families": [
+    "selected_base_reads_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<al>[ \\t]+)(?P<v>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<e1>(?:[\\w.\\[\\]]|->)+)[ \\t]*;[ \\t]*\\n(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]+(?P=v)[ \\t]*=(?!=)[ \\t]*(?P<e2>(?:[\\w.\\[\\]]|->)+)[ \\t]*;[ \\t]*\\n(?P=il)\\}[ \\t]*\\n(?P=il)(?P<x1>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P=v)(?P<s1>\\[[^;{}\\[\\]\\n]+\\](?:\\.@IDENT@)?|->@IDENT@)[ \\t]*;[ \\t]*\\n(?P=il)(?P<x2>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P=v)(?P<s2>\\[[^;{}\\[\\]\\n]+\\](?:\\.@IDENT@)?|->@IDENT@)[ \\t]*;[ \\t]*\\n(?P=il)(?P<x3>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P=v)(?P<s3>\\[[^;{}\\[\\]\\n]+\\](?:\\.@IDENT@)?|->@IDENT@)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{il}if ({c}) {\n{al}{x1} = {e1}{s1};\n{al}{x2} = {e1}{s2};\n{al}{x3} = {e1}{s3};\n{il}} else {\n{al}{x1} = {e2}{s1};\n{al}{x2} = {e2}{s2};\n{al}{x3} = {e2}{s3};\n{il}}\n"
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<al>[ \\t]+)(?P<v>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<e1>(?:[\\w.\\[\\]]|->)+)[ \\t]*;[ \\t]*\\n(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]+(?P=v)[ \\t]*=(?!=)[ \\t]*(?P<e2>(?:[\\w.\\[\\]]|->)+)[ \\t]*;[ \\t]*\\n(?P=il)\\}[ \\t]*\\n(?P=il)(?P<x1>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P=v)(?P<s1>\\[[^;{}\\[\\]\\n]+\\](?:\\.@IDENT@)?|->@IDENT@)[ \\t]*;[ \\t]*\\n(?P=il)(?P<x2>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P=v)(?P<s2>\\[[^;{}\\[\\]\\n]+\\](?:\\.@IDENT@)?|->@IDENT@)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{il}if ({c}) {\n{al}{x1} = {e1}{s1};\n{al}{x2} = {e1}{s2};\n{il}} else {\n{al}{x1} = {e2}{s1};\n{al}{x2} = {e2}{s2};\n{il}}\n"
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<al>[ \\t]+)(?P<v>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<e1>(?:[\\w.\\[\\]]|->)+)[ \\t]*;[ \\t]*\\n(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]+(?P=v)[ \\t]*=(?!=)[ \\t]*(?P<e2>(?:[\\w.\\[\\]]|->)+)[ \\t]*;[ \\t]*\\n(?P=il)\\}[ \\t]*\\n(?P=il)(?P<x1>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P=v)(?P<s1>\\[[^;{}\\[\\]\\n]+\\](?:\\.@IDENT@)?|->@IDENT@)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{il}if ({c}) {\n{al}{x1} = {e1}{s1};\n{il}} else {\n{al}{x1} = {e2}{s1};\n{il}}\n"
+    }
+  ],
+  "children": {
+    "all": "selected_base_reads_into_arms"
+  }
+}
