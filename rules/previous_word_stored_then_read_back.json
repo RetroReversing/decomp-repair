@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "previous_word_stored_then_read_back",
+  "description": "A pad reader's (or any state word's) old value kept in a local, `old = S->cur; S->pressed = (old ^ -1) & now; S->cur = now; S->prev = old;`, written as the original kept it: the previous word stored first and read back, `S->prev = S->cur; S->cur = now; S->pressed = (S->prev ^ -1) & now;`. The stores leave in the same order (as1 moves them), so only registers differ: IDO -O2 colours the local in a variable's register ($v1) and shifts every later temporary by two ($t6 for the target's $t8, and so on through the whole function), while the member read back is one of ugen's own temporaries ($t6). The order matters: `prev`, `pressed`, `cur` compiles like the local. Taken only when the new value is a plain local, the middle expression reads neither the current word nor the local a second time, and the local is not used again; the previous and current words must have one width. Case: an N64 controller-state update of 195 instructions (ido-5.3 -O2 -mips2 -G 0): 665 -> 130.",
+  "families": [
+    "previous_word_stored_then_read_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<old>@IDENT@)\\s*=(?!=)\\s*(?P<cur>(?!(?:if|else|while|for|do|switch|case|return|goto|default)\\b)[^;{}=\\n?\\s](?:[^;{}=\\n?]*[A-Za-z0-9_)\\]])?)\\s*;\\s*(?P<out>(?!(?:if|else|while|for|do|switch|case|return|goto|default)\\b)[^;{}=\\n?\\s](?:[^;{}=\\n?]*[A-Za-z0-9_)\\]])?)\\s*=(?!=)\\s*(?P<pre>(?:(?!\\b(?P=old)\\b|(?P=cur))[^;{}=])*?)\\b(?P=old)\\b(?P<post>(?:(?!\\b(?P=old)\\b|(?P=cur))[^;{}=])*?)\\s*;\\s*(?P=cur)\\s*=(?!=)\\s*(?P<val>(?:\\(\\s*[su](?:8|16|32)\\s*\\)\\s*)?(?!(?P=old)\\b)@IDENT@)\\s*;\\s*(?P<prev>(?!(?P=cur)\\s*=)(?!(?P=out)\\s*=)(?!(?:if|else|while|for|do|switch|case|return|goto|default)\\b)[^;{}=\\n?\\s](?:[^;{}=\\n?]*[A-Za-z0-9_)\\]])?)\\s*=(?!=)\\s*(?P=old)\\s*;(?=(?:(?!\\b(?P=old)\\b)[\\s\\S])*(?![\\s\\S]))",
+      "replace": "{lead}{prev} = {cur};\n{lead}{cur} = {val};\n{lead}{out} = {pre}{prev}{post};"
+    }
+  ],
+  "children": {
+    "all": "previous_word_stored_then_read_back"
+  }
+}
