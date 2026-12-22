@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "arm_call_stack_argument_share",
+  "families": [
+    "arm_call_stack_argument_share"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "Two calls in the two arms of an `if`/`else` with the same leading arguments, one passing a trailing stack argument (the 5th or later, `sw $sN, 0x10($sp)`) and the other not, where the target fills the arm branch's delay slot with that stack store and neither arm keeps it: both calls passed it in the source (the callees are unprototyped, `T f();`), so each arm began with the identical store and reorg moved one copy into the slot and deleted the other. Gives the shorter call the same trailing argument. Case: cal-speed/func_800B97A0 (KMC GCC 2.7.2, 160 -> 0).",
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<f1>@IDENT@)\\s*\\(\\s*(?P<args>[^;{}]+?)\\s*,\\s*(?P<extra>[^;,(){}]+?)\\s*\\)(?P<mid>\\s*;[\\s\\S]*?\\}\\s*else\\s*\\{[\\s\\S]*?)(?P<f2>@IDENT@)\\s*\\(\\s*(?P=args)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^b\\w+ [^\\n]+\\nsw \\$\\w+, 0x10\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{f1}({args}, {extra:strip}){mid}{f2}({args}, {extra:strip})"
+    },
+    {
+      "match": "(?P<f1>@IDENT@)\\s*\\(\\s*(?P<args>[^;{}]+?)\\s*\\)(?P<mid>\\s*;[\\s\\S]*?\\}\\s*else\\s*\\{[\\s\\S]*?)(?P<f2>@IDENT@)\\s*\\(\\s*(?P=args)\\s*,\\s*(?P<extra>[^;,(){}]+?)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^b\\w+ [^\\n]+\\nsw \\$\\w+, 0x10\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{f1}({args}, {extra:strip}){mid}{f2}({args}, {extra:strip})"
+    }
+  ],
+  "children": {
+    "all": "arm_call_stack_argument_share"
+  }
+}
