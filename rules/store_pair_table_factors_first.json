@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "store_pair_table_factors_first",
+  "description": "Two consecutive stores whose products each start from an f32 table read (`*a = *(f32 *)(T + i) * t * p->k; *b = *(f32 *)(T + j) * p->m;`) written as a block that loads both table values into two f32 locals before the first store. The target tells: the second table load is immediately followed by the first product's swc1, the first product held in its own register until then. Case: a 51-instruction N64 sine/cosine pair writer (KMC GCC 2.7.2 -O2 -g): 375 -> 80 (register rows only), then the existing families reach 0.",
+  "families": [
+    "store_pair_table_factors_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<d1>\\*[ \\t]*@IDENT@|@IDENT@(?:->|\\.)@IDENT@)[ \\t]*=[ \\t]*(?P<p1>(?:@IDENT@[ \\t]*\\*[ \\t]*)?)(?P<l1>(?:\\*[ \\t]*\\([ \\t]*f32[ \\t]*\\*[ \\t]*\\)[ \\t]*@PARENS@|@IDENT@\\[[^\\[\\];{}]+\\]))(?P<r1>[ \\t]*\\*[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<d2>\\*[ \\t]*@IDENT@|@IDENT@(?:->|\\.)@IDENT@)[ \\t]*=[ \\t]*(?P<p2>(?:@IDENT@[ \\t]*\\*[ \\t]*)?)(?P<l2>(?:\\*[ \\t]*\\([ \\t]*f32[ \\t]*\\*[ \\t]*\\)[ \\t]*@PARENS@|@IDENT@\\[[^\\[\\];{}]+\\]))(?P<r2>[ \\t]*\\*[^;{}\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d1",
+            "from": [
+              "d2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, %lo\\([^\\n]*\\)\\(\\$at\\)\\n[\\s\\S]{0,100}?[\\s\\S]{0,100}?[\\s\\S]{0,100}?\\nlwc1 \\$\\w+, %lo\\([^\\n]*\\)\\(\\$at\\)\\nswc1 "
+        }
+      ],
+      "replace": "{i}{\n{i}    f32 firstFactor;\n{i}    f32 secondFactor;\n{i}    firstFactor = {l1};\n{i}    secondFactor = {l2};\n{i}    {d1} = {p1}firstFactor{r1};\n{i}    {d2} = {p2}secondFactor{r2};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "store_pair_table_factors_first"
+  }
+}
