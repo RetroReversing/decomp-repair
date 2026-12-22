@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_stored_channels_compared",
+  "description": "Four channels stored to a cached colour and compared with the colour last sent, `cur.r = (u8) r; .. if ((old.r != (r & 0xFF)) || .. || (t = a & 0xFF, (old.a != t))) { .. t = cur.a; } if ((s32) t < 0xFF)`, as m2c reads uopt's forwarding of the stores: the source reads the members back, `if ((old.r != cur.r) || .. || (old.a != cur.a)) { .. } if (cur.a < 0xFF)`, with no local for the last one. The operands keep m2c's order, right while `old` is read through a cast; with both sides read as members the target may need them the other way round (memory_equality_operand_swap, commute_factor). Case: a 648-instruction N64 material state writer (ido-5.3 -O2 -mips2 -G 0 -non_shared): 1145 -> 40 (four channels, 50635 -> 49980 on the raw draft).",
+  "families": [
+    "m2c_stored_channels_compared"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<i1>[ \\t]*)(?P<c1>[A-Za-z_][^;{}\\n=|]*?) = \\(u8\\) (?P<v1>@IDENT@);[ \\t]*\\n(?P<i2>[ \\t]*)(?P<c2>[A-Za-z_][^;{}\\n=|]*?) = \\(u8\\) (?P<v2>@IDENT@);[ \\t]*\\n(?P<i3>[ \\t]*)(?P<c3>[A-Za-z_][^;{}\\n=|]*?) = \\(u8\\) (?P<v3>@IDENT@);[ \\t]*\\n(?P<i4>[ \\t]*)(?P<c4>[A-Za-z_][^;{}\\n=|]*?) = \\(u8\\) (?P<v4>@IDENT@);[ \\t]*\\n(?P<if>[ \\t]*if \\()\\((?P<p1>[A-Za-z_][^;{}\\n=|]*?) != \\((?P=v1) & 0xFF\\)\\) \\|\\| \\((?P<p2>[A-Za-z_][^;{}\\n=|]*?) != \\((?P=v2) & 0xFF\\)\\) \\|\\| \\((?P<p3>[A-Za-z_][^;{}\\n=|]*?) != \\((?P=v3) & 0xFF\\)\\) \\|\\| \\((?P<t>@IDENT@) = (?P=v4) & 0xFF, \\((?P<p4>[A-Za-z_][^;{}\\n=|]*?) != (?P=t)\\)\\)",
+      "replace": "{i1}{c1} = (u8) {v1};\n{i2}{c2} = (u8) {v2};\n{i3}{c3} = (u8) {v3};\n{i4}{c4} = (u8) {v4};\n{if}({p1} != {c1}) || ({p2} != {c2}) || ({p3} != {c3}) || ({p4} != {c4})"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>var_\\w+) = (?P<c>[A-Za-z_][^;{}\\n=|]*?);[ \\t]*\\n(?P<m>[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\()\\(s32\\) (?P=t) < ",
+      "replace": "{m}{c} < "
+    }
+  ],
+  "children": {
+    "all": "m2c_stored_channels_compared"
+  }
+}

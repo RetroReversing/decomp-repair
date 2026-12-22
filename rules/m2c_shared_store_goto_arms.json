@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_store_goto_arms",
+  "description": "m2c's arms that jump to one shared store, `var_t8 = K; S; goto block_N;` with `block_N: G = var_t8;` in the last arm (ugen left the second of two constant stores in the slot of each arm's `b`, where m2c reads a common tail), written with the store in every arm, `S; G = K;`, no `goto`, label or local; an arm that ended in the `goto` before another `if` becomes its `else if`. Case: a 648-instruction N64 material state writer (ido-5.3 -O2 -mips2 -G 0 -non_shared), four arms: 11030 -> 10125.",
+  "families": [
+    "m2c_shared_store_goto_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>var_\\w+) = (?P<k>@IDENT@|-?(?:0x)?[0-9A-F]+);[ \\t]*\\n[ \\t]*(?P<s>[^;{}\\n]+;)[ \\t]*\\n[ \\t]*goto (?P<lab>\\w+);[ \\t]*\\n(?P<gap>[ \\t]*)\\}[ \\t]*\\n[ \\t]*if (?=\\()(?=[\\s\\S]*?^(?P=lab):[ \\t]*\\n[ \\t]*(?P<st>[^;{}\\n=]+ = )(?P=v);)",
+      "replace": "{lead}{s}\n{lead}{st}{k};\n{gap}} else if "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>var_\\w+) = (?P<k>@IDENT@|-?(?:0x)?[0-9A-F]+);[ \\t]*\\n[ \\t]*(?P<s>[^;{}\\n]+;)[ \\t]*\\n[ \\t]*goto (?P<lab>\\w+);[ \\t]*\\n(?=[\\s\\S]*?^(?P=lab):[ \\t]*\\n[ \\t]*(?P<st>[^;{}\\n=]+ = )(?P=v);)",
+      "replace": "{lead}{s}\n{lead}{st}{k};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>var_\\w+) = (?P<k>@IDENT@|-?(?:0x)?[0-9A-F]+);[ \\t]*\\n[ \\t]*(?P<s>[^;{}\\n]+;)[ \\t]*\\n(?P<lab>block_\\w+):[ \\t]*\\n[ \\t]*(?P<st>[^;{}\\n=]+ = )(?P=v);",
+      "replace": "{lead}{s}\n{lead}{st}{k};"
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_store_goto_arms"
+  }
+}

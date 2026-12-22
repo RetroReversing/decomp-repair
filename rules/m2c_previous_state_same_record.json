@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_previous_state_same_record",
+  "description": "A state global compared field by field with the copy last sent and copied onto it whole at the end: once m2c_field_record_view has written one of the two as a record, the other, still `extern M2C_UNK old;` read through `M2C_FIELD(&old, T *, K)`, is declared the same record and read by the same members. Measured: with both sides members of a global the operands of `!=` come out the other way round from a cast read against a member, so every comparison is turned round in the same child (the retyping alone 65, the comparisons alone 40 or more, together 0). Case: a 648-instruction N64 material state writer (ido-5.3 -O2 -mips2 -G 0 -non_shared): 40 -> 0.",
+  "families": [
+    "m2c_previous_state_same_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^extern M2C_UNK (?P<a>D_\\w+);[ \\t]*\\n(?P<mid>[\\s\\S]*?)^extern (?P<rec>Rec_\\w+) (?P<b>D_\\w+);",
+      "replace": "{mid}extern {rec} {b};\nextern {rec} {a};"
+    },
+    {
+      "match": "(?P<b>@IDENT@)\\.m(?P<k>[0-9A-F]+) != M2C_FIELD\\(&(?P<a>D_\\w+), [\\w ]+ \\*, 0x(?P=k)\\)",
+      "replace": "{a}.m{k} != {b}.m{k}"
+    },
+    {
+      "match": "M2C_FIELD\\(&(?P<a>D_\\w+), [\\w ]+ \\*, 0x(?P<k>[0-9A-F]+)\\) != (?P<b>@IDENT@)\\.m(?P=k)\\b",
+      "replace": "{b}.m{k} != {a}.m{k}"
+    }
+  ],
+  "children": {
+    "all": "m2c_previous_state_same_record"
+  }
+}

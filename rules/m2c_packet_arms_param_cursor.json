@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "m2c_packet_arms_param_cursor",
+  "description": "The packets of a display list that m2c's draft writes in the arms of `if`s through copies of the parameter that is also returned (`var_a0`, `var_a0_2`, `temp_a0_2`; a pointer temporary a packet, `temp_v0_4 = var_a0_2; M2C_FIELD(temp_v0_4, s32 *, 0) = A; var_a0_2 += 8; M2C_FIELD(temp_v0_4, s32 *, 4) = B;`, the step after the join, or the word at 8 off the copy before), written as the SDK macros: one block a packet on one line, `{ s32 *__pkt = (s32 *) arg0; arg0 = .. + 8; w0; w1; }`, all through the parameter. The copies and their steps are dropped, since one cursor local or two keeps the parameter in a second register through every arm. The target returns the cursor in the slot of its `jr` (`or $v0, $a0, $zero`). m2c_packet_run_param_cursor takes straight runs and m2c_local_cursor_packet_run a loop's local. Case: a 648-instruction N64 material state writer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 17 packets: 50635 -> 21150 after m2c_aligned_memcpy_record_copy.",
+  "families": [
+    "m2c_packet_arms_param_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?:var|temp)_a0(?:_\\d+)?;[ \\t]*\\n(?P<mid>[ \\t]*\\w+ = [^;{}\\n]+;[ \\t]*\\n[ \\t]*\\w+ = [^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*\\w+ = \\w+;[ \\t]*\\n)?[ \\t]*if \\([^;{}\\n]+\\) \\{[ \\t]*\\n)(?P<lead>[ \\t]*)M2C_FIELD\\((?P=t), [\\w ]+\\*+, 0\\) = (?P<a>[^;{}\\n]+);\\s*(?:var|temp)_a0(?:_\\d+)? \\+= 8;\\s*(?P<s>\\w+ = [^;{}\\n]+;)\\s*M2C_FIELD\\((?P=t), [\\w ]+\\*+, 4\\) = (?P<b>[^;{}\\n]+);",
+      "where": [
+        {
+          "asm_matches": "^jr \\$ra\\nor \\$v0, \\$a0, \\$zero$"
+        }
+      ],
+      "replace": "{mid}{lead}{s}\n{lead}{ s32 *__pkt = (s32 *) arg0; arg0 = (void *) ((u8 *) arg0 + 8); __pkt[0] = {a:strip}; __pkt[1] = {b:strip}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?:var|temp)_a0(?:_\\d+)?;\\s*M2C_FIELD\\((?P=t), [\\w ]+\\*+, 0\\) = (?P<a>[^;{}\\n]+);\\s*(?:var|temp)_a0(?:_\\d+)? \\+= 8;\\s*M2C_FIELD\\((?P=t), [\\w ]+\\*+, 4\\) = (?P<b>[^;{}\\n]+);",
+      "where": [
+        {
+          "asm_matches": "^jr \\$ra\\nor \\$v0, \\$a0, \\$zero$"
+        }
+      ],
+      "replace": "{lead}{ s32 *__pkt = (s32 *) arg0; arg0 = (void *) ((u8 *) arg0 + 8); __pkt[0] = {a:strip}; __pkt[1] = {b:strip}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?:var|temp)_a0(?:_\\d+)?, [\\w ]+\\*+, [08]\\) = (?P<a>[^;{}\\n]+);\\s*(?:(?:var|temp)_a0(?:_\\d+)? = (?:var|temp)_a0(?:_\\d+)? \\+ 8;\\s*)?M2C_FIELD\\((?:var|temp)_a0(?:_\\d+)?, [\\w ]+\\*+, 4\\) = (?P<b>[^;{}\\n]+);(?:\\s*(?:var|temp)_a0(?:_\\d+)? \\+= 8;)?",
+      "where": [
+        {
+          "asm_matches": "^jr \\$ra\\nor \\$v0, \\$a0, \\$zero$"
+        }
+      ],
+      "replace": "{lead}{ s32 *__pkt = (s32 *) arg0; arg0 = (void *) ((u8 *) arg0 + 8); __pkt[0] = {a:strip}; __pkt[1] = {b:strip}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?:var|temp)_a0(?:_\\d+)?, [\\w ]+\\*+, 4\\) = (?P<b>[^;{}\\n]+);\\s*M2C_FIELD\\((?:var|temp)_a0(?:_\\d+)?, [\\w ]+\\*+, 0\\) = (?P<a>[^;{}\\n]+);(?:\\s*(?:var|temp)_a0(?:_\\d+)? \\+= 8;)?",
+      "where": [
+        {
+          "asm_matches": "^jr \\$ra\\nor \\$v0, \\$a0, \\$zero$"
+        }
+      ],
+      "replace": "{lead}{ s32 *__pkt = (s32 *) arg0; arg0 = (void *) ((u8 *) arg0 + 8); __pkt[0] = {a:strip}; __pkt[1] = {b:strip}; }"
+    },
+    {
+      "match": "^[ \\t]*(?:var|temp)_a0(?:_\\d+)? = (?:var|temp)_a0(?:_\\d+)? \\+ 8;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^jr \\$ra\\nor \\$v0, \\$a0, \\$zero$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*var_a0 = arg0;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^jr \\$ra\\nor \\$v0, \\$a0, \\$zero$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\breturn (?:var|temp)_a0(?:_\\d+)?(?: \\+ 8)?;",
+      "where": [
+        {
+          "asm_matches": "^jr \\$ra\\nor \\$v0, \\$a0, \\$zero$"
+        }
+      ],
+      "replace": "return arg0;"
+    }
+  ],
+  "children": {
+    "all": "m2c_packet_arms_param_cursor"
+  }
+}
