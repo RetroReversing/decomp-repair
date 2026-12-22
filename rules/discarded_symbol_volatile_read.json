@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "discarded_symbol_volatile_read",
+  "description": "A statement that stores a global's address (`M2C_FIELD(arg0, T **, 0x88) = &G;`, `p->f = &G;`) where the target never stores it: it builds the address (`lui $v0, %hi(G); addiu $v0, $v0, %lo(G)`) and loads through it into the same register, a value nothing reads (`jal f; lhu $v0, 0x0($v0)`). That load is the game's discarded volatile read, `(void)*(volatile unsigned short *)&G;` (a register touch or an acknowledge read before a call), and the store is a draft's misreading of it (a twin adapted from another game, or m2c taking the dead load for a field). The load's width gives the type (lhu/lh/lbu/lb/lw). A plain read is dropped, and a volatile read of a declared `volatile` extern is `lhu $v0, %lo(G)($v0)`; only the cast form builds the address first. KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`: 200 -> 0 on a 9-instruction N64 menu handler whose matched neighbour has the same body.",
+  "families": [
+    "discarded_symbol_volatile_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh",
+        "lbu",
+        "lb",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}\\n=]+?)\\s*(?<![!<>=+\\-*/%&|^])=\\s*&\\s*(?P<sym>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)\\n(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?lhu (?P=r), 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}(void)*(volatile unsigned short *)&{sym};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}\\n=]+?)\\s*(?<![!<>=+\\-*/%&|^])=\\s*&\\s*(?P<sym>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)\\n(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?lh (?P=r), 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}(void)*(volatile short *)&{sym};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}\\n=]+?)\\s*(?<![!<>=+\\-*/%&|^])=\\s*&\\s*(?P<sym>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)\\n(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?lbu (?P=r), 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}(void)*(volatile unsigned char *)&{sym};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}\\n=]+?)\\s*(?<![!<>=+\\-*/%&|^])=\\s*&\\s*(?P<sym>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)\\n(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?lb (?P=r), 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}(void)*(volatile signed char *)&{sym};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}\\n=]+?)\\s*(?<![!<>=+\\-*/%&|^])=\\s*&\\s*(?P<sym>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)\\n(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?lw (?P=r), 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}(void)*(volatile int *)&{sym};"
+    }
+  ],
+  "children": {
+    "all": "discarded_symbol_volatile_read"
+  }
+}
