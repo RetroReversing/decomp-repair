@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "id": "shifted_parameter_result_in_place",
+  "description": "m2c's result local for a parameter that is shifted in both arms of a test (`if (!(flags & X)) { v = volume >> 1; } else { v = f(volume >> 1); } ... v ...`), written as the source had it: the arm that calls comes first and both arms write the parameter itself, which is read afterwards. The target shifts a saved register in place (`srl $s1, $s1, 1` in the branch's likely slot). Neither edit alone helps: the arm flip and the parameter reuse go in one child. Sites for one to three later reads of the local (call argument or stored value only). Case: a 37-instruction N64 channel volume setter (gcc 2.7.2 KMC -O2 -g), 370 -> 0.",
+  "families": [
+    "shifted_parameter_result_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 200,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:u32|s32|int) (?P<r>@IDENT@);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)(?<![^\\n])(?P<i>[ \\t]*)if\\s*\\(\\s*!\\s*\\((?P<c>[^;{}]+?)\\)\\s*\\)\\s*\\{\\s*(?P=r)\\s*=\\s*(?P<p>[A-Za-z_]\\w*)\\s*>>\\s*(?P<k>1|2|3|4|8|16|24)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?:do\\s*\\{\\s*)?(?P=r)\\s*=\\s*(?P<f>[^;{}\\n]+?)\\b(?P=p)\\s*>>\\s*(?P=k)(?P<g>[^;{}\\n]*);(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*\\}(?P<m0>(?:(?!\\b(?P=r)\\b)(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=r)\\b(?=[ \\t]*(?:&[ \\t]*0x[0-9A-Fa-f]+[ \\t]*)?[,;)])(?P<m1>(?:(?!\\b(?P=r)\\b)(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=r)\\b(?=[ \\t]*(?:&[ \\t]*0x[0-9A-Fa-f]+[ \\t]*)?[,;)])(?![\\s\\S]*\\b(?:(?P=r)|(?P=p))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:srl|sra) (?P<sr>\\$s[0-7]), (?P=sr), {k}$"
+        }
+      ],
+      "replace": "{a}{i}if ({c:strip}) {\n{i}    {p} = {f}{p} >> {k}{g};\n{i}} else {\n{i}    {p} = {p} >> {k};\n{i}}{m0}{p}{m1}{p}"
+    },
+    {
+      "match": "^[ \\t]*(?:u32|s32|int) (?P<r>@IDENT@);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)(?<![^\\n])(?P<i>[ \\t]*)if\\s*\\(\\s*!\\s*\\((?P<c>[^;{}]+?)\\)\\s*\\)\\s*\\{\\s*(?P=r)\\s*=\\s*(?P<p>[A-Za-z_]\\w*)\\s*>>\\s*(?P<k>1|2|3|4|8|16|24)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?:do\\s*\\{\\s*)?(?P=r)\\s*=\\s*(?P<f>[^;{}\\n]+?)\\b(?P=p)\\s*>>\\s*(?P=k)(?P<g>[^;{}\\n]*);(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*\\}(?P<m0>(?:(?!\\b(?P=r)\\b)(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=r)\\b(?=[ \\t]*(?:&[ \\t]*0x[0-9A-Fa-f]+[ \\t]*)?[,;)])(?![\\s\\S]*\\b(?:(?P=r)|(?P=p))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:srl|sra) (?P<sr>\\$s[0-7]), (?P=sr), {k}$"
+        }
+      ],
+      "replace": "{a}{i}if ({c:strip}) {\n{i}    {p} = {f}{p} >> {k}{g};\n{i}} else {\n{i}    {p} = {p} >> {k};\n{i}}{m0}{p}"
+    },
+    {
+      "match": "^[ \\t]*(?:u32|s32|int) (?P<r>@IDENT@);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)(?<![^\\n])(?P<i>[ \\t]*)if\\s*\\(\\s*!\\s*\\((?P<c>[^;{}]+?)\\)\\s*\\)\\s*\\{\\s*(?P=r)\\s*=\\s*(?P<p>[A-Za-z_]\\w*)\\s*>>\\s*(?P<k>1|2|3|4|8|16|24)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?:do\\s*\\{\\s*)?(?P=r)\\s*=\\s*(?P<f>[^;{}\\n]+?)\\b(?P=p)\\s*>>\\s*(?P=k)(?P<g>[^;{}\\n]*);(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*\\}(?P<m0>(?:(?!\\b(?P=r)\\b)(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=r)\\b(?=[ \\t]*(?:&[ \\t]*0x[0-9A-Fa-f]+[ \\t]*)?[,;)])(?P<m1>(?:(?!\\b(?P=r)\\b)(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=r)\\b(?=[ \\t]*(?:&[ \\t]*0x[0-9A-Fa-f]+[ \\t]*)?[,;)])(?P<m2>(?:(?!\\b(?P=r)\\b)(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=r)\\b(?=[ \\t]*(?:&[ \\t]*0x[0-9A-Fa-f]+[ \\t]*)?[,;)])(?![\\s\\S]*\\b(?:(?P=r)|(?P=p))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:srl|sra) (?P<sr>\\$s[0-7]), (?P=sr), {k}$"
+        }
+      ],
+      "replace": "{a}{i}if ({c:strip}) {\n{i}    {p} = {f}{p} >> {k}{g};\n{i}} else {\n{i}    {p} = {p} >> {k};\n{i}}{m0}{p}{m1}{p}{m2}{p}"
+    },
+    {
+      "match": "^[ \\t]*(?:u32|s32|int) (?P<r>@IDENT@);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)(?<![^\\n])(?P<i>[ \\t]*)if\\s*\\(\\s*(?P<c>[^;{}!][^;{}]*?)\\s*\\)\\s*\\{\\s*(?:do\\s*\\{\\s*)?(?P=r)\\s*=\\s*(?P<f>[^;{}\\n]+?)\\b(?P<p>[A-Za-z_]\\w*)\\s*>>\\s*(?P<k>1|2|3|4|8|16|24)(?P<g>[^;{}\\n]*);(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*\\}\\s*else\\s*\\{\\s*(?P=r)\\s*=\\s*(?P=p)\\s*>>\\s*(?P=k)\\s*;\\s*\\}(?P<m0>(?:(?!\\b(?P=r)\\b)(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=r)\\b(?=[ \\t]*(?:&[ \\t]*0x[0-9A-Fa-f]+[ \\t]*)?[,;)])(?P<m1>(?:(?!\\b(?P=r)\\b)(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=r)\\b(?=[ \\t]*(?:&[ \\t]*0x[0-9A-Fa-f]+[ \\t]*)?[,;)])(?![\\s\\S]*\\b(?:(?P=r)|(?P=p))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:srl|sra) (?P<sr>\\$s[0-7]), (?P=sr), {k}$"
+        }
+      ],
+      "replace": "{a}{i}if ({c:strip}) {\n{i}    {p} = {f}{p} >> {k}{g};\n{i}} else {\n{i}    {p} = {p} >> {k};\n{i}}{m0}{p}{m1}{p}"
+    },
+    {
+      "match": "^[ \\t]*(?:u32|s32|int) (?P<r>@IDENT@);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)(?<![^\\n])(?P<i>[ \\t]*)if\\s*\\(\\s*(?P<c>[^;{}!][^;{}]*?)\\s*\\)\\s*\\{\\s*(?:do\\s*\\{\\s*)?(?P=r)\\s*=\\s*(?P<f>[^;{}\\n]+?)\\b(?P<p>[A-Za-z_]\\w*)\\s*>>\\s*(?P<k>1|2|3|4|8|16|24)(?P<g>[^;{}\\n]*);(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*\\}\\s*else\\s*\\{\\s*(?P=r)\\s*=\\s*(?P=p)\\s*>>\\s*(?P=k)\\s*;\\s*\\}(?P<m0>(?:(?!\\b(?P=r)\\b)(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=r)\\b(?=[ \\t]*(?:&[ \\t]*0x[0-9A-Fa-f]+[ \\t]*)?[,;)])(?![\\s\\S]*\\b(?:(?P=r)|(?P=p))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:srl|sra) (?P<sr>\\$s[0-7]), (?P=sr), {k}$"
+        }
+      ],
+      "replace": "{a}{i}if ({c:strip}) {\n{i}    {p} = {f}{p} >> {k}{g};\n{i}} else {\n{i}    {p} = {p} >> {k};\n{i}}{m0}{p}"
+    },
+    {
+      "match": "^[ \\t]*(?:u32|s32|int) (?P<r>@IDENT@);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)(?<![^\\n])(?P<i>[ \\t]*)if\\s*\\(\\s*(?P<c>[^;{}!][^;{}]*?)\\s*\\)\\s*\\{\\s*(?:do\\s*\\{\\s*)?(?P=r)\\s*=\\s*(?P<f>[^;{}\\n]+?)\\b(?P<p>[A-Za-z_]\\w*)\\s*>>\\s*(?P<k>1|2|3|4|8|16|24)(?P<g>[^;{}\\n]*);(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*\\}\\s*else\\s*\\{\\s*(?P=r)\\s*=\\s*(?P=p)\\s*>>\\s*(?P=k)\\s*;\\s*\\}(?P<m0>(?:(?!\\b(?P=r)\\b)(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=r)\\b(?=[ \\t]*(?:&[ \\t]*0x[0-9A-Fa-f]+[ \\t]*)?[,;)])(?P<m1>(?:(?!\\b(?P=r)\\b)(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=r)\\b(?=[ \\t]*(?:&[ \\t]*0x[0-9A-Fa-f]+[ \\t]*)?[,;)])(?P<m2>(?:(?!\\b(?P=r)\\b)(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=r)\\b(?=[ \\t]*(?:&[ \\t]*0x[0-9A-Fa-f]+[ \\t]*)?[,;)])(?![\\s\\S]*\\b(?:(?P=r)|(?P=p))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:srl|sra) (?P<sr>\\$s[0-7]), (?P=sr), {k}$"
+        }
+      ],
+      "replace": "{a}{i}if ({c:strip}) {\n{i}    {p} = {f}{p} >> {k}{g};\n{i}} else {\n{i}    {p} = {p} >> {k};\n{i}}{m0}{p}{m1}{p}{m2}{p}"
+    }
+  ],
+  "children": {
+    "all": "shifted_parameter_result_in_place"
+  }
+}
