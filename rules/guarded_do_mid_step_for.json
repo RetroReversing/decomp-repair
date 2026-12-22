@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "guarded_do_mid_step_for",
-  "description": "m2c's guarded counted loop whose bound is an expression read again by the test, with the counter's step anywhere among the body's last statements, `i = 0; if (p[K] > 0) { do { BODY i++; q += 16; } while (i < p[K]); }`, written as the `for (i = 0; i < p[K]; i++) { BODY q += 16; }` it came from (`0 < B` as the guard too; the statements after the step do not name the counter, nothing else writes it, and the guard and the test read the same bound). IDO -O1 keeps the counter's sum in its temporary and tests it there (`addiu $t7, $t0, 1; ...; slt $at, $t7, $t8`), where the do-while reloads the counter. stepped_copy_do_while_for needs a copy of the stepped counter and no guard; guarded_fenced_step_do_for needs the step's temporary. Case: a 223-instruction N64 sound-bank loader (ido-5.3 -O1 -mips1 -G 0), 1645 -> 1165 alone and 571 -> 0 as the last edit.",
+  "description": "m2c's guarded counted loop whose bound is an expression read again by the test, with the counter's step anywhere among the body's last statements, `i = 0; if (p[K] > 0) { do { BODY i++; q += 16; } while (i < p[K]); }`, written as the `for (i = 0; i < p[K]; i++) { BODY q += 16; }` it came from (`0 < B` as the guard too; the statements after the step do not name the counter, nothing else writes it, and the guard and the test read the same bound). IDO -O1 keeps the counter's sum in its temporary and tests it there (`addiu $t7, $t0, 1; ...; slt $at, $t7, $t8`), where the do-while reloads the counter. stepped_copy_do_while_for needs a copy of the stepped counter and no guard; guarded_fenced_step_do_for needs the step's temporary. Case: a 223-instruction N64 sound-bank loader (ido-5.3 -O1 -mips1 -G 0), 1645 -> 1165 alone and 571 -> 0 as the last edit. A second site takes a body with blocks of its own (`if`s inside the loop), read by indentation: the counter's step on a line of its own deeper than the `do`, then statements without braces up to the `} while` at the `do`'s indentation and the guard's `}`; statements between `i = 0;` and the guard that do not name the counter stay in front of the `for` (`i = 0; p = D; if (G > 0) { do { if (..) { .. } i += 1; p += 0x6C; } while (i < G); }` -> `p = D; for (i = 0; i < G; i++) { if (..) { .. } p += 0x6C; }`). Case: an 85-instruction N64 record walk (gcc-2.7.2-kmc -O2 -G0 -mips3 -mgp32 -mfp32), 10 -> 0 as the last edit: the guarded do-while's frame is 8 bytes smaller.",
   "families": [
     "guarded_do_mid_step_for"
   ],
@@ -30,6 +30,27 @@
         }
       ],
       "replace": "{lead}for ({i} = 0; {i} < {e}; {i}++) {\n{b}{t}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P<p>(?:(?!\\b(?:if|do|for|while|switch|(?P=i))\\b)[^{}])*?)(?P=lead)if\\s*\\(\\s*(?:(?P<g>(?!0\\b)[^;{}<>=!&|?\\n]+?)\\s*>\\s*0|0\\s*<\\s*(?P<h>[^;{}<>=!&|?\\n]+?))\\s*\\)\\s*\\{\\s*?\\n(?P<d>(?P=lead)[ \\t]+)do\\s*\\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|goto)\\b|\\b(?P=i) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|(?:\\+\\+|--|&) ?(?P=i)\\b)[\\s\\S])*?)^(?P=d)[ \\t]+(?:(?P=i)\\s*(?:\\+\\+|\\+=\\s*1|=\\s*(?P=i)\\s*\\+\\s*1)|\\+\\+\\s*(?P=i))\\s*;[ \\t]*\\n(?P<t>(?:(?!\\b(?:continue|break|goto|return|(?P=i))\\b)[^{}])*?)^(?P=d)\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<e>[^;{}<>=!&|?\\n]+?)\\s*\\)\\s*;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "e",
+            "of": [
+              "g",
+              "h"
+            ]
+          }
+        }
+      ],
+      "replace": "{p}{lead}for ({i} = 0; {i} < {e:strip}; {i}++) {\n{b}{t}{lead}}"
     }
   ],
   "children": {
