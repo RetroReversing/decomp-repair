@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "comma_reassigned_value_else_if",
+  "description": "m2c's `v = A; if (C1 || (v = B, C2)) { S(v); }` (it saw one call reached from two tests, each with its own value set in a delay slot) written as the source had it, one arm per test with the value inline: `if (C1) { S((A)); } else if (C2) { S((B)); }`, with `v`'s declaration dropped once nothing else names it. The two calls are the same tail, which GCC 2.7.2's jump2 cross-jumps into the one `jal` the target shows, and each test's value is computed in its own block (`sll $v0, $v1, 2` in the first test's `bnez` slot, `sll $v0, $a0, 2` in the second's `beqz` slot); written m2c's way, the value is one variable set twice and the second test's `||` puts the reassignment in another block. Only a body of one statement that reads `v` once, with `v` read nowhere after. One N64 racing game's per-wheel effect callback; the same child also splits m2c's float clamp `v = 0.0f; if (x < 0.0f || .. || (v = 0.4f, x > 0.4f)) { x = v; }` into `if (..) { x = (0.0f); } else if (x > 0.4f) { x = (0.4f); }` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), a two-global scale table pick: 745 -> 0 with m2c's `&` tests kept.",
+  "families": [
+    "comma_reassigned_value_else_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<c1>[^{};\\n]+?)[ \\t]*\\|\\|[ \\t]*\\([ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^,;{}=\\n]+?)[ \\t]*,[ \\t]*(?P<c2>[^,;{}\\n]+?)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<s1>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*)\\b(?P=v)\\b(?P<s2>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*;)[ \\t]*\\n[ \\t]*\\}(?![ \\t\\n]*else\\b)[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{i}if ({c1:strip}) {\n{i}    {s1}({a:strip}){s2}\n{i}} else if ({c2:strip}) {\n{i}    {s1}({b:strip}){s2}\n{i}}\n",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "comma_reassigned_value_else_if"
+  }
+}
