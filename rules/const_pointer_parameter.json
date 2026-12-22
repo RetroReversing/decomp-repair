@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "const_pointer_parameter",
-  "description": "A pointer parameter the body only reads through, as `const T *`, where the target takes a load before a store through another register: GCC 2.7.2 marks what a const pointer reads unchanging, so the load passes the store (an N64 string copy's loop test, 995 -> 275).",
+  "description": "A pointer parameter the body only reads through, as `const T *`, where the target takes a load before a store through another register: GCC 2.7.2 marks what a const pointer reads unchanging, so the load passes the store (an N64 string copy's loop test, 995 -> 275). The same marking lets loads pass the prologue's register saves: a target that reads through $a0..$a3 before `sw $ra` (a delayed prologue) wants const parameters or const cast reads (an N64 2D distance, -g, 180 -> 0).",
   "families": [
     "const_pointer_parameter",
     "const_pointer_parameter_one"
@@ -19,10 +19,19 @@
           "never_written_through": "name"
         },
         {
-          "asm_matches": "^(?:lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\((?P<from>\\$[a-rt-z]\\w*)\\)\\n(?:(?![bj])[^\\n]*\\n)?(?:(?![bj])[^\\n]*\\n)?(?:sb|sh|sw) \\$\\w+, [^\\n(]*\\((?!(?P=from)\\))\\$[a-rt-z]\\w*\\)"
+          "asm_matches": "^(?:lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\((?P<from>\\$[a-rt-z]\\w*)\\)\\n(?:(?![bj])[^\\n]*\\n)?(?:(?![bj])[^\\n]*\\n)?(?:sb|sh|sw) \\$\\w+, [^\\n(]*\\((?!(?P=from)\\))\\$[a-rt-z]\\w*\\)|^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$a[0-3]\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)"
         }
       ],
       "replace": "{space}const {ty}{mid}{name}"
+    },
+    {
+      "match": "\\*\\((?P<space>\\s*)(?P<ty>f32|f64|s8|u8|s16|u16|s32|u32)(?P<mid>\\s*\\*\\s*)\\)(?P<addr>@PARENS@)(?!\\s*(?:(?:<<|>>|[-+*/%|&^])?=(?!=)|\\+\\+|--))",
+      "where": [
+        {
+          "asm_matches": "^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$a[0-3]\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)"
+        }
+      ],
+      "replace": "*({space}const {ty}{mid}){addr}"
     }
   ],
   "children": {
