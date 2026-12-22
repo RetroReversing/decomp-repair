@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "narrow_field_mask_shift_unsigned_cast_drop",
+  "description": "m2c's unsigned cast on a masked byte or halfword field shifted down, `(u32) (M2C_FIELD(p, u16 *, 6) & 0x7C00) >> 0xA`, written as the plain C it was, `(M2C_FIELD(p, u16 *, 6) & 0x7C00) >> 0xA`. The field promotes to a non-negative `int`, so the value is the same, but the cast makes every sum it joins `unsigned`: `(f64) ((M2C_FIELD(p, s16 *, 0) << 5) + (u32) (...) >> 0xA)` then converts unsigned (a `bgezl` and an `add.d` of 2^32 after each `cvt.d.w`) where the target has the plain signed `mtc1; cvt.d.w`. GCC 2.7.2 still shifts with `srl`, since it knows the masked value is not negative. Taken only when the target converts a word to floating point. Case: a 372-instruction N64 track probe that unpacks 5-bit fractions of packed vertices six times (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): m2c's draft 7761 -> 2761 alone.",
+  "families": [
+    "narrow_field_mask_shift_unsigned_cast_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.w",
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(u32\\)\\s*\\(\\s*(?P<read>M2C_FIELD\\(\\s*[^(),;{}]+?\\s*,\\s*(?:u8|u16)\\s*\\*\\s*,\\s*(?:0x[0-9A-Fa-f]+|[0-9]+)\\s*\\))\\s*&\\s*(?P<mask>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*>>",
+      "replace": "({read} & {mask}) >>"
+    }
+  ],
+  "children": {
+    "all": "narrow_field_mask_shift_unsigned_cast_drop"
+  }
+}
