@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "unrolled_two_value_fill_for",
+  "description": "Nine words of a record set to two values by one counter, `for (i = 0; i < 6; i++) { p->f[i] = 0.0f; } for (; i < 9; i++) { p->f[i] = 1.0f; }`, as IDO -O2 unrolls it and m2c drafts it: the two odd passes first, one pass of four through two pointers, `i = 6;`, and the second loop under a test of constants, `if (6 < 9) { do { i += 1; ..; q += 4; } while (i < 9); }`. Written back as the two loops, each on one line (as1 orders by line: the bodies on lines of their own cost 710), and the two pointers' declarations dropped. The first bound is 6 (two odd passes and one of four); the second is any. Case: a 199-instruction N64 scene allocator that clears a node's position and rotation and sets its scale (IDO 5.3 -O2 -mips2 -G 0), 8553 -> 4760 in the chain from m2c's draft.",
+  "families": [
+    "unrolled_two_value_fill_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*u8 \\*(?P<q>@IDENT@);\\n(?P<d1>[^{}()=]*?)[ \\t]*u8 \\*(?P<w>@IDENT@);\\n(?P<pre>(?:(?!\\b(?:(?P=q)|(?P=w))\\b)[\\s\\S])*?)[ \\t]*(?P=q) = (?P<p>@IDENT@) \\+ (?:\\(2 \\* 4\\)|8);\\n(?P<mid>(?:(?!\\b(?:(?P=q)|(?P=w))\\b)[^{}])*?)(?P<lead>[ \\t]*)M2C_FIELD\\((?P=p), (?P<t>f32|s32|u32) \\*, (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P<v>[^;{}\\n]+);\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=t) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=v);\\n[ \\t]*(?P<i>@IDENT@) = 6;\\n[ \\t]*(?P=w) = (?P=q) \\+ 0x10;\\n[ \\t]*M2C_FIELD\\((?P=w), (?P=t) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=v);\\n[ \\t]*M2C_FIELD\\((?P=w), (?P=t) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=v);\\n[ \\t]*M2C_FIELD\\((?P=w), (?P=t) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=v);\\n[ \\t]*M2C_FIELD\\((?P=q), (?P=t) \\*, (?P=b)\\) = (?P=v);\\n[ \\t]*if \\(6 < (?P<n>\\d+)\\) \\{\\n[ \\t]*do \\{\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*M2C_FIELD\\((?P=w), (?P=t) \\*, (?P=b)\\) = (?P<u>[^;{}\\n]+);\\n[ \\t]*(?P=w) \\+= 4;\\n[ \\t]*\\} while \\((?P=i) < (?P=n)\\);\\n[ \\t]*\\}\\n(?![\\s\\S]*\\b(?:(?P=q)|(?P=w))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{d1}{pre}{mid}{lead}for ({i} = 0; {i} < 6; {i}++) { M2C_FIELD({p} + {i} * 4, {t} *, {b}) = {v}; }\n{lead}for (; {i} < {n}; {i}++) { M2C_FIELD({p} + {i} * 4, {t} *, {b}) = {u}; }\n"
+    }
+  ],
+  "children": {
+    "all": "unrolled_two_value_fill_for"
+  }
+}
