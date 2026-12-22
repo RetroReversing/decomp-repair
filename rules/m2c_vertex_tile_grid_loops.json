@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_vertex_tile_grid_loops",
+  "description": "m2c's draft of the loops of a drawer that covers a picture with texture tiles and draws each as two triangles of a vertex array: gDPLoadTextureTile, gDPSetTileSize, gDPPipeSync, gSPTexture, gSPVertex and two gSP1Triangle in a guarded `do { } while` inside another, one temporary a packet, the shared words in locals and the row and its counter saved to `spXX` round the inner loop. Written from the macros as `y = 0; for (i = 0; i < rows; i++) { x = 0; for (j = 0; j < cols; j++, v += K, x += W) { .. } y += H; }` with a `{ u8 *__pkt = c; c += 8; w0; w1; }` a packet on the draft's own cursor, the seven packets of the tile load on one source line, the corners as masked shifts and the line width as the macro's own sum (the target keeps `addiu 0x87; sra 3`). The row and its counter take the names of their `spXX` homes, which ido_sp_declaration_order reads later to declare every local in the target's order. Next to m2c_texture_tile_loops, whose tiles are texture rectangles with literal bounds. Case: a 298-instruction N64 backdrop drawer (ido-5.3 -O2 -mips2 -G 0), 27262 -> 14355 in one child; the packets above the loops are m2c_packet_run_second_param_cursor's.",
+  "families": [
+    "m2c_vertex_tile_grid_loops"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 180,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<c>@IDENT@) = (?P<z>temp_\\w+) \\+ 8;\\s*(?P<y>@IDENT@) = 0;\\s*(?P<mv>M2C_FIELD\\((?P=z), [\\w ]+\\*+, 4\\) = [^;{}\\n]+;)\\s*(?P<v>@IDENT@) = (?P<vb>[^;{}\\n]+);\\s*(?P<i>@IDENT@) = 0;\\s*if \\((?P<rows>[^;{}\\n]+) > 0\\) \\{\\s*do \\{\\s*(?P<x>@IDENT@) = 0;\\s*(?P<j>@IDENT@) = 0;\\s*if \\((?P<cols>[^;{}\\n]+) > 0\\) \\{\\s*(?P<ul>@IDENT@) = \\((?P=y) \\* 4\\) & 0xFFF;\\s*(?P<lr>@IDENT@) = \\(\\((?P=y) \\+ (?P<h1>\\w+)\\) \\* 4\\) & 0xFFF;\\s*(?P<sy>sp\\w+) = (?P=y);\\s*(?P<si>sp\\w+) = (?P=i);\\s*do \\{[^{}]*?M2C_FIELD\\((?P=c), s32 \\*, 0\\) = (?:\\(s32\\) )?\\(\\(\\((?P<w>[^;{}\\n]+) - 1\\) & 0xFFF\\) \\| (?P<fd>0xFD\\w{6})\\);\\s*M2C_FIELD\\((?P=c), s32 \\*, 4\\) = (?P<img>@IDENT@);[^{}]*?(?P<sz>@IDENT@) = \\(\\(\\((?P<n>\\w+) >> 3\\) & 0x1FF\\) << 9\\) \\| (?P<f5>0xF5\\w{6});\\s*(?P<ux>@IDENT@) = \\(\\((?P=x) \\* 4\\) & 0xFFF\\) << 0xC;[^{}]*?= (?P<t7>0x07\\w{6});[^{}]*?= 0xE6000000;[^{}]*?\\((?P=ux) \\| 0xF4000000 \\| (?P=ul)\\);\\s*(?P<rx>@IDENT@) = \\(\\(\\((?P=x) \\+ (?P<w1>\\w+)\\) \\* 4\\) & 0xFFF\\) << 0xC;[^{}]*?\\((?P=rx) \\| 0x07000000 \\| (?P=lr)\\);[^{}]*?= 0xE7000000;[^{}]*?4\\) = (?P<t0>\\w+);[^{}]*?8\\) = (?P=sz);[^{}]*?\\((?P=ux) \\| 0xF2000000 \\| (?P=ul)\\);[^{}]*?\\((?P=rx) \\| (?P=lr)\\);[^{}]*?4\\) = (?P<ts>\\w+);[^{}]*?= 0xF2000000;[^{}]*?= 0xE7000000;[^{}]*?= (?P<tx>0xD7\\w{6});[^{}]*?4\\) = (?P<sc>\\w+);[^{}]*?= (?P<vx>0x01\\w{6});[^{}]*?4\\) = (?P=v);[^{}]*?= (?P<a>0x05\\w{6});[^{}]*?= (?P<b>0x05\\w{6});[^{}]*?(?P=j) \\+= 1;\\s*(?P=v) \\+= (?P<vs>\\w+);\\s*(?P=x) \\+= (?P<xs>\\w+);[^{}]*?\\} while \\((?P=j) < (?P=cols)\\);\\s*(?P=y) = (?P=sy);\\s*(?P=i) = (?P=si);\\s*\\}\\s*(?P=i) \\+= 1;\\s*(?P=y) \\+= (?P<h>\\w+);\\s*\\} while \\((?P=i) < (?P=rows)\\);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^sra \\$\\w+, \\$\\w+, 3$"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$zero, {n}$"
+        }
+      ],
+      "replace": "{l}{mv}\n{l}{c} = {z} + 8;\n{l}{v} = {vb};\n{l}{sy} = 0;\n{l}for ({si} = 0; {si} < {rows}; {si}++) {\n{l}    {x} = 0;\n{l}    for ({j} = 0; {j} < {cols}; {j}++, {v} += {vs}, {x} += {xs}) {\n{l}        { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = {fd} | ((u32) ({w} - 1) & 0xFFF); *(u32 *) (__pkt + 4) = (u32) {img}; } { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = {f5} | (((u32) (((({x} + {w1}) - {x} + 1) * 2 + 7) >> 3) & 0x1FF) << 9); *(u32 *) (__pkt + 4) = {t7}; } { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = 0xE6000000; *(u32 *) (__pkt + 4) = 0; } { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = 0xF4000000 | (((u32) ({x} << 2) & 0xFFF) << 12) | (((u32) ({sy} << 2) & 0xFFF) << 0); *(u32 *) (__pkt + 4) = 0x07000000 | (((u32) (({x} + {w1}) << 2) & 0xFFF) << 12) | (((u32) (({sy} + {h1}) << 2) & 0xFFF) << 0); } { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = 0xE7000000; *(u32 *) (__pkt + 4) = 0; } { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = {f5} | (((u32) (((({x} + {w1}) - {x} + 1) * 2 + 7) >> 3) & 0x1FF) << 9); *(u32 *) (__pkt + 4) = {t0}; } { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = 0xF2000000 | (((u32) ({x} << 2) & 0xFFF) << 12) | (((u32) ({sy} << 2) & 0xFFF) << 0); *(u32 *) (__pkt + 4) = (((u32) (({x} + {w1}) << 2) & 0xFFF) << 12) | (((u32) (({sy} + {h1}) << 2) & 0xFFF) << 0); }\n{l}        { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = 0xF2000000; *(u32 *) (__pkt + 4) = {ts}; }\n{l}        { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = 0xE7000000; *(u32 *) (__pkt + 4) = 0; }\n{l}        { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = {tx}; *(u32 *) (__pkt + 4) = {sc}; }\n{l}        { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = {vx}; *(u32 *) (__pkt + 4) = (u32) {v}; }\n{l}        { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = {a}; *(u32 *) (__pkt + 4) = 0; }\n{l}        { u8 *__pkt = {c}; {c} += 8; *(u32 *) __pkt = {b}; *(u32 *) (__pkt + 4) = 0; }\n{l}    }\n{l}    {sy} += {h};\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_vertex_tile_grid_loops"
+  }
+}

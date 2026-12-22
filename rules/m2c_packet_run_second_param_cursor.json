@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "id": "m2c_packet_run_second_param_cursor",
+  "description": "m2c's draft of a display-list builder whose cursor is its second parameter (the first is the record it draws) and that returns the cursor: one temporary a packet (`temp_s0 = arg1 + 8; M2C_FIELD(arg1, s32 *, 0) = 0xD9..; .. M2C_FIELD(arg1, s32 *, 8) = 0xDC..;`), the two words of a packet named off neighbouring temporaries in either order, then a cursor local for the loops (`var_s0 = temp_s0_13 + 8; .. return var_s0;`). Written as one `{ u8 *__pkt = arg1; arg1 += 8; w0; w1; }` a packet on one source line, on the parameter itself, which the loops' cursor becomes too. m2c_packet_run_param_cursor does this for `arg0`; on such a draft it steps the record instead of the cursor. Taken only when the target starts `addiu $sN, $a1, 0x8`, and only whole. Run m2c's loops first (m2c_vertex_tile_grid_loops), since this pairs only neighbouring words. Case: a 298-instruction N64 backdrop drawer (ido-5.3 -O2 -mips2 -G 0), 14355 -> 1793 in one child, then gbi_packet_macro_words 635, m2c_masked_byte_parameters_u8 227, ido_prototype_float_zero_register_argument 27, base_offset_record_address 12, ido_sp_declaration_order 0.",
+  "families": [
+    "m2c_packet_run_second_param_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 181,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = arg1 \\+ 8;\\s*M2C_FIELD\\(arg1, [su]32 \\*, 0\\) = (?P<a>0x[C-F][0-9A-F]{7});\\s*M2C_FIELD\\(arg1, [\\w ]+\\*+, 4\\) = (?P<b>[^;{}\\n]+);\\s*(?:temp_\\w+ = temp_\\w+ \\+ 8;\\s*)?M2C_FIELD\\((?P=t), [\\w ]+\\*+, 4\\) = (?P<d>[^;{}\\n]+);\\s*M2C_FIELD\\(arg1, [su]32 \\*, 8\\) = (?P<k>0x[C-F][0-9A-F]{7});(?=[^\\0]*\\n[ \\t]*return var_\\w+;)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$a1, 0x8$"
+        }
+      ],
+      "replace": "{l}{ u8 *__pkt = arg1; arg1 = (void *) ((u8 *) arg1 + 8); *(u32 *) __pkt = {a}; *(u32 *) (__pkt + 4) = (u32) ({b:strip}); }\n{l}{ u8 *__pkt = arg1; arg1 = (void *) ((u8 *) arg1 + 8); *(u32 *) __pkt = {k}; *(u32 *) (__pkt + 4) = (u32) ({d:strip}); }"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)M2C_FIELD\\((?P<y>temp_\\w+), [\\w ]+\\*+, 4\\) = (?P<b>[^;{}\\n]+);\\s*(?:temp_\\w+ = temp_\\w+ \\+ 8;\\s*)?(?:temp_\\w+ = temp_\\w+ \\+ 8;\\s*)?M2C_FIELD\\((?P<x>temp_\\w+), [su]32 \\*, 8\\) = (?P<a>0x[C-F][0-9A-F]{7});",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$a1, 0x8$"
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{ u8 *__pkt = arg1; arg1 = (void *) ((u8 *) arg1 + 8); *(u32 *) __pkt = {a}; *(u32 *) (__pkt + 4) = (u32) ({b:strip}); }"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)M2C_FIELD\\((?P<x>temp_\\w+), [su]32 \\*, 8\\) = (?P<a>0x[C-F][0-9A-F]{7});\\s*(?:temp_\\w+ = temp_\\w+ \\+ 8;\\s*)?(?:temp_\\w+ = temp_\\w+ \\+ 8;\\s*)?M2C_FIELD\\((?P<y>temp_\\w+), [\\w ]+\\*+, 4\\) = (?P<b>[^;{}\\n]+);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$a1, 0x8$"
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{ u8 *__pkt = arg1; arg1 = (void *) ((u8 *) arg1 + 8); *(u32 *) __pkt = {a}; *(u32 *) (__pkt + 4) = (u32) ({b:strip}); }"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = temp_\\w+ \\+ 8;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$a1, 0x8$"
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<c>var_\\w+) = temp_\\w+ \\+ 8;[ \\t]*\\n(?=[^\\0]*\\breturn (?P=c);)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$a1, 0x8$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*\\w+ \\*(?P<c>var_\\w+);[ \\t]*\\n(?=[^\\0]*\\breturn (?P=c);)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$a1, 0x8$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\b(?P<c>var_\\w+)\\b(?=[^\\0]*\\breturn (?P=c);)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$a1, 0x8$"
+        }
+      ],
+      "replace": "arg1"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)return var_\\w+;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$a1, 0x8$"
+        }
+      ],
+      "replace": "{l}return arg1;"
+    }
+  ],
+  "children": {
+    "all": "m2c_packet_run_second_param_cursor",
+    "require_all_sites": true
+  }
+}
