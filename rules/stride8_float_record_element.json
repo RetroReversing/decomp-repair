@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "stride8_float_record_element",
+  "description": "m2c's float read at a stride-8 table inside a record, `FLD(p + FLD(p, u32, N) * 8, f32, C)`, written as an element of a member array of a record with the table at offset C. GCC 2.7.2 then adds the base first (`addu $v0, $s0, $v0`), where the byte sum gives index first. Case: a 180-instruction N64 path follower (-O2 -g), four reads: 80 -> 60, and 0 with store_before_counter_step.",
+  "families": [
+    "stride8_float_record_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "FLD\\((?P<p>@IDENT@) \\+ (?P<i>FLD\\((?P=p), u32, (?:0[xX][0-9A-Fa-f]+|[0-9]+)\\)) \\* 8, f32, (?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\)",
+      "replace": "((struct { char pad[{c}]; struct { f32 v; f32 w; } e[1]; } *) {p})->e[{i}].v"
+    }
+  ],
+  "children": {
+    "all": "stride8_float_record_element"
+  }
+}

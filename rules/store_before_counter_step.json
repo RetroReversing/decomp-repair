@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "store_before_counter_step",
+  "description": "A counter step through a temporary (`t = F + 1; F = t;`) followed by a store of a stack element to another field, with the store written first. The compiler keeps the order of the source, and the target loads the stack value before stepping the counter. Case: a 180-instruction N64 path follower (-O2 -g): 60 -> 0 after stride8_float_record_element.",
+  "families": [
+    "store_before_counter_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<inc>[ \\t]*(?P<t>@IDENT@) = (?P<m>FLD\\([^;=\\n]+\\)) \\+ 1;\\n[ \\t]*(?P=m) = (?P=t);\\n)(?P<st>[ \\t]*FLD\\([^;=\\n]+\\) = @IDENT@\\[(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\];\\n)",
+      "replace": "{st}{inc}"
+    }
+  ],
+  "children": {
+    "all": "store_before_counter_step"
+  }
+}
