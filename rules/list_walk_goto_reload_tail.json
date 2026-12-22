@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "list_walk_goto_reload_tail",
+  "description": "A linked-list walk that reads the next link before the body, `while (p != 0) { nxt = *p; ..; p = nxt; }` (or m2c's `if (p != NULL) { do { nxt = *p; ..; p = nxt; } while (p != NULL); }`), written with the first link read peeled before the loop and the loop entered at a reload-and-retest tail: `if (p != 0) { nxt = *p; goto p_walk_test; do { ..; p = nxt; if (p == 0) break; nxt = *p; p_walk_test:; } while (p != 0); }`. Taken only where the target tests one register twice in a row, `beqz $a0, OUT; nop; bnez $a0, TOP` (the link's load in the second branch's slot) and enters the loop with a `j` to the first test. GCC 2.7.2's final jump pass cross-jumps the peeled `test; load; goto` into a `j` to the identical `test; load` at the loop's tail, and the `goto`'s label between that load and the do-while's test keeps cse from folding the second test; a plain `while`, `for` or guarded do-while gets the test copied to the top and one bottom test (570), a goto-entered loop gets the second test folded into a `j` (200). Case: a 22-instruction N64 sound-record walk that calls each record's callback (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 570 -> 0 with the callee's stray argument dropped. The body may not say `continue` (it would skip the reload).",
+  "families": [
+    "list_walk_goto_reload_tail"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)while\\s*\\(\\s*(?P<p>@IDENT@)(?:\\s*!=\\s*(?:0|NULL))?\\s*\\)\\s*\\{[ \\t]*\\n(?P<ind>[ \\t]*)(?P<nxt>(?!(?P=p)\\b)@IDENT@)\\s*=\\s*(?P<load>[^;{}\\n]*\\b(?P=p)\\b[^;{}\\n]*?)\\s*;[ \\t]*\\n(?P<body>(?:(?!\\bcontinue\\b)[\\s\\S])*?)[ \\t]*(?P=p)\\s*=\\s*(?P=nxt)\\s*;[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "^beqz (?P<r>\\$\\w+), \\S+\\n(?:nop\\n)?bnez (?P=r), \\S+$"
+        }
+      ],
+      "replace": "{lead}if ({p} != 0) {\n{ind}{nxt} = {load:strip};\n{ind}goto {p}_walk_test;\n{ind}do {\n{body}{ind}{p} = {nxt};\n{ind}if ({p} == 0) break;\n{ind}{nxt} = {load:strip};\n{p}_walk_test:;\n{ind}} while ({p} != 0);\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<p>@IDENT@)(?:\\s*!=\\s*(?:0|NULL))?\\s*\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n(?P<ind>[ \\t]*)(?P<nxt>(?!(?P=p)\\b)@IDENT@)\\s*=\\s*(?P<load>[^;{}\\n]*\\b(?P=p)\\b[^;{}\\n]*?)\\s*;[ \\t]*\\n(?P<body>(?:(?!\\bcontinue\\b)[\\s\\S])*?)[ \\t]*(?P=p)\\s*=\\s*(?P=nxt)\\s*;[ \\t]*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=p)(?:\\s*!=\\s*(?:0|NULL))?\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^beqz (?P<r>\\$\\w+), \\S+\\n(?:nop\\n)?bnez (?P=r), \\S+$"
+        }
+      ],
+      "replace": "{lead}if ({p} != 0) {\n{ind}{nxt} = {load:strip};\n{ind}goto {p}_walk_test;\n{ind}do {\n{body}{ind}{p} = {nxt};\n{ind}if ({p} == 0) break;\n{ind}{nxt} = {load:strip};\n{p}_walk_test:;\n{ind}} while ({p} != 0);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "list_walk_goto_reload_tail"
+  }
+}
