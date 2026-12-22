@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "wrap_ternary_postinc_index",
+  "description": "m2c's cyclic index that advances through a temporary (`t = j + 1; f(x, a[j]); j = t < K ? t : 0;`, GCC's branch-free `slti; negu; and` of a wrap) written as the source had it: the index post-incremented in the subscript that reads it and wrapped by `if (j >= K) j = 0;`, either directly after the call or after the one statement that follows. Case: hydro-thunder/func_801BBD90, a 80-instruction emitter initialiser (KMC GCC 2.7.2 -O2 -g), 335 -> 0 once its cursor loops were typed subscripts.",
+  "families": [
+    "wrap_ternary_postinc_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<j>@IDENT@)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<pre>[^\\n{}\\[;=]*\\([^\\n{}]*\\[\\s*)(?P=j)(?P<post>\\s*\\][^\\n{}]*;[ \\t]*\\n)(?P<mid>(?:(?!\\b(?:(?P=t)|(?P=j))\\b)[^{}])*?)[ \\t]*(?P=j)\\s*=\\s*\\(?\\s*(?P=t)\\s*<\\s*(?P<k>[^;{}?=()]+?)\\s*\\)?\\s*\\?\\s*(?P=t)\\s*:\\s*0\\s*;[ \\t]*\\n(?![^\\n]*\\b(?:(?P=t)|(?P=j))\\b)[ \\t]*(?P<after>[^\\n{}]+;)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{pre}{j}++{post}{mid}{lead}{after}\n{lead}if ({j} >= {k:strip}) {\n{lead}    {j} = 0;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "wrap_ternary_postinc_index"
+  }
+}
