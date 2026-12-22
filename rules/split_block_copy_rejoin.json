@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "split_block_copy_rejoin",
+  "description": "An eight-word block copy whose first word m2c stored through a neighbouring symbol (`t = E; G = (s32) (*(s32 *)((s8 *)t + 0)); (*(__repair_words7 *)((s8 *)B + 0x44)) = *(__repair_words7 *) ((s8 *) t + 0x4);`), written as the one struct assignment it was (`(*(__repair_words8 *)((s8 *)B + 0x40)) = *(__repair_words8 *) ((s8 *) (E) + 0x0);`), with the address temporary of every other eight-word copy (`{ void *t; t = E; copy }`) written into its copy. The disassembler named B + 0x40 as a symbol of its own, so the block copy families saw eight words as one and seven. The guard asks the target for the first word's store at the block's own offset (`sw $at, 0x40($t4)`). Each half alone is worse on the case (1876 and no verdict), together 1689 -> 1515, and with stride_product_two_shifts 73. Case: a 573-instruction N64 room-set loader that copies palette rows into the current one (ido-5.3 -O1 -mips1 -G 0).",
+  "families": [
+    "split_block_copy_rejoin"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}=]+);[ \\t]*\\n[ \\t]*(?P<g>D_\\w+) = \\([su]32\\) ?\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*(?P=t)[ \\t]*\\+[ \\t]*(?:0x)?0\\)\\);[ \\t]*\\n[ \\t]*\\(\\*\\(__repair_words7 \\*\\)\\(\\(s8 \\*\\)[ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*0x(?P<h>[0-9A-Fa-f]*)4\\)\\) = \\*\\(__repair_words7 \\*\\)[ \\t]*\\(\\(s8 \\*\\)[ \\t]*(?P=t)[ \\t]*\\+[ \\t]*(?:0x)?4\\);",
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{h}0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}(*(__repair_words8 *)((s8 *){b} + 0x{h}0)) = *(__repair_words8 *) ((s8 *) ({e:strip}) + 0x0);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}=]+);[ \\t]*\\n[ \\t]*(?P<g>D_\\w+) = \\([su]32\\) ?\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*(?P=t)[ \\t]*\\+[ \\t]*(?:0x)?0\\)\\);[ \\t]*\\n[ \\t]*\\(\\*\\(__repair_words7 \\*\\)\\(\\(s8 \\*\\)[ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*0x(?P<h>[0-9A-Fa-f]*)[Cc]\\)\\) = \\*\\(__repair_words7 \\*\\)[ \\t]*\\(\\(s8 \\*\\)[ \\t]*(?P=t)[ \\t]*\\+[ \\t]*(?:0x)?4\\);",
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{h}8\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}(*(__repair_words8 *)((s8 *){b} + 0x{h}8)) = *(__repair_words8 *) ((s8 *) ({e:strip}) + 0x0);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{[ \\t]*(?:void \\*(?P<t0>@IDENT@);[ \\t]*)?(?P<t>@IDENT@) = (?P<e>[^;{}=]+);[ \\t]*\\n[ \\t]*(?P<dst>\\(\\*\\(__repair_words8 \\*\\)[^;{}=]*\\)) = \\*\\(__repair_words8 \\*\\)[ \\t]*\\(\\(s8 \\*\\)[ \\t]*(?P=t)[ \\t]*\\+[ \\t]*(?:0x)?0\\);[ \\t]*\\}",
+      "replace": "{lead}{dst} = *(__repair_words8 *) ((s8 *) ({e:strip}) + 0x0);"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}\\s*__repair_words8\\s*;",
+    "text": "typedef struct { s32 w[8]; } __repair_words8;\n"
+  },
+  "children": {
+    "all": "split_block_copy_rejoin"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "stride_product_two_shifts",
+  "description": "A 0x60-byte stride m2c wrote as one product (`(x * 0x60)`), written as the index and the element size it came from (`((x * 3) << 5)`), every site in one child. The original subscripts an array of 32-byte records with `x * 3 + k`; IDO -O1 keeps `x * 3` in one register and shifts it into the next (`sll $t8, $t6, 2; subu $t8, $t8, $t6; sll $t9, $t8, 5`), where the single product shifts it in place (`sll $t8, $t8, 5`) and turns every temporary after it by one. The guard asks for the shift into another register. Case: a 573-instruction N64 room-set loader (ido-5.3 -O1 -mips1 -G 0), 1689 -> 1672 on the search's best and 1515 -> 73 once its block copies are whole.",
+  "families": [
+    "stride_product_two_shifts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\([ \\t]*(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*(?:0x60|96)[Uu]?[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<p>\\$\\w+), (?P<q>\\$\\w+), 2\\nsubu (?P=p), (?P=p), (?P=q)\\nsll (?!(?P=p),)\\$\\w+, (?P=p), 5$"
+        }
+      ],
+      "replace": "(({x} * 3) << 5)"
+    }
+  ],
+  "children": {
+    "all": "stride_product_two_shifts"
+  }
+}

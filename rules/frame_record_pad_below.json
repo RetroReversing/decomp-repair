@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "frame_record_pad_below",
+  "description": "The unused word a frame has below its only record. IDO -O1 gives homes downwards from the first local, so a record named for its place (`Rec sp20;`) lands at 0x18 when nothing else is declared after it; the target has it at 0x20 with `$ra` at 0x14, and the eight bytes between are a local the source declared after the record and never used (`Rec sp20; s32 pad;`). The guards ask for `$ra`'s home and the record's address. Case: a 573-instruction N64 room-set loader (ido-5.3 -O1 -mips1 -G 0), 26 -> 0, every remaining row a stack offset. The second site (`$ra` at 0x1C below a record at 0x28) is the same hole under one more saved register, not measured.",
+  "families": [
+    "frame_record_pad_below"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>struct \\{[^{}]*\\}|(?!(?:return|register|goto|[su](?:8|16|32|64)|f32|f64|int|char|short|long|float|double|unsigned|signed)\\b)[A-Za-z_]\\w*) sp20;(?![ \\t]*\\n[ \\t]*(?:[su]32|int) (?:pad\\w*|i);)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$ra, 0x14\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x20$"
+        }
+      ],
+      "replace": "{lead}{ty} sp20;\n{lead}s32 pad;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>struct \\{[^{}]*\\}|(?!(?:return|register|goto|[su](?:8|16|32|64)|f32|f64|int|char|short|long|float|double|unsigned|signed)\\b)[A-Za-z_]\\w*) sp28;(?![ \\t]*\\n[ \\t]*(?:[su]32|int) (?:pad\\w*|i);)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$ra, 0x1C\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x28$"
+        }
+      ],
+      "replace": "{lead}{ty} sp28;\n{lead}s32 pad;"
+    }
+  ],
+  "children": {
+    "all": "frame_record_pad_below"
+  }
+}
