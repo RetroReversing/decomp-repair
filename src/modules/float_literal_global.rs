@@ -280,9 +280,18 @@ fn holder(part: &View, spans: &[(usize, usize)], text: &[char]) -> Option<Vec<Ed
         let before = slice(body, 0, start);
         let assign = re(&format!(r"(?:^|[;{{}}])\s*({IDENT})\s*=\s*$")).search(before, 0);
         let stop = re(r"\s*;").match_at(slice_from(body, end), 0);
-        let (Some(assign), Some(stop)) = (assign, stop) else { continue };
+        // `f(g + (t = D_POOL))`: the assignment inside an expression holds it just as a statement does
+        let inner = re(&format!(r"\(\s*({IDENT})\s*=\s*$")).search(before, 0);
+        let close = re(r"\s*\)").match_at(slice_from(body, end), 0);
+        let (assign, stop, nested) = match (assign, stop, inner, close) {
+            (Some(a), Some(s), _, _) => (a, s, false),
+            (_, _, Some(a), Some(s)) => (a, s, true),
+            _ => continue,
+        };
         let local = group(before, &assign, 1).to_vec();
-        let statement = (assign[2].unwrap(), end + stop[1].unwrap());
+        let opened = if nested { assign[0].unwrap() } else { assign[2].unwrap() };
+        let written = assign[2].unwrap();
+        let statement = (opened, end + stop[1].unwrap());
         let region = slice(body, part.opening, part.end);
         let l = esc(&local);
         let Some(declaration) = re_m(&format!(r"^[ \t]*(?:f32|float)[ \t]+{l}[ \t]*;[ \t]*\n")).search(region, 0) else { continue };
@@ -290,7 +299,7 @@ fn holder(part: &View, spans: &[(usize, usize)], text: &[char]) -> Option<Vec<Ed
         let mut reads = vec![];
         for m in re(&format!(r"(?<![\w.>]){l}\b")).find_all(region) {
             let at = part.opening + m[0].unwrap();
-            if at == statement.0 {
+            if at == written {
                 continue;
             }
             if dstart <= at && at < dend {
@@ -314,7 +323,7 @@ fn holder(part: &View, spans: &[(usize, usize)], text: &[char]) -> Option<Vec<Ed
         let whole = strip(slice(src, line, statement.0)).is_empty() && strip(slice(src, statement.1, stop_at)).is_empty();
         let cut = if whole { (line, (tail + 1) as usize) } else { statement };
         let mut out = reads;
-        out.push((cut.0, cut.1, vec![]));
+        out.push(if nested { (statement.0, statement.1, text.to_vec()) } else { (cut.0, cut.1, vec![]) });
         out.push((dstart, dend, vec![]));
         return Some(out);
     }
@@ -409,6 +418,15 @@ mod tests {
         assert!(!raw_float_loads(&cs("D_0020E3D8"), &cs(ASM)), "a store makes the word a variable");
         assert!(!raw_float_loads(&cs("D_0020E3DC"), &cs(ASM)), "an address the code never reads");
         assert!(!raw_float_loads(&cs("flt_x"), &cs(ASM)), "only automatic names carry their address");
+    }
+
+    #[test]
+    fn a_local_set_inside_an_expression_is_the_literal_too() {
+        let asm = cs("lui $at, %hi(D_800C0EE0)\nlwc1 $f20, %lo(D_800C0EE0)($at)\n");
+        let source = cs("extern f32 D_800C0EE0;\nvoid f(f32 g, f32 v) {\n    f32 t;\n\n    use((f64) (g + (t = D_800C0EE0)));\n    use((f64) (v + t));\n}\n");
+        let out = variants(&source, &cs("f"), &[], &asm, &[(cs("D_800C0EE0"), 0x3F800000_i128)]);
+        let texts: Vec<String> = out.iter().map(|(_, t)| txt(t)).collect();
+        assert!(texts.iter().any(|t| t.contains("(g + 1.0f));") && t.contains("(v + 1.0f));") && !t.contains("f32 t;")), "{texts:?}");
     }
 
     #[test]

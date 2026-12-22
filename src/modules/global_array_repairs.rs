@@ -125,6 +125,21 @@ fn scalar_types(source: &[char], clean: &[char], sp: (usize, usize)) -> Vec<Fam>
             result.push(("global_scalar_type", edit(source, &[(a, b, cs(typ))])));
         }
     }
+    // every s8 stored with 0x80..0xFF at once: `-1` is another instruction than the target's `li 0xff`
+    let high: Vec<Edit> = found
+        .iter()
+        .filter(|d| group(head, d, 1) == &cs("s8")[..])
+        .filter(|d| {
+            let n = esc(group(head, d, 2));
+            re(&format!(r"(?<![\w.>]){n}\s*=\s*(?:0[xX](?:000000)?[89A-Fa-f][0-9A-Fa-f]|12[89]|1[3-9]\d|2[0-4]\d|25[0-5])\s*;"))
+                .search(body, 0)
+                .is_some()
+        })
+        .map(|d| { let (a, b) = span(d, 1); (a, b, cs("u8")) })
+        .collect();
+    if high.len() > 1 && high.len() < found.iter().filter(|d| group(head, d, 1) == &cs("s8")[..]).count() {
+        result.push(("global_scalar_type", edit(source, &high)));
+    }
     let mut declared: Vec<Text> = vec![];
     for d in &found {
         let t = group(head, d, 1).to_vec();

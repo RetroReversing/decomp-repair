@@ -98,9 +98,88 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
         if result.len() >= 10 { break; }
     }
+    result.extend(unsigned_formals(source, name));
     let mut out: Vec<(String, Text)> = vec![];
     for item in result { if !out.contains(&item) { out.push(item); } }
     out.truncate(10);
+    out
+}
+
+/// A callee handed a `u8`/`u16` local through `s32` or `()`: with a `u32` formal IDO passes the unsigned value
+/// from the loop's own register instead of a signed copy of it.
+fn unsigned_formals(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let mut edits: Vec<(usize, usize, Text)> = vec![];
+    // the locals each edit's formal receives: callees handed the same one change together
+    let mut handed: Vec<Vec<Text>> = vec![];
+    let narrow = |arg: &[char]| {
+        let arg: String = arg.iter().collect::<String>().trim().to_string();
+        !arg.is_empty()
+            && arg.chars().all(|c| c.is_alphanumeric() || c == '_')
+            && re_m(&format!(r"(?:^|[;{{(,])\s*(?:u8|u16|unsigned\s+char|unsigned\s+short)\s+{arg}\s*[;,)=]"))
+                .search(part.body(), 0)
+                .is_some()
+    };
+    let proto = re_m(r"^[ \t]*(?:extern\s+)?(?:(?:unsigned|signed)\s+)?[A-Za-z_]\w*\s*\**\s*\b([A-Za-z_]\w*)\s*\(([^()]*)\)\s*;");
+    for hit in proto.find_all(&clean[..part.opening]) {
+        let callee = group(clean, &hit, 1);
+        let (start, end) = span(&hit, 2);
+        let sites = calls(&part, callee);
+        if callee == name || sites.is_empty() {
+            continue;
+        }
+        let passed: Vec<Vec<Text>> = sites
+            .iter()
+            .map(|&(from, to)| {
+                let inside = &clean[from..to];
+                split_args(inside).into_iter().map(|(a, b)| inside[a..b].to_vec()).collect()
+            })
+            .collect();
+        let params = &clean[start..end];
+        if params.iter().all(|c| c.is_whitespace()) {
+            // only when every argument of every call is one of those locals: nothing else says the types
+            let count = passed.first().map_or(0, |p| p.len());
+            if count > 0 && passed.iter().all(|p| p.len() == count && p.iter().all(|a| narrow(a))) {
+                edits.push((start, end, cs(&vec!["u32"; count].join(", "))));
+                handed.push(passed.iter().flatten().map(|a| a.iter().filter(|c| !c.is_whitespace()).copied().collect()).collect());
+            }
+            continue;
+        }
+        for (position, (a, b)) in split_args(params).into_iter().enumerate() {
+            let param = norm(&params[a..b]);
+            let kind = param.split(' ').next().unwrap_or("");
+            if matches!(kind, "s32" | "int") && passed.iter().any(|p| p.get(position).is_some_and(|x| narrow(x))) {
+                let at = a + params[a..b].iter().take_while(|c| c.is_whitespace()).count();
+                edits.push((start + at, start + at + kind.len(), cs("u32")));
+                let mut locals: Vec<Text> = passed.iter().filter_map(|p| p.get(position)).filter(|x| narrow(x)).cloned().collect();
+                for local in &mut locals {
+                    local.retain(|c| !c.is_whitespace());
+                }
+                handed.push(locals);
+            }
+        }
+    }
+    edits.truncate(6);
+    handed.truncate(6);
+    let mut out = vec![];
+    let mut grouped: Vec<Text> = vec![];
+    for local in handed.iter().flatten() {
+        if grouped.contains(local) {
+            continue;
+        }
+        grouped.push(local.clone());
+        let same: Vec<_> = edits.iter().zip(&handed).filter(|(_, h)| h.contains(local)).map(|(e, _)| e.clone()).collect();
+        if same.len() > 1 && same.len() < edits.len() {
+            out.push(("callee_parameter_width".to_string(), edit(source, &same)));
+        }
+    }
+    if edits.len() > 1 {
+        out.push(("callee_parameter_width".to_string(), edit(source, &edits)));
+    }
+    for one in &edits {
+        out.push(("callee_parameter_width".to_string(), edit(source, std::slice::from_ref(one))));
+    }
     out
 }
 
@@ -109,5 +188,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "callee_prototype_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&cs(f)), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod unsigned_tests {
+    use super::*;
+
+    #[test]
+    fn a_narrow_unsigned_argument_offers_u32_formals() {
+        let source = cs("s32 active();\nu8 byte_of(s32);\nvoid f(void) {\n    u8 i;\n    for (i = 0; i < 9; i++) {\n        if (active(i)) byte_of(i);\n    }\n}\n");
+        let out = variants(&source, &cs("f"));
+        assert!(out.iter().any(|(_, t)| {
+            let t: String = t.iter().collect();
+            t.contains("s32 active(u32);") && t.contains("u8 byte_of(u32);")
+        }));
     }
 }

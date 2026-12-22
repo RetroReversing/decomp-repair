@@ -58,10 +58,15 @@ fn double_loads(symbol: &[char], asm: &[char]) -> bool {
     let hi_at = re(r"lui\s+\$at\s*,\s*%hi\(");
     let ldc1 = re(&format!(r"ldc1\s+\$\w+\s*,\s*%lo\(\s*{s}\s*\)\s*\(\s*\$at\s*\)"));
     let hi_sym = re(&format!(r"lui\s+\$at\s*,\s*%hi\(\s*{s}\s*\)"));
+    // -mips1 has no ldc1: a double literal is two `lwc1` through $at, the second four bytes on
+    let low = re(&format!(r"lwc1\s+\$\w+\s*,\s*%lo\(\s*{s}\s*\)\s*\(\s*\$at\s*\)"));
+    let high = re(&format!(r"lwc1\s+\$\w+\s*,\s*%lo\(\s*{s}\s*\+\s*(?:0x)?4\s*\)\s*\(\s*\$at\s*\)"));
     for (at, code) in codes.iter().enumerate() {
         if pattern.search(code, 0).is_none() { continue; }
         if hi_at.match_at(code, 0).is_some() { continue; }
         if ldc1.match_at(code, 0).is_some() { loads += 1; continue; }
+        if low.match_at(code, 0).is_some() && at + 1 < codes.len() && high.match_at(&codes[at + 1], 0).is_some() { loads += 1; continue; }
+        if high.match_at(code, 0).is_some() && at > 0 && low.match_at(&codes[at - 1], 0).is_some() { continue; }
         if pair.match_at(code, 0).is_some() && at > 0 && hi_sym.match_at(&codes[at - 1], 0).is_some()
             && at + 1 < codes.len() && second.match_at(&codes[at + 1], 0).is_some() { loads += 1; continue; }
         return false;
@@ -116,5 +121,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod lwc1_tests {
+    use super::*;
+
+    #[test]
+    fn two_lwc1_through_at_are_one_double() {
+        let asm = "lui $at, %hi(D_80092328)\nlwc1 $f19, %lo(D_80092328)($at)\nlwc1 $f18, %lo(D_80092328 + 0x4)($at)\n";
+        assert!(double_loads(&cs("D_80092328"), &cs(asm)));
+        let single = "lui $at, %hi(D_80092328)\nlwc1 $f19, %lo(D_80092328)($at)\n";
+        assert!(!double_loads(&cs("D_80092328"), &cs(single)));
     }
 }
