@@ -55,6 +55,29 @@ pub fn stack_marks(asm: &[char]) -> Option<Vec<i128>> {
     Some(marks)
 }
 
+/// `text` without the `spNN` declarations strictly inside `(offset, later)` that are named nowhere else.
+fn without_unused_inside(text: &[char], offset: i128, later: i128) -> Option<S> {
+    let clean = blank(text);
+    let decl = re_m(r"^[ \t]*[A-Za-z_]\w*[\s*]+(sp([0-9A-Fa-f]+))\s*(?:\[[^\]\n]*\])?[ \t]*;[ \t]*\n");
+    let mut cut = vec![];
+    for hit in finditer(&decl, &clean, 0, clean.len()) {
+        let var: String = clean[hit[2]?..hit[3]?].iter().collect();
+        let digits: String = clean[hit[4]?..hit[5]?].iter().collect();
+        let at = i128::from_str_radix(&digits, 16).ok()?;
+        if at > offset && at < later && finditer(&re(&format!(r"\b{var}\b")), &clean, 0, clean.len()).len() == 1 {
+            cut.push((hit[0]?, hit[1]?));
+        }
+    }
+    if cut.is_empty() {
+        return None;
+    }
+    let mut out = text.to_vec();
+    for (a, b) in cut.into_iter().rev() {
+        out.drain(a..b);
+    }
+    Some(out)
+}
+
 /// `variants(source, name, asm)`.
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(S, S)>> {
     let Some(span) = find(source, name) else { return Some(vec![]) };
@@ -130,6 +153,13 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(S, 
             text.push('\n');
             text.extend(&body);
             text.extend_from_slice(&source[end..]);
+            // An `spNN` inside the object's extent that nothing names is m2c's padding, part of the object itself:
+            // sizing the object and keeping it, or dropping it alone, each scored 6 where both together are 0.
+            if let Some(without) = without_unused_inside(&text, offset, later) {
+                if !result.iter().any(|(_, t)| *t == without) {
+                    result.push((cs(FAMILY), without));
+                }
+            }
             if !result.iter().any(|(_, t)| *t == text) {
                 result.push((cs(FAMILY), text));
             }
@@ -147,5 +177,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(v) => list(&v, |(f, t)| tuple(&[s(f), s(t)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unused_pad_inside_the_sized_object_goes_with_it() {
+        let source = cs("void f(void) {\n    s32 sp50;\n    u8 sp60[0x20];\n    g(&sp50);\n}\n");
+        let asm = cs("addiu $s0, $sp, 0x50\nsw $ra, 0x80($sp)\n");
+        let out = variants(&source, &cs("f"), &asm).unwrap();
+        let first: String = out[0].1.iter().collect();
+        assert!(first.contains("sp50[0x30];") && !first.contains("sp60"), "{first}");
     }
 }
