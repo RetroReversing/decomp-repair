@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "byte_record_parameter_plain",
-  "description": "A parameter an earlier search wrapped in a one-byte record (`struct_by_value_narrow_param`: `__repair_sbv_arg0 arg0`, read as `arg0.v`), written back as `u8 arg0` where the target reads the low byte of the stored word (`sw $a0, 0x68($sp); lbu $a1, 0x6B($sp)`). A record passed by value sits at the high end of its word, so the wrapper reads another byte (`lbu 0x68`) and is only right where the target does that. The records' unused typedefs stay. Case: a 174-instruction N64 piece-panel initialiser (IDO 5.3 -O1 -mips1 -G 0 -non_shared): no change alone (1458), 8 -> 0 as the last step. Or where the target stores the argument register's low byte straight on (`sw $a0, 0x18($sp); ..; sb $a0, 0xB($sp)`), which a record never does. Case: a 35-instruction N64 libultra EEPROM packer (ido-5.3 -O2 -mips2), 425 -> 42, then member_store_declaration_order 0.",
+  "description": "A parameter an earlier search wrapped in a one-byte record (`struct_by_value_narrow_param`: `__repair_sbv_arg0 arg0`, read as `arg0.v`), written back as `u8 arg0` where the target reads the low byte of the stored word (`sw $a0, 0x68($sp); lbu $a1, 0x6B($sp)`). A record passed by value sits at the high end of its word, so the wrapper reads another byte (`lbu 0x68`) and is only right where the target does that. The records' unused typedefs stay. Case: a 174-instruction N64 piece-panel initialiser (IDO 5.3 -O1 -mips1 -G 0 -non_shared): no change alone (1458), 8 -> 0 as the last step. Or where the target stores the argument register's low byte straight on (`sw $a0, 0x18($sp); ..; sb $a0, 0xB($sp)`), which a record never does. Case: a 35-instruction N64 libultra EEPROM packer (ido-5.3 -O2 -mips2), 425 -> 42, then member_store_declaration_order 0. Or where the target never stores the argument register, keeps the whole word in a saved register and stores its low byte (`addu $s0, $a1, $zero; ..; sb $s0, 8($s1)`, no `sll`/`andi` of it): the parameter was `s32`. Case: a 25-instruction N64 model loader (gcc-2.7.2-kmc -O2 -g), 100 -> 0.",
   "families": [
     "byte_record_parameter_plain"
   ],
@@ -12,7 +12,6 @@
   "gate": [
     {
       "asm_has": [
-        "lbu",
         "sb"
       ]
     }
@@ -52,6 +51,25 @@
       "where": [
         {
           "asm_matches": "^sw \\$a{n}, 0x\\w+\\(\\$sp\\)$[\\s\\S]*?^sb \\$a{n}, 0x\\w+\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{v}"
+    },
+    {
+      "in": "signature",
+      "match": "\\b__repair_sbv_@IDENT@[ \\t]+(?P<v>arg(?P<n>[0-3]))\\b",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*?^sw \\$a{n}, \\w+\\(\\$sp\\))[\\s\\S]*?^(?:addu (?P<s>\\$s[0-7]), \\$a{n}, \\$zero|move (?P<t>\\$s[0-7]), \\$a{n})$(?![\\s\\S]*?^(?:sll|andi) \\$\\w+, (?:(?P=s)|(?P=t))\\b)[\\s\\S]*?^sb (?:(?P=s)|(?P=t)), "
+        }
+      ],
+      "replace": "s32 {v}"
+    },
+    {
+      "match": "\\b(?P<v>arg(?P<n>[0-3]))\\.v\\b",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*?^sw \\$a{n}, \\w+\\(\\$sp\\))[\\s\\S]*?^(?:addu (?P<s>\\$s[0-7]), \\$a{n}, \\$zero|move (?P<t>\\$s[0-7]), \\$a{n})$(?![\\s\\S]*?^(?:sll|andi) \\$\\w+, (?:(?P=s)|(?P=t))\\b)[\\s\\S]*?^sb (?:(?P=s)|(?P=t)), "
         }
       ],
       "replace": "{v}"
