@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "ido_late_zero_float_run",
+  "description": "A second run of `X = 0.0f;` stores that m2c shows after a word's `= 0;` and before a constant loaded from a global, `.. p->z = 0.0f; .. p->w = 0; p->a = 0.0f; p->b = 0.0f; p->c = 0.0f; p->t = D_800E1180;`, as as1 scheduled it. The source stored the global first and the zeros last: `p->t = D_800E1180; p->w = 0; p->a = 0.0f; ..`. With the zeros above, IDO -O2 loads `0.0f` before the other constants and puts all its stores in one group; stored last, `mtc1 $zero` comes after the constants written before it and the run splits in two as in the target (the guard: `sw $zero` followed by a store of the zero register). Case: newtetris/func_800ACEA0 (160 instructions, IDO 5.3 -O2 -mips2), 1959 -> 1304 alone.",
+  "families": [
+    "ido_late_zero_float_run"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<one>[^;{}\\n]* = 0\\.0f;[ \\t]*\\n)(?P<mid>(?:(?! = 0\\.0f;)[^{}])*?)(?P<w>[^;{}\\n]* = 0;[ \\t]*\\n)(?P<z>[^;{}\\n]* = 0\\.0f;[ \\t]*\\n[^;{}\\n]* = 0\\.0f;[ \\t]*\\n(?:[^;{}\\n]* = 0\\.0f;[ \\t]*\\n)?(?:[^;{}\\n]* = 0\\.0f;[ \\t]*\\n)?)(?P<t>[^;{}\\n]* = (?:\\([^()\\n]*\\) ?)?@IDENT@;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<z>\\$\\w+)$[\\s\\S]*?^sw \\$zero, [^\\n]*\\nswc1 (?P=z), "
+        }
+      ],
+      "replace": "{one}{mid}{t}{w}{z}"
+    }
+  ],
+  "children": {
+    "all": "ido_late_zero_float_run"
+  }
+}

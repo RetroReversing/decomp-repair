@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "ido_scheduled_field_reads_rewind",
+  "description": "m2c writes an IDO -O2 record initialiser in the order as1 scheduled it: `g = O->img; .. a = g->w << 6; S1 = a; S2 = a; n = O->count; .. b = g->h << 6; v = O->rows; .. S3 = b; .. S4 = b; p = base + size; for (; n != 0; ..)`. The source read everything the loops need before the run of constant stores and scaled at each store: `p = base + size; a = O->img->w; b = O->img->h; v = O->rows; S1 = a << 6; S2 = a << 6; .. S3 = b << 6; .. S4 = b << 6; n = O->count;`. The unscaled reads then take temporaries (`lh $t0; lh $t1`, next to each other in the target, which is the guard), each `<< 6` is a common subexpression with an argument register of its own, and the row cursor is live over the stores, which keeps `$v0` from the scaled value. Single parts are worse or no better (both reads first 1959 -> 2629, the cursor first 1959), so they are one child; the halfword locals become words. Case: newtetris/func_800ACEA0 (160 instructions, IDO 5.3 -O2 -mips2), 1959 -> 593 alone, 1304 -> 13 after ido_late_zero_float_run.",
+  "families": [
+    "ido_scheduled_field_reads_rewind"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = (?P<gx>[^;{}\\n]+);[ \\t]*\\n(?P<s0>(?:(?!\\b(?:(?P=g))\\b)[^{}])*?)[ \\t]*(?P<a>@IDENT@) = (?P<a1>[^;{}\\n]*)\\b(?P=g)\\b(?P<a2>[^;{}\\n]*) << (?P<k>\\w+);[ \\t]*\\n[ \\t]*(?P<d1>[^;{}\\n]*) = (?P=a);[ \\t]*\\n[ \\t]*(?P<d2>[^;{}\\n]*) = (?P=a);[ \\t]*\\n[ \\t]*(?P<n>@IDENT@) = (?P<nx>[^;{}\\n]+);[ \\t]*\\n(?P<s1>(?:(?!\\b(?:(?P=g)|(?P=a)|(?P=n))\\b)[^{}])*?)[ \\t]*(?P<b>@IDENT@) = (?P<b1>[^;{}\\n]*)\\b(?P=g)\\b(?P<b2>[^;{}\\n]*) << (?P<j>\\w+);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<vx>[^;{}\\n]+);[ \\t]*\\n(?P<s2>(?:(?!\\b(?:(?P=g)|(?P=a)|(?P=n)|(?P=b)|(?P=v))\\b)[^{}])*?)[ \\t]*(?P<e1>[^;{}\\n]*) = (?P=b);[ \\t]*\\n(?P<s3>(?:(?!\\b(?:(?P=g)|(?P=a)|(?P=n)|(?P=b)|(?P=v))\\b)[^{}])*?)[ \\t]*(?P<e2>[^;{}\\n]*) = (?P=b);[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<px>[^;{}\\n]+);[ \\t]*\\n(?=[ \\t]*(?:if \\((?P=n) != 0\\)|for \\(; (?P=n) != 0;))(?![\\s\\S]*\\b(?:(?P=g)|(?P=a)|(?P=b))\\b)",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, \\w+\\((?P<r>\\$\\w+)\\)\\nlh \\$\\w+, \\w+\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{s0}{lead}{p} = {px};\n{lead}{a} = {a1}{gx}{a2};\n{lead}{b} = {b1}{gx}{b2};\n{lead}{v} = {vx};\n{lead}{d1} = {a} << {k};\n{lead}{d2} = {a} << {k};\n{s1}{s2}{lead}{e1} = {b} << {j};\n{s3}{lead}{e2} = {b} << {j};\n{lead}{n} = {nx};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s16 (?P<a>@IDENT@);[ \\t]*\\n[ \\t]*s16 (?P<b>@IDENT@);[ \\t]*\\n(?=[\\s\\S]*^[ \\t]*(?P=a) = [^;{}\\n]* << (?P<k>\\w+);[ \\t]*\\n[^;{}\\n]* = (?P=a);[ \\t]*\\n[^;{}\\n]* = (?P=a);[ \\t]*\\n[\\s\\S]*^[ \\t]*(?P=b) = [^;{}\\n]* << (?P=k);)",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, \\w+\\((?P<r>\\$\\w+)\\)\\nlh \\$\\w+, \\w+\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}s32 {a};\n{lead}s32 {b};\n"
+    }
+  ],
+  "children": {
+    "all": "ido_scheduled_field_reads_rewind"
+  }
+}
