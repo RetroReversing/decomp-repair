@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "field_index_reread_split",
-  "description": "Two consecutive statements that read one narrow field through a pointer (`b = A[*(s16 *)(p + 0x50)]; v = B[*(s16 *)(p + 0x50)];`) right after a store through that pointer, where the target loads the field twice (`lh $v1, 0x50($a1); lh $a0, 0x50($a1)`): the second read was taken into an `int` local before the store. GCC 2.7.2's cse drops every pointer-based memory value at any store (cse.c `note_mem_written` sets `var`, `invalidate_memory` removes entries whose address varies), so a read before a store and one after it stay two loads, and sched then hoists both loads above the stores (same base, other offsets) while the table loads stay after them. The local must be a word: an `s16` local is loaded `lhu` and sign-extended again. Offered as one child that opens a block for the local (KMC GCC 2.7.2, 155 -> 0 on a 38-instruction N64 setter).",
+  "description": "Two consecutive statements that read one narrow field through a pointer (`b = A[*(s16 *)(p + 0x50)]; v = B[*(s16 *)(p + 0x50)];`) right after a store through that pointer, where the target loads the field twice (`lh $v1, 0x50($a1); lh $a0, 0x50($a1)`): the second read was taken into an `int` local before the store. GCC 2.7.2's cse drops every pointer-based memory value at any store (cse.c `note_mem_written` sets `var`, `invalidate_memory` removes entries whose address varies), so a read before a store and one after it stay two loads, and sched then hoists both loads above the stores (same base, other offsets) while the table loads stay after them. The local must be a word: an `s16` local is loaded `lhu` and sign-extended again. Offered as one child that opens a block for the local (KMC GCC 2.7.2, 155 -> 0 on a 38-instruction N64 setter). Which read takes the local is read from the target: the first of the two loads holds it, so when that register indexes the first statement's table (`lh $v1, 0x50($a1); lh $a0, 0x50($a1)` then `lui $at, %hi(T1); addu $at, $at, $v1` for `v = T1[..]` written first) the first statement's read is the local (`s32 reread_index = *(s16 *)(p + 0x50); ..; v = T1[reread_index]; b = T2[*(s16 *)(p + 0x50)];`); otherwise the second's, as before. Twin setter with the tables the other way round: local on the second read 10, on the first 0 (155 -> 0); the number of stores the local is read above does not matter.",
   "families": [
     "field_index_reread_split"
   ],
@@ -17,6 +17,15 @@
     }
   ],
   "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s1>\\*\\s*\\([^;{}()]*\\*\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=[^;{}=\\n][^;{}\\n]*;[ \\t]*\\n)(?P<l1>[ \\t]*(?!(?P=p)\\b)@IDENT@\\s*=\\s*[^;{}\\n]*?(?P<t1>@IDENT@)\\s*\\[\\s*)(?P<f>\\*\\s*\\(\\s*@INTEGER@\\s*\\*\\s*\\)\\s*\\(\\s*(?P=p)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\))(?P<r1>\\s*\\][^;{}\\n]*;[ \\t]*\\n)(?P<l2>[ \\t]*(?!(?P=p)\\b)@IDENT@\\s*=\\s*[^;{}\\n]*?)(?P=f)(?P<r2>[^;{}\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^l(?:h|hu|b|bu|w) (?P<r>\\$\\w+), [^\\n]+\\nl(?:h|hu|b|bu|w) \\$\\w+, [^\\n]+$[\\s\\S]*?^lui (?P<t>\\$\\w+), %hi\\({t1}\\)\\naddu (?P=t), (?:(?P=t), (?P=r)|(?P=r), (?P=t))$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}s32 reread_index = {f};\n{lead}{s1}{l1}reread_index{r1}{l2}{f}{r2}\n{lead}}"
+    },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<s1>\\*\\s*\\([^;{}()]*\\*\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=[^;{}=\\n][^;{}\\n]*;[ \\t]*\\n)(?P<l1>[ \\t]*(?!(?P=p)\\b)@IDENT@\\s*=\\s*[^;{}\\n]*?)(?P<f>\\*\\s*\\(\\s*@INTEGER@\\s*\\*\\s*\\)\\s*\\(\\s*(?P=p)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\))(?P<r1>[^;{}\\n]*;[ \\t]*\\n)(?P<l2>[ \\t]*(?!(?P=p)\\b)@IDENT@\\s*=\\s*[^;{}\\n]*?)(?P=f)(?P<r2>[^;{}\\n]*;)",
       "replace": "{lead}{\n{lead}s32 reread_index = {f};\n{lead}{s1}{l1}{f}{r1}{l2}reread_index{r2}\n{lead}}"
