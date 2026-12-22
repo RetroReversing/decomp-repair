@@ -739,3 +739,18 @@ fn an_asm_capture_is_written_into_the_code_and_its_extern() {
     let got = rule.apply("void f(void) {\n    g(D_1);\n}\n", "f", asm, "u16 D_2;\n");
     assert_eq!(got[0].1, "void f(void) {\n    (void)*(volatile u16 *)&D_2;\n    g(D_1);\n}\n");
 }
+
+#[test]
+fn never_written_through_keeps_const_off_a_written_pointer() {
+    use decomprepair_core::modules::rules::never_written_through;
+    let chars = |s: &str| s.chars().collect::<Vec<_>>();
+    let body = "{ c = *src; *dst = c; if (src[0] != 0 && src != end) { src++; a = *src++; *d++ = a; } d = dst + 1; return dst; }";
+    assert!(never_written_through(&chars(body), &chars("src")));
+    assert!(never_written_through(&chars("{ x = M2C_FIELD(src, s32 *, 4); y = src->a + f(*src); }"), &chars("src")));
+    assert!(!never_written_through(&chars(body), &chars("dst")));
+    for bad in ["{ *p++ = 0; }", "{ p[1] = 0; }", "{ p->a += 2; }", "{ (*p)++; }", "{ p[0]--; }", "{ d = p; d[0] = 0; }",
+                "{ u8 *d = p + 1; }", "{ f(p); }", "{ f(a, p + 4); }", "{ M2C_FIELD(p, s32 *, 0) = 1; }", "{ g(&p); }", "{ return p; }",
+                "{ *(s32 *)(p + 4) = 1; }"] {
+        assert!(!never_written_through(&chars(bad), &chars("p")), "{bad}");
+    }
+}
