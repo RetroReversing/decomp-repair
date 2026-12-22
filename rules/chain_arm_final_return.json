@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "chain_arm_final_return",
+  "description": "The middle arm of an `if` / `else if` / `else` chain that is the function's last statement before its final `return K;` (at the top level, or the last statement of one top-level `if`), given that `return K;` of its own after its last statement. The program is unchanged: the arm fell through to the same return. GCC 2.7.2's jump.c cross-jumps identical tails, so an arm ending `n += 1; buf[n] = 0;` was merged with the same two statements in a later `case` of the else arm's `switch` (one `j` into the shared copy, the length read once); with the `return` the arm ends in its own `move $v0, $zero; j` to the epilogue and keeps its own copy, reloading the length after the byte store, as the target does. Only when the arm's last line is a plain statement that is not already a `return`, `goto`, `break` or `continue`. Case: a KMC GCC 2.7.2 -O2 name-entry grid (421 instructions): 3835 -> 2880 alone, 1645 -> 810 after switch_case_order and the ladder reorder.",
+  "families": [
+    "chain_arm_final_return",
+    "chain_arm_final_return_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<head>(?P<l0>[ \\t]+)if\\s*\\([^\\n]*\\)\\s*\\{[ \\t]*\\n(?P<l1>(?P=l0)[ \\t]+)if\\s*\\([^\\n]*\\)\\s*\\{@BODY@\\}\\s*else\\s+if\\s*\\([^\\n]*\\)\\s*\\{)(?P<arm>@BODY@\\n)(?P<li>[ \\t]+)(?P<last>(?![ \\t]|return\\b|goto\\b|break\\b|continue\\b)[^\\n{}]*;)[ \\t]*\\n(?P=l1)\\}(?P<tail>\\s*else\\s*\\{@BODY@\\}[ \\t]*\\n(?P=l0)\\}[ \\t]*\\n(?P=l0)return\\s+(?P<rv>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}\\s*)\\Z",
+      "replace": "{head}{arm}{li}{last}\n{li}return {rv};\n{l1}}{tail}"
+    },
+    {
+      "match": "^(?P<head>(?P<l1>[ \\t]+)if\\s*\\([^\\n]*\\)\\s*\\{@BODY@\\}\\s*else\\s+if\\s*\\([^\\n]*\\)\\s*\\{)(?P<arm>@BODY@\\n)(?P<li>[ \\t]+)(?P<last>(?![ \\t]|return\\b|goto\\b|break\\b|continue\\b)[^\\n{}]*;)[ \\t]*\\n(?P=l1)\\}(?P<tail>\\s*else\\s*\\{@BODY@\\}[ \\t]*\\n(?P=l1)return\\s+(?P<rv>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}\\s*)\\Z",
+      "replace": "{head}{arm}{li}{last}\n{li}return {rv};\n{l1}}{tail}"
+    }
+  ],
+  "children": {
+    "all": "chain_arm_final_return",
+    "each": {
+      "family": "chain_arm_final_return_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

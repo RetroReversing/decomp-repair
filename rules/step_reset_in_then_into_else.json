@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "step_reset_in_then_into_else",
+  "description": "A constant step written just before an `if` whose then arm first overwrites the stepped variable (`x += 12; if (C) { x = E; ... }`), written as the else arm it was (`if (C) { x = E; ... } else { x += 12; }`); the test and E never name the variable, so the program is unchanged. GCC 2.7.2's cse then cannot follow the branch around the then arm into the code after the `if` (the join is a label with two uses), so a loop's `i++` is not replaced by the `i + 1` the test computed (`addiu $s0, $s0, 1`, not `move $s0, $a0`), and reorg still steals the step into the branch's delay slot, so the layout is the target's. The live ranges it changes also decided two saved registers' allocation order. A KMC GCC 2.7.2 -O2 name-entry grid (a 36-key loop whose column steps and resets every ninth key), 421 instructions: 340 -> 0 alone; the permuter only reached 0 with dead counters (dead_loop_length).",
+  "families": [
+    "step_reset_in_then_into_else",
+    "step_reset_in_then_into_else_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*(?P<op>[-+])=[ \\t]*(?P<k>0[xX][0-9a-fA-F]+|[0-9]+)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\((?P<c>(?:(?!\\b(?P=v)\\b)[^;{}\\n])+)\\)[ \\t]*\\{[ \\t]*\\n(?P<ind>[ \\t]+)(?P=v)[ \\t]*=(?!=)(?P<e>(?:(?!\\b(?P=v)\\b)[^;{}\\n])+);(?P<rest>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)\\n(?P=lead)\\}(?![ \\t]*\\n?[ \\t]*else\\b)",
+      "replace": "{lead}if ({c}) {\n{ind}{v} = {e:strip};{rest}\n{lead}} else {\n{ind}{v} {op}= {k};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "step_reset_in_then_into_else",
+    "each": {
+      "family": "step_reset_in_then_into_else_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
