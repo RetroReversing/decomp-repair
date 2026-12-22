@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "debug_product_operands_line_join",
+  "description": "Two local assignments and the sum of products that reads both, `dx = e1; dy = e2; d = dx * dx + dy * dy;`, written on one source line, for legacy MIPS debug builds (`-g`). KMC GCC 2.7.2 with -g writes a `.LN:` label at each new source line and the KMC assembler's VR4300 multiply workaround puts a `nop` before a `mul` that follows a label, so a target with no `nop` between the `sub.s` and `mul.s` pairs wants them on one line. debug_statement_run_line_join keeps the last statement of a run on its own line and never offers this when the run ends before an `if`. The function's profile must already have -g: this rule only lays the lines out. Case: a 62-instruction N64 nearest-point search, 216 -> 16 after guarded_offset_cursor_index_for (200 -> 0 with the out-parameter already one word).",
+  "families": [
+    "debug_product_operands_line_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<a>@IDENT@) = (?P<e1>[^;\\n{}]+);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@) = (?P<e2>[^;\\n{}]+);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@ = [^;\\n{}]*\\b(?P=a)\\b[^;\\n{}]*\\*[^;\\n{}]*\\b(?P=b)\\b[^;\\n{}]*;)",
+      "replace": "{ind}{a} = {e1}; {b} = {e2}; {c}"
+    }
+  ],
+  "children": {
+    "all": "debug_product_operands_line_join"
+  }
+}
