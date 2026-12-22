@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "owner_field_copy_before_owner_store",
+  "description": "A record set up from its owner, `F(p, 0x10) = q; v = F(p, 0x28); F(p, 0x20) = F(q, 8);`, where the target loads the owner's field before it stores the owner (`lw $t8, 0x8($a0); sw $a0, 0x10($a1); lw $s0, 0x28($a1); blez ..; sw $t8, 0x20($a1)`): the copy was the first statement, and as1 sank its store into the branch's slot, which is where m2c reads it. Written `F(p, 0x20) = F(q, 8); F(p, 0x10) = q; v = F(p, 0x28);`. IDO -O2; the setup of one N64 display-list relocation loop (ido-5.3 -O2 -mips2), 60 -> 0, where 18 of the 24 orders of its four statements keep the 60.",
+  "families": [
+    "owner_field_copy_before_owner_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<own>M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*[^,;()]+,\\s*(?P<a>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*=\\s*(?:\\([^;()]*\\)\\s*)?(?P<q>@IDENT@)\\s*;)[ \\t]*\\n[ \\t]*(?P<mid>(?!(?P=p)\\b|(?P=q)\\b)@IDENT@\\s*=\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*[^,;()]+,\\s*(?P<b>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*;)[ \\t]*\\n[ \\t]*(?P<copy>M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*[^,;()]+,\\s*(?P<c>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*=\\s*(?:\\([^;()]*\\)\\s*)?M2C_FIELD\\(\\s*(?P=q)\\s*,\\s*[^,;()]+,\\s*(?P<k>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), (?:0x)?{k}\\((?P<o>\\$\\w+)\\)\\nsw (?P=o), (?:0x)?{a}\\((?P<base>\\$\\w+)\\)\\n[^:]{0,120}\\bsw (?P=r), (?:0x)?{c}\\((?P=base)\\)$"
+        }
+      ],
+      "replace": "{lead}{copy}\n{lead}{own}\n{lead}{mid}"
+    }
+  ],
+  "children": {
+    "all": "owner_field_copy_before_owner_store"
+  }
+}
