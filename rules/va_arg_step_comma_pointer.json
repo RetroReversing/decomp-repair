@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "va_arg_step_comma_pointer",
+  "families": [
+    "va_arg_step_comma_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "A `va_arg` written as the pointer an assignment gives, `((T *)(ap = (char *)(((s32)ap + 3 & ~3) + 4)))[-1]`, becomes the step and then the list read again, `(ap = .., (T *)ap)[-1]`; the three-way step of a double (list tagged 1 or 2, or aligned to 8) gets the comma in each arm, and its aligned arm reads the list unsigned, so that uopt keeps two copies of the list (`or $v1, $v0, $zero` in the slot of the `beqz` on bit 0). Under IDO -O3 (ido-5.3 -O3 -mips2) the assignment's value keeps the list in one `$v` register stepped in place, and a store through the fetched pointer loads its value first; with the comma each step has its own `$tN` and the pointer is loaded first. Every site of the function and its macros at once: a number formatter's conversion routine (412 instructions), 1285 -> 0; the double's arms alone 1235 or, unsigned, 490; the plain steps alone 795.",
+  "gate": [
+    {
+      "asm_has": [
+        "and",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "\\(\\s*\\(\\s*(?P<ty>f64|double)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*\\(\\s*(?:s32|int|long)\\s*\\)\\s*\\(?\\s*(?P<ap>\\*?\\s*@IDENT@)\\s*\\)?\\s*&\\s*(?:0x)?1\\s*\\)[\\s\\\\]*\\?[\\s\\\\]*\\(\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*=\\s*(?P<ca>\\(\\s*char\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s32|int|long)\\s*\\)\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*\\+\\s*7\\s*\\))\\s*\\)\\s*-\\s*(?P<ka>0x[0-9A-Fa-f]+|\\d+)[\\s\\\\]*:[\\s\\\\]*\\(\\s*\\(\\s*(?:s32|int|long)\\s*\\)\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*&\\s*(?:0x)?2\\s*\\)[\\s\\\\]*\\?[\\s\\\\]*\\(\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*=\\s*(?P<cb>\\(\\s*char\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s32|int|long)\\s*\\)\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*\\+\\s*(?:10|0xA)\\s*\\))\\s*\\)\\s*-\\s*(?P<kb>0x[0-9A-Fa-f]+|\\d+)[\\s\\\\]*:[\\s\\\\]*\\(\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*=\\s*\\(\\s*char\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*\\(\\s*\\(\\s*(?:s32|int|long|u32)\\s*\\)\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*\\+\\s*7\\s*\\)\\s*&\\s*(?:~\\s*7|-\\s*8)\\s*\\)\\s*\\+\\s*8\\s*\\)\\s*\\)\\s*\\)\\s*\\)\\s*\\[\\s*-\\s*1\\s*\\]",
+      "where": [
+        {
+          "asm_matches": "^andi \\$t\\d, (?P<a>\\$v\\d), 0x1\\nbeqz \\$t\\d, [^\\n]+\\nor \\$v\\d, (?P=a), \\$zero$"
+        }
+      ],
+      "replace": "(((s32)({ap}) & 1) ? (({ap}) = {ca}, ({ty} *)((char *)({ap}) - {ka})) : ((s32)({ap}) & 2) ? (({ap}) = {cb}, ({ty} *)((char *)({ap}) - {kb})) : (({ap}) = (char *)((((u32)({ap}) + 7) & ~7) + 8), ({ty} *)({ap})))[-1]"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<ty>f64|double)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*\\(\\s*(?:s32|int|long)\\s*\\)\\s*\\(?\\s*(?P<ap>\\*?\\s*@IDENT@)\\s*\\)?\\s*&\\s*(?:0x)?1\\s*\\)[\\s\\\\]*\\?[\\s\\\\]*\\(\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*=\\s*(?P<ca>\\(\\s*char\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s32|int|long)\\s*\\)\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*\\+\\s*7\\s*\\))\\s*\\)\\s*-\\s*(?P<ka>0x[0-9A-Fa-f]+|\\d+)[\\s\\\\]*:[\\s\\\\]*\\(\\s*\\(\\s*(?:s32|int|long)\\s*\\)\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*&\\s*(?:0x)?2\\s*\\)[\\s\\\\]*\\?[\\s\\\\]*\\(\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*=\\s*(?P<cb>\\(\\s*char\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s32|int|long)\\s*\\)\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*\\+\\s*(?:10|0xA)\\s*\\))\\s*\\)\\s*-\\s*(?P<kb>0x[0-9A-Fa-f]+|\\d+)[\\s\\\\]*:[\\s\\\\]*\\(\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*=\\s*\\(\\s*char\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*\\(\\s*\\(\\s*(?:s32|int|long|u32)\\s*\\)\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*\\+\\s*7\\s*\\)\\s*&\\s*(?:~\\s*7|-\\s*8)\\s*\\)\\s*\\+\\s*8\\s*\\)\\s*\\)\\s*\\)\\s*\\)\\s*\\[\\s*-\\s*1\\s*\\]",
+      "where": [
+        {
+          "asm_matches": "^andi \\$t\\d, (?P<a>\\$v\\d), 0x1\\nbeqz \\$t\\d, [^\\n]+\\nor \\$v\\d, (?P=a), \\$zero$"
+        }
+      ],
+      "replace": "(((s32)({ap}) & 1) ? (({ap}) = {ca}, ({ty} *)((char *)({ap}) - {ka})) : ((s32)({ap}) & 2) ? (({ap}) = {cb}, ({ty} *)((char *)({ap}) - {kb})) : (({ap}) = (char *)((((u32)({ap}) + 7) & ~7) + 8), ({ty} *)({ap})))[-1]"
+    },
+    {
+      "in": "declarations",
+      "match": "\\(\\s*\\(\\s*(?P<ty>[^()*;]+?)\\s*(?P<st>\\*(?:\\s*\\*)?)\\s*\\)\\s*\\(\\s*\\(?\\s*(?P<ap>\\*?\\s*@IDENT@)\\s*\\)?\\s*=\\s*(?P<e>\\(\\s*char\\s*\\*\\s*\\)\\s*\\((?=[^;\\n]*?&\\s*(?:~\\s*[37]|-\\s*[48])\\b)[^;=\\n]*?\\+\\s*(?:4|8|sizeof\\s*\\(\\s*\\w+\\s*\\))\\s*\\))\\s*\\)\\s*\\)\\s*\\[\\s*-\\s*1\\s*\\]",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$t\\d), \\$t\\d, 0x[48]\\nsw (?P=r), 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "(({ap}) = {e}, ({ty} {st})({ap}))[-1]"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<ty>[^()*;]+?)\\s*(?P<st>\\*(?:\\s*\\*)?)\\s*\\)\\s*\\(\\s*\\(?\\s*(?P<ap>\\*?\\s*@IDENT@)\\s*\\)?\\s*=\\s*(?P<e>\\(\\s*char\\s*\\*\\s*\\)\\s*\\((?=[^;\\n]*?&\\s*(?:~\\s*[37]|-\\s*[48])\\b)[^;=\\n]*?\\+\\s*(?:4|8|sizeof\\s*\\(\\s*\\w+\\s*\\))\\s*\\))\\s*\\)\\s*\\)\\s*\\[\\s*-\\s*1\\s*\\]",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$t\\d), \\$t\\d, 0x[48]\\nsw (?P=r), 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "(({ap}) = {e}, ({ty} {st})({ap}))[-1]"
+    }
+  ],
+  "children": {
+    "all": "va_arg_step_comma_pointer"
+  }
+}
