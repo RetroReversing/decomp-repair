@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "clamped_add_phase_merge",
+  "description": "m2c's second variable for a value stepped and clamped in place, `x_2 = x + d; if (x_2 >= HI) { x_2 = CAP; } x = x_2 & ((s32) ~x_2 >> 0x1F);` (the clamp to 0 GCC folds into `nor; sra; and`), written as the one variable the game had: `x += d; if (x >= HI) { x = CAP; } x &= ((s32) ~x >> 0x1F);`. merge_disjoint_temporaries takes `x`, `x_2`, ... one after another only, not a value that goes back into `x` and is read later. With the split, GCC 2.7.2 gives `x_2` a register of its own (`addu $v1, $t0, $a2` where the target steps `$t0` in place); one site per occurrence (up to six), all in one child, and only where `x_2` is not mentioned after. clamp_signed_bitmask_to_if can then write the mask as `if (x < 0) x = 0;`. Case: a 56-instruction N64 colour-channel adjust (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with three such arms in a switch: 510 -> 295, and 0 with store_run_order's field order.",
+  "families": [
+    "clamped_add_phase_merge"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "nor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@)_(?P<n>\\d+)\\s*=\\s*(?P=t)\\s*(?P<op>[-+])\\s*(?P<d>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=t)_(?P=n)\\s*(?P<cmp>>=|>)\\s*(?P<hi>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P=t)_(?P=n)\\s*=\\s*(?P<cap>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P=t)\\s*=\\s*(?P=t)_(?P=n)\\s*&\\s*\\(\\s*\\(\\s*s32\\s*\\)\\s*~\\s*(?P=t)_(?P=n)\\s*>>\\s*(?P<sh>0[xX]1[fF]|31)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)_(?P=n)\\b)",
+      "replace": "{i}{t} {op}= {d:strip};\n{i}if ({t} {cmp} {hi}) {\n{i}    {t} = {cap};\n{i}}\n{i}{t} &= ((s32) ~{t} >> {sh});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@)_(?P<n>\\d+)\\s*=\\s*(?P=t)\\s*(?P<op>[-+])\\s*(?P<d>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=t)_(?P=n)\\s*(?P<cmp>>=|>)\\s*(?P<hi>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P=t)_(?P=n)\\s*=\\s*(?P<cap>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P=t)\\s*=\\s*(?P=t)_(?P=n)\\s*&\\s*\\(\\s*\\(\\s*s32\\s*\\)\\s*~\\s*(?P=t)_(?P=n)\\s*>>\\s*(?P<sh>0[xX]1[fF]|31)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)_(?P=n)\\b)",
+      "replace": "{i}{t} {op}= {d:strip};\n{i}if ({t} {cmp} {hi}) {\n{i}    {t} = {cap};\n{i}}\n{i}{t} &= ((s32) ~{t} >> {sh});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@)_(?P<n>\\d+)\\s*=\\s*(?P=t)\\s*(?P<op>[-+])\\s*(?P<d>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=t)_(?P=n)\\s*(?P<cmp>>=|>)\\s*(?P<hi>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P=t)_(?P=n)\\s*=\\s*(?P<cap>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P=t)\\s*=\\s*(?P=t)_(?P=n)\\s*&\\s*\\(\\s*\\(\\s*s32\\s*\\)\\s*~\\s*(?P=t)_(?P=n)\\s*>>\\s*(?P<sh>0[xX]1[fF]|31)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)_(?P=n)\\b)",
+      "replace": "{i}{t} {op}= {d:strip};\n{i}if ({t} {cmp} {hi}) {\n{i}    {t} = {cap};\n{i}}\n{i}{t} &= ((s32) ~{t} >> {sh});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@)_(?P<n>\\d+)\\s*=\\s*(?P=t)\\s*(?P<op>[-+])\\s*(?P<d>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=t)_(?P=n)\\s*(?P<cmp>>=|>)\\s*(?P<hi>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P=t)_(?P=n)\\s*=\\s*(?P<cap>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P=t)\\s*=\\s*(?P=t)_(?P=n)\\s*&\\s*\\(\\s*\\(\\s*s32\\s*\\)\\s*~\\s*(?P=t)_(?P=n)\\s*>>\\s*(?P<sh>0[xX]1[fF]|31)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)_(?P=n)\\b)",
+      "replace": "{i}{t} {op}= {d:strip};\n{i}if ({t} {cmp} {hi}) {\n{i}    {t} = {cap};\n{i}}\n{i}{t} &= ((s32) ~{t} >> {sh});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@)_(?P<n>\\d+)\\s*=\\s*(?P=t)\\s*(?P<op>[-+])\\s*(?P<d>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=t)_(?P=n)\\s*(?P<cmp>>=|>)\\s*(?P<hi>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P=t)_(?P=n)\\s*=\\s*(?P<cap>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P=t)\\s*=\\s*(?P=t)_(?P=n)\\s*&\\s*\\(\\s*\\(\\s*s32\\s*\\)\\s*~\\s*(?P=t)_(?P=n)\\s*>>\\s*(?P<sh>0[xX]1[fF]|31)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)_(?P=n)\\b)",
+      "replace": "{i}{t} {op}= {d:strip};\n{i}if ({t} {cmp} {hi}) {\n{i}    {t} = {cap};\n{i}}\n{i}{t} &= ((s32) ~{t} >> {sh});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@)_(?P<n>\\d+)\\s*=\\s*(?P=t)\\s*(?P<op>[-+])\\s*(?P<d>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=t)_(?P=n)\\s*(?P<cmp>>=|>)\\s*(?P<hi>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P=t)_(?P=n)\\s*=\\s*(?P<cap>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P=t)\\s*=\\s*(?P=t)_(?P=n)\\s*&\\s*\\(\\s*\\(\\s*s32\\s*\\)\\s*~\\s*(?P=t)_(?P=n)\\s*>>\\s*(?P<sh>0[xX]1[fF]|31)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)_(?P=n)\\b)",
+      "replace": "{i}{t} {op}= {d:strip};\n{i}if ({t} {cmp} {hi}) {\n{i}    {t} = {cap};\n{i}}\n{i}{t} &= ((s32) ~{t} >> {sh});"
+    }
+  ],
+  "children": {
+    "all": "clamped_add_phase_merge"
+  }
+}
