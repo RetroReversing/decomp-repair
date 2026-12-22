@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "zeroed_result_tail_after_guard",
+  "description": "A result zeroed just before a guard and tested again at the end of the guard's body, `v = 0; if (c) { ...; if (v != 0) { ... } f(x); }`, with that tail moved below the guard's closing brace. With `c` false `v` is still 0, so the stores under `if (v != 0)` stay skipped and only the closing call now runs on both paths. m2c nests the tail when the search's branch goes past it; the target's branch goes to the retest. Taken only where a target branch lands on a stack load that is tested for zero at once, and where the guard and the brace have one indentation (the closing brace is the guard's own). One 365-instruction N64 list builder (IDO 5.3 -O1 -mips1): 10 -> 0 as the last step (one branch target), 660 -> 650 alone.",
+  "families": [
+    "zeroed_result_tail_after_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P<ind>[ \\t]*)if[ \\t]*\\([^;{}\\n]*\\)\\s*\\{)(?P<mid>[\\s\\S]*?)(?P<tail>^[ \\t]*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*0[ \\t]*\\)\\s*\\{[^{}]*\\}[ \\t]*\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}\\n]*\\)[ \\t]*;[ \\t]*\\n)(?P<close>^(?P=ind)\\}[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^b\\w+ [^\\n]*?(?P<t>\\.L\\w+)\\n[\\s\\S]*^(?P=t):?\\nl[bhw]u? (?P<r>\\$\\w+), [^\\n]*\\(\\$sp\\)\\n(?:nop\\n)?beqz (?P=r), "
+        }
+      ],
+      "replace": "{head}{mid}{close}{tail}"
+    }
+  ],
+  "children": {
+    "all": "zeroed_result_tail_after_guard"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "byte_pair_grid_cell_members",
+  "description": "A grid cell's index built from a position's two bytes, `((row + p[1]) * N) + (col + p[0])` (m2c: `*(p + 1)`, `*(p + 0)`), written with the column first and the two bytes read as members of the position record, `(col + ((struct { u8 x, y; } *) p)->x) + ((row + ((struct { u8 x, y; } *) p)->y) * N)`. The same bytes and the same sum. IDO -O1 evaluates the scaled row first either way, but with subscripts it writes the later sum's `addu` with the loaded byte first (`addu $t7, $t6, $s2`) where the target has the counter first (`addu $t7, $s2, $t6`); subscripts with the column first exchange the row's instead (130), members with the row first change nothing (5), and only both edits together match, so they are one child. About 300 other spellings of the sum were tried. Taken only where the target loads byte 1 and then byte 0 of one register. One 365-instruction N64 list builder (IDO 5.3 -O1 -mips1): 5 -> 0.",
+  "families": [
+    "byte_pair_grid_cell_members",
+    "byte_pair_grid_cell_members_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\(\\s*\\(\\s*(?P<a>@IDENT@)\\s*\\+\\s*(?=\\(?\\s*\\*?\\s*\\(?\\s*(?P<p>@IDENT@))(?:\\(\\s*\\*\\s*\\(\\s*(?P=p)\\s*\\+\\s*1\\s*\\)\\s*\\)|(?P=p)\\[1\\])\\s*\\)\\s*\\*\\s*(?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\+\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*(?:\\(\\s*\\*\\s*\\(\\s*(?P=p)\\s*\\+\\s*0\\s*\\)\\s*\\)|(?P=p)\\[0\\]|\\(?\\*\\s*(?P=p)\\)?)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lbu \\$\\w+, 0x1\\((?P<s>\\$\\w+)\\)\\n(?:nop\\n)?lbu \\$\\w+, 0x0\\((?P=s)\\)$"
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "({b} + ((struct { u8 x, y; } *) {p})->x) + (({a} + ((struct { u8 x, y; } *) {p})->y) * {n})"
+    }
+  ],
+  "children": {
+    "all": "byte_pair_grid_cell_members",
+    "each": {
+      "family": "byte_pair_grid_cell_members_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
