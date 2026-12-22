@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "gbi_composite_macro_line_join",
+  "description": "Display-list packets the SDK writes with one composite macro, each on a source line of its own, joined onto one line: gDPLoadTextureTile and gDPLoadTextureBlock (0xFD, 0xF5, 0xE6, 0xF4 or 0xF3, 0xE7, 0xF5, 0xF2: seven packets) and gSPTextureRectangle (0xE4 or 0xE5, then its two half words 0xE1 0xF1, or 0xB4 0xB3 in the older microcode). A macro is one line of the game's file, and IDO's as1 schedules by source line: with a line for each packet every instruction is right but stores, cursor steps and masks are in another order. Whitespace only. Next to packet_statements_line_join, which puts one packet's own statements on a line. Case: a 227-instruction N64 tiled background drawer (ido-5.3 -O2 -mips2), 1225 -> 0 in one child; the texture load alone 330, the rectangle alone 895.",
+  "families": [
+    "gbi_composite_macro_line_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p1>\\S[^\\n]*= 0xFD\\w{6}[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*\\n[ \\t]*(?P<p2>[^\\n]*= 0xF5\\w{6}[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*\\n[ \\t]*(?P<p3>[^\\n]*= 0xE6000000[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*\\n[ \\t]*(?P<p4>[^\\n]*= 0xF[34]\\w{6}[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*\\n[ \\t]*(?P<p5>[^\\n]*= 0xE7000000[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*\\n[ \\t]*(?P<p6>[^\\n]*= 0xF5\\w{6}[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*\\n[ \\t]*(?P<p7>[^\\n]*= 0xF2\\w{6}[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*$",
+      "replace": "{l}{p1} {p2} {p3} {p4} {p5} {p6} {p7}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p1>\\S[^\\n]*= 0xE[45]\\w{6}[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*\\n[ \\t]*(?P<p2>[^\\n]*= 0x(?:E1|B4)\\w{6}[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*\\n[ \\t]*(?P<p3>[^\\n]*= 0x(?:F1|B3)\\w{6}[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*$",
+      "replace": "{l}{p1} {p2} {p3}"
+    }
+  ],
+  "children": {
+    "all": "gbi_composite_macro_line_join"
+  }
+}

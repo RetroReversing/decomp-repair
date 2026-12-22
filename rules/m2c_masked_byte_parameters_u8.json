@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_byte_parameters_u8",
+  "description": "m2c's word parameters that the target stores to their homes and masks with 0xFF (`s32 arg2, s32 arg3` with `sw $a2, 0xB0($sp)` and `andi $t6, $a2, 0xFF`), all declared u8 in one child. An IDO u8 parameter is exactly that: homed, masked, copied. One at a time the search stops in a trap: the first narrows to s8 (1100 -> 700, u8 810), and no second one improves on that; both as u8 are 0. Case: a 227-instruction N64 background drawer (ido-5.3 -O2 -mips2), the two channels of its colour word that arrive in $a2 and $a3.",
+  "families": [
+    "m2c_masked_byte_parameters_u8"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 185,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|u32|int)[ \\t]+arg(?P<n>[0-3])\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a{n}, 0x\\w+\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$a{n}, 0xFF$"
+        }
+      ],
+      "replace": "u8 arg{n}"
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_byte_parameters_u8"
+  }
+}
