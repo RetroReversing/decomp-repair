@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "loop_base_sum_inline_counter_first",
+  "description": "A base address set once before a loop (`base = D + arg0 * 0xE8;`) and read once inside it as `(base + k * 4)`, written as the sum at its use with the loop's term before the invariant one: `(D + k * 4 + arg0 * 0xE8)`, the local's assignment dropped. GCC 2.7.2's loop.c then finds the invariant parts as movables of its own and moves them first; each move lowers its threshold by 3 (`threshold -= 3` in move_movables), so later invariants that the target recomputes in the loop (a `1.0f` compared in two arms, a table's `lui`/`addiu` read in two arms) are no longer desirable to move: no saved FPR (`sdc1 $f20`) and no extra saved GPR for the table, as in the target. Written `(D + arg0 * 0xE8 + k * 4)` fewer movables are made and the table is still moved. Case: an N64 racing game's per-wheel matrix setup (KMC GCC 2.7.2 -O2, 140 instructions, a 4-pass loop): 2149 -> 2029 alone, then 110 with selected_value_test_into_arms and 0 with do_while_to_for; with the other term order 1379 at the end.",
+  "families": [
+    "loop_base_sum_inline_counter_first"
+  ],
+  "archs": [],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<sym>@IDENT@)[ \\t]*\\+[ \\t]*(?P<inv>[^;{}=\\n]+?)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?\\b(?:do|for|while)\\b(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)\\(\\s*(?P=b)[ \\t]*\\+[ \\t]*(?P<t>[^;{}()\\n]+?)\\s*\\)(?![\\s\\S]*\\b(?P=b)\\b)",
+      "replace": "{mid}({sym} + {t:strip} + {inv:strip})"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "loop_base_sum_inline_counter_first",
+      "when_sites_over": 0,
+      "max": 2
+    }
+  }
+}
