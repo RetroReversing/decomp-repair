@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "vtable_unprototyped_float_zero_arg",
+  "description": "Rewrite an unprototyped virtual-table call passing integer `0` as its second argument (`(*(void (**)())(vt))(this_expr, 0);`) into a typed `f32` call passing `0.0f` (`(*(void (**)(void *, f32))(vt))(this_expr, 0.0f);`). Under MIPS O32 IDO, calling `(void (*)())` with `0` emits `move $a1, $zero` (`or $a1, $zero, $zero`), whereas calling `(void (*)(void *, f32))` with `0.0f` emits `addiu $a1, $zero, 0`. Gated on `jalr` and `addiu $a1, $zero, 0` in the target assembly. Found on `aero-fighters-assaul/initLaunchFx` (229 insns, `ido-5.3 -O2`), where two unprototyped `s1 + 0x1C` calls emitted `move $a1, $zero` instead of `addiu $a1, $zero, 0` (1440 -> 0 with compiler switch and store layout).",
+  "families": [
+    "vtable_unprototyped_float_zero_arg",
+    "vtable_unprototyped_float_zero_arg_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\*\\(void \\(\\*\\*\\)\\(\\)\\)\\((?P<vt>[^;\\n{}()]+)\\)\\)\\((?P<this>[^;\\n{},]+),\\s*0\\);",
+      "replace": "(*(void (**)(void *, f32))({vt}))({this}, 0.0f);",
+      "where": [
+        {
+          "asm_matches": "addiu\\s+\\$a1,\\s*\\$zero,\\s*0(?:x0)?\\b"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "vtable_unprototyped_float_zero_arg",
+    "each": {
+      "family": "vtable_unprototyped_float_zero_arg_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
