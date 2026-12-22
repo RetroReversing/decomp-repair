@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "conversion_store_after_word_pair",
-  "description": "A float-to-integer conversion and the store that reads it, followed by two stores to the same array that do not read it (`Z = (s32) (z * K); m[7] = (Z & 0xFFFF0000) | 1; m[6] = (X & 0xFFFF0000) | ((u32) Y >> 16); m[14] = (X << 16) | (Y & 0xFFFF);`), written with the two stores first: the row's word pair, then the next conversion. A draft takes its store order from the target, but GCC 2.7.2's second scheduler moves the later conversion's store ahead of the pair (target: `sw 0x1c; sw 0x18; sw 0x38`), while the conversion's `trunc.w.s` and its masks stay after the pair's, so the conversion's register goes to the pair's value and every row after it shifts. Moving only one of the two stores is worse (315 -> 465); both together 315 -> 15. The conversion reads no array, so it commutes with the stores. Case: a 184-instruction fixed-point matrix packer of an N64 racing game (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 315 -> 15, then 0 with final_shift_reuse_plain and merge_integer_lifetimes.",
+  "description": "A float-to-integer conversion and the store that reads it, followed by two stores to the same array that do not read it (`Z = (s32) (z * K); m[7] = (Z & 0xFFFF0000) | 1; m[6] = (X & 0xFFFF0000) | ((u32) Y >> 16); m[14] = (X << 16) | (Y & 0xFFFF);`), written with the two stores first: the row's word pair, then the next conversion. A draft takes its store order from the target, but GCC 2.7.2's second scheduler moves the later conversion's store ahead of the pair (target: `sw 0x1c; sw 0x18; sw 0x38`), while the conversion's `trunc.w.s` and its masks stay after the pair's, so the conversion's register goes to the pair's value and every row after it shifts. Moving only one of the two stores is worse (315 -> 465); both together 315 -> 15. The conversion reads no array, so it commutes with the stores. Case: a 184-instruction fixed-point matrix packer of an N64 racing game (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 315 -> 15, then 0 with final_shift_reuse_plain and merge_integer_lifetimes. The second site takes m2c's order when the row's three conversions come first (`Z = (s32) (z * K); X = (s32) (x * K); Y = (s32) (y * K); m[7] = ..Z..; m[6] = ..; m[14] = ..;`, the stores written as `arr[N]` or `M2C_FIELD(arr, s32 *, N)`): the two other conversions go first, then the pair, then the moved conversion and its store. The moved conversion reads only a float local the other two do not assign. On a 185-instruction sibling packer's m2c draft: 2225 -> 1660 alone, 1120 with result_flag_literal_guard_return.",
   "families": [
     "conversion_store_after_word_pair"
   ],
@@ -29,6 +29,39 @@
         }
       ],
       "replace": "{m1}{m2}{conv}{use}"
+    },
+    {
+      "match": "^(?P<conv>[ \\t]*(?P<v>@IDENT@)\\s*=\\s*\\(\\s*(?:s32|int|u32|signed int|unsigned int)\\s*\\)\\s*\\(\\s*(?P<f>@IDENT@)\\s*\\*\\s*[^;{}\\[\\]()]+\\)\\s*;[ \\t]*\\n)(?P<c1>[ \\t]*(?P<a>@IDENT@)\\s*=\\s*\\(\\s*(?:s32|int|u32|signed int|unsigned int)\\s*\\)(?:(?!\\b(?P=v)\\b)[^;{}])+;[ \\t]*\\n)(?P<c2>[ \\t]*(?P<b>@IDENT@)\\s*=\\s*\\(\\s*(?:s32|int|u32|signed int|unsigned int)\\s*\\)(?:(?!\\b(?P=v)\\b)[^;{}])+;[ \\t]*\\n)(?P<use>[ \\t]*(?:M2C_FIELD\\(\\s*)?(?P<arr>@IDENT@)\\s*(?:\\[\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\]|,[^;{}()]*\\))\\s*=[^;{}]*?\\b(?P=v)\\b[^;{}]*;[ \\t]*\\n)(?P<m1>[ \\t]*(?:M2C_FIELD\\(\\s*)?(?P=arr)\\s*(?:\\[\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\]|,[^;{}()]*\\))\\s*=(?:(?!\\b(?P=v)\\b)[^;{}])+;[ \\t]*\\n)(?P<m2>[ \\t]*(?:M2C_FIELD\\(\\s*)?(?P=arr)\\s*(?:\\[\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\]|,[^;{}()]*\\))\\s*=(?:(?!\\b(?P=v)\\b)[^;{}])+;[ \\t]*\\n)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{c1}{c2}{m1}{m2}{conv}{use}"
     }
   ],
   "children": {

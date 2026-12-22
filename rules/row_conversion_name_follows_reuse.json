@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "row_conversion_name_follows_reuse",
+  "description": "Two float-to-integer conversions, two stores that read both (`B = (s32) (p[0] * K); A = (s32) (p[4] * K); m[0] = (B & 0xFFFF0000) | ((u32) A >> 16); m[8] = (B << 16) | (A & 0xFFFF);`) and a third conversion that reuses the SECOND name (`A = (s32) (p[8] * K);`): the source reused the first conversion's variable for the third, so the two names are exchanged in the four statements (`A = (s32) (p[0] * K); B = (s32) (p[4] * K); m[0] = (A & ..) | ((u32) B >> 16); ..`). The program is the same: the second conversion and the third read neither name, the first name's next occurrence after the row is an assignment, and the third conversion overwrites the other. GCC 2.7.2's allocators number a variable's webs together, so which register a row's first `mfc1` gets follows the name it shares with the row's other conversions (`mfc1 $a2` / `$t0` exchanged in every row otherwise); m2c names the webs by the target's registers and the library's local merges can pair them either way. Each row alone pays off (90 -> 60), all together 90 -> 0. Case: a 185-instruction fixed-point matrix packer of an N64 racing game (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), after result_flag_literal_guard_return, conversion_store_after_word_pair and the library's merges (2225 -> 90).",
+  "families": [
+    "row_conversion_name_follows_reuse",
+    "row_conversion_name_follows_reuse_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s",
+        "cvt.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i1>[ \\t]*)(?P<b>@IDENT@)(?P<e1>\\s*=\\s*\\(\\s*(?:s32|int|u32|signed int|unsigned int)\\s*\\)[^;{}]+;[ \\t]*\\n)(?P<i2>[ \\t]*)(?P<a>@IDENT@)(?P<e2>\\s*=\\s*\\(\\s*(?:s32|int|u32|signed int|unsigned int)\\s*\\)(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;{}])+;[ \\t]*\\n)(?P<s1a>[ \\t]*(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;{}])*?=(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;{}])*?)\\b(?P=b)\\b(?P<s1b>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;{}])*?)\\b(?P=a)\\b(?P<s1c>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;{}])*;[ \\t]*\\n)(?P<s2a>[ \\t]*(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;{}])*?=(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;{}])*?)\\b(?P=b)\\b(?P<s2b>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;{}])*?)\\b(?P=a)\\b(?P<s2c>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;{}])*;[ \\t]*\\n)(?P<i3>[ \\t]*)(?P=a)(?P<e3>\\s*=\\s*\\(\\s*(?:s32|int|u32|signed int|unsigned int)\\s*\\)(?:(?!\\b(?P=a)\\b)[^;{}])+;)(?=(?:(?!\\b(?P=b)\\b)[\\s\\S])*?(?:\\b(?P=b)\\s*=[^=]|\\Z))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{i1}{a}{e1}{i2}{b}{e2}{s1a}{a}{s1b}{b}{s1c}{s2a}{a}{s2b}{b}{s2c}{i3}{a}{e3}"
+    }
+  ],
+  "children": {
+    "all": "row_conversion_name_follows_reuse",
+    "each": {
+      "family": "row_conversion_name_follows_reuse_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
