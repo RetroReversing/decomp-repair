@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "byte_sum_field_member_index",
-  "description": "m2c's byte read at a constant offset past a byte pointer plus an index, `M2C_FIELD((p + i), s8 *, K)`, written as an element of a byte array member, `((struct { u8 pad[K]; s8 a[1]; } *)(p))->a[i]`. Same byte; IDO -O1 then adds the index to the base (`addu d, base, idx`) where the sum gave `addu d, idx, base`. Every site in one child and one child per site. Taken only where the target has an `addu` whose result a byte load uses at once. One N64 menu handler (IDO 5.3 -g3 -O1 -mips1) with seven such reads of rows of one table: 35 -> 0.",
+  "description": "m2c's byte read at a constant offset past a byte pointer plus an index, `M2C_FIELD((p + i), s8 *, K)`, written as an element of a byte array member, `((struct { u8 pad[K]; s8 a[1]; } *)(p))->a[i]`. Same byte; IDO -O1 then adds the index to the base (`addu d, base, idx`) where the sum gave `addu d, idx, base`. Every site in one child and one child per site. Taken only where the target has an `addu` whose result a byte load uses at once. One N64 menu handler (IDO 5.3 -g3 -O1 -mips1) with seven such reads of rows of one table: 35 -> 0. The drafts' other spellings of the same byte, `(*(s8 *)((s8 *)(p + i) + K))` and `(*(s8 *)((s8 *)(p + K) + (i)))`, are taken alike (a 1331-instruction N64 sound-sequence player, IDO 5.3 -O1 -mips1, 3150 -> 2455).",
   "families": [
     "byte_sum_field_member_index",
     "byte_sum_field_member_index_one"
@@ -13,6 +13,40 @@
   "sites": [
     {
       "match": "M2C_FIELD\\(\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<i>@IDENT@|M2C_FIELD\\([^()\\n]*\\))\\s*\\)\\s*,\\s*(?P<t>[us]8)\\s*\\*\\s*,\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<d>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:nop\\n)?lbu? \\$\\w+, [-0-9A-Fa-fx]+\\((?P=d)\\)$"
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{off}]; {t} a[1]; } *)({p}))->a[{i}]"
+    },
+    {
+      "match": "\\(\\*\\((?P<t>[us]8) \\*\\)\\(\\(s8 \\*\\)\\([ \\t]*(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<d>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:nop\\n)?lbu? \\$\\w+, [-0-9A-Fa-fx]+\\((?P=d)\\)$"
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{off}]; {t} a[1]; } *)({p}))->a[{i}]"
+    },
+    {
+      "match": "\\(\\*\\((?P<t>[us]8) \\*\\)\\(\\(s8 \\*\\)\\([ \\t]*(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\(?(?P<i>@IDENT@)\\)?\\)\\)",
       "where": [
         {
           "asm_matches": "^addu (?P<d>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:nop\\n)?lbu? \\$\\w+, [-0-9A-Fa-fx]+\\((?P=d)\\)$"
