@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "stored_literal_converted_chain",
+  "description": "One register that holds a small constant is stored to one or two scalars and also converted to a float (`addiu $v0, 1; mtc1 $v0; cvt.d.w; cvt.s.d; sw $v0; sw $v0; swc1`): m2c writes it as separate stores and `f = (f32) (f64) 1;`, which the compiler folds to a float constant. The source was one chain converted as it is assigned, `f = (f64) (b = a = 1);` (`a` is stored first). The conversion statement may stand before or after the stores. KMC GCC 2.7.2 -O2 -g, an N64 arcade port's viewport reset (the m2c draft 1565 -> exact with this and the byte width of one store widened).",
+  "families": [
+    "stored_literal_converted_chain",
+    "stored_literal_converted_chain_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)[ \\t]*=[ \\t]*\\(f32\\)[ \\t]*\\(f64\\)[ \\t]*(?P=k)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{f} = (f64) ({b} = {a} = {k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*=[ \\t]*\\(f32\\)[ \\t]*\\(f64\\)[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{f} = (f64) ({b} = {a} = {k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)[ \\t]*=[ \\t]*\\(f32\\)[ \\t]*\\(f64\\)[ \\t]*(?P=k)[ \\t]*;",
+      "replace": "{lead}{f} = (f64) ({a} = {k});"
+    }
+  ],
+  "children": {
+    "all": "stored_literal_converted_chain",
+    "each": {
+      "family": "stored_literal_converted_chain_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
