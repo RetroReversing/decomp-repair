@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "ido_va_arg_align_step_split",
+  "families": [
+    "ido_va_arg_align_step_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "Rewrite a `#define va_arg(ap, mode)` macro that adds `sizeof(mode)` before indexing `[-1]` (`((mode *)((ap) = (va_list)((((s32)(ap) + 3) & ~3) + sizeof(mode))))[-1]`) into align-then-step form (`(*(mode *)((ap) = (va_list)(((s32)(ap) + 3) & ~3), (ap) += sizeof(mode), (ap) - sizeof(mode)))`). Under IDO 7.1 -O2, the `[-1]` form computes `addiu $s0, $v0, 4` before `lw $tN, -4($s0)` and shifts the switch jump table, whereas aligning `ap` first and stepping `ap += sizeof(mode)` in a comma expression emits `and $s0, $tN, $s2; lw $tM, 0($s0); addiu $s0, $s0, 4`. Measured on N64 `func_8021D228` (`aero-fighters-assaul`, 135 insns, `ido-7.1 -O2 -mips2`): 1775 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "and",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)#define[ \\t]+(?P<name>@IDENT@)\\s*\\(\\s*(?P<ap>@IDENT@)\\s*,\\s*(?P<mode>@IDENT@)\\s*\\)[ \\t]+\\(\\(\\s*(?P=mode)\\s*\\*\\s*\\)\\s*\\(\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*=\\s*\\(\\s*(?P<cast>[^()]+?)\\s*\\)\\s*\\(\\s*\\(\\s*\\(\\s*\\(\\s*(?P<intcast>[^()]+?)\\s*\\)\\s*\\(?\\s*(?P=ap)\\s*\\)?\\s*\\+\\s*3\\s*\\)\\s*&\\s*(?P<mask>~3|-4)\\s*\\)\\s*\\+\\s*sizeof\\s*\\(\\s*(?P=mode)\\s*\\)\\s*\\)\\s*\\)\\s*\\)\\s*\\[\\s*-1\\s*\\][ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "addiu \\$\\w+, (?P<apreg>\\$s\\d), 0x3\\n(?:\\.L[0-9A-Fa-f]+:\\n)?and (?P=apreg), \\$\\w+, \\$s\\d\\nlw \\$\\w+, 0x0\\((?P=apreg)\\)\\naddiu (?P=apreg), (?P=apreg), 0x4"
+        }
+      ],
+      "replace": "{lead}#define {name}({ap}, {mode}) (*({mode} *)(({ap}) = ({cast:strip})((({intcast:strip})({ap}) + 3) & {mask}), ({ap}) += sizeof({mode}), ({ap}) - sizeof({mode})))"
+    }
+  ],
+  "children": {
+    "all": "ido_va_arg_align_step_split"
+  }
+}
