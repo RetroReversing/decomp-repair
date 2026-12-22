@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "offset_store_one_member_record",
+  "description": "A store through a pointer at a constant offset, `*(u16 *)(p + 6) = v;`, written as the member of a one-member record at the same address, `((struct { u16 f; } *)(p + 6))->f = v;`. The address is unchanged whatever `p` points to (the sum keeps its own scaling), only the store becomes a structure reference. GCC 2.x (sched.c, true_dependence via alias.c's MEM_IN_STRUCT_P test): a store that is not in a structure may alias a scalar global, so a later read of a plain global stays below it; a member store with a varying address cannot alias a fixed-address scalar, so the scheduler lifts the global's load above it and the store drops into the branch's delay slot (`lb $v0, %lo(G)($v0); bnez $v0, L; sh $v1, 0x0($s0)`). member_store_plain_deref is the opposite rewrite, for a member store the target keeps above such a read. One child per store as well as all of them: usually only the store just before the global's read decides. Case: an N64 racer input update of 219 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), a loop over 0x30-byte player records whose second halfword store sat in both arms of its conditional where the target stores once after the join, 805 -> 0.",
+  "families": [
+    "offset_store_one_member_record",
+    "offset_store_one_member_record_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh",
+        "sw",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<type>@INTEGER@|f32|f64)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*(?P<op>[-+])\\s*(?P<off>0[xX][0-9a-fA-F]+|[1-9]\\d*)\\s*\\)\\s*=(?!=)",
+      "replace": "{lead}((struct { {type} f; } *)({p} {op} {off}))->f ="
+    }
+  ],
+  "children": {
+    "all": "offset_store_one_member_record",
+    "each": {
+      "family": "offset_store_one_member_record_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
