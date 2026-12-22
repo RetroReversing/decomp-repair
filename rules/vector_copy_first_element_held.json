@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "vector_copy_first_element_held",
+  "description": "A three-element copy that opens a block, `{ a[0] = s[0]; a[1] = s[1]; a[2] = s[2]; if (k * s[0] > 0.0f) { a[0] = s[0] + k; }`, where the test and the arm read the source's first element again: that element held in a block local the copy, the test and the arm all read, `{ __typeof__(s[0]) s_0 = s[0]; a[0] = s_0; ..; if (k * s_0 > 0.0f) { a[0] = s_0 + k; }`. Read three times through the pointer GCC 2.7.2 loads it again after the copy's stores (they may alias it); held, it stays in one float register from the first load (`lwc1 $ft0, 0($v0); mul.s $fv0, $fs0, $ft0; swc1 $ft0, 0x10($sp)`), as the target has it. KMC GCC 2.7.2 -G0 -mips3 -O2, a 431-instruction N64 car update's wheel loop: 855 -> 120, then arm_pointer_select_local and arm_self_update_scale_temp: 0.",
+  "families": [
+    "vector_copy_first_element_held"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\{[ \\t]*\\n(?P<l>[ \\t]*)(?P<d>@IDENT@)[ \\t]*\\[[ \\t]*0[ \\t]*\\][ \\t]*=[ \\t]*(?P<s>@IDENT@)[ \\t]*\\[[ \\t]*0[ \\t]*\\][ \\t]*;[ \\t]*\\n(?P=l)(?P=d)[ \\t]*\\[[ \\t]*1[ \\t]*\\][ \\t]*=[ \\t]*(?P=s)[ \\t]*\\[[ \\t]*1[ \\t]*\\][ \\t]*;[ \\t]*\\n(?P=l)(?P=d)[ \\t]*\\[[ \\t]*2[ \\t]*\\][ \\t]*=[ \\t]*(?P=s)[ \\t]*\\[[ \\t]*2[ \\t]*\\][ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?P<pre>[^\\n]*?)\\b(?P=s)[ \\t]*\\[[ \\t]*0[ \\t]*\\](?P<post>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<al>[ \\t]*)(?P<lhs>[^=;\\n]+?)[ \\t]*=[ \\t]*(?P<apre>[^;\\n]*?)\\b(?P=s)[ \\t]*\\[[ \\t]*0[ \\t]*\\](?P<apost>[^;\\n]*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s"
+            ]
+          }
+        }
+      ],
+      "replace": "{\n{l}__typeof__({s}[0]) {s}_0 = {s}[0];\n{l}{d}[0] = {s}_0;\n{l}{d}[1] = {s}[1];\n{l}{d}[2] = {s}[2];\n{l}if ({pre}{s}_0{post}) {\n{al}{lhs} = {apre}{s}_0{apost};"
+    }
+  ],
+  "children": {
+    "all": "vector_copy_first_element_held"
+  }
+}

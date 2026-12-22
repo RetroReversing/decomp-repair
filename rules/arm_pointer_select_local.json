@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "arm_pointer_select_local",
+  "description": "A pointer local set in its block, re-pointed in one arm of an `if` and then passed as a call's first argument, `src = T[i]; if (c) { ..; src = a; } f(src, ..);` (src named nowhere after the call), written with a pointer of its own for the argument set in both arms: `if (c) { ..; src_arg = a; } else { src_arg = src; } f(src_arg, ..);`. With the one variable GCC 2.7.2 copies the address into the pointer's register (`addiu $v0, $sp, 0x10; move $a0, $v0`); with the selected pointer each arm loads `$a0` itself and the then arm ends `j; addiu $a0, $sp, 0x10`, as the target has it. m2c writes it that way (`var_a0_4`); a hand rewrite that reuses the pointer loses it. KMC GCC 2.7.2 -G0 -mips3 -O2, a 431-instruction N64 car update's wheel loop: 120 -> 15 alone, 0 with arm_self_update_scale_temp.",
+  "families": [
+    "arm_pointer_select_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>[\\s\\S]*?\\n)(?P<il>[ \\t]*)(?P=v)[ \\t]*=(?!=)(?P<init>[^;\\n]+);[ \\t]*\\n(?P<mid2>(?:(?!\\n(?P=il)\\})[\\s\\S])*?\\n)(?P=il)if[ \\t]*\\((?P<cond>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<arm>(?:(?!\\n(?P=il)\\})[\\s\\S])*?)(?P<al>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<alt>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=il)\\}[ \\t]*\\n(?P<cl>[ \\t]*)(?P<call>@IDENT@)\\([ \\t]*(?P=v)[ \\t]*,(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "alt",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{dl}{ty} *{v};\n{dl}{ty} *{v}_arg;\n{mid}{il}{v} ={init};\n{mid2}{il}if ({cond}) {\n{arm}{al}{v}_arg = {alt};\n{il}} else {\n{al}{v}_arg = {v};\n{il}}\n{cl}{call}({v}_arg,"
+    }
+  ],
+  "children": {
+    "all": "arm_pointer_select_local"
+  }
+}
