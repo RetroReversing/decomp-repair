@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_const_field_index_reread",
+  "description": "m2c's draft of a setter that indexes two tables by one narrow field just set through a pointer, after a run of pointer stores through it (`M2C_FIELD(p, T **, K) = &f;` once or twice), then `v = *(u16 *)(T1 + (M2C_FIELD(p, const s16 *, 0x50) * 2)); M2C_FIELD(p, s16 *, 0x64) = (s16) (s8) T2[M2C_FIELD(p, const s16 *, 0x50)]; M2C_FIELD(p, u16 *, 0x52) = v; M2C_FIELD(p, u16 *, 0x62) = v;`, where the target loads the field twice (`lh $v1, 0x50($a1); lh $a0, 0x50($a1)`) and stores 0x62, 0x52, then the byte. Three edits, each no better alone, written as one child in a block: the field read into an `s32` local above the pointer stores and used for the first table, m2c's `const` dropped from the reads, and the byte-table value taken into a local of its cast's type before the stores, which are written in the target's order. GCC 2.7.2's cse never marks a MEM with RTX_UNCHANGING_P as in memory (cse.c `canon_hash`, `elt->in_memory`), so no store invalidates a read through m2c's `const` pointer and the second `lh` is merged into the first; a plain read before the stores and one after them stay two loads. Alone: const dropped 165, local 165, order 155; local and const 20; all three 0. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, two 38-instruction N64 setters (165 -> 0 each); `field_index_reread_split` is the same fix on the plain-cast spelling.",
+  "families": [
+    "m2c_const_field_index_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<stores>M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,[^;{}\\n,]*\\*\\s*\\*\\s*,\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=[^;{}=\\n][^;{}\\n]*;[ \\t]*\\n(?:[ \\t]*M2C_FIELD\\(\\s*(?P=p)\\s*,[^;{}\\n,]*\\*\\s*\\*\\s*,\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=[^;{}=\\n][^;{}\\n]*;[ \\t]*\\n)?)(?P<l1>[ \\t]*(?P<v>@IDENT@)\\s*=\\s*[^;{}\\n]*?)M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*const\\s+(?P<ft>@INTEGER@)\\s*\\*\\s*,\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)(?P<r1>[^;{}\\n]*;)[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*(?P<bt>@INTEGER@)\\s*\\*\\s*,\\s*(?P<kb>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*=\\s*(?:\\(\\s*@INTEGER@\\s*\\)\\s*)?\\(\\s*(?P<nt>s8|u8|signed char|unsigned char)\\s*\\)\\s*(?P<t2>@IDENT@)\\s*\\[\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*const\\s+(?P=ft)\\s*\\*\\s*,\\s*(?P=k)\\s*\\)\\s*\\]\\s*;[ \\t]*\\n[ \\t]*(?P<w1>M2C_FIELD\\(\\s*(?P=p)\\s*,[^;{}\\n,]*,\\s*(?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*=\\s*(?P=v)\\s*;)[ \\t]*\\n[ \\t]*(?P<w2>M2C_FIELD\\(\\s*(?P=p)\\s*,[^;{}\\n,]*,\\s*(?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*=\\s*(?P=v)\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<a>\\$\\w+), {k}\\((?P<b>\\$\\w+)\\)\\nlh \\$\\w+, {k}\\((?P=b)\\)$"
+        },
+        {
+          "asm_matches": "^sh (?P<r>\\$\\w+), {k2}\\((?P<b>\\$\\w+)\\)\\nsh (?P=r), {k1}\\((?P=b)\\)\\nsh \\$\\w+, {kb}\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 reread_index = M2C_FIELD({p}, {ft} *, {k});\n{lead}    {nt} reread_byte;\n\n{lead}{stores}{l1}reread_index{r1}\n{lead}reread_byte = {t2}[M2C_FIELD({p}, {ft} *, {k})];\n{lead}{w2}\n{lead}{w1}\n{lead}M2C_FIELD({p}, {bt} *, {kb}) = ({bt}) reread_byte;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_const_field_index_reread"
+  }
+}
