@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "sqrt_call_sink_to_use",
+  "description": "A square root assigned before statements that read neither it nor its argument, `c = sqrtf(t); A; B; .. use(c)`, written just before its first use (or the block's next control statement): `A; B; .. c = sqrtf(t); use(c)`. GCC's builtin square root expands to `sqrt.s` and an errno check (`c.eq.s; bc1t; jal sqrtf`) that ends the basic block where the call is written, so the scheduler cannot move the statements written after it above the check, nor the check below them. The target shows the `sqrt.s` early (scheduled up) but its `c.eq.s`/`jal sqrtf` after the run. KMC GCC 2.7.2 -O2, an N64 vehicle update rotating a 3x2 block of floats by the angle: 1906 -> 951 alone, and the step a library chain could not take (760 -> 85, then the chain's store_run_order to 0).",
+  "families": [
+    "sqrt_call_sink_to_use"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<call>(?:__builtin_)?sqrtf?[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<run>(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n)(?=[ \\t]*(?:\\}|(?:for|while|do|if|switch|return)\\b|[^;\\n]*\\b(?:(?P=v)|(?P=a))\\b))",
+      "replace": "{run}{lead}{v} = {call};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<call>(?:__builtin_)?sqrtf?[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<run>(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n)(?=[ \\t]*(?:\\}|(?:for|while|do|if|switch|return)\\b|[^;\\n]*\\b(?:(?P=v)|(?P=a))\\b))",
+      "replace": "{run}{lead}{v} = {call};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<call>(?:__builtin_)?sqrtf?[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<run>(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n)(?=[ \\t]*(?:\\}|(?:for|while|do|if|switch|return)\\b|[^;\\n]*\\b(?:(?P=v)|(?P=a))\\b))",
+      "replace": "{run}{lead}{v} = {call};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<call>(?:__builtin_)?sqrtf?[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<run>(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n)(?=[ \\t]*(?:\\}|(?:for|while|do|if|switch|return)\\b|[^;\\n]*\\b(?:(?P=v)|(?P=a))\\b))",
+      "replace": "{run}{lead}{v} = {call};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<call>(?:__builtin_)?sqrtf?[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<run>(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n)(?=[ \\t]*(?:\\}|(?:for|while|do|if|switch|return)\\b|[^;\\n]*\\b(?:(?P=v)|(?P=a))\\b))",
+      "replace": "{run}{lead}{v} = {call};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<call>(?:__builtin_)?sqrtf?[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<run>(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n)(?=[ \\t]*(?:\\}|(?:for|while|do|if|switch|return)\\b|[^;\\n]*\\b(?:(?P=v)|(?P=a))\\b))",
+      "replace": "{run}{lead}{v} = {call};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<call>(?:__builtin_)?sqrtf?[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<run>(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n)(?=[ \\t]*(?:\\}|(?:for|while|do|if|switch|return)\\b|[^;\\n]*\\b(?:(?P=v)|(?P=a))\\b))",
+      "replace": "{run}{lead}{v} = {call};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<call>(?:__builtin_)?sqrtf?[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<run>(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n)(?=[ \\t]*(?:\\}|(?:for|while|do|if|switch|return)\\b|[^;\\n]*\\b(?:(?P=v)|(?P=a))\\b))",
+      "replace": "{run}{lead}{v} = {call};\n"
+    }
+  ],
+  "children": {
+    "all": "sqrt_call_sink_to_use"
+  }
+}
