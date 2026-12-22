@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "address_bit_branch_strip",
+  "description": "Strip repair-artifact pointer address-bit branches (`if (((unsigned long) ptr) & 0x100) { ... } else { body }`) left in saved candidates by older base-pointer probes, keeping the `else` body directly.",
+  "families": [
+    "address_bit_branch_strip",
+    "address_bit_branch_strip_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 35,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*\\(\\s*unsigned\\s+long\\s*\\)\\s*(?P<ptr>@IDENT@)\\s*\\)\\s*&\\s*(?:0x[0-9a-fA-F]+|[0-9]+)\\s*\\)\\s*\\{[^{}]*\\}\\s*else\\s*\\{\\s*(?P<body_stmt>[^{}]+?)\\s*\\}",
+      "replace": "{lead}{body_stmt:strip}"
+    }
+  ],
+  "children": {
+    "all": "address_bit_branch_strip",
+    "each": {
+      "family": "address_bit_branch_strip_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
