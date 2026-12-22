@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_arm_base_offset_row_read",
+  "description": "m2c's draft of a halfword read from a record table inside a global (`lui $a0, %hi(S); addiu $a0, $a0, %lo(S); lh $v0, 0($a0); addiu $a0, $a0, 0x2E; ... row = cur * 80; addu; addu; lh`), where its base local `__base_S = &S;` is set only in an earlier arm (the other path reads it uninitialised), the record's offset is added to the base's value (`temp = (*__base_S) + 0x2E;`), the read is `*(s32 *)` and the index's parameter is `s32` though the target shifts it `sll 16; sra 15`. All five go together: the base set again on this path, `temp = (int) __base_S + 0x2E;`, the row product staged in a local of its own and added last, `*(s16 *)((idx + temp) + temp_row)`, and the parameter `s16`. One at a time each is worse or stays far off (625 -> 675 for the base alone, 920 for the address alone, 10 with all but the row local, 795 for the row added last without the local); together 625 -> 0 on a 35-instruction N64 previous-segment lookup, KMC GCC 2.7.2 -G0 -mips3 -O2. The parameter site narrows the m2c `s32 argN` whose register the target copies and later shifts by 16.",
+  "families": [
+    "m2c_arm_base_offset_row_read",
+    "m2c_arm_base_offset_row_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)int[ \\t]+(?P<t>@IDENT@)[ \\t]*;(?P<a>[\\s\\S]*?)(?P<sb>\\b(?P<base>__base_@IDENT@)\\s*=\\s*&\\s*(?P<sym>@IDENT@)\\s*;)(?P<b>[\\s\\S]*?\\n)(?P<i>[ \\t]*)(?P=t)\\s*=\\s*\\(\\s*\\*\\s*(?P=base)\\s*\\)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*;[ \\t]*\\n(?P<pre>[^\\n]*?)\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\((?P<row>\\(\\(\\(\\s*\\*\\s*(?P=base)\\s*\\)\\s*<<\\s*[0-9]+\\s*\\)\\s*\\+\\s*\\(\\s*\\*\\s*(?P=base)\\s*\\)\\s*\\)\\s*<<\\s*[0-9]+)\\s*\\)\\s*\\+\\s*\\(\\s*(?P<idx>[^\\n]+?)\\s*\\+\\s*(?P=t)\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addiu \\$\\w+, (?P=r), {k}$[\\s\\S]*^lh "
+        }
+      ],
+      "replace": "{dl}int {t};\n{dl}s32 {t}_row;{a}{sb}{b}{i}{base} = &{sym};\n{i}{t} = (int) {base} + {k};\n{i}{t}_row = {row};\n{pre}*(s16 *)(({idx} + {t}) + {t}_row)"
+    },
+    {
+      "in": "signature",
+      "match": "(?P<lead>^|,)(?P<space>\\s*)s32\\s+(?P<name>arg(?P<n>[0-3]))(?=\\s*(?:,|$))",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), \\$a{n}, \\$zero$[\\s\\S]*^sll \\$\\w+, (?P=r), 16$"
+        }
+      ],
+      "replace": "{lead}{space}s16 {name}"
+    }
+  ],
+  "children": {
+    "all": "m2c_arm_base_offset_row_read",
+    "each": {
+      "family": "m2c_arm_base_offset_row_read_one",
+      "when_sites_over": 1,
+      "max": 2
+    }
+  }
+}
