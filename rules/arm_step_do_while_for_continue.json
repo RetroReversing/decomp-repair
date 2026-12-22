@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "arm_step_do_while_for_continue",
+  "description": "m2c's counted do-while whose arms each step the counter, `j = 0; .. do { ..; if (A) { j++; } else { ..; if (B) { j++; } else { ..; j++; .. } } } while (j < K);`, written as the `for (; j < K; j++)` it came from, each skipping arm a `continue` and the last arm's step dropped (the statements after it may not name the counter). GCC 2.7.2's reorg.c steals the step at the `for`'s continue label into each skipping branch's delay slot (`beql`, the step in its slot, to the loop test), and once both branches are redirected past it the label goes and the step fills the delay slot of a call above it; m2c's arms give `bnez` to the other arm and a `j` over the step instead. Case: an N64 sound-voice refresh (131 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 345 -> 25 (the rest was two webs of one m2c local: local_web_split, then tested_read_inline, -> 0); the do-while kept with `continue`s is 720. Offered when the counter starts at 0 at most four plain statements above the loop and the bound is a positive literal (the `for`'s first test is the do-while's always-true one), and no line of the body writes the counter or says `continue`. The first site takes two skipping arms, the second one.",
+  "families": [
+    "arm_step_do_while_for_continue",
+    "arm_step_do_while_for_continue_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<init>(?:do\\s*\\{\\s*)?(?P<j>@IDENT@)\\s*=\\s*0\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?)[ \\t]*\\n(?P<between>(?:(?![{}]|\\b(?P=j)\\b)[\\s\\S])*?)(?P=lead)do\\s*\\{[ \\t]*\\n(?P<pre>(?:(?!\\b(?P=j) ?(?:[-+*/%|&^]|<<|>>)?=(?!=)|\\b(?P=j)(?:\\+\\+|--)|(?:\\+\\+|--)(?P=j)\\b|\\bcontinue\\b|\\n(?P=lead)\\})[\\s\\S])*?)(?P<i1>(?P=lead)[ \\t]+)if\\s*\\((?P<c1>[^\\n]*)\\)\\s*\\{[ \\t]*\\n(?P<b1>(?P=i1)[ \\t]+)(?:do\\s*\\{\\s*(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)[ \\t]*\\n(?P=i1)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=j) ?(?:[-+*/%|&^]|<<|>>)?=(?!=)|\\b(?P=j)(?:\\+\\+|--)|(?:\\+\\+|--)(?P=j)\\b|\\bcontinue\\b|\\n(?P=i1)\\})[\\s\\S])*?)(?P=b1)if\\s*\\((?P<c2>[^\\n]*)\\)\\s*\\{[ \\t]*\\n(?P<b2>(?P=b1)[ \\t]+)(?:do\\s*\\{\\s*(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)[ \\t]*\\n(?P=b1)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<x>(?:(?!\\b(?P=j) ?(?:[-+*/%|&^]|<<|>>)?=(?!=)|\\b(?P=j)(?:\\+\\+|--)|(?:\\+\\+|--)(?P=j)\\b|\\bcontinue\\b|\\n(?P=b1)\\})[\\s\\S])*?)(?P=b2)(?:do\\s*\\{\\s*(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)[ \\t]*\\n(?P<y>(?:(?!\\b(?P=j)\\b|\\bcontinue\\b)[\\s\\S])*?)(?P=b1)\\}[ \\t]*\\n(?P=i1)\\}[ \\t]*\\n(?P=lead)\\}\\s*while\\s*\\(\\s*(?P=j)\\s*<\\s*(?P<k>0[xX]0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{init}\n{between}{lead}for (; {j} < {k}; {j}++) {\n{pre}{i1}if ({c1}) {\n{b1}continue;\n{i1}}\n{mid}{b1}if ({c2}) {\n{b2}continue;\n{b1}}\n{x}{y}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<init>(?:do\\s*\\{\\s*)?(?P<j>@IDENT@)\\s*=\\s*0\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?)[ \\t]*\\n(?P<between>(?:(?![{}]|\\b(?P=j)\\b)[\\s\\S])*?)(?P=lead)do\\s*\\{[ \\t]*\\n(?P<pre>(?:(?!\\b(?P=j) ?(?:[-+*/%|&^]|<<|>>)?=(?!=)|\\b(?P=j)(?:\\+\\+|--)|(?:\\+\\+|--)(?P=j)\\b|\\bcontinue\\b|\\n(?P=lead)\\})[\\s\\S])*?)(?P<i1>(?P=lead)[ \\t]+)if\\s*\\((?P<c1>[^\\n]*)\\)\\s*\\{[ \\t]*\\n(?P<b1>(?P=i1)[ \\t]+)(?:do\\s*\\{\\s*(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)[ \\t]*\\n(?P=i1)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<x>(?:(?!\\b(?P=j) ?(?:[-+*/%|&^]|<<|>>)?=(?!=)|\\b(?P=j)(?:\\+\\+|--)|(?:\\+\\+|--)(?P=j)\\b|\\bcontinue\\b|\\n(?P=i1)\\})[\\s\\S])*?)(?P=b1)(?:do\\s*\\{\\s*(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)[ \\t]*\\n(?P<y>(?:(?!\\b(?P=j)\\b|\\bcontinue\\b)[\\s\\S])*?)(?P=i1)\\}[ \\t]*\\n(?P=lead)\\}\\s*while\\s*\\(\\s*(?P=j)\\s*<\\s*(?P<k>0[xX]0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{init}\n{between}{lead}for (; {j} < {k}; {j}++) {\n{pre}{i1}if ({c1}) {\n{b1}continue;\n{i1}}\n{x}{y}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "arm_step_do_while_for_continue",
+    "each": {
+      "family": "arm_step_do_while_for_continue_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
