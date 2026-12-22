@@ -1,0 +1,65 @@
+{
+ "schema": 1,
+ "id": "counted_pointer_walk_subscript",
+ "description": "m2c's walk of a pointer beside a counter it steps separately, `p = base + 0x102; do { c += 1; *p = E; p += 1; } while (c < N);` (the counter set earlier, often before an `if` and shared with the other loops), written as the indexed loop it came from: `p = base; for (; c < N; c++) { p[c] = E; }`. The pointer keeps its declared element type, and the counter its earlier start, so the rule needs no arithmetic: it assumes the offset is the start times the element size, which the judge checks. Also with the counter stepped after the store. Under GCC 2.7.2 -O2 the indexed form lets loop.c strength-reduce the subscript into the target's own pointer and counter pair. Case: a 297-instruction N64 palette updater (KMC GCC 2.7.2 -O2 -G0 -mips3) with six such loops over a call's result, 4480 -> 3395 from m2c's draft, after which loop_counter_chain, disjoint_local_merge and parallel_block_local_merge continue to 2320.",
+ "families": [
+  "counted_pointer_walk_subscript",
+  "counted_pointer_walk_subscript_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 96,
+ "sites": [
+  {
+   "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*do\\s*\\{\\s*(?P<c>@IDENT@)\\s*\\+=\\s*1\\s*;\\s*\\*\\s*(?P=p)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;\\s*(?P=p)\\s*\\+=\\s*1\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=c)\\s*<\\s*(?P<hi>@IDENT@|0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;",
+   "where": [
+    {
+     "group_differs": {
+      "group": "p",
+      "from": [
+       "base",
+       "c"
+      ]
+     }
+    },
+    {
+     "declared_type": {
+      "group": "c",
+      "kind": "integer"
+     }
+    }
+   ],
+   "replace": "{ind}{p} = {base};\n{ind}for (; {c} < {hi}; {c}++) {\n{ind}    {p}[{c}] = {e:strip};\n{ind}}"
+  },
+  {
+   "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*do\\s*\\{\\s*\\*\\s*(?P=p)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;\\s*(?P=p)\\s*\\+=\\s*1\\s*;\\s*(?P<c>@IDENT@)\\s*\\+=\\s*1\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=c)\\s*<\\s*(?P<hi>@IDENT@|0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;",
+   "where": [
+    {
+     "group_differs": {
+      "group": "p",
+      "from": [
+       "base",
+       "c"
+      ]
+     }
+    },
+    {
+     "declared_type": {
+      "group": "c",
+      "kind": "integer"
+     }
+    }
+   ],
+   "replace": "{ind}{p} = {base};\n{ind}for (; {c} < {hi}; {c}++) {\n{ind}    {p}[{c}] = {e:strip};\n{ind}}"
+  }
+ ],
+ "children": {
+  "all": "counted_pointer_walk_subscript",
+  "each": {
+   "family": "counted_pointer_walk_subscript_one",
+   "when_sites_over": 1,
+   "max": 7
+  }
+ }
+}
