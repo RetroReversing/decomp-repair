@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "id": "nested_ne_three_case_switch",
+  "description": "m2c's ladder for a three-case switch with no default, `v = E; if (v != A) { if (v != B) { if (v == C) { c } } else { b } } else { a }`, written as `switch (E) { ... }` with the arms in the order the target lays them out: the last case is tested with `bne` and falls into its arm, so that arm comes first, and the other two follow in the order of their labels. The selector's local goes when nothing reads it before its next assignment (IDO -O1 keeps a switch's value in $s0 by itself: `andi $t3, $s0, 0xF; move $s0, $t3`); otherwise it stays, `switch (v)`. nested_ne_expression_switch takes two cases and nested_ne_empty_case_switch an empty middle one; if_tree_switch only takes a ladder that is the whole body. A search's `do { } while (0)` around the ladder goes with it (IDO -O1 allocates and orders across it differently: 470 where the bare switch is 0). Case: a 266-instruction N64 player-join routine (ido-5.3 -O1 -mips1), 2450 -> 741, then 531 with its stray call arguments dropped (call_arity_from_registers).",
+  "families": [
+    "nested_ne_three_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "beq"
+          ],
+          "argc": 3,
+          "arg1": "$at"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*do[ \\t]*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=l3)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<cb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}\\s*\\n(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=l2)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=lead)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v)\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "asm_matches": "^beq (?P<s>\\$\\w+), \\$at, (?P<la>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {b}\\nbeq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {c}\\nbne (?P=s), \\$at, \\S+\\n[\\s\\S]*^(?P=la):[\\s\\S]*^(?P=lb):"
+        }
+      ],
+      "replace": "{lead}switch ({e:strip}) {\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=l3)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<cb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}\\s*\\n(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=l2)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=lead)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v)\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "asm_matches": "^beq (?P<s>\\$\\w+), \\$at, (?P<la>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {b}\\nbeq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {c}\\nbne (?P=s), \\$at, \\S+\\n[\\s\\S]*^(?P=la):[\\s\\S]*^(?P=lb):"
+        }
+      ],
+      "replace": "{lead}switch ({e:strip}) {\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*do[ \\t]*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=l3)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<cb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}\\s*\\n(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=l2)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=lead)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v)\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "asm_matches": "^beq (?P<s>\\$\\w+), \\$at, (?P<la>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {b}\\nbeq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {c}\\nbne (?P=s), \\$at, \\S+\\n[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=la):"
+        }
+      ],
+      "replace": "{lead}switch ({e:strip}) {\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=l3)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<cb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}\\s*\\n(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=l2)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=lead)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v)\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "asm_matches": "^beq (?P<s>\\$\\w+), \\$at, (?P<la>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {b}\\nbeq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {c}\\nbne (?P=s), \\$at, \\S+\\n[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=la):"
+        }
+      ],
+      "replace": "{lead}switch ({e:strip}) {\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{\\s*if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<cb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}\\s*\\n(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^beq (?P<s>\\$\\w+), \\$at, (?P<la>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {b}\\nbeq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {c}\\nbne (?P=s), \\$at, \\S+\\n[\\s\\S]*^(?P=la):[\\s\\S]*^(?P=lb):"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<cb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}\\s*\\n(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "^beq (?P<s>\\$\\w+), \\$at, (?P<la>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {b}\\nbeq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {c}\\nbne (?P=s), \\$at, \\S+\\n[\\s\\S]*^(?P=la):[\\s\\S]*^(?P=lb):"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{\\s*if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<cb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}\\s*\\n(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^beq (?P<s>\\$\\w+), \\$at, (?P<la>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {b}\\nbeq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {c}\\nbne (?P=s), \\$at, \\S+\\n[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=la):"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<cb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}\\s*\\n(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "^beq (?P<s>\\$\\w+), \\$at, (?P<la>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {b}\\nbeq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, {c}\\nbne (?P=s), \\$at, \\S+\\n[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=la):"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_ne_three_case_switch"
+  }
+}

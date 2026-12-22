@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "row_product_before_column_index",
+  "description": "A two-dimensional table of words read through m2c's byte sum with the column first, `*(char **) (T + ((col * 4) + (Row * 0x24)))`, written with the row's product first, as `T[Row][col]` evaluates it. IDO -O1 loads and scales the operand written first, so the exchange decides which temporaries the row and the column take and every later register of the block. Only where the target adds the scaled column to the scaled row, in that order. Case: a 266-instruction N64 player-join routine (ido-5.3 -O1 -mips1), 531 -> 357, the same as with the table declared `char *T[][9]`.",
+  "families": [
+    "row_product_before_column_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 143,
+  "sites": [
+    {
+      "match": "(?P<pre>\\(\\s*&?@IDENT@\\s*\\+\\s*\\(\\s*)(?P<col>\\(\\s*@IDENT@\\s*\\*\\s*4\\s*\\))\\s*\\+\\s*(?P<row>\\(\\s*(?P<g>@IDENT@)\\s*\\*\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\))(?=\\s*\\)\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^l[bhw]u? (?P<r>\\$\\w+), %lo\\({g}\\)\\([^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll (?P<x>\\$\\w+), (?P=r), \\d+\\n[\\s\\S]*?^sll (?P<c>\\$\\w+), \\$\\w+, 2\\n[\\s\\S]*?^addu \\$\\w+, (?P=x), (?P=c)$"
+        }
+      ],
+      "replace": "{pre}{row} + {col}"
+    }
+  ],
+  "children": {
+    "all": "row_product_before_column_index"
+  }
+}
