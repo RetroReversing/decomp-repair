@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "sqrtf_nan_check_load_first",
+  "description": "A plain read written right after an inlined square root, `c = sqrtf(e); s = v[1];`, moved above it: `s = v[1]; c = sqrtf(e);`. KMC GCC 2.7.2 expands `sqrtf` as `sqrt.s`, a `c.eq.s` NaN test and a `bc1t` over the library call (errno), so the block ends at that branch; a load written after the call stays behind the fallback, and the `c.eq.s`/`bc1t` gap is a `nop`. Written first, the scheduler moves the load into that gap (`sqrt.s $fa1, $fa0; c.eq.s $fa1, $fa1; lwc1 $fs0, 0x24($sp); bc1t`), and a site is taken only when the target has a load there. The moved statement reads an identifier, an element at a literal index or a member, and sets another variable than the root. Case: a 263-instruction N64 track-point frame builder (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), the last edit, 120 -> 0.",
+  "families": [
+    "sqrtf_nan_check_load_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "c.eq.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<root>(?P<r>@IDENT@)\\s*=\\s*sqrtf\\s*@PARENS@\\s*;)[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<load>(?P<v>@IDENT@)\\s*=\\s*(?P<src>@IDENT@)(?:\\s*\\[\\s*\\d+\\s*\\]|\\s*(?:->|\\.)\\s*@IDENT@)?\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "r",
+              "src"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^c\\.eq\\.s (?P<q>\\$\\w+), (?P=q)\\n(?:lwc1|lw|lh|lhu|lb|lbu) \\$\\w+, [^\\n]+\\nbc1t "
+        }
+      ],
+      "replace": "{lead}{load}\n{lead2}{root}"
+    }
+  ],
+  "children": {
+    "all": "sqrtf_nan_check_load_first"
+  }
+}
