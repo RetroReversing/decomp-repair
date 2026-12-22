@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "flag_test_body_into_arms",
+  "description": "m2c's flag set in both arms of an `if`/`else` and tested after the join (`if (m == 3) { c = a < b; } else { c = b < a; } if (c != 0) { BODY }`), written with the test and BODY in each arm (`if (m == 3) { c = a < b; if (c != 0) { BODY } } else { c = b < a; if (c != 0) { BODY } }`): the same program, each path still assigns and tests the flag once. The source had the body in both arms; GCC 2.7.2's jump2 cross-jumps the identical `beqz` and body tails into the one copy the target shows, and reorg then fills the first arm's `j` slot with its `sltu`. Written once after the join, the body's address arithmetic is a loop giv that loop.c strength-reduces into a pointer of its own (`addiu $a2, $a2, 4` per iteration) where the target recomputes `addu $v0, $t0, $t6` in the `beqz` slot, and the arms' loads land in other registers. A 79-instruction N64 exchange sort on a record of two word arrays (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 890 -> 0. Only a brace-free body without labels is taken, so the copy never duplicates a label or a nested block.",
+  "families": [
+    "flag_test_body_into_arms",
+    "flag_test_body_into_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^\\n{};]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<open>if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*(?:!=[ \\t]*0[ \\t]*)?\\)[ \\t]*\\{)(?P<body>[^{}:]*)\\}(?![ \\t\\n]*else\\b)",
+      "replace": "{lead}if ({cond:strip}) {\n{lead}    {v} = {a:strip};\n{lead}    {open}{body}}\n{lead}} else {\n{lead}    {v} = {b:strip};\n{lead}    {open}{body}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "flag_test_body_into_arms",
+    "each": {
+      "family": "flag_test_body_into_arms_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
