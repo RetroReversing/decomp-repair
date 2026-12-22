@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "step_past_returning_if",
+  "description": "A local counter stepped by a literal just before an `if` that neither reads it and ends in `return` (`i += 1; if (cmp(e, x) == 0) { return e; } off += K;`), stepped after that `if` instead. m2c moves the step up there when GCC filled the call's result branch delay slot with it; written above the test it is taken before the call's arguments are set up. The local's address is never taken, so the leaving path loses only a dead step. Case: an N64 model table search (gcc-2.7.2-kmc -O2 -g), 160 -> 0 once the frame was padded.",
+  "families": [
+    "step_past_returning_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*(?:s8|u8|s16|u16|s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*;)(?P<mid>(?:(?!&(?P=v)\\b)[\\s\\S])*?)^(?P<step>[ \\t]*(?P=v)[ \\t]*(?:\\+\\+|--|[+\\-]=[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;)[ \\t]*\\n(?P<test>[ \\t]*if[ \\t]*\\((?:(?!\\b(?P=v)\\b)[^{};\\n])*\\)[ \\t]*\\{[ \\t]*\\n(?:(?!\\b(?P=v)\\b)[^{}])*?\\breturn\\b(?:(?!\\b(?P=v)\\b)[^{};])*;[ \\t]*\\n[ \\t]*\\})(?![ \\t\\n]*else\\b)(?![\\s\\S]*&(?P=v)\\b)",
+      "replace": "{decl}{mid}{test}\n{step}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "step_past_returning_if",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
