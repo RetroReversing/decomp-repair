@@ -1,5 +1,6 @@
 //! Rust-only repair: a struct assignment of an all-float record (`seg[0] = eye;`, `cam->at = at;`) written as one
 //! float copy per member (`seg[0].x = eye.x; seg[0].y = eye.y; seg[0].z = eye.z;`).
+//! Also a record of two to four scalar members (a callback and its context): see `small_scalars`.
 //!
 //! GCC copies a small record with integer moves (`lw`/`sw` pairs), but member copies of `f32` fields go through the
 //! float unit (`lwc1`/`swc1`), and their stores interleave with the float arithmetic around them. A 281-instruction
@@ -73,9 +74,23 @@ fn declarators(text: &str) -> Option<Vec<(String, Ty)>> {
         return None;
     }
     let mut out = vec![];
-    for part in rest.split(',') {
+    // a lone function pointer's parameter commas are not declarators
+    let parts: Vec<&str> = if rest.trim_start().starts_with("(*") { vec![rest.as_str()] } else { rest.split(',').collect() };
+    for part in parts {
         let p = part.trim();
-        if p.contains('=') || p.contains('(') {
+        if p.contains('=') {
+            return None;
+        }
+        // `R (*name)(args)`: a function pointer is a scalar member
+        if let Some(inner) = p.strip_prefix("(*") {
+            let named: String = inner.trim_start().chars().take_while(|&c| is_word(c)).collect();
+            if !ident(&named) || !p.ends_with(')') || !rest.trim_end().ends_with(p) {
+                return None;
+            }
+            out.push((named, Ty { base: base.clone(), stars: 1, dims: 0 }));
+            continue;
+        }
+        if p.contains('(') {
             return None;
         }
         let stars = p.chars().take_while(|&c| c == '*' || c.is_whitespace()).filter(|&c| c == '*').count();
@@ -149,6 +164,12 @@ fn all_float(r: &Record) -> bool {
     r.members.iter().all(|(_, t)| (t.base == "f32" || t.base == "float") && t.stars == 0 && t.dims == 0)
 }
 
+/// Two to four scalar members: IDO copies such a record through an address temporary, member copies without one.
+fn small_scalars(r: &Record) -> bool {
+    (2..=4).contains(&r.members.len())
+        && r.members.iter().all(|(_, t)| t.dims == 0 && (t.stars > 0 || ["s32", "u32", "int", "f32", "float"].contains(&t.base.as_str())))
+}
+
 /// The type of a path `a`, `a.b`, `a->b`, `a[i]` (indexes: names and numbers).
 fn path_type(path: &str, names: &[(String, Ty)], recs: &[(String, Record)]) -> Option<Ty> {
     let p: Vec<char> = path.chars().filter(|c| !c.is_whitespace()).collect();
@@ -187,7 +208,7 @@ fn path_type(path: &str, names: &[(String, Ty)], recs: &[(String, Record)]) -> O
         } else if p[i] == '[' {
             let close = p[i..].iter().position(|&c| c == ']')? + i;
             let index: String = p[i + 1..close].iter().collect();
-            if index.is_empty() || !index.chars().all(is_word) {
+            if index.is_empty() || !index.chars().all(|c| is_word(c) || c == '+' || c == '-') || index.contains("++") || index.contains("--") {
                 return None;
             }
             i = close + 1;
@@ -214,7 +235,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let bytes: Vec<usize> = clean.char_indices().map(|(b, _)| b).chain(std::iter::once(clean.len())).collect();
     let (open, end) = (bytes[part.opening], bytes[part.end.min(bytes.len() - 1)]);
     let recs = records(&clean);
-    if !recs.iter().any(|(_, r)| all_float(r)) {
+    if !recs.iter().any(|(_, r)| all_float(r) || small_scalars(r)) {
         return vec![];
     }
     // the parameters, then the body's declarations
@@ -259,7 +280,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             continue;
         }
         let Some((_, rec)) = recs.iter().find(|(n, _)| *n == lt.base) else { continue };
-        if !all_float(rec) {
+        if !all_float(rec) && !small_scalars(rec) {
             continue;
         }
         // the statement's own line: indent from its line start
@@ -348,6 +369,13 @@ mod tests {
     fn a_record_with_other_members_is_left() {
         let src = format!("{TYPES}void f(Cam *cam, Cam *b) {{\n    *cam = *b;\n    cam[0] = b[0];\n}}\n");
         assert!(run(&src).is_empty());
+    }
+
+    #[test]
+    fn a_callback_entry_is_copied_member_by_member() {
+        let src = "typedef struct {\n    void (*fn)(s32, s32);\n    void *ctx;\n} Entry;\n\ntypedef struct {\n    Entry entries[4];\n} List;\n\nvoid f(List *list, s32 j) {\n    list->entries[j] = list->entries[j + 1];\n}\n";
+        let out = run(src);
+        assert!(out[0].contains("list->entries[j].fn = list->entries[j + 1].fn;\n    list->entries[j].ctx = list->entries[j + 1].ctx;"), "{out:?}");
     }
 
     #[test]
