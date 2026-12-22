@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "tested_word_store_subscript",
+  "description": "A word of an array member tested and then overwritten, both through byte sums, `if (*(u32 *) ((p + (i * 4)) + 8) >= N) { *(u32 *) (((i * 4) + p) + 8) = M; }`, written as one subscript in both places, `((u32 *) (p + 8))[i]`. IDO -O1 then loads the base before the index and, in the arm the test falls into, stores through the address the test built (`lw $t6, 8($t1); ...; sw $t8, 8($t1)`). Each access alone is worse (345 -> 755 for the store), both together 345 -> 200, so they come as one child. p must be a byte pointer, as in the sums. Case: a 329-instruction N64 end-of-game statistics routine (IDO 5.3 -O1 -mips1).",
+  "families": [
+    "tested_word_store_subscript",
+    "tested_word_store_subscript_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<h>\\bif\\s*\\(\\s*\\(?\\s*)\\*\\s*\\(\\s*\\(\\s*(?P<t>[suf]32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*4\\s*\\)\\s*\\)\\s*\\+\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\)(?P<m>\\s*\\)?\\s*(?:[<>]=?|[!=]=)[^;{}]*\\)\\s*\\{\\s*)\\*\\s*\\(\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:(?P=p)\\s*\\+\\s*\\(\\s*(?P=i)\\s*\\*\\s*4\\s*\\)|\\(\\s*(?P=i)\\s*\\*\\s*4\\s*\\)\\s*\\+\\s*(?P=p))\\s*\\)\\s*\\+\\s*(?P=k)\\s*\\)\\s*\\)(?=\\s*=(?!=))",
+      "replace": "{h}(({t} *) ({p} + {k}))[{i}]{m}(({t} *) ({p} + {k}))[{i}]"
+    }
+  ],
+  "children": {
+    "all": "tested_word_store_subscript",
+    "each": {
+      "family": "tested_word_store_subscript_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

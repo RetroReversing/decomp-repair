@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "nested_ne_expression_switch",
+  "description": "m2c's `if (E != A) { if (E == B) { b } } else { a }`, where E is an expression read twice (a masked byte field, `(*(u8 *) (p + 0xB) & 0xF)`) and not a local, written as the two-case switch it came from, `switch (E) { case B: b break; case A: a break; }`. nested_test_switch does this for a named value only. IDO -O1 evaluates a switch's value once and keeps it in $s0 (`andi $t5, $s0, 0xF; move $s0, $t5; beq $s0, $at`), tests the cases in value order and lays the arms out in source order, so the arm of the `==` comes first; the `if` pair has no `move`. E may hold no call, and arms with `break` or `continue` are left alone. Case: a 329-instruction N64 end-of-game statistics routine (IDO 5.3 -O1 -mips1), 475 -> 360 by this step, then 0 with zero_comma_global_drop, tested_word_store_subscript, bit_test_first_member, commute_factor and the operands of one `|` exchanged.",
+  "families": [
+    "nested_ne_expression_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "beq"
+          ],
+          "argc": 3,
+          "arg1": "$at"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<e>(?!\\s*@IDENT@\\s*!=)(?:->|(?!\\w\\(|\\w \\(|&&)[^;{}!=<>|\\n])+?)\\s*!=\\s*(?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\((?P=e)\\s*==\\s*(?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<b2>(?:(?!\\b(?:break|continue)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<b1>(?:(?!\\b(?:break|continue)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}",
+      "replace": "{lead}switch ({e:strip})\n{lead}{\n{lead}case {b}:\n{b2}{l2}break;\n{lead}case {a}:\n{b1}{l2}break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_ne_expression_switch"
+  }
+}

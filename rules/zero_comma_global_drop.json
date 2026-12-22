@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "zero_comma_global_drop",
+  "description": "A search's comma pin on a name, `((0, G))`, written as the plain name. IDO -O1 gives the pinned load a register of its own ($s0 here) where the target loads G straight into the argument register. The pin only helped while the switch around it was still an `if` pair: dropping it there is 475 -> 1146, after nested_ne_expression_switch it is 360 -> 345, and with every other fix in place it is the last 15. Case: a 329-instruction N64 end-of-game statistics routine (IDO 5.3 -O1 -mips1).",
+  "families": [
+    "zero_comma_global_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "\\(\\s*\\(\\s*0\\s*,\\s*(?P<g>@IDENT@)\\s*\\)\\s*\\)",
+      "replace": "({g})"
+    }
+  ],
+  "children": {
+    "all": "zero_comma_global_drop"
+  }
+}
