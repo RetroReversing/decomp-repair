@@ -1355,11 +1355,8 @@ fn plain_uncached(source: &[char], name: &[char], header: &[char]) -> Option<Opt
 
 /// `variants(source, name, header='')`; `None` is `ni`.
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(String, Text)>> {
-    // every fence opened and nothing else: what fence-sensitive rewrites need, which no chain of one-level unwraps gives
-    let fences = unfence(source, name).map(|x| (FAMILY.to_string(), x));
-    let Some(plain) = strip(source, name, header)? else { return Some(fences.into_iter().collect()) };
+    let Some(plain) = strip(source, name, header)? else { return Some(vec![]) };
     let mut out = vec![(FAMILY.to_string(), plain.clone())];
-    out.extend(fences.filter(|(_, x)| *x != plain));
     out.extend(loop_invariant_key_copy::variants(&plain, name).into_iter().map(|(_, x)| (COMBINED.to_string(), x)));
     Some(out)
 }
