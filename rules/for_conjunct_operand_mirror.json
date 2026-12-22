@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "for_conjunct_operand_mirror",
+  "description": "The first comparison of a `for` header's `&&`/`||` test written with its operands the other way round: `for (j = 0; t[j] < G[i * 6] && j < 7; j++)` as `for (j = 0; G[i * 6] > t[j] && j < 7; j++)`. IDO -O1 evaluates a comparison's operands in written order, so the order picks which temporaries the loaded element and the bound take in the loop's first test and its tail, and every later temporary rotates with them. `for_test_operand_mirror` mirrors only a header test that is one comparison, `conjunct_relational_mirror` only `if`/`while` tests. Case: an N64 racing game's analogue-stick-to-steering table lookup (ido-5.3 -g3 -O1 -mips1), two such loops over local s8 tables against controller stick bytes: 440 -> 250 and 440 -> 295 one at a time, 55 with both (one child), then `equality_load_swap`/`memory_equality_operand_swap` on an `!=` test: 0.",
+  "families": [
+    "for_conjunct_operand_mirror",
+    "for_conjunct_operand_mirror_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\((?P<init>[^;{}\\\"'\\n]*);\\s*(?P<a>@IDENT@(?:\\[[^\\[\\]\\n;{}]*\\])?(?:(?:\\.|->)@IDENT@)?)\\s*(?<![<>=!-])<(?![<=])\\s*(?P<b>@IDENT@(?:\\[[^\\[\\]\\n;{}]*\\])?(?:(?:\\.|->)@IDENT@)?|@INTEGER@)\\s*(?P<conj>&&|\\|\\|)(?P<rest>[^;{}\\\"'\\n]*);(?P<step>[^;{}\\\"'\\n]*)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init:strip}; {b} > {a} {conj}{rest};{step})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\((?P<init>[^;{}\\\"'\\n]*);\\s*(?P<a>@IDENT@(?:\\[[^\\[\\]\\n;{}]*\\])?(?:(?:\\.|->)@IDENT@)?)\\s*(?<![<>=!-])>(?![>=])\\s*(?P<b>@IDENT@(?:\\[[^\\[\\]\\n;{}]*\\])?(?:(?:\\.|->)@IDENT@)?|@INTEGER@)\\s*(?P<conj>&&|\\|\\|)(?P<rest>[^;{}\\\"'\\n]*);(?P<step>[^;{}\\\"'\\n]*)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init:strip}; {b} < {a} {conj}{rest};{step})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\((?P<init>[^;{}\\\"'\\n]*);\\s*(?P<a>@IDENT@(?:\\[[^\\[\\]\\n;{}]*\\])?(?:(?:\\.|->)@IDENT@)?)\\s*(?<![<>=!-])<=\\s*(?P<b>@IDENT@(?:\\[[^\\[\\]\\n;{}]*\\])?(?:(?:\\.|->)@IDENT@)?|@INTEGER@)\\s*(?P<conj>&&|\\|\\|)(?P<rest>[^;{}\\\"'\\n]*);(?P<step>[^;{}\\\"'\\n]*)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init:strip}; {b} >= {a} {conj}{rest};{step})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\((?P<init>[^;{}\\\"'\\n]*);\\s*(?P<a>@IDENT@(?:\\[[^\\[\\]\\n;{}]*\\])?(?:(?:\\.|->)@IDENT@)?)\\s*(?<![<>=!-])>=\\s*(?P<b>@IDENT@(?:\\[[^\\[\\]\\n;{}]*\\])?(?:(?:\\.|->)@IDENT@)?|@INTEGER@)\\s*(?P<conj>&&|\\|\\|)(?P<rest>[^;{}\\\"'\\n]*);(?P<step>[^;{}\\\"'\\n]*)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init:strip}; {b} <= {a} {conj}{rest};{step})"
+    }
+  ],
+  "children": {
+    "all": "for_conjunct_operand_mirror",
+    "each": {
+      "family": "for_conjunct_operand_mirror_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
