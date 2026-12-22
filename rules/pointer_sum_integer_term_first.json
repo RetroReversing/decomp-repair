@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "pointer_sum_integer_term_first",
-  "description": "A pointer local plus two integer terms, cast to a pointer, `(void *)(base + (j * 0x20) + (i << 8))`, summed as integers with one term written first, `(void *)((i << 8) + (s32)(base + (j * 0x20)))`. The same address. GCC 2.7.2 keeps a pointer sum's pointer as the first operand of the `addu` whatever order the terms are written in (eight spellings, `&base[...]`, `(i << 8) + &base[..]` and `(u32)(base + ..) + (i << 8)` all compile the same), while an integer sum keeps the written order, so only the integer form with the term first puts that term's register first (target `addu $v0, $t5, $t1`, `$t5` = `i << 8`, `$t1` the loop's reduced `base + j * 0x20`). The last term is moved first. Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 racing game's save-block search, 82 instructions, the last 5 -> 0 (sltiu_loop_counter_unsigned and constant_local_narrow had taken it 510 -> 5).",
+  "description": "A pointer local plus two integer terms, cast to a pointer, `(void *)(base + (j * 0x20) + (i << 8))`, summed as integers with one term written first, `(void *)((i << 8) + (s32)(base + (j * 0x20)))`. The same address. GCC 2.7.2 keeps a pointer sum's pointer as the first operand of the `addu` whatever order the terms are written in (eight spellings, `&base[...]`, `(i << 8) + &base[..]` and `(u32)(base + ..) + (i << 8)` all compile the same), while an integer sum keeps the written order, so only the integer form with the term first puts that term's register first (target `addu $v0, $t5, $t1`, `$t5` = `i << 8`, `$t1` the loop's reduced `base + j * 0x20`). The last term is moved first. Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 racing game's save-block search, 82 instructions, the last 5 -> 0 (sltiu_loop_counter_unsigned and constant_local_narrow had taken it 510 -> 5). A second site takes a pointer (cast or not) plus a scaled index plus a literal offset, `(f32 *)((char *)rec + arg2 * 12 + 0x6C)`, as the integer sum with the index first and the literal kept last, `(f32 *)(arg2 * 12 + (s32)rec + 0x6C)`: the hoisted row sum then has the index as the `addu`'s first operand (target `addu $v0, $v0, $s0; addiu $a1, $v0, 0x6c`), so global.c gives the row pointer no preference for the base's register; the literal folded into the pointer instead (`(s32)((char *)rec + 0x6C)`) scores 205. Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 racing game's part placement, 172 instructions, the last 25 -> 0 (masked_local_narrow had taken it 280 -> 25).",
   "families": [
     "pointer_sum_integer_term_first"
   ],
@@ -20,6 +20,10 @@
     {
       "match": "\\(\\s*(?P<ty>(?:const\\s+)?@IDENT@\\s*\\*+)\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<a>\\([^()]*(?:\\([^()]*\\)[^()]*)?\\))\\s*\\+\\s*(?P<b>\\([^()]*(?:\\([^()]*\\)[^()]*)?\\))\\s*\\)",
       "replace": "({ty:strip})({b} + (s32)({p} + {a}))"
+    },
+    {
+      "match": "\\(\\s*(?P<ty>(?:const\\s+)?@IDENT@\\s*\\*+)\\s*\\)\\s*\\(\\s*(?:\\(\\s*(?:const\\s+)?@IDENT@\\s*\\*+\\s*\\)\\s*)?(?P<p>@IDENT@)\\s*\\+\\s*(?P<a>\\([^()]*\\)|@IDENT@\\s*(?:\\*|<<)\\s*(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\+\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)",
+      "replace": "({ty:strip})({a} + (s32){p} + {k})"
     }
   ],
   "children": {
