@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "halfword_index_word_read_u16",
+  "description": "m2c's read of a halfword table element as a truncated word, `(s16) *((s32 *)((s8 *)T + ((s32) (i << 0x10) >> 0xF)))` (the index is `(s16) i * 2`), where the target loads the element itself with `lhu` at the table's own symbol (`lhu $a1, %lo(T)($a1)`): the element is a `u16` read, `*((u16 *)((s8 *)T + ...))`. The truncated word reads the element's other half, two bytes on (an `lh` of T + 2), so every byte of the load differs. KMC GCC 2.7.2 -O2, a 93-instruction N64 sound-record updater: 459 -> 109 (an unprototyped callee takes the `u16`, as the target's zero-extending load shows).",
+  "families": [
+    "halfword_index_word_read_u16",
+    "halfword_index_word_read_u16_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?:s16|u16)\\)[ \\t]*\\*[ \\t]*\\([ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<sym>@IDENT@)[ \\t]*\\+[ \\t]*(?P<idx>\\([ \\t]*\\([ \\t]*s32[ \\t]*\\)[ \\t]*\\([^;\\n]*?\\)[ \\t]*>>[ \\t]*0xF[ \\t]*\\))[ \\t]*\\)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, %lo\\({sym}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*((u16 *)((s8 *){sym} + {idx}))"
+    }
+  ],
+  "children": {
+    "all": "halfword_index_word_read_u16",
+    "each": {
+      "family": "halfword_index_word_read_u16_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

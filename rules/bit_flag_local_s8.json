@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "bit_flag_local_s8",
-  "description": "A word local that holds one bit (`s32 loop = (flags >> 16) & 1;`) tested with a branch where the target copies the bit's register first (`andi $a2, $v0, 0x1` ... `addu $v0, $a2, $zero; beqz $v0, L`) and ours branches on it directly: the local is `s8`. The test of a QImode value takes a copy of the register the `andi` made. KMC GCC 2.7.2 -O2, a 93-instruction N64 sound-record updater: 105 -> 0 after sum_local_before_inner_if (alone 480 -> 380). Also a local declared alone and assigned the bit once, later (m2c's `s32 var_a2; ... var_a2 = (x >> 16) & 1;`).",
+  "description": "A word local that holds one bit (`s32 loop = (flags >> 16) & 1;`) tested with a branch where the target copies the bit's register first (`andi $a2, $v0, 0x1` ... `addu $v0, $a2, $zero; beqz $v0, L`) and ours branches on it directly: the local is `s8`. The test of a QImode value takes a copy of the register the `andi` made. KMC GCC 2.7.2 -O2, a 93-instruction N64 sound-record updater: 105 -> 0 after sum_local_before_inner_if (alone 480 -> 380). Also a local declared alone and assigned the bit once, later (a scope's `{ ` may open that line) (m2c's `s32 var_a2; ... var_a2 = (x >> 16) & 1;`).",
   "families": [
     "bit_flag_local_s8",
     "bit_flag_local_s8_one"
@@ -28,7 +28,7 @@
       "replace": "{l}s8 {n} = {e};"
     },
     {
-      "match": "^(?P<l>[ \\t]*)(?:s32|int|u32)[ \\t]+(?P<n>@IDENT@)[ \\t]*;(?P<between>(?:(?!\\b(?P=n)\\b\\s?=[^=])[\\s\\S])*?)(?P<asg>^[ \\t]*(?P=n)[ \\t]*=[ \\t]*[^;\\n{}]*&[ \\t]*1[ \\t]*;)(?![\\s\\S]*\\b(?P=n)\\b\\s?=[^=])",
+      "match": "^(?P<l>[ \\t]*)(?:s32|int|u32)[ \\t]+(?P<n>@IDENT@)[ \\t]*;(?P<between>(?:(?!\\b(?P=n)\\b\\s?=[^=])[\\s\\S])*?)(?P<asg>^[ \\t]*(?:\\{[ \\t]*)?(?P=n)[ \\t]*=[ \\t]*[^;\\n{}]*&[ \\t]*1[ \\t]*;)(?![\\s\\S]*\\b(?P=n)\\b\\s?=[^=])",
       "where": [
         {
           "asm_matches": "^andi (?P<r>\\$\\w+), \\$\\w+, 0x1$[\\s\\S]*^(?:addu \\$\\w+, (?P=r), \\$zero|move \\$\\w+, (?P=r))\\n(?:beqz|bnez) "
