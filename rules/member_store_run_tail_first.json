@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "member_store_run_tail_first",
+  "description": "The last two stores of a run of member stores through one pointer, `p->flags |= K; p->b = 0; p->next = &T[i]; p->v = U[k]; p->f = 150.0f;` (the run ends the block or meets another statement), moved to the run's front (no right-hand side reads the pointer or calls anything, so the order of the stores is all that changes): `p->v = U[k]; p->f = 150.0f; p->flags |= K; p->b = 0; p->next = &T[i];`. Each adjacent swap on the way is worse, so independent_statement_swap stops short (7665 -> 4225 and stuck). Case: an N64 racing game's three-record setup (92 insns, ido-7.1 -g3 -O1 -mips1). The three records are each set value fields first, then flags, byte and link: 7665 -> 0 with every run so moved in one child.",
+  "families": [
+    "member_store_run_tail_first",
+    "member_store_run_tail_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 185,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a0>(?P<p>@IDENT@)->[^;\\n=]*?[ \\t]*[|&+\\-]?=[ \\t]*(?:(?!(?P=p)\\b)[^;\\n(])+;)[ \\t]*\\n(?P=lead)(?P<a1>(?P=p)->[^;\\n=]*?[ \\t]*[|&+\\-]?=[ \\t]*(?:(?!(?P=p)\\b)[^;\\n(])+;)[ \\t]*\\n(?P=lead)(?P<a2>(?P=p)->[^;\\n=]*?[ \\t]*[|&+\\-]?=[ \\t]*(?:(?!(?P=p)\\b)[^;\\n(])+;)[ \\t]*\\n(?P=lead)(?P<b0>(?P=p)->[^;\\n=]*?[ \\t]*[|&+\\-]?=[ \\t]*(?:(?!(?P=p)\\b)[^;\\n(])+;)[ \\t]*\\n(?P=lead)(?P<b1>(?P=p)->[^;\\n=]*?[ \\t]*[|&+\\-]?=[ \\t]*(?:(?!(?P=p)\\b)[^;\\n(])+;)[ \\t]*$(?!\\n[ \\t]*(?P=p)->)",
+      "replace": "{lead}{b0}\n{lead}{b1}\n{lead}{a0}\n{lead}{a1}\n{lead}{a2}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a0>(?P<p>@IDENT@)->[^;\\n=]*?[ \\t]*[|&+\\-]?=[ \\t]*(?:(?!(?P=p)\\b)[^;\\n(])+;)[ \\t]*\\n(?P=lead)(?P<a1>(?P=p)->[^;\\n=]*?[ \\t]*[|&+\\-]?=[ \\t]*(?:(?!(?P=p)\\b)[^;\\n(])+;)[ \\t]*\\n(?P=lead)(?P<b0>(?P=p)->[^;\\n=]*?[ \\t]*[|&+\\-]?=[ \\t]*(?:(?!(?P=p)\\b)[^;\\n(])+;)[ \\t]*\\n(?P=lead)(?P<b1>(?P=p)->[^;\\n=]*?[ \\t]*[|&+\\-]?=[ \\t]*(?:(?!(?P=p)\\b)[^;\\n(])+;)[ \\t]*$(?!\\n[ \\t]*(?P=p)->)",
+      "replace": "{lead}{b0}\n{lead}{b1}\n{lead}{a0}\n{lead}{a1}"
+    }
+  ],
+  "children": {
+    "all": "member_store_run_tail_first",
+    "each": {
+      "family": "member_store_run_tail_first_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
