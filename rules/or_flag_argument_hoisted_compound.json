@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "or_flag_argument_hoisted_compound",
+  "description": "A flag OR-ed into a call argument (`f(..., v | K)`, the last use of `v`), set on the variable before the statement around the call instead: `v |= K;` ahead of the loop or if that holds the call, and the argument `v`. Nothing between mentions `v`, and nothing after the call reads it, so every value is the same; GCC then computes the flag once outside the loop in a saved register, as the target's `ori` before the loop shows. KMC GCC 2.7.2 N64 slot relocation: 215 -> 0 (struct form), 1430 -> 1415 (m2c form).",
+  "families": [
+    "or_flag_argument_hoisted_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "ori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>    )(?=(?:for|while|do|if|switch)\\b[\\s\\S]*?\\b(?P<v>@IDENT@) \\| (?P<k>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*;)(?P<pre>(?:for|while|do|if|switch)\\b(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)\\b(?P=v) \\| (?P=k)(?=[ \\t]*\\)[ \\t]*;)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}{v} |= {k};\n{lead}{pre}{v}"
+    }
+  ],
+  "children": {
+    "all": "or_flag_argument_hoisted_compound"
+  }
+}

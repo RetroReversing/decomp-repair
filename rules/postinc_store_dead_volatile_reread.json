@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "postinc_store_dead_volatile_reread",
+  "description": "A global counter the target loads again, for nothing, right after storing its increment, when the old value is used: `sb $v1, %lo(G)($at)`, a few unrelated stores, then `lui $v0, %hi(G)` / `lbu $v0, %lo(G)($v0)` whose value nothing reads. Only a volatile is read again, and GCC 2.7.2 does not read one back after `X = G++` by itself (unlike a bare `++G`, rule extern_step_volatile_readback), so the C reads it once more, discarded, at the end of the block that stores it (`(void)G;`), and the extern is declared volatile in the same child. m2c's `temp = G; G = temp + 1; X = temp;` and `X = G++;` alike. KMC GCC 2.7.2 N64 slot relocation: 225 -> 0 (volatile already declared, or not), m2c's draft 2268 -> 1883.",
+  "families": [
+    "postinc_store_dead_volatile_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lhu",
+        "lw",
+        "lb",
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<stmt>(?:[^;\\n{}]*= )?(?P<g>@IDENT@)(?: = [^;\\n]+|\\+\\+);\\n)(?P<t1>(?P=lead)(?![^\\n]*\\b(?P=g)\\b)[^\\s}][^\\n]*\\n)?(?P<t2>(?P=lead)(?![^\\n]*\\b(?P=g)\\b)[^\\s}][^\\n]*\\n)?(?P<t3>(?P=lead)(?![^\\n]*\\b(?P=g)\\b)[^\\s}][^\\n]*\\n)?(?=[ \\t]*\\})",
+      "where": [
+        {
+          "asm_matches": "^s[bhw] \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lui (?P<r>\\$\\w+), %hi\\({g}\\)\\nl(?:bu|hu|b|h|w) (?P=r), %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{stmt}{t1}{t2}{t3}{lead}(void){g};\n"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?!volatile\\b)(?P<t>[A-Za-z_][\\w \\t]*?)[ \\t]+(?P<g>@IDENT@);$",
+      "where": [
+        {
+          "asm_matches": "^s[bhw] \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lui (?P<r>\\$\\w+), %hi\\({g}\\)\\nl(?:bu|hu|b|h|w) (?P=r), %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}volatile {t} {g};"
+    }
+  ],
+  "children": {
+    "all": "postinc_store_dead_volatile_reread"
+  }
+}
