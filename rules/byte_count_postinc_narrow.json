@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "byte_count_postinc_narrow",
+  "description": "m2c's byte count read ahead of a call that takes the bytes after it, `s32 n; ... n = *p & 0xFFFF; f(p + 1, n, ..);`, written as the source had it: a `u16` count read through a post-incremented pointer, `u16 n; ... n = *p++; f(p, n, ..);`. The target keeps an `andi ..., 0xFFFF` after the `lbu` (m2c's mask): the byte is loaded into the halfword local (zero_extendqihi2) and widened to a word for the call (zero_extendhisi2), and the pointer's step sits between the two, so combine cannot move the load past the set of its address register and the widening stays. With the mask, an `s32`, a `u16` without the step, a `(u16)` cast, a word-typed copy or `p + 1` in the call, combine folds it away: every one of those scored the same. Each half alone changes nothing; only both together. Taken only when the pointer is not read after the call, the count is not assigned or address-taken again, and the target has the `lbu` and the `andi` of its register. Case: an N64 racing game's run-table walker (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2, 55 instructions): 105 -> 0.",
+  "families": [
+    "byte_count_postinc_narrow"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "sites": [
+    {
+      "match": "^(?P<dlead>[ \\t]*)(?:s32|int|u32|s16|u16)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P=v)\\s*=\\s*\\*\\s*(?P<p>@IDENT@)\\s*&\\s*0x[fF]{4}\\s*;(?P<gap>\\s*)(?P<call>@IDENT@)\\s*\\(\\s*(?P=p)\\s*\\+\\s*1\\s*(?P<rest>,[^;{}]*?\\b(?P=v)\\b[^;{}]*;)(?![\\s\\S]*\\b(?P=p)\\b)(?![\\s\\S]*(?:\\b(?P=v)\\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\b(?P=v)\\s*(?:\\+\\+|--)|(?:\\+\\+|--)\\s*(?P=v)\\b|&\\s*(?P=v)\\b))",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), [^\\n]*\\n[\\s\\S]{0,200}?^andi \\$\\w+, (?P=r), (?:0xFFFF|0xffff|65535)$"
+        }
+      ],
+      "replace": "{dlead}u16 {v};{mid}{lead}{v} = *{p}++;{gap}{call}({p}{rest}"
+    }
+  ],
+  "children": {
+    "all": "byte_count_postinc_narrow"
+  }
+}
