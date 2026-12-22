@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "shifted_copy_narrow_argument",
+  "description": "m2c's rendering of a loop-invariant halfword argument whose sign-extension's shift loop.c hoisted out of the loop (`lui $s3, 0xA5` or `sll $s3, $s4, 16` before the loop, `sra $a1, $s3, 16` at the call): `h = b << 16; .. f(.., h >> 16)`, or `h = 0xNN0000; .. f(.., h >> 16)` where `b = 0xNN` was set above, written as the narrowing the source had, `f(.., (s16)b)`. Same value; the conversion of a variable (not the constant m2c folded) is what makes GCC 2.7.2 emit the `sll`/`sra` that loop.c then splits, and outside a loop combine folds it away for a variable known to fit (the target's `move $a1, $s0`). The dead `h = ..` stays. Case: a 224-instruction N64 menu-column printer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): with every other edit in place, either loop's `hi >> 16` kept is 600, both rewritten 0. Taken only when `b` is assigned nowhere between and nowhere after the use (and no `goto` follows), so a loop never reads a changed `b` where `h` still held the old one.",
+  "families": [
+    "shifted_copy_narrow_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@) = (?P<b>@IDENT@) << 16;(?P<m>(?:(?!\\b(?P=h)\\b|\\b(?P=b) ?(?:[-+*/|&^]?=[^=]|\\+\\+|--)|(?:\\+\\+|--)(?P=b)\\b)[\\s\\S])*?)\\b(?P=h) >> 16\\b(?![\\s\\S]*(?:\\b(?P=b) ?(?:[-+*/|&^]?=[^=]|\\+\\+|--)|(?:\\+\\+|--)(?P=b)\\b|\\bgoto\\b))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{h} = {b} << 16;{m}(s16){b}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@) = 0x(?P<v>[0-9A-Fa-f]{1,4});(?P<m1>(?:(?!\\b(?P=b) ?(?:[-+*/|&^]?=[^=]|\\+\\+|--)|(?:\\+\\+|--)(?P=b)\\b)[\\s\\S])*?)\\b(?P<h>@IDENT@) = 0x(?i:(?P=v))0000;(?P<m2>(?:(?!\\b(?P=h)\\b|\\b(?P=b) ?(?:[-+*/|&^]?=[^=]|\\+\\+|--)|(?:\\+\\+|--)(?P=b)\\b)[\\s\\S])*?)\\b(?P=h) >> 16\\b(?![\\s\\S]*(?:\\b(?P=b) ?(?:[-+*/|&^]?=[^=]|\\+\\+|--)|(?:\\+\\+|--)(?P=b)\\b|\\bgoto\\b))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "h",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{b} = 0x{v};{m1}{h} = 0x{v}0000;{m2}(s16){b}"
+    }
+  ],
+  "children": {
+    "all": "shifted_copy_narrow_argument"
+  }
+}
