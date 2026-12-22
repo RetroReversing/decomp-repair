@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "record_argument_by_value",
+  "description": "A record copied to a frame buffer whose first four words are then the call's arguments (`*sp = G; f(sp->f0, sp->f4, sp->f8, sp->fC);`, or a record local and its members), written as the record passed by value, `f(G);`: the buffer is the outgoing argument area. The target copies to `$sp` itself (`or $t3, $sp, $zero`), then loads `$a3`..`$a0` from 0xC..0x0($sp) right before the `jal`. The callee's four-word prototype becomes `f()` and the buffer goes; alone, the call edit keeps the buffer and the frame stays too large. Case: a 202-instruction N64 boot thread passing three 0x50-byte video modes (IDO 5.3 -O1 -mips1 -G 0 -non_shared): 2092 -> 210 (the calls and prototype alone 839).",
+  "families": [
+    "record_argument_by_value"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<g>@IDENT@(?:\\s*\\[[^;{}\\[\\]]*\\])?)\\s*;\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P=v)\\s*->\\s*@IDENT@(?:\\[\\d+\\])?,\\s*(?P=v)\\s*->\\s*@IDENT@(?:\\[\\d+\\])?,\\s*(?P=v)\\s*->\\s*@IDENT@(?:\\[\\d+\\])?,\\s*(?P=v)\\s*->\\s*@IDENT@(?:\\[\\d+\\])?\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a3, 0x[Cc]\\(\\$sp\\)\\nlw \\$a2, 0x8\\(\\$sp\\)\\nlw \\$a1, 0x4\\(\\$sp\\)\\nlw \\$a0, 0x0\\(\\$sp\\)\\njal {f}$"
+        }
+      ],
+      "replace": "{lead}{f}({g});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<g>@IDENT@(?:\\s*\\[[^;{}\\[\\]]*\\])?)\\s*;\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P=v)\\s*\\.\\s*@IDENT@(?:\\[\\d+\\])?,\\s*(?P=v)\\s*\\.\\s*@IDENT@(?:\\[\\d+\\])?,\\s*(?P=v)\\s*\\.\\s*@IDENT@(?:\\[\\d+\\])?,\\s*(?P=v)\\s*\\.\\s*@IDENT@(?:\\[\\d+\\])?\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a3, 0x[Cc]\\(\\$sp\\)\\nlw \\$a2, 0x8\\(\\$sp\\)\\nlw \\$a1, 0x4\\(\\$sp\\)\\nlw \\$a0, 0x0\\(\\$sp\\)\\njal {f}$"
+        }
+      ],
+      "replace": "{lead}{f}({g});"
+    },
+    {
+      "match": "^[ \\t]*(?:u8|s8|char|unsigned\\s+char)\\s+(?P<b>@IDENT@)\\s*\\[\\s*\\w+\\s*\\]\\s*;[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)\\s*\\*\\s*(?P<v>@IDENT@)\\s*=\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*&?\\s*(?P=b)\\s*;[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*\\*\\s*(?P=v)\\s*=\\s*[^;{}]+;\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P=v)\\s*->)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a3, 0x[Cc]\\(\\$sp\\)\\nlw \\$a2, 0x8\\(\\$sp\\)\\nlw \\$a1, 0x4\\(\\$sp\\)\\nlw \\$a0, 0x0\\(\\$sp\\)\\njal {f}$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@IDENT@\\s+(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P=v)\\s*=\\s*[^;{}]+;\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P=v)\\s*\\.)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a3, 0x[Cc]\\(\\$sp\\)\\nlw \\$a2, 0x8\\(\\$sp\\)\\nlw \\$a1, 0x4\\(\\$sp\\)\\nlw \\$a0, 0x0\\(\\$sp\\)\\njal {f}$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+)(?P<f>@IDENT@)\\s*\\(\\s*@IDENT@(?:\\s+@IDENT@)?\\s*,\\s*@IDENT@(?:\\s+@IDENT@)?\\s*,\\s*@IDENT@(?:\\s+@IDENT@)?\\s*,\\s*@IDENT@(?:\\s+@IDENT@)?\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a3, 0x[Cc]\\(\\$sp\\)\\nlw \\$a2, 0x8\\(\\$sp\\)\\nlw \\$a1, 0x4\\(\\$sp\\)\\nlw \\$a0, 0x0\\(\\$sp\\)\\njal {f}$"
+        }
+      ],
+      "replace": "{head}{f}();"
+    }
+  ],
+  "children": {
+    "all": "record_argument_by_value"
+  }
+}
