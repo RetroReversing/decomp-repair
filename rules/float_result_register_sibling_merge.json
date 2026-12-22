@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "float_result_register_sibling_merge",
+  "description": "m2c's two float locals named for one register, `var_ft1` and `var_ft1_2`, where the function ends `return var_ft1;` and `var_ft1` is the result computed from `var_ft1_2` (`var_ft1 = (K[i] + var_ft1_2) + K[i]; ... return var_ft1;`), written as the one variable the game had: every `var_ft1_2` becomes `var_ft1` and its declaration (the line right after `f32 var_ft1;`) goes. Sharing one register in the target, the two never live at once. float_local_merge folds the result into another float local (`var_fs0`), never into the input its own first assignment reads; with two variables GCC 2.7.2 computes each arm's sum into a scratch register and the result into `$f0` (`add.s $f0, $f0, $f2` where the target writes `$f6` and ends `mov.s $f0, $f6`). Two sites, one child. Case: a 147-instruction N64 Cody-Waite asin/acos kernel (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): the library's families reach 120/30 from the draft, this rule 0.",
+  "families": [
+    "float_result_register_sibling_merge"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<keep>[ \\t]*f32[ \\t]+(?P<v>var_f(?:[a-z]{1,2})?\\d+)[ \\t]*;[ \\t]*\\n)[ \\t]*f32[ \\t]+(?P=v)_2[ \\t]*;[ \\t]*\\n(?=[\\s\\S]*\\breturn[ \\t]+(?P=v)[ \\t]*;)",
+      "replace": "{keep}"
+    },
+    {
+      "match": "\\b(?P<v>var_f(?:[a-z]{1,2})?\\d+)_2\\b(?=[\\s\\S]*\\breturn[ \\t]+(?P=v)[ \\t]*;)",
+      "replace": "{v}"
+    }
+  ],
+  "children": {
+    "all": "float_result_register_sibling_merge"
+  }
+}
