@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "stored_global_switch_subject",
+  "description": "A narrow parameter or local stored to a global and then switched on (`G = v; switch (v) {`, or `switch (v & 0xFFFF)`), written with the switch reading the global just stored, `switch (G)`, and a `volatile` a search put on G dropped in the same child. IDO -O2 forwards the stored value to the switch, so the target has no load of G but keeps its address in a register (`lui $v1; addiu $v1; sh $a0, 0($v1)`) and masks the value again (`andi $v0, $a0, 0xFFFF`); the volatile alone gives the address without the forwarded order, and each edit alone is worse. Case: a 45-instruction N64 mode setter (IDO 5.3 -O2 -mips2): from the closest saved attempt 30 -> 0 (the volatile dropped alone 760, the switch on G alone 480); from the plain spelling 780 -> 0.",
+  "families": [
+    "stored_global_switch_subject"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "sh",
+            "sb"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)volatile[ \\t]+(?P<type>u8|u16|unsigned char|unsigned short)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)(?:(?!%lo\\()[\\s\\S]){0,160}?\\ns[hb] \\$\\w+, (?:0x0|0)?\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{type} {g};"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*(?P<g>@IDENT@)\\s*=\\s*(?P<v>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*switch\\s*\\(\\s*)(?P=v)(?:\\s*&\\s*(?:0[xX][fF]{2}(?:[fF]{2})?|255|65535))?(?P<tail>\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)(?:(?!%lo\\()[\\s\\S]){0,160}?\\ns[hb] \\$\\w+, (?:0x0|0)?\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{head}{g}{tail}"
+    }
+  ],
+  "children": {
+    "all": "stored_global_switch_subject"
+  }
+}
