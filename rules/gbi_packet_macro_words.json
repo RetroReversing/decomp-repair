@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "gbi_packet_macro_words",
-  "description": "A display-list packet's words written as the SDK macro's operands: a command word m2c or an agent computed into a local before the cursor steps, `v = E; p = gfx++; p->w0 = v;`, written where it is stored (`p = gfx++; p->w0 = E;`, the local dropped), and four byte channels packed into a colour word, `(r << 24) | (g << 16) | (b << 8) | a`, with the `& 0xFF` that `_SHIFTL(v, s, 8)` puts on each (gDPSetFogColor, gDPSetPrimColor and the rest). IDO drops the mask of a byte load but only after giving it a temporary, so the masks move every later $tN on without adding an instruction; the target shows it as a word whose temporaries skip numbers. Both in one child, since the search prefers a scope wrapper to the inlining alone. Case: a 90-instruction N64 display-list state reset (ido-5.3 -O2 -mips2), after local_web_split gives each packet its own pointer (2110 -> 855): the local alone 375, the masks alone 680, both 0.",
+  "description": "A display-list packet's words written as the SDK macro's operands: a command word m2c or an agent computed into a local before the cursor steps, `v = E; p = gfx++; p->w0 = v;`, written where it is stored (`p = gfx++; p->w0 = E;`, the local dropped), and four byte channels packed into a colour word, `(r << 24) | (g << 16) | (b << 8) | a`, with the `& 0xFF` that `_SHIFTL(v, s, 8)` puts on each (gDPSetFogColor, gDPSetPrimColor and the rest). IDO drops the mask of a byte load but only after giving it a temporary, so the masks move every later $tN on without adding an instruction; the target shows it as a word whose temporaries skip numbers. Both in one child, since the search prefers a scope wrapper to the inlining alone. Case: a 90-instruction N64 display-list state reset (ido-5.3 -O2 -mips2), after local_web_split gives each packet its own pointer (2110 -> 855): the local alone 375, the masks alone 680, both 0. The last three places are the same macros' other words: a colour word whose top channel alone has no mask (`(r << 24) | ((g & 0xFF) << 16) | ((b & 0xFF) << 8) | ..`, what m2c reads back when the channels are words), a texture coordinate pair whose two shifts it folded (`((t << 5) & 0xFFFF) | (s << 21)`, gSPTextureRectangle's S and T), and a rectangle's corner written y, opcode, x (`Y | 0xE4000000 | (X << 12)`). Case: a 138-instruction N64 text drawer (ido-5.3 -O2 -mips2), 1220 -> 135 in one child; the masks alone 880, the order alone 1165.",
   "families": [
     "gbi_packet_macro_words"
   ],
@@ -32,6 +32,18 @@
         }
       ],
       "replace": "(({r} & 0xFF) << 24) | (({g} & 0xFF) << 16) | (({b} & 0xFF) << 8) | ({a} & 0xFF)"
+    },
+    {
+      "match": "\\((?P<r>[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?)[ \\t]*<<[ \\t]*(?:24|0x18)\\)(?=[ \\t]*\\|[ \\t]*\\(\\([A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?[ \\t]*&[ \\t]*(?:0xFF|255)\\)[ \\t]*<<[ \\t]*(?:16|0x10)\\)[ \\t]*\\|[ \\t]*\\(\\([A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?[ \\t]*&[ \\t]*(?:0xFF|255)\\)[ \\t]*<<[ \\t]*(?:8|0x8)\\))",
+      "replace": "(({r} & 0xFF) << 24)"
+    },
+    {
+      "match": "\\(\\((?P<t>(?:M2C_FIELD\\([^;{}()\\n]*\\)|[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?))[ \\t]*<<[ \\t]*5\\)[ \\t]*&[ \\t]*0xFFFF\\)[ \\t]*\\|[ \\t]*\\((?P<s>(?:M2C_FIELD\\([^;{}()\\n]*\\)|[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?))[ \\t]*<<[ \\t]*(?:21|0x15)\\)",
+      "replace": "((({s} << 5) & 0xFFFF) << 16) | (({t} << 5) & 0xFFFF)"
+    },
+    {
+      "match": "(?P<y>\\(\\((?:\\((?:M2C_FIELD\\([^;{}()\\n]*\\)|[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?) \\+ (?:M2C_FIELD\\([^;{}()\\n]*\\)|[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?)\\)|(?:M2C_FIELD\\([^;{}()\\n]*\\)|[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?))[ \\t]*\\*[ \\t]*4\\)[ \\t]*&[ \\t]*0xFFF\\))[ \\t]*\\|[ \\t]*(?P<op>0xE[45]000000)[ \\t]*\\|[ \\t]*(?P<x>\\(\\(\\((?:\\((?:M2C_FIELD\\([^;{}()\\n]*\\)|[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?) \\+ (?:M2C_FIELD\\([^;{}()\\n]*\\)|[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?)\\)|(?:M2C_FIELD\\([^;{}()\\n]*\\)|[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?))[ \\t]*\\*[ \\t]*4\\)[ \\t]*&[ \\t]*0xFFF\\)[ \\t]*<<[ \\t]*(?:12|0xC)\\))",
+      "replace": "{op} | {x} | {y}"
     }
   ],
   "children": {
