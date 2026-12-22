@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_calls_merged_after_if",
-  "description": "The same call ending both arms of an if/else, differing only in one argument that is a literal in one arm and a local in the other (m2c's split of a clamp before a call): the literal assigned to that local at the end of its arm and the call written once after the if, where the target has one `jal` after the join. Only when the local is not read after the call. Case: an N64 float routine (KMC GCC 2.7.2 -G0 -mips3 -O2), 2810 -> 2440 on m2c's stripped draft, one step towards 0.",
+  "description": "The same call ending both arms of an if/else, differing only in one argument that is a literal in one arm and a local in the other (m2c's split of a clamp before a call): the literal assigned to that local at the start of its arm and the call written once after the if, where the target has one `jal` after the join and sets the value before the arm's stores. Only when the local is not read after the if and the literal's arm does not name it. Case: an N64 float routine (KMC GCC 2.7.2 -G0 -mips3 -O2): 2810 -> 1985 on m2c's stripped draft (2440 with the assignment written last); nearer the match 525 -> 70 where the assignment written last stayed 525.",
   "families": [
     "arm_calls_merged_after_if",
     "arm_calls_merged_after_if_one"
@@ -19,12 +19,12 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>[^{};]+)\\) \\{(?P<tb>[^{}]*?)\\n(?P<ind>[ \\t]*)(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}]*?,[ \\t]*)?)(?P<lit>-?(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d*)?f?))(?P<tail>(?:,[^;{}]*)?)\\);[ \\t]*\\n[ \\t]*\\} else \\{(?P<eb>[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?)\\n[ \\t]*(?P=callee)\\((?P=head)(?P<v>@IDENT@)(?P=tail)\\);[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
-      "replace": "{lead}if ({c}) {{tb}\n{ind}{v} = {lit};\n{lead}} else {{eb}\n{lead}}\n{lead}{callee}({head}{v}{tail});"
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{(?=[^{}]*?\\n[ \\t]*(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}]*?,[ \\t]*)?)(?P<lit>-?(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d*)?f?))(?P<tail>(?:,[^;{}]*)?)\\);\\s*\\}\\s*else\\s*\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?\\n[ \\t]*(?P=callee)\\((?P=head)(?P<v>@IDENT@)(?P=tail)\\);\\s*\\})(?P<tb>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\n(?P<ind>[ \\t]*)(?P=callee)\\((?P=head)(?P=lit)(?P=tail)\\);\\s*\\}\\s*else\\s*\\{(?P<eb>[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?)\\n[ \\t]*(?P=callee)\\((?P=head)(?P=v)(?P=tail)\\);\\s*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}if ({c}) {\n{ind}{v} = {lit};{tb}\n{lead}} else {{eb}\n{lead}}\n{lead}{callee}({head}{v}{tail});"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>[^{};]+)\\) \\{(?P<tb>[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?)\\n[ \\t]*(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}]*?,[ \\t]*)?)(?P<v>@IDENT@)(?P<tail>(?:,[^;{}]*)?)\\);[ \\t]*\\n[ \\t]*\\} else \\{(?P<eb>[^{}]*?)\\n(?P<ind>[ \\t]*)(?P=callee)\\((?P=head)(?P<lit>-?(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d*)?f?))(?P=tail)\\);[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
-      "replace": "{lead}if ({c}) {{tb}\n{lead}} else {{eb}\n{ind}{v} = {lit};\n{lead}}\n{lead}{callee}({head}{v}{tail});"
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{(?P<tb>[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?)\\n(?P<ind>[ \\t]*)(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}]*?,[ \\t]*)?)(?P<v>@IDENT@)(?P<tail>(?:,[^;{}]*)?)\\);\\s*\\}\\s*else\\s*\\{(?P<eb>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\n[ \\t]*(?P=callee)\\((?P=head)(?P<lit>-?(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d*)?f?))(?P=tail)\\);\\s*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}if ({c}) {{tb}\n{lead}} else {\n{ind}{v} = {lit};{eb}\n{lead}}\n{lead}{callee}({head}{v}{tail});"
     }
   ],
   "children": {
