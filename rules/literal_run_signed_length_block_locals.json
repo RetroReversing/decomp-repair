@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "literal_run_signed_length_block_locals",
+  "description": "LZO's literal run (`if (p > run) { t = p - run; if (t < 4) out[-2] |= t; else ...`): the target tests the signed difference (`subu; blez`), so the source is `if (p - run > 0)`, and the lengths are `register` locals of the blocks that use them (at the function's top they take a frame home each before the block locals), the zero bytes a `while` and the copy `do *out++ = *run++; while (--t > 0);`.",
+  "families": [
+    "literal_run_signed_length_block_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^[ \\t]*u32\\s+(?P<t>@IDENT@)\\s*;[ \\t]*\\n(?=[\\s\\S]*?\\bif\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*(?P<p>@IDENT@)\\s*>\\s*(?P<run>@IDENT@)\\s*\\)\\s*\\{\\s*\\{?\\s*(?P=t)\\s*=\\s*\\(\\s*u32\\s*\\)\\s*(?P=p)\\s*-\\s*(?P=run)\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^subu (?P<n>\\$\\w+), \\$\\w+, \\$\\w+\\nblez (?P=n),"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*u32\\s+(?P<tt>@IDENT@)\\s*;[ \\t]*\\n(?=[\\s\\S]*?\\belse\\s*\\{\\s*(?P=tt)\\s*=\\s*@IDENT@\\s*-\\s*0x12\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^subu (?P<n>\\$\\w+), \\$\\w+, \\$\\w+\\nblez (?P=n),"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "if\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*(?P<p>\\b@IDENT@)\\s*>\\s*(?P<run>\\b@IDENT@)\\s*\\)\\s*\\{\\s*\\{?\\s*(?P<t>\\b@IDENT@)\\s*=\\s*\\(\\s*u32\\s*\\)\\s*(?P=p)\\b\\s*\\-\\s*(?P=run)\\b\\s*;\\s*\\}?",
+      "where": [
+        {
+          "asm_matches": "^subu (?P<n>\\$\\w+), \\$\\w+, \\$\\w+\\nblez (?P=n),"
+        }
+      ],
+      "replace": "if ((s32) ((u32) {p} - {run}) > 0) {\nregister u32 {t} = (u32) {p} - {run};\n"
+    },
+    {
+      "match": "else\\s*\\{\\s*(?P<tt>\\b@IDENT@)\\s*=\\s*(?P<t>\\b@IDENT@)\\s*\\-\\s*0x12\\s*;\\s*\\*\\s*(?P<o>\\b@IDENT@)\\s*\\+\\+\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P=tt)\\b\\s*>=\\s*(?P<c>0x100U?)\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?P=tt)\\b\\s*\\-=\\s*0xFF\\s*;\\s*\\*\\s*(?P=o)\\b\\s*\\+\\+\\s*=\\s*0\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=tt)\\b\\s*>=\\s*(?P=c)\\b\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^subu (?P<n>\\$\\w+), \\$\\w+, \\$\\w+\\nblez (?P=n),"
+        }
+      ],
+      "replace": "else {\nregister u32 {tt} = {t} - 0x12;\n*{o}++ = 0;\nwhile ({tt} >= {c}) {\n{tt} -= 0xFF;\n*{o}++ = 0;\n}"
+    },
+    {
+      "match": "(?P<l>@IDENT@)\\s*:\\s*\\{\\s*\\*\\s*(?P<o>\\b@IDENT@)\\s*\\+\\+\\s*=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*(?P<run>\\b@IDENT@)\\s*;\\s*(?:do\\s*\\{\\s*)?(?:do\\s*\\{\\s*)?(?:do\\s*\\{\\s*)?(?P=run)\\b\\s*\\+=\\s*1\\s*;\\s*(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?P<t>\\b@IDENT@)\\s*\\-=\\s*1\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=t)\\b\\s*!=\\s*0\\s*\\)\\s*\\{\\s*goto\\s*(?P=l)\\s*;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^subu (?P<n>\\$\\w+), \\$\\w+, \\$\\w+\\nblez (?P=n),"
+        }
+      ],
+      "replace": "do {\n*{o}++ = *(u8 *) {run}++;\n} while (--{t} > 0);"
+    }
+  ],
+  "children": {
+    "all": "literal_run_signed_length_block_locals"
+  }
+}

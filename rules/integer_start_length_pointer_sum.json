@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "integer_start_length_pointer_sum",
+  "description": "An input's end and its limit summed from an integer start (`end = n + a; stop = a - K + n;`) are a pointer plus a length: `end = (u8 *) a + n; stop = (u8 *) a + n - K;` (IDO -O1 `addu` twice with the start first).",
+  "families": [
+    "integer_start_length_pointer_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<e>\\b@IDENT@)\\s*=\\s*(?P<n>\\b@IDENT@)\\s*\\+\\s*(?P<a>\\b@IDENT@)\\s*;\\s*(?P<l>\\b@IDENT@)\\s*=\\s*(?P=a)\\b\\s*\\-\\s*(?P<k>\\b(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\+\\s*(?P=n)\\b\\s*;",
+      "replace": "{e} = (u32) ((u8 *) {a} + {n});\n{l} = (u32) ((u8 *) {a} + {n} - {k});"
+    }
+  ],
+  "children": {
+    "all": "integer_start_length_pointer_sum"
+  }
+}

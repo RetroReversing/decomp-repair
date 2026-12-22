@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "distance_register_pointer_home",
+  "description": "The match pointer of a dictionary probe (`(off = p - m) <= 0`) declared `register` just before the distance taken from it: at IDO -O1 a register local still takes its frame home in declaration order, so one declared among the later scalars shifts every home below it.",
+  "families": [
+    "distance_register_pointer_home"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)u32\\s+(?P<off>@IDENT@)\\s*;(?=[\\s\\S]*?^[ \\t]*u32\\s+(?P<m>@IDENT@)\\s*;[\\s\\S]*?\\(\\s*(?P=off)\\s*=\\s*\\(\\s*u32\\s*\\)\\s*(?P<p>@IDENT@)\\s*-\\s*(?P=m)\\s*\\)\\s*<=\\s*0\\b)",
+      "replace": "{l}register u32 {m};\n{l}u32 {off};"
+    },
+    {
+      "match": "^[ \\t]*u32\\s+(?P<m>@IDENT@)\\s*;[ \\t]*\\n(?=[\\s\\S]*?\\(\\s*(?P<off>@IDENT@)\\s*=\\s*\\(\\s*u32\\s*\\)\\s*(?P<p>@IDENT@)\\s*-\\s*(?P=m)\\s*\\)\\s*<=\\s*0\\b)",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "distance_register_pointer_home"
+  }
+}

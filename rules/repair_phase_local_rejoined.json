@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "repair_phase_local_rejoined",
+  "description": "A search's `__repair_phase_X` local, a second home for the later uses of X that stages a difference in two statements, back as X with the difference in one (`X = (u32) p - q;`).",
+  "families": [
+    "repair_phase_local_rejoined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?:do\\s*\\{\\s*)?(?:do\\s*\\{\\s*)?(?:do\\s*\\{\\s*)?__repair_phase_(?P<x>@IDENT@)\\s*=\\s*\\(\\s*u32\\s*\\)\\s*(?P<p>@IDENT@)\\s*;\\s*__repair_phase_(?P=x)\\s*-=\\s*(?P<q>@IDENT@)\\s*;\\s*(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?",
+      "replace": "{x} = (u32) {p} - {q};\n"
+    },
+    {
+      "match": "^[ \\t]*u32\\s+__repair_phase_(?P<x>@IDENT@)\\s*;[ \\t]*\\n(?=[\\s\\S]*?\\bu32\\s+(?P=x)\\s*;)",
+      "replace": ""
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*__repair_phase_(?P<x>@IDENT@)\\s*>=\\s*(?P<c>0x100U?)\\s*\\)\\s*\\{\\s*(?:do\\s*\\{\\s*)?(?:do\\s*\\{\\s*)?(?:do\\s*\\{\\s*)?__repair_phase_(?P=x)\\s*-=\\s*0xFF\\s*;\\s*do\\s*\\{\\s*\\*\\s*(?P<o>@IDENT@)\\s*\\+\\+\\s*=\\s*0\\s*;\\s*\\}\\s*while\\s*\\(\\s*__repair_phase_(?P=x)\\s*>=\\s*(?P=c)\\s*\\)\\s*;\\s*(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?\\}",
+      "replace": "while ({x} >= {c}) {\n{x} -= 0xFF;\n*{o}++ = 0;\n}"
+    },
+    {
+      "match": "\\b__repair_phase_(?P<x>@IDENT@)\\b",
+      "replace": "{x}"
+    }
+  ],
+  "children": {
+    "all": "repair_phase_local_rejoined"
+  }
+}

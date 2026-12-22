@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "match_extend_limit_block_locals",
+  "description": "A match extended past its checked bytes with the match pointer reused as the limit and a label loop (`s = m + 9; m = end; if (p < end && *s == *p) { again: p++; s++; if (p < m && *p == *s) goto again; }`) as the block it was: `{ T *end = in_end; T *s = m + 9; while (p < end && *s == *p) { s++, p++; } }`, the limit declared first. Both get homes in the block, above the compare temporaries.",
+  "families": [
+    "match_extend_limit_block_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?P<s>\\b@IDENT@)\\s*=\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P<m>\\b@IDENT@)\\s*\\+\\s*(?P<k>\\b(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*;\\s*(?P=m)\\b\\s*=\\s*(?P<lim>\\b@IDENT@)\\s*;\\s*if\\s*\\(\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*(?P<p>\\b@IDENT@)\\s*<\\s*(?P=lim)\\b\\s*\\)\\s*\\&\\&\\s*\\(\\s*\\*\\s*(?P=s)\\b\\s*==\\s*\\*\\s*(?P=p)\\b\\s*\\)\\s*\\)\\s*\\{\\s*(?P<l>@IDENT@)\\s*:\\s*(?P=p)\\b\\s*\\+=\\s*1\\s*;\\s*(?P=s)\\b\\s*\\+=\\s*1\\s*;\\s*if\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*(?P=p)\\b\\s*<\\s*(?P=m)\\b\\s*\\&\\&\\s*\\*\\s*(?P=p)\\b\\s*==\\s*\\*\\s*(?P=s)\\b\\s*\\)\\s*\\{\\s*goto\\s*(?P=l)\\s*;\\s*\\}\\s*\\}",
+      "replace": "{\nu32 match_end = {lim};\nu8 *match_s = (u8 *) ({m} + {k});\nwhile ((u32) {p} < match_end && *match_s == *{p}) {\nmatch_s++, {p}++;\n}\n}"
+    },
+    {
+      "match": "^[ \\t]*u8\\s*\\*\\s*(?P<s>@IDENT@)\\s*;[ \\t]*\\n(?=[\\s\\S]*?\\b(?P=s)\\s*=\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P<m>@IDENT@)\\s*\\+\\s*\\d+\\s*\\)\\s*;\\s*(?P=m)\\s*=\\s*@IDENT@\\s*;)",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "match_extend_limit_block_locals"
+  }
+}
