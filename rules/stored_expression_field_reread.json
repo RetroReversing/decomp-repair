@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "stored_expression_field_reread",
+  "description": "A value stored to a place (`PLACE = (E);`) whose next statement repeats the same expression `(E)` word for word, written with the place read back instead: m2c forwards a value it saw kept in a register into each later use, but the original read the member it had just stored. GCC 2.7.2's cse then keeps the stored value in its register for that read (the store is the last one before it) while the recomputed copy is a second product, sum and pair of registers the target never has (`mul.s` x2 and a `sub.s` extra). Taken only when E has an operator, no call, no assignment or step, and does not read PLACE itself, so both spellings are the same program. Case: an N64 racing game's camera-matrix builder (row2 = row0 x row1, then row0 = row1 x row2 through a `void *` matrix; KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 110 instructions): 1305 -> 70, then commute_factor 70 -> 0.",
+  "families": [
+    "stored_expression_field_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch|case|return|goto|default)\\b)(?P<place>[^;{}=\\n:?\\s](?:[^;{}=\\n:?]*[A-Za-z0-9_)\\]])?)[ \\t]*=(?!=)[ \\t]*(?P<e>\\((?![^;\\n]*(?P=place))(?![^;\\n]*[A-Za-z0-9_][ \\t]*\\()(?![^;\\n]*(?:\\+\\+|--|[^=!<>]=(?!=)))(?=[^;\\n]*[ \\t][-+*/][ \\t])[^;{}\\n]*\\))[ \\t]*;(?P<mid>[ \\t]*\\n[ \\t]*[^;{}\\n]*?)(?P=e)",
+      "replace": "{lead}{place} = {e};{mid}{place}"
+    }
+  ],
+  "children": {
+    "all": "stored_expression_field_reread"
+  }
+}
