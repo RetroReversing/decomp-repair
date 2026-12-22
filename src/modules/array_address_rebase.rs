@@ -69,46 +69,50 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let uses_of = |s: &Text| uses.iter().find(|(k, _)| k == s).map(|(_, v)| v.clone()).unwrap_or_default();
     let in_body = |s: &Text| re(&format!(r"\b{}\b", s.iter().collect::<String>())).search(&body, 0).is_some();
     let hex = |n: usize| format!("{n:#x}");
-    let mut out: Vec<Edits> = vec![];
-    for (at, symbol) in &arrays {
+    // One rewrite per (table, nearest earlier base first), then all of them on the first table. Made as they are asked for: each child
+    // is a whole copy of the source, and a header with hundreds of byte tables has tens of thousands of pairs.
+    let pairs = arrays.iter().flat_map(|(at, symbol)| {
         let sym_uses = uses_of(symbol);
-        if sym_uses.is_empty() {
-            continue;
-        }
-        let mut near: Vec<(usize, Text)> =
-            arrays.iter().filter(|(b_at, base)| *at > *b_at && at - b_at <= REACH && in_body(base)).cloned().collect();
+        let mut near: Vec<(usize, Text)> = if sym_uses.is_empty() {
+            vec![]
+        } else {
+            arrays.iter().filter(|(b_at, base)| *at > *b_at && at - b_at <= REACH && in_body(base)).cloned().collect()
+        };
         near.sort();
         near.reverse();
-        for (b_at, base) in near {
-            out.push(
-                sym_uses
-                    .iter()
-                    .map(|&(s, e)| (s, e, chars(&format!("({} + {})", base.iter().collect::<String>(), hex(at - b_at)))))
-                    .collect(),
-            );
-        }
-    }
-    if let Some((first_at, first)) = arrays.first() {
+        near.into_iter().map(move |(b_at, base)| {
+            let text = chars(&format!("({} + {})", base.iter().collect::<String>(), hex(at - b_at)));
+            sym_uses.iter().map(|&(s, e)| (s, e, text.clone())).collect::<Edits>()
+        })
+    });
+    let together = std::iter::once_with(|| {
         let mut together: Edits = vec![];
-        for (at, symbol) in &arrays[1..] {
-            if at - first_at <= REACH {
-                for (s, e) in uses_of(symbol) {
-                    together.push((s, e, chars(&format!("({} + {})", first.iter().collect::<String>(), hex(at - first_at)))));
+        if let Some((first_at, first)) = arrays.first() {
+            for (at, symbol) in &arrays[1..] {
+                if at - first_at <= REACH {
+                    for (s, e) in uses_of(symbol) {
+                        together.push((s, e, chars(&format!("({} + {})", first.iter().collect::<String>(), hex(at - first_at)))));
+                    }
                 }
             }
+            if !in_body(first) {
+                together.clear();
+            }
         }
-        if !together.is_empty() && in_body(first) {
-            out.push(together);
-        }
-    }
+        together
+    })
+    .filter(|edits| !edits.is_empty());
     let mut children: Vec<Text> = vec![];
-    for edits in &out {
-        let c = apply(source, edits);
-        if !children.contains(&c) {
+    for edits in pairs.chain(together) {
+        let c = apply(source, &edits);
+        if c != source && !children.contains(&c) {
             children.push(c);
+            if children.len() == LIMIT {
+                break;
+            }
         }
     }
-    children.into_iter().filter(|c| c != source).take(LIMIT).map(|c| (FAMILY.to_string(), c)).collect()
+    children.into_iter().map(|c| (FAMILY.to_string(), c)).collect()
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -116,5 +120,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "array_address_rebase.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // every child is a copy of the source: a header's worth of tables used to be written out for every pair before keeping 40
+    #[test]
+    fn many_tables_stop_at_the_limit_and_are_made_as_needed() {
+        let at = |i: usize| 0x8000_3000usize + 4 * i;
+        let mut source: String = (0..600).map(|i| format!("extern u8 D_{:08X}[];\n", at(i))).collect();
+        source.push_str("void f(void) {\n");
+        source.extend((0..600).map(|i| format!("    g(D_{:08X});\n", at(i))));
+        source.push_str("}\n");
+        let out = variants(&chars(&source), &chars("f"));
+        assert_eq!(out.len(), LIMIT);
+        let first: String = out[0].1.iter().collect();
+        assert!(first.contains("g((D_80003000 + 0x4));"));
     }
 }

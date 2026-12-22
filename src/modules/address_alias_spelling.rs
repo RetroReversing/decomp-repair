@@ -67,16 +67,9 @@ fn call_argument(clean: &[char], start: usize, end: usize) -> bool {
     false
 }
 
-/// `_runs(count)`.
-fn runs(count: usize) -> Vec<(usize, usize)> {
-    let mut r: Vec<(usize, usize)> = vec![];
-    for i in 0..count {
-        for j in i..count {
-            if !(i == 0 && j == count - 1) { r.push((i, j)); }
-        }
-    }
-    r.sort_by_key(|&(i, j)| (std::cmp::Reverse(j - i), i));
-    r
+/// `_runs(count)`: every run of neighbouring places but the whole, longest first. Made as asked for: there are about half of `count` squared.
+fn runs(count: usize) -> impl Iterator<Item = (usize, usize)> {
+    (0..count.saturating_sub(1)).rev().flat_map(move |span| (0..count - span).map(move |i| (i, i + span)))
 }
 
 fn plain_uses(clean: &[char], part: &View, symbol: &[char]) -> Vec<(usize, usize)> {
@@ -99,18 +92,19 @@ fn plain_uses(clean: &[char], part: &View, symbol: &[char]) -> Vec<(usize, usize
     uses
 }
 
+/// The first `LIMIT` sets of uses to respell: each alone, all but one, then the runs. No caller can take more, and there are about
+/// half of `count` squared runs of up to `count` places each.
 fn choices(count: usize) -> Vec<Vec<usize>> {
-    let mut picks: Vec<Vec<usize>> = (0..count).map(|i| vec![i]).collect();
-    for skip in 0..count {
-        picks.push((0..count).filter(|&i| i != skip).collect());
-    }
-    for (i, j) in runs(count) {
-        picks.push((i..=j).collect());
-    }
+    let singles = (0..count).map(|i| vec![i]);
+    let all_but = (0..count).map(move |skip| (0..count).filter(|&i| i != skip).collect::<Vec<usize>>());
+    let runs = runs(count).map(|(i, j)| (i..=j).collect());
     let mut uniq: Vec<Vec<usize>> = vec![];
-    for p in picks {
+    for p in singles.chain(all_but).chain(runs) {
         if !p.is_empty() && p.len() < count && !uniq.contains(&p) {
             uniq.push(p);
+            if uniq.len() == LIMIT {
+                break;
+            }
         }
     }
     uniq
@@ -123,7 +117,7 @@ fn second_names(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
     let array_ext = re_m(&format!(
         r"^[ \t]*extern[ \t]+(?P<type>(?:(?:const|volatile|unsigned|signed|struct|union)[ \t]+)*{IDENT}[ \t]*\**)[ \t]*(?P<name>D_[0-9A-Fa-f]{{8}})[ \t]*(?P<array>\[[^\]\n]*\])?[ \t]*;"
     ));
-    let mut per_symbol: Vec<Vec<(Text, Text)>> = vec![];
+    let mut per_symbol = vec![];
     for hit in finditer(&array_ext, head, 0, head.len()) {
         let symbol = group(head, &hit, 2).to_vec();
         let sym_s: String = symbol.iter().collect();
@@ -144,26 +138,20 @@ fn second_names(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
         let name_start = hit[4].unwrap();
         let line = clean[..name_start].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
         let rep = cs(&if has_array { alias.clone() } else { format!("&{alias}") });
-        let mut children = vec![];
-        for pick in choices(uses.len()) {
-            let mut edits: Vec<Edit> = vec![(line, line, declared.clone())];
-            for i in pick {
-                edits.push((uses[i].0, uses[i].1, rep.clone()));
-            }
-            children.push((cs("address_second_name"), edit(source, &edits)));
-        }
-        per_symbol.push(children);
+        per_symbol.push((line, declared, rep, choices(uses.len()), uses));
     }
-    let max_len = per_symbol.iter().map(|c| c.len()).max().unwrap_or(0);
+    // one from each symbol in turn; only the children returned are written out
+    let max_len = per_symbol.iter().map(|(_, _, _, picks, _)| picks.len()).max().unwrap_or(0);
     let mut result = vec![];
     for k in 0..max_len {
-        for ch in &per_symbol {
-            if k < ch.len() {
-                result.push(ch[k].clone());
+        for (line, declared, rep, picks, uses) in &per_symbol {
+            if result.len() < LIMIT && k < picks.len() {
+                let mut edits: Vec<Edit> = vec![(*line, *line, declared.clone())];
+                edits.extend(picks[k].iter().map(|&i| (uses[i].0, uses[i].1, rep.clone())));
+                result.push((cs("address_second_name"), edit(source, &edits)));
             }
         }
     }
-    result.truncate(LIMIT);
     result
 }
 
@@ -236,11 +224,13 @@ fn offset_variants(source: &[char], name: &[char], header: &[char], asm: &[char]
                     let text = cs(&format!("(({kind} *) ((u8 *) &{} {sign} 0x{:X}))", base.iter().collect::<String>(), offset.abs()));
                     let edits: Vec<Edit> = uses[first..=last].iter().map(|&(a, b)| (a, b, text.clone())).collect();
                     result.push((cs("address_alias_spelling"), edit(source, &edits)));
+                    if result.len() == LIMIT {
+                        return result;
+                    }
                 }
             }
         }
     }
-    result.truncate(LIMIT);
     result
 }
 
@@ -256,5 +246,25 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "address_alias_spelling.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &text(a[2]), &text(a[3])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runs_come_longest_first_without_the_whole() {
+        assert_eq!(runs(3).collect::<Vec<_>>(), vec![(0, 1), (1, 2), (0, 0), (1, 1), (2, 2)]);
+        assert_eq!(runs(1).count() + runs(0).count(), 0);
+    }
+
+    // 2,000 uses have two million runs of up to 2,000 places: only the ones offered are made. The body is smaller:
+    // finding the uses in it rescans the text before each one
+    #[test]
+    fn many_uses_stop_at_the_limit() {
+        let source = format!("extern s32 D_80003000;\nvoid f(void) {{\n{}}}\n", "    p = &D_80003000;\n".repeat(200));
+        assert_eq!(choices(2000).len(), LIMIT);
+        assert_eq!(variants(&cs(&source), &cs("f"), &[], &[]).len(), LIMIT);
     }
 }

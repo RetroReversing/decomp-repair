@@ -460,34 +460,48 @@ pub fn variants(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
     let locals_ = declared(slice(clean, part.opening, part.end));
     // `_runs`: the longest repeated runs first, each as its places
     let all_blocks = blocks(clean, part.opening, part.end);
-    let keys: Vec<Vec<Text>> = all_blocks
+    // Each line without its spaces, as a number: a run is then a slice of its block's numbers, borrowed. Copying the text of every run
+    // of every length cost the block's length cubed in memory.
+    let mut ids: HashMap<Text, usize> = HashMap::new();
+    let mut lengths: Vec<usize> = vec![];
+    let keys: Vec<Vec<usize>> = all_blocks
         .iter()
-        .map(|rows| rows.iter().map(|&(a, b)| slice(source, a, b).iter().copied().filter(|&c| !py_isspace(c)).collect()).collect())
+        .map(|rows| {
+            rows.iter()
+                .map(|&(a, b)| {
+                    let line: Text = slice(source, a, b).iter().copied().filter(|&c| !py_isspace(c)).collect();
+                    let (length, next) = (line.len(), ids.len());
+                    let id = *ids.entry(line).or_insert(next);
+                    if id == lengths.len() {
+                        lengths.push(length);
+                    }
+                    id
+                })
+                .collect()
+        })
         .collect();
-    let mut index: HashMap<Vec<Text>, usize> = HashMap::new();
-    let mut seen: Vec<(Vec<Text>, Vec<(usize, usize)>)> = vec![];
+    let mut index: HashMap<&[usize], usize> = HashMap::new();
+    let mut seen: Vec<(usize, Vec<(usize, usize)>)> = vec![]; // (characters, places)
     for (n, rows) in all_blocks.iter().enumerate() {
         for low in 0..rows.len() {
+            let mut length = keys[n].get(low).map_or(0, |&id| lengths[id]);
             for high in low + 2..=rows.len() {
-                let key: Vec<Text> = keys[n][low..high].to_vec();
-                if key.iter().map(|k| k.len()).sum::<usize>() >= MIN_TEXT {
+                length += lengths[keys[n][high - 1]];
+                if length >= MIN_TEXT {
                     let place = (rows[low].0, rows[high - 1].1);
-                    match index.get(&key) {
+                    match index.get(&keys[n][low..high]) {
                         Some(&i) => seen[i].1.push(place),
                         None => {
-                            index.insert(key.clone(), seen.len());
-                            seen.push((key, vec![place]));
+                            index.insert(&keys[n][low..high], seen.len());
+                            seen.push((length, vec![place]));
                         }
                     }
                 }
             }
         }
     }
-    let mut ordered: Vec<&(Vec<Text>, Vec<(usize, usize)>)> = seen.iter().collect();
-    ordered.sort_by(|a, b| {
-        let (la, lb) = (a.0.iter().map(|k| k.len()).sum::<usize>(), b.0.iter().map(|k| k.len()).sum::<usize>());
-        lb.cmp(&la).then_with(|| a.1.cmp(&b.1))
-    });
+    let mut ordered: Vec<&(usize, Vec<(usize, usize)>)> = seen.iter().collect();
+    ordered.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     let mut chosen: Vec<Vec<(usize, usize)>> = vec![];
     let mut results: Vec<(String, Text)> = vec![];
     let mut offered = 0;
@@ -522,5 +536,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Ok(v) => list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // a long run of repeated lines has about half of lines squared repeated runs: the index borrows each instead of copying its text
+    #[test]
+    fn a_long_repetitive_body_is_indexed_without_copying_its_runs() {
+        let source = format!("void f(S *a, s32 b) {{\n{}}}\n", "    a->y = b + 1;\n    g(a, b, 3);\n".repeat(200));
+        let chars = |t: &str| t.chars().collect::<Text>();
+        assert!(variants(&chars(&source), &chars("f")).is_ok());
     }
 }
