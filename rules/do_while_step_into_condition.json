@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "do_while_step_into_condition",
+  "description": "A do/while whose last statement steps its counter by one, `v = v + 1; } while (T[v].w != 0);`, written with the step in the condition, `} while (T[++v].w != 0);`. IDO -O1 then keeps the stepped value in the register it stores and scales (`lh $t7, v; addiu $t1, $t7, 1; sll $t8, $t1, 16; sra $t3, $t8, 16; sll $t6, $t3, 2; sh $t1, v`) instead of storing it and loading it back (`sh $t3, v; lh $t8, v`). The same program: the step still runs once per pass, before the test. Taken only where the counter appears once in the condition. Case: a 315-instruction N64 position-update routine with three such loops on an s16 counter (ido-7.1 -g3 -O1 -mips1), 4015 -> 2195 for two of them, then 0.",
+  "families": [
+    "do_while_step_into_condition",
+    "do_while_step_into_condition_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@)\\s*(?:=\\s*(?P=v)\\s*\\+\\s*1|\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n(?P<ind>[ \\t]*)\\}\\s*while\\s*\\((?P<pre>(?:(?!\\b(?P=v)\\b)[^;\\n])*)\\b(?P=v)\\b(?P<post>(?:(?!\\b(?P=v)\\b)[^;\\n])*)\\)\\s*;",
+      "replace": "{ind}} while ({pre}++{v}{post});"
+    }
+  ],
+  "children": {
+    "all": "do_while_step_into_condition",
+    "each": {
+      "family": "do_while_step_into_condition_one",
+      "when_sites_over": 1,
+      "max": 16
+    }
+  }
+}
