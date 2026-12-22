@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sltiu_loop_counter_unsigned",
-  "description": "A counter declared `s32 i;` and compared as `i < K` where the target compares with `sltiu ..., K` (ours: `slti`): the counter is `u32`. m2c's draft has it unsigned; a search or a hand rewrite that retyped it signed leaves this one row, and no declaration order or temporary gives it. Why: GCC picks slti/sltiu from the operand's type (LT or LTU). Skipped when the counter is stepped down or tested against a negative or zero limit.",
+  "description": "A counter declared `s32 i;` and compared as `i < K` where the target compares with `sltiu ..., K` (ours: `slti`): the counter is `u32`. m2c's draft has it unsigned; a search or a hand rewrite that retyped it signed leaves this one row, and no declaration order or temporary gives it. Why: GCC picks slti/sltiu from the operand's type (LT or LTU). Skipped when the counter is stepped down or tested against a negative or zero limit. A second site takes a decimal limit of two or more digits (`i < 12`): the listing writes the limit in hex and a rule cannot convert it, so its guard asks only for an `sltiu` with an immediate. Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 racing game's 12-entry matrix loop, whose searched best had `s32 i` and `i < 12` (m2c's draft had `u32` and `< 0xCU`): 200 -> 0 after m2c_block_move_symbol_end_struct_copy and the store order.",
   "families": [
     "sltiu_loop_counter_unsigned"
   ],
@@ -15,6 +15,15 @@
       "where": [
         {
           "asm_matches": "^sltiu \\$\\w+, \\$\\w+, (?:0x)?{k}$"
+        }
+      ],
+      "replace": "{lead}u32 {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)\\s+(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*?\\b(?P=v)\\s*<\\s*(?P<k>[1-9][0-9]+)\\s*[;)])(?![\\s\\S]*\\b(?P=v)\\s*(?:--|-=|>|<=?\\s*(?:0\\s*[;)&|]|-)))",
+      "where": [
+        {
+          "asm_matches": "^sltiu \\$\\w+, \\$\\w+, 0x[0-9A-Fa-f]+$"
         }
       ],
       "replace": "{lead}u32 {v};"
