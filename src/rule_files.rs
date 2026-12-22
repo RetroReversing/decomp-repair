@@ -358,7 +358,14 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         }
         return Some(if group_known(group, compiled) { vec![] } else { vec!["\"never_written_through\" names a group of the pattern: a pointer the body only reads through".to_string()] });
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, asm_matches, never_written_through", guard.repr())])
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["never_read_after"]) {
+        let group = guard.get("never_read_after").unwrap();
+        if !hashable(group) {
+            return None;
+        }
+        return Some(if group_known(group, compiled) { vec![] } else { vec!["\"never_read_after\" names a group of the pattern: a local not read again before its next assignment".to_string()] });
+    }
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, asm_matches, never_written_through, never_read_after", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -549,10 +556,13 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 .map(|g| {
                     if let Some(pattern) = g.get("asm_matches").and_then(Json::as_str) {
                         let unnamed = g.get("unnamed_in_body").and_then(Json::as_str).map(str::to_string);
-                        return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm: Some(pattern.to_string()), unnamed, kept: false };
+                        return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm: Some(pattern.to_string()), unnamed, kept: false, unread: false };
                     }
                     if let Some(group) = g.get("never_written_through").and_then(Json::as_str) {
-                        return Guard { equals_any: false, differs: false, group: group.to_string(), others: vec![], asm: None, unnamed: None, kept: true };
+                        return Guard { equals_any: false, differs: false, group: group.to_string(), others: vec![], asm: None, unnamed: None, kept: true, unread: false };
+                    }
+                    if let Some(group) = g.get("never_read_after").and_then(Json::as_str) {
+                        return Guard { equals_any: false, differs: false, group: group.to_string(), others: vec![], asm: None, unnamed: None, kept: false, unread: true };
                     }
                     let equals_any = g.get("group_equals_any").is_some();
                     let differs = g.get("group_differs").is_some();
@@ -569,6 +579,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         asm: None,
                         unnamed: None,
                         kept: false,
+                        unread: false,
                     }
                 })
                 .collect(),

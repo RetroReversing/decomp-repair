@@ -833,3 +833,21 @@ fn a_later_site_that_starts_before_a_taken_span_and_runs_into_it_is_skipped() {
     let out = rule.apply("void f(void)\n{\n    abc();\n}\n", "f", "", "");
     assert_eq!(out, [("overlap".to_string(), "void f(void)\n{\n    aX();\n}\n".to_string())]);
 }
+
+#[test]
+fn never_read_after_lets_an_assignment_go_only_when_nothing_reads_it() {
+    use decomprepair_core::modules::rules::never_read_after;
+    let chars = |s: &str| s.chars().collect::<Vec<_>>();
+    let holds = |body: &str| {
+        let from = body.find('|').unwrap();
+        never_read_after(&chars(&body.replace('|', "")), 0, body.len(), from, &chars("t"))
+    };
+    assert!(holds("{ t = a << 16; if (t == 0|) { t = b; g(t); } else { g(0); } }"));
+    assert!(holds("{ if (x|) { y = 1; } t = 2; g(t); }"));
+    assert!(!holds("{ if (x|) { t = 1; } g(t); }"));
+    assert!(!holds("{ if (x|) t = 1; g(t); }"));
+    assert!(!holds("{ x = 0|; t = t + 1; }"));
+    assert!(!holds("{ switch (x|) { case 1: t = 1; break; case 2: g(t); } }"));
+    assert!(!holds("{ while (x) { g(t); t = a|; } }"));
+    assert!(!holds("{ x = 0|; goto out; out: t = 1; }"));
+}
