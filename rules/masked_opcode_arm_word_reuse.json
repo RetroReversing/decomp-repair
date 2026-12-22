@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "masked_opcode_arm_word_reuse",
+  "description": "A command word loaded and dispatched on its opcode bits (`w = *p; if ((w & 0xFF000000) == 0xDE000000) { ... if (w & 0xFF0000) ...`), with the opcode held in a local that the first arm sets back to the whole word and tests (`op = w & 0xFF000000; if (op == 0xDE000000) { op = w; ... if (op & 0xFF0000)`). GCC 2.7.2 gives the reused local, set three times, its register before the loaded word's, so the arm keeps the target's `move $v1, $a1` copy instead of merging it into the word's register. The rename is the arm's first read of the word (every line up to it indented deeper than the `if`, no goto), where the local still equals the word, so the program is unchanged. A display-list walker (KMC GCC 2.7.2 -O2), the G_DL arm: 310 -> 0.",
+  "families": [
+    "masked_opcode_arm_word_reuse"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<dind>[ \\t]*)(?P<decl>(?P<ty>@INTEGER@)[ \\t]+(?P<w>@IDENT@)[ \\t]*;)[ \\t]*\\n(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P=w)[ \\t]*=[ \\t]*(?P<load>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n(?P<ilead>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P=w)[ \\t]*&[ \\t]*(?P<m>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*==[ \\t]*(?P<a>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{(?P<pre>(?:(?!\\b(?P=w)\\b|\\bgoto\\b|\\n(?!(?P=ilead)[ \\t]|\\n))[\\s\\S])*?)\\b(?P=w)(?P<use>[ \\t]*&[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{dind}{decl}\n{dind}{ty} opWord;\n{mid}{lead}{w} = {load:strip};\n{lead}opWord = {w} & {m};\n{ilead}if (opWord == {a}) {\n{ilead}    opWord = {w};{pre}opWord{use}"
+    }
+  ],
+  "children": {
+    "all": "masked_opcode_arm_word_reuse"
+  }
+}

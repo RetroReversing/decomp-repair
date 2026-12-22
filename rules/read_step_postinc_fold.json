@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "read_step_postinc_fold",
+  "description": "A word read through a pointer and the pointer stepped by one a few statements later in the same block (`w = *p; <statements that never name p>; p += 1;`), written as the post-increment read it was, `w = *p++;`. GCC 2.7.2 puts the step right after the load, where reorg can fill a branch's delay slot with it; written apart it stays after the code between. Only statements of the same block (every line between indented at least as deep as the read, the step at the read's own depth) and no goto, break, continue or return between, so the program is unchanged. A display-list walker (KMC GCC 2.7.2 -O2), the G_RDPHALF_1 arm: 590 -> 430.",
+  "families": [
+    "read_step_postinc_fold",
+    "read_step_postinc_fold_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=p)\\b|\\b(?:goto|break|continue|return)\\b|\\n(?!(?P=lead)|\\n))[\\s\\S])*?)\\n(?P=lead)(?P=p)[ \\t]*(?:\\+\\+|\\+=[ \\t]*1)[ \\t]*;[ \\t]*(?=\\n)",
+      "replace": "{lead}{x} = *{p}++;{mid}"
+    }
+  ],
+  "children": {
+    "all": "read_step_postinc_fold",
+    "each": {
+      "family": "read_step_postinc_fold_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
