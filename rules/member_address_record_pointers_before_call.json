@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "member_address_record_pointers_before_call",
-  "description": "A two-level member address taken just before a call, `name = T[i].recs[j].name; f(..);` (or `&T[i].recs[j].field`), written as the outer element's pointer and the inner record's pointer before the call and the member taken from the record pointer after it: `{ __typeof__(&T[i]) _slot = &T[i]; __typeof__(&_slot->recs[j]) _rec = &_slot->recs[j]; f(..); name = _rec->name; }`. GCC 2.7.2 then accumulates `T + i * S1` and `j * S2` into the record pointer's saved register before the `jal` (the last `addu` in its delay slot) and adds the member's offset after the call (`jal f; addu $s0, $s0, $v0; addiu $s0, $s0, 0x2`); the one-expression address keeps the outer product in a temporary and adds the offset before the call, and one record pointer without the slot pointer leaves the sum in the other association (955), so both pointers are needed. Offered where the target steps a saved register by a constant right after a call's delay slot; the call must not name the assigned local. Case: a 223-instruction N64 menu drawer listing save records (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 1170 -> 0.",
+  "description": "A two-level member address taken just before a call, `name = T[i].recs[j].name; f(..);` (or `&T[i].recs[j].field`), written as the outer element's pointer and the inner record's pointer before the call and the member taken from the record pointer after it: `{ __typeof__(&T[i]) _slot = &T[i]; __typeof__(&_slot->recs[j]) _rec = &_slot->recs[j]; f(..); name = _rec->name; }`. GCC 2.7.2 then accumulates `T + i * S1` and `j * S2` into the record pointer's saved register before the `jal` (the last `addu` in its delay slot) and adds the member's offset after the call (`jal f; addu $s0, $s0, $v0; addiu $s0, $s0, 0x2`); the one-expression address keeps the outer product in a temporary and adds the offset before the call, and one record pointer without the slot pointer leaves the sum in the other association (955), so both pointers are needed. m2c's byte spelling of the same address, `v = (A * K1) + (B) + (C * K2); f(..);`, is split the same way, the outer sum in a pointer of its own: `{ __typeof__(v) _slot = (A * K1) + (B); v = _slot + (C * K2); } f(..);` (one expression 955, two statements on `v` 340, the separate pointer 0). Offered where the target steps a saved register by a constant right after a call's delay slot; the call must not name the assigned local. Case: a 223-instruction N64 menu drawer listing save records (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 1170 -> 0.",
   "families": [
     "member_address_record_pointers_before_call"
   ],
@@ -34,6 +34,15 @@
         }
       ],
       "replace": "{lead}{\n{lead}    __typeof__(&{outer:strip}[{i:strip}]) _slot = &{outer:strip}[{i:strip}];\n{lead}    __typeof__(&_slot->{m}[{j:strip}]) _rec = &_slot->{m}[{j:strip}];\n{lead}    {call:strip}\n{lead}    {dst} = &_rec->{f};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<a>\\([^;\\n]*?\\*\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\))\\s*\\+\\s*(?P<b>\\([^;\\n]+?\\))\\s*\\+\\s*(?P<c>\\([^;\\n]*\\*\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\))\\s*;[ \\t]*\\n(?P<call>[ \\t]*@IDENT@\\s*\\((?![^;\\n]*\\b(?P=v)\\b)[^;\\n]*\\)\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^jal \\S+\\n[^\\n]+\\naddiu (?P<r>\\$s\\d), (?P=r), (?:0x[0-9A-Fa-f]+|\\d+)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__({v}) _slot = {a} + {b};\n{lead}    {v} = _slot + {c};\n{lead}}\n{call}"
     }
   ],
   "children": {
