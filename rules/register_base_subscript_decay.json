@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "register_base_subscript_decay",
+  "description": "A subscript of a pointer held in a register by a counter held in one, `p[i]`, whose `addu` names the counter first (`addu $t5, $s1, $s0`) where the target has the base first: `(&p[0])[i]`, the same address, makes IDO -O1 load the base first; `*(p + i)` does not. `p[i + 4]` is written with it, at every site at once. A same-type cast of the pointer gives the same code, but a rule cannot read the pointer's type. Taken only where the target adds two saved registers and loads a byte from the sum. Case: a 195-instruction N64 piece-placing routine (IDO 5.3 -O1 -mips1), four sites, 20 -> 0.",
+  "families": [
+    "register_base_subscript_decay",
+    "register_base_subscript_decay_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&\\])])(?P<p>@IDENT@)\\s*\\[\\s*(?P<i>@IDENT@)(?P<k>(?:\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+))?)\\s*\\](?!\\s*\\[)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<a>\\$t\\d), \\$s\\d, \\$s\\d\\nlbu? \\$\\w+, 0x[0-9A-F]+\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "(&{p}[0])[{i}{k}]"
+    }
+  ],
+  "children": {
+    "all": "register_base_subscript_decay",
+    "each": {
+      "family": "register_base_subscript_decay_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
