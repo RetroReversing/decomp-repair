@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "global_sum_argument_staged",
+  "description": "A call whose first argument is a global plus a frame record's member, `f(G + r.off, .., T[i] + p, ..)`, where the target loads the global and the member before the table read of a later argument: the sum in a local of its own just before the call, `{ s32 argSum = G + r.off; f(argSum, ..); }`, at every call at once. IDO -O2 numbers the temporaries the same either way; as a statement of its own the sum's loads go first and its addu before the other argument's. Case: newtetris/func_800AA14C, 164 instructions, an asset loader (IDO 5.3 -O2 -mips2 -G 0): 87 -> 21 from m2c's draft, 389 -> 3 on a typed rewrite; 0 with the locals' homes right.",
+  "families": [
+    "global_sum_argument_staged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<s>(?P<g>@IDENT@) \\+ (?P<m>@IDENT@(?:(?:\\.|->)@IDENT@)?)), (?P<a>[^;{}\\n]*(?:\\[|\\*)[^;{}\\n]*)\\);$",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\((?P=r)\\)\\nlw (?P<s>\\$\\w+), 0x\\w+\\(\\$sp\\)\\nlw \\$\\w+, %lo\\([^\\n]+\\n[\\s\\S]{0,120}?^addu \\$a0, (?P=r), (?P=s)\\n[\\s\\S]{0,80}?^jal {f}$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 argSum = {s};\n{lead}    {f}(argSum, {a});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "global_sum_argument_staged"
+  }
+}

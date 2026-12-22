@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "callback_table_shared_index_split",
+  "description": "Two callback tables read one after the other by the same scaled index, as m2c drafts IDO -O2's partly redundant index: `i = X; f = *(T + i); j = i; if (f != NULL) { f(a); j = X; } g = *(U + j);`, written as `f = *(T + (X)); if (f != NULL) { f(a); } g = *(U + (X));`. IDO makes the copy and the second computation after the call itself, so i and j were never locals. It pays with callback_table_local_inlined, which then takes the two function pointer locals. Case: newtetris/func_800AA14C, 164 instructions, m2c's draft (IDO 5.3 -O2 -mips2 -G 0): the two together 1243 -> 1228 while the record passed to the reader is still separate locals; what is left then is that record and the locals' frame order.",
+  "families": [
+    "callback_table_shared_index_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = (?P<x>[^;{}\\n]+);\\n[ \\t]*(?P<f>@IDENT@) = (?P<p>[^;{}\\n]*[^\\w;{}\\n])(?P=i)(?P<q>\\)[^;{}\\n]*);\\n[ \\t]*(?P<j>@IDENT@) = (?P=i);\\n(?P<t>[ \\t]*if \\((?P=f) != NULL\\) \\{\\n[ \\t]*(?P=f)\\([^;{}\\n]*\\);\\n)[ \\t]*(?P=j) = (?P=x);\\n(?P<c>[ \\t]*\\}\\n)[ \\t]*(?P<g>@IDENT@) = (?P<r>[^;{}\\n]*[^\\w;{}\\n])(?P=j)(?P<s>\\)[^;{}\\n]*);",
+      "replace": "{lead}{f} = {p}({x}){q};\n{t}{c}{lead}{g} = {r}({x}){s};"
+    }
+  ],
+  "children": {
+    "all": "callback_table_shared_index_split"
+  }
+}
