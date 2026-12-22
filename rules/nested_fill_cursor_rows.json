@@ -1,0 +1,25 @@
+{
+ "schema": 1,
+ "id": "nested_fill_cursor_rows",
+ "description": "m2c's two-level fill of a table through byte cursors (`a = &SYM; do { j = 0; c = a; L: *(f32 *)c = V; j += 1; c += 4; if (j < M) goto L; i += 1; a += S; } while (i < N);`, the inner loop a `goto` or already a `do`), written as two `do` loops storing through `[i].e[j]` of rows S bytes wide. Under KMC GCC 2.7.2 -g only the two changes together match: 130 -> 0 (the loop form alone 130, the indexing under the goto 550). The cursors must be `char`/`s8`/`u8` pointers, the step the element's 4 bytes, the row a multiple of 4, and neither cursor named after the loops.",
+ "families": [
+  "nested_fill_cursor_rows"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 69,
+ "sites": [
+  {
+   "match": "(?P<decls>(?:char|s8|u8) \\*(?P<a>@IDENT@);\\s*(?:char|s8|u8) \\*(?P<c>@IDENT@);)(?P<mid>[^{}]*?\\n)(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*(?P=a) = &(?P<sym>@IDENT@);\\s*do \\{\\s*(?P<j>@IDENT@) = 0;\\s*(?P=c) = (?P=a);\\s*(?P<l>@IDENT@):\\s*\\*\\((?P<T>f32|s32|u32) \\*\\) ?(?P=c) = (?P<v>(?:(?!\\b(?:(?P=a)|(?P=c))\\b)[^;{}])+);\\s*(?P=j) \\+= 1;\\s*(?P=c) \\+= 4;\\s*if \\((?P=j) < (?P<m>0x[0-9A-F]+U?|[0-9]+U?)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*(?P=i) \\+= 1;\\s*(?P=a) \\+= (?P<s>[48]|0x[0-9A-F]*[048C]);\\s*\\} while \\((?P=i) < (?P<n>0x[0-9A-F]+U?|[0-9]+U?)\\);(?![\\s\\S]*\\b(?:(?P=a)|(?P=c))\\b)",
+   "replace": "{decls}{mid}{lead}{i} = 0;\n{lead}do {\n{lead}    {j} = 0;\n{lead}    do {\n{lead}        ((struct { {T} e[{s} / sizeof({T})]; } *) &{sym})[{i}].e[{j}] = {v};\n{lead}        {j} += 1;\n{lead}    } while ({j} < {m});\n{lead}    {i} += 1;\n{lead}} while ({i} < {n});"
+  },
+  {
+   "match": "(?P<decls>(?:char|s8|u8) \\*(?P<a>@IDENT@);\\s*(?:char|s8|u8) \\*(?P<c>@IDENT@);)(?P<mid>[^{}]*?\\n)(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*(?P=a) = &(?P<sym>@IDENT@);\\s*do \\{\\s*(?P<j>@IDENT@) = 0;\\s*(?P=c) = (?P=a);\\s*do \\{\\s*\\*\\((?P<T>f32|s32|u32) \\*\\) ?(?P=c) = (?P<v>(?:(?!\\b(?:(?P=a)|(?P=c))\\b)[^;{}])+);\\s*(?P=j) \\+= 1;\\s*(?P=c) \\+= 4;\\s*\\} while \\((?P=j) < (?P<m>0x[0-9A-F]+U?|[0-9]+U?)\\);\\s*(?P=i) \\+= 1;\\s*(?P=a) \\+= (?P<s>[48]|0x[0-9A-F]*[048C]);\\s*\\} while \\((?P=i) < (?P<n>0x[0-9A-F]+U?|[0-9]+U?)\\);(?![\\s\\S]*\\b(?:(?P=a)|(?P=c))\\b)",
+   "replace": "{decls}{mid}{lead}{i} = 0;\n{lead}do {\n{lead}    {j} = 0;\n{lead}    do {\n{lead}        ((struct { {T} e[{s} / sizeof({T})]; } *) &{sym})[{i}].e[{j}] = {v};\n{lead}        {j} += 1;\n{lead}    } while ({j} < {m});\n{lead}    {i} += 1;\n{lead}} while ({i} < {n});"
+  }
+ ],
+ "children": {
+  "all": "nested_fill_cursor_rows"
+ }
+}
