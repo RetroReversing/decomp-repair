@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "saved_halfword_result_return",
+  "description": "A word function (`s32 f(..)`) whose target sign-extends a saved register in place (`sll $s0, $s0, 16; sra $s0, $s0, 16`), hands it to a callee as `$a0` with the callee's other arguments sign-extended too, and returns it (`addu $v0, $s0, $zero` before the epilogue): the function returns `s16` and the callee's prototype takes `s16` parameters. GCC 2.7.2 extends the value once for both the argument and the result; with a word return type or word parameters the extension moves or is made twice. Each half alone is worse, so both are one child. Case: an N64 slot allocator (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 104 instructions, a search loop for a free slot, then `setSlot(slot, a, b); return slot;`): 355 -> 150 (prototype alone 455, return type alone 655), then 0 with a copy of the counter and cfg_integer_lifetimes.",
+  "families": [
+    "saved_halfword_result_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sra",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\b(?:s32|int)\\b(?!\\s*\\*)[ \\t]*",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$s[0-7]), (?P=r), 16\\nsra (?P=r), (?P=r), 16$[\\s\\S]*^(?:addu|or) \\$v0, (?P=r), \\$zero\\n[\\s\\S]*?^lw \\$ra, "
+        }
+      ],
+      "replace": "s16 "
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|int|s16|u16|s8|u8|u32)[ \\t]+(?P<callee>@IDENT@)[ \\t]*\\()[ \\t]*(?:s32|int)[ \\t]*(?P<close>\\)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$s[0-7]), (?P=r), 16$[\\s\\S]*?^(?:addu|or) \\$a0, (?P=r), \\$zero$[\\s\\S]*?^jal {callee}$"
+        }
+      ],
+      "replace": "{lead}s16{close}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|int|s16|u16|s8|u8|u32)[ \\t]+(?P<callee>@IDENT@)[ \\t]*\\()[ \\t]*(?:s32|int)\\s*,\\s*(?:s32|int)[ \\t]*(?P<close>\\)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$s[0-7]), (?P=r), 16$(?=[\\s\\S]*?^sra \\$a1, \\$a1, 16$)[\\s\\S]*?^(?:addu|or) \\$a0, (?P=r), \\$zero$[\\s\\S]*?^jal {callee}$"
+        }
+      ],
+      "replace": "{lead}s16, s16{close}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|int|s16|u16|s8|u8|u32)[ \\t]+(?P<callee>@IDENT@)[ \\t]*\\()[ \\t]*(?:s32|int)\\s*,\\s*(?:s32|int)\\s*,\\s*(?:s32|int)[ \\t]*(?P<close>\\)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$s[0-7]), (?P=r), 16$(?=[\\s\\S]*?^sra \\$a2, \\$a2, 16$)[\\s\\S]*?^(?:addu|or) \\$a0, (?P=r), \\$zero$[\\s\\S]*?^jal {callee}$"
+        }
+      ],
+      "replace": "{lead}s16, s16, s16{close}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|int|s16|u16|s8|u8|u32)[ \\t]+(?P<callee>@IDENT@)[ \\t]*\\()[ \\t]*(?:s32|int)\\s*,\\s*(?:s32|int)\\s*,\\s*(?:s32|int)\\s*,\\s*(?:s32|int)[ \\t]*(?P<close>\\)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$s[0-7]), (?P=r), 16$(?=[\\s\\S]*?^sra \\$a3, \\$a3, 16$)[\\s\\S]*?^(?:addu|or) \\$a0, (?P=r), \\$zero$[\\s\\S]*?^jal {callee}$"
+        }
+      ],
+      "replace": "{lead}s16, s16, s16, s16{close}"
+    }
+  ],
+  "children": {
+    "all": "saved_halfword_result_return"
+  }
+}
