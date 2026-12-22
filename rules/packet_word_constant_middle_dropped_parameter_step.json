@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "packet_word_constant_middle_dropped_parameter_step",
+  "description": "Two steps of a tiled texture drawer that pay off together (IDO -O1). A packet word's command constant written last, `(x & 0xFFF) << 12 | (y & 0xFFF) | 0xF4000000`, goes back between the two coordinates as the SDK macro has it when the target ORs `$at` in there; and a register parameter's step that m2c drops because nothing reads the sum again (`addu $a3, $a3, $t1`, often in a branch's delay slot right after another parameter's step by the same local) is written after that step, `arg7 += n; arg3 += n;`. IDO -O1 hands out temporaries in rotation through the whole function, so with only one of them every later register is still off: on a drawer whose saved best scored 1075 the constant alone gave 1195 and the step alone 1855, both 100 (then `split_assign_compound_fold`: 0).",
+  "families": [
+    "packet_word_constant_middle_dropped_parameter_step",
+    "packet_word_constant_middle_dropped_parameter_step_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 142,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>[^=!<>|&]=\\s*)(?P<a>\\(\\([^;|\\n]*\\)\\s*&\\s*0xFFF\\)\\s*<<\\s*(?:0xC|12)\\))\\s*\\|\\s*(?P<b>\\(\\([^;|\\n]*\\)\\s*&\\s*0xFFF\\))\\s*\\|\\s*(?P<k>0x(?:F4|F2|E4|E5)000000)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^or (?P<r>\\$\\w+), \\$\\w+, \\$at$\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?or \\$\\w+, (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{head}{a} | {k} | {b};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<stmt>arg(?:[4-9]|1[0-9])\\s*\\+=\\s*(?P<v>@IDENT@)\\s*;)(?!\\s*arg3\\s*\\+=)",
+      "where": [
+        {
+          "asm_matches": "^addu \\$\\w+, \\$\\w+, (?P<w>\\$\\w+)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu \\$a3, \\$a3, (?P=w)$"
+        }
+      ],
+      "replace": "{lead}{stmt}\n{lead}arg3 += {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<stmt>arg(?:[4-9]|1[0-9])\\s*\\+=\\s*(?P<v>@IDENT@)\\s*;)(?!\\s*arg2\\s*\\+=)",
+      "where": [
+        {
+          "asm_matches": "^addu \\$\\w+, \\$\\w+, (?P<w>\\$\\w+)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu \\$a2, \\$a2, (?P=w)$"
+        }
+      ],
+      "replace": "{lead}{stmt}\n{lead}arg2 += {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<stmt>arg(?:[4-9]|1[0-9])\\s*\\+=\\s*(?P<v>@IDENT@)\\s*;)(?!\\s*arg1\\s*\\+=)",
+      "where": [
+        {
+          "asm_matches": "^addu \\$\\w+, \\$\\w+, (?P<w>\\$\\w+)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu \\$a1, \\$a1, (?P=w)$"
+        }
+      ],
+      "replace": "{lead}{stmt}\n{lead}arg1 += {v};"
+    }
+  ],
+  "children": {
+    "all": "packet_word_constant_middle_dropped_parameter_step",
+    "each": {
+      "family": "packet_word_constant_middle_dropped_parameter_step_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
