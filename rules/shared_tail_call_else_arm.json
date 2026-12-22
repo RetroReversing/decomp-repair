@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "shared_tail_call_else_arm",
+  "description": "An `if` whose arm ends in the same call as the code after it, each then jumping away (`if (c) { B; f(); goto L1; } f(); goto L2; } L1:`, L1 right after the enclosing block), written as an if/else whose else holds the second call and its jump, with one call after both (`if (c) { B } else { f(); goto L2; } f(); } L1:`). KMC GCC 2.7.2 then lays the else arm out after the arm's loop and the shared call after it, so the loop's exit jumps over the else (`beqz exit; nop; j top`), as the target has it. The arm's body may nest two blocks deep. Case: a 179-instruction N64 controller-pak save loader (`gcc-2.7.2-kmc -G0 -mips3 -O2`): 2130 alone from m2c's draft, 985 -> 220 after goto_return_block_into_guard.",
+  "families": [
+    "shared_tail_call_else_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]*)\\)[ \\t]*(?P<ob>\\{)(?P<body>[^{}]*(?:\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)?\\}[^{}]*?)?)(?P<sws>\\s*)(?P<s>@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;)\\s*goto[ \\t]+(?P<l1>@IDENT@)[ \\t]*;\\s*\\}\\s*(?P=s)\\s*goto[ \\t]+(?P<l2>@IDENT@)[ \\t]*;(?P<close>\\s*\\}\\s*)(?P=l1):",
+      "where": [
+        {
+          "group_differs": {
+            "group": "l2",
+            "from": [
+              "l1"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}if ({c}) {ob}{body}\n{ind}} else {\n{ind}    {s}\n{ind}    goto {l2};\n{ind}}\n{ind}{s}{close}{l1}:"
+    }
+  ],
+  "children": {
+    "all": "shared_tail_call_else_arm"
+  }
+}
