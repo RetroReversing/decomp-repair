@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "shared_failure_return_goto",
+  "description": "A nested `if (C == 0) { return f; } return s;` check with a later `return f;` closing the function, written as `if (C) { return s; } fail: return f;` with the function's last `return f;` replaced by `goto fail;`. GCC 2.7.2 then keeps one failure block between the success return and the code after it (`bnez` to the epilogue with `li` in its slot, then `j; move $v0,$zero`) instead of folding the pair into `sltu`, and earlier `return f;` paths jump into it. Each half alone leaves the score unchanged or worse, so one child holds both. Case: a 70-instruction N64 model loader (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 480 -> 0.",
+  "families": ["shared_failure_return_goto"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<c>[^{};\\n]+?)[ \\t]*==[ \\t]*0\\)[ \\t]*\\{\\s*return[ \\t]+(?P<f>-?\\w+);\\s*\\}[ \\t]*\\n[ \\t]*return[ \\t]+(?P<s>-?\\w+);[ \\t]*\\n(?P<mid>[\\s\\S]*?)^(?P<tind>[ \\t]*)return[ \\t]+(?P=f);(?P<end>[ \\t]*\\n\\})",
+      "replace": "{ind}if ({c}) {\n{ind}    return {s};\n{ind}}\nfail:\n{ind}return {f};\n{mid}{tind}goto fail;{end}",
+      "where": [{"group_differs": {"group": "s", "from": ["f"]}}]
+    }
+  ],
+  "children": {"all": "shared_failure_return_goto"}
+}
