@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "then_arm_do_while_exit_goto_join",
+  "description": "A `do { } while (a != b);` that is the whole then-arm of an if/else, written as `for (;;) { ...; if (a == b) { goto loop_exit_join; } }` with the label at the if/else's join. GCC 2.7.2's jump pass turns `if (a == b) goto end; goto top; end:` into one `bne top` only while the loop's own exit label still follows the back jump; when the exit goes straight to the join after the else arm, the target keeps the exit test and an unconditional back jump (`beql $s1, $v1, join` with the join's first store in its slot, then `j top; nop`), which no do-while, `for (;;)`/`while (1)` with `break`, or backward `goto` gives. Taken only for a body with no `continue` or `goto`, an else arm without nested blocks, and an if/else followed by another statement in its block (a label needs one). Case: a 150-instruction N64 race-setup loop that fills eight 7-byte records and retries a random id until it is unique (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 460 -> 0.",
+  "families": [
+    "then_arm_do_while_exit_goto_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^\\n{}]*)\\)\\s*\\{[ \\t]*\\n(?P<dlead>[ \\t]*)do\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|goto)\\b)[\\s\\S])*?)^(?P=dlead)\\}\\s*while\\s*\\(\\s*(?P<a>@IDENT@)\\s*!=\\s*(?P<b>@IDENT@)\\s*\\)\\s*;[ \\t]*\\n(?P=lead)\\}\\s*else\\s*\\{(?P<els>[^{}]*)\\}[ \\t]*\\n(?=[ \\t]*[^\\s}])",
+      "replace": "{lead}if ({cond:strip}) {\n{dlead}for (;;) {\n{body}{dlead}    if ({a} == {b}) {\n{dlead}        goto loop_exit_join;\n{dlead}    }\n{dlead}}\n{lead}} else {{els}}\n{lead}loop_exit_join:\n"
+    }
+  ],
+  "children": {
+    "all": "then_arm_do_while_exit_goto_join"
+  }
+}
