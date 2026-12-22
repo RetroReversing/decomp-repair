@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "scaled_product_shift_constant",
+  "description": "A row offset the draft spells as a product and then a shift, `(i * 27) << 3`, with the shift folded into the constant: `i * (27 << 3)`. The same value. IDO multiplies by 216 in one go (`sll 3; subu; sll 2; subu; sll 3`, all in one temporary, `$t9`); the two-step spelling gives the product and the shift a temporary each and every later one moves. stride_product_two_shifts is the inverse, for a target whose last shift goes to another register; here a site is taken only when the target has a `subu` and its `sll` in the same register. Case: a 1614-instruction N64 results screen (ido-5.3 -O1 -mips1 -G 0): 12426 -> 11507 from the search's best, and 2790 -> 0 as the last edit.",
+  "families": [
+    "scaled_product_shift_constant",
+    "scaled_product_shift_constant_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    },
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<e>@IDENT@)\\s*\\*\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*<<\\s*(?P<n>\\d+)\\b",
+      "where": [
+        {
+          "asm_matches": "^subu (?P<r>\\$\\w+), (?P=r), \\$\\w+\\nsll (?P=r), (?P=r), {n}$"
+        }
+      ],
+      "replace": "{e} * ({k} << {n})"
+    }
+  ],
+  "children": {
+    "all": "scaled_product_shift_constant",
+    "each": {
+      "family": "scaled_product_shift_constant_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "guarded_do_step_copy_for",
-  "description": "m2c's counted loop behind its own first test, the counter stepped through a copy the bottom test reads, `i = 0; if ((s32) N > 0) { do { .. t = i + 1; i = t; } while (t < (s32) N); }` (or `while ((u = t) < N)`, and with a search's `do { .. } while (0)` round the body and the step), written as `for (i = 0; i < N; i++) { .. }`. IDO -O1 makes the same rotated loop, but m2c's copies have a frame home each and the later temporaries move. guarded_goto_count_for takes the goto forms. Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: 17338 alone, 14608 -> 13105 in the chain.",
+  "description": "m2c's counted loop behind its own first test, the counter stepped through a copy the bottom test reads, `i = 0; if ((s32) N > 0) { do { .. t = i + 1; i = t; } while (t < (s32) N); }` (or `while ((u = t) < N)`, and with a search's `do { .. } while (0)` round the body and the step), written as `for (i = 0; i < N; i++) { .. }`. IDO -O1 makes the same rotated loop, but m2c's copies have a frame home each and the later temporaries move. guarded_goto_count_for takes the goto forms. Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: 17338 alone, 14608 -> 13105 in the chain. The last two sites take a second variable stepped beside the counter, between its copy's two statements or after them (`t = i + 1; y += 25; i = t; } while (t < N);`), into the header after the counter's step: `for (i = 0; i < N; i++, y += 25)`. IDO -O1 takes the header's steps' temporaries counter first; the step left at the end of the body moves every later temporary (counted_for_cursor_step_to_header, 367 -> 0 there). Case: a 1614-instruction N64 results screen (ido-5.3 -O1 -mips1 -G 0) with four such loops: 6110 -> 4397 in the chain.",
   "families": [
     "guarded_do_step_copy_for"
   ],
@@ -31,6 +31,44 @@
       "drop_unused": [
         "t",
         "u"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?:\\(s32\\) )?(?P<n>[^;{}\\n]+) > 0\\) \\{[ \\t]*\\n[ \\t]*do \\{(?P<b>(?:(?!\\b(?:do|while|continue|break|goto)\\b)[\\s\\S])*?)[ \\t]*(?P<t>@IDENT@) = (?P=i) \\+ 1;\\s*(?P<y>@IDENT@) \\+= (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*(?P=i) = (?P=t);\\s*\\} while \\((?P=t) < (?:\\(s32\\) )?(?P=n)\\);\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "i",
+              "t",
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++, {y} += {k}) {{b}{lead}}",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?:\\(s32\\) )?(?P<n>[^;{}\\n]+) > 0\\) \\{[ \\t]*\\n[ \\t]*do \\{(?P<b>(?:(?!\\b(?:do|while|continue|break|goto)\\b)[\\s\\S])*?)[ \\t]*(?P<t>@IDENT@) = (?P=i) \\+ 1;\\s*(?P=i) = (?P=t);\\s*(?P<y>@IDENT@) \\+= (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*\\} while \\((?P=t) < (?:\\(s32\\) )?(?P=n)\\);\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "i",
+              "t",
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++, {y} += {k}) {{b}{lead}}",
+      "drop_unused": [
+        "t"
       ]
     }
   ],

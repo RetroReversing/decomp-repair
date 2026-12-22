@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "tested_word_field_temp_inline",
+  "description": "A word field m2c loads into a temporary, tests against zero and one and passes on, `t = p->n; if (t != 0) { if (t == 1) { f(t); } else { f(p->n); } }`, written as the field each time: `if (p->n != 0) { if (p->n == 1) { f(p->n); } ..`. IDO -O1 stores a declared temporary to its frame home, and the target only loads (`lw $t0, 0x38($t8); nop; beqz $t0; addiu $at, $zero, 1; bne $t0, $at`): ugen itself keeps the loaded register through the tests. The temporary is dead afterwards, or the `if` ends an arm whose other side reads its earlier value (a search that reused a parameter's or pointer's local). Case: a 1614-instruction N64 results screen's round count (ido-5.3 -O1 -mips1 -G 0), two places, 210 and 240 -> 0 as last edits, 3616 -> 3276 in the chain.",
+  "families": [
+    "tested_word_field_temp_inline",
+    "tested_word_field_temp_inline_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 91,
+  "gate": [
+    {
+      "asm_has": [
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<out>[ \\t]*)    (?P<t>@IDENT@) = M2C_FIELD\\((?P<b>@IDENT@), [us]\\w+ \\*{1,2}, (?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n(?P<w1>[ \\t]*)if \\((?P=t) != (?:NULL|0)\\) \\{[ \\t]*\\n(?P<w2>[ \\t]*)if \\((?P=t) == (?:\\([^()\\n]*\\) ?)?(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<c1>(?:(?!\\b(?P=t)\\b)[^;{}\\n])*)\\b(?P=t)\\b(?P<c2>(?:(?!\\b(?P=t)\\b)[^;{}\\n])*;)(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t) =(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), (?:0x)?{o}\\(\\$\\w+\\)\\n(?:nop\\n)?beqz (?P=r), [^\\n]*\\naddiu \\$at, \\$zero, (?:0x)?{k}\\nbne (?P=r), \\$at"
+        }
+      ],
+      "replace": "{w1}if (M2C_FIELD({b}, s32 *, {o}) != 0) {\n{w2}if (M2C_FIELD({b}, s32 *, {o}) == {k}) {\n{c1}M2C_FIELD({b}, s32 *, {o}){c2}",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<out>[ \\t]*)    (?P<t>@IDENT@) = M2C_FIELD\\((?P<b>@IDENT@), [us]\\w+ \\*{1,2}, (?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n(?P<w1>[ \\t]*)if \\((?P=t) != (?:NULL|0)\\) \\{[ \\t]*\\n(?P<w2>[ \\t]*)if \\((?P=t) == (?:\\([^()\\n]*\\) ?)?(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<c1>(?:(?!\\b(?P=t)\\b)[^;{}\\n])*)\\b(?P=t)\\b(?P<c2>(?:(?!\\b(?P=t)\\b)[^;{}\\n])*;)(?=(?:(?!\\b(?P=t)\\b|^(?P=out)\\})[\\s\\S])*^(?P=out)\\} else \\{)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), (?:0x)?{o}\\(\\$\\w+\\)\\n(?:nop\\n)?beqz (?P=r), [^\\n]*\\naddiu \\$at, \\$zero, (?:0x)?{k}\\nbne (?P=r), \\$at"
+        }
+      ],
+      "replace": "{w1}if (M2C_FIELD({b}, s32 *, {o}) != 0) {\n{w2}if (M2C_FIELD({b}, s32 *, {o}) == {k}) {\n{c1}M2C_FIELD({b}, s32 *, {o}){c2}"
+    }
+  ],
+  "children": {
+    "all": "tested_word_field_temp_inline",
+    "each": {
+      "family": "tested_word_field_temp_inline_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
