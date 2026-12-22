@@ -41,15 +41,26 @@ pub(crate) fn is_declaration(line: &str) -> bool {
 
 /// (index of first declaration line, index past the last) among the body's lines, plus the lines themselves.
 pub(crate) fn declaration_block(body: &str) -> Option<(Vec<String>, usize, usize)> {
-    let lines: Vec<String> = body.split_inclusive('\n').map(|s| s.to_string()).collect();
+    let mut lines: Vec<String> = body.split_inclusive('\n').map(|s| s.to_string()).collect();
     let open = lines.iter().position(|l| l.contains('{'))?;
     let mut a = open + 1;
     while a < lines.len() && lines[a].trim().is_empty() {
         a += 1;
     }
     let mut b = a;
-    while b < lines.len() && is_declaration(&lines[b]) {
-        b += 1;
+    while b < lines.len() {
+        if is_declaration(&lines[b]) {
+            b += 1;
+            continue;
+        }
+        // A blank line between two declarations (a search deleted a local there) doesn't end them. It joins the line
+        // above, so `lines` still concatenates to the body and offsets into it stay right.
+        let Some(next) = lines[b..].iter().position(|l| !l.trim().is_empty()).map(|p| b + p) else { break };
+        if b == a || next == b || !is_declaration(&lines[next]) {
+            break;
+        }
+        let blank: String = lines.drain(b..next).collect();
+        lines[b - 1].push_str(&blank);
     }
     if b == a {
         return None;
@@ -105,6 +116,15 @@ mod tests {
         let out = all(src);
         assert_eq!(out.len(), 2);
         assert!(out[1].contains("{\n    f32 rAx, rAz, rBx, rBz;\n    Car *carA;\n    u16 i;\n\n    i = 0;"));
+    }
+
+    #[test]
+    fn reads_past_a_blank_line_between_declarations() {
+        let body = "{\n    u8 *sp34;\n    u8 *sp24;\n      \n\n    u8 *sp2C;\n\n    sp34 = 0;\n}\n";
+        let (lines, a, b) = declaration_block(body).unwrap();
+        assert_eq!(b - a, 3);
+        assert_eq!(lines.concat(), body);
+        assert_eq!(lines[b], "\n");
     }
 
     #[test]

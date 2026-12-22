@@ -10,10 +10,17 @@
 //! stride, were exact; every integer spelling stayed at 5. `ido_record_element_index` does the same for a global byte
 //! pointer; this is the integer local (m2c types a call's returned table as `s32`).
 //!
+//! The same goes for a sum cast to a pointer, `(u8 *) (D + i)`, `(u8 *) ((D + a) + b)` or
+//! `(u8 *) (((s32) (*G)) + i)`: the leftmost term, an integer global (`extern s32 D;`) or a value cast to an integer,
+//! becomes a `u8 *` (a 365-instruction N64 function, IDO 5.3 `-O1`, 54 register rows from the operand order; declaring the
+//! globals `u8 *` instead did not help). One child casts every such sum, then one per name and one per site.
+//!
 //! The child computes the same value: `(u8 *) base + k` is `base + k` bytes, and the result is cast back to the
 //! destination's own integer type. One child casts every such sum in the function, and with several sums one child
 //! per sum follows.
 use super::csource::{blank, find};
+use super::label_if_goto_copy::close_of;
+use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "ido_int_base_byte_pointer";
@@ -162,6 +169,67 @@ fn int_names(clean: &str, start: usize, opening: usize, end: usize) -> Vec<(Stri
     out
 }
 
+/// The file's plain integer globals, `extern s32 D;`.
+fn int_globals(clean: &str) -> Vec<String> {
+    clean
+        .lines()
+        .filter_map(|line| {
+            let decl = line.trim().strip_prefix("extern ")?.strip_suffix(';')?.trim();
+            if decl.contains(['*', '[', '(', '=', ',']) {
+                return None;
+            }
+            let (kind, name) = decl.rsplit_once(char::is_whitespace)?;
+            let kind = kind.split_whitespace().collect::<Vec<_>>().join(" ");
+            (ident(name) && INT_TYPES.contains(&kind.as_str())).then(|| name.to_string())
+        })
+        .collect()
+}
+
+/// The offset of `part`, a slice of `whole`.
+fn offset(whole: &str, part: &str) -> usize {
+    part.as_ptr() as usize - whole.as_ptr() as usize
+}
+
+/// Casts `(T *) (a + b ...)` whose leftmost term is an integer global or an integer cast: (name, edit of that term to a `u8 *`).
+fn cast_sites(clean: &str, opening: usize, end: usize, names: &[String]) -> Vec<(String, Edit)> {
+    let text = cs(clean);
+    let cast = re(r"\(\s*(?:struct\s+|unsigned\s+|signed\s+)?[A-Za-z_]\w*\s*\*+\s*\)\s*\(");
+    let mut out = vec![];
+    let mut at = opening;
+    while let Some(m) = cast.search(&text[..end], at) {
+        let open = m[1].unwrap() - 1;
+        at = m[1].unwrap();
+        let Some(close) = close_of(&text, open) else { continue };
+        let mut term = &clean[open + 1..close];
+        let mut sum = false;
+        loop {
+            let parts = split_top(term, b'+');
+            if parts.len() < 2 {
+                break;
+            }
+            sum = true;
+            term = unwrap(parts[0]);
+        }
+        if !sum {
+            continue;
+        }
+        let from = offset(clean, term);
+        if ident(term) && names.iter().any(|n| n == term) {
+            out.push((term.to_string(), (from, from + term.len(), format!("(u8 *) {term}"))));
+            continue;
+        }
+        // `(s32) (*G)`: the integer cast becomes the pointer cast.
+        for kind in INT_TYPES {
+            let lead = format!("({kind})");
+            let Some(value) = term.strip_prefix(lead.as_str()).map(str::trim) else { continue };
+            if value.starts_with('(') && value.ends_with(')') || ident(value) {
+                out.push((unwrap(value).to_string(), (from, from + lead.len(), "(u8 *)".to_string())));
+            }
+        }
+    }
+    out
+}
+
 /// Assignments `x = base + scaled;` (either order) whose destination and base are integer-typed names.
 fn sites(clean: &str, opening: usize, end: usize, ints: &[(String, String)]) -> Vec<Edit> {
     let b = clean.as_bytes();
@@ -228,9 +296,6 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let end = span.1.min(clean.len());
     let Some(opening) = clean[span.0..end].find('{').map(|p| span.0 + p) else { return vec![] };
     let ints = int_names(&clean, span.0, opening, end);
-    if ints.is_empty() {
-        return vec![];
-    }
     let edits = sites(&clean, opening, end, &ints);
     let mut out: Vec<(Vec<char>, Vec<char>)> = vec![];
     let mut push = |child: Option<String>| {
@@ -241,14 +306,29 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
         }
     };
-    if edits.is_empty() {
-        return vec![];
+    if !edits.is_empty() {
+        push(apply(&text, &edits));
     }
-    push(apply(&text, &edits));
     if edits.len() > 1 {
         for e in &edits {
             push(apply(&text, std::slice::from_ref(e)));
         }
+    }
+    let casts = cast_sites(&clean, opening, end, &int_globals(&clean));
+    let all: Vec<Edit> = casts.iter().map(|(_, e)| e.clone()).collect();
+    if !all.is_empty() {
+        push(apply(&text, &all));
+    }
+    let mut seen: Vec<&str> = vec![];
+    for (name, _) in &casts {
+        if !seen.contains(&name.as_str()) {
+            seen.push(name);
+            let of_name: Vec<Edit> = casts.iter().filter(|(n, _)| n == name).map(|(_, e)| e.clone()).collect();
+            push(apply(&text, &of_name));
+        }
+    }
+    for e in &all {
+        push(apply(&text, std::slice::from_ref(e)));
     }
     out
 }
@@ -293,6 +373,19 @@ mod tests {
         assert!(kids(&BEST.replace("register s32 temp_s2;", "register u8 *temp_s2;")).is_empty());
         assert!(kids(&BEST.replace("((arg1 / 2) * 0x18)", "arg1")).is_empty());
         assert!(variants(&cs(BEST), &cs("h")).is_empty());
+    }
+
+    #[test]
+    fn casts_the_base_of_a_sum_cast_to_a_pointer() {
+        let src = "extern s32 D_A;\nextern s32 *D_G;\nvoid f(s32 i) {\n    u8 *p;\n    p = (u8 *) ((D_A + (i * 0x4B0)) + 3);\n    p = (u8 *) (((s32) (*D_G)) + (i * 8));\n    p = (u8 *) (D_A + i);\n}\n";
+        let out = kids(src);
+        let all = &out[0].1;
+        assert!(all.contains("p = (u8 *) (((u8 *) D_A + (i * 0x4B0)) + 3);"), "{all}");
+        assert!(all.contains("p = (u8 *) (((u8 *) (*D_G)) + (i * 8));"), "{all}");
+        assert!(all.contains("p = (u8 *) ((u8 *) D_A + i);"), "{all}");
+        // every site, one per name (D_A, *D_G), one per site (the `*D_G` one repeats its name's child)
+        assert_eq!(out.len(), 5);
+        assert!(kids(&src.replace("extern s32 D_A;", "extern s32 *D_A;")).iter().all(|(_, c)| !c.contains("(u8 *) D_A")));
     }
 
     #[test]

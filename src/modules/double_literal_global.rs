@@ -1,4 +1,11 @@
 //! double_literal_global.py: a double global the function only reads, written as the double literal its eight bytes hold.
+//!
+//! IDO `-mips1` loads an f64 as two `lwc1` through one `lui $at`, `%lo(S)` and `%lo(S + 0x4)` (the listing may name the
+//! second word, and the `lui`, `D_<S+4>`). With the pool's constants `extern f64`, ugen forgets the halfword it has just
+//! stored (a 127-instruction N64 cone builder: 250, the literal for one symbol with the fold below: 0). Each symbol has
+//! a child of its own; the combination leaves out one whose `lui` names `S + 4`, which a linker may refuse as two
+//! addresses. A temporary reused for another value, `t = (f32) (E); s = t;` with the literal in `E`, is also offered
+//! folded to `s = (f32) (E);` (`reused_float_temp_store_inline`), since the literal and the fold are each worse alone.
 //! Complete. `words` values are taken as `i128` (the callers pass non-negative ints; anything outside 0..2**64 has no literal).
 use super::csource::{blank, splitlines, strip};
 use super::float_literal_global::{py_repr, reads};
@@ -15,6 +22,42 @@ const SCAN: usize = 256; // symbols looked at per function
 
 fn esc(t: &[char]) -> String { escape(t).iter().collect() }
 fn txt(t: &[char]) -> String { t.iter().collect() }
+
+/// The temporary of `reused_float_temp_store_inline`'s rule, the same pattern.
+const REUSED_TEMP: &str = r#"(?<![\w.>])(?P<t>[A-Za-z_]\w*)\s*=(?!=)\s*(?P<e>\(\s*(?:f32|float)\s*\)(?:(?!\b(?P=t)\b)[^;{}\"'])+?)\s*;\s*(?P<s>(?!(?P=t)\b)[A-Za-z_]\w*)\s*=\s*(?P=t)\s*;(?=(?:(?!\b(?P=t)\b)[\s\S])*(?<![\w.>*&])(?P=t)\s*=(?!=))(?![\s\S]*\}[^{}]*\b(?P=t)\b)"#;
+
+/// `child` with every reused temporary whose value holds one of `literals` written straight into its destination.
+fn folded(child: &[char], literals: &[&[char]]) -> Option<Text> {
+    let clean = blank(child);
+    let pattern = re(REUSED_TEMP);
+    let edits: Vec<Edit> = finditer(&pattern, &clean, 0, clean.len())
+        .into_iter()
+        .filter_map(|m| {
+            let (start, end) = (m[0]?, m[1]?);
+            let value = slice(child, m[4]?, m[5]?);
+            if !literals.iter().any(|l| value.windows(l.len()).any(|w| w == *l)) {
+                return None;
+            }
+            let text = format!("{} = {};", txt(slice(child, m[6]?, m[7]?)), txt(value));
+            Some((start, end, cs(&text)))
+        })
+        .collect();
+    (!edits.is_empty()).then(|| edit(child, &edits))
+}
+
+/// The automatic name of the word four bytes into `symbol`.
+fn second_word(symbol: &[char]) -> Option<String> {
+    let name = txt(symbol);
+    let address = u32::from_str_radix(name.strip_prefix("D_").filter(|a| a.len() == 8)?, 16).ok()?;
+    Some(format!("D_{:08X}", address.checked_add(4)?))
+}
+
+/// Whether the target's `lui` for `symbol` names its second word instead.
+fn lui_names_second(symbol: &[char], asm: &[char]) -> bool {
+    let Some(second) = second_word(symbol) else { return false };
+    let hi = |name: &str| re(&format!(r"%hi\(\s*{name}\s*\)")).search(asm, 0).is_some();
+    hi(&second) && !hi(&esc(symbol))
+}
 
 /// `literal(value)`: the C literal whose f64 has exactly the bits `value`, or `None` when it is not a plausible literal.
 pub fn literal(value: i128) -> Option<String> {
@@ -58,11 +101,16 @@ fn double_loads(symbol: &[char], asm: &[char]) -> bool {
     let hi_at = re(r"lui\s+\$at\s*,\s*%hi\(");
     let ldc1 = re(&format!(r"ldc1\s+\$\w+\s*,\s*%lo\(\s*{s}\s*\)\s*\(\s*\$at\s*\)"));
     let hi_sym = re(&format!(r"lui\s+\$at\s*,\s*%hi\(\s*{s}\s*\)"));
-    // -mips1 has no ldc1: a double literal is two `lwc1` through $at, the second four bytes on
+    // -mips1's pair of float loads: the first word, and the second by offset or by its own name.
     let low = re(&format!(r"lwc1\s+\$\w+\s*,\s*%lo\(\s*{s}\s*\)\s*\(\s*\$at\s*\)"));
-    let high = re(&format!(r"lwc1\s+\$\w+\s*,\s*%lo\(\s*{s}\s*\+\s*(?:0x)?4\s*\)\s*\(\s*\$at\s*\)"));
+    let offset = format!(r"{s}\s*\+\s*(?:0x)?4");
+    let other = second_word(symbol).map_or(offset.clone(), |name| format!("(?:{offset}|{name})"));
+    let high = re(&format!(r"lwc1\s+\$\w+\s*,\s*%lo\(\s*{other}\s*\)\s*\(\s*\$at\s*\)"));
+    let paired = codes.iter().any(|c| high.match_at(c, 0).is_some());
     for (at, code) in codes.iter().enumerate() {
         if pattern.search(code, 0).is_none() { continue; }
+        if paired && low.match_at(code, 0).is_some() { loads += 1; continue; }
+        if paired && high.match_at(code, 0).is_some() { continue; }
         if hi_at.match_at(code, 0).is_some() { continue; }
         if ldc1.match_at(code, 0).is_some() { loads += 1; continue; }
         if low.match_at(code, 0).is_some() && at + 1 < codes.len() && high.match_at(&codes[at + 1], 0).is_some() { loads += 1; continue; }
@@ -80,7 +128,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     let mut outside = blank(slice(source, 0, part.opening));
     outside.push(' ');
     outside.extend(blank(slice_from(source, part.end)));
-    let mut edits: Vec<Vec<Edit>> = vec![];
+    let mut edits: Vec<(Vec<Edit>, Text, bool)> = vec![];
     let mut sorted: Vec<&(Text, i128)> = words.iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(&b.0));
     sorted.truncate(SCAN);
@@ -93,15 +141,18 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
         let declarations = re_m(&format!(r"^[ \t]*(?:(?:extern|static|const)[ \t]+)*{IDENT}[ \t]+{}[ \t]*;", esc(symbol))).find_all(&outside).len();
         if uses > declarations { continue; }
         let text = cs(&text);
-        edits.push(spans.iter().map(|&(s, e)| (s, e, text.clone())).collect());
+        let apart = lui_names_second(symbol, asm);
+        edits.push((spans.iter().map(|&(s, e)| (s, e, text.clone())).collect::<Vec<Edit>>(), text, apart));
     }
-    let mut all: Vec<Text> = edits.iter().take(LIMIT).map(|one| edit(source, one)).collect();
-    if edits.len() > 1 {
-        let flat: Vec<Edit> = edits.iter().flatten().cloned().collect();
-        all.push(edit(source, &flat));
+    let mut all: Vec<(Text, Vec<&[char]>)> = edits.iter().take(LIMIT).map(|(one, text, _)| (edit(source, one), vec![text.as_slice()])).collect();
+    let together: Vec<_> = edits.iter().filter(|(_, _, apart)| !apart).collect();
+    if together.len() > 1 {
+        let flat: Vec<Edit> = together.iter().flat_map(|(one, _, _)| one.iter().cloned()).collect();
+        all.push((edit(source, &flat), together.iter().map(|(_, text, _)| text.as_slice()).collect()));
     }
+    let folds: Vec<Text> = all.iter().filter_map(|(child, literals)| folded(child, literals)).collect();
     let mut out: Vec<(String, Text)> = vec![];
-    for t in all {
+    for t in all.into_iter().map(|(child, _)| child).chain(folds) {
         let item = (FAMILY.to_string(), t);
         if !out.contains(&item) { out.push(item); }
     }
@@ -125,14 +176,27 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 }
 
 #[cfg(test)]
-mod lwc1_tests {
+mod tests {
     use super::*;
 
+    const SOURCE: &str = "extern f64 D_800DDFA8;\nextern f64 D_800DDFB8;\nvoid f(f32 a) {\n    f32 temp; f32 s; f32 r;\n    temp = (f32) ((f64) a * D_800DDFA8); s = temp;\n    r = (f32) (D_800DDFB8 / (f64) s);\n    temp = g(r);\n    h(temp);\n}\n";
+    const ASM: &str = "lui $at, %hi(D_800DDFA8)\nlwc1 $ft2f, %lo(D_800DDFA8)($at)\nlwc1 $ft2, %lo(D_800DDFA8 + 0x4)($at)\nlui $at, %hi(D_800DDFBC)\nlwc1 $ft2, %lo(D_800DDFBC)($at)\nnop\nlwc1 $ft2f, %lo(D_800DDFB8)($at)\n";
+
     #[test]
-    fn two_lwc1_through_at_are_one_double() {
-        let asm = "lui $at, %hi(D_80092328)\nlwc1 $f19, %lo(D_80092328)($at)\nlwc1 $f18, %lo(D_80092328 + 0x4)($at)\n";
-        assert!(double_loads(&cs("D_80092328"), &cs(asm)));
-        let single = "lui $at, %hi(D_80092328)\nlwc1 $f19, %lo(D_80092328)($at)\n";
-        assert!(!double_loads(&cs("D_80092328"), &cs(single)));
+    fn takes_the_lwc1_pair_and_folds_the_reused_temporary() {
+        let words = vec![(cs("D_800DDFA8"), 0x401921FB53C8D4F1i128), (cs("D_800DDFB8"), 0x401921FB53C8D4F1i128)];
+        let out: Vec<String> = variants(&cs(SOURCE), &cs("f"), &cs(""), &cs(ASM), &words).iter().map(|(_, c)| txt(c)).collect();
+        // one per symbol, and the first one folded; B8's lui names its second word, so there is no combination
+        assert_eq!(out.len(), 3, "{out:?}");
+        assert!(out[0].contains("temp = (f32) ((f64) a * 6.2831853); s = temp;"), "{}", out[0]);
+        assert!(out[1].contains("r = (f32) (6.2831853 / (f64) s);"), "{}", out[1]);
+        assert!(out[2].contains("s = (f32) ((f64) a * 6.2831853);"), "{}", out[2]);
+    }
+
+    #[test]
+    fn a_single_word_load_is_no_double() {
+        let words = vec![(cs("D_800DDFA8"), 0x401921FB53C8D4F1i128)];
+        let one = ASM.replace("lwc1 $ft2, %lo(D_800DDFA8 + 0x4)($at)\n", "");
+        assert!(variants(&cs(SOURCE), &cs("f"), &cs(""), &cs(&one), &words).is_empty());
     }
 }
