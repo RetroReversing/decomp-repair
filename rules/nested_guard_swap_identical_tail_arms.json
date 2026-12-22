@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "nested_guard_swap_identical_tail_arms",
+  "description": "Two calls under `if (p != 0)` and a third under a nested `if (q != 0)`, where the target tests q first ($a1) and keeps p alive in a saved register without ever testing it: the guards swapped, the first two calls in a one-shot scope (their constants then outrank the later one for saved float registers) and the third call written in both arms of `if (p != 0)`, which the final jump pass merges. Case: an N64 HUD marker drawer (KMC GCC 2.7.2 -O2 -g), 402 -> 55 with the arms alone, 0 with the scope.",
+  "families": [
+    "nested_guard_swap_identical_tail_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<p>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<one>[ \\t]*@IDENT@\\([^;{}]*\\);[ \\t]*\\n)(?P<two>[ \\t]*@IDENT@\\([^;{}]*\\);[ \\t]*\\n)[ \\t]*if\\s*\\(\\s*(?P<q>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<ind>[ \\t]*)(?P<last>@IDENT@\\([^;{}]*\\);)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        },
+        {
+          "asm_matches": "beqz\\s+\\$a1\\b"
+        }
+      ],
+      "replace": "{lead}if ({q} != 0) {\n{lead}    do {\n{one}{two}{lead}    } while (0);\n{lead}    if ({p} != 0) {\n{ind}{last}\n{lead}    } else {\n{ind}{last}\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_guard_swap_identical_tail_arms"
+  }
+}
