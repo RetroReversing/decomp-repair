@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "address_product_staged_local",
+  "description": "A constant product added to a byte-pointer address inside an expression, `*(s16 *) ((u8 *) (q + i) + t->cur * 80)`, with the product assigned to a local in place: `(row = t->cur * 80)`. In an address GCC 2.7.2 expands a product by a constant as a `(mult reg const)` term (expr.c, EXPAND_SUM), and the address sum comes out with the product's register first (`addu $v0, $v0, $a3`, the RTL `(plus row ptr)`); held in a local the product is a plain register and the pointer stays the first operand, as in the target (`addu $v0, $a3, $v0`, the loop-hoisted pointer in `$a3`). No spelling of the address moves it (nine tried, all the same instructions). Case: an N64 racing game's track-slot walk (94 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), the last row of a `while (*out >= D[i].f0) { ...; *out = *out - D[i].f0 + *(s16 *) ((u8 *) (q + i) + t->cur * 80); }` loop (5 -> 0). The local is declared in a block around the statement, so nothing else in the function changes.",
+  "families": [
+    "address_product_staged_local",
+    "address_product_staged_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>[^;{}\\n]*\\(\\s*(?:u8|s8|char|unsigned char)\\s*\\*\\s*\\)\\s*(?:\\([^;{}()]*\\)|@IDENT@)\\s*\\+\\s*)(?P<prod>[A-Za-z_][\\w.>\\[\\]-]*?\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|[1-9][0-9]*))(?P<post>\\s*\\)[^;{}\\n]*;)[ \\t]*$",
+      "replace": "{lead}{ s32 staged_product; {pre}(staged_product = {prod}){post} }"
+    }
+  ],
+  "children": {
+    "all": "address_product_staged_local",
+    "each": {
+      "family": "address_product_staged_local_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
