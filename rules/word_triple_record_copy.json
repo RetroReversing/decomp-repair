@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "word_triple_record_copy",
+  "description": "m2c's three-word copy into a frame array through two pointer locals (`a = src[0]; b = src[1]; c = src[2]; p[0] = a; p[1] = b; p[2] = c;`) followed by a call whose arguments are the copy's leftover registers (`f(c, src)`), written as the record copy the game made, `*(Words3 *) p = *(Words3 *) src; f();`, with the callee's prototype `f()`. The target loads the three words off one base register (`lw 0x0/0x4/0x8($a1)`), stores two and fills the `jal`'s slot with the third: GCC's block move keeps the base in `$a1` and the last word in `$a0`, which m2c reads as the call's arguments. Written as separate word reads, cse folds the base into each load (`lui; lw %lo(SYM+4)`). Each alone is worse: the copy with the arguments kept 160, the arguments dropped alone 755; together 515 -> 0. Case: cal-speed/func_80070A08, a 71-instruction N64 scene setup (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "word_triple_record_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<s>@IDENT@)\\s*\\[\\s*0\\s*\\]\\s*;\\s*(?P<b>@IDENT@)\\s*=\\s*(?P=s)\\s*\\[\\s*1\\s*\\]\\s*;\\s*(?P<c>@IDENT@)\\s*=\\s*(?P=s)\\s*\\[\\s*2\\s*\\]\\s*;\\s*(?P<d>@IDENT@)\\s*\\[\\s*0\\s*\\]\\s*=\\s*(?P=a)\\s*;\\s*(?P=d)\\s*\\[\\s*1\\s*\\]\\s*=\\s*(?P=b)\\s*;\\s*(?P=d)\\s*\\[\\s*2\\s*\\]\\s*=\\s*(?P=c)\\s*;\\s*(?P<f>(?!if\\b|while\\b|for\\b|switch\\b|return\\b)@IDENT@)\\s*\\((?=[^;{}]*[^\\s(][^;{}]*\\)\\s*;)[^;{}]*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x0\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x4\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x8\\((?P=r)\\)\\nsw (?P=x), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?P=y), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\njal {f}\\nsw (?P=z), 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}*(Words3 *) {d} = *(Words3 *) {s};\n{lead}{f}();"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+\\**[ \\t]*)(?P<f>@IDENT@)\\s*\\((?!\\s*(?:void\\s*)?\\))[^;{}()]*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x0\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x4\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x8\\((?P=r)\\)\\nsw (?P=x), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?P=y), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\njal {f}\\nsw (?P=z), 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{head}{f}();"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bWords3\\b",
+    "text": "typedef struct { s32 w[3]; } Words3;\n"
+  },
+  "children": {
+    "all": "word_triple_record_copy"
+  }
+}
