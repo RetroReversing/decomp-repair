@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "float_zero_in_call_local_ratio_lerp",
+  "description": "A blend of two bounds by a ratio, `f32 S, T, V; T = G; A - T; .. if (x == 0.0f) ..; T = N / (D - T); if (S < 0.0f) { S = 0.0f; } V = f(..); .. R = (1.0f - T) * S; R += T * V;`, written as the source had it: the local the call's result goes to already holds the 0.0f that the earlier test and the clamp compare with (`x == (V = 0.0f)`, `S < V`, `S = V`), the ratio has a local of its own instead of reusing T, and the blend is one sum, ratio term first, in a one-shot `do { } while (0)`. The target keeps 0.0f in V's register, so the value T first held goes to another one. Each part alone leaves the score where it was or worse; all together. An N64 frame-time clamp (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 123 instructions): 185 -> 0.",
+  "families": [
+    "float_zero_in_call_local_ratio_lerp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1",
+        "jal",
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "==\\s*0\\.0f(?=\\s*\\)[\\s\\S]*?\\}\\s*(?P<v>@IDENT@)\\s*=\\s*@IDENT@\\()(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*?(?:(?P<s>@IDENT@)\\s*<\\s*0\\.0f|0\\.0f\\s*>\\s*(?P<s2>@IDENT@))\\s*\\))",
+      "replace": "== ({v} = 0.0f)"
+    },
+    {
+      "match": "if\\s*\\(\\s*(?:(?P<s>@IDENT@)\\s*<\\s*0\\.0f|0\\.0f\\s*>\\s*(?P<s2>@IDENT@))\\s*\\)(?P<o>\\s*\\{\\s*)(?P<d>(?P=s)|(?P=s2))\\s*=\\s*0\\.0f;(?=\\s*\\}\\s*(?P<v>@IDENT@)\\s*=\\s*@IDENT@\\()",
+      "replace": "if ({s}{s2} < {v}){o}{d} = {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)f32 (?P<t>@IDENT@);(?=[\\s\\S]*?\\b(?P=t)\\s*=\\s*@IDENT@\\s*/\\s*\\(\\s*@IDENT@\\s*-\\s*(?P=t)\\s*\\)\\s*;)",
+      "replace": "{lead}f32 {t};\n{lead}f32 {t}_ratio;"
+    },
+    {
+      "match": "\\b(?P<t>@IDENT@)\\s*=\\s*(?P<n>@IDENT@)\\s*/\\s*\\(\\s*(?P<d>@IDENT@)\\s*-\\s*(?P=t)\\s*\\)\\s*;",
+      "replace": "{t}_ratio = {n} / ({d} - {t});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<r>@IDENT@)\\s*=\\s*\\(*\\s*\\(1\\.0f\\s*-\\s*(?P<t>@IDENT@)\\)\\s*\\*\\s*(?P<s>@IDENT@)\\s*\\)*\\s*(?:;\\s*(?P=r)\\s*\\+=\\s*|\\+\\s*)\\(*\\s*(?P=t)\\s*\\*\\s*(?P<v>@IDENT@)\\s*\\)*\\s*;(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{lead}do {\n{lead}    {r} = ({t}_ratio * {v}) + ((1.0f - {t}_ratio) * {s});\n{lead}} while (0);"
+    }
+  ],
+  "children": {
+    "all": "float_zero_in_call_local_ratio_lerp",
+    "require_all_sites": true
+  }
+}
