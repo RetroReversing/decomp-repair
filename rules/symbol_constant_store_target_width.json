@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "symbol_constant_store_target_width",
+  "description": "A literal stored as a word through m2c's byte offset off a symbol, `*(s32 *)((u8 *)D + off) = -1;`, where the target stores that symbol with `sh` (or `sb`): the store is the halfword (byte) the target has, `*(s16 *)((u8 *)D + off) = -1;`. narrow_store_width covers values m2c narrowed and integer_address_store m2c's integer addresses; neither takes a literal through a symbol's byte offset. Measured with KMC GCC 2.7.2 (-G0 -mips3 -O2): 637 -> 442 on a record-table release loop (an m2c goto loop over two neighbouring symbols, D and D + 4); the loop's record rewrite took it to 0.",
+  "families": [
+    "symbol_constant_store_target_width",
+    "symbol_constant_store_target_width_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*[ \\t]*\\([ \\t]*(?:s32|u32|int)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\((?P<addr>[ \\t]*\\([ \\t]*(?:u8|s8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<sym>@IDENT@)[ \\t]*\\+[^;=\\n]*)\\)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, %lo\\({sym}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}*(s16 *)({addr}) = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*[ \\t]*\\([ \\t]*(?:s32|u32|int)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\((?P<addr>[ \\t]*\\([ \\t]*(?:u8|s8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<sym>@IDENT@)[ \\t]*\\+[^;=\\n]*)\\)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^sb \\$\\w+, %lo\\({sym}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}*(s8 *)({addr}) = {k};"
+    }
+  ],
+  "children": {
+    "all": "symbol_constant_store_target_width",
+    "each": {
+      "family": "symbol_constant_store_target_width_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
