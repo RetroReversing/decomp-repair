@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "float_global_compare_read_second_set",
+  "description": "A float global compared with a local limit whose constant sets come just before (`lim = K; if (c) { lim = K2; } if (lim < G) ...`), where the target loads G before the constant (`lwc1 G; lui; ori; mtc1` ahead of the branch): read G into a fresh local first, and give that local a second set at an earlier float-literal compare (`f() > (t = 4.0f)`). GCC 2.7.2's first scheduler (sched.c adjust_priority/birthing_insn_p) launches a load into a pseudo set exactly once as soon as it is ready, which puts it last before the branch; a second set that survives cse, flow and combine takes the boost away and the load keeps its written place. 535 -> 0 on a 376-instruction N64 game-state switch (KMC GCC 2.7.2 -O2).",
+  "families": [
+    "float_global_compare_read_second_set"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    },
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<ind>[ \\t]+)(?=(?:f32|f64|s32|u32|s16|u16|s8|u8|int|float|char|short|unsigned|signed)\\b[^\\n;(]*;[ \\t]*\\n)(?P<a>[\\s\\S]*?)(?P<call>@IDENT@\\([^()]*\\))\\s*>\\s*(?P<k2>[0-9]+\\.[0-9]*(?:[eE]-?[0-9]+)?f)(?=\\s*\\))(?P<b>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P<lim>@IDENT@)\\s*=\\s*(?P<k>[0-9]+\\.[0-9]*(?:[eE]-?[0-9]+)?f)\\s*;[ \\t]*\\n(?P<mid>[^\\n]*\\n(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??)(?P<lead2>[ \\t]*)if\\s*\\(\\s*(?P=lim)\\s*<\\s*(?P<g>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$\\w+, %lo\\({g}\\)\\(\\$at\\)\\nlui \\$at, "
+        }
+      ],
+      "replace": "{open}{ind}f32 gread_val;\n{ind}{a}{call} > (gread_val = {k2}){b}{lead}gread_val = {g};\n{lead}{lim} = {k};\n{mid}{lead2}if ({lim} < gread_val)"
+    }
+  ],
+  "children": {
+    "all": "float_global_compare_read_second_set"
+  }
+}
