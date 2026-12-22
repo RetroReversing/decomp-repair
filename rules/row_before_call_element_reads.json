@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "row_before_call_element_reads",
+  "description": "A table row's address worked out just after a call and then stepped to an element, `f(..); row = (u8 *)(i * S) + (u32)T; row = row + j * E;`, then read field by field through raw offsets on consecutive lines, `*(f32 *)(row + O1)`, `*(f32 *)(row + O2)`, ..., with `row` named nowhere after: the row's address is set before the call (the target computes `i * S + T` into a saved register before the `jal`, the `addu` of the table in its delay slot) and each read is a member of the element, `((struct { char pad[O1]; f32 e[1][E / sizeof(f32)]; } *)row)->e[j][(O - O1) / sizeof(f32)]`. GCC 2.7.2 adds an array member's scaled index to the record pointer (`addu $s0, $s0, $v0`, the field offsets in the loads); the byte sums `row + j * E` and the stepped `row` both add it the other way round or into another register. Each half alone is no better (the move alone 510 -> 480 with the counters merged; typed reads alone with the row after the call 655), so both are one child. Case: an N64 racer waypoint update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 154 instructions, a vector from the racer's record row to a node, its squared length and a normalize): 655 -> 30, then 0 with loop_counter_chain.",
+  "families": [
+    "row_before_call_element_reads"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\s*\\([^;{}]*\\)\\s*;)[ \\t]*\\n[ \\t]*(?P<row>@IDENT@)\\s*=\\s*(?P<rowexpr>(?:\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*)?\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\+\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=row)\\s*=\\s*(?P=row)\\s*\\+\\s*(?P<j>@IDENT@)\\s*\\*\\s*(?P<e>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P<a1>(?:(?!\\b(?P=row)\\b)[^\\n])*?)\\*\\s*\\(\\s*(?P<t>@IDENT@)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=row)\\s*\\+\\s*(?P<o1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)(?P<b1>(?:(?!\\b(?P=row)\\b)[^\\n])*)\n(?P<a2>(?:(?!\\b(?P=row)\\b)[^\\n])*?)\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=row)\\s*\\+\\s*(?P<o2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)(?P<b2>(?:(?!\\b(?P=row)\\b)[^\\n])*)\n(?P<a3>(?:(?!\\b(?P=row)\\b)[^\\n])*?)\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=row)\\s*\\+\\s*(?P<o3>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)(?P<b3>(?:(?!\\b(?P=row)\\b)[^\\n])*)(?![\\s\\S]*\\b(?P=row)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{row} = {rowexpr:strip};\n{lead}{call}\n{a1}((struct { char pad[{o1}]; {t} e[1][{e} / sizeof({t})]; } *){row})->e[{j}][0]{b1}\n{a2}((struct { char pad[{o1}]; {t} e[1][{e} / sizeof({t})]; } *){row})->e[{j}][({o2} - {o1}) / sizeof({t})]{b2}\n{a3}((struct { char pad[{o1}]; {t} e[1][{e} / sizeof({t})]; } *){row})->e[{j}][({o3} - {o1}) / sizeof({t})]{b3}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\s*\\([^;{}]*\\)\\s*;)[ \\t]*\\n[ \\t]*(?P<row>@IDENT@)\\s*=\\s*(?P<rowexpr>(?:\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*)?\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\+\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=row)\\s*=\\s*(?P=row)\\s*\\+\\s*(?P<j>@IDENT@)\\s*\\*\\s*(?P<e>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P<a1>(?:(?!\\b(?P=row)\\b)[^\\n])*?)\\*\\s*\\(\\s*(?P<t>@IDENT@)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=row)\\s*\\+\\s*(?P<o1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)(?P<b1>(?:(?!\\b(?P=row)\\b)[^\\n])*)\n(?P<a2>(?:(?!\\b(?P=row)\\b)[^\\n])*?)\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=row)\\s*\\+\\s*(?P<o2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)(?P<b2>(?:(?!\\b(?P=row)\\b)[^\\n])*)(?![\\s\\S]*\\b(?P=row)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{row} = {rowexpr:strip};\n{lead}{call}\n{a1}((struct { char pad[{o1}]; {t} e[1][{e} / sizeof({t})]; } *){row})->e[{j}][0]{b1}\n{a2}((struct { char pad[{o1}]; {t} e[1][{e} / sizeof({t})]; } *){row})->e[{j}][({o2} - {o1}) / sizeof({t})]{b2}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\s*\\([^;{}]*\\)\\s*;)[ \\t]*\\n[ \\t]*(?P<row>@IDENT@)\\s*=\\s*(?P<rowexpr>(?:\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*)?\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\+\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=row)\\s*=\\s*(?P=row)\\s*\\+\\s*(?P<j>@IDENT@)\\s*\\*\\s*(?P<e>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P<a1>(?:(?!\\b(?P=row)\\b)[^\\n])*?)\\*\\s*\\(\\s*(?P<t>@IDENT@)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=row)\\s*\\+\\s*(?P<o1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)(?P<b1>(?:(?!\\b(?P=row)\\b)[^\\n])*)(?![\\s\\S]*\\b(?P=row)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{row} = {rowexpr:strip};\n{lead}{call}\n{a1}((struct { char pad[{o1}]; {t} e[1][{e} / sizeof({t})]; } *){row})->e[{j}][0]{b1}"
+    }
+  ],
+  "children": {
+    "all": "row_before_call_element_reads"
+  }
+}
