@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "sum_local_before_inner_if",
+  "description": "A sum of two integer locals read in the statement after an `if` block that opens its own block (`{ if (mode != 5) { ... } f(T[(s16)(flags + count)]); }`), where the target computes it in the `if`'s branch delay slot (`beq $a3, $v0, L; addu $a1, $a1, $v1`) and ours after the block: the sum is a local set before the `if`, `s32 flags_count = flags + count;`. Written after the block the `addu` sits there; set before the branch it is ready for the slot and takes an operand's dying register. KMC GCC 2.7.2 -O2, a 93-instruction N64 sound-record updater: 480 -> 105, then 0 with bit_flag_local_s8.",
+  "families": [
+    "sum_local_before_inner_if",
+    "sum_local_before_inner_if_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<l>[ \\t]*)(?P<ifs>if[ \\t]*\\([^\\n{}]*\\)[ \\t]*\\{[ \\t]*\\n[^{}]*?\\n(?P=l)\\}[ \\t]*\\n)(?P<pre>(?P=l)[^\\n;{}]*?)\\((?P<a>@IDENT@)[ \\t]*\\+[ \\t]*(?P<b>@IDENT@)\\)(?P<post>[^\\n{}]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:beq|bne|beqz|bnez|beql|bnel) [^\\n]*\\naddu \\$\\w+, \\$\\w+, \\$\\w+$"
+        }
+      ],
+      "replace": "{open}{l}s32 {a}_{b} = {a} + {b};\n{l}{ifs}{pre}({a}_{b}){post}"
+    }
+  ],
+  "children": {
+    "all": "sum_local_before_inner_if",
+    "each": {
+      "family": "sum_local_before_inner_if_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
