@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "counter_start_cursor_copy_index",
+  "description": "m2c's form of a copy loop the game wrote over its counter, `i = K; ... d = (T *)((u8 *)p + OFF); s = S; do { *d = *s REST; s++; d++; i++; } while (i < N);` (one loop, or two sharing the one `i = K;`, as in the two arms of a flag test), written with the counter set right before each loop and the cursors as its index: `i = K; do { ((T *)((u8 *)p + OFF))[i - K] = S[i - K] REST; i++; } while (i < N);`. GCC 2.7.2's loop pass makes both cursors itself from the index form, and a counter set once above a branch is one pseudo across both arms where the target has one per loop (the target's counter in `$v1`, the cursors in `$a1`/`$a0`). Each half alone is no better or worse (the index form with the shared start 140, the start sunk with the cursors kept 465; together 0 on a 55-instruction KMC GCC 2.7.2 N64 per-racer palette copy). The index keeps the cursor's own base and offset, so the child is the same program for any K, OFF and element type. Offered only when the counter is not named between its start and the loops or after them, and the cursors are not read after the last loop.",
+  "families": [
+    "counter_start_cursor_copy_index",
+    "counter_start_cursor_copy_index_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=i)\\b)[\\s\\S])*?)^(?P<l1>[ \\t]*)(?P<d1>@IDENT@)\\s*=\\s*\\(\\s*(?P<t1>@IDENT@)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*(?P<p1>@IDENT@)\\s*\\+\\s*(?P<off1>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;\\s*(?P<s1>@IDENT@)\\s*=\\s*(?P<arr1>@IDENT@)\\s*;\\s*do\\s*\\{\\s*\\*(?P=d1)\\s*=\\s*\\*(?P=s1)(?P<rest1>(?:(?!\\b(?:(?P=d1)|(?P=s1)|(?P=i))\\b)[^;{}\\n])*?)\\s*;\\s*(?:(?P=s1)\\+\\+\\s*;\\s*(?P=d1)\\+\\+|(?P=d1)\\+\\+\\s*;\\s*(?P=s1)\\+\\+)\\s*;\\s*(?P=i)\\+\\+\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<n1>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;(?P<mid2>(?:(?!\\b(?:(?P=i)|(?P=d1)|(?P=s1))\\b)[\\s\\S])*?)\n^(?P<l2>[ \\t]*)(?P<d2>@IDENT@)\\s*=\\s*\\(\\s*(?P<t2>@IDENT@)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*(?P<p2>@IDENT@)\\s*\\+\\s*(?P<off2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;\\s*(?P<s2>@IDENT@)\\s*=\\s*(?P<arr2>@IDENT@)\\s*;\\s*do\\s*\\{\\s*\\*(?P=d2)\\s*=\\s*\\*(?P=s2)(?P<rest2>(?:(?!\\b(?:(?P=d2)|(?P=s2)|(?P=i))\\b)[^;{}\\n])*?)\\s*;\\s*(?:(?P=s2)\\+\\+\\s*;\\s*(?P=d2)\\+\\+|(?P=d2)\\+\\+\\s*;\\s*(?P=s2)\\+\\+)\\s*;\\s*(?P=i)\\+\\+\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<n2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;(?![\\s\\S]*\\b(?:(?P=i)|(?P=d1)|(?P=s1)|(?P=d2)|(?P=s2))\\b)",
+      "replace": "{mid}{l1}{i} = {k};\n{l1}do {\n{l1}    (({t1} *)((u8 *){p1} + {off1}))[{i} - {k}] = {arr1}[{i} - {k}]{rest1};\n{l1}    {i}++;\n{l1}} while ({i} < {n1});{mid2}\n{l2}{i} = {k};\n{l2}do {\n{l2}    (({t2} *)((u8 *){p2} + {off2}))[{i} - {k}] = {arr2}[{i} - {k}]{rest2};\n{l2}    {i}++;\n{l2}} while ({i} < {n2});"
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=i)\\b)[\\s\\S])*?)^(?P<l1>[ \\t]*)(?P<d1>@IDENT@)\\s*=\\s*\\(\\s*(?P<t1>@IDENT@)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*(?P<p1>@IDENT@)\\s*\\+\\s*(?P<off1>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;\\s*(?P<s1>@IDENT@)\\s*=\\s*(?P<arr1>@IDENT@)\\s*;\\s*do\\s*\\{\\s*\\*(?P=d1)\\s*=\\s*\\*(?P=s1)(?P<rest1>(?:(?!\\b(?:(?P=d1)|(?P=s1)|(?P=i))\\b)[^;{}\\n])*?)\\s*;\\s*(?:(?P=s1)\\+\\+\\s*;\\s*(?P=d1)\\+\\+|(?P=d1)\\+\\+\\s*;\\s*(?P=s1)\\+\\+)\\s*;\\s*(?P=i)\\+\\+\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<n1>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;(?![\\s\\S]*\\b(?:(?P=i)|(?P=d1)|(?P=s1))\\b)",
+      "replace": "{mid}{l1}{i} = {k};\n{l1}do {\n{l1}    (({t1} *)((u8 *){p1} + {off1}))[{i} - {k}] = {arr1}[{i} - {k}]{rest1};\n{l1}    {i}++;\n{l1}} while ({i} < {n1});"
+    }
+  ],
+  "children": {
+    "all": "counter_start_cursor_copy_index",
+    "each": {
+      "family": "counter_start_cursor_copy_index_one",
+      "when_sites_over": 1,
+      "max": 3
+    }
+  }
+}
