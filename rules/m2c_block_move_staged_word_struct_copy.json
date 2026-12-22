@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_block_move_staged_word_struct_copy",
+  "description": "m2c's reading of GCC's block move (movstrsi) of a record into a local, in the shape m2c_block_move_struct_copy does not take (that rule has its eight sites): the fourth word loaded first into a temporary (`t = M2C_FIELD(src, s32 *, 0xC);` ... `M2C_FIELD(dst, s32 *, 0xC) = t;`, the order the scheduler gave the loads) or not, and the destination cursor set away from the loop (`dst = &buf;` before an `if` whose arm holds `src = &G; do { ... } while (src != (&G + END));`), with no tail words. The local is retyped as a record of END bytes (`M2C_UNK sp10;` becomes `struct sp10_block { s32 w[END / 4]; } sp10;`, so the frame takes its size), the cursor's assignment is dropped and the loop is written as the assignment `sp10 = *(struct sp10_block *) (&G);`. The temporary stays declared: m2c also passed it as a stray call argument, which call_arity_from_registers removes. GCC 2.7.2 (KMC, N64, -G0 -mips3 -mgp32 -mfp32 -O2): a 190-instruction menu state setter copying a 0xA0-byte global record into its frame, m2c's draft 5274, this rule's child 3190; the library's families then take it to 950 (split_range_case_switch, neighbour_store_spelling, nested_guard, statement_tree_switch, call_arity_from_registers), addressed_global_read_volatile_cast to 660 and inserted_volatile_read_lhu's entry and call sites to 0. The assembly guard asks for the `addiu END` and the stepped `bne` of the loop.",
+  "families": [
+    "m2c_block_move_staged_word_struct_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "bne"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<dlead>[ \\t]*)(?:@INTEGER@|M2C_UNK\\w*)[ \\t]+(?P<buf>@IDENT@)(?:\\[[^\\]\\n]+\\])?[ \\t]*;(?P<mid>[\\s\\S]*?)^[ \\t]*(?P<dst>@IDENT@)\\s*=\\s*&?\\s*(?P=buf)\\s*;[ \\t]*\\n(?P<mid2>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P<src>(?!(?P=dst)\\b)@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*do\\s*\\{\\s*(?:(?P<tmp>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\)\\s*;\\s*)?M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\)\\s*=\\s*(?:(?P=tmp)|(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\))\\s*;\\s*(?:(?P=src)\\s*\\+=\\s*0x10\\s*;\\s*(?P=dst)\\s*\\+=\\s*0x10|(?P=dst)\\s*\\+=\\s*0x10\\s*;\\s*(?P=src)\\s*\\+=\\s*0x10)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*\\(?\\s*(?P<base>[^;{}]+?)\\s*\\+\\s*(?P<end>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)?\\s*\\)\\s*;[ \\t]*\\n(?!\\s*M2C_FIELD\\(\\s*(?P=dst)\\s*,)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "replace": "{dlead}struct {buf}_block { s32 w[({end}) / 4]; } {buf};{mid}{mid2}{lead}{buf} = *(struct {buf}_block *) ({from:strip});\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_block_move_staged_word_struct_copy"
+  }
+}

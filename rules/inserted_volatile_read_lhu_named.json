@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "inserted_volatile_read_lhu_named",
+  "description": "A discarded volatile halfword read of a global (`addiu r, r, %lo(G)` then `lhu r, 0x0(r)` into the same register, the value never read) that the C lacks although it names `G` elsewhere, so inserted_volatile_read_lhu (which asks that the function never mention `G`) takes no site: a debug or trace read the game makes at entry and again before some calls, beside an ordinary read of the same global later on. Two sites, each written `(void)*(volatile unsigned short *)&G;`: the read at entry, before the first statement after the declarations' blank line (the target builds the address and loads it within the prologue's first few instructions), and the read right before a call (`addiu r, r, %lo(G); lhu r, 0x0(r); jal f` with `r` a `$v`/`$t` register the delay slot does not read), one child per call of `f`. A first statement that is already such a read takes no entry site. KMC GCC 2.7.2 (N64, -G0 -mips3 -mgp32 -mfp32 -O2): a 190-instruction menu state setter that reads the halfword at entry and before one of its two calls of the same function, 660 -> 300 (the entry child) -> 0 (the call child).",
+  "families": [
+    "inserted_volatile_read_lhu_named"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\{(?P<decls>\\n[^()]*?\\n\\n)(?P<lead>    )(?!\\(void\\))(?=[A-Za-z_*(])",
+      "where": [
+        {
+          "asm_matches": "\\A(?:glabel [^\\n]*\\n)?(?:addiu \\$sp, \\$sp, -[^\\n]+\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addiu (?P<r>\\$[vt][0-9]), (?P=r), %lo\\((?P<g>\\w+)\\)\\n(?:(?!s[bhwd] (?P=r), )[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )[^\\n]*\\n)?lhu (?P=r), 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{{decls}{lead}(void)*(volatile unsigned short *)&{asm:g};\n{lead}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?!\\(void\\))(?P<stmt>(?:[^;{}=()\\n]+?=[ \\t]*)?(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)[ \\t]*\\([^;{}]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$[vt][0-9]), (?P=r), %lo\\((?P<g>\\w+)\\)\\nlhu (?P=r), 0x0\\((?P=r)\\)\\njal {callee}\\n(?:(?!(?P=r)\\b)[^\\n])*$"
+        }
+      ],
+      "replace": "{lead}(void)*(volatile unsigned short *)&{asm:g};\n{lead}{stmt}"
+    }
+  ],
+  "children": {
+    "all": "inserted_volatile_read_lhu_named",
+    "each": {
+      "family": "inserted_volatile_read_lhu_named",
+      "when_sites_over": 1,
+      "max": 15
+    }
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b{asm:g}\\b\\s*(?:\\[[^\\]]*\\]\\s*)?;",
+    "text": "extern u16 {asm:g};\n"
+  }
+}
