@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "threaded_countdown_goto_decrement",
+  "description": "m2c's countdown split around the gotos GCC's jump threading leaves, `t = X; v = t - 1; if (t == 0) { ..; goto after; } goto store; } after: u = X; v = u - 1; if (u != 0) { store: X = v; }`, written back as `if (X == 0) { .. } } if (X != 0) { X--; }`, the gotos and labels gone and the test reading X itself. Faithful: nothing runs between the read and the store on either path. With KMC GCC 2.7.2 -g this moves the countdown's value back to the register the test loaded ($v0, not $v1); testing the temporary instead of X leaves the branch untaken into the decrement. Case: a 227-instruction N64 vehicle sound update.",
+  "families": [
+    "threaded_countdown_goto_decrement"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<x>[^;=\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[\\s\\S])*?)[ \\t]*goto[ \\t]+(?P<after>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<store>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<c1>[ \\t\\n}]*\\}[ \\t]*\\n)(?P<skip>[ \\t]*goto[ \\t]+(?P=after)[ \\t]*;[ \\t]*\\n)?(?P<c2>[ \\t\\n}]*?)[ \\t]*(?P=after)[ \\t]*:[ \\t]*\\n[ \\t]*(?P<u>@IDENT@)[ \\t]*=[ \\t]*(?P=x)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=u)[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=u)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=store)[ \\t]*:[ \\t]*\\n[ \\t]*(?P=x)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=t)|(?P=u)|(?P=v)|(?P=after)|(?P=store))\\b)",
+      "replace": "{lead}if ({x:strip} == 0) {\n{body}{lead}}\n{c1}{c2}if ({x:strip} != 0) {\n{x:strip}--;\n}"
+    }
+  ],
+  "children": {
+    "all": "threaded_countdown_goto_decrement"
+  }
+}
