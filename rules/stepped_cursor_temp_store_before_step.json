@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "stepped_cursor_temp_store_before_step",
-  "description": "m2c's body of a loop whose cursor the compiler stepped early: a word loaded into a temporary, the cursor stepped, and the store written back past the step, `temp = M2C_FIELD(p, s32 *, 4); p += 0x40; M2C_FIELD(p, T, -0x3C) = E(temp);`, written as the one statement it was with the step after it, `M2C_FIELD(p + 0x40, T, -0x3C) = E(M2C_FIELD(p, s32 *, 4)); p += 0x40;` (the compiler folds the two offsets). IDO -O2 puts the step in front of the store itself (`addiu $v0, $v0, 0x40; ..; sw $t2, -0x3C($v0)`); from m2c's order it keeps the negative offset in each copy of an unrolled loop. The temporary must be m2c's own (`temp_*`) and not be read again. Case: newtetris/func_800AA980, IDO 5.3 -O2 -mips2, 99 instructions: from m2c's draft, 2765 -> 345 after ido_countdown_remainder_unrolled_for and pointer_null_test_word_reread, then 0 with stored_relocated_pointer_reread.",
+  "description": "m2c's body of a loop whose cursor the compiler stepped early: a word loaded into a temporary, the cursor stepped, and the store written back past the step, `temp = M2C_FIELD(p, s32 *, 4); p += 0x40; M2C_FIELD(p, T, -0x3C) = E(temp);`, written as the one statement it was with the step after it, `M2C_FIELD(p + 0x40, T, -0x3C) = E(M2C_FIELD(p, s32 *, 4)); p += 0x40;` (the compiler folds the two offsets). IDO -O2 puts the step in front of the store itself (`addiu $v0, $v0, 0x40; ..; sw $t2, -0x3C($v0)`); from m2c's order it keeps the negative offset in each copy of an unrolled loop. The temporary must be m2c's own (`temp_*`) and not be read again. Case: newtetris/func_800AA980, IDO 5.3 -O2 -mips2, 99 instructions: from m2c's draft, 2765 -> 345 after ido_countdown_remainder_unrolled_for and pointer_null_test_word_reread, then 0 with stored_relocated_pointer_reread. m2c writes steps under ten in decimal (`p += 8;`, `-4`) where the listing has `0x8`, `-0x4`; both are read. newtetris/func_800ABAB8 (171 instructions, IDO 5.3 -O2 -mips2): 9777 -> 7912 alone from the draft with its plain loops rolled.",
   "families": [
     "stepped_cursor_temp_store_before_step"
   ],
@@ -11,10 +11,10 @@
   "order": 66,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>temp_\\w+)\\s*=\\s*(?P<x>M2C_FIELD\\((?P<p>@IDENT@), [^;{}()\\n]+\\))\\s*;[ \\t]*\\n[ \\t]*(?P=p)\\s*\\+=\\s*(?P<k>\\w+)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p), (?P<t>[^;{}()\\n]+), (?P<o>-\\w+)\\)\\s*=\\s*(?P<h>(?:(?!\\b(?:(?P=v)|(?P=p))\\b)[^;{}\\n])*)\\b(?P=v)\\b(?P<g>(?:(?!\\b(?:(?P=v)|(?P=p))\\b)[^;{}\\n])*);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>temp_\\w+)\\s*=\\s*(?P<x>M2C_FIELD\\((?P<p>@IDENT@), [^;{}()\\n]+\\))\\s*;[ \\t]*\\n[ \\t]*(?P=p)\\s*\\+=\\s*(?P<k>\\w+)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p), (?P<t>[^;{}()\\n]+), (?P<o>-(?:0x)?(?P<d>\\w+))\\)\\s*=\\s*(?P<h>(?:(?!\\b(?:(?P=v)|(?P=p))\\b)[^;{}\\n])*)\\b(?P=v)\\b(?P<g>(?:(?!\\b(?:(?P=v)|(?P=p))\\b)[^;{}\\n])*);(?![\\s\\S]*\\b(?P=v)\\b)",
       "where": [
         {
-          "asm_matches": "^addiu (?P<p>\\$\\w+), (?P=p), {k}\\n[\\s\\S]*?^sw \\$\\w+, {o}\\((?P=p)\\)$"
+          "asm_matches": "^addiu (?P<p>\\$\\w+), (?P=p), (?:0x)?{k}\\n[\\s\\S]*?^sw \\$\\w+, -(?:0x)?{d}\\((?P=p)\\)$"
         }
       ],
       "replace": "{lead}M2C_FIELD({p} + {k}, {t}, {o}) = {h}{x}{g};\n{lead}{p} += {k};"

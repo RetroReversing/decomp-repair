@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_relocated_pointer_fields_word_sum",
+  "description": "Pointer fields of a header relocated under a NULL test by an integer parameter, which m2c drafts as `if (M2C_FIELD(p, M2C_UNK **, 0x10) != NULL) { M2C_FIELD(p, M2C_UNK **, 0x10) = (void *) (M2C_FIELD(p, M2C_UNK **, 0x10) + arg1); }` (a sum that C scales by four, so an extra `sll`) or through a byte pointer temporary, `t = M2C_FIELD(..); if (t != NULL) { .. = (void *) (t + arg1); }`: the test reads the field as a pointer and the sum reads it as a word, `if (M2C_FIELD(p, M2C_UNK **, k) != NULL) { M2C_FIELD(p, s32 *, k) = M2C_FIELD(p, s32 *, k) + arg1; }`. IDO's uopt keeps the two reads apart because their types differ; as1 drops the second load where nothing lies between them, but its temporary stays numbered (`lw $t9; beqz $t9; addu $t1, $t9, $s1`: no `$t0`), so both forms of the target come from the one source. A sum of the header's own address is pointer_null_test_word_reread. Case: newtetris/func_800ABAB8 (171 instructions, IDO 5.3 -O2 -mips2), four fields: 9777 -> 8313 alone, 979 -> 39 with the loops written as they were.",
+  "families": [
+    "m2c_relocated_pointer_fields_word_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "if\\s*\\(\\s*(?P<f>M2C_FIELD\\((?P<p>@IDENT@), M2C_UNK \\*\\*, (?P<k>\\w+)\\))\\s*!=\\s*NULL\\s*\\)\\s*\\{(?P<gap>\\s*)(?P=f)\\s*=\\s*\\(void \\*\\)\\s*\\(\\s*(?P=f)\\s*\\+\\s*(?P<x>@IDENT@)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), (?:0x)?{k}\\((?P<b>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?b(?:eq|ne)\\w* (?P=r), [^\\n]+\\n[^\\n]+\\nlw (?P<t>\\$\\w+), (?:0x)?{k}\\((?P=b)\\)\\naddu (?P<u>\\$\\w+), (?P=t), \\$\\w+\\nsw (?P=u), (?:0x)?{k}\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "if ({f} != NULL) {{gap}M2C_FIELD({p}, s32 *, {k}) = M2C_FIELD({p}, s32 *, {k}) + {x};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>temp_\\w+)\\s*=\\s*(?P<f>M2C_FIELD\\((?P<p>@IDENT@), M2C_UNK \\*\\*, (?P<k>\\w+)\\))\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*NULL\\s*\\)\\s*\\{(?P<gap>\\s*)(?P=f)\\s*=\\s*\\(void \\*\\)\\s*\\(\\s*(?P=v)\\s*\\+\\s*(?P<x>@IDENT@)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), (?:0x)?{k}\\((?P<b>\\$\\w+)\\)\\n(?:[^\\n]+\\n)?b(?:eq|ne)\\w* (?P=r), [^\\n]+\\naddu (?P<u>\\$\\w+), (?P=r), \\$\\w+\\nsw (?P=u), (?:0x)?{k}\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{lead}if ({f} != NULL) {{gap}M2C_FIELD({p}, s32 *, {k}) = M2C_FIELD({p}, s32 *, {k}) + {x};"
+    }
+  ],
+  "children": {
+    "all": "m2c_relocated_pointer_fields_word_sum"
+  }
+}
