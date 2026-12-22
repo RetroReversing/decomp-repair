@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "ido_parameter_bit_loop_own_local",
+  "description": "A parameter m2c reused for a call's converted result, the exponent of a power by repeated squaring (`if (n == 0) ...; n = (s32) f(..); ... do { if (n & 1) { .. } n >>= 1; .. } while (n);`), given a local of its own: under IDO -O1 the target counts in a frame slot below the locals, not in the parameter's home above the frame. It takes the place of the unread one-word pad `ido_sp_frame_gaps` left for that slot (`s32 pad84[1];`), else it is declared last. Last step to 0 on a volume-ramp rate function (IDO 5.3 -O1 -mips1).",
+  "families": [
+    "ido_parameter_bit_loop_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sra",
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)s32[ \\t]+(?P<pad>pad\\w*)(?:\\[1\\])?;(?![\\s\\S]*\\b(?P=pad)\\b)[ \\t]*\\n(?P<pre>[\\s\\S]*?\\bif\\s*\\(\\s*(?P<p>@IDENT@)\\s*==\\s*0\\s*\\)[\\s\\S]*?^[ \\t]*)(?P=p)(?P<set>\\s*=\\s*\\(s32\\)\\s*[^;{}]*\\([^;{}]*;)(?P<mid>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)if\\s*\\(\\s*(?P=p)\\s*(?P<ne>!=\\s*0\\s*)?\\)(?P<o>\\s*\\{\\s*do\\s*\\{\\s*if\\s*\\(\\s*)(?P=p)(?P<t>\\s*&\\s*1\\s*\\)\\s*\\{)(?P<b1>(?:(?!\\b(?P=p)\\b)[^{}])*\\}\\s*(?:(?!\\b(?P=p)\\b)[^{}])*)(?P=p)(?P<sh>\\s*>>=\\s*1\\s*;)(?P<b2>(?:(?!\\b(?P=p)\\b)[^{}])*)\\}(?P<w>\\s*while\\s*\\(\\s*)(?P=p)\\b(?P<z>(?:\\s*!=\\s*0)?\\s*\\)\\s*;)(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}s32 {p}_bits;\n{pre}{p}_bits{set}{mid}if ({p}_bits != 0){o}{p}_bits{t}{b1}{p}_bits{sh}{b2}}{w}{p}_bits{z}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)s32[ \\t]+(?P<pad>pad\\w*)(?:\\[1\\])?;(?![\\s\\S]*\\b(?P=pad)\\b)[ \\t]*\\n(?P<pre>[\\s\\S]*?\\bif\\s*\\(\\s*(?P<p>@IDENT@)\\s*==\\s*0\\s*\\)[\\s\\S]*?^[ \\t]*)(?P=p)(?P<set>\\s*=\\s*\\(s32\\)\\s*[^;{}]*\\([^;{}]*;)(?P<mid>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)while\\s*\\(\\s*(?P=p)(?P<z>(?:\\s*!=\\s*0)?\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*)(?P=p)(?P<t>\\s*&\\s*1\\s*\\)\\s*\\{)(?P<b1>(?:(?!\\b(?P=p)\\b)[^{}])*\\}\\s*(?:(?!\\b(?P=p)\\b)[^{}])*)(?P=p)(?P<sh>\\s*>>=\\s*1\\s*;)(?P<b2>(?:(?!\\b(?P=p)\\b)[^{}])*)\\}(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}s32 {p}_bits;\n{pre}{p}_bits{set}{mid}while ({p}_bits{z}{p}_bits{t}{b1}{p}_bits{sh}{b2}}"
+    },
+    {
+      "match": "(?P<last>^(?P<ind>[ \\t]*)@IDENT@[ \\t]+@IDENT@;[ \\t]*\\n)(?=\\s*(?![^;={}()]+;|union\\b|struct\\b)\\S)(?P<pre>[\\s\\S]*?\\bif\\s*\\(\\s*(?P<p>@IDENT@)\\s*==\\s*0\\s*\\)[\\s\\S]*?^[ \\t]*)(?P=p)(?P<set>\\s*=\\s*\\(s32\\)\\s*[^;{}]*\\([^;{}]*;)(?P<mid>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)if\\s*\\(\\s*(?P=p)\\s*(?P<ne>!=\\s*0\\s*)?\\)(?P<o>\\s*\\{\\s*do\\s*\\{\\s*if\\s*\\(\\s*)(?P=p)(?P<t>\\s*&\\s*1\\s*\\)\\s*\\{)(?P<b1>(?:(?!\\b(?P=p)\\b)[^{}])*\\}\\s*(?:(?!\\b(?P=p)\\b)[^{}])*)(?P=p)(?P<sh>\\s*>>=\\s*1\\s*;)(?P<b2>(?:(?!\\b(?P=p)\\b)[^{}])*)\\}(?P<w>\\s*while\\s*\\(\\s*)(?P=p)\\b(?P<z>(?:\\s*!=\\s*0)?\\s*\\)\\s*;)(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{last}{ind}s32 {p}_bits;\n{pre}{p}_bits{set}{mid}if ({p}_bits != 0){o}{p}_bits{t}{b1}{p}_bits{sh}{b2}}{w}{p}_bits{z}"
+    },
+    {
+      "match": "(?P<last>^(?P<ind>[ \\t]*)@IDENT@[ \\t]+@IDENT@;[ \\t]*\\n)(?=\\s*(?![^;={}()]+;|union\\b|struct\\b)\\S)(?P<pre>[\\s\\S]*?\\bif\\s*\\(\\s*(?P<p>@IDENT@)\\s*==\\s*0\\s*\\)[\\s\\S]*?^[ \\t]*)(?P=p)(?P<set>\\s*=\\s*\\(s32\\)\\s*[^;{}]*\\([^;{}]*;)(?P<mid>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)while\\s*\\(\\s*(?P=p)(?P<z>(?:\\s*!=\\s*0)?\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*)(?P=p)(?P<t>\\s*&\\s*1\\s*\\)\\s*\\{)(?P<b1>(?:(?!\\b(?P=p)\\b)[^{}])*\\}\\s*(?:(?!\\b(?P=p)\\b)[^{}])*)(?P=p)(?P<sh>\\s*>>=\\s*1\\s*;)(?P<b2>(?:(?!\\b(?P=p)\\b)[^{}])*)\\}(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{last}{ind}s32 {p}_bits;\n{pre}{p}_bits{set}{mid}while ({p}_bits{z}{p}_bits{t}{b1}{p}_bits{sh}{b2}}"
+    }
+  ],
+  "children": {
+    "all": "ido_parameter_bit_loop_own_local"
+  }
+}
