@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "goto_counted_run_for",
-  "description": "m2c's goto form of an inner counted loop, `x = 0; loop_N: BODY x += 1; if (x < K) { goto loop_N; }`, as `for (x = 0; x < K; x++) { BODY }`, the label used nowhere else and x stepped nowhere in the body. IDO -O1 then reads the outer counter's sums and the loop's step in the target's temporaries. Case: a 49-instruction N64 table copy with a loop in a loop (ido-5.3 -g3 -O1 -mips1), 60 -> 0 after linear_subscript_view.",
+  "description": "m2c's goto form of an inner counted loop, `x = 0; loop_N: BODY x += 1; if (x < K) { goto loop_N; }`, as `for (x = 0; x < K; x++) { BODY }`, the label used nowhere else and x stepped nowhere in the body. IDO -O1 then reads the outer counter's sums and the loop's step in the target's temporaries. Case: a 49-instruction N64 table copy with a loop in a loop (ido-5.3 -g3 -O1 -mips1), 60 -> 0 after linear_subscript_view. A cursor stepped after the counter (`x = x + 1; p += 7; if (x < K) ..`) goes into the header behind it, `x++, p += 7`, whether m2c or a search left the counter's step in a block of its own or not, and locals set between `x = 0;` and the label stay before the loop. Case: the inner sum of a 203-instruction N64 texture generator (ido-5.3 -O1 -mips1), 539 -> 359 alone, and to 0 with ido_sp_declaration_order, loop_exit_test_copy_drop and local_stepped_in_place.",
   "families": [
     "goto_counted_run_for",
     "goto_counted_run_for_one"
@@ -22,6 +22,48 @@
         }
       ],
       "replace": "{lead}for ({x} = 0; {x} < {k}; {x}++) {\n{b}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=x)|goto|return|break|continue|if|else)\\b)[^{}:])*?)^[ \\t]*(?P<l>loop_\\w+)[ \\t]*:[ \\t]*;?[ \\t]*\\n[ \\t]*\\{(?P<b>\\n(?:(?!\\b(?:continue|break|goto|return)\\b|\\b(?P=x) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=x)\\b)[^{}])*?)[ \\t]*(?P=x)\\s*(?:\\+=\\s*1|\\+\\+|=\\s*(?P=x)\\s*\\+\\s*1)\\s*;[ \\t]*\\n[ \\t]*\\}\\s*?\\n\\s*(?P<p>(?!(?P=x)\\b)@IDENT@)\\s*\\+=\\s*(?P<s>\\w+)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=x)\\s*<\\s*(?P<k>0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\s*\\)\\s*\\{\\s*goto\\s+(?P=l)\\s*;\\s*\\}(?![\\s\\S]*\\b(?P=l)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "x",
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{mid}{lead}for ({x} = 0; {x} < {k}; {x}++, {p} += {s}) {{b}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=x)|goto|return|break|continue|if|else)\\b)[^{}:])*?)^[ \\t]*(?P<l>loop_\\w+)[ \\t]*:[ \\t]*;?[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return)\\b|\\b(?P=x) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=x)\\b)[^{}])*?)[ \\t]*(?P=x)\\s*(?:\\+=\\s*1|\\+\\+|=\\s*(?P=x)\\s*\\+\\s*1)\\s*;[ \\t]*\\n\\s*(?P<p>(?!(?P=x)\\b)@IDENT@)\\s*\\+=\\s*(?P<s>\\w+)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=x)\\s*<\\s*(?P<k>0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\s*\\)\\s*\\{\\s*goto\\s+(?P=l)\\s*;\\s*\\}(?![\\s\\S]*\\b(?P=l)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "x",
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{mid}{lead}for ({x} = 0; {x} < {k}; {x}++, {p} += {s}) {\n{b}{lead}}"
     }
   ],
   "children": {
