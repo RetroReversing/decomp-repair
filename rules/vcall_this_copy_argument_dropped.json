@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "vcall_this_copy_argument_dropped",
+  "description": "A virtual call written with the object itself as a trailing third argument (`(*(s32 (**)(void *, s32 *, void *))(vt + 0x64))(obj + adj, buf, arg0)`) whose target only copies `$a0` into a free register and stores that copy to the parameter's home before the `jalr` (`or $a2, $a0, $zero; ...; sw $a2, 0x68($sp)`). That copy is not an argument: it is the object's value kept for the code after the call, which IDO spills when the object is live across the call; the callee takes two arguments (the matched siblings call the same vtable slot with `(obj + adj, buf)`). With the argument written, the register-allocated object is kept in `$s0` instead and every row after it shifts. Dropped from the call and from the cast's parameter list. Case: a 34-instruction N64 object update (ido-7.1 -O2 -mips2), saved best 22; the match needed this and the parameter-home fence on the later `arg2` reads (`argument_home_slot`) together, 120 -> 0.",
+  "families": [
+    "vcall_this_copy_argument_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 182,
+  "sites": [
+    {
+      "match": "\\(\\*\\((?P<ret>[A-Za-z_]\\w*) \\(\\*\\*\\)\\((?P<p1>[^(),]+), (?P<p2>[^(),]+), [^(),]+\\)\\)(?P<e>\\([^;\\n]*?\\))\\)\\((?P<a1>[^;]*?),\\s*(?P<a2>[^;,]+?),\\s*arg0\\s*\\);",
+      "where": [
+        {
+          "asm_matches": "^or (?P<r>\\$a[1-3]), \\$a0, \\$zero$[\\s\\S]*?^sw (?P=r), 0x[0-9A-Fa-f]+\\(\\$sp\\)$[\\s\\S]*?^jalr "
+        }
+      ],
+      "replace": "(*({ret} (**)({p1}, {p2})){e})({a1}, {a2});"
+    }
+  ],
+  "children": {
+    "all": "vcall_this_copy_argument_dropped"
+  }
+}
