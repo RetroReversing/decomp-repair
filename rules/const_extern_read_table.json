@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "const_extern_read_table",
-  "description": "An extern integer table the function only reads, declared const (`extern u8 T[][4];` -> `extern const u8 T[][4];`), when the target loads its entries above a store the source makes first. GCC 2.7.2's first scheduler (sched.c true_dependence) lets a load from a read-only object (RTX_UNCHANGING_P, set only by the declaration's const; a const cast at the read does not set it) move above any store that is not read-only, while a plain table read through a varying index has to stay below every earlier store. So `p->c0 = PACK(T0[i]...); p->c1 = PACK(T1[i]...);` loads T1's bytes after the first store unless T1 is const; the target loads all of them first. One child per table, since a table read after the stores in the target (a non-const neighbour) must stay as it is. KMC GCC 2.7.2 -O2 (an N64 racing game's save-record colour initialiser, 107 instructions): 2065 -> 0 with T1 const.",
+  "description": "An extern integer table the function only reads, declared const (`extern u8 T[][4];` -> `extern const u8 T[][4];`), when the target loads its entries above a store the source makes first. GCC 2.7.2's first scheduler (sched.c true_dependence) lets a load from a read-only object (RTX_UNCHANGING_P, set only by the declaration's const; a const cast at the read does not set it) move above any store that is not read-only, while a plain table read through a varying index has to stay below every earlier store. So `p->c0 = PACK(T0[i]...); p->c1 = PACK(T1[i]...);` loads T1's bytes after the first store unless T1 is const; the target loads all of them first. One child per table, since a table read after the stores in the target (a non-const neighbour) must stay as it is. KMC GCC 2.7.2 -O2 (an N64 racing game's save-record colour initialiser, 107 instructions): 2065 -> 0 with T1 const. A second site covers m2c's scalar spelling of such a table (`extern M2C_UNK D;` read as `*(&D + i * K)`, where the target indexes `lw $r, %lo(D)($r)`): gcc-2.7.2-kmc -O2 -g then moves the prologue's `sw $ra` below the loads (an N64 racing game's course loader: 155 -> 35).",
   "families": [
     "const_extern_read_table",
     "const_extern_read_table_one"
@@ -16,6 +16,16 @@
       "where": [
         {
           "asm_matches": "^l(?:b|bu|h|hu|w) \\$[a-z0-9]+, %lo\\({g}\\)\\(\\$[a-z0-9]+\\)$"
+        }
+      ],
+      "replace": "{lead}const {type}{rest}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<type>M2C_UNK(?:8|16|32)?|@INTEGER@)(?P<rest>[ \\t]+(?P<g>@IDENT@)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), (?P=r), \\$\\w+\\nl(?:b|bu|h|hu|w) \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)$"
         }
       ],
       "replace": "{lead}const {type}{rest}"
