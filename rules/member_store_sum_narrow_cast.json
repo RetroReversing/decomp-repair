@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "member_store_sum_narrow_cast",
+  "description": "A halfword member store whose value adds or subtracts a parenthesised sum that ends in a literal, `p->x = i * K + (e - L);`, with that sum cast to s16: `p->x = i * K + (s16)(e - L);`. Without the cast GCC 2.7.2's fold-const reassociates the literal out of the group (`i * K + e - L`) and builds the sum in another order (an extra addiu after the addu, the operands' registers swapped); the cast keeps the group, so the literal is added first and the outer term last, as the target does. narrow_sum_operand_cast does this only when the store's type comes from a pointer cast or a declared array; this covers struct members. Measured with SN GCC 2.7.2 (sn-n64-272-0006 -O2): 305 -> 0 on a 2-D sprite-grid placer and the last edit of a two-row menu placer.",
+  "families": [
+    "member_store_sum_narrow_cast",
+    "member_store_sum_narrow_cast_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[A-Za-z_][^;{}=\\n]*(?:->|\\.)[ \\t]*@IDENT@)[ \\t]*=[ \\t]*(?P<head>[^;{}=()\\n]*[^;{}=()\\n \\t][ \\t]*[+-])[ \\t]*\\((?P<inner>[^;{}()\\n]*[^;{}()\\n \\t][ \\t]*[+-][ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{lhs} = {head} (s16)({inner});"
+    }
+  ],
+  "children": {
+    "all": "member_store_sum_narrow_cast",
+    "each": {
+      "family": "member_store_sum_narrow_cast_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
