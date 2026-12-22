@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "counted_for_postinc_store_index",
+  "description": "Rewrite a post-increment pointer store `*p++ = rhs;` inside a counted `for (i = 0; i < N; i++)` loop to indexed form `p[i] = rhs;` (fixes IDO 5.3 counter/pointer callee-saved register swaps, e.g. `func_80313D8C` in `aero-fighters-assaul`).",
+  "families": [
+    "counted_for_postinc_store_index",
+    "counted_for_postinc_store_index_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<head>for\\s*\\(\\s*(?P<idx>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=idx)\\s*(?:<|!=)\\s*[^;{}]+?\\s*;\\s*(?:(?P=idx)\\s*\\+\\+|\\+\\+\\s*(?P=idx)|(?P=idx)\\s*\\+=\\s*1)\\s*\\)\\s*\\{)(?P<pre>[^{}]*?)(?P<lead>[ \\t]*)\\*\\s*(?P<ptr>@IDENT@)\\s*\\+\\+\\s*=\\s*(?P<rhs>[^;{}]+?)\\s*;(?P<post>[^{}]*?\\})",
+      "where": [
+        {
+          "declared_type": {
+            "group": "idx",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "ptr",
+            "from": [
+              "idx"
+            ]
+          }
+        }
+      ],
+      "replace": "{head}{pre}{lead}{ptr}[{idx}] = {rhs:strip};{post}"
+    }
+  ],
+  "children": {
+    "all": "counted_for_postinc_store_index",
+    "each": {
+      "family": "counted_for_postinc_store_index_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
