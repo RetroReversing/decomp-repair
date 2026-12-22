@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "unset_double_one_branch_slot",
+  "description": "m2c's `unset_f5` (or another odd float register) in a double expression, where the target builds 1.0 with `lui $at, 0x3FF0` before a branch-likely, `mtc1 $at` in its delay slot and `mtc1 $zero` to the even half after the label: m2c loses the pair across the branch and leaves an uninitialised `f32`. The value is the double literal 1.0. Case: a 52-instruction N64 vertex setter (IDO 5.3 -O2 -mips2), m2c draft with its unaligned stores written: 1480 -> 5.",
+  "families": [
+    "unset_double_one_branch_slot"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "mtc1"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bunset_f5\\b(?!\\s*[;,=\\[])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\(0x3FF00000 >> 16\\)\\n[\\s\\S]*?^mtc1 \\$at, \\$ft0f\\n(?:[.\\w]+:\\n)?mtc1 \\$zero, \\$ft0\\n"
+        }
+      ],
+      "replace": "1.0"
+    },
+    {
+      "match": "\\bunset_f7\\b(?!\\s*[;,=\\[])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\(0x3FF00000 >> 16\\)\\n[\\s\\S]*?^mtc1 \\$at, \\$ft1f\\n(?:[.\\w]+:\\n)?mtc1 \\$zero, \\$ft1\\n"
+        }
+      ],
+      "replace": "1.0"
+    },
+    {
+      "match": "\\bunset_f9\\b(?!\\s*[;,=\\[])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\(0x3FF00000 >> 16\\)\\n[\\s\\S]*?^mtc1 \\$at, \\$ft2f\\n(?:[.\\w]+:\\n)?mtc1 \\$zero, \\$ft2\\n"
+        }
+      ],
+      "replace": "1.0"
+    },
+    {
+      "match": "\\bunset_f11\\b(?!\\s*[;,=\\[])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\(0x3FF00000 >> 16\\)\\n[\\s\\S]*?^mtc1 \\$at, \\$ft3f\\n(?:[.\\w]+:\\n)?mtc1 \\$zero, \\$ft3\\n"
+        }
+      ],
+      "replace": "1.0"
+    },
+    {
+      "match": "\\bunset_f17\\b(?!\\s*[;,=\\[])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\(0x3FF00000 >> 16\\)\\n[\\s\\S]*?^mtc1 \\$at, \\$ft4f\\n(?:[.\\w]+:\\n)?mtc1 \\$zero, \\$ft4\\n"
+        }
+      ],
+      "replace": "1.0"
+    },
+    {
+      "match": "\\bunset_f19\\b(?!\\s*[;,=\\[])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\(0x3FF00000 >> 16\\)\\n[\\s\\S]*?^mtc1 \\$at, \\$ft5f\\n(?:[.\\w]+:\\n)?mtc1 \\$zero, \\$ft5\\n"
+        }
+      ],
+      "replace": "1.0"
+    }
+  ],
+  "children": {
+    "all": "unset_double_one_branch_slot"
+  }
+}

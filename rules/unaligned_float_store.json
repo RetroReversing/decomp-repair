@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "unaligned_float_store",
+  "description": "A float stored with `mfc1 $t; swl $t, K(p); swr $t, K+3(p)` is a store through an unaligned float pointer (a packed record's member): `*(__unaligned f32 *)(p + K) = x;`. A plain `*(f32 *)` store is `swc1`, and a four-byte char record copies the word through the integer registers with `lwl`/`lwr`, so neither has the `mfc1`. The sites are the plain cast store and m2c's `M2C_FIELD(p, M2C_UNK *, K) = M2C_UNALIGNED32(x);` (a macro m2c never defines), whose constant 0x3F800000 is 1.0f. All stores at once. Case: a 52-instruction N64 vertex setter (IDO 5.3 -O2 -mips2): saved best 3550 -> 1480, the same with its first store after the pointer 3600 -> 125, then 0 with existing families; m2c draft 6660 -> 1480.",
+  "families": [
+    "unaligned_float_store",
+    "unaligned_float_store_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "swl"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*f32\\s*\\*\\s*\\)\\s*(?P<addr>\\(\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\+\\s*(?:0x)?(?P<off>[0-9A-Fa-f]+)\\s*\\))\\s*=(?!=)",
+      "where": [
+        {
+          "asm_matches": "^mfc1 (?P<t>\\$\\w+), \\$f\\w+\\n[\\s\\S]*?^swl (?P=t), 0x{off}\\(\\$\\w+\\)\\n"
+        }
+      ],
+      "replace": "{lead}*(__unaligned f32 *){addr} ="
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\(\\s*(?P<base>@IDENT@)\\s*,\\s*M2C_UNK\\s*\\*\\s*,\\s*(?P<k>(?:0x)?(?P<off>[0-9A-Fa-f]+))\\s*\\)\\s*=\\s*M2C_UNALIGNED32\\(\\s*0x3F800000U?\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^mfc1 (?P<t>\\$\\w+), \\$f\\w+\\n[\\s\\S]*?^swl (?P=t), 0x{off}\\(\\$\\w+\\)\\n"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({base}, __unaligned f32 *, {k}) = 1.0f;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\(\\s*(?P<base>@IDENT@)\\s*,\\s*M2C_UNK\\s*\\*\\s*,\\s*(?P<k>(?:0x)?(?P<off>[0-9A-Fa-f]+))\\s*\\)\\s*=\\s*M2C_UNALIGNED32\\(\\s*(?P<value>(?!0x)[^;{}\\n]+)\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^mfc1 (?P<t>\\$\\w+), \\$f\\w+\\n[\\s\\S]*?^swl (?P=t), 0x{off}\\(\\$\\w+\\)\\n"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({base}, __unaligned f32 *, {k}) = {value:strip};"
+    }
+  ],
+  "children": {
+    "all": "unaligned_float_store",
+    "each": {
+      "family": "unaligned_float_store_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
