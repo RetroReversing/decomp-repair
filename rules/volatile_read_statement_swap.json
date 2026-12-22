@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "volatile_read_statement_swap",
+  "description": "Two statements that each read a global through a volatile cast (`X = *(volatile u8 *)&A;` ... `Y = *(volatile u8 *)&B;`, with none, one or two statements between: one site each, since a pair that fails the assembly guard would otherwise hide an overlapping one) whose loads the target makes the other way round (`addiu r, r, %lo(B)` before `addiu q, q, %lo(A)`), exchanged. Two volatile memory references always depend on each other, so neither scheduler reorders them and the target's order of the reads is the source's; a move of one statement alone leaves a third read between them in the wrong place. KMC GCC 2.7.2 -O2, an 80-instruction N64 mode-switch handler: 80 -> 0 after addressed_global_read_volatile_cast, store_run_move and interleaved_plain_load_extern_volatile.",
+  "families": [
+    "volatile_read_statement_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<s1>[^\\n;{}]*\\*[ \\t]*\\([ \\t]*volatile[^)]*\\)[ \\t]*&[ \\t]*(?P<g1>@IDENT@)[^\\n;{}]*;)[ \\t]*\\n(?P<mid>)(?P<l2>[ \\t]*)(?P<s2>[^\\n;{}]*\\*[ \\t]*\\([ \\t]*volatile[^)]*\\)[ \\t]*&[ \\t]*(?P<g2>@IDENT@)[^\\n;{}]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g1",
+            "from": [
+              "g2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g2}\\)$[\\s\\S]*^addiu (?P<q>\\$\\w+), (?P=q), %lo\\({g1}\\)$"
+        }
+      ],
+      "replace": "{l1}{s2}\n{mid}{l2}{s1}"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<s1>[^\\n;{}]*\\*[ \\t]*\\([ \\t]*volatile[^)]*\\)[ \\t]*&[ \\t]*(?P<g1>@IDENT@)[^\\n;{}]*;)[ \\t]*\\n(?P<mid>[ \\t]*[^\\n;{}]*;[ \\t]*\\n)(?P<l2>[ \\t]*)(?P<s2>[^\\n;{}]*\\*[ \\t]*\\([ \\t]*volatile[^)]*\\)[ \\t]*&[ \\t]*(?P<g2>@IDENT@)[^\\n;{}]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g1",
+            "from": [
+              "g2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g2}\\)$[\\s\\S]*^addiu (?P<q>\\$\\w+), (?P=q), %lo\\({g1}\\)$"
+        }
+      ],
+      "replace": "{l1}{s2}\n{mid}{l2}{s1}"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<s1>[^\\n;{}]*\\*[ \\t]*\\([ \\t]*volatile[^)]*\\)[ \\t]*&[ \\t]*(?P<g1>@IDENT@)[^\\n;{}]*;)[ \\t]*\\n(?P<mid>[ \\t]*[^\\n;{}]*;[ \\t]*\\n[ \\t]*[^\\n;{}]*;[ \\t]*\\n)(?P<l2>[ \\t]*)(?P<s2>[^\\n;{}]*\\*[ \\t]*\\([ \\t]*volatile[^)]*\\)[ \\t]*&[ \\t]*(?P<g2>@IDENT@)[^\\n;{}]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g1",
+            "from": [
+              "g2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g2}\\)$[\\s\\S]*^addiu (?P<q>\\$\\w+), (?P=q), %lo\\({g1}\\)$"
+        }
+      ],
+      "replace": "{l1}{s2}\n{mid}{l2}{s1}"
+    }
+  ],
+  "children": {
+    "all": "volatile_read_statement_swap",
+    "each": {
+      "family": "volatile_read_statement_swap",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
