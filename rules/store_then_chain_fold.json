@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "store_then_chain_fold",
-  "description": "m2c's split of a chained assignment: a constant stored to one field, then the other fields set from it read back, `X22 = 0x40; X20 = X21 = X22;` (often with the store typed `s8 *` and the read `u8 *`), written as the one chain it was, `X20 = X21 = X22 = 0x40;`, in the read's type. IDO -O1 stores the constant, reads it back into `$s0` and stores the rest either way, but the split puts the first `sb` before the base address of the read-back (`sb; lui; addiu; lbu`) where the chain builds that address first (`lui; addiu; sb; lbu`). An N64 menu routine (ido-5.3 -g3 -O1 -mips1): 950 -> 890 alone, and 210 -> 0 as the last step after the float constant read as `extern f64` and an operand order.",
+  "description": "m2c's split of a chained assignment: a constant stored to one field, then the other fields set from it read back, `X22 = 0x40; X20 = X21 = X22;` (often with the store typed `s8 *` and the read `u8 *`), written as the one chain it was, `X20 = X21 = X22 = 0x40;`, in the read's type. IDO -O1 stores the constant, reads it back into `$s0` and stores the rest either way, but the split puts the first `sb` before the base address of the read-back (`sb; lui; addiu; lbu`) where the chain builds that address first (`lui; addiu; sb; lbu`). An N64 menu routine (ido-5.3 -g3 -O1 -mips1): 950 -> 890 alone, and 210 -> 0 as the last step after the float constant read as `extern f64` and an operand order. The same split with one store to another element of the same array or record between, `v[0] = 0.0f; v[1] = y; v[2] = v[0];` (m2c's reading of one register stored to two elements of a vector set up for a call), is the chain with the other store after it, `v[0] = v[2] = 0.0f; v[1] = y;`, in that order (the other order is 2 rows off): KMC GCC 2.7.2 -O2, an N64 vehicle update's vector for a matrix multiply, 951 -> 785 alone and the last missing step (411 -> 0) after the library's chain.",
   "families": [
     "store_then_chain_fold",
     "store_then_chain_fold_one"
@@ -18,6 +18,29 @@
     {
       "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@(?:\\[[^\\]\\n;]+\\])?(?:(?:\\.|->)@IDENT@)?)[ \\t]*=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<chain>[^;\\n]+?=[ \\t]*)(?P=x)[ \\t]*;",
       "replace": "{lead}{chain}{x} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>(?P<arr>@IDENT@)(?:\\[\\d+\\]|\\.@IDENT@))[ \\t]*=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+\\.\\d*[fF]?|\\d+[fF]?))[ \\t]*;[ \\t]*\\n(?=[^\\n]*\\n[ \\t]*(?P<y>(?P=arr)(?:\\[\\d+\\]|\\.@IDENT@))[ \\t]*=[ \\t]*(?P=x)[ \\t]*;)(?P<mi>[ \\t]*)(?P<ms>(?P<d>(?P=arr)(?:\\[\\d+\\]|\\.@IDENT@))[ \\t]*=(?![^;\\n]*(?P=y))[^;{}()\\n]+;)[ \\t]*\\n[ \\t]*(?P=y)[ \\t]*=[ \\t]*(?P=x)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "x",
+              "y"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {y} = {k};\n{mi}{ms}"
     }
   ],
   "children": {
