@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "lost_loop_index_copy",
+  "description": "A minimum (or maximum) search whose draft returns an unset register (`return (s16) unset_t1;`): m2c lost the index copy in the arm that keeps the new extreme, because the target puts it in a likely branch's taken path (`bc1fl L; addiu $v1, $v1, 1; mov.s $ft1, $ft0; addu $t1, $v1, $zero`). The copy back, `unset_t1 = var_v1;` after the update and before the counter's step, only where the target copies the counter's register into the returned one. One N64 nearest-point lookup (KMC GCC 2.7.2 -O2): 402 -> 2, then 0 with search_frame_pad_drop.",
+  "families": [
+    "lost_loop_index_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 40,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*if\\s*\\(\\s*(?P<cand>@IDENT@)\\s*(?:<=?|>=?)\\s*(?P<ext>@IDENT@)\\s*\\)\\s*\\{(?P<ind>\\s*)(?P=ext)\\s*=\\s*(?P=cand)\\s*;)(?P<rest>\\s*\\}\\s*(?P<ctr>(?:var|temp)_(?P<creg>[a-z]+[0-9]*))\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)(?=[\\s\\S]*\\breturn\\b[^;]*\\bunset_(?P<dreg>[a-z]+[0-9]*)\\b)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu \\${dreg}, \\${creg}, \\$zero|or \\${dreg}, \\${creg}, \\$zero|move \\${dreg}, \\${creg})$"
+        }
+      ],
+      "replace": "{head}{ind}unset_{dreg} = {ctr};{rest}"
+    }
+  ],
+  "children": {
+    "all": "lost_loop_index_copy"
+  }
+}

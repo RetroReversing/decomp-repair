@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "search_frame_pad_drop",
+  "description": "The search's own frame pad (`u8 __repair_frame[N];`, never read) dropped. A search adds it when a draft's frame is smaller than the target's; once a later edit gives the real frame (a value that was missing, a loop's own slot), the pad makes it too large. One N64 nearest-point lookup (KMC GCC 2.7.2 -O2): 2 -> 0 after lost_loop_index_copy, the frame 0x10 -> 8.",
+  "families": [
+    "search_frame_pad_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^[ \\t]*u8[ \\t]+__repair_frame[ \\t]*\\[[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\][ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b__repair_frame\\b)",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "search_frame_pad_drop"
+  }
+}
