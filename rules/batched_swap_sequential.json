@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "batched_swap_sequential",
+  "description": "A loop body that exchanges four pairs of fields, as m2c drafts it from the scheduled code (`t1 = B1; t2 = B2; t3 = B3; B1 = A1; B2 = A2; B3 = A3; t4 = A4; i += 1; A1 = t1; A2 = t2; A3 = t3; A4 = B4; B4 = t4;`), written as the four swaps one after another, each reading the first side first (`t1 = A1; A1 = B1; B1 = t1; ...; i += 1;`), and left to the scheduler to batch. The same program while the eight places are distinct fields of one record. GCC 2.7.2 hoists the second side's loads itself; spelled batched, or with the second side read first, it keeps a copy of the record pointer (one extra `move`). A 28-instruction N64 transform inversion (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 725 -> 0.",
+  "families": [
+    "batched_swap_sequential"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<b1>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P<t2>@IDENT@)[ \\t]*=[ \\t]*(?P<b2>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P<t3>@IDENT@)[ \\t]*=[ \\t]*(?P<b3>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=b1)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?(?P<a1>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=b2)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?(?P<a2>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=b3)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?(?P<a3>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P<t4>@IDENT@)[ \\t]*=[ \\t]*(?P<a4>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P<step>@IDENT@[ \\t]*\\+=[ \\t]*1)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=a1)[ \\t]*=[ \\t]*(?P=t1)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=a2)[ \\t]*=[ \\t]*(?P=t2)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=a3)[ \\t]*=[ \\t]*(?P=t3)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=a4)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?(?P<b4>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=b4)[ \\t]*=[ \\t]*(?P=t4)[ \\t]*;(?P<tail>[^{}]*\\}\\s*if[^{}\\n]*goto[ \\t]*@IDENT@[ \\t]*;\\s*\\n)(?P<lead2>[ \\t]*)(?P<t5>@IDENT@)[ \\t]*=[ \\t]*(?P<c>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead2)(?P=c)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?(?P<d>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead2)(?P=d)[ \\t]*=[ \\t]*(?P=t5)[ \\t]*;",
+      "replace": "{lead}{t1} = {a1:strip};\n{lead}{a1:strip} = {b1:strip};\n{lead}{b1:strip} = {t1};\n{lead}{t1} = {a2:strip};\n{lead}{a2:strip} = {b2:strip};\n{lead}{b2:strip} = {t1};\n{lead}{t1} = {a3:strip};\n{lead}{a3:strip} = {b3:strip};\n{lead}{b3:strip} = {t1};\n{lead}{t1} = {a4:strip};\n{lead}{a4:strip} = {b4:strip};\n{lead}{b4:strip} = {t1};\n{lead}{step};{tail}{lead2}{t1} = {c:strip};\n{lead2}{c:strip} = {d:strip};\n{lead2}{d:strip} = {t1};"
+    }
+  ],
+  "children": {
+    "all": "batched_swap_sequential"
+  }
+}
