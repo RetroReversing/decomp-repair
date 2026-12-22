@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "guarded_forever_spin_while",
+  "description": "m2c's `if (C) { for (;;) { } }` (or `while (1)`) for a wait on a condition the loop never changes, written as the `while (C) { }` it came from. GCC 2.7.2's loop pass hoists the condition's load out of the `while` (nothing in the empty body writes memory) and cse2 replaces it by the value the guard just tested, so the target spins on a register (`move $v0, $zero` then `.L: beqz $v0, .L; nop`) and the code after the wait stays, unreachable, before the join; m2c's guarded infinite loop compiles to an unconditional `j` over a missing copy of that tail. Taken only when the target has a conditional branch to its own label, and C has no call or `volatile`. Case: an N64 racing game's slot release (24 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 730 -> 330 on the saved best (then the two cursors as a counted record-array loop, 0).",
+  "families": [
+    "guarded_forever_spin_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?![^{};]*?(?:\\bvolatile\\b|@IDENT@\\s*\\())(?P<c>[^{};]+?)\\)\\s*\\{\\s*(?:for\\s*\\(\\s*;\\s*;\\s*\\)|while\\s*\\(\\s*1\\s*\\))\\s*\\{\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^(?P<l>\\.L\\w+):\\n(?:beqz|bnez|beq|bne|beqzl|bnezl) [^\\n]*, (?P=l)$"
+        }
+      ],
+      "replace": "{lead}while ({c}) {\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_forever_spin_while"
+  }
+}
