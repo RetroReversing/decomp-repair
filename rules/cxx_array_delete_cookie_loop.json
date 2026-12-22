@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "cxx_array_delete_cookie_loop",
+  "description": "m2c's expansion of a C++ `delete[]` of a member array with a count cookie (count at -8, elements destroyed from the last) written as the loop the compiler came from, over a record of the element size, with the freed block passed to the free function m2c called with no argument (SN GCC 2.8.1: 12 teardown functions of one N64 game exact). The member stays on the left of `!=`, or the bne's operands come out reversed.",
+  "families": [
+    "cxx_array_delete_cookie_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P<base>@IDENT@)\\s*,[^,;]*?,\\s*(?P<off>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=a)\\s*!=\\s*(?:NULL|0)\\s*\\)\\s*\\{\\s*(?P<end>@IDENT@)\\s*=\\s*(?P=a)\\s*\\+\\s*\\(\\s*M2C_FIELD\\(\\s*(?P=a)\\s*,\\s*s32 \\*\\s*,\\s*-(?:8|0x8)\\s*\\)\\s*\\*\\s*(?P<size>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*;\\s*(?P<it>@IDENT@)\\s*=\\s*(?P=end)\\s*-\\s*(?P=size)\\s*;\\s*if\\s*\\(\\s*(?P=a)\\s*!=\\s*(?P=end)\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?P<dtor>@IDENT@)\\(\\s*(?P<cast>(?:\\(\\s*s32\\s*\\)\\s*)?)(?P=it)\\s*,\\s*2\\s*\\)\\s*;\\s*(?P=it)\\s*-=\\s*(?P=size)\\s*;\\s*\\}\\s*while\\s*\\(\\s*M2C_FIELD\\(\\s*(?P=base)\\s*,[^,;]*?,\\s*(?P=off)\\s*\\)\\s*!=\\s*(?P=it)\\s*\\)\\s*;\\s*\\}\\s*(?P<free>@IDENT@)\\(\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=base)\\s*,[^,;]*?,\\s*(?P=off)\\s*\\)\\s*=\\s*(?:NULL|0)\\s*;\\s*\\}",
+      "replace": "{lead}{ typedef struct { u8 b[{size}]; } Elem;\n{lead}if (*(Elem **)((u8 *){base} + {off}) != 0) {\n{lead}    Elem *elem = *(Elem **)((u8 *){base} + {off}) + ((s32 *)*(Elem **)((u8 *){base} + {off}))[-2];\n{lead}    while (*(Elem **)((u8 *){base} + {off}) != elem) {\n{lead}        elem--;\n{lead}        {dtor}({cast}elem, 2);\n{lead}    }\n{lead}    ((void (*)(void *)){free})((u8 *)*(Elem **)((u8 *){base} + {off}) - 8);\n{lead}    *(Elem **)((u8 *){base} + {off}) = 0;\n{lead}} }"
+    }
+  ],
+  "children": {
+    "all": "cxx_array_delete_cookie_loop"
+  }
+}
