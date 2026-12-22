@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "buffer_cursor_walk_counter",
+  "description": "m2c's walk over a buffer with no counter, `p = buf; do { ... *p ...; p += 1; ... } while ((s32) p < (s32) (n + buf));` (the loop pass's own cursor, the bound turned into an end address), written as the counted loop it came from, a block-local counter read as the subscript: `{ s32 p_i; p_i = 0; do { ... buf[p_i] ...; p_i += 1; ... } while (p_i < n); }`. loop.c reduces `buf[i]` to a cursor of its own again, but as a giv with the counter beside it, so the end test and the registers around it come out as the target's. Two sites: the cursor read once or twice per pass; taken only when nothing else in the body names it and nothing after the loop does. Case: an N64 racing game's text encoder (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 80 instructions): 65 -> 0 as the last step, 1002 -> 937 on the saved m2c draft alone, 152 -> 87 after m2c_field_byte_cursor_pair, halfword_scaled_word_read, signed_byte_pointer_ff_store and counted_cursor_buffer_index.",
+  "families": [
+    "buffer_cursor_walk_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<buf>@IDENT@)\\s*;\\s*do\\s*\\{(?P<b1>(?:(?!\\b(?P=p)\\b)[^{}])*?)\\*\\s*(?P=p)\\b(?P<b2>(?:(?!\\b(?P=p)\\b)[^{}])*?)\\*\\s*(?P=p)\\b(?P<b3>(?:(?!\\b(?P=p)\\b)[^{}])*?)(?P=p)\\s*(?:\\+=\\s*1|=\\s*(?P=p)\\s*\\+\\s*1|\\+\\+)\\s*;(?P<b4>(?:(?!\\b(?P=p)\\b)[^{}])*?)\\}\\s*while\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=p)\\s*<\\s*(?:\\(\\s*s32\\s*\\)\\s*)?\\(\\s*(?P<n>@IDENT@)\\s*\\+\\s*(?P=buf)\\s*\\)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{lead}{\n{lead}s32 {p}_i;\n\n{lead}{p}_i = 0;\n{lead}do {{b1}{buf}[{p}_i]{b2}{buf}[{p}_i]{b3}{p}_i += 1;{b4}} while ({p}_i < {n});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<buf>@IDENT@)\\s*;\\s*do\\s*\\{(?P<b1>(?:(?!\\b(?P=p)\\b)[^{}])*?)\\*\\s*(?P=p)\\b(?P<b2>(?:(?!\\b(?P=p)\\b)[^{}])*?)(?P=p)\\s*(?:\\+=\\s*1|=\\s*(?P=p)\\s*\\+\\s*1|\\+\\+)\\s*;(?P<b3>(?:(?!\\b(?P=p)\\b)[^{}])*?)\\}\\s*while\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=p)\\s*<\\s*(?:\\(\\s*s32\\s*\\)\\s*)?\\(\\s*(?P<n>@IDENT@)\\s*\\+\\s*(?P=buf)\\s*\\)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{lead}{\n{lead}s32 {p}_i;\n\n{lead}{p}_i = 0;\n{lead}do {{b1}{buf}[{p}_i]{b2}{p}_i += 1;{b3}} while ({p}_i < {n});\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "buffer_cursor_walk_counter",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
