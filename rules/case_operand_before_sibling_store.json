@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "case_operand_before_sibling_store",
+  "description": "A dispatch on one value whose second case also tests a word read through the pointer the first case stores through, `if (op == 0xFD) { w = M2C_FIELD(p, s32 *, 0); M2C_FIELD(p, s32 *, 0) = f(w); } if ((op == 0xE1) & (((M2C_FIELD(p, s32 *, 4) & 0xFF000000) >> 0x18) == 4)) { .. }`, with that operand computed into a block-local before the first case: `{ s32 v = ((M2C_FIELD(p, s32 *, 4) & 0xFF000000) >> 0x18); if (op == 0xFD) { .. } if ((op == 0xE1) & (v == 4)) { .. } }`. The target loads, masks and shifts the next word before the first case's `bne` (`lw $v0, 4($t0); andi; and; bne; srl $t1, $v0, 24`); written in the second test GCC 2.7.2 computes it after the first case's store. Hoisting only the load is worse (620 -> 725); the whole operand 620 -> 210, and the rest of m2c's two-pointer loop (fences opened, m2c_field_offset_pointer_fold) 0, on a 59-instruction N64 display-list address patcher (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2). Taken only when the first case's body assigns locals or other offsets of the same pointer, one statement a line, and calls nothing; the cases test one variable against two constants.",
+  "families": [
+    "case_operand_before_sibling_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=if[^\\n]*\\n[^{}]*\\n(?P=lead)\\}\\n(?P=lead)if[ \\t]*\\([ \\t]*\\([^\\n{};]*\\)[ \\t]*&&?[ \\t]*\\((?P<val>[^\\n{};]*?M2C_FIELD\\([ \\t]*(?P<p>@IDENT@)[ \\t]*,[ \\t]*[su](?:8|16|32)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[^\\n{};]*?)[ \\t]*(?P<cmp>[=!]=)[ \\t]*(?P<cst>-?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{\\n)if[ \\t]*\\([ \\t]*(?P<sel>@IDENT@)[ \\t]*==[ \\t]*(?P<k1>-?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*\\{\\n(?![^{}]*?M2C_FIELD\\([ \\t]*(?P=p)[ \\t]*,[^,()\\n]*,[ \\t]*(?P=k)[ \\t]*\\)[ \\t]*=(?!=))(?![^{}]*?M2C_FIELD\\([ \\t]*(?!(?P=p)\\b)@IDENT@[ \\t]*,[^,()\\n]*,[^,()\\n]*\\)[ \\t]*=(?!=))(?![^{}]*?\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*[ \\t]*\\()(?![^{}]*?(?:\\*[ \\t]*\\(?[A-Za-z_][^\\n=;]*|\\]|->[ \\t]*\\w+|\\.[ \\t]*\\w+)[ \\t]*=(?!=))(?P<body>[^{}]*?\\n)(?P=lead)\\}\\n(?P=lead)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P=sel)[ \\t]*==[ \\t]*(?P<k2>-?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*(?P<op>&&?)[ \\t]*\\((?P=val)[ \\t]*(?P=cmp)[ \\t]*(?P=cst)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{\\n(?P<body2>[^{}]*?\\n)(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __case_operand = {val:strip};\n\n{lead}if ({sel} == {k1}) {\n{body}{lead}}\n{lead}if (({sel} == {k2}) {op} (__case_operand {cmp} {cst})) {\n{body2}{lead}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "case_operand_before_sibling_store"
+  }
+}
