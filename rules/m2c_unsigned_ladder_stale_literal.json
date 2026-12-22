@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_unsigned_ladder_stale_literal",
+  "description": "A float literal m2c misreads behind an unsigned conversion: IDO's ladder loads 2^31 into `$at` in one of its branches, and m2c gives that value to the next `mtc1 $at` as well, `2.1474836e9f / y`, though the target sets `$at` to 0x4480 (1024.0) again between them (`lui $at, 0x4480; ctc1; mtc1 $at`). Written with the literal the target loads, `1024.0f / y`; the draft computed another value. Case: the m2c draft of an N64 profiler bar drawn as texture rectangles, 773 instructions (ido-5.3 -O2 -mips2 -G 0) (dtdy after dsdx, twice).",
+  "families": [
+    "m2c_unsigned_ladder_stale_literal"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b2\\.1474836e9f / (?P<y>@IDENT@)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\(0x44800000 >> 16\\)\\n(?:ctc1 [^\\n]+\\n)?mtc1 \\$at, "
+        }
+      ],
+      "replace": "1024.0f / {y}"
+    }
+  ],
+  "children": {
+    "all": "m2c_unsigned_ladder_stale_literal"
+  }
+}

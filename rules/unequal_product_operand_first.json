@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "unequal_product_operand_first",
+  "description": "`x != a * b` with the product written first, `a * b != x`, where the target compares the other value with the product (`mflo $v0; beql $a1, $v0`): IDO -O2 puts the operand written second first in the branch. equality_operand_swap does this for two plain locals only. Case: an N64 profiler bar drawn as texture rectangles, 773 instructions (ido-5.3 -O2 -mips2 -G 0): 5 -> 0.",
+  "families": [
+    "unequal_product_operand_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "mflo"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<o>\\()(?P<x>@IDENT@) (?P<op>!=|==) (?P<p>@IDENT@ \\* @IDENT@)(?P<c>\\))",
+      "where": [
+        {
+          "asm_matches": "^mflo (?P<r>\\$\\w+)\\nb(?:eq|ne)l? \\$\\w+, (?P=r), "
+        }
+      ],
+      "replace": "{o}{p} {op} {x}{c}"
+    }
+  ],
+  "children": {
+    "all": "unequal_product_operand_first"
+  }
+}
