@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "loaded_unsigned_double_ladder_inline",
+  "description": "An unsigned field converted to float written out by hand: `d = (f64) *(s32 *)(p); if (*(s32 *)(p) < 0) { d += K; } t = (f32) d;` (K is the 2^32 constant the target loads with ldc1) is the conversion, `(f32) *(u32 *)(p)`, written where it is used: a difference of two such values goes into its quotient and a single one into its store, the temporaries no longer assigned. unsigned_double_bias_fold only takes a local or member name, not a loaded word, and folding the ladders alone leaves the temporaries, which scores the same. Case: a 151-instruction KMC GCC 2.7.2 -O2 -g sound slot setup, 640 -> 0.",
+  "families": [
+    "loaded_unsigned_double_ladder_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1",
+        "cvt.d.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*\\(f64\\)\\s*\\*\\(s32 \\*\\)(?P<a>\\([^;{}]*\\));\\s*if\\s*\\(\\s*\\*\\(s32 \\*\\)(?P=a)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d)\\s*\\+=\\s*(?P<k>@IDENT@);\\s*\\}\\s*(?P<t>@IDENT@)\\s*=\\s*\\(f32\\)\\s*(?P=d);\\s*(?P=d)\\s*=\\s*\\(f64\\)\\s*\\*\\(s32 \\*\\)(?P<b>\\([^;{}]*\\));\\s*if\\s*\\(\\s*\\*\\(s32 \\*\\)(?P=b)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d)\\s*\\+=\\s*(?P<j>@IDENT@);\\s*\\}\\s*(?P<out>[^;={}\\n]+?)\\s*=\\s*\\(f32\\)\\(\\(\\(f32\\)\\s*(?P=t)\\s*-\\s*\\(f32\\)\\s*(?P=d)\\)",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k}\\)"
+        },
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({j}\\)"
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "replace": "{lead}{out} = (((f32) *(u32 *){a} - (f32) *(u32 *){b})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*\\(f64\\)\\s*\\*\\(s32 \\*\\)(?P<a>\\([^;{}]*\\));\\s*if\\s*\\(\\s*\\*\\(s32 \\*\\)(?P=a)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d)\\s*\\+=\\s*(?P<k>@IDENT@);\\s*\\}\\s*(?P<out>[^;={}\\n]+?)\\s*=\\s*\\(f32\\)\\s*(?P=d);",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k}\\)"
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "replace": "{lead}{out} = *(u32 *){a};"
+    },
+    {
+      "match": "(?P<d>@IDENT@)\\s*=\\s*\\(f64\\)\\s*\\*\\(s32 \\*\\)(?P<a>\\([^;{}]*\\));\\s*if\\s*\\(\\s*\\*\\(s32 \\*\\)(?P=a)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d)\\s*\\+=\\s*(?P<k>@IDENT@);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k}\\)"
+        }
+      ],
+      "replace": "{d} = (f64) *(u32 *){a};"
+    }
+  ],
+  "children": {
+    "all": "loaded_unsigned_double_ladder_inline"
+  }
+}
