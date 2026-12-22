@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "branch_temp_store_fold",
+  "description": "A temporary chosen by an if/else (`if (c) { t = a; } else { t = b; } X = t;`) or by a conditional expression (`t = c ? a : b; X = t;`) and then stored once, written as the one store of the conditional expression it came from, `X = t = c ? a : b;`. GCC expands a store of a conditional expression with the destination's address computed before the test, so the address register is copied ahead of the branch (`move $a0, $a2` in the delay slot of `bc1f`) and loop induction variables come out in another order; through the temporary the address is computed after the join. The temporary keeps its value, so the rewrite is faithful. One N64 racing game's wheel-position rounding loop (KMC GCC 2.7.2 -O2 -mips3): 315 -> 0 (2455 -> 0 with its other store).",
+  "families": [
+    "branch_temp_store_fold",
+    "branch_temp_store_fold_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^;{}]+)\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;{}]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>[^;{}]+?)\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P<dst>[^;{}=\\n]*[\\w\\]\\)])\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst:strip} = {v} = ({c:strip}) ? {a:strip} : {b:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}=]+\\?[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<dst>[^;{}=\\n]*[\\w\\]\\)])\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst:strip} = {v} = {e:strip};"
+    }
+  ],
+  "children": {
+    "all": "branch_temp_store_fold",
+    "each": {
+      "family": "branch_temp_store_fold_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
