@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "ostime_halves_stored_u64",
+  "description": "libultra's 64-bit `osGetTime()` drafted as a word: `t = osGetTime(); u = (u32) (u64) t; HI = t; LO = u; D = u - SUB_LO; f(.., SUB_HI, SUB_LO);`. The source stored the whole 64-bit time in one global (both halves), took the low word of its difference from another 64-bit global and passed that global whole, so its two words load in order into an argument pair. Written with casts on the call and the globals, so no declaration changes. Case: an N64 frame-finishing routine of 72 instructions (KMC GCC 2.7.2 -O2 -g), 60 -> 10, then compared_global_step_reused_local 0.",
+  "families": [
+    "ostime_halves_stored_u64"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*osGetTime\\(\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<u>@IDENT@)[ \\t]*=[ \\t]*(?:\\(u32\\)[ \\t]*)?(?:\\(u64\\)[ \\t]*)?(?P=t)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<hi>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<lo>@IDENT@)[ \\t]*=[ \\t]*(?P=u)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<d>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=u)[ \\t]*-[ \\t]*(?P<sl>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P<pre>[^;(){}\\n]*), (?P<sh>@IDENT@), (?P=sl)\\);(?![\\s\\S]*\\b(?:(?P=t)|(?P=u))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lo",
+            "from": [
+              "hi"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "sh",
+            "from": [
+              "sl"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}*(u64 *) &{hi} = ((u64 (*)(void)) osGetTime)();\n{lead}{d} = *(u64 *) &{hi} - *(u64 *) &{sh};\n{lead}((void (*)()) {f})({pre}, *(u64 *) &{sh});"
+    }
+  ],
+  "children": {
+    "all": "ostime_halves_stored_u64"
+  }
+}

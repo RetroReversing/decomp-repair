@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "compared_global_step_reused_local",
+  "description": "A global counter tested for a value in an `if` and stepped right after it, `if (G == K) { ... } G += 1;`, written through one local used for both: `{ s32 n = G; if (n == K) { ... } n = G + 1; G = n; }`. The local is global.c's one pseudo, so the sum lands in the register of the first read (`lw $v0; addiu $v1, $v0, 1`), where the plain step adds in place. Case: an N64 frame-finishing routine of 72 instructions (KMC GCC 2.7.2 -O2 -g), 10 -> 0 as the last step.",
+  "families": [
+    "compared_global_step_reused_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*==[ \\t]*(?P<k>\\w+)[ \\t]*\\)[ \\t]*\\{(?P<body>[^{}]*)\\}[ \\t]*\\n[ \\t]*(?:(?P=g)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+)|(?P=g)[ \\t]*=[ \\t]*(?P=g)[ \\t]*\\+[ \\t]*1|\\+\\+[ \\t]*(?P=g))[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 repair_count = {g};\n{lead}    if (repair_count == {k}) {\n{lead}        {body:strip}\n{lead}    }\n{lead}    repair_count = {g} + 1;\n{lead}    {g} = repair_count;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "compared_global_step_reused_local"
+  }
+}
