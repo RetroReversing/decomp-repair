@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_slot_start_step",
+  "description": "A frame float a function sets and then steps in place (`v.x = p->x; ... v.x = eye.x - v.x;`), which m2c writes with the load in a temporary used by both statements: `temp = LOAD; .. sp88 = temp; .. sp88 = other - temp;`. The target stores the load to the slot and reads the slot back (`swc1 $ft2, 0x88($sp); .. lwc1 $ft2, 0x88($sp)`); with the temporary there is no read back, and at IDO -O2 its declaration also takes a frame word. Written as the slot set from the load, stepped from itself, and the temporary with its declaration dropped. Only temporaries set from a load stand between the load and the slot's store. Case: a 160-instruction N64 look-at style matrix builder (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 2921 -> 0 as the last edit.",
+  "families": [
+    "m2c_frame_slot_start_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:f32|s32|u32)[ \\t]+(?P<t>temp_\\w+)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=t)\\b)[^\\0])*?\\n)(?P<lead>[ \\t]*)(?P=t)[ \\t]*=[ \\t]*(?P<e>(?!\\d)[^;\\n]*[^;\\n \\t])[ \\t]*;[ \\t]*\\n(?P<m2>(?:(?!\\b(?P=t)\\b|\\bsp[0-9A-F][0-9A-F] =|[{}])[^\\0])*?)(?P=lead)(?P<s>sp[0-9A-F]+)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P<m3>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b|[{}])[^\\0])*?)(?P=lead)(?P=s)[ \\t]*=[ \\t]*(?P<x>[^;\\n=]*?)\\b(?P=t)\\b(?P<y>[^;\\n]*;)(?![^\\0]*\\b(?P=t)\\b)",
+      "replace": "{mid}{m2}{lead}{s} = {e};\n{m3}{lead}{s} = {x}{s}{y}"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_slot_start_step"
+  }
+}

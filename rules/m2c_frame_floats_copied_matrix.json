@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_floats_copied_matrix",
+  "description": "Sixteen consecutive frame floats that m2c's draft copies out as one block (`M2C_MEMCPY_ALIGNED(dst, &sp2C, 0x3C);` and a word at 0x3C) are a local 4x4 float matrix assigned whole, `*(Matrix *)dst = m;`: written as one record local declared where the floats were (its type at file scope, so `ido_sp_declaration_order` can still place it), a float an element (`sp2C.m[(0x30 - 0x2C) / 4]`, the place m2c's names give it), the stores into its elements and the copy as one structure assignment. As scalars IDO keeps no order between them and the block copy is not a copy. The elements are the floats the body only sets: a spill below 0x20, or one that holds a value a later call takes, is left alone, and a float of the run that is read back makes a child that does not compile. Case: a 160-instruction N64 look-at style matrix builder (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 9567 -> 5394, and 9415 -> 0 as the last edit.",
+  "families": [
+    "m2c_frame_floats_copied_matrix"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)f32 (?P<a>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<b>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<c>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<d>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<e>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<f>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<g>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<h>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<i>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<j>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<k>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<l>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<m>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<n>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<o>sp[0-9A-F]+);\\n[ \\t]*f32 (?P<p>sp[0-9A-F]+);\\n(?=[^\\0]*M2C_MEMCPY_ALIGNED\\((?P<dst>@IDENT@), &(?P=p), 0x3C\\);\\n[ \\t]*M2C_FIELD\\((?P=dst), s32 \\*, 0x3C\\) = \\(s32\\) M2C_FIELD\\(&(?P=p), s32 \\*, 0x3C\\);)",
+      "replace": "{lead}FrameMatrix {p};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_MEMCPY_ALIGNED\\((?P<dst>@IDENT@), &(?P<s>sp[0-9A-F]+), 0x3C\\);\\n[ \\t]*M2C_FIELD\\((?P=dst), s32 \\*, 0x3C\\) = \\(s32\\) M2C_FIELD\\(&(?P=s), s32 \\*, 0x3C\\);",
+      "replace": "{lead}*(FrameMatrix *){dst} = {s};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>sp[0-9A-F]+)(?=[ \\t]*=(?!=)[^\\0]*M2C_MEMCPY_ALIGNED\\(@IDENT@, &(?P=v), 0x3C\\))",
+      "replace": "{lead}{v}.m[0]"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)sp(?P<v>(?!1[0-9A-F]\\b)[0-9A-F]+)(?=[ \\t]*=(?!=))(?![ \\t]*=[ \\t]*(?P<t>temp_\\w+)[ \\t]*;[^\\0]*\\w\\((?P=t)\\))(?![^\\0]*\\bsp(?P=v)\\b)(?=[^\\0]*M2C_MEMCPY_ALIGNED\\(@IDENT@, &sp(?P<r>[0-9A-F]+), 0x3C\\))",
+      "replace": "{lead}sp{r}.m[(0x{v} - 0x{r}) / 4]"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bFrameMatrix\\s*;",
+    "text": "typedef struct { f32 m[16]; } FrameMatrix;\n"
+  },
+  "children": {
+    "all": "m2c_frame_floats_copied_matrix"
+  }
+}
