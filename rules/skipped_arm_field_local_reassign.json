@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "skipped_arm_field_local_reassign",
+  "description": "A local read from a field (`m = p->f;`), tested by an `if` whose one-statement arm reads it (`if (!(m < 0.1f)) { r = 1.0f - s / m; }`), with the same field read again after the arm while the local is never read again: the arm also assigns the local (`m = r;`, dead). GCC 2.7.2 cse follows a branch around a skipped block and keeps every equivalence the block does not set (cse.c `invalidate_skipped_block`), so the later read becomes the local's register; the target reloads the field after the join, which happens only when the skipped block sets the register holding it. KMC GCC 2.7.2 (a car-physics routine of an N64 racing game: 170 -> 0 from the final source with the assignment removed).",
+  "families": [
+    "skipped_arm_field_local_reassign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<field>[^;=\\n]*?(?:M2C_FIELD[ \\t]*\\(|->|\\*[ \\t]*\\()[^;=\\n]*?)[ \\t]*;[ \\t]*\\n(?P<mid>[^{}]*?)(?P<il>[ \\t]*)if[ \\t]*\\((?P<cond>[^{};\\n]*(?<![\\w.>])(?P=v)\\b[^{};\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<bl>[ \\t]*)(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>[^;{}\\n]*(?<![\\w.>])(?P=v)\\b[^;{}\\n]*);[ \\t]*\\n(?P<close>[ \\t]*\\})(?![ \\t]*else\\b)(?![\\s\\S]*(?<![\\w.>])(?P=v)\\b)(?=[\\s\\S]*(?P=field))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {field:strip};\n{mid}{il}if ({cond:strip}) {\n{bl}{lhs} = {rhs:strip};\n{bl}{v} = {lhs};\n{close}"
+    }
+  ],
+  "children": {
+    "all": "skipped_arm_field_local_reassign"
+  }
+}

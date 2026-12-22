@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "float_zero_store_word",
+  "description": "A float field cleared with `M2C_FIELD(p, f32 *, K) = 0.0f;` written as the word store `M2C_FIELD(p, s32 *, K) = 0;` (the same bits). GCC 2.7.2 cse records an SFmode store of 0.0 as an equivalence of the constant, so later `0.0f` compares in the function read the field back (`lwc1 $fN, K($a0)` used as zero) or keep the cleared field's register where the target builds the zero with `mtc1 $zero`; a word store records no float equivalence. KMC GCC 2.7.2 (a car-physics routine of an N64 racing game, 705 -> 0 with five other steps; this store alone 450 -> 0 from the final source).",
+  "families": [
+    "float_zero_store_word",
+    "float_zero_store_word_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "sw",
+          "arg0": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD[ \\t]*\\([ \\t]*(?P<base>[^,;()]+?)[ \\t]*,[ \\t]*(?:const[ \\t]+)?f32[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>[^,;()]+?)[ \\t]*\\)[ \\t]*=[ \\t]*0(?:\\.0*)?[fF]?[ \\t]*;",
+      "replace": "{lead}M2C_FIELD({base}, s32 *, {off}) = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*[ \\t]*\\([ \\t]*f32[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<addr>\\([^;]+?\\))[ \\t]*=[ \\t]*0(?:\\.0*)?[fF]?[ \\t]*;",
+      "replace": "{lead}*(s32 *) {addr} = 0;"
+    }
+  ],
+  "children": {
+    "all": "float_zero_store_word",
+    "each": {
+      "family": "float_zero_store_word_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
