@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "head_copy_into_else_if_test",
+  "description": "A copy of a variable (`cur = gHead;`) written just before an `if (COND) { A } else if (cur != NULL) {`, where neither COND nor A names the copy, made in the `else if`'s test instead: `} else if ((cur = gHead) != 0) {`. Written before the `if`, the copy is the value the compare reads and the load lands in the copy's register (`lw $v1; bne $s0,$v1`); made in the test, cse shares the load COND did and the copy is a `move` in the compare's delay slot (`lw $v0; bne $s0,$v0; move $v1,$v0`). A second site takes the form where a value A stores (`h = rec->next; if (COND) { G = h; } else if (cur != NULL)`) was hoisted above the `if` too, writing the store's value back into A; each half alone is worse. Case: a sound-record list unlink of an N64 game (50 instructions, KMC GCC 2.7.2 -G0 -mips3 -O2), 215 -> 0 (the m2c draft) and 115 -> 0 (its search-hoisted best).",
+  "families": [
+    "head_copy_into_else_if_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<cond>(?:(?!\\b(?P=v)\\b|\\+\\+|--)[^;{}()\\n])+)\\)\\s*\\{[ \\t]*\\n(?P<then>(?:(?!\\b(?P=v)\\b|\\n(?P=lead)\\})[\\s\\S])*?)\\n(?P=lead)\\}\\s*else\\s+if\\s*\\(\\s*(?P=v)\\s*(?P<op>!=\\s*(?:NULL|0)\\s*)?\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({cond:strip}) {\n{then}\n{lead}} else if (({v} = {g}) != 0)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*;[ \\t]*\\n(?P=lead)(?P<h>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<cond>(?:(?!\\b(?P=v)\\b|\\b(?P=h)\\b|\\+\\+|--)[^;{}()\\n])+)\\)\\s*\\{[ \\t]*\\n(?P<ind>[ \\t]+)(?P<dst>[^;{}\\n=]+?)\\s*=\\s*(?P=h)\\s*;[ \\t]*\\n(?P=lead)\\}\\s*else\\s+if\\s*\\(\\s*(?P=v)\\s*(?P<op>!=\\s*(?:NULL|0)\\s*)?\\)(?![\\s\\S]*\\b(?P=h)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "v",
+              "h"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({cond:strip}) {\n{ind}{dst:strip} = {e:strip};\n{lead}} else if (({v} = {g}) != 0)"
+    }
+  ],
+  "children": {
+    "all": "head_copy_into_else_if_test"
+  }
+}
