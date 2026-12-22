@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_slot_hoisted_increment_do_while",
+  "description": "m2c's reading of a `do { v += 1; } while (v < N);` whose first increment reorg hoisted above the loop's label and copied into the branch's delay slot (`addiu v, v, 1; L: slti t, v, N; bnez t, L; addiu v, v, 1`): m2c starts the loop one higher (`v = K + 1; do { t = v < N; v += 1; } while (t != 0);`), and its flag form keeps the test ahead of the step. Written as the loop the source had, `v = K + 1 - 1; do { v += 1; } while (v < N);`, the start given as m2c's constant minus one (the compiler folds it). The assembly guard asks for the hoisted increment just before the label and the same increment in the slot, which also proves v is dead after the loop. GCC 2.7.2 (KMC, N64): an empty counting loop after a record copy, 2367 -> 2127 alone from the m2c draft, 250 -> 0 after m2c_block_move_struct_copy.",
+  "families": [
+    "m2c_slot_hoisted_increment_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "bnez",
+            "bne"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*;\\s*do\\s*\\{\\s*(?P<t>(?!(?P=v)\\b)@IDENT@)\\s*=\\s*\\(?\\s*(?P=v)\\s*<\\s*(?P<n>\\w+)\\s*\\)?\\s*;\\s*(?P=v)\\s*\\+=\\s*1\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=t)\\s*(?:!=\\s*0\\s*)?\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), (?:0x)?1\\n\\.L\\w+:\\nsltiu? (?P<f>\\$\\w+), (?P=r), \\w+\\nbnez (?P=f), \\.L\\w+\\naddiu (?P=r), (?P=r), (?:0x)?1$"
+        }
+      ],
+      "replace": "{lead}{v} = {k} - 1;\n{lead}do {\n{lead}    {v} += 1;\n{lead}} while ({v} < {n});"
+    }
+  ],
+  "children": {
+    "all": "m2c_slot_hoisted_increment_do_while"
+  }
+}
