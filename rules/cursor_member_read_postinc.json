@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "cursor_member_read_postinc",
+  "description": "Runs of byte reads through a cursor kept in memory, each as m2c's load, step and store, `n = p + 1; CUR = n; DST = *p;` (or `v = *p++; CUR = p; DST = v;`), written as `DST = *(CUR)++;`, all in one child: IDO then gives every step its own temporary, where a cursor local reuses one register. Case: six IDO 5.3 / 7.1 -O2 sound-stream command handlers: 60 -> 0 from the saved best and 1030 -> 0 from m2c's spelling.",
+  "families": [
+    "cursor_member_read_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P<p>@IDENT@) \\+ 1;[ \\t]*\\n[ \\t]*(?P<cur>(?:M2C_FIELD\\(|\\*\\()[^;=\\n]*\\)) = (?P=n);[ \\t]*\\n[ \\t]*(?P<dst>(?:M2C_FIELD\\(|\\*\\()[^;=\\n]*\\)) = (?:\\([us]8\\)\\s*)?\\*(?P=p);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "cur"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = *({cur})++;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cur>(?:M2C_FIELD\\(|\\*\\()[^;=\\n]*\\)) = (?P<p>@IDENT@) \\+ 1;[ \\t]*\\n[ \\t]*(?P<dst>(?:M2C_FIELD\\(|\\*\\()[^;=\\n]*\\)) = (?:\\([us]8\\)\\s*)?\\*(?P=p);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "cur"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = *({cur})++;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\*(?P<p>@IDENT@)\\+\\+;[ \\t]*\\n[ \\t]*(?P<cur>(?:M2C_FIELD\\(|\\*\\()[^;=\\n]*\\)) = (?P=p);[ \\t]*\\n[ \\t]*(?P<dst>(?:M2C_FIELD\\(|\\*\\()[^;=\\n]*\\)) = (?P=v);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "cur"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = *({cur})++;"
+    }
+  ],
+  "children": {
+    "all": "cursor_member_read_postinc"
+  }
+}
