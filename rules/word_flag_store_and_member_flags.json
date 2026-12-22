@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "word_flag_store_and_member_flags",
+  "description": "A record's flag update and test written as raw casts beside a global flag store: the word the target stores with sw is stored as a word, a masked bit keeps the shifted value in its local (the AND is only tested), and the record's words are read as struct members, so their loads move above the global store (KMC GCC 2.7.2).",
+  "families": ["word_flag_store_and_member_flags", "word_flag_store_and_member_flags_one"],
+  "archs": ["mips"],
+  "order": 63,
+  "gate": [{"asm_has": ["sw"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = (?P<v>\\d+|0x[0-9A-Fa-f]+);",
+      "where": [{"asm_matches": "\\bsw\\s+\\$\\w+, %lo\\({g}\\)"}],
+      "replace": "{lead}*(s32 *)&{g} = {v};"
+    },
+    {
+      "match": "\\(\\((?P<var>@IDENT@) = \\((?P<expr>1 << [^;\\n]+?)\\) & (?P<mask>@IDENT@)\\) != 0\\)",
+      "replace": "(({var} = {expr}) & {mask})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?P<t>@INTEGER@) \\*\\)\\((?P<b>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) = \\*\\((?P=t) \\*\\)\\((?P=b) \\+ (?P=k)\\) (?P<op>[|&^]) (?P<c>\\w+);",
+      "replace": "{lead}((struct { char pad[{k}]; {t} m; } *){b})->m {op}= {c};"
+    },
+    {
+      "match": "\\*\\((?P<t>@INTEGER@) \\*\\)(?P<b>@IDENT@) & (?P<c>\\d+|0x[0-9A-Fa-f]+)",
+      "replace": "((struct { {t} m; } *){b})->m & {c}"
+    }
+  ],
+  "children": {"all": "word_flag_store_and_member_flags", "each": {"family": "word_flag_store_and_member_flags_one", "when_sites_over": 1, "max": 7}}
+}
