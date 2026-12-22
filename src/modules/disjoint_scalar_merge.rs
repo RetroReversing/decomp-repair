@@ -71,6 +71,11 @@ struct Decl {
     end: usize,
 }
 
+/// m2c's name for a local read off its stack home: `sp3C`.
+fn home_name(name: &[char]) -> bool {
+    name.len() > 2 && name.starts_with(&['s', 'p']) && name[2..].iter().all(char::is_ascii_hexdigit)
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
@@ -118,9 +123,17 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let assign = re(&format!(r"{}\s*=(?!=)", escape(&declared[drop].0).iter().collect::<String>()));
             if !super::pattern_repairs::rstrip(super::pattern_repairs::lstrip(line)).is_empty() || assign.match_at(clean, first).is_none() { continue; }
             if spans.iter().any(|&(s, e)| s <= first && first < e && refs[keep].iter().any(|&at| s <= at && at < e)) { continue; }
-            let keep_name = &declared[keep].0;
-            let mut edits: Vec<Edit> = refs[drop].iter().map(|&at| (at, at + declared[drop].0.len(), keep_name.clone())).collect();
-            let listed: Vec<Text> = id.find_all(&dd.names).iter().map(|m| dd.names[m[0].unwrap()..m[1].unwrap()].to_vec()).filter(|l| *l != declared[drop].0).collect();
+            let distance = first as isize - *refs[keep].iter().max().unwrap() as isize;
+            // Either name can survive: the accesses are the same. Where only the later one is named for its stack home
+            // (`sp3C`), that one is offered too, first: IDO -O1 gives homes downwards in declaration order, so which
+            // declaration stays decides where the merged variable lives.
+            let mut survivors = vec![(keep, drop)];
+            if home_name(&declared[drop].0) && !home_name(&declared[keep].0) { survivors.insert(0, (drop, keep)); }
+            for (stays, goes) in survivors {
+            let dd = &decls[declared[goes].1];
+            let gone = &declared[goes].0;
+            let mut edits: Vec<Edit> = refs[goes].iter().map(|&at| (at, at + gone.len(), declared[stays].0.clone())).collect();
+            let listed: Vec<Text> = id.find_all(&dd.names).iter().map(|m| dd.names[m[0].unwrap()..m[1].unwrap()].to_vec()).filter(|l| l != gone).collect();
             let replacement: Text = if listed.is_empty() { vec![] } else {
                 let mut r = dd.indent.clone();
                 r.extend_from_slice(&dd.ty);
@@ -130,7 +143,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 r
             };
             edits.push((dd.start, dd.end + if listed.is_empty() { 1 } else { 0 }, replacement));
-            out.push((first as isize - *refs[keep].iter().max().unwrap() as isize, edit(source, &edits)));
+            out.push((distance, edit(source, &edits)));
+            }
         }
     }
     out.sort_by_key(|(d, _)| *d);
@@ -145,5 +159,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "disjoint_scalar_merge.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offers_the_home_named_local_as_the_survivor_too() {
+        let src = "void f(void) {\n    s32 sp3C;\n    s32 i;\n\n    for (i = 0; i < 4; i++) {\n        use(i);\n    }\n    sp3C = count();\n    use(sp3C);\n}\n";
+        let out: Vec<String> = variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert!(!out[0].contains("s32 i;") && out[0].contains("for (sp3C = 0; sp3C < 4; sp3C++)"), "{out:?}");
+        assert!(!out[1].contains("s32 sp3C;") && out[1].contains("i = count();"), "{out:?}");
     }
 }

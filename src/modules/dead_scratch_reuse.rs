@@ -123,6 +123,11 @@ fn children(clean: &[char], opening: usize, end: usize) -> Option<(Vec<Found>, V
     Some((found, spans))
 }
 
+/// m2c's name for a local read off its stack home: `sp3C`.
+fn home_name(name: &[char]) -> bool {
+    name.len() > 2 && name.starts_with(&['s', 'p']) && name[2..].iter().all(char::is_ascii_hexdigit)
+}
+
 /// `_drop(source, span)`.
 fn drop_decl(source: &[char], sp: (usize, usize)) -> Option<Edit> {
     let (start, stop) = sp;
@@ -155,7 +160,20 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         }
         edit(source, &changes)
     };
-    let mut result: Vec<(String, Text)> = found.iter().map(|it| (FAMILY.to_string(), edits(&[it]))).collect();
+    // The same merge with the other name left: m2c names a local for its stack home (`sp3C`), and IDO -O1 gives homes
+    // downwards in declaration order, so where only the one merged away is so named, keeping it instead is offered first.
+    let mut result: Vec<(String, Text)> = found
+        .iter()
+        .filter(|(x, y, _, _)| home_name(x) && !home_name(y))
+        .filter_map(|(x, y, _, _)| {
+            let declaration = spans.iter().find(|(n, _)| n == y)?.1;
+            let mut changes: Vec<Edit> = occurrences(&part.clean, y, declaration.1, part.end).into_iter().map(|(a, b)| (a, b, x.clone())).collect();
+            changes.push(drop_decl(source, declaration)?);
+            changes.sort_by_key(|c| c.0);
+            Some((FAMILY.to_string(), edit(source, &changes)))
+        })
+        .collect();
+    result.extend(found.iter().map(|it| (FAMILY.to_string(), edits(&[it]))));
     let mut ys: Vec<&Text> = vec![];
     for it in &found {
         if !ys.contains(&&it.1) {
@@ -188,5 +206,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)]))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_home_named_local_too() {
+        let src = "void f(void) {\n    s32 sp3C;\n    s32 i;\n\n    for (i = 0; i < 4; i++) {\n        use(i);\n    }\n    sp3C = count();\n    use(sp3C);\n    for (i = 0; i < 4; i++) {\n        use(i);\n    }\n}\n";
+        let out = variants(&cs(src), &cs("f")).unwrap();
+        let first: String = out[0].1.iter().collect();
+        assert!(!first.contains("s32 i;") && first.contains("s32 sp3C;") && first.contains("for (sp3C = 0; sp3C < 4; sp3C++)"), "{first}");
     }
 }
