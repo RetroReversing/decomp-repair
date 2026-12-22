@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "byte_row_product_subscript_base_first",
+  "description": "A record reached by a byte pointer plus a scaled index, `p + (i * K)` (m2c's form, `p` a u8 or void pointer, `K` the record size), written as the decayed row of a byte table, `((u8 (*)[K])p)[i]`: the same address. IDO -O1 adds a written sum in the order it evaluates it, the product first (`addu $a0, $t5, $t2`), and a subscript base first (`addu $a0, $t2, $t5`), as for the record the game had; `&((T *)p)[i]` and `(T *)p + i` stay product-first. Every site in one child, then each alone. Case: an N64 menu input handler (ido-5.3 -g3 -O1 -mips1, 880 instructions) passing the selected 0x6C-byte object to a draw call from two arms: 810 -> 35 with both sites, then 35 -> 0 with the byte member-array read (repair list 1797953068-e1fa).",
+  "families": [
+    "byte_row_product_subscript_base_first",
+    "byte_row_product_subscript_base_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>\\])])(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>M2C_FIELD\\(\\s*@IDENT@\\s*,[^(),]*,\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)|\\*\\s*\\(\\s*(?:s8|u8|s16|u16|s32|u32)\\s*\\*\\s*\\)\\s*\\(\\s*@IDENT@\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)|\\(\\s*\\*\\s*\\(\\s*(?:s8|u8|s16|u16|s32|u32)\\s*\\*\\s*\\)\\s*\\(\\s*@IDENT@\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\)|@IDENT@)\\s*\\*\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "(((u8 (*)[{k}]){b})[{i}])"
+    }
+  ],
+  "children": {
+    "all": "byte_row_product_subscript_base_first",
+    "each": {
+      "family": "byte_row_product_subscript_base_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
