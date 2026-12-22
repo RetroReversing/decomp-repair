@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "stored_narrow_extern_volatile",
-  "description": "A narrow extern the function stores declared volatile: GCC's reorg then leaves its store before a jump instead of moving it into the delay slot.",
+  "description": "A narrow extern the function stores declared volatile: GCC's reorg then leaves its store before a jump instead of moving it into the delay slot. A word extern too, where the target keeps the return value's move above the store and leaves the `j` slot empty (`move $v0, $s0; lui $at, %hi(G); sw $zero, %lo(G)($at); j L; nop`): a plain store lets reorg put the move in the slot, and its backward scan stops at a volatile one. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g: 160 -> 0 on a 31-instruction N64 pad-button check.",
   "families": [
     "stored_narrow_extern_volatile"
   ],
@@ -15,6 +15,16 @@
       "where": [
         {
           "asm_matches": "^s[hb] \\$[a-z0-9]+, %lo\\({g}\\)\\("
+        }
+      ],
+      "replace": "{lead}volatile {type} {g};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>u32|s32|f32)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move) \\$v0, \\$\\w+(?:, \\$zero)?\\nlui \\$at, %hi\\({g}\\)\\ns(?:w|wc1) \\$\\w+, %lo\\({g}\\)\\(\\$at\\)\\nj \\S+\\nnop$"
         }
       ],
       "replace": "{lead}volatile {type} {g};"
