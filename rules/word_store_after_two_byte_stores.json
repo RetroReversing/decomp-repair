@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "word_store_after_two_byte_stores",
+  "description": "A word stored to a record's side table and then two bytes of the record, `(*(s32 *)(.. + 0x630)) = n; (*(s8 *)(.. + 8)) = 2; (*(s8 *)(.. + 9)) = 1;`, where the target stores the word after both bytes: the word moved below them. IDO -O1 keeps the written order of stores, and each one loads its base again, so every temporary after it moves. A draft copied from a sibling arm has the sibling's order, so one site is usually right and `each` finds it. neighbour_cast_stores_target_order swaps one neighbouring pair and needs offsets spelled as the listing spells them. Case: a 843-instruction N64 sample-bank loader (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft, 6004 -> 5139 (4285 -> 2920 nearer the end); with every site moved it is worse (7871).",
+  "families": [
+    "word_store_after_two_byte_stores",
+    "word_store_after_two_byte_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s1>\\(\\*\\([su]32 \\*\\)\\([^;{}\\n]*? \\+ (?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\) = [\\w.]+;)\\n[ \\t]*(?P<s2>\\(\\*\\([su]8 \\*\\)\\([^;{}\\n]*? \\+ (?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\) = [\\w.]+;)\\n[ \\t]*(?P<s3>\\(\\*\\([su]8 \\*\\)\\([^;{}\\n]*? \\+ (?P<k3>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\) = [\\w.]+;)[ \\t]*$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2",
+              "k3"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^s[bhw] \\$\\w+, (?:0x)?{k2}\\([^\\n]*\\n(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?s[bhw] \\$\\w+, (?:0x)?{k3}\\([^\\n]*\\n(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?(?:(?![^\\n]*, (?:0x)?{k1}\\()[^\\n]*\\n)?s[bhw] \\$\\w+, (?:0x)?{k1}\\("
+        }
+      ],
+      "replace": "{lead}{s2}\n{lead}{s3}\n{lead}{s1}"
+    }
+  ],
+  "children": {
+    "all": "word_store_after_two_byte_stores",
+    "each": {
+      "family": "word_store_after_two_byte_stores_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

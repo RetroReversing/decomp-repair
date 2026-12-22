@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "guarded_goto_block_counted_for",
+  "description": "m2c's outer counted loop as a labelled block, `v = 0; if (N > 0) { loop_1: { BODY v = v + 1; } if (v < N) { goto loop_1; } }`, written as `for (v = 0; v < N; v++) { BODY }`; BODY may nest blocks and loops of its own but has no `continue`, does not step v and does not name the label. IDO -O1 then steps the counter in the order and register of a loop step. guarded_goto_count_for takes bodies that jump out, goto_counted_run_for the loop with no guard. Case: a 843-instruction N64 sample-bank loader (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft, 6631 -> 6241.",
+  "families": [
+    "guarded_goto_block_counted_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>[^;{}\\n]+?) > 0\\) \\{\\s*(?P<l>loop_\\w+): \\{[ \\t]*\\n(?P<b>(?:(?!\\bcontinue\\b|\\b(?P=v) = |\\b(?P=l)\\b)[\\s\\S])*?)[ \\t]*(?P=v) = (?P=v) \\+ 1;\\n[ \\t]*\\} if \\((?P=v) < (?P=n)\\) \\{ goto (?P=l); \\}\\s*\\}(?![\\s\\S]*\\b(?P=l)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({v} = 0; {v} < {n}; {v}++) {\n{b}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_goto_block_counted_for"
+  }
+}

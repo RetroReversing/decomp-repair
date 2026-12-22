@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "unset_guard_zero_initializer",
+  "description": "A frame scalar the draft declares with `= 0` though the code sets it before anything reads it (`s32 sp28 = 0;` and its first mention below is `sp28 = 1;`): declared plain. m2c could not prove the value set on every path, and IDO -O1 stores the zero (`sw $zero, 0x28($sp)`) where the target has no such store. Only m2c's frame names (`spXX`), and only when the first mention after the declaration writes it. Case: a 843-instruction N64 sample-bank loader (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft, 2492 -> 2345.",
+  "families": [
+    "unset_guard_zero_initializer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@INTEGER@)[ \\t]+(?P<v>sp[0-9A-F]{2,3}) = 0;(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v) =(?!=)(?:(?!\\b(?P=v)\\b)[^;])*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{t} {v};"
+    }
+  ],
+  "children": {
+    "all": "unset_guard_zero_initializer"
+  }
+}

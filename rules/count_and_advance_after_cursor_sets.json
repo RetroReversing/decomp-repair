@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "count_and_advance_after_cursor_sets",
+  "description": "m2c lists the statements as as1 scheduled them, `n = X; s = Y; p = p + X; d = E; p = (p + 0x1F) & ~0xF;`: written with the two cursors first and the count and the advance after them, `s = Y; d = E; n = X; p = p + X; p = ..`. All are plain locals, and E names none of n, s and p. IDO -O1 allocates temporaries in the written order; no single swap reaches it (independent_statement_swap stops at 3060). Case: a 843-instruction N64 sample-bank loader (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft, 3260 -> 2565 by hand and 3871 -> 2492 from the draft.",
+  "families": [
+    "count_and_advance_after_cursor_sets"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P<x>[\\w.]+);\\n[ \\t]*(?P<s>(?!(?P=n)\\b)@IDENT@) = (?P<y>(?!(?P=n)\\b)@IDENT@);\\n[ \\t]*(?P<p>(?!(?:(?P=n)|(?P=s)|(?P=y))\\b)@IDENT@) (?:= (?P=p) \\+|\\+=) (?P=x);\\n[ \\t]*(?P<d>(?!(?:(?P=n)|(?P=s)|(?P=p))\\b)@IDENT@) = (?P<e>(?:(?!\\b(?:(?P=n)|(?P=s)|(?P=p))\\b)[^\\n])+);\\n(?=[ \\t]*(?P=p) = )",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), \\$\\w+, \\$\\w+\\naddiu \\$\\w+, (?P=r), 0x[0-9A-F]+\\naddiu \\$at, \\$zero, -0x[0-9A-F]+$"
+        }
+      ],
+      "replace": "{lead}{s} = {y};\n{lead}{d} = {e};\n{lead}{n} = {x};\n{lead}{p} = {p} + {x};\n"
+    }
+  ],
+  "children": {
+    "all": "count_and_advance_after_cursor_sets"
+  }
+}
