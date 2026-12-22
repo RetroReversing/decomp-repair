@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "float_product_pair_return_order",
+  "description": "A float function whose arms each return a difference of two products (a cofactor or 2x2 determinant: `return a * b - c * d;`, `return -a * b + c * d;`, or the same staged as `x = a * b; y = c * d; return x - y;`), written as the one expression that gives IDO -O2 the target's load order. uopt loads a subtracted product's factors in the reverse of their written order, so the second product is `d * c`; a negated product is `c * d + b * -a`, which negates the loaded value before the multiply and evaluates that product first. The float registers rotate through the whole function, so all arms change in one child.",
+  "families": [
+    "float_product_pair_return_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "sub.s",
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?:(?:case\\b[^:;{}\\n]*|default[ \\t]*):[ \\t]*)?)(?P<a>@IDENT@)\\s*=\\s*\\(?[ \\t]*-[ \\t]*(?P<p>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?(?:[ \\t]*\\*[ \\t]*|;\\s*(?P=a)\\s*\\*=\\s*)\\(?(?P<q>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?;\\s*(?P<b>@IDENT@)\\s*=\\s*\\(?(?P<r>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?(?:[ \\t]*\\*[ \\t]*|;\\s*(?P=b)\\s*\\*=\\s*)\\(?(?P<s>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?;\\s*return[ \\t]+\\(?(?P=a)[ \\t]*\\+[ \\t]*(?P=b)\\)?;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}return {r:strip} * {s:strip} + {q:strip} * -{p:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?:(?:case\\b[^:;{}\\n]*|default[ \\t]*):[ \\t]*)?)(?P<a>@IDENT@)\\s*=\\s*\\(?(?P<p>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?(?:[ \\t]*\\*[ \\t]*|;\\s*(?P=a)\\s*\\*=\\s*)\\(?(?P<q>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?;\\s*(?P<b>@IDENT@)\\s*=\\s*\\(?(?P<r>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?(?:[ \\t]*\\*[ \\t]*|;\\s*(?P=b)\\s*\\*=\\s*)\\(?(?P<s>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?;\\s*return[ \\t]+\\(?(?P=a)[ \\t]*-[ \\t]*(?P=b)\\)?;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}return {p:strip} * {q:strip} - {s:strip} * {r:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?:(?:case\\b[^:;{}\\n]*|default[ \\t]*):[ \\t]*)?)return[ \\t]+\\(?\\(?[ \\t]*-[ \\t]*(?P<p>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?[ \\t]*\\*[ \\t]*(?P<q>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?[ \\t]*\\+[ \\t]*\\(?(?P<r>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\*[ \\t]*(?P<s>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?\\)?;",
+      "replace": "{lead}return {r:strip} * {s:strip} + {q:strip} * -{p:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?:(?:case\\b[^:;{}\\n]*|default[ \\t]*):[ \\t]*)?)return[ \\t]+\\(?\\(?(?P<p>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\*[ \\t]*(?P<q>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?[ \\t]*-[ \\t]*\\(?(?P<r>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\*[ \\t]*(?P<s>(?:[^;{}()+*/%&|^?:,=<>\\n-]|->)+)\\)?\\)?;",
+      "replace": "{lead}return {p:strip} * {q:strip} - {s:strip} * {r:strip};"
+    }
+  ],
+  "children": {
+    "all": "float_product_pair_return_order"
+  }
+}
