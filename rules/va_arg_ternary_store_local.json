@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "va_arg_ternary_store_local",
+  "families": [
+    "va_arg_ternary_store_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "In an aligned varargs cursor walk (`c = (c + 3) & ~3; **(T **)c = (cond) ? a : b; c += 4;`), evaluate the ternary into a block-local `T` variable before aligning and dereferencing the cursor. Under IDO -O2, storing a ternary directly through `**(T **)c` hoists the non-zero arm into an extra callee-saved register (widening the frame by 8 bytes) and duplicates the store across both branches (`beql`); staging the ternary first emits `move $v0, $zero; ...; beqz; nop; b; addiu $v0, $zero, 1; lw; sb` with no extra saved register. Measured on N64 `uvModelGetProps` (ido-7.1 -O2 -mips2): 2066 -> 0.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cur>@IDENT@)\\s*=\\s*\\(\\s*(?P=cur)\\s*\\+\\s*3\\s*\\)\\s*&\\s*~\\s*3\\s*;[ \\t]*\\n[ \\t]*\\*\\*\\(\\s*(?P<ty>@INTEGER@)\\s*\\*\\*\\s*\\)(?P=cur)\\s*=\\s*(?P<cond>[^;?{}]+?)\\s*\\?\\s*(?P<tval>[^:;{}]+?)\\s*:\\s*(?P<fval>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=cur)\\s*\\+=\\s*4\\s*;",
+      "replace": "{lead}{{\n{lead}    {ty} __va_ternary_tmp = {cond:strip} ? {tval:strip} : {fval:strip};\n{lead}    {cur} = ({cur} + 3) & ~3;\n{lead}    **({ty} **){cur} = __va_ternary_tmp;\n{lead}    {cur} += 4;\n{lead}}}"
+    }
+  ],
+  "children": {
+    "all": "va_arg_ternary_store_local"
+  }
+}
