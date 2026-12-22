@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "float_third_term_load_before_pair_sum",
+  "description": "A sum of two loaded floats, then a three-term dot product, `m = P + Q; s = (a[0] * b[0]) + (a[1] * b[1]) + (a[2] * b[2]);` (also with m2c-era scaffolding holding the second load, `{ __typeof__(Q) __load_first = Q; m = P + __load_first; }`), with the third element of the first vector read into a local before the pair's sum: `held = a[2]; m = P + Q; s = .. + (held * b[2]);`. The target then loads that element before the two summands (`lwc1 $ft1, 0x58($sp); lwc1 $fs1, 8($s4); lwc1 $fv0, 8($s5); lwc1 $fv1, 8($s2)`): GCC 2.7.2's sched.c orders the equal loads by their place in the source, and the dot written first moves every register instead. Case: an N64 rigid-body impulse function (165 instructions, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), after embedded_assign_first_use: 40 -> 0; either half alone is worse (45 and 50).",
+  "families": [
+    "float_third_term_load_before_pair_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    },
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\{\\s*__typeof__\\([^;{}]*\\)\\s*__load_first\\s*=\\s*(?P<q>[^;{}]+?)\\s*;\\s*(?P<m>@IDENT@)\\s*=\\s*(?P<p>[^;{}]+?)\\s*\\+\\s*__load_first\\s*;\\s*\\}(?P<gap>\\s*)(?P<s>@IDENT@)\\s*=\\s*\\(\\s*(?P<a>@IDENT@)\\[0\\]\\s*\\*\\s*(?P<b>@IDENT@)\\[0\\]\\s*\\)\\s*\\+\\s*\\(\\s*(?P<a1>@IDENT@)\\[1\\]\\s*\\*\\s*(?P<b1>@IDENT@)\\[1\\]\\s*\\)\\s*\\+\\s*\\(\\s*(?P<a2>@IDENT@)\\[2\\]\\s*\\*\\s*(?P<b2>@IDENT@)\\[2\\]\\s*\\)\\s*;",
+      "replace": "{ f32 held_term = {a2}[2];{gap}{m} = {p} + {q};{gap}{s} = ({a}[0] * {b}[0]) + ({a1}[1] * {b1}[1]) + (held_term * {b2}[2]); }"
+    },
+    {
+      "match": "(?P<m>@IDENT@)\\s*=\\s*(?P<p>\\*\\s*\\([^;{}]+?)\\s*\\+\\s*(?P<q>\\*\\s*\\([^;{}]+?)\\s*;(?P<gap>\\s*)(?P<s>@IDENT@)\\s*=\\s*\\(\\s*(?P<a>@IDENT@)\\[0\\]\\s*\\*\\s*(?P<b>@IDENT@)\\[0\\]\\s*\\)\\s*\\+\\s*\\(\\s*(?P<a1>@IDENT@)\\[1\\]\\s*\\*\\s*(?P<b1>@IDENT@)\\[1\\]\\s*\\)\\s*\\+\\s*\\(\\s*(?P<a2>@IDENT@)\\[2\\]\\s*\\*\\s*(?P<b2>@IDENT@)\\[2\\]\\s*\\)\\s*;",
+      "replace": "{ f32 held_term = {a2}[2];{gap}{m} = {p} + {q};{gap}{s} = ({a}[0] * {b}[0]) + ({a1}[1] * {b1}[1]) + (held_term * {b2}[2]); }"
+    }
+  ],
+  "children": {
+    "all": "float_third_term_load_before_pair_sum"
+  }
+}
