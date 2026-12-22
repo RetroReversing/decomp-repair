@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "id": "m2c_field_byte_sum_member_rows",
+  "description": "m2c's fields of records reached by byte sums off one 32-bit base, `M2C_FIELD((arg1 + (i * 0x18)), s32 *, 0x1710)` and, for a table of tables, `M2C_FIELD(((D * 0xF0) + arg1 + (i * 0x18) + j), u8 *, 0x1074)`, written as rows of a member array of the structure the base points to: `((struct { char pad[0x1710]; struct { u8 b[0x18]; } a[1]; } *) arg1)->a[i]`, with `a[1][0xF0 / 0x18]` for the two-level table and `.b[j]` for a byte index. IDO -O1 evaluates the products of a byte sum first; a member array's subscript loads the base first and adds the scaled index to it (`addu base, product`), so every later temporary moves. Every site in one child: one side of a copy alone is worse. One N64 (IDO 5.3 -O1 -mips1) round-commit routine that sorts one table and copies its rows into another: 750 -> 30, and base_offset_record_address on the address it passes on takes 30 -> 0.",
+  "families": [
+    "m2c_field_byte_sum_member_rows",
+    "m2c_field_byte_sum_member_rows_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*\\([ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@(?:\\[@IDENT@\\])?)[ \\t]*\\*[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\)[ \\t]*,[ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "(*({t} *)&((struct { char pad[{o}]; struct { u8 b[{k}]; } a[1]; } *) {b})->a[{i}])"
+    },
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*\\([ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@(?:\\[@IDENT@\\])?)[ \\t]*\\*[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<j>@IDENT@)[ \\t]*\\)[ \\t]*,[ \\t]*(?P<t>u8|s8)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "((struct { char pad[{o}]; struct { {t} b[{k}]; } a[1]; } *) {b})->a[{i}].b[{j}]"
+    },
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*\\([ \\t]*(?P<j>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@(?:\\[@IDENT@\\])?)[ \\t]*\\*[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\)[ \\t]*\\)[ \\t]*,[ \\t]*(?P<t>u8|s8)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "((struct { char pad[{o}]; struct { {t} b[{k}]; } a[1]; } *) {b})->a[{i}].b[{j}]"
+    },
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*\\([ \\t]*\\([ \\t]*(?P<d>@IDENT@)[ \\t]*\\*[ \\t]*(?P<m>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@(?:\\[@IDENT@\\])?)[ \\t]*\\*[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<j>@IDENT@)[ \\t]*\\)[ \\t]*,[ \\t]*(?P<t>u8|s8)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "((struct { char pad[{o}]; struct { {t} b[{k}]; } a[1][{m} / {k}]; } *) {b})->a[{d}][{i}].b[{j}]"
+    },
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*\\([ \\t]*\\([ \\t]*(?P<d>@IDENT@)[ \\t]*\\*[ \\t]*(?P<m>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@(?:\\[@IDENT@\\])?)[ \\t]*\\*[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\)[ \\t]*,[ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "(*({t} *)&((struct { char pad[{o}]; struct { u8 b[{k}]; } a[1][{m} / {k}]; } *) {b})->a[{d}][{i}])"
+    },
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*\\([ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<d>@IDENT@)[ \\t]*\\*[ \\t]*(?P<m>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@(?:\\[@IDENT@\\])?)[ \\t]*\\*[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\)[ \\t]*,[ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "(*({t} *)&((struct { char pad[{o}]; struct { u8 b[{k}]; } a[1][{m} / {k}]; } *) {b})->a[{d}][{i}])"
+    },
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*\\([ \\t]*\\([ \\t]*(?P<d>@IDENT@)[ \\t]*\\*[ \\t]*(?P<m>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*\\([ \\t]*\\([ \\t]*(?P<i>@IDENT@(?:\\[@IDENT@\\])?)[ \\t]*\\*[ \\t]*(?P<p>\\d+)[ \\t]*\\)[ \\t]*<<[ \\t]*(?P<q>\\d+)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\)[ \\t]*,[ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "(*({t} *)&((struct { char pad[{o}]; struct { u8 b[{p} << {q}]; } a[1][{m} / ({p} << {q})]; } *) {b})->a[{d}][{i}])"
+    },
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*\\([ \\t]*\\([ \\t]*s32[ \\t]*\\)[ \\t]*&[ \\t]*\\([ \\t]*\\([ \\t]*struct[ \\t]+__record_0_(?P<k>[0-9A-Fa-f]+)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<b>@IDENT@)[ \\t]*\\)[ \\t]*\\)[ \\t]*->[ \\t]*a\\[(?P<i>@IDENT@(?:\\[@IDENT@\\])?)\\][ \\t]*\\)[ \\t]*,[ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "(*({t} *)&((struct { char pad[{o}]; struct { u8 b[0x{k}]; } a[1]; } *) {b})->a[{i}])"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_byte_sum_member_rows",
+    "each": {
+      "family": "m2c_field_byte_sum_member_rows_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
