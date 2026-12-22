@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "goto_join_store_into_arms",
+  "description": "m2c's goto join for a value stored once: an integer local set with a default and overridden under a test (`v = A; if (c) { v = B; } goto L;`), set again on the other way in (`v = E; L: *p = v;`), and read nowhere else, written as the stores the game made on each path (`if (c) { *p = (T) (B); } else { *p = (T) (A); } goto L; ... *p = (T) (E); L:`). As one local crossing the join, global.c gives the value a register of its own ($a2) and the default assignment schedules before the test; with a store per path each value is block-local in $v0 and jump2 cross-jumps the three identical `sh` back into the one the target has, with the default's `addiu` in the `bne` slot. The cast keeps the local's width. Neither override_store_split (its use must follow the `if`) nor carried_store_arms (literal values in an if/else) reaches past the goto. Case: an N64 racing game's actor-label setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 53 instructions): 340 -> 60 alone from m2c's plain form; staged_store_rise then reaches 0.",
+  "families": [
+    "goto_join_store_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<di>[ \\t]*)(?P<ty>@INTEGER@)[ \\t]+(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<pre>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P<i1>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<a>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<c>[^{};\\n]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<g>[ \\t]*goto[ \\t]+(?P<l>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P<i3>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<e>[^;{}=\\n]+);[ \\t]*\\n(?P<lab>[ \\t]*(?P=l)[ \\t]*:[ \\t]*\\n)(?P<i4>[ \\t]*)(?P<lhs>(?:(?!\\b(?P=v)\\b)[^;{}=\\n])+?)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{pre}{i1}if ({c:strip}) {\n{i1}    {lhs:strip} = ({ty:strip}) ({b:strip});\n{i1}} else {\n{i1}    {lhs:strip} = ({ty:strip}) ({a:strip});\n{i1}}\n{g}{mid}{i3}{lhs:strip} = ({ty:strip}) ({e:strip});\n{lab}"
+    }
+  ],
+  "children": {
+    "all": "goto_join_store_into_arms"
+  }
+}
