@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "marker_or_order_high_bit_then_length",
+  "description": "LZO's long-distance marker byte as its macro writes it, `M4_MARKER | ((off & 0x4000) >> 11) | (len - 2)`: the marker joins the distance's high bit first (`srl; ori 0x10; or`), and IDO -O1 evaluates in the written order.",
+  "families": [
+    "marker_or_order_high_bit_then_length"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "ori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bdo\\s*\\{\\s*\\*\\s*(?P<o>@IDENT@)\\s*\\+\\+\\s*=\\s*\\(\\s*u8\\s*\\)\\s*\\(\\s*\\(\\s*\\(\\s*(?P<v>@IDENT@)\\s*&\\s*0x4000\\s*\\)\\s*>>\\s*11\\s*\\)\\s*\\|\\s*\\(\\s*0x10\\s*\\|\\s*\\(\\s*(?P<n>@IDENT@)\\s*-\\s*2\\s*\\)\\s*\\)\\s*\\)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^ori (?P<r>\\$\\w+), \\$\\w+, 0x10\\naddiu .*\\n(?:lw .*\\n)?or \\$\\w+, (?P=r), |^ori (?P<q>\\$\\w+), \\$\\w+, 0x10\\nor \\$\\w+, (?P=q), "
+        }
+      ],
+      "replace": "*{o}++ = (u8) (0x10 | (({v} & 0x4000) >> 11) | ({n} - 2));"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<v>@IDENT@)\\s*&\\s*0x4000\\s*\\)\\s*>>\\s*11\\s*\\)\\s*\\|\\s*\\(\\s*0x10\\s*\\|\\s*\\(\\s*(?P<n>@IDENT@)\\s*-\\s*2\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^ori (?P<r>\\$\\w+), \\$\\w+, 0x10\\naddiu .*\\n(?:lw .*\\n)?or \\$\\w+, (?P=r), |^ori (?P<q>\\$\\w+), \\$\\w+, 0x10\\nor \\$\\w+, (?P=q), "
+        }
+      ],
+      "replace": "0x10 | (({v} & 0x4000) >> 11) | ({n} - 2)"
+    },
+    {
+      "match": "\\(\\s*(?P<n>@IDENT@)\\s*-\\s*2\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*\\(\\s*(?P<v>@IDENT@)\\s*&\\s*0x4000\\s*\\)\\s*>>\\s*11\\s*\\)\\s*\\|\\s*0x10\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^ori (?P<r>\\$\\w+), \\$\\w+, 0x10\\naddiu .*\\n(?:lw .*\\n)?or \\$\\w+, (?P=r), |^ori (?P<q>\\$\\w+), \\$\\w+, 0x10\\nor \\$\\w+, (?P=q), "
+        }
+      ],
+      "replace": "0x10 | (({v} & 0x4000) >> 11) | ({n} - 2)"
+    }
+  ],
+  "children": {
+    "all": "marker_or_order_high_bit_then_length"
+  }
+}

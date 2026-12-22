@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "staged_byte_hash_one_expression",
+  "description": "A four-byte xor-shift hash staged in a local (`h = (p[3] << 6) ^ p[2]; h = (h << 5) ^ p[1]; ...; d = ((h * 33) >> 5) & M;`) as one expression: at IDO -O1 the staged local takes a register or a frame home the target has not.",
+  "families": [
+    "staged_byte_hash_one_expression"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?P<h>\\b@IDENT@)\\s*=\\s*\\(\\s*(?P<p>\\b@IDENT@)\\s*\\[\\s*3\\s*\\]\\s*<<\\s*(?P<s1>\\b(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*\\^\\s*(?P=p)\\b\\s*\\[\\s*2\\s*\\]\\s*;\\s*(?P=h)\\b\\s*=\\s*\\(\\s*(?P=h)\\b\\s*<<\\s*(?P<s2>\\b(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*\\^\\s*(?P=p)\\b\\s*\\[\\s*1\\s*\\]\\s*;\\s*(?P=h)\\b\\s*=\\s*\\(\\s*(?P=h)\\b\\s*<<\\s*(?P<s3>\\b(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*\\^\\s*(?P=p)\\b\\s*\\[\\s*0\\s*\\]\\s*;\\s*(?P<d>\\b@IDENT@)\\s*=\\s*\\(\\s*\\(\\s*(?P=h)\\b\\s*\\*\\s*(?P<m>\\b(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*>>\\s*(?P<s4>\\b(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*\\&\\s*(?P<mask>\\b(?:0[xX][0-9a-fA-F]+|\\d+))\\s*;(?![\\s\\S]*\\b(?P=h)\\b)",
+      "replace": "{d} = (({m} * (((((((u32) {p}[3] << {s1}) ^ {p}[2]) << {s2}) ^ {p}[1]) << {s3}) ^ {p}[0])) >> {s4}) & {mask};"
+    },
+    {
+      "match": "^[ \\t]*u32\\s+(?P<h>@IDENT@)\\s*;[ \\t]*\\n(?=[\\s\\S]*?\\b(?P=h)\\s*=\\s*\\(\\s*@IDENT@\\s*\\[\\s*3\\s*\\]\\s*<<)",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "staged_byte_hash_one_expression"
+  }
+}

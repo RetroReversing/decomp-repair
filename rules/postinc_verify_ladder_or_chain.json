@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "postinc_verify_ladder_or_chain",
+  "description": "The bytes of a found match checked one `if (*p++ != m[k]) goto mismatch;` at a time are one condition, `if (m[3] != *p++ || m[4] != *p++ || ... || m[8] != *p++)` (LZO's M2 match, bytes 3 to 8): IDO -O1 keeps each comparison with a side effect as a value (`xor; sltu $t4, $zero, $t4; bnez`), in registers and then at the frame's bottom.",
+  "families": [
+    "postinc_verify_ladder_or_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if\\s*\\(\\s*(?P<p>\\b@IDENT@)\\s*\\[\\s*3\\s*\\]\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P<m>\\b@IDENT@)\\s*\\+\\s*3\\s*\\)\\s*\\)\\s*goto\\s+(?P<bad>@IDENT@)\\s*;\\s*(?P=p)\\b\\s*\\+=\\s*3\\s*;\\s*(?:do\\s*\\{\\s*)?(?:do\\s*\\{\\s*)?(?:do\\s*\\{\\s*)?(?P=p)\\b\\s*\\+=\\s*1\\s*;\\s*(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?:if\\s*\\(\\s*\\(*\\s*\\*\\s*(?P=p)\\s*\\+\\+\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*4\\s*\\)\\s*\\)\\s*\\)?\\s*goto\\s+(?P=bad)\\s*;|(?P<f4>@IDENT@)\\s*=\\s*\\(\\s*\\*\\s*(?P=p)\\s*\\+\\+\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*4\\s*\\)\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=f4)\\s*\\)\\s*goto\\s+(?P=bad)\\s*;)\\s*(?:if\\s*\\(\\s*\\(*\\s*\\*\\s*(?P=p)\\s*\\+\\+\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*5\\s*\\)\\s*\\)\\s*\\)?\\s*goto\\s+(?P=bad)\\s*;|(?P<f5>@IDENT@)\\s*=\\s*\\(\\s*\\*\\s*(?P=p)\\s*\\+\\+\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*5\\s*\\)\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=f5)\\s*\\)\\s*goto\\s+(?P=bad)\\s*;)\\s*(?:if\\s*\\(\\s*\\(*\\s*\\*\\s*(?P=p)\\s*\\+\\+\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*6\\s*\\)\\s*\\)\\s*\\)?\\s*goto\\s+(?P=bad)\\s*;|(?P<f6>@IDENT@)\\s*=\\s*\\(\\s*\\*\\s*(?P=p)\\s*\\+\\+\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*6\\s*\\)\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=f6)\\s*\\)\\s*goto\\s+(?P=bad)\\s*;)\\s*(?:if\\s*\\(\\s*\\(*\\s*\\*\\s*(?P=p)\\s*\\+\\+\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*7\\s*\\)\\s*\\)\\s*\\)?\\s*goto\\s+(?P=bad)\\s*;|(?P<f7>@IDENT@)\\s*=\\s*\\(\\s*\\*\\s*(?P=p)\\s*\\+\\+\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*7\\s*\\)\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=f7)\\s*\\)\\s*goto\\s+(?P=bad)\\s*;)\\s*(?P<f8>\\b@IDENT@)\\s*=\\s*\\(\\s*\\*\\s*(?P=p)\\b\\s*\\+\\+\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\b\\s*\\+\\s*8\\s*\\)\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=f8)\\b\\s*==\\s*0\\s*\\)\\s*goto\\s+(?P<good>@IDENT@)\\s*;\\s*(?=(?P=bad)\\s*:)",
+      "replace": "{p} += 3;\nif (!(*(u8 *) ({m} + 3) != *{p}++ || *(u8 *) ({m} + 4) != *{p}++ || *(u8 *) ({m} + 5) != *{p}++ || *(u8 *) ({m} + 6) != *{p}++ || *(u8 *) ({m} + 7) != *{p}++ || *(u8 *) ({m} + 8) != *{p}++)) goto {good};\n"
+    }
+  ],
+  "children": {
+    "all": "postinc_verify_ladder_or_chain"
+  }
+}

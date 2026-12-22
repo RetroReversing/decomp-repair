@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "unread_word_local_drop",
+  "description": "A word local that nothing after its declaration names, left by a search or by another rewrite: at IDO -O1 it still takes a frame home.",
+  "families": [
+    "unread_word_local_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^[ \\t]*[us]32\\s+(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "unread_word_local_drop"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "hash_probe_comma_guards_goto",
+  "description": "A dictionary probe folded into one condition with comma operators (position below the start, distance 0 or too far, a second hash, then the bytes) as the guards it was: `if (m < in || (off = p - m) <= 0 || off >= MAX) goto literal; if (off < NEAR || m[3] == p[3]) goto try;`, probed twice, the table read by subscript. The assignment inside the comparison and the label between the tests make IDO -O1 store and reload the distance.",
+  "families": [
+    "hash_probe_comma_guards_goto"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if\\s*\\(\\s*\\(\\s*(?P<m>\\b@IDENT@)\\s*<\\s*(?P<a>\\b@IDENT@)\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P<off>\\b@IDENT@)\\s*=\\s*\\(\\s*u32\\s*\\)\\s*(?P<p>\\b@IDENT@)\\s*\\-\\s*(?P=m)\\b\\s*,\\s*\\(\\s*(?P=off)\\b\\s*==\\s*0\\s*\\)\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=off)\\b\\s*>=\\s*(?P<hi>0x[0-9A-F]+U?)\\s*\\)\\s*\\|\\|\\s*\\(\\s*\\(\\s*(?P=off)\\s*>=\\s*(?P<lo>0x[0-9A-F]+U?)\\s*\\)\\s*&&\\s*\\(\\s*(?P=p)\\s*\\[\\s*3\\s*\\]\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*3\\s*\\)\\s*\\)\\s*&&\\s*\\(\\s*\\(\\s*(?P<d>\\b@IDENT@)\\s*=\\s*\\(\\s*(?P=d)\\b\\s*\\&\\s*(?P<mask>\\b(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*\\^\\s*(?P<flip>\\b(?:0[xX][0-9a-fA-F]+|\\d+))\\s*,\\s*(?P=m)\\b\\s*=\\s*\\*\\s*\\(\\s*u32\\s*\\*\\s*\\)\\s*\\(\\s*(?P<t>\\b@IDENT@)\\s*\\+\\s*\\(\\s*(?P=d)\\b\\s*\\*\\s*4\\s*\\)\\s*\\)\\s*,\\s*\\(\\s*(?P=m)\\b\\s*<\\s*(?P=a)\\b\\s*\\)\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=off)\\b\\s*=\\s*\\(\\s*u32\\s*\\)\\s*(?P=p)\\b\\s*\\-\\s*(?P=m)\\b\\s*,\\s*\\(\\s*(?P=off)\\b\\s*==\\s*0\\s*\\)\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=off)\\s*>=\\s*(?P=hi)\\s*\\)\\s*\\|\\|\\s*\\(\\s*\\(\\s*(?P=off)\\s*>=\\s*(?P=lo)\\s*\\)\\s*&&\\s*\\(\\s*(?P=p)\\s*\\[\\s*3\\s*\\]\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*3\\s*\\)\\s*\\)\\s*\\)\\s*\\)\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=p)\\s*\\[\\s*0\\s*\\]\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*0\\s*\\)\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=p)\\s*\\[\\s*1\\s*\\]\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*1\\s*\\)\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=p)\\s*\\[\\s*2\\s*\\]\\s*!=\\s*\\*\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*(?P=m)\\s*\\+\\s*2\\s*\\)\\s*\\)\\s*\\)\\s*\\{",
+      "replace": "if ({m} < {a} || ({off} = (u32) {p} - {m}) <= 0 || {off} >= {hi}) goto table_literal;\nif ({off} < {lo} || *(u8 *) ({m} + 3) == {p}[3]) goto table_try;\n{d} = ({d} & {mask}) ^ {flip};\n{m} = ((u32 *) {t})[{d}];\nif ({m} < {a} || ({off} = (u32) {p} - {m}) <= 0 || {off} >= {hi}) goto table_literal;\nif ({off} < {lo} || *(u8 *) ({m} + 3) == {p}[3]) goto table_try;\ngoto table_literal;\ntable_try:\nif (*(u8 *) {m} != {p}[0] || *(u8 *) ({m} + 1) != {p}[1] || *(u8 *) ({m} + 2) != {p}[2]) {\ntable_literal:\n"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*u32\\s*\\*\\s*\\)\\s*\\(\\s*(?P<t>\\b@IDENT@)\\s*\\+\\s*\\(\\s*(?P<d>\\b@IDENT@)\\s*\\*\\s*4\\s*\\)\\s*\\)",
+      "replace": "((u32 *) {t})[{d}]"
+    }
+  ],
+  "children": {
+    "all": "hash_probe_comma_guards_goto"
+  }
+}
