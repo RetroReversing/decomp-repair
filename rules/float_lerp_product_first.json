@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "float_lerp_product_first",
+  "description": "A linear interpolation `v = a + (b - a) * t;` written with the product first, `v = (b - a) * t + a;`. IDO -O1 puts the operand it evaluates first in `fs` of the `add.s`: the target's `add.s $f18, $f16, $f10` has the loaded endpoint first and the product second, and so do the float registers of every later statement; written base-first the sum comes out `add.s $f18, $f10, $f16` and every float register after it differs. All sites in one child, since the registers of one site shift those of the next. Case: a 348-instruction N64 camera-path interpolator (ido-7.1 -g3 -O1 -mips1), 14 lerps: 800 -> 0.",
+  "families": [
+    "float_lerp_product_first",
+    "float_lerp_product_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "add.s",
+        "add.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>=\\s*)(?P<a>(?:@IDENT@(?:\\s*(?:->|\\.)\\s*@IDENT@)?(?:\\s*(?:->|\\.)\\s*@IDENT@)?)(?:\\s*\\[[^\\[\\];{}]+\\])?)\\s*\\+\\s*\\(\\s*(?P<b>[^;{}()]+?)\\s*-\\s*(?P=a)\\s*\\)\\s*\\*\\s*(?P<t>[^;{}()]+?)\\s*;",
+      "replace": "{lead}({b:strip} - {a:strip}) * {t:strip} + {a:strip};"
+    }
+  ],
+  "children": {
+    "all": "float_lerp_product_first",
+    "each": {
+      "family": "float_lerp_product_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
