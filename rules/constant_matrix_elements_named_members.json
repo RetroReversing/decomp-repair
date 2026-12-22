@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "constant_matrix_elements_named_members",
+  "description": "Float matrices that a function reads and writes only by constant elements (`f32 a[3][3]; a[0][1] = ..;`, a record whose one member is `f32 m[4][4]`, `t.m[1][2]`), written as records with a named member an element (`struct { f32 m00, m01, ..; } a[1]; a->m01`, `t.m12`). The addresses are the same. IDO -O2 orders the operands of a sum of products by how each operand is addressed: an array element, constant subscripts and all, gives another operand order and other float registers than a member, on rows that are otherwise the target's. The local stays an array of one record, so a call that passes it by name or by a cast is unchanged; a variable subscript left anywhere does not compile and drops the child. Every site in one child, since each half alone leaves most of the rows (420: the locals alone 420, the record alone 370, both 0).",
+  "families": [
+    "constant_matrix_elements_named_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 900,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "\\{\\s*f32\\s+(?P<m>@IDENT@)\\s*\\[4\\]\\s*\\[4\\]\\s*;\\s*\\}",
+      "replace": "{ f32 {m}00, {m}01, {m}02, {m}03, {m}10, {m}11, {m}12, {m}13, {m}20, {m}21, {m}22, {m}23, {m}30, {m}31, {m}32, {m}33; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)f32[ \\t]+(?P<a>@IDENT@)\\[3\\]\\[3\\];",
+      "replace": "{lead}struct { f32 m00, m01, m02, m10, m11, m12, m20, m21, m22; } {a}[1];"
+    },
+    {
+      "match": "(?P<o>\\.|->)(?P<m>@IDENT@)\\[(?P<i>[0-3])\\]\\[(?P<j>[0-3])\\]",
+      "replace": "{o}{m}{i}{j}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<a>@IDENT@)\\[(?P<i>[0-2])\\]\\[(?P<j>[0-2])\\]",
+      "replace": "{a}->m{i}{j}"
+    }
+  ],
+  "children": {
+    "all": "constant_matrix_elements_named_members"
+  }
+}

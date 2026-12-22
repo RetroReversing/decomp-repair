@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "dot_product_operands_uniform",
+  "description": "The lines of a matrix product that a draft or a search wrote unlike the rest: a sum of three products of one record's members by three others with the operands of the last the other way round (`t.m0 * a + t.m4 * b + c * t.m8`), or with the first product moved to the end behind a group (`(b * t.m14 + c * t.m18) + (t.m10 * a)`), each written as the plain row, `a * t.m0 + b * t.m4 + c * t.m8`. Every such line in one child. IDO -O2 evaluates the sum in source order and takes the first factor first, so an odd line gives other float registers and loads in another order (26 -> 0 on a 3x3 matrix concatenation once its frame matrices were records).",
+  "families": [
+    "dot_product_operands_uniform"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 901,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "=\\s*(?P<x>@IDENT@)\\.(?P<a>@IDENT@)\\s*\\*\\s*(?P<p>@IDENT@(?:(?:\\.|->)@IDENT@)?)\\s*\\+\\s*(?P=x)\\.(?P<b>@IDENT@)\\s*\\*\\s*(?P<q>@IDENT@(?:(?:\\.|->)@IDENT@)?)\\s*\\+\\s*(?P<r>@IDENT@(?:(?:\\.|->)@IDENT@)?)\\s*\\*\\s*(?P=x)\\.(?P<c>@IDENT@)\\s*;",
+      "replace": "= {p} * {x}.{a} + {q} * {x}.{b} + {r} * {x}.{c};"
+    },
+    {
+      "match": "=\\s*\\(\\s*(?P<q>@IDENT@(?:(?:\\.|->)@IDENT@)?)\\s*\\*\\s*(?P<x>@IDENT@)\\.(?P<b>@IDENT@)\\s*\\+\\s*(?P<r>@IDENT@(?:(?:\\.|->)@IDENT@)?)\\s*\\*\\s*(?P=x)\\.(?P<c>@IDENT@)\\s*\\)\\s*\\+\\s*\\(\\s*(?P=x)\\.(?P<a>@IDENT@)\\s*\\*\\s*(?P<p>@IDENT@(?:(?:\\.|->)@IDENT@)?)\\s*\\)\\s*;",
+      "replace": "= {p} * {x}.{a} + {q} * {x}.{b} + {r} * {x}.{c};"
+    }
+  ],
+  "children": {
+    "all": "dot_product_operands_uniform"
+  }
+}
