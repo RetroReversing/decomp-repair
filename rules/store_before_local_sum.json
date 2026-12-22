@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "store_before_local_sum",
+  "description": "m2c computes a local, then stores another location, then stores the local (`v = *A + E1; *B = *B + E2; *A = v;`); the original wrote the other store first and the local after it (`*B = *B + E2; v = *A + E1; *A = v;`). After the store cse forgets the loads it held, so the target reads the fields the local's sum uses again (`lwc1 $f6, 0x468($s0) ... lwc1 $f4, 0x468($s0)`, and a value it already had in a register); in m2c's order the second sum reuses the first load. Only when the local's expression does not read the stored location and the stored value does not read the local. KMC GCC 2.7.2 -G0 -mips3 -O2, the last arm of an N64 car's wheel-force split: 170 -> 60 alone, then 60 -> 0 with the arm's do { } while (0) fence opened (explicit_loop_backedge finds that).",
+  "families": [
+    "store_before_local_sum",
+    "store_before_local_sum_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)(?=[^\\n]*\\n[ \\t]*(?P<m>[^\\s;=][^;\\n=]*?) = )(?P<v>@IDENT@) = (?P<a>(?:(?!(?P=m))[^;\\n])+);[ \\t]*\\n(?P<l2>[ \\t]*)(?P=m) = (?P<b>(?:(?!\\b(?P=v)\\b)[^;\\n])+);(?P<gap>[ \\t]*\\n[ \\t]*)(?P<n>[^\\s;=][^;\\n=]*?) = (?P=v);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "v",
+              "n"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{l2}{m} = {b};\n{l1}{v} = {a};{gap}{n} = {v};"
+    }
+  ],
+  "children": {
+    "all": "store_before_local_sum",
+    "each": {
+      "family": "store_before_local_sum_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
