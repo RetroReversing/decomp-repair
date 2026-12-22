@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "ido_chain_load_subscript_heavy_member",
+  "description": "A chained colour copy `R[p->m*K + p->t[p->s]].r = R[...].g = R[p->m*K + p->t[p->s]].b;` whose last (loaded) subscript adds a scaled member to a member table read: written as `R[p->t[p->s] + (&p->m)[0]*K].b`. IDO -O1 evaluates the operand with the larger tree first in a load's index and puts it first in the `addu`, so the table term always comes first whatever the written order (stores keep the written order); the target adds `p->m*K` first. Reading the member through `(&p->m)[0]` makes that term the larger tree, and written second it is the `addu`'s first operand with the same instructions. A 1164-instruction N64 HUD function (ido-7.1 -g3 -O1 -mips1): 775 -> 0 with all four chain loads rewritten and the store subscripts left as `p->m*K + p->t[p->s]`.",
+  "families": [
+    "ido_chain_load_subscript_heavy_member",
+    "ido_chain_load_subscript_heavy_member_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "lb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*[^;\\n={}]+?=[ \\t]*@IDENT@[ \\t]*\\[[ \\t]*(?P<g>[^;\\n={}]+?)[ \\t]*\\][ \\t]*(?:(?:\\.|->)[ \\t]*@IDENT@|\\[[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\])[ \\t]*=[ \\t]*@IDENT@[ \\t]*\\[[ \\t]*)(?=(?P=g)[ \\t]*\\])(?P<b>@IDENT@)[ \\t]*->[ \\t]*(?P<m>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\+[ \\t]*(?P<r>@IDENT@[ \\t]*->[ \\t]*@IDENT@[ \\t]*\\[[ \\t]*@IDENT@[ \\t]*->[ \\t]*@IDENT@[ \\t]*\\])(?P<tail>[ \\t]*\\][ \\t]*(?:(?:\\.|->)[ \\t]*@IDENT@|\\[[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\])[ \\t]*;)",
+      "replace": "{head}{r:strip} + (&{b}->{m})[0] * {k}{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_chain_load_subscript_heavy_member",
+    "each": {
+      "family": "ido_chain_load_subscript_heavy_member_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
