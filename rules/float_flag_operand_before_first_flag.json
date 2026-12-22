@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "float_flag_operand_before_first_flag",
+  "description": "m2c's pair of float-comparison flags (`a = 1; if (!(C1)) { a = 0; } b = 1; if (!((E) < K)) { b = 0; }`) where the second test's operand is a compound float expression (a fraction `q - (f32) (s32) q`): the original computed it into a local before the first flag, `e = E;` above `a = 1;`, so its conversion and subtraction come before the first flag's branch and the subtraction can fill that branch's delay slot (`trunc.w.s; mfc1; mtc1; cvt.s.w; bc1t; sub.s`). Written in the test it is evaluated after the first flag's branch. KMC GCC 2.7.2 -O2, an N64 racing game's 135-instruction fade update: 1080 -> 370 alone, 0 after `float_flag_pair_or_argument_byte_local`. Observed on one function.",
+  "families": [
+    "float_flag_operand_before_first_flag"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s",
+        "c.eq.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32[ \\t]+(?P<y>@IDENT@)[ \\t]*;(?P<mid>[^{}]*?)^(?P<lead2>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*if[ \\t]*\\((?P<c1>[ \\t]*![ \\t]*\\([^;{}()]+\\)[ \\t]*)\\)\\s*\\{\\s*(?P=x)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}\\s*(?P=y)[ \\t]*=[ \\t]*1[ \\t]*;\\s*if[ \\t]*\\(\\s*!\\s*\\(\\s*\\((?P<e>[^;{}]+)\\)\\s*(?P<op><=|>=|<|>)\\s*(?P<k>(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF])\\s*\\)\\s*\\)\\s*\\{\\s*(?P=y)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}s32 {y};\n{lead}f32 {y}_operand;{mid}{lead2}{y}_operand = {e:strip};\n{lead2}{x} = 1;\n{lead2}if ({c1:strip}) {\n{lead2}    {x} = 0;\n{lead2}}\n{lead2}{y} = 1;\n{lead2}if (!({y}_operand {op} {k})) {\n{lead2}    {y} = 0;\n{lead2}}"
+    }
+  ],
+  "children": {
+    "all": "float_flag_operand_before_first_flag"
+  }
+}
