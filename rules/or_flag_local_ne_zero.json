@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "or_flag_local_ne_zero",
+  "description": "A local that holds a comparison's truth value (`f = (x & 0xF) == 0;`) used as one operand of a bitwise `|` with another comparison in an `if`, `if (((a != b) | f) != 0)` or `if ((a != b) | f)`, written with the local compared again, `if ((a != b) | (f != 0))`. GCC 2.7.2 does not know the local is 0 or 1, so with the bare local it jumps (`bne a, b; beql f, $zero`); with both operands comparisons it sets both flags and ors them (`xor; sltu $v0, $zero, $v0; sltu $v1, $zero, $sN; or; beqz`), as the target does. Same value: f is 0 or 1. Taken only when the target has that `sltu; sltu; or` triple. or_compare_materialized's `(t = (a != b)) | f` is not exact (105). Case: a 214-instruction N64 digit-sprite update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), the last step 800 -> 0.",
+  "families": [
+    "or_flag_local_ne_zero"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)\\s*=(?!=)\\s*(?P<rhs>[^;{}]*?(?:==|!=|<=|>=|(?<![<>])[<>](?![<>=]))[^;{}]*);(?P<mid>[\\s\\S]*?)\\bif\\s*\\(\\s*\\(\\s*\\((?P<l>[^()]+?\\s*!=\\s*[^()]+?)\\)\\s*\\|\\s*(?P=s)\\s*\\)\\s*!=\\s*0\\s*\\)",
+      "replace": "{lead}{s} = {rhs};{mid}if (({l}) | ({s} != 0))",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$\\w+, \\$zero, \\$\\w+\\nsltu \\$\\w+, \\$zero, \\$\\w+\\nor \\$\\w+, \\$\\w+, \\$\\w+$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)\\s*=(?!=)\\s*(?P<rhs>[^;{}]*?(?:==|!=|<=|>=|(?<![<>])[<>](?![<>=]))[^;{}]*);(?P<mid>[\\s\\S]*?)\\bif\\s*\\(\\s*\\((?P<l>[^()]+?\\s*!=\\s*[^()]+?)\\)\\s*\\|\\s*(?P=s)\\s*\\)",
+      "replace": "{lead}{s} = {rhs};{mid}if (({l}) | ({s} != 0))",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$\\w+, \\$zero, \\$\\w+\\nsltu \\$\\w+, \\$zero, \\$\\w+\\nor \\$\\w+, \\$\\w+, \\$\\w+$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "or_flag_local_ne_zero"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "gcc_four_case_ladder_switch_tail_into_cases",
+  "description": "A hand-written ladder that copies GCC 2.x's compare tree for a four-case switch on a small selector (`if (v == 1) { B1 } else if (v < 2) { if (v != 0) { return r; } B0 } else if (v == 2) { B2 } else if (v == 3) { B3; return ..; } else { return r; }`), written back as the `switch (v)` with `default: return r;`, and the statement right after the ladder copied into each case that breaks (case 3 returns). The target keeps that statement's code (a global load and test) inside each case: cross-jumping merges the cases' tails when the statement is written once after the switch, and the per-case division code comes out shared (`j` into another case's `mult`). Same program: every breaking case reaches the statement. Case: a 214-instruction N64 digit-sprite update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): the ladder as a switch with the statement after it 7695 -> 4585; with the statement in each case it was 800 after the other edits (4215 before them); then or_flag_local_ne_zero to 0.",
+  "families": [
+    "gcc_four_case_ladder_switch_tail_into_cases"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*==\\s*1\\s*\\)\\s*\\{(?P<c1>@BODY@)\\}\\s*else\\s+if\\s*\\(\\s*(?P=v)\\s*<\\s*2\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<dflt>return\\b[^;{}]*;)\\s*\\}(?P<c0>@BODY@)\\}\\s*else\\s+if\\s*\\(\\s*(?P=v)\\s*==\\s*2\\s*\\)\\s*\\{(?P<c2>@BODY@)\\}\\s*else\\s+if\\s*\\(\\s*(?P=v)\\s*==\\s*3\\s*\\)\\s*\\{(?P<c3>@BODY@\\breturn\\b[^;{}]*;\\s*)\\}\\s*else\\s*\\{\\s*(?P=dflt)\\s*\\}[ \\t]*\\n[ \\t]*(?P<tail>if\\s*@PARENS@\\s*\\{@BODY@\\}|[^;{}\\n]+;)(?!\\s*else\\b)",
+      "replace": "{lead}switch ({v}) {\n{lead}case 0:\n{lead}    {c0:strip}\n{lead}    {tail}\n{lead}    break;\n{lead}case 1:\n{lead}    {c1:strip}\n{lead}    {tail}\n{lead}    break;\n{lead}case 2:\n{lead}    {c2:strip}\n{lead}    {tail}\n{lead}    break;\n{lead}case 3:\n{lead}    {c3:strip}\n{lead}default:\n{lead}    {dflt}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "gcc_four_case_ladder_switch_tail_into_cases"
+  }
+}
