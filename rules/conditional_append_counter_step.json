@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "conditional_append_counter_step",
+  "description": "m2c's tail of an append loop, a cursor copied from the output counter before a conditional last append and stepped after it, then a terminator at the cursor (`d = n; if (c) { out[d & 0xFFFF] = v; d += 1; } out[d & 0xFFFF] = 0;`), written as the loop body itself writes an append: the copy and the counter's step inside the arm, the store through the copy, and the terminator at the counter (`if (c) { d = n; n += 1; out[d & 0xFFFF] = v; } out[n & 0xFFFF] = 0;`). The target keeps the counter in its loop register and copies it into another in the branch's delay slot (`beqz ..; addu $a0, $t0, $zero`, `addiu $t0, $t0, 1` before the store); m2c's cursor, live from before the `if` to the terminator, is one pseudo across both blocks and lands in the copy's register with the step after the store. Reusing the loop's own copy local in the arm makes it a two-block pseudo and moves every register of the second loop round (105); a fresh local, or m2c's cursor reused as the copy, gives the target. `out[n++ & 0xFFFF] = v` puts the mask before the step (360). Fences m2c or a search left around the two stores are dropped. Taken only when neither the counter nor the cursor is read after the terminator. Case: cal-speed/func_800A158C, a 99-instruction N64 password encoder (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 225 -> 0.",
+  "families": [
+    "conditional_append_counter_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P<c>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\((?P<cond>(?:(?!\\b(?P=c)\\b)[^;{}])+)\\)\\s*\\{\\s*(?:do\\s*\\{\\s*|\\{\\s*)?(?P<arr>@IDENT@)\\s*\\[(?P<ia>[^\\[\\];{}]*?)\\b(?P=d)\\b(?P<ib>[^\\[\\];{}]*)\\]\\s*=\\s*(?P<val>(?:(?!\\b(?P=c)\\b)[^;{}])+?)\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|\\s*\\})?\\s*(?:(?P=d)\\s*\\+=\\s*1|(?P=d)\\s*\\+\\+|\\+\\+\\s*(?P=d))\\s*;\\s*\\}(?!\\s*else\\b)\\s*(?:do\\s*\\{\\s*|\\{\\s*)?(?P=arr)\\s*\\[(?P<ta>[^\\[\\];{}]*?)\\b(?P=d)\\b(?P<tb>[^\\[\\];{}]*)\\]\\s*=\\s*(?P<tval>(?:(?!\\b(?P=c)\\b)[^;{}])+?)\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|\\s*\\})?(?![\\s\\S]*\\b(?P=c)\\b)(?![\\s\\S]*\\b(?P=d)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({cond:strip}) {\n{lead}    {d} = {c};\n{lead}    {c} += 1;\n{lead}    {arr}[{ia}{d}{ib}] = {val};\n{lead}}\n{lead}{arr}[{ta}{c}{tb}] = {tval};"
+    }
+  ],
+  "children": {
+    "all": "conditional_append_counter_step"
+  }
+}
