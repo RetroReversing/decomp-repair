@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "tested_global_passed_to_hook",
+  "description": "A shutdown guard `if (G != 0) { r = hook(); G = 0; }` whose target loads G into $a0, tests it and calls the hook with it still there: the hook takes G, `r = hook(G);`, and a `(void)` prototype becomes `()`. Passing it also frees $v0 for r, which m2c's copy through $v1 shows.",
+  "families": [
+    "tested_global_passed_to_hook"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>if\\s*\\(\\s*(?P<global>@IDENT@)(?:\\s*!=\\s*(?:0|NULL))?\\s*\\)\\s*\\{\\s*(?:(?P<result>@IDENT@)\\s*=\\s*)?)(?P<callee>@IDENT@)\\(\\s*\\)(?=\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a0, %lo\\({global}\\)\\(\\$a0\\)$[\\s\\S]{0,120}?^beqz \\$a0, [^\\n]*\\n[^\\n]*\\njal {callee}$"
+        }
+      ],
+      "replace": "{head}{callee}({global})"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<callee>@IDENT@)\\(\\s*void\\s*\\)(?=\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^beqz \\$a0, [^\\n]*\\n[^\\n]*\\njal {callee}$"
+        }
+      ],
+      "replace": "{callee}()"
+    }
+  ],
+  "children": {
+    "all": "tested_global_passed_to_hook"
+  }
+}
