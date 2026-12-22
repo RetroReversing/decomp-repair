@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "guard_call_condition_nested_else",
+  "description": "A condition that makes a call in a comma, `if (A && (f(..), X)) { THEN } else { ELSE }`, written as the nested tests the source had, negated guard first: `if (!(A)) { ELSE } else { f(..); if (X) { THEN } else { ELSE } }`. The code after the statement stays written once (guard_call_condition_split returns early and copies it). The label before the call keeps GCC 2.7.2's no-op argument copy of an entry parameter (`jal f; addu $a1,$s0`) and cross-jumping joins the two ELSE arms. Case: a 39-instruction N64 2D point lookup (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 560 -> 270 with this child, then frame_array_block_copy 0.",
+  "families": [
+    "guard_call_condition_nested_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<a>@PARENS@)[ \\t]*&&[ \\t]*\\([ \\t]*(?P<call>@IDENT@@PARENS@)[ \\t]*,[ \\t]*(?P<x>@PARENS@)\\)\\)[ \\t]*\\{[ \\t]*\\n(?P<then>[^{}]*?)\\n(?P=ind)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<else>[^{}]*?)\\n(?P=ind)\\}",
+      "replace": "{ind}if (!{a}) {\n{else}\n{ind}} else {\n{ind}    {call};\n{ind}    if {x} {\n{then}\n{ind}    } else {\n{else}\n{ind}    }\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "guard_call_condition_nested_else"
+  }
+}
