@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "id": "fenced_store_run_temp_hoist",
+  "description": "A `do { } while (0)` fence (a search's or m2c's) around a run of plain field stores of registers followed by a temporary computed from registers only (`do { F(p, 0x4C) = a0; F(p, 0x4E) = a1; F(p, 0x50) = a2; t = ((a2 << 8) & 0xF800) | ..; rest } while (0);`), rewritten with the first store first, the temporary next and the fence around the remaining stores only (`F(p, 0x4C) = a0; t = ..; do { F(p, 0x4E) = a1; F(p, 0x50) = a2; } while (0); rest`). KMC GCC 2.7.2 (hypothesis from the -dS/-dl dumps): the fence keeps sched1 from moving the remaining stores below the temporary's chain, which shortens the tied quantity that follows it in local-alloc.c so it outranks the record pointer's and takes $s0 (420 -> 180 on a 40-instruction record setter, then inferred_record_layout 180 -> 0). One site per run length: rules refuse a repeated group.",
+  "families": [
+    "fenced_store_run_temp_hoist"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{[ \\t]*(?P<first>(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v0>@IDENT@)\\s*;)(?P<run>\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v1>@IDENT@)\\s*;)\\s*(?P<tvar>@IDENT@)\\s*=(?!=)\\s*(?P<texpr>(?:(?!M2C_FIELD|->|\\[|\\*\\s?\\()[^;{}])+);(?P<rest>[^{}]*?;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "tvar",
+            "from": [
+              "v0",
+              "v1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{first:strip}\n{lead}{tvar} = {texpr:strip};\n{lead}do { {run:strip} } while (0);{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{[ \\t]*(?P<first>(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v0>@IDENT@)\\s*;)(?P<run>\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v1>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v2>@IDENT@)\\s*;)\\s*(?P<tvar>@IDENT@)\\s*=(?!=)\\s*(?P<texpr>(?:(?!M2C_FIELD|->|\\[|\\*\\s?\\()[^;{}])+);(?P<rest>[^{}]*?;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "tvar",
+            "from": [
+              "v0",
+              "v1",
+              "v2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{first:strip}\n{lead}{tvar} = {texpr:strip};\n{lead}do { {run:strip} } while (0);{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{[ \\t]*(?P<first>(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v0>@IDENT@)\\s*;)(?P<run>\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v1>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v2>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v3>@IDENT@)\\s*;)\\s*(?P<tvar>@IDENT@)\\s*=(?!=)\\s*(?P<texpr>(?:(?!M2C_FIELD|->|\\[|\\*\\s?\\()[^;{}])+);(?P<rest>[^{}]*?;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "tvar",
+            "from": [
+              "v0",
+              "v1",
+              "v2",
+              "v3"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{first:strip}\n{lead}{tvar} = {texpr:strip};\n{lead}do { {run:strip} } while (0);{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{[ \\t]*(?P<first>(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v0>@IDENT@)\\s*;)(?P<run>\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v1>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v2>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v3>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v4>@IDENT@)\\s*;)\\s*(?P<tvar>@IDENT@)\\s*=(?!=)\\s*(?P<texpr>(?:(?!M2C_FIELD|->|\\[|\\*\\s?\\()[^;{}])+);(?P<rest>[^{}]*?;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "tvar",
+            "from": [
+              "v0",
+              "v1",
+              "v2",
+              "v3",
+              "v4"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{first:strip}\n{lead}{tvar} = {texpr:strip};\n{lead}do { {run:strip} } while (0);{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{[ \\t]*(?P<first>(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v0>@IDENT@)\\s*;)(?P<run>\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v1>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v2>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v3>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v4>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v5>@IDENT@)\\s*;)\\s*(?P<tvar>@IDENT@)\\s*=(?!=)\\s*(?P<texpr>(?:(?!M2C_FIELD|->|\\[|\\*\\s?\\()[^;{}])+);(?P<rest>[^{}]*?;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "tvar",
+            "from": [
+              "v0",
+              "v1",
+              "v2",
+              "v3",
+              "v4",
+              "v5"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{first:strip}\n{lead}{tvar} = {texpr:strip};\n{lead}do { {run:strip} } while (0);{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{[ \\t]*(?P<first>(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v0>@IDENT@)\\s*;)(?P<run>\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v1>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v2>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v3>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v4>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v5>@IDENT@)\\s*;\\s*(?:M2C_FIELD\\([^;{}()]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<v6>@IDENT@)\\s*;)\\s*(?P<tvar>@IDENT@)\\s*=(?!=)\\s*(?P<texpr>(?:(?!M2C_FIELD|->|\\[|\\*\\s?\\()[^;{}])+);(?P<rest>[^{}]*?;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "tvar",
+            "from": [
+              "v0",
+              "v1",
+              "v2",
+              "v3",
+              "v4",
+              "v5",
+              "v6"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{first:strip}\n{lead}{tvar} = {texpr:strip};\n{lead}do { {run:strip} } while (0);{rest}"
+    }
+  ],
+  "children": {
+    "all": "fenced_store_run_temp_hoist"
+  }
+}
