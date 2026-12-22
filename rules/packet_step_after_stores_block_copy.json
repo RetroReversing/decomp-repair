@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "packet_step_after_stores_block_copy",
+  "description": "Two-word records (display-list packets) written through a cursor that steps after its stores, `p->w0 = A; p->w1 = B; p++;`, each written as its macro's block, `{ T *_g = p++; _g->w0 = A; _g->w1 = B; }`, every record in one child. The target steps the cursor first and stores through a copy of it (`move $a2, $v1; addiu $v1, $v1, 8`), which no spelling of the stepped form gives: IDO -O2 folds the steps into offsets from one base. A rule site cannot carry the cursor's type to the blocks, so the declaration gains `typedef T p_pkt;` and drops `register`. A record whose values mention the cursor, or whose stores are split by other statements, is left alone. Case: a 338-instruction N64 texture rectangle drawer (ido-5.3 -O2 -mips2, twelve or more packets): 11487 -> 60 in one child on a faithful source.",
+  "families": [
+    "packet_step_after_stores_block_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 181,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:register[ \\t]+)?(?P<t>(?!return\\b|goto\\b|typedef\\b)@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)(?=[ \\t]*(?:=(?!=)[^;\\n]*)?;[\\s\\S]*?^[ \\t]*(?P=p)->(?:@IDENT@)[ \\t]*=(?!=)[ \\t]*(?:(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)->(?:@IDENT@)[ \\t]*=(?!=)[ \\t]*(?:(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)\\+\\+[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<c>\\$\\w+), (?P=c), 0x8\\nor \\$\\w+, (?P=c), \\$zero$"
+        }
+      ],
+      "replace": "{lead}typedef {t} {p}_pkt;\n{lead}{t} *{p}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<m>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<x>(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)->(?P<n>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<y>(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)\\+\\+[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<c>\\$\\w+), (?P=c), 0x8\\nor \\$\\w+, (?P=c), \\$zero$"
+        },
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{ {p}_pkt *_g = {p}++; _g->{m} = {x:strip}; _g->{n} = {y:strip}; }"
+    }
+  ],
+  "children": {
+    "all": "packet_step_after_stores_block_copy"
+  }
+}

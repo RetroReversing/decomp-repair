@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "packet_conversion_entry_u16_locals",
+  "description": "Narrow conversions of parameters written where a packet uses them, `_SHIFTL((u16) (arg3 * 16 / 64), 9, 9)`, `(arg7 + (u16) (arg3 * arg5)) * 4`, `(u16) (1024.0f / arg5)`, computed into u16 locals at the top of the function instead, every distinct one (two to six) in one child, in the order they appear. IDO -O2 forwards the locals to their uses, so no instruction moves, but its colouring numbers them before the packet pointers and the shared reads, which decides every tie between those and the registers they take; each local also has its frame home. One at a time the score rises and falls (162, 112, 122, 122, 112, 112), so a search stops. Only expressions of argN and literals, and only when no parameter is written or has its address taken, so the values are the same at the top. Taken when the target converts a float to an integer and masks with 0xFFF. Case: a 338-instruction N64 texture rectangle drawer (ido-5.3 -O2 -mips2): 172 -> 48 with six locals, 0 with the library's entry_parameter_copy on two pointer parameters and their copies declared last.",
+  "families": [
+    "packet_conversion_entry_u16_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 182,
+  "sites": [
+    {
+      "match": "\\{[ \\t]*\\n(?P<decls>[ \\t]*(?!return\\b|goto\\b)@IDENT@[ \\t]+[ \\t*]*@IDENT@[ \\t]*[;=,\\[][\\s\\S]*?\\n)(?=\\s*(?!(?!return\\b|goto\\b)@IDENT@[ \\t]+[ \\t*]*@IDENT@[ \\t]*[;=,\\[])[^\\s])(?![\\s\\S]*(?:&arg\\d|(?:\\+\\+|--)[ \\t]*arg\\d|(?<![\\w*])arg\\d+[ \\t]*(?:\\+\\+|--|(?:[-+*/%|&^]|<<|>>)?=(?!=))))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?P<e1>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a1>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b1>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?P<e2>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a2>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b2>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?!(?P=e2)\\))(?P<e3>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a3>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b3>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?!(?P=e2)\\))(?!(?P=e3)\\))(?P<e4>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a4>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b4>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?!(?P=e2)\\))(?!(?P=e3)\\))(?!(?P=e4)\\))(?P<e5>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a5>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b5>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?!(?P=e2)\\))(?!(?P=e3)\\))(?!(?P=e4)\\))(?!(?P=e5)\\))(?P<e6>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a6>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b6>\\w+))\\))",
+      "where": [
+        {
+          "asm_matches": "^c[tf]c1 [^\\n]*\\n[\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0xFFF$"
+        }
+      ],
+      "replace": "{\n{decls}    u16 conv_{a1}_{b1};\n    u16 conv_{a2}_{b2};\n    u16 conv_{a3}_{b3};\n    u16 conv_{a4}_{b4};\n    u16 conv_{a5}_{b5};\n    u16 conv_{a6}_{b6};\n    conv_{a1}_{b1} = {e1};\n    conv_{a2}_{b2} = {e2};\n    conv_{a3}_{b3} = {e3};\n    conv_{a4}_{b4} = {e4};\n    conv_{a5}_{b5} = {e5};\n    conv_{a6}_{b6} = {e6};\n"
+    },
+    {
+      "match": "\\{[ \\t]*\\n(?P<decls>[ \\t]*(?!return\\b|goto\\b)@IDENT@[ \\t]+[ \\t*]*@IDENT@[ \\t]*[;=,\\[][\\s\\S]*?\\n)(?=\\s*(?!(?!return\\b|goto\\b)@IDENT@[ \\t]+[ \\t*]*@IDENT@[ \\t]*[;=,\\[])[^\\s])(?![\\s\\S]*(?:&arg\\d|(?:\\+\\+|--)[ \\t]*arg\\d|(?<![\\w*])arg\\d+[ \\t]*(?:\\+\\+|--|(?:[-+*/%|&^]|<<|>>)?=(?!=))))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?P<e1>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a1>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b1>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?P<e2>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a2>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b2>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?!(?P=e2)\\))(?P<e3>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a3>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b3>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?!(?P=e2)\\))(?!(?P=e3)\\))(?P<e4>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a4>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b4>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?!(?P=e2)\\))(?!(?P=e3)\\))(?!(?P=e4)\\))(?P<e5>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a5>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b5>\\w+))\\))",
+      "where": [
+        {
+          "asm_matches": "^c[tf]c1 [^\\n]*\\n[\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0xFFF$"
+        }
+      ],
+      "replace": "{\n{decls}    u16 conv_{a1}_{b1};\n    u16 conv_{a2}_{b2};\n    u16 conv_{a3}_{b3};\n    u16 conv_{a4}_{b4};\n    u16 conv_{a5}_{b5};\n    conv_{a1}_{b1} = {e1};\n    conv_{a2}_{b2} = {e2};\n    conv_{a3}_{b3} = {e3};\n    conv_{a4}_{b4} = {e4};\n    conv_{a5}_{b5} = {e5};\n"
+    },
+    {
+      "match": "\\{[ \\t]*\\n(?P<decls>[ \\t]*(?!return\\b|goto\\b)@IDENT@[ \\t]+[ \\t*]*@IDENT@[ \\t]*[;=,\\[][\\s\\S]*?\\n)(?=\\s*(?!(?!return\\b|goto\\b)@IDENT@[ \\t]+[ \\t*]*@IDENT@[ \\t]*[;=,\\[])[^\\s])(?![\\s\\S]*(?:&arg\\d|(?:\\+\\+|--)[ \\t]*arg\\d|(?<![\\w*])arg\\d+[ \\t]*(?:\\+\\+|--|(?:[-+*/%|&^]|<<|>>)?=(?!=))))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?P<e1>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a1>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b1>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?P<e2>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a2>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b2>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?!(?P=e2)\\))(?P<e3>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a3>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b3>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?!(?P=e2)\\))(?!(?P=e3)\\))(?P<e4>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a4>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b4>\\w+))\\))",
+      "where": [
+        {
+          "asm_matches": "^c[tf]c1 [^\\n]*\\n[\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0xFFF$"
+        }
+      ],
+      "replace": "{\n{decls}    u16 conv_{a1}_{b1};\n    u16 conv_{a2}_{b2};\n    u16 conv_{a3}_{b3};\n    u16 conv_{a4}_{b4};\n    conv_{a1}_{b1} = {e1};\n    conv_{a2}_{b2} = {e2};\n    conv_{a3}_{b3} = {e3};\n    conv_{a4}_{b4} = {e4};\n"
+    },
+    {
+      "match": "\\{[ \\t]*\\n(?P<decls>[ \\t]*(?!return\\b|goto\\b)@IDENT@[ \\t]+[ \\t*]*@IDENT@[ \\t]*[;=,\\[][\\s\\S]*?\\n)(?=\\s*(?!(?!return\\b|goto\\b)@IDENT@[ \\t]+[ \\t*]*@IDENT@[ \\t]*[;=,\\[])[^\\s])(?![\\s\\S]*(?:&arg\\d|(?:\\+\\+|--)[ \\t]*arg\\d|(?<![\\w*])arg\\d+[ \\t]*(?:\\+\\+|--|(?:[-+*/%|&^]|<<|>>)?=(?!=))))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?P<e1>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a1>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b1>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?P<e2>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a2>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b2>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?!(?P=e2)\\))(?P<e3>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a3>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b3>\\w+))\\))",
+      "where": [
+        {
+          "asm_matches": "^c[tf]c1 [^\\n]*\\n[\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0xFFF$"
+        }
+      ],
+      "replace": "{\n{decls}    u16 conv_{a1}_{b1};\n    u16 conv_{a2}_{b2};\n    u16 conv_{a3}_{b3};\n    conv_{a1}_{b1} = {e1};\n    conv_{a2}_{b2} = {e2};\n    conv_{a3}_{b3} = {e3};\n"
+    },
+    {
+      "match": "\\{[ \\t]*\\n(?P<decls>[ \\t]*(?!return\\b|goto\\b)@IDENT@[ \\t]+[ \\t*]*@IDENT@[ \\t]*[;=,\\[][\\s\\S]*?\\n)(?=\\s*(?!(?!return\\b|goto\\b)@IDENT@[ \\t]+[ \\t*]*@IDENT@[ \\t]*[;=,\\[])[^\\s])(?![\\s\\S]*(?:&arg\\d|(?:\\+\\+|--)[ \\t]*arg\\d|(?<![\\w*])arg\\d+[ \\t]*(?:\\+\\+|--|(?:[-+*/%|&^]|<<|>>)?=(?!=))))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?P<e1>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a1>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b1>\\w+))\\))(?=[\\s\\S]*?\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?!(?P=e1)\\))(?P<e2>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a2>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b2>\\w+))\\))",
+      "where": [
+        {
+          "asm_matches": "^c[tf]c1 [^\\n]*\\n[\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0xFFF$"
+        }
+      ],
+      "replace": "{\n{decls}    u16 conv_{a1}_{b1};\n    u16 conv_{a2}_{b2};\n    conv_{a1}_{b1} = {e1};\n    conv_{a2}_{b2} = {e2};\n"
+    },
+    {
+      "match": "\\(u16\\)[ \\t]*(?:\\(u32\\)[ \\t]*)?\\((?P<e1>(?:\\([suf]32\\)[ \\t]*)?(?=[^()\\n]*\\barg\\d)(?![^()\\n]*(?<![\\w.])(?!arg\\d)[A-Za-z_])(?P<a1>\\w+)[\\w. \\t*+/-]*?(?<![\\w])(?P<b1>\\w+))\\)",
+      "where": [
+        {
+          "asm_matches": "^c[tf]c1 [^\\n]*\\n[\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0xFFF$"
+        }
+      ],
+      "replace": "conv_{a1}_{b1}"
+    }
+  ],
+  "children": {
+    "all": "packet_conversion_entry_u16_locals"
+  }
+}
