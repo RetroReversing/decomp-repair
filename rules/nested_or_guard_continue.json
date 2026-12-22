@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "nested_or_guard_continue",
+  "description": "A loop whose whole body is one `if` holding one `if (A != B || C op D) { BODY }` (a sort's swap behind its key test and a tie-break: `if (v[j] >= v[j + 1]) { if (v[j] != v[j + 1] || rank[id[j]] >= rank[id[j + 1]]) { swap } }`), written as the guard that skips it, `if (A == B && !(C op D)) { continue; } BODY`. Same program: nothing follows the inner `if` in the loop body, so the `continue` goes where falling out did, and `!(C op D)` keeps the value for floats as well. KMC GCC 2.7.2 -O2 folds the `||` of the swap's guard so the swap block's first address (`sll $v0, $a1, 1` of `id + j`) is computed once, in the delay slot of the `c.eq.s` test, and the tie-break computes it again; with the guard skipping to the step the swap computes its own address after the label and the tie-break's `sll $a0, $a1, 1` fills the slot, as the target has it. or_guard_continue takes only an `if (A || B)` that is itself the loop body's last statement. Case: a 222-instruction N64 standings sort (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 125 -> 0 as the last step (after relational_operand_mirror and literal_init_into_for_header).",
+  "families": [
+    "nested_or_guard_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<flead>[ \\t]*)(?P<loop>(?:for|while)[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<outer>[ \\t]*if[ \\t]*\\([^{};\\n]+\\)[ \\t]*\\{[ \\t]*\\n)(?P<ilead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<a>[^{};\\n|&=<>!?]+?)[ \\t]*!=[ \\t]*(?P<b>[^{};\\n|&=<>!?]+?)[ \\t]*\\|\\|[ \\t]*(?P<c>[^{};\\n|&=<>!?]+?)[ \\t]*(?P<op>>=|<=|==|!=|<|>)[ \\t]*(?P<d>[^{};\\n|&=<>!?]+?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<body>[^{}]*?\\n)[ \\t]*\\}[ \\t]*\\n(?P<tail>[ \\t]*\\}[ \\t]*\\n[ \\t]*\\})",
+      "replace": "{flead}{loop}{outer}{ilead}if ({a} == {b} && !({c} {op} {d})) {\n{ilead}    continue;\n{ilead}}\n{body}{tail}"
+    }
+  ],
+  "children": {
+    "all": "nested_or_guard_continue"
+  }
+}
