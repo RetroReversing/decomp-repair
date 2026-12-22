@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "strided_byte_table_record",
+  "description": "Byte arithmetic into a table of rows of fixed-size records (`G + (m * 0xC0) + 0x3C + (i * 0x18) + 1`, `((u8 *)G)[i * 0x18 + m * 0xC0 + 0x47]`) written as a record's [row][record][byte] member reached through a cast, every site in one child: GCC 2.7.2 then adds the row and record terms before the base, and keeps a header offset apart from the byte (KMC GCC 2.7.2 -O2, a results table 2230 -> 0; each site alone is worse or partial).",
+  "families": [
+    "strided_byte_table_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<g>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<row>[^()+]+?)\\s*\\*\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\+\\s*(?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\+\\s*\\(\\s*(?P<col>[^()+]+?)\\s*\\*\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\+\\s*(?P<d>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)",
+      "replace": "(&((struct { u8 pad[{c}]; u8 row[1][{k1} / {k2}][{k2}]; } *) {g})->row[{row:strip}][{col:strip}][{d}])"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<t>u8|s8)\\s*\\*\\s*\\)\\s*(?P<g>@IDENT@)\\s*\\)\\s*\\[\\s*(?P<col>[^\\[\\]+]+?(?:\\[[^\\[\\]+]+\\])?)\\s*\\*\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\+\\s*(?P<row>[^\\[\\]+]+?(?:\\[[^\\[\\]+]+\\])?)\\s*\\*\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\+\\s*(?P<off>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\]",
+      "replace": "((struct { {t} row[1][{k1} / {k2}][{k2}]; } *) {g})->row[{row:strip}][{col:strip}][{off}]"
+    }
+  ],
+  "children": {
+    "all": "strided_byte_table_record"
+  }
+}
