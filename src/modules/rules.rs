@@ -1,5 +1,6 @@
 //! rules.py: declarative repair rules (a repair written as JSON). Ported: the matching engine (`apply`: gate, sites, `where`
 //! guards, templates, the prepended prototype, the child list), `_asm_has`, `_fail_on_repeated_group` and `_expand`.
+//! Added since: `{"never_written_through": group}`, a pointer the body only reads through (`never_written_through`).
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -113,6 +114,8 @@ pub struct Guard {
     pub asm: Option<String>,
     /// `unnamed_in_body`, beside `asm_matches`: the first match whose group of this name the body never names.
     pub unnamed: Option<String>,
+    /// `never_written_through`: `group` names a pointer whose pointee the body cannot change.
+    pub kept: bool,
 }
 
 /// `{asm:name}` in a template or a prepended line: a named group of the site's `asm_matches` pattern.
@@ -261,6 +264,68 @@ fn helper_spans(part: &View, name: &[char]) -> Vec<(usize, usize)> {
     out
 }
 
+/// `never_written_through`: what a `const` on the pointer parameter `name` needs, read from the blanked body. The name is
+/// never part of what is assigned, stepped or address-taken (stepping the pointer itself is fine), and its value never
+/// leaves through another name, a call or a `return`: only its pointee is read (`*p`, `p[i]`, `p->m`, `M2C_FIELD(p`) or
+/// the pointer compared. A write the body makes through a copy would otherwise compile with a mere warning, a child
+/// that is another program.
+pub fn never_written_through(body: &[char], name: &[char]) -> bool {
+    if name.is_empty() {
+        return false;
+    }
+    let n: String = escape(name).iter().collect();
+    let found = |p: String| super::rx(&[&cs(&p)], 0).search(body, 0).is_some();
+    let word = format!(r"(?<![\w.>]){n}(?![\w])");
+    // `&p`, `(*p)++`, `p[i]++`, `p->m--`, `++*p`, `++p[i]`
+    if found(format!(r"(?<![&\w\]])(?<![&\w\]] )&\s*\(?\s*{word}"))
+        || found(format!(r"\(\s*\*[^;()]*{word}[^;()]*\)\s*(?:\+\+|--)"))
+        || found(format!(r"{word}\s*(?:\[[^\];]*\]|->\s*\w+)(?:\.\w+|\[[^\];]*\])*\s*(?:\+\+|--)"))
+        || found(format!(r"(?:\+\+|--)\s*(?:\*[^;=]*{word}|{word}\s*(?:\[|->))"))
+    {
+        return false;
+    }
+    let value = super::rx(&[&cs(&format!(r"{word}"))], 0);
+    let assign = re(r"(?<![=!<>])(?:<<|>>|[-+*/%|&^])?=(?!=)");
+    let call = re(r"(?<![\w.])(?!(?:if|while|for|switch|return|sizeof|M2C_FIELD)\b)[A-Za-z_]\w*\s*\(");
+    // does `text` hand the pointer's own value on: a mention that neither reads through it nor compares it
+    let leaks = |text: &[char]| {
+        finditer(&value, text, 0, text.len()).iter().any(|m| {
+            let before: String = text[..m[0].unwrap()].iter().filter(|c| !c.is_whitespace()).collect();
+            let after: String = text[m[1].unwrap()..].iter().filter(|c| !c.is_whitespace()).collect();
+            let reads = before.ends_with('*') && !before.ends_with("**")
+                || before.ends_with("*(") || before.ends_with("*++") || before.ends_with("*--")
+                || before.ends_with("M2C_FIELD(")
+                || after.starts_with('[') || after.starts_with("->") || after.starts_with("++[") || after.starts_with("--[");
+            !reads
+        })
+    };
+    for statement in body.split(|&c| matches!(c, ';' | '{' | '}')) {
+        if value.search(statement, 0).is_none() {
+            continue;
+        }
+        if let Some(m) = assign.search(statement, 0) {
+            let target = &statement[..m[0].unwrap()];
+            // the target of `T *d = p;` and `x = *p;` may not name the pointer, save as the pointer itself
+            let bare = strip(target).len() == name.len() && strip(target) == name;
+            if !bare && value.search(target, 0).is_some() {
+                return false;
+            }
+            if leaks(&statement[m[1].unwrap()..]) && !bare {
+                return false;
+            }
+        }
+        for m in finditer(&call, statement, 0, statement.len()) {
+            if leaks(&statement[m[1].unwrap()..]) {
+                return false;
+            }
+        }
+        if re(r"^\s*return\b").search(statement, 0).is_some() && leaks(statement) {
+            return false;
+        }
+    }
+    true
+}
+
 fn declared_as(part: &View, types: &str, name: &[char], top: usize) -> bool {
     // earlier declarators of the same statement may stand before the name (`u32 t0, d;`); a pointer one keeps its `*`
     let earlier = r"(?:\**\s*\w+(?:\s*\[[^\];]*\])?(?:\s*=\s*[^;,(){}]*)?\s*,\s*)*";
@@ -368,7 +433,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     return true;
                 }
                 let value = strip(group_text(&code_text, &hit, &pattern.names, &g.group).unwrap_or(&[]));
-                if g.equals_any {
+                if g.kept {
+                    never_written_through(slice(&part.clean, part.opening, part.end), value)
+                } else if g.equals_any {
                     g.others.iter().any(|o| strip(group_text(&code_text, &hit, &pattern.names, o).unwrap_or(&[])) == value)
                 } else if g.differs {
                     g.others.iter().all(|o| strip(group_text(&code_text, &hit, &pattern.names, o).unwrap_or(&[])) != value)
@@ -491,9 +558,10 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                             let kind: String = text(p[0]).iter().collect();
                             if kind == "asm_matches" {
                                 let asm = Some(text(p[1]).iter().collect());
-                                return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm, unnamed: None };
+                                return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm, unnamed: None, kept: false };
                             }
                             Guard {
+                                kept: false,
                                 unnamed: None,
                                 asm: None,
                                 equals_any: text(p[0]).iter().collect::<String>() == "group_equals_any",

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "const_pointer_parameter",
+  "description": "A pointer parameter the body only reads through, as `const T *`, where the target takes a load before a store through another register: GCC 2.7.2 marks what a const pointer reads unchanging, so the load passes the store (an N64 string copy's loop test, 995 -> 275).",
+  "families": [
+    "const_pointer_parameter",
+    "const_pointer_parameter_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<![^,(])(?P<space>\\s*)(?!(?:const|volatile|void|register)\\b)(?P<ty>(?:(?:struct|unsigned|signed)\\s+)?@IDENT@)(?P<mid>\\s*\\*\\s*)(?P<name>@IDENT@)",
+      "where": [
+        {
+          "never_written_through": "name"
+        },
+        {
+          "asm_matches": "^(?:lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\((?P<from>\\$[a-rt-z]\\w*)\\)\\n(?:(?![bj])[^\\n]*\\n)?(?:(?![bj])[^\\n]*\\n)?(?:sb|sh|sw) \\$\\w+, [^\\n(]*\\((?!(?P=from)\\))\\$[a-rt-z]\\w*\\)"
+        }
+      ],
+      "replace": "{space}const {ty}{mid}{name}"
+    }
+  ],
+  "children": {
+    "all": "const_pointer_parameter",
+    "each": {
+      "family": "const_pointer_parameter_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
