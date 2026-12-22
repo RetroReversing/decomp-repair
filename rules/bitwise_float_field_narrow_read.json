@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "bitwise_float_field_narrow_read",
+  "description": "m2c's narrow load from a float field's address, `M2C_BITWISE(u8, M2C_FIELD(&G, f32 *, 4))`, written as the load the target makes: `M2C_FIELD(&G, u8 *, 4)`. When a byte or halfword is read at the same address as a known float, m2c types the read as the float and converts it (a float to integer conversion, `cvt`/`trunc` and `mfc1`) where the target has one `lbu`/`lb`/`lhu`/`lh` of that address. The byte reads at the other offsets of the same float m2c already writes as `M2C_FIELD(&G, u8 *, K)`. Case: an N64 text-command queue writer that appends a float's four bytes to a buffer (323 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): from m2c's draft 6615 -> 5090, from the library's chain 3545 -> 2405, exact judge.",
+  "families": [
+    "bitwise_float_field_narrow_read",
+    "bitwise_float_field_narrow_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lb",
+        "lhu",
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "M2C_BITWISE\\(\\s*(?P<t>u8|s8|u16|s16)\\s*,\\s*M2C_FIELD\\(\\s*(?P<e>[^,;{}]+?)\\s*,\\s*(?:f32|f64)\\s*\\*\\s*,\\s*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\)",
+      "replace": "M2C_FIELD({e}, {t} *, {k})"
+    }
+  ],
+  "children": {
+    "all": "bitwise_float_field_narrow_read",
+    "each": {
+      "family": "bitwise_float_field_narrow_read_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
