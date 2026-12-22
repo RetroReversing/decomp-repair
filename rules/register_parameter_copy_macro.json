@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "register_parameter_copy_macro",
+  "description": "The searches' register copy of a parameter (`register u8 *r1 = a1_;`, with every use of the parameter spelled `r1`) read as the parameter itself, by a macro of the copy's name (`#define r1 a1_`), all such copies at once. IDO -O2 puts the parameter in the same saved register by itself, and the copy only takes a frame home, a word each, so the frame is too large once the real locals are in place. Taken only when the body names the parameter nowhere else, so the two names are one value. `parameter_copy_drop` and `incoming_parameter_alias` leave copies whose uses go through a file-level `#define arg1 r1`. Case: an 88-instruction N64 function, libultra's Game Boy pak status (ido-5.3 -O2 -mips2 -G 0 -non_shared), 2 -> 0 as the last edit on a searched near-match (no change before the other locals are in their homes).",
+  "families": [
+    "register_parameter_copy_macro"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 168,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*register (?:const )?(?:struct )?\\w+ \\**(?P<r>r[0-9]+) = (?P<a>a[0-9]+_);\\n(?![\\s\\S]*\\b(?P=a)(?!\\w))",
+      "replace": "#define {r} {a}\n"
+    }
+  ],
+  "children": {
+    "all": "register_parameter_copy_macro"
+  }
+}

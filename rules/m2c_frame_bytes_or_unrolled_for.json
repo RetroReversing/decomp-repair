@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_bytes_or_unrolled_for",
+  "description": "m2c's draft of a byte buffer read into the frame and OR-ed together through a pointer (`*p = buf[0]; for (i = 1; i < N; i++) { *p |= buf[i]; }`) as IDO's uopt unrolled it: the buffer is a scalar `u8 sp28`, its next three bytes and its last one are words nothing sets (`s32 sp29; s32 sp2A; s32 sp2B; s32 sp47;`), the three odd bytes are OR-ed first and a do loop takes four a pass. Written as the one buffer, `u8 sp28[N]` declared last (IDO gives frame homes in declaration order from the top), and the one loop. The element is read as `*(&buf[0] + i)`: with `buf[i]` uopt turns the counter into a stepped pointer, with the sum it keeps the counter, adds it to the buffer's address each pass and makes that address one value with the calls' arguments (the address of a buffer goes into $a3 on every path). The draft reads uninitialised words, so it is wrong until all of it changes at once. The last byte is taken as buf[N - 1]; the judge decides. Case: an 88-instruction N64 function, libultra's Game Boy pak status (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's draft: 11692 -> 66, then staged_byte_mask_or_tests_compound 12, unread_stack_scalars_drop 2, guard_status_and_result_one_local 0.",
+  "families": [
+    "m2c_frame_bytes_or_unrolled_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sb"
+      ]
+    },
+    {
+      "asm_has": [
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 sp(?P<l>[0-9A-F]+);\\n[ \\t]*s32 sp(?P<b1>[0-9A-F]+);\\n[ \\t]*s32 sp(?P<b2>[0-9A-F]+);\\n[ \\t]*s32 sp(?P<b3>[0-9A-F]+);\\n[ \\t]*u8 (?P<s>sp[0-9A-F]+);\\n(?P<d>(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?)\\n(?P<g1>[^{}]*?)&(?P=s)\\)(?P<g2>[^{}]*?)\\bsp(?P=l)\\b(?P<g3>[\\s\\S]*?)&(?P=s)\\)(?P<g4>[\\s\\S]*?)(?P<il>[ \\t]*)(?P<i>@IDENT@) = 4;\\n[ \\t]*\\*(?P<p>@IDENT@) = (?P=s);\\n[ \\t]*(?P<t1>\\w+) = (?P=s) \\| sp(?P=b1);\\n[ \\t]*\\*(?P=p) = (?P=t1);\\n[ \\t]*(?P<t2>\\w+) = (?P=t1) \\| sp(?P=b2);\\n[ \\t]*\\*(?P=p) = (?P=t2);\\n[ \\t]*\\*(?P=p) = (?P=t2) \\| sp(?P=b3);\\n[ \\t]*do \\{\\n[ \\t]*(?P<q>\\w+) = &\\(&(?P=s)\\)\\[(?P=i)\\];\\n[ \\t]*(?P<t3>\\w+) = M2C_FIELD\\((?P=q), u8 \\*, 0\\);\\n[ \\t]*(?P=i) \\+= 4;\\n[ \\t]*(?P<t4>\\w+) = \\*(?P=p) \\| (?P=t3);\\n[ \\t]*\\*(?P=p) = (?P=t4);\\n[ \\t]*(?P<t5>\\w+) = (?P=t4) \\| M2C_FIELD\\((?P=q), u8 \\*, 1\\);\\n[ \\t]*\\*(?P=p) = (?P=t5);\\n[ \\t]*(?P<t6>\\w+) = (?P=t5) \\| M2C_FIELD\\((?P=q), u8 \\*, 2\\);\\n[ \\t]*\\*(?P=p) = (?P=t6);\\n[ \\t]*(?P<t7>\\w+) = \\((?P=t6) & 0xFF\\) \\| M2C_FIELD\\((?P=q), u8 \\*, 3\\);\\n[ \\t]*\\*(?P=p) = (?P=t7);\\n[ \\t]*\\} while \\((?P=i) != (?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\);\\n(?P<g5>[ \\t]*\\w+ = )(?P=t7)(?P<g6>\\b[\\s\\S]*?)\\bsp(?P=l)\\b(?![\\s\\S]*\\b(?:sp(?:(?P=l)|(?P=b1)|(?P=b2)|(?P=b3))|(?P=s))\\b)",
+      "replace": "{d}{lead}u8 {s}[{n}];\n\n{g1}{s}){g2}{s}[{n} - 1]{g3}{s}){g4}{il}*{p} = {s}[0];\n{il}for ({i} = 1; {i} < {n}; {i}++) { *{p} |= *(&{s}[0] + {i}); }\n{g5}*{p}{g6}{s}[{n} - 1]"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_bytes_or_unrolled_for"
+  }
+}
