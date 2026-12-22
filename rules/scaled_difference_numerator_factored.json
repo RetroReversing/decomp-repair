@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "id": "scaled_difference_numerator_factored",
+  "description": "A constant less a value times 256, spread out by m2c as `(x * -0x100) + 0x1F400`, written as the product it came from, `(0x1F4 - x) * 256`. Same value: the constant is a multiple of 256, so its quotient is its hex text without the last two digits (decimal only for 128000). The SDK's fog-position macro divides `(500 - min) * 256` by `max - min` beside `128000 / (max - min)`. IDO -O2 multiplies out both spellings to `negu; sll 8; addu`, but from the product it shares the 128000 of the two divisions in $t6 with a `move $at` for the first one's overflow check; the spread sum puts it in $v1, without the move, and renames every later temporary. Case: a fog-range setter (54 instructions, IDO 5.3 -O2 -mips2), 165 -> 0.",
+  "families": [
+    "scaled_difference_numerator_factored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*\\(\\s*(?:\\(\\s*)?-\\s*(?P<x>@IDENT@(?:(?:->|\\.)@IDENT@)?)(?:\\s*\\))?\\s*\\*\\s*(?:256|0[xX]100)\\b\\s*\\)\\s*\\+\\s*0[xX](?P<q>[0-9A-Fa-f]+)00\\b\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^negu (?P<r>\\$\\w+), \\$\\w+\\nsll \\$\\w+, (?P=r), 8$"
+        }
+      ],
+      "replace": "((0x{q} - {x}) * 256)"
+    },
+    {
+      "match": "\\(\\s*0[xX](?P<q>[0-9A-Fa-f]+)00\\b\\s*\\+\\s*\\(\\s*(?:\\(\\s*)?-\\s*(?P<x>@IDENT@(?:(?:->|\\.)@IDENT@)?)(?:\\s*\\))?\\s*\\*\\s*(?:256|0[xX]100)\\b\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^negu (?P<r>\\$\\w+), \\$\\w+\\nsll \\$\\w+, (?P=r), 8$"
+        }
+      ],
+      "replace": "((0x{q} - {x}) * 256)"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<x>@IDENT@(?:(?:->|\\.)@IDENT@)?)\\s*\\*\\s*(?:\\(\\s*)?-\\s*(?:256|0[xX]100)\\b(?:\\s*\\))?\\s*\\)\\s*\\+\\s*0[xX](?P<q>[0-9A-Fa-f]+)00\\b\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^negu (?P<r>\\$\\w+), \\$\\w+\\nsll \\$\\w+, (?P=r), 8$"
+        }
+      ],
+      "replace": "((0x{q} - {x}) * 256)"
+    },
+    {
+      "match": "\\(\\s*0[xX](?P<q>[0-9A-Fa-f]+)00\\b\\s*\\+\\s*\\(\\s*(?P<x>@IDENT@(?:(?:->|\\.)@IDENT@)?)\\s*\\*\\s*(?:\\(\\s*)?-\\s*(?:256|0[xX]100)\\b(?:\\s*\\))?\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^negu (?P<r>\\$\\w+), \\$\\w+\\nsll \\$\\w+, (?P=r), 8$"
+        }
+      ],
+      "replace": "((0x{q} - {x}) * 256)"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?:\\(\\s*)?-\\s*(?P<x>@IDENT@(?:(?:->|\\.)@IDENT@)?)(?:\\s*\\))?\\s*\\*\\s*(?:256|0[xX]100)\\b\\s*\\)\\s*\\+\\s*128000\\b\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^negu (?P<r>\\$\\w+), \\$\\w+\\nsll \\$\\w+, (?P=r), 8$"
+        }
+      ],
+      "replace": "((500 - {x}) * 256)"
+    },
+    {
+      "match": "\\(\\s*128000\\b\\s*\\+\\s*\\(\\s*(?:\\(\\s*)?-\\s*(?P<x>@IDENT@(?:(?:->|\\.)@IDENT@)?)(?:\\s*\\))?\\s*\\*\\s*(?:256|0[xX]100)\\b\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^negu (?P<r>\\$\\w+), \\$\\w+\\nsll \\$\\w+, (?P=r), 8$"
+        }
+      ],
+      "replace": "((500 - {x}) * 256)"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<x>@IDENT@(?:(?:->|\\.)@IDENT@)?)\\s*\\*\\s*(?:\\(\\s*)?-\\s*(?:256|0[xX]100)\\b(?:\\s*\\))?\\s*\\)\\s*\\+\\s*128000\\b\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^negu (?P<r>\\$\\w+), \\$\\w+\\nsll \\$\\w+, (?P=r), 8$"
+        }
+      ],
+      "replace": "((500 - {x}) * 256)"
+    },
+    {
+      "match": "\\(\\s*128000\\b\\s*\\+\\s*\\(\\s*(?P<x>@IDENT@(?:(?:->|\\.)@IDENT@)?)\\s*\\*\\s*(?:\\(\\s*)?-\\s*(?:256|0[xX]100)\\b(?:\\s*\\))?\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^negu (?P<r>\\$\\w+), \\$\\w+\\nsll \\$\\w+, (?P=r), 8$"
+        }
+      ],
+      "replace": "((500 - {x}) * 256)"
+    }
+  ],
+  "children": {
+    "all": "scaled_difference_numerator_factored"
+  }
+}
