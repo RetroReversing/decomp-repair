@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "previous_record_word_copy",
+  "description": "m2c's four word copies from the 16 bytes just below a pointer, `M2C_FIELD(p, s32 *, 0) = M2C_FIELD(p, s32 *, -0x10); ... M2C_FIELD(p, s32 *, 0xC) = M2C_FIELD(p, s32 *, -4);` (an insertion shifting records up by one), written as the one record copy the game made, `*(rec *) p = ((rec *) p)[-1]`; a do { } while (0) fence a search put around the words stays around the copy. word_block_copy takes no negative source offset. GCC 2.7.2 (KMC -O2) schedules a struct copy's four loads before its stores and keeps them out of the argument registers of the call after it: 220 -> 420 alone, 20 -> 0 inside the fence, on an N64 save-table insertion.",
+  "families": [
+    "previous_record_word_copy",
+    "previous_record_word_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<open>do\\s*\\{\\s*)M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0[xX]0|0)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*-\\s*(?:0[xX]10|16)\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0[xX]4|4)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*-\\s*(?:0[xX][cC]|12)\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0[xX]8|8)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*-\\s*(?:0[xX]8|8)\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0[xX][cC]|12)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*-\\s*(?:0[xX]4|4)\\s*\\)\\s*;(?P<close>\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)",
+      "replace": "{lead}{open}M2C_FIELD({p}, __repair_words4 *, 0) = *(__repair_words4 *) ((s8 *) {p} - 0x10);{close}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0[xX]0|0)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*-\\s*(?:0[xX]10|16)\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0[xX]4|4)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*-\\s*(?:0[xX][cC]|12)\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0[xX]8|8)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*-\\s*(?:0[xX]8|8)\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0[xX][cC]|12)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*-\\s*(?:0[xX]4|4)\\s*\\)\\s*;",
+      "replace": "{lead}M2C_FIELD({p}, __repair_words4 *, 0) = *(__repair_words4 *) ((s8 *) {p} - 0x10);"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_words4\\b",
+    "text": "typedef struct { s32 w[4]; } __repair_words4;\n"
+  },
+  "children": {
+    "all": "previous_record_word_copy",
+    "each": {
+      "family": "previous_record_word_copy_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
