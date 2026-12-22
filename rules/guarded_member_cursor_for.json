@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "guarded_member_cursor_for",
+  "description": "m2c's strength-reduced loop over fixed-size records, a guarded do/while that steps a record cursor and a member cursor by the same stride up to an end pointer held in a local, `p = base; end = base + N; if (base < end) { q = base + K; do { ..q..; p += S; q += S; } while (p < end); }`, written as the `for` over the record cursor alone with the member cursor derived from it, `for (p = base; p < base + N; p += S) { q = p + K; .. }`; the compiler's loop optimiser makes the second cursor, the guard and the end register itself. Keeping the end in a local instead scores 940. Case: a 34-instruction N64 release-entries-by-owner loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 335 -> 0 under -g.",
+  "families": [
+    "guarded_member_cursor_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<base>&?@IDENT@)\\s*;\\s*(?P<end>@IDENT@)\\s*=\\s*(?P=base)\\s*\\+\\s*(?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*if\\s*\\(\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=base)\\s*<\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=end)\\s*\\)\\s*\\{\\s*(?P<q>@IDENT@)\\s*=\\s*(?P=base)\\s*\\+\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*do\\s*\\{(?P<body>(?:(?!\\bcontinue\\b|\\b(?:(?P=p)|(?P=q)) ?(?:=[^=]|\\+\\+|--))[\\s\\S])*?)(?P=p)\\s*\\+=\\s*(?P<s>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P=q)\\s*\\+=\\s*(?P=s)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=p)\\s*<\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=end)\\s*\\)\\s*;\\s*\\}(?![\\s\\S]*\\b(?:(?P=q)|(?P=end))\\b)",
+      "replace": "{lead}for ({p} = {base}; (u32){p} < (u32)({base} + {n}); {p} += {s}) {\n{lead}    {q} = {p} + {k};{body}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<base>&?@IDENT@)\\s*;\\s*(?P<end>@IDENT@)\\s*=\\s*(?P=base)\\s*\\+\\s*(?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*if\\s*\\(\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=base)\\s*<\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=end)\\s*\\)\\s*\\{\\s*(?P<q>@IDENT@)\\s*=\\s*(?P=base)\\s*\\+\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*do\\s*\\{(?P<body>(?:(?!\\bcontinue\\b|\\b(?:(?P=p)|(?P=q)) ?(?:=[^=]|\\+\\+|--))[\\s\\S])*?)(?P=q)\\s*\\+=\\s*(?P<s>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P=p)\\s*\\+=\\s*(?P=s)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=p)\\s*<\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=end)\\s*\\)\\s*;\\s*\\}(?![\\s\\S]*\\b(?:(?P=q)|(?P=end))\\b)",
+      "replace": "{lead}for ({p} = {base}; (u32){p} < (u32)({base} + {n}); {p} += {s}) {\n{lead}    {q} = {p} + {k};{body}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_member_cursor_for"
+  }
+}
