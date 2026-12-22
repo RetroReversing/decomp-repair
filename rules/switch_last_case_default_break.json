@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "switch_last_case_default_break",
+  "description": "A `default: break;` after a switch's last case. IDO -O1 sends a `break` that is not the switch's last statement to the switch's end as a branch (`b .+8; nop`), and writes none for the last one; with a `default:` after it the last case keeps its branch. A switch that already has a `default:` gets a second one and does not compile, which only costs that child. Case: a 1536-instruction N64 game-mode update (IDO 5.3 -g3 -O1 -mips1): 200 -> 0.",
+  "families": [
+    "switch_last_case_default_break",
+    "switch_last_case_default_break_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>(?<![\\w.])switch\\s*@PARENS@\\s*\\{)(?P<body>@BODY@)(?<![\\w.])break\\s*;(?P<tail>\\s*)\\}",
+      "replace": "{head}{body}break;\n    default:\n        break;{tail}}"
+    }
+  ],
+  "children": {
+    "all": "switch_last_case_default_break",
+    "each": {
+      "family": "switch_last_case_default_break_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "b"
+      ]
+    }
+  ]
+}

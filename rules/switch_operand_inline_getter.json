@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "switch_operand_inline_getter",
+  "description": "A switch on a field, `switch (o->tag)`, read through an inline getter nested in the function, `switch (({ __inline__ unsigned int get_tag(__typeof__(o) p_) { return p_->tag; } get_tag(o); }))`. The inlined return value is a pseudo of its own, so GCC copies it to a second register (`addu $a0, $v1, $zero`) and the later cases compare against the copy; a cast, a local or a statement expression does not. Case: four N64 C++ tag parsers (SN GCC 2.8.1): 105 -> 0.",
+  "families": [
+    "switch_operand_inline_getter",
+    "switch_operand_inline_getter_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>(?<![\\w.])switch\\s*\\(\\s*)(?P<o>@IDENT@)->(?P<f>@IDENT@)(?P<tail>\\s*\\))",
+      "replace": "{head}({ __inline__ unsigned int get_{f}(__typeof__({o}) p_) { return p_->{f}; } get_{f}({o}); }){tail}"
+    }
+  ],
+  "children": {
+    "all": "switch_operand_inline_getter",
+    "each": {
+      "family": "switch_operand_inline_getter_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
