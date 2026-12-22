@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "counted_row_base_first",
+  "description": "A row of a table whose first byte counts its rows, `p = (*a * K) + (u8 *)a;` (or the search's `(void *)((char *)((void *)((*a * K))) + (s32)((u8 *)a + N))`), written as a subscript, `(u8 *)((u8 (*)[K])a)[*a]` (`+ N`). IDO -O1 adds a written sum in the order it evaluates it (`addu $s5, $t8, $t6`, the scaled count first, whichever way round the C has it); a subscript puts the base first. One recursive N64 path search (IDO 5.3 -O1 -mips1, 596 instructions, 805 -> 0 with three other rules): 385 -> 0 as the last step, worse before byte_conjunct_member_reads (755 -> 880).",
+  "families": [
+    "counted_row_base_first",
+    "counted_row_base_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<h>=[ \\t]*)\\([ \\t]*\\*(?P<b>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\(u8[ \\t]*\\*\\)[ \\t]*(?P=b)[ \\t]*;",
+      "replace": "{h}(u8 *)((u8 (*)[{k}]){b})[*{b}];"
+    },
+    {
+      "match": "(?P<h>=[ \\t]*)\\((?:void|u8)[ \\t]*\\*\\)[ \\t]*\\([ \\t]*\\(char[ \\t]*\\*\\)[ \\t]*\\([ \\t]*\\(void[ \\t]*\\*\\)[ \\t]*\\([ \\t]*\\([ \\t]*\\*(?P<b>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\(s32\\)[ \\t]*\\([ \\t]*\\(u8[ \\t]*\\*\\)[ \\t]*(?P=b)[ \\t]*\\+[ \\t]*(?P<n>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\)[ \\t]*\\)[ \\t]*;",
+      "replace": "{h}(u8 *)((u8 (*)[{k}]){b})[*{b}] + {n};"
+    }
+  ],
+  "children": {
+    "all": "counted_row_base_first",
+    "each": {
+      "family": "counted_row_base_first_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

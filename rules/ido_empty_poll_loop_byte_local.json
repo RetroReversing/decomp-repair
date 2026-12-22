@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "ido_empty_poll_loop_byte_local",
+  "description": "A case arm's empty `do { } while (f(...) & 0xFF);`, written as the loop its sibling arms use, `do { v = f(...); } while (v != 0);`, where v is a `register u8` local and a later arm loops on the same callee's result in it. IDO -O1 masks the result into v's saved register (`andi $s1, $v0, 0xff`); the bare expression takes a temporary and turns every later one round. Both loops leave v 0, as the sibling's does. One recursive N64 path search (IDO 5.3 -O1 -mips1, 596 instructions, 805 -> 0 with three other rules): 805 -> 765 alone.",
+  "families": [
+    "ido_empty_poll_loop_byte_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*register[ \\t]+u8[ \\t]+(?P<v>@IDENT@)[ \\t]*;)(?P<a>[\\s\\S]*?\\bcase[ \\t]+[^:\\n{};]+:[ \\t]*\\n)(?P<l>[ \\t]*)do[ \\t]*\\{\\s*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P<call>(?P<f>@IDENT@)[ \\t]*\\([^(){};]*\\))[ \\t]*&[ \\t]*0[xX][fF][fF][ \\t]*\\)[ \\t]*;(?=\\s*break[ \\t]*;[\\s\\S]*?\\b(?P=v)[ \\t]*=[ \\t]*(?P=f)[ \\t]*\\([^(){};]*\\)[ \\t]*;\\s*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*;)",
+      "replace": "{d}{a}{l}do {\n{l}    {v} = {call};\n{l}} while ({v} != 0);"
+    }
+  ],
+  "children": {
+    "all": "ido_empty_poll_loop_byte_local"
+  }
+}

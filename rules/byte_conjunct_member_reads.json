@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "byte_conjunct_member_reads",
+  "description": "Three fields compared with a byte pointer's bytes, one of them read signed, `(A == p[0]) && (B == (s8)p[1]) && (C == p[2])`, written as reads of a packed record's named members; so are the pointer's lone `if (C == p[2])` tests before them. IDO -O1 loads the right side of a comparison first when it is a subscript of a `register` pointer and in written order when it is a member (`lb $t0, 0x12($t6); lb $t1, 1($s5)`); an array member (`->u[1]`) or `*(s8 *)(p + 1)` changes nothing. The `(s8)` shows the pointer is unsigned. One recursive N64 path search (IDO 5.3 -O1 -mips1, 596 instructions, 805 -> 0 with three other rules): 755 -> 385, then counted_row_base_first gives 0.",
+  "families": [
+    "byte_conjunct_member_reads",
+    "byte_conjunct_member_reads_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\((?P<x>[^()&|;{}]+)==[ \\t]*(?P<p>@IDENT@)\\[(?P<i>[0-3])\\][ \\t]*\\)(?P<m>[ \\t]*&&[ \\t]*)\\((?P<y>[^()&|;{}]+)==[ \\t]*\\(s8\\)[ \\t]*(?P=p)\\[(?P<j>[0-3])\\][ \\t]*\\)(?P<n>[ \\t]*&&[ \\t]*)\\((?P<z>[^()&|;{}]+)==[ \\t]*(?P=p)\\[(?P<k>[0-3])\\][ \\t]*\\)",
+      "replace": "({x}== ((PackedBytes *){p})->u.b{i}){m}({y}== ((PackedBytes *){p})->s.b{j}){n}({z}== ((PackedBytes *){p})->u.b{k})"
+    },
+    {
+      "match": "\\bif[ \\t]*\\((?P<x>[^()&|;{}]+)==[ \\t]*(?P<p>@IDENT@)\\[(?P<i>[0-3])\\][ \\t]*\\)(?=[\\s\\S]*?==[ \\t]*\\(s8\\)[ \\t]*(?P=p)\\[)",
+      "replace": "if ({x}== ((PackedBytes *){p})->u.b{i})"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}[ \\t]*PackedBytes[ \\t]*;",
+    "text": "typedef union {\n    struct { u8 b0, b1, b2, b3; } u;\n    struct { s8 b0, b1, b2, b3; } s;\n} PackedBytes;\n"
+  },
+  "children": {
+    "all": "byte_conjunct_member_reads",
+    "each": {
+      "family": "byte_conjunct_member_reads_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
