@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "id": "stack_word_staged_byte_inserts_bitfield",
+  "description": "m2c's byte-by-byte packing of an address-taken word local staged through temporaries (`t1 = (w & 0xFFFFFF) | (r << 0x18); w = t1; t2 = (t1 & 0xFF00FFFF) | (g << 0x10); w = t2; t3 = (((t2 & 0xFFFF00FF) | (b << 8)) & ~0xFF) | a; w = t3; if (unksp1B >= 0xC1U) { w = (t3 & ~0xFF) | 0xC0; } f(..., &w);`, where m2c reads the word's low byte back as the uninitialised `unkspNN` three bytes above it), written as the record of four `u32 : 8` bit-fields the source had, one member assigned per statement: `w.b0 = r; w.b1 = g; w.b2 = b; w.b3 = a; if (w.b3 >= 0xC1U) { w.b3 = 0xC0; }` (big-endian: the first member is the top byte). The staged companion of stack_word_byte_inserts_bitfield, which takes only `w = (w & M) | (v << K);` with `v` a name (and has 7 of its 8 sites): here each insert's value may be any expression (`M2C_FIELD(M2C_FIELD(p, M2C_UNK **, 0xC), u8 *, 0x18)`), its base the previous temporary, and the store back to the word follows on the next line. The clamp's `unkspNN` is taken only where it names the word's low byte (`unksp1B` for `sp18`). One child, every site at once (the declaration and the inserts only compile together). Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 racing game's fading-node update, 131 instructions: from the m2c draft 3897 -> 2766 alone; with the float-to-unsigned collapse, the loop-invariant scale hoisted and the two list walkers merged, 0 (each of the four is needed).",
+  "families": [
+    "stack_word_staged_byte_inserts_bitfield"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw",
+        "and",
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int|unsigned\\s+int|unsigned)\\s+(?P<w>@IDENT@)\\s*;(?=[\\s\\S]*?^[ \\t]*(?P<t>@IDENT@)\\s*=\\s*\\(\\s*(?P=w)\\s*&\\s*0[xX](?:00)?[Ff]{6}\\s*\\)\\s*\\|[^;]*;\\s*^[ \\t]*(?P=w)\\s*=\\s*(?P=t)\\s*;)(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "replace": "{lead}struct { u32 b0 : 8; u32 b1 : 8; u32 b2 : 8; u32 b3 : 8; } {w};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\(\\s*@IDENT@\\s*&\\s*0[xX](?:00)?[Ff]{6}\\s*\\)\\s*\\|\\s*\\((?P<v>[^;]+?)<<=?\\s*(?:0[xX]18|24)\\s*\\)\\s*;[ \\t]*(?:\\r?\\n)[ \\t]*(?P<w>@IDENT@)\\s*=\\s*(?P=t)\\s*;(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{w}.b0 = {v:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\(\\s*@IDENT@\\s*&\\s*0[xX][Ff]{2}00[Ff]{4}\\s*\\)\\s*\\|\\s*\\((?P<v>[^;]+?)<<=?\\s*(?:0[xX]10|16)\\s*\\)\\s*;[ \\t]*(?:\\r?\\n)[ \\t]*(?P<w>@IDENT@)\\s*=\\s*(?P=t)\\s*;(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{w}.b1 = {v:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\(\\s*\\(\\s*\\(\\s*@IDENT@\\s*&\\s*0[xX][Ff]{4}00[Ff]{2}\\s*\\)\\s*\\|\\s*\\((?P<v>[^;]+?)<<=?\\s*(?:0[xX]0*8|8)\\s*\\)\\s*\\)\\s*&\\s*(?:~\\s*0[xX][Ff]{2}|0[xX][Ff]{6}00|-\\s*0[xX]100|-\\s*256)\\s*\\)\\s*\\|\\s*(?P<k>[^;]+?)\\s*;[ \\t]*(?:\\r?\\n)[ \\t]*(?P<w>@IDENT@)\\s*=\\s*(?P=t)\\s*;(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{w}.b2 = {v:strip};\n{lead}{w}.b3 = {k:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\(\\s*@IDENT@\\s*&\\s*0[xX][Ff]{4}00[Ff]{2}\\s*\\)\\s*\\|\\s*\\((?P<v>[^;]+?)<<=?\\s*(?:0[xX]0*8|8)\\s*\\)\\s*;[ \\t]*(?:\\r?\\n)[ \\t]*(?P<w>@IDENT@)\\s*=\\s*(?P=t)\\s*;(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{w}.b2 = {v:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\(\\s*@IDENT@\\s*&\\s*(?:~\\s*0[xX][Ff]{2}|0[xX][Ff]{6}00|-\\s*0[xX]100|-\\s*256)\\s*\\)\\s*\\|\\s*(?P<k>[^;]+?)\\s*;[ \\t]*(?:\\r?\\n)[ \\t]*(?P<w>@IDENT@)\\s*=\\s*(?P=t)\\s*;(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{w}.b3 = {k:strip};"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*if\\s*\\(\\s*)unksp(?P<p>[0-9A-Fa-f]*?)(?:3(?=[^{}]*\\{\\s*sp(?P=p)0\\s*=)|7(?=[^{}]*\\{\\s*sp(?P=p)4\\s*=)|[Bb](?=[^{}]*\\{\\s*sp(?P=p)8\\s*=)|[Ff](?=[^{}]*\\{\\s*sp(?P=p)[Cc]\\s*=))(?P<mid>\\s*(?:[<>]=?|[!=]=)[^{};]*\\)\\s*\\{\\s*)(?P<w>sp[0-9A-Fa-f]+)\\s*=\\s*\\(\\s*@IDENT@\\s*&\\s*(?:~\\s*0[xX][Ff]{2}|0[xX][Ff]{6}00|-\\s*0[xX]100|-\\s*256)\\s*\\)\\s*\\|\\s*(?P<k>[^;]+?)\\s*;(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{w}.b3{mid}{w}.b3 = {k:strip};"
+    }
+  ],
+  "children": {
+    "all": "stack_word_staged_byte_inserts_bitfield"
+  }
+}
