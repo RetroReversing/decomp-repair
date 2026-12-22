@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "gbi_packet_macro_words",
+  "description": "A display-list packet's words written as the SDK macro's operands: a command word m2c or an agent computed into a local before the cursor steps, `v = E; p = gfx++; p->w0 = v;`, written where it is stored (`p = gfx++; p->w0 = E;`, the local dropped), and four byte channels packed into a colour word, `(r << 24) | (g << 16) | (b << 8) | a`, with the `& 0xFF` that `_SHIFTL(v, s, 8)` puts on each (gDPSetFogColor, gDPSetPrimColor and the rest). IDO drops the mask of a byte load but only after giving it a temporary, so the masks move every later $tN on without adding an instruction; the target shows it as a word whose temporaries skip numbers. Both in one child, since the search prefers a scope wrapper to the inlining alone. Case: a 90-instruction N64 display-list state reset (ido-5.3 -O2 -mips2), after local_web_split gives each packet its own pointer (2110 -> 855): the local alone 375, the masks alone 680, both 0.",
+  "families": [
+    "gbi_packet_macro_words"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:[su]32|int|unsigned int)[ \\t]+(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*?^[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?!=)[^;{}\\n]+;\\s*(?:@IDENT@[ \\t]*\\*[ \\t]*)?(?P<p>@IDENT@)[ \\t]*=[ \\t]*@IDENT@\\+\\+;\\s*(?P=p)->@IDENT@[ \\t]*=[ \\t]*(?P=v)[ \\t]*;(?![\\s\\S]*\\b(?P=v)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?!=)(?=[^;{}\\n]+;\\s*(?:@IDENT@[ \\t]*\\*[ \\t]*)?(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<c>@IDENT@)\\+\\+;)(?![^;\\n]*\\w[ \\t]*\\()(?P<e>(?:(?!\\b(?:(?P=p)|(?P=c)|(?P=v))\\b)[^;{}\\n])+?)[ \\t]*;\\s*(?P<step>(?:@IDENT@[ \\t]*\\*[ \\t]*)?(?P=p)[ \\t]*=[ \\t]*(?P=c)\\+\\+;)(?P<gap>\\s*)(?P<w>(?P=p)->@IDENT@)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}{step}{gap}{w} = {e};"
+    },
+    {
+      "match": "\\((?P<r>[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?)[ \\t]*<<[ \\t]*(?:24|0x18)\\)[ \\t]*\\|[ \\t]*\\((?P<g>[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?)[ \\t]*<<[ \\t]*(?:16|0x10)\\)[ \\t]*\\|[ \\t]*\\((?P<b>[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?)[ \\t]*<<[ \\t]*(?:8|0x8)\\)[ \\t]*\\|[ \\t]*(?P<a>[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?)(?=[ \\t]*[;)])",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<x>\\$\\w+), [^\\n]*$[\\s\\S]{0,150}?^sll \\$\\w+, (?P=x), 24$"
+        },
+        {
+          "asm_matches": "^lbu (?P<x>\\$\\w+), [^\\n]*$[\\s\\S]{0,150}?^sll \\$\\w+, (?P=x), 16$"
+        },
+        {
+          "asm_matches": "^lbu (?P<x>\\$\\w+), [^\\n]*$[\\s\\S]{0,150}?^sll \\$\\w+, (?P=x), 8$"
+        }
+      ],
+      "replace": "(({r} & 0xFF) << 24) | (({g} & 0xFF) << 16) | (({b} & 0xFF) << 8) | ({a} & 0xFF)"
+    }
+  ],
+  "children": {
+    "all": "gbi_packet_macro_words"
+  }
+}
