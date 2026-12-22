@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "masked_select_local_u16",
+  "description": "A word local whose one assignment is m2c's branch-free select of two constants, `f = (-(c != 0) & 0x220) | 0x20;`, declared `u16`. The constants fit a halfword, so the source's local was one. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2), a sound function passing the flag to two calls (`move $a0, $t0` in each jal's slot): as `s32` it takes `$a0` and the rows around it swap registers (415); as `u16` it matches (0). Hypothesis: the argument is then a zero-extension of a halfword pseudo, not a plain copy, so global.c gives it no copy preference for `$a0`.",
+  "families": [
+    "masked_select_local_u16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "gate": [
+    {
+      "asm_has": [
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int|u32)(?P<sp>[ \\t]+)(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*?^[ \\t]*(?P=v)\\s*=\\s*\\(\\s*-\\s*\\([^;{}]+\\)\\s*&\\s*(?:0x[0-9A-Fa-f]{1,4}|[0-9]{1,5})\\s*\\)\\s*\\|\\s*(?:0x[0-9A-Fa-f]{1,4}|[0-9]{1,5})\\s*;)(?![\\s\\S]*?\\b(?P=v)\\s*(?:(?:[-+*/%&|^]|<<|>>)=|\\+\\+|--)|[\\s\\S]*?(?:\\+\\+|--|&)\\s*(?P=v)\\b|[\\s\\S]*?\\b(?P=v)\\s*=(?!=)(?!\\s*\\(\\s*-\\s*\\([^;{}]+\\)\\s*&\\s*(?:0x[0-9A-Fa-f]{1,4}|[0-9]{1,5})\\s*\\)\\s*\\|\\s*(?:0x[0-9A-Fa-f]{1,4}|[0-9]{1,5})\\s*;))",
+      "replace": "{lead}u16{sp}{v};"
+    }
+  ],
+  "children": {
+    "all": "masked_select_local_u16"
+  }
+}
