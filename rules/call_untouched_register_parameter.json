@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "call_untouched_register_parameter",
+  "description": "A call argument in $a1-$a3 that m2c wrote as another parameter (often the next one twice, `f(.., arg4, arg4)`) where the target sets nothing in that register in the call's block or the jal's slot: the register still holds the function's own parameter of that position, so the argument is that parameter (`f(.., arg3, arg4)`). Case: an N64 recursive track-index walker (KMC GCC 2.7.2 -G0 -mips3 -O2), 145 -> 45.",
+  "families": [
+    "call_untouched_register_parameter",
+    "call_untouched_register_parameter_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\([^(),;{}]*(?:\\([^()]*\\)[^(),;{}]*)?(?:\\([^()]*\\)[^(),;{}]*)?(?:\\([^()]*\\)[^(),;{}]*)?,\\s*)(?P<a>arg(?!1\\b)\\d+)\\b",
+      "where": [
+        {
+          "asm_matches": "(?:^glabel [^\\n]*\\n|:\\n)(?:(?! \\$a1,)[^:])*\\njal {callee}\\n(?![^\\n ]* \\$a1,)"
+        }
+      ],
+      "replace": "{head}arg1"
+    },
+    {
+      "match": "(?P<head>\\b(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\([^(),;{}]*(?:\\([^()]*\\)[^(),;{}]*)?(?:\\([^()]*\\)[^(),;{}]*)?(?:\\([^()]*\\)[^(),;{}]*)?,[^(),;{}]*(?:\\([^()]*\\)[^(),;{}]*)?(?:\\([^()]*\\)[^(),;{}]*)?(?:\\([^()]*\\)[^(),;{}]*)?,\\s*)(?P<a>arg(?!2\\b)\\d+)\\b",
+      "where": [
+        {
+          "asm_matches": "(?:^glabel [^\\n]*\\n|:\\n)(?:(?! \\$a2,)[^:])*\\njal {callee}\\n(?![^\\n ]* \\$a2,)"
+        }
+      ],
+      "replace": "{head}arg2"
+    },
+    {
+      "match": "(?P<head>\\b(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\([^(),;{}]*(?:\\([^()]*\\)[^(),;{}]*)?(?:\\([^()]*\\)[^(),;{}]*)?(?:\\([^()]*\\)[^(),;{}]*)?,[^(),;{}]*(?:\\([^()]*\\)[^(),;{}]*)?(?:\\([^()]*\\)[^(),;{}]*)?(?:\\([^()]*\\)[^(),;{}]*)?,[^(),;{}]*(?:\\([^()]*\\)[^(),;{}]*)?(?:\\([^()]*\\)[^(),;{}]*)?(?:\\([^()]*\\)[^(),;{}]*)?,\\s*)(?P<a>arg(?!3\\b)\\d+)\\b",
+      "where": [
+        {
+          "asm_matches": "(?:^glabel [^\\n]*\\n|:\\n)(?:(?! \\$a3,)[^:])*\\njal {callee}\\n(?![^\\n ]* \\$a3,)"
+        }
+      ],
+      "replace": "{head}arg3"
+    }
+  ],
+  "children": {
+    "all": "call_untouched_register_parameter",
+    "each": {
+      "family": "call_untouched_register_parameter_one",
+      "when_sites_over": 1,
+      "max": 3
+    }
+  }
+}

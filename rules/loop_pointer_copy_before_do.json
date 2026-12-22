@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "loop_pointer_copy_before_do",
+  "description": "A pointer local read once in a do-while's body and once in its condition, copied into one more pointer just before the loop and read through the copy in both (`q = p; do { .. *q .. } while (.. *q ..);`). With KMC GCC 2.7.2 -O2 the copy is a second pseudo that lives only in the loop, so the pointer keeps its register up to the loop and the copy takes the one the target has there (`move $a2, $a0` in the guard's delay slot). The first site takes the search's fence (`{ T *f; do { f = p; } while (0); stmt }`, a copy for the body's read alone) and writes its copy before the loop for both reads; the second takes the plain loop. Case: an N64 track-index walker (KMC GCC 2.7.2 -G0 -mips3 -O2), 45 -> 0 from the fence, 240 -> 0 from the plain loop.",
+  "families": [
+    "loop_pointer_copy_before_do"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{\\s*\\{\\s*(?P<ty>(?:const\\s+)?@IDENT@\\s*\\*+)\\s*(?P<f>@IDENT@)\\s*;\\s*(?:do\\s*)?\\{\\s*(?P=f)\\s*=\\s*(?P<p>@IDENT@)\\s*;\\s*\\}\\s*(?:while\\s*\\(\\s*0\\s*\\)\\s*;)?(?P<stmt>(?:(?!\\b(?P=p)\\b)[^{}])*)\\}(?P<rest>(?:(?!\\b(?P=p)\\b)[^{}])*)\\}\\s*while\\s*\\((?P<c1>(?:(?!\\b(?P=p)\\b)[^;{}])*)\\b(?P=p)\\b(?P<c2>(?:(?!\\b(?P=p)\\b)[^;{}])*)\\)\\s*;",
+      "replace": "{lead}{\n{lead}{ty} {f} = {p};\n{lead}do {{stmt}{rest}} while ({c1}{f}{c2});\n{lead}}"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<ty>(?:const\\s+)?@IDENT@\\s*\\*+)\\s*(?P<p>@IDENT@)\\s*;(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)do\\s*\\{(?P<b1>(?:(?!\\b(?P=p)\\b)[^{}])*)\\b(?P=p)\\b(?P<b2>(?:(?!\\b(?P=p)\\b)[^{}])*)\\}\\s*while\\s*\\((?P<c1>(?:(?!\\b(?P=p)\\b)[^;{}])*)\\b(?P=p)\\b(?P<c2>(?:(?!\\b(?P=p)\\b)[^;{}])*)\\)\\s*;",
+      "replace": "{dl}{ty} {p};{mid}{lead}{\n{lead}{ty} {p}_loop = {p};\n{lead}do {{b1}{p}_loop{b2}} while ({c1}{p}_loop{c2});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "loop_pointer_copy_before_do"
+  }
+}
