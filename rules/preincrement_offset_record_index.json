@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "preincrement_offset_record_index",
+  "description": "A loop test that steps its counter inside a byte-offset sum, `(*(u16 *)((s8 *)(p + (++i * 0x38)) + 0x24))`, when the function already reads that field through the record view of the same stride (`((struct R_38 *)p)->e[i].m24`), written as the element it is: `((struct R_38 *)p)->e[(i += 1)].m24`. IDO evaluates the operand with the side effect first, so the sum has the scaled index before the base (`addu $t8, $t7, $s0`); an element's address always has the base first. `[++i]` on the same view can give the counter a saved register, `(i += 1)` does not. Case: an N64 menu cursor routine (ido-5.3 -O1 -mips1, 210 instructions), 755 -> 750 alone, 5 -> 0 after goto_loop_else_return_do_while.",
+  "families": [
+    "preincrement_offset_record_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "\\(?\\*[ \\t]*\\([ \\t]*(?:u8|s8|u16|s16|u32|s32|f32)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\(\\([us]8[ \\t]*\\*\\)[ \\t]*\\((?P<base>@IDENT@)[ \\t]*\\+[ \\t]*\\(\\+\\+(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*0x(?P<size>[0-9A-Fa-f]+)\\)\\)[ \\t]*\\+[ \\t]*0x(?P<off>[0-9A-Fa-f]+)\\)\\)?(?=[\\s\\S]*?\\(\\((?P<type>struct[ \\t]+@IDENT@_(?P=size))[ \\t]*\\*\\)(?P=base)\\)->e\\[[^\\]\\n]*\\]\\.m(?P=off)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "(({type} *){base})->e[({i} += 1)].m{off}"
+    }
+  ],
+  "children": {
+    "all": "preincrement_offset_record_index"
+  }
+}
