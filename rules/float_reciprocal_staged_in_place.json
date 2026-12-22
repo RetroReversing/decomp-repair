@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "float_reciprocal_staged_in_place",
+  "description": "A float local assigned a reciprocal in one expression, `t = 1.0f / (E);`, written in two steps through the local, `t = (E); t = 1.0f / t;`. GCC 2.7.2 then divides into the denominator's register (`div.s $f2, $f0, $f2`) instead of a new one, and the registers of the loads and products after it follow. Exact for a 65-instruction N64 launch-velocity routine under KMC 2.7.2 -g, with local_into_float_parameter (75 -> 35 -> 0; the other order 75 -> 40 -> 0).",
+  "families": [
+    "float_reciprocal_staged_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*(?:f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*;)(?P<a>[\\s\\S]*?)(?<=[;{}]\\n)(?P<lead>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<k>[0-9]+\\.[0-9]*f)[ \\t]*/[ \\t]*(?P<e>@PARENS@)[ \\t]*;",
+      "replace": "{d}{a}{lead}{v} = {e};\n{lead}{v} = {k} / {v};"
+    }
+  ],
+  "children": {
+    "all": "float_reciprocal_staged_in_place"
+  }
+}
