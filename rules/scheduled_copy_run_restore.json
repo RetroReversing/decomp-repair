@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "scheduled_copy_run_restore",
+  "description": "A run of three field copies that m2c wrote in the scheduler's store order, with the copy of a field a scaled read just before them uses second (`t = F(p, 0x23C) * k; F(p, 0x800) = F(p, 0x240); F(p, 0x7FC) = F(p, 0x23C); F(p, 0x804) = F(p, 0x244);`), written as the source had it: the copies in field order, then the scaled read (`F(p, 0x7FC) = F(p, 0x23C); F(p, 0x800) = F(p, 0x240); F(p, 0x804) = F(p, 0x244); t = F(p, 0x23C) * k;`). The target loads the copied field twice (once for the product, once for the copy) because the source read it again after the stores, and the copies' values take their registers in the order the source wrote them. Each edit alone is no better (the copies in field order 40 -> 280, the product moved below them 40 -> 40), together 40 -> 0, so the rule offers them as one child. Case: a 122-instruction N64 racer interpolation step (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), after explicit_loop_backedge and frame_copy_local_fold (1116 -> 466 -> 40 -> 0).",
+  "families": [
+    "scheduled_copy_run_restore",
+    "scheduled_copy_run_restore_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 700,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<prod>@IDENT@\\s*=\\s*(?P<s1>(?:M2C_FIELD\\s*\\([^;()]*\\)|@IDENT@\\s*(?:->|\\.|\\[)[^;=*\\n]*?))\\s*\\*\\s*[^;{}=\\n]+;)[ \\t]*\\n[ \\t]*(?P<c2>(?:M2C_FIELD\\s*\\([^;()]*\\)|@IDENT@\\s*(?:->|\\.|\\[)[^;=*\\n]*?)\\s*=\\s*(?:\\(\\s*f32\\s*\\)\\s*)?(?P<s2>(?:M2C_FIELD\\s*\\([^;()]*\\)|@IDENT@\\s*(?:->|\\.|\\[)[^;=*\\n]*?))\\s*;)[ \\t]*\\n[ \\t]*(?P<c1>(?:M2C_FIELD\\s*\\([^;()]*\\)|@IDENT@\\s*(?:->|\\.|\\[)[^;=*\\n]*?)\\s*=\\s*(?:\\(\\s*f32\\s*\\)\\s*)?(?P=s1)\\s*;)[ \\t]*\\n[ \\t]*(?P<c3>(?:M2C_FIELD\\s*\\([^;()]*\\)|@IDENT@\\s*(?:->|\\.|\\[)[^;=*\\n]*?)\\s*=\\s*(?:\\(\\s*f32\\s*\\)\\s*)?(?P<s3>(?:M2C_FIELD\\s*\\([^;()]*\\)|@IDENT@\\s*(?:->|\\.|\\[)[^;=*\\n]*?))\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "s2",
+            "from": [
+              "s1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s3",
+            "from": [
+              "s1",
+              "s2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{c1}\n{lead}{c2}\n{lead}{c3}\n{lead}{prod}"
+    }
+  ],
+  "children": {
+    "all": "scheduled_copy_run_restore",
+    "each": {
+      "family": "scheduled_copy_run_restore_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
