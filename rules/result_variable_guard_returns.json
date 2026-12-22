@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "result_variable_guard_returns",
+  "description": "m2c's result variable set to one constant at its declaration and another both before and inside a nested `if` of a whole-body `if (C != 0)`: the guard `if (C == 0) { return MISS; }`, the body, and one `return HIT;` (KMC GCC 2.7.2 -g).",
+  "families": [
+    "result_variable_guard_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:register\\s+)?(?P<type>@INTEGER@)\\s+(?P<var>@IDENT@)\\s*=\\s*(?P<miss>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P<pre>(?:(?!\\b(?P=var)\\b)[\\s\\S])*?)(?P<ind>(?<=\\n)[ \\t]*)if\\s*\\(\\s*(?P<cond>[^;{}\\n]+?)\\s*!=\\s*(?:0|NULL)\\s*\\)\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?P=var)\\b)[\\s\\S])*?)(?P<depth>(?<=\\n)[ \\t]*)(?P=var)\\s*=\\s*(?P<hit>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P<inner>(?P=depth)if\\s*\\([^;{}\\n]+\\)\\s*\\{[ \\t]*\\n(?:(?!\\b(?P=var)\\b)[\\s\\S])*?)[ \\t]*(?P=var)\\s*=\\s*(?P=hit)\\s*;[ \\t]*\\n(?P<close>[ \\t]*\\}[ \\t]*\\n)[ \\t]*\\}[ \\t]*\\n(?P<ret>[ \\t]*)return\\s+(?P=var)\\s*;",
+      "replace": "{pre}{ind}if ({cond} == 0) {\n{ind}    return {miss};\n{ind}}\n{body}{inner}{close}{ret}return {hit};"
+    }
+  ],
+  "children": {
+    "all": "result_variable_guard_returns"
+  }
+}
