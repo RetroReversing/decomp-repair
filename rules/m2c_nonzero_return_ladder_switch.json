@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_nonzero_return_ladder_switch",
+  "description": "m2c's reading of a two-case `switch` that ends the function, `if (v != 0) { if (v != K) { return; } CASE_K } else if (C) { CASE_0 }` (or `else { CASE_0 }`), written as the `switch` it was, the zero case first and the other last: `switch (v) { case 0: if (C) { CASE_0 } break; case K: CASE_K break; }`. GCC lays the case bodies out in source order and tests the zero case first with `beqz`, then `li $v0, K; beq` to the last body and a `j` to the epilogue (`beqz $a0, .L0; ...; addiu $v0, $zero, 0x3; beq $a0, $v0, .LK; nop; j .Lend`); m2c's nesting gives `bne` round the K body placed first. Only when nothing follows the `if` in the function, so the `return` and the `break` leave alike. Case: a 232-instruction N64 transform updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): with the rest of the function written, 640 -> 0 (an `if (v == 0) .. else if (v == K)` chain 720); on m2c's draft no better alone (6220), so the judge decides when it pays.",
+  "families": [
+    "m2c_nonzero_return_ladder_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\)[ \\t]*\\{\\s*return[ \\t]*;\\s*\\}(?P<bk>@BODY@)\\}[ \\t]*else[ \\t]+if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{(?P<b0>@BODY@)\\}(?![\\s\\S]*;)",
+      "replace": "{lead}switch ({v}) {\n{lead}case 0:\n{lead}    if {c} {\n{b0}\n{lead}    }\n{lead}    break;\n{lead}case {k}:{bk}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\)[ \\t]*\\{\\s*return[ \\t]*;\\s*\\}(?P<bk>@BODY@)\\}[ \\t]*else[ \\t]*\\{(?P<b0>@BODY@)\\}(?![\\s\\S]*;)",
+      "replace": "{lead}switch ({v}) {\n{lead}case 0:{b0}\n{lead}    break;\n{lead}case {k}:{bk}\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_nonzero_return_ladder_switch"
+  }
+}
