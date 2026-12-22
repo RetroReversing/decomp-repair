@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "arm_pair_sum_fold",
+  "families": [
+    "arm_pair_sum_fold"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^;{}]+)\\)\\s*\\{\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<a1>[^;{}]+?)\\s*;\\s*(?P<q>@IDENT@)\\s*=\\s*(?P<b1>[^;{}]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=p)\\s*=\\s*(?P<a2>[^;{}]+?)\\s*;\\s*(?P=q)\\s*=\\s*(?P<b2>[^;{}]+?)\\s*;\\s*\\}(?P<mid>(?:(?!\\b(?P=p)\\b|\\b(?P=q)\\b)[^{}])*?)(?P<cast>\\(\\s*(?:const\\s+)?@IDENT@\\s*\\*\\s*\\)\\s*)?(?<![\\w.>])(?P=p)\\s*\\+\\s*(?P=q)(?![\\w\\[(])(?![\\s\\S]*\\b(?P=p)\\b)(?![\\s\\S]*\\b(?P=q)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({cond}) {\n{lead}    {p} = {cast}({a1:strip}) + ({b1:strip});\n{lead}} else {\n{lead}    {p} = {cast}({a2:strip}) + ({b2:strip});\n{lead}}{mid}{cast}{p}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^;{}]+)\\)\\s*\\{\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<a1>[^;{}]+?)\\s*;\\s*(?P<q>@IDENT@)\\s*=\\s*(?P<b1>[^;{}]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=q)\\s*=\\s*(?P<b2>[^;{}]+?)\\s*;\\s*(?P=p)\\s*=\\s*(?P<a2>[^;{}]+?)\\s*;\\s*\\}(?P<mid>(?:(?!\\b(?P=p)\\b|\\b(?P=q)\\b)[^{}])*?)(?P<cast>\\(\\s*(?:const\\s+)?@IDENT@\\s*\\*\\s*\\)\\s*)?(?<![\\w.>])(?P=p)\\s*\\+\\s*(?P=q)(?![\\w\\[(])(?![\\s\\S]*\\b(?P=p)\\b)(?![\\s\\S]*\\b(?P=q)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({cond}) {\n{lead}    {p} = {cast}({a1:strip}) + ({b1:strip});\n{lead}} else {\n{lead}    {p} = {cast}({a2:strip}) + ({b2:strip});\n{lead}}{mid}{cast}{p}"
+    }
+  ],
+  "children": {
+    "all": "arm_pair_sum_fold"
+  },
+  "description": "m2c's base/offset pair: an if/else whose arms each set the same two locals (one the table's address, the other the scaled index, in either role) and a later sum of the two is one pointer per arm, the sum written in each arm (GCC 2.7.2 cross-jumps the arms' addu to the join, the operands in each arm's own registers)."
+}
