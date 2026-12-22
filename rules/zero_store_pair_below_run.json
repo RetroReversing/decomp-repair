@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "zero_store_pair_below_run",
+  "description": "Two adjacent zero stores through one pointer (`t->dram_stack = 0; t->dram_stack_size = 0;`) written above a run of further zero stores through it, where the target stores the pair after them: the pair moved below the next four (or the next two) zero stores in one step. GCC's scheduler keeps independent stores to one base in source order, so the target's order is the source's; a one-statement move (`store_run_move`) has to move each member of the pair past each store and stalls on the way (60 -> 50 -> 40 -> 30 -> 20, then no single move helps). KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2), an N64 audio manager's OSTask fill (output_buff, yield_data, then dram_stack): 60 -> 0.",
+  "families": [
+    "zero_store_pair_below_run"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "sw",
+        "sh",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<pair>(?P<lead>[ \\t]*)(?P<p>@IDENT@)(?P<op>->|\\.)@IDENT@[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P=lead)(?P=p)(?P=op)@IDENT@[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n)(?P<run>(?P=lead)(?P=p)(?P=op)@IDENT@[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P=lead)(?P=p)(?P=op)@IDENT@[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P=lead)(?P=p)(?P=op)@IDENT@[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P=lead)(?P=p)(?P=op)@IDENT@[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n)",
+      "replace": "{run}{pair}"
+    },
+    {
+      "match": "^(?P<pair>(?P<lead>[ \\t]*)(?P<p>@IDENT@)(?P<op>->|\\.)@IDENT@[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P=lead)(?P=p)(?P=op)@IDENT@[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n)(?P<run>(?P=lead)(?P=p)(?P=op)@IDENT@[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P=lead)(?P=p)(?P=op)@IDENT@[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n)",
+      "replace": "{run}{pair}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "zero_store_pair_below_run",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}
