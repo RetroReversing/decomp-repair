@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "case_tree_goto_tail_switch",
+  "description": "m2c's balanced compare tree for a three-case `switch` with no default, as GCC 2.x builds it (the middle case tested first with `beq`, then `slti` against the case above it): `if (v != B) { if (v < B + 1) { if (v == A) { a; goto L; } T } else { if (v == C) { c; goto L; } T } } else { b; L: T }`, where every path ends in the same tail statement T (m2c's copy of the join, such as `var_a0 = arg0 * 4;`) or in nothing. Written back as `switch (v) { case A: a; break; case B: b; break; case C: c; break; }` with T once after it. compare_tree_switch only takes trees whose leaves return; nested_ne_three_case_switch takes IDO's `!=` ladder. Taken only where the target has `addiu r, $zero, K; beq v, r` with an `slti` on v right after (the delay slot between allowed); the label must have no other `goto`. Case: a 56-instruction N64 colour-channel adjust (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): m2c's draft 2050 -> 510; with store_run_order and clamped_add_phase_merge, 0.",
+  "families": [
+    "case_tree_goto_tail_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=l3)\\})[\\s\\S])*)^[ \\t]*goto[ \\t]+(?P<lbl>@IDENT@)\\s*;[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n[ \\t]*(?P<t>[^;{}\\n]+;)[ \\t]*\\n(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?P=l3)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<cb>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=l3)\\})[\\s\\S])*)^[ \\t]*goto[ \\t]+(?P=lbl)\\s*;[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n[ \\t]*(?P=t)[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=lead)\\})[\\s\\S])*)^[ \\t]*(?P=lbl)\\s*:(?!:)[ \\t]*;?[ \\t]*\\n[ \\t]*(?P=t)[ \\t]*\\n(?P=lead)\\}(?![\\s\\S]*\\bgoto[ \\t]+(?P=lbl)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\nbeq (?P<s>\\$\\w+), (?P=r), \\S+\\n(?:.+\\n)?slti \\$\\w+, (?P=s), \\S+$"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}}\n{lead}{t}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=l3)\\})[\\s\\S])*)^[ \\t]*goto[ \\t]+(?P<lbl>@IDENT@)\\s*;[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?P=l3)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<cb>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=l3)\\})[\\s\\S])*)^[ \\t]*goto[ \\t]+(?P=lbl)\\s*;[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=lead)\\})[\\s\\S])*)^[ \\t]*(?P=lbl)\\s*:(?!:)[ \\t]*;?[ \\t]*\\n(?P=lead)\\}(?![\\s\\S]*\\bgoto[ \\t]+(?P=lbl)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\nbeq (?P<s>\\$\\w+), (?P=r), \\S+\\n(?:.+\\n)?slti \\$\\w+, (?P=s), \\S+$"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "case_tree_goto_tail_switch"
+  }
+}
