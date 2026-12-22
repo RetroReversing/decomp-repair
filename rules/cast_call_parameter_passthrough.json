@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "cast_call_parameter_passthrough",
+  "description": "A call through a function pointer that m2c gave no argument, `((void (*)()) TABLE[x])();` or `temp_v0();`, passes the function's own `arg0` on: the parameter is still in `$a0` at the `jalr`, so the compiler keeps that register for it and computes the pointer's index elsewhere (`lw $v1, 0x438($a0); sll $v0, $v1, 1` where the call with no argument loads `$v0` and steps `$v1`). Every such call at once, or one at a time. The MIPS form of `indirect_call_passthrough` (ARM, through a local). A 15-instruction N64 handler dispatch (KMC GCC 2.7.2 -g): 35 -> 0.",
+  "families": [
+    "cast_call_parameter_passthrough",
+    "cast_call_parameter_passthrough_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\(\\s*\\(\\s*(?:void|s32|M2C_UNK)\\s*\\(\\s*\\*\\s*\\)\\s*\\(\\s*\\)\\s*\\)[^;{}]*?\\))\\s*\\(\\s*\\)(?P<tail>\\s*;)",
+      "replace": "{head}(arg0){tail}"
+    },
+    {
+      "match": "(?P<head>\\btemp_(?:v|t)\\w*)\\s*\\(\\s*\\)(?P<tail>\\s*;)",
+      "replace": "{head}(arg0){tail}"
+    }
+  ],
+  "children": {
+    "all": "cast_call_parameter_passthrough",
+    "each": {
+      "family": "cast_call_parameter_passthrough_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
