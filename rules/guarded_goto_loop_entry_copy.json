@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "guarded_goto_loop_entry_copy",
+  "description": "m2c's guarded `goto` loop (`if (n > 0) { ..; loop: if (*(T *)(D + off) == ..) ..; goto loop; }`) that reads a value computed before the guard (`off = arg0 * 0x174;`), read through a copy made as the guarded block's first statement (`__typeof__(off) off_loop = off;`). The target keeps the pre-loop value in one register and copies it into another for the loop (`move $t1, $t0` after the guard's branch), so the first register is free again for a loop offset; read directly, the value takes the loop's register from the start. The copy must open the guarded block: placed just before the label it changes nothing. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 60-instruction N64 colour-range lookup: 155 -> 40 (then flag_result_join_arm_returns and temporary_hoist: 0).",
+  "families": [
+    "guarded_goto_loop_entry_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<a0>[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*[^;=\\n][^;\\n]*;[ \\t]*\\n)(?P<mid>(?:(?!\\b(?P=v)[ \\t]?[-+*/&|^]?=[^=]|\\b(?P=v)[ \\t]?(?:\\+\\+|--)|(?:\\+\\+|--)[ \\t]?(?P=v)\\b)[\\s\\S])*?)^(?P<guard>[ \\t]*if[ \\t]*\\([^;{}\\n]+\\)[ \\t]*\\{[ \\t]*\\n)(?P<ind>[ \\t]*)(?P<pre>[^:{}]*?)^(?P<loop>@IDENT@)[ \\t]*:[ \\t]*\\n(?P<b1>[^{};]*?)\\b(?P=v)\\b(?P<b2>(?:(?!\\b(?P=v)[ \\t]?[-+*/&|^]?=[^=]|\\b(?P=v)[ \\t]?(?:\\+\\+|--)|(?:\\+\\+|--)[ \\t]?(?P=v)\\b)[\\s\\S])*?\\bgoto[ \\t]+(?P=loop)[ \\t]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{a0}{mid}{guard}{ind}__typeof__({v}) {v}_loop = {v};\n{ind}{pre}{loop}:\n{b1}{v}_loop{b2}"
+    }
+  ],
+  "children": {
+    "all": "guarded_goto_loop_entry_copy"
+  }
+}

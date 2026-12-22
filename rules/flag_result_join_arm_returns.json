@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "flag_result_join_arm_returns",
+  "description": "m2c's result and flag joined after an `if`/`else` (`r = X; f = 1; } else { f = 0; t = ..; r = t; r += 1; } *p = r; return f;` at the function's end) written as a store and a `return` in each arm, the second arm's values in locals of its own (`{ __typeof__(t) t; __typeof__(r) r; ..; *p = r; return 0; }`). With one `r` for both arms the second arm's load and its address chain are ranked against the shared global pseudo, and local-alloc puts the address chain in the other register (`lui $v1; addu $v1, $v1, $v0` where the target loads `lh $v1, D($v1)` through `$at`); cross-jumping merges the two arms' `sw; jr` back into the target's shared tail. Alone it is worse (40 -> 225 on a 60-instruction N64 colour-range lookup, KMC GCC 2.7.2 -O2); the next step (temporary_hoist, or copy_back_set) gives 0. The block-local names stand for the arm's own variables of the original; a later merge (disjoint_local_merge) can name them.",
+  "families": [
+    "flag_result_join_arm_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<x>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)[ \\t]*=[ \\t]*(?P<k1>-?\\d+)[ \\t]*;(?P<a>(?:(?!\\b(?P=f)\\b)[\\s\\S])*?\\n)(?P<l2>[ \\t]*)(?P=f)[ \\t]*=[ \\t]*(?P<k2>-?\\d+)[ \\t]*;[ \\t]*\\n(?P<b>(?=(?:(?!\\b(?P=r)\\b)[\\s\\S])*?\\b(?P=r)[ \\t]?=[^=])[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?:(?!\\b(?P=t)\\b)[^;{}=])(?:(?!\\b(?P=t)\\b)[^;{}])*;(?:(?!\\b(?P=f)\\b|[{}])[\\s\\S])*?)(?P<l3>[ \\t]*)\\}[ \\t]*\\n[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P=r)[ \\t]*;\\s*return[ \\t]+(?P=f)[ \\t]*;[ \\t]*\\n(?=\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "f",
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "r",
+              "f",
+              "p"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{l1}*{p} = {x};\n{l1}return {k1};{a}{l2}{\n{l2}__typeof__({t}) {t};\n{l2}__typeof__({r}) {r};\n{b}{l2}*{p} = {r};\n{l2}return {k2};\n{l2}}\n{l3}}\n"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<x>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)[ \\t]*=[ \\t]*(?P<k1>-?\\d+)[ \\t]*;(?P<a>(?:(?!\\b(?P=f)\\b)[\\s\\S])*?\\n)(?P<l2>[ \\t]*)(?P=f)[ \\t]*=[ \\t]*(?P<k2>-?\\d+)[ \\t]*;[ \\t]*\\n(?P<b>(?=(?:(?!\\b(?P=r)\\b)[\\s\\S])*?\\b(?P=r)[ \\t]?=[^=])(?:(?!\\b(?P=f)\\b|[{}])[\\s\\S])*?)(?P<l3>[ \\t]*)\\}[ \\t]*\\n[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P=r)[ \\t]*;\\s*return[ \\t]+(?P=f)[ \\t]*;[ \\t]*\\n(?=\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "f",
+              "p"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{l1}*{p} = {x};\n{l1}return {k1};{a}{l2}{\n{l2}__typeof__({r}) {r};\n{b}{l2}*{p} = {r};\n{l2}return {k2};\n{l2}}\n{l3}}\n"
+    }
+  ],
+  "children": {
+    "all": "flag_result_join_arm_returns"
+  }
+}
