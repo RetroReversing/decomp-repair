@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "byte_compare_narrow_copy",
+  "description": "A word local holding a command byte (`op = (w & 0xFF000000) >> 24;`) whose `(op & 0xFF) == K` compares the target makes from a register copy (`addu $t4, $t0, $zero` early, then `andi $v0, $t4, 0xFF` at the compare): a `u8` copy assigned right after the word and compared instead, `op_byte = op; ... op_byte == K`. The copy is another machine mode, so cse keeps it apart, and its extra register is what moves the function's constants into saved registers. One site per count of compares (three, two, one) so every compare reads the copy. Case: a 97-instruction N64 display-list walker (KMC gcc 2.7.2 -O2), 977 -> 225 with the copy alone (1942 -> 1260 from the saved best).",
+  "families": [
+    "byte_compare_narrow_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "(?P<decl>^(?P<lead>[ \\t]*)(?P<t>u32|s32|unsigned int|int|unsigned)[ \\t]+(?P<v>@IDENT@)[ \\t]*;)(?P<m1>[\\s\\S]*?)(?P<asg>^(?P<alead>[ \\t]*)(?P=v)[ \\t]*=(?!=)[ \\t]*(?P<e>[^;{}]+);)(?P<m2>[\\s\\S]*?)\\([ \\t]*(?P=v)[ \\t]*&[ \\t]*(?:0[xX][fF][fF]|255)[ \\t]*\\)(?P<op1>[ \\t]*[!=]=)(?P<m3>[\\s\\S]*?)\\([ \\t]*(?P=v)[ \\t]*&[ \\t]*(?:0[xX][fF][fF]|255)[ \\t]*\\)(?P<op2>[ \\t]*[!=]=)(?P<m4>[\\s\\S]*?)\\([ \\t]*(?P=v)[ \\t]*&[ \\t]*(?:0[xX][fF][fF]|255)[ \\t]*\\)(?P<op3>[ \\t]*[!=]=)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or|move) (?P<c>\\$\\w+), \\$\\w+(?:, \\$zero)?$[\\s\\S]*?^andi \\$\\w+, (?P=c), 0xFF$"
+        }
+      ],
+      "replace": "{decl}\n{lead}u8 {v}_byte;{m1}{asg}\n{alead}{v}_byte = {v};{m2}{v}_byte{op1}{m3}{v}_byte{op2}{m4}{v}_byte{op3}"
+    },
+    {
+      "match": "(?P<decl>^(?P<lead>[ \\t]*)(?P<t>u32|s32|unsigned int|int|unsigned)[ \\t]+(?P<v>@IDENT@)[ \\t]*;)(?P<m1>[\\s\\S]*?)(?P<asg>^(?P<alead>[ \\t]*)(?P=v)[ \\t]*=(?!=)[ \\t]*(?P<e>[^;{}]+);)(?P<m2>[\\s\\S]*?)\\([ \\t]*(?P=v)[ \\t]*&[ \\t]*(?:0[xX][fF][fF]|255)[ \\t]*\\)(?P<op1>[ \\t]*[!=]=)(?P<m3>[\\s\\S]*?)\\([ \\t]*(?P=v)[ \\t]*&[ \\t]*(?:0[xX][fF][fF]|255)[ \\t]*\\)(?P<op2>[ \\t]*[!=]=)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or|move) (?P<c>\\$\\w+), \\$\\w+(?:, \\$zero)?$[\\s\\S]*?^andi \\$\\w+, (?P=c), 0xFF$"
+        }
+      ],
+      "replace": "{decl}\n{lead}u8 {v}_byte;{m1}{asg}\n{alead}{v}_byte = {v};{m2}{v}_byte{op1}{m3}{v}_byte{op2}"
+    },
+    {
+      "match": "(?P<decl>^(?P<lead>[ \\t]*)(?P<t>u32|s32|unsigned int|int|unsigned)[ \\t]+(?P<v>@IDENT@)[ \\t]*;)(?P<m1>[\\s\\S]*?)(?P<asg>^(?P<alead>[ \\t]*)(?P=v)[ \\t]*=(?!=)[ \\t]*(?P<e>[^;{}]+);)(?P<m2>[\\s\\S]*?)\\([ \\t]*(?P=v)[ \\t]*&[ \\t]*(?:0[xX][fF][fF]|255)[ \\t]*\\)(?P<op1>[ \\t]*[!=]=)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or|move) (?P<c>\\$\\w+), \\$\\w+(?:, \\$zero)?$[\\s\\S]*?^andi \\$\\w+, (?P=c), 0xFF$"
+        }
+      ],
+      "replace": "{decl}\n{lead}u8 {v}_byte;{m1}{asg}\n{alead}{v}_byte = {v};{m2}{v}_byte{op1}"
+    }
+  ],
+  "children": {
+    "all": "byte_compare_narrow_copy"
+  }
+}
