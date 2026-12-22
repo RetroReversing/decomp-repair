@@ -199,8 +199,35 @@ fn place(address: i128, indices: &[(Text, i128)], table: (i128, i128, i128)) -> 
     Some((row, col))
 }
 
-/// `variants(source, name, header='')`.
+/// `variants(source, name, header='')`, renamed tables included.
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Vec<(String, Text)>> {
+    // A project renames its tables as it understands them. A byte-declared array under another name stands in as an
+    // address no other symbol is near, and gets its name back in every child.
+    let Some(span) = find(source, name) else { return Ok(vec![]) };
+    let named = re_m(r"^[ \t]*extern[ \t]+(?:char|u8|s8|M2C_UNK|unsigned[ \t]+char|signed[ \t]+char)[ \t]+([A-Za-z_]\w*)\s*\[\s*\]\s*;");
+    let address = full_name();
+    let mut stands: Vec<(Text, Text)> = vec![];
+    for m in named.find_all(slice(source, 0, span.0)) {
+        let real = group(source, &m, 1).to_vec();
+        let word = re(&format!(r"\b{}\b", st(&real)));
+        if address.match_at(&real, 0).is_none() && word.search(header, 0).is_none() {
+            stands.push((real, cs(&format!("D_{:08X}", 0xF000_0000u32 + 0x10000 * stands.len() as u32))));
+        }
+    }
+    let renamed = |text: &[char], from: &[char], to: &[char]| sub(&re(&format!(r"\b{}\b", st(from))), text, to);
+    let stood = stands.iter().fold(source.to_vec(), |text, (real, stand)| renamed(&text, real, stand));
+    let children = rows_of(&stood, name, header)?;
+    Ok(children
+        .into_iter()
+        .map(|(family, child)| (family, stands.iter().fold(child, |text, (real, stand)| renamed(&text, stand, real))))
+        .collect())
+}
+
+fn full_name() -> Regex {
+    re(&format!(r"(?:{SYMBOL})\Z"))
+}
+
+fn rows_of(source: &[char], name: &[char], header: &[char]) -> R<Vec<(String, Text)>> {
     let Some(span) = find(source, name) else { return Ok(vec![]) };
     let (mut head, tail) = (slice(source, 0, span.0).to_vec(), slice_from(source, span.1).to_vec());
     let original = slice(source, span.0, span.1).to_vec();
@@ -319,5 +346,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Ok(v) => list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_renamed_table_gets_its_rows_too() {
+        let source = cs("extern char gEntries[];\nvoid f(s32 g, s32 i) {\n    h(*(s32 *)((i * 4) + ((g * 0xC) + gEntries)));\n}\n");
+        let out: Vec<String> = variants(&source, &cs("f"), &[]).unwrap().into_iter().map(|(_, c)| st(&c)).collect();
+        assert!(out.iter().any(|c| c.contains("extern s32 gEntries[][3];") && c.contains("h(gEntries[g][i]);")), "{out:?}");
     }
 }

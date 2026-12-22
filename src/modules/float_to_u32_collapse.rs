@@ -40,7 +40,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     };
 
     let pat = re(&format!(
-        r"(?s)([ \t]*)if\s*\(\s*({IDENT})\s*>=\s*{THRESH}\s*\)\s*\{{\s*({IDENT})\s*=\s*\(\s*s32\s*\)\s*\(\s*\2\s*-\s*{THRESH}\s*\)\s*\|\s*0x80000000U?\s*;([^}}]*)\}}\s*else\s*\{{\s*\3\s*=\s*\(\s*s32\s*\)\s*\2\s*;([^}}]*)\}}"
+        r"(?s)([ \t]*)if\s*\(\s*({IDENT})\s*>=\s*{THRESH}\s*\)\s*\{{\s*({IDENT})\s*=\s*\(\s*s32\s*\)\s*\(\s*\2\s*-\s*{THRESH}\s*\)\s*\|\s*0x80000000U?\s*;([^}}]*)\}}\s*else\s*\{{\s*\3\s*=\s*(?:\(\s*(?:u32|unsigned\s+int)\s*\)\s*)?\(\s*s32\s*\)\s*\2\s*;([^}}]*)\}}"
     ));
 
     for m in finditer(&pat, clean, part.opening, part.end) {
@@ -86,6 +86,14 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// m2c writes `(u32) (s32) x` for the low arm when the destination is declared `u32`.
+    #[test]
+    fn a_u32_cast_low_arm_collapses_too() {
+        let source = cs("void f(f32 x) {\n    u32 v;\n    if (x >= 2.1474836e9f) {\n        v = (s32) (x - 2.1474836e9f) | 0x80000000;\n        g(v);\n    } else {\n        v = (u32) (s32) x;\n        g(v);\n    }\n}\n");
+        let out: Vec<String> = variants(&source, &cs("f")).into_iter().map(|(_, c)| to_string(&c)).collect();
+        assert!(out.iter().any(|c| c.contains("v = (u32)x;\n    g(v);")), "{out:?}");
+    }
 
     #[test]
     fn collapses_expanded_float_to_u32_with_tail_call() {

@@ -49,10 +49,16 @@ fn variant(a: &Arena, source: &[char], clean: &[char], st: usize) -> Option<Opti
     let x: &St = &a.sts[st];
     let body = x.body.as_ref()?;
     let Some(jumps) = breaks(a, body) else { return Some(None) };
-    for &j in &jumps {
-        if lstrip(strip(&clean[a.sts[j].start..a.sts[j].end])).starts_with(&cs("continue")) {
-            return Some(None);
-        }
+    let continues = |j: usize| lstrip(strip(&clean[a.sts[j].start..a.sts[j].end])).starts_with(&cs("continue"));
+    // In a loop with no step (`while (c)`, `for (i = 0; c;)`) a `continue` goes where the label stands; a `do` goes to
+    // its test and a stepping `for` to its step, which the label is not.
+    let steps = match (x.kind, x.cond) {
+        ("do", _) => true,
+        ("for", Some(c)) => top_pieces(&source[c.0..c.1], &[';'], 3).map_or(true, |p| p.len() != 3 || !strip(&p[2]).is_empty()),
+        _ => false,
+    };
+    if steps && jumps.iter().any(|&j| continues(j)) {
+        return Some(None);
     }
     let (start, end) = if body.block { (body.open + 1, body.close - 1) } else {
         let f = a.lists[body.list][0];
@@ -66,7 +72,7 @@ fn variant(a: &Arena, source: &[char], clean: &[char], st: usize) -> Option<Opti
     for j in order {
         let (js, je) = (a.sts[j].start, a.sts[j].end);
         let mut t = text[..js - start].to_vec();
-        t.extend(cs(&format!("goto {done};")));
+        t.extend(cs(&format!("goto {};", if continues(j) { &label } else { &done })));
         t.extend_from_slice(&text[je - start..]);
         text = t;
     }
@@ -84,7 +90,7 @@ fn variant(a: &Arena, source: &[char], clean: &[char], st: usize) -> Option<Opti
     if !body.block {
         inner = format!("{indent}    {}\n", s(strip(&text)));
     }
-    let tail = if !jumps.is_empty() { format!("{indent}{done}:;\n") } else { String::new() };
+    let tail = if jumps.iter().any(|&j| !continues(j)) { format!("{indent}{done}:;\n") } else { String::new() };
     let out: String;
     if x.kind == "do" {
         out = format!("{label}:\n{indent}{{\n{inner}{indent}}}\n{indent}if ({})\n{indent}{{\n{indent}    goto {label};\n{indent}}}\n{tail}", s(strip(cond_text)));
@@ -241,5 +247,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             }
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod continue_tests {
+    use super::*;
+
+    #[test]
+    fn a_continue_of_a_stepless_loop_is_the_goto_back() {
+        let out = |src: &str| -> Vec<String> { variants(&cs(src), &cs("f")).unwrap().into_iter().map(|(_, t)| s(&t)).collect() };
+        let retry = out("void f(void) {\n    for (;;) {\n        g();\n        while (h()) {\n            continue;\n        }\n        if (k()) {\n            continue;\n        }\n        break;\n    }\n}\n");
+        assert!(retry.iter().any(|c| c.contains("goto loop_goto_1;\n        }\n        goto loop_goto_end_1;") && c.contains("while (h()) {\n            continue;")), "{retry:?}");
+        // a stepping `for` goes to its step, which the label is not
+        assert!(out("void f(s32 i) {\n    for (i = 0; i < 3; i++) {\n        if (k()) {\n            continue;\n        }\n    }\n}\n").is_empty());
     }
 }
