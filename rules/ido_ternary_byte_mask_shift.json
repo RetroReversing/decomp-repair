@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "ido_ternary_byte_mask_shift",
+  "families": [
+    "ido_ternary_byte_mask_shift",
+    "ido_ternary_byte_mask_shift_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "description": "Wrap a struct-field equality test inside a ternary assignment (`dst = (p->f == K) ? a : b;`) in a redundant byte mask (`dst = ((p->f & 0xFF) == K) ? a : b;`). Under IDO 7.1 NCC (`ido-7.1-ncc -O2`), the redundant `& 0xFF` on a `u8` field consumes one slot (`$t6`) from `ugen`'s round-robin temporary register ring before being folded away, shifting downstream `addu`/`sw` loop temporaries from `$t6`/`$t7` to `$t7`/`$t8` with zero extra instructions. Controlled measurement on `aero-fighters-assaul/func_802CC190` (89 insns, `ido-7.1-ncc -O2 -mips2`): 20 -> 0 (byte-identical).",
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)\\s*=\\s*\\(\\s*(?P<expr>@IDENT@\\s*(?:->|\\.)\\s*@IDENT@)\\s*(?P<op>==|!=)\\s*(?P<rhs>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\?\\s*(?P<then>[^;?:{}]+?)\\s*:\\s*(?P<els>[^;?:{}]+?)\\s*;",
+      "replace": "{lead}{lhs} = (({expr:strip} & 0xFF) {op} {rhs}) ? {then:strip} : {els:strip};"
+    }
+  ],
+  "children": {
+    "all": "ido_ternary_byte_mask_shift",
+    "each": {
+      "family": "ido_ternary_byte_mask_shift_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
