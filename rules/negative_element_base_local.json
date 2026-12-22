@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "negative_element_base_local",
+  "description": "A guarded do-while that reads an element before a pointer, `p[-K]`, and tests its bound through the pointer itself, `} while (i < *p);`, written with the element's base as a pointer of its own declared at the top of the guard's block, `__typeof__(p) p_lo = p - K;`, read as `p_lo[0]` and `p_lo[K]`. The same two addresses. GCC 2.7.2 keeps `p` in a saved register and reads `-2K(p)` and `0(p)`; with the user pointer set once to `p - K`, loop.c hoists that sum (`addiu $s4, $v1, -6`) and cse reads the bound as `2K(base)`, as the target does (`lh $v0, 0x0($s4)` ... `lh $v0, 0x6($s4)`). `(p - K)[0]` and `(p - K)[K]` without the local change nothing. Taken only where the target builds a negative offset of a register and loads at 0 and at a positive offset from it. Case: an N64 racing game's track-length sum (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 71 instructions): 1296 -> 781 alone, 642 -> 14 after linear_subscript_view, then zeroed_counter_guard 14 -> 0.",
+  "families": [
+    "negative_element_base_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*if[ \\t]*\\([^;{}]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<ind>[ \\t]*)(?P<pre>[^{}]*?)(?P<loop>\\bdo[ \\t]*\\{)(?P<a>[\\s\\S]*?)(?<![\\w.>])(?P<p>@IDENT@)\\[[ \\t]*-[ \\t]*(?P<k>[1-9]\\d*)[ \\t]*\\](?P<b>[\\s\\S]*?)(?P<tail>\\}[ \\t]*while[ \\t]*\\([^;{}]*?)\\*[ \\t]*(?P=p)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -0x[0-9A-F]+\\n[\\s\\S]*?^l[bhw]u? \\$\\w+, 0x0\\((?P=r)\\)\\n[\\s\\S]*?^l[bhw]u? \\$\\w+, 0x[0-9A-F]+\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{head}{ind}__typeof__({p}) {p}_lo = {p} - {k};\n{ind}{pre}{loop}{a}{p}_lo[0]{b}{tail}{p}_lo[{k}]);"
+    }
+  ],
+  "children": {
+    "all": "negative_element_base_local"
+  }
+}
