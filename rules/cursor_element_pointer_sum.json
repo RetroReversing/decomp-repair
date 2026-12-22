@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "cursor_element_pointer_sum",
+  "description": "The address of an element of an array reached through a pointer cursor (`&(*p)->items[i]`, or a pointer set to one of its array members, `T *q = (*p)->items[i].m;`), written as a pointer sum: `(*p)->items + i`, `((*p)->items + i)->m`. IDO -O2 treats the scaled index of a sum and of a subscript as two expressions, so a loop with both has two registers with the same `sll`, and the sum's is hoisted once above an unrolled loop's two copies. Taken only where the target has two adjacent equal shifts into different registers; every address of this kind in one child, the element reads left as subscripts. Case: a 1065-instruction N64 display-list builder, ido-5.3 -O2 -mips2, two light loops: 5375 -> 0.",
+  "families": [
+    "cursor_element_pointer_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "&\\s*(?P<p>\\(\\*\\s*@IDENT@\\)->@IDENT@)\\[(?P<i>@IDENT@)\\](?!\\s*(?:\\[|\\.|->))",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<a>\\$\\w+), (?P<s>\\$\\w+), (?P<k>\\d+)\\nsll (?!(?P=a),)\\$\\w+, (?P=s), (?P=k)$"
+        }
+      ],
+      "replace": "({p} + {i})"
+    },
+    {
+      "match": "(?P<decl>\\*\\s*@IDENT@\\s*=\\s*)(?P<p>\\(\\*\\s*@IDENT@\\)->@IDENT@)\\[(?P<i>@IDENT@)\\]\\.(?P<m>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<a>\\$\\w+), (?P<s>\\$\\w+), (?P<k>\\d+)\\nsll (?!(?P=a),)\\$\\w+, (?P=s), (?P=k)$"
+        }
+      ],
+      "replace": "{decl}({p} + {i})->{m};"
+    }
+  ],
+  "children": {
+    "all": "cursor_element_pointer_sum"
+  }
+}

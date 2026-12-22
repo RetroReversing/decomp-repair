@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "counted_down_loop_own_guard",
+  "description": "A count-down loop whose start the target tests twice (`lw $v0; beqz $v0, L; or $t1, $v0, $zero; .. beqz $v0, L`): the source tested the count itself around the loop, `if (n != 0) { for (i = n; i != 0; i--) { .. } }`. The loop alone gives one test. Case: a 1065-instruction N64 display-list builder, ido-5.3 -O2 -mips2, the loop that only steps a cursor: 505 -> 0.",
+  "families": [
+    "counted_down_loop_own_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<for>for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*(?P<n>[\\w.>\\[\\]-]+)\\s*;\\s*(?P=i)\\s*!=\\s*0\\s*;[^;{}\\n]*\\)\\s*\\{@BODY@\\})",
+      "where": [
+        {
+          "asm_matches": "^beqz (?P<r>\\$\\w+), (?P<l>\\.L\\w+)\\n[^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?beqz (?P=r), (?P=l)$"
+        }
+      ],
+      "replace": "{lead}if ({n} != 0) {\n{lead}{for}\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "counted_down_loop_own_guard",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}

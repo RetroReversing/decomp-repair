@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "case_body_flag_early_break",
+  "description": "A `case` whose whole tail is `if (!(flags & K)) { .. } break;`, written as an early leave: `if (flags & K) { break; } { .. } break;`. The body then ends in the block that jumps out of the switch, so IDO -O2 reloads a global counter it keeps in a register inside that block (its `lui` among the body's last loads), and stores it at the head of the body instead of before the test. Case: a 1065-instruction N64 display-list builder, ido-5.3 -O2 -mips2, 250 -> 0.",
+  "families": [
+    "case_body_flag_early_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*(?P<c>@PARENS@)\\s*\\)\\s*\\{(?P<body>@BODY@)\\}[ \\t]*\\n(?P<tail>[ \\t]*break\\s*;)",
+      "replace": "{lead}if {c} {\n{lead}    break;\n{lead}}\n{lead}{{body}}\n{tail}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "case_body_flag_early_break",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}

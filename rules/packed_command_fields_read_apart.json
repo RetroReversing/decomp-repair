@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "packed_command_fields_read_apart",
+  "description": "A packed command read into a local whose low part goes to a second local and whose high part is only the `switch` value (`c = *p; i = c & 0xFF; switch (c >> 8)`), each part read from the word itself: `c = *p >> 8; i = *p & 0xFF; switch (c)`. With one local for the word IDO -O2 keeps `c & 0xFF` as an expression of its own beside `i`, so an arm that changes `i` gets a second register and a copy before the jump; read apart, `i` has one register in every arm and the shifted value is a variable. Case: a 1065-instruction N64 display-list builder, ido-5.3 -O2 -mips2, a five-command interpreter whose first arm rewrites the index and falls through: 2455 -> 0.",
+  "families": [
+    "packed_command_fields_read_apart"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sra",
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)\\s*=\\s*(?P<p>\\*\\s*@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<i>@IDENT@)\\s*=\\s*(?P=c)\\s*&\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*;(?P<mid>\\s*)switch\\s*\\(\\s*(?P=c)\\s*>>\\s*(?P<n>\\w+)\\s*\\)(?![\\s\\S]*\\b(?P=c)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{c} = {p} >> {n};\n{lead}{i} = {p} & {k};{mid}switch ({c})"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "packed_command_fields_read_apart",
+      "when_sites_over": 0,
+      "max": 3
+    }
+  }
+}
