@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "id": "stack_word_byte_inserts_bitfield",
+  "description": "m2c's byte-by-byte packing of a word local whose address is passed on (a colour for a call, `c = (c & 0xFFFFFF) | (r << 0x18); c = (c & 0xFF00FFFF) | (g << 0x10); c = (((c & 0xFFFF00FF) | (b << 8)) & ~0xFF) | 0xC0; f(..., &c);`), written as the record of four `u32 : 8` bit-fields the source had, one member assigned per statement: `c.b0 = r; c.b1 = g; c.b2 = b; c.b3 = 0xC0;` (big-endian: the first member is the top byte). The instructions are the same (`lw; and; or; sw` per member, the last two members merged by combine), but the word's read-modify-write through a bit-field puts the loaded word in the register the mask has in m2c's spelling: target `lui $v0, 0xff; lw $v1, 0x38($sp); ori $v0; and $v1, $v1, $v0`, ours `lui $v1; lw $v0; ori $v1; and $v0, $v0, $v1`, and the last member's value in `$v1` rather than `$a0`. m2c's `<<=` spellings (`(r <<= 0x18)`) are taken too. A whole-word assignment to the local ahead of an insert is kept as a word store, `*(u32 *)&c = e;`. One child, every site at once (the declaration and the inserts only compile together). Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 racing game's part placement, 172 instructions: from the library's own chain at 295 (last_use_shift_in_place, inferred_record_layout, stack_object_extent, reread_temporary_inline, allocation_lever, commute_factor from the m2c best at 1211; every one of the 2064 children of that state judged, none better) the child is 0.",
+  "families": [
+    "stack_word_byte_inserts_bitfield"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw",
+        "and",
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int|unsigned\\s+int|unsigned)\\s+(?P<w>@IDENT@)\\s*;(?=[\\s\\S]*?^[ \\t]*(?P=w)\\s*=\\s*\\(+\\s*(?P=w)\\s*&\\s*(?:0[xX](?:00)?[Ff]{6}|0[xX][Ff]{2}00[Ff]{4}|0[xX][Ff]{4}00[Ff]{2})\\s*\\)\\s*\\|)(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "replace": "{lead}struct { u32 b0 : 8; u32 b1 : 8; u32 b2 : 8; u32 b3 : 8; } {w};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@IDENT@)\\s*=\\s*\\(\\s*(?P=w)\\s*&\\s*0[xX](?:00)?[Ff]{6}\\s*\\)\\s*\\|\\s*\\(\\s*(?P<v>@IDENT@)\\s*<<=?\\s*(?:0[xX]18|24)\\s*\\)\\s*;(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{w}.b0 = {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@IDENT@)\\s*=\\s*\\(\\s*(?P=w)\\s*&\\s*0[xX][Ff]{2}00[Ff]{4}\\s*\\)\\s*\\|\\s*\\(\\s*(?P<v>@IDENT@)\\s*<<=?\\s*(?:0[xX]10|16)\\s*\\)\\s*;(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{w}.b1 = {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@IDENT@)\\s*=\\s*\\(\\s*(?P=w)\\s*&\\s*0[xX][Ff]{4}00[Ff]{2}\\s*\\)\\s*\\|\\s*\\(\\s*(?P<v>@IDENT@)\\s*<<=?\\s*(?:0[xX]0*8|8)\\s*\\)\\s*;(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{w}.b2 = {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@IDENT@)\\s*=\\s*\\(\\s*\\(\\s*\\(\\s*(?P=w)\\s*&\\s*0[xX][Ff]{4}00[Ff]{2}\\s*\\)\\s*\\|\\s*\\(\\s*(?P<v>@IDENT@)\\s*<<=?\\s*(?:0[xX]0*8|8)\\s*\\)\\s*\\)\\s*&\\s*(?:~\\s*0[xX][Ff]{2}|0[xX][Ff]{6}00|-\\s*0[xX]100|-\\s*256)\\s*\\)\\s*\\|\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+)|@IDENT@)\\s*;(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{w}.b2 = {v};\n{lead}{w}.b3 = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@IDENT@)\\s*=\\s*\\(\\s*(?P=w)\\s*&\\s*(?:~\\s*0[xX][Ff]{2}|0[xX][Ff]{6}00|-\\s*0[xX]100|-\\s*256)\\s*\\)\\s*\\|\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+)|@IDENT@)\\s*;(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{w}.b3 = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@IDENT@)\\s*=(?!=)(?!\\s*\\(+\\s*(?P=w)\\s*&)\\s*(?P<e>[^;{}]+?)\\s*;(?=[\\s\\S]*?^[ \\t]*(?P=w)\\s*=\\s*\\(+\\s*(?P=w)\\s*&\\s*(?:0[xX](?:00)?[Ff]{6}|0[xX][Ff]{2}00[Ff]{4}|0[xX][Ff]{4}00[Ff]{2})\\s*\\)\\s*\\|)(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}*(u32 *)&{w} = {e};"
+    }
+  ],
+  "children": {
+    "all": "stack_word_byte_inserts_bitfield"
+  }
+}
