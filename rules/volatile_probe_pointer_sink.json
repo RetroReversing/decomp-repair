@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "volatile_probe_pointer_sink",
+  "description": "m2c's pointer to a global set at the top of the function and read once through a volatile cast (`p = &G; t = *(volatile u16 *)p;`), then held over a block until a later dereference, where the target builds G's address twice: once for the early read (`lui $v1, %hi(G); addiu $v1, $v1, %lo(G); ...; lhu $v1, 0x0($v1)`) and again, into a saved register, in the block that uses the pointer (`lui $s0, %hi(G); addiu $s0, $s0, %lo(G); lhu $v0, 0x0($s0)`). The game read G by its own address first (`*(volatile u16 *)&G`) and set the pointer only where it is used: the early read goes through `&G` and `p = &G;` moves down to the line before p's first later dereference (no deeper than one level below the original, and only over code that never names p). KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`: 395 -> 120 on a 98-instruction N64 menu-mode handler (then `volatile_global_plain` 120 -> 0).",
+  "families": [
+    "volatile_probe_pointer_sink"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh",
+        "lbu",
+        "lb",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*&\\s*(?P<sym>@IDENT@)\\s*;[ \\t]*\\n(?P<rlead>[ \\t]*)(?P<read>(?:@IDENT@\\s*=\\s*|\\(\\s*void\\s*\\)\\s*)?\\*\\s*\\(\\s*volatile\\s+[^;(){}\\n]*?\\*\\s*\\)\\s*)(?P=p)\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=p)\\b)[^}])*?\\}(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)^(?P<ulead>(?P=lead)[ \\t]{0,4})(?P<use>(?=[^ \\t\\n])[^\\n;{}]*?(?:\\*\\s*(?P=p)\\b|\\b(?P=p)\\s*(?:\\[|->))[^\\n]*)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?l(?:hu|h|bu|b|w) \\$\\w+, 0x0\\((?P=r)\\)$[\\s\\S]*^addiu (?P<s>\\$\\w+), (?P=s), %lo\\({sym}\\)$"
+        }
+      ],
+      "replace": "{rlead}{read}&{sym};\n{mid}{ulead}{p} = &{sym};\n{ulead}{use}"
+    }
+  ],
+  "children": {
+    "all": "volatile_probe_pointer_sink"
+  }
+}
