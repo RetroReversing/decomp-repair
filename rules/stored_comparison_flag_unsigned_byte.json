@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "stored_comparison_flag_unsigned_byte",
+  "description": "A signed byte local that holds only 0 or a comparison (`s8 f; f = 0; if (c) { f = a == b - 1; }`), stored to a global and then tested (`G = f; if (f && ...)`), declared `u8`. KMC GCC 2.7.2 tests a byte local's own register after the `sb` with `andi $v0, $a0, 0xFF` when it is unsigned; a signed one is tested with a plain `move` (or a sign extension), so no spelling of the test moves that row. The local holds only 0 or 1 either way, so the child means the same. Taken only where the target masks the stored register to a byte right after storing it. Case: a 251-instruction N64 racing game's checkpoint handler (KMC GCC 2.7.2 -O2 -mips3): alone 899 -> 699; with the other four steps 215 -> 0.",
+  "families": [
+    "stored_comparison_flag_unsigned_byte"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s8(?P<sp>[ \\t]+)(?P<v>@IDENT@)[ \\t]*;(?=[\\s\\S]*= ?(?P=v) ?;)(?=[\\s\\S]*\\bif \\(\\s*(?P=v)\\b)(?![\\s\\S]*(?<![\\w.>])(?P=v) ?(?:=(?!=)(?! ?0 ?;)(?![^;]*(?:==|!=|[<>]=| < | > ))|\\+\\+|--|[-+*/%|&^]=|<<=|>>=))",
+      "where": [
+        {
+          "asm_matches": "^sb (?P<r>\\$\\w+), [^\\n]+\\nandi \\$\\w+, (?P=r), 0xFF$"
+        }
+      ],
+      "replace": "{lead}u8{sp}{v};"
+    }
+  ],
+  "children": {
+    "all": "stored_comparison_flag_unsigned_byte"
+  }
+}
