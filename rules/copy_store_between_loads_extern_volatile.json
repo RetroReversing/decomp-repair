@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "copy_store_between_loads_extern_volatile",
+  "description": "A global the function stores straight from another global's value, which the target keeps between that load and the load of a third global (`lui $v0, %hi(V); lw $v0, %lo(V)($v0); lui $at, %hi(G); sw $v0, %lo(G)($at); lui $v0, %hi(W); lw $v0, %lo(W)($v0)`, at most one other insn before the store), declared `volatile`. Hypothesis from GCC 2.x sched.c: two volatile memory references always depend on each other, so when the reads are of volatile globals (`G = V; H = W;` with V and W volatile, a frame counter an interrupt updates) a volatile store stays between them, while a plain store is free and the scheduler lifts W's load above it. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 139-instruction N64 scheduler thread loop (`gReady = gCountA; gCopy = gCountB;` after the pre-NMI record stores): 535 -> 120 alone, with call_slot_extern_volatile_store then 0; the library's best child from 535 was global_store_pointer_fence (255), a dead end at 135.",
+  "families": [
+    "copy_store_between_loads_extern_volatile",
+    "copy_store_between_loads_extern_volatile_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>s32|u32|int|s16|u16|s8|u8)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^l(?:w|h|hu|b|bu) (?P<r>\\$\\w+), %lo\\((?!{g}\\))\\w+\\)\\((?P=r)\\)\\n(?:[^\\n]*\\n)?lui \\$at, %hi\\({g}\\)\\ns(?:w|h|b) (?P=r), %lo\\({g}\\)\\(\\$at\\)\\nlui (?P<n>\\$\\w+), %hi\\((?!{g}\\))\\w+\\)\\nl(?:w|h|hu|b|bu) (?P=n), %lo\\(\\w+\\)\\((?P=n)\\)$"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g};"
+    }
+  ],
+  "children": {
+    "all": "copy_store_between_loads_extern_volatile",
+    "each": {
+      "family": "copy_store_between_loads_extern_volatile_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "float_arm_compound_held_flip",
+  "description": "A float global stepped by one of two literals on a zero test (`if (c == 0) { G += A; } else { G += B; }`, m2c's spelling) written as the game did: the global read once into a block local before the branch and the test turned round, `{ f32 held = G; if (c != 0) { G = held + B; } else { G = held + A; } }`. The target loads G and the first arm's constant before the branch and fills a branch-likely's slot with the add (`lwc1 $fv1, %lo(G)($at); li.s; beql $v0, $zero, L; add.s $fv0, $fv1, $fv0`); the compound form loads G in each arm. Measured, one function: the held local alone 1160 -> 790, with the test turned 535; the test turned without the local (`G = G + K` per arm) 1160. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 139-instruction N64 scheduler thread loop (`gFrameTime += osTvType == 0 ? 1/50 : 1/60`). Why the test's polarity matters is a hypothesis (jump.c's arm order decides which arm reorg copies into the likely slot).",
+  "families": [
+    "float_arm_compound_held_flip",
+    "float_arm_compound_held_flip_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s",
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<c>(?:(?!\\bheld\\b)[^()\\n;{}])+?)[ \\t]*==[ \\t]*0[ \\t]*\\)\\s*\\{\\s*(?P<g>@IDENT@)[ \\t]*(?P<op>[-+])=[ \\t]*\\(?[ \\t]*(?P<a>[0-9]*\\.?[0-9]+(?:[eE][-+]?[0-9]+)?[fF])[ \\t]*\\)?[ \\t]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=g)[ \\t]*(?P=op)=[ \\t]*\\(?[ \\t]*(?P<b>[0-9]*\\.?[0-9]+(?:[eE][-+]?[0-9]+)?[fF])[ \\t]*\\)?[ \\t]*;\\s*\\}",
+      "replace": "{l}{\n{l}    f32 held = {g};\n{l}    if ({c:strip} != 0) {\n{l}        {g} = held {op} {b};\n{l}    } else {\n{l}        {g} = held {op} {a};\n{l}    }\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<c>(?:(?!\\bheld\\b)[^()\\n;{}])+?)[ \\t]*!=[ \\t]*0[ \\t]*\\)\\s*\\{\\s*(?P<g>@IDENT@)[ \\t]*(?P<op>[-+])=[ \\t]*\\(?[ \\t]*(?P<a>[0-9]*\\.?[0-9]+(?:[eE][-+]?[0-9]+)?[fF])[ \\t]*\\)?[ \\t]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=g)[ \\t]*(?P=op)=[ \\t]*\\(?[ \\t]*(?P<b>[0-9]*\\.?[0-9]+(?:[eE][-+]?[0-9]+)?[fF])[ \\t]*\\)?[ \\t]*;\\s*\\}",
+      "replace": "{l}{\n{l}    f32 held = {g};\n{l}    if ({c:strip} == 0) {\n{l}        {g} = held {op} {b};\n{l}    } else {\n{l}        {g} = held {op} {a};\n{l}    }\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "float_arm_compound_held_flip",
+    "each": {
+      "family": "float_arm_compound_held_flip_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
