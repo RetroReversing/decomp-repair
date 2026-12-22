@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "stick_magnitudes_in_flag_word",
+  "description": "Two dead-zone tests on halfword members after a run of flag tests, each m2c copy `t = S->x; if (t >= 0) { v = t; } else { v = -t; } if (v < S->dead) {...}` written with the member read in place and the magnitude kept in the word the flag tests are done with: `if (S->x >= 0) { w = S->x; } else { w = -S->x; } if (w < S->dead) {...}`. IDO -O2 colours the member's one load ahead of a fresh magnitude local ($v0 and $v1 the wrong way round, and with them the 80 the later clamps and divisions share); the flag word already has $v0, so reusing it leaves the load $v1. Both magnitudes, both copies and the reuse go in one child: the reuse alone is worse (130 -> 570), the copies dropped alone change nothing. Taken only when the word, the copies and the magnitudes are not used again; the word must be declared a signed 32-bit local (a narrower one would lose the sign). Case: an N64 controller-state update of 195 instructions (ido-5.3 -O2 -mips2 -G 0): 130 -> 0 after previous_word_stored_then_read_back.",
+  "families": [
+    "stick_magnitudes_in_flag_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?:s32|int)\\s+(?P<w>@IDENT@)\\s*;[\\s\\S]*?\\bif\\s*\\(\\s*(?P=w)\\s*&\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{[^{}]*\\}\\s*else\\s*\\{[^{}]*\\}[ \\t]*\\n(?P<lead>[ \\t]*)(?P<x>(?!(?:if|else|while|for|do|switch|case|return|goto|default)\\b)[^;{}=\\n?\\s](?:[^;{}=\\n?]*[A-Za-z0-9_)\\]])?)\\s*=(?!=)\\s*[^;{}=\\n]+;\\s*)(?P<t>(?!(?P=w)\\b)@IDENT@)\\s*=(?!=)\\s*(?P=x)\\s*;\\s*(?P<sy>(?!(?P=x)\\s*=)(?P<y>(?!(?:if|else|while|for|do|switch|case|return|goto|default)\\b)[^;{}=\\n?\\s](?:[^;{}=\\n?]*[A-Za-z0-9_)\\]])?)\\s*=(?!=)\\s*(?![^;\\n]*\\b(?:(?P=w)|(?P=t))\\b)[^;{}=\\n]+;\\s*)if\\s*\\(\\s*(?P=t)\\s*>=\\s*0\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=(?!=)\\s*(?P=t)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=(?!=)\\s*-\\s*(?P=t)\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<a>[^;{}\\n]*\\)\\s*\\{[^{}]*\\}\\s*)(?P<t2>(?!(?P=w)\\b)@IDENT@)\\s*=(?!=)\\s*(?P=y)\\s*;\\s*if\\s*\\(\\s*(?P=t2)\\s*>=\\s*0\\s*\\)\\s*\\{\\s*(?P<v2>@IDENT@)\\s*=(?!=)\\s*(?P=t2)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v2)\\s*=(?!=)\\s*-\\s*(?P=t2)\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=v2)\\s*<\\s*(?P<b>[^;{}\\n]*\\)\\s*\\{[^{}]*\\})(?=(?:(?!\\b(?:(?P=w)|(?P=t)|(?P=v)|(?P=t2)|(?P=v2))\\b)[\\s\\S])*(?![\\s\\S]))",
+      "replace": "{head}{sy}if ({x} >= 0) {\n{lead}    {w} = {x};\n{lead}} else {\n{lead}    {w} = -{x};\n{lead}}\n{lead}if ({w} < {a}if ({y} >= 0) {\n{lead}    {w} = {y};\n{lead}} else {\n{lead}    {w} = -{y};\n{lead}}\n{lead}if ({w} < {b}"
+    }
+  ],
+  "children": {
+    "all": "stick_magnitudes_in_flag_word"
+  }
+}
